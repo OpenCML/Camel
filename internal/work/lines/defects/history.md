@@ -2747,3 +2747,5 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 ## 2026-12-31T01:09+08:00 关卡 C-1216-1267（5fd0d10890）：Windows 新红=NodeVM 深递归 guard 解退预算不足（非逻辑回归、非 FVM）：层帧 4832→2864 B 使触发深度 93→~150、U/F 2.1→≈4.0–4.4 越过 stack/5 隐含 4.0；主疑 80b715c4112；已立 1275（栈界+SP 真实余量）。
 
 ## 2026-12-31T01:09+08:00 关卡 C-1216-1268（5fd0d10890）：4 条 macos-only 信号（attempt.library.inline_opt/pipeline.inline、probe.t345_blocks_inline/_opt）：无栈可取、无递归、linux/win 绿、12-17 已红且死法变过 → 平台限定，已立 1276（CI macOS 腿信号取栈重跑，排后）。
+
+## 2026-12-31T01:25+08:00 关卡 C-1216-1278（01a99b417e）：1255 新 plan 级 tier 误写 fast（唯一用例 slow）→ fast 层起跑前 FAIL，412a/412b 同因；单行改 slow 落 01a99b417e；验 fast 层 10/10 PASS、slow 选中该例 1/1 PASS；412 重起。

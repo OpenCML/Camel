@@ -61,11 +61,6 @@ do = "macOS-only CI 信号红 4 条：在 CI 的 macOS 腿给被信号杀死的�
 done = "CI macOS 腿信号用例取栈重跑落地（仅信号时）；4 条有栈/归因；修或按平台限定立卡；-Changed NEW 0；树净/底/尖。"
 
 [[card]]
-id = "C-1216-1278"
-do = "1255 新 plan handoff.plan.toml 级 tier=fast 而唯一 test tier=slow → fast 层在 T64 起跑前 FAIL、412b 无读数（整层不可读）。plan tier 改 slow（1 行）；验证 fast 不再选它、slow 选中并跑通该 1 case（-t 8）。"
-done = "plan tier=slow 落地（无编译 fast lane）；fast 层点名不再 FAIL、slow 层选中该 case 跑通；412 在新尖可读；-Changed 无；树净/尖。"
-
-[[card]]
 id = "C-1216-1280"
 do = "慢层老红 S1：split 拒绝 6 条（loop_gradient.struct_weight、autodiff.two_loops、open_shape_loop_round_counts 各 nvm/fvm）。给循环值/分支/收集补 split 规则或按规格点名拒绝（与 1226/1269 协同）；四后端一致。"
 done = "6 条转绿或按规格点名拒绝（规则 29 单列）；四后端一致；-Changed NEW 0；树净/底/尖/merge-tree。"
