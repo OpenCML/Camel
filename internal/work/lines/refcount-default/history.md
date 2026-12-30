@@ -1064,3 +1064,5 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **1210 余部**（lane-graph-fuse）：named 2 计划 13/13；`-Changed` 首跑在 1231.5 s 失联（无 plan summary、exit -1，不作读数）→ 重跑 `20261230_171915_35816`（-NoBuild，19 target＝453 计划/9655 fast；17:36 1048/0 FAIL），fallback 按 -Plan 两片；**残留两例移 1234**（`case_fuse_primitive` 3 Tuple、`case_draft_facts` 2 Tuple+1 ArraySlots；最小例 edit 1 Tuple/view+nodes 1 ArraySlots）；1210 收窄为 loop/stream/each_by+`count_check`；1229 后接 1234。
 - **1230**（lane-fmt）：step 1 `1c2d6872c8` `-Changed` 在跑（2060/8579、0 fail）；step 2（F1/F2）草稿好；step 4（F5/N2）同车道并行写；每步一笔、各自交回，step 1 先进最近批。
 - **1233/1234 新卡、1210 收窄**（cards.toml，随本批）；**1229** nbody count nan 归 1210 余部后。
+
+## 2026-12-30T19:16+08:00 关卡 C-1216-1210（69e4bef49a）：批 59 落点 69e4bef49a03（pin e6de5f2378；named 2 计划 13/13，-Changed pass 9589/fail 28 全在 407 表 NEW 0；残留开 1234）

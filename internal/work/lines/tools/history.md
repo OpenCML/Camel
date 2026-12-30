@@ -676,3 +676,10 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-30T18:00+08:00 报点（10:00 UTC）
 - **1215**（lane-loop-delivery）：run `42500` exit 0、BUILD_CCACHE **0 hits/991 misses**、BUILD_SECONDS 2262.3；**根因**：`-DCMAKE_INTDIR=\"Release\"`/`\"RelWithDebInfo\"` 触发 `-Winvalid-pp-token` 警告文本 + `-MT`/`-o` 配置目录都进 ccache key → **Release 与 RelWithDebInfo 永不共享条目**（405 的 384 hits 是 check-vs-check 旧条目）；**D-1230-109 认 B**：检查改 Release 配置 + `CAMEL_PROFILE_BUILD=1`，**前提**：检查用自己的构建目录（或跑完作废槽里 Release 对象）、自测钉「检查后接普通 Release，装的二进制无 profile 宏」、检查产物不安装不留存、测量 profile 不动；改 `scripts/profile.js`/`CMakeLists.txt`/`collect-out`/自测，同 `d938` 底 amend 重跑。
+
+## 2026-12-30T19:08+08:00 关卡 C-1216-1215（69e4bef49a）：批 59 落点 69e4bef49a03（pin e82a05dcefd0）
+
+## 2026-12-30T19:20+08:00 清理：已落/被替代的车道枝删除（批 57/58/59 落定后；删前核对已合入 origin/integration 或无树占用）
+- 删：lane/C-1216-1155-clock-donor（23be5ac6d3，旧枝、被 resource-rules 替代；120 分钟提醒对象）、1155-resource-rules（de2a85c5ea）、1159-call-choice（3c1413cf5b）、1204-math-jvp-rules（cb6000c00d）、1210-loop-stream-count-leaks（e6de5f2378）、1215-compile-check-release-params（e82a05dcef）、1223-opt-switch（26d21b37ae）、1232-graph-names（e506f15e55）。
+- 未动：1217-probe-*（待 1217 交回后清）、1227-benchmarks（未落）、1228、850、1219 等未合枝。
+

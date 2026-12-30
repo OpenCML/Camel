@@ -536,3 +536,5 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - **1199、1211 卡关**（`10a1c5b3225`；1199 结果文字记 406 两条 graph 期望漏列 → 1232）。
 
 ## 2026-12-30T17:57+08:00 关卡 C-1216-1232（5c4ed8e546）：快车道落 5c4ed8e546（父 297b4541c + 枝尖 e506f15e55）；graph.plan 四处期望按 1199 声明序改，anyof_callbacks_keep_their_instances、node_kinds_match_the_graph 两例 PASS（82/82）；ast 0 stale、doc-links 0、guards 0/0；406 两条新红转绿；卡关。
+
+## 2026-12-30T18:06+08:00 关卡 C-1216-1155（b8e623fcbd）：批 57 落 b8e623fcbd（父 5178c17fc7 + 批树 b289f459ef7f）；1155 尖 de2a85c5ea is-ancestor rc=0；-Changed 9195/9137/30/24 NEW 0、checks 5/0、slow 32/32；卡关。

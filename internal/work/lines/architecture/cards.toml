@@ -22,8 +22,3 @@ done = "python_binding、modules/definitions、compile/generics、compile/generi
 id = "C-1216-1222"
 do = "求导入口换库版：甲0 量缺口（换库导入后哪些红及原因、更新 baseline；循环里 grad(f) 是否每步重做转置，用分配与变换次数证明）+ 甲1 引擎挂 std::cxx（grad/with_grad 含 aux 形声明进 std.cml 的 cxx 命名空间，旧名不动）；甲4 不放行。"
 done = "甲0 两份清单交回（红因、循环不重做转置的分配/变换次数证据）；甲1 新例（标量、多 with、has_aux、函数值分支）用 std::cxx:: 名过，autodiff.plan.toml 不变。"
-
-[[card]]
-id = "C-1216-1223"
-do = "默认优化器换 Camel 版：乙0 注册 std::cxx::opt（std.cml/opt.cpp，cxx_isolation 加例）；乙1 删 opt.cml 无调用方旧展开（约 :422-583）、补零元与 9 元以上 unfold；乙2 差分闸脚本出差异清单（报告式不设闸）；另量 opt::optimize 编译时间（空/中/一万节点，冷热）。"
-done = "乙0、乙1 验收（cxx_isolation、camel_inline、camel_inline_order_edge、camel_passes）过；乙2 差异清单（两优化器各接 jgir canonical 比图并比输出）交回；编译时间读数只作参考；乙5 不放行。"

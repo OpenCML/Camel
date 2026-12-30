@@ -1062,3 +1062,5 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - **1209 停手报告**（lane-kernel-tidy，换底 `fa388681ef`）：`-Changed` 6173/6088/73/12、`[NEW] 68`（404 表内 0；旧底 73 红逐名 0 差异→不是缺 1199）；归属 A 61（Selected 记录下 GIR 末位 fit 复判：记录 T/R/F 与 GIR 自建实参节点类型不一致；K1a 20 调用结果带 `!`、K1b 24 无名 struct vs 命名、K1c 13 stream `int[1]..`、K1d 4 管道剥壳；A2 2 组合/泛型函数值）、B 4（资源注解丢，2 条该报错却 exit 0）、C 1（when 报告短路）；**C 已绿** `abebe1c1ef`（`when.generic_false` 回 `add — when is_numeric::<T>()`）；**B 按 D-1230-111 b2**：写唯一函数补推断资源、读记录类型一律经它取、来源只有 `publishInferredResources`、查不到报内部错误；**A 三处**（①实参类型取记录 ②管道剥壳 ③检查器 expected 不冻成像）先试，两条该报错必须回错；**1235 开卡**（资源推断移进检查阶段，不派，前置 one-builder S5）。
 - **1159**（lane-fmt）交回：`3c1413cf5b`、基 `1ee9c295f3`、17 文件 +945/−88；`-Changed` 6320/6303/5/12、`[NEW] 0`；AST 1 stale→0；in 批 57。
 - **1224**（重载组 `()` 值调用兜底 11 条）未派，候 lane-fmt（1230 后）。
+
+## 2026-12-30T18:06+08:00 关卡 C-1216-1159（b8e623fcbd）：批 57 落 b8e623fcbd（父 5178c17fc7 + 批树 b289f459ef7f）；1159 尖 3c1413cf5b is-ancestor rc=0；-Changed 6320/6303/5/12 NEW 0、AST 1→0；卡关。

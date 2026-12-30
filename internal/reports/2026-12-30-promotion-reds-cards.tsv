@@ -20,7 +20,7 @@ compile.diag_json	pass_internal_error_stage	C-1216-1161
 opt.generic	shape_unroll.simplify	C-1216-1158
 opt.generic	shape_unroll.fold_fuse_cse_simplify_specialize.nvm	C-1216-1158
 opt.generic	broken_graph.commit_validation	C-1216-1161
-opt.screens	nn.lr	C-1216-1158
+opt.screens	nn.lr	C-1216-1240
 opt.screens	onnx.export_gated_gru_step	C-1216-1158
 opt.screens	onnx.export_slice_loop	C-1216-1158
 opt.screens	generic.effect_order_folded	C-1216-1162
@@ -87,15 +87,15 @@ consistency.partial_application	partial_application.overload_choice.nvm	C-1216-1
 consistency.partial_application	partial_application.overload_choice.fvm	C-1216-1158
 consistency.partial_application	partial_application.overload_choice.jit	C-1216-1158
 consistency.partial_application	partial_application.overload_choice.prl	C-1216-1158
-modules.nn	lr	C-1216-1158
-modules.nn	lrit	C-1216-1158
+modules.nn	lr	C-1216-1240
+modules.nn	lrit	C-1216-1240
 modules.tensor	binary_roundtrip	C-1216-1158
 modules.onnx	export_slice_loop	C-1216-1158
-modules.tensor.shape_inference	si_shape_operator	C-1216-1158
-modules.tensor.shape_inference	si_row_loop	C-1216-1158
+modules.tensor.shape_inference	si_shape_operator	C-1216-1240
+modules.tensor.shape_inference	si_row_loop	C-1216-1240
 modules.tensor.shape_inference	si_recursion_leaf	C-1216-1158
 modules.tensor.shape_inference	si_recursion_leaf_as	C-1216-1158
-modules.tensor.shape_inference	si_var_argument	C-1216-1158
+modules.tensor.shape_inference	si_var_argument	C-1216-1240
 modules.tensor.subscript	slice_axis_constant_bounds	C-1216-1158
 modules.tensor.subscript	slice_axis_computed_bounds	C-1216-1158
 modules.tiles	call_targets_report	C-1216-1158
@@ -141,3 +141,8 @@ runtime.stream_recipe_program	stream_recipe_program.count_check.jit	C-1216-1210
 # New reds of promotion 406 at a42bc80bc7 (both due to 1199 instance naming; graph.plan expectations not updated): to C-1216-1232.
 modules.graph	anyof_callbacks_keep_their_instances	C-1216-1232
 modules.graph	node_kinds_match_the_graph	C-1216-1232
+
+# New reds of promotion 408 at b7ae2cd2b2 (7 due to 1159 3c1413cf5b, 2 due to 1223 26d21b37ae; regression of cases promotion 407 read green): to C-1216-1240 (shape inference, compiled-call selection) and C-1216-1241 (std::opt).
+modules.tensor.shape_inference	si_computed_slice	C-1216-1240
+opt.generic	simplify_growth_budget.table_is_not_an_owner	C-1216-1241
+opt.regions	regions.survive_optimization_body	C-1216-1241

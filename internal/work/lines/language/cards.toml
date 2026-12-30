@@ -21,11 +21,6 @@ do = "P142：读依赖它之前对同一资源的每一次写（不再只连最�
 done = "四条用例四后端同：两次追加前一次故障读也故障；set 坏值再 set 1 get 得 1；盖住的写在 if 臂里 get 故障；同类型两引用 set(r1,坏值);set(r2,1);get(r1) 故障；报同步边总数前后与编译耗时变化；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1155"
-do = "P143 资源规则五处收口：① input/now/rand 与无声明原生算子既读又写（println/seed 不动），until 登记成读、uses var clock→uses clock；② 原子更新 unordered 有交回值依赖时照冲突排序；③ 内联进同步块连同步边、检查放行；④ 闭包只捕获用到的名；⑤ timeout 调用资源含 clock。各一条最小用例四后端。"
-done = "规格 evaluation.cn.md 4/6.1/6.9/9/10.2；五条用例四后端过；先报 ③ 在现尖红不红；改动在判定处、净行数不求；每处旧路删净；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1156"
 do = "P145 exit 声明为写每一个资源：uses 收 *（=每一个资源、既读又写，走「没声明资源的原生算子」那条路，不另造一种；无子句的原生算子与 uses var * 同值）；process.cml 的 exit 改 uses var *、module.cpp 登记随改；建图/调度/后端不得出现 exit 名字，按名处理先后的删掉。"
 done = "println a; exit(0); println b 不写 sync、四后端只打印 a、退出码 0；写文件再 exit 文件内容在；if 臂里 exit 前打印在、后不在；调用 exit 的函数传 uses only 只许 fs 的形参被拒；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
@@ -38,4 +33,4 @@ done = "两例读数与定性（必须算/顺手算）；若涨满按判据修�
 [[card]]
 id = "C-1216-1216"
 do = "0.3.0 引擎面（D-1230-68）：体形参 `body e(x: X)`、规则两边能写 loop/each、`when` 里能写 `commute` 等事实；先只读交一页：parser/检查器/匹配/施加各缺什么、分几段、每段多大，fuse/fuse_loops/unorder 三例当验收，写明与「多写法函数、多根与高阶模式」重叠处。"
-done = "只读盘点页先交；随后按段做到：带体形参规则、loop/each 模式、commute 等 when 事实、unorder 声明式规则落地；fuse/fuse_loops/unorder 三例验收；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
+done = "只读盘点页先交；随后按段做到：带体形参规则、loop/each 模式、commute 等 when 事实、unorder 声明式规则落地；fuse/fuse_loops/unorder 三例验收；反例：轮里累加外层 var 的循环不得被 unorder 改写；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
