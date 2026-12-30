@@ -32,6 +32,8 @@ rule unorder::<X, R>(xs: X[], body e(x: X) => R) when commute(e, e) {
 }
 ```
 
+标准库里的这一条对迭代空间是泛型的，数组与范围共用它：形参写成 `xs: S`，体的入口类型由 `S` 算出（与 `fold` 的元素类型同一个类型函数），不为范围另写一条。
+
 **生产者与消费者融合**：中间数组消掉。
 
 <!-- camel-snippet: fragment: producer-consumer fusion -->
@@ -42,7 +44,7 @@ rule fuse::<X, A, B>(xs: X[], body f(x: X) => A, body g(y: A) => B) when commute
 }
 ```
 
-`g` 的入口 `y` 在左边接外层 `each` 的变量，在右边接 `let y`；按下标定义时 `f`、`g` 都纯，条件自然成立。
+`g` 的入口 `y` 在左边接外层 `each` 的变量，在右边接 `let y`；按下标定义时 `f`、`g` 都纯，条件自然成立。`f`、`g` 有写又可能故障时由引擎挡住（`docs/design/graph-editing/rule-effects.cn.md` 第 4 节），规则里不用写。
 
 **两个有序循环融合**：反着用就是拆分。
 
