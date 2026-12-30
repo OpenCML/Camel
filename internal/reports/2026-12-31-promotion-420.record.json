@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 418,
-  "tip": "35d9b1b88fc16ff6366622d77ffec0aeda9cd199",
+  "promotion": 420,
+  "tip": "22787cddeed6a240d6529f5c922e1ac3a32f48ff",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/compile/include/camel/compile/gct/typed_tree.h (shared), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_call.cpp (shared), src/compile/src/gir/builder_literal.cpp (shared), src/compile/src/gir/builder_with.cpp (shared), src/compile/src/typecheck/overload.h (shared) and 2 more changed)",
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/exec/slot_check.cpp (exec), src/stdlib/std/exec/slot_rows.cpp (exec), src/compile/src/const_eval_sequence.cpp (shared), src/compile/src/gir/builder_helpers.h (shared), src/compile/src/gir/builder_modules.cpp (shared) and 14 more changed)",
     "note": "1690 entries of the fast layer declare more than one back end (5734 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1690,
     "copies": 5734,
@@ -586,15 +586,15 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 556,
-    "hash": "4ada41aa9417517c8ce501271e6c3cc47f2afb04b42df09a032eb13003501426"
+    "hash": "558fa8cf174d39bd2a4d70f0b0e1f50804a442af6a51daeb29fc08f4ebbb947f"
   },
   "jobs": 16,
-  "measured_at": "2026-12-30T22:42:34.292Z",
+  "measured_at": "2026-12-30T23:31:43.123Z",
   "readings": {
-    "total": 10921,
-    "pass": 10796,
-    "fail": 37,
-    "red": 37,
+    "total": 10923,
+    "pass": 10799,
+    "fail": 36,
+    "red": 36,
     "not_run": 0,
     "skip": 60,
     "known": 28,
@@ -631,17 +631,15 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-31-promotion-417-reds.tsv",
+    "against": "2026-12-31-promotion-419-reds.tsv",
     "baseline_note": null,
-    "new_reds": 1,
+    "new_reds": 0,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "linear.loops loops.grad_struct_array_name_types"
-    ],
-    "vanished_reds": 0,
+    "unattributed_reds": [],
+    "vanished_reds": 1,
     "unread_reds": 2,
     "unread_red_names": [
       "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case",
@@ -652,7 +650,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-31-promotion-418-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-31-promotion-420-reds.tsv"
   },
   "gpu": {
     "read": true,
@@ -660,7 +658,7 @@
     "not_run": [],
     "total": 212,
     "skipped": 12,
-    "against": 417,
+    "against": 419,
     "new_reds": [],
     "no_longer_red": []
   },
@@ -676,38 +674,21 @@
   "compile": {
     "config": "Release",
     "exit": 0,
-    "seconds": 97
+    "seconds": 286
   },
-  "red_table": "internal/reports/2026-12-31-promotion-418-reds.tsv",
-  "red_table_rows": 37,
-  "durations_file": "internal/reports/2026-12-31-promotion-418-durations.tsv",
-  "durations_on": "record/promotion-418-35d9b1b88fc1",
-  "next_promotion_compares_against": "internal/reports/2026-12-31-promotion-418-reds.tsv",
-  "new_red_names": [
-    "linear.loops loops.grad_struct_array_name_types"
-  ],
-  "merges_in_range": [
-    "35d9b1b88f Merge the batch built at e94c33254c61: lane/C-1216-1295-argument-expected",
-    "1ccdb18e40 Merge record/promotion-417-8e4fa65706a4 into integration",
-    "b58c5d1449 Record the handbacks of 1300 and 1273, close 1308 and record the readings retention inquiry and the safe cleanup plan",
-    "66a90b5029 Record the handback of 1295 for the 68e batch",
-    "df38c93a5b Close 1306 and record the gc-stress readings on develop and the tip",
-    "a86b083aa3 Open cards for the slow-layer reds the daily-all baseline newly reported",
-    "0d7011fbde Close 1263 after the 68d landing; record the 68d landing with its arrival merge"
-  ],
-  "cards_read_at": "7015cc76c5d6b4a11623e25f258fe95cdcf519f4",
+  "red_table": "internal/reports/2026-12-31-promotion-420-reds.tsv",
+  "red_table_rows": 36,
+  "durations_file": "internal/reports/2026-12-31-promotion-420-durations.tsv",
+  "durations_on": "record/promotion-420-22787cddeed6",
+  "next_promotion_compares_against": "internal/reports/2026-12-31-promotion-420-reds.tsv",
+  "cards_read_at": "22787cddeed6a240d6529f5c922e1ac3a32f48ff",
   "cards_at_publish": {
-    "read_at": "7015cc76c5d6b4a11623e25f258fe95cdcf519f4",
-    "known_by_card": [
-      {
-        "case": "linear.loops loops.grad_struct_array_name_types",
-        "card": "C-1216-1319"
-      }
-    ],
+    "read_at": "22787cddeed6a240d6529f5c922e1ac3a32f48ff",
+    "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "8e4fa65706a473cc8276833fd95ef848697ebe22",
-  "pushed_develop_sha": "35d9b1b88fc16ff6366622d77ffec0aeda9cd199",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "5da094b7a64292feaff7d094c6c94dfdd1f83fc0",
+  "pushed_develop_sha": "22787cddeed6a240d6529f5c922e1ac3a32f48ff",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
