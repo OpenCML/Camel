@@ -70,3 +70,18 @@ done = "上述各例 count leak=0（含 EACH/map 常结果）；`stream_recipe_p
 id = "C-1216-1218"
 do = "构造小对象时不再另造临时数组：shaped_operators.cpp#runConstruction 一带与 fvm/bytecode_semantics.h 的构造直接写进新对象或用帧上定长缓冲（small-values-plan.cn.md 段 0）。"
 done = "alloc_small、spectral_norm、binary_trees 每次构造堆分配次数减一；四后端输出不变；-Changed NEW 0；树净/枝底/尖。"
+
+[[card]]
+id = "C-1216-1227"
+do = "把三份基准（classic/binary_trees、classic/fannkuch、rq1/mandelbrot）的 loop...for 结果改成 ->last 写法入库；再把 benchmarks/ 下全部 .cml 用现尖各编一遍（只编不跑），编不过的一次改完；不加新闸门。"
+done = "三份基准现行写法入库；benchmarks/ 全部 .cml 现尖可编（编不过的逐条列改法）；-Changed NEW 0；树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1229"
+do = "benchmarks/rq1/nbody（--arg steps=1000）在 --gc kind=count 下输出第二行 nan（4/4 复现；尖 default 与 base 均 -0.169075164 / -0.169087605）——count 模式改结果。查因修，新例钉住。"
+done = "count 与 default 输出逐字一致（nbody 两行 -0.169075164 / -0.169087605）；新例四后端；-Changed 对届时表 NEW 0；树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1230"
+do = "518 后续：找 fib 变慢。①每格「总−std::nop」纯执行（base/尖）；②分配次数两边（alloc_small、fib、spectral_norm、binary_trees）；③fib 一次调用几条/哪几条字节码（两版各列）；④构建机出 Release 安装、工作站 WSL 计时，按合并点二分 fib fvm/nvm 两曲线（先确认两端仍两倍多）；不在工作站编译。"
+done = "两条曲线与首个变慢合并点、纯执行/分配/字节码读数（不靠墙钟）、归因结论（fvm/nvm 谁慢、哪个合并点起）；树净/枝底/尖。"
