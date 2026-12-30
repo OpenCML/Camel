@@ -22,6 +22,7 @@
  */
 
 #include "txn.h"
+#include "camel/core/context/context.h"
 #include "camel/facts/arrangeable.h"
 
 #include "handle.h"

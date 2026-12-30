@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "camel/common/ns.h"
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/data/base.h"
 #include "camel/core/graph_id.h"
 #include "camel/core/node_attrs.h"

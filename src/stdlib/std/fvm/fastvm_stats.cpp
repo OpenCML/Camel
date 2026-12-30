@@ -28,6 +28,7 @@
 
 #include "version_state.h"
 
+#include "camel/core/context/context.h"
 #include "camel/execute/executor.h"
 #include "camel/utils/path.h"
 

@@ -35,6 +35,7 @@
 #include <unordered_map>
 #include <vector>
 #include "camel/core/operator_names.h"
+#include "camel/runtime/program.h"
 
 namespace {
 

@@ -3,8 +3,8 @@
 
 #pragma once
 
+#include "camel/runtime/program_fwd.h"
 #include "graph.h"
-#include "program.h"
 
 #include <functional>
 #include <utility>

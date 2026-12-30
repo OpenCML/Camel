@@ -11,6 +11,7 @@
 #include "region_opener.h"
 
 #include "camel/core/arrival_table.h"
+#include "camel/core/context/context.h"
 #include "camel/core/global_config.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator.h"
@@ -39,6 +40,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/install.h"
 #include "camel/runtime/loop.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/utils/log.h"
 #include "execute/graph_caller.h"

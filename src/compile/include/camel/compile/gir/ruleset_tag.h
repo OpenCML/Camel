@@ -15,7 +15,6 @@
 #pragma once
 
 #include "camel/compile/gct/tree.h"
-#include "camel/core/context/context.h"
 #include "camel/core/module/module.h"
 #include "camel/core/tags.h"
 

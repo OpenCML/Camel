@@ -8,6 +8,7 @@
 #include "handoff.h"
 #include "handed_over.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/global_config.h"
 #include "camel/core/mm.h"

@@ -9,6 +9,7 @@
 
 #include "tiles/internal/terminal_lift.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/mm/gen.h"
 #include "camel/core/oper_shape.h"
 #include "camel/core/operator_table.h"

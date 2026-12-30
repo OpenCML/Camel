@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: MIT
 
 #include "profiler.h"
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/data.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/module/builtin.h"
 #include "camel/core/operator.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
-#include "src/kernel/profile/core/trace.h"
 #include "src/kernel/profile/advanced/advanced_tracer.h"
+#include "src/kernel/profile/core/trace.h"
 
 #include <iostream>
 #include <string>

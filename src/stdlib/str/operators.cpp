@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "operators.h"
-#include "case_tables.h"
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/string.h"
@@ -12,6 +11,7 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/utils/type.h"
 #include "camel/utils/utf8.h"
+#include "case_tables.h"
 
 #include <cstdint>
 #include <cstring>

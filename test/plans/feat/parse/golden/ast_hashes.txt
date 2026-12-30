@@ -3284,8 +3284,15 @@ c084e4a7b5b9fd6b ok test/cases/compile/with_arguments/computed_type.cml
 41cc20d614be142b ok test/cases/compile/with_arguments/entering_reverse.cml
 ae18a00c192d0cf9 ok test/cases/compile/with_arguments/entering_table.cml
 f39d31d7daeffbcc ok test/cases/compile/with_arguments/fold_library.cml
+2b5ff48c38574f97 ok test/cases/compile/with_arguments/group_local_str.cml
+1f5c747d7e4c28da ok test/cases/compile/with_arguments/group_module_str.cml
+9addbfa495a9b29b ok test/cases/compile/with_arguments/group_shadow.cml
+b30ba3df0c261dcc ok test/cases/compile/with_arguments/group_shadow_diff.cml
+57d4de5517647b97 ok test/cases/compile/with_arguments/group_shadow_unregistered.cml
+fee89a0360123220 ok test/cases/compile/with_arguments/ordinary_enters.cml
 dfd5a8fc71e7607c ok test/cases/compile/with_arguments/overloads_by_count.cml
 37db64cc97ee9aa1 ok test/cases/compile/with_arguments/positions.cml
+c2924cc1d481c166 ok test/cases/compile/with_arguments/slice_short.cml
 05f1560effb7f57e ok test/cases/compile/with_defaults/after_default.cml
 4b07acb6d613c8f2 ok test/cases/compile/with_defaults/callee_unknown.cml
 4f1c21cc9fdfb0a1 ok test/cases/compile/with_defaults/default_not_constant.cml
@@ -4723,8 +4730,6 @@ ccfb561ef72680d2 ok test/cases/modules/module_cache/lib.cml
 093766c55a8a98a5 ok test/cases/modules/module_cache/main_generic.cml
 f87965614f747850 ok test/cases/modules/module_cache/use_a.cml
 98432ccefb2e9e7a ok test/cases/modules/module_cache/use_b.cml
-1031426b8f1a2741 ok test/cases/modules/module_cache_order/main_ab.cml
-925101ed152f8c83 ok test/cases/modules/module_cache_order/main_ba.cml
 7b676d2c067eec77 ok test/cases/modules/module_cache_order/order_a.cml
 dd4c4d9ae4ab0bf3 ok test/cases/modules/module_cache_order/order_b.cml
 8e616a6282dce7c2 ok test/cases/modules/module_cache_order/uses_b.cml

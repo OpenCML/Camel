@@ -6,7 +6,9 @@
 #include "builder_support.h"
 
 #include "camel/compile/expression_depth.h"
+#include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/static_function.h"
+#include "camel/core/context/context.h"
 #include "camel/core/error/abort.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/operator_names.h"
@@ -46,6 +48,24 @@ using namespace camel::core::data;
 using namespace camel::core::type;
 
 namespace camel::compile::gir {
+
+Builder::Builder(const camel::core::context::context_ptr_t &context)
+    : context_(camel::core::context::Context::handleOf(context)),
+      draftOwners_(&ensureDraftOwners(*context_)), draftOwnersScope_(*draftOwners_),
+      programStorage_(std::make_unique<ProgramState>()), program_(programStorage_.get()) {}
+Builder::Builder(
+    const camel::core::context::context_ptr_t &context,
+    camel::core::module::ProgramExports &exports)
+    : context_(camel::core::context::Context::handleOf(context)),
+      draftOwners_(&ensureDraftOwners(*context_)), draftOwnersScope_(*draftOwners_),
+      programStorage_(std::make_unique<ProgramState>(&exports)), program_(programStorage_.get()) {}
+camel::compile::cache::UnitCacheImages &Builder::unitCacheImages() {
+    std::shared_ptr<void> &slot = context_->unitCacheImages();
+    if (!slot) {
+        slot = std::make_shared<camel::compile::cache::UnitCacheImages>();
+    }
+    return *static_cast<camel::compile::cache::UnitCacheImages *>(slot.get());
+}
 
 void Builder::ensureRootGraph() {
     if (program_->rootGraph_) {
@@ -92,14 +112,6 @@ bool Builder::isTopLevelGraph(const DraftGraphBuilder *graph) const {
 bool Builder::atTopLevel() const { return isTopLevelGraph(currGraph_.get()); }
 
 compile_graph_ptr_t Builder::ensureUnitTopGraph(ModuleUnit &unit) {
-    if (unit.entry) {
-        unit.topGraph = program_->rootGraph_;
-        if (unit.topGraph) {
-            unit.topGraphInfo.present    = true;
-            unit.topGraphInfo.topGraphId = camel::runtime::toValue(program_->rootGraph_->graphId());
-        }
-        return unit.topGraph;
-    }
     if (unit.topGraph) {
         return unit.topGraph;
     }
@@ -381,7 +393,10 @@ compile_graph_ptr_t Builder::enterScope(
     staticAccessCache_.clear();
     std::string scopeName = name;
     const bool topLevel             = atTopLevel();
-    const compile_graph_ptr_t outer = topLevel ? program_->rootGraph_ : currGraph_;
+    // The graph a scope is nested in is the one being built: the program root when the top level
+    // is the root, the unit's top graph when the top level is a unit top graph. The splice
+    // (`spliceUnitTopGraphs`) rehomes the top graph's subgraphs to the root.
+    const compile_graph_ptr_t outer = currGraph_;
     if (name.empty()) {
         currGraph_ = createCompileGraph(
             draftOwners(),
@@ -394,7 +409,6 @@ compile_graph_ptr_t Builder::enterScope(
         noteGraphCreator(currGraph_.get());
         if (topLevel) {
             program_->rootSubGraphOwners_[currGraph_.get()] = currentUnit();
-            noteUnitBuilt(currentUnit());
         }
     } else {
         // The functions of one name declared in one block are overloads, one graph each. A
@@ -424,7 +438,6 @@ compile_graph_ptr_t Builder::enterScope(
             insertGraph(name, found);
             if (topLevel) {
                 program_->rootSubGraphOwners_[found.get()] = currentUnit();
-                noteUnitBuilt(currentUnit());
             }
         }
         currGraph_ = found;

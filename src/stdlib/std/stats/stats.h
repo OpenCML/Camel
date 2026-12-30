@@ -27,7 +27,7 @@
 
 #include "camel/execute/pass/opt.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 #include <string>
 #include <vector>

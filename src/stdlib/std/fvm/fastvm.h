@@ -5,6 +5,7 @@
 
 #include "camel/core/arrival_request.h"
 #include "camel/core/arrival_table.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/context/frame.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
@@ -761,7 +762,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     {
         statsPath_ = config.statsPath;
         config_    = config;
-        framePool_.setActivities(&ctx->frameActivities());
+        framePool_.setActivities(ctx::frameActivities(ctx));
         framePool_.registerGcTracer();
 #if ENABLE_FASTVM_JIT
         // A hosted interpreter never runs `apply`, which is where the pass that runs programs

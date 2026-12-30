@@ -27,7 +27,7 @@
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/operator_table.h"
 #include "camel/execute/pass/registration.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 #include <cmath>
 #include <cstddef>

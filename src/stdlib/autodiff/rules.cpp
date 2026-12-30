@@ -12,6 +12,7 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 
 namespace camel::autodiff {

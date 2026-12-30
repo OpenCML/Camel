@@ -23,7 +23,6 @@
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gct/types.h"
 #include "camel/compile/template.h"
-#include "camel/core/context/context.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/module/module.h"
 #include "camel/core/type/base.h"
@@ -96,11 +95,7 @@ inline void instanceIdentityFields(
 
 /// The identity text of the module that declares `tmpl`: the instance key and the rest guard
 /// name the declaration by it, not by the module's short name.
-inline std::string declaringModuleIdentityOf(const camel::compile::Template *tmpl) {
-    return tmpl->module->context() != nullptr
-               ? tmpl->module->context()->moduleIdentity(*tmpl->module)
-               : tmpl->module->name();
-}
+std::string declaringModuleIdentityOf(const camel::compile::Template *tmpl);
 
 /// One `constas` parameter of an instance: the compile-time value the call fixes and the
 /// integer extent an extent-valued parameter reads from it, recorded the same way for an

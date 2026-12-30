@@ -5,7 +5,7 @@
 
 #include "module.h"
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 
 namespace camel::core::module {
 

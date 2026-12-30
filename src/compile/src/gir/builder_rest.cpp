@@ -16,6 +16,7 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "camel/core/context/context.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/typecall.h"
 #include "camel/utils/str.h"
@@ -849,7 +850,10 @@ node_handle_t Builder::inlineRestCall(
     // The declaration identity a callable `with` argument names: a generic function's name gives
     // its declaration (the module's identity and the template's qualified name; a group of
     // generic overloads its group's name), an overload group the module the name is written in
-    // and the group's name, the shape `typeIdentityText` gives a named type. One producer for the
+    // and the group's name, the shape `typeIdentityText` gives a named type. A group or template
+    // the body writes inside itself is that body's declaration: its identity text carries the
+    // place the name has in the source (`callableLocalIdentityText`), so two bodies' groups of
+    // one name (`bump` in `top` and `bump` in `first`) key two instances. One producer for the
     // checker and the builder's key: the hidden `$template:` binding below carries this text and
     // the instance key reads it, so `twice` and `thrice` (one signature) key two instances.
     const auto callableIdentity = [&](const Argument &argument) -> std::string {
@@ -857,6 +861,16 @@ node_handle_t Builder::inlineRestCall(
             known != callableIdentityTexts_.end()) {
             return known->second;
         }
+        gct::node_ptr_t base = argument.expr;
+        for (int depth = 0; depth < 8 && base != nullptr; ++depth) {
+            if (base->type() != GCT::NodeKind::WITH || base->size() == 0) {
+                break;
+            }
+            base = base->at(0);
+        }
+        const std::string written =
+            base != nullptr && base->type() == GCT::NodeKind::DREF ? base->name() : std::string();
+        const bool local = !written.empty() && declaredLocally(written);
         std::string identity;
         if (const auto generic = genericDrefs_.find(argument.node);
             generic != genericDrefs_.end() && generic->second.one() != nullptr) {
@@ -865,32 +879,34 @@ node_handle_t Builder::inlineRestCall(
                 context_ != nullptr && declared.module != nullptr
                     ? context_->moduleIdentity(*declared.module)
                     : (declared.module != nullptr ? declared.module->name() : std::string());
-            const std::string name =
-                declared.decl != nullptr ? declared.decl->qualifiedName : declared.name;
-            identity = camel::compile::callableIdentityText(moduleIdentity, name);
+            if (local) {
+                identity = camel::compile::callableLocalIdentityText(
+                    moduleIdentity,
+                    written,
+                    base->origin());
+            } else {
+                const std::string name =
+                    declared.decl != nullptr ? declared.decl->qualifiedName : declared.name;
+                identity = camel::compile::callableIdentityText(moduleIdentity, name);
+            }
         } else {
-            std::string written;
-            gct::node_ptr_t base = argument.expr;
-            for (int depth = 0; depth < 8 && base != nullptr; ++depth) {
-                if (base->type() != GCT::NodeKind::WITH || base->size() == 0) {
-                    break;
-                }
-                base = base->at(0);
-            }
-            if (base != nullptr && base->type() == GCT::NodeKind::DREF) {
-                written = base->name();
-            }
-            if (written.empty()) {
+            std::string name = written;
+            if (name.empty()) {
                 if (const auto overloads = operatorOverloads_.find(argument.node);
                     overloads != operatorOverloads_.end()) {
-                    written = overloads->second.name;
+                    name = overloads->second.name;
                 }
             }
             const std::string moduleIdentity =
                 context_ != nullptr && module_ != nullptr
                     ? context_->moduleIdentity(*module_)
                     : (module_ != nullptr ? module_->name() : std::string());
-            identity = camel::compile::callableIdentityText(moduleIdentity, written);
+            identity = local && base != nullptr
+                           ? camel::compile::callableLocalIdentityText(
+                                 moduleIdentity,
+                                 name,
+                                 base->origin())
+                           : camel::compile::callableIdentityText(moduleIdentity, name);
         }
         callableIdentityTexts_[argument.node] = identity;
         return identity;

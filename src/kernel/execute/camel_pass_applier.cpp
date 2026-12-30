@@ -8,6 +8,7 @@
 /// that application, and it is the one the pipeline reaches -- a word resolved to a Camel function
 /// is applied here, and nothing between the two copies a run of a pass.
 
+#include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/mm/gen.h"
 #include "camel/core/mm/root_handle.h"
@@ -31,6 +32,7 @@
 #include "camel/execute/pass/params.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/assert.h"

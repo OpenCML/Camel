@@ -52,6 +52,7 @@
 #include "camel/core/module/userdef.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/runtime/program.h"
 #include "camel/utils/path.h"
 
 #include "camel/core/operator_table.h"

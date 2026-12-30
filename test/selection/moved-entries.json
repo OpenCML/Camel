@@ -1869,16 +1869,19 @@
       "split": false
     },
     {
-      "old": "probe.module_cache_numbers/order_ab.numbers",
-      "new": "modules.module_cache_numbers/order_ab.numbers",
-      "plan": "test/plans/feat/modules/module_cache_numbers.plan.toml",
-      "split": false
+      "old": "modules.module_cache_numbers/order_ab.numbers",
+      "removed": true,
+      "why": "S3 P2a deletes the numbering readout (UnitNumbers) this entry was the reading of: a unit's graphs are in the unit's own top graph and the program is assembled from them, so there is no segment numbering to read"
     },
     {
-      "old": "probe.module_cache_numbers/order_ba.numbers",
-      "new": "modules.module_cache_numbers/order_ba.numbers",
-      "plan": "test/plans/feat/modules/module_cache_numbers.plan.toml",
-      "split": false
+      "old": "modules.module_cache_numbers/order_ba.numbers",
+      "removed": true,
+      "why": "the same readout as order_ab.numbers: S3 P2a deletes UnitNumbers"
+    },
+    {
+      "old": "modules.module_cache_numbers/order_cross.load_criteria",
+      "removed": true,
+      "why": "the tool test read the same UnitNumbers digest across both import orders; S3 P2a deletes the readout and the tool"
     },
     {
       "old": "probe.module_cache_ownership/generic_instance.ownership",

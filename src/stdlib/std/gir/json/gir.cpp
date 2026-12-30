@@ -4,6 +4,7 @@
 // Export the materialized runtime graph: IDs and references are data, never parsed labels.
 
 #include "camel/passes/trans/json/gir.h"
+#include "camel/core/context/context.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/rtdata/func.h"
@@ -20,6 +21,7 @@
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph_walk.h"
 #include "camel/runtime/node_roles.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
 #include "camel/runtime/writings.h"

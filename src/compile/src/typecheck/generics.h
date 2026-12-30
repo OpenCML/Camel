@@ -177,6 +177,12 @@ struct GenericsState {
     /// placeholder `()` chooses among these declarations.
     std::unordered_map<std::string, std::vector<const camel::compile::name::Declaration *>>
         callableGroups;
+    /// The overload groups a compile-time callable `with` argument named that a body declares,
+    /// by the identity text the receiver's hidden `$template:` binding carries: the declarations
+    /// are local function nodes rather than module declarations, so they are kept apart from
+    /// `callableGroups` under the same key shape. A call through the parameter chooses among
+    /// these nodes the way a call written at the group's own place does.
+    std::unordered_map<std::string, std::vector<const gct::Node *>> callableLocalGroups;
     /// The round path the current walk is in: one entry per static loop/`static for` round,
     /// `match type` arm, rest/with-rest expansion, rule side or `when` condition, outermost
     /// first. The checker pushes it while it walks a body and the graph builder while it builds

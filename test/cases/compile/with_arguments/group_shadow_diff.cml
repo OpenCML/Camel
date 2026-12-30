@@ -1,0 +1,24 @@
+/* Two function bodies in one module each declare a local `bump` overload group; the module also
+ * declares `bump` for `int`/`float`, and `top()` passes that module group before `first()`
+ * passes its own `string`/`bool` group. The two groups are declarations of different functions,
+ * so the two `tree_map` instances read their own groups. */
+
+import { tree_map } from tree
+
+func bump(x: int) => int { return x + 100 }
+func bump(x: float) => float { return x + 200.5 }
+
+func top() => (int, float) {
+    return tree_map<bump>((10, 20.0))
+}
+
+func first() => (int, int) {
+    func bump(x: string) => int { return len(x) }
+    func bump(x: bool) => int { return if x then 1 else 0 }
+    return tree_map<bump>(("ab", true))
+}
+
+func main() sync {
+    println(top())
+    println(first())
+}

@@ -17,6 +17,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/effect_liveness.h"
+#include "camel/runtime/program.h"
 #include "src/stdlib/std/cxx/opt/generic/rewrite.h"
 
 const Function *DeadWriteTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {

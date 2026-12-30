@@ -20,6 +20,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
+#include "camel/runtime/program.h"
 #include "camel/utils/assert.h"
 
 #include <algorithm>

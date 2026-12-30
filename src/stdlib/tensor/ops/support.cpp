@@ -6,6 +6,7 @@
  */
 
 #include "support.h"
+#include "camel/core/context/context.h"
 #include "camel/core/rtdata/axis.h"
 
 #include "../dtype.h"

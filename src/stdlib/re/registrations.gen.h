@@ -13,7 +13,7 @@
 
 #include <cstddef>
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 
 namespace camel::executor_factories {
 

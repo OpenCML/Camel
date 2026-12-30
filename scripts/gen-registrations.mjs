@@ -76,7 +76,7 @@ function registrationFiles(unit) {
 
     const includes = ['#include <cstddef>']
     if (callers.length > 0) includes.push('#include "camel/execute/pass/detail/graph_caller.h"')
-    if (factories.length > 0) includes.push('#include "camel/core/context/context.h"')
+    if (factories.length > 0) includes.push('#include "camel/core/context/context_fwd.h"')
     if (factKinds.length > 0) includes.push('#include "camel/facts/facts.h"')
 
     // A factory the source writes under `#ifndef NDEBUG` is a debug build's factory, so the table

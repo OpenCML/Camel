@@ -26,6 +26,7 @@
 #include <string>
 #include <vector>
 
+#include "camel/core/error/diagnostics.h"
 #include "camel/core/module/userdef.h"
 
 namespace camel::runtime {

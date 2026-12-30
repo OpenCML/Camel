@@ -137,6 +137,98 @@ namespace loops = loop_types;
 
 using namespace checker_helpers;
 
+camel::core::type::Type *tagParameterType(
+    const camel::core::module::Module &module, camel::core::tag::TagId id, size_t index) {
+    if (module.context() == nullptr) {
+        return nullptr;
+    }
+    const camel::core::tag::ParamType *resolved = module.context()->tagParamType(module, id, index);
+    if (resolved == nullptr || resolved->kind != camel::core::tag::ParamTypeKind::Value) {
+        return nullptr;
+    }
+    return resolved->type;
+}
+
+void collectFieldTagUse(
+    const camel::core::module::Module &module, const gct::TagUse &use,
+    std::vector<ResolvedFieldTag> &tags, std::unordered_set<std::string> &names,
+    std::unordered_set<camel::core::tag::TagId> &seen) {
+    const std::optional<camel::core::tag::TagId> id =
+        camel::compile::gir::resolveTagUse(module, module.context()->programExports(), use.name);
+    if (!id.has_value()) {
+        return; // the graph builder reports the undeclared tag when it reads the facts
+    }
+    const camel::core::tag::Decl *decl = camel::core::tag::get(*id);
+    if (decl == nullptr) {
+        return;
+    }
+    if (decl->isGroup()) {
+        if (!seen.insert(*id).second) {
+            return;
+        }
+        for (const Reference &member : decl->aliases) {
+            gct::TagUse memberUse = use;
+            memberUse.name        = member.toString();
+            collectFieldTagUse(module, memberUse, tags, names, seen);
+        }
+        return;
+    }
+    if ((decl->on & camel::core::tag::Field) == 0) {
+        return; // the builder reports a tag written where it does not apply
+    }
+    std::vector<camel::compile::field_tags::Argument> arguments;
+    camel::core::data::StructDataFactory argumentRecord;
+    bool argumentsKnown = true;
+    for (size_t i = 0; i < use.args.size(); ++i) {
+        const std::string name = i < decl->params.size() ? decl->params[i].name : std::to_string(i);
+        camel::core::type::Type *type = nullptr;
+        if (i < decl->params.size()) {
+            type = tagParameterType(module, *id, i);
+        } else if (decl->variadic && !decl->params.empty()) {
+            type = tagParameterType(module, *id, decl->params.size() - 1);
+        } else if (decl->names) {
+            type = camel::core::type::Type::String();
+        }
+        if (type == nullptr) {
+            return; // a function or unresolved argument has no readable value here
+        }
+        arguments.push_back(camel::compile::field_tags::Argument{name, type});
+        const gct::node_ptr_t argument = i < use.args.size() ? use.args[i] : nullptr;
+        if (argument != nullptr && argument->type() == gct::NodeKind::DATA) {
+            argumentRecord.add(name, argument->data());
+        } else {
+            argumentsKnown = false;
+        }
+    }
+    camel::core::data::data_ptr_t tagValue;
+    if (argumentsKnown) {
+        camel::core::type::Type *argumentsType =
+            camel::compile::field_tags::argumentsType(arguments);
+        tagValue = argumentRecord.buildAs(tt::as_ptr<camel::core::type::StructType>(argumentsType));
+        if (tagValue == nullptr) {
+            tagValue = argumentRecord.build();
+        }
+    }
+    // Two tags of one name would be one field of the record. The builder reports the
+    // conflict when it reads the facts; the checker keeps the first for the type it binds.
+    if (!names.insert(decl->ident).second) {
+        return;
+    }
+    tags.push_back(
+        ResolvedFieldTag{
+            decl->name,
+            camel::compile::field_tags::Tag{
+                decl->ident,
+                camel::compile::field_tags::argumentsType(arguments)},
+            std::move(tagValue)});
+}
+
+std::string declaringModuleIdentityOf(const camel::compile::Template *tmpl) {
+    return tmpl->module->context() != nullptr
+               ? tmpl->module->context()->moduleIdentity(*tmpl->module)
+               : tmpl->module->name();
+}
+
 struct TypeChecker::Impl {
     /// The checker's private overlay. A node of another tree (a body read on demand walks nodes
     /// of its own declaring tree) is kept under its owning tree and its node id there: node ids
@@ -2612,7 +2704,8 @@ struct TypeChecker::Impl {
     bool callableWithArgument(
         const gct::node_ptr_t &argument, std::string &identity,
         std::vector<camel::core::type::Type *> &boundTypes,
-        std::vector<const name::Declaration *> *groupDeclarations = nullptr) const {
+        std::vector<const name::Declaration *> *groupDeclarations = nullptr,
+        std::vector<const gct::Node *> *localGroup                = nullptr) const {
         gct::node_ptr_t base = argument;
         std::vector<gct::node_ptr_t> boundArgs;
         for (int depth = 0; depth < 8 && base != nullptr; ++depth) {
@@ -2669,7 +2762,17 @@ struct TypeChecker::Impl {
                     return false; // one ordinary function: a function value
                 }
             }
-            identity = camel::compile::callableIdentityText(currentModuleIdentity, written);
+            // A group written inside a body is that body's declaration, not the module's: the
+            // identity text carries the place the written name has in its source, so two bodies'
+            // groups of one name are two declarations and their instances do not mix. The
+            // builder computes the same text from the same name and the same place.
+            identity = camel::compile::callableLocalIdentityText(
+                currentModuleIdentity,
+                written,
+                base->origin());
+            if (localGroup != nullptr) {
+                *localGroup = local;
+            }
             return true;
         }
         if (row.ownNative || row.opened || row.owner != nullptr) {
@@ -2780,16 +2883,23 @@ struct TypeChecker::Impl {
                 }
                 CallableWithArg found;
                 std::vector<const name::Declaration *> groupDeclarations;
+                std::vector<const gct::Node *> localGroup;
                 if (!callableWithArgument(
                         site.withArgs[k].node,
                         found.identity,
                         found.boundTypes,
-                        &groupDeclarations)) {
+                        &groupDeclarations,
+                        &localGroup)) {
                     continue;
                 }
                 if (!groupDeclarations.empty()) {
                     if (generics != nullptr) {
                         generics->callableGroups[found.identity] = std::move(groupDeclarations);
+                    }
+                }
+                if (!localGroup.empty()) {
+                    if (generics != nullptr) {
+                        generics->callableLocalGroups[found.identity] = std::move(localGroup);
                     }
                 }
                 std::vector<std::string> patternVars;
@@ -8080,7 +8190,8 @@ struct TypeChecker::Impl {
     /// record names the call as through-value, not as a declaration under the written name. A
     /// with parameter bound to an overload group has the group's empty placeholder type `()`
     /// instead of one function type; its call chooses among the group's declarations and records
-    /// the selected signature the same way.
+    /// the selected signature the same way. The group is the module's declarations or the local
+    /// nodes of the body that wrote it, whichever the identity text names.
     void fillLocalValueCallee(UseSite &site, const std::string &name, bool concreteOnly) const {
         if (!site.localCandidates.empty() || !site.row.held) {
             return;
@@ -8098,6 +8209,11 @@ struct TypeChecker::Impl {
                 if (const auto group = generics->callableGroups.find(identity->toString());
                     group != generics->callableGroups.end()) {
                     site.localValueDeclarations = group->second;
+                    return;
+                }
+                if (const auto local = generics->callableLocalGroups.find(identity->toString());
+                    local != generics->callableLocalGroups.end()) {
+                    site.localCandidates = local->second;
                     return;
                 }
             }

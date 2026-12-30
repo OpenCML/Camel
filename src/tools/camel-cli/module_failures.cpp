@@ -3,6 +3,7 @@
 
 #include "module_failures.h"
 
+#include "camel/core/context/context.h"
 #include <memory>
 #include <ostream>
 #include <unordered_set>

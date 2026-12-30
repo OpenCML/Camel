@@ -17,7 +17,8 @@
 namespace camel::compile::gir {
 
 void forEachReachableGraph(
-    const graph_ptr_t &root, const std::function<void(const graph_ptr_t &)> &visitor) {
+    const graph_ptr_t &root, const std::function<void(const graph_ptr_t &)> &visitor,
+    const std::vector<graph_ptr_t> *rootSubGraphs) {
     std::unordered_set<DraftGraphBuilder *> visited;
 
     std::function<void(const graph_ptr_t &)> visit = [&](const graph_ptr_t &curr) {
@@ -27,7 +28,8 @@ void forEachReachableGraph(
 
         visitor(curr);
 
-        for (const auto &subGraph : curr->subGraphs()) {
+        const bool rootSubs = rootSubGraphs != nullptr && curr.get() == root.get();
+        for (const auto &subGraph : rootSubs ? *rootSubGraphs : curr->subGraphs()) {
             visit(subGraph);
         }
 

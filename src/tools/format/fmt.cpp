@@ -6,6 +6,7 @@
 #include <cctype>
 #include <regex>
 
+#include "camel/core/context/context.h"
 #include "camel/core/resource_semantics.h"
 
 using namespace std;

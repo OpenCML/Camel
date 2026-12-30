@@ -3,6 +3,7 @@
 
 #include "function_emitter.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/func.h"
@@ -22,6 +23,7 @@
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/storage_reuse.h"
 
 #include <algorithm>

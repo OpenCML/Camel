@@ -17,7 +17,8 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
+#include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/graph/graph.h"
 #include "camel/runtime/graph.h"

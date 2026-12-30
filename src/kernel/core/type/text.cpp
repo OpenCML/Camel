@@ -11,6 +11,7 @@
  */
 
 #include "camel/core/type/text.h"
+#include "camel/core/context/context.h"
 
 #include "camel/core/module/module.h"
 #include "camel/core/type/base.h"

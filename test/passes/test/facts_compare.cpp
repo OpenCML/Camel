@@ -7,6 +7,7 @@
 
 #include "facts_compare.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/operator_table.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/facts/arrangeable.h"
@@ -19,6 +20,7 @@
 #include "camel/graph/graph_placement.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/graph/oper_shape.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 
 #include <array>

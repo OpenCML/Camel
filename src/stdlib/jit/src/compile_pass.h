@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/execute/pass/base.h"
 
 #include <memory>

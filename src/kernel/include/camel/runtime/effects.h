@@ -10,7 +10,6 @@
 #pragma once
 
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
 
 namespace camel::runtime {
 

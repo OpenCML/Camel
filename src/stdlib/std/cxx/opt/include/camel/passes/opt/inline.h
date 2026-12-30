@@ -14,7 +14,6 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
 #include "camel/runtime/draft_inline.h"
 
 namespace camel::passes::opt {

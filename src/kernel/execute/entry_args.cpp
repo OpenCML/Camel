@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/execute/entry_args.h"
+#include "camel/core/context/context.h"
 
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/runtime.h"
@@ -22,6 +23,7 @@
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/draft_types.h"
+#include "camel/runtime/program.h"
 #include "camel/utils/number_text.h"
 #include "camel/utils/path.h"
 #include "camel/utils/utf8.h"
@@ -45,6 +47,17 @@ namespace camel::execute {
 namespace mm     = camel::core::mm;
 namespace rtdata = camel::core::rtdata;
 namespace type   = camel::core::type;
+
+const camel::core::type::Type *
+entryResultType(const camel::core::context::Context &context, camel::runtime::GCGraph *graph) {
+    if (!context.entryResultDeclared()) {
+        return nullptr;
+    }
+    if (graph == nullptr || graph->funcType() == nullptr || !graph->funcType()->hasExitType()) {
+        return nullptr;
+    }
+    return graph->funcType()->exitType();
+}
 
 using camel::core::error::RuntimeDiag;
 using camel::runtime::gc_node_ref_t;

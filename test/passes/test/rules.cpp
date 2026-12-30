@@ -14,6 +14,7 @@
 #include "camel/runtime/draft_session.h"
 #include "runtime/graph_build.h"
 #include "camel/passes/test/cost.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/rules.h"
 #include "camel/runtime/frozen_resource_owner.h"
 

@@ -7,6 +7,7 @@
  * edit as the control.
  */
 
+#include "camel/core/context/context.h"
 #include "camel/core/operator_names.h"
 #include "camel/passes/test/edges.h"
 #include "camel/facts/arrangeable.h"
@@ -24,6 +25,7 @@
 #include "runtime/graph_build.h"
 
 #include "camel/core/operator_table.h"
+#include "camel/runtime/program.h"
 #include <algorithm>
 #include <array>
 #include <exception>

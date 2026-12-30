@@ -7,7 +7,7 @@
 
 #include "camel/execute/pass/params.h"
 #include "camel/execute/pass/runtime_trans.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 #include <cstddef>
 

@@ -20,6 +20,7 @@
 
 #include "builder_support.h"
 #include "camel/compile/gir/ruleset_tag.h"
+#include "camel/core/context/context.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/primary.h"

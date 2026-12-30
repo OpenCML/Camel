@@ -25,6 +25,7 @@
 #include "camel/passes/test/anchor.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/program.h"
 
 using camel::passes::test::anchorNode;
 using camel::passes::test::blankNode;

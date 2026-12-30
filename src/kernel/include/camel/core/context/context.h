@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/context/module_resolver.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/runtime.h"
@@ -69,19 +70,6 @@ namespace camel::core::context {
 
 class Frame;
 class FrameActivities;
-class Context;
-
-using context_ptr_t = std::shared_ptr<Context>;
-using module_ptr_t  = std::shared_ptr<module::Module>;
-
-/// The worker threads a run may use when nothing gave a number: the machine's core count, at least
-/// 1. Reading it creates nothing.
-size_t hardwareThreadCount();
-
-/// How many `Context` objects are alive in this process right now. Read-only: it counts what the
-/// constructor and the destructor do and changes nothing else, so a reading that builds a context
-/// in a scope can tell whether that context was destroyed when the scope ended.
-size_t liveContextCount() noexcept;
 
 struct EntryConfig {
     std::string entryDir;                 // root path of the context, used for loading modules

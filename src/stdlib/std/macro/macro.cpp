@@ -18,6 +18,7 @@
 
 #include "camel/execute/pass/registration.h"
 #include "camel/graph/graph_view.h"
+#include "camel/runtime/program.h"
 
 namespace {
 

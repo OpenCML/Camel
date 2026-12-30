@@ -20,6 +20,7 @@
 #include "emitter.h"
 #include "lowering.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/node_attrs.h"
@@ -56,6 +57,7 @@
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/operator_instance.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/assert.h"

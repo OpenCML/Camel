@@ -19,7 +19,7 @@
 /// representation type in this file would make this file one more place to change when the
 /// representation changes, which is exactly what reading through the view avoids.
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/program.h"
 
@@ -42,32 +42,8 @@ using GraphHandle = std::remove_reference_t<
 /// in the graphs of that program while it runs. Null when no program the context holds has a graph
 /// whose view this is (a graph of an earlier run, of another context): the caller says so rather
 /// than following the null.
-inline GraphHandle
-graphOf(const camel::core::context::context_ptr_t &ctx, const camel::graph::GraphView *view) {
-    if (ctx == nullptr || view == nullptr) {
-        return nullptr;
-    }
-    if (const camel::runtime::Program *program = ctx->entryProgram()) {
-        for (GraphHandle graph : program->graphs()) {
-            if (graph != nullptr && &graph->view() == view) {
-                return graph;
-            }
-        }
-    }
-    GraphHandle found = nullptr;
-    ctx->forEachRuntimeProgram([&](const camel::runtime::Program &program) {
-        if (found != nullptr) {
-            return;
-        }
-        for (GraphHandle graph : program.graphs()) {
-            if (graph != nullptr && &graph->view() == view) {
-                found = graph;
-                return;
-            }
-        }
-    });
-    return found;
-}
+GraphHandle
+graphOf(const camel::core::context::context_ptr_t &ctx, const camel::graph::GraphView *view);
 
 /// The view of a graph: the face a reader is given.
 template <typename Handle> inline const camel::graph::GraphView *viewOf(Handle graph) {

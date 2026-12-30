@@ -16,7 +16,7 @@
 // driver that dispatches a pipeline word) can include it: the declaration is the interface, and
 // src/kernel/execute/ keeps an include shim under the old name so nothing else moves.
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/execute/pass/detail/pass_spec.h"
 #include "camel/execute/pass/params.h"

@@ -7,6 +7,7 @@
 // pattern needs.
 
 #include "builder_internal.h"
+#include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics/messages/syntax.h"
 
 /*

@@ -20,7 +20,7 @@
 #include "camel/core/mm/alloc/allocator.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/type/base.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 #include "camel/runtime/writings.h"
 
 #include <cstddef>

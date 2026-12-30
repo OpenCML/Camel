@@ -29,6 +29,7 @@
 #include "camel/compile/cache/unit_interface.h"
 #include "camel/compile/gct.h"
 #include "camel/compile/template.h"
+#include "camel/core/context/context.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/enum.h"

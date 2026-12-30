@@ -37,6 +37,7 @@
 #include "camel/runtime/install.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/operator_reuse.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/storage_reuse.h"

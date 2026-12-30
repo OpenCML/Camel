@@ -20,6 +20,7 @@
  */
 
 #include "indexing.h"
+#include "camel/core/context/context.h"
 #include "camel/core/rtdata/axis.h"
 
 #include "../kernels/layout.h"

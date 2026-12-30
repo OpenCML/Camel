@@ -3,6 +3,7 @@
 
 // Public region compilation pass. Device selection happens at execution time.
 
+#include "camel/core/context/context.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/tags.h"
 #include "camel/execute/pass/opt.h"

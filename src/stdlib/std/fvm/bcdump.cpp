@@ -5,6 +5,7 @@
 
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "compile.h"
 #include "hosted.h"

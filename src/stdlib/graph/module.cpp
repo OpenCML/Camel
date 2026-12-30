@@ -29,7 +29,7 @@
 #include "camel/execute/executor.h"
 #include "camel/execute/pass/base.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 #include "registrations.gen.h"
 #include <optional>

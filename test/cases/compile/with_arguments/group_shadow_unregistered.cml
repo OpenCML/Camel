@@ -1,0 +1,17 @@
+/* A module-level `bump` overload group and a same-named local group whose signatures differ;
+ * the module-level group is never passed as a `with` value anywhere. */
+
+import { tree_map } from tree
+
+func bump(x: int) => int { return x + 100 }
+func bump(x: float) => float { return x + 200.5 }
+
+func first() => (int, int) {
+    func bump(x: string) => int { return len(x) }
+    func bump(x: bool) => int { return if x then 1 else 0 }
+    return tree_map<bump>(("ab", true))
+}
+
+func main() sync {
+    println(first())
+}

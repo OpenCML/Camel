@@ -277,7 +277,7 @@ void publish(
         // rule's module, built from the declarations of the builder that holds the rule, so the
         // function values stay with the program that reads them and no other program's table is
         // borrowed.
-        owner->buildEnvTables(*program);
+        owner->buildEnvTables(*program, true);
         homeTable = homeTableOf(program, moduleKey);
     }
     if (homeTable != nullptr) {

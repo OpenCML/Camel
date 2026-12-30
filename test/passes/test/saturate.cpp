@@ -18,6 +18,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/writings.h"
 #include "camel/passes/test/cost.h"
 

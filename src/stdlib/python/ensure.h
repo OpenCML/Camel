@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 
 /// Called at the top of every operator of the module, before it takes the GIL.
 ///

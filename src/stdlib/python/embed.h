@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/utils/env.h"
 #include "camel/utils/once.h"
 #include "camel/utils/path.h"
@@ -383,21 +383,6 @@ inline void ensureInitialized() {
 // Lets Python code import modules beside the entry script (e.g. test/cases/modules/std/python/).
 // The interpreter can predate the script's context (another module created it), so a module syncs
 // its own entry directory at its first use.
-inline void ensureContextPathsInPath(camel::core::context::Context &ctx) {
-    if (!Py_IsInitialized())
-        return;
-    try {
-        py::module_ sys      = py::module_::import("sys");
-        py::module_ os       = py::module_::import("os");
-        py::object normalize = py::cpp_function([&os](const std::string &value) {
-            py::object pathMod = os.attr("path");
-            return pathMod.attr("normcase")(pathMod.attr("normpath")(value));
-        });
-        py::list path        = sys.attr("path");
-        detail::prepend_path_if_missing(path, normalize, ctx.entryDir());
-    } catch (...) {
-        // Failing to add a path does not block the interpreter.
-    }
-}
+void ensureContextPathsInPath(camel::core::context::Context &ctx);
 
 } // namespace camel::pyembed

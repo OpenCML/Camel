@@ -6,6 +6,7 @@
  */
 
 #include "generic.h"
+#include "camel/core/context/context.h"
 #include "camel/facts/chain_place.h"
 #include "camel/graph/graph_view.h"
 
@@ -50,6 +51,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/operator_instance.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/stream_constructs.h"
 
 #include <algorithm>
