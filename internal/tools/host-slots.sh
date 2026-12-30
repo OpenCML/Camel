@@ -884,19 +884,27 @@ export CAMEL_PLAN_TARGET='test/plans/feat/probe.plan.toml'
 exec 5>>'$f'
 CAMEL_SLOT_DIR='$st_dir' bash '$0' install-lock shared 5 '$dir'
 : > '$st_dir/ready-e'
-sleep 5 5>&-
+sleep 40 5>&-
 EOF
     rm -f "$st_dir/ready-e"
     bash "$run_dir/run.sh" >/dev/null 2>&1 &
     reader=$!
-    while [ ! -e "$st_dir/ready-e" ] && [ "$waited" -lt 50 ]; do sleep 0.1; waited=$((waited + 1)); done
+    while [ ! -e "$st_dir/ready-e" ] && [ "$waited" -lt 300 ]; do sleep 0.1; waited=$((waited + 1)); done
     ( exec 5>>"$f"
       CAMEL_SLOT_DIR="$st_dir" bash "$0" install-lock exclusive 5 "$dir" 2>"$st_dir/writer-e.err"
       sleep 2 5>&- ) >/dev/null 2>&1 &
     writer=$!
-    sleep 2
-    grep -q "waiting for 1 reading(s) of $dir to finish: run 4242-00000000000000, plan test/plans/feat/probe.plan.toml, up [0-9]*s" "$st_dir/writer-e.err"
-    local rc=$?
+    # Read until the line is there: on a loaded host the writer may take seconds to say it, and the
+    # reader outlives the whole wait.
+    local rc=1
+    waited=0
+    while [ "$rc" != 0 ] && [ "$waited" -lt 300 ]; do
+        grep -qs "waiting for 1 reading(s) of $dir to finish: run 4242-00000000000000, plan test/plans/feat/probe.plan.toml, up [0-9]*s" "$st_dir/writer-e.err"
+        rc=$?
+        [ "$rc" = 0 ] || sleep 0.1
+        waited=$((waited + 1))
+    done
+    [ "$rc" = 0 ] || sed 's/^/  the writer said: /' "$st_dir/writer-e.err"
     kill "$reader" "$writer" 2>/dev/null
     [ "$rc" = 0 ]
 }
