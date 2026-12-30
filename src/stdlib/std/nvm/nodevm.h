@@ -134,11 +134,11 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
 
         camel::runtime::GCGraph *runtimeGraph = nullptr;
         ctx::Frame *frame                     = nullptr;
-        // program-holder-exempt: kept-by-another-root -- the program the walk's call ids are read
-        // in: the run's (rooted by RunPrograms::beginAt) or a callee value's closure program, held
-        // by the value for the call.
-        const camel::runtime::Program *closure = nullptr;
-        const camel::runtime::ExecPlan *plan   = nullptr;
+        /// The program the walk's call ids are read in, rooted by the walk for as long as the walk
+        /// holds it: a walk a producer suspends keeps its closure across safepoints. A tail call
+        /// replaces it, and the walk's previous closure is let go with its root.
+        camel::runtime::ProgramHold closure;
+        const camel::runtime::ExecPlan *plan = nullptr;
         std::span<const gc_node_ref_t> nodes;
         std::vector<camel::runtime::ExecNode> recordsOf;
         const camel::runtime::ExecNode *records = nullptr;

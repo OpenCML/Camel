@@ -142,6 +142,21 @@ void Program::unpinHolder() const {
     }
 }
 
+const Program *traceHeldProgram(
+    const Program *program, const camel::core::rtdata::Object::RefRelocator &relocate,
+    camel::core::rtdata::RefTraceInfo info) {
+    if (program == nullptr ||
+        !camel::core::mm::graphSpace().isAllocated(const_cast<Program *>(program))) {
+        return program;
+    }
+    // The program is a graph-space object like the graphs: the collector moves it the way it
+    // moves any other object, through the slot that names it, and the slot is written back here.
+    return static_cast<const Program *>(relocate(
+        static_cast<camel::core::rtdata::Object *>(const_cast<Program *>(program)),
+        nullptr,
+        std::move(info)));
+}
+
 void Program::note(GCGraph *graph, GraphId id) { manager_->noteGraph(graph, id); }
 
 void Program::noteAll() {

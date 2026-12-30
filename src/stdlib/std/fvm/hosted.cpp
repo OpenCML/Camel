@@ -69,8 +69,10 @@ FastVMHostImage::~FastVMHostImage() {
 void FastVMHostImage::build(
     const ctx::context_ptr_t &context, const camel::runtime::Program &program,
     std::span<camel::runtime::GCGraph *const> graphs, bool allowRuntimeGraphs, bool emitWaits) {
-    GUARD(codes_.empty() && entries_.empty(), "A host image is built once.");
-    program_       = &program;
+    GUARD(codes_.empty() && programs_.empty(), "A host image is built once.");
+    const auto &owner = context ? context : program.context();
+    GUARD(owner != nullptr, "A host image is built for a program in a context.");
+    program_       = camel::runtime::ProgramHold(*owner, &program);
     appendAllowed_ = allowRuntimeGraphs;
     emitWaits_     = emitWaits;
     if (graphs.empty()) {
@@ -102,13 +104,15 @@ void FastVMHostImage::build(
         [](camel::runtime::GCGraph *) { return std::optional<size_t>{}; },
         0,
         pcOriginsImage_);
-    codes_   = std::move(linked.codes);
-    graphs_  = std::move(linked.graphs);
-    entries_ = std::move(linked.offsetMap);
+    codes_  = std::move(linked.codes);
+    graphs_ = std::move(linked.graphs);
     // This program's entries are the build's; another program's are appended when a function
     // value names it at run time.
-    programEntries_[&program] = entries_;
-    programLoopPcs_[&program] = std::move(linked.loopPcs);
+    auto built     = std::make_unique<ProgramBytecode>();
+    built->program = camel::runtime::ProgramHold(*owner, &program);
+    built->entries = std::move(linked.offsetMap);
+    built->loopPcs = std::move(linked.loopPcs);
+    programs_.push_back(std::move(built));
     // The image's bytecodes are a code image of their own, not the pass's own vector: publish
     // the ranges in the version state a JIT compile reads (`entryPc`, `graphLength`), the same
     // words `apply` publishes for an own image. The compiler table the compile also writes
@@ -144,18 +148,18 @@ void FastVMHostImage::build(
 }
 
 std::optional<size_t> FastVMHostImage::entryOf(const camel::runtime::GCGraph *graph) const {
-    return entryOf(graph, program_);
+    return entryOf(graph, program_.get());
 }
 
 std::optional<size_t> FastVMHostImage::entryOf(
     const camel::runtime::GCGraph *graph, const camel::runtime::Program *program) const {
     std::shared_lock lock(tableMutex_);
-    const auto programIt = programEntries_.find(program);
-    if (programIt == programEntries_.end()) {
+    const ProgramBytecode *bytecode = bytecodeOf(program);
+    if (bytecode == nullptr) {
         return std::nullopt;
     }
-    const auto it = programIt->second.find(const_cast<camel::runtime::GCGraph *>(graph));
-    return it == programIt->second.end() ? std::nullopt : std::optional<size_t>{it->second};
+    const auto it = bytecode->entries.find(const_cast<camel::runtime::GCGraph *>(graph));
+    return it == bytecode->entries.end() ? std::nullopt : std::optional<size_t>{it->second};
 }
 
 std::optional<FastVMHostImage::PcProgram>
@@ -179,10 +183,10 @@ FastVMHostImage::programAtPc(const camel::runtime::GCGraph *graph, size_t pc) co
         if (it->runtimeGraph != graph || pc >= it->offset + it->length) {
             return std::nullopt;
         }
-        for (const auto &[candidate, entries] : programEntries_) {
-            const auto entry = entries.find(const_cast<camel::runtime::GCGraph *>(graph));
-            if (entry != entries.end() && entry->second == it->offset) {
-                return PcProgram{it->offset, candidate};
+        for (const auto &record : programs_) {
+            const auto entry = record->entries.find(const_cast<camel::runtime::GCGraph *>(graph));
+            if (entry != record->entries.end() && entry->second == it->offset) {
+                return PcProgram{it->offset, record->program.get()};
             }
         }
         return std::nullopt;
@@ -227,23 +231,23 @@ FastVMHostImage::loopPcsOfAtPc(const camel::runtime::GCGraph *graph, size_t pc) 
     }
     // The range that holds the pc is one program's entry for the graph: the entry tables name
     // that program, and its loop places are the pcs its bytecode range was compiled with.
-    const auto programIt = programLoopPcs_.find(owner->program);
-    if (programIt == programLoopPcs_.end()) {
+    const ProgramBytecode *bytecode = bytecodeOf(owner->program);
+    if (bytecode == nullptr) {
         return nullptr;
     }
-    const auto pcs = programIt->second.find(const_cast<camel::runtime::GCGraph *>(graph));
-    return pcs == programIt->second.end() ? nullptr : &pcs->second;
+    const auto pcs = bytecode->loopPcs.find(const_cast<camel::runtime::GCGraph *>(graph));
+    return pcs == bytecode->loopPcs.end() ? nullptr : &pcs->second;
 }
 
 const std::vector<LoopPc> *FastVMHostImage::loopPcsOf(
     const camel::runtime::GCGraph *graph, const camel::runtime::Program *program) const {
     std::shared_lock lock(tableMutex_);
-    const auto programIt = programLoopPcs_.find(program);
-    if (programIt == programLoopPcs_.end()) {
+    const ProgramBytecode *bytecode = bytecodeOf(program);
+    if (bytecode == nullptr) {
         return nullptr;
     }
-    const auto it = programIt->second.find(const_cast<camel::runtime::GCGraph *>(graph));
-    return it == programIt->second.end() ? nullptr : &it->second;
+    const auto it = bytecode->loopPcs.find(const_cast<camel::runtime::GCGraph *>(graph));
+    return it == bytecode->loopPcs.end() ? nullptr : &it->second;
 }
 
 size_t FastVMHostImage::appendGraph(
@@ -329,14 +333,28 @@ size_t FastVMHostImage::appendGraph(
         for (const BytecodeIndex &range : linked.graphs) {
             graphs_.push_back(range);
         }
-        for (const auto &[runtimeGraph, offset] : linked.offsetMap) {
-            programEntries_[&program].emplace(runtimeGraph, offset);
-            if (&program == program_) {
-                entries_.emplace(runtimeGraph, offset);
+        ProgramBytecode *bytecode = nullptr;
+        for (const auto &record : programs_) {
+            if (record->program.get() == &program) {
+                bytecode = record.get();
+                break;
             }
         }
+        if (bytecode == nullptr) {
+            // A function value named this program for its graph: the image roots it from the
+            // record it publishes the bytecode under, for as long as the image holds them.
+            const auto &owner = context ? context : program.context();
+            GUARD(owner != nullptr, "A host image appends a graph for a program in a context.");
+            auto record     = std::make_unique<ProgramBytecode>();
+            record->program = camel::runtime::ProgramHold(*owner, &program);
+            bytecode        = record.get();
+            programs_.push_back(std::move(record));
+        }
+        for (const auto &[runtimeGraph, offset] : linked.offsetMap) {
+            bytecode->entries.emplace(runtimeGraph, offset);
+        }
         for (auto &[runtimeGraph, pcs] : linked.loopPcs) {
-            programLoopPcs_[&program].emplace(runtimeGraph, std::move(pcs));
+            bytecode->loopPcs.emplace(runtimeGraph, std::move(pcs));
         }
     }
     appendedGraphs_.fetch_add(linked.graphs.size(), std::memory_order_relaxed);

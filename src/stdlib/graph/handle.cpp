@@ -622,19 +622,16 @@ void Handle::updateRefs(const rtdata::Object::RefRelocator &relocate, const Type
                 .slotName  = "function",
             }));
     }
-    if (closure_ == nullptr || !mm::graphSpace().isAllocated(const_cast<Program *>(closure_))) {
-        return;
-    }
-    closure_ = static_cast<const Program *>(relocate(
-        static_cast<rtdata::Object *>(const_cast<Program *>(closure_)),
-        nullptr,
+    closure_ = camel::runtime::traceHeldProgram(
+        closure_,
+        relocate,
         rtdata::RefTraceInfo{
             .owner     = this,
             .ownerType = type,
             .slotType  = nullptr,
             .ownerKind = "Handle",
             .slotName  = "closure",
-        }));
+        });
 }
 
 void Handle::finalize() noexcept {

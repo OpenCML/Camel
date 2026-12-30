@@ -168,11 +168,7 @@ inline void fastVmCallBoundarySafepoint() {
 struct HigherOrderCallSite {
     camel::runtime::GCGraph *runtimeGraph = nullptr;
     size_t entryPc                        = 0;
-    /// The program whose table the callee's bytecode was made for; the function value names it.
-    // program-holder-exempt: kept-by-another-root -- the call site names the closure program of
-    // the callee value; the frame holds that value for the call and the run roots the pass's
-    // program.
-    const camel::runtime::Program *program = nullptr;
+
 };
 
 struct FastVMConfig {

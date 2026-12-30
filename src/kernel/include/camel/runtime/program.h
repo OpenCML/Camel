@@ -1021,6 +1021,16 @@ std::vector<GraphEdge> graphEdges(
     return edges;
 }
 
+/// Traces the program a heap value holds (a handle's closure, a stream's recipe): the value's
+/// `updateRefs` hands the program it names here, and the collector marks it through this slot and
+/// follows it where the graph space moves it. A program the graph space does not hold is answered
+/// as it was: a value names a program only while the graph space allocates it. The value also
+/// pins the program through `Program::pinHolder` while it holds it, so count mode, where no trace
+/// runs, keeps the program alive as well.
+const Program *traceHeldProgram(
+    const Program *program, const camel::core::rtdata::Object::RefRelocator &relocate,
+    camel::core::rtdata::RefTraceInfo info);
+
 /// The closure program of `function`: the program whose root is the value's graph and whose
 /// tables are the closure of its environment table. The program is determined by the pair
 /// (graph version, environment table), is built once by the first ask for that pair and is kept
