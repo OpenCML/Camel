@@ -1438,3 +1438,5 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 ## 2026-12-30T10:00+08:00 1194 开卡（D-1230-50 release 十四处）；403 等批 47
 - **C-1216-1194 开卡（D-1230-50）**：参考文档说法不一的十四处（exclusive/view/loop by 从词法文法删；streams 3.5、原则 5.2、repetition 8、find、try 后缀 !、sleep、write_text、heap、遍保留故障计算、#impl、不写 panic 却会故障的原生算子、return 后语句、顶层值故障、下标越界）——只改文档与已判定文法删项、不改编译器语义；原则 5.2 改法先报 DM；第 8/12 条无算子/无诊断先报；改了哪几页回 DM；给 lane-graph-fuse、树 prl-584b、基底 `a99af529f2`。开工三报：5.2 拟文已报 DM（默认按拟文）、heap 有算子访问不删、第 12 条有诊断 `StatementAfterReturn`（0x000201，例 `statement_after_return_sync.cml`）。
 - **403**：按 D-1230-49 等批 47 落点；批 47＝1174 打头＋1123＋759（前置自测绿、在编）；落点后 checkout 新尖、grep `CompileCheck`、起 `promote.mjs start --publish`、报 `[compile]` 秒数＋ccache 命中数（D-1230-46）。
+
+## 2026-12-30T12:06+08:00 关卡 C-1216-1194（af9a5a5c84）：resourceDecl/loopExpr 措辞与 node_kinds.def 注释；批 49 落 6f34fd3b465b（合并 6f34fd3b46，第二父 af9a5a5c84）

@@ -2572,3 +2572,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-30T10:38+08:00 关卡 C-1216-958（a94b90391a）：958 枝已入批 30（合并 a94b90391a）：linear_read 四数分支 as T[]、新例 pick_at_open_rank_under_a_second_lift 四后端绿；after 1123 落批 47（4c0b0e739915）后 grad_vjp_g_linear known_fail 已摘、四后端 [2,2,2,2] 绿；余 1176 pair 归 1177/1189。
 
 ## 2026-12-30T11:51+08:00 关卡 C-1216-1198（e1e3286034）：graph node_kinds_match_the_graph 随 1172 落 e48b324bfa 转绿（修 e1e3286034b；合并 c3c0d6bb34）
+
+## 2026-12-30T12:06+08:00 关卡 C-1216-1200（572ceb0d4a）：split 先 foldLoopOf 再特化剩余调用；7 条 autodiff fold 红转绿、整 plan 30/30；批 49 落 6f34fd3b465b（合并 0eb66dba5d，第二父 572ceb0d4a）

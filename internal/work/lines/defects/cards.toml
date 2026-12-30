@@ -21,14 +21,9 @@ done = "该解析点走 ensurePending 或按规格给拒；rules 库热跑（默
 after = ["C-1216-1128"]
 
 [[card]]
-id = "C-1216-1200"
-do = "`modules.autodiff_library_forward` 7 红：split 拒 `jvp_of_prelude::fold<float, float[], pure>$spec0`（backward 线性半）及 `*__first_with_as_param`（callee）；402、47 前绿，47 后红，疑 1123＋88c；随 1177 窄修转绿则归它，否则修。"
-done = "7 条转绿；对表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1202"
-do = "`modules.tiles` `gpu_scope.sgd_tree` count 红、默认绿：`sgd_tree.cml:14:1` `precise` 的 `#on(tiles::gpu(0))` Foreign 设备句柄过早释放（探针 `s763_prec` 无循环即红；`s763_step` 绿；N6 另两条已绿）。"
-done = "`gpu_scope.sgd_tree` count 转绿（leak 0、premature 0）；`s763_prec` 最小复现 leak 0；N6 另两条与默认模式不回退；`-Changed` NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
+do = "`modules.tiles` `gpu_scope.sgd_tree` count 红、默认绿：`sgd_tree.cml:14:1` `precise` 的 `#on(tiles::gpu(0))` Foreign 设备句柄在后续图仍要用时被 dispose（新底 `79958358986e` 上 `s763_prec` 绿；删第二 step/precise 仍红）。修 count 漏 0。"
+done = "`gpu_scope.sgd_tree` count 转绿（leak 0、premature 0）；最小复现（归档 `D:/Temp/1108/probe763`）leak 0；N6 另两条与默认模式不回退；`-Changed` 对届时表 NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1201"
@@ -39,3 +34,8 @@ done = "count 模式 `graph/read.cpp` 各读路径 leak=0（含 `view` 与 draft
 id = "C-1216-1203"
 do = "split 不认用户写的 fold 形：`func myfold`（loop 后 `->last_or<initial>`）经 `total` 以函数常量调用，`jvp_of_myfold<pure>$spec0` backward『a linear half』＋`jvp_of_total__first_with_as_param` callee 拒；`prelude::fold` 靠名被认。"
 done = "用户写的 fold 形（loop→`last_or<initial>`）经 split/autodiff 与 `prelude::fold` 同结果（`myfold` 探针 nvm/fvm 绿）；`fold_loop.cpp` 按名认路可删；`-Changed` NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1204"
+do = "标量初等函数前向求导规则补齐：`rulesets/jvp.cml` math 现只有 pow/sqrt/tanh/exp/log；`sin/cos/tan/asin/acos/atan/sinh/cosh/…` 无规则。`math.cml` 每个可微一元/二元标量算子各一条规则（float 与 f32），用库里已有写法、不进 C++；反向由转置得。不可微（取整、符号）按现规矩列清单。"
+done = "每函数 jvp、vjp 对有限差分、四后端各一张表驱动用例（逐函数不逐文件）；两处以 sin 作「无规则」例的用例换成确无规则原生算子、拒绝断言不变；不可微清单；无 C++ 新规则；`-Changed` 对届时表 NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
