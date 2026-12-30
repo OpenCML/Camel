@@ -2,3 +2,8 @@
 id = "C-1216-1264"
 do = "复核 12-30 daily-all 记录（红表 58 行，load 47 警告）比 12-29 新增的 8 条慢层红：在安静宿主上对每条点名 slow 条目复跑（`-Entry`/点名计划，不跑整树）；分清负载噪声与真红，并核每条是否已有卡（如 smoke.core gir/rgir 快照）。"
 done = "8 条逐条给出复跑结论（绿/红原文）、噪声 vs 真红归类、已有卡号或待开卡家族；读数带枝底；不整树。"
+
+[[card]]
+id = "C-1216-1270"
+do = "慢层期望没跟上的合成一笔：smoke core gir/rgir 快照（time:now 语义）、exemplars 08 agir golden（fs 用法）、runner.backend_matrix CUDA pin 34→35、stdlib_registry 两表（6 条未列，核后补表）；gpu.tiles_transfer/agree_with_fvm 按复核结论。"
+done = "所列条目在安静宿主点名绿；规则 29 每条原文/新文/规范行单列；不挡 412；-Changed NEW 0；树净/底/尖/merge-tree。"
