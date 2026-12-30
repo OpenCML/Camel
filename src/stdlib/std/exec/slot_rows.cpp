@@ -3897,44 +3897,67 @@ void planSlotRows(
                     loopOwnedValues.push_back(loop.bodyResultNode);
                 }
             }
-            const gc_node_ref_t element = ports.front();
-            const gc_data_idx_t elementSlot =
-                element < plan.dataIndexByRef.size() ? plan.dataIndexByRef[element] : 0;
-            if (elementSlot <= 0 || !valueIsCounted(graph.view(), element)) {
-                continue;
+            // The round's elements: for a space written as several sequences one of which is a
+            // stream, the first port is the round's number (then an EACH's index) and the ports
+            // after them are the stream components the run pulls; the counted components are read
+            // by the body at the round's number and hand over no port. Any other iterating
+            // repetition hands its single element over first (then an EACH's index).
+            const bool tupleStreams =
+                loop.iterates && loop.cursorSlot != UINT32_MAX &&
+                graph.view().typeOf(iterableNode) != nullptr &&
+                graph.view().typeOf(iterableNode)->code() == camel::core::type::TypeCode::Tuple;
+            size_t elementBase  = 0;
+            size_t elementCount = loop.iterates ? 1u : 0u;
+            if (tupleStreams) {
+                elementBase  = loop.join != ExecLoop::Join::Loop ? 2u : 1u;
+                elementCount = loop.cursorCount;
             }
-            // The element is made into the port at the test -- at the body's start when a filter
+            // The element is made into its port at the test -- at the body's start when a filter
             // stands before the body -- and the walk places its uses under the round's scope with
             // the branch rules of §4; its last use empties it. An EACH's round ends by installing
             // the element into the value's array, so its last use is the round's end. The filter's
             // element port is a port of its own: it is made at the test as well, its uses are the
             // filter's own nodes, and its last use empties it before the body starts.
             const uint32_t elementFrom = loop.hasFilter ? loop.condEnd : testPos;
-            for (const Use &use : usesOf[element]) {
-                const bool roundEnd = (loop.join != ExecLoop::Join::Loop ||
-                                       (loop.collectionCount != 0 && loop.stateCount == 0)) &&
-                                      use.position == loop.position && use.install;
-                if (use.release || use.position <= elementFrom || use.position > loop.position ||
-                    (use.position == loop.position && !roundEnd)) {
-                    plan.slotRowRefusal = "loop-plain-bodyuse";
-                    plan.slotRows.clear();
-                    return;
+            bool countedElement        = false;
+            for (size_t e = 0; e < elementCount && elementBase + e < ports.size(); ++e) {
+                const gc_node_ref_t element = ports[elementBase + e];
+                const gc_data_idx_t elementSlot =
+                    element < plan.dataIndexByRef.size() ? plan.dataIndexByRef[element] : 0;
+                if (elementSlot <= 0 || !valueIsCounted(graph.view(), element)) {
+                    continue;
                 }
+                countedElement = true;
+                for (const Use &use : usesOf[element]) {
+                    const bool roundEnd = (loop.join != ExecLoop::Join::Loop ||
+                                           (loop.collectionCount != 0 && loop.stateCount == 0)) &&
+                                          use.position == loop.position && use.install;
+                    if (use.release || use.position <= elementFrom ||
+                        use.position > loop.position ||
+                        (use.position == loop.position && !roundEnd)) {
+                        plan.slotRowRefusal = "loop-plain-bodyuse";
+                        plan.slotRows.clear();
+                        return;
+                    }
+                }
+                makesAt[elementFrom].push_back(
+                    Row{.kind = Kind::Make, .to = slotRef(elementSlot), .scope = roundScope});
+                portPlaces.push_back(
+                    PortPlace{
+                        .value     = element,
+                        .slot      = elementSlot,
+                        .from      = elementFrom + 1,
+                        .to        = loop.position,
+                        .dropAt    = elementFrom,
+                        .dropScope = roundScope,
+                        .usedScope = roundScope,
+                    });
+                loopPortMark[element] = 1;
+                loopOwnedValues.push_back(element);
             }
-            makesAt[elementFrom].push_back(
-                Row{.kind = Kind::Make, .to = slotRef(elementSlot), .scope = roundScope});
-            portPlaces.push_back(
-                PortPlace{
-                    .value     = element,
-                    .slot      = elementSlot,
-                    .from      = elementFrom + 1,
-                    .to        = loop.position,
-                    .dropAt    = elementFrom,
-                    .dropScope = roundScope,
-                    .usedScope = roundScope,
-                });
-            loopPortMark[element] = 1;
-            loopOwnedValues.push_back(element);
+            if (!countedElement && !tupleStreams) {
+                continue;
+            }
             if (loop.hasFilter) {
                 const std::vector<gc_node_ref_t> filterPorts = loopFilterPorts(graph, plan, loop);
                 const gc_node_ref_t filterElement =
@@ -4815,8 +4838,9 @@ void planSlotRows(
     };
     walkCtx(walkCtx, 0, static_cast<uint32_t>(count), std::vector<uint32_t>{}, -1);
     // A segment's rows are the position's rows in the order every segment keeps (reads, copies,
-    // unpacks, moves, makes, drops): scope zero always, a scope the path is on always; only the
-    // moment's own scope for the entry and for an arm at the branch's head.
+    // unpacks, moves, makes, drops): scope zero always, a scope the path is on always, and a scope
+    // the paths to the segment share; only the moment's own scope for the entry and for an arm at
+    // the branch's head.
     const auto rowsFor = [&](uint32_t position, const Ctx &ctx, std::vector<Row> &out) {
         const auto take = [&](const std::vector<Row> &list) {
             for (const Row &row : list) {
@@ -4856,31 +4880,62 @@ void planSlotRows(
         return true;
     };
     for (uint32_t position = 0; position <= static_cast<uint32_t>(count); ++position) {
-        // The segments of one position, by scope: the same (position, innermost scope) reached on
-        // two paths (the condition's positions on a round and on the exit, an arm under both) has
-        // the same rows; a difference would be two paths the table cannot tell apart.
-        std::vector<std::pair<uint32_t, std::vector<Row>>> segments;
+        // The segments of one position, by scope: one segment per (position, innermost scope). The
+        // same pair can be reached on two paths -- an arm inside a repetition's condition is under
+        // the round when the condition holds and under the exit when it does not -- and the table
+        // cannot tell the two paths apart, so the segment holds the rows both run: scope zero and
+        // the scope itself, and an enclosing scope only when every path reaching the segment is on
+        // it. A repetition's round rows at a condition's arm run on the round alone and are left
+        // out of the segment; the condition's own rows and the arm's are the same on both paths.
+        std::vector<uint32_t> scopes;
+        std::vector<std::vector<Ctx>> byScope;
         for (const Ctx &ctx : ctxAt[position]) {
             const uint32_t scope = ctx.chain.empty() ? 0u : ctx.chain.back();
+            size_t found         = scopes.size();
+            for (size_t i = 0; i < scopes.size(); ++i) {
+                if (scopes[i] == scope) {
+                    found = i;
+                    break;
+                }
+            }
+            if (found == scopes.size()) {
+                scopes.push_back(scope);
+                byScope.emplace_back();
+            }
+            byScope[found].push_back(ctx);
+        }
+        std::vector<std::pair<uint32_t, std::vector<Row>>> segments;
+        for (size_t i = 0; i < scopes.size(); ++i) {
+            const std::vector<Ctx> &contexts = byScope[i];
             std::vector<Row> rows;
-            rowsFor(position, ctx, rows);
-            bool merged = false;
-            for (auto &segment : segments) {
-                if (segment.first != scope) {
-                    continue;
-                }
-                if (!sameRows(segment.second, rows)) {
-                    plan.slotRowRefusal = "slot-scope-mix";
-                    plan.slotRows.clear();
-                    plan.slotRowSegments.clear();
-                    return;
-                }
-                merged = true;
-                break;
+            rowsFor(position, contexts.front(), rows);
+            bool same = true;
+            for (size_t k = 1; k < contexts.size() && same; ++k) {
+                std::vector<Row> other;
+                rowsFor(position, contexts[k], other);
+                same = sameRows(rows, other);
             }
-            if (!merged) {
-                segments.emplace_back(scope, std::move(rows));
+            if (!same) {
+                // Every path runs a row whose scope is zero or the segment's own; a scope every
+                // path shares runs as well. What is left over is a row of a structure the paths
+                // disagree on, which no one segment can hold.
+                std::vector<uint32_t> common = contexts.front().chain;
+                for (size_t k = 1; k < contexts.size(); ++k) {
+                    const std::vector<uint32_t> &other = contexts[k].chain;
+                    common.erase(
+                        std::remove_if(
+                            common.begin(),
+                            common.end(),
+                            [&](uint32_t id) {
+                                return std::find(other.begin(), other.end(), id) == other.end();
+                            }),
+                        common.end());
+                }
+                Ctx shared{.chain = std::move(common), .only = false};
+                rows.clear();
+                rowsFor(position, shared, rows);
             }
+            segments.emplace_back(scopes[i], std::move(rows));
         }
         std::sort(segments.begin(), segments.end(), [](const auto &a, const auto &b) {
             return a.first < b.first;
