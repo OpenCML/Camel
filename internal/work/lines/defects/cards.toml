@@ -16,11 +16,6 @@ done = "该解析点走 ensurePending 或按规格给拒；rules 库热跑（默
 after = ["C-1216-1128"]
 
 [[card]]
-id = "C-1216-1206"
-do = "显式类型实参调用建图器两处不一致（`gir/type_arguments.cpp`）：多泛型重载名预选只按类型参数个数/with 名，`fold::<int,int[]><add,0>` 两重载皆 fit 报 `GenericArgumentsMismatch`；显式调用还漏 `<w>` 绑定（`$resources:`/`$template:` 不进实例）。"
-done = "显式类型实参调用的模板与 with 绑定取检查器已选记录：`fold::<int,int[]><add,0>`、`segments::<int[],int>`、`both::<A,B,C>` 与推断同实例同键同名字（含 `pure`）；旧预选路退场；`-Changed` NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1225"
 do = "1177 合入与 grad 切库版（甲）的前置：嵌套 grad 捕获变量 x 的切向（d 恒 = ∂inner/∂y，缺 x·∂v/∂x；7 变体表在 1177 交回；主线现为拒绝）。修法：捕获与参数同一件事，内层 cut 的 lin 对会变的捕获也收切向、捕获表与参数表同路，不为嵌套另开分支；1196 同处并着修。"
 done = "7 变体全对（期望 d = x·∂v/∂x + v：2、3、4、2、3、2、2）且四后端一致；-Changed NEW 0；树净。"
@@ -49,11 +44,6 @@ done = "Range、{n:int,m:int} 形参直接写 jvp 最小例（base 若不对一�
 id = "C-1216-1241"
 do = "1223（std::opt 改名与元数展开）引入 2 条新红（408 表）：opt.generic simplify_growth_budget.table_is_not_an_owner（growth_budget 后 verify 失败）与 opt.regions regions.survive_optimization_body（forward 跨块边）。修好补最小例。"
 done = "2 条对届时表转绿；std::opt 预算/内联与块边不变量恢复；最小例；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1242"
-do = "批 59 的 1204（math jvp 规则）让 transforms.jvp_wrapped_closure_unruled_callee.nvm 从绿转红（b7ae 绿、69e4 红；期望 exit 1 得 exit 0）：被调方已不再 unruled。改用仍旧 unruled 的被调方（或按规则 29 改期望并写原文/新文/依据）；不改语义。"
-done = "该条转绿（或按规则 29 单列期望改动的原文/新文/依据）；四后端一致；-Changed 对届时表 NEW 0；树净/枝底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1244"

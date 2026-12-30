@@ -1085,3 +1085,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 
 ## 2026-12-30T21:55+08:00 1214 放行先起草（1224 未交回）
 - 1224 车道枝现 `ac16564e6b`（21:26「checker: resolve a callable value's overload group」），未交回；放行 1214 在现尖（`47760e1102`）起自己的枝 `lane/C-1216-1214-with-args-enter` 先起草（可动 `overload_resolver.cpp` 两处 `:1948-1963`/`:2350-2366`），先做表 8 格＋`slice<0,2>`＋反向例、`-UpdateAstHashes`、自测；1224 落点一到换底到新尖→四后端 `-Changed` 终读再交回；同段冲突停下报、按 1224 语义优先不硬合。表/反向例在 `D:\Temp\probe1214\final\`（不进树）。
+
+## 2026-12-30T22:19+08:00 1224 / 1214 / 1154 / 1251·1252
+- **1224 交回**（`0ac22ed350`）：`recordNoMatch` 加回、开放数组（含开放 extent）实参 Undecided、下标读保留 builder fit（(b) 本轮保留，开 1252）、组声明共享 `GenericsState::callableGroups`、ckpt 组值 fallback 11→0；`-Changed` 6380/6361/7/12 NEW 2 别卡（1244、1219）；交回后换底 84e3。
+- **1214**（lane-loop-delivery）：探针 8 格 6 格+反向例成立；判 **A**：普通×原生换 `println(rq,5)`/`println(rf,5)`（验 base 红/fix 绿）、`slice<0,2>` 移出（builder 既有洞，开 **C-1216-1251**）、`slice<0,1,3>` 守卫；不动 builder。
+- **1154**（lane-frontend-typing）：换底 84e3 时 `resources.cpp` 与 1213 块相邻加块冲突 → 裁定两侧都留、内容不动。

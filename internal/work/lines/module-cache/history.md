@@ -853,3 +853,8 @@
 ## 2026-12-30T21:55+08:00 D-1230-150/151：1219 改点名读数 + (a) 更新期望三条件
 - D-150：1219 不必整趟 `-Changed`——点名 5 条 + `module_cache_result_alias`/`module_cache_invalidation` 两计划 + 21 module_cache 计划 + `tools.unitcache` + `resources` 组四后端，绿了单独合，其余 410 读。
 - D-151：选 **(a) 更新期望**（DM 认自猜原因错：这几处都是返回整数的函数，旧印 `result unknown`/漏印，归一后同一条规则即 fresh）。三条件：① 只许改返回类型不带身份的行、逐行列旧/新/返回类型，带身份（数组/句柄/流/引用）的行就是代码错不改期望；② 归一只在事实产出处一处，`test/passes/test/resources.cpp` 为何改要写明，若打印处又判一次类型则撤；③ 改完只点名相关组、绿了单独合、410 随后。规则 29 逐条单列。
+
+## 2026-12-30T22:15+08:00 1219 落点（84e3abcefc）
+- **1219 落 `84e3abcefc`**（22:15:54；parents `2a6d87d29b`+`b9d353cc6c`；单枝快合；is-ancestor `16bb857423` rc=0；17 文件 +430/−156；builds 1 547.5 s、total 752.2 s；moved-entries 9168→9168 0/0/0；tip 移动 1 次：fsh-dev 合入 + c7ba203751 文档）。验收：12 行期望全 `int` 无带身份行；归一一处 `sem::resultAliasOfBody`；`resources.cpp` 只改合成图退出型 fixture；5 点名+2 计划+21 module_cache+`tools.unitcache` 读数绿（D-150）。**卡 1219 关**（b9d353cc6c）。**410 已起**（`20261230-141712-84e3abce`，钉 84e3abcefc，publish develop）；起前核 409 的 new red：1244 `table.readback_invalidation`（卡 1244）、1219 `result_alias`（已修）。
+
+## 2026-12-30T22:19+08:00 关卡 C-1216-1219（b9d353cc6c）：热事实从记录读、返回类型归一在事实产出处；5 条点名与四组读数绿，单枝快合落 84e3abcefc。
