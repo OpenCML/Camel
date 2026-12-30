@@ -2722,3 +2722,9 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 ## 2026-12-30T23:51+08:00 关卡 C-1216-1177（b49e86a7ac）：落批 63（T=67fc5a6af9，枝尖 b49e86a7ac）：lifted closure restore（移动捕获外提/切/换位）；点名 4 组绿、快层 140/140、-Changed 10779/10681/38/56 NEW 0；规则 30 一处。
 
 ## 2026-12-30T23:51+08:00 关卡 C-1216-1239（b49e86a7ac）：落批 63（T=67fc5a6af9，枝尖 b49e86a7ac 第二笔）：填 lifted callee 的离散聚合切向槽；最小 8/8 四后端、点名组绿；-Changed 10779/10681/38/56 NEW 0。
+
+## 2026-12-31T00:03+08:00 重启前交接快照（defects；批 63 已落）
+- **落点**：1177/1239 已落 T=`67fc5a6af9`（枝尖 `b49e86a7ac`），两卡已关；现尖 `7aa359a68b`（docs 批）。批 64 **等重启/00:40**（D-1230-167）。
+- **绑定（车道→卡/枝@尖/树）**：1241→lane-exec-unify（`lane/C-1216-1241-opt-reds` @ `07ad971f3a`，树 count-mode；已换底 T，`-Changed -ChangedBase 67fc5a6af9` 与点名在跑）；1255→lane-fmt（`lane/C-1216-1255-prl-lost-fault` @ `3d59533c6e`，树 free-recorded；D-165 一处修 + 核 nvm `runLoop<false>` + `-t 8` 连跑 spin 用例，run 9680 在跑 checks）；1225→lane-stream-s3-fuse（`lane/C-1216-1225-nested-capture-tangent` @ `67fc5a6af9`，树 refcount-base；从 T 开枝）；1226/1256/1197/1189 没人做（1256=1230 剩"标签块作函数体"，1256 现于 defects 尾）。
+- **在途/等待**：1255 读数（`attempt.places.prl` 归 1255）；1241 读数；1225 七变体四后端；批 64 等重启/00:40；410 表基线。
+
