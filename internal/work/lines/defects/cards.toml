@@ -1,4 +1,9 @@
 [[card]]
+id = "C-1216-1255"
+do = "prl 上 attempt.places.prl 第 15 行偶打 0（golden DivisionByZero at places.cml:39:61、exit 0、stderr 空）：spin(0,1000,0) 尾递归第 501 轮除零有时不传播。底 84e3 坏 7/20，-t 8 时 9/10、-t 1 时 0/10。查链划分/故障传播竞争并修。"
+done = "同命令 -t 4 20/20 且 -t 8 20/20 对 golden；四后端一致；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
+
+[[card]]
 id = "C-1216-1177"
 do = "nested confusion 按名拒之外：① split 不会把 lifted 函数值（移动闭包）还原成 primal/forward，值半读参数 0 切线只能拒；② liftCall 对 0 参移动闭包 liftedShapeOf=nullptr 却按 liftSignature(code,kMovingCaptures) 造闭包，答案调用走常量拷贝记切线 0，值会错。"
 done = "nested confusion 与 confusion_two_captures 四后端值正确（d=1.0/d=10.0 原期望）、known_fail 摘除；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
@@ -35,7 +40,3 @@ id = "C-1216-1241"
 do = "1223（std::opt 改名与元数展开）引入 2 条新红（408 表）：opt.generic simplify_growth_budget.table_is_not_an_owner（growth_budget 后 verify 失败）与 opt.regions regions.survive_optimization_body（forward 跨块边）。修好补最小例。"
 done = "2 条对届时表转绿；std::opt 预算/内联与块边不变量恢复；最小例；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
 
-[[card]]
-id = "C-1216-1255"
-do = "prl 上 attempt.places.prl 第 15 行偶打 0（golden DivisionByZero at places.cml:39:61、exit 0、stderr 空）：spin(0,1000,0) 尾递归第 501 轮除零有时不传播。底 84e3 坏 7/20，-t 8 时 9/10、-t 1 时 0/10。查链划分/故障传播竞争并修。"
-done = "同命令 -t 4 20/20 且 -t 8 20/20 对 golden；四后端一致；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
