@@ -696,3 +696,6 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-30T20:35+08:00 1236 整建（工具装被回收）
 - **1236**（lane-nvm-residual）改完提交：`lane/C-1216-1236-test-cache-dirs` 新尖 `04298a6aaf4`（父 e7530d49a2，3 文件 +66/−15，树净）：A `cache_arguments` + cppexec 7 处 `[CAMEL]`；B `cacheArguments` + debugger client 三处 start（模式词后、`options.args` 前）、`dap_cache_origins` 显式 `cache:'source'`；D 不动；C 归 1243。`-NoBuild` 没跑成：`tools-buildcheck` 的 `out/latest/bin/camel` 被回收（`RUN_EXIT=2`，不算红）→ **准它整建**（409 已收场、1219 未到构建）；**② 的 slow 点名 `-Entry` 读已准**（规则 27 允许的点名口径）。
+
+## 2026-12-30T21:10+08:00 1236 交回
+- **1236 交回**（lane-nvm-residual；枝 `lane/C-1216-1236-test-cache-dirs` @ `04298a6aaf4`，底 `e7530d49a2`，3 文件 +66/−15，树净；merge-tree 对 `bf3571e0ef` `f76b871283f9…` rc=0）：`-Changed` fast 四后端 `18/18`、`[NEW] 0`；点名 slow 10 条 8 过 2 红（`every_fault_program_says_what_fvm_says` 旧慢红；`agree_with_fvm` 基上新慢红 → C-1216-1247）；③ `http_gateway` 1/1；`__cmc__` 0；C 归 1243；D 未动。**pin `04298a6aaf4`，merge-batch 判 no compile 则快车道，否则批 61**。
