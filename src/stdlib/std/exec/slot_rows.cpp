@@ -455,16 +455,6 @@ const char *slotRowsRefusalOf(
         }
     }
     if (!plan.loops.empty()) {
-        // A repetition standing inside another repetition's body: the outer's rounds would read a
-        // value the inner one gives back on its leaving path. The rows for that are not written
-        // yet, so a graph with two repetitions one inside the other keeps no table.
-        for (const ExecLoop &loop : plan.loops) {
-            for (const ExecLoop &other : plan.loops) {
-                if (&other != &loop && other.begin < loop.begin && loop.position < other.position) {
-                    return "loop-nested";
-                }
-            }
-        }
         // A repetition's rows: the plain one is answered for now -- a `for` whose body gives
         // nothing, with at most one state value, a condition or a filter where the filter's region
         // stands between the test and the body, standing at the top level -- and a collecting one
@@ -531,7 +521,9 @@ const char *slotRowsRefusalOf(
                 return "loop-keyed";
             }
             if (loop.stateComponents) {
-                return "loop-components";
+                // A repetition whose state is its body's components: the rows below answer it and
+                // refuse the shapes they do not answer by name.
+                continue;
             }
             if (loop.delivers) {
                 // A repetition that delivers its rounds as a stream: the rows below answer it
@@ -1574,7 +1566,37 @@ void planSlotRows(
                             break;
                         }
                     }
-                    if (lastReader) {
+                    // A space the frame holds before a repetition this one stands inside of is kept
+                    // full through that repetition's rounds: its reference comes back on the path
+                    // that leaves the outermost such repetition, not on this one's leaving path,
+                    // which runs inside that repetition's round. Only the repetition that reads the
+                    // space last keeps it for the enclosing one: when a later repetition reads the
+                    // same space, that reader gives it back and this one leaves it full, as at the
+                    // top of a path.
+                    const uint32_t spaceMadeAt = iterableNode < plan.topoIndexByRef.size()
+                                                     ? plan.topoIndexByRef[iterableNode]
+                                                     : UINT32_MAX;
+                    size_t keeper              = plan.loops.size();
+                    for (size_t other = 0; other < plan.loops.size(); ++other) {
+                        const ExecLoop &around = plan.loops[other];
+                        if (&around == &loop || around.begin >= loop.begin ||
+                            loop.position >= around.position) {
+                            continue;
+                        }
+                        if (spaceMadeAt != UINT32_MAX && spaceMadeAt >= around.begin) {
+                            continue;
+                        }
+                        if (keeper == plan.loops.size() ||
+                            around.begin < plan.loops[keeper].begin) {
+                            keeper = other;
+                        }
+                    }
+                    if (lastReader && keeper != plan.loops.size()) {
+                        dropsAt[plan.loops[keeper].position].push_back(
+                            Row{.kind  = Kind::Drop,
+                                .from  = slotRef(loop.iterableSlot),
+                                .scope = 1u + armCount + 3u * static_cast<uint32_t>(keeper) + 2u});
+                    } else if (lastReader) {
                         // A repetition inside an arm whose space is full where the arms begin gives
                         // the space back where the arms meet, on each arm's path: the arm that runs
                         // the repetition would otherwise empty it on its leaving path while the
@@ -2258,9 +2280,17 @@ void planSlotRows(
                             .usedScope = roundScope,
                         });
                     // The round's end: the body's result is the next state, made in the round's
-                    // value slot -- the slot the next round starts from.
-                    makesAt[resultPos].push_back(
-                        Row{.kind = Kind::Make, .to = slotRef(home), .scope = roundScope});
+                    // value slot -- the slot the next round starts from. A result the body's own
+                    // nodes install there needs no make: a branch's arms install it at their merge,
+                    // and a forwarded value is there where it is made.
+                    const bool resultMade =
+                        resultNode < nodeCount && !carried[resultNode].empty() &&
+                        carried[resultNode].front() == resultNode && arrivesFull[resultNode] == 0 &&
+                        !graph.view().isBranchValue(resultNode);
+                    if (resultMade) {
+                        makesAt[resultPos].push_back(
+                            Row{.kind = Kind::Make, .to = slotRef(home), .scope = roundScope});
+                    }
                     // The path that leaves: the state the rounds left comes back to the frame.
                     if (loopIterableOf[loopNode] == 0) {
                         dropsAt[loop.position].push_back(
@@ -2281,9 +2311,14 @@ void planSlotRows(
                 for (const gc_node_ref_t port : graph.withPorts()) {
                     capture(port);
                 }
-                // The body's and the condition's nodes: this frame runs neither, so none of them
-                // is the walk's to place. The body's result is the one the repetition hands out:
-                // it is made in the round and read out where the repetition stands, and the walk
+                // The condition's nodes: this frame has no round of its own, so none of them is
+                // the walk's to place. The body's nodes are the walk's for a repetition that does
+                // not hand out a run: its round runs in this frame when the consumer drives it
+                // (the checker walks that round), so a value the body makes and a use the body has
+                // in it need their rows where they stand. A repetition handing out a run per round
+                // hands its body to the consumer's frame, and there the body's nodes stay with the
+                // repetition's own rows. The body's result is the one the repetition hands out: it
+                // is made in the round and read out where the repetition stands, and the walk
                 // places it like any other value the round makes (the install note above is its
                 // use). A port of the body is not the round's to make: the element, and a state
                 // the state rows own, are the repetition's own rows, so a result that names one
@@ -2295,7 +2330,16 @@ void planSlotRows(
                         break;
                     }
                 }
+                // A repetition whose body declares more than the element and the round's index
+                // walks a space written as several sequences (`for (x, y) in (a, b)`): the round
+                // binds one port per sequence, and the rows make only the single element port
+                // (`element` above), so such a body stays with the repetition's own rows.
+                const bool bodyRunsHere  = !loop.handsOutARun && loop.bodyPortCount <= 2;
+                const uint32_t bodyFirst = loop.hasFilter ? loop.condEnd + 1 : loop.testAt + 1;
                 for (uint32_t at = loop.begin; at < loop.position; ++at) {
+                    if (bodyRunsHere && at >= bodyFirst) {
+                        continue; // the round runs these nodes; the walk places them
+                    }
                     const gc_node_ref_t nodeAt = plan.topo[at];
                     if (nodeAt < nodeCount && loopPortMark[nodeAt] == 0 &&
                         !(nodeAt == loop.bodyResultNode && !bodyPortResult)) {
@@ -2373,14 +2417,49 @@ void planSlotRows(
                     }
                     return 0;
                 };
+                // A value that is full when a round begins: it is made before the repetition
+                // stands, or it is a parameter of a repetition this one stands inside of, or
+                // the frame begins with it (a formal the caller hands over, a capture the call
+                // copies in). A port's node stands in the execution order where its first reader
+                // needs it, which is inside the repetition for a capture a nested region reads,
+                // so a formal or a capture is answered by what it is and not by where it stands.
+                const auto heldFromOutside = [&](gc_node_ref_t v) -> bool {
+                    if (v < nodeCount && incomingFormal[v] != 0) {
+                        return true;
+                    }
+                    for (const gc_node_ref_t capture : graph.closureNodes()) {
+                        if (capture == v) {
+                            return true;
+                        }
+                    }
+                    const uint32_t madeAt =
+                        v < plan.topoIndexByRef.size() ? plan.topoIndexByRef[v] : UINT32_MAX;
+                    if (madeAt == UINT32_MAX || madeAt < loop.begin) {
+                        return true;
+                    }
+                    if (graph.view().kindOf(v) != camel::graph::NodeKind::Port) {
+                        return false;
+                    }
+                    for (const ExecLoop &around : plan.loops) {
+                        if (&around == &loop || around.begin > loop.begin ||
+                            around.position < loop.position) {
+                            continue;
+                        }
+                        for (const gc_node_ref_t port :
+                             graph.view().regionParameters(around.bodyRegion)) {
+                            if (valueBehindGates(graph, port) == v) {
+                                return true;
+                            }
+                        }
+                    }
+                    return false;
+                };
                 for (gc_node_ref_t v = 0; v < nodeCount; ++v) {
                     if (v == element || v == statePort || v == plan.tailValueRef ||
                         loopPortMark[v] != 0 || !valueIsCounted(graph.view(), v)) {
                         continue;
                     }
-                    const uint32_t madeAt =
-                        v < plan.topoIndexByRef.size() ? plan.topoIndexByRef[v] : UINT32_MAX;
-                    if (madeAt != UINT32_MAX && madeAt > loop.begin && madeAt < loop.position) {
+                    if (!heldFromOutside(v)) {
                         continue; // made inside the body: its rows belong to the round
                     }
                     if (v >= plan.dataIndexByRef.size() || plan.dataIndexByRef[v] == 0) {
@@ -2394,9 +2473,13 @@ void planSlotRows(
                         if (use.bodyScope == 0) {
                             use.bodyScope =
                                 use.scope != 0 ? use.scope : scopeOfPosition(use.position);
-                            use.bodyDropAt    = loop.position;
-                            use.bodyDropScope = exitScope;
                         }
+                        // The reference comes back when the outermost repetition that keeps it
+                        // full leaves. A use an inner repetition marked keeps the inner round's
+                        // scope; the drop moves out to this one, and a later outer repetition
+                        // moves it out again: the rows are written inner first.
+                        use.bodyDropAt    = loop.position;
+                        use.bodyDropScope = exitScope;
                     }
                 }
             }
@@ -2507,6 +2590,15 @@ void planSlotRows(
                 // in the state slot). The path that leaves makes the repetition's value -- the
                 // state and the arrays together -- in the state slot, and moves the state and the
                 // arrays into its members.
+                if (loop.stateComponents) {
+                    // A collecting repetition whose state is its body's components: the body FILL
+                    // is elided and no state tuple stands between the rounds, so the rows that
+                    // hold the state are not the ones below.
+                    plan.slotRowRefusal = "loop-components-collect";
+                    plan.slotRows.clear();
+                    plan.slotRowOffsets.assign(count + 2, 0);
+                    return;
+                }
                 const auto refuse = [&](const char *why) {
                     plan.slotRowRefusal = why;
                     plan.slotRows.clear();
@@ -3152,6 +3244,287 @@ void planSlotRows(
                 }
                 loopPortMark[loop.bodyResultNode] = 1;
                 loopOwnedValues.push_back(loop.bodyResultNode);
+            } else if (loop.stateComponents) {
+                // A repetition whose state is its body's own components (the plan's
+                // `stateComponents`): no value tuple stands between the rounds. Each state
+                // component lives in the body node's slot through the round; the entry puts the
+                // first value there, the round's head moves it to the body's port, the body's node
+                // writes the next value into the same slot, and the path that leaves makes the
+                // repetition's value -- the tuple of the components -- in the state slot with the
+                // components in its members.
+                const auto refuse = [&](const char *why) {
+                    plan.slotRowRefusal = why;
+                    plan.slotRows.clear();
+                    plan.slotRowOffsets.assign(count + 2, 0);
+                };
+                const size_t stateCount = loop.stateCount;
+                const bool lead         = loop.iterates;
+                if (stateCount < 2 || loop.hasCond || loop.hasFilter ||
+                    loop.stateSlots == nullptr || loop.stateSlotsOffset == 0 ||
+                    loop.bodyResultNode >= nodeCount || loop.stateSlot <= 0) {
+                    refuse("loop-components-shape");
+                    return;
+                }
+                if (ports.size() != stateCount + (lead ? 1u : 0u)) {
+                    refuse("loop-components-ports");
+                    return;
+                }
+                const gc_node_ref_t fillNode = loop.elidedFillNode != kInvalidNodeRef
+                                                   ? loop.elidedFillNode
+                                                   : loop.bodyResultNode;
+                std::optional<runtime::FillPayload> fill;
+                if (fillNode < nodeCount &&
+                    graph.view().kindOf(fillNode) == camel::graph::NodeKind::Oper &&
+                    nodeOperatorOf(graph, fillNode) == NodeOperator::Fill) {
+                    fill = runtime::fillPayloadOf(graph, fillNode);
+                }
+                if (!fill.has_value() || fill->fillKind != runtime::GCFillKind::Tuple ||
+                    fill->size() != stateCount || fillNode >= plan.topoIndexByRef.size()) {
+                    refuse("loop-components-fill");
+                    return;
+                }
+                const uint32_t fillPos = plan.topoIndexByRef[fillNode];
+                const auto members     = graph.normInputsOf(fillNode);
+                std::vector<uint8_t> counted(stateCount, 0);
+                std::vector<gc_node_ref_t> statePort(stateCount, kInvalidNodeRef);
+                std::vector<gc_node_ref_t> initial(stateCount, kInvalidNodeRef);
+                std::vector<gc_data_idx_t> statePortSlot(stateCount, 0);
+                std::vector<gc_data_idx_t> homeSlot(stateCount, 0);
+                std::vector<gc_node_ref_t> component(stateCount, kInvalidNodeRef);
+                std::vector<uint32_t> componentPos(stateCount, UINT32_MAX);
+                for (size_t j = 0; j < stateCount; ++j) {
+                    statePort[j]        = ports[(lead ? 1u : 0u) + j];
+                    homeSlot[j]         = loop.stateSlots[j];
+                    const size_t normAt = (lead ? 1u : 0u) + j;
+                    initial[j]       = norm.size() > normAt ? valueBehindGates(graph, norm[normAt])
+                                                            : kInvalidNodeRef;
+                    statePortSlot[j] = statePort[j] < plan.dataIndexByRef.size()
+                                           ? plan.dataIndexByRef[statePort[j]]
+                                           : 0;
+                    counted[j]       = valueIsCounted(graph.view(), statePort[j]) ? 1 : 0;
+                    if (homeSlot[j] <= 0 || homeSlot[j] == loop.stateSlot ||
+                        (counted[j] && statePortSlot[j] <= 0)) {
+                        refuse("loop-components-slots");
+                        return;
+                    }
+                }
+                // The component of member j is the body node the elided FILL would install there;
+                // the body makes it where it runs, in the slot the state keeps between rounds.
+                for (size_t k = 0; k < fill->size() && k + 1 < members.size(); ++k) {
+                    const size_t j = fill->slotOf(k);
+                    if (j >= stateCount) {
+                        refuse("loop-components-fill");
+                        return;
+                    }
+                    const gc_node_ref_t node = valueBehindGates(graph, members[k + 1]);
+                    if (node >= nodeCount || node >= plan.topoIndexByRef.size() ||
+                        node >= plan.dataIndexByRef.size() ||
+                        graph.view().kindOf(node) == camel::graph::NodeKind::Port ||
+                        graph.view().kindOf(node) == camel::graph::NodeKind::Gate ||
+                        plan.dataIndexByRef[node] != homeSlot[j]) {
+                        refuse("loop-components-fill");
+                        return;
+                    }
+                    component[j]    = node;
+                    componentPos[j] = plan.topoIndexByRef[node];
+                }
+                for (size_t j = 0; j < stateCount; ++j) {
+                    if (component[j] >= nodeCount) {
+                        refuse("loop-components-fill");
+                        return;
+                    }
+                    if (!counted[j]) {
+                        continue;
+                    }
+                    // The body node is the state: the elided FILL's member use is the only use
+                    // that vanishes with it; any other use in the round reads or copies the
+                    // state, which the body's slot keeps until the round ends, and the node makes
+                    // it (a constant or a forwarded value has no row here).
+                    for (const Use &use : usesOf[component[j]]) {
+                        if (use.position == fillPos) {
+                            continue;
+                        }
+                        if (use.release || use.position <= componentPos[j] ||
+                            use.position > loop.position) {
+                            refuse("loop-components-use");
+                            return;
+                        }
+                        if (use.install) {
+                            copiesAt[use.position].push_back(
+                                Row{.kind  = Kind::Copy,
+                                    .from  = slotRef(homeSlot[j]),
+                                    .to    = use.target,
+                                    .scope = roundScope});
+                        } else {
+                            readsAt[use.position].push_back(
+                                Row{.kind  = Kind::Read,
+                                    .from  = slotRef(homeSlot[j]),
+                                    .scope = roundScope});
+                        }
+                    }
+                    if (graph.view().constantOf(component[j]).has_value() ||
+                        carried[component[j]].empty() ||
+                        carried[component[j]].front() != component[j] ||
+                        arrivesFull[component[j]] != 0) {
+                        refuse("loop-components-constant");
+                        return;
+                    }
+                }
+                // The entry: the first state into each component's slot, before the test.
+                std::vector<uint8_t> initLeft(nodeCount, 0);
+                std::vector<uint8_t> initTaken(nodeCount, 0);
+                for (size_t j = 0; j < stateCount; ++j) {
+                    if (counted[j] && initial[j] < nodeCount) {
+                        ++initLeft[initial[j]];
+                    }
+                }
+                for (size_t j = 0; j < stateCount; ++j) {
+                    if (!counted[j]) {
+                        continue;
+                    }
+                    const gc_node_ref_t init = initial[j];
+                    if (init >= nodeCount) {
+                        refuse("loop-components-init");
+                        return;
+                    }
+                    const ExecPlan::SlotRef target = slotRef(homeSlot[j]);
+                    if (graph.view().constantOf(init).has_value()) {
+                        copiesAt[loop.begin].push_back(
+                            Row{.kind  = Kind::Copy,
+                                .from  = holderRef(Holder::Constant, static_cast<uint32_t>(init)),
+                                .to    = target,
+                                .scope = entryScope});
+                        continue;
+                    }
+                    const gc_data_idx_t initSlot =
+                        init < plan.dataIndexByRef.size() ? plan.dataIndexByRef[init] : 0;
+                    const uint32_t initPos =
+                        init < plan.topoIndexByRef.size() ? plan.topoIndexByRef[init] : UINT32_MAX;
+                    const bool initMade = !carried[init].empty() && carried[init].front() == init &&
+                                          arrivesFull[init] == 0;
+                    const bool outerHeldInit = !usesOf[init].empty();
+                    const bool initIsSpace   = loop.iterableSlot > 0 && init == iterableNode;
+                    if (initSlot <= 0 || !valueIsCounted(graph.view(), init) ||
+                        init == plan.tailValueRef || arrivesFull[init] != 0 || !initMade ||
+                        (outerHeldInit && initIsSpace) || initPos >= loop.begin ||
+                        (!outerHeldInit && initPos < ownStart)) {
+                        refuse("loop-components-init");
+                        return;
+                    }
+                    if (outerHeldInit) {
+                        copiesAt[loop.begin].push_back(
+                            Row{.kind = Kind::Copy,
+                                .from = holderRef(Holder::Capture, static_cast<uint32_t>(initSlot)),
+                                .to   = target,
+                                .scope = entryScope});
+                    } else {
+                        const bool firstInit = initTaken[init] == 0;
+                        const bool lastUse   = --initLeft[init] == 0;
+                        initTaken[init]      = 1;
+                        if (firstInit) {
+                            makesAt[initPos].push_back(
+                                Row{.kind = Kind::Make, .to = slotRef(initSlot)});
+                        }
+                        if (initSlot != homeSlot[j]) {
+                            if (lastUse) {
+                                movesAt[loop.begin].push_back(
+                                    Row{.kind  = Kind::Move,
+                                        .from  = slotRef(initSlot),
+                                        .to    = target,
+                                        .scope = entryScope});
+                            } else {
+                                copiesAt[loop.begin].push_back(
+                                    Row{.kind  = Kind::Copy,
+                                        .from  = slotRef(initSlot),
+                                        .to    = target,
+                                        .scope = entryScope});
+                            }
+                        }
+                        if (firstInit) {
+                            loopPortMark[init] = 1;
+                            loopOwnedValues.push_back(init);
+                        }
+                    }
+                }
+                // Each round: the component moves to the body's state port at the head, the
+                // body node writes the next component into the slot the state keeps, and the
+                // state ports' uses follow the round's branch rules.
+                const uint32_t bodyFrom = loop.testAt + 1;
+                for (size_t j = 0; j < stateCount; ++j) {
+                    if (counted[j] && homeSlot[j] != statePortSlot[j]) {
+                        movesAt[testPos].push_back(
+                            Row{.kind  = Kind::Move,
+                                .from  = slotRef(homeSlot[j]),
+                                .to    = slotRef(statePortSlot[j]),
+                                .scope = roundScope});
+                    }
+                    const gc_node_ref_t port = statePort[j];
+                    if (counted[j]) {
+                        std::vector<Use> bodyUses;
+                        bool bodyUsesOk = true;
+                        scanStatePort(port, bodyFrom, loop.position, bodyUses, bodyUsesOk);
+                        if (!bodyUsesOk) {
+                            refuse("loop-components-use");
+                            return;
+                        }
+                        scanArmInstalls(port, bodyFrom, loop.position, bodyUses);
+                        for (const Use &use : bodyUses) {
+                            usesOf[port].push_back(use);
+                        }
+                        portPlaces.push_back(
+                            PortPlace{
+                                .value     = port,
+                                .slot      = statePortSlot[j],
+                                .from      = bodyFrom,
+                                .to        = loop.position,
+                                .dropAt    = testPos,
+                                .dropScope = roundScope,
+                                .usedScope = roundScope});
+                    }
+                    loopPortMark[port] = 1;
+                    loopOwnedValues.push_back(port);
+                }
+                for (size_t j = 0; j < stateCount; ++j) {
+                    if (counted[j]) {
+                        makesAt[componentPos[j]].push_back(
+                            Row{.kind  = Kind::Make,
+                                .to    = slotRef(homeSlot[j]),
+                                .scope = roundScope});
+                    }
+                    loopPortMark[component[j]] = 1;
+                    loopOwnedValues.push_back(component[j]);
+                }
+                loopPortMark[loop.bodyResultNode] = 1;
+                loopOwnedValues.push_back(loop.bodyResultNode);
+                if (fillNode != loop.bodyResultNode) {
+                    loopPortMark[fillNode] = 1;
+                    loopOwnedValues.push_back(fillNode);
+                }
+                // The path that leaves the repetition: the tuple of the state components in the
+                // state slot, the counted components moved into its members.
+                makesAt[testPos].push_back(
+                    Row{.kind = Kind::Make, .to = slotRef(loop.stateSlot), .scope = exitScope});
+                for (size_t j = 0; j < stateCount; ++j) {
+                    if (counted[j]) {
+                        movesAt[loop.position].push_back(
+                            Row{.kind  = Kind::Move,
+                                .from  = slotRef(homeSlot[j]),
+                                .to    = holderRef(Holder::Aggregate, static_cast<uint32_t>(j)),
+                                .scope = exitScope});
+                    }
+                }
+                if (usesOf[loopNode].empty()) {
+                    if (loopIterableOf[loopNode] == 0) {
+                        dropsAt[loop.position].push_back(
+                            Row{.kind  = Kind::Drop,
+                                .from  = slotRef(loop.stateSlot),
+                                .scope = exitScope});
+                    }
+                    loopPortMark[loopNode] = 1;
+                    loopOwnedValues.push_back(loopNode);
+                } else {
+                    arrivesFull[loopNode] = 1;
+                }
             } else if (loop.stateCount == 1) {
                 // A one-value repetition. A state the count does not own is a plain value and
                 // needs no row. One the count owns lives in the state slot: the entry puts the
@@ -4034,10 +4407,7 @@ void planSlotRows(
                     for (size_t other = 0; other < plan.loops.size(); ++other) {
                         const ExecLoop &around = plan.loops[other];
                         if (use.bodyDropAt == around.position && around.begin <= branch.head &&
-                            branch.merge <= around.position &&
-                            use.bodyScope ==
-                                1u + static_cast<uint32_t>(plan.branchArmEntries.size()) +
-                                    3u * static_cast<uint32_t>(other) + 1u) {
+                            branch.merge <= around.position) {
                             keptAcrossRounds = true;
                             break;
                         }
@@ -4066,13 +4436,96 @@ void planSlotRows(
                 use.scope = port.usedScope;
             }
         }
+        // A port of a repetition read inside a repetition nested in its body: the nested
+        // repetition keeps the port full through its rounds, and the reference comes back when
+        // the last nested one leaves. The walk records no uses for a repetition's port (it is
+        // the repetition's own value, not the graph's), so the marking the body-use pass gives
+        // the graph's held values is given here. A use the port's own repetition has after the
+        // nested ones keeps the walk's last use and gets no mark.
+        {
+            const uint32_t arms = static_cast<uint32_t>(plan.branchArmEntries.size());
+            size_t owner        = plan.loops.size();
+            for (size_t li = 0; li < plan.loops.size(); ++li) {
+                const ExecLoop &loop = plan.loops[li];
+                if (!loop.guard && loop.position == port.to && loop.begin <= port.from) {
+                    owner = li;
+                    break;
+                }
+            }
+            const auto nestedIn = [&](const ExecLoop &inner, const ExecLoop &outer) {
+                return !inner.guard && inner.begin > outer.begin && inner.position < outer.position;
+            };
+            if (owner < plan.loops.size()) {
+                const ExecLoop &holding = plan.loops[owner];
+                size_t lastNested       = plan.loops.size();
+                uint32_t lastNestedAt   = 0;
+                for (size_t inner = 0; inner < plan.loops.size(); ++inner) {
+                    const ExecLoop &around = plan.loops[inner];
+                    if (!nestedIn(around, holding)) {
+                        continue;
+                    }
+                    bool read = false;
+                    for (const Use &use : usesOf[port.value]) {
+                        if (!use.release && use.position > around.begin &&
+                            use.position <= around.position) {
+                            read = true;
+                            break;
+                        }
+                    }
+                    if (read &&
+                        (lastNested == plan.loops.size() || around.position > lastNestedAt)) {
+                        lastNested   = inner;
+                        lastNestedAt = around.position;
+                    }
+                }
+                for (const Use &use : usesOf[port.value]) {
+                    if (!use.release && use.position > lastNestedAt && use.position <= port.to) {
+                        lastNested = plan.loops.size(); // read after the nested repetitions
+                        break;
+                    }
+                }
+                if (lastNested < plan.loops.size()) {
+                    const uint32_t leaving =
+                        1u + arms + 3u * static_cast<uint32_t>(lastNested) + 2u;
+                    for (Use &use : usesOf[port.value]) {
+                        if (use.release || use.bodyScope != 0 || use.position <= port.from ||
+                            use.position > lastNestedAt) {
+                            continue;
+                        }
+                        size_t deepest = plan.loops.size();
+                        for (size_t inner = 0; inner < plan.loops.size(); ++inner) {
+                            const ExecLoop &around = plan.loops[inner];
+                            if (!nestedIn(around, holding) || around.begin >= use.position ||
+                                around.position < use.position) {
+                                continue;
+                            }
+                            if (deepest == plan.loops.size() ||
+                                around.begin > plan.loops[deepest].begin) {
+                                deepest = inner;
+                            }
+                        }
+                        if (deepest == plan.loops.size()) {
+                            continue;
+                        }
+                        use.bodyScope     = 1u + arms + 3u * static_cast<uint32_t>(deepest) + 1u;
+                        use.bodyDropAt    = lastNestedAt;
+                        use.bodyDropScope = leaving;
+                    }
+                }
+            }
+        }
         arrivesFull[port.value] = 1;
         // The port is full from where the repetition's own rows make it (its test), so an arm
         // inside the body that does not use it has it to give back at the arm's head.
         producePos[port.value] = port.dropAt;
         if (usesOf[port.value].empty()) {
-            dropsAt[port.dropAt].push_back(
-                Row{.kind = Kind::Drop, .from = slotRef(port.slot), .scope = port.dropScope});
+            // The port's value is the space of a repetition in the body: that repetition reads it
+            // at its test and gives it back on the path that leaves it, so the port's rows make
+            // the value and put no drop of their own.
+            if (loopIterableOf[port.value] == 0) {
+                dropsAt[port.dropAt].push_back(
+                    Row{.kind = Kind::Drop, .from = slotRef(port.slot), .scope = port.dropScope});
+            }
             continue;
         }
         place(place, port.value, port.slot, port.from, port.to, false, 0);
