@@ -34,3 +34,8 @@ done = "两例读数与定性（必须算/顺手算）；若涨满按判据修�
 id = "C-1216-1216"
 do = "0.3.0 引擎面（D-1230-68）：体形参 `body e(x: X)`、规则两边能写 loop/each、`when` 里能写 `commute` 等事实；先只读交一页：parser/检查器/匹配/施加各缺什么、分几段、每段多大，fuse/fuse_loops/unorder 三例当验收，写明与「多写法函数、多根与高阶模式」重叠处。"
 done = "只读盘点页先交；随后按段做到：带体形参规则、loop/each 模式、commute 等 when 事实、unorder 声明式规则落地；fuse/fuse_loops/unorder 三例验收；反例：轮里累加外层 var 的循环不得被 unorder 改写；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1245"
+do = "`time::timed` 收会打印的函数、收写别的资源的函数被 `UsesPromiseViolated` 拒：`uses S` 被当成 `uses only`（规格 resources.cn.md §4、reference/evaluation.cn.md 10.2：`uses S` 只给下限）。最小两例各一，查是具名函数实参错还是高阶实例化没加实参资源；修检查处，不改标准库。"
+done = "两最小例不再被拒（按规格通过）；`benchmarks/rq2/hotspot/window.cml` 恢复原写法后转绿；`-Changed` 对届时表 NEW 0；树净/底/尖/merge-tree。"

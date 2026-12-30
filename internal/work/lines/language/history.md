@@ -538,3 +538,7 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-30T17:57+08:00 关卡 C-1216-1232（5c4ed8e546）：快车道落 5c4ed8e546（父 297b4541c + 枝尖 e506f15e55）；graph.plan 四处期望按 1199 声明序改，anyof_callbacks_keep_their_instances、node_kinds_match_the_graph 两例 PASS（82/82）；ast 0 stale、doc-links 0、guards 0/0；406 两条新红转绿；卡关。
 
 ## 2026-12-30T18:06+08:00 关卡 C-1216-1155（b8e623fcbd）：批 57 落 b8e623fcbd（父 5178c17fc7 + 批树 b289f459ef7f）；1155 尖 de2a85c5ea is-ancestor rc=0；-Changed 9195/9137/30/24 NEW 0、checks 5/0、slow 32/32；卡关。
+
+## 2026-12-30T20:45+08:00 开 C-1216-1245（uses S 被当成 uses only）
+- **C-1216-1245**（language，D-1230-143）：`time::timed` 收会打印的函数或收写别的资源的函数被 `UsesPromiseViolated` 拒——`uses S` 被当成 `uses only`（规格 `docs/design/evaluation/resources.cn.md` §4 uses S、`docs/reference/evaluation.cn.md` 10.2：`uses S` 只给下限，可传会打印的函数给 timed；只有 `uses only` 是上限）。最小两例各一（timed 收 println 函数、收写别的资源的函数），查是具名函数实参错还是高阶实例化没加实参资源；**修检查处，不改标准库**。派 lane-fact-layer（空位；已定位该拒）。`benchmarks/rq2/hotspot/window.cml` 恢复原写法后随该卡转绿。
+- P175（17 条 unfold 并 1 条）设计已写好，等 language 线空位再放行，现在不动。
