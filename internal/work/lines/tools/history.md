@@ -673,3 +673,6 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-30T13:57+08:00 报点（06:00 UTC）
 - **1215**（编译检查参数 Release 化）仍未开工：团队 16 人满、常驻线优先（1217 排最前，1215 次之，均在 1206/1211 前）；计划 lane-loop-delivery 在 1199 交回后接（枝 `lane/C-1216-1215-compile-check-release-params`，树 `tidy-775`）。tools 线现 0/1 条车道（插件提醒）。
 - **D-1230-69** 只读统计进行中：本机 `run-registry.jsonl` 只保留最近 300 条（今天 06:59 起，`KeepRuns=300`）；12-26..29 需从 `D:\Temp` 下各运行日志重建（合并位日志完整 01:53 起；车道日志散落）；host 负载用只读快照（13:47:37：load 1m 78.18，全体 12348 线程/63 R/1 D/2341% CPU；我方 zjwei 335 线程/22 R/643% CPU，其他用户 41 R/1698% CPU；不写账号名）。
+
+## 2026-12-30T18:00+08:00 报点（10:00 UTC）
+- **1215**（lane-loop-delivery）：run `42500` exit 0、BUILD_CCACHE **0 hits/991 misses**、BUILD_SECONDS 2262.3；**根因**：`-DCMAKE_INTDIR=\"Release\"`/`\"RelWithDebInfo\"` 触发 `-Winvalid-pp-token` 警告文本 + `-MT`/`-o` 配置目录都进 ccache key → **Release 与 RelWithDebInfo 永不共享条目**（405 的 384 hits 是 check-vs-check 旧条目）；**D-1230-109 认 B**：检查改 Release 配置 + `CAMEL_PROFILE_BUILD=1`，**前提**：检查用自己的构建目录（或跑完作废槽里 Release 对象）、自测钉「检查后接普通 Release，装的二进制无 profile 宏」、检查产物不安装不留存、测量 profile 不动；改 `scripts/profile.js`/`CMakeLists.txt`/`collect-out`/自测，同 `d938` 底 amend 重跑。
