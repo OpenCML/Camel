@@ -35,11 +35,6 @@ done = "R5 代表转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树
 after = ["C-1216-850"]
 
 [[card]]
-id = "C-1216-759"
-do = "计数模式 R4（20 条）：Function/Program/GCGraph 与编译期值——F07 Function::graph→applyPasses 4、F14 GIR constasKey 3、F15 applyPasses 3、F16 __len_str__ 3、F20 __format__ 2 等；C-566 落 70 后仍崩；尖上 --gc kind=count 复现并修。"
-done = "R4 代表转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-763"
 do = "计数模式非崩族 39 条（按失败原文）：N2 value with no dimension 10、N3 空数组访问 7、N1 ending-rounds tuple 首字段巨大地址 6、N4 materializeStaticValue 3、N6 tiles foreign resource disposed 3、N7 order_edges_regions 3、N5/N8/N9 4。"
 done = "非崩族代表在尖上 --gc kind=count 转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
