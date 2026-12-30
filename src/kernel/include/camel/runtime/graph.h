@@ -810,18 +810,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     }
     /// True when `ancestor` is `region` itself or a region `region` sits in, up to the body (0,
     /// which is every region's ancestor).
-    bool isAncestorOf(uint32_t ancestor, uint32_t region) const {
-        for (uint32_t at = region;;) {
-            if (at == ancestor) {
-                return true;
-            }
-            const GCRegion *one = this->region(at);
-            if (one == nullptr || at == 0 || one->parent == at) {
-                return false;
-            }
-            at = one->parent;
-        }
-    }
+    bool isAncestorOf(uint32_t ancestor, uint32_t region) const;
     /// True when the node `reader` may read the port `port` of the region `portRegion`. Two readers
     /// may: a node of a region `portRegion` contains -- the region itself and every region inside
     /// it -- and the node that owns the region (`region(portRegion)->owner`), but that one only the
@@ -834,13 +823,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// told the two apart would be a special case. Any *other* port of the region is refused to the
     /// owner as well: it is a value that region produces, and it is not there when the owner looks
     /// at it.
-    bool regionIsVisibleFrom(uint32_t portRegion, gc_node_ref_t port, gc_node_ref_t reader) const {
-        if (isAncestorOf(portRegion, nodeRegion(reader))) {
-            return true;
-        }
-        const GCRegion *one = region(portRegion);
-        return one != nullptr && one->owner == reader && one->result == port;
-    }
+    bool regionIsVisibleFrom(uint32_t portRegion, gc_node_ref_t port, gc_node_ref_t reader) const;
     /// The LoopCond or LoopBody region (`part`) of the LOOP node `ref`; 0 when it has none: a For
     /// loop has no condition, and a loop in graph form has no regions.
     uint32_t loopRegionOf(gc_node_ref_t ref, GCRegionKind part) const {
@@ -853,13 +836,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         return 0;
     }
     /// The form ports of region `id`, in order.
-    std::span<const gc_node_ref_t> regionPorts(uint32_t id) const {
-        const GCRegion *r = region(id);
-        return r ? std::span<const gc_node_ref_t>(
-                       nativePayload_.regionPorts + r->portBegin,
-                       r->portCount)
-                 : std::span<const gc_node_ref_t>();
-    }
+    std::span<const gc_node_ref_t> regionPorts(uint32_t id) const;
     /// True when some node of the graph has attributes.
     bool hasNodeAttrs() const { return nativePayload_.hasAttrs; }
     /// The names of the values the function captures from where it was written, in the order
@@ -905,10 +882,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     bool isImplBody() const { return (flags_ & kGraphFlagImplBody) != 0; }
     /// The part of a rule declaration this graph is (kGraphFlagRuleSideMask); `None` for every
     /// graph a program wrote, whatever its name.
-    GraphRuleSide ruleSide() const {
-        return static_cast<GraphRuleSide>(
-            (flags_ & kGraphFlagRuleSideMask) >> kGraphFlagRuleSideShift);
-    }
+    GraphRuleSide ruleSide() const;
     /// The kernel the semantic body of an `#impl` function implements (design principles 8.8):
     /// the operator URI a direct call of the function is compiled to, empty for every other
     /// graph. A consumer that must see inside the function (autodiff, fusion, export, a rule)
@@ -992,14 +966,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         }
     }
     /// True when a function constant of the static area names a graph (kGraphRefStatic).
-    bool hasStaticGraphRefs() const {
-        for (gc_cnt_t i = 0; i < refCount_; ++i) {
-            if (refRoles_[i] & kGraphRefStatic) {
-                return true;
-            }
-        }
-        return false;
-    }
+    bool hasStaticGraphRefs() const;
     /// The entries of the reference table with role `role`, in table order: the by-value entries,
     /// each as the graph it holds.
     std::vector<GCGraph *> refsWithRole(uint8_t role) const;
@@ -1027,14 +994,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// own (docs/design-principles.cn.md, "内联保留来源"). Both inliners ask it, so they leave the
     /// same calls: `opt::inline` (`expandable` in stdlib/opt.cml) and `std::cxx::inline`
     /// (stdlib/std/cxx/opt/inline/engine.cpp).
-    bool declaresRule() const {
-        for (size_t r = 0; r < refs().size(); ++r) {
-            if (refRoles(r) & kGraphRefRule) {
-                return true;
-            }
-        }
-        return false;
-    }
+    bool declaresRule() const;
     /// The graph this one was derived from, and kInvalidGraphId for a graph that was not derived:
     /// the graph model's `lineage`. `jvp` writes it on every graph it builds from a primal, so a
     /// transform looking at a call of a lifted graph can reach the function the call meant without
@@ -1112,19 +1072,13 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// one does not call.
     GCStaticFunctionAnswer staticFunctionGraphOf(gc_node_ref_t ref) const;
     /// LOOP node `ref`: its form. The node must be a LOOP node.
-    camel::core::LoopKind loopKindOf(gc_node_ref_t ref) const {
-        return nodeBodyAs<GCLoopRef>(ref)->kind;
-    }
+    camel::core::LoopKind loopKindOf(gc_node_ref_t ref) const;
     /// LOOP node `ref`: how many values it collects into arrays each round (0 for a loop the
     /// source wrote). The node must be a LOOP node.
-    uint32_t loopCollectionCountOf(gc_node_ref_t ref) const {
-        return nodeBodyAs<GCLoopRef>(ref)->collectionCount;
-    }
+    uint32_t loopCollectionCountOf(gc_node_ref_t ref) const;
     /// LOOP node `ref`: where its elements come from (camel::core::LoopIterableForm). The node
     /// must be a LOOP node.
-    camel::core::LoopIterableForm loopIterableFormOf(gc_node_ref_t ref) const {
-        return nodeBodyAs<GCLoopRef>(ref)->iterableForm;
-    }
+    camel::core::LoopIterableForm loopIterableFormOf(gc_node_ref_t ref) const;
     /// EACH node `ref`: what it is -- how its rounds join. Its iteration space is its normal inputs
     /// and its body is the region of kind `GCRegionKind::EachBody` it owns.
     GCEachBody eachBodyOf(gc_node_ref_t ref) const {
@@ -1193,18 +1147,10 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     }
     /// The sync predecessors of `ref`, in the order they are stored (by node number): the
     /// statements before it in its `sync` block, whose "used" reaches it.
-    std::span<const gc_node_ref_t> syncInputsOf(gc_node_ref_t ref) const {
-        const GCNode *n = node(ref);
-        return n ? inputRun(ref, n->syncBegin(), n->orderBegin())
-                 : std::span<const gc_node_ref_t>();
-    }
+    std::span<const gc_node_ref_t> syncInputsOf(gc_node_ref_t ref) const;
     /// The order predecessors of `ref`, by node number: the nodes that must run before it when
     /// both run, along an edge that carries no "used".
-    std::span<const gc_node_ref_t> orderInputsOf(gc_node_ref_t ref) const {
-        const GCNode *n = node(ref);
-        return n ? inputRun(ref, n->orderBegin(), inputRunEnd(ref))
-                 : std::span<const gc_node_ref_t>();
-    }
+    std::span<const gc_node_ref_t> orderInputsOf(gc_node_ref_t ref) const;
     /// The nodes `ref` runs after when both run, in node order: its sync predecessors -- the
     /// statements before it in its `sync` block, an edge that carries "used" -- and its order
     /// predecessors, the edge that orders and uses nothing. Those are the two runs of the input
@@ -1222,13 +1168,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
 
     /// What `ref` waits for and is therefore used with: its sync predecessors, as a list
     /// (`GraphDraft::waitInputsOf`). An order edge orders and uses nothing.
-    std::vector<gc_node_ref_t> waitInputsOf(gc_node_ref_t ref) const {
-        std::vector<gc_node_ref_t> waits;
-        for (const gc_node_ref_t pred : syncInputsOf(ref)) {
-            waits.push_back(pred);
-        }
-        return waits;
-    }
+    std::vector<gc_node_ref_t> waitInputsOf(gc_node_ref_t ref) const;
     /// The nodes that wait for `ref`: its sync users, as a list.
     std::vector<gc_node_ref_t> waitUsersOf(gc_node_ref_t ref) const {
         return std::vector<gc_node_ref_t>(uses().sync(ref).begin(), uses().sync(ref).end());
@@ -1238,22 +1178,9 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// context-role ones (docs/design/graph-model/model.cn.md 5.1). The run is one piece of the
     /// input table -- `inBegin .. withBegin` are the normal ports and `withBegin .. syncBegin` the
     /// context ones -- so the whole list is `inBegin .. syncBegin`.
-    std::span<const gc_node_ref_t> dataPortsOf(gc_node_ref_t ref) const {
-        const GCNode *n = node(ref);
-        if (!n) {
-            return {};
-        }
-        return inputRun(ref, n->inBegin, n->syncBegin());
-    }
+    std::span<const gc_node_ref_t> dataPortsOf(gc_node_ref_t ref) const;
     /// The role of the port at `port` of `dataPortsOf(ref)`.
-    PortRole portRoleOf(gc_node_ref_t ref, size_t port) const {
-        const GCNode *n = node(ref);
-        if (!n) {
-            return PortRole::Normal;
-        }
-        const size_t normalPorts = static_cast<size_t>(n->withOff);
-        return port < normalPorts ? PortRole::Normal : PortRole::Context;
-    }
+    PortRole portRoleOf(gc_node_ref_t ref, size_t port) const;
 
     /// How many order edges the graph has in all (the sum of the nodes' order groups), and how many
     /// sync edges.
@@ -1371,12 +1298,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
 
     /// Where the input run of `ref` ends: at the next record's first input in the chunk, or at the
     /// end of the chunk's table for the last record of it.
-    gc_off_t inputRunEnd(gc_node_ref_t ref) const {
-        const GCNodeChunk &chunk = chunkOf(ref);
-        const size_t at          = ref & (kNodeChunkNodes - 1);
-        return at + 1 < chunk.nodeCount ? chunk.nodes()[at + 1].inBegin
-                                        : static_cast<gc_off_t>(chunk.edgeCount);
-    }
+    gc_off_t inputRunEnd(gc_node_ref_t ref) const;
 
     GCGraph(
         GraphId id, const GCGraphDerivation &derivation, GCGraphDebugRecord *debugRecord,
@@ -1482,13 +1404,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
 };
 
 /// The payload of the LOOP node `ref` of a frozen graph, as values.
-inline GCLoopBody loopBodyOf(const GCGraph &graph, gc_node_ref_t ref) {
-    return GCLoopBody{
-        .kind            = graph.loopKindOf(ref),
-        .iterableForm    = graph.loopIterableFormOf(ref),
-        .collectionCount = graph.loopCollectionCountOf(ref),
-    };
-}
+GCLoopBody loopBodyOf(const GCGraph &graph, gc_node_ref_t ref);
 
 /// The ports of a graph in the order a call hands over its actual inputs: the ordinary ports, the
 /// declared `with` ports, then the capture ports (`docs/design/graph-model/model.cn.md` 4; the

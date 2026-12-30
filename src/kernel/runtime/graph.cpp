@@ -3625,6 +3625,28 @@ std::vector<GCGraph *> GCGraph::refsWithRole(uint8_t role) const {
     return graphs;
 }
 
+bool GCGraph::hasStaticGraphRefs() const {
+    for (gc_cnt_t i = 0; i < refCount_; ++i) {
+        if (refRoles_[i] & kGraphRefStatic) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool GCGraph::declaresRule() const {
+    for (size_t r = 0; r < refs().size(); ++r) {
+        if (refRoles(r) & kGraphRefRule) {
+            return true;
+        }
+    }
+    return false;
+}
+
+GraphRuleSide GCGraph::ruleSide() const {
+    return static_cast<GraphRuleSide>((flags_ & kGraphFlagRuleSideMask) >> kGraphFlagRuleSideShift);
+}
+
 std::span<const slot_t> GCGraph::staticSlots() const {
     return staticArea_ ? std::span<const slot_t>(staticArea_->data(), staticArea_->size())
                        : std::span<const slot_t>{};
@@ -4595,6 +4617,98 @@ std::span<const gc_node_ref_t> GCGraph::closureNodes() const {
         return {};
     }
     return {payload.closure, payload.closureCount};
+}
+
+std::span<const gc_node_ref_t> GCGraph::regionPorts(uint32_t id) const {
+    const GCRegion *r = region(id);
+    return r ? std::span<const gc_node_ref_t>(
+                   nativePayload_.regionPorts + r->portBegin,
+                   r->portCount)
+             : std::span<const gc_node_ref_t>();
+}
+
+bool GCGraph::isAncestorOf(uint32_t ancestor, uint32_t region) const {
+    for (uint32_t at = region;;) {
+        if (at == ancestor) {
+            return true;
+        }
+        const GCRegion *one = this->region(at);
+        if (one == nullptr || at == 0 || one->parent == at) {
+            return false;
+        }
+        at = one->parent;
+    }
+}
+
+bool GCGraph::regionIsVisibleFrom(
+    uint32_t portRegion, gc_node_ref_t port, gc_node_ref_t reader) const {
+    if (isAncestorOf(portRegion, nodeRegion(reader))) {
+        return true;
+    }
+    const GCRegion *one = region(portRegion);
+    return one != nullptr && one->owner == reader && one->result == port;
+}
+
+std::span<const gc_node_ref_t> GCGraph::syncInputsOf(gc_node_ref_t ref) const {
+    const GCNode *n = node(ref);
+    return n ? inputRun(ref, n->syncBegin(), n->orderBegin()) : std::span<const gc_node_ref_t>();
+}
+
+std::span<const gc_node_ref_t> GCGraph::orderInputsOf(gc_node_ref_t ref) const {
+    const GCNode *n = node(ref);
+    return n ? inputRun(ref, n->orderBegin(), inputRunEnd(ref)) : std::span<const gc_node_ref_t>();
+}
+
+std::vector<gc_node_ref_t> GCGraph::waitInputsOf(gc_node_ref_t ref) const {
+    std::vector<gc_node_ref_t> waits;
+    for (const gc_node_ref_t pred : syncInputsOf(ref)) {
+        waits.push_back(pred);
+    }
+    return waits;
+}
+
+std::span<const gc_node_ref_t> GCGraph::dataPortsOf(gc_node_ref_t ref) const {
+    const GCNode *n = node(ref);
+    if (!n) {
+        return {};
+    }
+    return inputRun(ref, n->inBegin, n->syncBegin());
+}
+
+PortRole GCGraph::portRoleOf(gc_node_ref_t ref, size_t port) const {
+    const GCNode *n = node(ref);
+    if (!n) {
+        return PortRole::Normal;
+    }
+    const size_t normalPorts = static_cast<size_t>(n->withOff);
+    return port < normalPorts ? PortRole::Normal : PortRole::Context;
+}
+
+gc_off_t GCGraph::inputRunEnd(gc_node_ref_t ref) const {
+    const GCNodeChunk &chunk = chunkOf(ref);
+    const size_t at          = ref & (kNodeChunkNodes - 1);
+    return at + 1 < chunk.nodeCount ? chunk.nodes()[at + 1].inBegin
+                                    : static_cast<gc_off_t>(chunk.edgeCount);
+}
+
+camel::core::LoopKind GCGraph::loopKindOf(gc_node_ref_t ref) const {
+    return nodeBodyAs<GCLoopRef>(ref)->kind;
+}
+
+uint32_t GCGraph::loopCollectionCountOf(gc_node_ref_t ref) const {
+    return nodeBodyAs<GCLoopRef>(ref)->collectionCount;
+}
+
+camel::core::LoopIterableForm GCGraph::loopIterableFormOf(gc_node_ref_t ref) const {
+    return nodeBodyAs<GCLoopRef>(ref)->iterableForm;
+}
+
+GCLoopBody loopBodyOf(const GCGraph &graph, gc_node_ref_t ref) {
+    return GCLoopBody{
+        .kind            = graph.loopKindOf(ref),
+        .iterableForm    = graph.loopIterableFormOf(ref),
+        .collectionCount = graph.loopCollectionCountOf(ref),
+    };
 }
 
 gc_cnt_t GCGraph::armCountOf(gc_node_ref_t pickRef) const {
