@@ -60,7 +60,6 @@
 
 #include "camel/passes/test/plan_refs.h"
 
-#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -275,12 +274,11 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
                 }
                 return std::string_view("?");
             };
-            const bool debug = name == "main" || std::getenv("CAMEL_PLAN_ROWS") != nullptr;
+            const bool debug = name == "main";
             if (debug) {
                 // The diagnostics the reading of the repetitions was designed from: a graph's
                 // repetition records and the slot of every node of the order it runs in. Only a
                 // program's own graph says these; the graphs it imports would flood the reading.
-                // Setting CAMEL_PLAN_ROWS names any graph the environment asks about.
                 for (const ExecBranch &branch : plan.branches) {
                     os << "PLAN_SLOTS_ARM " << name << " pick " << branch.pick << " head "
                        << branch.head << " merge " << branch.merge;
@@ -454,7 +452,7 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
                     }
                 }
             }
-            if (check.checked && (!check.passed || std::getenv("CAMEL_PLAN_ROWS") != nullptr)) {
+            if (check.checked && !check.passed) {
                 for (const ExecBranch &branch : plan.branches) {
                     os << "PLAN_SLOTS_BRANCH " << name << " pick " << branch.pick
                        << " value " << branch.value << " head " << branch.head << " merge "
