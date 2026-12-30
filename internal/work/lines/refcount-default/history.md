@@ -1180,3 +1180,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - build#15 exit 0；读数：fill_slots (2,1)、fill_with_pack 3 4 / 2 1、neuro 0.869892、e1 [2,3,4]/[8,10]/[1,3,6]；**iterate_map 仍错**——其 plan 是**接受**的（main rows 154，无拒绝），真根因不在开关：`loop_frame.h` 退出行先 `move 计数组件槽→值元组成员`（源槽清空），`writeLastOnlyEntries` 又从已清空组件槽造 tape 条目 → 字符串成员 null（`(acc+"x", last+1)` → `null 2`；`(acc+"x", x)` 正常）。
 - 修法：`lastOnlyEntryOf/writeLastOnlyEntries` 加 `fromValue`，行路径退出从值元组成员读（`writeLastOnlyEntries(frame, loop, true)`），旧路仍读组件槽；build#16 在跑。决策者同意；旧路那份随阶段二（删 loop_frame.h 行路手写）删。
 - 1315 已交回（`lane/C-1216-1315-vmap-array-sum`@`0498026c1e`，底 `06386414d6`，2 笔；-Changed 6650/6619/18/13、NEW 0 vs 417、rulesets 99/49/0/50、慢例 8/8、点名 14 红全在表、规则 29 keys 191→195/金标 209→213、30 只加新键）；已进 68k（seat-2）；1316 已绑 `refcount-base` 起枝；1218 已绑 ree-recorded（refcount-default 第二车道）。
+
+## 2026-12-31T08:20+08:00 68k 落 1315（`8a68b5202ea1`，批合并 `08467cf6d650`）；1315 卡关
+- 1315（lane/C-1216-1315-vmap-array-sum@`0498026c1e`，底 `06386414d6`，2 笔，6 文件）：build 127.0 s、regen 119.0 s；首推 `08467cf6d650` 被拒，并入新到 `955c37aa09f9`（关 1273/开 1321 卡/记 1269/850/1318）后重推成功；**落 `8a68b5202ea1`**（parent `955c37aa09f9` + 批合并 `08467cf6d650`；1315 尖 `0498026c1e` anc rc=0）；merged 1、skipped 0；moved-entries 9220→9221（+1 例）；**1315 卡关**。
+- 下一步：68l 等 1269/1321/1246 第一笔/1301/1320/1254/1279/1154/850 交回；1318 第五笔（D-1231-62）等决策者；1218/1316 在跑。
