@@ -663,6 +663,8 @@ sidecar_pack_read() {
 # get nothing written). A `<run>.tar.gz` beside the run directories is a packed reading and counts in
 # the readings category through its `<run>.tar.gz.size` record when that record is marked `packed=1`
 # (the pack the cap now makes; the cap counts it too); an old whole-run pack is measured with du -sk.
+# A dot-named top-level entry (`.removing-<run>`, a directory the cap renamed away before removing it)
+# is not a reading and is not counted; neither is a `.partial` pack (not a `*.tar.gz`).
 # The output is one line of key=MiB pairs, which the oversight band reads.
 usage() {
     local workroot="${1:-$HOME/camel-work}" root out p name size retained_kib=0 readings_kib=0 labels_kib=0 tmp_kib=0 free_mb
@@ -688,7 +690,7 @@ usage() {
                     if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else size=$(sidecar_size_kib "$p"); fi ;;
             esac
             readings_kib=$((readings_kib + size))
-        done < <(find "$workroot/.readings" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
+        done < <(find "$workroot/.readings" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -print0 2>/dev/null)
         # A run packed into `<run>.tar.gz` is still a reading and still counts here; the cap counts it
         # too. A pack this change's cap made carries a marked record (`packed=1`); an old whole-run
         # pack has none, is measured now with du -sk, and nothing is written beside it.
@@ -698,7 +700,7 @@ usage() {
                 case "$size" in ''|*[!0-9]*) size=0;; esac
             fi
             readings_kib=$((readings_kib + size))
-        done < <(find "$workroot/.readings" -mindepth 1 -maxdepth 1 -type f -name '*.tar.gz' -print0 2>/dev/null)
+        done < <(find "$workroot/.readings" -mindepth 1 -maxdepth 1 -type f -name '*.tar.gz' ! -name '.*' -print0 2>/dev/null)
     fi
     for out in "$workroot"/.slots/build-*/out; do
         [ -d "$out" ] || continue
@@ -1091,6 +1093,9 @@ st_usage_counts_packs() {
     mkdir -p "$base/work/.readings/20261201_010106_1_ffff.keep" || return 1
     head -c 262144 /dev/zero > "$base/work/.readings/20261201_010106_1_ffff.keep/f"
     printf '512\t4102444800\n' > "$base/work/.readings/20261201_010106_1_ffff.keep.size"
+    # A directory the cap renamed away before removing it is not a reading and must not be counted.
+    mkdir -p "$base/work/.readings/.removing-20261201_010107_1_gggg" || return 1
+    head -c 4194304 /dev/zero > "$base/work/.readings/.removing-20261201_010107_1_gggg/f" || return 1
     out=$(CAMEL_SLOT_DIR="$st_dir" bash "$0" usage "$base/work" 2>/dev/null)
     value=$(printf '%s\n' "$out" | sed -n 's/.*readings_MB=\([0-9][0-9]*\).*/\1/p')
     total=$(( 1024 + 256 + $(du -sk -- "$base/work/.readings/20261201_010103_1_cccc.tar.gz" | awk '{print $1}') \

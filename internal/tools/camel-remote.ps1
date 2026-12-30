@@ -2870,8 +2870,9 @@ rm -f "`$root/.records/$name"
 # `-Clean` removes a checkout, not what the checkout left behind as a reading. The kept readings live
 # beside the checkouts (`~/<workroot>/.readings/<run id>/`), are counted here so a person can see they
 # survived, and are removed by the retention rule for readings and by nothing else -- a cleanup that
-# deletes the record too is how evidence was lost the night this was written.
-kept=`$(ls -1 "`$root/.readings" 2>/dev/null | wc -l)
+# deletes the record too is how evidence was lost the night this was written. Dot-named housekeeping
+# (a `.removing-*` directory) and a `.partial` pack are not readings; they are not counted.
+kept=`$(ls -1 "`$root/.readings" 2>/dev/null | grep -v '^\.' | grep -v '\.partial$' | wc -l)
 echo "readings kept: `$kept run director(ies) under `$root/.readings (not removed by -Clean)"
 "@
     # A here-string carries its line endings verbatim, and a carriage return before a newline
@@ -6045,21 +6046,27 @@ readings_pack_record() {
 # tree under `<run>/`, counted in the cap through `<run>.tar.gz.size` (du -k KiB, the same measure a
 # directory's record uses; the record keeps the directory's last-write time, so packing does not make
 # the reading young again, and carries a third column `packed=1` marking it as a pack this rule made).
-# The pack is written under the temporary name `<run>.tar.gz.partial`; the cap's count, the checkout's
-# "the archive already holds this run" test and every reader know only the final name. The directory's
-# entry count must equal the pack's (`tar -tzf`), which catches an entry left out of the pack; then
-# `tar --compare -zf` reads the packed content back against the directory, byte for byte. A pack that
-# fails either check is dropped and the directory kept. A verified pack is renamed to its final name
-# and its marked record written; from that moment the pack is the reading and is never dropped, even
-# when removing the directory fails: what is left of the directory is finished at the next cap (a final
-# pack beside its own directory is a removal that did not complete, and a final pack whose record is
-# missing is one whose cap died before writing the mark). A pack still being written holds
-# `/tmp/camel-pack-<cksum>.lock` with flock; the kernel drops the lock when its cap dies, so a `.partial`
-# whose lock is free is stale and is removed, the run packed again from its directory. Largest first,
-# one at a time, stopping as soon as the total fits again. Runs written within the last day are never
-# packed, and a cap does not pack while this run still holds its build slot: the first pack of a large
-# archive takes many minutes and must not be done with a slot in hand; the next slot-free cap (a later
-# run, the low-disk guard before a build, the half-day cleanup) packs it.
+# The pack is written under the temporary name `<run>.tar.gz.partial`, and the cap's count, the
+# checkout's "the archive already holds this run" test and every reader know only the final name. The
+# directory's entry count must equal the pack's (`tar -tzf`), which catches an entry left out of the
+# pack; then `tar --compare -zf` reads the packed content back against the directory, byte for byte. A
+# pack that fails either check is dropped and the directory kept. Only after both checks pass is the
+# marked record written, and only then is the `.partial` renamed to the final name: a final name never
+# exists without its `packed=1` mark, so a cap that died at any point leaves evidence of what was
+# verified. The directory is then renamed in one step to `<root>/.removing-<run>` and removed from
+# there: a reader asks `<run>` and then `<run>.tar.gz`, so it never sees a half-removed directory and
+# reads the pack instead. From the final name on the pack is the reading and is never dropped, even
+# when the removal fails or the cap dies: the next cap finishes a `.removing-<run>` only against its
+# marked pack, and renames a complete `<run>` directory beside a marked pack the same way. An unmarked
+# pack beside a directory (it may be an old whole-run pack, with no evidence of any check) is left
+# alone with the directory and reported by name; `.removing-*` is never counted, packed or read as a
+# reading. A pack being written or finished holds `/tmp/camel-pack-<cksum>.lock` with flock; the kernel
+# drops the lock when its cap dies, so a `.partial` whose lock is free is stale and is removed, the run
+# packed again from its directory. Largest first, one at a time, stopping as soon as the total fits
+# again, and with a time budget per call: once two minutes have gone by no further run is started, the
+# rest are reported and left to the next run, the low-disk guard or the half-day cleanup. Runs written
+# within the last day are never packed, and a cap does not pack while this run still holds its build
+# slot: the first pack of a large archive takes many minutes and must not be done with a slot in hand.
 #
 # OLD PACKS AND LEGACY KEEP COPIES ARE READ-ONLY HERE. An old whole-run pack (C-1216-785) has no
 # `packed=1` record: the cap measures it with `du -sk` now and writes nothing beside it, and
@@ -6074,46 +6081,140 @@ readings_cap() {
     local total_kib=0 cap_kib unit n ref age size dirs=0 dmb=0 files=0 fmb=0 f fsize before after before_kib after_kib rec newest trim_files trim_kb trim_mb
     local workroot checkout lockf run run_mtime base copies='' uniques='' rule when size_kib size_mb why co_dirs=0 co_kib=0
     local packs=0 pack_out_kib=0 pack_before pkg partial lockf entries p_entries pk
+    local removing='' pack_start=0 pack_budget=120 remaining=0 cand_total=0 cand_seen=0 c=''
+    local -a candidates=()
     [ -d "$root" ] || return 0
     case "$cap_mb" in ''|*[!0-9]*) cap_mb=20480;; esac
     cap_kib=$((cap_mb * 1024))
     [ -n "$logroot" ] || logroot="$(dirname "$root")/.records"
     mkdir -p "$logroot"
-    # A final pack beside a directory of the same name is a removal that did not finish, not a second
-    # reading: saving refuses a run name already packed, and an old whole-run pack (C-1216-785) kept no
-    # directory. The pack was verified before it got its final name, so it is the reading and is never
-    # dropped; remove the directory (and its record) now. A final pack without a marked record is one
-    # whose cap died between the rename and the record: write the mark from what the directory still
-    # says, then remove. A dry run removes nothing. This runs before the cap is measured, so a finished
-    # directory is not counted, and it runs whether or not the cap is over, because the pack exists.
+    # Housekeeping before the cap is measured. A pack's mark is written before its final name appears,
+    # so a final `<run>.tar.gz` always carries `packed=1` evidence unless it is an old whole-run pack
+    # (C-1216-785, which kept no directory beside it). What a cap that died, or a failed removal, can
+    # leave behind:
+    #   A. `.removing-<run>`: a directory the cap renamed away from `<run>` before removing it, so no
+    #      reader ever sees a half-removed reading. Against a marked pack, remove it now and log the
+    #      pack as done. Without a marked pack (missing, or no `packed=1`) it is left and named.
+    #   B. A marked `<run>.tar.gz` beside a complete `<run>` directory: rename the directory to
+    #      `.removing-<run>` and remove it the same way. An UNMARKED pack beside a directory has no
+    #      evidence that anything was verified (it may be an old whole-run pack): both stay, named.
+    #   C. Orphan records: a marked `<run>.tar.gz.size` with no pack, or a `<run>.size` with no
+    #      directory. Their reading is gone; remove them. (Old whole-run packs had no record.)
+    # A dry run removes nothing. `.removing-*` is never counted, packed or read as a reading, and a
+    # pack's lock being held means a cap is still working on it, so the housekeeping leaves it alone.
     if [ "$dry" != True ]; then
+        # A. Directories already renamed away: finish only against a marked pack.
         while IFS= read -r -d '' unit; do
-            n=$(basename "$unit")
+            base=${unit##*/}
+            run=${base#.removing-}
+            [ -n "$run" ] || continue
+            [ -n "$protect" ] && [ "$run" = "$protect" ] && continue
+            pkg="$root/$run.tar.gz"
+            if [ -f "$pkg" ] && readings_pack_record "$pkg"; then
+                lockf="/tmp/camel-pack-$(printf '%s' "$pkg" | cksum | cut -d' ' -f1).lock"
+                exec 14>>"$lockf"
+                if ! flock -n 14; then
+                    exec 14>&-
+                    echo "[camel-remote] readings: not touching .removing-$run now: another cap is working on $run.tar.gz"
+                    continue
+                fi
+                pk=${READINGS_REC%%$'\t'*}
+                rec=$(readings_unit_record "$unit" True)
+                size=${rec%%$'\t'*}
+                case "$size" in ''|*[!0-9]*) size=0;; esac
+                if rm -rf -- "$unit"; then
+                    rm -f -- "$root/$run.size"
+                    printf "%s\t%s\tkind=readings-cap-pack\tname=%s\tpath=%s\tsize_before=%s MB\tpack=%s KiB\n" \
+                        "$(date -Iseconds)" "$(uname -n)" "$run" "$pkg" "$(( (size + 1023) / 1024 ))" "$pk" >> "$logroot/readings-removals.tsv"
+                    printf "%s\t%s\tkind=readings-cap-pack\tname=%s\tsize_before=%s MB\tpack=%s KiB\tpath=%s\n" \
+                        "$(date -Iseconds)" "$(uname -n)" "$run" "$(( (size + 1023) / 1024 ))" "$pk" "$pkg" >> "$logroot/cleanup.log"
+                    exec 14>&-
+                    echo "[camel-remote] readings: finished removing the directory of $run after its pack $run.tar.gz (made earlier and verified; the pack is kept): $(( (size + 1023) / 1024 )) MB -> ${pk} KiB pack"
+                else
+                    exec 14>&-
+                    echo "[camel-remote] readings: $run has its marked pack $run.tar.gz but its leftover directory .removing-$run could not be removed; the pack and .removing-$run are kept, and the next cap tries again"
+                fi
+            else
+                echo "[camel-remote] readings: leaving .removing-$run alone: $run.tar.gz is missing or has no packed=1 mark, so there is no verified pack to finish against"
+            fi
+        done < <(find "$root" -mindepth 1 -maxdepth 1 -type d -name '.removing-*' -print0 2>/dev/null)
+        # B. A marked pack beside a complete directory: rename the directory away, then remove it.
+        while IFS= read -r -d '' unit; do
+            n=${unit##*/}
             [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
-            case "$n" in *.keep|.*) continue;; esac
+            case "$n" in .*|*.keep) continue;; esac
             pkg="$root/$n.tar.gz"
             [ -f "$pkg" ] || continue
-            if readings_pack_record "$pkg"; then
-                pk=${READINGS_REC%%$'\t'*}
-            else
-                rec=$(readings_unit_record "$unit" True)
-                pk=$(du -sk -- "$pkg" 2>/dev/null | awk '{print $1}')
-                case "$pk" in ''|*[!0-9]*) pk=0;; esac
-                printf '%s\t%s\tpacked=1\n' "$pk" "${rec#*$'\t'}" > "$pkg.size"
+            if ! readings_pack_record "$pkg"; then
+                echo "[camel-remote] readings: leaving $n and $n.tar.gz alone: the pack has no packed=1 mark, so nothing shows it was verified"
+                continue
             fi
+            lockf="/tmp/camel-pack-$(printf '%s' "$pkg" | cksum | cut -d' ' -f1).lock"
+            exec 14>>"$lockf"
+            if ! flock -n 14; then
+                exec 14>&-
+                echo "[camel-remote] readings: not touching $n and $n.tar.gz now: another cap is working on $n.tar.gz"
+                continue
+            fi
+            pk=${READINGS_REC%%$'\t'*}
             rec=$(readings_unit_record "$unit" True)
             size=${rec%%$'\t'*}
             case "$size" in ''|*[!0-9]*) size=0;; esac
-            if rm -rf -- "$unit" "$unit.size"; then
+            removing="$root/.removing-$n"
+            if [ -e "$removing" ]; then
+                exec 14>&-
+                echo "[camel-remote] readings: leaving $n and $n.tar.gz alone: $removing already exists; both are kept as they are"
+                continue
+            fi
+            if ! mv -- "$unit" "$removing"; then
+                exec 14>&-
+                echo "[camel-remote] readings: $n has its marked pack $n.tar.gz but its directory could not be renamed to .removing-$n; the pack and the directory are kept as they are"
+                continue
+            fi
+            rm -f -- "$unit.size"
+            if rm -rf -- "$removing"; then
                 printf "%s\t%s\tkind=readings-cap-pack\tname=%s\tpath=%s\tsize_before=%s MB\tpack=%s KiB\n" \
                     "$(date -Iseconds)" "$(uname -n)" "$n" "$pkg" "$(( (size + 1023) / 1024 ))" "$pk" >> "$logroot/readings-removals.tsv"
                 printf "%s\t%s\tkind=readings-cap-pack\tname=%s\tsize_before=%s MB\tpack=%s KiB\tpath=%s\n" \
                     "$(date -Iseconds)" "$(uname -n)" "$n" "$(( (size + 1023) / 1024 ))" "$pk" "$pkg" >> "$logroot/cleanup.log"
-                echo "[camel-remote] readings: finished removing $n after its pack $n.tar.gz (made earlier and verified; the pack is kept): $(( (size + 1023) / 1024 )) MB directory -> ${pk} KiB pack"
+                exec 14>&-
+                echo "[camel-remote] readings: finished removing the directory of $n after its pack $n.tar.gz (made earlier and verified; the pack is kept): $(( (size + 1023) / 1024 )) MB -> ${pk} KiB pack"
             else
-                echo "[camel-remote] readings: $n has its pack $n.tar.gz but its directory could not be removed completely; the pack and what is left of the directory are kept, and the next cap finishes the directory"
+                exec 14>&-
+                echo "[camel-remote] readings: $n has its marked pack $n.tar.gz; its directory was renamed to .removing-$n and could not be removed completely; the pack and .removing-$n are kept, and the next cap finishes it (no success is logged yet)"
             fi
         done < <(find "$root" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
+        # C. Orphan records whose reading is gone.
+        while IFS= read -r -d '' f; do
+            base=${f##*/}
+            case "$base" in .*|*.tar.gz) continue;; esac
+            case "$base" in
+                *.tar.gz.size)
+                    run=${base%.tar.gz.size}
+                    [ -n "$run" ] || continue
+                    [ -f "$root/$run.tar.gz" ] && continue
+                    lockf="/tmp/camel-pack-$(printf '%s' "$root/$run.tar.gz" | cksum | cut -d' ' -f1).lock"
+                    if ! flock -n "$lockf" true 2>/dev/null; then
+                        echo "[camel-remote] readings: not touching the record $base now: another cap is writing $run.tar.gz"
+                        continue
+                    fi
+                    if readings_pack_record "$root/$run.tar.gz"; then
+                        rm -f -- "$f"
+                        echo "[camel-remote] readings: removed the orphan pack record $base (no pack beside it)"
+                    else
+                        echo "[camel-remote] readings: leaving $base alone: there is no pack beside it and it is not a marked record"
+                    fi ;;
+                *.size)
+                    n=${base%.size}
+                    [ -n "$n" ] || continue
+                    case "$n" in .*|*.keep) continue;; esac
+                    # Keep the record when the name is not a directory only because it was renamed to
+                    # .removing-<run> and that leftover is still there (unverified or not yet removed).
+                    if [ -d "$root/$n" ] || [ -d "$root/.removing-$n" ]; then continue; fi
+                    rm -f -- "$f"
+                    echo "[camel-remote] readings: removed the orphan directory record $base (no directory beside it)" ;;
+            esac
+        done < <(find "$root" -mindepth 1 -maxdepth 1 -type f -name '*.size' -print0 2>/dev/null)
     fi
     # Run directories and packed runs (`<run>.tar.gz`) count against the same cap, each through its
     # `<name>.size` record; both measures are du -k KiB, the same measure the cap uses for directories.
@@ -6143,7 +6244,7 @@ readings_cap() {
         size=${rec%%$'\t'*}
         case "$size" in ''|*[!0-9]*) continue;; esac
         total_kib=$((total_kib + size))
-    done < <(find "$root" -mindepth 1 -maxdepth 1 \( -type d -o \( -type f -name '*.tar.gz' \) \) -print0 2>/dev/null)
+    done < <(find "$root" -mindepth 1 -maxdepth 1 ! -name '.*' \( -type d -o \( -type f -name '*.tar.gz' \) \) -print0 2>/dev/null)
     # A checkout's test/results/log keeps every run the checkout wrote, and the archive keeps the
     # copy saved from it: the two count against this one cap. A copy the archive already holds -- as
     # the run's directory or as its pack, `<run>.tar.gz` -- is the first to go (no reading is lost by
@@ -6238,10 +6339,10 @@ readings_cap() {
             dirs=$((dirs + 1)); dmb=$((dmb + size_mb))
         fi
     done < <(
-        find "$root" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null | while IFS= read -r -d '' unit; do
+        find "$root" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -print0 2>/dev/null | while IFS= read -r -d '' unit; do
             n=$(basename "$unit")
             [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
-            case "$n" in *.keep) continue;; esac
+            case "$n" in *.keep|.*) continue;; esac
             ref=1
             if [ "$trusted" = 1 ]; then
                 ref=0
@@ -6298,7 +6399,7 @@ readings_cap() {
                 fi
             fi
         done < <(
-            find "$root" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null | while IFS= read -r -d '' unit; do
+            find "$root" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -print0 2>/dev/null | while IFS= read -r -d '' unit; do
                 n=$(basename "$unit")
                 [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
                 case " $referenced " in *" $n "*) ;; *) continue;; esac
@@ -6314,10 +6415,14 @@ readings_cap() {
     # above the function). A dry run writes no archive: it says nothing about packing and the pack
     # step is a real run's alone. A run that still holds its build slot does not pack either: the
     # first pack of a large archive takes many minutes and must not be done with a slot in hand; the
-    # next cap without a slot (a later run, the low-disk guard before a build, the half-day cleanup)
-    # packs it. Largest first, and stop as soon as the total fits.
+    # next cap without a slot packs it. Largest first, one at a time, stopping as soon as the total
+    # fits or the per-call time budget is spent before the next run would start: the pack already
+    # begun is finished, and the rest are counted and left for a later cap.
     if [ "$total_kib" -gt "$cap_kib" ] && [ "$trusted" = 1 ] && [ "$dry" != True ] && command -v tar >/dev/null 2>&1 && [ -z "${slot_holder_file:-}" ]; then
         pack_before=$(( $(date +%s) - 86400 ))
+        pack_start=$(date +%s)
+        pack_budget="${CAMEL_READINGS_PACK_BUDGET_SEC:-120}"
+        case "$pack_budget" in ''|*[!0-9]*) pack_budget=120;; esac
         # A `.partial` pack is one a cap is writing or left behind when it died. The writer holds
         # `/tmp/camel-pack-<cksum>.lock` with flock for the whole write; the kernel drops that lock
         # when the cap dies, so a `.partial` whose lock is free is stale: remove it and let the run be
@@ -6331,16 +6436,36 @@ readings_cap() {
                 echo "[camel-remote] readings: removed a stale partial pack ${partial##*/} (no cap holds its lock); its run is packed again from its directory when it is a candidate"
             fi
         done
-        while IFS=$'\t' read -r size newest unit; do
-            [ -n "$unit" ] || continue
+        # List the candidates first, largest first, so a stop at the time budget can say how many were
+        # not tried yet.
+        mapfile -t candidates < <(
+            find "$root" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -print0 2>/dev/null | while IFS= read -r -d '' unit; do
+                n=$(basename "$unit")
+                [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
+                case "$n" in *.keep|.*) continue;; esac
+                case " $referenced " in *" $n "*) ;; *) continue;; esac
+                readings_is_success "$unit" && continue
+                if readings_read_record "$unit"; then rec="$READINGS_REC"; else rec=$(readings_unit_record "$unit" "$dry"); fi
+                size=${rec%%$'\t'*}
+                newest=${rec#*$'\t'}
+                case "$size" in ''|*[!0-9]*) continue;; esac
+                case "${newest%%.*}" in ''|*[!0-9]*) continue;; esac
+                [ "${newest%%.*}" -le "$pack_before" ] || continue
+                printf '%s\t%s\t%s\n' "$size" "$newest" "$unit"
+            done | sort -rn -k1,1
+        )
+        cand_total=${#candidates[@]}
+        for c in "${candidates[@]}"; do
+            [ -n "$c" ] || continue
             [ "$total_kib" -le "$cap_kib" ] && break
+            if [ $(( $(date +%s) - pack_start )) -ge "$pack_budget" ]; then
+                remaining=$((cand_total - cand_seen))
+                echo "[camel-remote] readings: packing stopped after $packs pack(s) in $(( $(date +%s) - pack_start )) s (the time budget is ${pack_budget} s per cap); $remaining referenced failure run(s) still to pack are left for the next run, the low-disk guard or the cleanup"
+                break
+            fi
+            cand_seen=$((cand_seen + 1))
+            IFS=$'\t' read -r size newest unit <<< "$c"
             n=$(basename "$unit")
-            [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
-            case "$n" in *.keep|.*) continue;; esac
-            case " $referenced " in *" $n "*) ;; *) continue;; esac
-            case "${newest%%.*}" in ''|*[!0-9]*) continue;; esac
-            [ "${newest%%.*}" -le "$pack_before" ] || continue
-            readings_is_success "$unit" && continue
             pkg="$root/$n.tar.gz"; partial="$pkg.partial"
             if [ -e "$pkg" ]; then
                 echo "[camel-remote] readings: not packing $n: $pkg already exists (two readings of one run name; left as they are)"
@@ -6376,47 +6501,49 @@ readings_cap() {
             fi
             pk=$(du -sk -- "$partial" 2>/dev/null | awk '{print $1}')
             case "$pk" in ''|*[!0-9]*) pk=0;; esac
-            if ! mv -f -- "$partial" "$pkg"; then
+            # The mark goes down while the pack is still `.partial`; only then does the final name
+            # appear. A final `<run>.tar.gz` therefore always carries `packed=1`: a cap that dies at
+            # any point cannot leave an unmarked final pack, and no final pack is ever dropped.
+            if ! printf '%s\t%s\tpacked=1\n' "$pk" "$newest" > "$pkg.size"; then
                 rm -f -- "$partial"; exec 13>&-
+                echo "[camel-remote] readings: packing $n failed (its marked record could not be written); the original directory is kept"
+                continue
+            fi
+            if ! mv -f -- "$partial" "$pkg"; then
+                rm -f -- "$partial" "$pkg.size"; exec 13>&-
                 echo "[camel-remote] readings: packing $n failed (the verified pack could not be moved to $n.tar.gz); the original directory is kept"
                 continue
             fi
-            # The pack has its final name now: it is the reading from here on and is never dropped.
-            # The record keeps the original's last-write time and marks the pack as this rule's; only
-            # a marked pack is ever reclaimed.
-            printf '%s\t%s\tpacked=1\n' "$pk" "$newest" > "$pkg.size"
-            exec 13>&-
-            if rm -rf -- "$unit" "$unit.size"; then
+            # The pack has its final name and its mark: it is the reading now and is never dropped.
+            # The directory is renamed in one step to `.removing-<run>` before it is removed, so a
+            # reader (which asks `<run>`, then `<run>.tar.gz`, and ignores `.removing-*`) never sees
+            # half a directory. The directory-side record goes as the directory is let go.
+            total_kib=$((total_kib - size + pk))
+            packs=$((packs + 1)); pack_out_kib=$((pack_out_kib + pk))
+            removing="$root/.removing-$n"
+            if [ -e "$removing" ]; then
+                exec 13>&-
+                echo "[camel-remote] readings: packed $n into $n.tar.gz (verified: $entries entries, content matches) but $removing already exists; the pack and the directory are kept as they are"
+                continue
+            fi
+            if ! mv -- "$unit" "$removing"; then
+                exec 13>&-
+                echo "[camel-remote] readings: packed $n into $n.tar.gz (verified: $entries entries, content matches) but its directory could not be renamed to .removing-$n; the pack and the directory are kept as they are"
+                continue
+            fi
+            rm -f -- "$unit.size"
+            if rm -rf -- "$removing"; then
                 printf "%s\t%s\tkind=readings-cap-pack\tname=%s\tpath=%s\tsize_before=%s MB\tpack=%s KiB\n" \
                     "$(date -Iseconds)" "$(uname -n)" "$n" "$pkg" "$(( (size + 1023) / 1024 ))" "$pk" >> "$logroot/readings-removals.tsv"
                 printf "%s\t%s\tkind=readings-cap-pack\tname=%s\tsize_before=%s MB\tpack=%s KiB\tpath=%s\n" \
                     "$(date -Iseconds)" "$(uname -n)" "$n" "$(( (size + 1023) / 1024 ))" "$pk" "$pkg" >> "$logroot/cleanup.log"
-                total_kib=$((total_kib - size + pk))
-                packs=$((packs + 1)); pack_out_kib=$((pack_out_kib + pk))
+                exec 13>&-
                 echo "[camel-remote] packed referenced failed reading $n into $n.tar.gz: $(( (size + 1023) / 1024 )) MB -> ${pk} KiB (verified: $entries entries, content matches; the directory is gone)"
             else
-                # Removal began and did not finish: the pack stays (it is the reading now) and so does
-                # what is left of the directory; nothing is logged as packed yet. The next cap sees
-                # the final pack beside its directory and finishes the removal.
-                total_kib=$((total_kib - size + pk))
-                echo "[camel-remote] readings: packed $n into $n.tar.gz (verified: $entries entries, content matches) but could not remove its directory completely; the pack and what is left of the directory are kept, and the next cap finishes the directory (no success is logged yet)"
+                exec 13>&-
+                echo "[camel-remote] readings: packed $n into $n.tar.gz (verified: $entries entries, content matches) but could not remove the directory renamed to .removing-$n; the pack and .removing-$n are kept, and the next cap finishes it (no success is logged yet)"
             fi
-        done < <(
-            find "$root" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null | while IFS= read -r -d '' unit; do
-                n=$(basename "$unit")
-                [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
-                case "$n" in *.keep|.*) continue;; esac
-                case " $referenced " in *" $n "*) ;; *) continue;; esac
-                readings_is_success "$unit" && continue
-                if readings_read_record "$unit"; then rec="$READINGS_REC"; else rec=$(readings_unit_record "$unit" "$dry"); fi
-                size=${rec%%$'\t'*}
-                newest=${rec#*$'\t'}
-                case "$size" in ''|*[!0-9]*) continue;; esac
-                case "${newest%%.*}" in ''|*[!0-9]*) continue;; esac
-                [ "${newest%%.*}" -le "$pack_before" ] || continue
-                printf '%s\t%s\t%s\n' "$size" "$newest" "$unit"
-            done | sort -rn -k1,1
-        )
+        done
     elif [ "$total_kib" -gt "$cap_kib" ] && [ "$trusted" = 1 ] && [ "$dry" != True ] && [ -n "${slot_holder_file:-}" ] && command -v tar >/dev/null 2>&1; then
         echo "[camel-remote] readings: over cap but this run still holds its build slot; packing is left to the next cap without a slot (the half-day cleanup packs too)"
     fi
@@ -6446,7 +6573,10 @@ reclaim_readings() {
     # Every unit, deepest first: a run directory nested in another is judged and removed on its own, and
     # a parent that goes takes what is left of its children with it. A top-level directory is a unit
     # whatever it is called -- a name is not evidence that what it holds is not a reading -- while below
-    # the top only a run id names one. A top-level `<run>.tar.gz` is a unit too, but only a pack this
+    # the top only a run id names one. A dot-named top-level entry (`.removing-<run>`, a pack's or a
+    # directory's housekeeping) is never a reading here: the cap's finish step removes `.removing-*`
+    # against its marked pack, and a `.partial` pack is not a reading either. A top-level `<run>.tar.gz`
+    # is a unit too, but only a pack this
     # change made (its record carries `packed=1`): the reading of a run packed whole by the cap, judged
     # by the run name its base carries and by the last write the pack's record preserved. An old
     # whole-run pack (C-1216-785, no `packed=1`) is read-only here: never judged, never removed, and
@@ -6458,7 +6588,7 @@ reclaim_readings() {
         pack_mode=0
         if [ -d "$unit" ]; then
             n=$(basename "$unit")
-            case "$n" in *.keep) continue;; esac
+            case "$n" in *.keep|.*) continue;; esac
         else
             case "$unit" in *.tar.gz) pack_mode=1; n=$(basename "$unit" .tar.gz);; *) continue;; esac
         fi
@@ -6560,10 +6690,11 @@ reclaim_readings() {
         [ "$removed_here" = 1 ] && [ "$dry" != True ] && readings_record_size "$unit" >/dev/null
         echo "[camel-remote] readings $n (depth=$depth): kept, large files reclaimed: $files so far"
     done < <(
-        { find "$root" -mindepth 1 -maxdepth 1 -type d -printf '%d\t%p\n' 2>/dev/null
-          find "$root" -mindepth 1 -maxdepth 1 -type f -name '*.tar.gz' -printf '%d\t%p\n' 2>/dev/null
+        { find "$root" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%d\t%p\n' 2>/dev/null
+          find "$root" -mindepth 1 -maxdepth 1 -type f -name '*.tar.gz' ! -name '.*' -printf '%d\t%p\n' 2>/dev/null
           find "$root" -mindepth 2 -type d \
               ! -path '*.keep/*' \
+              ! -path '*/.removing-*' \
               -name '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]_*' \
               -printf '%d\t%p\n' 2>/dev/null
         } | sort -rn

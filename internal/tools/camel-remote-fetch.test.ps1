@@ -394,12 +394,19 @@ if ($null -eq $bash) {
             'plan/summary.json' = '{}'
         }
         & $makePack 'src-r' $runR
+        # A directory the cap renamed away before removing it (`.removing-<run>`) is not a reading: a
+        # reader asks `<run>` then `<run>.tar.gz`, so the pack answers and the leftover is ignored.
+        New-Item -ItemType Directory -Path (Join-Path $packReadings ".removing-$runR/plan") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $packReadings ".removing-$runR/plan/plan.txt") -Value 'REMOVING-COPY' -NoNewline
         $tmpR = "$baseM/.tmp/camel-reading-fetch/$runR"
         $winTmpR = Join-Path $packBase ".tmp/camel-reading-fetch/$runR"
 
         $out = & $readFile $runR 'plan.txt'
         Check 'a file is read out of a packed run into the fetch temp, plan first' `
             (($out -eq "$tmpR/plan/plan.txt") -and ((Get-Content -LiteralPath (Join-Path $winTmpR 'plan/plan.txt') -Raw) -eq 'PLAN-COPY')) $out
+        Check 'a .removing-<run> directory beside the pack is not read; the pack answers' `
+            (((Get-Content -LiteralPath (Join-Path $winTmpR 'plan/plan.txt') -Raw) -eq 'PLAN-COPY') -and
+             (Test-Path -LiteralPath (Join-Path $packReadings ".removing-$runR/plan/plan.txt"))) 'the reader took the leftover directory'
         $out = & $readFile $runR 'late.txt'
         Check 'a file the run kept only under late/ is read from there, into the fetch temp' `
             (($out -eq "$tmpR/late/late.txt") -and ((Get-Content -LiteralPath (Join-Path $winTmpR 'late/late.txt') -Raw) -eq 'LATE-ONLY')) $out
