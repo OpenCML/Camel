@@ -3023,18 +3023,15 @@ void planValueUses(
         if (incomingFormal[at] || externalValue[at]) {
             continue; // a formal or capture port: seeded above, not a value this graph makes
         }
-        // A part of a packed call's value that stands for a `var` argument is the caller's own
-        // place, not a value the callee made (design principles 3.5; `runtime::handedBackPlaceOf`).
-        // The part carries what the place carries, so a read of the part is a use of that place at
-        // the position it is read: the give-back of an argument belongs after the last read the
-        // caller makes through the handed-back value, and not at the call that handed it on.
-        if (const auto place = runtime::handedBackPlaceOf(graph, at, calleeOf);
-            place.has_value() && *place < nodeCount) {
-            carried[at] = carried[*place];
-            further[at] = further[*place];
-            incomingCarried[at] = incomingCarried[*place];
-            continue;
-        }
+        // A part of a packed call's value that stands for a `var` argument (`runtime::
+        // handedBackPlaceOf`) is read here as the value it is, not folded into the caller's place.
+        // A member read answers a value of its own: it retains the member it answers, so its
+        // reference is its own to give back, and a read of it is a use of that value. The callee's
+        // update of the place copies when the value has another holder (the caller keeps one for
+        // its later reads, the callee for its rounds): the member read then answers the copy while
+        // the place still names the old array, and the reference the callee's formal takes over
+        // and gives back is the copy's. The place keeps the rows of the call that reads it; the
+        // part carries and answers itself (`markTailKeptValues` reads a member read the same way).
         if (!forwardsItsValue(graph.view(), at)) {
             carried[at].push_back(at);
             continue;
