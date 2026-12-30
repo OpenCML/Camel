@@ -1682,7 +1682,7 @@ class EncodeSession {
     /// the encode of such a graph is that bound graph at the number it was bound at.
     const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded_;
     /// The entry program's own encode: a placeholder declaration graph it reaches is encoded
-    /// empty and its body is loaded into the program after the encode (`loadCachedUnitBodies`).
+    /// empty and its body is loaded into the program after the encode (`loadUnitBodies`).
     bool placeholderBodiesLoadLater_;
     /// The static values are made after the program's tables are attached, not while the graphs
     /// are built: the caller holds the deferred set and materializes it then.

@@ -51,7 +51,7 @@ const void *compileGraphOpaque(const graph_ptr_t &graph);
 /// `preloaded` names graphs the caller has already bound into `program` from the bodies of units
 /// the cache served (a program of its own -- a rule instance's, a definition's, a pass's -- gets
 /// the graphs its roots reach from the containers before the encode, see
-/// `Builder::encodeOwnProgramRoots` and `loadCachedUnitBodies`): the encode of such a graph is
+/// `Builder::encodeOwnProgramRoots` and `Builder::loadUnitBodies`): the encode of such a graph is
 /// that bound graph, at the number the caller gave it, and nothing is built for it from its
 /// compile graph (the declaration graph is a placeholder the hit left without a body). Every
 /// graph the encode reaches through such a graph's compile-graph closure or through a call target
