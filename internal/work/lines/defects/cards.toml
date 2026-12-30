@@ -29,3 +29,8 @@ done = "用户写的 fold 形（loop→`last_or<initial>`）经 split/autodiff �
 id = "C-1216-1204"
 do = "标量初等函数前向求导规则补齐：`rulesets/jvp.cml` math 现只有 pow/sqrt/tanh/exp/log；`sin/cos/tan/asin/acos/atan/sinh/cosh/…` 无规则。`math.cml` 每个可微一元/二元标量算子各一条规则（float 与 f32），用库里已有写法、不进 C++；反向由转置得。不可微（取整、符号）按现规矩列清单。"
 done = "每函数 jvp、vjp 对有限差分、四后端各一张表驱动用例（逐函数不逐文件）；两处以 sin 作「无规则」例的用例换成确无规则原生算子、拒绝断言不变；不可微清单；无 C++ 新规则；`-Changed` 对届时表 NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1206"
+do = "多泛型重载名字的显式类型实参不可用：`xs->fold::<int, int[]><add, 0>` 建图器 `gir/type_arguments.cpp` `visitTypeApplication` 只按类型参数个数＋with 数/名＋无变量 with 形参预选，fold array/stream 两重载皆 fit → `GenericArgumentsMismatch`；检查器本可选出。"
+done = "多泛型重载名字显式类型实参建图器用检查器已选模板（不猜）：`fold::<int, int[]><add, 0>`、`scan::<int, float><f, 0>` 与推断同实例同键同名字；旧预选路退场；`-Changed` NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
