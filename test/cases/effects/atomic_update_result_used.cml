@@ -1,0 +1,18 @@
+/**
+ * An atomic update whose answer is used does not commute with another update, even on a resource
+ * whose declaration says `unordered` (evaluation 6.9, 9): `fetch_add` answers the content before
+ * the add, so which of two adds ran first can be read off the answers. The `each` whose round
+ * value is that answer therefore asks whether the update commutes with itself and finds that it
+ * does not: its rounds conflict and do not overlap. The final count and the number of answers are
+ * the same whichever order the rounds took, so every back end prints the same two lines.
+ */
+
+import state
+
+func main() sync {
+    let n = state::ref(0)
+    let xs = [1, 2, 3, 4]
+    let olds = each for x in xs do state::fetch_add(n, x)
+    println(state::get(n))
+    println(olds->len)
+}

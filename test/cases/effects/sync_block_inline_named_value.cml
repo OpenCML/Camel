@@ -1,0 +1,28 @@
+/**
+ * A call written in a `sync` block whose body is inlined and whose chain begins with a named pure
+ * value (evaluation 4, "内联同步链上的调用"; model 5.2): the chain-place GATE that names the value
+ * waits on the chain's previous statement, and the body's print follows the GATE, so a fault in
+ * that statement keeps the print from running.
+ *
+ * `q` is the pure `x` and `q;` names it: a chain-place GATE carries the place the name takes, and
+ * the GATE is neither an effect nor a may-fault node. A wait written only for the body's effects
+ * would leave the GATE, and with it the print, off the statement before the call -- and the walk
+ * back along sync edges from the print ends at the GATE, which waits on nothing yet.
+ *
+ * The program without the pass is the reference: `bad;` names the faulting value at its own place
+ * on the chain, so `inner(1)` and the `println` after it are not reached and nothing is printed.
+ */
+
+func inner(x: int) => void sync {
+    let q = x
+    q;
+    println('body')
+}
+
+func main() sync {
+    let zero = 0
+    let bad = 100 / zero
+    bad;
+    inner(1)
+    println('after')
+}

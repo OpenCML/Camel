@@ -2812,10 +2812,54 @@ class NodeAccessTable {
     /// resource from another's.
     ValueOrigin originOf(gc_node_ref_t value) const { return resolver_.originOf(graph_, value); }
 
+    /// Whether the program reads the node's value. An atomic update's answer is the state before
+    /// the update, so a reader of it can tell which of two updates ran first (evaluation 6.9, 9).
+    /// The value is read when the graph hands it back (its output or return node), a region gives
+    /// it as its result, or a node the live walk reaches reads it through a value input. The walk
+    /// is `liveNodesOf`, the one the encoder uses: a value read only by a node that walk leaves
+    /// out (a dead pure computation) is read by nobody.
+    bool resultUsed(gc_node_ref_t ref) const {
+        if (ref >= graph_.nodeCount() || graph_.node(ref) == nullptr) {
+            return false;
+        }
+        if (ref == graph_.returnNodeRef() || ref == graph_.outputNodeRef()) {
+            return true;
+        }
+        for (uint32_t region = 0; region < graph_.regionCount(); ++region) {
+            const GCRegion *one = graph_.region(region);
+            if (one != nullptr && one->result == ref) {
+                return true;
+            }
+        }
+        const std::vector<gc_node_ref_t> &live = liveNodes();
+        const auto isLive                      = [&live](gc_node_ref_t node) {
+            return std::binary_search(live.begin(), live.end(), node);
+        };
+        for (gc_node_ref_t user : graph_.uses().norm(ref)) {
+            if (isLive(user)) {
+                return true;
+            }
+        }
+        for (gc_node_ref_t user : graph_.uses().with(ref)) {
+            if (isLive(user)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
   private:
+    const std::vector<gc_node_ref_t> &liveNodes() const {
+        if (!live_.has_value()) {
+            live_ = camel::runtime::liveNodesOf(graph_);
+        }
+        return *live_;
+    }
+
     const GCGraph &graph_;
     const Resolver &resolver_;
     mutable std::vector<std::optional<NodeResources>> rows_;
+    mutable std::optional<std::vector<gc_node_ref_t>> live_;
 };
 
 /// Which reader asks the effect question, because the same fact is said for two of them: a commit
@@ -3527,15 +3571,18 @@ void forEachUnorderedPair(
             return false;
         }
         // Whether the order matters is the pair rule's answer, asked once
-        // (`sem::accessesConflict`): `unordered` lets a write swap with a write, and a read is
-        // ordered against a write whatever the resource grants.
+        // (`sem::accessesConflict`): `unordered` lets a write swap with a write, a read is
+        // ordered against a write whatever the resource grants, and an atomic update whose
+        // answer the program reads conflicts with anything that writes (evaluation 6.9, 9).
         const NodeAccess &accessA = table.of(a).accesses[conflict.accessA];
         const NodeAccess &accessB = table.of(b).accesses[conflict.accessB];
         if (!sem::accessesConflict(
                 accessA.modifiers,
                 accessA.mode,
+                table.resultUsed(a),
                 accessB.modifiers,
-                accessB.mode)) {
+                accessB.mode,
+                table.resultUsed(b))) {
             return false;
         }
         const uint32_t i       = std::min(pa.entrant, pb.entrant);
@@ -3725,7 +3772,10 @@ std::optional<CommitViolation> orderIncomplete(
 /// accesses, not the ones of the node that runs it -- that node's own list is empty.
 bool footprintWrites(const GraphFootprint &footprint) {
     for (const sem::ResourceAccess &access : footprint.accesses) {
-        if (roundConflictsWithItself(access.modifiers, access.mode)) {
+        // The footprint does not say whether the program reads an atomic update's answer inside
+        // the callee: read it as read, so the callee's update conflicts with itself in another
+        // round like one the program reads.
+        if (roundConflictsWithItself(access.modifiers, access.mode, true)) {
             return true;
         }
     }
@@ -3829,19 +3879,20 @@ orderStandingPair(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) {
 }
 
 bool roundConflictsWithItself(
-    const camel::core::sem::ResourceModifiers &modifiers, camel::core::sem::AccessMode mode) {
-    // A read is the same access in every round, and with nothing ordered between the rounds that is
-    // exactly what "may run at once" asks. A write needs an order and no edge can write one --
-    // unless the resource's declaration lets two such writes cross each other
-    // (`sem::accessesConflict`, the one pair rule): the same access in another round is the pair
-    // asked about. An atomic update takes only values and is one indivisible access: the same one
-    // in another round is whole whichever runs first, so the rounds' having no order costs it
-    // nothing.
-    if (mode == camel::core::sem::AccessMode::AtomicUpdate) {
-        return false;
-    }
-    return mode != camel::core::sem::AccessMode::Read &&
-           camel::core::sem::accessesConflict(modifiers, mode, modifiers, mode);
+    const camel::core::sem::ResourceModifiers &modifiers, camel::core::sem::AccessMode mode,
+    bool resultUsed) {
+    // The pair a repetition asks about is one access and itself in another round: the pair rule's
+    // question asked once (evaluation 6.9, 9). A read never conflicts; a write conflicts unless
+    // its resource lets two such writes cross each other (`unordered`); an atomic update whose
+    // answer the program reads conflicts with itself even then, because the answer is the state
+    // before the update and a reader can tell which round ran first.
+    return camel::core::sem::accessesConflict(
+        modifiers,
+        mode,
+        resultUsed,
+        modifiers,
+        mode,
+        resultUsed);
 }
 
 namespace {
@@ -3879,7 +3930,7 @@ readRounds(const ResourceOwner &programOwner, const GCGraph &graph, gc_node_ref_
         }
         for (const NodeAccess &access : table.of(ref).accesses) {
             reading.writes = reading.writes || sem::writes(access.mode);
-            if (roundConflictsWithItself(access.modifiers, access.mode)) {
+            if (roundConflictsWithItself(access.modifiers, access.mode, table.resultUsed(ref))) {
                 reading.conflicts = true;
             }
         }

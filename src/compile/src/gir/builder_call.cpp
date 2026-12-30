@@ -2896,7 +2896,16 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 resolution != nullptr &&
                 (resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected ||
                  resolution->status == GCT::TypedTree::ResolutionRecord::Status::Ambiguous ||
-                 resolution->status == GCT::TypedTree::ResolutionRecord::Status::UnmetCondition);
+                 resolution->status == GCT::TypedTree::ResolutionRecord::Status::UnmetCondition ||
+                 resolution->status == GCT::TypedTree::ResolutionRecord::Status::ConditionError);
+            // A refusal the checker made against the candidates it saw is the call's answer. Only a
+            // refusal with no candidate at all can be the checker's candidate source missing a
+            // layer the builder gathers (a module's own body-less native group), and that one
+            // still needs the builder's fit.
+            const bool recordNoMatch =
+                resolution != nullptr &&
+                resolution->status == GCT::TypedTree::ResolutionRecord::Status::NoMatch &&
+                resolution->candidateCount > 0;
             bool recordDecided = false;
             if (recordAnswered) {
                 // The reading of the record has a frame of its own: this function is the one
@@ -2905,6 +2914,59 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // exactly the stack the walk left for them. What the record's answer needs to
                 // read lives in this closure, not in the walk.
                 const auto decideRecordedCall = [&]() __attribute__((noinline)) -> bool {
+                    if (resolution->status ==
+                        GCT::TypedTree::ResolutionRecord::Status::ConditionError) {
+                        // The checker read the declaration's `when` condition and found a
+                        // declaration error: the record carries the outcome, the declaration, the
+                        // subject, the detail and the condition node. The builder only reports it;
+                        // it does not read the condition or choose a candidate again.
+                        const auto &problem = resolution->conditionProblem;
+                        WhenResult verdict;
+                        verdict.subject = problem.subject;
+                        verdict.detail  = problem.detail;
+                        switch (problem.kind) {
+                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::NotBool:
+                            verdict.outcome = WhenOutcome::NotBool;
+                            break;
+                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::
+                            TypeNotConcrete:
+                            verdict.outcome = WhenOutcome::TypeNotConcrete;
+                            break;
+                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::
+                            NeedsWithValue:
+                            verdict.outcome = WhenOutcome::NeedsWithValue;
+                            break;
+                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::NotEvaluable:
+                            verdict.outcome = WhenOutcome::NotEvaluable;
+                            break;
+                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::UnknownName:
+                            verdict.outcome = WhenOutcome::UnknownName;
+                            break;
+                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::NotImported:
+                            verdict.outcome = WhenOutcome::NotImported;
+                            break;
+                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::
+                            NotCompileTime:
+                            verdict.outcome = WhenOutcome::NotCompileTime;
+                            break;
+                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::
+                            PredicateAmbiguous:
+                            verdict.outcome = WhenOutcome::PredicateAmbiguous;
+                            break;
+                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::None:
+                            reportInternalError(
+                                gct,
+                                "the checker's condition problem carries no outcome");
+                            break;
+                        }
+                        reportWhenProblemAt(
+                            verdict,
+                            problem.declaration.empty()
+                                ? (graphs != nullptr && !graphs->empty() ? graphs->front()->name()
+                                                                         : std::string("?"))
+                                : problem.declaration,
+                            problem.condition);
+                    }
                     if (resolution->status == GCT::TypedTree::ResolutionRecord::Status::Ambiguous) {
                         // A pipe whose receiver is tagged and that no declaration takes as it is:
                         // the record's ambiguity is the one the peeled receiver found, so the pipe
@@ -2965,7 +3027,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                                 }));
                         throw BuildAbortException();
                     } else if (
-                        typed->selected.kind != GCT::TypedTree::SelectedDecl::Kind::Function) {
+                        typed->selected.kind != GCT::TypedTree::SelectedDecl::Kind::Function &&
+                        typed->selected.kind != GCT::TypedTree::SelectedDecl::Kind::CallValue) {
                         reportInternalError(
                             gct,
                             std::format(
@@ -2974,7 +3037,56 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                                 argumentTypes));
                     } else {
                         compile_graph_ptr_t chosen;
-                        if (graphs->size() == 1) {
+                        if (typed->selected.kind == GCT::TypedTree::SelectedDecl::Kind::CallValue) {
+                            // A call through a value: the checker selected the one function the
+                            // binding carries and recorded its type. The builder does not fit the
+                            // value's functions again; it reads the graph whose function type is
+                            // the recorded one. No graph or more than one graph of that type is a
+                            // record the build cannot answer, never a choice by declaration order.
+                            const FunctionType *valueSignature = typed->selected.signature;
+                            if (valueSignature == nullptr) {
+                                reportInternalError(
+                                    gct,
+                                    std::format(
+                                        "the overload record selected a call through the value "
+                                        "'{}' for arguments {} but carries no function type",
+                                        graphs->empty() ? std::string("?")
+                                                        : graphs->front()->name(),
+                                        argumentTypes));
+                            }
+                            for (const compile_graph_ptr_t &g : *graphs) {
+                                if (g == nullptr || g->funcType() == nullptr ||
+                                    !g->funcType()->equals(
+                                        const_cast<FunctionType *>(valueSignature))) {
+                                    continue;
+                                }
+                                if (chosen != nullptr) {
+                                    reportInternalError(
+                                        gct,
+                                        std::format(
+                                            "the overload record selected the function type '{}' "
+                                            "of a call through the value '{}' for arguments {}, "
+                                            "and the value carries more than one function of it",
+                                            valueSignature->toString(),
+                                            graphs->empty() ? std::string("?")
+                                                            : graphs->front()->name(),
+                                            argumentTypes));
+                                }
+                                chosen = g;
+                            }
+                            if (chosen == nullptr) {
+                                reportInternalError(
+                                    gct,
+                                    std::format(
+                                        "the overload record selected the function type '{}' of a "
+                                        "call through the value '{}' for arguments {}, and no "
+                                        "function of the value the build holds has it",
+                                        valueSignature->toString(),
+                                        graphs->empty() ? std::string("?")
+                                                        : graphs->front()->name(),
+                                        argumentTypes));
+                            }
+                        } else if (graphs->size() == 1) {
                             chosen = graphs->front();
                         } else {
                             // The record names the declaration it selected by its stable identity:
@@ -3118,7 +3230,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 };
                 recordDecided = decideRecordedCall();
             }
-            if (!recordDecided) {
+            if (!recordDecided && !recordNoMatch) {
                 // No record, a record that leaves the choice open (a condition the checker
                 // cannot decide, an argument only the position states), or a refusal the build's
                 // declarations do not agree with: the builder fits the candidates it gathered.

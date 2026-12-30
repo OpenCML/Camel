@@ -809,6 +809,53 @@ struct TypeChecker::Impl {
         }
     };
 
+    static bool sameUsingFrame(const std::vector<Reference> &a, const std::vector<Reference> &b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (size_t i = 0; i < a.size(); ++i) {
+            if (a[i].toString() != b[i].toString()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// A function body's `using` scope: the namespaces its declaration's blocks opened
+    /// (`Tree::usingsOf` on the function, as `Builder::buildDeclaration` reads). A frame
+    /// already in force is not read twice.
+    struct FunctionUsingGuard {
+        Impl &self;
+        bool pushed = false;
+        FunctionUsingGuard(Impl &impl, const std::vector<Reference> *frame) : self(impl) {
+            if (frame == nullptr || frame->empty()) {
+                return;
+            }
+            for (const std::vector<Reference> *have : self.usingFrames_) {
+                if (have == frame || (have != nullptr && self.sameUsingFrame(*have, *frame))) {
+                    return;
+                }
+            }
+            ++self.usingDepth_;
+            self.usingFrames_.push_back(frame);
+            pushed = true;
+        }
+        ~FunctionUsingGuard() {
+            if (pushed) {
+                --self.usingDepth_;
+                self.usingFrames_.pop_back();
+            }
+        }
+    };
+
+    /// The namespace path of the declaration a body is checked under.
+    struct NamespacePathGuard {
+        Impl &self;
+        std::vector<std::string> outer;
+        explicit NamespacePathGuard(Impl &impl) : self(impl), outer(impl.namespacePath_) {}
+        ~NamespacePathGuard() { self.namespacePath_ = std::move(outer); }
+    };
+
     Impl(
         gct::Tree &treeIn, camel::core::error::diagnostics_ptr_t diagnosticsIn,
         const camel::core::module::Module &moduleIn, const camel::compile::name::NameTable &namesIn,
@@ -877,7 +924,7 @@ struct TypeChecker::Impl {
 
     /// A node's record, read from the current unit's records for the round being walked, then
     /// the private overlay, then its owning tree (a body the normal pass walked). Never writes.
-    const gct::TypedTree::TypedNode *findRecord(const gct::node_ptr_t &node) const {
+    const gct::TypedTree::TypedNode *findRecord(const gct::Node *node) const {
         if (node == nullptr) {
             return nullptr;
         }
@@ -915,6 +962,55 @@ struct TypeChecker::Impl {
             return record;
         }
         return nullptr;
+    }
+
+    /// The record that carries a selection for `node`, whichever of the checker's tables holds
+    /// it: a body checked on demand can leave its type in the private overlay while the normal
+    /// pass's selection stays on the tree's record, and the other order leaves the selection in
+    /// the unit's records. The resolver's body reader needs the record with the chosen signature
+    /// (or the open native candidate it records), not a type-only record that shadows it.
+    const gct::TypedTree::TypedNode *findSelectionRecord(const gct::Node *node) const {
+        if (node == nullptr) {
+            return nullptr;
+        }
+        const gct::Tree *owner = gct::Tree::of(node);
+        if (owner == nullptr) {
+            return nullptr;
+        }
+        const gct::Tree::NodeId id = owner->idOf(node);
+        if (id == gct::Tree::kInvalidNodeId) {
+            return nullptr;
+        }
+        const auto chosen = [](const gct::TypedTree::TypedNode *record) {
+            return record != nullptr &&
+                   (record->selected.signature != nullptr ||
+                    (record->resolution != nullptr && record->resolution->openNative.has_value()));
+        };
+        if (const InstanceRecord *record = currentRecord();
+            record != nullptr && record->covers(owner, id)) {
+            if (const auto round = record->records.find(typeOfRounds_);
+                round != record->records.end()) {
+                if (const auto found = round->second.find(id);
+                    found != round->second.end() && chosen(&found->second)) {
+                    return &found->second;
+                }
+            }
+        }
+        if (const auto found = overlay_.find(owner); found != overlay_.end()) {
+            const auto record = found->second.find(id);
+            if (record != found->second.end() && chosen(&record->second)) {
+                return &record->second;
+            }
+        }
+        if (owner == &tree) {
+            if (const gct::TypedTree::TypedNode *record = typed->find(id); chosen(record)) {
+                return record;
+            }
+        } else if (
+            const gct::TypedTree::TypedNode *record = owner->typed().find(id); chosen(record)) {
+            return record;
+        }
+        return findRecord(node);
     }
 
     void recordType(const gct::Node *node, Type *type) {
@@ -1025,6 +1121,15 @@ struct TypeChecker::Impl {
     Type *recordedTypeOf(const gct::node_ptr_t &node) const {
         const gct::TypedTree::TypedNode *record = findRecord(node);
         return record == nullptr ? nullptr : record->type;
+    }
+
+    /// The type a position gave a node before that node recorded an answer of its own: a call at
+    /// a declaration's position takes the parameter's type while its own candidates are still
+    /// open (`blockArgumentPositions`), and the call around it reads that position as the
+    /// argument's type, as the builder builds the argument there.
+    Type *recordedExpectedOf(const gct::node_ptr_t &node) const {
+        const gct::TypedTree::TypedNode *record = findRecord(node);
+        return record == nullptr ? nullptr : record->expected;
     }
 
     /// The choices the overload resolver records: the declaration it selected, and whether a
@@ -1282,14 +1387,21 @@ struct TypeChecker::Impl {
         if (usingInForce) {
             usingAnswer.answered = true;
             usingAnswer.held     = true;
+            bool usingImported   = false;
+            bool usingBuiltin    = false;
             if (!usingNamespaceRow(
                     names,
                     module,
                     usingFrames_,
                     namespacePath_,
                     written,
-                    usingAnswer.declarations)) {
+                    usingAnswer.declarations,
+                    &usingImported,
+                    &usingBuiltin)) {
                 usingAnswer.opened = true;
+            } else {
+                usingAnswer.imported = usingImported;
+                usingAnswer.builtin  = usingBuiltin;
             }
         }
         const ImportRowAnswer answer = importRowAnswer(
@@ -1349,10 +1461,157 @@ struct TypeChecker::Impl {
         // True for an operator use site: an answer that leaves several or none does not decide
         // the operator, the builder's operator selection does (resolveSite).
         bool operatorSite = false;
+        gct::TypedTree::ResolutionRecord::ConditionProblem problem_;
         explicit TypeConditionOracle(Impl &impl) : self(impl) {}
+
+        bool
+        takeConditionProblem(gct::TypedTree::ResolutionRecord::ConditionProblem &problem) override {
+            if (problem_.kind == gct::TypedTree::ResolutionRecord::ConditionProblem::Kind::None) {
+                return false;
+            }
+            problem = problem_;
+            return true;
+        }
+
+        /// Whether a condition problem on this candidate is the declaration's to report: only a
+        /// fixed (non-generic) declaration whose condition the checker read is answered here; a
+        /// generic declaration's condition is read again at its instance.
+        static bool reportsConditionProblem(const Candidate *candidate) {
+            return candidate != nullptr && candidate->when != nullptr && !candidate->isGeneric();
+        }
+
+        /// The declaration name a condition report is worded by.
+        static std::string conditionDeclaration(const Candidate *candidate) {
+            if (candidate == nullptr) {
+                return {};
+            }
+            if (candidate->node != nullptr && !candidate->node->name().empty()) {
+                return candidate->node->name();
+            }
+            return candidate->declaration != nullptr ? candidate->declaration->name : std::string();
+        }
+
+        void setProblem(
+            gct::TypedTree::ResolutionRecord::ConditionProblem::Kind kind,
+            const std::string &subject, const std::string &detail, const gct::Node *condition,
+            const Candidate *candidate) {
+            problem_.kind        = kind;
+            problem_.declaration = conditionDeclaration(candidate);
+            problem_.subject     = subject;
+            problem_.detail      = detail;
+            problem_.condition   = condition;
+        }
+
+        /// A condition that is a written constant or a name: the builder's own reading of the
+        /// leaf (`Builder::whenOf`): a bool literal decides, any other value is not a bool, a
+        /// `with` parameter takes the call's compile-time value or is missing, and every other
+        /// name is outside the condition's scope. True when the leaf answered or its problem was
+        /// recorded; false when the leaf is one the evaluator below reads as a constant.
+        bool conditionLeaf(
+            const gct::Node *node, const Candidate *candidate, const ConstantBindings *known,
+            OracleAnswer &answer) {
+            if (node == nullptr || !reportsConditionProblem(candidate)) {
+                return false;
+            }
+            if (node->type() == gct::NodeKind::DATA) {
+                bool value = false;
+                if (node->data() != nullptr &&
+                    camel::compile::const_eval::asBool(node->data(), value)) {
+                    answer = value ? OracleAnswer::Holds : OracleAnswer::Fails;
+                    return true;
+                }
+                const std::string shown = node->data() != nullptr && node->data()->type() != nullptr
+                                              ? node->data()->type()->toString()
+                                              : std::string("a value without a type");
+                setProblem(
+                    gct::TypedTree::ResolutionRecord::ConditionProblem::Kind::NotBool,
+                    shown,
+                    "the condition is not a bool",
+                    node,
+                    candidate);
+                answer = OracleAnswer::Unknown;
+                return true;
+            }
+            if (node->type() != gct::NodeKind::DREF) {
+                return false;
+            }
+            const std::string name        = node->name();
+            const FunctionType *signature = candidate->signature;
+            if (signature != nullptr && name.find("::") == std::string::npos) {
+                const size_t withCount = signature->withTypesCount();
+                for (size_t i = 0; i < withCount; ++i) {
+                    if (name != signature->argNameAt(i)) {
+                        continue;
+                    }
+                    if (known != nullptr) {
+                        for (const auto &[knownName, value] : known->values) {
+                            if (knownName != name || !value.known || value.value == nullptr) {
+                                continue;
+                            }
+                            bool holds = false;
+                            if (camel::compile::const_eval::asBool(value.value, holds)) {
+                                answer = holds ? OracleAnswer::Holds : OracleAnswer::Fails;
+                                return true;
+                            }
+                            setProblem(
+                                gct::TypedTree::ResolutionRecord::ConditionProblem::Kind::NotBool,
+                                name,
+                                "the 'with' parameter is not a bool",
+                                node,
+                                candidate);
+                            answer = OracleAnswer::Unknown;
+                            return true;
+                        }
+                    }
+                    setProblem(
+                        gct::TypedTree::ResolutionRecord::ConditionProblem::Kind::NeedsWithValue,
+                        name,
+                        "the call did not give a compile-time value for this 'with' parameter",
+                        node,
+                        candidate);
+                    answer = OracleAnswer::Unknown;
+                    return true;
+                }
+            }
+            if (known != nullptr &&
+                std::any_of(known->values.begin(), known->values.end(), [&](const auto &entry) {
+                    return entry.first == name && entry.second.known &&
+                           entry.second.value != nullptr;
+                })) {
+                // A constant the call fixed (a `constas` argument): the evaluator below reads it.
+                return false;
+            }
+            setProblem(
+                gct::TypedTree::ResolutionRecord::ConditionProblem::Kind::UnknownName,
+                name,
+                "a condition sees the declaration's type parameters and 'with' parameters, not "
+                "its ordinary parameters or body",
+                node,
+                candidate);
+            answer = OracleAnswer::Unknown;
+            return true;
+        }
+
         OracleAnswer condition(
             const gct::Node *condition, const Candidate *candidate = nullptr,
             const ConstantBindings *known = nullptr) override {
+            problem_              = {};
+            const gct::Node *leaf = condition;
+            while (leaf != nullptr) {
+                if (leaf->type() == gct::NodeKind::EXEC && leaf->size() == 1) {
+                    leaf = leaf->at(0);
+                } else if (leaf->type() == gct::NodeKind::CAST) {
+                    leaf = leaf->at(0);
+                } else if (leaf->type() == gct::NodeKind::NREF && leaf->size() == 1) {
+                    leaf = leaf->at(0);
+                } else {
+                    break;
+                }
+            }
+            OracleAnswer leafAnswer = OracleAnswer::Unknown;
+            if (conditionLeaf(leaf, candidate, known, leafAnswer)) {
+                return leafAnswer;
+            }
             const OracleAnswer literal =
                 literalCondition(condition, candidate, known, &Impl::operatorIdentityOf, &self);
             if (literal != OracleAnswer::Unknown) {
@@ -1459,6 +1718,10 @@ struct TypeChecker::Impl {
                 if (literal != OracleAnswer::Unknown) {
                     return literal;
                 }
+                OracleAnswer nestedAnswer = OracleAnswer::Unknown;
+                if (conditionLeaf(expr, candidate, known, nestedAnswer)) {
+                    return nestedAnswer;
+                }
                 const auto sole = [](const gct::Node *value) -> const gct::Node * {
                     if (value != nullptr && value->type() == gct::NodeKind::EXEC) {
                         return value->size() == 1 ? value->at(0) : nullptr;
@@ -1536,7 +1799,18 @@ struct TypeChecker::Impl {
                         return holds ? OracleAnswer::Holds : OracleAnswer::Fails;
                     }
                     return OracleAnswer::Unknown;
-                } catch (const camel::compile::const_eval::EvalFailure &) {
+                } catch (const camel::compile::const_eval::EvalFailure &failure) {
+                    if (reportsConditionProblem(candidate) &&
+                        (failure.kind == camel::compile::const_eval::EvalProblem::Effects ||
+                         failure.kind ==
+                             camel::compile::const_eval::EvalProblem::ArgumentNotConstant)) {
+                        setProblem(
+                            gct::TypedTree::ResolutionRecord::ConditionProblem::Kind::NotEvaluable,
+                            {},
+                            failure.why,
+                            conditionNode,
+                            candidate);
+                    }
                     return OracleAnswer::Unknown;
                 }
             };
@@ -1737,6 +2011,15 @@ struct TypeChecker::Impl {
                 arg.type = recordedTypeOf(value);
             }
         }
+        if (arg.type == nullptr && child->type() == gct::NodeKind::LINK) {
+            // A call the declaration's position fixes (blockArgumentPositions) records no type
+            // of its own while its candidates are still open; the position is then the type the
+            // enclosing call matches, the same position the builder builds the argument under.
+            if (Type *position = recordedExpectedOf(child);
+                position != nullptr && isConcrete(position)) {
+                arg.type = position;
+            }
+        }
         arg.name = name;
         if (arg.type != nullptr && arg.type->code() == TypeCode::Function &&
             child->type() == gct::NodeKind::DREF) {
@@ -1857,6 +2140,11 @@ struct TypeChecker::Impl {
             return nullptr;
         };
         env.templateContext = this;
+        env.recordOf        = [](void *context,
+                                 const gct::Node *node) -> const gct::TypedTree::TypedNode        *{
+            return static_cast<Impl *>(context)->findSelectionRecord(node);
+        };
+        env.recordContext = this;
         env.computedLiteralAtPosition =
             [](void *context, const gct::Node *literal, Type *expected) -> bool {
             return static_cast<Impl *>(context)->computedLiteralAtPosition(literal, expected);
@@ -1911,7 +2199,12 @@ struct TypeChecker::Impl {
             std::string label = candidate.ruleUri;
             if (label.empty() && candidate.declaration != nullptr) {
                 label = candidate.declaration->name;
-            } else if (label.empty() && candidate.node != nullptr) {
+            } else if (
+                label.empty() && candidate.node != nullptr &&
+                (candidate.node->type() == gct::NodeKind::DECL ||
+                 candidate.node->type() == gct::NodeKind::FUNC ||
+                 candidate.node->type() == gct::NodeKind::NREF ||
+                 candidate.node->type() == gct::NodeKind::DREF)) {
                 label = candidate.node->name();
             }
             if (!candidate.moduleName.empty() && !label.empty()) {
@@ -1967,6 +2260,14 @@ struct TypeChecker::Impl {
                                            : identity();
                 break;
             }
+            if (candidate->localValue && kind == UseSiteKind::Call) {
+                // The one function a function-typed local value carries, read for a call: no
+                // declaration stands under the written name, the selected function is the record's
+                // signature and the value's own node is the record's selectedNode. A value use of
+                // the same binding names a function value and keeps the function kind.
+                selected.kind        = gct::TypedTree::SelectedDecl::Kind::CallValue;
+                selected.declaration = nullptr;
+            }
             // A call that reaches an operator group by its name (`print`, `slice`, `len`) keeps
             // the group identity the graph builder and the shared evaluator read (the selected
             // rule, its kernel, the null test); the site's kind says it is an ordinary call.
@@ -2014,6 +2315,43 @@ struct TypeChecker::Impl {
             // A value position the declaration cannot fill: the parameter without a default and
             // the declaration it belongs to, so the graph builder reports it from this record.
             facts->refusedFill = resolution.refusedFill;
+            facts->conditionProblem = resolution.conditionProblem;
+            // A call the fit left open still records its native candidates' implementation URI and
+            // signature when those candidates agree on one URI: the body reader reads the
+            // operator's facts from this record instead of fitting the call again. The candidate
+            // whose written signature takes the call's `with` count is the one recorded; where the
+            // candidates leave no such choice the call stays unread.
+            if (resolution.status == Resolution::Status::Undecided) {
+                std::string openUri;
+                bool ambiguous = false;
+                std::vector<const FunctionType *> natives;
+                for (const Candidate &candidate : resolution.candidates) {
+                    if (candidate.nativeUri.empty()) {
+                        continue;
+                    }
+                    if (openUri.empty()) {
+                        openUri = candidate.nativeUri;
+                    } else if (openUri != candidate.nativeUri) {
+                        ambiguous = true;
+                    }
+                    natives.push_back(candidate.signature);
+                }
+                if (!openUri.empty() && !ambiguous) {
+                    const FunctionType *chosen = nullptr;
+                    size_t matching            = 0;
+                    for (const FunctionType *native : natives) {
+                        if (native != nullptr &&
+                            static_cast<size_t>(native->withTypesCount()) == site.withArgs.size()) {
+                            chosen = native;
+                            ++matching;
+                        }
+                    }
+                    if (matching == 1) {
+                        facts->openNative =
+                            gct::TypedTree::ResolutionRecord::OpenNative{openUri, chosen};
+                    }
+                }
+            }
             switch (resolution.status) {
             case Resolution::Status::NoMatch:
                 facts->status = gct::TypedTree::ResolutionRecord::Status::NoMatch;
@@ -2029,6 +2367,9 @@ struct TypeChecker::Impl {
                 break;
             case Resolution::Status::Undecided:
                 facts->status = gct::TypedTree::ResolutionRecord::Status::Undecided;
+                break;
+            case Resolution::Status::ConditionError:
+                facts->status = gct::TypedTree::ResolutionRecord::Status::ConditionError;
                 break;
             }
             facts->candidateCount = static_cast<std::uint32_t>(resolution.candidates.size());
@@ -3019,6 +3360,7 @@ struct TypeChecker::Impl {
         // of the place the function is written in. A headed block's head module answers for the
         // names its body reads (`Builder::buildFuncBody`).
         ScopeGuard scope(*this);
+        const FunctionUsingGuard functionUsings(*this, tree.usingsOf(node));
         CaptureBodyGuard captureBody(*this, normal, node);
         ConstasFrame bodyFrame{node, {}, !writtenInWalkedBody(node)};
         if (constas != nullptr) {
@@ -3163,6 +3505,12 @@ struct TypeChecker::Impl {
         Type *declaredExit = funcType->hasExitType() && isConcrete(funcType->exitType())
                                  ? funcType->exitType()
                                  : nullptr;
+        NamespacePathGuard namespaceGuard(*this);
+        const gct::node_ptr_t owner = const_cast<gct::Node *>(func);
+        if (const std::vector<std::string> declaredNamespace = namespacesOf(owner);
+            !declaredNamespace.empty()) {
+            namespacePath_ = declaredNamespace;
+        }
         walkFunctionBody(func, funcType, declaredExit, false, false);
     }
 
@@ -4853,7 +5201,9 @@ struct TypeChecker::Impl {
             }
             for (size_t i = 0; i < array->raw().size(); ++i) {
                 if (const auto hole = holeTypeAt.find(i); hole != holeTypeAt.end()) {
-                    if (hole->second == nullptr || !elementType->assignableFrom(hole->second)) {
+                    if (hole->second == nullptr ||
+                        (!elementType->assignableFrom(hole->second) &&
+                         !camel::core::type::entersImplicitly(elementType, hole->second))) {
                         return false;
                     }
                     continue;
@@ -4879,7 +5229,8 @@ struct TypeChecker::Impl {
                 Type *elementType = tupleType->typeAt(i);
                 if (const auto hole = holeTypeAt.find(i); hole != holeTypeAt.end()) {
                     if (elementType == nullptr || hole->second == nullptr ||
-                        !elementType->assignableFrom(hole->second)) {
+                        !(elementType->assignableFrom(hole->second) ||
+                          camel::core::type::entersImplicitly(elementType, hole->second))) {
                         return false;
                     }
                     continue;
@@ -4916,7 +5267,8 @@ struct TypeChecker::Impl {
                         return false;
                     }
                     if (fieldType == nullptr || hole->second == nullptr ||
-                        !fieldType->assignableFrom(hole->second)) {
+                        !(fieldType->assignableFrom(hole->second) ||
+                          camel::core::type::entersImplicitly(fieldType, hole->second))) {
                         return false;
                     }
                     ++index;
@@ -7011,11 +7363,34 @@ struct TypeChecker::Impl {
         if (call == nullptr || call->size() < 2 || tree.argumentNamesOf(call) != nullptr) {
             return positions;
         }
-        bool hasBlock = false;
-        for (size_t i = 1; i < call->size() && !hasBlock; ++i) {
-            hasBlock = blockValueClosure(call->at(i));
+        // An argument that cannot state its type before the call's declaration is chosen takes the
+        // parameter's type while it is walked: a block (whose head may leave its type out), a
+        // call whose result the declaration's position fixes (a generic call whose type variables
+        // the parameter binds, as the builder builds it under the same position), and a pending
+        // enum construction (`Option::None`), whose enum type only the position states.
+        const auto positionArgument = [&](const gct::node_ptr_t &argument) -> bool {
+            if (argument == nullptr || argument->type() == gct::NodeKind::SPRD) {
+                return false;
+            }
+            if (blockValueClosure(argument)) {
+                return true;
+            }
+            if (argument->type() == gct::NodeKind::LINK) {
+                return true;
+            }
+            if (argument->type() == gct::NodeKind::DREF) {
+                const auto variant = enumVariantOfName(names, module, argument->name());
+                return variant.has_value() && variant->type != nullptr &&
+                       variant->type->decl() != nullptr && variant->type->decl()->generic() &&
+                       variant->variant != nullptr && variant->variant->shape == VariantShape::Unit;
+            }
+            return false;
+        };
+        bool hasPositioned = false;
+        for (size_t i = 1; i < call->size() && !hasPositioned; ++i) {
+            hasPositioned = positionArgument(call->at(i));
         }
-        if (!hasBlock) {
+        if (!hasPositioned) {
             return positions;
         }
         gct::node_ptr_t target = call->at(0);
@@ -7052,8 +7427,7 @@ struct TypeChecker::Impl {
         positions.assign(call->size(), nullptr);
         for (size_t i = 1; i < call->size(); ++i) {
             const gct::node_ptr_t &argument = call->at(i);
-            if (argument == nullptr || argument->type() == gct::NodeKind::SPRD ||
-                !blockValueClosure(argument)) {
+            if (!positionArgument(argument)) {
                 continue;
             }
             positions[i] = signature->normTypeAt(i - 1);
@@ -7687,6 +8061,31 @@ struct TypeChecker::Impl {
         return true;
     }
 
+    /// The function a function-typed local value carries, read from the binding the callee name
+    /// reads (`let f = ...`, a function parameter, a with parameter whose type is concrete). The
+    /// resolver makes it the site's one candidate and fits the call's arguments against it; the
+    /// record names the call as through-value, not as a declaration under the written name.
+    void fillLocalValueCallee(UseSite &site, const std::string &name, bool concreteOnly) const {
+        if (!site.localCandidates.empty() || !site.row.held) {
+            return;
+        }
+        const Binding *binding = localValueBinding(name);
+        if (binding == nullptr || binding->type == nullptr ||
+            binding->type->code() != TypeCode::Function ||
+            (concreteOnly && !isConcrete(binding->type))) {
+            return;
+        }
+        const gct::Node *declaration = static_cast<const gct::Node *>(binding->record.declaration);
+        if (binding->record.kind == BindingRef::Kind::Parameter && declaration != nullptr &&
+            declaration->type() == gct::NodeKind::FUNC && declaration->at(0) != nullptr) {
+            // A parameter has no node of its own in the graph tree: its declaration is the
+            // function's signature node, never the enclosing function.
+            declaration = declaration->at(0);
+        }
+        site.localValueDeclaration = declaration;
+        site.localValueSignature   = tt::as_ptr<FunctionType>(binding->type);
+    }
+
     void walkLink(const gct::node_ptr_t &node, const Place &place) {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
@@ -7850,6 +8249,7 @@ struct TypeChecker::Impl {
                 site.boundName = bound;
                 site.row       = rowForName(bound, site.localCandidates);
             }
+            fillLocalValueCallee(site, name, true);
         }
         if (operatorCallee) {
             site.operatorSite  = true;
@@ -7970,9 +8370,11 @@ struct TypeChecker::Impl {
             }
         }
         // A call through a value (`let p = len; p('abc')`, a parameter holding a function) has no
-        // declaration under the written name to choose from: its callee is a value whose building
-        // the call path does. Recording no-match here would turn a call the builder can build into
-        // a refusal; leave it undecided until the value-call path is recorded too.
+        // declaration under the written name to choose from: its callee is the one function the
+        // binding carries. A callee binding this walk could not state as a concrete function type
+        // is left undecided for the graph builder's value path; a call it did state was resolved
+        // against that function and recorded as through-value, so a no-match over no candidate is
+        // still the builder's to read.
         if (site.kind == UseSiteKind::Call && resolution.status == Resolution::Status::NoMatch &&
             resolution.candidates.empty() && lookupValueBinding(moduleLevelName(name)) != nullptr) {
             resolution.status = Resolution::Status::Undecided;
@@ -8085,25 +8487,7 @@ struct TypeChecker::Impl {
         site.expectedAt   = node;
         site.whenOwner    = conditionOwner_;
         site.operatorSite = isOperatorUse(named);
-        if (site.localCandidates.empty() && site.row.held) {
-            // A function-typed local value is one function for `f<w>`: the binding declaration is
-            // what the value was bound by, and its type is the function. A name the graph builder
-            // still resolves through a function graph has no local value binding and is unaffected.
-            if (const Binding *binding = localValueBinding(name);
-                binding != nullptr && binding->type != nullptr &&
-                binding->type->code() == TypeCode::Function) {
-                const gct::Node *declaration =
-                    static_cast<const gct::Node *>(binding->record.declaration);
-                if (binding->record.kind == BindingRef::Kind::Parameter && declaration != nullptr &&
-                    declaration->type() == gct::NodeKind::FUNC && declaration->at(0) != nullptr) {
-                    // A parameter has no node of its own in the graph tree: its declaration is
-                    // the function's signature node, never the enclosing function.
-                    declaration = declaration->at(0);
-                }
-                site.localValueDeclaration = declaration;
-                site.localValueSignature   = tt::as_ptr<FunctionType>(binding->type);
-            }
-        }
+        fillLocalValueCallee(site, name, false);
         if (tapp != nullptr) {
             fillExplicitTypes(*tapp, site.explicitTypes);
         }

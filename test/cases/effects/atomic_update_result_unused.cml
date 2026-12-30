@@ -1,0 +1,18 @@
+/**
+ * An atomic update whose answer nobody uses commutes with itself on a resource whose declaration
+ * says `unordered` (evaluation 6.9, 9): nothing can read which update ran first, so the update is
+ * the whole write it is and the rounds that make it may overlap. The block's value is the `0` and
+ * not the answer of `fetch_add`; the count still holds every round's addition.
+ */
+
+import state
+
+func main() sync {
+    let n = state::ref(0)
+    let xs = [1, 2, 3, 4]
+    each for x in xs do {
+        state::fetch_add(n, x)
+        0
+    }
+    println(state::get(n))
+}

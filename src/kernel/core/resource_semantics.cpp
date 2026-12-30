@@ -408,11 +408,17 @@ ResourceEqualities equalitiesOf(const ResourceModifiers &modifiers, AccessMode m
     return equalities;
 }
 
-bool commute(const ResourceModifiers &modifiers, AccessMode left, AccessMode right) {
+bool commute(
+    const ResourceModifiers &modifiers, AccessMode left, AccessMode right, bool leftResultUsed) {
     // The pair question, read from the per-access answers: a read never commutes with a write (a
     // read must see the writes before it, whatever the resource grants), and two accesses of one
-    // kind commute when each of them may be ordered either way. Nothing is decided here that
-    // `equalitiesOf` did not decide.
+    // kind commute when each of them may be ordered either way. One thing the per-access answers
+    // cannot see is added here: an atomic update's answer is the state before the update, so when
+    // the program reads it, a reader can tell which of two updates ran first and the update
+    // commutes with nothing that writes, `unordered` or not (evaluation 6.9, 9).
+    if (left == AccessMode::AtomicUpdate && leftResultUsed) {
+        return false;
+    }
     if (writes(left) != writes(right)) {
         return false;
     }
@@ -420,13 +426,21 @@ bool commute(const ResourceModifiers &modifiers, AccessMode left, AccessMode rig
 }
 
 bool accessesConflict(
-    const ResourceModifiers &left, AccessMode leftMode, const ResourceModifiers &right,
-    AccessMode rightMode) {
+    const ResourceModifiers &left, AccessMode leftMode, bool leftResultUsed,
+    const ResourceModifiers &right, AccessMode rightMode, bool rightResultUsed) {
     // The pair, as the negation of what `commute` grants: the two may stand in either order only
     // when each side's declaration lets the other cross it. Written here once, so a caller asking
     // "do these two conflict" cannot arrive at a different pair rule by asking the two sides in
     // the other order or by combining the answers itself.
-    return !(commute(left, leftMode, rightMode) && commute(right, rightMode, leftMode));
+    return !(
+        commute(left, leftMode, rightMode, leftResultUsed) &&
+        commute(right, rightMode, leftMode, rightResultUsed));
+}
+
+bool accessesConflict(
+    const ResourceModifiers &left, AccessMode leftMode, const ResourceModifiers &right,
+    AccessMode rightMode) {
+    return accessesConflict(left, leftMode, true, right, rightMode, true);
 }
 
 std::string toString(const ResourceAccess &access) {

@@ -46,6 +46,14 @@ class ConditionOracle {
     virtual OracleAnswer condition(
         const gct::Node *condition, const Candidate *candidate = nullptr,
         const ConstantBindings *known = nullptr) = 0;
+
+    /// The declaration error the last `condition` call found in a `when` condition, when it is
+    /// one the builder must report rather than decide (a non-bool value, an ordinary name, a
+    /// runtime value, ...). False when the last call had no such problem.
+    virtual bool takeConditionProblem(gct::TypedTree::ResolutionRecord::ConditionProblem &problem) {
+        (void)problem;
+        return false;
+    }
 };
 
 /// The S2 reading: known scalar constants and the logical connectives a resolved built-in

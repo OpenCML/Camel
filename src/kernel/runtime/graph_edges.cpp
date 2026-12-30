@@ -587,6 +587,57 @@ class EdgeChecker {
         return waits;
     }
 
+    /// Whether the sync edge `pred -> user` is an effect, may-fault node or chain-place GATE of a
+    /// body an inline splice moved into the block waiting on the statement written before the call
+    /// (evaluation 4; model 5.2): the user is code the splice moved into the block -- its own
+    /// region is an `Inline` region -- and the pred is code of the block around it. The splice
+    /// writes that wait for every node the body's own sync waits do not carry to the statement
+    /// before the call, so a fault in that statement still stops the body's effects; the body's
+    /// other effects follow the body's own chain, so the edge is beside the block's chain and not a
+    /// link of it (a read's wait is beside it the same way, and a GATE's waits are not links
+    /// either).
+    bool inlinedEffectWait(gc_node_ref_t pred, gc_node_ref_t user) const {
+        const auto inlineRegionOf = [&](gc_node_ref_t ref) -> uint32_t {
+            uint32_t region = graph_.nodeRegion(ref);
+            for (uint32_t steps = 0; region != 0 && region < graph_.regionCount(); ++steps) {
+                const GCRegion *enclosing = graph_.region(region);
+                if (enclosing == nullptr) {
+                    return 0;
+                }
+                if (enclosing->kind == GCRegionKind::Inline) {
+                    return region;
+                }
+                region = enclosing->parent;
+            }
+            return 0;
+        };
+        const uint32_t inlineRegion = inlineRegionOf(user);
+        if (inlineRegion == 0) {
+            return false;
+        }
+        for (uint32_t region = graph_.nodeRegion(pred), steps = 0;
+             region != 0 && region < graph_.regionCount();
+             ++steps) {
+            if (region == inlineRegion) {
+                return false;
+            }
+            const GCRegion *enclosing = graph_.region(region);
+            if (enclosing == nullptr) {
+                break;
+            }
+            region = enclosing->parent;
+        }
+        return true;
+    }
+
+    /// Whether the sync edge `pred -> user` is a wait beside the statement chain rather than a link
+    /// of it: a read waiting on a write it reads (evaluation 6.9), or an effect/may-fault node of
+    /// an inlined body waiting on the statement before the call (evaluation 4). Every other sync
+    /// edge to a statement is the chain link, and only one statement follows one other.
+    bool waitsBesideChain(gc_node_ref_t pred, gc_node_ref_t user) const {
+        return readsOnlyTheWrite(pred, user) || inlinedEffectWait(pred, user);
+    }
+
     void checkSyncEdges() {
         if (!graph_.hasSyncEdges()) {
             return;
@@ -622,7 +673,7 @@ class EdgeChecker {
                 // its region, in any number, and it is not a link of a statement chain.
                 const bool toGate = user->kind == GCNodeKind::Gate;
                 if (!toGate && !isReadOnlyAccess(edgeUser) &&
-                    !readsOnlyTheWrite(edgePred, edgeUser) && !canEndSyncEdge(graph_, edgeUser)) {
+                    !waitsBesideChain(edgePred, edgeUser) && !canEndSyncEdge(graph_, edgeUser)) {
                     bad(std::format(
                         "ends on a node that is not a statement, a chain GATE, or the block's "
                         "value "
@@ -655,10 +706,20 @@ class EdgeChecker {
                 }
                 // A GATE is where a block or a region hands its value on, and it waits for as many
                 // nodes as the block or region owes, writes included; every other node of the
-                // chain follows one statement.
-                if (!toGate &&
-                    graph_.view().predecessors(edgeUser, camel::graph::EdgeKind::Sync).size() > 1) {
-                    bad("is the second predecessor of one statement");
+                // chain follows one statement. A read's wait on a write and an inlined body's
+                // effects' waits on the statement before the call are beside the chain: they are
+                // not predecessors of the chain the statement stands on.
+                if (!toGate) {
+                    size_t links = 0;
+                    for (const gc_node_ref_t predecessor :
+                         graph_.view().predecessors(edgeUser, camel::graph::EdgeKind::Sync)) {
+                        if (!waitsBesideChain(predecessor, edgeUser)) {
+                            ++links;
+                        }
+                    }
+                    if (links > 1) {
+                        bad("is the second predecessor of one statement");
+                    }
                 }
             }
         }
@@ -723,9 +784,10 @@ class EdgeChecker {
                     continue; // reported by checkSyncEdges
                 }
                 if (user->kind == GCNodeKind::Gate || isReadOnlyAccess(edgeUser) ||
-                    readsOnlyTheWrite(edgePred, edgeUser) ||
-                    !continuesSyncChain(graph_, edgeUser) || !canStartSyncEdge(graph_, edgePred)) {
-                    continue; // a block value or a read waits but does not continue the chain
+                    waitsBesideChain(edgePred, edgeUser) || !continuesSyncChain(graph_, edgeUser) ||
+                    !canStartSyncEdge(graph_, edgePred)) {
+                    continue; // a block value, a read or an inlined effect waits but continues no
+                              // chain
                 }
                 // A direct call's callee is a by-name reference. The encoder checks the structure
                 // before the program's environment table is attached, so a call there has no
