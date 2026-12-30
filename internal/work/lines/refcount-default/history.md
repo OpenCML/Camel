@@ -1135,3 +1135,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **批 64 待起**（等重启或 00:40）：pin = C-1216-1257 `351970ad53`（lane/C-1216-1257-stdlib-example）、C-1216-1252 `f775dd6835`（lane/C-1216-1252-subscript-element-type）、C-1216-1241 `07ad971f3a`（lane/C-1216-1241-opt-reds）、C-1216-1248-P2a `9149a3bd7a`（lane/C-1216-1248-compile-path-p2a）、C-1216-1214 `bed5985d88`（lane/C-1216-1214-with-args-enter）、C-1216-1249 `772aa04d30`（lane/C-1216-1249-header-stage3，已换底到 `6c83`，待交回确认）、C-1216-1220 `e902bc4612`（lane/C-1216-1220-cache-loaders，待交回）。P3 `c7e7a3d99d` 等 P2a 落点再换底；1154 仍 WIP1 `0f748e1288`（已催继续 iii）。
 - 进行中：1233（p6）、850-② step2（graph-fuse，已催继续、边做边提交）、1250（prl-each）、1251（call-record）、1255（fmt）、1225（stream-s3-fuse）、1249/1220 交回在途。
 - 本地已合 develop 的枝清掉 30 条（merged 9 ≤ 20）；CI run 52782055380 linux-x64、win-x64 两腿红，红名归属待 merge-seat-2 抓。
+
+## 2026-12-31T01:52+08:00 1233/1262 暂缓进批（p6 定性两条红）+ 850-② 提交整理提醒
+- **1233 `73b648efcc` + 1262 `c7bd6d4b47`** 不进批 65：p6 交回 1262 时带两条须归因红（`opt.inline loop_wait_after_inline.body_node_out_of_range.refused` 自检 rebuild 里 `std::nvm` 先 `bad_function_call`，疑 1233 的 loop 记录/rebuild；`autodiff.int_array_state_last.{nvm,fvm}` 含 1233 树打 `split does not build this function` 而非期望 `READING_REFUSAL cause=loop`，疑 1233 last-only 改诊断）→ 令 p6 在 1233 单独枝上定性，修 1233（另起新提交；rebuild 补 callee/sequence、拒绝保持 cause=loop，1260 期望不动），1262 两笔 rebase 到新 1233 尖后进批 66。1262 卡面三事算做到；plan-slots 62 新真缺行→1263，口径不放宽。
+- **850-②**：`lane/C-1216-850-execution` 比 integration 多 8 笔（插件提醒）；已令 graph-fuse 在最终读数前把中间态合成一两笔（3b 收尾一起整理），已做读数的贡献原样进批。
