@@ -5,6 +5,6 @@ func f(x: int) => int {
 }
 
 func main() sync {
-    let (r, _) = (loop s = 0, i = 0 while i < 200000 do (s + f(i), i + 1))->last
+    let (r, _) = loop s = 0, i = 0 while i < 200000 do (s + f(i), i + 1)
     println(r)
 }

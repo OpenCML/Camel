@@ -23,7 +23,7 @@ func batch_leg(rows: f32[1024, 8]) => f32[1024, 8] {
 
 // The per-example writing: the same function, once per row.
 func loop_leg(rows: f32[1024, 8]) => f32[8][] {
-    return (loop acc: f32[8][] = [one(rows[0])] for i in 1..1024 do acc->append<one(rows[i])>)->last
+    return loop acc = [one(rows[0])] for i in 1..1024 do acc->append<one(rows[i])>
 }
 
 func main() sync {

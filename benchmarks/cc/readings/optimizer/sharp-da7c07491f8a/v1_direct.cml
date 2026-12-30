@@ -3,6 +3,6 @@ func v(x: int) => int {
 }
 
 func main() sync {
-    let (r, _) = (loop s = 0, i = 0 while i < 1000000 do (s + v(i), i + 1))->last
+    let (r, _) = loop s = 0, i = 0 while i < 1000000 do (s + v(i), i + 1)
     println(r)
 }

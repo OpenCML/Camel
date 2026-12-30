@@ -137,10 +137,12 @@ func start_window(setup_s: float, losses: float[]) => int sync {
 
 #on(host)
 func finish_window(weights: Mlp, losses: float[]) => (Mlp, float[]) sync {
+    tiles::synchronize()
     return (weights, losses)
 }
 
 func finish_control(losses: float[]) => (Mlp?, float[]) sync {
+    tiles::synchronize()
     return (null as Mlp?, losses)
 }
 
@@ -164,9 +166,6 @@ func main(data: string, steps: int, warmup: int, batch: int, lr: float, checkpoi
             return (finished.0 as Mlp?, finished.1)
         }
     }, start)
-    // `timed` promises only the clock; the driver's synchronize that waits for the last update is
-    // therefore outside the span, before the weights are saved.
-    tiles::synchronize()
     let _ = match training.0 {
         case null => 0
         case trained => (trained->save_tree<checkpoint>)!
