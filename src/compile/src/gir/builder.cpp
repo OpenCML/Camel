@@ -92,14 +92,6 @@ bool Builder::isTopLevelGraph(const DraftGraphBuilder *graph) const {
 bool Builder::atTopLevel() const { return isTopLevelGraph(currGraph_.get()); }
 
 compile_graph_ptr_t Builder::ensureUnitTopGraph(ModuleUnit &unit) {
-    if (unit.entry) {
-        unit.topGraph = program_->rootGraph_;
-        if (unit.topGraph) {
-            unit.topGraphInfo.present    = true;
-            unit.topGraphInfo.topGraphId = camel::runtime::toValue(program_->rootGraph_->graphId());
-        }
-        return unit.topGraph;
-    }
     if (unit.topGraph) {
         return unit.topGraph;
     }
@@ -1384,7 +1376,7 @@ parameterPortOrigins(const context_ptr_t &context, const GCT::node_ptr_t &gct) {
     return origins;
 }
 
-void Builder::registerOrdinaryFunctionGraphs(const GCT::node_ptr_t &exec) {
+void Builder::registerOrdinaryFunctionGraphs(const GCT::node_ptr_t &exec, std::size_t from) {
     if (exec == nullptr || currGraph_ != program_->rootGraph_) {
         return;
     }
@@ -1392,7 +1384,7 @@ void Builder::registerOrdinaryFunctionGraphs(const GCT::node_ptr_t &exec) {
     // nothing of an earlier block is still a placeholder (a declaration that aborted leaves one
     // behind, and a graph of another block is never the graph of one here).
     preRegisteredGraphs_.clear();
-    for (size_t i = 0; i < exec->size(); ++i) {
+    for (size_t i = from; i < exec->size(); ++i) {
         const auto &child = exec->at(i);
         if (child->type() != GCT::NodeKind::FUNC || child->nativeDeclaration()) {
             continue;

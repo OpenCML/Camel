@@ -1,0 +1,18 @@
+// A lift of a closure closed over a function value named at the top level: `wrap(sq)` is
+// `x => sq(x) * 2.0`, so at x = 3 the value is 18.0 and the derivative (the pullback read at
+// cotangent 1) is 2 * 2x = 12.0. The captured function's lift is registered in the same table a
+// callee's lift is, and its captures (none) are bound by the closure's own bind.
+import { vjp } from vjp
+
+func sq(x: float) => float { x * x }
+
+func wrap(g: (x: float) => float) => (x: float) => float {
+    return func (x: float) => float { g(x) * 2.0 }
+}
+
+func main() sync {
+    let h = wrap(sq)
+    let (y, pb) = vjp(h)(3.0)
+    let d = pb(1.0)
+    'wrap_named y={} d={}'->format<y, d>->println
+}

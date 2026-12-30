@@ -1099,3 +1099,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 
 ## 2026-12-30T23:38+08:00 收工前记录（frontend-dedup）
 - **1251**（lane-fact-layer）：D-159 组函数值声明表只读核完：两函数体各同名局部重载、各当 with 值 → **不串、各选各的**（group_single nvm/fvm `(2, 2.5)`；group_collide `(2, 2.5)`/`(11, 22.5)`）；表在类型检查侧 `GenericsState::callableGroups`（generics.h:179，`module::name` 键），local 分支（type_checker.cpp:2612-2718）不填 `groupDeclarations`，builder 各调用点各解（builder_rest.cpp:855-895）。变体风险（模块级同名组+局部同名组并存、模块级组当 with 值 → `module::bump` 撞键）待只读取证；真串 → 按决策者话改用声明身份作键、进 1251（位置：generics.h:179 键型、type_checker.cpp:2792 写入、local 分支记声明指针、fillLocalValueCallee :8096-8099、builder_rest.cpp:855-895）。1251 两例（set_enter/slice_short base 红）在做。
+
+## 2026-12-31T00:03+08:00 重启前交接快照（frontend-dedup；批 63 已落）
+- **绑定（车道→卡/枝@尖/树）**：1251→lane-fact-layer（`lane/C-1216-1251-builder-entering-retry` @ `88d0f10097`，树 call-record；变体真串→定 A：局部组声明身份键、模块级保持 `module::name`，同枝另加一笔 + 4 例回归，原两例 set_enter/slice_short 同枝修）；1214→lane-loop-delivery（`lane/C-1216-1214-with-args-enter` @ `bed5985d88`，树 tidy-775；已换底 T，base 复验+四后端终读）；1252→lane-rule-engine-b（`lane/C-1216-1252-subscript-element-type` @ `d42ea3eb5f`，树 tools-buildcheck；等换底 T）；1235 没人做。
+- **等待**：1251 A 改动+读数；1252 换底读数；1214 终读；批 64 等重启/00:40。
+

@@ -87,12 +87,16 @@
  * declarations, and the warm run declares the module from the record alone, with no source row
  * opened for it, resolves the parameterized tag as the cold run did, and prints the same answer.
  *
- * The last checks read the ambient prelude's record. Its operator declarations that state their
- * facts -- the built-in operator they name, the signature with its resources and the call form --
- * are read back as facts: the hit row parses the rows that do not state them and takes those from
- * the record's row list, never decoding a signature the program does not ask for. A program whose
- * calls ask no operator decodes none; a program whose only operator is `+` decodes the rules `+`
- * declares and no others; the counts are computed from the record the run wrote.
+ * The last checks read the ambient prelude's record. Its declaration rows state their facts: the
+ * operators with the built-in URI they name, their signature and their call form, and the types,
+ * tags, resources and the value; the rows that state none -- generics, the functions of a record
+ * without bodies, operators without complete facts -- are read from their text when a name they
+ * hold is first asked for. The prelude declares itself from the facts and reads with its
+ * declaration the pending rows whose names its fact rows share (`__idx__` 11 rows, `bf16` 71,
+ * `merge` 1, `print` 1), so its hit row says 475 + 84 of 563; a program's own lookups read further
+ * groups. The operator facts' signatures are decoded once each when the declarations are checked,
+ * so both programs decode the same count from the record; the counts are computed from the record
+ * the run wrote.
  *
  * Run with `node test/tools/module-cache-invalidation.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
@@ -1485,9 +1489,17 @@ const rulesEntry = path.join(rulesDir, 'main.cml')
 const CACHED_ARGS = ['--cache-dir', rulesCache, '--cache-root-only']
 writeFiles(rulesDir, { main: RULES_MAIN })
 
-/** The cache row a run recorded for one unit; its detail is the bare name or the name with a reason. */
+/**
+ * The cache answer a run recorded for one unit; its detail is the bare name or the name with a
+ * reason. A pending row read is a phase of the same unit recorded ahead of the hit row and is not
+ * the answer (see `fateOf`).
+ */
 function rowOfUnit(stderr, unit) {
-    return cacheRows(stderr).find((one) => one.detail === unit || one.detail.startsWith(`${unit} (`))
+    return cacheRows(stderr).find(
+        (one) =>
+            !one.name.startsWith('cache.pending') &&
+            (one.detail === unit || one.detail.startsWith(`${unit} (`))
+    )
 }
 
 function fateLine(stderr) {
@@ -1892,7 +1904,7 @@ const decodedCount = (stderr) => (reportOf(stderr)?.counters ?? {})['cache.claim
 /** The candidates the checker fitted, the reading the cold and warm runs must agree on. */
 const overloadCandidates = (stderr) =>
     (reportOf(stderr)?.counters ?? {})['typecheck.overload.candidates'] ?? 0
-/** The prelude's record rows as the run wrote them: all rows, the fact rows, and those of `+`. */
+/** The prelude's record rows as the run wrote them: all rows, the rows it states as facts, and those of `+`. */
 const preludeRows = (dir) => {
     // The prelude is the install's own module: with no cache root its record is written beside
     // its source, and with one it is written under that root by the same name of a hash.
@@ -1906,28 +1918,58 @@ const preludeRows = (dir) => {
     if (cacheDir === undefined) return null
     const file = fs.readdirSync(cacheDir).find((name) => name.startsWith('prelude') && name.endsWith('.cmc'))
     if (file === undefined) return null
-    const rowsText = recordOf(fs.readFileSync(path.join(cacheDir, file), 'latin1')).record.declaredInterface
+    const record = recordOf(fs.readFileSync(path.join(cacheDir, file), 'latin1')).record
+    const rowsText = record.declaredInterface
     if (rowsText.length === 0) return null
     const rows = rowsText.toString('utf8').split('decl names=').slice(1)
-    // A signature fact names its entry in the record's type table (a table index, not type text).
-    // The reader takes as facts the single-name operator and pass rows that state their rule's
-    // facts (uri, sig, arity, with); every other row that states facts is parsed from its source
-    // span, so only those are rows it does not parse.
+    // A fact row is one the reader declares from the record: an operator row that states its
+    // rule's facts (uri, sig, arity, with) and has no condition; a type row naming one shape
+    // (struct, enum, native or alias); a value row with its type and its data or init; a tag or
+    // resource row that states its declaration's facts; and a function row only when the record
+    // carries the unit's bodies. Every other row -- a generic, a function of a record without
+    // bodies, a type with parameters, an operator without its rule's facts -- is read from its
+    // text when a name it holds is first asked for.
+    const bodies = record.bodies
     const isFact = (row) => {
-        const head = /^([^ ]+) kind=(\S+) forms=(\S+) /.exec(row)
-        return (
-            head !== null &&
-            head[1].indexOf(',') < 0 &&
-            (head[2] === 'operator' || head[2] === 'pass') &&
-            / uri=[^ ]+ sig=\d+ arity=\d+ with=\d+/.test(row)
-        )
+        const head = /^([^ ]+) kind=(\S+) /.exec(row)
+        if (head === null) return false
+        if (head[2] === 'operator') {
+            return (
+                / uri=[^ ]+ sig=\d+ (?:sigctx=1 )?arity=\d+ with=\d+/.test(row) &&
+                !/ when=/.test(row)
+            )
+        }
+        if (head[2] === 'type') {
+            return (
+                ['struct', 'enum', 'native', 'alias'].filter((shape) => row.includes(` ${shape}=`))
+                    .length === 1
+            )
+        }
+        if (head[2] === 'value') {
+            return / value=\d+ type=\d+ /.test(row) && row.includes(' data=') !== row.includes(' init=')
+        }
+        if (head[2] === 'tag') {
+            return / on=\S+ params=\S+ typeparams=\S+ fparams=\S+ aliases=\S+/.test(row)
+        }
+        if (head[2] === 'resource') {
+            return / mods=\S+ members=\S+/.test(row)
+        }
+        if (head[2] === 'function') {
+            return bodies && / sig=\d+/.test(row)
+        }
+        return false
     }
     return {
         total: rows.length,
         facts: rows.filter(isFact).length,
+        operators: rows.filter((row) => isFact(row) && / kind=operator /.test(row)).length,
         add: rows.filter((row) => row.startsWith('__add__ kind=operator') && isFact(row)).length,
     }
 }
+// The pending rows the prelude's declaration reads itself: the names its fact rows and pending
+// rows share (`__idx__` 11 rows, `bf16` 71, `merge` 1, `print` 1). The rest of the pending rows
+// stay pending and are read when a name they hold is first asked for.
+const factEager = 84
 const factEmptyDir = path.join(work, 'prelude_facts_empty')
 writeFiles(factEmptyDir, { main: EMPTY_MAIN })
 const factEmptyCold = runIn(factEmptyDir, ['--time-phases'])
@@ -1939,13 +1981,13 @@ check(
 )
 const factEmptyWarm = runIn(factEmptyDir, ['--time-phases'])
 check(
-    'prelude facts: a program calling no operator declares the prelude from its rows and decodes the facts its declarations name',
+    'prelude facts: a program calling no operator declares the prelude from its rows and decodes the operator facts its rules name',
     factRows !== null &&
         factEmptyWarm.status === 0 &&
         factEmptyWarm.stdout === '' &&
-        factEmptyWarm.stderr.includes(`prelude (decls=${factRows.total - factRows.facts}/${factRows.total})`) &&
+        factEmptyWarm.stderr.includes(`prelude (decls=${factRows.facts + factEager}/${factRows.total})`) &&
         overloadCandidates(factEmptyWarm.stderr) === overloadCandidates(factEmptyCold.stderr) &&
-        decodedCount(factEmptyWarm.stderr) === factRows.facts,
+        decodedCount(factEmptyWarm.stderr) === factRows.operators,
     `exit ${factEmptyWarm.status}, decoded ${decodedCount(factEmptyWarm.stderr)}, candidates ${overloadCandidates(factEmptyCold.stderr)}/${overloadCandidates(factEmptyWarm.stderr)}, rows ${JSON.stringify(factRows)}, cache rows ${describe(cacheRows(factEmptyWarm.stderr))}, stderr ${JSON.stringify(factEmptyWarm.stderr).slice(-600)}`
 )
 const factAddDir = path.join(work, 'prelude_facts_add')
@@ -1954,14 +1996,14 @@ const factAddCold = runIn(factAddDir, ['--time-phases'])
 const factAddWarm = runIn(factAddDir, ['--time-phases'])
 const factAddRows = factAddCold.status === 0 ? preludeRows(factAddDir) : null
 check(
-    'prelude facts: a program whose only operator is `+` decodes the facts the prelude\'s declarations read and no more',
+    'prelude facts: a program whose only operator is `+` decodes the prelude\'s operator facts and no more',
     factAddRows !== null &&
         factAddWarm.status === 0 &&
         factAddWarm.stdout === factAddCold.stdout &&
-        factAddWarm.stderr.includes(`prelude (decls=${factAddRows.total - factAddRows.facts}/${factAddRows.total})`) &&
+        factAddWarm.stderr.includes(`prelude (decls=${factAddRows.facts + factEager}/${factAddRows.total})`) &&
         factAddRows.add > 0 &&
         overloadCandidates(factAddWarm.stderr) === overloadCandidates(factAddCold.stderr) &&
-        decodedCount(factAddWarm.stderr) === factAddRows.facts,
+        decodedCount(factAddWarm.stderr) === factAddRows.operators,
     `exit ${factAddWarm.status}, stdouts ${JSON.stringify(factAddCold.stdout)}/${JSON.stringify(factAddWarm.stdout)}, decoded ${decodedCount(factAddWarm.stderr)}, rows ${JSON.stringify(factAddRows)}, stderr ${JSON.stringify(factAddWarm.stderr).slice(-600)}`
 )
 

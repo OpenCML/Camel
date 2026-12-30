@@ -864,3 +864,9 @@
 
 ## 2026-12-30T23:38+08:00 收工前记录（module-cache）
 - **1128 `lane-stream-s3-fuse`**（`5616bd99da`，底 `61cba078cb`，10→1 笔、30 文件 +2637/−925）：build 19（run `20261230_230646_40016_rkpd`，244.8 s）→ verify 四组：verify8j 9/9、verify17d 69/70（唯一红 `opt.regions regions.survive_optimization_body`，1241 卡）、verify15e 11/11、verify17d30 30/30（lsp 9 + rules_rhs_static 21）；`-Changed -ChangedBase 61cba078cb` 10774/10676/38/56，NEW 0，38 红全 410 表；无 crash；checks 里 gate-static 红在底（`src/stdlib/graph.cml:576` `@example footprint(loop).writes`，1213 的 `c76031154f`）→ 开 C-1216-1257；已 pin 批 63；电池/measure/soak/探针在跑，之后 merge-tree + 交回。
+
+## 2026-12-30T23:51+08:00 关卡 C-1216-1128（5616bd99da）：落批 63（T=67fc5a6af9，枝尖 5616bd99da）：热事实从记录读+返回类型归一；-Changed 10774/10676/38/56 NEW 0（38 全 410 表）；verify 四组绿、电池 rc=0；规则 30 一处。
+
+## 2026-12-31T00:03+08:00 重启前交接快照（module-cache；批 63 已落）
+- **当前**：1128 已落 T=`67fc5a6af9`（枝尖 `5616bd99da`，卡已关）；本线现无在途卡；批 64 等重启/00:40；等 CI 读数与 daily-all 裁定。
+

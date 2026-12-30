@@ -1,0 +1,26 @@
+// The tangent slot of an aggregate of discrete scalars: `{ n: int, m: int }` is its own tangent,
+// at zero -- the members' zeros, `{ n: 0, m: 0 }` -- both at the boundary `jvp(f)` declares and in
+// the slot a lifted call fills for the lifted callee.
+//
+// `weight` answers n + 2m: 5 for { n: 1, m: 2 }. `twice` calls it and doubles the answer: 10. The
+// derivative is 0.0 in both: every value here is discrete, so the direction is the aggregate's
+// zero and nothing in the body reads it.
+import rulesets.jvp
+import { jvp } from transforms
+
+type Counts = { n: int, m: int }
+
+func weight(c: Counts) => float {
+    return float(c.n) + 2.0 * float(c.m)
+}
+
+func twice(c: Counts) => float {
+    return weight(c) * 2.0
+}
+
+func main() sync {
+    let (y, d) = jvp(weight)({ n: 1, m: 2 }, { n: 0, m: 0 })
+    'int_pair weight y={} d={}'->format<y, d>->println
+    let (y2, d2) = jvp(twice)({ n: 1, m: 2 }, { n: 0, m: 0 })
+    'int_pair twice y={} d={}'->format<y2, d2>->println
+}

@@ -336,7 +336,12 @@ for (const [unit, unitGraph, state] of STDLIB_UNITS) {
                 warm.status === 0 &&
                 warm.stdout === '1\n' &&
                 warmRows.some((row) => row.name === 'cache.hit') &&
-                warmRows.every((row) => row.name === 'cache.hit') &&
+                // A declaration the record left to its text is read when a name it holds is
+                // looked up; a read the declaration makes of its own rows is the separate
+                // `cache.pending` row, and the unit is still a hit: no miss, no build.
+                warmRows.every(
+                    (row) => row.name === 'cache.hit' || row.name.startsWith('cache.pending')
+                ) &&
                 !built(warm.stderr, unit) &&
                 containersOf(dir, unit).length === 1,
             `cold exit ${cold.status} rows ${describe(coldRows)} containers ${containersOf(dir, unit).length}, warm exit ${warm.status} rows ${describe(warmRows)}`

@@ -406,6 +406,7 @@ void OverloadCandidates::appendRuleGroup(
         return;
     }
     operatorGroups_.push_back(group);
+    builder_.keepCheckedOperatorGroup(group);
     const auto &rules = group->resolvers();
     for (size_t i = 0; i < rules.size(); ++i) {
         Candidate candidate;
@@ -649,14 +650,48 @@ void OverloadCandidates::appendCatalogueOperatorFacts(
         if (signature == nullptr) {
             continue;
         }
+        if (fact.hasDefaults && fact.defaults == nullptr) {
+            // A call that leaves a defaulted slot out (`error(kind)`) is planned and completed by
+            // the declaration's defaults, read onto the rule the row names (the dedup below), as a
+            // source declaration's are. The row's defaults are facts about its written parameter
+            // lists, so the nodes are made in a tree of the row's own, the first time a candidate
+            // needs them.
+            if (fact.defaultsTree == nullptr) {
+                fact.defaultsTree = std::make_shared<camel::compile::gct::Tree>();
+            }
+            Builder::DeclarationDefaults values;
+            if (Builder::ProgramState::catalogueOperatorDefaults(
+                    fact,
+                    signature,
+                    fact.defaultsTree.get(),
+                    values)) {
+                auto table = std::make_shared<camel::compile::gct::Tree::ParameterDefaults>();
+                table->with.resize(values.with.size());
+                table->norm.resize(values.norm.size());
+                for (std::size_t i = 0; i < values.with.size(); ++i) {
+                    if (values.with[i]) {
+                        table->with[i].expr = values.with[i]->expr;
+                    }
+                }
+                for (std::size_t i = 0; i < values.norm.size(); ++i) {
+                    if (values.norm[i]) {
+                        table->norm[i].expr = values.norm[i]->expr;
+                    }
+                }
+                fact.defaults = std::move(table);
+            }
+        }
         if (fact.declaration == nullptr) {
             auto declaration           = std::make_shared<camel::compile::name::Declaration>();
             declaration->kind          = camel::compile::NameKind::Operator;
             declaration->name          = fact.name;
             declaration->module        = owner;
             declaration->signature     = signature;
+            declaration->defaults      = fact.defaults.get();
             declaration->operatorGroup = true;
             fact.declaration           = std::move(declaration);
+        } else if (fact.declaration->defaults == nullptr) {
+            fact.declaration->defaults = fact.defaults.get();
         }
         const bool generic = camel::core::type::containsTypeVar(signature);
         Candidate candidate;
@@ -669,6 +704,7 @@ void OverloadCandidates::appendCatalogueOperatorFacts(
         candidate.nativeUri       = fact.uri;
         candidate.layer           = layer;
         candidate.native          = true;
+        candidate.defaults        = fact.defaults.get();
         candidate.restParams      = signature->hasRest();
         candidate.withRest        = signature->hasWithRest();
         out.push_back(std::move(candidate));

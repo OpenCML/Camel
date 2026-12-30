@@ -373,6 +373,10 @@ std::optional<FuncTypeResolver::Rejection> DeclaredFuncTypeResolver::explainCall
 
 std::optional<FunctionType *> DeclaredFuncTypeResolver::resolve(
     const type_vec_t &with, const type_vec_t &norm) const {
+    // Whether the declaration has a pack, and the variables it holds, are read off its signature:
+    // a rule read back from a record materializes the signature on its first question, which may
+    // be this one.
+    (void)type();
     // A stream does not stand where a value is read (design reference repetition 5,
     // docs/reference/repetition.cn.md:107): the declaration's parameter is the
     // position, and only a stream parameter asks for a stream. The rejection is the rule's own
@@ -541,6 +545,9 @@ std::optional<FunctionType *> DeclaredFuncTypeResolver::resolve(
 }
 
 std::optional<type_vec_t> DeclaredFuncTypeResolver::typesFromExpected(Type *expectedResult) const {
+    // The variables and the result are the declaration's: a rule read back from a record has not
+    // materialized its signature until a call asks it, and the caller may be this question.
+    (void)type();
     if (!generic_ || expectedResult == nullptr || !type()->hasExitType()) {
         return std::nullopt;
     }
@@ -596,7 +603,13 @@ std::optional<FunctionType *> DeclaredFuncTypeResolver::resolveForCall(
     // The call writes the declaration's own variables (`show::<f32>([])`): they are fixed by
     // position, the way a generic function's `::<...>` fixes its head parameters, and the
     // arguments are then read against the declaration with them already written in. A rule
-    // without variables takes no type argument.
+    // without variables takes no type argument. A rule read back from a record keeps its
+    // signature as the record's description until it is first asked (readDeclarationRecord), and
+    // nothing before this call asks it: a written call reads the declaration's variables here, so
+    // the signature is materialized first, as the empty-argument path reads it through resolve().
+    if (!types.empty()) {
+        (void)type();
+    }
     if (!generic_ || types.size() != bindable_.size()) {
         return std::nullopt;
     }

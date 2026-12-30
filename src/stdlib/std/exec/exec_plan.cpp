@@ -5878,13 +5878,43 @@ void requestSlotTable(bool wanted) {
 
 bool slotTableRequested() { return g_slotTableRequested.load(std::memory_order_relaxed); }
 
-std::span<const ExecPlan::SlotRow> ExecPlan::slotRowsAt(size_t position) const {
-    if (position + 1 >= slotRowOffsets.size()) {
-        return {};
+std::span<const ExecPlan::SlotRow> ExecPlan::slotRowSegment(size_t position, uint32_t scope) const {
+    // A position whose rows are only scope zero's has one segment with scope zero; the paths
+    // that ask for their own scope fall back to it (the rows belong to no structure).
+    const SlotRowSegment *common = nullptr;
+    for (const SlotRowSegment &segment : slotRowSegments) {
+        if (segment.position != position) {
+            continue;
+        }
+        if (segment.scope == scope) {
+            return {slotRows.data() + segment.begin, segment.end - segment.begin};
+        }
+        if (segment.scope == 0) {
+            common = &segment;
+        }
     }
-    return {
-        slotRows.data() + slotRowOffsets[position],
-        slotRowOffsets[position + 1] - slotRowOffsets[position]};
+    if (common != nullptr) {
+        return {slotRows.data() + common->begin, common->end - common->begin};
+    }
+    return {};
+}
+
+std::span<const ExecPlan::SlotRowSegment> ExecPlan::slotRowSegmentsAt(size_t position) const {
+    size_t first = 0;
+    size_t last  = slotRowSegments.size();
+    while (first < last) {
+        const size_t middle = first + (last - first) / 2;
+        if (slotRowSegments[middle].position < position) {
+            first = middle + 1;
+        } else {
+            last = middle;
+        }
+    }
+    size_t after = first;
+    while (after < slotRowSegments.size() && slotRowSegments[after].position == position) {
+        ++after;
+    }
+    return {slotRowSegments.data() + first, after - first};
 }
 
 // `noteCountedCreationAt` -- the same question for a back end that holds a pc rather than a node --

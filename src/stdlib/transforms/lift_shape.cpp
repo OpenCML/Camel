@@ -16,6 +16,7 @@
 #include "camel/core/context/context.h"
 #include "camel/core/derivative.h"
 #include "camel/core/rtdata/func.h"
+#include "camel/core/tangent_space.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/env_table.h"
@@ -55,7 +56,21 @@ camel::core::type::Type *liftTangentOf(camel::core::type::Type *value) {
         return emptyTupleType();
     }
     camel::core::type::Type *const tangent = camel::core::gradientTypeOf(value);
-    return tangent != nullptr ? tangent : emptyTupleType();
+    if (tangent == nullptr) {
+        return emptyTupleType();
+    }
+    // The slot is the user's tangent where a caller can fill it: a value with a tangent space of
+    // its own, an aggregate that moves member by member, or a discrete value whose zero the walk
+    // can write (`isTypedZeroSlot`: a number, a boolean, a discrete array, an aggregate of those,
+    // or an aggregate with a nullable tuple of them such as `Range`). A discrete value's tangent
+    // only holds its place and no rule reads its content, so a nullable field is filled with none.
+    // A value whose zero cannot be written has no direction to hand in, and its slot is the empty
+    // tuple the same law gives a function; the declaration and the call then name one type.
+    if (camel::core::tangentSpaceOf(value).hasSpace() || camel::core::hasPartialTangent(value) ||
+        camel::core::isTypedZeroSlot(value)) {
+        return tangent;
+    }
+    return emptyTupleType();
 }
 
 /// The type a value has in a lifted function's **value** place: a function is carried as its
@@ -222,12 +237,13 @@ FunctionType *buildLiftSignature(FunctionType *function, uint32_t movingWith, bo
         params.emplace_back(type, false);
     }
     for (camel::core::type::Type *type : values) {
-        // The tangent half is the **user's** tangent (`gradientTypeOf`, principle 12.1), not the
-        // machinery's space: a number and a boolean keep their own type at zero, because a space
-        // that exists is not the same statement as a space with a place to accumulate in, and
-        // `Lift<T>` is `(T, Tangent<T>)`. The slot is given even when no rule writes in it -- the
-        // halves must stay two lists of one length -- and its type is `liftTangentOf`'s one answer,
-        // the same answer `liftedParametersOf` and `valuePortsOf` read the shape back with.
+        // The tangent half is the **user's** tangent (`gradientTypeOf`, principle 12.1) where a
+        // caller can fill it, not the machinery's space: a number and a boolean keep their own
+        // type at zero, because a space that exists is not the same statement as a space with a
+        // place to accumulate in, and `Lift<T>` is `(T, Tangent<T>)`. The slot is given even when
+        // no rule writes in it -- the halves must stay two lists of one length -- and its type is
+        // `liftTangentOf`'s one answer, the same answer the lifted graph's ports are made at and
+        // `liftedParametersOf` and `valuePortsOf` read the shape back with.
         params.emplace_back(liftTangentOf(type), false);
     }
     const bool answersLiftedFunction = function->exitType() != nullptr &&
