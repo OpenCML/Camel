@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-1188"
-do = "S6：BIND 目标按名（bindTargets 并进 functionValueName，graph.cpp:1464 扩到 Func+Bind）；删 rebindProgramGraphRefs（program.cpp/program.h/builder_cache.cpp）；余 11 条运行期持有 program 的 exemptions 收掉。"
-done = "BIND 目标按名、rebindProgramGraphRefs 删净；余 11 条运行期持有：10 条收掉、Stream 经 updateRefs 跟踪（同 Handle：图空间分配、relocate 写回、释放 unpin、cloneAt 取持有；配方唯一持有者中途回收用例四后端；计数 0 泄漏）；全层读数不回退、对表 NEW 0。"
