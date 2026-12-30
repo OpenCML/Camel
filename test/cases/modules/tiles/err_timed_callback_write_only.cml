@@ -1,0 +1,19 @@
+/**
+ * A callback handed to `time::timed` whose clause promises only a write of the driver, while
+ * its body calls `tiles::synchronize`, which reads and writes it. The clause's name matches
+ * the body's resource and its mode does not cover the read, so the declaration is refused by
+ * mode and not by spelling.
+ */
+
+import { timed } from time
+import tiles
+
+func syncer(x: int) => int uses var tiles::driver {
+    tiles::synchronize()
+    return x + 1
+}
+
+func main() sync {
+    let (v, _) = timed(syncer, 1)
+    println(v)
+}

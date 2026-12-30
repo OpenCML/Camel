@@ -826,13 +826,39 @@ void Builder::checkInferredResources() {
         if (type == nullptr) {
             return;
         }
-        // A written clause names its resources in this module's terms already; a body's inferred
-        // signature publishes the names as the body reads them, so it is measured the same way,
-        // without resolving a published record through the imports of the module checking it.
-        const bool inferred                = effects().inferredSignatures().contains(graph.get());
-        const runtime::ResourceOwner owner = inferred ? resourceOwner() : resolvingResourceOwner();
+        // The measurement states an ambient resource in the spelling of this module's clause: an
+        // operator record's `tiles:driver` is read as the `tiles::driver` a clause writes, and a
+        // resource of the module declaring itself bare. A promise is written in that spelling, but
+        // an instance also carries the names it adopted from an argument's inferred signature,
+        // which read the module with one colon. Both sides are read into the clause's spelling
+        // before the promise is compared, so the two spellings of one resource are one name.
+        const runtime::ResourceOwner owner     = resolvingResourceOwner();
         const runtime::GraphFootprint measured = runtime::footprintOf(owner, graph->view());
-        const ResourceSignature &promised = type->resources();
+        ResourceSignature promised             = type->resources();
+        {
+            std::vector<ResourceSignature::AmbientUse> resolved;
+            for (const auto &use : promised.ambient) {
+                const std::string name = resolvedAmbientName(use.name);
+                const auto known =
+                    std::find_if(resolved.begin(), resolved.end(), [&](const auto &other) {
+                        return other.name == name;
+                    });
+                if (known != resolved.end()) {
+                    known->mode      = sem::uniteAccess(known->mode, use.mode);
+                    known->modifiers = sem::uniteModifiers(known->modifiers, use.modifiers);
+                    continue;
+                }
+                resolved.push_back(
+                    ResourceSignature::AmbientUse{
+                        .name      = name,
+                        .mode      = use.mode,
+                        .modifiers = use.modifiers});
+            }
+            std::sort(resolved.begin(), resolved.end(), [](const auto &a, const auto &b) {
+                return a.name < b.name;
+            });
+            promised.ambient = std::move(resolved);
+        }
         // The spelling is checked whatever the clause says, and before the clause's mode is
         // read: a declaration that writes no clause promises nothing about resources, but it
         // does promise its body reads no spelling -- that is the guarantee design principles

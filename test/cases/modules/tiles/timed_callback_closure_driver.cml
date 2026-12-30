@@ -1,0 +1,14 @@
+/**
+ * A closure written at the call and handed to `time::timed` that writes a resource through a
+ * module operator: `tiles::synchronize` reads and writes `tiles::driver`. As with a named
+ * callback, the timer's position writes only a lower bound (`uses var clock`), the instance
+ * adds what the closure reaches, and the two spellings of that resource are one name.
+ */
+
+import { timed } from time
+import tiles
+
+func main() sync {
+    let (v, _) = timed(func (x: int) => int { tiles::synchronize(); return x + 1 }, 1)
+    println(v)
+}
