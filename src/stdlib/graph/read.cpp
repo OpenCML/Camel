@@ -134,12 +134,16 @@ Handle *nodeHandle(const Handle *from, gc_node_ref_t node) {
         mm::autoSpace());
 }
 
-/// An array of the handles in `items`, of the array type of `kind`.
+/// An array of the handles in `items`, of the array type of `kind`. The array adds its own hold
+/// on each element, so the hold the making of each handle left is given back here: the answer is
+/// the array, and the handles are counted by the array alone (values-memory: a container's write
+/// adds one, the maker's one is handed back).
 slot_t handleArray(HandleKind kind, const std::vector<Handle *> &items) {
     ArrayType *arrayType = ArrayType::create(HandleType::get(kind));
     Array *array         = Array::create(mm::autoSpace(), items.size());
     for (size_t i = 0; i < items.size(); ++i) {
         array->set<Object *>(i, items[i], arrayType);
+        items[i]->releaseCount();
     }
     return toSlot(array);
 }
@@ -148,12 +152,15 @@ slot_t stringSlot(std::string_view text) {
     return toSlot(String::from(std::string(text), mm::autoSpace()));
 }
 
-/// An array of the strings in `items`, of the string array type.
+/// An array of the strings in `items`, of the string array type. As in `handleArray`, the array's
+/// hold is the one the answer keeps and the maker's hold on each string is given back.
 slot_t stringArraySlot(const std::vector<std::string> &items) {
     static const ArrayType *arrayType = ArrayType::create(Type::String());
     Array *array                      = Array::create(mm::autoSpace(), items.size());
     for (size_t i = 0; i < items.size(); ++i) {
-        array->set<slot_t>(i, stringSlot(items[i]), arrayType);
+        String *text = String::from(std::string(items[i]), mm::autoSpace());
+        array->set<slot_t>(i, toSlot(text), arrayType);
+        text->releaseCount();
     }
     return toSlot(array);
 }
@@ -386,10 +393,13 @@ slot_t exitKernel(ArgsView &, ArgsView &norm, Context &) {
                 "graph.exit",
                 noNode(graphOf(handle, "graph.exit").name()));
         }
-        return makeSomeAt(
+        Handle *node        = nodeHandle(handle, out);
+        const slot_t answer = makeSomeAt(
             std::source_location::current(),
-            toSlot(nodeHandle(handle, out)),
+            toSlot(node),
             TupleType::nullable(HandleType::get(HandleKind::Node)));
+        node->releaseCount();
+        return answer;
     }
     const GCGraph &graph    = graphOf(handle, "graph.exit");
     const gc_node_ref_t out = graph.exitNodeRef();
@@ -404,10 +414,13 @@ slot_t exitKernel(ArgsView &, ArgsView &norm, Context &) {
             "graph.exit",
             noNode(graph.name()));
     }
-    return makeSomeAt(
+    Handle *node        = nodeHandle(handle->function(), handle->closure(), handle->graph(), out);
+    const slot_t answer = makeSomeAt(
         std::source_location::current(),
-        toSlot(nodeHandle(handle->function(), handle->closure(), handle->graph(), out)),
+        toSlot(node),
         TupleType::nullable(HandleType::get(HandleKind::Node)));
+    node->releaseCount();
+    return answer;
 }
 
 // ---- a node ----
@@ -789,10 +802,12 @@ slot_t opKernel(ArgsView &, ArgsView &norm, Context &) {
         oper,
         nullptr,
         mm::autoSpace());
-    return makeSomeAt(
+    const slot_t answer = makeSomeAt(
         std::source_location::current(),
         toSlot(op),
         nullableOf(HandleType::get(HandleKind::Op)));
+    op->releaseCount();
+    return answer;
 }
 
 slot_t opNameKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -997,10 +1012,12 @@ slot_t typeOfKernel(ArgsView &, ArgsView &norm, Context &) {
         0,
         type,
         mm::autoSpace());
-    return makeSomeAt(
+    const slot_t answer = makeSomeAt(
         std::source_location::current(),
         toSlot(ref),
         nullableOf(HandleType::get(HandleKind::TypeRef)));
+    ref->releaseCount();
+    return answer;
 }
 
 slot_t typeNameKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -1073,10 +1090,13 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
         if (callee == nullptr || !program->holds(*callee)) {
             return NullSlot;
         }
-        return makeSomeAt(
+        Handle *named       = graphHandle(handle->function(), program, callee->id());
+        const slot_t answer = makeSomeAt(
             std::source_location::current(),
-            toSlot(graphHandle(handle->function(), program, callee->id())),
+            toSlot(named),
             nullableOf(HandleType::get(HandleKind::Graph)));
+        named->releaseCount();
+        return answer;
     }
     const GCNode &node   = nodeOfFrozen(handle, "graph.callee");
     const GCGraph &graph = graphOf(handle, "graph.callee");
@@ -1096,10 +1116,110 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
     if (callee == nullptr || !program->holds(*callee)) {
         return NullSlot;
     }
-    return makeSomeAt(
+    Handle *named       = graphHandle(handle->function(), program, callee->id());
+    const slot_t answer = makeSomeAt(
         std::source_location::current(),
-        toSlot(graphHandle(handle->function(), program, callee->id())),
+        toSlot(named),
         nullableOf(HandleType::get(HandleKind::Graph)));
+    named->releaseCount();
+    return answer;
+}
+
+/// What the graph of a function asks of its first ordinary sequence parameter: the program fact
+/// `core.sequenceUse`, solved for the program the value belongs to, or for the graph alone when no
+/// program reaches it. A function the scope does not cover still answers from its own graph.
+camel::core::SequenceUse
+sequenceUseOfGraph(Context &ctx, const Program *program, const GCGraph &graph) {
+    camel::facts::ProgramScope scope;
+    if (program != nullptr && program->root() != nullptr) {
+        scope = ctx.factsStore().beginProgramScope(*program->root());
+    }
+    if (scope && scope.covers(graph)) {
+        if (const auto use = scope.sequenceUseOf(graph)) {
+            return *use;
+        }
+    }
+    camel::facts::ProgramScope own = ctx.factsStore().beginProgramScope(graph);
+    if (const auto use = own.sequenceUseOf(graph)) {
+        return *use;
+    }
+    return camel::core::SequenceUse::None;
+}
+
+/// What a reader asks of a sequence: the declared question of a body-less operator, or the
+/// `core.sequenceUse` fact for a function value and for a call node's callee. `none` for a node
+/// that is neither and for a sequence a reader takes whole.
+slot_t sequenceUseKernel(ArgsView &, ArgsView &norm, Context &ctx) {
+    camel::core::SequenceUse use = camel::core::SequenceUse::None;
+    if (norm.type(0)->code() == TypeCode::Function) {
+        const auto *function = norm.get<::Function *>(0);
+        if (function != nullptr && function->graph() != nullptr) {
+            const GCGraph &graph = graphOfFunction(function, "graph.sequence_use");
+            const Program *owner = ctx.programOfRuntimeGraphForFacts(graph, function->envTable());
+            use                  = sequenceUseOfGraph(ctx, owner, graph);
+        }
+        return stringSlot(camel::core::sequenceUseName(use));
+    }
+    const auto *handle  = norm.get<Handle *>(0);
+    const NodeView node = viewOf(handle, "graph.sequence_use");
+    const auto &table   = camel::core::OperatorTable::instance();
+    if (node.kind() == GCNodeKind::Oper) {
+        use = table.sequenceUseOf(operOf(node, handle, "graph.sequence_use"));
+        return stringSlot(camel::core::sequenceUseName(use));
+    }
+    if (node.kind() != GCNodeKind::Call && node.kind() != GCNodeKind::Func) {
+        return stringSlot(camel::core::sequenceUseName(use));
+    }
+    if (node.isDraft()) {
+        // A draft's function node names its graph by id, held by the draft's program; a call node
+        // is not resolved here (the rule engine folds through the operator declarations).
+        const Program *program = node.draft().program();
+        const GCGraph *callee =
+            node.kind() == GCNodeKind::Func ? node.draft().calleeGraphOf(handle->index()) : nullptr;
+        if (program != nullptr && callee != nullptr && program->holds(*callee)) {
+            use = sequenceUseOfGraph(ctx, program, *callee);
+        }
+        return stringSlot(camel::core::sequenceUseName(use));
+    }
+    const Program *program = handle->closure();
+    if (program != nullptr && program->root() != nullptr) {
+        const GCGraph &graph  = graphOf(handle, "graph.sequence_use");
+        const GCGraph *callee = nullptr;
+        if (node.kind() == GCNodeKind::Call) {
+            callee = calledGraphOf(*program, graph, handle->index());
+        } else {
+            callee = program->calleeOf(program->enclosingTable(graph), graph, handle->index());
+        }
+        if (callee != nullptr && program->holds(*callee)) {
+            use = sequenceUseOfGraph(ctx, program, *callee);
+        }
+    }
+    return stringSlot(camel::core::sequenceUseName(use));
+}
+
+/// Which subscript form the node's operator is: the declared property of the operator
+/// (`camel/core/subscript_form.h`), read from its record and not from the operator's name. `index`
+/// for `t[i]`, `slice` for `t[a..b:s]`, `range` for `range(a, b, s)`, and `none` for anything else
+/// (a node that is no operator, and an operator that stated no form).
+slot_t subscriptFormKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *handle  = norm.get<Handle *>(0);
+    const NodeView node = viewOf(handle, "graph.subscript_form");
+    if (node.kind() != GCNodeKind::Oper || !node.hasPayload()) {
+        return stringSlot("none");
+    }
+    const auto form = camel::core::OperatorTable::instance().subscriptFormOf(
+        operOf(node, handle, "graph.subscript_form"));
+    switch (form) {
+    case camel::ops::SubscriptForm::Index:
+        return stringSlot("index");
+    case camel::ops::SubscriptForm::Slice:
+        return stringSlot("slice");
+    case camel::ops::SubscriptForm::Range:
+        return stringSlot("range");
+    case camel::ops::SubscriptForm::None:
+        break;
+    }
+    return stringSlot("none");
 }
 
 slot_t tagsKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -1265,10 +1385,13 @@ slot_t ruleOfKernel(ArgsView &, ArgsView &norm, Context &) {
         handle->closure()->graph(*found) == nullptr) {
         return NullSlot;
     }
-    return makeSomeAt(
+    Handle *rule        = graphHandle(handle->function(), handle->closure(), *found);
+    const slot_t answer = makeSomeAt(
         std::source_location::current(),
-        toSlot(graphHandle(handle->function(), handle->closure(), *found)),
+        toSlot(rule),
         nullableOf(HandleType::get(HandleKind::Graph)));
+    rule->releaseCount();
+    return answer;
 }
 
 /// Whether the node anchors its graph: its exit, output or return node. A rewrite keeps such a
@@ -1667,10 +1790,12 @@ slot_t regionParentKernel(ArgsView &, ArgsView &norm, Context &) {
             handle->draft(),
             region.parent,
             mm::autoSpace());
-        return makeSomeAt(
+        const slot_t answer = makeSomeAt(
             std::source_location::current(),
             toSlot(parent),
             nullableOf(HandleType::get(HandleKind::Region)));
+        parent->releaseCount();
+        return answer;
     }
     const GCGraph &graph = graphOf(handle, "graph.region_parent");
     if (graph.region(region.parent) == nullptr) {
@@ -1684,10 +1809,12 @@ slot_t regionParentKernel(ArgsView &, ArgsView &norm, Context &) {
         region.parent,
         nullptr,
         mm::autoSpace());
-    return makeSomeAt(
+    const slot_t answer = makeSomeAt(
         std::source_location::current(),
         toSlot(parent),
         nullableOf(HandleType::get(HandleKind::Region)));
+    parent->releaseCount();
+    return answer;
 }
 
 slot_t showKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -1730,6 +1857,8 @@ const std::vector<ReadOp> &readOps() {
         {"name", nameKernel},
         {"size", functionSizeKernel},
         {"recursive", recursiveKernel},
+        {"sequence_use", sequenceUseKernel},
+        {"subscript_form", subscriptFormKernel},
         {"nodes", nodesKernel},
         {"nodes_before_edits", nodesBeforeEditsKernel},
         {"graphs", graphsKernel},

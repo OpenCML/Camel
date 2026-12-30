@@ -272,7 +272,11 @@ slot_t functionOf(TxnState &state, const Program *program, const TupleType *resu
         graph,
         mm::autoSpace(),
         camel::runtime::holderTableOf(*program, graph));
-    return makeOkAt(std::source_location::current(), toSlot(function), resultType);
+    const slot_t answer = makeOkAt(std::source_location::current(), toSlot(function), resultType);
+    // The answer's box holds the new function; the hold making it took is given back, so the
+    // committed value is counted by what the caller keeps (values-memory: the maker hands back).
+    function->releaseCount();
+    return answer;
 }
 
 /// `open(f)`: a draft over a function and the graphs it reaches. The draft commits to a program of
@@ -631,11 +635,15 @@ slot_t evalKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     // The node exists in the draft and nowhere else, so the handle that names it names the
     // transaction holding it: a program-backed handle here would claim a published node that
     // does not exist yet.
-    return makeSomeAt(
+    Handle *valueNode =
+        Handle::createInTransaction(transaction, value, nodeHandle->draft(), mm::autoSpace());
+    const slot_t answer = makeSomeAt(
         std::source_location::current(),
-        toSlot(
-            Handle::createInTransaction(transaction, value, nodeHandle->draft(), mm::autoSpace())),
+        toSlot(valueNode),
         TupleType::nullable(HandleType::get(HandleKind::Node)));
+    // The answer's box holds the node; the hold the making took is given back.
+    valueNode->releaseCount();
+    return answer;
 }
 
 /// Whether `target` runs before `start`: whether walking up the inputs of `start` -- values,
@@ -1339,11 +1347,15 @@ slot_t fuseKernel(ArgsView &, ArgsView &norm, Context &) {
         named.dismiss();
         return NullSlot;
     }
-    return makeSomeAt(
+    Handle *fusedNode =
+        Handle::createInTransaction(transaction, *fused, consumer->draft(), mm::autoSpace());
+    const slot_t answer = makeSomeAt(
         std::source_location::current(),
-        toSlot(
-            Handle::createInTransaction(transaction, *fused, consumer->draft(), mm::autoSpace())),
+        toSlot(fusedNode),
         TupleType::nullable(HandleType::get(HandleKind::Node)));
+    // The answer's box holds the node; the hold the making took is given back.
+    fusedNode->releaseCount();
+    return answer;
 }
 
 /// `callee_is_self(t, at)`: whether the call `at` names the graph it is being edited in -- the

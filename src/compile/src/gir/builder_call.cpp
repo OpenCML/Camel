@@ -740,13 +740,22 @@ node_handle_t Builder::visitFollowedBy(const GCT::node_ptr_t &gct, const GCT::no
 }
 
 std::optional<node_handle_t> Builder::foldStaticLoopLastOr(const GCT::node_ptr_t &gct) {
-    // `(static loop …)->last_or<init>`: the sequence the fold hands out is taken for its last
-    // state alone. The fold expands where it stands and the last round's state is the value; no
-    // sequence is built and the call runs nowhere (design principles 4.3; the reference, types
-    // 8.2: the states no one takes stay off the graph). Only the prelude's own `last_or` -- the
-    // selected template's declaration in the prelude module -- with one `with` argument and the
-    // static fold as its one ordinary argument is this pattern; any other call is built as
-    // written.
+    // `(static loop …)->last_or<init>` on a rule's right side: the fold expands where it stands
+    // and the last round's state is the value. The graph of a rule side is read as a pattern of
+    // the rewrite, and the reader of the pattern holds no call of a named function: a call of
+    // `last_or` (a function of the prelude, not an operator) is a term the pattern reader does
+    // not read (`RuleInvalid`, the side `has a term that is not an operator, a constant or a
+    // parameter`). The right side of a rule gets no optimizer run over it, so the state the
+    // reader asks for is taken here, where the side is built: no sequence is built and the call
+    // runs nowhere (design principles 4.3; the reference, types 8.2: the states no one takes stay
+    // off the graph). A graph of a program builds its sequence and the optimizer answers the
+    // reader (`std::opt` folds the fill's last item), so this pattern is the rule side's alone.
+    // Only the prelude's own `last_or` -- the selected template's declaration in the prelude
+    // module -- with one `with` argument and the static fold as its one ordinary argument is this
+    // pattern; any other call is built as written.
+    if (!buildingRuleRightSide()) {
+        return std::nullopt;
+    }
     if (gct == nullptr || gct->size() != 2 || gct->at(1) == nullptr ||
         gct->at(1)->type() != GCT::NodeKind::SLOOP) {
         return std::nullopt;
@@ -855,8 +864,10 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         LEAVE("LINK");
         return result;
     }
-    // `(static loop …)->last_or<init>`: the fold hands out the state after its last round where
-    // the call stands, without the sequence in between.
+    // `(static loop …)->last_or<init>` on a rule's right side: the fold hands out the state after
+    // its last round where the call stands, without the sequence in between (a rule side's graph
+    // is a pattern, and the pattern reader holds no call of a named function; a program's graph
+    // keeps the sequence and the optimizer answers the reader).
     if (const std::optional<node_handle_t> folded = foldStaticLoopLastOr(gct); folded.has_value()) {
         LEAVE("LINK");
         return *folded;

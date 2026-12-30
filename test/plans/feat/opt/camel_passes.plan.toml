@@ -324,6 +324,113 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_exact = "20\n0\ntrue\n0\n13\n0\n"
 
 [[tests]]
+name = "camel_passes.fold.literal_sequence_readers_by_camel"
+desc = "The Camel fold answers a reader of a literal sequence from the fill's items by what the reader asks: `last` takes the last item, the constant-indexed item takes the item it names and `is_empty` is the constant its length gives. After the fold and the sweep the three reader graphs hold no fill and no reader; `last_or<d>` is the one reader the Camel fold leaves (a call whose default is a with-argument of the callee; a call is no operator node, and the reader inside the callee reads its parameter, not the fill), so its graph keeps the fill and the call."
+case = "../../../cases/opt/camel_passes/fold_literal_sequence.cml"
+args = ["${case}", "opt::fold", "opt::dce", "std::gir", "std::nop"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.stdout.split(String.fromCharCode(10))
+const attribute = (text, key) => {
+  const at = text.indexOf(key + '="')
+  if (at < 0) return null
+  const from = at + key.length + 2
+  return text.slice(from, text.indexOf('"', from))
+}
+const ownNodes = (name) => {
+  const at = lines.findIndex((line) => line.includes(`label="${name}"`))
+  assert(at > 0, `the graph of ${name} is missing`)
+  const labelIndent = lines[at].slice(0, lines[at].indexOf(lines[at].trim()))
+  const indent = lines[at - 1].slice(0, lines[at - 1].indexOf(lines[at - 1].trim()))
+  const end = lines.findIndex((line, i) => i > at && line === indent + "}")
+  assert(end > at, `the graph of ${name} has no end`)
+  const nodes = []
+  for (const line of lines.slice(at + 1, end)) {
+    if (line.slice(0, line.indexOf(line.trim())) !== labelIndent) continue
+    if (line.includes('->')) continue
+    const label = attribute(line, 'label')
+    const type = attribute(line, 'type')
+    if (label === null || type === null) continue
+    nodes.push({ label, type })
+  }
+  return nodes
+}
+for (const name of ["last_value", "empty_check", "index_value"]) {
+  const nodes = ownNodes(name)
+  assert(nodes.length > 0, `the graph of ${name} has no nodes`)
+  assert(nodes.filter((node) => node.label === "std:op/fill").length === 0,
+    `${name}: the fill survived the fold: ${JSON.stringify(nodes)}`)
+  for (const reader of ["last_arr", "is_empty_arr", "idx_arr"]) {
+    assert(nodes.filter((node) => node.label.includes(reader)).length === 0,
+      `${name}: the ${reader} reader survived the fold: ${JSON.stringify(nodes)}`)
+  }
+}
+const last = ownNodes("last_value")
+assert(last.filter((node) => node.label === "std:op/add_l").length === 6,
+  `last_value does not hold the three rounds' additions: ${JSON.stringify(last)}`)
+const index = ownNodes("index_value")
+assert(index.filter((node) => node.label === "std:op/add_l").length === 4,
+  `index_value does not hold the additions before the second state: ${JSON.stringify(index)}`)
+for (const name of ["const_default", "runtime_default"]) {
+  const nodes = ownNodes(name)
+  assert(nodes.filter((node) => node.label === "std:op/fill").length === 1,
+    `${name}: the Camel fold should leave the last_or call reading the fill: ${JSON.stringify(nodes)}`)
+  assert(nodes.filter((node) => node.label.includes("last_or")).length === 1,
+    `${name}: the Camel fold should leave the last_or call: ${JSON.stringify(nodes)}`)
+  assert(nodes.filter((node) => node.label === "std:op/add_l").length === 6,
+    `${name}: the three rounds' additions are not the fill's items: ${JSON.stringify(nodes)}`)
+}
+}
+"""
+
+[[tests]]
+name = "camel_passes.fold.literal_sequence_readers_value"
+desc = "The program after the Camel fold and sweep prints `9`, `false`, `5` for the three readers and `9` for both `last_or` defaults: the Camel fold leaves `last_or` for `std::opt`, and the call the survivor reads still answers its last state at run time rather than the default (`100`, `77`)."
+case = "../../../cases/opt/camel_passes/fold_literal_sequence.cml"
+args = ["${case}", "opt::fold", "opt::dce", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "9\nfalse\n5\n9\n9\n"
+
+[[tests]]
+name = "camel_passes.fold.literal_sequence_readers_after_std_opt"
+desc = "With `std::opt`, the optimizer inlines the short `last_or` and folds every reader over the fill: the fill, the readers and the rounds' additions are gone from `main`, no call or static node is left, and its five `println` read the constants `9`, `false` and `5`."
+case = "../../../cases/opt/camel_passes/fold_literal_sequence.cml"
+args = ["${case}", "std::opt", "std::gir", "std::nop"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.stdout.split(String.fromCharCode(10))
+const nodes = lines.filter((line) => /^\s*N[0-9A-F]+ \[/.test(line))
+const count = (pattern) => nodes.filter((line) => pattern.test(line)).length
+assert(count(/label="std:op\/fill"/) === 0,
+  `the fill survived the fold: ${JSON.stringify(nodes)}`)
+assert(count(/label="std:(struct\/(last_arr|is_empty_arr)|op\/idx_arr)"/) === 0,
+  `a sequence reader survived the fold: ${JSON.stringify(nodes)}`)
+assert(count(/label="[^"]*last_or/) === 0,
+  `the last_or call survived the fold: ${JSON.stringify(nodes)}`)
+assert(count(/label="std:op\/add_l"/) === 0,
+  `the rounds' additions survived the fold: ${JSON.stringify(nodes)}`)
+const left = nodes.filter((line) => /type="(FUNC|CALL|LOOP|SLOOP|SACC|SFOR|PICK|CASE)"/.test(line))
+assert(left.length === 0, `a call or static node was left in main: ${JSON.stringify(left)}`)
+assert(count(/label="std:io\/println"/) === 5,
+  `main does not hold the five println calls: ${JSON.stringify(nodes)}`)
+for (const value of ['9', 'false', '5']) {
+  assert(count(new RegExp(`label="${value}"`)) === 1,
+    `the answer ${value} is not one constant node: ${JSON.stringify(nodes)}`)
+}
+}
+"""
+
+[[tests]]
+name = "camel_passes.fold.literal_sequence_readers_after_std_opt_value"
+desc = "With `std::opt`, the program prints the last state `9` for both `last_or` defaults (`100` constant, `77` run time), the last item `9`, `false` for emptiness and `5` for the second state: the default is never the answer."
+case = "../../../cases/opt/camel_passes/fold_literal_sequence.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "9\nfalse\n5\n9\n9\n"
+
+[[tests]]
 name = "camel_passes.fold_fault.subject"
 desc = "The corpus before any pass: `main` returns the division `1 / 0` over two constants — a constant expression that can only fault, and the value the function returns — with `x * y` over two let-bound constants beside it ordered after the division, so one round holds a node the pass may not replace and one it does."
 case = "../../../cases/opt/camel_passes/fold_fault.cml"

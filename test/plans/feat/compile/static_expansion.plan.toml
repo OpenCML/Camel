@@ -362,8 +362,8 @@ assert(input.normalized.stdout.trim() === want, `static loop changed: ${input.no
 timeout_ms = 8000
 
 [[tests]]
-name = "static_loop_graph_matches_unrolled"
-desc = "The graph of a `static loop` over three fields is the graph of the hand-written fold `((0 + t.a) + t.b) + t.c`: the same nodes and the same links, and no SLOOP, LOOP, SFOR, SACC, PICK or CASE node."
+name = "static_loop_graph_builds_sequence"
+desc = "The graph of a `static loop` over three fields is the sequence of its states: its own nodes hold one `std:op/fill` and the `prelude::last_or<int>` call that reads the last item, and no SLOOP, LOOP, SFOR, SACC, PICK or CASE node stands in the loop's graph. (`last_or` is a called graph of its own and keeps its PICK there.)"
 case = "../../../cases/compile/static_expansion/static_loop_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
 verify_script = """
@@ -375,30 +375,41 @@ const attribute = (text, key) => {
   const from = at + key.length + 2
   return text.slice(from, text.indexOf('"', from))
 }
-const shapeOf = (name) => {
+const ownNodes = (name) => {
   const at = lines.findIndex((line) => line.includes(`label="${name}"`))
   assert(at > 0, `the graph of ${name} is missing`)
+  const labelIndent = lines[at].slice(0, lines[at].indexOf(lines[at].trim()))
   const indent = lines[at - 1].slice(0, lines[at - 1].indexOf(lines[at - 1].trim()))
   const end = lines.findIndex((line, i) => i > at && line === indent + "}")
   assert(end > at, `the graph of ${name} has no end`)
-  const shape = []
-  for (const line of lines.slice(at, end)) {
+  const nodes = []
+  for (const line of lines.slice(at + 1, end)) {
+    if (line.slice(0, line.indexOf(line.trim())) !== labelIndent) continue
+    if (line.includes('->')) continue
     const label = attribute(line, 'label')
     const type = attribute(line, 'type')
     if (label === null || type === null) continue
-    shape.push(`${line.includes('->') ? 'edge' : 'node'} ${label.replace(name, 'fold')} ${type}`)
+    nodes.push({ label, type })
   }
-  return shape
+  return nodes
 }
-const loop = shapeOf("loopSum")
-const unrolled = shapeOf("unrolled")
+const loop = ownNodes("loopSum")
 assert(loop.length > 0, "the static loop graph has no nodes")
-assert(loop.join(String.fromCharCode(10)) === unrolled.join(String.fromCharCode(10)),
-  `the static loop is not the hand-written fold: ${loop.join(String.fromCharCode(10))} --- ${unrolled.join(String.fromCharCode(10))}`)
-const left = lines.filter((line) => /type="(SLOOP|LOOP|SFOR|SACC|PICK|CASE)"/.test(line))
-assert(left.length === 0, `a static or branch node was left in the graph: ${left[0]}`)
+const fill = loop.filter((node) => node.label === "std:op/fill")
+assert(fill.length === 1, `the loop does not hold one state sequence: ${JSON.stringify(loop)}`)
+const last = loop.filter((node) => node.label.includes("last_or"))
+assert(last.length === 1, `the loop does not end in one last_or call: ${JSON.stringify(loop)}`)
+const left = loop.filter((node) => /^(SLOOP|LOOP|SFOR|SACC|PICK|CASE)$/.test(node.type))
+assert(left.length === 0, `a static or branch node was left in the loop's graph: ${JSON.stringify(left)}`)
 }
 """
+
+[[tests]]
+name = "static_loop_value_after_opt_matches_unrolled"
+desc = "With `std::opt`, the `static loop` over three fields prints the value of the hand-written fold `((0 + t.a) + t.b) + t.c`: `6` for `a = 1, b = 2, c = 3`."
+case = "../../../cases/compile/static_expansion/static_loop_graph.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+expect_stdout_exact = "6\n6\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -470,8 +481,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "static_loop_sequence_graph_matches_unrolled"
-desc = "The graph of `static loop acc = 0 for i in 0..3 do acc + t.[i]` is the graph of the hand-written `((0 + t.0) + t.1) + t.2`: nothing of the interval is left in the graph (no array of its elements is made), and no SLOOP, LOOP, SFOR, SACC or PICK node stands where the loop was written."
+name = "static_loop_sequence_graph_builds_sequence"
+desc = "The graph of `static loop acc = 0 for i in 0..3 do acc + t.[i]` is the sequence of its states: its own nodes hold one `std:op/fill` and the `prelude::last_or<int>` call that reads the last item, and no SLOOP, LOOP, SFOR, SACC, PICK or CASE node stands in the loop's graph. (`last_or` is a called graph of its own and keeps its PICK there.)"
 case = "../../../cases/compile/static_expansion/static_loop_sequence_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
 verify_script = """
@@ -483,30 +494,41 @@ const attribute = (text, key) => {
   const from = at + key.length + 2
   return text.slice(from, text.indexOf('"', from))
 }
-const shapeOf = (name) => {
+const ownNodes = (name) => {
   const at = lines.findIndex((line) => line.includes(`label="${name}"`))
   assert(at > 0, `the graph of ${name} is missing`)
+  const labelIndent = lines[at].slice(0, lines[at].indexOf(lines[at].trim()))
   const indent = lines[at - 1].slice(0, lines[at - 1].indexOf(lines[at - 1].trim()))
   const end = lines.findIndex((line, i) => i > at && line === indent + "}")
   assert(end > at, `the graph of ${name} has no end`)
-  const shape = []
-  for (const line of lines.slice(at, end)) {
+  const nodes = []
+  for (const line of lines.slice(at + 1, end)) {
+    if (line.slice(0, line.indexOf(line.trim())) !== labelIndent) continue
+    if (line.includes('->')) continue
     const label = attribute(line, 'label')
     const type = attribute(line, 'type')
     if (label === null || type === null) continue
-    shape.push(`${line.includes('->') ? 'edge' : 'node'} ${label.replace(name, 'expansion')} ${type}`)
+    nodes.push({ label, type })
   }
-  return shape
+  return nodes
 }
-const loop = shapeOf("loopSum")
-const unrolled = shapeOf("unrolled")
+const loop = ownNodes("loopSum")
 assert(loop.length > 0, "the static loop graph has no nodes")
-assert(loop.join(String.fromCharCode(10)) === unrolled.join(String.fromCharCode(10)),
-  `the sequence loop is not the hand-written expansion: ${loop.join(String.fromCharCode(10))} --- ${unrolled.join(String.fromCharCode(10))}`)
-const left = lines.filter((line) => /type="(SLOOP|LOOP|SFOR|SACC|PICK|CASE)"/.test(line))
-assert(left.length === 0, `a static or branch node was left in the graph: ${left[0]}`)
+const fill = loop.filter((node) => node.label === "std:op/fill")
+assert(fill.length === 1, `the loop does not hold one state sequence: ${JSON.stringify(loop)}`)
+const last = loop.filter((node) => node.label.includes("last_or"))
+assert(last.length === 1, `the loop does not end in one last_or call: ${JSON.stringify(loop)}`)
+const left = loop.filter((node) => /^(SLOOP|LOOP|SFOR|SACC|PICK|CASE)$/.test(node.type))
+assert(left.length === 0, `a static or branch node was left in the loop's graph: ${JSON.stringify(left)}`)
 }
 """
+
+[[tests]]
+name = "static_loop_sequence_value_after_opt_matches_unrolled"
+desc = "With `std::opt`, the `static loop` over the interval prints the value of the hand-written `((0 + t.0) + t.1) + t.2`: `6` for `(1, 2, 3)`."
+case = "../../../cases/compile/static_expansion/static_loop_sequence_graph.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+expect_stdout_exact = "6\n6\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -651,8 +673,8 @@ assert(input.normalized.stdout.trim() === want, `indices changed: ${input.normal
 timeout_ms = 8000
 
 [[tests]]
-name = "indices_graph_matches_unrolled"
-desc = "The graph of `static loop acc = 0 for j in indices t do acc + t.[j]` is the graph of the hand-written `((0 + t.0) + t.1) + t.2`: the same nodes and links, and no SFOR, SLOOP, SACC or LOOP node left."
+name = "indices_graph_builds_sequence"
+desc = "The graph of `static loop acc = 0 for j in indices t do acc + t.[j]` is the sequence of its states: its own nodes hold one `std:op/fill` and the `prelude::last_or<int>` call that reads the last item, and no SLOOP, LOOP, SFOR, SACC, PICK or CASE node stands in the loop's graph. (`last_or` is a called graph of its own and keeps its PICK there.)"
 case = "../../../cases/compile/static_expansion/indices_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
 verify_script = """
@@ -664,30 +686,41 @@ const attribute = (text, key) => {
   const from = at + key.length + 2
   return text.slice(from, text.indexOf('"', from))
 }
-const shapeOf = (name) => {
+const ownNodes = (name) => {
   const at = lines.findIndex((line) => line.includes(`label="${name}"`))
   assert(at > 0, `the graph of ${name} is missing`)
+  const labelIndent = lines[at].slice(0, lines[at].indexOf(lines[at].trim()))
   const indent = lines[at - 1].slice(0, lines[at - 1].indexOf(lines[at - 1].trim()))
   const end = lines.findIndex((line, i) => i > at && line === indent + "}")
   assert(end > at, `the graph of ${name} has no end`)
-  const shape = []
-  for (const line of lines.slice(at, end)) {
+  const nodes = []
+  for (const line of lines.slice(at + 1, end)) {
+    if (line.slice(0, line.indexOf(line.trim())) !== labelIndent) continue
+    if (line.includes('->')) continue
     const label = attribute(line, 'label')
     const type = attribute(line, 'type')
     if (label === null || type === null) continue
-    shape.push(`${line.includes('->') ? 'edge' : 'node'} ${label.replace(name, 'expansion')} ${type}`)
+    nodes.push({ label, type })
   }
-  return shape
+  return nodes
 }
-const loop = shapeOf("loopSum")
-const unrolled = shapeOf("unrolled")
+const loop = ownNodes("loopSum")
 assert(loop.length > 0, "the static loop graph has no nodes")
-assert(loop.join(String.fromCharCode(10)) === unrolled.join(String.fromCharCode(10)),
-  `the static loop is not the hand-written expansion: ${loop.join(String.fromCharCode(10))} --- ${unrolled.join(String.fromCharCode(10))}`)
-const left = lines.filter((line) => /type="(SLOOP|LOOP|SFOR|SACC|PICK|CASE)"/.test(line))
-assert(left.length === 0, `a static or branch node was left in the graph: ${left[0]}`)
+const fill = loop.filter((node) => node.label === "std:op/fill")
+assert(fill.length === 1, `the loop does not hold one state sequence: ${JSON.stringify(loop)}`)
+const last = loop.filter((node) => node.label.includes("last_or"))
+assert(last.length === 1, `the loop does not end in one last_or call: ${JSON.stringify(loop)}`)
+const left = loop.filter((node) => /^(SLOOP|LOOP|SFOR|SACC|PICK|CASE)$/.test(node.type))
+assert(left.length === 0, `a static or branch node was left in the loop's graph: ${JSON.stringify(left)}`)
 }
 """
+
+[[tests]]
+name = "indices_value_after_opt_matches_unrolled"
+desc = "With `std::opt`, the `static loop` over `indices t` prints the hand-written `((0 + t.0) + t.1) + t.2` (`6`) and the first position of `positions((1, 'x'))` (`0`): the positions are the keys, not the elements."
+case = "../../../cases/compile/static_expansion/indices_graph.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+expect_stdout_exact = "6\n6\n0\n"
 timeout_ms = 8000
 
 [[tests]]
@@ -783,7 +816,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_tuple_builds_no_value_node"
-desc = "`indices ts` and `ts.[j]` over a rest parameter build the argument nodes only: the graph of `main` has no FILL for `ts` and no member read for its elements, and the expansion is the hand-written sum."
+desc = "`indices ts` and `ts.[j]` over a rest parameter build the argument nodes only: the graph of `main` has no value for `ts` (the one FILL is the loop's state sequence) and no member read for its elements, and the expansion is the hand-written sum with the loop's `last_or` call."
 case = "../../../cases/compile/static_expansion/static_tuple_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
 verify_script = """
@@ -795,12 +828,12 @@ const indent = lines[at - 1].slice(0, lines[at - 1].indexOf(lines[at - 1].trim()
 const end = lines.findIndex((line, i) => i > at && line === indent + "}")
 assert(end > at, "the graph of main has no end")
 const body = lines.slice(at, end)
-const fills = body.filter((line) => /label=":op\/[^"]*fill"/.test(line))
-assert(fills.length === 0, `a FILL was built for the build-time tuple: ${fills[0]}`)
-const accesses = body.filter((line) => /label=":op\/access(_key)?"/.test(line))
+const fills = body.filter((line) => line.includes('label="std:op/fill"'))
+assert(fills.length === 1, `the loop's state sequence is the one FILL of main, not a value for the tuple: ${fills.length}`)
+const accesses = body.filter((line) => /label="std:op\/access(_key)?"/.test(line))
 assert(accesses.length === 0, `a member read was built for a build-time tuple element: ${accesses[0]}`)
-const calls = body.filter((line) => line.includes('type="CALL"') && line.includes('sum'))
-assert(calls.length === 0, `the rest call was not expanded: ${calls[0]}`)
+const rest = body.filter((line) => line.includes('label="sum"'))
+assert(rest.length === 0, `the rest call was not expanded: ${rest[0]}`)
 const adds = body.filter((line) => line.includes('label="std:op/add_l"'))
 assert(adds.length === 3, `the expansion lost an addition: ${adds.length}`)
 }
@@ -867,7 +900,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_tuple_forward_builds_no_value_node"
-desc = "Forwarding `...ts` builds no value node for the build-time tuple: `main` has no FILL, no member read and no call to either rest function, only the three argument nodes and the three additions."
+desc = "Forwarding `...ts` builds no value node for the build-time tuple: `main` has no value for the forwarded tuple (the one FILL is the loop's state sequence), no member read and no call to either rest function, only the three argument nodes, the three additions and the loop's `last_or` call."
 case = "../../../cases/compile/static_expansion/static_tuple_forward.cml"
 args = ["${case}", "std::gir", "std::nop"]
 verify_script = """
@@ -879,9 +912,12 @@ const indent = lines[at - 1].slice(0, lines[at - 1].indexOf(lines[at - 1].trim()
 const end = lines.findIndex((line, i) => i > at && line === indent + "}")
 assert(end > at, "the graph of main has no end")
 const body = lines.slice(at, end)
-assert(!body.some((line) => /label=":op\/[^"]*fill"/.test(line)), "a FILL was built for the forwarded tuple")
-assert(!body.some((line) => /label=":op\/access(_key)?"/.test(line)), "a member read was built for a forwarded element")
-assert(!body.some((line) => line.includes('label="forward"') || line.includes('label="sum"')), "a rest function was not expanded")
+const fills = body.filter((line) => line.includes('label="std:op/fill"'))
+assert(fills.length === 1, `the loop's state sequence is the one FILL of main, not a value for the tuple: ${fills.length}`)
+const accesses = body.filter((line) => /label="std:op\/access(_key)?"/.test(line))
+assert(accesses.length === 0, `a member read was built for a forwarded element: ${accesses[0]}`)
+const rest = body.filter((line) => line.includes('label="forward"') || line.includes('label="sum"'))
+assert(rest.length === 0, `a rest function was not expanded: ${rest[0]}`)
 const adds = body.filter((line) => line.includes('label="std:op/add_l"'))
 assert(adds.length === 3, `the expansion lost an addition: ${adds.length}`)
 }

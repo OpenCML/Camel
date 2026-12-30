@@ -701,7 +701,8 @@ void Builder::EffectAnalysis::recordNodeResources(
 std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::nodeReachOf(
     DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only,
     std::vector<std::string> *valueKeys, std::vector<camel::core::sem::AccessMode> *valueModes,
-    std::optional<draft_node_ref_t> regionOwner, bool withoutOpenCallback) {
+    std::optional<draft_node_ref_t> regionOwner, bool withoutOpenCallback,
+    const runtime::ResourceOwner *ownerOverride) {
     // A single node, or the nodes of the regions `regionOwner` owns: the runtime's per-node
     // reading (runtime::resourcesOf) is the one walk; this assembles that reading for a violation
     // report or an ordering question. A whole body is read by runtime::footprintOf.
@@ -714,7 +715,8 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::node
     BodyReach walk;
     walk.reach.mode = ResourceSignature::Mode::Concrete;
     numberBodyPorts(walk, graph, transaction, *type);
-    const runtime::ResourceOwner owner = host_->resourceOwner();
+    const runtime::ResourceOwner owner =
+        ownerOverride != nullptr ? *ownerOverride : host_->resourceOwner();
     const auto walkNode = [&](draft_node_ref_t id) {
         const runtime::NodeResources read = runtime::resourcesOf(owner, draft, id);
         recordNodeResources(walk, graph, transaction, id, read);
@@ -1922,9 +1924,10 @@ bool Builder::writesForRegionOf(DraftGraphBuilder *graph, node_handle_t node) co
 std::optional<camel::core::sem::ResourceSignature> Builder::nodeReachOf(
     DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only,
     std::vector<std::string> *valueKeys, std::vector<camel::core::sem::AccessMode> *valueModes,
-    std::optional<draft_node_ref_t> regionOwner, bool withoutOpenCallback) const {
+    std::optional<draft_node_ref_t> regionOwner, bool withoutOpenCallback,
+    const runtime::ResourceOwner *owner) const {
     return program_->effects_.withHost(*this)
-        .nodeReachOf(graph, only, valueKeys, valueModes, regionOwner, withoutOpenCallback);
+        .nodeReachOf(graph, only, valueKeys, valueModes, regionOwner, withoutOpenCallback, owner);
 }
 
 void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {

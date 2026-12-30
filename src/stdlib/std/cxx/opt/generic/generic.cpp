@@ -21,6 +21,7 @@
 
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/node_attrs.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/operator_traits.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
@@ -28,6 +29,8 @@
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/sequence_use.h"
+#include "camel/core/subscript_form.h"
 #include "camel/core/symbol.h"
 #include "camel/core/tags.h"
 #include "camel/execute/executor.h"
@@ -48,6 +51,7 @@
 
 #include <algorithm>
 #include <deque>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -1544,6 +1548,126 @@ bool foldStaticFill(
     return true;
 }
 
+/// Whether an integer slot read off a constant fits the signed 64-bit range the readers use.
+std::optional<int64_t> integerSlotOf(slot_t value, camel::core::type::TypeCode code) {
+    switch (code) {
+    case camel::core::type::TypeCode::Int8:
+        return camel::core::rtdata::fromSlot<int8_t>(value);
+    case camel::core::type::TypeCode::Int16:
+        return camel::core::rtdata::fromSlot<int16_t>(value);
+    case camel::core::type::TypeCode::Int32:
+        return camel::core::rtdata::fromSlot<int32_t>(value);
+    case camel::core::type::TypeCode::Int64:
+        return camel::core::rtdata::fromSlot<int64_t>(value);
+    case camel::core::type::TypeCode::UInt8:
+        return camel::core::rtdata::fromSlot<uint8_t>(value);
+    case camel::core::type::TypeCode::UInt16:
+        return camel::core::rtdata::fromSlot<uint16_t>(value);
+    case camel::core::type::TypeCode::UInt32:
+        return camel::core::rtdata::fromSlot<uint32_t>(value);
+    case camel::core::type::TypeCode::UInt64: {
+        const uint64_t wide = camel::core::rtdata::fromSlot<uint64_t>(value);
+        if (wide > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+            return std::nullopt;
+        }
+        return static_cast<int64_t>(wide);
+    }
+    default:
+        return std::nullopt;
+    }
+}
+
+/// The item the reader asks of a runtime array literal: the sequence is a FILL over a constant
+/// array template (the rounds' states, an array literal's elements), so the template states the
+/// length and the values are the nodes to answer with. The reader is known by what it asks of the
+/// sequence (`OperatorTable::sequenceUseOf`, `subscriptFormOf`), not by its name: an operator that
+/// asks for the last item answers with the last value, one that asks for the count with a constant
+/// count (or emptiness), one that takes an index with the value that index names. The values are
+/// taken as the nodes they are, so a runtime array's items fold without being constant.
+bool foldLiteralSequenceRead(
+    camel::runtime::GraphTransaction &transaction, gc_node_ref_t id,
+    std::deque<camel::core::mm::RootHandle> &roots, size_t constantBudget) {
+    (void)roots;
+    auto &draft = transaction.edit();
+    if (!isFoldable(transaction, id) || draft.withInputsOf(id).size() != 0) {
+        return false;
+    }
+    const auto *body = reinterpret_cast<const GCOperBody *>(draft.payloadOf(id).data());
+    if (body == nullptr || body->oper == camel::core::kNoOper) {
+        return false;
+    }
+    const auto &table                    = camel::core::OperatorTable::instance();
+    const camel::core::SequenceUse use   = table.sequenceUseOf(body->oper);
+    const camel::ops::SubscriptForm form = table.subscriptFormOf(body->oper);
+    const bool asksLast                  = use == camel::core::SequenceUse::Last;
+    const bool asksCount                 = use == camel::core::SequenceUse::Count;
+    const bool takesItem                 = form == camel::ops::SubscriptForm::Index;
+    if ((!asksLast && !asksCount && !takesItem) ||
+        (asksLast || asksCount) != (draft.normInputsOf(id).size() == 1) ||
+        (takesItem && draft.normInputsOf(id).size() != 2)) {
+        return false;
+    }
+    const auto norm     = draft.normInputsOf(id);
+    const auto sequence = norm.front();
+    const auto made     = camel::runtime::fillPayloadOf(draft, sequence);
+    if (!made || made->fillKind != camel::runtime::GCFillKind::Array) {
+        return false;
+    }
+    const auto source = staticValueOf(transaction, made->tmpl);
+    if (!source) {
+        return false;
+    }
+    const auto *tmpl = camel::core::rtdata::fromSlot<::Array *>(source->first);
+    if (tmpl == nullptr || tmpl->rank() != 1) {
+        return false;
+    }
+    const int64_t length = tmpl->dim(0);
+    if (length < 0) {
+        return false;
+    }
+    type::Type *resultType = draft.header(id)->dataType;
+    if (resultType == nullptr) {
+        return false;
+    }
+    if (asksCount) {
+        const bool emptiness = resultType->code() == camel::core::type::TypeCode::Bool;
+        if (!emptiness && !camel::core::type::isIntegerScalar(resultType->code())) {
+            return false;
+        }
+        const slot_t result = emptiness ? camel::core::rtdata::toSlot<bool>(length == 0)
+                                        : camel::core::rtdata::toSlot<int64_t>(length);
+        if (!fitsConstantBudget(result, resultType, constantBudget)) {
+            return false;
+        }
+        replaceFoldResult(transaction, id, draft.materializeStaticValue(result, resultType));
+        return true;
+    }
+    int64_t at = 0;
+    if (asksLast) {
+        if (length == 0) {
+            return false;
+        }
+        at = length - 1;
+    } else {
+        const auto index = staticValueOf(transaction, norm[1]);
+        if (!index || index->second == nullptr) {
+            return false;
+        }
+        const auto value = integerSlotOf(index->first, index->second->code());
+        if (!value || *value < 0 || *value >= length) {
+            return false;
+        }
+        at = *value;
+    }
+    for (size_t k = 0; k < made->values.size(); ++k) {
+        if (static_cast<int64_t>(made->slotOf(k)) == at) {
+            replaceFoldResult(transaction, id, made->values[k]);
+            return true;
+        }
+    }
+    return false;
+}
+
 /// A statement that lost its place in a chain, given one back.
 ///
 /// A statement of a chain holds its place from both sides (`holdsChainPlace`, rewrite.h): the
@@ -1805,6 +1929,15 @@ size_t foldDraft(
                 continue;
             }
             if (!isPureOper(transaction, id)) {
+                continue;
+            }
+            // A reader of a runtime array literal asks a question of a sequence whose length the
+            // template states: the last item, the count or its emptiness, or a constant-index item.
+            // What the operator asks is its declared sequence use and subscript form, so a reader
+            // is known by its question, not by its name.
+            if (foldLiteralSequenceRead(transaction, id, roots, constantBudget)) {
+                ++folded;
+                changed = true;
                 continue;
             }
             // A pure operator that is its ordinary operand 0's value and touches no resource

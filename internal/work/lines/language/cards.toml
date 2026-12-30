@@ -10,12 +10,6 @@ do = "候选只按签名与 when 挑：builder_generics.cpp 仍按函数体能�
 done = "候选仅由签名+when 定；体错报体错不换候选；声明处 when 重叠按声明判、不靠枚举；规则模板/规则 when 谓词同一件、排调用候选后单独一笔；新用例四后端；-Changed NEW 0；规则 29/30 齐。"
 
 [[card]]
-id = "C-1216-1120"
-do = "D-1229-70：删 builder_call.cpp foldStaticLoopLastOr 与 staticLoopLastOnly_；static loop 总给序列、last_or 照常取末项；opt.cml 用 Camel 写一族规则——已知长度字面量序列取末项/常量下标取项/问是否为空（判据用 sequenceUse）；8 图断言改看优化后图等于手写展开。"
-done = "输出期望不变；rules_static_array 两例 RHS 折回常量；8 图断言逐条列原文/新文/依据；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-after = ["C-1216-1089"]
-
-[[card]]
 id = "C-1216-1121"
 do = "P127 并入：规则与事实可就地写成表达式。先交半页（语法、与具名规则共用哪条路—只差有没有名字、解析器 atRuleDecl 处怎么分）；身份按 units 3.1=所在函数+书写次序序号；判据：就地规则与同内容具名规则改写结果逐字相同、四后端一致、所在模块冷写热读命中。"
 done = "半页先交（过决策者）；就地规则与具名规则改写结果逐字相同、四后端一致、冷写热读命中；编号不随源序；函数里写 rule 只报模块顶层正常诊断；旧特例删净；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
@@ -35,11 +29,6 @@ done = "规格 evaluation.cn.md 4/6.1/6.9/9/10.2；五条用例四后端过；�
 id = "C-1216-1156"
 do = "P145 exit 声明为写每一个资源：uses 收 *（=每一个资源、既读又写，走「没声明资源的原生算子」那条路，不另造一种；无子句的原生算子与 uses var * 同值）；process.cml 的 exit 改 uses var *、module.cpp 登记随改；建图/调度/后端不得出现 exit 名字，按名处理先后的删掉。"
 done = "println a; exit(0); println b 不写 sync、四后端只打印 a、退出码 0；写文件再 exit 文件内容在；if 臂里 exit 前打印在、后不在；调用 exit 的函数传 uses only 只许 fs 的形参被拒；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
-id = "C-1216-1187"
-do = "`uses rng` 消费侧解析到 `random::rng`：跨模块名解析把裸 `rng` 当 ambient，未按导入解析；现在避开不写消费侧 rng 子句。解析处修好后同枝删 1172 的过渡比较归一（`builder_diagnostics.cpp` 的 `canonicalResourceName` 及调用点），承诺比较直接比解析结果。"
-done = "消费侧 `uses rng` 解析到本模块导入的 rng（非 ambient），解析处定一次、承诺比较直接比解析结果；1172 的 `canonicalResourceName` 比较归一删净（`builder_diagnostics.cpp` 0 处）；1172 的 rng 用例仍绿；最小用例四后端绿。"
 
 [[card]]
 id = "C-1216-1193"

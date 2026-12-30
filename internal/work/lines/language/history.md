@@ -514,3 +514,10 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - **1155**：`grad_function_values×5` fork 降为 2 行 `pullback.cpp`（`rewriteClosureCall` 两处 `addFuncNode` 后让替换节点继承被替换调用的 region）——同意并入 1155；需 gfv×5 + 30 文件邻域 + `-Changed` 复核。
 - **1159**：value-call（with 形参函数值 `f(t,...ts)`，checker `type_checker.cpp:9336` 缺口）裁进 1159：新增 `CallValue` 选定形态（checker 填 `UseSite` 两字段，resolver 走既有单候选+fit；builder 只读记录），先验 `f` 绑定类型是否 concrete，不 concrete/同签名多候选停手报；probe27 `FALLBACK` 入口 0、6 红同旧底、NEW 1 = `tools.unitcache.body_bytes_survive_a_write_and_a_read`（卡 1186）；两笔本地码 `08694d6164`/`4567e62894`，等 52 落点换底。
 - 1199 AST 重录收尾中；1154 probe17 定位 `draft.cpp:2766` `appendWait` 新分支（纯值误判），同意限定后只改这一处。
+
+## 2026-12-30T14:24+08:00 关卡 C-1216-1120（c6049abee0）：批 52 落 28daeb009a；is-ancestor c6049abee0 rc=0；重合并 7a1f9ca2fa
+
+## 2026-12-30T14:24+08:00 关卡 C-1216-1187（e61e1fde9d）：批 52 落 28daeb009a；is-ancestor e61e1fde9d rc=0；重合并 29665bd20d
+
+## 2026-12-30T14:24+08:00 批 52 落地
+- 批 52 落 `28daeb009a`（第二父 `29665bd20d` = 批合并提交；基 `405276af26`，期间合入 fsh-dev 文档合并 `31e21f805f` 后自动重合并不重编；建 1 次 1173.7 s、总 1630.0 s、推 yes）：1120 重合并 `7a1f9ca2fa`、1201 `7aa60d5a4d`、1202 `ad4f3a290b`、1187 `29665bd20d`。四个原枝尖（`c6049abee0`/`6d9ac10900d`/`b0110baf80`/`e61e1fde9d`）`is-ancestor` rc=0。卡 1120、1187 关。

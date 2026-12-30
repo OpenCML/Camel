@@ -401,6 +401,8 @@ export type Interval<T> = { lo: T, hi: T }
 | `op(n) => Op?` | 运算节点的算子，别的节点是 `null`；`op_name(o: Op) => string` 是算子的 URI |
 | `type_of(n) => TypeRef?`；`type_name(t) => string` | 节点值的类型；类型按程序的写法 |
 | `callee(n) => Graph?` | 调用或函数节点命名的图，别的是 `null` |
+| `sequence_use(n: Node) => string`；`sequence_use::<F>(f: F) => string` | 读一个读者向序列要什么：`last`、`last_or`、`count`、`first` 或 `none`。无体算子按算子声明回答，函数值和调用按其图所属程序的 `core.sequenceUse` 事实回答，不看读者的名字 |
+| `subscript_form(n: Node) => string` | 节点的算子是哪一种下标形：`index` 是 `t[i]`，`slice` 是 `t[a..b:s]`，`range` 是 `range(a, b, s)`，别的节点和没有声明形的算子都是 `none`。形是算子的声明，从算子记录读，不看样子拼名字 |
 | `is_constant(n) => bool`；`constant::<T>(n) => T?` | 是不是常量；常量的值（数、`bool`、字符串），不是常量为 `null` |
 | `constant_bytes(n) => int`；`bit_pattern(n) => int?` | 常量的字节数；标量浮点常量的位模式 |
 | `region_of(n) => Region`；`region_kind(r) => RegionKind`；`region_parent(r) => Region?` | 节点所在的最内层区域；区域的种类（`Root`、`Arm`、`LoopCond`、`LoopBody` 等）；上一层区域，函数体（区域 0）是 `null` |

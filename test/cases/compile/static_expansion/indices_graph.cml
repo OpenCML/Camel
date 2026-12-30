@@ -1,7 +1,9 @@
 /**
- * The graph of an `indices` generator. is the hand-written expansion: one ACCS per
- * position, in order, and no SFOR, SLOOP, SACC or LOOP node. (A tuple comprehension of `j` is
- * covered by its value in `indices.cml`; its graph is the FILL of the positions.)
+ * A `static loop` over `indices t` builds the sequence of its states: the graph holds a FILL over
+ * the states after each position, in order, and the `last_or` call that reads its last item. With
+ * `std::opt`, the sequence is answered from those states, no array is built, and the value is the
+ * hand-written `((0 + t.0) + t.1) + t.2`. (A tuple comprehension of `j` is covered by its value in
+ * `indices.cml`; its graph is the FILL of the positions.)
  */
 
 func loopSum(t: (int, int, int)) => int {
@@ -18,5 +20,7 @@ func positions(t: (int, string)) => (int, int) {
 
 func main() {
     let p = positions((1, 'x'))
-    loopSum((1, 2, 3)) - unrolled((1, 2, 3)) + p.0
+    println(loopSum((1, 2, 3)))
+    println(unrolled((1, 2, 3)))
+    println(p.0)
 }

@@ -3291,13 +3291,15 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// the type the step stands for, and nothing reads its value: its application raises the
     /// fault, which the rewrite engine takes as the application being void.
     node_handle_t staticRefusalNode(const GCT::node_ptr_t &at, const std::string &message);
-    /// `(static loop …)->last_or<init>`: the fold's sequence is consumed for its last state alone,
-    /// so its rounds expand for the states they hand on and the last one stands where the call
-    /// is. No sequence is built and the call runs nowhere (design principles 4.3; the reference,
-    /// types 8.2: the states no one takes stay off the graph). `init` is the call's `with`
-    /// argument, the expression of the value a fold with no round hands out; `loop` is the one
-    /// static fold this fusion belongs to, so a fold built inside it for another call keeps its
-    /// own answer.
+    /// `(static loop …)->last_or<init>` on a rule's right side: the fold's sequence is consumed
+    /// for its last state alone, so its rounds expand for the states they hand on and the last one
+    /// stands where the call is. No sequence is built and the call runs nowhere (design principles
+    /// 4.3; the reference, types 8.2: the states no one takes stay off the graph). The side's
+    /// graph is read as a pattern and the pattern reader holds no call of a named function, so the
+    /// state is taken where the side is built; a program's graph keeps the sequence and the
+    /// optimizer answers the reader. `init` is the call's `with` argument, the expression of the
+    /// value a fold with no round hands out; `loop` is the one static fold this fusion belongs to,
+    /// so a fold built inside it for another call keeps its own answer.
     struct StaticLoopLastOnly {
         const GCT::Node *loop         = nullptr;
         const GCT::node_ptr_t *init   = nullptr;
@@ -4365,6 +4367,17 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // call's target, the body under construction's live reach and the captures' cells, and the
     // program's footprint cache keyed by the revision of the closure read.
     runtime::ResourceOwner resourceOwner();
+    // The same owner for a reading that compares a body with a written clause: an ambient name the
+    // signature or record publishes bare is read as the module whose clause is being checked names
+    // it, so both sides state the resource they mean. Inferred signatures and runtime readings keep
+    // the name as written.
+    runtime::ResourceOwner resolvingResourceOwner();
+    // The name a published signature or operator record states for a resource, resolved as this
+    // module's imports read it: the module's own resource stays bare, one imported by name or
+    // reached through an imported namespace is named through the module that declares it, and a
+    // name this module has no binding for is kept as written. A reader of another module's
+    // signature uses this before comparing it with the reading module's clause.
+    std::string resolvedAmbientName(const std::string &name) const;
     // The access node of part `part` of the value a call hands on: the pack of a function with
     // `var` parameters, its result first.
     node_handle_t callValuePartOf(node_handle_t call, uint32_t part);
@@ -4479,7 +4492,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::vector<std::string> *valueKeys                   = nullptr,
         std::vector<camel::core::sem::AccessMode> *valueModes = nullptr,
         std::optional<draft_node_ref_t> regionOwner           = std::nullopt,
-        bool withoutOpenCallback                              = false) const;
+        bool withoutOpenCallback = false, const runtime::ResourceOwner *owner = nullptr) const;
     void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
     // A return position whose type leaves a resource open takes it from the value the body
     // returns: the returned value's type fills every open member of the declared exit, through
@@ -4602,17 +4615,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
         node_handle_t call, camel::core::type::Type *content, node_handle_t handle = nullptr) const;
     // Every node of `graph` whose own reach the clause does not cover, in graph order.
     std::vector<camel::source::origin_id_t> unpromisedEffectOrigins(
-        const compile_graph_ptr_t &graph,
-        const camel::core::sem::ResourceSignature &promised) const;
-    // One ambient resource named as the module being checked names it: the standard resources and
-    // the module's own bare, a resource another module declares through that module (`random::rng`,
-    // `graph::graph`). A published signature may name another module's resource bare (the module's
-    // own spelling, which its record and the record's callers use) while a clause names it through
-    // the module; the identity is the one resource either way (design principles 14.2), so the
-    // promise is compared on this reading.
-    std::string canonicalResourceName(const std::string &name) const;
-    // The same reading applied to every ambient name a signature names.
-    void canonicalizeResourceNames(camel::core::sem::ResourceSignature &signature) const;
+        const compile_graph_ptr_t &graph, const camel::core::sem::ResourceSignature &promised,
+        const runtime::ResourceOwner &owner) const;
     // The report of one declaration whose body reaches past the clause it wrote, at the use
     // `noteOrigin` names.
     void reportResourceViolation(
@@ -4908,8 +4912,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// once per field, in the current graph, with the state names bound to the previous round's
     /// values; the value is the sequence of the states after the rounds (a tuple FILL per round
     /// when there are several), the initial value not among them and no round an empty sequence.
-    /// Under `staticLoopLastOnly_` the sequence is not built: the last round's state is the value,
-    /// or the call's `init` when no round ran.
+    /// Under `staticLoopLastOnly_` (a rule's right side) the sequence is not built: the last
+    /// round's state is the value, or the call's `init` when no round ran.
     node_handle_t visitStaticLoopNode(const GCT::node_ptr_t &gct);
     /// The pack a `static for` over a struct or tuple makes: a static value of `values.size()`
     /// slots and a FILL whose type has the fields of `shape` (a tuple of the values' types when
@@ -6274,7 +6278,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
             std::vector<std::string> *valueKeys                   = nullptr,
             std::vector<camel::core::sem::AccessMode> *valueModes = nullptr,
             std::optional<draft_node_ref_t> regionOwner           = std::nullopt,
-            bool withoutOpenCallback                              = false);
+            bool withoutOpenCallback = false, const runtime::ResourceOwner *owner = nullptr);
         // A function or generic instance whose exit type is an open stream
         // (docs/reference/streams.cn.md 4): its resource variable is resolved from the value it
         // returns, not from what defining the function reaches. A returned stream parameter or
