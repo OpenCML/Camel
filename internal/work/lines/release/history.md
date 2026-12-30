@@ -1440,3 +1440,9 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - **403**：按 D-1230-49 等批 47 落点；批 47＝1174 打头＋1123＋759（前置自测绿、在编）；落点后 checkout 新尖、grep `CompileCheck`、起 `promote.mjs start --publish`、报 `[compile]` 秒数＋ccache 命中数（D-1230-46）。
 
 ## 2026-12-30T12:06+08:00 关卡 C-1216-1194（af9a5a5c84）：resourceDecl/loopExpr 措辞与 node_kinds.def 注释；批 49 落 6f34fd3b465b（合并 6f34fd3b46，第二父 af9a5a5c84）
+
+## 2026-12-30T12:50+08:00 1205 交回（0.3.0 特性表按尖重核，只读＋文档）；1212 开卡（3 处文档滞后）
+- 枝 `lane/C-1216-1205-feature-table-recheck` @ `597ff4f4420`（基 `21b9f038ede3`，1 笔，只改 `internal/work/release-0-3-0/language-features.cn.md`，+40/−231，树净；merge-tree 对尖 rc=0）。表内只剩一张表（68 行）；旧 12-05/12-21/12-23 三节删；12-23 节原位改「12-30 按尖重核」；总数 **全56／部10／无1／待1／未核0**（移动 8 项全为升）。
+- 20 项逐项：行号＋实跑（见交回）；10 项无承接缺口： #8（`state.cml:36` 过期 @pure 注释）、#26（ONNX 小整数映射）、#45（并行编译）、#49（多根/高阶）、#54（图 API 新节点）、#56（opt rules）、#57（defunctionalize 仍 C++）、#59（默认引擎仍 C++，与裁定不符）、#60（vmap/remat 过循环仍拒）、#68（内建算子实参自动装入口径相抵）；有承接：#53→1121、#59 库侧→1204/1203/1196/1177、#34 尾→1193、#47 尾→1188。
+- 10 缺口单列报决策者；3 处文档滞后（`resident.cn.md:11`、`weeks.cn.md:173–174`、`rules.cn.md` 多根）开 1212（release 线）。
+- 1205 是纯文档/记录枝 → 快车道交 merge-seat-2 合。

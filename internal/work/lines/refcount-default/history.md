@@ -1013,3 +1013,10 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-30T10:30+08:00 关卡 C-1216-759（4c0b0e7399）：批 47 落 4c0b0e739915（链尾合并 4c0b0e739915 即落点，含 759）；is-ancestor fbf8322bf9 rc=0；count 30496 20/1、默认 66352 18/18 全表内 NEW 0；26732 归因已记。
 
 ## 2026-12-30T12:43+08:00 关卡 C-1216-763（8ad59c8d1e）：count 模式非崩溃修复；count 39=42/41/1、默认 -Changed 2193: 2174/0/NEW 0；批 50 落 b858d030c1（合并 11b9d30e76，第二父 8ad59c8d1e）
+
+## 2026-12-30T12:50+08:00 1201 交回（graph 读句柄泄漏修好）；count_check 三行改归 1210
+- 枝 `lane/C-1216-1201-graph-read-count-leak` @ `6d9ac10900d`（基 `8cd8e6d52b7`，3 文件 +83/−30，树净；merge-tree 对基 clean）；maker 在容器/盒/流取走自己一份后交还自己的计数：`read.cpp` `handleArray`/`stringArraySlot`/`exitKernel`/`opKernel`/`typeOfKernel`/`calleeKernel`/`ruleOfKernel`/`regionParentKernel`，`facts.cpp` `shapeKernel`/`shapeDimsKernel`，`txn.cpp` `evalKernel`/`fuseKernel`/`functionOf`（同规则同症状，rewrite 先例）。
+- 读数：探针 17H+1F→0；`-Changed` 211/211、NEW 0、all backends；count_check 1188 例 18→1 Tuple（loop-stream 预存泄漏，base 同，非读路径）；EACH/map 常结果漏元素句柄、捕获故障 3S+1Struct（`makeErrorInfoAt`）、`case_fuse_primitive`/`case_draft_facts` 余数均预存已归。
+- 1201 卡 done 改为「count_check 三行余 1 Tuple 归 C-1216-1210」（已认领）；card table 138–140 行改归 1210；401/1202 不动。
+- 1210 开卡（refcount-default）：loop/stream 轮状态与 each_by 泄漏（1 Tuple、EACH/map 常结果、两探针余数；count_check 三后端在 1188+1201+本枝合树转绿）；1211 开卡（refcount-default）：捕获故障错误信息 3 String＋1 Struct。
+- 1201 进批 52（待 1188/1155/1187/1154 批 51 落点）。

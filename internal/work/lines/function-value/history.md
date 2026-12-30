@@ -596,3 +596,9 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 ## 2026-12-30T08:15+08:00 不做 C-1216-1190：流像函数值一样指着自己的代码是合理的，跟踪好后无要解决的问题；为它改 recipe.program() 与跨程序区域不值得；以后按具体错或占内存读数再开（D-1230-43）。
 
 ## 2026-12-30T09:32+08:00 关卡 C-1216-1160（60da1eb448）：落 60da1eb448（批 46）：整程序函数值一族随 1160 枝合入。
+
+## 2026-12-30T12:50+08:00 1188 交回（S6 程序持有改值持有）入批 51；1208 开卡（S5 续）
+- 枝 `lane/C-1216-1188-fnvalue-s6` @ `e39d18e9a5`（基 `da66d76b0d`，按 D-1230-62 不换底；6 笔，18 文件 15 src＋3 test，+404/−148，树净；merge-tree 对 `cb3abea78d` rc=0）。10 处运行期持有改 `ProgramHold`；流配方 pin（`createRegionAt`/`createJoinAt`/`clone`/`updateRefs`/`finalize`）。
+- 读数：`stream_recipe_program` mark_sweep 4/4、count_mode 4/4；count_check nvm/fvm/jit 3 红（premature=0 leak=18：17 GraphHandle＋1 Foreign；base 同形同数）→ C-1216-1201；200× 探针 8/8；`-Changed` 快层全量 413 plans 8823/8760/25/38，`[NEW]` 4＝3→1201＋1→1198（已关，1172 已修）⇒ 归 1188 的 NEW 0；规则 29/30、guards/AST/traces 齐。
+- 进了批 51（merge-seat-1，1188 起）。
+- 1208 开卡（function-value 线 next）：S5 续——整程序操作收函数值、遍产物是函数值（余 `function->program()` 34、`adoptProgram` 16、`producedHold_` 2、`collectGivenProgram` 3；先量现尖余数）。

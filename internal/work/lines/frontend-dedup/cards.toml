@@ -7,3 +7,8 @@ done = "兜底入口计数到零（附全层读数与分类）；记录补齐或
 id = "C-1216-1207"
 do = "gir/ 里仍在推断的函数清单（线 next）：列出 `src/compile/src/gir/` 里仍在推类型、选重载、查名字的函数，各写明由检查器哪条记录回答（或记录缺口）；按最容易让两边答案不一致排序；只读核对，不写实现。"
 done = "清单：文件:行、函数、检查器记录或缺口、两侧不一致风险；排序；下一张建议（最不一致的一处）；只读、不占构建；树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1209"
+do = "泛型调用的类型求解改读检查器记录：`instantiateForCallBinding`/`resolveGenericCall` 对 Selected 调用先读 `bindings`/`instanceKey`/`checkedBody`，空记录才走旧绑定；实参期望取 `expected`；收缩 GIR 绑定与 3231/3215 报告。先量：Selected 调用数、key 不一致数。"
+done = "Selected 泛型调用的 GIR key/bindings/实参期望与记录逐条相同（先量再改）；不一致入口计数到 0 或明确列为「检查器不做 copy 的形态」；记录空回退保留且不新增歧义；`-Changed` 对 402 表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"

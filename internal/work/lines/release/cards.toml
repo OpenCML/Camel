@@ -2,3 +2,8 @@
 id = "C-1216-1205"
 do = "`internal/work/release-0-3-0/language-features.cn.md` 特性表 68 项按现主线重核：只核当时不是「全」的 20 项，每项给文件行号＋一条实际跑过的用例（不凭文件在不在下结论）；仍缺的写明由哪张卡/任务池哪件承接；直接改表，不新开节，删旧历史节。"
 done = "20 项逐项有行号＋实跑用例或承接卡号；没有承接的单列报我；表直接改、旧历史节删；只读核对＋文档、不占构建；树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1212"
+do = "0.3.0 特性表重核后 3 处文档滞后按实况改：`docs/design/execution/resident.cn.md:11` 驻留已接上、`internal/work/release-0-3-0/weeks.cn.md:173–174` P7/P8、`docs/design/graph-editing/rules.cn.md` 多根；只读核对＋文档。"
+done = "三处与代码/表一致（行号与说法）；只读；merge-tree 无冲突；树净/枝底/尖。"
