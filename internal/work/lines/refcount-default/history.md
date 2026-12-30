@@ -992,3 +992,5 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-30T07:55+08:00 758 默认 `-Changed` 绿（NEW 0）；10480 表外红已修；402 起
 - **36724**（`e8f84a203f6f`，tier fast，23 targets）：`total 9114, pass 5448, fail 19, skip 3646`；**19 红 19/19 在 401 表内**（且都在卡表行内）→ **NEW 0**；23 targets 清单：smoke、repo/docs_links、repo/tools/portability、modules/stdlib_registry、compile、trans、linear、modules、consistency、mm、compile/type_array、runtime 六条、parse/frontend、modules/{graph,graph_facts,rules,array_whole}、parse。**10480 表外红**（`frontend.ast_snapshot`）由 `e8f84a203f6f` 改 `ast_hashes.txt` 1 行修复（`ee1f225fa2`→`534b50302b`，62468 1/1）；该行是 1040 升块 3.5/改 graph.cml 的漏更新（同卡 1186 那类）。758 到件还差四检查（ast-hashes/plan-fields/plan-dir-markers/`-Generate`）＋正式交回单。
 - **402 起**：job `20261229-234317-eb37d71f`，pin `eb37d71f905b`，07:43:15（merge-seat-2；`start --publish`、`test/plans -Tier fast`；seat 工具过期→`checkout --detach origin/integration` 到尖后起）。**D-1230-41 口径**：判词表外新红——被测提交卡表里已有的（unitcache/1186）照认领；其余先逐名归因：只是期望没跟上、行为正确的报 DM 名字与依据、等答了再发；行为变坏或崩溃的修好再发、这趟不发；逐名报、不重跑。
+
+## 2026-12-30T08:34+08:00 关卡 C-1216-726（4e13f63361）：并入 C-727（D-1225-112），与 727 同关；TSan 60 跑退出类 0、旧树 2 条/最终枝 0/基 0。

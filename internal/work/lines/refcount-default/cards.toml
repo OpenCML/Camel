@@ -49,11 +49,6 @@ done = "计划直接写明谁拿走底数（handedOverBase/transferredProduced �
 after = ["C-1216-850"]
 
 [[card]]
-id = "C-1216-726"
-do = "TSan 退出 UAF：finalizeValuesAtExit→Array::releaseExternal→Block::release，2 条。1224-54 前答清：读 f7654b1fb1 的 release/releaseExternal/blockForRead 改动，同复现基 55fe 跑 TSan；给两行（谁先还最后一份、谁后持裸指针）。基有→C-633 照进；枝带→撤出原枝修。"
-done = "并入 C-727（D-1225-112）：同修；TSan 60 跑退出类 0、与 C-727 同关；旧树 2 条/最终枝 0/基 0 已记。"
-
-[[card]]
 id = "C-1216-758"
 do = "计数模式 R1 余族（FreeList 堆损坏，余 16 条；F01 11 条 70b 已修）：F02 insertAndCoalesce→free 11（modules.array_whole::array_whole.nvm）、F11 free ABRT 3、F26 corrupted 1、F30 no size kind 0 1；尖上 --gc kind=count 复现并修。"
 done = "R1 余族代表与全 27 条不再崩；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
