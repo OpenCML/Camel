@@ -59,3 +59,8 @@ done = "无截断哈希当键；URI 对照表剩一张；transforms 各组点名
 id = "C-1216-1267"
 do = "CI-only 红（不在 410 表）：win `python_stack.one_mib`(0xC00000FD)/`eight_mib`(0xE06D7363) 本轮新现；linux `atomic.nested_through_a_function_value_faults`、`onnx.model_run_mlp` 旧红。安静宿主复现并归因（fvm-only/平台差异或真回归）。"
 done = "逐条给出复现结论与归因（CI fvm-only/平台差异或真回归）、有依据的卡或修法；C-1216-1186 的 unitcache 另算。"
+
+[[card]]
+id = "C-1216-1268"
+do = "CI macos-arm64-only 红 23 条（不在 407–411 表）：含 attempt 两条 SIGSEGV、probe.t345_blocks_{inline,opt} 两条 signal、run.exec.*、onnx_c7_in_program 等；12-17 时 43/56 已红、13 新现；分平台差异/真回归、定立卡。"
+done = "逐条归因分档（平台差异或真回归、4 条信号先查）；定立卡清单并报；读数与复现命令。"
