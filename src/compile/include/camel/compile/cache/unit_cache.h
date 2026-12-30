@@ -61,8 +61,11 @@ inline constexpr std::string_view kMagic = "CAMELCMC";
 /// resolved to, never by a rule table number: another program numbers its rules otherwise. A
 /// version-3 record carries none of them and is a miss, since a rule-declaring unit was never
 /// written under it. Version 5 has the record area binary (`kRecordMagic` and `kRecordVersion`)
-/// instead of lines of text; a version-4 container's record is text and is a miss.
-inline constexpr std::uint32_t kFormatVersion = 5;
+/// instead of lines of text; a version-4 container's record is text and is a miss. Version 6 lists
+/// a generic instance's type arguments and its name in the order the declaration writes them; a
+/// version-5 record's instance keys and names were in the order a call bound them, and both are
+/// part of the record, so a version-5 container is a miss.
+inline constexpr std::uint32_t kFormatVersion = 6;
 
 /// The magic the record area starts with and the record format's own version, one little-endian
 /// u32 after it. The record is a format of its own inside the container: its bytes are read after
