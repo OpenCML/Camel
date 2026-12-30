@@ -109,6 +109,20 @@ oper_group_ptr_t Builder::internalOperatorGroup(camel::core::OperId oper) {
                 return owned;
             }
         }
+        // A record may leave the declaration of an operator to the unit's text: the module's
+        // group for it is made when the row that names it is read. A DREF names only the
+        // operator's id, so no lookup of the name reaches that row; read it here, in the
+        // context's program, which holds the unit's pending rows.
+        const std::string_view rest = uri.substr(colon + 1);
+        const std::size_t nsAt      = rest.rfind("::");
+        const std::string name(rest.substr(nsAt == std::string_view::npos ? 0 : nsAt + 2));
+        Builder &session = Builder::of(context_);
+        for (const auto &holder : holders) {
+            session.ensurePending(*holder, name);
+            if (const auto owned = holder->nativeOperatorGroup(oper); owned != nullptr) {
+                return owned;
+            }
+        }
     }
     // Nobody registered it: the same reading, from the same place as before.
     GUARD(

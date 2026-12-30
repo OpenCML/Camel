@@ -117,7 +117,11 @@ inline constexpr std::string_view kDeclarationsMagic = "CAMELCMD";
 /// -- so the unit's declarations can be read without its source; a record written before it is
 /// read from the unit's source. Version 8: the read side reads a tag's and resource's declaration
 /// from the row's facts, and a record's operator and pass rows state their rule in any module.
-inline constexpr std::uint32_t kDeclarationsVersion = 8;
+/// Version 9: every row that can state its declaration states it -- a generic operator's open
+/// signature, a function's signature, a type's structure, a value's type and constant -- and the
+/// read side holds the rows a declaration model cannot state in the pending store, reading the
+/// group of a name at its first lookup; a record written before it is read from the unit's source.
+inline constexpr std::uint32_t kDeclarationsVersion = 9;
 
 /// The declaration facts of one unit.
 struct UnitDeclarations {

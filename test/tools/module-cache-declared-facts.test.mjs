@@ -4,12 +4,13 @@
 /**
  * A unit whose declaration rows state their facts is declared from those facts: the cold run
  * writes rows holding a function's signature entry, a value's type entry and constant; the warm
- * run takes the unit back as a cache hit, parses none of its rows (`decls=0/M`) and opens no
- * `parse` or `gct` row for it. The run's phase report says all three, and the record read back
- * from the cache says what the rows state. A user module whose function makes a `Graph[]` literal
- * from a runtime handle holds an empty slot of type `Graph` in its static area; the empty slot is
- * written before its type is read (units.cn.md section 3.1), so the cold run writes the module's
- * record and the warm run declares it from that record too.
+ * run takes the unit back as a cache hit, parses none of its rows (`decls=M/M`: every row of the
+ * record's catalogue is a fact row the declaration was made from) and opens no `parse` or `gct`
+ * row for it. The run's phase report says all three, and the record read back from the cache says
+ * what the rows state. A user module whose function makes a `Graph[]` literal from a runtime
+ * handle holds an empty slot of type `Graph` in its static area; the empty slot is written before
+ * its type is read (units.cn.md section 3.1), so the cold run writes the module's record and the
+ * warm run declares it from that record too.
  *
  * Run with `node test/tools/module-cache-declared-facts.test.mjs`. It needs an install (this
  * tree's `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine
@@ -155,7 +156,7 @@ check(
     'a warm run declares the library from its facts: the hit row parses none of its rows',
     warm.status === 0 &&
         warm.stdout === '42\n' &&
-        warm.stderr.includes(`lib (decls=0/${rows === null ? 3 : rows.length})`) &&
+        warm.stderr.includes(`lib (decls=${rows === null ? 3 : rows.length}/${rows === null ? 3 : rows.length})`) &&
         warm.stderr.includes(`Module 'lib' is declared from the ${rows === null ? 3 : rows.length} fact row(s) of its record.`),
     `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, stderr ${JSON.stringify(warm.stderr).slice(-800)}`
 )
@@ -168,10 +169,10 @@ check(
 )
 
 // A record whose declaration facts do not read back is a record that does not answer: the warm
-// run declines it through the one decline path, names the reason, and builds the unit through the
-// rows read-back path from the text the record's rows name. The rows text is patched in place: a
-// value row's type entry becomes a function's signature entry, so the constant and the declared
-// type disagree and the facts path cannot take the value.
+// run declines it through the one decline path, names the reason, and builds the unit from its
+// source. The rows text is patched in place: a value row's type entry becomes a function's
+// signature entry, so the constant and the declared type disagree and the facts path cannot take
+// the value.
 function patchRowsInPlace(file, edit) {
     const bytes = fs.readFileSync(file)
     const container = readContainer(bytes)
@@ -231,7 +232,7 @@ if (redRows !== null) {
 }
 const redWarm = patched ? runIn(redDir, ['-vv', '--time-phases']) : null
 check(
-    'a record whose declaration facts do not read back is declined with its reason and the unit is rebuilt from the rows read-back path',
+    'a record whose declaration facts do not read back is declined with its reason and the unit is rebuilt from its source',
     patched &&
         redWarm !== null &&
         redWarm.status === 0 &&
@@ -240,7 +241,7 @@ check(
     `cold ${redCold.status}, patch ${patchProblem}, warm ${redWarm === null ? 'not run' : `exit ${redWarm.status}, stdout ${JSON.stringify(redWarm.stdout)}, stderr tail ${JSON.stringify(String(redWarm.stderr).slice(-900))}`}`
 )
 check(
-    'the decline names the reason it could not take the facts, and the rows path opens the parse and gct rows the facts path does not',
+    'the decline names the reason it could not take the facts, and the source path opens the parse and gct rows the facts path does not',
     patched &&
         redWarm !== null &&
         redWarm.stderr.includes(`Module 'lib' is not declared from the facts in its record: `) &&

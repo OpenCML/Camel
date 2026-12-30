@@ -737,7 +737,10 @@ int runCommand(int argc, char *argv[]) {
             if (Inspect::dumpTags) {
                 // What the program declares as tags, and the facts written on its declarations
                 // and fields (design principles 9.2). The `on nodes` facts are node attributes,
-                // shown by the graph dumps (`attrs=`).
+                // shown by the graph dumps (`attrs=`). A declaration a record left to its text is
+                // read here: the listing is of the declarations the program holds, and a tag's
+                // fact on one is written when that declaration is read (a lookup reads the row).
+                camel::compile::readPendingDeclarations(ctx);
                 camel::core::tag::dumpStandard(os);
                 auto modules = ctx->allUserModules();
                 for (const auto &module : modules) {
@@ -990,6 +993,11 @@ int runCommand(int argc, char *argv[]) {
                         module->load();
                     }
                 }
+                // The inventory is of the declarations the modules hold, not of the names the
+                // program looked up: a row a record left to its text is read here, before the
+                // listing, as it is for the tags (an operator row is one of them, and a listing
+                // that skipped it would be short by every operator the program did not call).
+                camel::compile::readPendingDeclarations(ctx);
                 // A listing is only worth printing when nothing it should contain is missing. A
                 // module that failed to compile leaves its operators out, and this tool is how
                 // the inventory is checked: exiting 0 with a shorter list is the silence that

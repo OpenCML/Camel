@@ -1989,7 +1989,13 @@ Fit fitCall(
                 if (arg.fromDefault) {
                     return true;
                 }
-                if (parameter->assignableFrom(rangeActual(written, arg.type))) {
+                Type *actual = rangeActual(written, arg.type);
+                // A value a tagged position takes by its form enters it as well: a nullable
+                // parameter takes the value itself and a `null` written for it (design principles
+                // 3.7, 7.2). The written evidence below states the numeric and composite
+                // entrance; the form of the parameter states the tagged one.
+                if (parameter->assignableFrom(actual) ||
+                    camel::core::type::entersImplicitly(parameter, actual)) {
                     return true;
                 }
                 const gct::EnteringEvidence evidence = enteringEvidenceFor(arg, env);

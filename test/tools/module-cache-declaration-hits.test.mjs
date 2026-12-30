@@ -159,6 +159,10 @@ check(
     `exit ${off.status}, stdout ${JSON.stringify(off.stdout)}`
 )
 
+// The prelude's record lists 563 declaration rows: 475 state their facts, and 88 are read from
+// their text when a name they hold is first asked for. The names its fact rows and pending rows
+// share (`__idx__` 11 rows, `bf16` 71, `merge` 1, `print` 1) are read with its declaration, before
+// the hit row counts the rows, so the warm hit says 475 + 84 of 563.
 for (const [label, warm] of [
     ['warm', warmOne],
     ['warm again', warmTwo],
@@ -175,7 +179,7 @@ for (const [label, warm] of [
     )
     check(
         `${label}: the prelude unit is taken from its record and does not miss`,
-        prelude.some((row) => row.name === 'cache.hit' && row.detail.includes('decls=147/563')) &&
+        prelude.some((row) => row.name === 'cache.hit' && row.detail.includes('decls=559/563')) &&
             prelude.every(
                 (row) => row.name !== 'cache.miss' && row.name !== 'cache.keymismatch'
             ),

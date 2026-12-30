@@ -809,16 +809,42 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
 
     UnitContext context(*this, unit);
     declareUnitNodes(unit, tree);
+    // The pending rows of the names the unit's fact rows and pending rows share are read with its
+    // declaration: the declaration's names find the fact rows and do not ask the pending store, so
+    // the read stands here, before the interface freezes and the hit row counts the rows.
+    if (program_->eagerPendingNames_.find(module.get()) != program_->eagerPendingNames_.end()) {
+        const std::vector<std::string> names = program_->eagerPendingNames_.at(module.get());
+        // The unit's operator groups wait for these reads (a name in this map defers their
+        // export): a read the declaration makes while it is read waits for the same export, so
+        // no rule of a name is exported on its own before the ones its source puts beside it
+        // are read. The map entry goes when the reads are done or when one of them throws.
+        struct PendingNames {
+            ProgramState *program;
+            const camel::core::module::Module *module;
+            ~PendingNames() { program->eagerPendingNames_.erase(module); }
+        } pendingNames{program_, module.get()};
+        for (const std::string &name : names) {
+            ensurePending(*module, name);
+        }
+        // The read above declared the pending rows of the unit's mixed names into its operator
+        // groups; the export the declaration deferred (`declareUnitNodes`) stands here.
+        program_->eagerPendingNames_.erase(module.get());
+        exportNativeOperators();
+    }
     // The declarations are complete and their signatures are the ones the bodies will be built
     // against: the interface the cache reads and writes is taken here, before any body exists.
     freezeDeclaredInterface(unit);
+    // A program of its own takes the hit body the context's program read for a unit: the
+    // declarations stand as its tree states them and the function graphs are the body's,
+    // loaded at this program's encoding. No record is read here and none is written.
+    takeContextUnitBodyHit(unit);
     // A record whose body carries no graph is answered here, for a unit that declares its
     // functions and builds none of their bodies: a module of types and templates or the ambient
     // prelude. A unit whose bodies are in its record is read at its build.
     readDeclarationRecord(unit);
 }
 
-void Builder::declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree) {
+void Builder::declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree, std::size_t from) {
     // The declarations of the unit are read against the unit's scopes, its diagnostics and its
     // tree; the caller keeps them in force (the scopes are the caller's for the whole declaration).
     const GCT::node_ptr_t &root = tree.root();
@@ -829,13 +855,13 @@ void Builder::declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree) {
         const bool savedDeclaringTopLevel = declaringTopLevelTemplates_;
         declaringTopLevelTemplates_       = true;
         try {
-            registerGenericTemplates(root);
+            registerGenericTemplates(root, from);
         } catch (...) {
             declaringTopLevelTemplates_ = savedDeclaringTopLevel;
             throw;
         }
         declaringTopLevelTemplates_ = savedDeclaringTopLevel;
-        for (size_t i = 0; i < root->size(); ++i) {
+        for (size_t i = from; i < root->size(); ++i) {
             const GCT::node_ptr_t &child = root->at(i);
             if (child->type() != GCT::NodeKind::DECL) {
                 continue;
@@ -849,7 +875,9 @@ void Builder::declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree) {
         // The prelude operators the unit's record states as facts: their rows were not parsed and
         // are no declarations of the tree, so their rules are given the URI, the signature and the
         // call form here, with the declarations the tree has, before the operator groups are
-        // exported and the claims of the prelude are checked.
+        // exported and the claims of the prelude are checked. The facts are declared once: a
+        // later call reads only the declarations the unit gained and its groups already hold the
+        // rules the facts made.
         declareCatalogueNativeOperators(unit);
         // The body-less declarations are exported as the operator groups of their names once
         // all of them have been read: the group of a name is its set of overloads (design
@@ -857,14 +885,24 @@ void Builder::declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree) {
         // table; an operator group is the module's own, as it is for a C++ module. The name
         // table read the export list: a declaration the module does not export is a private
         // operator of the module.
-        exportNativeOperators();
+        // A name whose fact rows and pending rows mix reads its pending rows with the
+        // declaration (`declareModule`), after the facts are in the unit's group: the export
+        // waits for that read so the group holds a name's rules in the order of the source, facts
+        // and parsed declarations together. A read the declaration makes while it is read waits
+        // for the same export, so the facts are not exported on their own before the rules their
+        // source puts beside them are read.
+        const bool pendingNamesWait = program_->eagerPendingNames_.find(unit.module.get()) !=
+                                      program_->eagerPendingNames_.end();
+        if (!pendingNamesWait) {
+            exportNativeOperators();
+        }
         // The `#impl` functions of this module, once every body-less declaration of it is
         // known: each kernel is checked against the function it stands for, and the function's
         // body graph is recorded as the semantic body a call does not use (design principles
         // 8.8).
-        resolveImplDeclarations(root);
+        resolveImplDeclarations(root, from);
         // What step two builds, in the order it is written.
-        for (size_t i = 0; i < root->size(); ++i) {
+        for (size_t i = from; i < root->size(); ++i) {
             const GCT::node_ptr_t &child = root->at(i);
             auto declaration             = std::make_unique<TopLevelDeclaration>();
             declaration->gct             = child;
@@ -939,13 +977,13 @@ void Builder::declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree) {
     }
 }
 
-void Builder::declarePendingUnit(const module_ptr_t &module, ModuleUnit &unit) {
+void Builder::declarePendingUnit(const module_ptr_t &module, ModuleUnit &unit, std::size_t from) {
     if (module == nullptr || unit.tree == nullptr) {
         return;
     }
     Builder &target = builderFor(unit);
     if (&target != this) {
-        target.declarePendingUnit(module, unit);
+        target.declarePendingUnit(module, unit, from);
         return;
     }
     // The declarations of the rows read on demand are read the way the unit's first declaration
@@ -953,13 +991,18 @@ void Builder::declarePendingUnit(const module_ptr_t &module, ModuleUnit &unit) {
     // interface stays, and the declaration record is not read again: the record stated the
     // interface the unit has, and the rows just read are the rows that interface was written
     // from (units.cn.md 6).
+    // The rules the rows just read are declarations the unit did not hold when it was first
+    // declared: its rules' operator URIs resolved then without them, so the answer it remembers
+    // is the one of a unit that declared fewer rules than it has now.
+    unit.resolvedRulesDone = false;
+    unit.resolvedRules.clear();
     GuardScope guardScope(*this);
     TagScope tagScope(*this);
     ResourceConflictScope conflictScope(*this);
     recorder_ = static_cast<camel::compile::SemanticRecorder *>(
         context_ ? context_->semanticRecorder() : nullptr);
     UnitContext context(*this, unit);
-    declareUnitNodes(unit, *unit.tree);
+    declareUnitNodes(unit, *unit.tree, from);
 }
 
 // ---- Step two: build ----
@@ -2787,6 +2830,12 @@ bool Builder::buildFrom(ModuleUnit &unit) {
     if (blocked) {
         unit.failed = true;
         return false;
+    }
+    // A unit whose body the context's program took from its record: its function graphs are
+    // that body, loaded at this program's encoding, and only its top-level values, the captures
+    // its cached graphs record and its rules are built here.
+    if (buildUnitWithTakenBody(unit)) {
+        return true;
     }
     // The cache's question is asked here, after the module is declared and its imports are known
     // (the imports were built before it, so their interfaces are fingerprints the key can use). A

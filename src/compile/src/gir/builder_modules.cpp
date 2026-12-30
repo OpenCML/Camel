@@ -11,6 +11,7 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "camel/core/source/manager.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/typecall.h"
 
@@ -865,6 +866,32 @@ void Builder::checkFunctionParameterUses(const FunctionType *funcType, const GCT
     }
 }
 
+namespace {
+
+/// The offset the declaration a node's origin names begins at, or zero when the origin states no
+/// span of a source file. A rule's place in its group is the place of the declaration it stands
+/// for in the source.
+std::size_t declarationSourceStart(
+    const camel::source::SourceContext &source, camel::source::origin_id_t originId) {
+    for (std::size_t hop = 0; originId != camel::source::kInvalidOriginId && hop < 16; ++hop) {
+        const camel::source::OriginRecord *origin = source.origin(originId);
+        if (origin == nullptr) {
+            break;
+        }
+        if (origin->primarySpan != camel::source::kInvalidSpanId) {
+            const camel::source::SourceSpan *span = source.span(origin->primarySpan);
+            if (span != nullptr && span->fileId != camel::source::kInvalidSourceFileId &&
+                span->endOffset > span->startOffset) {
+                return span->startOffset;
+            }
+        }
+        originId = origin->parent;
+    }
+    return 0;
+}
+
+} // namespace
+
 void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     const std::string name = gct->name();
     FunctionType *funcType = asFunctionType(gct->at(0)->dataType());
@@ -1313,17 +1340,58 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     }
     if (sameName == currentUnit()->nativeOperatorIndex.end()) {
         currentUnit()->nativeOperatorIndex.emplace(name, currentUnit()->nativeOperators.size());
-        currentUnit()->nativeOperators.push_back({name, gct->origin(), {}});
+        currentUnit()->nativeOperators.push_back({name, gct->origin(), {}, {}});
     }
-    currentUnit()->nativeOperators[currentUnit()->nativeOperatorIndex.at(name)].rules.emplace_back(
-        uri,
-        std::move(resolver));
+    auto &group = currentUnit()->nativeOperators[currentUnit()->nativeOperatorIndex.at(name)];
+    group.rules.emplace_back(uri, std::move(resolver));
+    if (group.ruleStarts.size() + 1 == group.rules.size() && context_->sourceContext() != nullptr) {
+        group.ruleStarts.push_back(
+            declarationSourceStart(*context_->sourceContext(), gct->origin()));
+    }
 }
 
 void Builder::exportNativeOperators() {
     // Whether the module's export list names a group is the name table's reading of it; this
     // builds the groups of the names it marks exported.
     const camel::compile::name::ModuleNames *names = currentNames();
+    // A unit's facts were declared before the rows its text keeps, and the rows its text keeps
+    // were read after its declarations: the rules of a name the unit states as facts are put
+    // back in the order of the declarations they stand for before the group is exported, the
+    // order a unit read whole from its source declares them in. A group whose rules and places
+    // do not line up (one re-exported with the rules an earlier export moved out) keeps the
+    // order it has.
+    const auto orderBySource = [this](auto &group) {
+        if (group.ruleStarts.size() != group.rules.size()) {
+            return;
+        }
+        const auto facts = program_->catalogueNativeOperators_.find(currentUnit()->module.get());
+        if (facts == program_->catalogueNativeOperators_.end() || facts->second.empty()) {
+            return;
+        }
+        bool namedByFact = false;
+        for (const auto &fact : facts->second) {
+            if (fact.name == group.name) {
+                namedByFact = true;
+                break;
+            }
+        }
+        if (!namedByFact) {
+            return;
+        }
+        std::vector<std::size_t> order(group.rules.size());
+        for (std::size_t i = 0; i < order.size(); ++i) {
+            order[i] = i;
+        }
+        std::stable_sort(order.begin(), order.end(), [&](const std::size_t a, const std::size_t b) {
+            return group.ruleStarts[a] < group.ruleStarts[b];
+        });
+        std::vector<std::pair<std::string, camel::core::type::resolver_ptr_t>> sorted;
+        sorted.reserve(order.size());
+        for (const std::size_t i : order) {
+            sorted.emplace_back(std::move(group.rules[i]));
+        }
+        group.rules = std::move(sorted);
+    };
     for (auto &group : currentUnit()->nativeOperators) {
         if (group.rules.empty()) {
             continue;
@@ -1336,6 +1404,7 @@ void Builder::exportNativeOperators() {
         // it marked private and the reference checker verifies its signature and its purity
         // against this registration, so a kernel nobody exported does not escape them.
         const bool isExported = names != nullptr && names->isExported(group.name);
+        orderBySource(group);
         if (context_->preludeModule() != nullptr &&
             currentUnit()->module == context_->preludeModule()) {
             // The rules of the prelude join the built-in group of their name, which every module
@@ -1358,6 +1427,7 @@ void Builder::exportNativeOperators() {
             // The name is the built-in group's own: the module exports nothing under it.
             currentUnit()->operatorOnlyNames.insert(group.name);
             group.rules.clear();
+            group.ruleStarts.clear();
             continue;
         }
         std::optional<camel::core::module::entity> existing;
@@ -1368,6 +1438,24 @@ void Builder::exportNativeOperators() {
                 // the declaration cannot also be that name.
                 diags_->of(SemanticDiag::Redeclaration).atOrigin(group.origin).commit(group.name);
                 throw BuildAbortException();
+            }
+        }
+        // A declaration read after this module's group of the name was first exported adds its
+        // rule to the module's group, whose rules the export moved out: the rules the exported
+        // group already holds are joined before the new ones, so re-exporting keeps them.
+        if (existing.has_value() && existing->isOperGroup()) {
+            const auto previous = currentUnit()->nativeOperatorGroups.find(group.name);
+            if (previous != currentUnit()->nativeOperatorGroups.end() &&
+                previous->second != nullptr &&
+                previous->second.get() == existing->operGroup().get()) {
+                std::vector<std::pair<std::string, camel::core::type::resolver_ptr_t>> joined;
+                for (const auto &[ruleUri, rule] : existing->operGroup()->resolvers()) {
+                    joined.emplace_back(ruleUri, rule);
+                }
+                for (auto &rule : group.rules) {
+                    joined.emplace_back(std::move(rule));
+                }
+                group.rules = std::move(joined);
             }
         }
         // A fixed declaration is the more specific rule: a call that both it and a generic
@@ -1381,6 +1469,7 @@ void Builder::exportNativeOperators() {
         if (!isExported) {
             currentUnit()->module->declarePrivateEntity(ref, ops);
             group.rules.clear();
+            group.ruleStarts.clear();
             continue;
         }
         if (existing.has_value()) {
@@ -1392,6 +1481,7 @@ void Builder::exportNativeOperators() {
             currentUnit()->module->exportEntity(ref, ops);
         }
         group.rules.clear();
+        group.ruleStarts.clear();
     }
 }
 
@@ -1816,7 +1906,7 @@ bool Builder::insideImplBody() const {
     return false;
 }
 
-void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
+void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root, std::size_t from) {
     if (root == nullptr) {
         return;
     }
@@ -1832,7 +1922,7 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
     const auto localName = [&](const std::string &written) {
         return localKernelName(written, *currentUnit()->module);
     };
-    for (size_t i = 0; i < root->size(); ++i) {
+    for (size_t i = from; i < root->size(); ++i) {
         const GCT::node_ptr_t &child = root->at(i);
         if (child->type() != GCT::NodeKind::FUNC) {
             continue;
@@ -2145,7 +2235,15 @@ void Builder::exportDeclarations(bool decorated) {
                 !currentUnit()->passOperatorDeclarations.contains(name)) {
                 declareNativeOperator(entry.passDeclaration);
                 currentUnit()->passOperatorDeclarations.insert(name);
-                exportNativeOperators();
+                // A unit whose operator groups wait for the pending rows its fact rows share a
+                // name with exports them once those rows are read (`declareModule`).
+                const bool pendingNamesWait =
+                    program_ != nullptr && currentUnit() != nullptr &&
+                    program_->eagerPendingNames_.find(currentUnit()->module.get()) !=
+                        program_->eagerPendingNames_.end();
+                if (!pendingNamesWait) {
+                    exportNativeOperators();
+                }
             }
             // The entity, when the declaration made one, was exported where the declaration was
             // read; this list has nothing further to say under the name.
@@ -2343,6 +2441,11 @@ void Builder::exportDeclarations(bool decorated) {
 camel::core::type::FunctionType *Builder::ProgramState::decodeCatalogueOperatorSignature(
     const std::shared_ptr<CatalogueOperatorSignature> &cell) {
     GUARD(cell != nullptr, "a cached operator fact's signature has no cell");
+    // A row whose signature names a type of this program was read with the unit's table when the
+    // row's facts were declared: the first question answers it then, and no decode is made here.
+    if (cell->eager && cell->value != nullptr) {
+        return cell->value;
+    }
     std::call_once(cell->once, [cell] {
         camel::core::type::Type *decoded = nullptr;
         std::string why;
@@ -2363,7 +2466,8 @@ void Builder::declareCatalogueNativeOperators(const ModuleUnit &unit) {
         return;
     }
     const auto stored = program_->catalogueNativeOperators_.find(unit.module.get());
-    if (stored == program_->catalogueNativeOperators_.end()) {
+    if (stored == program_->catalogueNativeOperators_.end() ||
+        !program_->catalogueNativeOperatorsDeclared_.insert(unit.module.get()).second) {
         return;
     }
     // A row states what its declaration gives the rule: the built-in operator it names, the
@@ -2434,12 +2538,37 @@ void Builder::declareCatalogueNativeOperators(const ModuleUnit &unit) {
             }
         }
         const std::shared_ptr<ProgramState::CatalogueOperatorSignature> cell = fact.signatureCell;
-        const camel::core::type::DeclaredSignatureSource source =
-            [this, cell, publishedResources]() {
+        // A declaration that writes defaults asks its signature here, where the declaration
+        // stands: its defaults are read once with the parameter types, and the published
+        // signature they are kept under is the one the rule answers. A row that writes none keeps
+        // its signature unasked until something needs it.
+        camel::core::type::FunctionType *publishedForDefaults = nullptr;
+        camel::core::type::DeclaredSignatureSource source;
+        if (fact.hasDefaults) {
+            publishedForDefaults = publishedNativeSignature(
+                ProgramState::decodeCatalogueOperatorSignature(cell),
+                publishedResources.get());
+            GUARD(
+                publishedForDefaults != nullptr,
+                "a cached operator fact's defaulted row has no signature");
+            source = [publishedForDefaults]() { return publishedForDefaults; };
+        } else {
+            source = [this, cell, publishedResources]() {
                 return publishedNativeSignature(
                     ProgramState::decodeCatalogueOperatorSignature(cell),
                     publishedResources.get());
             };
+        }
+        DeclarationDefaults defaults;
+        if (fact.hasDefaults) {
+            GUARD(
+                ProgramState::catalogueOperatorDefaults(
+                    fact,
+                    publishedForDefaults,
+                    currentUnit()->tree,
+                    defaults),
+                "a cached operator fact's defaults do not read back");
+        }
         table.declareCallForm(
             fact.uri,
             {.name              = fact.name,
@@ -2456,6 +2585,11 @@ void Builder::declareCatalogueNativeOperators(const ModuleUnit &unit) {
             for (const auto &rule : named->second) {
                 context_->claimBuiltinSignature(rule, source);
             }
+            if (fact.hasDefaults) {
+                // The claimed rule answers its calls with the declaration's published signature,
+                // the one the defaults are kept under (declareNativeOperator, source path).
+                defaults_[publishedForDefaults] = defaults;
+            }
             currentUnit()->operatorOnlyNames.insert(fact.name);
             continue;
         }
@@ -2464,24 +2598,42 @@ void Builder::declareCatalogueNativeOperators(const ModuleUnit &unit) {
         // for its signature the first time a question needs it.
         auto resolver = camel::core::type::DeclaredFuncTypeResolver::create(source);
         program_->cachedOperatorRules_.insert(resolver.get());
+        if (fact.hasDefaults) {
+            defaults_[publishedForDefaults] = defaults;
+            if (FunctionType *closed = resolver->declaredSignature();
+                closed != nullptr && closed != publishedForDefaults) {
+                defaults_.emplace(closed, defaults);
+            }
+        }
         if (currentUnit()->nativeOperatorIndex.find(fact.name) ==
             currentUnit()->nativeOperatorIndex.end()) {
             currentUnit()->nativeOperatorIndex.emplace(
                 fact.name,
                 currentUnit()->nativeOperators.size());
             currentUnit()->nativeOperators.push_back(
-                {fact.name, camel::source::kInvalidOriginId, {}});
+                {fact.name, camel::source::kInvalidOriginId, {}, {}});
         }
         // The rule takes its declaration's place among the rules of the name the tree has: the
         // group tries its rules in source order, so a parsed rule the source wrote after this
         // declaration answers only after it.
-        auto &groupRules =
-            currentUnit()->nativeOperators[currentUnit()->nativeOperatorIndex.at(fact.name)].rules;
+        auto &group =
+            currentUnit()->nativeOperators[currentUnit()->nativeOperatorIndex.at(fact.name)];
+        auto &groupRules         = group.rules;
         const std::size_t placed = placedFacts[fact.name]++;
         const std::size_t at     = std::min(groupRules.size(), fact.parsedBefore + placed);
+        // The place of every rule the group holds is kept beside the rules: a parsed rule is
+        // placed where it is declared, a fact where its row's source states. The two lists stay
+        // the same length or the places are not tracked at all (a rule without a place, or a
+        // joined group, leaves both as they are and the group keeps the order it has).
+        const bool trackStart = group.ruleStarts.size() == groupRules.size();
         groupRules.insert(
             groupRules.begin() + static_cast<std::ptrdiff_t>(at),
             std::make_pair(fact.uri, std::move(resolver)));
+        if (trackStart) {
+            group.ruleStarts.insert(
+                group.ruleStarts.begin() + static_cast<std::ptrdiff_t>(at),
+                fact.sourceStart);
+        }
     }
 }
 

@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * A unit whose declaration rows state no facts (a user-written module of a type and generic
- * functions) is declared from its record with those rows pending, and the first lookup of a name
- * they hold reads them: the warm run opens no parse, gct or declare row for the unit, reads its
- * rows once inside `cache.pending`, parses none of them at the declaration (`decls=N/N`), and
- * prints the same answer as the cold run. The pass library program of a pass (`std::opt` builds
- * `rules` as a program of its own) declares the same unit again from its tree, and must run.
+ * A unit whose declaration rows state no facts (a user-written module of a type with parameters
+ * and generic functions) is declared from its record with those rows pending, and the first lookup
+ * of a name they hold reads its group: the warm run opens no parse, gct or declare row for the
+ * unit, reads the group once inside `cache.pending`, parses none of them at the declaration
+ * (`decls=2/3` after the read), and prints the same answer as the cold run. The pass library
+ * program of a pass (`std::opt` builds `rules` as a program of its own) declares the same unit
+ * again from its tree, and must run.
  *
  * Run with `node test/cases/compile/module_cache_pending/pending_rows.mjs`. It needs an install (this
  * tree's `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine
@@ -111,8 +112,8 @@ function rowsOfUnit(dir, unit) {
 }
 
 // A module a writer of Camel writes: a type with a parameter and two generic functions. Its
-// declaration rows state no facts -- a type and a generic function are read from their text --
-// so the record declares the module without them and a lookup reads them.
+// declaration rows state no facts -- a type with parameters and a generic function are read from
+// their text -- so the record declares the module without them and a lookup reads them.
 const LIB = `export type Pair<T> = { left: T, right: T }
 
 export func first::<T>(p: Pair<T>) => T {
@@ -163,12 +164,15 @@ const warm = runIn(dir, ['-vv', '--time-phases'])
 const pendingRows = (phaseRowsOf(warm.stderr, 'cache.pending', 'shapes') ?? []).length
 const pendingParse = (phaseRowsOf(warm.stderr, 'cache.pending.parse', 'shapes') ?? []).length
 const warmCounters = reportOf(warm.stderr)?.counters ?? {}
+// The lookup of `Pair` reads the group of that name: the type's row and the row of `first`,
+// whose declaration names Pair. `is_integer` is a group of its own and stays pending, so 2 of the
+// 3 rows are read, one of them a template, and the hit row counts 2 rows of the 3.
 check(
     'a warm run declares the library from its record, reads its rows on the first lookup, and prints the same answer',
     warm.status === 0 &&
         warm.stdout === '2\n' &&
-        warm.stderr.includes(`shapes (decls=${rows === null ? 3 : rows.length}/${rows === null ? 3 : rows.length})`) &&
-        warm.stderr.includes(`Module 'shapes' reads its ${rows === null ? 3 : rows.length} pending declaration row(s) (2 template(s)) on the first lookup of 'Pair'.`),
+        warm.stderr.includes(`shapes (decls=2/${rows === null ? 3 : rows.length})`) &&
+        warm.stderr.includes(`Module 'shapes' reads 2 of its ${rows === null ? 3 : rows.length} pending declaration row(s) (1 template(s)) on the first lookup of 'Pair'.`),
     `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, stderr ${JSON.stringify(warm.stderr).slice(-1200)}`
 )
 check(
@@ -186,8 +190,8 @@ check(
     pendingRows === 1 &&
         pendingParse === 1 &&
         (warmCounters['cache.pending.units'] ?? 0) >= 1 &&
-        (warmCounters['cache.pending.rows'] ?? 0) >= (rows === null ? 3 : rows.length) &&
-        (warmCounters['cache.pending.templates'] ?? 0) >= 2,
+        (warmCounters['cache.pending.rows'] ?? 0) >= 2 &&
+        (warmCounters['cache.pending.templates'] ?? 0) >= 1,
     `pending ${pendingRows}, parse ${pendingParse}, counters ${JSON.stringify(warmCounters)}`
 )
 const recordAfterWarm = rowsOfUnit(dir, 'shapes')

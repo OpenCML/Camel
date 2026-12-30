@@ -17,6 +17,7 @@
 #include <memory>
 
 #include "camel/compile/gct.h"
+#include "camel/core/context/context.h"
 #include "camel/core/module/userdef.h"
 
 namespace camel::parse {
@@ -35,5 +36,11 @@ parserOf(const camel::core::module::UserDefinedModule &module);
 /// before it is built.
 const camel::compile::gct::Tree *
 treeOf(const camel::core::module::UserDefinedModule &module);
+
+/// Reads the declaration rows the records of `context`'s program left to their text, for every
+/// unit the program declares from a record: a reader of the declarations the program holds as a
+/// whole (a listing of the tags and facts it declares) sees the rows a lookup would read, as a
+/// read of the source does. A program built from source has no such rows and nothing is read.
+void readPendingDeclarations(const camel::core::context::context_ptr_t &context);
 
 } // namespace camel::compile

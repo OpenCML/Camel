@@ -105,12 +105,16 @@ node_handle_t Builder::captureInto(
     // manifest row -- and no emitted graph reads it: the walk ends there too, and the port it
     // makes stands for the captured value while the checked body is built and goes when the
     // check does. The body the check builds, and the helper instances it carries (`jvp`'s lift,
-    // with the ruleset that lift names), read a top-level value of a module this way.
+    // with the ruleset that lift names), read a top-level value of a module this way. The graph
+    // a parameter default is evaluated in is detached the same way: the value the declaration
+    // keeps is a datum (or the default is refused as not constant), the nodes are no graph of
+    // the program, and a default that names a top-level value reads it through a port of it.
     if (const compile_graph_ptr_t outer = graph->outerGraph(); outer != nullptr) {
         (void)captureInto(outer, origin, name, capturingGraph);
     } else {
         GUARD(
-            graph.get() == program_->rootGraph_.get() || isDeclarationCheckGraph(graph),
+            graph.get() == program_->rootGraph_.get() || isDeclarationCheckGraph(graph) ||
+                graph == program_->defaultsGraph_,
             std::format(
                 "A captured value must belong to a graph that encloses the capturing one: node {} "
                 "of graph '{}' (#{}) is captured into graph '{}' (#{}), and the walk up from it "
