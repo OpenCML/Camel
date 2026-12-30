@@ -7876,8 +7876,9 @@ struct TypeChecker::Impl {
         }
         for (const auto &[source, sourceName] :
              module.importedSourcesOf(Reference(name), camel::core::module::ImportLayer::All)) {
+            // The source module's names are the ones it declares, namespaces included.
             if (const name::ModuleNames *table = names.find(source.get());
-                table != nullptr && table->decoratedNames.contains(sourceName.ident())) {
+                table != nullptr && table->decoratedNames.contains(sourceName.toString())) {
                 return true;
             }
         }

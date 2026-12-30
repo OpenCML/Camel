@@ -2080,6 +2080,8 @@ ce01b91e484f50ca ok test/cases/compile/param_defaults/stdlib_no_place_for_name.c
 a69f0bd26538855e ok test/cases/compile/param_defaults/unknown_name.cml
 d978252e6626fb9e ok test/cases/compile/pass_call/cse_in_a_macro_body.cml
 ed2e4b1a2fdd4f86 ok test/cases/compile/pass_call/cse_on_a_function.cml
+87edd9a86f9c734c ok test/cases/compile/pass_call/cxx_with_params_omitted.cml
+3364d47ea26cde57 ok test/cases/compile/pass_call/cxx_with_params_written.cml
 b39cbaa1c11f1444 ok test/cases/compile/pass_call/inline_in_a_macro_body.cml
 bbb6d3e7672aee40 ok test/cases/compile/pass_call/jgir_canonical_from_a_call.cml
 b8ddc06c21c7a0e1 ok test/cases/compile/pass_guard/branch.cml

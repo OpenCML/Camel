@@ -18,6 +18,22 @@ expect_stdout_exact = "42\n"
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
 [[tests]]
+name = "cxx_with_params_omitted"
+desc = "`inc->std::cxx::fold`, `inc->std::cxx::dce`, `inc->std::cxx::algebra` and `inc->std::opt` with each pass's `with` parameters omitted: the namespaced passes take the defaults their declarations write as the top-level `std::opt` does, and the rewritten functions answer 2, 3, 4 and 5 on the four back ends, with one output."
+case = "../../../cases/compile/pass_call/cxx_with_params_omitted.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "2\n3\n4\n5\n"
+timeout_ms = 60000
+[[tests]]
+name = "cxx_with_params_written"
+desc = "The same four calls with every `with` parameter written out at the value its declaration defaults to: the written form and the omitted form answer the same 2, 3, 4 and 5 on the four back ends."
+case = "../../../cases/compile/pass_call/cxx_with_params_written.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "2\n3\n4\n5\n"
+timeout_ms = 60000
+[[tests]]
 name = "jgir_canonical_from_a_call"
 desc = "`f->std::jgir<canonical: true>` written in a program prints the canonical document of the function value's closure, rooted at `twice`; the call's `with` parameter is written into the pipeline word that runs, so `canonical: true` reaches the pass's own reader instead of being dropped with the call's view."
 kind = "snapshot"
