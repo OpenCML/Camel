@@ -67,6 +67,11 @@ struct GraphEdge {
     GCGraph *target;
     GraphEdgeKind kind;
     std::uint8_t roles;
+    /// The target was resolved by name through the table the graph reads (`graphEdges`): a
+    /// by-name reference-table entry or a by-name call. Such an edge follows the table and not
+    /// the graph id it was written with: a caller that reads it takes the resolution moving,
+    /// not a new version of itself.
+    bool byName;
 };
 /// The edges of `graph` whose kind is in `kinds`: the reference-table entries once in table order
 /// (kind is the first role: kEdgeStatic, kEdgeRule or kEdgeDecl for none; `roles` has them all),
@@ -933,9 +938,9 @@ std::vector<GraphEdge> graphEdges(
     const auto wants = [&](GraphEdgeKind kind) {
         return std::find(kinds.begin(), kinds.end(), kind) != kinds.end();
     };
-    const auto add = [&](GCGraph *target, GraphEdgeKind kind, std::uint8_t roles) {
+    const auto add = [&](GCGraph *target, GraphEdgeKind kind, std::uint8_t roles, bool byName) {
         if (target != nullptr && wants(kind)) {
-            edges.push_back(GraphEdge{target, kind, roles});
+            edges.push_back(GraphEdge{target, kind, roles, byName});
         }
     };
     const auto refs = graph.refs();
@@ -959,7 +964,8 @@ std::vector<GraphEdge> graphEdges(
                     (roles & kGraphRefStatic) != 0 ? kEdgeStatic
                     : (roles & kGraphRefRule) != 0 ? kEdgeRule
                                                    : kEdgeDecl,
-                    roles);
+                    roles,
+                    /*byName=*/true);
             }
             continue;
         }
@@ -967,7 +973,8 @@ std::vector<GraphEdge> graphEdges(
             (roles & kGraphRefStatic) != 0 ? kEdgeStatic
             : (roles & kGraphRefRule) != 0 ? kEdgeRule
                                            : kEdgeDecl,
-            roles);
+            roles,
+            /*byName=*/false);
     }
     if (graph.hasNodePayload() &&
         (wants(kEdgeCall) || wants(kEdgeCallValue) || wants(kEdgeFunctionValue))) {
@@ -986,7 +993,7 @@ std::vector<GraphEdge> graphEdges(
                     } else {
                         target = resolveCall(graph, ref);
                     }
-                    add(target, kEdgeCall, 0);
+                    add(target, kEdgeCall, 0, /*byName=*/true);
                 }
             } else if (wants(kEdgeCallValue)) {
                 // The graph a by-value callee names is the call's own target whether or not this
@@ -997,17 +1004,19 @@ std::vector<GraphEdge> graphEdges(
                 if (target == nullptr) {
                     target = const_cast<GCGraph *>(graph.calleeGraphOf(ref));
                 }
-                add(target, kEdgeCallValue, 0);
+                add(target, kEdgeCallValue, 0, /*byName=*/false);
             }
             if (wants(kEdgeFunctionValue) && program != nullptr) {
                 const auto *target = dynamic_cast<const GCGraph *>(
                     functionValueTarget(*program, graph, static_cast<std::uint32_t>(ref)));
-                add(const_cast<GCGraph *>(target), kEdgeFunctionValue, 0);
+                add(const_cast<GCGraph *>(target), kEdgeFunctionValue, 0, /*byName=*/false);
             }
         }
     }
     if constexpr (!std::is_null_pointer_v<std::decay_t<ResolveLineage>>) {
-        resolveLineage(graph, [&](GCGraph *target) { add(target, kEdgeLineage, 0); });
+        resolveLineage(graph, [&](GCGraph *target) {
+            add(target, kEdgeLineage, 0, /*byName=*/false);
+        });
     }
     return edges;
 }

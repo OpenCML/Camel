@@ -1503,13 +1503,23 @@ Fit fitCall(
                 if (arg.fromDefault || pattern == nullptr || !containsTypeVar(pattern)) {
                     return true;
                 }
+                if (writtenForm(arg) != writtenPass || unnamedStructArgument(arg) != unnamedPass) {
+                    return true;
+                }
                 if (camel::core::type::containsTypeCall(pattern)) {
                     // A parameter written through a type function of a variable (`fold`'s
                     // `FoldItem<T>`) cannot be matched until that variable is bound by the
-                    // other positions; the expanded signature is checked after they are.
-                    return true;
-                }
-                if (writtenForm(arg) != writtenPass || unnamedStructArgument(arg) != unnamedPass) {
+                    // other positions; the variables it states beside the type function
+                    // (`f`'s `acc: U`) bind from the argument here, as a call binds the `with`
+                    // positions in the declaration's order: a later position written as the
+                    // same variable (`initial: U`) is then read as the type the function's
+                    // own parameter gives, not as the type of the value written at it. The
+                    // expanded signature is checked after the other positions have bound
+                    // their variables.
+                    Type *actual = rangeActual(pattern, valueOfArg(arg));
+                    if (isConcrete(actual)) {
+                        bindTypeVars(pattern, actual, fit.bindings);
+                    }
                     return true;
                 }
                 const auto before = fit.bindings;

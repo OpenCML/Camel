@@ -2025,6 +2025,7 @@ a663d4a8c320744d ok test/cases/compile/operators/struct_no_add_assign.cml
 d1c12a0d67daef9c ok test/cases/compile/overload_guard/err_range_fold_initial.cml
 b3101140f1653d76 ok test/cases/compile/overload_guard/range_fold_legal.cml
 94ece3e760a964fb ok test/cases/compile/overload_guard/range_fold_literal_initial.cml
+59c11f473cf2c410 ok test/cases/compile/overload_guard/range_fold_zero_length_initial.cml
 ce21a6ff5b5b914d ok test/cases/compile/overloads/ambiguous_composite.cml
 45c1718023c0cce3 ok test/cases/compile/overloads/ambiguous_literal.cml
 401c23684cf865f2 ok test/cases/compile/overloads/callback_and_value_param.cml

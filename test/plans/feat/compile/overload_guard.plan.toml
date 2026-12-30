@@ -42,3 +42,12 @@ kind = "behavior"
 case = "../../../cases/compile/overload_guard/range_fold_literal_initial.cml"
 expect_exit = 0
 expect_stdout_exact = "true\n"
+
+[[tests]]
+name = "overload_guard.range_fold_zero_length_initial"
+desc = "`(0 .. 3)->fold<push, [0][0..0]>`: `push`'s `acc: int[]` states `U` before `initial: U` is bound, so the zero-length `int[0]` initial is read as `int[]` and the call resolves and runs, printing `[0, 1, 2]`."
+kind = "behavior"
+case = "../../../cases/compile/overload_guard/range_fold_zero_length_initial.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "[0, 1, 2]\n"
