@@ -66,11 +66,6 @@ do = "slow 红 limit.raised.isolated（nvm/jit/inline_jit）按 errors.cn.md §6
 done = "用例期望按 §6 改并规则 29 单列（各条 原文→新文＋§6 行）；nvm/jit/inline_jit 读数原文；1275 attempt 用例核对/改正；-Changed NEW 0；树净/底/尖。"
 
 [[card]]
-id = "C-1216-1292"
-do = "413 新崩两条（feat.modules.tensor.bounds slice_const、slice_untaken_branch）：编译建图期 SIGSEGV（Builder::buildFrom→buildUnits→buildClosure），期望 exit 1 与 slice bounds 诊断；412 绿、429e51cddd 红，批 65 四枝 bisect 归因。"
-done = "bisect 到笔原文；两例转绿并重跑 feat.modules.tensor.bounds 原文，或回退后复绿；-Changed NEW 0 对 412 表；树净/底/尖。"
-
-[[card]]
 id = "C-1216-1299"
 do = "慢层红 limit.largest.value.no_crash.prl（不在 412 fast 表；12-30 daily-all slow 表既有、非 NEW、无卡认领）：prl 自 b4a016bffc4 走字节码、经函数值不嵌套，旧「每层 520 B」exit 1 期望过时；按 29 核规格改期望或修，写明依据。"
 done = "该条 slow 层转绿或期望更新+规则 29 单列（原文→新文+依据行）；点名 slow 读数原文；-Changed NEW 0；树净/底/尖/merge-tree。"
