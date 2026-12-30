@@ -1121,3 +1121,8 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **1230-call-cost 引入 PRL 丢故障**（1255 的归因，见 defects 23:38）：`b48143785a`（fvm: dispatch faults through a gate instead of checking every instruction，20:50，随 `a83f6a25d7` 20:59 落）删掉 `NEXT()/JUMP()` 里每次 `while (faultSkipAtPc(...))`，改成只在进入/catch 回顶/`handleFaultedReturn` 三处选 `faultTable`；FORK/JOINCHAIN 交结果时 owner 只读 `task.error`（已记故障不是异常）、join 后不重选表 → 链2 TAIL 越过本应跳它的门。已存安装：`promotion/e753`(19:55)/`fn-values 542da`(21:04) 0/20 干净，`fold-split 1178a5`(21:18，基 `f005dc79ef`) 起坏 9/20，往上各台 4–10/20。
 
 ## 2026-12-30T23:51+08:00 关卡 C-1216-1253（d56a24246e）：落批 63（T=67fc5a6af9，枝尖 d56a24246e）：runNode 加 CAMEL_ALWAYS_INLINE；fib nvm −2.31%、fvm +0.002%；-Changed 2209/2186/0/23 NEW 0；规则 30 一处。
+
+## 2026-12-31T00:03+08:00 重启前交接快照（refcount-default；批 63 已落）
+- **绑定（车道→卡/枝@尖/树）**：850→lane-graph-fuse（`lane/C-1216-850-execution` @ `e9298f760b`，树 prl-584b；850-slot-table 已落 T；② 原子 switch 进行中：operator_call.h+loop driver+节点壳+nvm → 三后端/JIT → 删旧 → 文档/读数；已 drop p6 6 笔；契约：CalleeFormal(i) 全实参 ordinal → `calleePlan.calleePortSlots[i]`、FILL/Bind/构造 shell-only（counted 由 Copy/Move/Unpack→Aggregate 行装）、uncounted 状态/字不进表由老 driver 搬）；1233→lane-p6-audit（`lane/C-1216-1233-last-only` @ `c63af7e3b7`，树 tangent-tuple；换底 T 后补 `stateComponents` 行+改契约注释为 `calleePortSlots[i]`，重取读数）；1218 没人做（p6 之后接）。
+- **等待**：850-② 一大笔；1233 终读数（`-Changed -ChangedBase 67fc5a6af9`，`attempt.places.prl` 挂 1255）；批 64 等重启/00:40。
+
