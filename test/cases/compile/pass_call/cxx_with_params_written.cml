@@ -1,0 +1,32 @@
+// The same calls with every `with` parameter of each pass written out: `std::cxx::fold`,
+// `std::cxx::dce`, `std::cxx::algebra` and the top-level `std::opt`, the values being the
+// defaults each declaration states. Written and omitted calls must answer the same numbers.
+
+import std
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    let folded = match inc->std::cxx::fold<constant_budget: 8388608> {
+        case error e => -1
+        case g => g(1)
+    }
+    let dced = match inc->std::cxx::dce<values_only: false> {
+        case error e => -2
+        case g => g(2)
+    }
+    let algebraed = match inc->std::cxx::algebra<safe_fp: false, neutral_only: false> {
+        case error e => -3
+        case g => g(3)
+    }
+    let optimized = match inc->std::opt<safe_fp: false, growth_budget: 4096, constant_budget: 8388608, check_screens: false, settle_runs: 32> {
+        case error e => -4
+        case g => g(4)
+    }
+    println(folded)
+    println(dced)
+    println(algebraed)
+    println(optimized)
+}

@@ -126,10 +126,43 @@ bool sameCandidate(const Candidate &a, const Candidate &b) {
     return a.node != nullptr && a.node == b.node;
 }
 
+/// Whether two parameter types are one parameter of a rule and of the written declaration the
+/// rule implements: a kernel's fixed signature spells an array the declaration accepts at any
+/// rank (`T[...]`) as the one-unknown-extent array (`T[]`) of the same element type. A shape the
+/// declaration states (`T[4]`, `T[?]`, `T[3, ...]`) is another shape and stays a candidate of its
+/// own.
+bool sameArraySpelling(Type *left, Type *right) {
+    if (left == nullptr || right == nullptr || left->code() != TypeCode::Array ||
+        right->code() != TypeCode::Array) {
+        return false;
+    }
+    const auto *leftArray  = tt::as_ptr<ArrayType>(left);
+    const auto *rightArray = tt::as_ptr<ArrayType>(right);
+    const auto openRank    = [](const ArrayType *array) {
+        return array->anyRank() && array->rank() == 0;
+    };
+    const auto unknownExtent = [](const ArrayType *array) {
+        return !array->anyRank() && array->rank() == 1 && array->extents()[0].isUnknown();
+    };
+    if (!((openRank(leftArray) && unknownExtent(rightArray)) ||
+          (unknownExtent(leftArray) && openRank(rightArray)))) {
+        return false;
+    }
+    Type *leftElement  = leftArray->elemType();
+    Type *rightElement = rightArray->elemType();
+    if (leftElement == nullptr || rightElement == nullptr) {
+        return false;
+    }
+    return leftElement->equals(rightElement) ||
+           ((containsTypeVar(leftElement) || containsTypeVar(rightElement)) &&
+            leftElement->toString() == rightElement->toString());
+}
+
 // Whether two function types stand for the same call shape: parameter counts, rest/constas
 // flags and parameter types, ignoring parameter names and the written purity (a declaration and
-// the group rule implementing it spell those differently).
-bool sameSignatureShape(const FunctionType *a, const FunctionType *b) {
+// the group rule implementing it spell those differently). `arraySpelling` reads the one shape
+// a rule and its declaration may spell differently; see `sameArraySpelling`.
+bool sameSignatureShape(const FunctionType *a, const FunctionType *b, bool arraySpelling = false) {
     if (a == nullptr || b == nullptr) {
         return true;
     }
@@ -138,6 +171,20 @@ bool sameSignatureShape(const FunctionType *a, const FunctionType *b) {
         a->hasConstas() != b->hasConstas()) {
         return false;
     }
+    const auto sameParameter = [arraySpelling](Type *left, Type *right) {
+        if (left->equals(right)) {
+            return true;
+        }
+        // A rule's signature is built under its own type-variable objects; the declaration's
+        // variables of the same names are another set. Equality of the written shape is what
+        // this test is for, so two variable-bearing types that print the same are the same
+        // shape.
+        if ((containsTypeVar(left) || containsTypeVar(right)) &&
+            left->toString() == right->toString()) {
+            return true;
+        }
+        return arraySpelling && sameArraySpelling(left, right);
+    };
     for (size_t i = 0; i < a->withTypesCount(); ++i) {
         // The pack position is compared by its element type below: the pack is the same
         // parameters on both sides, and a rule's closed signature states the element type the
@@ -153,15 +200,8 @@ bool sameSignatureShape(const FunctionType *a, const FunctionType *b) {
         if ((left == nullptr) != (right == nullptr)) {
             return false;
         }
-        if (left != nullptr && !left->equals(right)) {
-            // A rule's signature is built under its own type-variable objects; the declaration's
-            // variables of the same names are another set. Equality of the written shape is what
-            // this test is for, so two variable-bearing types that print the same are the same
-            // shape.
-            if (!((containsTypeVar(left) || containsTypeVar(right)) &&
-                  left->toString() == right->toString())) {
-                return false;
-            }
+        if (left != nullptr && !sameParameter(left, right)) {
+            return false;
         }
     }
     for (size_t i = 0; i < a->normTypesCount(); ++i) {
@@ -175,11 +215,8 @@ bool sameSignatureShape(const FunctionType *a, const FunctionType *b) {
         if ((left == nullptr) != (right == nullptr)) {
             return false;
         }
-        if (left != nullptr && !left->equals(right)) {
-            if (!((containsTypeVar(left) || containsTypeVar(right)) &&
-                  left->toString() == right->toString())) {
-                return false;
-            }
+        if (left != nullptr && !sameParameter(left, right)) {
+            return false;
         }
     }
     return true;
@@ -449,6 +486,9 @@ bool OverloadCandidates::appendNativeDeclaration(
     candidate.form = generic ? Candidate::Form::NativeGeneric : Candidate::Form::NativeFunction;
     candidate.genericTemplate = generic;
     candidate.node            = node;
+    // The row this declaration is: a graph an overload entity reached it through (`appendGraph`)
+    // names the same row, so the two paths are one candidate and not two applicable signatures.
+    candidate.declaration     = declaration;
     candidate.signature       = signature;
     candidate.module          = owner;
     candidate.moduleName      = owner->name();
@@ -716,7 +756,10 @@ std::vector<Candidate> OverloadCandidates::nameCandidates(
         }
         for (const auto &[source, sourceName] :
              user.importedSourcesOf(reference, camel::core::module::ImportLayer::All)) {
-            appendModuleNativeFunctions(out, sourceName.ident(), source.get(), 2);
+            // The source module's name table holds a declaration under the name it declares,
+            // namespaces included (`cxx::fold` of `std::cxx::fold`): the binding's remote reference
+            // is that name, and its tail would find a namespaced declaration only by accident.
+            appendModuleNativeFunctions(out, sourceName.toString(), source.get(), 2);
         }
     }
     if (builtin) {
@@ -1441,7 +1484,10 @@ OverloadCandidates::mergeRuleDeclarations(std::vector<Candidate> candidates) con
                     // and a five-argument form under `std:op/slice_sub`). A rule and a declaration
                     // are one candidate only when they also state the same signature; a
                     // differently shaped declaration is another overload and stays, even though
-                    // the rule shares its URI.
+                    // the rule shares its URI. The same overload can differ in the array spelling
+                    // the kernel's fixed signature uses (`T[]`) and the declaration writes
+                    // (`T[...]`): that one parameter is the same, so the rule still holds the
+                    // declaration and the omitted `with` arguments get the declaration's defaults.
                     return std::any_of(
                         ruleShapes.begin(),
                         ruleShapes.end(),
@@ -1452,7 +1498,7 @@ OverloadCandidates::mergeRuleDeclarations(std::vector<Candidate> candidates) con
                             if (shape.second == nullptr || candidate.signature == nullptr) {
                                 return true;
                             }
-                            return sameSignatureShape(shape.second, candidate.signature);
+                            return sameSignatureShape(shape.second, candidate.signature, true);
                         });
                 }
                 // A declaration read from an imported module's fallback map can stand without
@@ -1465,7 +1511,7 @@ OverloadCandidates::mergeRuleDeclarations(std::vector<Candidate> candidates) con
                     ruleSignatures.begin(),
                     ruleSignatures.end(),
                     [&](const FunctionType *sig) {
-                        return sameSignatureShape(sig, candidate.signature);
+                        return sameSignatureShape(sig, candidate.signature, true);
                     });
             }();
             if (ruleHeld) {
