@@ -26,6 +26,7 @@ std::size_t installAll() {
     camelRegisterPass_cppDumpKernel();
     camelRegisterPass_cppInspectDumpKernel();
     camelRegisterPass_cppModuleDumpKernel();
+    camelRegisterPass_cxxOptimizeKernel();
     camelRegisterPass_deadCodeKernel();
     camelRegisterPass_declaredParamsTestKernel();
     camelRegisterPass_defunctionalizeKernel();

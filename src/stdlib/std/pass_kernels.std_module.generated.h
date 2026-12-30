@@ -28,6 +28,7 @@ void camelRegisterPass_constantFoldKernel(); // src/stdlib/std/cxx/opt/generic/g
 void camelRegisterPass_cppDumpKernel(); // src/stdlib/std/cpp/cpp_export.cpp
 void camelRegisterPass_cppInspectDumpKernel(); // src/stdlib/std/cpp/cpp_export.cpp
 void camelRegisterPass_cppModuleDumpKernel(); // src/stdlib/std/cpp/cpp_export.cpp
+void camelRegisterPass_cxxOptimizeKernel(); // src/stdlib/std/cxx/opt/opt/opt.cpp
 void camelRegisterPass_deadCodeKernel(); // src/stdlib/std/cxx/opt/generic/generic.cpp
 void camelRegisterPass_declaredParamsTestKernel(); // src/stdlib/std/selftest/params_test_passes.cpp
 void camelRegisterPass_defunctionalizeKernel(); // src/stdlib/std/cxx/opt/defun/defunctionalize.cpp
@@ -78,7 +79,7 @@ void camelRegisterPass_typeIdentityKernel(); // src/stdlib/std/selftest/selftest
 namespace std_module {
 
 /// The number of kernels this table carries.
-constexpr std::size_t kernelCount() { return 58; }
+constexpr std::size_t kernelCount() { return 59; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from camel_install_std(); the kernels register nothing while the library loads.

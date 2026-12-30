@@ -421,173 +421,15 @@ export func saturate::<F>(f: F) => F! when is_function::<F>() {
 
 // ---- inlining ----
 
-// The selection rules of `std::cxx::inline`, as far as the graph module's reads reach them
-// (InlineRewriteConfig, src/stdlib/std/cxx/opt/include/camel/passes/opt/config.h). The C++ engine
-// reads four things this module has no read for, and this pass does without them:
-//
-//   unaligned 1. the call graph's components: which functions recurse. Whether the callee recurses is
-//               read (`recurses`, a walk of the callees), and such a call is left as it is; the C++
-//               engine also reads *where* the cycle is and inlines inside one, which this pass does
-//               not do -- both sides of a recursive pair keep their call to the other;
-//   unaligned 2. whether a call is the head of a branch arm (`isDraftBranchArmHead`);
-//   unaligned 3. the inline history: whether a call lies in a copy inlined from its own callee;
-//   unaligned 4. how many direct calls each graph has, which the duplication budget is about.
-//
-// So the rules below are the ones that can be read: a callee is small, the copy fits the caller and
-// what is left of the budget, and a call of the graph being edited is left alone (`callee_is_self`;
-// `inline_call` refuses it). Where the C++ engine would also inline a non-small callee called once,
-// or a callee that returns a closure, this pass keeps the call. The program means the same; it is
-// only less inlined, and the difference is listed here rather than approximated.
-//
-// What a copy of `g` carries into its caller: every node but the constants and the parameters,
-// which the caller already has. This is what one expansion costs the growth budget (the C++ engine's
-// `inlinedNodeCount`).
-func copy_cost(g: Graph) => int {
-    return len(nodes(g)->filter<func (n: Node) => bool {
-        let k = kind(n)
-        return k != NodeKind::Data && k != NodeKind::Port
-    }>)
-}
-
-// How small a callee is: every node a computation is built from -- all but the constants, the
-// parameters and the gates that order them, which is the switch the C++ engine's
-// `inlinedComputeNodeCount` runs (std/cxx/opt/inline/engine.cpp counts every other kind, an EACH and
-// a FILL included). Asking the kinds by name instead left the ones nobody would think to add: an
-// EACH counted for the C++ engine and not here, so the two sides answered "how small is this
-// function" differently for a callee whose body is a comprehension.
-// The C++ counts the nodes of one `??` lowering once; here every node counts for itself.
-func compute_size(g: Graph) => int {
-    return len(nodes(g)->filter<func (n: Node) => bool {
-        let k = kind(n)
-        return k != NodeKind::Data && k != NodeKind::Port && k != NodeKind::Gate
-    }>)
-}
-
-func cost_of_call(n: Node) => int {
-    return match callee(n) {
-        case null => 0
-        case c => copy_cost(c)
-    }
-}
-
-// The graphs the calls of `g` name, each once: the call graph's edges out of one graph.
-func callees_of(g: Graph) => Graph[] {
-    return nodes(g)
-        ->flat_map<func (n: Node) => Graph[] {
-            return match callee(n) {
-                case null => []
-                case c => [c]
-            }
-        }>
-        ->unique
-}
-
-// Whether `target` is reached from `g` by the graphs its calls name. `seen` holds the graphs already
-// walked, so a cycle in the call graph ends the walk instead of going round it.
-func reaches(g: Graph, target: Graph, seen: Graph[]) => bool {
-    return if g == target then true else if seen->any<func (s: Graph) => bool { s == g }> then false else callees_of(g)->any<func (c: Graph) => bool { reaches(c, target, concat(seen, [g])) }>
-}
-
-// Whether the graph `g` reaches itself: whether its function recurses, directly or through other
-// functions. This is the C++ engine's first rule (`InlineRewriteConfig`, "which functions recurse"):
-// a call whose callee recurses is left as it is. Without it the pass would expand `down` into `main`,
-// the copy would bring `down(n - 1)` into `main`, and that call would be expandable again -- the
-// caller would grow to the whole growth budget.
-func recurses(g: Graph) => bool {
-    return callees_of(g)->any<func (c: Graph) => bool { reaches(c, g, [g]) }>
-}
-
-// How many calls of `g` name the graph `c`: the per callee count the C++ engine's duplication rule
-// is about, not the count of every call in `g`.
-func call_sites_of(g: Graph, c: Graph) => int {
-    return len(nodes(g)->filter<func (n: Node) => bool {
-        match callee(n) {
-            case null => false
-            case t => t == c
-        }
-    }>)
-}
-
-// The last way in the C++ engine has and this pass did not: beyond a small callee, a call pays when
-// the copy it makes is not duplicated at the callee's other call sites by more than
-// `duplicationBudgetNodes` (256). `calls` is the number of call sites of that callee in the caller
-// (`engine.cpp`, `(calls - 1) * copied <= duplicationBudgetNodes`).
-func duplication_fits(g: Graph, c: Graph) => bool {
-    let calls = call_sites_of(g, c)
-    return calls > 1 && (calls - 1) * copy_cost(c) <= 256
-}
-
-// Whether the pass expands this call: its callee is a graph of its own (`callee_is_self` is false:
-// a recursive call names the graph being edited, and `inline_call` would refuse it), that graph does
-// not recurse (`recurses`: the C++ engine declines the callers of a recursive function, not only the
-// call inside it), it is small (`smallSubgraphMaxComputeNodes`, 8) or its duplication at the other call sites of the same
-// callee fits `duplicationBudgetNodes`, and the copy fits the caller's cap (`maxOwnerNodes`, 4096)
-// and what is left of the budget.
-//
-// A declaration that writes a rule tag -- `#vjp(rule)`, `#jvp(rule)`, `#transpose(rule)`
-// (`declaration_tags`) -- is never expanded. Such a rule is the derivative *of that function*, read
-// through the function where it is called (a declaration fact of the callee's graph, not a node of
-// it); with the body spliced into the caller there is no call left to read it through, and the
-// caller takes the rule's answer as its own: `grad(use_mix)` then hands on the rule's tuple where a
-// `float` is declared, and a caller that calls the decorated function twice answers the rule once
-// (10.0 where `std::nvm` and `std::cxx::inline` answer 20.0). What is left behind is a call that
-// costs something; what would be inlined is a different answer.
-func expandable(g: Graph, n: Node, remaining: int) => bool {
-    return match callee(n) {
-        case null => false
-        case c => !callee_is_self(n) && !recurses(c) && len(declaration_tags(c)) == 0 && (compute_size(c) <= 8 || duplication_fits(g, c)) && copy_cost(c) <= remaining && len(nodes(g)) + copy_cost(c) <= 4096
-    }
-}
-
-func calls_of(g: Graph) => Node[] {
-    return nodes(g)->filter<func (n: Node) => bool {
-        callee(n) != null
-    }>
-}
-
-func do_expand(g: Graph, n: Node, rest: Node[], remaining: int) => int sync {
-    let cost = cost_of_call(n)
-    let _ = inline_call(n)
-    return expand_calls(g, rest, remaining - cost)
-}
-
-func expand_one(g: Graph, n: Node, rest: Node[], remaining: int) => int sync {
-    return if expandable(g, n, remaining) then do_expand(g, n, rest, remaining) else expand_calls(g, rest, remaining)
-}
-
-// One graph's round: each call the rules select is expanded, paying for its copy out of `remaining`;
-// the answer is what is left. A call whose copy does not fit is left as written, and the calls after
-// it may still be expanded: the pool is spent call by call, as the C++ engine spends one
-// `growthSpent` across its round, not one pool for each call.
-func expand_calls(g: Graph, calls: Node[], remaining: int) => int sync {
-    return if len(calls) == 0 then remaining else expand_one(g, calls[0], drop<1>(calls), remaining)
-}
-
-func expand_graph(g: Graph, rest: Graph[], remaining: int) => int sync {
-    return expand_graphs(rest, expand_calls(g, calls_of(g), remaining))
-}
-
-func expand_graphs(gs: Graph[], remaining: int) => int sync {
-    return if len(gs) == 0 then remaining else expand_graph(gs[0], drop<1>(gs), remaining)
-}
-
-// A round that expanded something is the next round's start; one that expanded nothing leaves the
-// program the round started from as the answer. What is left of the pool is written to a cell of the
-// function, as the fold's answer is.
-func inline_rounds::<F>(f: F, remaining: int) => F! when is_function::<F>() sync {
-    let left = ref(remaining)
-    let g = edit d from f {
-        write_cell(left, expand_graphs(graphs(d), remaining))
-    }
-    return if read_cell(left) < remaining then g->inline_rounds(read_cell(left)) else f
-}
-
 /// A call to a non-recursive function value is replaced by the same call written `static`: the
 /// expander splices its body at the call site. This is the `unfold` rule of graph-editing design
 /// 2.11; the metric orders the small copies first and charges the growth budget by the callee's
 /// nodes. `unfold_k` is the same rule for a call with `k` arguments: a pattern names one argument
-/// list, so inlining every direct call needs one rule for each arity it expands (one through eight
-/// here; a zero-argument call is left as written).
+/// list, so inlining every direct call needs one rule for each arity it expands (zero and one
+/// through sixteen here; a call with more arguments is left as written).
+rule unfold_0::<R>(h: () => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h() => static h()
+}
 rule unfold::<P, R>(x: P, h: (p: P) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
     h(x) => static h(x)
 }
@@ -612,6 +454,30 @@ rule unfold_7::<A, B, C, D, E, F, G, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F
 rule unfold_8::<A, B, C, D, E, F, G, H, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
     h(a0, a1, a2, a3, a4, a5, a6, a7) => static h(a0, a1, a2, a3, a4, a5, a6, a7)
 }
+rule unfold_9::<A, B, C, D, E, F, G, H, I, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(a0, a1, a2, a3, a4, a5, a6, a7, a8) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8)
+}
+rule unfold_10::<A, B, C, D, E, F, G, H, I, J, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, a9: J, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I, p9: J) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9)
+}
+rule unfold_11::<A, B, C, D, E, F, G, H, I, J, K, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, a9: J, a10: K, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I, p9: J, p10: K) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10)
+}
+rule unfold_12::<A, B, C, D, E, F, G, H, I, J, K, L, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, a9: J, a10: K, a11: L, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I, p9: J, p10: K, p11: L) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11)
+}
+rule unfold_13::<A, B, C, D, E, F, G, H, I, J, K, L, M, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, a9: J, a10: K, a11: L, a12: M, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I, p9: J, p10: K, p11: L, p12: M) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12)
+}
+rule unfold_14::<A, B, C, D, E, F, G, H, I, J, K, L, M, N, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, a9: J, a10: K, a11: L, a12: M, a13: N, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I, p9: J, p10: K, p11: L, p12: M, p13: N) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13)
+}
+rule unfold_15::<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, a9: J, a10: K, a11: L, a12: M, a13: N, a14: O, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I, p9: J, p10: K, p11: L, p12: M, p13: N, p14: O) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14)
+}
+rule unfold_16::<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, a9: J, a10: K, a11: L, a12: M, a13: N, a14: O, a15: P, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I, p9: J, p10: K, p11: L, p12: M, p13: N, p14: O, p15: P) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15)
+}
 
 /// Calls are expanded at their call sites, round after round, until nothing is left or the growth
 /// budget is spent: the body stands where the call stood, its parameters bound to the call's
@@ -624,9 +490,10 @@ with </// Nodes a run may copy: one pool for the whole run, each expansion payin
 /// nodes (`size`); 0 expands nothing at all.
 growth_budget: int = 4096>
 export func inline::<F>(f: F) => F! when is_function::<F>() {
-    return f->rewrite_rules<[unfold, unfold_2, unfold_3, unfold_4, unfold_5, unfold_6, unfold_7, unfold_8],
-        score: func (m: Match<[unfold, unfold_2, unfold_3, unfold_4, unfold_5, unfold_6, unfold_7, unfold_8]>) => int {
+    return f->rewrite_rules<[unfold_0, unfold, unfold_2, unfold_3, unfold_4, unfold_5, unfold_6, unfold_7, unfold_8, unfold_9, unfold_10, unfold_11, unfold_12, unfold_13, unfold_14, unfold_15, unfold_16],
+        score: func (m: Match<[unfold_0, unfold, unfold_2, unfold_3, unfold_4, unfold_5, unfold_6, unfold_7, unfold_8, unfold_9, unfold_10, unfold_11, unfold_12, unfold_13, unfold_14, unfold_15, unfold_16]>) => int {
             match m {
+                case unfold_0(u) => 0 - size(u.h)
                 case unfold(u) => 0 - size(u.h)
                 case unfold_2(u) => 0 - size(u.h)
                 case unfold_3(u) => 0 - size(u.h)
@@ -635,10 +502,19 @@ export func inline::<F>(f: F) => F! when is_function::<F>() {
                 case unfold_6(u) => 0 - size(u.h)
                 case unfold_7(u) => 0 - size(u.h)
                 case unfold_8(u) => 0 - size(u.h)
+                case unfold_9(u) => 0 - size(u.h)
+                case unfold_10(u) => 0 - size(u.h)
+                case unfold_11(u) => 0 - size(u.h)
+                case unfold_12(u) => 0 - size(u.h)
+                case unfold_13(u) => 0 - size(u.h)
+                case unfold_14(u) => 0 - size(u.h)
+                case unfold_15(u) => 0 - size(u.h)
+                case unfold_16(u) => 0 - size(u.h)
             }
         },
-        charge: func (m: Match<[unfold, unfold_2, unfold_3, unfold_4, unfold_5, unfold_6, unfold_7, unfold_8]>) => int {
+        charge: func (m: Match<[unfold_0, unfold, unfold_2, unfold_3, unfold_4, unfold_5, unfold_6, unfold_7, unfold_8, unfold_9, unfold_10, unfold_11, unfold_12, unfold_13, unfold_14, unfold_15, unfold_16]>) => int {
             match m {
+                case unfold_0(u) => size(u.h)
                 case unfold(u) => size(u.h)
                 case unfold_2(u) => size(u.h)
                 case unfold_3(u) => size(u.h)
@@ -647,6 +523,14 @@ export func inline::<F>(f: F) => F! when is_function::<F>() {
                 case unfold_6(u) => size(u.h)
                 case unfold_7(u) => size(u.h)
                 case unfold_8(u) => size(u.h)
+                case unfold_9(u) => size(u.h)
+                case unfold_10(u) => size(u.h)
+                case unfold_11(u) => size(u.h)
+                case unfold_12(u) => size(u.h)
+                case unfold_13(u) => size(u.h)
+                case unfold_14(u) => size(u.h)
+                case unfold_15(u) => size(u.h)
+                case unfold_16(u) => size(u.h)
             }
         },
         budget: growth_budget>
