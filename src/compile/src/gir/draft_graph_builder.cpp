@@ -222,41 +222,15 @@ slot_t DraftGraphBuilder::makeStaticSlot(
     return NullSlot;
 }
 
-runtime::gc_slot_idx_t DraftGraphBuilder::addStaticSlot(slot_t slot) {
-    return addStaticSlot(slot, nullptr);
-}
-
-runtime::gc_slot_idx_t
-DraftGraphBuilder::addStaticSlot(slot_t slot, camel::core::type::Type *type) {
-    const size_t slotIndex = draft().appendStaticSlot(slot, type);
-    GUARD(
-        slotIndex <= static_cast<size_t>(std::numeric_limits<runtime::gc_slot_idx_t>::max()),
-        "Compile-time static slot index exceeds runtime gc_slot_idx_t capacity.");
-    return static_cast<runtime::gc_slot_idx_t>(-static_cast<int32_t>(slotIndex));
-}
-
-runtime::gc_slot_idx_t DraftGraphBuilder::addStaticData(
-    const camel::core::data::data_ptr_t &data, camel::core::type::Type *runtimeType) {
-    return addStaticSlot(
-        makeStaticSlot(data, arena_->allocator()),
-        runtimeType ? runtimeType : data->type());
-}
-
 runtime::gc_slot_idx_t DraftGraphBuilder::addRuntimeSlot(camel::core::type::Type *type) {
     return draft().allocateRuntimeSlot(type);
 }
 
-void DraftGraphBuilder::setStaticSlot(runtime::gc_slot_idx_t index, slot_t slot) {
-    GUARD(index < 0, "Static slot index must be negative.");
-    draft().setStaticSlot(static_cast<size_t>(-index), slot);
-}
-
 runtime::DraftNodeRef DraftGraphBuilder::addStaticDataNode(
     const camel::core::data::data_ptr_t &data, camel::core::type::Type *runtimeType) {
-    auto *nodeType       = runtimeType ? runtimeType : data->type();
-    const auto slotIndex = addStaticData(data, nodeType);
-    const auto id        = draft().addDataNode(nodeType, slotIndex, static_cast<uint8_t>(0));
-    return ref(id);
+    auto *nodeType    = runtimeType ? runtimeType : data->type();
+    const slot_t slot = makeStaticSlot(data, arena_->allocator());
+    return ref(draft().materializeStaticValue(slot, nodeType));
 }
 
 runtime::DraftNodeRef

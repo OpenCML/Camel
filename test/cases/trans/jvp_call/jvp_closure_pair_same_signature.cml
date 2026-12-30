@@ -1,0 +1,57 @@
+/**
+ * Two same-signature closures with different captures, each differentiated through a member of a
+ * tuple that holds them.
+ *
+ * `pair = (f, g)` is a tuple of two closures of one type `(x: float) => float`, and `h0`/`h1` close
+ * over that tuple and call `vjp(pair.0)`/`vjp(pair.1)` inside a `with` parameter `w`: the gradient
+ * asked of `grad(h0)` is the derivative in `w` of `vjp(pair.0)(w).1(1.0).0 = 2 * a * w`, so it
+ * reads the capture each closure carries (a = 2.0 -> 4.0, b = 3.0 -> 6.0), not the place its
+ * member has in the tuple. The second pair declares the same two closures in the other order at
+ * the same places, so a reading keyed on a member's position answers 6.0 then 4.0 there and is
+ * caught.
+ *
+ * The lift of the closure `h` behind `grad(h)` carries the tuple of closures as a captured value:
+ * the tuple is a value of its own type (`liftedValueTypeOf`) whose function members are read as
+ * the functions they are and lifted where they are used as function values (`liftedValueOf`).
+ *
+ * Expected, in order: 4.0, 6.0, 4.0, 6.0.
+ */
+import { grad } from vjp
+import { vjp } from vjp
+
+func main() sync {
+    let a = 2.0
+    let b = 3.0
+    let f = func (x: float) => float {
+        return a * x * x
+    }
+    let g = func (x: float) => float {
+        return b * x * x
+    }
+    let pair = (f, g)
+    let h0 = func <w: float>() => float {
+        vjp(pair.0)(w).1(1.0).0
+    }
+    let h1 = func <w: float>() => float {
+        vjp(pair.1)(w).1(1.0).0
+    }
+    println(grad(h0)<1.0>())
+    println(grad(h1)<1.0>())
+
+    // The same two closures, declared in the other order and placed at the same tuple places.
+    let g2 = func (x: float) => float {
+        return b * x * x
+    }
+    let f2 = func (x: float) => float {
+        return a * x * x
+    }
+    let pair2 = (f2, g2)
+    let k0 = func <w: float>() => float {
+        vjp(pair2.0)(w).1(1.0).0
+    }
+    let k1 = func <w: float>() => float {
+        vjp(pair2.1)(w).1(1.0).0
+    }
+    println(grad(k0)<1.0>())
+    println(grad(k1)<1.0>())
+}

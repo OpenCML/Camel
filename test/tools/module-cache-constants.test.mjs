@@ -3,8 +3,9 @@
 
 /**
  * The module cache's static area, as a run shows it: a unit whose declared graphs hold object
- * constants -- a string, a tuple, a struct, an array -- is written and read back like any other
- * unit.
+ * constants -- a string, a tuple, a struct, an array, an enum value -- is written and read back
+ * like any other unit. An enum value is written as its variant's index and one value per field of
+ * that variant (tag 8, version 3.5), which the reader rebuilds as the enum value.
  *
  * The standard library's six units that hold object constants in a declared graph's static area
  * (`graph`, `io`, `json`, `tensor_definitions`, `tiles`, `tree`) each answer one probe that imports
@@ -291,6 +292,88 @@ const AGGREGATE_EXPECTED = 'one\n7\n8\nhere\n3\n6\n'
     )
 }
 
+// An enum value in a declared graph's static area: an enum is a value made of its variant's index
+// and that variant's fields, and the block carries it as tag 8 followed by the variant index and
+// one value per field (version 3.5). The cold run writes the unit, the warm run reads the values
+// back from the block -- a variant's string field rebuilt with the value's own text -- and what
+// the program prints is the same cache-off, cold and warm.
+const ENUM_LIB = `type Shape = enum { Unit, Pair(int, int), Named { label: string, at: int } }
+
+export func pair() => Shape {
+    return Shape::Pair(2, 3)
+}
+
+export func named() => Shape {
+    return Shape::Named{ label: 'here', at: 4 }
+}
+
+export func unit() => Shape {
+    return Shape::Unit
+}
+`
+const ENUM_MAIN = `import { pair, named, unit } from lib
+
+func main() sync {
+    println(pair())
+    println(named())
+    println(unit())
+}
+`
+{
+    const dir = path.join(work, 'enum')
+    writeFiles(dir, { lib: ENUM_LIB, main: ENUM_MAIN })
+
+    const off = runOff(dir)
+    check(
+        'enum: the cache off runs the program and prints its enum values',
+        off.status === 0 && off.stdout.length > 0,
+        `exit ${off.status}, stdout ${JSON.stringify(off.stdout)}, stderr ${JSON.stringify(off.stderr)}`
+    )
+
+    const rowsCache = path.join(dir, 'rows-cmc')
+    const cold = run(dir, rowsCache, ['--time-phases'])
+    const coldRows = rowsOf(cold.stderr, 'lib')
+    check(
+        'enum: an enum-typed static constant is written as tag 8, so the cold run writes the unit container',
+        cold.status === 0 &&
+            cold.stdout === off.stdout &&
+            namesOf(coldRows).includes('gir') &&
+            namesOf(coldRows).includes('cache.miss') &&
+            !namesOf(coldRows).includes('cache.hit') &&
+            !coldRows.some((row) => row.detail.includes('not part of this block format')) &&
+            containersOf(rowsCache).some((name) => name.startsWith('lib-')),
+        `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, rows ${describe(coldRows)}, containers ${JSON.stringify(
+            containersOf(rowsCache)
+        )}`
+    )
+    const warm = run(dir, rowsCache, ['--time-phases'])
+    const warmRows = rowsOf(warm.stderr, 'lib')
+    check(
+        'enum: the next run reads the enum values back from the container and prints the same answer',
+        warm.status === 0 &&
+            warm.stdout === off.stdout &&
+            namesOf(warmRows).includes('cache.hit') &&
+            !namesOf(warmRows).includes('gir'),
+        `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${describe(warmRows)}`
+    )
+    const bytesCache = path.join(dir, 'bytes-cmc')
+    const coldAgain = run(dir, bytesCache)
+    const warmAgain = run(dir, bytesCache)
+    check(
+        'enum: the cache off, a cold run and a warm run print the same bytes',
+        off.status === 0 &&
+            coldAgain.status === 0 &&
+            warmAgain.status === 0 &&
+            off.stdout === coldAgain.stdout &&
+            coldAgain.stdout === warmAgain.stdout &&
+            off.stderr === coldAgain.stderr &&
+            coldAgain.stderr === warmAgain.stderr,
+        `exit ${off.status}/${coldAgain.status}/${warmAgain.status}, stdout ${JSON.stringify(
+            [off.stdout, coldAgain.stdout, warmAgain.stdout]
+        )}, stderr ${JSON.stringify([off.stderr, coldAgain.stderr, warmAgain.stderr])}`
+    )
+}
+
 // A function value in a declared graph's static area is written by the environment-table key of
 // the graph it names when the tables name that graph (a top-level function or generic instance):
 // the static slot holds a function value whose graph is a declared graph of the same unit, so the
@@ -480,10 +563,11 @@ const FALLIBLE_EXPECTED = 'ok\n7\nsaved\nshown\nno pass\n99\nInvalidArgument\nba
 // answers a miss that names the graph format, compiles the unit from source and writes it again
 // under the format it reads. The header's graph word is the block format's version: 3.1 before the
 // static area carried object constants and a fallible tuple had a description, 3.2 after, 3.3
-// after the static area could carry a function constant, and 3.4 after that constant was written
-// by its environment-table key.
-const GRAPH_FORMAT_33 = 3 * 65536 + 3
+// after the static area could carry a function constant, 3.4 after that constant was written
+// by its environment-table key, and 3.5 after the static area could carry an enum value and an
+// empty slot of any type (written before the slot's type is read).
 const GRAPH_FORMAT_34 = 3 * 65536 + 4
+const GRAPH_FORMAT_35 = 3 * 65536 + 5
 {
     const dir = path.join(work, 'old-format')
     writeFiles(dir, {
@@ -503,8 +587,8 @@ func main() sync {
     const container = containersOf(cache).find((name) => name.startsWith('lib-'))
     const file = container === undefined ? '' : path.join(cache, container)
     const bytes = file === '' ? Buffer.alloc(0) : fs.readFileSync(file)
-    const written = Buffer.from(`graph ${GRAPH_FORMAT_34}`)
-    const earlier = Buffer.from(`graph ${GRAPH_FORMAT_33}`)
+    const written = Buffer.from(`graph ${GRAPH_FORMAT_35}`)
+    const earlier = Buffer.from(`graph ${GRAPH_FORMAT_34}`)
     const at = bytes.indexOf(written)
     check(
         'old format: a cold run writes the container under the graph format this build reads',

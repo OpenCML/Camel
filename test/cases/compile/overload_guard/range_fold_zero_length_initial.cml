@@ -1,0 +1,8 @@
+// `fold`'s function parameter states the accumulator type: `push` writes `acc: int[]`, so `U` is
+// `int[]` before `initial: U` is read. The zero-length initial is `int[0]`, which enters `int[]`.
+// The call resolves and runs, appending each item from the range.
+func push(acc: int[], i: int) => int[] { return acc->append<i> }
+
+func main() sync {
+    println((0 .. 3)->fold<push, [0][0..0]>)
+}

@@ -1,4 +1,4 @@
-# 38 failed in this layer; 0 taken in as known; 40 left in this table, 2 not read here and carried from the baseline
+# 41 failed in this layer; 3 taken in as known; 40 left in this table, 2 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green

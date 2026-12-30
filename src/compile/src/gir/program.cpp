@@ -42,6 +42,7 @@
 #include "camel/runtime/draft_clone.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/static_constant_table.h"
 #include "camel/utils/log.h"
 #include "camel/utils/phase_timer.h"
 
@@ -2853,6 +2854,10 @@ bool Builder::buildFrom(ModuleUnit &unit) {
     // same rules.
     fileRuleHeads(unit);
     if (!inError(&unit)) {
+        // The unit's output is judged before it is handed on: what it produced is what a cache row
+        // would carry and what its callers link against. The check asks the table of constants a
+        // unit can carry, whatever the cache's switch says and for the entry unit too.
+        checkUnitOutput(unit);
         // The unit's record is read back as what its bodies settled to. What a body reaches settles
         // over the calls it makes, so the unit's own inferred resources are published before the
         // record is taken: a function whose measurement only closes over a cycle of its own carries
@@ -2863,6 +2868,59 @@ bool Builder::buildFrom(ModuleUnit &unit) {
         finishUnitCache(unit);
     }
     return !inError(&unit);
+}
+
+void Builder::checkUnitOutput(const ModuleUnit &unit) {
+    if (program_ == nullptr || unit.module == nullptr || unit.diags == nullptr) {
+        return;
+    }
+    // The graphs the unit owns and the graphs nested in them. A root graph another unit owns is
+    // that unit's output, not this one's, and the nested graphs of such a root go with it. The
+    // pairs are (the declaration the graph belongs to, the graph): a nested graph has no
+    // declaration of its own, so it is named by the one its root graph stands for.
+    std::vector<std::pair<const DraftGraphBuilder *, const DraftGraphBuilder *>> graphs;
+    std::unordered_set<const DraftGraphBuilder *> walked;
+    std::function<void(const DraftGraphBuilder *, const DraftGraphBuilder *)> walk;
+    walk = [&](const DraftGraphBuilder *graph, const DraftGraphBuilder *declaration) {
+        if (graph == nullptr || !walked.insert(graph).second) {
+            return;
+        }
+        graphs.emplace_back(declaration, graph);
+        for (const compile_graph_ptr_t &child : graph->subGraphs()) {
+            const auto owner = program_->rootSubGraphOwners_.find(child.get());
+            if (owner != program_->rootSubGraphOwners_.end() && owner->second != &unit) {
+                continue;
+            }
+            walk(child.get(), declaration);
+        }
+    };
+    for (const DraftGraphBuilder *root : ownedGraphs(unit)) {
+        walk(root, root);
+    }
+    for (const auto &[declaration, graph] : graphs) {
+        const camel::runtime::GraphDraft &draft = graph->view();
+        const auto slots                        = draft.staticSlots();
+        const auto types                        = draft.staticSlotTypes();
+        const std::size_t count                 = std::min(slots.size(), types.size());
+        for (std::size_t i = 0; i < count; ++i) {
+            const camel::core::type::Type *outside =
+                camel::runtime::staticConstantOutsideTable(slots[i], types[i]);
+            if (outside == nullptr) {
+                continue;
+            }
+            // The kind is the type the table refused and where it stands; the module and the
+            // declaration are the other two things the report names.
+            const std::string kind =
+                graph == declaration
+                    ? std::format("a constant of type '{}' in the static area", outside->toString())
+                    : std::format(
+                          "a constant of type '{}' in the static area of graph '{}'",
+                          outside->toString(),
+                          graph->name());
+            unit.diags->of(SemanticDiag::UnitOutputOutsideTheTable)
+                .commit(unit.module->name(), declaration->name(), kind);
+        }
+    }
 }
 
 bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {

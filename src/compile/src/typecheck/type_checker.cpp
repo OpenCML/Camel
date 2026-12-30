@@ -41,6 +41,7 @@
 
 #include "../const_eval.h"
 
+#include "argument_positions.h"
 #include "body_reader.h"
 #include "camel/compile/block_position.h"
 #include "camel/compile/gct/literal_entering.h"
@@ -93,7 +94,7 @@
 #include "generics.h"
 #include "instantiation.h"
 #include "loop_types.h"
-#include "name_layers.h"
+#include "name_lookup.h"
 #include "name_table.h"
 #include "overload.h"
 #include "overload_binding.h"
@@ -1177,56 +1178,6 @@ struct TypeChecker::Impl {
     /// The local row a call/value/TAPP use starts from: the innermost local scope that holds the
     /// name, with the function or template nodes that scope declares under it. A local value
     /// binding stops the row with no candidates, as `lookupLocal` does.
-    /// The declarations a `using namespace` in force brings under `written`
-    /// (`Builder::throughUsing` for a namespace of this module): each opened namespace, relative to
-    /// the namespace the code is written in, joins with `written` to a top-level declaration of the
-    /// module. A function of a namespace is written at the module's top level under its qualified
-    /// name, so the table answers for it once the qualified name is formed; a qualified name the
-    /// module does not declare is left to the opened row.
-    bool usingNamespaceRow(const std::string &written, RowView &row) const {
-        const name::ModuleNames *table = names.find(&module);
-        if (table == nullptr) {
-            return false;
-        }
-        for (const std::vector<Reference> *frame : usingFrames_) {
-            if (frame == nullptr) {
-                continue;
-            }
-            for (const Reference &using_ : *frame) {
-                const std::string prefixed = using_.toString() + "::" + written;
-                for (size_t depth = namespacePath_.size() + 1; depth-- > 0;) {
-                    const std::string candidate =
-                        camel::compile::joinedName(namespacePath_, depth, prefixed);
-                    if (!declaresAtTopLevel(candidate)) {
-                        continue;
-                    }
-                    if (const auto functions = table->functions.find(candidate);
-                        functions != table->functions.end()) {
-                        for (const name::Declaration *declaration : functions->second) {
-                            if (declaration != nullptr) {
-                                row.declarations.push_back(declaration);
-                            }
-                        }
-                    }
-                    if (const auto generics = table->generics.find(candidate);
-                        generics != table->generics.end()) {
-                        for (const name::Declaration *declaration : generics->second) {
-                            if (declaration != nullptr) {
-                                row.declarations.push_back(declaration);
-                            }
-                        }
-                    }
-                    if (!row.declarations.empty()) {
-                        row.held = true;
-                        row.own  = false;
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
     RowView rowForName(const std::string &written, std::vector<const gct::Node *> &local) const {
         RowView row;
         // A condition read for a call from another module resolves its predicate where the
@@ -1290,21 +1241,7 @@ struct TypeChecker::Impl {
                 row.ownNative = true;
                 return row;
             }
-            const auto add = [&](const auto &found) {
-                for (const name::Declaration *declaration : found) {
-                    if (declaration != nullptr) {
-                        row.declarations.push_back(declaration);
-                    }
-                }
-            };
-            if (auto functions = table->functions.find(preludeName);
-                functions != table->functions.end()) {
-                add(functions->second);
-            }
-            if (auto generics = table->generics.find(preludeName);
-                generics != table->generics.end()) {
-                add(generics->second);
-            }
+            declarationsUnder(*table, preludeName, row.declarations);
             if (!row.declarations.empty()) {
                 row.held = true;
                 return row;
@@ -1322,93 +1259,57 @@ struct TypeChecker::Impl {
         }
         row.own = false;
 
-        for (auto head = headStack_.rbegin(); !foreign && head != headStack_.rend(); ++head) {
-            if (*head == nullptr) {
-                continue;
-            }
-            if (names.headAnswer(**head, written) != name::ExportAnswer::Entity) {
-                continue;
-            }
-            row.held                           = true;
-            const name::ModuleNames *headTable = names.find(head->get());
-            if (headTable == nullptr) {
+        if (!foreign) {
+            if (const auto *head = headExportingEntity(names, headStack_, written);
+                head != nullptr) {
+                row.held                           = true;
+                const name::ModuleNames *headTable = names.find(head);
+                if (headTable == nullptr) {
+                    return row;
+                }
+                // The head's own operator declarations are not in its declaration list
+                // (`exportedDeclarations` holds the value declarations); their group is read from
+                // the head module itself, as the caller's own layer reads the caller's groups.
+                row.owner = head;
+                for (const name::Declaration *declaration :
+                     headTable->exportedDeclarations(written)) {
+                    if (declaration != nullptr) {
+                        row.declarations.push_back(declaration);
+                    }
+                }
                 return row;
             }
-            // The head's own operator declarations are not in its declaration list
-            // (`exportedDeclarations` holds the value declarations); their group is read from the
-            // head module itself, as the caller's own layer reads the caller's groups.
-            row.owner = head->get();
-            for (const name::Declaration *declaration : headTable->exportedDeclarations(written)) {
-                if (declaration != nullptr) {
-                    row.declarations.push_back(declaration);
-                }
-            }
-            return row;
         }
 
-        for (const NameRowMeaning &meaning : rowsFrom(NameRow::ImportedByName)) {
-            switch (meaning.row) {
-            case NameRow::ImportedByName: {
-                const name::RowResult found =
-                    names.importedRow(*lookupModule, NameRow::ImportedByName, written, false);
-                if (found.status == name::RowResult::Status::Held) {
-                    row.held         = true;
-                    row.builtin      = found.builtin;
-                    row.imported     = !found.builtin;
-                    row.declarations = found.declarations;
-                    return row;
-                }
-                continue;
-            }
-            case NameRow::UsingNamespace:
-                if (!foreign && usingDepth_ > 0) {
-                    if (usingNamespaceRow(written, row)) {
-                        return row;
-                    }
-                    row.held   = true;
-                    row.opened = true;
-                    return row;
-                }
-                continue;
-            case NameRow::EveryImport: {
-                const name::RowResult found =
-                    names.importedRow(*lookupModule, NameRow::EveryImport, written, false);
-                if (found.status == name::RowResult::Status::Absent) {
-                    continue;
-                }
-                row.held         = true;
-                row.builtin      = found.builtin;
-                row.imported     = !found.builtin;
-                row.declarations = found.declarations;
-                return row;
-            }
-            case NameRow::AmbientImport: {
-                const name::RowResult found =
-                    names.importedRow(*lookupModule, NameRow::AmbientImport, written, false);
-                if (found.status == name::RowResult::Status::Absent) {
-                    continue;
-                }
-                row.held         = true;
-                row.builtin      = found.builtin;
-                row.imported     = !found.builtin;
-                row.declarations = found.declarations;
-                return row;
-            }
-            case NameRow::Prelude: {
-                const name::RowResult found =
-                    names.importedRow(*lookupModule, NameRow::Prelude, preludeName, false);
-                if (found.status != name::RowResult::Status::Held) {
-                    continue;
-                }
-                row.held         = true;
-                row.builtin      = true;
-                row.declarations = found.declarations;
-                return row;
-            }
-            default:
-                continue;
+        ImportRowAnswer usingAnswer;
+        const bool usingInForce = !foreign && usingDepth_ > 0;
+        if (usingInForce) {
+            usingAnswer.answered = true;
+            usingAnswer.held     = true;
+            if (!usingNamespaceRow(
+                    names,
+                    module,
+                    usingFrames_,
+                    namespacePath_,
+                    written,
+                    usingAnswer.declarations)) {
+                usingAnswer.opened = true;
             }
         }
+        const ImportRowAnswer answer = importRowAnswer(
+            names,
+            *lookupModule,
+            written,
+            preludeName,
+            usingInForce ? &usingAnswer : nullptr);
+        if (!answer.answered) {
+            return row;
+        }
+        row.held         = true;
+        row.builtin      = answer.builtin;
+        row.imported     = answer.imported;
+        row.opened       = answer.opened;
+        row.declarations = answer.declarations;
         return row;
     }
 
@@ -4704,20 +4605,6 @@ struct TypeChecker::Impl {
         return typeOfDeclaration(*declarations.front());
     }
 
-    Type *typeFromRow(const name::RowResult &row) const {
-        if (row.status != name::RowResult::Status::Held) {
-            return nullptr;
-        }
-        return typeFromDeclarations(row.declarations);
-    }
-
-    bool declaresAtTopLevel(const std::string &name) const {
-        if (const name::ModuleNames *table = names.find(&module); table != nullptr) {
-            return table->declaresAtTopLevel(name);
-        }
-        return false;
-    }
-
     /// The name the module row is asked under (`Builder::moduleLevelName`): a name a local scope
     /// declares is read as written; else the candidate the namespace chain from the innermost
     /// namespace out names, and the written name when none is declared at the top level.
@@ -4734,65 +4621,12 @@ struct TypeChecker::Impl {
     /// top level. `moduleLevelName` asks the local scopes first; a read that has asked them asks
     /// this half only.
     std::string moduleLevelNameOutsideLocal(const std::string &written) const {
-        std::string own         = written;
-        const std::string &self = module.name();
-        if (!self.empty() && own.starts_with(self + "::")) {
-            own.erase(0, self.size() + 2);
-        }
-        for (size_t depth = namespacePath_.size() + 1; depth-- > 0;) {
-            const std::string candidate = camel::compile::joinedName(namespacePath_, depth, own);
-            if (declaresAtTopLevel(candidate)) {
-                return candidate;
-            }
-        }
-        return written;
+        return moduleLevelNameOf(module, namespacePath_, written, names);
     }
 
-    /// The namespace path of a top-level declaration (`Builder::namespacesOf`): the tree's own
-    /// record when it has one, else the path its written name (or the first bound name of the
-    /// statement) states.
+    /// The namespace path of a top-level declaration (`Builder::namespacesOf`).
     std::vector<std::string> namespacesOf(const gct::node_ptr_t &node) const {
-        if (const std::vector<std::string> *path = tree.namespaceOf(node); path != nullptr) {
-            return *path;
-        }
-        std::string named =
-            node->type() == gct::NodeKind::DECL || node->type() == gct::NodeKind::FUNC ||
-                    node->type() == gct::NodeKind::NREF || node->type() == gct::NodeKind::DREF
-                ? node->name()
-                : std::string();
-        if (named.empty()) {
-            std::vector<std::string> bound;
-            name::collectTopLevelBoundNames(node, bound);
-            for (const std::string &candidate : bound) {
-                if (!pathOfName(candidate).empty()) {
-                    named = candidate;
-                    break;
-                }
-            }
-        }
-        return pathOfName(named);
-    }
-
-    /// The value type of a name the table lists as an operator group: a native function that also
-    /// stands as the module's operator for its own name (`nodes(d: Graph) => Node[]`). Its one
-    /// declaration's signature is the type a value use of the name has; a group of several
-    /// overloads has no one type, and a declaration with an open or rest signature no stated one.
-    Type *typeOfOperatorValue(const name::Declaration &decl) const {
-        if (decl.when != nullptr || decl.pass || decl.module == nullptr) {
-            return nullptr;
-        }
-        const name::ModuleNames *declaring = names.find(decl.module);
-        if (declaring == nullptr || declaring->decoratedNames.contains(decl.name)) {
-            return nullptr;
-        }
-        Type *signature = const_cast<camel::core::type::FunctionType *>(decl.signature);
-        auto *funcType  = camel::core::type::asFunctionType(signature);
-        if (funcType == nullptr || !isConcrete(signature) || !funcType->hasExitType() ||
-            !isConcrete(funcType->exitType()) || funcType->hasRest() || funcType->hasConstas() ||
-            funcType->hasWithRest()) {
-            return nullptr;
-        }
-        return signature;
+        return namespacePathOf(tree.namespaceOf(node), node);
     }
 
     /// Whether the module's own declarations answer for `preludeName` (`moduleLevelName`'s
@@ -4816,7 +4650,7 @@ struct TypeChecker::Impl {
         if (table->operators.contains(preludeName)) {
             const auto &group = table->operators.at(preludeName);
             type              = group.size() == 1 && group.front() != nullptr
-                                    ? typeOfOperatorValue(*group.front())
+                                    ? operatorValueType(*group.front(), names)
                                     : nullptr;
             return true;
         }
@@ -4881,67 +4715,32 @@ struct TypeChecker::Impl {
         }
         /// The BlockHead row (`resolveValueName`'s BlockHead case): the innermost head whose
         /// module exports the name as a value answers; a head that exports a tag does not.
-        for (auto head = headStack_.rbegin(); head != headStack_.rend(); ++head) {
-            if (*head == nullptr) {
-                continue;
-            }
-            if (names.headAnswer(**head, written) != name::ExportAnswer::Entity) {
-                continue;
-            }
-            const name::ModuleNames *headTable = names.find(head->get());
+        if (const auto *head = headExportingEntity(names, headStack_, written); head != nullptr) {
+            const name::ModuleNames *headTable = names.find(head);
             if (headTable == nullptr) {
                 return nullptr; // a C++ head module: its entity has no declaration to type
             }
             return typeFromDeclarations(headTable->exportedDeclarations(written));
         }
-        for (const NameRowMeaning &meaning : rowsFrom(NameRow::ImportedByName)) {
-            switch (meaning.row) {
-            case NameRow::ImportedByName: {
-                const name::RowResult row =
-                    names.importedRow(module, NameRow::ImportedByName, written, false);
-                if (row.status == name::RowResult::Status::Held) {
-                    return typeFromRow(row);
-                }
-                continue;
-            }
-            case NameRow::UsingNamespace:
-                // A `using namespace` in force opens names this stage does not read yet: the
-                // builder may take one from this module or an import, so the lookup stops here.
-                if (usingDepth_ > 0) {
-                    return nullptr;
-                }
-                continue;
-            case NameRow::EveryImport: {
-                const name::RowResult row =
-                    names.importedRow(module, NameRow::EveryImport, written, false);
-                if (row.status == name::RowResult::Status::Absent) {
-                    continue;
-                }
-                return typeFromRow(row); // held, with or without an exported value: stops here
-            }
-            case NameRow::AmbientImport: {
-                const name::RowResult row =
-                    names.importedRow(module, NameRow::AmbientImport, written, false);
-                if (row.status == name::RowResult::Status::Absent) {
-                    continue;
-                }
-                return typeFromRow(row);
-            }
-            case NameRow::Prelude: {
-                // The prelude's entity is the prelude's export of the module-qualified name; a
-                // prelude that is this module itself answers nothing (`preludeEntity`).
-                const name::RowResult row =
-                    names.importedRow(module, NameRow::Prelude, preludeName, false);
-                if (row.status != name::RowResult::Status::Held) {
-                    continue;
-                }
-                return typeFromRow(row);
-            }
-            default:
-                continue;
-            }
+        ImportRowAnswer usingAnswer;
+        const bool usingInForce = usingDepth_ > 0;
+        if (usingInForce) {
+            // A `using namespace` in force opens names this stage does not read yet: the builder
+            // may take one from this module or an import, so the lookup stops here.
+            usingAnswer.answered = true;
+            usingAnswer.held     = true;
+            usingAnswer.opened   = true;
         }
-        return nullptr;
+        const ImportRowAnswer answer = importRowAnswer(
+            names,
+            module,
+            written,
+            preludeName,
+            usingInForce ? &usingAnswer : nullptr);
+        if (!answer.answered) {
+            return nullptr;
+        }
+        return answer.entity ? typeFromDeclarations(answer.declarations) : nullptr;
     }
 
     /// The answers one value name read needs, resolved once: the module-level name the rows are
@@ -4982,15 +4781,7 @@ struct TypeChecker::Impl {
         if (conditionModule_ != nullptr && conditionModule_ != &module) {
             return nullptr;
         }
-        for (auto head = headStack_.rbegin(); head != headStack_.rend(); ++head) {
-            if (*head == nullptr) {
-                continue;
-            }
-            if (names.headAnswer(**head, name) == name::ExportAnswer::Entity) {
-                return head->get();
-            }
-        }
-        return nullptr;
+        return headExportingEntity(names, headStack_, name);
     }
 
     /// The value type of a name a module layer holds as an entity without a value declaration: a
@@ -7137,18 +6928,8 @@ struct TypeChecker::Impl {
             return;
         }
         const Candidate *selected = resolution.selectedCandidate();
-        if (selected == nullptr || selected->signature == nullptr) {
-            return;
-        }
-        const camel::core::type::FunctionType *signature = selected->signature;
-        bool hasVarParameter                             = false;
-        for (size_t i = 0; i < signature->withTypesCount() && !hasVarParameter; ++i) {
-            hasVarParameter = signature->withIsVarAt(i);
-        }
-        for (size_t i = 0; i < signature->normTypesCount() && !hasVarParameter; ++i) {
-            hasVarParameter = signature->normIsVarAt(i);
-        }
-        if (!hasVarParameter) {
+        if (selected == nullptr || selected->signature == nullptr ||
+            !hasVarParameter(*selected->signature)) {
             return;
         }
         const BindingPlan plan = planBinding(site, resolution.candidates);
@@ -7156,32 +6937,9 @@ struct TypeChecker::Impl {
         if (!completeForCandidate(plan, site, *selected, bound)) {
             return;
         }
-        const auto check = [&](const std::vector<ArgView> &args, size_t fixedCount, bool with) {
-            const size_t count = std::min(fixedCount, args.size());
-            for (size_t position = 0; position < count; ++position) {
-                const bool isVar =
-                    with ? signature->withIsVarAt(position) : signature->normIsVarAt(position);
-                if (!isVar) {
-                    continue;
-                }
-                const ArgView &argument = args[position];
-                if (argument.node == nullptr || argument.missing || argument.fromDefault ||
-                    argument.left) {
-                    continue;
-                }
-                noteCapturedWrite(CaptureWriteForm::VarArg, argument.node, argument.node->origin());
-            }
-        };
-        const size_t fixedNorm =
-            signature->hasRest()
-                ? (signature->normTypesCount() > 0 ? signature->normTypesCount() - 1 : 0)
-                : signature->normTypesCount();
-        const size_t fixedWith =
-            signature->hasWithRest()
-                ? (signature->withTypesCount() > 0 ? signature->withTypesCount() - 1 : 0)
-                : signature->withTypesCount();
-        check(bound.withArgs, fixedWith, true);
-        check(bound.normArgs, fixedNorm, false);
+        for (const gct::node_ptr_t &node : varPositionArguments(*selected->signature, bound)) {
+            noteCapturedWrite(CaptureWriteForm::VarArg, node, node->origin());
+        }
     }
 
     /// A lambda whose parameter types were left unwritten and whose body has not been walked yet.
@@ -7471,18 +7229,14 @@ struct TypeChecker::Impl {
         if (call == nullptr) {
             return;
         }
-        // The candidates the position must hold for: the one chosen, or every candidate the
-        // choice still waits on (a `when` condition the checker leaves to the builder).
-        const bool chosen = resolution.status == Resolution::Status::Selected;
-        // A call the position refused because a function-typed argument cannot be filled
-        // (`apply(both, 5)`): the arguments keep their function-typed positions so the record
-        // states the defaults a declaration fills or the parameter it leaves without a value.
-        // Only a call of one declaration, or a call through a value whose function type states
-        // its parameters; a name of several declarations keeps the report its own reading gives.
-        const bool callRefused = !chosen && resolution.status == Resolution::Status::NoMatch &&
-                                 site.kind == UseSiteKind::Call;
-        const bool fillOnly    = callRefused && resolution.candidates.size() == 1;
-        const bool valueFill   = callRefused && resolution.candidates.empty();
+        // The candidates the position must hold for: the one chosen, the one declaration a
+        // refused call fills its positions from, or every candidate the choice still waits on
+        // (a `when` condition the checker leaves to the builder). A call the position refused
+        // because a function-typed argument cannot be filled (`apply(both, 5)`) keeps its
+        // arguments' function-typed positions so the record states the defaults a declaration
+        // fills or the parameter it leaves without a value.
+        const ArgumentPositionSource source = argumentPositionSource(site, resolution);
+        const bool chosen                   = source.chosen;
         // The function type a call through a value states: the callee's own walk, or the binding
         // its name reads. A call through a value or a computed function (a field, a call's
         // result) has no declaration under the written name to choose from.
@@ -7505,111 +7259,42 @@ struct TypeChecker::Impl {
             }
             return calleeType;
         };
-        std::vector<const Candidate *> standing;
         const camel::core::type::FunctionType *valueHead = nullptr;
-        bool valueCall                                   = false;
-        if (chosen) {
-            if (site.kind != UseSiteKind::Call) {
-                return;
-            }
-            if (const Candidate *candidate = resolution.selectedCandidate(); candidate != nullptr) {
-                standing.push_back(candidate);
-            }
-        } else if (fillOnly) {
-            standing.push_back(&resolution.candidates.front());
-        } else if (valueFill) {
+        if (source.valueStated) {
             // A call through a value (`let ap = apply; ap(both, 5)`): the value's function type
             // states its parameters, read from the callee's walk or the binding the callee name
-            // reads.
+            // reads. A call through a computed function (a field, a call's result) is the same.
             valueHead = camel::core::type::asFunctionType(valueCalleeType());
             if (valueHead == nullptr) {
                 return;
             }
-        } else if (
-            resolution.status == Resolution::Status::Undecided &&
-            (site.kind == UseSiteKind::Call || site.kind == UseSiteKind::Operator)) {
-            if (!resolution.undecided.empty()) {
-                for (const size_t index : resolution.undecided) {
-                    if (index < resolution.candidates.size()) {
-                        standing.push_back(&resolution.candidates[index]);
-                    }
-                }
-            } else {
-                // A choice the resolver left to a later stage as a whole (`undecidedResolution`):
-                // every candidate it gathered is one the choice waits on.
-                for (const Candidate &candidate : resolution.candidates) {
-                    standing.push_back(&candidate);
-                }
-            }
-            if (standing.empty()) {
-                // A call through a value or a computed function (a field, a call's result): the
-                // callee's function type states the positions of its arguments, as a declaration
-                // name's does for a call written with it.
-                valueHead = camel::core::type::asFunctionType(valueCalleeType());
-                if (valueHead == nullptr) {
-                    return;
-                }
-                valueCall = true;
-            }
-        } else {
+        }
+        const bool fillingOnly = source.fillsOnly;
+        const bool valueCall   = source.valueStated && !fillingOnly;
+        if (source.holders.empty() && valueHead == nullptr) {
             return;
         }
-        if (standing.empty() && valueHead == nullptr) {
-            return;
-        }
-        const auto signatureOf =
-            [&](const Candidate *candidate) -> const camel::core::type::FunctionType * {
-            // A recorded position is read from the signature the candidate writes: while the
-            // choice waits on a condition, the written declaration is what states the position
-            // (`undecidedSignatures` settles a deferred lambda argument instead).
-            return chosen ? resolution.positionSignature(*candidate) : candidate->signature;
-        };
-        const auto usable = [&](const Candidate *candidate) {
-            if (candidate->signature == nullptr || candidate->restParams || candidate->withRest) {
-                return false;
-            }
-            // The chosen candidate's signature is the one the builder reads; a candidate the
-            // choice still waits on must be a written declaration (any form, a native operator
-            // rule included: the `with` clause of `rewrite` names `rules: Rule[]`), the only kind
-            // whose parameters state a position before the later stage answers. A declaration
-            // with clauses beside its parameters (a `when` condition) is still written:
-            // `decorated` only keeps it out of the chosen path.
-            if (chosen || fillOnly) {
-                return !candidate->native && !candidate->decorated &&
-                       (candidate->form == Candidate::Form::CamelFunction ||
-                        candidate->form == Candidate::Form::CamelGeneric);
-            }
-            return true;
-        };
-        const camel::core::type::FunctionType *head =
-            valueHead != nullptr ? valueHead : signatureOf(standing.front());
-        if (head == nullptr || (valueHead == nullptr && (head->hasRest() || head->hasWithRest()))) {
-            return;
-        }
-        for (const Candidate *candidate : standing) {
-            const camel::core::type::FunctionType *signature = signatureOf(candidate);
-            if (!usable(candidate) || signature == nullptr || signature->hasRest() ||
-                signature->hasWithRest()) {
-                return;
-            }
-            if (!chosen && (signature->withTypesCount() != head->withTypesCount() ||
-                            signature->normTypesCount() != head->normTypesCount())) {
+        const bool strict                           = chosen || fillingOnly;
+        const camel::core::type::FunctionType *head = valueHead;
+        if (head == nullptr) {
+            head = argumentPositionHead(source.holders, resolution, chosen, strict);
+            if (head == nullptr) {
                 return;
             }
         }
-        const bool fillingOnly = fillOnly || valueFill;
         const auto record = [&](const gct::node_ptr_t &argument, size_t slot, bool with) {
             if (argument == nullptr || argument->type() == gct::NodeKind::FUNC) {
                 return;
             }
-            Type *position = with ? head->withTypeAt(slot) : head->normTypeAt(slot);
-            if (position == nullptr || containsTypeVar(position)) {
-                return;
-            }
+            Type *position =
+                agreedArgumentPosition(source.holders, head, resolution, chosen, with, slot);
             // A call through a value or a computed function: a literal's slots are read at the
             // position the callee states, and a declaration name at a function-typed position
             // keeps the fit's fill or refusal, as a call written with a name does.
             if (valueCall) {
+                if (position == nullptr) {
+                    return;
+                }
                 if (position->code() == TypeCode::Function) {
                     if (argument->type() == gct::NodeKind::DREF ||
                         argument->type() == gct::NodeKind::WITH) {
@@ -7623,17 +7308,13 @@ struct TypeChecker::Impl {
                 }
                 return;
             }
+            if (position == nullptr) {
+                return;
+            }
             if (fillingOnly && (position->code() != TypeCode::Function ||
                                 (argument->type() != gct::NodeKind::DREF &&
                                  argument->type() != gct::NodeKind::WITH))) {
                 return;
-            }
-            for (size_t i = 1; i < standing.size(); ++i) {
-                const camel::core::type::FunctionType *signature = signatureOf(standing[i]);
-                Type *other = with ? signature->withTypeAt(slot) : signature->normTypeAt(slot);
-                if (other == nullptr || !other->equals(position)) {
-                    return;
-                }
             }
             if (findRecord(argument) != nullptr) {
                 recordValueArgumentPosition(argument, position, fillingOnly);
@@ -7651,8 +7332,7 @@ struct TypeChecker::Impl {
         };
         const auto writtenBy = [&](const std::vector<std::optional<std::string>> *names,
                                    size_t written,
-                                   size_t base,
-                                   size_t count,
+                                   bool with,
                                    size_t &slot) -> bool {
             if (names == nullptr || written >= names->size() || !(*names)[written].has_value() ||
                 (*names)[written]->empty()) {
@@ -7663,26 +7343,23 @@ struct TypeChecker::Impl {
                 // still waits on a later stage has no one signature to read them from.
                 return false;
             }
-            const std::string &name = *(*names)[written];
-            for (size_t i = 0; i < count; ++i) {
-                if (name == head->argNameAt(base + i)) {
-                    slot = i;
-                    return true;
-                }
+            const std::optional<size_t> named = namedArgumentSlot(*head, *(*names)[written], with);
+            if (!named.has_value()) {
+                return false;
             }
-            return false;
+            slot = *named;
+            return true;
         };
         const auto write = [&](const gct::node_ptr_t &owner, bool with) {
             if (owner == nullptr) {
                 return;
             }
             const size_t count = with ? head->withTypesCount() : head->normTypesCount();
-            const size_t base  = with ? 0 : head->withTypesCount();
             const auto *names  = tree.argumentNamesOf(owner);
             for (size_t i = 1; i < owner->size(); ++i) {
                 const size_t written = i - 1;
                 size_t slot          = written;
-                if (!writtenBy(names, written, base, count, slot) || slot >= count) {
+                if (!writtenBy(names, written, with, slot) || slot >= count) {
                     continue;
                 }
                 record(owner->at(i), slot, with);
@@ -7848,10 +7525,11 @@ struct TypeChecker::Impl {
         if (call == nullptr) {
             return false;
         }
-        bool changed        = false;
-        bool fromWaiting              = false;
-        const bool selected           = resolution.status == Resolution::Status::Selected;
-        const FunctionType *signature = nullptr;
+        bool changed                    = false;
+        const DeferredPosition deferred = deferredArgumentPosition(resolution);
+        const FunctionType *signature   = deferred.signature;
+        const bool fromWaiting          = deferred.fromWaiting;
+        const bool selected             = resolution.status == Resolution::Status::Selected;
         // A call through a value (`let p = apply; p(func (x) { ... }, 3)`): the position is the
         // value's own function type, read from what the callee's walk recorded or, where the
         // callee's name keeps no record, from the binding the name reads.
@@ -7880,65 +7558,15 @@ struct TypeChecker::Impl {
         // whose arguments fit none) gives them nothing to take a position from. A call through a
         // value or a call still waiting on a type variable gives no refusal of its own.
         bool refuse = false;
-        if (selected) {
-            const Candidate *candidate = resolution.selectedCandidate();
-            if (candidate != nullptr && candidate->signature != nullptr && !candidate->decorated) {
-                signature = resolution.positionSignature(*candidate);
+        if (!selected && resolution.status != Resolution::Status::Undecided) {
+            if (site.operatorSite) {
+                refuse = false;
+            } else if (site.row.held || !site.localCandidates.empty()) {
+                refuse = resolution.status == Resolution::Status::Ambiguous ||
+                         resolution.status == Resolution::Status::NoMatch;
+            } else if (valueCalleeCall()) {
+                signature = valueCalleeSignature();
             }
-        } else if (resolution.status == Resolution::Status::Undecided) {
-            // The call is still waiting on a type this stage does not have (a name whose recorded
-            // type is missing, an argument the fit cannot settle). The builder still chooses the
-            // declaration; where the waiting candidates leave one program declaration, or agree
-            // on the signature, its parameters are the position the lambda arguments take.
-            const Candidate *chosen             = nullptr;
-            const FunctionType *chosenSignature = nullptr;
-            const Candidate *own                = nullptr;
-            const FunctionType *ownSignature    = nullptr;
-            size_t ownCount                     = 0;
-            bool agree                          = true;
-            for (size_t entry = 0; entry < resolution.undecided.size(); ++entry) {
-                const size_t index = resolution.undecided[entry];
-                if (index >= resolution.candidates.size()) {
-                    continue;
-                }
-                const Candidate &candidate = resolution.candidates[index];
-                if (candidate.signature == nullptr || candidate.decorated) {
-                    continue;
-                }
-                // The signature the fit's bindings have settled, where the resolver recorded one:
-                // the position's parameters are the types the call fixed, its exit may still be
-                // the variable the condition waits on.
-                const FunctionType *candidateSignature =
-                    resolution.positionSignature(candidate, entry);
-                if (chosen == nullptr) {
-                    chosen          = &candidate;
-                    chosenSignature = candidateSignature;
-                } else if (!chosenSignature->equals(
-                               const_cast<FunctionType *>(candidateSignature))) {
-                    agree = false;
-                }
-                if (candidate.node != nullptr) {
-                    own          = &candidate;
-                    ownSignature = candidateSignature;
-                    ++ownCount;
-                }
-            }
-            if (chosen != nullptr && agree) {
-                signature   = chosenSignature;
-                fromWaiting = true;
-            } else if (ownCount == 1 && own != nullptr) {
-                // The candidates disagree: the module's own declaration is the one the builder's
-                // choice reads, and its parameters state the position.
-                signature   = ownSignature;
-                fromWaiting = true;
-            }
-        } else if (site.operatorSite) {
-            refuse = false;
-        } else if (site.row.held || !site.localCandidates.empty()) {
-            refuse = resolution.status == Resolution::Status::Ambiguous ||
-                     resolution.status == Resolution::Status::NoMatch;
-        } else if (valueCalleeCall()) {
-            signature = valueCalleeSignature();
         }
         if (signature == nullptr && resolution.status == Resolution::Status::Undecided &&
             valueCalleeCall()) {
@@ -7946,41 +7574,6 @@ struct TypeChecker::Impl {
             // of; the value's function type is the position its argument lambdas take.
             signature = valueCalleeSignature();
         }
-        // The position of argument `slot` of a list: its declared parameter, or none past the
-        // fixed ones -- a rest or `with` pack parameter gives its arguments no expected type,
-        // as the builder gives them none.
-        const auto positionAt = [](const FunctionType *type, size_t slot, bool with) -> Type * {
-            const size_t count = with ? type->withTypesCount() : type->normTypesCount();
-            const bool packed  = with ? type->hasWithRest() : type->hasRest();
-            if (packed) {
-                const size_t fixed =
-                    count > 0 ? count - 1 - (with ? 0 : type->normConstasCount()) : 0;
-                if (slot < fixed) {
-                    return with ? type->withTypeAt(slot) : type->normTypeAt(slot);
-                }
-                if (!with && slot < count && type->normIsConstasAt(slot)) {
-                    return type->normTypeAt(slot);
-                }
-                return nullptr;
-            }
-            return slot < count ? (with ? type->withTypeAt(slot) : type->normTypeAt(slot))
-                                : nullptr;
-        };
-        const auto namedSlot = [&](const FunctionType *type,
-                                   const std::string &name,
-                                   bool with) -> std::optional<size_t> {
-            const size_t count = with ? type->withTypesCount() : type->normTypesCount();
-            const size_t base  = with ? 0 : type->withTypesCount();
-            if (!type->hasArgNames()) {
-                return std::nullopt;
-            }
-            for (size_t i = 0; i < count; ++i) {
-                if (base + i < type->argNamesCount() && name == type->argNameAt(base + i)) {
-                    return i;
-                }
-            }
-            return std::nullopt;
-        };
         const auto complete = [&](const gct::node_ptr_t &argument, Type *position) {
             if (!isDeferredLambdaArgument(argument)) {
                 return;
@@ -8063,12 +7656,12 @@ struct TypeChecker::Impl {
                 }
                 size_t slot = i - 1;
                 if (written.has_value() && !written->empty()) {
-                    if (const auto named = namedSlot(signature, *written, with);
+                    if (const auto named = namedArgumentSlot(*signature, *written, with);
                         named.has_value()) {
                         slot = *named;
                     }
                 }
-                complete(argument, positionAt(signature, slot, with));
+                complete(argument, argumentPositionAt(*signature, slot, with));
             }
         };
         if (withNode != nullptr) {

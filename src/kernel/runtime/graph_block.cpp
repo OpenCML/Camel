@@ -11,18 +11,21 @@
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/rtdata/variant.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/enum.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/pure.h"
 #include "camel/core/type/stable.h"
 #include "camel/graph/graph_view.h"
 #include "camel/graph/node_kind.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/static_constant_table.h"
 #include "runtime/graph_build.h"
 
 #include <algorithm>
@@ -80,23 +83,8 @@ enum StaticConstantTag : std::uint8_t {
     kStaticConstantTuple        = 5,
     kStaticConstantStruct       = 6,
     kStaticConstantFunction     = 7,
+    kStaticConstantEnum         = 8,
 };
-
-// The object types the static area encodes; a scalar is not here because it is written as its word.
-bool supportedStaticConstantType(const Type *type) {
-    switch (type->code()) {
-    case TypeCode::String:
-    case TypeCode::Complex64:
-    case TypeCode::Complex128:
-    case TypeCode::Array:
-    case TypeCode::Tuple:
-    case TypeCode::Struct:
-    case TypeCode::Function:
-        return true;
-    default:
-        return false;
-    }
-}
 
 enum BlockFlag : std::uint32_t {
     kBlockHasPermissions = 1u << 0,
@@ -765,11 +753,12 @@ std::string encodePorts(const GCGraph &graph) {
     return ports;
 }
 
-// One value of the static area, by its slot's type. A scalar is its word; an object constant is a
-// tag and a payload that the type says how to read. The constants written here are the ones the
-// reader rebuilds: a string, a complex number, an array, a tuple, a struct and a function value.
-// Anything else refuses the whole encoding, so the unit is compiled from source on every run
-// instead of being written unreadable.
+// One value of the static area, by its slot's type. A scalar is its word; an empty slot is tag 0
+// before the type is read; an object constant is a tag and a payload that the type says how to
+// read. The constants written here are the ones the reader rebuilds, the kinds the table of
+// `staticConstantTypeInTable` names: a string, a complex number, an array, a tuple, a struct, a
+// function value and an enum value. Anything else refuses the whole encoding, so the unit is
+// compiled from source on every run instead of being written unreadable.
 void appendStaticConstant(
     const GCGraph &graph, const GraphBlockEncodeContext &context, slot_t slot, const Type *type,
     std::string &out) {
@@ -780,14 +769,60 @@ void appendStaticConstant(
         appendU64(out, static_cast<std::uint64_t>(slot));
         return;
     }
-    if (!supportedStaticConstantType(type)) {
+    // An empty slot is written before its type is asked about: the table says what a value of a
+    // type is, and an empty slot is no value of any type (units.cn.md section 3.1). A type the
+    // table does not name therefore still enters as an empty slot, which is how a constant of an
+    // out-of-table type that was made as a graph's empty placeholder is carried at all.
+    if (slot == NullSlot) {
+        appendU8(out, kStaticConstantNull);
+        return;
+    }
+    // The one table of the kinds a constant area carries: the writer, the reader and the check a
+    // unit's output gets all ask it, so the three cannot drift apart.
+    if (!camel::runtime::staticConstantTypeInTable(type)) {
         fail(
             std::format(
                 "a constant of type '{}' in the static area is not part of this block format",
                 type->toString()));
     }
-    if (slot == NullSlot) {
-        appendU8(out, kStaticConstantNull);
+    if (const auto *enumType = camel::core::type::asEnumType(type); enumType != nullptr) {
+        const auto *value = fromSlot<camel::core::rtdata::Variant *>(slot);
+        if (value == nullptr) {
+            fail("an enum constant in the static area is null");
+        }
+        if (!enumType->complete() || enumType->pending()) {
+            fail(
+                std::format(
+                    "an enum constant of type '{}' in the static area has variants this block "
+                    "format does not know",
+                    type->toString()));
+        }
+        const std::uint32_t variantTag = value->tag();
+        if (variantTag >= enumType->variantCount()) {
+            fail(
+                std::format(
+                    "an enum constant of type '{}' names variant {}, and the type declares {} "
+                    "variant(s)",
+                    type->toString(),
+                    variantTag,
+                    enumType->variantCount()));
+        }
+        const camel::core::type::EnumVariant &variant = enumType->variant(variantTag);
+        if (value->fieldCount() != variant.fieldTypes.size()) {
+            fail(
+                std::format(
+                    "an enum constant of type '{}' holds {} field(s) and the variant '{}' "
+                    "declares {}",
+                    type->toString(),
+                    value->fieldCount(),
+                    variant.name,
+                    variant.fieldTypes.size()));
+        }
+        appendU8(out, kStaticConstantEnum);
+        appendU32(out, variantTag);
+        for (std::size_t i = 0; i < variant.fieldTypes.size(); ++i) {
+            appendStaticConstant(graph, context, value->get(i), variant.fieldTypes[i], out);
+        }
         return;
     }
     switch (type->code()) {
@@ -1262,6 +1297,7 @@ struct WireConstant {
         Tuple,
         Struct,
         Function,
+        Enum,
     };
 
     Kind kind   = Kind::Null;
@@ -1270,6 +1306,8 @@ struct WireConstant {
     std::string bytes;
     std::vector<std::int64_t> extents;
     std::vector<WireConstant> children;
+    /// An enum value's variant; the fields of that variant are the children.
+    std::uint32_t enumTag = 0;
     /// A function value's reference entry (the target graph).
     std::uint32_t refIndex = 0;
     /// The block names a target graph the target program does not hold yet and the load offered a
@@ -1294,20 +1332,52 @@ WireConstant readStaticConstant(
         constant.word = static_cast<slot_t>(reader.u64("a scalar constant value"));
         return constant;
     }
-    if (!supportedStaticConstantType(type)) {
+    const std::uint8_t tag = reader.u8("a static constant tag");
+    if (tag == kStaticConstantNull) {
+        // An empty slot is the same for every type and is read before the type is asked about
+        // (units.cn.md section 3.1).
+        constant.kind = WireConstant::Kind::Null;
+        return constant;
+    }
+    if (!camel::runtime::staticConstantTypeInTable(type)) {
         fail(
             std::format(
                 "a constant of type '{}' in the static area is not part of this block format",
                 type->toString()));
     }
-    const std::uint8_t tag = reader.u8("a static constant tag");
-    if (tag == kStaticConstantNull) {
-        constant.kind = WireConstant::Kind::Null;
-        return constant;
-    }
     const auto rejectTag = [&]() {
         fail(std::format("a static constant of type '{}' carries tag {}", type->toString(), tag));
     };
+    if (const auto *enumType = camel::core::type::asEnumType(type); enumType != nullptr) {
+        if (tag != kStaticConstantEnum) {
+            rejectTag();
+        }
+        constant.kind    = WireConstant::Kind::Enum;
+        constant.enumTag = reader.u32("an enum constant's variant");
+        if (!enumType->complete() || enumType->pending()) {
+            fail(
+                std::format(
+                    "an enum constant of type '{}' in the static area has variants this block "
+                    "format does not know",
+                    type->toString()));
+        }
+        if (constant.enumTag >= enumType->variantCount()) {
+            fail(
+                std::format(
+                    "an enum constant of type '{}' names variant {}, and the type declares {} "
+                    "variant(s)",
+                    type->toString(),
+                    constant.enumTag,
+                    enumType->variantCount()));
+        }
+        const camel::core::type::EnumVariant &variant = enumType->variant(constant.enumTag);
+        constant.children.reserve(variant.fieldTypes.size());
+        for (std::size_t i = 0; i < variant.fieldTypes.size(); ++i) {
+            constant.children.push_back(
+                readStaticConstant(reader, variant.fieldTypes[i], context, types));
+        }
+        return constant;
+    }
     switch (type->code()) {
     case TypeCode::String: {
         if (tag != kStaticConstantString) {
@@ -1649,6 +1719,49 @@ slot_t buildStaticConstant(
             const slot_t member =
                 buildStaticConstant(child, structType->typeAt(i), context, functionTable);
             value->set<slot_t>(i, member, structType);
+            if (staticConstantIsObject(child)) {
+                adopted.push_back(fromSlot<Object *>(member));
+            }
+        }
+        releaseAdopted(adopted);
+        return toSlot<Object *>(value);
+    }
+    case WireConstant::Kind::Enum: {
+        const auto *enumType = camel::core::type::asEnumType(type);
+        if (enumType == nullptr || !enumType->complete() || enumType->pending()) {
+            fail("an enum constant states a type whose variants this block format does not know");
+        }
+        if (constant.enumTag >= enumType->variantCount()) {
+            fail(
+                std::format(
+                    "an enum constant of type '{}' names variant {}, and the type declares {} "
+                    "variant(s)",
+                    type->toString(),
+                    constant.enumTag,
+                    enumType->variantCount()));
+        }
+        const camel::core::type::EnumVariant &variant = enumType->variant(constant.enumTag);
+        if (constant.children.size() != variant.fieldTypes.size()) {
+            fail(
+                std::format(
+                    "an enum constant of type '{}' states {} field(s) and the variant '{}' "
+                    "declares {}",
+                    type->toString(),
+                    constant.children.size(),
+                    variant.name,
+                    variant.fieldTypes.size()));
+        }
+        auto *value = camel::core::rtdata::Variant::create(
+            constant.enumTag,
+            variant.fieldTypes.size(),
+            mm::autoSpace());
+        value->setType(enumType);
+        std::vector<Object *> adopted;
+        for (std::size_t i = 0; i < variant.fieldTypes.size(); ++i) {
+            const WireConstant &child = constant.children[i];
+            const slot_t member =
+                buildStaticConstant(child, variant.fieldTypes[i], context, functionTable);
+            value->set(i, member);
             if (staticConstantIsObject(child)) {
                 adopted.push_back(fromSlot<Object *>(member));
             }

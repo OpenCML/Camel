@@ -1,0 +1,28 @@
+/**
+ * A named function's ordinary parameter is a function value, and `jvp(f)` in its body is the
+ * run time's lift of the value the call hands it: the same body reads the value and the tangent
+ * of a cube and of a line, and a lambda taking the same parameter is the same body. Each line
+ * reads `(v, t)` at `x = 2.0`.
+ */
+import { jvp } from transforms
+
+func cube(x: float) => float { return x * x * x }
+func linear(x: float) => float { return 2.0 * x + 1.0 }
+
+func run(f: (x: float) => float, x: float) => (float, float) {
+    return jvp(f)(x, 1.0)
+}
+
+func main() sync {
+    let (v, t) = run(cube, 2.0)
+    'named cube v={} t={}'->format<v, t>->println
+    let (v2, t2) = run(linear, 2.0)
+    'named linear v={} t={}'->format<v2, t2>->println
+    let lam = func (f: (x: float) => float, x: float) => (float, float) {
+        return jvp(f)(x, 1.0)
+    }
+    let (v3, t3) = lam(cube, 2.0)
+    'lambda cube v={} t={}'->format<v3, t3>->println
+    let (v4, t4) = lam(linear, 2.0)
+    'lambda linear v={} t={}'->format<v4, t4>->println
+}

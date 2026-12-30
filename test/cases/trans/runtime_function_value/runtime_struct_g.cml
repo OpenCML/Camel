@@ -1,0 +1,18 @@
+/**
+ * The function value a `jvp` differentiates is a struct's field filled at run time: the field is
+ * a Pick of two function values, so `st.f` is that Pick and `jvp(st.f)` is an operator applied to
+ * whichever closure it answers. `jvp(st.f)(1.0, 1.0)` is `(g(1.0), g'(1.0))` -- a cube
+ * `(1.0, 3.0)`, a line `(3.0, 2.0)`.
+ */
+import { jvp } from transforms
+
+func cube(x: float) => float { return x * x * x }
+func linear(x: float) => float { return 2.0 * x + 1.0 }
+func main(n: int) sync {
+    let st = { f: if n > 0 then cube else linear, k: 3 }
+    let (v, t) = jvp(st.f)(1.0, 1.0)
+    'field cube v={} t={}'->format<v, t>->println
+    let st2 = { f: if n <= 0 then cube else linear, k: 3 }
+    let (v2, t2) = jvp(st2.f)(1.0, 1.0)
+    'field linear v={} t={}'->format<v2, t2>->println
+}

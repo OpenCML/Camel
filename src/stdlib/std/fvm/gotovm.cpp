@@ -791,13 +791,15 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                         bc = &bytecodes_[pc];
                         return 1;
                     }
-                    if (hostImage_ != nullptr) {
-                        // Only the activation the host called has no caller inside this
-                        // interpreter: its exit belongs to its host, so the fault leaves as a
-                        // located diagnostic nothing has recorded (handoff.h, "Faults"), and the
-                        // scheduler chooses among concurrent faults. A callee inside it handed
-                        // its fault to its caller above, which keeps the caller's independent
-                        // nodes running.
+                    if (hostImage_ != nullptr && rootActivation) {
+                        // Only the activation the host called (rootActivation: the frame this run
+                        // or this host chain entered) has no caller inside this interpreter: its
+                        // exit belongs to its host, so the fault leaves as a located diagnostic
+                        // nothing has recorded (handoff.h, "Faults"), and the scheduler chooses
+                        // among concurrent faults. A callee inside it handed its fault to its
+                        // caller above, which keeps the caller's independent nodes running; an
+                        // activation this pass ran for a callee -- the JIT driver's remainder or
+                        // its interpreted callee -- hands its fault on the same way.
                         throw camel::execute::describeFrameFault(*context_, selectedFault);
                     }
                     if (boundary) {

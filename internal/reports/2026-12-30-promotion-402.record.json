@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 399,
-  "tip": "4f248b5d3d9811db5ba1f5bb5efb3aea3f7cf3d3",
+  "promotion": 402,
+  "tip": "eb37d71f905b935b9da30dd81e2284fea92a948d",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/cxx/opt/defun/defunctionalize.cpp (cxx), src/compile/include/camel/compile/cache/unit_cache.h (shared), src/compile/include/camel/compile/gir/draft_graph_builder.h (shared), src/compile/src/cache/unit_cache.cpp (shared), src/compile/src/const_eval.h (shared), src/compile/src/gir/builder.h (shared) and 21 more changed)",
-    "note": "1596 entries of the fast layer declare more than one back end (5354 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1596,
-    "copies": 5354,
+    "why": "all (because src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/hosted.cpp (fvm), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/stdlib/std/cxx/opt/opt/opt.cpp (cxx) and 18 more changed)",
+    "note": "1611 entries of the fast layer declare more than one back end (5425 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1611,
+    "copies": 5425,
     "names": [
       "fvm",
       "inline_fvm",
@@ -130,6 +130,7 @@
       "test/plans/feat/compile/module_cache_same_name.plan.toml",
       "test/plans/feat/compile/module_cache_same_name_match.plan.toml",
       "test/plans/feat/compile/module_cache_same_name_rules.plan.toml",
+      "test/plans/feat/compile/module_cache_stdlib_imports.plan.toml",
       "test/plans/feat/compile/module_imports.plan.toml",
       "test/plans/feat/compile/module_key_same_name.plan.toml",
       "test/plans/feat/compile/module_load.plan.toml",
@@ -251,6 +252,7 @@
       "test/plans/feat/linear/fvm_config.plan.toml",
       "test/plans/feat/linear/fvm_nvm_agree.plan.toml",
       "test/plans/feat/linear/hof_declared.plan.toml",
+      "test/plans/feat/linear/jit_faults.plan.toml",
       "test/plans/feat/linear/jit_framed.plan.toml",
       "test/plans/feat/linear/jit_native.plan.toml",
       "test/plans/feat/linear/jit_without_codegen.plan.toml",
@@ -560,6 +562,7 @@
       "test/plans/feat/transforms/loop_terminal_readers.plan.toml",
       "test/plans/feat/transforms/nested.plan.toml",
       "test/plans/feat/transforms/refusal_names.plan.toml",
+      "test/plans/feat/transforms/runtime_function_value.plan.toml",
       "test/plans/feat/transforms/split.plan.toml",
       "test/plans/feat/transforms/stream_entry.plan.toml",
       "test/plans/feat/transforms/vmap_closures.plan.toml",
@@ -572,24 +575,29 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 543,
-    "hash": "66e8a83bd473befeb43535f68a0cc708580ab274366d7cdcc89bd1e035d4a1cd"
+    "count": 546,
+    "hash": "84df14130f6b85dee56184f57b8223f7c8d7846a0f1872cd0e2febff7eb29bff"
   },
   "jobs": 16,
-  "measured_at": "2026-12-29T19:33:36.166Z",
+  "measured_at": "2026-12-30T00:44:59.866Z",
   "readings": {
-    "total": 10482,
-    "pass": 10381,
+    "total": 10564,
+    "pass": 10461,
     "fail": 39,
     "red": 39,
     "not_run": 0,
-    "skip": 58,
-    "known": 0,
+    "skip": 59,
+    "known": 4,
     "host": "tangshan88",
-    "known_names": []
+    "known_names": [
+      "jvp_closure_call jvp_closure_call.tuple_closure_pair_same_signature.fvm",
+      "jvp_closure_call jvp_closure_call.tuple_closure_pair_same_signature.jit",
+      "jvp_closure_call jvp_closure_call.tuple_closure_pair_same_signature.nvm",
+      "jvp_closure_call jvp_closure_call.tuple_closure_pair_same_signature.prl"
+    ]
   },
   "comparison": {
-    "against": "2026-12-29-promotion-397-reds.tsv",
+    "against": "2026-12-30-promotion-401-reds.tsv",
     "baseline_note": null,
     "new_reds": 1,
     "new_crashes": 0,
@@ -597,9 +605,9 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [
-      "compile.module_cache_array_read array_read.cold_and_warm"
+      "tools.unitcache tools.unitcache.body_bytes_survive_a_write_and_a_read"
     ],
-    "vanished_reds": 8,
+    "vanished_reds": 0,
     "unread_reds": 2,
     "unread_red_names": [
       "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case",
@@ -610,114 +618,95 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-30-promotion-399-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-30-promotion-402-reds.tsv"
   },
   "gpu": {
-    "read": false,
-    "why": "the run says nothing about the gpu plans",
-    "last_read": {
-      "promotion": 397,
-      "reds": [
-        "c2_training_cpu_cuda"
-      ]
-    }
+    "read": true,
+    "reds": [],
+    "not_run": [],
+    "total": 212,
+    "skipped": 12,
+    "against": 401,
+    "new_reds": [],
+    "no_longer_red": []
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 28,
+    "count": 22,
     "run_alone": true,
     "limit_factor": 2,
     "green": [
+      "opt.camel_optimize/camel_optimize.rounds.by_camel",
       "opt.camel_optimize/camel_optimize.rounds.one_round_is_not_enough",
+      "opt.camel_optimize/camel_optimize.growth_budget_reaches_the_inliner",
+      "opt.camel_optimize/camel_optimize.rules_omitted",
+      "opt.camel_optimize/camel_optimize.rules_pair_identical",
       "opt.camel_optimize/camel_optimize.pass_word_rules_empty",
+      "opt.camel_optimize/camel_optimize.in_program_fold.nvm",
+      "opt.camel_optimize/camel_optimize.in_program_fold.fvm",
       "opt.camel_optimize/camel_optimize.in_program_fold.jit",
-      "opt.generic/shape_unroll.simplify",
+      "opt.camel_optimize/camel_optimize.in_program_fold.prl",
+      "compile.var_param_function/var_param.hot_stages_timed_permute",
       "opt.generic/arm_tail_gate.simplify.nvm",
       "opt.generic/shape_unroll.fold_fuse_cse_simplify_specialize.nvm",
-      "opt.generic/arms_laid_out_whole_tensor.simplify_nvm",
-      "opt.generic/simplify_growth_budget.table_is_not_an_owner",
-      "trans.macro/library_instance_dropped",
+      "opt.generic/arms_laid_out_whole.simplify",
+      "opt.generic/specialization_survives_the_round.copy_is_reused_in_a_later_round",
+      "opt.budget_bound/budget_bound.1024",
       "opt.budget_bound/budget_bound.2048",
-      "modules.onnx/export_train_step_branch",
-      "opt.stream_fuse/stream_fuse.chain.backends.fvm",
-      "opt.stream_fuse/stream_fuse.chain.backends.jit",
-      "opt.stream_fuse/stream_fuse.take_effects.backends_threads.fvm",
-      "opt.stream_fuse/stream_diff.two_loops_consume.opt",
-      "opt.stream_fuse/stream_diff.arms_consume_once.opt",
-      "opt.stream_fuse/stream_diff.consumed_in_loop.opt",
-      "opt.stream_fuse/stream_diff.stream_of_sequence.opt",
-      "opt.stream_fuse/stream_diff.delivering_loop_not_run.opt",
-      "opt.stream_fuse/stream_diff.delivering_loop_positions.opt",
-      "opt.stream_fuse/stream_diff.chunks_shapes.opt",
-      "opt.stream_fuse/stream_diff.loop_value_stream_nvm.opt",
-      "opt.stream_fuse/stream_diff.collect_a_stream_nvm.opt",
-      "opt.stream_fuse/stream_diff.each_filter_over_a_stream.opt",
-      "transforms/transforms.library_grad_is_the_composition",
-      "transforms/transforms.vjp_of_a_with_function",
-      "transforms/transforms.jvp_nested_captures_a_function_call_by_call",
+      "modules.onnx/pass_export_fold",
+      "modules.onnx/export_train_step.fuse_simplify",
+      "compile.integer_widths/integers.constant_pow_zero_negative.prl",
+      "transforms/vjp_arities.nvm",
       "transforms/transforms.split_of_a_call_through_a_value"
     ],
     "still_red_not_timeout": []
   },
-  "missing_cases": [
-    "opt.commit_fault_shapes/fig5_rejected_commit.mnist_anchor_unreachable"
-  ],
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 4250
+    "seconds": 3456
   },
-  "red_table": "internal/reports/2026-12-30-promotion-399-reds.tsv",
+  "red_table": "internal/reports/2026-12-30-promotion-402-reds.tsv",
   "red_table_rows": 39,
-  "durations_file": "internal/reports/2026-12-30-promotion-399-durations.tsv",
-  "durations_on": "record/promotion-399-4f248b5d3d98",
-  "next_promotion_compares_against": "internal/reports/2026-12-30-promotion-399-reds.tsv",
+  "durations_file": "internal/reports/2026-12-30-promotion-402-durations.tsv",
+  "durations_on": "record/promotion-402-eb37d71f905b",
+  "next_promotion_compares_against": "internal/reports/2026-12-30-promotion-402-reds.tsv",
   "new_red_names": [
-    "compile.module_cache_array_read array_read.cold_and_warm"
+    "tools.unitcache tools.unitcache.body_bytes_survive_a_write_and_a_read"
   ],
   "merges_in_range": [
-    "4f248b5d3d the tool-misread red is closed as a runner mistake; the promotion keeps running and the card table says nothing about it",
-    "34093bf92a the new red of the promotion is a runner mistake; a note says so in the reading and the promotion is not published",
-    "5bd6ba2d53 a card for the jvp graph shape that breaks its edge invariants",
-    "49e120642d Merge fsh-dev into integration",
-    "017bda34bd a new red in the autodiff reverse grading is carded; the promotion records are landed",
-    "ad0bf904c1 the c2 tail leg's blocked-node walk is handed back with its readings",
-    "f8a6611919 the array operators no-import fix landed and its card is closed",
-    "8fd5dc9b47 Merge the batch built at 4d3eec4b7cf0: lane/C-1216-1129-array-operators-no-import",
-    "479d63c83a cards for the compile cache hit rate and a compile-only check build",
-    "afafaf559c Merge the batch built at 2715b0fbe9e5: fsh-dev",
-    "76dd9b67a1 a card for uses var meaning write alone and exit writing every resource",
-    "dcab599f78 cards for the stdlib import self-check and for removing the merge-selected test reading",
-    "211c644792 a card for parsing a generic or overload group at its first name lookup",
-    "2d9e85a9ac the closure copy and the closure port fix land; the closure port card closes at the landing",
-    "cf953d03a5 a card for the residual lines the stronger leak criterion still reports",
-    "3d19ab8556 Merge the batch built at 5aed55cae80c: lane/C-1216-1162-closure-port",
-    "f825a41b2b a card for the jit loop region raising a fault value before its earlier statements",
-    "ee09b0f4c6 a card for the two cache states that belong to a context or a program",
-    "4534f47967 the record-once record and the export view land together; both cards close at the landing",
-    "8e217a3415 Merge the batch built at ea22f105192b: lane/C-1216-1116-record-read-once, lane/C-1216-1131-export-view",
-    "c6dfcace33 both module-cache cards closed by verification now carry the closing headers the tool writes",
-    "677eb74c18 the reds that turned red under a card at the 396 reading are attributed to the cards that fix them",
-    "3bb4b310e3 work lines: the range-spelling, expectation, benchmark and out-link cards close at their landings",
-    "fc0a1897dd Merge the batch built at 15616ca68658: lane/C-1216-1157-range-spelling-fold, lane/C-1216-1161-expectations",
-    "bde91283bd work lines: the placeholder-role card is dropped after its opening basis could not be confirmed",
-    "04a8f64c17 work lines: the by-name caller reading is confirmed and the placeholder-role defect opens on the module-cache line",
-    "22c86bd8cb Merge the batch built at 2fc9ac9781fd: lane/C-1216-1136-cancel-out-latest, lane/C-1216-1147-red-test-questions",
-    "fe140894f4 work lines: the benchmark and test-plan handbacks are recorded, and the GPU observation timeout has its own card",
-    "bef9111650 work lines: a default-argument fill card opens on the frontend-dedup line",
-    "69ab9ef6c5 work lines: the default-argument, rule-name and top-level cards close at their landing",
-    "8e9fd4804e Merge record/promotion-397-b280f29c101c into integration",
-    "de83b451b5 work lines: the rule-name-value fix is recorded at its landing and its card closes",
-    "e31240f397 Merge lane/C-1216-1133-rule-name-value into integration",
-    "575608c9e5 work lines: the closure-port fix card records the fix at the substitution point and without a second copy of the slot type",
-    "0705a42fa9 work lines: the two code defects behind the nine reds open as a card",
-    "7023f7a964 Merge fsh-dev into integration",
-    "610d1df608 work lines: the apply-example page fix lands through the documentation lane and its card closes",
-    "9e15e961da Merge lane/C-1216-1141-doc-apply-example into integration",
-    "89a5d5a0cd work lines: the nine reds left after the fallback revert open as a card",
-    "13be7e6108 work lines: the standing function-value line's next step opens as a card",
-    "5dae47f91e work lines: the warm-cache retest and the fallback-revert cards close on the published layer reading",
-    "9a38f61504 Merge record/promotion-396-66e2deeb9fae into integration"
-  ]
+    "eb37d71f90 the unitcache reading expectation gets its card and the card table carries the block version gap",
+    "f3f40e362e the read dependency work is handed back as it stands and the narrow pass list and the snapshot gap are recorded",
+    "6fd698a0b6 the closure pair case and the name lookup split reach the tree and their landing is recorded",
+    "7e551bea8a Merge lane/C-1216-1179-typechecker-split into integration",
+    "e674db9a42 Merge lane/C-1216-1176-closure-pair-jvp into integration",
+    "aa05b3d635 the output closure constants reach the tree and the cross graph callee fault and named parameter case land with them",
+    "ce9da832b1 Merge the batch built at 1d880bc1f249: lane/C-1216-1181-prl-jit-chain-scope, lane/C-1216-1184-named-param-jvp, lane/C-1216-1040-output-closure-one",
+    "b95dd6c7ac the runtime function value cases land on the fast lane and their card closes",
+    "0decc90d44 Merge lane/C-1216-1178-runtime-function-value into integration",
+    "26528e99f0 the promotion lands and the latest handbacks and dispatches are recorded",
+    "4082b61d6c Merge record/promotion-401-3de43bfdd8b1 into integration",
+    "d49ff27b94 the counting mode crashes fold into the heap family and their cause is recorded",
+    "1ff836a84b a cross space release gets a card and the latest handbacks are recorded",
+    "647f992c74 the leak producers stop at their roots and the refcount line records the landing",
+    "29e6b59f76 Merge the batch built at 11ab167705e3: lane/C-1216-1168-leak-producers",
+    "15bce16190 the resolve stage card closes on the operator overload rule already in the tree",
+    "418625079d the handbacks of the jit chain scope, the parameter function case and the checker split are recorded"
+  ],
+  "cards_read_at": "21866537b43de19112b36555c6fa035b81746274",
+  "cards_at_publish": {
+    "read_at": "21866537b43de19112b36555c6fa035b81746274",
+    "known_by_card": [
+      {
+        "case": "tools.unitcache tools.unitcache.body_bytes_survive_a_write_and_a_read",
+        "card": "C-1216-1186"
+      }
+    ],
+    "unowned": []
+  },
+  "pushed_as": "develop",
+  "develop_before": "3de43bfdd8b11e5f6fd69e2beaa460c1c7368efd",
+  "pushed_develop_sha": "eb37d71f905b935b9da30dd81e2284fea92a948d",
+  "published_by": "promote.mjs publish, after the measurement"
 }

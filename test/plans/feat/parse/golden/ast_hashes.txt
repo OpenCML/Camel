@@ -2025,6 +2025,7 @@ a663d4a8c320744d ok test/cases/compile/operators/struct_no_add_assign.cml
 d1c12a0d67daef9c ok test/cases/compile/overload_guard/err_range_fold_initial.cml
 b3101140f1653d76 ok test/cases/compile/overload_guard/range_fold_legal.cml
 94ece3e760a964fb ok test/cases/compile/overload_guard/range_fold_literal_initial.cml
+59c11f473cf2c410 ok test/cases/compile/overload_guard/range_fold_zero_length_initial.cml
 ce21a6ff5b5b914d ok test/cases/compile/overloads/ambiguous_composite.cml
 45c1718023c0cce3 ok test/cases/compile/overloads/ambiguous_literal.cml
 401c23684cf865f2 ok test/cases/compile/overloads/callback_and_value_param.cml
@@ -2837,6 +2838,7 @@ a766b8d137e6ec75 ok test/cases/compile/transforms/jvp_loop_terminal_stream.cml
 d6814d2181f3ec82 ok test/cases/compile/transforms/jvp_of_a_pow_call.cml
 5781510c67f6689b ok test/cases/compile/transforms/jvp_of_a_power.cml
 ffd375fa9e7a9bc1 ok test/cases/compile/transforms/jvp_of_a_transpose.cml
+e36962193bb3a498 ok test/cases/compile/transforms/jvp_parameter_is_a_function.cml
 79f19d0158b15836 ok test/cases/compile/transforms/jvp_range_loop_is_lifted.cml
 b52496273b2debf7 ok test/cases/compile/transforms/jvp_returns_a_closure.cml
 ae565c7b50f651f5 ok test/cases/compile/transforms/jvp_rule_at_the_operand_type.cml
@@ -6438,6 +6440,7 @@ bd2f274768219443 ok test/cases/trans/each/refuse_each_space_transpose.cml
 c50f5cf9b65f611c ok test/cases/trans/hand_on/hand_on.cml
 51a8437f7860ec31 ok test/cases/trans/hand_on/nop_params.cml
 c133dbbcded7e0bb ok test/cases/trans/jvp_call/jvp_closure_map_fold.cml
+f404c2755866cadf ok test/cases/trans/jvp_call/jvp_closure_pair_same_signature.cml
 c7b6da7262984ae6 ok test/cases/trans/macro/basic.cml
 d2ffe1eb5a3779d2 ok test/cases/trans/macro/branch_chain.cml
 e44d53cf02a0d732 ok test/cases/trans/macro/branch_head_captured_array.cml
@@ -6486,6 +6489,9 @@ f62aef52f18739e0 ok test/cases/trans/profile/alloc_count.cml
 76909077b81271d9 ok test/cases/trans/remat/remat_arm.cml
 ee6b553828b5b1ec ok test/cases/trans/remat/remat_mark.cml
 c7319b9f24be6f8f ok test/cases/trans/remat/remat_split.cml
+0969c7b00d0048c9 ok test/cases/trans/runtime_function_value/runtime_array_g.cml
+0ab58009a7ed9ee2 ok test/cases/trans/runtime_function_value/runtime_if_g.cml
+6c2867f457de6837 ok test/cases/trans/runtime_function_value/runtime_struct_g.cml
 b4d3a5260df1397b ok test/cases/trans/spelling/declared.cml
 35841b99bf236904 ok test/cases/trans/spelling/greedy.cml
 6385a9f8e7f608da ok test/cases/trans/spelling/undeclared.cml

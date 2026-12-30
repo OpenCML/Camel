@@ -1346,6 +1346,18 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "transforms.jvp_parameter_is_a_function"
+desc = "A named function's ordinary parameter is a function value, and `jvp(f)` in its body is the run time's lift of the value the call hands it: the same body reads the value and the tangent of a cube and of a line, and a lambda taking the same parameter is the same body. At `x = 2.0` a cube reads (8.0, 12.0) and a line (5.0, 2.0) on all four backends."
+case = "../../../cases/compile/transforms/jvp_parameter_is_a_function.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "named cube v=8.0 t=12.0\nnamed linear v=5.0 t=2.0\nlambda cube v=8.0 t=12.0\nlambda linear v=5.0 t=2.0\n"
+expect_output_not_contains = ["Warning", "[Error]", "skip=callee"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "transforms.jvp_nested_captures_a_function"
 desc = "`jvp(jvp(f))` of a closure that captures a function value: the second lift lifts the lifted closure, so the capture is the lifted self of the lifted closure and the lifted value of the capture is lifted once more. `f(x) = g(x) + 1` with `g(x) = x * x`: `f(2) = 5`, `f' = 4`, `f'' = 2`; `jvp(jvp(f))(2, 1, 1, 0)` answers y=5.0 t0=4.0 t1=2.0."
 case = "../../../cases/compile/transforms/jvp_nested_captures_a_function.cml"

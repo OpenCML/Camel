@@ -2556,10 +2556,12 @@ FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx, bool ro
         }
     } catch (const camel::execute::PropagatedFault &passed) {
         releaseDriverFrames();
-        // The activation the driver's root ended in handed its fault on: the run (or the host,
-        // for a hosted pass) answers for it as it answers for the interpreter's entry activation
-        // (gotovm.cpp, `handleFaultedReturn`).
-        if (hostImage_ != nullptr) {
+        // The activation the driver's root ended in handed its fault on: when that root is the
+        // activation the run (or the host entry, for a hosted pass) entered, the run (or the host)
+        // answers for it as it answers for the interpreter's entry activation (gotovm.cpp,
+        // `handleFaultedReturn`). A driver entered for a callee hands the fault back to its
+        // caller's call node.
+        if (hostImage_ != nullptr && rootActivation) {
             throw camel::execute::describeFrameFault(
                 *context_,
                 camel::core::error::ActivatedFault{passed.fault, passed.site});

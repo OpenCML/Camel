@@ -4033,18 +4033,23 @@ std::optional<bool> JvpLift::liftAccs(
             }
             return std::nullopt;
         }
-        // A call answered as it stands (a call of no ordinary parameters is copied, not
-        // lifted) hands the aggregate in its own type: the member is read at its own
-        // type, a function member as the function it is, a number as the number -- the
-        // lifted shape of the member would name a type the value does not have.
-        // Only the answer of a call or of an operator: a tuple the body builds that
-        // holds a function reaches here too, and a function read out of it carries what
-        // it captured, whose derivative this read would drop.
-        if ((tupleFace->kind == rt::GCNodeKind::Func || tupleFace->kind == rt::GCNodeKind::Call ||
-             tupleFace->kind == rt::GCNodeKind::Oper) &&
+        // An aggregate the lift carries as it stands -- its copy has the aggregate's own type: a
+        // port (a captured or passed value), a constant, a member read, the answer of a call or
+        // of an operator that was copied and not lifted -- holds its members at their own types.
+        // The member is read at its own type, a function member as the function it is, a number
+        // as the number: the lifted shape of the member would name a type the value does not
+        // have. A tuple of function values is such a value (`liftedValueTypeOf`: a value of a
+        // type that is not a function is its own value, and the function is lifted where it is
+        // used as a function value, `liftedValueOf`); a call of that function then goes through
+        // the lifted closure the use made. A tuple the body builds is lifted member by member
+        // (`liftFill`), so its copy is the lifted type and its members are read at their lifted
+        // shapes below. Which of the two an aggregate is is read off the copy, not off the kind
+        // of the node that answers it: a capture port of a tuple of closures is carried as it
+        // stands exactly as a call's answer is.
+        const bool carriedAsItStands =
             nodeCaseOf(function, tuple) != NodeCase::Fill && copyOf[tuple] != rt::kInvalidNodeRef &&
-            transaction.edit().node(copyOf[tuple])->header.dataType == tupleFace->dataType() &&
-            node->dataType() != nullptr) {
+            transaction.edit().node(copyOf[tuple])->header.dataType == tupleFace->dataType();
+        if (carriedAsItStands && node->dataType() != nullptr) {
             copyOf[ref] = keyed
                               ? transaction.edit().addMemberReadNode(node->dataType(), read->key)
                               : transaction.edit().addMemberReadNode(node->dataType(), read->place);

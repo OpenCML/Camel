@@ -3665,8 +3665,9 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         reject(describe(i, &note) + " needs a type of that form to bind its type variables" + note);
     };
     // The positions whose parameter holds a type function of one of its variables, met before the
-    // argument that binds it: they are tried again, below, once the arguments have said what their
-    // variables are (the array or range the call reduces, and then the literals).
+    // argument that binds it: the variables their other positions state bind when they are met,
+    // and the position is tried again, below, once the arguments have said what the variables of
+    // the type function are (the array or range the call reduces, and then the literals).
     std::vector<size_t> waitsForComputedType;
     for (int pass = 0; pass < 2; ++pass) {
         for (size_t i = 0; i < withCount + normCount; ++i) {
@@ -3678,6 +3679,17 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                 continue;
             }
             if (containsTypeCall(patternAt(i))) {
+                // A parameter that states a type function of a variable (`FoldItem<T>`) is
+                // compared only once that variable is bound, but the positions beside the type
+                // function state variables of their own (`f`'s `acc: U`), and this position is
+                // the first one that says what they are: the call binds its `with` positions in
+                // the declaration's order. Bind what the pattern states with the argument now,
+                // and leave the type function to the retry below.
+                Type *actual = bindingActualAt(i);
+                if (actual != nullptr && !containsTypeVar(actual) && !containsTypeCall(actual) &&
+                    !GCT::hasTypeOfPlaceholder(actual)) {
+                    bindTypeVars(patternAt(i), actual, bindings);
+                }
                 waitsForComputedType.push_back(i);
                 continue;
             }

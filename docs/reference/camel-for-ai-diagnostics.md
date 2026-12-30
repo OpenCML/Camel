@@ -343,7 +343,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `RuleActionAnswerNotNode` | The action block of the rule '{0}' answers a value of type '{1}', where a block of an action rule must answer a node: the writing the matched value becomes. |
 | `RuleNotTopLevel` | A rule is declared at the top level of a module, not inside a block. |
 
-**Semantic — warnings** (`SemanticDiag`) — 17
+**Semantic — warnings** (`SemanticDiag`) — 18
 
 | `ExitInUnusedBranch` | This '{0}' gives the value of the '{1}' it is in, and nothing uses that value: it does not leave the function. |
 | `UnusedFallibleValue` | This value has type '{0}' and nothing uses it: an error it holds is lost{1}. |
@@ -362,6 +362,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `UnusedWait` | This wait is used by nothing: no value reads the moment it gives, and it is not a statement of a 'sync' block. |
 | `StreamConsumedTwice` | The stream written here has more than one consumer, including {0} and {1}: its writes happen once per consumption. |
 | `StreamWritesUnread` | The stream written here is never read, so the writes its elements would do never happen. |
+| `UnitOutputOutsideTheTable` | Module '{0}', declaration '{1}': {2} is not part of what a unit's output can carry. |
 
 **Run time and passes — errors** (`RuntimeDiag`) — 56
 
