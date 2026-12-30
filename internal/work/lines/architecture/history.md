@@ -236,3 +236,8 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - **1235 开卡**（资源推断移进检查阶段，frontend-dedup，不派，前置 one-builder S5）。
 
 ## 2026-12-30T18:52+08:00 关卡 C-1216-1223（b7ae2cd2b2）：批 58 落点 b7ae2cd2b2（合并树 ce74cba9b3e6；pin 26d21b37ae）；is-ancestor rc=0
+
+## 2026-12-30T19:55+08:00 补位（1221）
+- **C-1216-1221（architecture）交 lane-kernel-tidy**：1209 stop-loss 停后空 1 槽；architecture 常驻线 3/4 已空 1 小时 37 分 → 先答 1209 三问（底 `fa388681ef` 上 6 个点名计划几红 / 41 NEW 是否全由 `51d14581e9` 引入 / ②+(2) 能否不依赖 51d1 单独成枝 NEW 0）再开 `lane/C-1216-1221-compile-path-s2`（从届时尖）、绑 C-1216-1221。卡面：合并重复编译路径 S2（`one-builder.cn.md`）：`resolveHostCall` 改 `inModule(resolveHostEntry)`、`buildLibrary`/`buildProgram` 合 `buildClosure`、`compileAsLibrary` 变薄壳；验收 python_binding、modules/definitions、compile/generics、compile/generic_instance_key、modules/install_diag 全过、旧入口 0、净 −120、`-Changed` NEW 0。
+- 次序 1221→1236→1227→1220；1236（tools）待 lane-nvm-residual 交 1213 或 lane-fact-layer 交 1217 第二段后接。
+- **构建次序（D-1230-134）**：1240→1219（已落）→1154→1230→其余。

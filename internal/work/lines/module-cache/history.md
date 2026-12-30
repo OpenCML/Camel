@@ -831,3 +831,5 @@
 
 ## 2026-12-30T18:00+08:00 报点（10:00 UTC）
 - **1128**（lane-stream-s3-fuse）：build 7 后 verify8 9/9、`-Changed` **45 NEW**（modules.rules 40、opt.camel_optimize 3、module_cache_nested_graphs 1、tag_same_name_attr_key 1）同形 `GCT node has no child at this index`（pass 装载时）；**根因**：pass 是程序自己编的程序（`compileAsProgram`/`OwnProgramStart`，按设计不读缓存）从模块 GCT 树建图，记录里事实函数行只有 TYPE 无体（体在 body 段），`buildFuncBody at(1)` 抛；修：让 pass/宿主自己的程序能建体（取改动小且不破「不读不写」的那条）；第 8 次构建；交回顺延 **19:10–19:20**；**1231** 后接。
+
+## 2026-12-30T20:02+08:00 重开 C-1216-1219：落点 969bfb37ab（build 869.6 s）但热编仍丢写——lane-exec-unify 实测 warm `1\n2`、新 plan `compile.module_cache_result_alias` warm 4 项失败；根因 `resource_owner.cpp bodyFacts` 以 `GraphView::nodes()` 判「体在」（Port 节点也算）→ hit 占位图返回 nullopt→ `callBodyFacts` 落 `footprint_` 空体 Fresh→ `poke` 写被丢；修法两处（`isCachedPlaceholder()` 判体在、`callBodyFacts` facts 查询提到 open 前）＋删诊断日志；补丁枝 `lane/C-1216-1219-hot-facts` 从 969 开，落点前卡保持开着、409 的这几条新红记此卡。

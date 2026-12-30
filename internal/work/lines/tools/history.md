@@ -683,3 +683,7 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 删：lane/C-1216-1155-clock-donor（23be5ac6d3，旧枝、被 resource-rules 替代；120 分钟提醒对象）、1155-resource-rules（de2a85c5ea）、1159-call-choice（3c1413cf5b）、1204-math-jvp-rules（cb6000c00d）、1210-loop-stream-count-leaks（e6de5f2378）、1215-compile-check-release-params（e82a05dcef）、1223-opt-switch（26d21b37ae）、1232-graph-names（e506f15e55）。
 - 未动：1217-probe-*（待 1217 交回后清）、1227-benchmarks（未落）、1228、850、1219 等未合枝。
 
+
+## 2026-12-30T19:55+08:00 补位（1236）
+- **C-1216-1236（tools）预派**：lane-nvm-residual 交 1213 后接、或 lane-fact-layer 交 1217 第二段后接（谁先空谁接）；新枝 `lane/C-1216-1236-…` 从届时尖；卡面：四处测试自起 camel 缓存目录→源旁 `__cmc__`、默认指 `CAMEL_TEST_TMPDIR`、LSP 无缓存参数另查。
+- 常驻线 tools 0/1 已空 1 小时 30 分；补位次序 1221（已派 kernel-tidy）→1236→1227→1220。
