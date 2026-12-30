@@ -1368,22 +1368,12 @@ static bool judgeVmapLoop(
     rt::gc_node_ref_t valueAccess = rt::kInvalidNodeRef;
     if (valueType != nullptr && valueType->code() == TypeCode::Tuple) {
         for (gc_node_ref_t r = 0; r < g.nodeCount(); ++r) {
-            // Only an operator node carries a body: a value node's record is not one to read an
-            // operator's URI out of.
-            if (view.kindOf(r) != camel::graph::NodeKind::Oper) {
-                continue;
-            }
-            const auto *const oper = g.nodeBodyAs<rt::GCOperBody>(r);
-            if (oper == nullptr || std::string(oper->uri()) != "std:op/access") {
-                continue;
-            }
-            const auto readNorm = g.normInputsOf(r);
-            const auto readWith = g.withInputsOf(r);
-            if (readNorm.size() != 1 || readNorm.front() != loop || readWith.size() != 1) {
-                continue;
-            }
-            const std::optional<slot_t> place = view.constantOf(readWith.front());
-            if (!place.has_value() || fromSlot<int64_t>(*place) != 0) {
+            // The read beside the loop that hands the collected array over reads place 0 of the
+            // loop's value by place: the member read the operator's declaration states, as
+            // `memberReadOf` answers it.
+            const std::optional<MemberRead> member = memberReadOf(view, r);
+            if (!member.has_value() || member->kind != rt::MemberKind::TupleIndex ||
+                member->value != loop || member->place != 0) {
                 continue;
             }
             const rt::GCNode *const read = g.node(r);
@@ -1489,8 +1479,7 @@ static bool judgeVmapLoop(
         plan.append = result;
     }
     if (view.kindOf(plan.append) != camel::graph::NodeKind::Oper ||
-        g.nodeBodyAs<rt::GCOperBody>(plan.append) == nullptr ||
-        std::string(g.nodeBodyAs<rt::GCOperBody>(plan.append)->uri()) != "std:struct/append_arr") {
+        view.operatorOf(plan.append) != camel::core::oper::Append) {
         return refuse(
             "a loop",
             "the loop's round does not append one value to the array it collects: the state is not "
@@ -1707,8 +1696,7 @@ static bool judgeVmapLoop(
                 continue;
             }
             const auto *oper = g.nodeBodyAs<rt::GCOperBody>(r);
-            if (oper != nullptr && read[r] == 0 &&
-                std::string(oper->uri()) == "std:range/to_range") {
+            if (oper != nullptr && read[r] == 0 && oper->uri() == camel::core::uri::ToRange) {
                 plan.deadNodes.push_back(r);
             }
         }
