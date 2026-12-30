@@ -35,10 +35,12 @@
  *      install by naming `CAMEL_SANITIZE` (what `camel-remote.ps1 -NoBuild` without `-Sanitize`
  *      does), the instrumented environment accepts it, an unknown name is refused where it is
  *      written, and the ordinary install is accepted again after being stamped again.
- *  10. the profile compile check: `CAMEL_COMPILE_CHECK_ONLY=1` stamps a different build options hash,
- *      records the value and names it among the overrides, the ordinary environment refuses that
- *      install and names the variable (both values), the check environment accepts it, and the
- *      ordinary install is accepted again after being stamped again.
+ *  10. the profile compile check: it compiles the Release configuration (`--config Release`), and
+ *      `CAMEL_COMPILE_CHECK_ONLY=1` stamps a different build options hash, records the value and
+ *      names it among the overrides; the ordinary environment refuses that install and names the
+ *      variable (both values), the check environment accepts it, a Release `find` (a build looking
+ *      for a kept install to reuse) does not select it, and the ordinary install is accepted again
+ *      after being stamped again.
  *
  * No compiler runs: the case pins the guard's reading, not the artifact.
  *
@@ -382,11 +384,12 @@ const restored = checkTree()
 check('and the ordinary install is accepted again', restored.status === 0 && restored.output.trim() === '', `${restored.status}: ${restored.output}`)
 
 // --- 10. the profile compile check is part of the build's name -----------------
-// `camel-remote.ps1 -CompileCheck` builds the profile macro at -O0 with no debug information and
-// discards the install. It is still a different build from the measured profile: the stamp records
-// CAMEL_COMPILE_CHECK_ONLY, so a `-NoBuild` run that did not ask for it cannot take the check
-// install for the measured one, and one that did ask reads it.
-const checkRun = stampInfo(['stamp', '--tag', 'latest', '--config', 'RelWithDebInfo'], { CAMEL_COMPILE_CHECK_ONLY: '1' })
+// `camel-remote.ps1 -CompileCheck` builds the Release configuration with CAMEL_PROFILE_BUILD=1 and
+// collects no install; were one stamped, it would still be a different build from the Release one:
+// the stamp records CAMEL_COMPILE_CHECK_ONLY, so a Release run that did not ask for it (or a `find`
+// looking for a kept install to reuse) cannot take the check install for the ordinary one, and one
+// that did ask reads it.
+const checkRun = stampInfo(['stamp', '--tag', 'latest', '--config', 'Release'], { CAMEL_COMPILE_CHECK_ONLY: '1' })
 check('stamping a profile compile-check build exits 0', checkRun.status === 0, checkRun.output)
 const checkStamp = readStamp()
 const checkHash = checkStamp.buildOptions.hash
@@ -400,6 +403,8 @@ check(
     refusedCheck.output.includes('CAMEL_COMPILE_CHECK_ONLY') && refusedCheck.output.includes('1') && refusedCheck.output.includes('0'),
     refusedCheck.output
 )
+const findCheck = stampInfo(['find', '--config', 'Release', path.join(ROOT, 'out', 'latest')])
+check('a Release find selects no check install (a Release build never reuses one)', findCheck.status === 4 && findCheck.output.trim() === '', `${findCheck.status}: ${findCheck.output}`)
 const asCheck = checkTree([], { CAMEL_COMPILE_CHECK_ONLY: '1' })
 check('check with -CompileCheck against the check install exits 0 and prints nothing', asCheck.status === 0 && asCheck.output.trim() === '', `${asCheck.status}: ${asCheck.output}`)
 const restoreAfterCheck = stampInfo(['stamp', '--tag', 'latest', '--config', 'Release'])

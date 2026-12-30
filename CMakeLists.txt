@@ -55,11 +55,15 @@ else()
     message(FATAL_ERROR "CAMEL_SANITIZE='${_camel_sanitize_name}' is not a sanitizer this build knows: name OFF (none), thread (ThreadSanitizer) or address (AddressSanitizer). An unknown value is refused rather than compiled as an ordinary build.")
 endif()
 # `-CompileCheck`: the promotion's compile is a question ("does this commit still compile and link
-# with CAMEL_PROFILE_BUILD=1?"), not a measurement, and its tree is thrown away. It keeps that
-# macro and every target, so every line of the profile build is still compiled and linked; only the
-# RelWithDebInfo flags change, from -O3 -g3 to -O0 with no debug information. A normal profile build
-# is untouched: the switch is one environment variable the build script sets from --compile-check
-# and `scripts/common.js: buildOptions` records, so a check install cannot pass for a measurement.
+# with CAMEL_PROFILE_BUILD=1?"), not a measurement, and its tree is thrown away. It builds the
+# Release configuration -- Release's own flags, no debug information -- with that one macro set to
+# 1, for every target (see the CAMEL_PROFILE_BUILD definition below): each command line is the
+# Release build's but for the definition, and a translation unit that does not read the macro
+# preprocesses to exactly what its Release build did, so the same commit's Release objects answer
+# the check from the shared cache. The build script (`scripts/profile.js`) collects no install for
+# it and drops the Release outputs it compiled; a normal profile build is untouched. The switch is
+# one environment variable the build script sets from --compile-check and
+# `scripts/common.js: buildOptions` records, so a build that carries it cannot pass for a Release.
 set(_camel_compile_check FALSE)
 if(DEFINED ENV{CAMEL_COMPILE_CHECK_ONLY} AND NOT "$ENV{CAMEL_COMPILE_CHECK_ONLY}" STREQUAL "")
     string(TOLOWER "$ENV{CAMEL_COMPILE_CHECK_ONLY}" _camel_compile_check_env)
@@ -68,13 +72,7 @@ if(DEFINED ENV{CAMEL_COMPILE_CHECK_ONLY} AND NOT "$ENV{CAMEL_COMPILE_CHECK_ONLY}
     endif()
 endif()
 if(_camel_compile_check)
-    # Generator flags for RelWithDebInfo are `-O2 -g -DNDEBUG`; replace them before any target
-    # exists so the profile compile check carries no -g at all, and targets that name their own
-    # profile flags below (blocks and tools) must not put -O3/-g3 back. The check keeps NDEBUG
-    # and CAMEL_PROFILE_BUILD=1; only optimization level and debug information change.
-    set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O0 -DNDEBUG")
-    set(CMAKE_C_FLAGS_RELWITHDEBINFO "-O0 -DNDEBUG")
-    message(STATUS "CAMEL_COMPILE_CHECK_ONLY=ON (profile compile check: -O0, no debug information; CAMEL_PROFILE_BUILD=1 and every target unchanged)")
+    message(STATUS "CAMEL_COMPILE_CHECK_ONLY=ON (profile compile check: the Release configuration with CAMEL_PROFILE_BUILD=1; every target compiled and linked, no install collected)")
 else()
     message(STATUS "CAMEL_COMPILE_CHECK_ONLY=OFF (profile: -O3 -g3)")
 endif()
@@ -328,11 +326,20 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Options.cmake)
 # compiles as Release, so a file added later cannot become a diagnostic by omission. Both
 # configurations compile every line of the guarded code: the switch is a `constexpr bool` read by
 # `if constexpr`, never `#if`, so a merge that builds one configuration still sees the other's
-# compile errors.
-target_compile_definitions(camel_options INTERFACE
-    $<$<CONFIG:Release>:CAMEL_PROFILE_BUILD=0>
-    $<$<CONFIG:RelWithDebInfo>:CAMEL_PROFILE_BUILD=1>
-    $<$<CONFIG:Debug>:CAMEL_PROFILE_BUILD=0>)
+# compile errors. The compile check (`-CompileCheck`) builds the Release configuration with the
+# macro at 1: it is the one place Release carries the diagnostics, and every command line that
+# differs from a Release build's is that definition.
+if(_camel_compile_check)
+    target_compile_definitions(camel_options INTERFACE
+        $<$<CONFIG:Release>:CAMEL_PROFILE_BUILD=1>
+        $<$<CONFIG:RelWithDebInfo>:CAMEL_PROFILE_BUILD=1>
+        $<$<CONFIG:Debug>:CAMEL_PROFILE_BUILD=0>)
+else()
+    target_compile_definitions(camel_options INTERFACE
+        $<$<CONFIG:Release>:CAMEL_PROFILE_BUILD=0>
+        $<$<CONFIG:RelWithDebInfo>:CAMEL_PROFILE_BUILD=1>
+        $<$<CONFIG:Debug>:CAMEL_PROFILE_BUILD=0>)
+endif()
 
 # The warning set is written once, in cmake/Warnings.cmake, and reaches a target by the interface
 # target that carries that target's list: camel_warnings_libcamel here, camel_warnings_tool for the
@@ -342,18 +349,14 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Warnings.cmake)
 
 # The profile configuration is the Release optimization with symbols: it differs from Release by
 # CAMEL_PROFILE_BUILD and -g alone, so a measurement it reports is a Release measurement. The
-# compile check (`-CompileCheck`) keeps CAMEL_PROFILE_BUILD=1 and the target set, but compiles at
-# -O0 with no debug information: it answers whether the profile build compiles and links, and its
-# output is discarded. Pie is left at its default in both: a shared library cannot be linked from
-# non-PIC objects, and Release links a pie, so turning it off would also make the configurations
-# differ by more than their intended switches.
-if(_camel_compile_check)
-    set(_camel_profile_flags $<$<CONFIG:RelWithDebInfo>:-O0>)
-else()
-    set(_camel_profile_flags
-        $<$<CONFIG:RelWithDebInfo>:-O3>
-        $<$<CONFIG:RelWithDebInfo>:-g3>)
-endif()
+# compile check (`-CompileCheck`) builds the Release configuration itself with CAMEL_PROFILE_BUILD=1
+# (above), so the flags below are the profile build's and nothing else's: a check's Release command
+# lines are a Release build's, without a branch of their own here. Pie is left at its default in
+# both: a shared library cannot be linked from non-PIC objects, and Release links a pie, so turning
+# it off would also make the configurations differ by more than their intended switches.
+set(_camel_profile_flags
+    $<$<CONFIG:RelWithDebInfo>:-O3>
+    $<$<CONFIG:RelWithDebInfo>:-g3>)
 camel_layout_block_options(
     $<$<CONFIG:Release>:-O3>
     ${_camel_profile_flags}

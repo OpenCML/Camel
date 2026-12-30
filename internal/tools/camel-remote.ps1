@@ -641,11 +641,15 @@ param(
     # PowerShell automatic variable, set to the trace of the last error, which turns a test of the
     # switch true in a run that never gave it.
     [Alias("StackTrace")][switch]$DiagnosticStackTrace,
-    # Compile check: build the profile configuration to answer only whether the commit compiles and
-    # links, then discard it. CAMEL_PROFILE_BUILD=1 and every target stay; the RelWithDebInfo flags
-    # become -O0 with no debug information (`--compile-check` of the build script, which also stamps
-    # the build). It is a build-only mode: no plan, checker, recording or -NoBuild, and the
-    # configuration must be the profile one. Off by default; a normal profile build is unchanged.
+    # Compile check: build the Release configuration with CAMEL_PROFILE_BUILD=1, for every target, to
+    # answer only whether the commit still compiles and links. Release's own flags are its flags (no
+    # debug information), so each command line is the same commit's Release build's but for the one
+    # definition and the Release objects answer it from the shared cache; `--compile-check` of the
+    # build script turns the macro on and records it. It collects no install and drops the Release
+    # outputs it compiled, so the next ordinary Release build compiles its own objects; the slot's
+    # other configurations are untouched. It is a build-only mode: no plan, checker, recording or
+    # -NoBuild, and the configuration must be the profile one. Off by default; a normal profile build
+    # is unchanged.
     [switch]$CompileCheck,
     # A passing case keeps what it printed, as a failing one does (`--keep-output` of the runner). For a
     # reading that counts how often a case fails: the failing runs alone are a numerator without a
@@ -1280,9 +1284,10 @@ if (-not $planRunNamed) {
         exit 2
     }
 }
-# `-CompileCheck` is the build only, and only the profile build's compile check: anything that reads
-# an install or records something would read a -O0 tree with no debug information and take it for
-# the measured one. Refuse those combinations before anything leaves this machine.
+# `-CompileCheck` is the build only, and only the profile build's compile check: it builds the
+# Release configuration with CAMEL_PROFILE_BUILD=1, collects no install and drops the Release
+# outputs it compiled, so anything that reads an install or records something has nothing of this
+# build to read. Refuse those combinations before anything leaves this machine.
 if ($CompileCheck) {
     if ($NoBuild) {
         Write-Host '[camel-remote] -CompileCheck runs the build and nothing else; it cannot be given beside -NoBuild, which would read an existing install. Give one, or drop -CompileCheck. Nothing was pushed or built.'
@@ -4520,17 +4525,18 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     # records `CAMEL_STACK_TRACE=1` in the build's environment and in its stamp (nothing in
     # `scripts/` read the flag before this, so a run that named it looked exactly like an ordinary
     # one), `--sanitize <value>`, which builds an instrumented tree into `out/sanitize-<value>`, and
-    # `--compile-check`, which builds the profile configuration at -O0 with no debug information
-    # for a compile/link answer alone. Leave all three off for any reading that decides green or
-    # red: each is a different build.
+    # `--compile-check`, which builds the Release configuration with CAMEL_PROFILE_BUILD=1 for a
+    # compile/link answer alone, collects no install and drops the Release outputs it compiled.
+    # Leave all three off for any reading that decides green or red: each is a different build.
     $buildWords = ''
     if ($DiagnosticStackTrace) { $buildWords += ' --stack-trace' }
     # Unquoted on purpose: the build command is placed inside the single-quoted `bash -c '...'` of the
     # host script, where a quote of its own would end that string. The value is one of the words
     # `-Sanitize` accepts (`thread`, `address`), so it needs none.
     if ($Sanitize) { $buildWords += " --sanitize $Sanitize" }
-    # `-CompileCheck` is the profile build at -O0 with no debug information, with the same macro and
-    # targets; the build script sets CAMEL_COMPILE_CHECK_ONLY from this word and stamps it.
+    # `-CompileCheck` is the Release configuration with CAMEL_PROFILE_BUILD=1, every target; the
+    # build script turns the macro on from this word, collects no install and drops the Release
+    # outputs it compiled.
     if ($CompileCheck) { $buildWords += ' --compile-check' }
     $stackTraceFlag = if ($DiagnosticStackTrace) { '1' } else { '0' }
     $compileCheckFlag = if ($CompileCheck) { '1' } else { '0' }
@@ -6921,9 +6927,10 @@ export CAMEL_HOME="`$R/out/$homeTag"
 # The build's own three names, exported for every run of this script rather than left to the login
 # shell: the build script reads ``CAMEL_SANITIZE`` (the tag it collects into and the stamp it writes),
 # ``CAMEL_STACK_TRACE`` (a diagnostic build is a different build) and ``CAMEL_COMPILE_CHECK_ONLY``
-# (the profile compile check: -O0, no debug information, same macro and targets), and the -NoBuild
-# guard reads the same three when it compares an install's stamp with the tree -- a guard whose
-# environment differed from the build's would refuse an install that is in fact this tree's.
+# (the profile compile check: the Release configuration with CAMEL_PROFILE_BUILD=1 and every target),
+# and the -NoBuild guard reads the same three when it compares an install's stamp with the tree -- a
+# guard whose environment differed from the build's would refuse an install that is in fact this
+# tree's.
 # ``off``/``0`` is the ordinary build to ``scripts/common.js`` and nothing at all to ``CMakeLists.txt``.
 export CAMEL_SANITIZE='$Sanitize'
 export CAMEL_STACK_TRACE='$stackTraceFlag'
@@ -7668,8 +7675,9 @@ plan_from_kept() {   # plan_from_kept <checkout> <kept install> <tag>: move this
 # A build of sources that are already built gives the same install again, minutes of a slot later. The
 # installs every tree's builds kept are asked first, by their stamp (sources, options, configuration), and
 # asked again once a slot is held, because the build a run waited behind can be of the same tree. A
-# promotion builds its own, an instrumented build is not kept for others, and a checker or a
-# generated-file step that reads the build tree needs one.
+# promotion builds its own, an instrumented build is not kept for others, a compile check always builds
+# (its answer is the build; it collects no install to read), and a checker or a generated-file step
+# that reads the build tree needs one.
 # >>> reuse_kept_build
 reuse_kept_build() {   # reuse_kept_build <checkout> <tag> <config>: read such an install, or answer 1 with nothing changed
     local at="`$1" tag="`$2" config="`$3" kept_root one name mtime sum
@@ -7700,7 +7708,7 @@ reuse_kept_build() {   # reuse_kept_build <checkout> <tag> <config>: read such a
 }
 # <<< reuse_kept_build
 may_reuse=''
-if [ '$NoBuild' != 'True' ] && [ "$readingKind" != promote ] && [ -z '$Sanitize' ] && [ '$Generate' != 'True' ] && [ -z '$slotCheckList' ]; then
+if [ '$NoBuild' != 'True' ] && [ "$readingKind" != promote ] && [ -z '$Sanitize' ] && [ '$Generate' != 'True' ] && [ -z '$slotCheckList' ] && [ '$CompileCheck' != 'True' ]; then
     may_reuse=1
 fi
 # The checks that read the build tree, as one function: a run that builds calls it while it holds the
@@ -8068,12 +8076,16 @@ build_started_s=`$(date +%s)
     fi
     # The build scripts carry this descriptor into collect-out's stdio (CAMEL_INSTALL_LOCK_FD,
     # scripts/common.js#installLockStdio): collect-out locks it exclusive before replacing the install,
-    # so the wait is for every reading the search above took shared.
-    if build_install_lock=`$(bash "`$install_lock_tool" install-lock-path "`$build_install_dir" 2>/dev/null) && exec 5>>"`$build_install_lock"; then
-        export CAMEL_INSTALL_LOCK_FD=5 CAMEL_INSTALL_LOCK_TOOL="`$install_lock_tool" CAMEL_INSTALL_LOCK_DIR="`$build_install_dir"
-        build_install_locked=1
-    else
-        echo "[camel-remote] WARNING: the install `$build_install_dir could not be given a lock file; this build writes it without waiting for readers"
+    # so the wait is for every reading the search above took shared. A compile check collects no
+    # install (`-CompileCheck`: its answer is the build), so it takes no lock on one and holds no
+    # reader up while it compiles.
+    if [ '$CompileCheck' != 'True' ]; then
+        if build_install_lock=`$(bash "`$install_lock_tool" install-lock-path "`$build_install_dir" 2>/dev/null) && exec 5>>"`$build_install_lock"; then
+            export CAMEL_INSTALL_LOCK_FD=5 CAMEL_INSTALL_LOCK_TOOL="`$install_lock_tool" CAMEL_INSTALL_LOCK_DIR="`$build_install_dir"
+            build_install_locked=1
+        else
+            echo "[camel-remote] WARNING: the install `$build_install_dir could not be given a lock file; this build writes it without waiting for readers"
+        fi
     fi
 # ``6>&-`` for the reason beside the reporter above: the compilers under this build are the
     # processes that were still holding the checkout lock a day after their run died.
@@ -8180,6 +8192,20 @@ build_started_s=`$(date +%s)
         exit `$code
     fi
     rm -f "`$build_progress"
+    if [ '$CompileCheck' = 'True' ]; then
+        # A compile check's answer is the build and nothing after it. It collected no install (the
+        # build script writes none, and drops the Release outputs it compiled), so there is no
+        # install to record, lock, keep, hand to a plan or read, and no retained copy to make; the
+        # tree probe of the tree it built in is still taken here. The build slot stays held to the
+        # end of this run (the tail gives it back): the run still reads the slot tree's HEAD and
+        # tree, and the next run to take the slot would overwrite them. ``may_reuse`` was off for
+        # the same reason: a check always builds.
+        echo "[camel-remote] compile check: the build answered; it collected no install, so nothing is recorded, kept or read; the slot goes back when this run ends"
+        if ! tree_probe after-build; then
+            echo '__CAMEL_REMOTE_TREE_FAILED__'
+            exit 6
+        fi
+    else
     # What this build produced, recorded beside the install: a later -NoBuild run has to be able to
     # tell "the bytes this build made" from "some other build's bytes", and a product's mtime alone
     # stops answering that the moment anything touches or replaces it. The hash is what survives a
@@ -8289,6 +8315,7 @@ build_started_s=`$(date +%s)
         echo "[camel-remote] build slot returned: the plan reads `$kept_install from `$R"
     else
         echo "[camel-remote] the build slot stays with this run: `$slot_stays"
+    fi
     fi
 fi
 # The AST snapshot record (only with -UpdateAstHashes): before the plan, because the plan reads the
