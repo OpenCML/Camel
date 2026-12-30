@@ -25,6 +25,7 @@
 #include "runtime/graph_build.h"
 
 #include "camel/core/operator_table.h"
+#include "camel/runtime/graph_refs.h"
 #include "camel/runtime/program.h"
 #include <algorithm>
 #include <array>

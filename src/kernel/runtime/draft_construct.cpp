@@ -18,6 +18,7 @@
 
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/runtime/graph_flags.h"
 
 #include <algorithm>
 #include <cstring>

@@ -6,6 +6,7 @@
 #include "camel/core/data/base.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/primary.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/tree.h"
 #include "typecheck/loop_types.h"

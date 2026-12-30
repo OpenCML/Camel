@@ -15,6 +15,7 @@
 
 #include "camel/runtime/draft_clone.h"
 #include "camel/graph/graph_view.h"
+#include "camel/runtime/graph_refs.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/utils/log.h"
 

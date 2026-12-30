@@ -37,6 +37,7 @@
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_block.h"
+#include "camel/runtime/graph_refs.h"
 #include "camel/runtime/install.h"
 #include "camel/runtime/program.h"
 #include "camel/utils/install_layout.h"
