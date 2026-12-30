@@ -280,9 +280,9 @@ inline slot_t startStateValue(
 
 } // namespace detail
 
-/// Makes the first state of a loop, through `host` (initialState, setStateValue): the value when
-/// k = 1 without collection, a k-tuple if not, and, when the loop collects, the tuple of the state
-/// and one empty array per collection slot.
+/// Makes the first state of a loop, through `host` (initialState, stateType, setStateValue): the
+/// value when k = 1 without collection, a k-tuple if not, and, when the loop collects, the tuple of
+/// the state and one empty array per collection slot.
 template <typename Host> inline void startLoopState(const LoopShape &shape, Host &host) {
     const size_t k = shape.layout.stateCount;
     if (!shape.collecting()) {
@@ -294,8 +294,11 @@ template <typename Host> inline void startLoopState(const LoopShape &shape, Host
             return;
         }
         if (k == 1) {
+            // A bare state value has no value tuple (`shape.valueType` is null), so the host names
+            // the type of the slot the first value comes from: without it `sharedStateValue` cannot
+            // tell that the value is an array and the state's name would take no holder.
             host.setStateValue(
-                detail::startStateValue(shape, 0, host.initialState(0), shape.valueType));
+                detail::startStateValue(shape, 0, host.initialState(0), host.stateType(0)));
         } else {
             ::Tuple *state = ::Tuple::create(k, camel::core::mm::autoSpace());
             for (size_t j = 0; j < k; ++j) {
@@ -531,6 +534,9 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
  *   void beforeRound(size_t round)            a round is about to start (a limit, a safepoint)
  *   slot_t initialState(size_t j)             the j-th first value of the state, read from the
  *                                             graph before the loop starts
+ *   const type::Type *stateType(size_t j)     the declared type of the j-th value of the state
+ *                                             (what its slot holds, so a bare state's name can
+ *                                             take its holder)
  *   slot_t stateValue()                       the state (the tuple when valueIsTuple())
  *   void setStateValue(slot_t value)          makes `value` the state, rooted
  *   slot_t callRound(const LoopShape &shape, GCGraph *target, const slot_t *element)

@@ -4613,11 +4613,18 @@ void applyRefActionsImpl(
         // A captured value in a recipe frame and the initial state of a delivering round are
         // borrowed: the frame has no base reference to give back, whatever the static plan says
         // about the parameter. A loop's current state base is owned by the loop until its handover
-        // or frame end, so its base rows are the loop's to answer as well. A base handoff still
-        // needs a reference for the callee: the frame takes that one from its own count (the
-        // borrowed owner keeps its own), and the callee's normal end gives it back.
+        // or frame end, so the base rows of the loop's own value are the loop's to answer as well.
+        // A base handoff still needs a reference for the callee: the frame takes that one from its
+        // own count (the borrowed owner keeps its own), and the callee's normal end gives it back.
         const bool borrowed  = holdsCounts && frameSlot && frame->slotIsBorrowed(action.slot);
         const bool loopOwned = holdsCounts && frame->loopOwnsBase(object);
+        // The loop's base is the base of its state value, which is the loop's own value. At the
+        // loop's exit a value made outside the loop that names that state (the initial state's
+        // other name, while no round replaced it) still has its own base row, and that row returns
+        // its own base. A row inside a round of the loop-owned state is the loop's; a delivering
+        // loop's rows are its region's and keep the object's answer.
+        const bool loopBaseRow = loopOwned && (valueLoop == nullptr || insideLoop ||
+                                               valueLoop->delivers || action.value == useNode);
         // The loop's handover returned the old state's base before the round's rows run. The old
         // state is no longer in the loop-owned table (the new state took its entry), so its rows
         // still clear the slots and return the copies they hold, but the base is not given back
@@ -4676,7 +4683,7 @@ void applyRefActionsImpl(
             }
             continue;
         }
-        if ((borrowed || loopOwned ||
+        if ((borrowed || loopBaseRow ||
              (handedOver && action.kind != ExecPlan::RefEntryKind::GiveBack)) &&
             action.returnsBase && action.kind != ExecPlan::RefEntryKind::Retain) {
             if (action.kind == ExecPlan::RefEntryKind::Handoff) {
