@@ -1479,3 +1479,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - 判词 **`no new red`**——`10902 cases, 36 red, 0 new, 0 new crash, 0/0 re-run timeouts green`；`[gpu] 0 red, 0 new against 415`；missing_cases none；对 415 表 38 行逐行相同、2 unread 同；tag `promotion/416`=`9bd62b220467`；done 05:19:45（12m44.6s）、compile 199 s、整树快速层重建（从无到有）605 s、checks 314 s；moved-entries 9201→9208（+7）。落点：**develop `9bd62b220467`**、record 枝 `record/promotion-416-9bd62b220467`=`45e5675eca5f`（records `45e5675eca5f`）落 integration **`97fa50c00e43`**（parents `30caeaf604`+`45e5675eca5f`）；主检出已 ff。
 - 批 68：68a `8c22e3b83b`（1294+1296）、68b `9bd62b220467`（1250，vmap_loop_to_each +4 新拒绝例；moved 9201→9208）。
 - docs 批：本段随 docs 合并推（1250 卡关、1286 换底重读绿、1288 重读绿、1275 终读、1154 交回、1298/1273/1295/1269/1300 停步 WIP、1263/850 中段、tools 堆观察与名册上限、416 发布、卡 1302/1303）。
+
+## 2026-12-31T05:52+08:00 批 68c 落（1288+1275；merge `ca0ff209db6d`）
+- 落点 `ca0ff209db6d`（base `b45611fff2`；父 `e903ccf0b943`=1288 合并 + `fbce734d13`=1275 尖）；merged 2、skipped 0；builds 1（160.1 s）、regenerate 60.8 s、total 338.5 s；checks 全 exit 0；moved 9208→9214（+6：`with_arguments` 3、`attempt.depth_in_try` 2、`slice_const_with` 1）。
+- 417 钉候选 `ca0ff209db6d`（develop 仍 `9bd62b220467`=416 钉）；68c 不含 1263（进 68d）、不含 1286（基线放宽待负责人，D-1231-48）。
+- docs 批：本段随 docs 合并推（1288/1275 关卡、68c 落点、工具盘点 1303/1302、1263 交回与新卡 1304/1305、1286 清单与持有）。

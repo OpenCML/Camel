@@ -1131,3 +1131,5 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 
 ## 2026-12-31T05:34+08:00 1295 停步 WIP（本地枝、未推、工作树留着）
 - `lane/C-1216-1295-argument-expected`@`fab6be6370`（底 `7581291164`，2 WIP 8 文件 +226；4 新例 + AST；merge-tree rc=0 vs `e9f2169741`）——待 rebase 重取。
+
+## 2026-12-31T05:52+08:00 关卡 C-1216-1288（ca0ff209db）：落批 68c（merge ca0ff209db6d）；-Changed 对 415 表 NEW 0；点名全 PASS；moved 9208→9214；规则 29 无/30 声明解析器只问一次

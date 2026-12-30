@@ -1149,3 +1149,9 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-31T05:34+08:00 1263/850 中段（未交回；D-1231-43 会话回收）
 - 1263 step10：`PLAN_SLOTS_SWEEP cases=6026 read=4323 graphs=345860 checked=345858 passed=345843 failed=15 uncovered=2 skipped=1703 silent=0`（BAD 18→15，新 0；15=7 read-empty 检查侧 + 5 make-full 现场态 loop + 2 reduce + fannkuch@134）；p6 在 rebase+压 2 笔+新尖重取。
 - 850 build#2（05:16）验：p1–p8/q1–q8/r1–r5/shapes nvm 全对、q8 check 过、lvs 仍 no；build#3 编译错（`loopRunsByRows` 命名空间）修后 build#4 在跑；三处根因（①`slot_rows.cpp` install 块交付重复加 `!loop.delivers` ②`endedWithRepetition` plan 参数取 `loop.slots[k+j]` ③lvs 非 body port 成员在生产位置发 Make）p6 已准 ①。
+
+## 2026-12-31T05:52+08:00 1263 交回（`2f012e1d47`，底 `158b50dc1b`，2 笔）
+- 6 文件 +698/−843（净 −145）：循环初值 6→1、找条件端口 5→1、enclosingPort 4→1、条件使用出行 4→1、端口放置 ~9→1，slot_table.h 与全局开关在切换笔删；规则 30 五族各一处、旧副本删净。
+- 读数 run `20261231_051805_41128_e24k`：`-Changed -ChangedBase 158b50dc1b` 9868/9800/26/42 skip38、**NEW 0 vs 415**；`-Check plan-slots` BAD 15 与 step10 逐行同（新 0）、uncovered unknown 1（20 s 读截断）；plan-fields 0（fields=32、9208）、ast-hashes 0/6701、doc-links 973/973；merge-tree 对 `b45611fff2` rc=0（05:52 预核树 `96e6f5406e16`）。
+- 遗留 15 条：7 read-empty（check 侧 mode 2 回退 scope-0 段）、3 读侧（嵌套 region capture 与外层环 state 端口同 data slot 不同 node，scanStatePort 按 node 比）、5 make-full（state_in_place_block×4、fold_view）→ 新卡 C-1216-1304/1305（本线）；1263 不进 68c，进 68d 候选。
+- 规则 29 无；规则 30 五族合一（净 −145，卡估 −900 未达，已如实报）。
