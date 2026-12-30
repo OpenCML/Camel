@@ -34,6 +34,39 @@ TailLoop notRewritten(std::string why) {
     return none;
 }
 
+/// The plain function a `CALL` node's function input names, when that input is a static function
+/// value written in the body (possibly behind a gate): a literal or a top-level function the
+/// specialization bound into the copy. A value that arrives as a capture or a parameter is not
+/// known here and answers null.
+const ::Function *constantFunctionAt(const rt::GCGraph &graph, gc_node_ref_t at) {
+    for (int steps = 0; steps < 8; ++steps) {
+        const rt::GCNode *node = graph.node(at);
+        if (node == nullptr) {
+            return nullptr;
+        }
+        if (node->kind == rt::GCNodeKind::Gate) {
+            const auto norm = graph.normInputsOf(at);
+            if (norm.empty()) {
+                return nullptr;
+            }
+            at = norm.front();
+            continue;
+        }
+        if (node->kind != rt::GCNodeKind::Data) {
+            return nullptr;
+        }
+        const std::optional<slot_t> constant = graph.view().constantOf(at);
+        Type *const type                     = const_cast<Type *>(graph.view().typeOf(at));
+        if (!constant.has_value() || type == nullptr || type->code() != TypeCode::Function) {
+            return nullptr;
+        }
+        const ::Function *const value =
+            camel::core::rtdata::fromSlot<const ::Function *>(*constant);
+        return value != nullptr && value->graph() != nullptr ? value : nullptr;
+    }
+    return nullptr;
+}
+
 } // namespace
 
 TailLoop tailLoopOf(
@@ -304,7 +337,8 @@ TailLoop inlinedLoopHelpersOf(
     bool inlinedAny = false;
     for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
         const rt::GCNode *face = function.node(ref);
-        if (face == nullptr || face->kind != rt::GCNodeKind::Func ||
+        if (face == nullptr ||
+            (face->kind != rt::GCNodeKind::Func && face->kind != rt::GCNodeKind::Call) ||
             ref >= cloned.sourceToCloned.size()) {
             continue;
         }
@@ -312,12 +346,31 @@ TailLoop inlinedLoopHelpersOf(
         if (call == rt::kInvalidNodeRef || !draft.alive(call)) {
             continue;
         }
+        // A call through a function value the body holds as a static function is the same
+        // arithmetic as a direct call of that function: resolve its code and copy it in. A
+        // function value that is a runtime parameter is left for the cut to refuse by name.
+        const rt::GCGraph *calleeGraph = nullptr;
+        if (face->kind == rt::GCNodeKind::Call) {
+            const auto with = function.withInputsOf(ref);
+            if (with.empty()) {
+                continue;
+            }
+            const ::Function *const known = constantFunctionAt(function, with.front());
+            if (known == nullptr || known->graph() == nullptr) {
+                continue;
+            }
+            calleeGraph = program->graph(known->graph()->id());
+            if (calleeGraph == nullptr) {
+                calleeGraph = known->graph();
+            }
+        }
         const auto actuals = draft.normInputsOf(call);
         std::vector<gc_node_ref_t> inputs(actuals.begin(), actuals.end());
         Half splice(draft, &function, program, false);
         splice.inlineCallees = true;
         draft.setInsertRegion(draft.nodeRegion(call));
-        if (!splice.inlineCall(ref, inputs) || splice.copyOf[ref] == rt::kInvalidNodeRef) {
+        if (!splice.inlineCall(ref, inputs, calleeGraph) ||
+            splice.copyOf[ref] == rt::kInvalidNodeRef) {
             draft.setInsertRegion(0);
             continue;
         }
@@ -361,9 +414,10 @@ TailLoop inlinedHelpersOf(
         }
         hasBranch = hasBranch || function.view().isBranchValue(ref);
         hasLoop   = hasLoop || face->kind == rt::GCNodeKind::Loop;
-        hasCall = hasCall || (face->kind == rt::GCNodeKind::Func &&
-                              program->calleeOf(program->enclosingTable(function), function, ref) !=
-                                  &function);
+        hasCall =
+            hasCall || face->kind == rt::GCNodeKind::Call ||
+            (face->kind == rt::GCNodeKind::Func &&
+             program->calleeOf(program->enclosingTable(function), function, ref) != &function);
     }
     if (!hasCall) {
         return notRewritten("");

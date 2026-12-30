@@ -733,9 +733,13 @@ struct Half {
     /// The call at `ref` copied as the body of its callee: the callee's ports are the call's copied
     /// arguments, and the answer is the copy of the callee's value. False, with nothing recorded,
     /// when the callee is not a plain function of ordinary parameters that runs no statement (the
-    /// call is then copied as the call it is).
-    bool inlineCall(gc_node_ref_t ref, const std::vector<gc_node_ref_t> &inputs) {
-        const rt::GCGraph *callee = calleeOf(ref);
+    /// call is then copied as the call it is). `knownCallee` names the body of a call through a
+    /// function value the caller has resolved to a plain function (`a CALL node`), whose callee
+    /// graph `calleeOf` cannot read from the node itself.
+    bool inlineCall(
+        gc_node_ref_t ref, const std::vector<gc_node_ref_t> &inputs,
+        const rt::GCGraph *knownCallee = nullptr) {
+        const rt::GCGraph *callee = knownCallee != nullptr ? knownCallee : calleeOf(ref);
         if (!inlineCallees || callee == nullptr || callee == source || inlineDepth >= 8 ||
             program == nullptr || callee->funcType() == nullptr) {
             return false;
@@ -753,8 +757,7 @@ struct Half {
         // A recursive helper is a call to keep: copying its body would only move the call inside.
         // A helper that reaches the function being copied, or itself, through any chain of calls is
         // one.
-        const GraphId calleeId =
-            calleeOf(ref) != nullptr ? calleeOf(ref)->id() : rt::kInvalidGraphId;
+        const GraphId calleeId = callee->id();
         {
             std::vector<const rt::GCGraph *> pending{callee};
             std::unordered_set<const rt::GCGraph *> reached;
