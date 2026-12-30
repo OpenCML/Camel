@@ -2699,3 +2699,8 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 - **1128 交回**（build 17：12 NEW 归零、自引红 0；`-Changed` 10709/10612/41/52 NEW 3 非本卡 + 2 standing；verify8h 8/9、17b 67/70、15c 10/11、17a 30/30）；换底到 84e3 时 R1 `module_source.cpp` 冲突 → 裁定 A（R1 该文件取上游，R2 接上）；批 63。
 - **1224 交回**（`0ac22ed350`，底 c92afad281；24/24；`-Changed` 6380/6361/7/12 NEW 2 别卡；组值 fallback 11→0）；裁定 (a) 开放 extent 也 Undecided 准、(b) 下标读例外本轮保留并开 **C-1216-1252**；换底 84e3 后重跑 → 批 62。
 - **批 62 计划**（merge-seat-2）：1247 `d0cecfcc81`、1238 `e47816859fd`、1230-F3/F4 `44e9ef7257`、1227（换底 84e3）、1224（换底 84e3）、1154（换底 84e3，resources.cpp 两侧都留）、1214、1248-P1。
+
+## 2026-12-30T22:36+08:00 重启前交接快照（defects；批 62 在编）
+- **批 62 在编**（merge-seat-2，22:31 起，底 `ca75c75fcc`，410 记录 `1c484ffb52` 落下后自动重并）：1247 `d0cecfcc81`、1238 `e47816859fd`、1227 `3a2455bb62`、1224 `bd861b8ddf`、1230-F3/F4 `44e9ef7257`。落点出来后：转 1214 换底、关 1224 卡、给 1230 关卡。
+- **在办**：1241 `lane-exec-unify`（`simplify_growth_budget.table_is_not_an_owner`+`regions.survive_optimization_body`；410 记这 2 条随卡 1241 带发）；1244 `lane-fact-layer`（**410 后 `table.readback_invalidation` 已转绿 → 1244 可能不再复现**：先在 84e3 安装上 `-Entry` 复核；绿则关 1244，转 1251 或 1225/1226；探针枝用 `lane/C-1216-1244-<desc>`，别叫 `tmp/…`）；1177/1239 `lane-reds-448`（`e2bf7b4ceb` 换底 ca75；**只补跑被截断的 201 项、先报最耗时前五**；`grad_vmap_f` 4 条+7 种写法若绿先交回；别整趟 `-Changed` 重来）。
+- **待派**：1251（无依赖，frontend-dedup：builder 组规则普通实参进入重试 + slice<0,2> 折叠 with 默认）、1252（rule-engine-b 只读定因中，等 1224 落点）、1225/1226 等 1177、1189 等 1128；1154 在 language（换底 `e31910f1e4`）。

@@ -1090,3 +1090,7 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - **1224 交回**（`0ac22ed350`）：`recordNoMatch` 加回、开放数组（含开放 extent）实参 Undecided、下标读保留 builder fit（(b) 本轮保留，开 1252）、组声明共享 `GenericsState::callableGroups`、ckpt 组值 fallback 11→0；`-Changed` 6380/6361/7/12 NEW 2 别卡（1244、1219）；交回后换底 84e3。
 - **1214**（lane-loop-delivery）：探针 8 格 6 格+反向例成立；判 **A**：普通×原生换 `println(rq,5)`/`println(rf,5)`（验 base 红/fix 绿）、`slice<0,2>` 移出（builder 既有洞，开 **C-1216-1251**）、`slice<0,1,3>` 守卫；不动 builder。
 - **1154**（lane-frontend-typing）：换底 84e3 时 `resources.cpp` 与 1213 块相邻加块冲突 → 裁定两侧都留、内容不动。
+
+## 2026-12-30T22:36+08:00 重启前交接快照（frontend-dedup）
+- 1224 `bd861b8ddf`（底 84e3；-Changed 6380/6363/5/12 NEW 0）批 62 在编；1214 `e3e6bcb4af`（内容同 d96a98092a）等 1224 落点→`rebase --onto`→四后端 `-Changed` 终读→批 63；1252（下标元素类型收进检查器 fit、删 1224 的 (b) 例外）`lane-rule-engine-b` 只读定因中，等 1224 落点起枝；1251 待派；1235 等 S5。
+- 1154 在 language 线：`e31910f1e4` 换底中（`resources.cpp` 两侧都留）；交回 → 批 63。

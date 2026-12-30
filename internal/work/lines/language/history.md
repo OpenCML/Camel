@@ -545,3 +545,6 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 
 ## 2026-12-30T21:00+08:00 1245 最小例现状
 - lane-fact-layer：`timed` 收 `println` 具名函数/闭包/显式 `uses var console` → **通过**（编译 rc=0，不是缺陷）；收写 `fs` 的具名函数 → 通过；**收用 `tiles::driver` 的具名函数或闭包（`tiles::synchronize()`）→ 被拒**（`UsesPromiseViolated` 在 `timed` 实例：`uses [var clock, tiles::driver, var tiles::driver]` does not keep its resource promise: tiles::driver；注在 `time.cml:104 let value = f(x)`）；传显式 `uses [tiles::driver, var tiles::driver]` 的具名函数通过；本地泛型包装 `measure(f){timed(f)}` 同报；普通高阶 `runner(f){f(1)}` 不报。即触发 = **实参函数用了跨模块导出的环境资源 `tiles::driver`（`uses S` 位置）**；`window.cml` 原写法同源。正在按规格查 promised/measured 两侧模式差，修检查处、不改标准库。
+
+## 2026-12-30T22:36+08:00 重启前交接快照（language）
+- **1154** `lane/C-1216-1154-read-dependency @ e31910f1e4`（换底 84e3 完成；`resources.cpp` 与 1213 块相邻加块冲突按「两侧都留、内容不动」解；build+5 计划（74）+merge-tree+`-Changed -ChangedBase 84e3abcefc` 中；交回→批 63）。862/1121 未派。

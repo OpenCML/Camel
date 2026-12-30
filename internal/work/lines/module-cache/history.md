@@ -858,3 +858,6 @@
 - **1219 落 `84e3abcefc`**（22:15:54；parents `2a6d87d29b`+`b9d353cc6c`；单枝快合；is-ancestor `16bb857423` rc=0；17 文件 +430/−156；builds 1 547.5 s、total 752.2 s；moved-entries 9168→9168 0/0/0；tip 移动 1 次：fsh-dev 合入 + c7ba203751 文档）。验收：12 行期望全 `int` 无带身份行；归一一处 `sem::resultAliasOfBody`；`resources.cpp` 只改合成图退出型 fixture；5 点名+2 计划+21 module_cache+`tools.unitcache` 读数绿（D-150）。**卡 1219 关**（b9d353cc6c）。**410 已起**（`20261230-141712-84e3abce`，钉 84e3abcefc，publish develop）；起前核 409 的 new red：1244 `table.readback_invalidation`（卡 1244）、1219 `result_alias`（已修）。
 
 ## 2026-12-30T22:19+08:00 关卡 C-1216-1219（b9d353cc6c）：热事实从记录读、返回类型归一在事实产出处；5 条点名与四组读数绿，单枝快合落 84e3abcefc。
+
+## 2026-12-30T22:36+08:00 重启前交接快照（module-cache）
+- 1219 已落 `84e3abcefc`（卡关）；**1128** `lane-stream-s3-fuse`：换底 84e3 完成（第 3/4 笔 `module_source.cpp` 取上游侧），尖 `35a4587c5c`（10 笔、30 文件 +2637/−925）；新尖 build→verify8h/17b/15c/17a→`-Changed -ChangedBase 84e3abcefc`→merge-tree→交回，批 63。**1189 等 1128**；410 发布 develop `84e3abcefc`（no new red；`table.readback_invalidation`、`result_alias` 已绿）。
