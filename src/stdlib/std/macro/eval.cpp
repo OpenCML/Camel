@@ -1356,9 +1356,10 @@ struct MacroEvaluator::NodePolicy {
                     runtimeNodeIndex);
                 // The call boundary: the caller's pre-call rows (the copies it retains for a
                 // constant, a capture or a per-round argument, and the handoffs into the callee's
-                // formals), then the callee's incoming rows. The evaluator used to skip this:
-                // the caller's retains never happened while its give-backs did, and a formal's
-                // prefetched copies were never taken.
+                // formals), then the callee's incoming rows (the prefetched copies of a formal
+                // read more than once and the give-back of one never read). A frame entered from
+                // another activation takes them here or not at all: the caller's rows give back
+                // what they retain, and the formal's uses spend the base its entry rows set up.
                 camel::execute::prepareCallFrame(
                     plan,
                     &frame,
