@@ -738,3 +738,5 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-31T02:00+08:00 1271 裁 B（不等 1262）；卡面 done 改
 - 1262 未进批 65（1233 交互待修 + 重读）→ 1271 不等它：落点 `429e51cddd` 后换底，取 `-Changed` 对 412 表、plan_refs 4/4 + TREE clean、**`-Check plan-slots` 真读数**（修后 regex 真覆盖 spread 列；旧表债 12 条应现形，不是 1271 缺陷；silent 0；1262 落点后同检查 +62→1263）；交回 pin 批 66。卡面 done 由「0 failed/silent」改为「有真检查、failed 逐类列出、silent 0；既有 12 条→1263 表债」。
 ## 2026-12-31T03:34+08:00 关卡 C-1216-1271（5cb76974b5）：批 66 落（merge 5cb76974b5）：checker-cache-dir；0 new 对 412；check-plan-slots 适配 plan_refs spread 列。
+
+## 2026-12-31T03:36+08:00 关卡 C-1216-1270（8a3a3ac39b）：单条小车落（merge 8a3a3ac39b，基 c30d5bf817）：slow/milestone 期望与 runner pin、verifyOps 计数、规则 29 单列；-Changed 对 412 表 0 new；merge-tree 无冲突；builds 0（只改 test，5 文件 +40/−31）。
