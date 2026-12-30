@@ -194,6 +194,21 @@ static thread_local size_t s_jit_save_depth = 0;
         FVM_DISPATCH();                                                                            \
     } while (0)
 
+/// The one place a run enters the fault gate: a table of its own, built when the run first has a
+/// fault. A handler that receives a fault another thread's work recorded into this frame -- a chain
+/// at its join -- uses this once that work hands the fact back; the entry and a faulted return use
+/// it for a fault recorded in this thread's own handlers. A run without a fault never asks.
+#define FVM_ENTER_FAULT_GATE()                                                                     \
+    do {                                                                                           \
+        if (!faultTableReady) {                                                                    \
+            for (size_t i = 0; i < 256; ++i) {                                                     \
+                faultTable[i] = faultGateEntry;                                                    \
+            }                                                                                      \
+            faultTableReady = true;                                                                \
+        }                                                                                          \
+        opTable = faultTable;                                                                      \
+    } while (0)
+
 #define DEF_BIN_OP_LABEL(LABEL, TYPE, OP)                                                          \
     label_##LABEL : {                                                                              \
         TYPE lhs = fastFrameGet<TYPE>(currFrame, bc->fastop[0]);                                   \
@@ -622,6 +637,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         // once per interpreter entry, not per activation or per fault.
         void *faultTable[256];
         bool faultTableReady = false;
+        void *const faultGateEntry = &&label_FAULT;
         for (;;) {
             // Every entry into the dispatch, including the one a caught fault resumes at, skips the
             // nodes whose value a fault took: skipping one node lands on the next, which can itself
@@ -729,13 +745,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 }
                 void *const *opTable = runTable;
                 if (camel::execute::frameHasFaults(*currFrame)) [[unlikely]] {
-                    if (!faultTableReady) {
-                        for (size_t i = 0; i < 256; ++i) {
-                            faultTable[i] = &&label_FAULT;
-                        }
-                        faultTableReady = true;
-                    }
-                    opTable = faultTable;
+                    FVM_ENTER_FAULT_GATE();
                 }
 
                 // A call asks the gate before it is entered (camel/execute/operator_call.h,
@@ -915,13 +925,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 if (faultAction == 1) {
                     // The callee's fault is recorded on this caller frame; switch the dispatch to
                     // the gate here, without a per-instruction check on the way to it.
-                    if (!faultTableReady) {
-                        for (size_t i = 0; i < 256; ++i) {
-                            faultTable[i] = &&label_FAULT;
-                        }
-                        faultTableReady = true;
-                    }
-                    opTable = faultTable;
+                    FVM_ENTER_FAULT_GATE();
                     JUMP();
                 }
                 if (faultAction == 2) {
@@ -1055,7 +1059,15 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 const FastVmChainHook &hook = fastVmChainHook();
                 const uint32_t joinedChain =
                     bc->result > 0 ? static_cast<uint32_t>(bc->result - 1) : UINT32_MAX;
-                if (hook.join != nullptr && !hook.join(hook.host, currFrame, joinedChain)) {
+                bool chainFaulted = false;
+                if (hook.join != nullptr &&
+                    !hook.join(hook.host, currFrame, joinedChain, &chainFaulted)) {
+                    // The chain ran on another thread; its fault (if any) was recorded in this
+                    // frame before it ended. The join hands that fact back, so the owner chooses
+                    // the gate for the next node without a check per instruction.
+                    if (chainFaulted) [[unlikely]] {
+                        FVM_ENTER_FAULT_GATE();
+                    }
                     pc = static_cast<size_t>(static_cast<uint32_t>(bc->fastop[0]));
                     JUMP();
                 }

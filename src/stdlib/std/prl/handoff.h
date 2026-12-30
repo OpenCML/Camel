@@ -299,7 +299,7 @@ class BytecodeHandoff::ChainScope {
     static void onFork(
         void *host, size_t entryPc, ctx::Frame *frame, size_t openCalls, uint32_t faultDepth,
         std::optional<uint32_t> offeredChain, uint8_t flags);
-    static bool onJoin(void *host, ctx::Frame *frame, uint32_t chain);
+    static bool onJoin(void *host, ctx::Frame *frame, uint32_t chain, bool *faulted);
     static bool onEnd(void *host, ctx::Frame *frame, uint32_t chain);
     static void onUnwind(void *host);
     /// Runs on the normal return path, before a frame's held counts go back: asserts that every

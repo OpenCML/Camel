@@ -410,8 +410,12 @@ void BytecodeHandoff::ChainScope::onFork(
     scope.region_.enter();
 }
 
-bool BytecodeHandoff::ChainScope::onJoin(void *host, ctx::Frame *frame, uint32_t chain) {
+bool BytecodeHandoff::ChainScope::onJoin(
+    void *host, ctx::Frame *frame, uint32_t chain, bool *faulted) {
     auto &scope = *static_cast<ChainScope *>(host);
+    if (faulted != nullptr) {
+        *faulted = false;
+    }
     if (scope.forkCount() == 0) {
         return true;
     }
@@ -453,6 +457,11 @@ bool BytecodeHandoff::ChainScope::onJoin(void *host, ctx::Frame *frame, uint32_t
     scope.region_.leave();
     scope.owner_.chainPool_->join(task->group, !scope.owner_.fanOutAll_);
     scope.region_.enter();
+    if (faulted != nullptr) {
+        // The taker records its fault in the frame before it ends its chain; the owner reads
+        // that fact back here and chooses its dispatch for the next node from it.
+        *faulted = camel::execute::frameHasFaults(*frame);
+    }
     std::exception_ptr error = task->error;
     forget();
     scope.releaseTask(task);
