@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-1243"
-do = "camel-ls 分析用户源时模块缓存全局根为空，默认把 `__cmc__/<stem>.cmc` 写源旁，且无 `--cache-dir`/`--no-cache` 开关（`src/tools/lang-server/main.cpp`、`AnalysisOptions` 无 cache 字段）。给 lang-server 一个指缓存根或关缓存的最小开关。"
-done = "lang-server 可指缓存根或不起缓存；分析用户源后源旁不出现 `__cmc__`；-Changed 对届时表 NEW 0；树净/枝底/尖/merge-tree。"
