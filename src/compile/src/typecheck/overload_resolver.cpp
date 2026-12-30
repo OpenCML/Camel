@@ -436,7 +436,16 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
     // names the bound value was written with: the same row and the same import and built-in
     // layers a call written with that name asks.
     const std::string &sourceName = site.boundName.empty() ? site.name : site.boundName;
-    if (!site.localCandidates.empty()) {
+    if (!site.localValueDeclarations.empty()) {
+        for (const Declaration *declaration : site.localValueDeclarations) {
+            if (declaration == nullptr) {
+                continue;
+            }
+            Candidate candidate  = candidateFromDeclaration(*declaration, env, 0);
+            candidate.localValue = true;
+            add(std::move(candidate));
+        }
+    } else if (!site.localCandidates.empty()) {
         for (const gct::Node *node : site.localCandidates) {
             add(candidateFromNode(node, env, 0));
         }
@@ -467,8 +476,8 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
 
     // A local scope or a top-level expression block's shadow answers for the name on its own;
     // a native entity of the module or a later import layer is not a candidate then.
-    if (site.localCandidates.empty() && env.candidates != nullptr && env.user != nullptr &&
-        !sourceName.empty()) {
+    if (site.localCandidates.empty() && site.localValueDeclarations.empty() &&
+        env.candidates != nullptr && env.user != nullptr && !sourceName.empty()) {
         bool askImported  = site.row.imported;
         bool askBuiltin   = site.row.builtin;
         const bool askOwn = site.row.own;
@@ -933,6 +942,37 @@ bool openTypeArgument(const ArgView &arg) {
     // generic body) has no type at this point, exactly like an argument naming an outer type
     // variable; the builder types it when it builds the call and binds what it gives.
     return arg.type == nullptr || camel::core::type::containsTypeVar(arg.type);
+}
+
+/// An array argument whose rank or an extent is open cannot be compared with an array parameter
+/// that states it: the builder's native result inference may refine the shape from the call that
+/// made the value (`zeros::<f32>([n, 1])` is a rank-2 tensor there). The checker leaves the fit
+/// undecided; the builder's shape-aware fit answers the call.
+bool openArrayArgument(Type *parameter, const ArgView &arg) {
+    if (arg.type == nullptr || arg.type->code() != TypeCode::Array || parameter == nullptr ||
+        parameter->code() != TypeCode::Array) {
+        return false;
+    }
+    const auto *actual = camel::core::type::asArrayType(arg.type);
+    const auto *wanted = camel::core::type::asArrayType(parameter);
+    if (actual == nullptr || wanted == nullptr || actual->elemType() == nullptr ||
+        wanted->elemType() == nullptr || !wanted->elemType()->assignableFrom(actual->elemType())) {
+        return false;
+    }
+    if (actual->anyRank()) {
+        return !wanted->anyRank();
+    }
+    if (wanted->anyRank() || actual->rank() != wanted->rank()) {
+        return false;
+    }
+    const auto actualExtents = actual->extents();
+    const auto wantedExtents = wanted->extents();
+    for (size_t i = 0; i < actualExtents.size(); ++i) {
+        if (actualExtents[i].isUnknown() && !wantedExtents[i].isUnknown()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /// Bind the variables the pattern writes, including from an argument whose type still holds a
@@ -2012,6 +2052,31 @@ Fit fitCall(
                 }
             }
             if (!entered) {
+                // A subscript read of an open-rank value (`t[0]` in a `T[...]` body) keeps the
+                // builder's answer: the checker reads the element type from the builder's rank,
+                // and leaving the fit undecided would type the read as a plain float inside a
+                // generic body (`dims[i]` in rulesets.vmap, `t[0]` in firstElement). Every other
+                // open-array fit is the builder's shape inference to answer.
+                if (!site.subscriptRead) {
+                    const auto openArray = [&]() {
+                        for (size_t i = 0; i < withCount; ++i) {
+                            if (!orderedWith[i]->fromDefault &&
+                                openArrayArgument(resolved->withTypeAt(i), *orderedWith[i])) {
+                                return true;
+                            }
+                        }
+                        for (size_t i = 0; i < normCount; ++i) {
+                            if (!site.normArgs[i].fromDefault &&
+                                openArrayArgument(resolved->normTypeAt(i), site.normArgs[i])) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    };
+                    if (openArray()) {
+                        fit.state = Fit::State::Undecided;
+                    }
+                }
                 return fit;
             }
             fit.enteredOnly = true;
