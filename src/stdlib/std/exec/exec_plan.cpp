@@ -3613,6 +3613,7 @@ void planRefRows(
     plan.refEntryOffsets.assign(count + 1, 0);
     plan.refEntries.clear();
     plan.refGiveBacks.clear();
+    plan.refEntryFormalGiveBacks.clear();
 
     // The rows, in topo order so that the table is a function of the graph and nothing else.
     std::vector<std::vector<ExecPlan::RefGiveBack>> rows(count);
@@ -3861,6 +3862,44 @@ void planRefRows(
         }
         plan.refKeptAt[idx] = kept ? 1 : 0;
     }
+    // A formal nothing reads is no input of any node the exit depends on, so the order the plan is
+    // laid in (`computeExecutionOrder`) names no port for it and the walk above lays no row. Its
+    // base still arrives with the call and is this graph's, as a zero-use formal the walk names
+    // arrives owning: the entry gives it back, the same row that formal gets, or the caller's
+    // handed-off reference stays in the port slot the frame never returns. The rows are built
+    // here rather than from the walk because there is no position to key them by.
+    const auto addUnlaidFormal = [&](gc_node_ref_t port) {
+        if (port >= nodeCount || uses.incomingFormal[port] == 0 || uses.externalValue[port] != 0) {
+            return;
+        }
+        if (port < plan.topoIndexByRef.size() &&
+            plan.topoIndexByRef[port] != ExecPlan::kNotInPlan) {
+            return;
+        }
+        if (!valueIsCounted(graph.view(), port)) {
+            return;
+        }
+        const GCNode *node = graph.node(port);
+        if (node == nullptr || node->dataIndex == 0) {
+            return;
+        }
+        plan.refEntryFormalGiveBacks.push_back(
+            ExecPlan::RefAction{
+                .slot         = node->dataIndex,
+                .count        = 1,
+                .kind         = ExecPlan::RefEntryKind::GiveBack,
+                .usesProduced = false,
+                .releasesSlot = true,
+                .returnsBase  = true,
+                .preCall      = true,
+                .value        = port});
+    };
+    for (const gc_node_ref_t port : graph.normPorts()) {
+        addUnlaidFormal(port);
+    }
+    for (const gc_node_ref_t port : graph.withPorts()) {
+        addUnlaidFormal(port);
+    }
     // The call-site rows for a constant or a capture: a constant is borrowed from the static area
     // and a capture is borrowed from the closure, so neither can transfer its base. The caller
     // retains a copy at the call and hands that copy off; the callee's formal then holds it like
@@ -3934,6 +3973,18 @@ void planRefRows(
                     .preCall      = incomingEntry});
         }
         plan.refEntryOffsets[idx + 1] = static_cast<uint32_t>(plan.refEntries.size());
+    }
+    // The entry give-back of a formal the walk has no position for is a row of the same entry
+    // schedule, appended after the position ranges: it runs at the call entry with the other entry
+    // rows (`applyRefIncomingFormals`), and no position names it.
+    for (const ExecPlan::RefAction &action : plan.refEntryFormalGiveBacks) {
+        plan.refEntries.push_back(
+            ExecPlan::RefEntry{
+                .kind         = ExecPlan::RefEntryKind::GiveBack,
+                .value        = action.value,
+                .count        = action.count,
+                .releasesSlot = true,
+                .preCall      = true});
     }
 
     // The same rows with the plan-side questions already answered: which slot a row reads, whether
@@ -4969,6 +5020,24 @@ void applyRefIncomingFormals(const ExecPlan &plan, camel::core::context::Frame *
             false,
             false);
     }
+    // A formal nothing reads has no port position the walk lists; the entry gives its base back
+    // here, after the rows of the ports the walk does list, before the first node of the body. The
+    // row is the same zero-use give-back, so a borrowed slot is left to its owner as it is there.
+    for (const ExecPlan::RefAction &action : plan.refEntryFormalGiveBacks) {
+        applyRefActions(
+            frame,
+            std::span<const ExecPlan::RefAction>(&action, 1),
+            NullSlot,
+            false,
+            false,
+            false,
+            &plan,
+            nullptr,
+            true,
+            action.value,
+            false,
+            false);
+    }
 }
 
 void applyBorrowedIncomingFormals(
@@ -4995,6 +5064,23 @@ void applyBorrowedIncomingFormals(
         }
         auto *object =
             camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(frame->get<slot_t>(slot));
+        if (object == nullptr) {
+            continue;
+        }
+        if (frame->holdsCounts()) {
+            camel::core::rtdata::retainTracedCount(object);
+        } else {
+            camel::core::rtdata::retainCountNow(object);
+        }
+    }
+    // A formal the walk has no position for takes its base the same way: the caller borrowed the
+    // argument, so the entry's give-back row needs a reference of the frame's to return.
+    for (const ExecPlan::RefAction &action : plan.refEntryFormalGiveBacks) {
+        if (!isCountedType(frame->typeAt<camel::core::type::Type>(action.slot))) {
+            continue;
+        }
+        auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(
+            frame->get<slot_t>(action.slot));
         if (object == nullptr) {
             continue;
         }
@@ -5260,6 +5346,9 @@ size_t ExecPlan::refGiveBacksTotal() const {
     for (const RefGiveBack &row : refGiveBacks) {
         total += row.count;
     }
+    // The give-backs at positions the walk names are the rows above; a formal that has no position
+    // gives its base back at the entry, and that row is a give-back of the same count.
+    total += refEntryFormalGiveBacks.size();
     return total;
 }
 
@@ -5269,7 +5358,11 @@ size_t ExecPlan::refKeptTotal() const {
 
 size_t ExecPlan::refHandoffsTotal() const { return refEntriesOfKind(RefEntryKind::Handoff); }
 
-size_t ExecPlan::refIncomingTotal() const { return refIncomingPositions.size(); }
+size_t ExecPlan::refIncomingTotal() const {
+    // One base arrives per counted formal: the formals the walk names and the ones it has no
+    // position for alike.
+    return refIncomingPositions.size() + refEntryFormalGiveBacks.size();
+}
 
 bool ExecPlan::refBalanceHolds() const {
     return refProducedTotal() + refCopiesTotal() + refIncomingTotal() ==
