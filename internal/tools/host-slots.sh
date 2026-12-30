@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fixed build and test slots on one host.
 #
-# A build takes one of four slots, a plan run one of three, and keeps it until it
+# A build takes one of four slots, a plan run one of five, and keeps it until it
 # ends. The slots are plain files under a directory, each held with `flock`: the
 # kernel releases a held lock when the last process that holds the descriptor dies,
 # so a killed run gives its slot back with no lease, no expiry and no reaper. That
@@ -66,12 +66,19 @@ kind_slots() {
 
 path_of() { echo "$slot_dir/$1-$2.lock"; }
 
+# The last slot index of a kind; camel-remote.ps1 ($buildSlotLast, $testSlotLast) hands out the same ones.
+last_slot_of() {
+    case "$1" in
+        test) echo 4 ;;
+        *) echo 3 ;;
+    esac
+}
+
 # Which slots of this kind are held now, one per line: "<index> <pid> <command>".
 held() {
     need_flock
     local k="$1" i f holder
-    for i in 0 1 2 3; do
-        [ "$k" = test ] && [ "$i" = 3 ] && continue
+    for i in $(seq 0 "$(last_slot_of "$k")"); do
         f=$(path_of "$k" "$i")
         [ -f "$f" ] || continue
         holder=$(flock -n "$f" -c 'echo free' 2>/dev/null || true)
