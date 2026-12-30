@@ -2612,7 +2612,8 @@ struct TypeChecker::Impl {
     bool callableWithArgument(
         const gct::node_ptr_t &argument, std::string &identity,
         std::vector<camel::core::type::Type *> &boundTypes,
-        std::vector<const name::Declaration *> *groupDeclarations = nullptr) const {
+        std::vector<const name::Declaration *> *groupDeclarations = nullptr,
+        std::vector<const gct::Node *> *localGroup                = nullptr) const {
         gct::node_ptr_t base = argument;
         std::vector<gct::node_ptr_t> boundArgs;
         for (int depth = 0; depth < 8 && base != nullptr; ++depth) {
@@ -2669,7 +2670,17 @@ struct TypeChecker::Impl {
                     return false; // one ordinary function: a function value
                 }
             }
-            identity = camel::compile::callableIdentityText(currentModuleIdentity, written);
+            // A group written inside a body is that body's declaration, not the module's: the
+            // identity text carries the place the written name has in its source, so two bodies'
+            // groups of one name are two declarations and their instances do not mix. The
+            // builder computes the same text from the same name and the same place.
+            identity = camel::compile::callableLocalIdentityText(
+                currentModuleIdentity,
+                written,
+                base->origin());
+            if (localGroup != nullptr) {
+                *localGroup = local;
+            }
             return true;
         }
         if (row.ownNative || row.opened || row.owner != nullptr) {
@@ -2780,16 +2791,23 @@ struct TypeChecker::Impl {
                 }
                 CallableWithArg found;
                 std::vector<const name::Declaration *> groupDeclarations;
+                std::vector<const gct::Node *> localGroup;
                 if (!callableWithArgument(
                         site.withArgs[k].node,
                         found.identity,
                         found.boundTypes,
-                        &groupDeclarations)) {
+                        &groupDeclarations,
+                        &localGroup)) {
                     continue;
                 }
                 if (!groupDeclarations.empty()) {
                     if (generics != nullptr) {
                         generics->callableGroups[found.identity] = std::move(groupDeclarations);
+                    }
+                }
+                if (!localGroup.empty()) {
+                    if (generics != nullptr) {
+                        generics->callableLocalGroups[found.identity] = std::move(localGroup);
                     }
                 }
                 std::vector<std::string> patternVars;
@@ -8080,7 +8098,8 @@ struct TypeChecker::Impl {
     /// record names the call as through-value, not as a declaration under the written name. A
     /// with parameter bound to an overload group has the group's empty placeholder type `()`
     /// instead of one function type; its call chooses among the group's declarations and records
-    /// the selected signature the same way.
+    /// the selected signature the same way. The group is the module's declarations or the local
+    /// nodes of the body that wrote it, whichever the identity text names.
     void fillLocalValueCallee(UseSite &site, const std::string &name, bool concreteOnly) const {
         if (!site.localCandidates.empty() || !site.row.held) {
             return;
@@ -8098,6 +8117,11 @@ struct TypeChecker::Impl {
                 if (const auto group = generics->callableGroups.find(identity->toString());
                     group != generics->callableGroups.end()) {
                     site.localValueDeclarations = group->second;
+                    return;
+                }
+                if (const auto local = generics->callableLocalGroups.find(identity->toString());
+                    local != generics->callableLocalGroups.end()) {
+                    site.localCandidates = local->second;
                     return;
                 }
             }
