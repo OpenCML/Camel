@@ -23,7 +23,7 @@
 4. 安全点只在图的边界与循环的每一轮之间（`mm::safepoint`）。
 5. 宏调用的值与后端在同一表达式上算出的相同：同一份执行关系、节点语义、算子实现、循环与故障规则。
 6. 宏求值不改写被读的图：重写只作用在事务的草稿上，提交一次发布；一轮之内先求完全部候选再应用重写，求值与草稿不同时存在（求值经安全点，回收器会移动值，草稿里的槽拷贝没有根覆盖）。
-7. 超限是失败：嵌套深度（`--max-macro-depth`，默认 64）与循环轮数（`--max-static-rounds`，`src/kernel/include/camel/execute/limits.h#staticRoundLimit`，`std::macro` 与构建期求值共用同一个上限）都有上限，不挂起流水线。
+7. 超限是失败：嵌套深度（`--max-macro-depth`，默认 64）与循环轮数（`--max-static-rounds`，`src/kernel/include/camel/execute/limits.h#staticRoundLimit`，`std::macro` 与构建期求值共用同一个上限）都有上限，不挂起流水线；构建期只顺手算的已知调用超过轮数上限时留给运行时，不报错。
 8. 宏求值器的调用走与其他后端同一条调用边界：进帧时 `prepareCallFrame`（调用者调用前的行、再被调形参的进入行；运算符把借来的实参交给函数值时用 `applyBorrowedIncomingFormals` 先为计数的形参取引用），返回时 `finishCallResult` 交还调用者丢掉的结果引用，正常出口在放帧前 `releaseHeldCounts(true)` 交还帧上还持有的计数（形参的预取副本、闭包捕获），异常路径照旧交还全部。宏求值不走这条边界，计数模式下调用者的取回与释放就对不上：调用前该留的没留、返回后该还的多还，形参的副本也没有人持有。
 
 

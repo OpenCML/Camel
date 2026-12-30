@@ -330,7 +330,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "round_budget.default"
-desc = "With the default macro-round limit the same loop finishes ahead of time and the program prints 500500."
+desc = "With the default static rounds limit the same loop finishes ahead of time and the program prints 500500."
 case = "../../../cases/trans/macro/round_budget.cml"
 args = ["${case}", "std::macro", "std::nvm"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
