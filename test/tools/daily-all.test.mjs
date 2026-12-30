@@ -25,7 +25,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
-import { dailyFilesToDrop, dueOf, mergeSlowPasses, PROFILE_CASES } from '../../scripts/daily-all.mjs'
+import {
+    DEFAULT_PROFILE_COMMAND,
+    DEFAULT_SLOW_COMMAND,
+    dailyFilesToDrop,
+    dueOf,
+    mergeSlowPasses,
+    PROFILE_CASES,
+} from '../../scripts/daily-all.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
@@ -36,6 +43,11 @@ const checks = []
 function check(name, holds, detail) {
     checks.push({ name, holds: Boolean(holds), detail: detail ?? '' })
 }
+
+// `camel-remote` refuses a plan run that does not name its build, `-NoBuild` included, and the stub
+// below stands in for it, so the real command lines are read here.
+check('the slow command names the release build', / -Build release /.test(DEFAULT_SLOW_COMMAND), DEFAULT_SLOW_COMMAND)
+check('the profile command names the profile build', / -Build profile /.test(DEFAULT_PROFILE_COMMAND), DEFAULT_PROFILE_COMMAND)
 
 function finish() {
     const failed = checks.filter((one) => !one.holds)
