@@ -852,10 +852,11 @@ node_handle_t Builder::inlineRestCall(
     // generic overloads its group's name), an overload group the module the name is written in
     // and the group's name, the shape `typeIdentityText` gives a named type. A group or template
     // the body writes inside itself is that body's declaration: its identity text carries the
-    // group's stable place (`callableLocalIdentityText`: the declaration it is written in and
-    // which of that declaration's same-named groups it is), so two bodies' groups of one name
-    // (`bump` in `top` and `bump` in `first`) key two instances, and the text moves when neither
-    // the process nor the source's earlier lines do. One producer for the
+    // name's stable place (`callableLocalIdentityText`: the chain of named declarations the call
+    // is written in, each with which same-named declaration it is, and which same-named name
+    // written in the innermost one this is), so two bodies' groups of one name (`bump` in `top`
+    // and `bump` in `first`) key two instances, and the text moves when neither the process nor
+    // the source's earlier lines do. One producer for the
     // checker and the builder's key: the hidden `$template:` binding below carries this text and
     // the instance key reads it, so `twice` and `thrice` (one signature) key two instances.
     const auto callableIdentity = [&](const Argument &argument) -> std::string {

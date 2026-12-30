@@ -162,77 +162,153 @@ inline bool callableNodeHolds(const gct::Node *root, const gct::Node *wanted) {
     return false;
 }
 
+/// The innermost named function whose body's subtree holds `node`, or null when no named function
+/// is written around it (a module-level expression or a lambda at the top level). A lambda carries
+/// no name and claims nothing, so a name written in a lambda is written in the function around it.
+inline const gct::Node *
+callableEnclosingNamedFunction(const gct::Tree *tree, const gct::Node *node) {
+    if (tree == nullptr || node == nullptr) {
+        return nullptr;
+    }
+    const gct::Node *outer = nullptr;
+    std::size_t outerId    = static_cast<std::size_t>(gct::Tree::kInvalidNodeId);
+    for (std::size_t id = 0; id < tree->nodeCount(); ++id) {
+        const gct::Node *candidate = tree->nodeOf(static_cast<gct::Tree::NodeId>(id));
+        if (candidate == nullptr || candidate->type() != gct::NodeKind::FUNC ||
+            candidate->name().empty() || id >= outerId) {
+            continue;
+        }
+        bool holds = false;
+        for (std::size_t child = 1; child < candidate->size() && !holds; ++child) {
+            holds = callableNodeHolds(candidate->at(child), node);
+        }
+        if (holds) {
+            outer   = candidate;
+            outerId = id;
+        }
+    }
+    return outer;
+}
+
+/// The count of the distinct source places of `candidates` that come before `own`'s place, in
+/// source order; the origin ids order them when the source holds no place for them. Distinct places
+/// make a copied node (a clone keeps its place) count as the one declaration it copies.
+inline std::size_t callablePlacesBefore(
+    const camel::source::SourceContext *source, const gct::Node *own,
+    const std::vector<const gct::Node *> &candidates) {
+    std::pair<camel::source::source_file_id_t, std::size_t> ownPlace;
+    const bool haveOwn = source != nullptr && own != nullptr &&
+                         callableSourcePlaceOf(*source, own->origin(), ownPlace);
+    std::set<std::pair<camel::source::source_file_id_t, std::size_t>> before;
+    std::set<camel::source::origin_id_t> beforeIds;
+    for (const gct::Node *candidate : candidates) {
+        if (candidate == nullptr || candidate == own) {
+            continue;
+        }
+        std::pair<camel::source::source_file_id_t, std::size_t> place;
+        if (source != nullptr && callableSourcePlaceOf(*source, candidate->origin(), place)) {
+            if (haveOwn && place < ownPlace) {
+                before.insert(place);
+            }
+        } else if (
+            !haveOwn && own != nullptr && candidate->origin() != camel::source::kInvalidOriginId &&
+            own->origin() != camel::source::kInvalidOriginId &&
+            candidate->origin() < own->origin()) {
+            beforeIds.insert(candidate->origin());
+        }
+    }
+    return haveOwn ? before.size() : beforeIds.size();
+}
+
+/// Which of the same-named named functions written in the same declaration `func` is, counted in
+/// source order: two local `helper` bodies written in two bodies are two places. The declaration a
+/// function is written in is the named function around it; a lambda carries no name and claims no
+/// place of its own.
+inline std::size_t callableNamedFunctionOrdinal(
+    const gct::Tree *tree, const gct::Node *func, const camel::source::SourceContext *source) {
+    std::vector<const gct::Node *> same;
+    const gct::Node *parent =
+        tree != nullptr && func != nullptr ? callableEnclosingNamedFunction(tree, func) : nullptr;
+    for (std::size_t id = 0; tree != nullptr && func != nullptr && id < tree->nodeCount(); ++id) {
+        const gct::Node *candidate = tree->nodeOf(static_cast<gct::Tree::NodeId>(id));
+        if (candidate == nullptr || candidate == func || candidate->type() != gct::NodeKind::FUNC ||
+            candidate->name() != func->name() ||
+            callableEnclosingNamedFunction(tree, candidate) != parent) {
+            continue;
+        }
+        same.push_back(candidate);
+    }
+    return callablePlacesBefore(source, func, same) + 1;
+}
+
+/// Whether `node` is written in the body of the named function `outer`, or outside every named
+/// function when `outer` is null.
+inline bool
+callableWrittenIn(const gct::Tree *tree, const gct::Node *outer, const gct::Node *node) {
+    if (tree == nullptr || node == nullptr) {
+        return false;
+    }
+    if (outer == nullptr) {
+        return callableEnclosingNamedFunction(tree, node) == nullptr;
+    }
+    for (std::size_t child = 1; child < outer->size(); ++child) {
+        if (callableNodeHolds(outer->at(child), node)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Which of the same-named names written in `outer`'s body `written` is, counted in source order.
+inline std::size_t callableWrittenOrdinal(
+    const gct::Tree *tree, const gct::Node *written, const gct::Node *outer,
+    const std::string &name, const camel::source::SourceContext *source) {
+    std::vector<const gct::Node *> same;
+    for (std::size_t id = 0; tree != nullptr && written != nullptr && id < tree->nodeCount();
+         ++id) {
+        const gct::Node *candidate = tree->nodeOf(static_cast<gct::Tree::NodeId>(id));
+        if (candidate == nullptr || candidate == written ||
+            candidate->type() != gct::NodeKind::DREF || candidate->name() != name ||
+            !callableWrittenIn(tree, outer, candidate)) {
+            continue;
+        }
+        same.push_back(candidate);
+    }
+    return callablePlacesBefore(source, written, same) + 1;
+}
+
 /// The identity text of a callable `with` argument whose declaration group is written inside a
 /// body (`first`'s local `bump` overloads): the group's name in the identity of the module that
-/// names it, and the place the group has in the source: the name of the declaration it is
-/// written in (`first`), and which of that declaration's same-named groups it is, counted in
-/// source order. A group a body declares is that body's declaration, not the module's, so two
-/// bodies' groups of one name are two declarations and their instances do not mix; a module-level
-/// group keeps the `module::name` text. The place is read from the call's node, the same node the
-/// checker and the builder hold, and from the source positions of the name's declarations, never
-/// from a process, a compile or the order the tree was built, so both sides compute one text
-/// across processes and cache reads: the hidden `$template:` binding carries it and the instance
-/// key reads it.
+/// names it, and the stable place the written name has in the source: the chain of named
+/// declarations it is written in (each its name and which of the same-named declarations of that
+/// enclosing declaration it is, so two same-named functions written in two bodies are two places),
+/// and which of that innermost declaration's same-named written names this one is. A group a body
+/// declares is that body's declaration, not the module's, so two bodies' groups of one name are two
+/// declarations and their instances do not mix; a module-level group keeps the `module::name`
+/// text. The place is read from the call's node, the same node the checker and the builder hold,
+/// and from the source positions of the names and declarations, never from a process, a compile or
+/// the order the tree was built, so both sides compute one text across processes and cache reads:
+/// the hidden `$template:` binding carries it and the instance key reads it.
 inline std::string callableLocalIdentityText(
     const std::string &moduleIdentity, const std::string &name, const gct::Tree *tree,
     const gct::Node *written, const camel::source::SourceContext *source) {
-    std::string outerName;
+    std::string place   = "@";
     std::size_t ordinal = 1;
     if (tree != nullptr && written != nullptr) {
-        // The named function the call is written in: the innermost one whose body's subtree holds
-        // the call. A lambda carries no name and claims nothing, so a name written in a lambda is
-        // still written in the function around it.
-        const gct::Node *outer = nullptr;
-        std::size_t outerId    = static_cast<std::size_t>(gct::Tree::kInvalidNodeId);
-        for (std::size_t id = 0; id < tree->nodeCount(); ++id) {
-            const gct::Node *node = tree->nodeOf(static_cast<gct::Tree::NodeId>(id));
-            if (node == nullptr || node->type() != gct::NodeKind::FUNC || node->name().empty() ||
-                id >= outerId) {
-                continue;
-            }
-            bool holds = false;
-            for (std::size_t child = 1; child < node->size() && !holds; ++child) {
-                holds = callableNodeHolds(node->at(child), written);
-            }
-            if (holds) {
-                outer   = node;
-                outerId = id;
-            }
+        const gct::Node *inner = callableEnclosingNamedFunction(tree, written);
+        std::string chain;
+        for (const gct::Node *func = inner; func != nullptr;
+             func                  = callableEnclosingNamedFunction(tree, func)) {
+            const std::string one =
+                func->name() + "[" +
+                std::to_string(callableNamedFunctionOrdinal(tree, func, source)) + "]";
+            chain = chain.empty() ? one : one + "." + chain;
         }
-        outerName = outer != nullptr ? outer->name() : std::string();
-        // The same-named local declarations written beside the call: the group's place among the
-        // declaration's same-named groups is the count of the places before the call's place in
-        // source order. A name that is a module declaration is not local and is not counted.
-        std::vector<const gct::Node *> declarations;
-        for (std::size_t id = 0; id < tree->nodeCount(); ++id) {
-            const gct::Node *node = tree->nodeOf(static_cast<gct::Tree::NodeId>(id));
-            if (node == nullptr || node->type() != gct::NodeKind::FUNC || node->name() != name ||
-                tree->enclosingFunctionOf(node) != outer) {
-                continue;
-            }
-            declarations.push_back(node);
+        if (!chain.empty()) {
+            place = chain;
         }
-        std::pair<camel::source::source_file_id_t, std::size_t> usePlace;
-        const bool haveUse =
-            source != nullptr && callableSourcePlaceOf(*source, written->origin(), usePlace);
-        std::set<std::pair<camel::source::source_file_id_t, std::size_t>> before;
-        std::set<camel::source::origin_id_t> beforeIds;
-        for (const gct::Node *declaration : declarations) {
-            std::pair<camel::source::source_file_id_t, std::size_t> place;
-            if (source != nullptr && callableSourcePlaceOf(*source, declaration->origin(), place)) {
-                if (haveUse && place < usePlace) {
-                    before.insert(place);
-                }
-            } else if (
-                !haveUse && declaration->origin() != camel::source::kInvalidOriginId &&
-                written->origin() != camel::source::kInvalidOriginId &&
-                declaration->origin() < written->origin()) {
-                beforeIds.insert(declaration->origin());
-            }
-        }
-        ordinal = (haveUse ? before.size() : beforeIds.size()) + 1;
+        ordinal = callableWrittenOrdinal(tree, written, inner, name, source);
     }
-    const std::string place = outerName.empty() ? std::string("@") : outerName;
     return callableIdentityText(moduleIdentity, name) + "#" + place + "." + std::to_string(ordinal);
 }
 

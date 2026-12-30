@@ -2763,10 +2763,11 @@ struct TypeChecker::Impl {
                 }
             }
             // A group written inside a body is that body's declaration, not the module's: the
-            // identity text carries the group's stable place -- the declaration it is written in
-            // and which of that declaration's same-named groups it is -- so two bodies' groups of
-            // one name are two declarations, and the place moves with neither the process nor
-            // the source's earlier lines. The builder computes the same text from the same node.
+            // identity text carries the name's stable place -- the chain of named declarations the
+            // call is written in, each with which same-named declaration it is, and which
+            // same-named name written in the innermost one this is -- so two bodies' groups of one
+            // name are two declarations, and the place moves with neither the process nor the
+            // source's earlier lines. The builder computes the same text from the same node.
             identity = camel::compile::callableLocalIdentityText(
                 currentModuleIdentity,
                 written,

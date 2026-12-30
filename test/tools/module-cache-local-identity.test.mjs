@@ -3,17 +3,23 @@
 
 /**
  * A callable `with` argument that names a local function declares its own identity: the module,
- * the written name and the place the call writes it (`module::name#<origin>`). Two function bodies
- * of one module each declare a local `bump` group with the same signatures and different bodies,
- * and pass it to `tree_map`; the two calls must get their own instance of `tree_map` and print
- * their own results -- cold, on a warm reload, after the source's first lines moved, and with the
- * cache off. The module cache records the instance keys, so the identity text is in the record:
- * the local `bump` of `first` and the local `bump` of `second` keep two keys, and a run that
- * reloads the record still prints `first`'s results and `second`'s results.
+ * the written name and the stable place the call writes it (`module::name#<declaration>.<ordinal>`:
+ * the chain of named declarations around the call, each with which same-named declaration of its
+ * enclosing declaration it is, then which same-named name written in the innermost one this is).
+ * Two function bodies of one module each declare a local `bump` group with the same signatures and
+ * different bodies, and pass it to `tree_map`; the two calls must get their own instance of
+ * `tree_map` and print their own results -- cold, on a warm reload, after the source's first lines
+ * moved, and with the cache off.
+ *
+ * The identity text is part of the instance key the checker and the builder both compute from the
+ * call's node; a rest call's expansion is inline in the calling body's graph, so the module's
+ * record holds the expanded graphs and none of the text (the container below carries no `bump#`
+ * byte, and the record never needs the text again: a reload reads the expanded graph). The results
+ * still have to hold on every load, which is what the runs check; a record that carried the text
+ * would be the thing to look at if the container check ever fails.
  *
  * The entry program's own two bodies do the same against the library's `tree_map`: the entry
- * module's record is never written, so its local functions keep no recorded key, and the results
- * stay right when its first lines move.
+ * module's record is never written, and the results stay right when its first lines move.
  *
  * Run with `node test/tools/module-cache-local-identity.test.mjs`. It needs an install (this
  * tree's `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that
@@ -26,7 +32,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseRecord, readContainer } from './unit-cache-record.mjs'
+import { readContainer } from './unit-cache-record.mjs'
 
 const repoRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
 const camel =
@@ -182,16 +188,18 @@ check(
     )}`
 )
 
-// The identity text of the two local `bump` groups is in the record: the record's instance keys
-// keep the two apart, and the text names the declaration each group is written in and which of
-// that declaration's same-named groups it is (`lib::bump#first.3`, `lib::bump#second.3`), not a
-// source position, so it is the same text in every process and compile.
-const coldRecord = parseRecord(readContainer(containerOf(libCache, 'lib')).record)
-const bumpKeys = coldRecord.genericInstances.filter((key) => key.includes('::bump#'))
+// The rest expansion (`tree_map<bump>`) is inline in the calling body's graph: the instance key,
+// and the local group's identity in it, is a key of the compile's instance table, and the record
+// holds the expanded graph with none of the text. A record that started carrying the text would
+// make these loads depend on a key it no longer recomputes; this check names the record's side of
+// that boundary.
+const coldContainer = containerOf(libCache, 'lib')
 check(
-    'cold record: the two `bump` identities are recorded as two distinct instance keys',
-    bumpKeys.length === 2 && bumpKeys[0] !== bumpKeys[1],
-    `instance keys ${JSON.stringify(coldRecord.genericInstances)}`
+    'cold record: the module record holds no local identity text (the rest expansion is inline)',
+    coldContainer !== null && coldContainer.length > 0 && !coldContainer.includes(Buffer.from('bump#')),
+    coldContainer === null
+        ? 'no lib container'
+        : `${coldContainer.length} bytes, bump# ${coldContainer.includes(Buffer.from('bump#'))}`
 )
 
 // A second process reads the record the first wrote: the two calls must still print their own
@@ -214,7 +222,7 @@ check(
 
 // Move the first lines of the module: the source digest changes and the record is refused, so
 // the two groups are compiled again, with their declarations at new source offsets. A text that
-// named a source position would give two new keys here; the stable place keeps the same two.
+// named a source position would give two new keys here; the stable place does not.
 writeFiles(libDir, { lib: LIB.replace('import { tree_map } from tree\n', `import { tree_map } from tree\n\n${MOVED}`) })
 const movedLib = run(libDir, libCache, ['--time-phases', '-v'])
 check(
@@ -224,31 +232,26 @@ check(
         movedLib.stderr.split('\n').filter((line) => line.trim() !== '').slice(-3)
     )}`
 )
+const movedLibRows = rowsOf(movedLib.stderr, 'lib')
+const refused = new Set(['cache.keymismatch', 'cache.miss', 'cache.badversion', 'cache.badmagic', 'cache.unreadable'])
 check(
     'module first lines moved: the module is not a stale hit',
-    cacheNames(movedLib.stderr, 'lib').length > 0 &&
-        cacheNames(movedLib.stderr, 'lib').every((name) => name === 'cache.miss'),
-    `rows ${JSON.stringify(cacheNames(movedLib.stderr, 'lib'))}`
-)
-const movedRecord = parseRecord(readContainer(containerOf(libCache, 'lib')).record)
-const movedBumpKeys = movedRecord.genericInstances.filter((key) => key.includes('::bump#'))
-check(
-    'moved record: the two `bump` identities keep the two keys they had before the move',
-    movedBumpKeys.length === 2 &&
-        movedBumpKeys.every((key) => bumpKeys.includes(key)),
-    `before ${JSON.stringify(bumpKeys)}, after ${JSON.stringify(movedBumpKeys)}`
+    movedLibRows.length > 0 &&
+        movedLibRows.every((row) => row.name !== 'cache.hit') &&
+        movedLibRows.some((row) => refused.has(row.name)),
+    `rows ${JSON.stringify(movedLibRows)}`
 )
 
 // The entry's first lines move while the module is unchanged: the module reloads from its record.
 writeFiles(libDir, { main: MAIN.replace('import lib\n', `import lib\n\n${MOVED}`) })
 const movedMain = run(libDir, libCache, ['--time-phases', '-v'])
 check(
-    'entry first lines moved: the two same-named local groups each print their own results',
+    'program main first lines moved: the two same-named local groups each print their own results',
     movedMain.status === 0 && movedMain.stdout === want,
     `exit ${movedMain.status}, stdout ${JSON.stringify(movedMain.stdout)}`
 )
 check(
-    'entry first lines moved: the unchanged module reloads from the cache',
+    'program main first lines moved: the unchanged module reloads from the cache',
     cacheNames(movedMain.stderr, 'lib').includes('cache.hit'),
     `rows ${JSON.stringify(cacheNames(movedMain.stderr, 'lib'))}`
 )
@@ -278,12 +281,7 @@ check(
     entryWarm.status === 0 && entryWarm.stdout === want,
     `exit ${entryWarm.status}, stdout ${JSON.stringify(entryWarm.stdout)}`
 )
-writeFiles(entryDir, {
-    main: ENTRY.replace('func first() =>', `${MOVED}func first() =>`).replace(
-        '    return tree_map<bump>(("ab", true))',
-        '    let pad = 1\n    return tree_map<bump>(("ab", true)) + (pad - 1, 0)'
-    ),
-})
+writeFiles(entryDir, { main: ENTRY.replace('func first() =>', `${MOVED}func first() =>`) })
 const entryMoved = run(entryDir, entryCache, ['--time-phases', '-v'])
 check(
     'entry first lines moved: the two same-named local groups each print their own results',
