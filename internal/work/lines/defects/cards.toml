@@ -74,3 +74,8 @@ done = "4 条按规格改用例（期望/说明规则 29 单列）；四后端�
 id = "C-1216-1287"
 do = "slow 红 limit.raised.isolated（nvm/jit/inline_jit）按 errors.cn.md §6 裁定：资源极限不转成可接住的故障；核是否 C-1210-825 旧慢红/哪笔改的；改用例期望（try 不得接住，带位置终止、诊断原文），不动语义；1275 的 attempt 用例按同条写。"
 done = "用例期望按 §6 改并规则 29 单列（各条 原文→新文＋§6 行）；nvm/jit/inline_jit 读数原文；1275 attempt 用例核对/改正；-Changed NEW 0；树净/底/尖。"
+
+[[card]]
+id = "C-1216-1292"
+do = "413 新崩两条（feat.modules.tensor.bounds slice_const、slice_untaken_branch）：编译建图期 SIGSEGV（Builder::buildFrom→buildUnits→buildClosure），期望 exit 1 与 slice bounds 诊断；412 绿、429e51cddd 红，批 65 四枝 bisect 归因。"
+done = "bisect 到笔原文；两例转绿并重跑 feat.modules.tensor.bounds 原文，或回退后复绿；-Changed NEW 0 对 412 表；树净/底/尖。"
