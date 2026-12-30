@@ -328,8 +328,8 @@ const PENDING_ALL = [
     },
     {
         file: 'docs/reference/graph.cn.md',
-        key: '653c31f3f356a434',
-        reason: '`tagged::<noinline>` puts a tag in a generic argument position, which is not parsed yet',
+        key: '5d9f83b10f06ffbf',
+        reason: '`tagged::<noinline>` puts a tag in a generic argument position and `...xs: ...P` is a rule parameter that takes a run of arguments; neither is parsed yet',
     },
     {
         file: 'docs/reference/graph.cn.md',
