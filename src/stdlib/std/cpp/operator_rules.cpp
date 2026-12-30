@@ -1273,13 +1273,13 @@ Rules buildRules() {
         false,
     };
     // ---- Binary data: `Bytes` (stdlib/bytes.cml, modules/bytes/module.cpp) ----
-    // A `Bytes` is carried as the array of bytes (`ProgramValues::type`: `rt::Array<uint8_t>`),
-    // rank one and its extent the length -- the source array's own representation, not a class of
-    // its own -- so the module's four kernels and the crossing `array:to_bytes` are statements
-    // about that one type: the text's UTF-8 bytes, the values in 0..255 (a fault naming the
-    // element outside it), the values back, the elements' own bytes, and the decoding that is a
-    // value-level error and not a fault (`EncodingError` at the byte that is not UTF-8, the
-    // interpreter's own kind and message).
+    // A `Bytes` is carried as `rt::Bytes` (`ProgramValues::type`), a representation of its own;
+    // a numeric `u8[]` is `rt::Array<uint8_t>`, so the two keep their own texts. The module's
+    // four kernels and the crossing `array:to_bytes` are statements about `Bytes`: the text's
+    // UTF-8 bytes, the values in 0..255 (a fault naming the element outside it), the values
+    // back, the elements' own bytes, and the decoding that is a value-level error and not a
+    // fault (`EncodingError` at the byte that is not UTF-8, the interpreter's own kind and
+    // message).
     r["bytes:encode"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             if (c.normCount() != 1 || c.normType(0) == nullptr ||
@@ -1356,8 +1356,8 @@ Rules buildRules() {
         false,
     };
     // `len(b)` and `a + b` of two `Bytes` (:struct/len_bytes, :op/add_bytes): the length in bytes
-    // and the bytes of one followed by the bytes of the other -- the array's own length and
-    // concat, which is what the interpreter's kernels do on the byte run.
+    // and the bytes of one followed by the bytes of the other -- `Bytes`'s own length and concat,
+    // which is what the interpreter's kernels do on the byte run.
     // `str:codepoints` and `str:find` (modules/str/operators.cpp): the code points as `int[]`, and
     // the position of a needle counted in characters (`camel::utf8::count`, the interpreter's own)
     // or the null. Neither is a value type: the first is the array of numbers the target already

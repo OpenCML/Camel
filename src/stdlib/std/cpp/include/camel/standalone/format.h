@@ -12,6 +12,7 @@
 #include "camel/rt/core.h"
 #include "camel/rt/format.h"
 #include "camel/standalone/array.h"
+#include "camel/standalone/bytes.h"
 #include "camel/standalone/fn.h"
 #include "camel/standalone/opt.h"
 #include "camel/standalone/str.h"
@@ -63,11 +64,11 @@ void appendShapedText(std::string &out, const Array<T> &xs, std::size_t offset, 
     out += ']';
 }
 
-/// `Bytes[00 01 ff]`: a `Bytes` is an array of bytes and prints as the interpreter's `Bytes` does
-/// (`camel::core::rtdata::BytesObject::print`), the bytes' own hex in order, `Bytes[` and `]`
-/// around them. It is the only value whose element type is a byte -- the language spells a byte
-/// sequence `Bytes`, never `u8[]` -- so the array of bytes has that one reading.
-inline void appendText(std::string &out, const Array<uint8_t> &xs) {
+/// `Bytes[00 01 ff]`: a `Bytes` has a representation of its own and prints as the interpreter's
+/// `Bytes` does (`camel::core::rtdata::BytesObject::print`), the bytes' own hex in order, `Bytes[`
+/// and `]` around them. A `u8[]` is a numeric array, not a `Bytes`, and prints by the array rule
+/// below: `[0, 1, 255]`.
+inline void appendText(std::string &out, const Bytes &xs) {
     constexpr char hex[] = "0123456789abcdef";
     out += "Bytes[";
     for (std::size_t i = 0; i < xs.size(); ++i) {
@@ -253,6 +254,14 @@ template <typename T> FormatArg formatArg(const Array<T> &xs) {
             return out;
         };
     }
+    return arg;
+}
+
+/// `formatArg` for a `Bytes`: its own text (`Bytes[...]`), never the per-element path of a
+/// numeric array.
+inline FormatArg formatArg(const Bytes &bytes) {
+    FormatArg arg{FormatArg::Kind::Array, 0, 0, 0, {}};
+    appendText(arg.text, bytes);
     return arg;
 }
 
