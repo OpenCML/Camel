@@ -4328,7 +4328,7 @@ b11ffc845fc41f75 ok test/cases/modules/autodiff/library_effect_dropped_with_loop
 3bad0564f3c7a88a ok test/cases/modules/autodiff/library_effect_runs_once.cml
 186b4d5d89eafb3f ok test/cases/modules/autodiff/library_erf_widths.cml
 247849b536680785 ok test/cases/modules/autodiff/library_flat_read_through_call.cml
-7a4df0d599af04e0 ok test/cases/modules/autodiff/library_fold_fault_order.cml
+f5e5b40b1e59af9a ok test/cases/modules/autodiff/library_fold_fault_order.cml
 a5f0e0cab913f228 ok test/cases/modules/autodiff/library_fold_loop.cml
 f3215062ebba9ede ok test/cases/modules/autodiff/library_forward_branch_join.cml
 77a85668ad09fbaf ok test/cases/modules/autodiff/library_forward_elementwise_both_legs.cml

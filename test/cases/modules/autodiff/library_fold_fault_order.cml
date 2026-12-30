@@ -1,11 +1,11 @@
 /**
- * A fold is the loop it is, and the rewrite that makes it one leaves the order of what can fail
- * and of what prints as it was written. `scaled` divides by `z` and then folds an array whose step
+ * A fold is the loop it is, and its loop form leaves the order of what can fail and of what prints
+ * as it was written. `scaled` divides by `z` and then folds an array whose step
  * converts each element to an integer: with `z` zero the division is the fault, with an element
  * out of the integer range the conversion is, and with both the program reports the one the plain
  * call reports. `grad` lifts the fold as a loop, so the gradient must report the same fault as the
  * call does (`PLAIN` runs the call itself). `shown` prints before it folds: the print runs once,
- * before the answer, and the fold beside it is left as the fold it was.
+ * before the answer, and the fold beside it is lifted as the loop it is too.
  */
 import { grad } from vjp
 import { get_env } from env
