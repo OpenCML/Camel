@@ -22,3 +22,8 @@ done = "python_binding、modules/definitions、compile/generics、compile/generi
 id = "C-1216-1222"
 do = "求导入口换库版：甲0 量缺口（换库导入后哪些红及原因、更新 baseline；循环里 grad(f) 是否每步重做转置，用分配与变换次数证明）+ 甲1 引擎挂 std::cxx（grad/with_grad 含 aux 形声明进 std.cml 的 cxx 命名空间，旧名不动）；甲4 不放行。"
 done = "甲0 两份清单交回（红因、循环不重做转置的分配/变换次数证据）；甲1 新例（标量、多 with、has_aux、函数值分支）用 std::cxx:: 名过，autodiff.plan.toml 不变。"
+
+[[card]]
+id = "C-1216-1246"
+do = "S4（one-builder.cn.md）：工具程序（main/inspect/timeit/Python 绑定）改用同一个建图器；删 buildProgramOfItsOwn、OwnProgramStart 与 loader 的 buildProgramOfItsOwn/walk；旧入口不再被调。"
+done = "旧入口 0 命中、无 buildProgramOfItsOwn/OwnProgramStart；工具程序四类各验一次；`-Changed` 对届时表 NEW 0（非本笔照归因）；图与诊断逐例比快照、不同逐条归因；树净/底/尖/merge-tree。"

@@ -542,3 +542,6 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-30T20:45+08:00 开 C-1216-1245（uses S 被当成 uses only）
 - **C-1216-1245**（language，D-1230-143）：`time::timed` 收会打印的函数或收写别的资源的函数被 `UsesPromiseViolated` 拒——`uses S` 被当成 `uses only`（规格 `docs/design/evaluation/resources.cn.md` §4 uses S、`docs/reference/evaluation.cn.md` 10.2：`uses S` 只给下限，可传会打印的函数给 timed；只有 `uses only` 是上限）。最小两例各一（timed 收 println 函数、收写别的资源的函数），查是具名函数实参错还是高阶实例化没加实参资源；**修检查处，不改标准库**。派 lane-fact-layer（空位；已定位该拒）。`benchmarks/rq2/hotspot/window.cml` 恢复原写法后随该卡转绿。
 - P175（17 条 unfold 并 1 条）设计已写好，等 language 线空位再放行，现在不动。
+
+## 2026-12-30T21:00+08:00 1245 最小例现状
+- lane-fact-layer：`timed` 收 `println` 具名函数/闭包/显式 `uses var console` → **通过**（编译 rc=0，不是缺陷）；收写 `fs` 的具名函数 → 通过；**收用 `tiles::driver` 的具名函数或闭包（`tiles::synchronize()`）→ 被拒**（`UsesPromiseViolated` 在 `timed` 实例：`uses [var clock, tiles::driver, var tiles::driver]` does not keep its resource promise: tiles::driver；注在 `time.cml:104 let value = f(x)`）；传显式 `uses [tiles::driver, var tiles::driver]` 的具名函数通过；本地泛型包装 `measure(f){timed(f)}` 同报；普通高阶 `runner(f){f(1)}` 不报。即触发 = **实参函数用了跨模块导出的环境资源 `tiles::driver`（`uses S` 位置）**；`window.cml` 原写法同源。正在按规格查 promised/measured 两侧模式差，修检查处、不改标准库。
