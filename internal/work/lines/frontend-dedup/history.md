@@ -1125,3 +1125,9 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-31T02:00+08:00 1251 随批 65 落
 - 1251 `07673033b0` 落 `429e51cddd`（批 65；基 `64e2d7002d`）：builder 组规则普通实参进入重试 + `slice<0,2>` with 默认值两例四后端过；+7 `compile.with_arguments` 入表（moved 9197→9201）；卡 1251 关。
 ## 2026-12-31T04:48+08:00 关卡 C-1216-1294（4585f0588d）：落批 68a（merge 4585f0588d5c，批尖 8c22e3b83b）；-Changed 对 415 表 NEW 0；plan-slots 74=base 名单归因；改名条目已入表
+
+## 2026-12-31T05:34+08:00 C-1216-1288 换底重读绿（f117713ff8，底 9bd62b2204）——进 68c
+- `-Changed` 对 415 表 `[NEW] 0`、6516 / 6499 / 5 / 12；5 红全 415 表；点名 PASS；ast-hashes/check-doc-links 0；guards 0；plan-fields 0；moved 9208→9212；merge-tree 对 `9bd62b2204` rc=0 tree `7d8226cf`（对 `4c422172a5` rc=0 tree `15535b13`）；卡 1301 未动；限制：声明解析器只问一次签名。
+
+## 2026-12-31T05:34+08:00 1295 停步 WIP（本地枝、未推、工作树留着）
+- `lane/C-1216-1295-argument-expected`@`fab6be6370`（底 `7581291164`，2 WIP 8 文件 +226；4 新例 + AST；merge-tree rc=0 vs `e9f2169741`）——待 rebase 重取。

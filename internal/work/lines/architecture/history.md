@@ -326,3 +326,10 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 ## 2026-12-31T03:34+08:00 关卡 C-1216-1293（c30d5bf817）：批 66 落（merge c30d5bf817）：introspect.cpp 补 #include <tuple>（1249 引入）；gate-static std includes 由红转绿；-Changed 0 new。
 
 ## 2026-12-31T05:07+08:00 关卡 C-1216-1250（9bd62b2204）：落批 68b（merge 9bd62b220467，批 68 尖）；-Changed 对 415 表 NEW 0；plan-slots 74=base 名单；vmap_loop_to_each 24 项含 4 新拒绝例全绿；规则 29/30
+
+## 2026-12-31T05:34+08:00 C-1216-1286 换底重读绿（f3f5e60c25，新底 158b50dc1b）
+- 68b 新增 `src/stdlib/transforms/loop_to_each.cpp` 直连（`rewriteLoop` 的 `GraphDraft&` 参数）→ 名单 `--record --force` files 87→88、residents 28→29；单笔 amend；`-Changed -ChangedBase 158b50dc1b` run `20261231_052151_36532_plvo`：10159 / 10072 / 32 / 27、**`[NEW] 0` vs 415**（32 红全 415 表；416 表逐行相同）；点名 13/13；`[LEDGER]` 88/1/5；merge-tree 对 `4c422172a5` rc=0 tree `fc0f3e12`；规则 29 按 13 条（放宽点名：files 76→88、decode 4→5、residents 16→29）。**68c 队列**：1288 + 1286（+ 1275 换底重取）。
+
+## 2026-12-31T05:34+08:00 1298/1273 停步 WIP（D-1231-43 会话回收；本地枝、未推、工作树留着）
+- 1298：`lane/C-1216-1298-graphh-split`@`5b24e04e12`（底 `6e279c412a`，3 笔）——待 rebase 到新尖 + 第 4 笔 `graph.h` `reserved1` 注释「保留字节，写 0」+ 四头数字/读者数 + `-Changed` 对 415 表 NEW 0 + 点名 + 单函数体改动重编 1 单元 + 规则 29/30；交回 `D:\Temp\c1298\`。
+- 1273：`lane/C-1216-1273-vmap-grad-collect`@`ffdf17f471`（底 `8a3a3ac39b`）——待 rebase 重取 + 1250 两慢例（`-Tier slow -Entry` `vmap_grad_f`/`grad_vmap_f`）+ D-1231-42 四形状例（元组/数组优先）、`swap_rounds_rows` 按行类型保留后轴、`judgeLoop`/`rewriteLoop` 小函数化。
