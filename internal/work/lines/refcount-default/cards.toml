@@ -62,20 +62,10 @@ do = "构造小对象时不再另造临时数组：shaped_operators.cpp#runConst
 done = "alloc_small、spectral_norm、binary_trees 每次构造堆分配次数减一；四后端输出不变；-Changed NEW 0；树净/枝底/尖。"
 
 [[card]]
-id = "C-1216-1233"
-do = "循环结果只被 last/last_or 取最后一项时，应只留最后状态、分量照样拆槽，不为交付每轮造元组；先查 planStateComponents L488-497 为什么没走已有的 last-only 路；修在图上事实、不按函数名。与 850 同处；p6 在 850 后接或顺带。"
-done = "mandelbrot/a4_permute/alloc_small 重量（自动字节、纯执行、墙钟）；last 用法只留末状态的读数/规格依据；-Changed NEW 0；树净/枝底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1234"
 do = "count 模式 view/edit 闭包捕获泄漏（1210 余数）：case_fuse_primitive 余 3 Tuple、case_draft_facts 余 2 Tuple+1 ArraySlots；最小例 edit 块 1 Tuple、view+nodes 1 ArraySlots。修到 leak=0。"
 done = "两例及最小例 count leak=0（Tuple/ArraySlots 归零）；-Changed NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
 after = ["C-1216-1210"]
-
-[[card]]
-id = "C-1216-1262"
-do = "p6：slot_rows.cpp/slot_check.cpp 四后端切换前修三类——①查不出使用/端口/形状一律拒绝（3424/3511/2171/2549/2759/5424/5951/1364），重扫全部计划、拒绝数涨的逐类列并补；②核对器从图/计划推使用、查结果真写到返回处，各加故意写坏的用例；③算表改 plan.step 挪到建计划那步、debug 核对注释对齐。先交一笔。"
-done = "三类修复交一笔：不静默跳过、核对器抓到漏用与错结果（含故意写坏用例）、plan.step 与注释对齐；重扫计划拒绝数变化逐类列出；规则 29/30；读数交回。"
 
 [[card]]
 id = "C-1216-1263"
