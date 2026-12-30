@@ -40,6 +40,7 @@
 - **运行期才定的函数值**：`compositions.grad_vjp_g_runtime_choice` / `_runtime_if` known_fail（`feat/transforms/compositions.plan.toml:65-90`，拒句“a call through a function value whose code is chosen at run time”；`jvp.cpp:2990` 一带）。设计原则 12.1 要求先去函数化。**可一次解决**：在库变换前接一步去函数化（共用实现），不逐形状补〔推〕。引擎对应的正例见 `autodiff.plan.toml` 的 `grad_function_value_*`。
 - **has_aux 作 `constas` 参数**：库里是单独函数 `has_aux(f)`，只支持 float 的 aux（种子 `(1.0, 0.0)`）；`vjp.cml:243-246` 注释说现在声明不出来。设计 `library.cn.md` §3.3 已定形态。
 - **闭包组合**：`wrap(wrap(sq))`（卡 C-1216-1196）、`nested.confusion` 两项 known_fail（`feat/transforms/nested.plan.toml:73-81`，拒句“call of a closure made in the body over a value that moves, of no ordinary parameter”）、`jvp_closure_call.tuple_closure_pair_same_signature` known_fail（卡 1177/1189）。可能在 jvp 迁到 ReinterpWalk 时一起解决〔推，未证实〕。
+- **嵌套 grad 捕获变量的切向（卡 C-1216-1225；1177 合入与甲的前置）**：引擎（`from autodiff`）不接受「内层闭包捕获 x」形（7/7 拒绝：`cannot differentiate through this call of a function value`）；引擎惯用形（y 为 with 参数、x 走普通参数、内层具名）7/7 正确数（2、3、4、2、3、2、2）。库版在主线 7/7 拒绝（`jvp … cause signature`）；1177 收窄后同样保持拒绝。甲0 清单带上这两条引擎读数。
 - **用户自写的 fold 形状 split 认不出**：卡 C-1216-1203。
 - **循环体里调用写捕获变量的函数**：`autodiff_library_reverse.plan.toml:426`（`refuses_write_in_loop`）。引擎是否接受未核。
 - **循环状态形状**：`int_array_state_last` 被拒（“split does not build this function”）；`f16` 张量状态到梯度核被拒（同计划 `:709`）；`split_loop_cut.cpp:176-465,800` 是循环形状拒绝点。引擎侧是否接受要靠对照读数分清。
