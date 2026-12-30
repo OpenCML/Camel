@@ -2775,3 +2775,8 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
   - lane-fmt `2d80b60d`: 1279 `lane/C-1216-1279-generic-call-records` @ `23dd769aac`（WIP：binding entry helper 移出 record 分支）；前端去重 A。
   - exec-unify `af1ded8c`: 1271 `lane/C-1216-1271-checker-cache-dir` @ `668ff8839b`（预演 plan_refs 4/4 PASS、`[TREE] clean`；等 1262 落点换底取 plan-slots 真读数）；批 66。
 - **决策**：D-1231-11/12（1260 说明写"本该算 6.0、拒绝是能力没到；不写死数值、以中心差分为准"；1273 做成后改核数字）；D-1231-13（1255 的 `-t 1` 20/20 是**干净**——我误写"坏"；412 放行须附 `-t 1` 20 次原文；1275 A+B 三条件；28 条 7 卡同意，**1280/1282 先查合法算不出、优先**）；D-1231-8（28 条表 → 7 卡 1280–1286；1241 行留 12-30 卡表）。
+
+## 2026-12-31T01:48+08:00 1280/1282 判读（moved-witness 只读，D-1231-13）
+- **1280（S1，6 条）= 合法应算出，split 规则缺口**：`loop_gradient.struct_weight`（split cause=loop；`skeleton.cn.md:56,63,76` LOOP 切线随状态累积）、`autodiff.two_loops`（branch 残差；`:77`）、`open_shape_loop_round_counts`（fold 循环；`:149`）→ 排最前，moved-witness 1269 后接。
+- **1282（S3，4 条）= 用例错，不是实现优先级**：`loop_gradient.two_states`/`two_tangent_states` 首轮 rounds=0 → loop 值=各轮后状态序列、不含初态（`repetition.cn.md:36`）=空流；`prelude.cml:1678-1684` 空流 `last` 按规格 `@fails IndexOutOfRange`；用例却期望 1.0 → 改用例（`last_or<初态>`/fold 或删 0 轮）+ 复核期望；rule-engine-b 1270 后接。
+- 补记：01:25 号称 7 卡已开，实际 cards.toml 只落 1280/1283/1286；**1281/1282/1284/1285 当时未落**（1282 do 207 被拒、其余未生效），现补开 1281（defects S2）、1282（defects S3，改判为用例）、1284（defects S5）、1285（test-tidy S6）；1280 do 改为「合法应算出、补 split 规则」。
