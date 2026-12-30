@@ -155,7 +155,7 @@ inline bool callableNodeHolds(const gct::Node *root, const gct::Node *wanted) {
     }
     for (std::size_t i = 0; i < root->size(); ++i) {
         const gct::node_ptr_t child = root->at(i);
-        if (child != nullptr && callableNodeHolds(child.get(), wanted)) {
+        if (child != nullptr && callableNodeHolds(child, wanted)) {
             return true;
         }
     }
@@ -192,7 +192,7 @@ inline std::string callableLocalIdentityText(
             }
             bool holds = false;
             for (std::size_t child = 1; child < node->size() && !holds; ++child) {
-                holds = callableNodeHolds(node->at(child).get(), written);
+                holds = callableNodeHolds(node->at(child), written);
             }
             if (holds) {
                 outer   = node;
