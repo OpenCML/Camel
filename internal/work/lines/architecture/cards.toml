@@ -2,3 +2,8 @@
 id = "C-1216-1213"
 do = "D-1230-68 收窄：只做两样——足迹/交换/已知终止三个内置事实（facts.cn.md §3，图、检查器、Camel 面读同一份）；vmap 遇 LOOP 用三事实判一次，满足照 EACH 提升走，不满足保留原拒绝并点名是哪个条件。不做改写与原语。"
 done = "三事实可用且图/检查器/Camel 面同源；vmap 遇满足 LOOP 四后端过（EACH 提升、Collect/Keep、空间不变）；不满足者保留原三句/流句并新点名失败条件；最小例只看 vmap；`-Changed` 对 402/404 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1217"
+do = "拆影响最广的头文件第一段（architecture.cn.md §6，量具 header-coupling.mjs）：切断 `core/error/diagnostics.h`→`messages/index.h`（各族编号头由报它的 .cpp 自包含，只留公共诊断类型）；`runtime/program.h`→`runtime/env_table.h` 前向声明。热路径内联体不动，不加转发头。"
+done = "两文件单元数前后对照（量具与 --build-dir 报出）；改 `messages/semantic.h` 与 `env_table.h` 各一行后实编单元数与秒数前后各量一次；点名计划无新红；-Changed 对 402/404 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree；第二段按 DM 拆法另报。"

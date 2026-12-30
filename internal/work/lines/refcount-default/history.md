@@ -1031,3 +1031,8 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - default `-Changed -Tier fast -Backends all -Jobs 8`（run `20261230_125111_67452`）：total 2169、pass 2158、fail 3、skip 8；exit 1 仅因 3 条表内红（`runtime.graph_draft_ledger.never_rises`、`runtime.block_identity.a_body_names_its_content`、`runtime.block_scheduler.the_block_answers_through_a_scheduler`，402 表 34–36 行，也在 404 表内）→ `[NEW] 0 new red(s) against promotion 402, 0 more owned by a standing card`。先前看到的 `fail exit=1 total=0` 即此趟，非工具故障。
 - count 3 条（run `20261230_125929_67048`）：sgd_tree/label_loss_reference/take_rows_reference 全 PASS、exit 0；default tiles 3 条（`125559_67048`）全 PASS。探针三例基装 10/10 红 → tip 10/10 绿（RC=0、stderr 空），sgd_tree 10/10 绿。leak：sgd_tree 77→76（Foreign 3→0，非 Foreign 逐 kind 与基相同，Struct +2 为修好后走到结尾）；探针 Foreign 1/2/2→0。
 - guards `0 above baseline, 0 over cap, 0 unreadable`；traces `1 commit, 0 with traces`；doc-links exit 0；规则 29 无、30 无 `src/compile` 文件。树净 @`b0110baf80`（基 `8cd8e6d52b`，ahead 1）；merge-tree 对 `21733404e5` tree `5d4185d0cc3c` rc 0。unbind 后接 **1211**（lane-p6-audit，工作树 tangent-tuple）。
+
+## 2026-12-30T13:57+08:00 报点（06:00 UTC）
+- **1210**：A `32b0c57014`（流配方 `captures_` retain）、B `26b47fb6c4`（零读形参入口 GiveBack 行：计划构造给无位置零读入参出口行，`applyRefIncomingFormals` 之后、借槽跳过、计入 `refIncomingTotal/refGiveBacksTotal`、`refEntries` 同形行；未动 topo/位置/`slot_rows.cpp`/EACH 轮）；旧表慢条目 138 项 `pass 18 fail 0`、`PLAN_REFS` 全 balanced。同意换底 `405276af26`（解 `stream.cpp` 与 1188 冲突），合树 `405276af26+1201+本枝` 量 B 前后；52 落点（含 1201/1188）后在新尖再换底重跑最终读数。
+- 1201/1202 与 1120/1187 同批 52（13:44 起，base `405276af266`，merge-seat-2）。
+- 1211（lane-p6-audit）：枝尖仍为旧底 `52a56cbe13e`（未推新笔、未交回）；merge-seat-1 误读"已是祖先=已落"已纠：等它交回再接。

@@ -508,3 +508,9 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-30T13:42+08:00 批 51 落 `95aea6ee3fb3`（含 1188 合并 `86d9d160c6`，第二父链验过）；1188 关
 - 首次推 `86d9d160c6` 被拒（尖被我 docs 批 `d6270572762a` 移动）→ merge-batch re-merge（18 笔只碰 internal/work、不重编）得 `95aea6ee3fb3`（第一父 `d6270572762a`，第二父 `86d9d160c6`；`86d9d160c6` 的父 = `16774829df2f` + `e39d18e9a5b2`）；`git merge-base --is-ancestor e39d18e9a5b2 95aea6ee3fb3` rc=0；构建 2304.5 s、批总 2776.7 s、merged 1 / skipped 0 / pushed yes、BATCH_EXIT=0。18 文件 +403/−148。
 - 1188 关（`lines.mjs close C-1216-1188 --commit 95aea6ee3f --remote origin`）；lane-nvm-residual 去跑 5 点名读数；批 52 = 1120+1201+1202+1187（1199 若赶上并入）交 merge-seat-2 起。
+
+## 2026-12-30T13:57+08:00 报点（06:00 UTC）
+- **1187 交回**（lane-rule-engine-b，尖 `e61e1fde9d`，基 `9fe4d53924`，10 文件）：名称含义只留 `resolvedAmbientName` 一处，`ResourceOwner::ambientName` 两侧读；`canonicalResourceName` 等全删、grep 0；`-Changed` 7046/7018/7/21、对 402/404 NEW 0；规则 30 写清 written 子句解析 / inferred 签名按写入名读的边界。收下 → 排批 52（与 1120/1201/1202 一起）。1204 交它接。
+- **1155**：`grad_function_values×5` fork 降为 2 行 `pullback.cpp`（`rewriteClosureCall` 两处 `addFuncNode` 后让替换节点继承被替换调用的 region）——同意并入 1155；需 gfv×5 + 30 文件邻域 + `-Changed` 复核。
+- **1159**：value-call（with 形参函数值 `f(t,...ts)`，checker `type_checker.cpp:9336` 缺口）裁进 1159：新增 `CallValue` 选定形态（checker 填 `UseSite` 两字段，resolver 走既有单候选+fit；builder 只读记录），先验 `f` 绑定类型是否 concrete，不 concrete/同签名多候选停手报；probe27 `FALLBACK` 入口 0、6 红同旧底、NEW 1 = `tools.unitcache.body_bytes_survive_a_write_and_a_read`（卡 1186）；两笔本地码 `08694d6164`/`4567e62894`，等 52 落点换底。
+- 1199 AST 重录收尾中；1154 probe17 定位 `draft.cpp:2766` `appendWait` 新分支（纯值误判），同意限定后只改这一处。
