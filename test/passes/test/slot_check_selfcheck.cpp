@@ -31,7 +31,6 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/program.h"
-#include "camel/runtime/slot_table.h"
 
 namespace {
 
@@ -66,7 +65,6 @@ struct Kind {
 
 const Function *SlotCheckSelfCheckPass::apply(
     const camel::runtime::Program *program, std::ostream &os) {
-    requestSlotTable(true);
     Kind missedUse;
     Kind dropResult;
     Kind constantCopy;
@@ -76,7 +74,7 @@ const Function *SlotCheckSelfCheckPass::apply(
         if (!graph->hasNodePayload()) {
             continue;
         }
-        const auto heldPlan  = graph->execPlan();
+        const auto heldPlan  = execPlanForScan(*graph);
         const ExecPlan &plan = *heldPlan;
         if (!plan.slotRowRefusal.empty()) {
             continue;
@@ -163,7 +161,6 @@ const Function *SlotCheckSelfCheckPass::apply(
         os << "SLOT_CHECK_SELFCHECK " << name << " rows " << plan.slotRows.size() << " breaks "
            << here.seen << " missed " << here.missed << "\n";
     }
-    requestSlotTable(false);
     os << "SLOT_CHECK_SELFCHECK tables " << tables << " missed-use " << missedUse.state()
        << " drop-result " << dropResult.state() << " constant-copy " << constantCopy.state()
        << " uncaught " << uncaught << (uncaught == 0 ? " ok" : " FAILED") << "\n";
