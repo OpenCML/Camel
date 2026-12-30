@@ -767,3 +767,17 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 占用：构建机 / 95%（余 97G）：retained 23G/29 项、camel-work 114G（readings 34–35G/2907 项、29 检出 ~25G、Camel.git 833M）、.cache 25G（ccache 7.6G）；D:\Temp 34529 项（camel-* 2700、TCD 391、camel-gate-state 3.3G）；本机 D 余 50G、C 余 151G、G 余 514G；`D:\Temp\c1250` 80M（本车道 1250 旧探针，可清）。
 - 可回收时序：A 构建机（陈旧 readings→retained→ccache）→ B 本机 detached 空闲池树（先池工具释放，别 rm）→ C 占树停者（属各 lane，未动）→ D 枝（已合 4 可删；wip/旧尝试/卡关先 archive-tag 再删；交回/停步不动）→ E 标签 → F `D:\Temp\c1250`、camel-tools → G 主检出 ff；风险：先清树再删枝、未合枝会丢提交、树可能被借、孤儿≠可杀。
 - 1302：结束已交回且不复用会话放内存（1288 后 27.8→26.3，05:12→05:17；05:22 26.4）；解绑只改记账不放内存（26.29→26.38）；判据进 heap-observation.md。
+
+## 2026-12-31T06:25+08:00 关卡 C-1216-1308（66a90b5029）：只读：上限 20 GiB 在 camel-remote.ps1::readings_cap L6027（每 run 跑），压不回因受保护内容自身 >20 GiB：被 tracked 引用的失败读数 448 个/23.4 GB 整目录保留（主因），6h 内年轻 546 个/10.5 GB；清单见 D:\Temp\lane-tools-clean\readings-cap.md；未删
+
+## 2026-12-31T06:26+08:00 C-1216-1308 交回（只读报告 `D:\Temp\lane-tools-clean\readings-cap.md`；未删；关卡）
+- 上限在 `internal/tools/camel-remote.ps1::readings_cap()` L6027，默认 20480 MB（`CAMEL_READINGS_CAP_MB`），**每次 run 结尾都跑**（L8501），不是没跑；`-CleanupOnly` 与半日自动清理不调它（只有 2 天规则的 `reclaim_readings`）。
+- 压不回 20 GiB 的原因：**受保护内容本身 >20 GiB**（06:02–06:09：.readings 34.3–35.1 GB）：
+  - **被 tracked 文件引用的失败读数 448 个 / 23.4 GB，整目录保留**（地图 1,478 名，比 12-29 的 ~719 翻倍；445 个 >6h = 22.76 GB）——主因，单这一项 >20 GiB；
+  - 6h 内年轻未引用 546 个 / 10.5 GB（到龄后每次 cap 会收；夜跑高峰必然超限）；
+  - 被引用成功 206 个 / 0.38 GB（已 trim）；`.keep` 86 个 / 0.35 GB（`.size` newest=2100 年→永不“到龄”；785 遗留）；`.tar.gz` 86 个 / 0.09 GB（不计数）；未引用已到龄 8 个 / 0.59 GB（下次 cap 收）；检出 `test/results/log` ~0.84 GB。
+- 半日自动清理 policy `apply:false`（report-only，host sweep 记 `skipped: report-only`）；state 12-30 23:32 一跑，host 101 GB / local 51.7 GB 都没到 40 GB 告警线。
+- 其他：host `/` 95% 满余 94–95 GB；`~/camel-work` 118.1 GB（`.slots` 49.0、`.readings` 34.3、`.tmp` 17.1、31 检出 ~16.5、Camel.git 0.55、tree 0.60）；`~/retained` 23.9 GB/32；`~/.cache` 25.4 GB（ccache-camel 8.0 GB）；`/tmp` 33.3 GB。
+- 地板：只靠现有规则 ≈24.5 GB，**到不了 20 GiB**；要到只能改规则/人工点名（调小 `CAMEL_READINGS_YOUNG_MIN`、把引用失败读数点名移出/归档 ~5 GB、或改「失败整目录保留」）。**不删，转决策者。**
+- 另记异常（未动）：86 个 `.keep`+86 个 `.tar.gz` 为 785 旧趟遗留；cleanup.log 06:02:00/06:02:07 同目录各删一次（两个 run 并发跑 cap，rm 幂等）。
+- **C-1216-1307（接着做）**：安全档清理清单 `D:\Temp\lane-tools-clean\cleanup-plan.md`：四条条件=dead-and-live-trees 判据①–④（①闲置>6h ②不在 panel.running ③host /proc cwd 与本地 cmdline 无进程 ④不在不动名单）；点名清单脚本 `scripts/host-cleanup-list.sh` 只管 /tmp 与 tmp（本卡四项不在其根下）；动作：`D:\Temp\c1250` 80.1 MB 精确删；ccache `-c`（8.46→≤5.00 GB，不清空）；池树 8 棵**只还位不删**（compile-path-s4、dailyall-1230、debug-assertions、fold-split、fsh-dailyall、lang-cache-dir、base-54b0835336、fn-values）；本地枝 6 条（1250/1275/1290/1294/1296/1303）已合+树空+卡关；1289 不删；不动 tags/readings/retained 等。执行中。
