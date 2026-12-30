@@ -1160,3 +1160,10 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-31T06:06+08:00 关卡 C-1216-1263（8e4fa65706a4）：落批 68d（merge 8e4fa65706a4，含到达合并 46542e18da）；-Changed 对 415 表 NEW 0（对 416 行同）；plan-slots BAD 15 遗留→卡 1304/1305；plan-fields/ast-hashes/doc-links 绿；规则 30 五族一处
 - 批 builds 1（273.3 s）、total 479.0 s；落点结构含到达合并；1304/1305 现起底于此尖。
+
+## 2026-12-31T07:03+08:00 C-1216-1304 交回（枝 `lane/C-1216-1304-slot-check-fallback` @ `3d10d8afcb`；底 `8e4fa65706a4`；仅 2 文件 `slot_check.cpp`/`slot_rows.cpp` +62/−24；树净；进 68h 单条）
+- `-Check plan-slots` 新尖全量（run 063903_4456）：`cases 6037 / read 4333 / graphs 347877 / checked 347874 / passed 347869 / failed 5 / uncovered 3 / skipped 1704`；**BAD 15→5，10 条目标名全清零**；余 5 全是 **1305** make-full：`fold_view foldLoop@26 slot17`、`state_in_place_block `grownByIf@26/`grownOrKept@23/`grownByChain@38/`grownByMatch@33`。
+- 点名（`-Tier all -Backends all -Check plan-fields,ast-hashes`，run 064703_41088）：10 plan/36 entries，34 pass/2 fail；10 例逐例 PASS（`match.complete`、`value.match_values`、`framed.operators`、`struct_match`、`multi_pattern`、`agree_with_fvm` 覆盖 `trans/cpp/exec/strings`、`reduce_plain/nested`、`ssa_lowering.fannkuch`）；`inline_unused_branch_effect_lost` 用覆盖条目 `progen_fixed`（已知 slow baseline，48 wrong 不含该名）+ 直接四后端 `-RunCamel` 全 exit 0 空输出；两 FAIL（`progen_fixed`、`framed.operators.compiled`）=12-30 daily-all 已知 red，非本改引入。
+- `-Changed -ChangedBase 8e4fa65706a4`（run 065112_19784）：2209 例 0 fail、`[NEW] 0 against promotion 416`、checks 4 run 0 failed（process-traces 仅历史文本 report-only）、plan-fields/ast-hashes/doc-links exit 0。
+- 改法：① `slot_check.cpp` 只 mode2 传 `exact=true`（`rowSegment`），臂/入口不回退 scope-0；② `slot_rows.cpp` `isStatePort` 按同槽（`dataIndexByRef` 相等且 slot>0）补同 node 匹配，替掉 `scanStatePort` 7 处 `valueBehindGates==portNode`；两处 deliver `if (usesOf[...].empty())` 守卫删、始终 scan+`scanArmInstalls`、`appendUse` 按 (position, install, release, spread, target.kind, target.index) 去重（旧路 grep 0）。
+- 规则 29 未改；30 旧路无。merge-tree 对 `26fbbc7dd7` rc=0 树 `a76829869125`。**1305 的 5 条仍留 1305**（未动）。
