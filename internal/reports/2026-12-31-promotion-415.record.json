@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 411,
-  "tip": "7aa359a68bc668df49c42797e8bcdd032039dbeb",
+  "promotion": 415,
+  "tip": "8a3a3ac39b3aeb923004ae3f045dc2b5b6435000",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/bytecode.h (fvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/cpp/cpp_types.cpp (cpp), src/stdlib/std/cpp/include/camel/standalone/bytes.h (cpp), src/stdlib/std/cpp/include/camel/standalone/format.h (cpp) and 35 more changed)",
-    "note": "1674 entries of the fast layer declare more than one back end (5674 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1674,
-    "copies": 5674,
+    "why": "all (because src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/include/camel/execute/loop_frame.h (exec), src/stdlib/std/exec/slot_check.cpp (exec), src/stdlib/std/exec/slot_rows.cpp (exec), src/compile/include/camel/compile/gir/encode.h (shared), src/compile/src/gir/builder.h (shared) and 5 more changed)",
+    "note": "1683 entries of the fast layer declare more than one back end (5710 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1683,
+    "copies": 5710,
     "names": [
       "fvm",
       "inline_fvm",
@@ -61,6 +61,7 @@
       "test/plans/feat/compile/diag_options.plan.toml",
       "test/plans/feat/compile/diag_render.plan.toml",
       "test/plans/feat/compile/diag_streams.plan.toml",
+      "test/plans/feat/compile/docs_page_snippets.plan.toml",
       "test/plans/feat/compile/edit_ref_write.plan.toml",
       "test/plans/feat/compile/edit_view.plan.toml",
       "test/plans/feat/compile/edit_view_ast.plan.toml",
@@ -341,7 +342,6 @@
       "test/plans/feat/modules/json_value.plan.toml",
       "test/plans/feat/modules/math_kernels.plan.toml",
       "test/plans/feat/modules/module_cache_interface_rows.plan.toml",
-      "test/plans/feat/modules/module_cache_numbers.plan.toml",
       "test/plans/feat/modules/module_cache_ownership.plan.toml",
       "test/plans/feat/modules/module_cache_unit_root.plan.toml",
       "test/plans/feat/modules/module_manifest.plan.toml",
@@ -585,15 +585,15 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 555,
-    "hash": "81a891d4bcb0737939f9d4192fd780aff2385bfe86a7c0cb3570d31fe0fd3b6b"
+    "hash": "67d520d48029bbef5ebe2ba866b38bb7046a0c19ff039a6b4b52034afa4d27ee"
   },
   "jobs": 16,
-  "measured_at": "2026-12-30T16:11:10.008Z",
+  "measured_at": "2026-12-30T20:07:25.497Z",
   "readings": {
-    "total": 10849,
-    "pass": 10720,
-    "fail": 41,
-    "red": 41,
+    "total": 10889,
+    "pass": 10765,
+    "fail": 36,
+    "red": 36,
     "not_run": 0,
     "skip": 60,
     "known": 28,
@@ -630,19 +630,15 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-30-promotion-410-reds.tsv",
+    "against": "2026-12-31-promotion-412-reds.tsv",
     "baseline_note": null,
-    "new_reds": 3,
+    "new_reds": 0,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "modules.autodiff_library_reverse autodiff.int_array_state_last.fvm",
-      "modules.autodiff_library_reverse autodiff.int_array_state_last.nvm",
-      "modules.stdlib_registry registry.no_env_switches"
-    ],
-    "vanished_reds": 0,
+    "unattributed_reds": [],
+    "vanished_reds": 1,
     "unread_reds": 2,
     "unread_red_names": [
       "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case",
@@ -653,82 +649,63 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-31-promotion-411-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-31-promotion-415-reds.tsv"
   },
   "gpu": {
     "read": true,
-    "reds": [
-      "tree_expansion_autodiff_and_device_update"
-    ],
+    "reds": [],
     "not_run": [],
     "total": 212,
     "skipped": 12,
-    "against": 410,
+    "against": 412,
     "new_reds": [],
-    "no_longer_red": []
+    "no_longer_red": [
+      "tree_expansion_autodiff_and_device_update"
+    ]
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 0,
+    "count": 1,
     "run_alone": true,
     "limit_factor": 2,
-    "green": [],
+    "green": [
+      "modules.autodiff/second_order_refused_vjp_func"
+    ],
     "still_red_not_timeout": []
   },
+  "declared_removed_cases": [
+    {
+      "case": "modules.module_cache_numbers/order_ab.numbers",
+      "why": "S3 P2a deletes the numbering readout (UnitNumbers) this entry was the reading of: a unit's graphs are in the unit's own top graph and the program is assembled from them, so there is no segment numbering to read"
+    },
+    {
+      "case": "modules.module_cache_numbers/order_ba.numbers",
+      "why": "the same readout as order_ab.numbers: S3 P2a deletes UnitNumbers"
+    },
+    {
+      "case": "modules.module_cache_numbers/order_cross.load_criteria",
+      "why": "the tool test read the same UnitNumbers digest across both import orders; S3 P2a deletes the readout and the tool"
+    }
+  ],
   "compile": {
     "config": "Release",
     "exit": 0,
-    "seconds": 354
+    "seconds": 154
   },
-  "red_table": "internal/reports/2026-12-31-promotion-411-reds.tsv",
-  "red_table_rows": 41,
-  "durations_file": "internal/reports/2026-12-31-promotion-411-durations.tsv",
-  "durations_on": "record/promotion-411-7aa359a68bc6",
-  "next_promotion_compares_against": "internal/reports/2026-12-31-promotion-411-reds.tsv",
-  "new_red_names": [
-    "modules.autodiff_library_reverse autodiff.int_array_state_last.fvm",
-    "modules.autodiff_library_reverse autodiff.int_array_state_last.nvm",
-    "modules.stdlib_registry registry.no_env_switches"
-  ],
-  "merges_in_range": [
-    "7aa359a68b Close the five batch-63 cards that landed in 67fc5a6af9",
-    "67fc5a6af9 Merge the batch built at fbdcf6e15aa3: lane/C-1216-850-slot-table, lane/C-1216-1243-lsp-cache-dir, lane/C-1216-1248-compile-path-s3, lane/C-1216-1230-inline-loss, lane/C-1216-1128-facts-in-record, lane/C-1216-1177-lifted-closure-restore",
-    "aee13a9a07 Merge fsh-dev into integration",
-    "5e5756648b Record the day's handbacks, the lost-fault attribution and the gate-static red example",
-    "3d59533c6e Open a card for a function body that is only a labelled block",
-    "f5ba8d1698 Put the parallel scheduler's lost-fault card first in the defects line",
-    "7e96b56aed Open a card for the parallel scheduler's intermittent lost fault on a spin tail call",
-    "a526bc7391 State the language server's cache switches in the editor-support pages",
-    "440251fab7 Open a card for the per-round arrays and structs a batched each leaves out today",
-    "88d0f10097 Close the cards the earlier batch left open and open one for the inline loss",
-    "61cba078cb Close the cards the five-branch batch and the readback check finished",
-    "d42ea3eb5f Merge the batch built at 3ccbd06bafb9: lane/C-1216-1247-numeric-array-print, lane/C-1216-1238-debug-walkloop-assert, lane/C-1216-1230-f3-f4, lane/C-1216-1227-benchmarks-last, lane/C-1216-1224-function-value-binding",
-    "c62080e064 Write down the in-flight handoffs, the bindings and the waiting items for the restart",
-    "1c484ffb52 Merge record/promotion-410-84e3abcefcb8 into integration",
-    "ca75c75fcc Record the hot-facts landing, the closed cards and three follow-up cards"
-  ],
-  "cards_read_at": "68b743406d3a36cf61520143bcc413f3064c7257",
+  "red_table": "internal/reports/2026-12-31-promotion-415-reds.tsv",
+  "red_table_rows": 36,
+  "durations_file": "internal/reports/2026-12-31-promotion-415-durations.tsv",
+  "durations_on": "record/promotion-415-8a3a3ac39b3a",
+  "next_promotion_compares_against": "internal/reports/2026-12-31-promotion-415-reds.tsv",
+  "cards_read_at": "69059d22998297bb83fd1492700789f000a12c81",
   "cards_at_publish": {
-    "read_at": "68b743406d3a36cf61520143bcc413f3064c7257",
-    "known_by_card": [
-      {
-        "case": "modules.autodiff_library_reverse autodiff.int_array_state_last.fvm",
-        "card": "C-1216-1260"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.int_array_state_last.nvm",
-        "card": "C-1216-1260"
-      },
-      {
-        "case": "modules.stdlib_registry registry.no_env_switches",
-        "card": "C-1216-1259"
-      }
-    ],
+    "read_at": "69059d22998297bb83fd1492700789f000a12c81",
+    "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "84e3abcefcb8e8b6a7d80389a54f0c998a57777c",
-  "pushed_develop_sha": "7aa359a68bc668df49c42797e8bcdd032039dbeb",
+  "develop_before": "1efde434c0f5c830248794b694f32240a6bc7abb",
+  "pushed_develop_sha": "8a3a3ac39b3aeb923004ae3f045dc2b5b6435000",
   "published_by": "promote.mjs publish, after the measurement"
 }
