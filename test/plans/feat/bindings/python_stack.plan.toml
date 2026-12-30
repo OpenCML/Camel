@@ -2,13 +2,13 @@ id = "feat.bindings.python_stack"
 order = 962
 tier = "fast"
 tags = ["feat", "bindings", "python", "stack", "limits"]
-desc = "A Camel recursion a Python host runs on a thread of a named stack (1024 KiB and 8192 KiB asked): the run stops with RuntimeDiag::MaxRecursionDepthExceeded and the process stays alive. The thread's native stack is the one the runtime reads; on Windows the host gives 1984 KiB for 1 MiB and the guard keeps room for the SEH unwind of the frames it let through."
+desc = "A Camel recursion a Python host runs on a thread of a named stack (1024 KiB and 8192 KiB asked): the run stops with RuntimeDiag::MaxRecursionDepthExceeded and the process stays alive. The thread's native stack is the one the runtime reads; the guard keeps a fixed 256 KiB of it free on every platform, checked against the stack the thread has left."
 
 #The binding runs the module on the thread that calls it (`src/bindings/python/module.cpp`), so
 #`threading.stack_size` sets the native stack the runtime reads: 1024 KiB (Python's threads are 1984 KiB on
 #Windows) and 8192 KiB (a `std::prl` worker's stack).
-#The recursion asks for 1000 open calls, the default limit; the guard leaves room for the Windows SEH unwind of
-#the frames it lets through, and either stack ends the run with the diagnostic, not the process.
+#The recursion asks for 1000 open calls, the default limit; the guard keeps the last 256 KiB of the thread's
+#stack free on every platform, so either stack ends the run with the diagnostic, not the process.
 [defaults]
 kind = "behavior"
 expect_exit = 0

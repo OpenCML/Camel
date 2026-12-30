@@ -308,15 +308,22 @@ NodeVMSchedPass::NodeVMSchedPass(const ctx::context_ptr_t &ctx)
     framePool_.registerGcTracer();
 }
 
-void NodeVMSchedPass::requireRecursionRoom(const camel::runtime::GCGraph *caller) const {
+void NodeVMSchedPass::requireRecursionRoom(const camel::runtime::GCGraph *caller) {
     // currRecursionDepth_ includes the activation of the entry graph and its call of main,
     // which are not calls of the program (camel/execute/limits.h).
     const size_t openCalls = currRecursionDepth_ - 1;
     if (openCalls >= maxRecursionDepth_ + camel::execute::kEntryCalls) {
-        camel::execute::throwRecursionLimitReached(caller->name(), maxRecursionDepth_);
+        // The fault is recorded and the walk leaves by the marker (see `limitStop_`): the report
+        // is made once, at the activation whose call was refused, and the walk runs no node after
+        // this point. The guard is checked in the caller, before the call, as it always was.
+        limitFault_.emplace(camel::execute::recursionLimitFault(caller->name(), maxRecursionDepth_));
+        limitStop_ = true;
+        throw camel::execute::LimitStop{};
     }
     if (camel::execute::nativeStackNearlyExhausted()) [[unlikely]] {
-        camel::execute::throwNativeStackExhausted(caller->name(), openCalls);
+        limitFault_.emplace(camel::execute::nativeStackExhaustedFault(caller->name(), openCalls));
+        limitStop_ = true;
+        throw camel::execute::LimitStop{};
     }
 }
 
@@ -596,6 +603,52 @@ throwOperatorWithoutImplementation(const std::string &uri) {
 }
 
 } // namespace
+__attribute__((noinline)) std::optional<camel::core::error::Diagnostic>
+NodeVMSchedPass::leaveLimitStop(NodeWalk &walk, bool rootActivation) {
+    // The walk met a limit of the run. What the activation's handlers would have given back, this
+    // gives back; the fault is reported here only when this activation's own walk met it (the
+    // site names the call the guard refused), and the report then travels to the entry as the
+    // answer of each call on the way out. `LimitStop` is the empty marker that carried the walk
+    // here, so no handler of an open call is live under the next one: on Windows a handler of an
+    // open call costs about 8-10 KiB of native stack, which is why the guard keeps a fixed margin
+    // and a limit is not raised (`limitStop_`, nodevm.h).
+    camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, walk.rootFrame, false);
+    if (limitFault_) {
+        if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
+            observer->faultRaised(*limitFault_, faultIsCaughtByBoundary(*limitFault_));
+        }
+    }
+    currRecursionDepth_--;
+    if (limitFault_) {
+        // The site the report names is built out of line (`callFaultSite`): the activation is
+        // already leaving, and the site is not kept in the native frame every recursion level of
+        // the interpreter holds.
+        limitDiagnostic_.emplace(reportRuntimeFault(
+            *context_,
+            *limitFault_,
+            callFaultSite(
+                context_ ? context_->sourceContext() : nullptr,
+                walk.frame,
+                walk.runtimeGraph,
+                walk.faultNodeRef,
+                currRecursionDepth_)));
+        limitFault_.reset();
+    }
+    releaseTailFrames(walk.tailLow, walk.tailHigh);
+    framePool_.releaseFrom(walk.rootFrame);
+    if (currRecursionDepth_ == 0 || rootActivation) {
+        // The entry activation, or a call's own entry (rootActivation: `callGraph`, `applyFrom`,
+        // `applyWithFunction`): the report leaves here, once, as the throw it always was. A host
+        // entry under a running activation is no link of the open-call chain, and no node above it
+        // would carry the marker on; it leaves as the diagnostic did.
+        limitStop_ = false;
+        std::optional<camel::core::error::Diagnostic> diagnostic = std::move(*limitDiagnostic_);
+        limitDiagnostic_.reset();
+        return diagnostic;
+    }
+    return std::nullopt;
+}
+
 slot_t NodeVMSchedPass::call(
     camel::runtime::GCGraph *rootRuntimeGraph, Frame *rootFrame,
     const camel::runtime::Program *rootProgram, bool rootActivation) {
@@ -839,6 +892,16 @@ slot_t NodeVMSchedPass::call(
         releaseFrames(walk);
 
         return outcome.value;
+    } catch (const camel::execute::LimitStop &) {
+        // The activation's walk met a limit of the run and left by the marker (`limitStop_`). The
+        // loops and the frames give back here, the fault the walk met is reported at the call
+        // that was refused, and the report leaves at the entry as the throw it always was; one
+        // helper out of line does all of it, so this handler keeps nothing in the native frame
+        // every open call holds.
+        if (auto diagnostic = leaveLimitStop(walk, rootActivation)) {
+            throw std::move(*diagnostic);
+        }
+        return NullSlot;
     } catch (const camel::core::mm::MemoryExhausted &exhausted) {
         // A space reached its limit while this activation was running. The place the program asked
         // for the memory is the node that was being executed, and a limit reported without it has
@@ -892,7 +955,7 @@ slot_t NodeVMSchedPass::call(
         // a condition, not a fault. Measured with the pool's own counters on a case whose
         // condition asks a two-parameter fact: a graph that runs to the end leaves 0 frames
         // outstanding, and the same graph with one such query left 4 -- one per unwinding
-        // activation, because only the two clauses above released. The pool is a stack allocator
+        // activation, because only the clauses above released. The pool is a stack allocator
         // whose top is the next frame's address, so a frame that is not released leaves the top
         // above a frame that is still in use and the next acquire hands that frame out twice; the
         // slots of the two activations then overwrite each other.
@@ -1152,7 +1215,14 @@ struct NodeVMSchedPass::NodePolicy {
                     camel::execute::planOf(*funcRuntimeGraph),
                     calleeFrame,
                     false);
-                return owner.call(funcRuntimeGraph, calleeFrame, closure);
+                const slot_t value = owner.call(funcRuntimeGraph, calleeFrame, closure);
+                if (owner.limitStop_) [[unlikely]] {
+                    // The callee met a limit of the run and returned instead of raising it: the
+                    // call node raises the marker here, at the call's return, before the caller
+                    // runs anything of its own (no settlement, no box, no next node).
+                    throw camel::execute::LimitStop{};
+                }
+                return value;
             });
         } else {
             const CallFrameScope activation(owner.framePool_, funcRuntimeGraph->frameLayout());
@@ -1170,6 +1240,11 @@ struct NodeVMSchedPass::NodePolicy {
                 funcFrame,
                 false);
             callResult = owner.call(funcRuntimeGraph, funcFrame, closure);
+            if (owner.limitStop_) [[unlikely]] {
+                // Same as above: the call returned with a limit of the run recorded, and the
+                // call node raises the marker at once, at the call's return.
+                throw camel::execute::LimitStop{};
+            }
         }
         callResult =
             camel::execute::finishCallResult(callResult, currPlan->dropsCallResultAt(i), currFrame);
@@ -1324,7 +1399,13 @@ struct NodeVMSchedPass::NodePolicy {
                     *layout,
                     calleeFrame,
                     false);
-                return owner.call(runtimeTarget, calleeFrame, currProgram);
+                const slot_t value = owner.call(runtimeTarget, calleeFrame, currProgram);
+                if (owner.limitStop_) [[unlikely]] {
+                    // A limit met in the callee (see onCall): the marker leaves at once, at the
+                    // call's return, before anything of the caller's runs.
+                    throw camel::execute::LimitStop{};
+                }
+                return value;
             });
         } else {
             const CallFrameScope activation(framePool_, runtimeTarget->frameLayout());
@@ -1338,6 +1419,10 @@ struct NodeVMSchedPass::NodePolicy {
                 funcFrame,
                 false);
             callResult = owner.call(runtimeTarget, funcFrame, currProgram);
+            if (owner.limitStop_) [[unlikely]] {
+                // Same as above: the call returned with a limit of the run recorded.
+                throw camel::execute::LimitStop{};
+            }
         }
 
         callResult =
@@ -1589,6 +1674,11 @@ __attribute__((noinline)) NodeOutcome NodeVMSchedPass::NodePolicy::onNativeCall(
         throw;
     }
     giveBackHanded();
+    if (owner.limitStop_) [[unlikely]] {
+        // The entry ran a graph that met a limit of the run and returned (see onCall): the counts
+        // are given back above, and the marker leaves at once, at the entry's return.
+        throw camel::execute::LimitStop{};
+    }
     callResult =
         camel::execute::finishCallResult(callResult, currPlan->dropsCallResultAt(i), currFrame);
     if (n->dataIndex != 0) {
@@ -3580,7 +3670,15 @@ slot_t NodeVMSchedPass::evalNativeOperator(
             GUARD(target != nullptr, "NodeVM function-value call has no runtime graph.");
             Frame *frame = framePool_.acquire(target->frameLayout());
             bindMarkedFunctionFrame(frame, function, normalArgs, withArgs);
-            return call(target, frame, closure);
+            const slot_t value = call(target, frame, closure);
+            if (limitStop_) [[unlikely]] {
+                // The function the operator called met a limit of the run and returned instead of
+                // raising it: the marker leaves at once, at the call's return, so the operator
+                // runs nothing more after it, and this activation's `call` turns it into the
+                // report.
+                throw camel::execute::LimitStop{};
+            }
+            return value;
         };
     }
     camel::execute::FunctionCallScope callScope(*context_, std::move(invoker));

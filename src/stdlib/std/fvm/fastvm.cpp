@@ -1007,7 +1007,7 @@ void FastVMSchedPass::compileLate(
 
 void FastVMSchedPass::push(size_t pc, Frame *frame) {
     if (chainOpenCalls() >= maxRecursionDepth_ + camel::execute::kEntryCalls) {
-        camel::execute::throwRecursionLimitReached(frame->graphName(), maxRecursionDepth_);
+        stopAtLimit(camel::execute::recursionLimitFault(frame->graphName(), maxRecursionDepth_));
     }
     if (stackDepth_ >= pcStack_.size()) [[unlikely]] {
         // A chain run by a worker that helped at a join starts below the frames of the chain that
@@ -1034,15 +1034,46 @@ std::pair<size_t, Frame *> FastVMSchedPass::pop() {
     return {pc, frame};
 }
 
-void FastVMSchedPass::requireNestedCallRoom(const Frame *caller) const {
+void FastVMSchedPass::requireNestedCallRoom(const Frame *caller) {
     // The entry graph's call of main is open too and is not counted (kEntryCalls).
     const size_t openCalls = chainOpenCalls();
     if (openCalls >= maxRecursionDepth_ + camel::execute::kEntryCalls) {
-        camel::execute::throwRecursionLimitReached(caller->graphName(), maxRecursionDepth_);
+        stopAtLimit(camel::execute::recursionLimitFault(caller->graphName(), maxRecursionDepth_));
     }
     if (camel::execute::nativeStackNearlyExhausted()) [[unlikely]] {
-        camel::execute::throwNativeStackExhausted(caller->graphName(), openCalls);
+        stopAtLimit(camel::execute::nativeStackExhaustedFault(caller->graphName(), openCalls));
     }
+}
+
+void FastVMSchedPass::stopAtLimit(camel::core::error::RuntimeFault fault) {
+    limitFault_.emplace(std::move(fault));
+    limitStop_ = true;
+    throw camel::execute::LimitStop{};
+}
+
+__attribute__((noinline)) void FastVMSchedPass::reportLimitFault(Frame *siteFrame, size_t pc) {
+    if (!limitFault_) {
+        return;
+    }
+    limitDiagnostic_.emplace(camel::core::error::reportRuntimeFault(
+        *context_,
+        *limitFault_,
+        camel::core::error::makePcExecutionSite(context_->sourceContext(), siteFrame, pc)));
+    limitFault_.reset();
+}
+
+[[noreturn]] __attribute__((noinline)) void FastVMSchedPass::throwLimitReport() {
+    camel::core::error::Diagnostic report = std::move(*limitDiagnostic_);
+    limitDiagnostic_.reset();
+    limitStop_ = false;
+    throw std::move(report);
+}
+
+[[noreturn]] __attribute__((noinline)) void FastVMSchedPass::leaveLimitStop(bool rootActivation) {
+    if (rootActivation) {
+        throwLimitReport();
+    }
+    throw camel::execute::LimitStop{};
 }
 
 slot_t FastVMSchedPass::callElement(const HigherOrderCallSite &site, Frame *frame) {
@@ -1520,8 +1551,20 @@ slot_t FastVMSchedPass::invoke(
 
     // One call on top of the calls already open in the program that asked for it, counted the way
     // a call through a function value is: it runs on the native stack and the recursion limit is
-    // on the sum.
-    requireNestedCallRoom(frame);
+    // on the sum. With no activation open below it (a host entry of its own) there is nothing to
+    // carry the stop: the fault leaves as its own, or the report of a limit inside the callee
+    // leaves as it did.
+    try {
+        requireNestedCallRoom(frame);
+    } catch (const camel::execute::LimitStop &) {
+        if (chainOpenCalls() == 0) {
+            camel::core::error::RuntimeFault fault = std::move(*limitFault_);
+            limitFault_.reset();
+            limitStop_ = false;
+            throw std::move(fault);
+        }
+        throw;
+    }
     ++nestedCalls_;
     try {
 #if ENABLE_FASTVM_JIT
@@ -1535,6 +1578,12 @@ slot_t FastVMSchedPass::invoke(
 #endif
         --nestedCalls_;
         return result;
+    } catch (const camel::execute::LimitStop &) {
+        --nestedCalls_;
+        if (chainOpenCalls() == 0) {
+            throwLimitReport();
+        }
+        throw;
     } catch (...) {
         --nestedCalls_;
         throw;
@@ -1713,7 +1762,8 @@ slot_t FastVMSchedPass::invokeOwnedJitFrame(
     const size_t room = maxRecursionDepth_ + camel::execute::kEntryCalls;
     jc->depthBudget   = room - std::min(chainOpenCalls(), room);
     // The count does not bound the machine stack its native calls use: they also stop above
-    // the reserve of the stack of the thread that runs them, as the interpreters' nested calls.
+    // the bound on the stack of the thread that runs them (the low bound plus the fixed margin),
+    // as the interpreters' nested calls.
     jc->stackLimit = camel::execute::nativeStackFloor();
     slot_t result;
     // No safepoint may be reached until the compiled code returns (see mm::detail).
@@ -1737,6 +1787,11 @@ slot_t FastVMSchedPass::invokeOwnedJitFrame(
         const size_t nodeEnd = recordJitFaultAtNode(jitCtx, frame);
         try {
             CallResult tail = runRemainderInInterpreter(frame, nodeEnd);
+            if (limitStop_) [[unlikely]] {
+                // The remainder stopped at a limit and reported it: the frames it ran on are
+                // given back; the stop leaves as the caller's return (or the entry's report).
+                throw camel::execute::LimitStop{};
+            }
             if (tail.tailFn != nullptr) {
                 // The remainder ended in a tail call of compiled code: that code is this
                 // activation's code now, and the root activation stays the one entered here.
@@ -1984,9 +2039,8 @@ FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx, bool ro
             // The interpreter nests on the native stack here; like its own nested calls it
             // is refused when the stack is nearly full.
             if (camel::execute::nativeStackNearlyExhausted()) [[unlikely]] {
-                camel::execute::throwNativeStackExhausted(
-                    callee->graphName(),
-                    stackDepth_ + nestedCalls_);
+                stopAtLimit(camel::execute::nativeStackExhaustedFault(
+                    callee->graphName(), stackDepth_ + nestedCalls_));
             }
             if (camel::execute::executionObserver() != nullptr) [[unlikely]] {
                 // An observer wants every interpreted activation on its loop (see call()).
@@ -1994,6 +2048,11 @@ FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx, bool ro
             }
             CallResult interpreted =
                 callBorrowed(graphEntryPc(target, fastVmActiveProgram(target)), callee);
+            if (limitStop_) [[unlikely]] {
+                // The activation stopped at a limit and reported it: the driver leaves as its
+                // caller's return, or as the report at the entry.
+                throw camel::execute::LimitStop{};
+            }
             if (interpreted.tailFn == nullptr) {
                 if (interpreted.rootFrame) {
                     fastVmFrameReturns(interpreted.rootFrame);
@@ -2070,6 +2129,9 @@ FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx, bool ro
             pc  = startPc;
             try {
                 CallResult interpreted = runRemainderInInterpreter(activation, startPc);
+                if (limitStop_) [[unlikely]] {
+                    throw camel::execute::LimitStop{};
+                }
                 if (interpreted.tailFn != nullptr) {
                     cur    = interpreted.rootFrame;
                     curFn  = reinterpret_cast<JitEntryFn>(interpreted.tailFn);
@@ -2556,6 +2618,19 @@ FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx, bool ro
                 return *value;
             }
         }
+    } catch (const camel::execute::LimitStop &) {
+        // A limit of the run was met in the code this driver runs (the count, the native stack)
+        // or in a call it made: the fault is reported at the instruction the code was at when the
+        // call was refused; the driver's frames give back and the stop leaves as its caller's
+        // return, or as the report at the entry.
+        if (limitFault_) {
+            reportLimitFault(cur, pc);
+        }
+        releaseDriverFrames();
+        if (rootActivation) {
+            throwLimitReport();
+        }
+        throw;
     } catch (const camel::execute::PropagatedFault &passed) {
         releaseDriverFrames();
         // The activation the driver's root ended in handed its fault on: when that root is the
@@ -3199,6 +3274,10 @@ slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame, bool rootActivation) {
     if (camel::execute::executionObserver() != nullptr) [[unlikely]] {
         camel::execute::ActivationScope observedActivation;
         CallResult inspected = callBorrowedInspected(pc, rootFrame, rootActivation);
+        if (limitStop_) [[unlikely]] {
+            // The stop's frames and loops were given back by the loop that caught it.
+            leaveLimitStop(rootActivation);
+        }
         if (inspected.rootFrame) {
             fastVmFrameReturns(inspected.rootFrame);
             inspected.rootFrame->releaseHeldCounts(true);
@@ -3207,6 +3286,12 @@ slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame, bool rootActivation) {
         return inspected.result;
     }
     CallResult result = callBorrowed(pc, rootFrame, nullptr, rootActivation);
+    if (limitStop_) [[unlikely]] {
+        // A limit of the run stopped this activation: its frames and loops are given back and the
+        // report is made. At the entry the report is thrown here, once; under another activation
+        // the marker goes up, and that activation's call-return sees the same stop.
+        leaveLimitStop(rootActivation);
+    }
 #if ENABLE_FASTVM_JIT
     if (result.tailFn != nullptr) {
         // The interpreted activation ended in a tail call of compiled code (it has returned

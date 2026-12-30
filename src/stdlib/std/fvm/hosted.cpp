@@ -413,6 +413,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callChainEntry(
     nestedCalls_    = openCalls;
     try {
         CallResult result = callBorrowed(pc, frame, /*rootActivation=*/true);
+        if (limitStop_) [[unlikely]] {
+            // The chain stopped at a limit and its report is made: it leaves as the entry's.
+            throwLimitReport();
+        }
 #if ENABLE_FASTVM_JIT
         if (result.tailFn != nullptr) {
             // The chain activation ended in a tail call of compiled code: run that code here, as
@@ -473,6 +477,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callEachRange(
         eachRangeLoop_     = savedRangeLoop;
         borrowedRootFrame_ = savedBorrowed;
         eachHook_          = savedHook;
+        if (limitStop_) [[unlikely]] {
+            // A round stopped at a limit and its report is made: the range's entry raises it, as
+            // the entry of a hosted call does. A round that returned here would read as a finished
+            // one and its element would take the null of the stop.
+            throwLimitReport();
+        }
 #if ENABLE_FASTVM_JIT
         if (result.tailFn != nullptr) {
             // A round's final tail call reached compiled code: run it before the range returns.
@@ -543,6 +553,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callHosted(
             nullptr,
             allowWait && !wasActive,
             /*rootActivation=*/true);
+        if (limitStop_) [[unlikely]] {
+            // The activation stopped at a limit and its report is made: it leaves as the entry's.
+            throwLimitReport();
+        }
         if (result.waiting) {
             // The activation's frames and call stack stay as they are, and the host resumes this
             // same call after the wait; the caller's depth and wait permission are restored then.
@@ -666,6 +680,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::resumeHostedWait(FastVmEachHook eac
             &activation->resume,
             /*mayWait=*/true,
             /*rootActivation=*/true);
+        if (limitStop_) [[unlikely]] {
+            // The resumed activation stopped at a limit and its report is made: it leaves as the
+            // entry's, with the wait's state given back by the handler that takes it.
+            throwLimitReport();
+        }
         if (result.waiting) {
             // The resumed code reached another arrivesLater operator; the host waits again.
             eachHook_ = savedHook;

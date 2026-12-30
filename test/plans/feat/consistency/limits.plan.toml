@@ -319,7 +319,8 @@ expect_output_not_contains = ["done", "Segmentation fault", "dumped core"]
 
 # --- raising the limit ---------------------------------------------------------------------
 # These successful runs measure the configurable call count independently of the native-stack
-# guard. Its platform-specific unwinding reserve can stop a Windows run before count 4000;
+# guard, which this option turns off. The guard keeps a fixed 256 KiB of the thread's stack free
+# on every platform, and with it enabled a small thread stack can stop a run before count 4000;
 # the separate native-stack cases keep checking that protection with the guard enabled.
 
 [[tests]]
@@ -357,7 +358,7 @@ expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 [[tests]]
 name = "limit.default.value"
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-desc = "The default limit through a function value (two calls a level, each nesting on the native stack on std::fvm): step(499) runs on all four, within the default thread stacks."
+desc = "The default limit through a function value (two calls a level): step(499) runs on all four, within the default thread stacks."
 case = "../../../cases/consistency/limits/depth_value.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["${case}", "${backend}"]
@@ -417,7 +418,7 @@ expect_exit = 0
 [[tests]]
 name = "limit.largest.no_crash"
 tier = "slow"
-desc = "The largest limit the option accepts (1000000) with a recursion of 900000: a back end that nests on the native stack (std::nvm, std::prl) stops with MaxRecursionDepthExceeded when the stack is nearly full, std::fvm keeps its calls off the native stack and may finish. Either way the process ends by itself with exit code 0 or 1, never by a signal."
+desc = "The largest limit the option accepts (1000000) with a recursion of 900000: a back end that nests on the native stack (std::nvm) stops with MaxRecursionDepthExceeded when the stack is nearly full, std::fvm and std::prl keep their direct calls off the native stack and may finish. Either way the process ends by itself with exit code 0 or 1, never by a signal."
 args = ["--max-recursion-depth", "1000000", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
 envs = ["N=900000"]
@@ -542,15 +543,18 @@ expect_diagnostic_column = 38
 # --- native code under a raised limit --------------------------------------------------------
 #
 # Compiled code counts its native calls and, before each of them, compares its stack pointer
-# with the reserve of the stack of the thread (JitContext::stackLimit). So under any limit the
-# option accepts a native recursion either finishes or stops with MaxRecursionDepthExceeded.
+# with the floor of the stack of the thread (JitContext::stackLimit: the low bound plus the
+# fixed 256 KiB margin the guard keeps free on every platform). So under any limit the option
+# accepts a native recursion either finishes or stops with MaxRecursionDepthExceeded.
 # Where the count is reached first, all back ends give the diagnostic of the count; where the
-# stack fills first, the back ends that nest on the native stack (std::nvm, std::prl, and
-# std::jit for the code it compiled) stop there and the others may finish.
+# stack fills first, the back ends that nest on the native stack (std::nvm, and std::jit for
+# the code it compiled) stop there and the others may finish. std::prl runs its graphs on the
+# bytecode interpreter on worker threads: its direct calls and its calls through a function
+# value stay on the heap, and only an element call of a higher-order operator nests there.
 
 [[tests]]
 name = "limit.10000.fits"
-desc = "Limit 10000: depth(9999) is under the count on every back end and under std::cxx::inline std::jit. It finishes wherever the native stack holds 9999 levels; where it does not (the back ends that nest on the native stack, on Windows, which keeps 15/16 of the stack as the reserve for SEH unwinding: stackReserve in src/execute/limits.cpp), it stops at the recursive call with the diagnostic of a full native stack, never with the count's."
+desc = "Limit 10000: depth(9999) is under the count on every back end and under std::cxx::inline std::jit. It finishes wherever the native stack holds 9999 levels; where it does not (the back ends that nest on the native stack, on a thread stack too small for that above the guard's fixed 256 KiB margin, camel/execute/limits.h), it stops at the recursive call with the diagnostic of a full native stack, never with the count's."
 args = ["--max-recursion-depth", "10000", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl", "inline_jit"]
 envs = ["N=9999"]

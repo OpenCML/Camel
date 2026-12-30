@@ -91,6 +91,38 @@ expect_diagnostic_column = 38
 timeout_ms = 60000
 
 [[tests]]
+name = "attempt.depth_in_try"
+kind = "negative"
+desc = "The same recursion inside a `try` block, where the boundary would turn a fault of the computation into an error value: a limit of the run is not such a fault, so the program stops at the call that does not fit, the `!!` fallback is not taken and what follows the block does not run. The depth that fits passes through the block first."
+case = "../../../cases/consistency/attempt/depth_in_try.cml"
+expect_stderr_contains = ["Maximum recursion depth (1000) exceeded when evaluating graph 'depth'."]
+expect_stdout_contains = ["start\n50\n"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
+expect_diagnostic_line = 9
+expect_diagnostic_column = 38
+timeout_ms = 60000
+tier = "slow"
+
+[[tests]]
+name = "attempt.depth_in_try.native_stack"
+kind = "negative"
+desc = "The same under --max-recursion-depth 100000, on `std::nvm`: the 8 MiB stack of the main thread fills before the count (about 4827 open calls, measured), and the diagnostic names the stack in the same words as outside the block. A back end that keeps a direct recursion off the native stack reaches the count instead; `std::prl` does with this limit (measured)."
+case = "../../../cases/consistency/attempt/depth_in_try.cml"
+args = ["--max-recursion-depth", "100000", "${case}", "${backend}"]
+backends = ["nvm"]
+expect_stderr_contains = [" open calls: the native stack of the thread, ", " KiB, is full) exceeded when evaluating graph 'depth'."]
+expect_stdout_contains = ["start\n50\n"]
+expect_output_not_contains = ["not reached", "Floating point exception", "Segmentation fault", "dumped core"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
+expect_diagnostic_line = 9
+expect_diagnostic_column = 38
+timeout_ms = 120000
+tier = "slow"
+
+[[tests]]
 name = "attempt.concurrent"
 desc = "Forty boundaries side by side in the elements of a map, every second one isolating a fault of its own inner map: a boundary does not disturb its siblings."
 case = "../../../cases/consistency/attempt/concurrent.cml"

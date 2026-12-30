@@ -1,0 +1,19 @@
+/**
+ * A recursion that is too deep ends the program where the call that does not fit stands, inside a
+ * `try` block as outside one: a limit of the running program is not a fault of its computation,
+ * so the block does not turn it into an error value and the `!!` fallback is not taken. A depth
+ * that fits runs before it and its value passes through the block.
+ */
+
+func depth(n: int) => int {
+    return if n == 0 then 0 else 1 + depth(n - 1)
+}
+
+func main() sync {
+    println('start')
+    let a = (try { depth(50) }) !! -1
+    println(a)
+    let b = (try { depth(1000000) }) !! -1
+    println(b)
+    println('not reached')
+}

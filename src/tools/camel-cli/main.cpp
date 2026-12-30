@@ -291,8 +291,9 @@ inline constexpr size_t kDebugStackMaxBytes         = std::size_t{64} * 1024 * 1
 // The stack the command thread gets. The default and smaller limits keep the 32 MiB floor that
 // the fixed compile-time limits need; a raised limit adds the tested per-call upper bound and
 // compile reserve. The cap keeps a native recursion of 900000 levels under a limit of 1000000
-// from finishing: 32 MiB already meets the guard at about 392000 calls, while 128 MiB was
-// measured to finish the recursion (docs/cli.md, "Resource limits").
+// from finishing: compiled `depth` at about 80 bytes a level takes about 69 MiB for those levels,
+// more than the 63.75 MiB the 64 MiB cap leaves usable, while 128 MiB would leave 127.75 MiB
+// usable and was measured to finish the recursion (docs/cli.md, "Resource limits").
 size_t debugCommandStackBytes(size_t maxRecursionDepth) {
     const size_t byLimit = maxRecursionDepth > kDebugStackMaxBytes / kDebugStackBytesPerOpenCall
                                ? kDebugStackMaxBytes
@@ -1522,18 +1523,18 @@ int main(int argc, char *argv[]) {
     // The limits of the language are fixed numbers -- 1000 open calls, 448 expression layers,
     // 128 nested static expansions -- and a debug build has to meet them where a release build
     // does (docs/cli.md, "Resource limits"). Its frames are unoptimised: on x86-64 an
-    // interpreted call nests about 8 KiB of native stack (a release build's about 0.5 KiB) and
-    // the build of 128 nested static expansions about 64 KiB each, more than the 7.5 MiB an
-    // 8 MiB main thread leaves usable with the sixteenth the stack guard keeps back; so on the
-    // main thread the guard answered "the native stack of the thread ... is full" at about 963
+    // interpreted call nests about 8 KiB of native stack (a release build's about 1.6 KiB) and
+    // the build of 128 nested static expansions about 64 KiB each, more than the 7.75 MiB an
+    // 8 MiB main thread leaves usable above the guard's fixed 256 KiB margin; so on the main
+    // thread the guard would answer "the native stack of the thread ... is full" before 1000
     // open calls and before 128 expansions. Linux and macOS have no linker option for the main
     // thread's stack, and Windows links its tools with 192 MiB in every configuration. A debug
     // build runs the command on a thread sized from this run's recursion limit: the default
     // limit keeps the 32 MiB floor the compile-time limits need, and a raised limit adds the
     // measured per-call upper bound. The request is capped at 64 MiB, which still meets the
-    // guard before a native recursion of 900000 levels under a limit of 1000000 (the 32 MiB
-    // thread met it at about 392000 calls; 128 MiB would finish the recursion). A release build
-    // stays on the main thread.
+    // guard before a native recursion of 900000 levels under a limit of 1000000 (compiled
+    // `depth` at about 80 bytes a level takes about 69 MiB for those levels, more than the
+    // 63.75 MiB the cap leaves usable). A release build stays on the main thread.
     camel::utils::BigStackThread thread(commandStackBytes, [&] { code = command(); });
     thread.join();
 #else

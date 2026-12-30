@@ -74,30 +74,17 @@ uintptr_t stackHere() {
     return reinterpret_cast<uintptr_t>(&marker);
 }
 
-// Stack kept free for the nested call that passed the check, the operators it calls, and the
-// construction and unwinding of the diagnostic. Windows SEH needs a larger reserve than Unix.
-size_t stackReserve(const StackBounds &bounds) {
-    constexpr size_t kReserveFloor = 128 * 1024;
-    constexpr size_t kUsableCap    = 2 * 1024 * 1024;
-    const size_t stack             = bounds.high > bounds.low ? bounds.high - bounds.low : 0;
-#if defined(_WIN32)
-    // Windows unwinds a fault on the stack below the frame that raised it: the SEH dispatch and
-    // the handler of every frame it crosses need several times the stack those frames used.
-    // Measured on a Release build with feat.bindings.python_stack: a 1984 KiB host thread whose
-    // guard tripped with 382 KiB left ended the process (0xC00000FD), one with 1280 KiB left
-    // did too, and one with 1472 KiB left unwound to the diagnostic -- about 8-10 KiB per open
-    // call against the 4.2 KiB an fvm open call itself took. So the reserve follows the stack:
-    // below 32 MiB it keeps at least four fifths of it back and leaves min(stack / 5, 2 MiB)
-    // usable -- the 2 MiB a 32 MiB tool stack keeps after the fifteen-sixteenths reserve, and
-    // still room to compile an ordinary module on a small host thread. Above 32 MiB the
-    // fifteen sixteenths reserve is the larger of the two and applies unchanged.
-    const size_t sehReserve    = stack / 16 * 15;
-    const size_t unwindReserve = stack - std::min(stack / 5, kUsableCap);
-    return std::max<size_t>(std::min(sehReserve, unwindReserve), kReserveFloor);
-#else
-    return std::max<size_t>(stack / 16, kReserveFloor);
-#endif
-}
+// The room the guard keeps free: kNativeStackMargin (limits.h), the same on every platform. It is
+// a fixed amount, checked against the real remaining stack (the low bound of the thread's stack
+// and the stack pointer of the checking frame), never an estimate of what a call took nor a share
+// of the stack's size. A fixed margin is enough because a limit fault leaves a run by each
+// activation returning, not by raising it through the handler of every open call: on Windows the
+// handler of an open call keeps about 8-10 KiB of stack alive while it unwinds the next one,
+// measured on a Release build with feat.bindings.python_stack (a 1984 KiB host thread whose guard
+// tripped with 382 KiB left ended the process with 0xC00000FD, one with 1280 KiB left did too, and
+// one with 1472 KiB left unwound to the diagnostic), against the 2.4-2.9 KiB of native frame a
+// call of the node VM took. `limitStop_` (nodevm.h, fastvm.h) carries the stop as a value so that
+// no unwinding grows with the depth; that is what lets the margin be this constant.
 
 } // namespace
 
@@ -150,11 +137,15 @@ size_t framePoolBytes(size_t limit) {
     return std::clamp(limit * kBytesPerCall, kDefaultMaxRecursionDepth * kBytesPerCall, kMaxBytes);
 }
 
-void throwRecursionLimitReached(std::string_view graphName, size_t limit) {
-    core::error::throwRuntimeFault(
+core::error::RuntimeFault recursionLimitFault(std::string_view graphName, size_t limit) {
+    return core::error::RuntimeFault::make(
         core::error::RuntimeDiag::MaxRecursionDepthExceeded,
         std::string(graphName),
         limit);
+}
+
+void throwRecursionLimitReached(std::string_view graphName, size_t limit) {
+    throw recursionLimitFault(graphName, limit);
 }
 
 std::string nativeStackExhaustedDetail(size_t openCalls) {
@@ -164,11 +155,15 @@ std::string nativeStackExhaustedDetail(size_t openCalls) {
         nativeStackSize() / 1024);
 }
 
-void throwNativeStackExhausted(std::string_view graphName, size_t openCalls) {
-    core::error::throwRuntimeFault(
+core::error::RuntimeFault nativeStackExhaustedFault(std::string_view graphName, size_t openCalls) {
+    return core::error::RuntimeFault::make(
         core::error::RuntimeDiag::MaxRecursionDepthExceeded,
         std::string(graphName),
         nativeStackExhaustedDetail(openCalls));
+}
+
+void throwNativeStackExhausted(std::string_view graphName, size_t openCalls) {
+    throw nativeStackExhaustedFault(graphName, openCalls);
 }
 
 uintptr_t nativeStackFloor() {
@@ -176,7 +171,7 @@ uintptr_t nativeStackFloor() {
     if (bounds.low == 0 || !nativeStackGuardEnabled()) {
         return 0;
     }
-    return bounds.low + stackReserve(bounds);
+    return bounds.low + kNativeStackMargin;
 }
 
 namespace {
@@ -210,7 +205,7 @@ bool nativeStackNearlyExhausted() {
     if (here <= bounds.low || here > bounds.high) {
         return false; // not on the stack the bounds describe: nothing can be said
     }
-    return here - bounds.low < stackReserve(bounds);
+    return here - bounds.low < kNativeStackMargin;
 }
 
 size_t nativeStackUsed() {

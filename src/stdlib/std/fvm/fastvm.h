@@ -681,10 +681,33 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// version was compiled by an earlier call, so this one compiled nothing.
     size_t invokeReuse_ = 0;
 
+    // A limit of the run met in an activation (the count of open calls, the native stack): the
+    // guard records the fault here and raises `LimitStop`, an empty marker no handler of a fault
+    // or a diagnostic takes. The activation's own loop reports the fault at the instruction it
+    // was executing and leaves by its return; the call's return (`call`) raises the marker again
+    // for the activation above it, or throws the report once when the activation is the entry's.
+    // The stop is a return rather than the fault raised through the handler of each open call:
+    // on Windows that handler keeps about 8-10 KiB of the native stack alive while the next one
+    // unwinds (`limits.h`, `kNativeStackMargin`). `limitStop_` is read at a call's return, never
+    // per instruction: a walk runs no node after the guard.
+    bool limitStop_ = false;
+    std::optional<camel::core::error::RuntimeFault> limitFault_;
+    std::optional<camel::core::error::Diagnostic> limitDiagnostic_;
+    /// Records `fault` as the limit that stops this run and raises the marker.
+    [[noreturn]] void stopAtLimit(camel::core::error::RuntimeFault fault);
+    /// Reports `limitFault_` at (siteFrame, pc) into `limitDiagnostic_`. Out of line: the frames
+    /// that return or unwind hold no report.
+    __attribute__((noinline)) void reportLimitFault(ctx::Frame *siteFrame, size_t pc);
+    /// Throws the report once, at the entry; `limitStop_` is cleared first.
+    [[noreturn]] __attribute__((noinline)) void throwLimitReport();
+    /// The stop a call's return sees: the entry throws the report once, any activation above
+    /// gets the marker.
+    [[noreturn]] __attribute__((noinline)) void leaveLimitStop(bool rootActivation);
+
     // Raises MaxRecursionDepthExceeded, before the call, when one more nested call would
     // exceed the limit or would not fit the native stack. `caller` is the frame the call is
     // made from.
-    void requireNestedCallRoom(const ctx::Frame *caller) const;
+    void requireNestedCallRoom(const ctx::Frame *caller);
     /// One element call of a higher-order operator: a nested, counted call.
     slot_t callElement(const HigherOrderCallSite &site, ctx::Frame *frame);
 
