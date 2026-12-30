@@ -17,6 +17,6 @@ done = "nested confusion 与 confusion_two_captures 四后端值正确（d=1.0/d
 
 [[card]]
 id = "C-1216-1189"
-do = "1176 余步：1123 落点后换底 1176 枝，摘 pair 新例四后端 known_fail（owner lane-moved-witness）行，复测 pair 按规格绿（4.0/6.0）。"
+do = "1176 余步：先修 pair 捕获闭包 lift 的编译期环（`liftedCapturedFunction` 同一 (code,moving) 途中只 lift 一次、先占位 member）；1123 落点后换底 1176 枝，摘 pair 四后端 known_fail（owner lane-moved-witness）行，复测 pair 按规格绿（4.0/6.0）。"
 done = "known_fail 行删净；pair 四后端按规格绿；-Changed 快层对届时表 NEW 0；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
 after = ["C-1216-1123"]
