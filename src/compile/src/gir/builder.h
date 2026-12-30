@@ -303,8 +303,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
 
     /// The same, for the bodies a program of its own loads: the graphs the names in `bodies`
     /// refer to, built where a name stands for a function only declared, in the order the bodies
-    /// are met (deduplicated). `loadHitUnitBodiesForProgram` hands back the answer for the units
-    /// it loads, and the encode of that program takes each graph as a root.
+    /// are met (deduplicated). `loadUnitBodies` (a program of its own) hands back the answer for
+    /// the units it loads, and the encode of that program takes each graph as a root.
     std::vector<compile_graph_ptr_t>
     namedFunctionTargetsOf(const std::vector<const camel::compile::cache::UnitBody *> &bodies);
 
@@ -313,32 +313,62 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// published. A slot whose signature is still undecided, or whose type is a composite over an
     /// open signature, is left as it stands; a slot already closed is left untouched.
     void freezeStoredTypes();
-    /// Binds into `program` (a program of its own, reserved by the context) the bodies of the
-    /// cache hits whose declaration graphs `roots` reach: each such placeholder compile graph
-    /// then stands for the runtime graph the body holds for it, bound at a number this program
-    /// has free. The whole body of the unit is loaded (its declared graphs from a free
-    /// `firstGraphId`, its instances from the numbers placed for them) with the unit's source
-    /// origins materialized as its hit was, and with no unit root (this program has none).
-    /// `preloaded` receives each placeholder compile graph and the runtime graph bound for it,
-    /// the set `encodeToRuntimeProgram` takes. False, with `why`, when a reached unit's body
-    /// cannot be loaded; `failedUnit`, when given, receives the name of the unit whose body was
-    /// refused; a caller that then drops the program drops the graphs this call bound.
-    /// `encodedNumbers`, when given, is the map a by-name function constant of a loaded body
-    /// resolves through when its graph is not bound at an entry-program number here: the caller
-    /// fills it with the number each compile graph its encode builds took (the encoder takes it
-    /// as `encodedNumbers`), and a name that does not name a loaded body's graph waits for the
-    /// fill after that encode. `namedTargets`, when given, receives the graphs the loaded
-    /// bodies' by-name references name (see `namedFunctionTargetsOf`), built here if the name
-    /// stands for a function only declared: the encode after this call takes them as roots.
-    bool loadHitUnitBodiesForProgram(
-        camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
-        std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> &preloaded,
-        std::string &why, std::string *failedUnit = nullptr,
-        const camel::runtime::EnvTable *functionTable = nullptr,
+    /// How a loaded body's instance graphs take their numbers in the program it is loaded into.
+    enum class UnitBodyNumbering {
+        /// The entry program's load: an instance graph the program already holds for the body's
+        /// instance key (built there, or loaded for an earlier unit) is shared -- the body's copy
+        /// is not bound and its key keeps the number of the graph the program holds -- and an
+        /// instance the program holds none for takes a free number.
+        Shared,
+        /// A program of its own's load: every instance graph takes a free number and the body's
+        /// instance keys resolve to the numbers this load places them at. A program of its own
+        /// pins the entry program's tables and names the same graphs at the numbers it loads them
+        /// at, so its instances stand apart from the entry program's.
+        Fresh,
+    };
+
+    /// One load of cache bodies into a program: both programs the compiler builds load bodies
+    /// through here. The entry program loads after its encode every hit unit whose record the
+    /// program does not hold yet (`Shared` numbering, `roots` null): its declared graphs at the
+    /// numbers its declarations hold, an instance the program already holds shared, and the loaded
+    /// declarations bound back into the root. A program of its own loads before its encode the
+    /// bodies of the hit units the graphs `roots` reach and of the units those bodies call
+    /// (`Fresh` numbering): its declared graphs at the numbers its declarations hold, every
+    /// instance and nested graph at a free number, and each reached placeholder's runtime graph
+    /// reported in `preloaded`.
+    struct UnitBodiesLoad {
+        camel::runtime::Program *program = nullptr;
+        /// The numbering the load gives a body's instance graphs; it also states which program the
+        /// load serves (`Shared`: the entry program's load, `Fresh`: a program of its own).
+        UnitBodyNumbering numbering = UnitBodyNumbering::Shared;
+        /// A program of its own: the graphs whose reachable placeholders select the units to load.
+        /// Null is the entry program's load, which loads every hit unit the program does not hold.
+        const std::vector<compile_graph_ptr_t> *roots = nullptr;
+        /// Out, a program of its own: the graphs the loaded bodies' by-name references name (see
+        /// `namedFunctionTargetsOf`), built here when the name stands for a function only declared.
+        /// The encode after this call takes them as roots.
+        std::vector<compile_graph_ptr_t> *namedTargets = nullptr;
+        /// Out, a program of its own: each placeholder compile graph of a reached unit and the
+        /// runtime graph bound for it, the set `encodeToRuntimeProgram` takes.
+        std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded =
+            nullptr;
+        /// In/out, a program of its own: the map a by-name function constant of a loaded body
+        /// resolves through when its graph is not bound at an entry-program number here: the
+        /// caller fills it with the number each compile graph its encode builds took (the encoder
+        /// takes it as `encodedNumbers`), and a name that names no loaded body's graph waits for
+        /// the fill after that encode.
+        std::shared_ptr<std::unordered_map<std::uint32_t, std::uint32_t>> encodedNumbers;
+        /// Out: the function values of the loaded blocks that wait for the program's tables, to
+        /// fill with `fillGraphBlockFunctionValues` once the tables are built.
         std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *deferredFunctionValues =
-            nullptr,
-        std::shared_ptr<std::unordered_map<std::uint32_t, std::uint32_t>> encodedNumbers = nullptr,
-        std::vector<compile_graph_ptr_t> *namedTargets                                   = nullptr);
+            nullptr;
+    };
+    /// Loads the bodies `load` selects into `load.program` in the numbering `load.numbering`
+    /// gives. False, with `why` and (when given) the name of the unit whose body was refused in
+    /// `failedUnit`, when a unit's body cannot be loaded; the entry program's caller records the
+    /// miss and reports the refusal, and a caller that drops a program of its own drops the graphs
+    /// this call bound into it.
+    bool loadUnitBodies(UnitBodiesLoad &load, std::string &why, std::string *failedUnit = nullptr);
 
     /// Encodes `roots` into `program`, a program of its own: one the context reserved for a rule
     /// instance (`publish`) or for a definition or pass library (`encodeProgram` with fresh
@@ -635,15 +665,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// were read with the module's declarations, so the pool holds them for a cached body as it
     /// does for a body built from source.
     void fileRulesOfCachedUnit(ModuleUnit &unit);
-    /// Loads the accepted cache bodies at the graph numbers their units already have, after the
-    /// program is encoded. Every graph removed here was an empty placeholder the encode made.
-    /// The function values of the loaded blocks wait for the program's tables: when
-    /// `deferredFunctionValues` is given it receives them, to be filled with
-    /// `fillGraphBlockFunctionValues` once the tables are built.
-    void loadCachedUnitBodies(
-        camel::runtime::Program &program,
-        std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *deferredFunctionValues =
-            nullptr);
     /// Writes the bodies of the units that were built from source, once the encoded graphs exist:
     /// the body is the runtime graph blocks of the unit, its interface and its record.
     void writeUnitsToCache(const camel::runtime::Program &program);
@@ -6554,9 +6575,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // ownership and numbering tables above; a unit's own row is in it after the link.
         camel::compile::cache::LoadedUnits loadedUnits_;
         // The runtime program whose loaded bodies are being linked, for the manifest's graph
-        // reference rows when `loadCachedUnitBodies` fills a unit again after the link (an
-        // instance the build had not made). It is not a cache-body input: the rows read its
-        // graphs and are thrown away; no manifest row is encoded.
+        // reference rows when `loadUnitBodies` fills a unit again after the link (an instance the
+        // build had not made). It is not a cache-body input: the rows read its graphs and are
+        // thrown away; no manifest row is encoded.
         // program-holder-exempt: borrow-or-foreign-type -- names the runtime program the build in
         // progress is loading bodies into; the build owns it and clears the pointer when the load
         // ends.

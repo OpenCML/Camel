@@ -1936,8 +1936,8 @@ const PINNED_COVERAGE_UNASSERTED = [
         fullName: 'SemanticDiag::CacheBodyLoadFailed',
         reason:
             'raised only when a cached unit body passes the checks made before the program exists'
-            + ' and then fails to bind into a program (`encodeOwnProgramRoots` in'
-            + ' `src/compile/src/module_source.cpp`, `loadCachedUnitBodies`): a body only a damaged'
+            + ' and then fails to bind into a program (`loadUnitBodies`, called from'
+            + ' `src/compile/src/module_source.cpp` and from `encodeOwnProgramRoots`): a body only a damaged'
             + ' or hand-written cache container holds, which no program shapes -- a body that fails'
             + ' the trial load is a cache miss that compiles from source, with nothing reported'
             + ' (`test/tools/unit-cache-readback.test.mjs`)',

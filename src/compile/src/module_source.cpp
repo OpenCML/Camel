@@ -922,10 +922,10 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         }
         // The entry program's own encode: the declaration graphs its cache hits left without a
         // body are encoded empty here and their bodies are loaded into the program afterwards, at
-        // the declarations' numbers (`loadCachedUnitBodies`). The static areas' function values
-        // are left for after the tables exist: their tables are the tables of the graphs that
-        // hold their graphs, and the tables are built from the graphs the program holds, a cache
-        // hit's loaded bodies included.
+        // the declarations' numbers (`loadUnitBodies`, shared numbering). The static areas'
+        // function values are left for after the tables exist: their tables are the tables of the
+        // graphs that hold their graphs, and the tables are built from the graphs the program
+        // holds, a cache hit's loaded bodies included.
         // The entry module's declarations are the root graph's subgraph list; another module's
         // declarations are rooted by that module's table, and an instance another module's row
         // names is held only while a holder reaches it.
@@ -946,13 +946,24 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // the graph numbers its declarations already have, and the units built from source are
         // offered to the writer. A program of its own (fresh numbers) is neither.
         std::vector<camel::runtime::GraphBlockDeferredFunctionValue> loaderDeferred;
-        try {
-            builder.loadCachedUnitBodies(program, &loaderDeferred);
-        } catch (const camel::compile::gir::CacheBodyLoadFailure &failure) {
-            // The body passed every check made before the program existed; binding it can still
-            // fail on what only the bound program knows. The unit's diagnostic names the link's
-            // reason, and the program is not handed to the run.
-            camel::compile::gir::reportCacheBodyLoadFailure(failure, *module.diagnostics());
+        {
+            camel::compile::gir::Builder::UnitBodiesLoad load;
+            load.program                = &program;
+            load.numbering              = camel::compile::gir::Builder::UnitBodyNumbering::Shared;
+            load.deferredFunctionValues = &loaderDeferred;
+            std::string why;
+            std::string failedUnit;
+            if (!builder.loadUnitBodies(load, why, &failedUnit)) {
+                // The body passed every check made before the program existed; binding it can
+                // still fail on what only the bound program knows. The unit's miss is recorded and
+                // its diagnostic names the link's reason; the program is not handed to the run.
+                camel::compile::cache::recordCacheMiss(
+                    failedUnit,
+                    "the cached body could not be loaded: " + why);
+                camel::compile::gir::reportCacheBodyLoadFailure(
+                    camel::compile::gir::CacheBodyLoadFailure(failedUnit, why),
+                    *module.diagnostics());
+            }
         }
         // The tables name the graphs the program holds, including the bodies just loaded from the
         // cache; build them after that load and before the writer offers the units. The deferred
