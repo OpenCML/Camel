@@ -17,7 +17,7 @@
  *
  * The steps, in order: read the source (`readSource`), build the construction tree
  * (`buildConstructionTree`), declare the module into its program (`declare`), build and link that
- * program (`buildProgram`).
+ * program (`buildClosure`).
  */
 
 #include <sstream>
@@ -555,16 +555,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         return frontEnd != nullptr && frontEnd->declaredFromCache;
     }
 
-    bool buildProgram(UserDefinedModule &module) override {
-        camel::utils::phase::Scope phaseScope("gir", module.name());
-        const bool ok = camel::compile::gir::Builder::of(module.context()).buildProgram();
-        if (!ok || module.diagnostics()->hasErrors()) {
-            return false;
-        }
-        return true;
-    }
-
-    bool buildLibrary(UserDefinedModule &module) override {
+    bool buildClosure(UserDefinedModule &module, bool callEntry) override {
         if (frontEndOf(module) == nullptr) {
             return false;
         }
@@ -573,20 +564,21 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // The module is built by the graph builder of its program, not one of its own: the
         // modules written in Camel it imports are declared there already, by compileImportedModules
         // when this module's construction tree was built (each of them had to be declared before a
-        // body could name what it exports). Building the library on the same builder keeps the
+        // body could name what it exports). Building the closure on the same builder keeps the
         // graphs those modules export the ones their importer names, and the whole import closure
-        // is in one place, so buildLibrary builds the imported bodies too.
+        // is in one place, so the closure builds the imported bodies too.
         auto &builder = camel::compile::gir::Builder::of(module.context());
-        // A library build gets the same per-unit lines and total as a program build when the time
-        // report is asked for; without a report there is no `gir` line here, as before.
+        // A program's own build opens its `gir` row; a library build gets the same per-unit lines
+        // and total when the time report is asked for, and none without it, as before.
         std::unique_ptr<camel::utils::phase::Scope> girPhase;
-        if (camel::utils::phase::counting()) {
+        if (callEntry || camel::utils::phase::counting()) {
             girPhase = std::make_unique<camel::utils::phase::Scope>("gir", module.name());
         }
-        if (!builder.buildLibrary(asModule(module)) || module.diagnostics()->hasErrors()) {
+        if (!builder.buildClosure(asModule(module), callEntry) ||
+            module.diagnostics()->hasErrors()) {
             return false;
         }
-        // buildLibrary set the program graph (the kernel's stage is Done now); the builder owns
+        // buildClosure set the program graph (the kernel's stage is Done now); the builder owns
         // what the graphs of the module refer to and is owned by the context's graph build
         // session, so the module keeps no reference back to it.
         return true;
@@ -651,7 +643,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         if (camel::utils::phase::counting()) {
             girPhase = std::make_unique<camel::utils::phase::Scope>("gir", module.name());
         }
-        if (!builder->buildLibraryEntry(asModule(module), entryFunction, expected) ||
+        if (!builder->buildClosure(asModule(module), true, &entryFunction, expected) ||
             module.diagnostics()->hasErrors()) {
             if (!builder->libraryEntryProblem().empty()) {
                 problem = builder->libraryEntryProblem();
@@ -830,8 +822,9 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             // The entry program is what its build linked. A module declared into this program's
             // builder after that build -- a pass library the pipeline loaded and the definition
             // library of an operator its tool needed -- made its graphs on this root graph, and
-            // they are another program's: the entry program holds what `buildProgram` left
-            // (Builder::pruneToTheProgram), not what was laid on top of it afterwards.
+            // they are another program's: the entry program holds what the program's own
+            // `buildClosure` left (Builder::pruneToTheProgram), not what was laid on top of it
+            // afterwards.
             if (auto session = module.context()->graphBuildSession()) {
                 std::static_pointer_cast<camel::compile::gir::Builder>(session)
                     ->pruneToTheProgram();

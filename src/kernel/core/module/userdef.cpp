@@ -53,6 +53,14 @@ std::string shownPath(const std::string &path) {
                               fs::absolute(camel::utils::pathFromUtf8(path)));
 }
 
+/// Marks the module as being compiled for as long as it lives: a module it imports may ask for it
+/// back while it is being compiled.
+struct Compiling {
+    bool &flag;
+    explicit Compiling(bool &f) : flag(f) { flag = true; }
+    ~Compiling() { flag = false; }
+};
+
 } // namespace
 
 // ---- Construction --------------------------------------------------------------------------
@@ -120,11 +128,7 @@ bool UserDefinedModule::compile(CompileStage till) {
         reportWithoutLoader();
         return false;
     }
-    struct Compiling {
-        bool &flag;
-        explicit Compiling(bool &f) : flag(f) { flag = true; }
-        ~Compiling() { flag = false; }
-    } compiling(compiling_);
+    Compiling compiling(compiling_);
     if (stage_ == CompileStage::None) {
         CAMEL_LOG_INFO_S("Module", "Start compiling module '{}' from file '{}'.", name_, path_);
         if (context_->mainModule().get() == this) {
@@ -179,7 +183,7 @@ bool UserDefinedModule::compile(CompileStage till) {
         }
         // The other two steps for the whole program: build, then link. The module is done when
         // the program's builder hands it the root graph (setProgramGraph).
-        if (!loader->buildProgram(*this)) {
+        if (!loader->buildClosure(*this, true)) {
             CAMEL_LOG_INFO_S("Module", "Module '{}' failed to build GIR", name_);
             return false;
         }
@@ -228,13 +232,10 @@ bool UserDefinedModule::compileAsLibrary() {
         reportWithoutLoader();
         return false;
     }
-    struct Compiling {
-        bool &flag;
-        explicit Compiling(bool &f) : flag(f) { flag = true; }
-        ~Compiling() { flag = false; }
-    } compiling(compiling_);
-    // Declaring and building a library is one phase: the loader's `buildLibrary` opens none of
-    // its own, so that the report measures what it measured when the compiler did both here.
+    Compiling compiling(compiling_);
+    // Declaring and building a library is one phase: the loader's `buildClosure` opens none of
+    // its own here (a library gets a `gir` row only when the time report is asked for), so that
+    // the report measures what it measured when the compiler did both here.
     camel::utils::phase::Scope phaseScope("library", name_);
     if (stage_ < CompileStage::Declared) {
         if (!loader->declare(*this)) {
@@ -242,7 +243,7 @@ bool UserDefinedModule::compileAsLibrary() {
         }
         stage_ = CompileStage::Declared;
     }
-    if (!loader->buildLibrary(*this) || diagnostics_->hasErrors()) {
+    if (!loader->buildClosure(*this, false) || diagnostics_->hasErrors()) {
         return false;
     }
     return stage_ == CompileStage::Done;
@@ -286,11 +287,7 @@ UserDefinedModule::ProgramStatus UserDefinedModule::compileAsProgram(
         reportWithoutLoader();
         return ProgramStatus::Failed;
     }
-    struct Compiling {
-        bool &flag;
-        explicit Compiling(bool &f) : flag(f) { flag = true; }
-        ~Compiling() { flag = false; }
-    } compiling(compiling_);
+    Compiling compiling(compiling_);
     return loader->buildProgramOfItsOwn(*this, entryFunction, problem, root, expected);
 }
 

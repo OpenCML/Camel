@@ -177,35 +177,29 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// of the module a name is imported from, and the declarations it publishes.
     const camel::compile::name::NameTable &nameTables() const;
 
-    /// Steps two and three for the program whose entry is Context::mainModule (every module
-    /// it imports, directly or not, declared): builds the function bodies and the top-level
-    /// values of every module, in the order of the imports, each one when it is first needed
-    /// (so the top level of a module does not depend on the order it is written in); then
-    /// links (captures, the call of the entry module's `main`, the summaries of effects and
-    /// the warnings that need them). False when a module is in error.
-    bool buildProgram();
-
-    /// Steps two and three for a library: the module `module` (declared with declareModule on
-    /// this builder) and what it imports, built as buildProgram builds a program, without the
-    /// call of an entry function. The definition libraries of operators are built so, by a
-    /// builder of their own (UserDefinedModule::compileAsLibrary). False when a module is in
-    /// error.
-    bool buildLibrary(const camel::core::module::module_ptr_t &module);
-
-    /// Steps two and three for a library used as a program of its own whose entry is the
-    /// function `entryFunction`: the same build as buildProgram, with the call of that function
-    /// as the exit of the root graph instead of the call of `main`. The root graph holds the
-    /// top-level values of the module, so they are computed before the call, exactly as a
+    /// Steps two and three for the closure of the module `module` (declared with declareModule
+    /// on this builder): its unit and every unit it imports, directly or not. Builds the
+    /// function bodies and the top-level values of the units, in the order of the imports, each
+    /// one when it is first needed (so the top level of a module does not depend on the order it
+    /// is written in); then links (captures, the summaries of effects and the warnings that need
+    /// them).
+    ///
+    /// With `callEntry`, the root graph calls an entry function: `main` when `entryFunction` is
+    /// null, for the program whose entry is `module`; the function `*entryFunction` for a
+    /// library used as a program of its own (a pass written in Camel, run so by
+    /// UserDefinedModule::compileAsProgram), whose root graph takes the function's type and holds
+    /// the library's top-level values, so they are computed before the call, exactly as a
     /// program computes them before `main` (design principles 14.1); the function's captures
-    /// are its value's closure, bound by that call. A pass written in Camel is run so
-    /// (UserDefinedModule::compileAsProgram). False when the function has no graph or a module
-    /// is in error.
-    bool buildLibraryEntry(
-        const camel::core::module::module_ptr_t &module, const std::string &entryFunction,
-        FunctionType *expected = nullptr);
+    /// are its value's closure, bound by that call. Without it this is a library's build: no
+    /// entry call, no cache read (the definition libraries of operators are built so, by
+    /// UserDefinedModule::compileAsLibrary). False when a module is in error or a named entry
+    /// has no graph.
+    bool buildClosure(
+        const camel::core::module::module_ptr_t &module, bool callEntry,
+        const std::string *entryFunction = nullptr, FunctionType *expected = nullptr);
     /// Whether this builder is the program of a library used through its own entry
-    /// (`buildLibraryEntry`). Its manifest is that library's, so the program made from it takes
-    /// the tables of that manifest when it is made.
+    /// (`buildClosure` with an entry function). Its manifest is that library's, so the program
+    /// made from it takes the tables of that manifest when it is made.
     bool buildsLibraryProgram() const { return !libraryEntryFunction_.empty(); }
     /// The module whose table the root of a library program belongs to: the module whose
     /// function is the library's entry.
@@ -240,8 +234,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
     const camel::compile::cache::LoadedUnits &loadedUnits() const { return program_->loadedUnits_; }
 
     /// Records what the program is made of: the root graph's subgraphs as this build left them,
-    /// by identity. Called at the end of a build that calls an entry (`buildProgram`,
-    /// `buildLibraryEntry`), which is the last moment the program's composition is the build's.
+    /// by identity. Called at the end of a build that calls an entry (a `buildClosure` with
+    /// `callEntry`), which is the last moment the program's composition is the build's.
     ///
     /// A module declared into this builder *after* that build is another program's: a pass the
     /// pipeline loaded (`UserDefinedModule::compileAsProgram` declares the module into a builder
@@ -1511,9 +1505,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // Switches the builder to the top level of a module for as long as it lives, and back.
     class UnitContext;
     friend class UnitContext;
-    // Steps two and three from `entry` (buildProgram, buildLibrary): every module it imports,
-    // directly or not, then it; the call of `main` only when `callEntry`. The outer walk: it
-    // builds each unit through `buildFrom` and then links the units into the program.
+    // Steps two and three from `entry` (the walk of `buildClosure`): every module it imports,
+    // directly or not, then it; the call of the entry function only when `callEntry`. The outer
+    // walk: it builds each unit through `buildFrom` and then links the units into the program.
     bool buildUnits(ModuleUnit &entry, bool callEntry);
     // Step two for one module: its top-level declarations in the order they are written, and the
     // rule heads the build left for the index. Only this unit is built, with the unit's own
@@ -1657,7 +1651,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // function named by `libraryEntryFunction_` for a library built as a program of its own
     // (EntryModuleMissingMain when a program has none). It takes the parameters that function
     // takes, and the root graph's type is that function's when the build is a library's
-    // (buildLibraryEntry), so that the program's root has the signature of its entry.
+    // (`buildClosure` with an entry function), so that the program's root has the signature of
+    // its entry.
     void buildEntryCall();
     // The value of the top level of a module that a node of the root graph is: the module that
     // declares it and its name there (with the namespaces it is declared in). A capture of
@@ -1676,7 +1671,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     GCT::Tree *tree_ = nullptr;
     compile_graph_ptr_t currGraph_;
     // The function the root graph calls, when the build is a library used as a program of its
-    // own (buildLibraryEntry); empty for a program, whose entry is `main`.
+    // own (`buildClosure` with an entry function); empty for a program, whose entry is `main`.
     std::string libraryEntryFunction_;
     // The identity of the module that declares `libraryEntryFunction_`: the module the root of
     // that library program belongs to.
