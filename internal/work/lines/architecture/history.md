@@ -324,3 +324,5 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 ## 2026-12-31T03:34+08:00 关卡 C-1216-1220（c59f8175af）：批 66 落（merge c59f8175af）：合并重复编译路径 S1（loadHitUnitBodiesForProgram/loadCachedUnitBodies 合一、删旧）；-Changed 对 412 表 0 new；树净/merge-tree。
 
 ## 2026-12-31T03:34+08:00 关卡 C-1216-1293（c30d5bf817）：批 66 落（merge c30d5bf817）：introspect.cpp 补 #include <tuple>（1249 引入）；gate-static std includes 由红转绿；-Changed 0 new。
+
+## 2026-12-31T05:07+08:00 关卡 C-1216-1250（9bd62b2204）：落批 68b（merge 9bd62b220467，批 68 尖）；-Changed 对 415 表 NEW 0；plan-slots 74=base 名单；vmap_loop_to_each 24 项含 4 新拒绝例全绿；规则 29/30
