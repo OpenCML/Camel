@@ -462,7 +462,11 @@ bool readLoopCut(
     if (!readLoopStates(function, loop, cut, why)) {
         return refuse(why);
     }
-    if (cut.paired.empty()) {
+    // A terminal-record loop whose states carry no tangent at all (a counter and an integer array
+    // beside a weight, or none moving) has nothing to undo: the forward half runs it for the value
+    // the tangent side reads, and the backward half walks no tape. The refusal stays for a loop
+    // that is not the record of the rounds -- there a tangent state is what the cut is made of.
+    if (cut.paired.empty() && !cut.terminalRecord) {
         return refuse("no state of the loop carries a tangent, so the loop is not lifted");
     }
     // The ports of the round that carry a tangent: the tangent side of an arm of a branch in the
@@ -1704,6 +1708,11 @@ bool buildOuterLoopsBackward(
                 []() {})) {
             return false;
         }
+        if (out.loop == rt::kInvalidNodeRef) {
+            // No tangent state to answer: the backward half reads the loop's value from a
+            // residual taken after the loop, not from a tangent loop.
+            continue;
+        }
         const std::vector<gc_node_ref_t> tangentValues =
             LoopSubCut::tangentValues(draft, function, cut, out.loop);
         for (const LoopProjection &one : cut.projections) {
@@ -2117,6 +2126,13 @@ bool LoopSubCut::buildBackward(
     const std::function<void()> &stop) {
     const size_t tangentCount   = cut.paired.size();
     Type *const tapeElementType = tape.elementType;
+    // A loop no state of which carries a tangent has no rounds to undo: what the tangent side
+    // reads of it is its value, taken after the loop as a residual, so this half answers without
+    // a loop and there is no tape to walk. The forward half still runs the loop and tapes it.
+    if (tangentCount == 0 && cut.collectedTangentArrayType.empty()) {
+        out.loop = rt::kInvalidNodeRef;
+        return true;
+    }
     // The loop over the tape is a `for` whatever the primal loop was: the backward half
     // walks one element per round the forward half taped, so it has no condition and no
     // interval.
@@ -2259,7 +2275,9 @@ bool LoopSubCut::buildBackward(
             return false;
         }
         draft.setInsertRegion(region);
-        seedBackwardProjections(draft, backward, function, *inner->cut, innerOut.loop);
+        if (innerOut.loop != rt::kInvalidNodeRef) {
+            seedBackwardProjections(draft, backward, function, *inner->cut, innerOut.loop);
+        }
     }
     std::vector<gc_node_ref_t> nextTangents;
     for (size_t j : cut.paired) {
@@ -2840,6 +2858,11 @@ SplitGraph cutLoopGraph(
                     [&]() { stopBackward(); })) {
                 return built;
             }
+            if (priorOut.loop == rt::kInvalidNodeRef) {
+                // A loop of the earlier rounds with no tangent state: no tangent loop, and no
+                // tangent projection of its cell to seed. Its value crosses as a residual.
+                continue;
+            }
             const std::vector<gc_node_ref_t> tangentValues =
                 LoopSubCut::tangentValues(draft, function, priors[k], priorOut.loop);
             for (const LoopProjection &one : priors[k].projections) {
@@ -2884,28 +2907,36 @@ SplitGraph cutLoopGraph(
         const gc_node_ref_t backwardLoop = mainOut.loop;
         // The same chain above the cell as the forward half copies, read on the tangent side: the
         // tangent state the loop ends on is seeded into the tangent projection, so what the chain
-        // computes is the tangent of what the forward half's chain computed.
+        // computes is the tangent of what the forward half's chain computed. A loop no state of
+        // which carries a tangent has no tangent loop to end on: its tangent projections are none,
+        // and the chain above it reads only values taken after the loop.
         gc_node_ref_t answered = backwardLoop;
         if (cut.exitTangentRoot != rt::kInvalidNodeRef) {
-            const std::vector<gc_node_ref_t> tangentValues =
-                LoopSubCut::tangentValues(draft, function, cut, backwardLoop);
-            for (const LoopProjection &one : cut.projections) {
-                if (!one.tangent) {
-                    continue;
+            if (backwardLoop != rt::kInvalidNodeRef) {
+                const std::vector<gc_node_ref_t> tangentValues =
+                    LoopSubCut::tangentValues(draft, function, cut, backwardLoop);
+                for (const LoopProjection &one : cut.projections) {
+                    if (!one.tangent) {
+                        continue;
+                    }
+                    const size_t at =
+                        one.collection >= 0
+                            ? tangentCount + static_cast<size_t>(one.collection)
+                            : static_cast<size_t>(
+                                  std::find(cut.paired.begin(), cut.paired.end(), one.state) -
+                                  cut.paired.begin());
+                    backward.seed(one.node, tangentValues[at]);
                 }
-                const size_t at =
-                    one.collection >= 0
-                        ? tangentCount + static_cast<size_t>(one.collection)
-                        : static_cast<size_t>(
-                              std::find(cut.paired.begin(), cut.paired.end(), one.state) -
-                              cut.paired.begin());
-                backward.seed(one.node, tangentValues[at]);
             }
             if (!backward.copyHalf(cut.exitTangentRoot, built)) {
                 stopBackward();
                 return built;
             }
             answered = backward.copyOf[cut.exitTangentRoot];
+        }
+        if (answered == rt::kInvalidNodeRef) {
+            stopBackward();
+            return built;
         }
         draft.setExitNode(answered);
         draft.setOutputNode(answered);

@@ -128,3 +128,25 @@ case = "../../../cases/compile/transforms/vmap_refuse_round_struct_keep.cml"
 backends = ["nvm"]
 expect_output_contains = ["transforms: vmap does not batch an each whose round's result is an array or a struct yet"]
 expect_output_not_contains = ["a constant array whose elements are not stored as bytes", "a constant of a type this transform has no batch for"]
+
+[[tests]]
+name = "vmap_each_refuses.round_tuple"
+desc = "A user-written `each` whose round's result is a tuple is refused by its own name: a batch of a tuple is a tuple of batches, not rows of tuples."
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+case = "../../../cases/compile/transforms/vmap_refuse_round_tuple.cml"
+backends = ["nvm"]
+expect_output_contains = ["transforms: vmap does not batch an each whose round's result is a tuple yet"]
+expect_output_not_contains = ["a constant array whose elements are not stored as bytes", "a constant of a type this transform has no batch for"]
+
+[[tests]]
+name = "vmap_each_refuses.round_function"
+desc = "A user-written `each` whose round's result is a function value is refused by its own name: a function value is not a row of a batch."
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+case = "../../../cases/compile/transforms/vmap_refuse_round_function.cml"
+backends = ["nvm"]
+expect_output_contains = ["transforms: vmap does not batch an each whose round's result is a function value yet"]
+expect_output_not_contains = ["a constant array whose elements are not stored as bytes", "a constant of a type this transform has no batch for"]

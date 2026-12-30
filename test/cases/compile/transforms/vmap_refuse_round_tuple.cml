@@ -1,0 +1,16 @@
+import rulesets.vmap
+import { vmap } from transforms
+
+// A user-written `each` whose round's result is a tuple: the lifted value would give each row a
+// round that is a tuple, and the lift of a tuple is a tuple of batches rather than rows of tuples.
+// This lift does not write that repetition; `vmap` refuses it by name, before the walk touches the
+// round.
+func f(x: f32) => (f32, f32)[] {
+    let es: f32[] = [1.0, 2.0, 3.0]
+    return each for e in es do (x * 2.0 + e, x * 3.0 - e)
+}
+
+func main() sync {
+    let xs: f32[2] = [1.0, -1.0]
+    println(vmap(f)(xs))
+}

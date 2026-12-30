@@ -138,6 +138,28 @@ Type *liftedPortType(Type *type) {
     return type->code() == TypeCode::Function ? liftedTypeOf(type) : rowsOfType(type);
 }
 
+/// The parameter a repetition reads its row count from: the batch's first array parameter. A
+/// closure carries its batch in its `with` parameters, so an ordinary parameter that holds a batch
+/// is read first and a `with` parameter that holds one is read when there is none. `isWith` says
+/// which list the index names; the answer is -1 when neither list holds an array.
+size_t batchSampleParameter(FunctionType *signature, bool &isWith) {
+    isWith = false;
+    for (size_t i = 0; signature != nullptr && i < signature->normTypesCount(); ++i) {
+        const Type *const type = signature->normTypeAt(i);
+        if (type != nullptr && type->code() == TypeCode::Array) {
+            return i;
+        }
+    }
+    for (size_t i = 0; signature != nullptr && i < signature->withTypesCount(); ++i) {
+        const Type *const type = signature->withTypeAt(i);
+        if (type != nullptr && type->code() == TypeCode::Array) {
+            isWith = true;
+            return i;
+        }
+    }
+    return static_cast<size_t>(-1);
+}
+
 /// The rule `family` files for `uri`, or nullptr and why not. The key -- the spelling the rule's
 /// left side is written with, and its operand count -- is read off the operator itself
 /// (`camel/core/forward.h#ruleKeyOf`): `tensor:matmul` is written `matmul(x, w)` because that is
@@ -874,6 +896,7 @@ class VmapHost final : public WalkHost {
         Type *elementType             = nullptr;
         Type *roundType               = nullptr;
         size_t sampleParameter        = static_cast<size_t>(-1);
+        bool sampleIsWith             = false;
         bool keep                     = false;
         bool interval                 = false;
         bool elementVoid              = false;
@@ -1421,15 +1444,8 @@ class VmapHost final : public WalkHost {
             }
         }
         // The rows a repetition takes its count from: the batch's first array parameter.
-        size_t sampleParameter        = static_cast<size_t>(-1);
-        FunctionType *const signature = walk.signature();
-        for (size_t i = 0; signature != nullptr && i < signature->normTypesCount(); ++i) {
-            const Type *const type = signature->normTypeAt(i);
-            if (type != nullptr && type->code() == TypeCode::Array) {
-                sampleParameter = i;
-                break;
-            }
-        }
+        bool sampleIsWith            = false;
+        const size_t sampleParameter = batchSampleParameter(walk.signature(), sampleIsWith);
         if (sampleParameter == static_cast<size_t>(-1)) {
             return refuse(
                 "an each",
@@ -1444,6 +1460,7 @@ class VmapHost final : public WalkHost {
         lifted.elementType     = elementType;
         lifted.roundType       = roundType;
         lifted.sampleParameter = sampleParameter;
+        lifted.sampleIsWith    = sampleIsWith;
         lifted.keep            = keep;
         lifted.interval        = interval;
         lifted.parentRegion    = parent;
@@ -1651,7 +1668,9 @@ class VmapHost final : public WalkHost {
             draft.setRegionResult(lifted.condRegion, condLifted);
         }
         // The rows of the batch: the length of the batch's first array parameter, a plain `len`.
-        const gc_node_ref_t sample = walk.liftedParameters()[lifted.sampleParameter];
+        const gc_node_ref_t sample = lifted.sampleIsWith
+                                         ? walk.liftedWithParameters()[lifted.sampleParameter]
+                                         : walk.liftedParameters()[lifted.sampleParameter];
         const gc_node_ref_t rows   = draft.primitive(Type::Int64(), camel::core::uri::StructLenArr);
         if (rows == rt::kInvalidNodeRef) {
             return fail("the row count of the batch was not written");
