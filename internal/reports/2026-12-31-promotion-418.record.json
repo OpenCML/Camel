@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 416,
-  "tip": "9bd62b2204679b612b4c78f20c051be445a61a41",
+  "promotion": 418,
+  "tip": "35d9b1b88fc16ff6366622d77ffec0aeda9cd199",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/prl/handoff.cpp (prl), src/stdlib/std/gir/json/gir_canonical.cpp (gir), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/cml/cml.cpp (cml), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/include/camel/execute/loop_frame.h (exec) and 7 more changed)",
-    "note": "1685 entries of the fast layer declare more than one back end (5718 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1685,
-    "copies": 5718,
+    "why": "all (because src/compile/include/camel/compile/gct/typed_tree.h (shared), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_call.cpp (shared), src/compile/src/gir/builder_literal.cpp (shared), src/compile/src/gir/builder_with.cpp (shared), src/compile/src/typecheck/overload.h (shared) and 2 more changed)",
+    "note": "1690 entries of the fast layer declare more than one back end (5734 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1690,
+    "copies": 5734,
     "names": [
       "fvm",
       "inline_fvm",
@@ -586,15 +586,15 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 556,
-    "hash": "1ecbc090d09d6708254222e4b8670e27db1a9af16078b0a1dae763d21b5fdfb9"
+    "hash": "4ada41aa9417517c8ce501271e6c3cc47f2afb04b42df09a032eb13003501426"
   },
   "jobs": 16,
-  "measured_at": "2026-12-30T21:18:37.205Z",
+  "measured_at": "2026-12-30T22:42:34.292Z",
   "readings": {
-    "total": 10902,
-    "pass": 10778,
-    "fail": 36,
-    "red": 36,
+    "total": 10921,
+    "pass": 10796,
+    "fail": 37,
+    "red": 37,
     "not_run": 0,
     "skip": 60,
     "known": 28,
@@ -631,14 +631,16 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-31-promotion-415-reds.tsv",
+    "against": "2026-12-31-promotion-417-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 1,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
+    "unattributed_reds": [
+      "linear.loops loops.grad_struct_array_name_types"
+    ],
     "vanished_reds": 0,
     "unread_reds": 2,
     "unread_red_names": [
@@ -650,7 +652,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-31-promotion-416-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-31-promotion-418-reds.tsv"
   },
   "gpu": {
     "read": true,
@@ -658,7 +660,7 @@
     "not_run": [],
     "total": 212,
     "skipped": 12,
-    "against": 415,
+    "against": 417,
     "new_reds": [],
     "no_longer_red": []
   },
@@ -674,21 +676,38 @@
   "compile": {
     "config": "Release",
     "exit": 0,
-    "seconds": 199
+    "seconds": 97
   },
-  "red_table": "internal/reports/2026-12-31-promotion-416-reds.tsv",
-  "red_table_rows": 36,
-  "durations_file": "internal/reports/2026-12-31-promotion-416-durations.tsv",
-  "durations_on": "record/promotion-416-9bd62b220467",
-  "next_promotion_compares_against": "internal/reports/2026-12-31-promotion-416-reds.tsv",
-  "cards_read_at": "9bd62b2204679b612b4c78f20c051be445a61a41",
+  "red_table": "internal/reports/2026-12-31-promotion-418-reds.tsv",
+  "red_table_rows": 37,
+  "durations_file": "internal/reports/2026-12-31-promotion-418-durations.tsv",
+  "durations_on": "record/promotion-418-35d9b1b88fc1",
+  "next_promotion_compares_against": "internal/reports/2026-12-31-promotion-418-reds.tsv",
+  "new_red_names": [
+    "linear.loops loops.grad_struct_array_name_types"
+  ],
+  "merges_in_range": [
+    "35d9b1b88f Merge the batch built at e94c33254c61: lane/C-1216-1295-argument-expected",
+    "1ccdb18e40 Merge record/promotion-417-8e4fa65706a4 into integration",
+    "b58c5d1449 Record the handbacks of 1300 and 1273, close 1308 and record the readings retention inquiry and the safe cleanup plan",
+    "66a90b5029 Record the handback of 1295 for the 68e batch",
+    "df38c93a5b Close 1306 and record the gc-stress readings on develop and the tip",
+    "a86b083aa3 Open cards for the slow-layer reds the daily-all baseline newly reported",
+    "0d7011fbde Close 1263 after the 68d landing; record the 68d landing with its arrival merge"
+  ],
+  "cards_read_at": "7015cc76c5d6b4a11623e25f258fe95cdcf519f4",
   "cards_at_publish": {
-    "read_at": "9bd62b2204679b612b4c78f20c051be445a61a41",
-    "known_by_card": [],
+    "read_at": "7015cc76c5d6b4a11623e25f258fe95cdcf519f4",
+    "known_by_card": [
+      {
+        "case": "linear.loops loops.grad_struct_array_name_types",
+        "card": "C-1216-1319"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "8a3a3ac39b3aeb923004ae3f045dc2b5b6435000",
-  "pushed_develop_sha": "9bd62b2204679b612b4c78f20c051be445a61a41",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "8e4fa65706a473cc8276833fd95ef848697ebe22",
+  "pushed_develop_sha": "35d9b1b88fc16ff6366622d77ffec0aeda9cd199",
+  "published_by": "promote.mjs publish, after the measurement"
 }
