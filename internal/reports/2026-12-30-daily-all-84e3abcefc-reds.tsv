@@ -1,0 +1,89 @@
+# tree: tree 84e3abcefc, named | 2026-12-30 23:07 (+0800) | host (unknown) | -Jobs 16 | tier slow | wall_ms 1818596 | run 20261230_223609_30912_6e17 | build release
+# approved by: D-1216-30
+# one-pass reading on tree 84e3abcefc: the whole slow layer finished inside the 30-minute cap
+# run 1 20261230_223609_30912_6e17: 2026-12-30T14:36:43.343Z..2026-12-30T15:07:01.940Z, wall 1818.6 s, jobs 16, 2033 case(s) (pass 1949, fail 58, skip 22, capped 0)
+# unrun after the second pass: 0 cases
+# 58 failed in this layer; class: exit 37, assertion 19, timeout 2
+# family: modules.onnx 9, modules.stdlib_registry 4, para.exec_pred 4, modules.onnx_loop_collect 3, opt.inline_use 3, compile.diag_catalog 2, examples 2, exemplars 2, linear.loops 2, modules.graph_facts 2, opt.algebra 2, smoke.core 2, tools.lsp 2, trans.cml 2, trans.cpp 2, compile.diag_fixes 1, compile.entry_args 1, consistency.limits 1, consistency.runner 1, gpu.tiles_transfer 1, linear.jit_framed 1, mm.capacity 1, mm.graph_space 1, modules.import_audit 1, modules.tiles 1, opt.fold_warning 1, opt.progen 1, trans.jgir 1, trans.port_fill_metadata 1, transforms 1
+# plan	test	class	evidence	family	tier
+compile.diag_catalog	catalog.coverage_zero	exit	expected exit 0, got exit 1	compile.diag_catalog	slow
+compile.diag_catalog	catalog.pinned_coverage	exit	expected exit 0, got exit 1	compile.diag_catalog	slow
+compile.diag_fixes	fixes_apply	exit	expected exit 0, got exit 1	compile.diag_fixes	slow
+compile.entry_args	entry_args.struct_directory_and_result	exit	expected exit 0, got exit 1	compile.entry_args	slow
+consistency.limits	limit.largest.value.no_crash.prl	assertion	verification exited 1	consistency.limits	slow
+consistency.runner	runner.backend_matrix	exit	expected exit 0, got exit 1	consistency.runner	slow
+examples	examples.case_study.drop_print.fvm	assertion	snapshot differs from golden	examples	slow
+examples	examples.case_study.train.fvm	timeout	expected exit 0, got timeout after 120000 ms	examples	slow
+exemplars	05_effect_order	exit	expected exit 0, got exit 1	exemplars	slow
+exemplars	08_structured_control_flow	exit	expected exit 0, got exit 1	exemplars	slow
+gpu.tiles_transfer	tree_expansion_autodiff_and_device_update	exit	expected exit 0, got exit 1	gpu.tiles_transfer	slow
+linear.jit_framed	framed.operators.compiled	assertion	output does not contain 'compiled & cached graph 'twice' as framed code'	linear.jit_framed	slow
+linear.loops	loops.onnx_exported	exit	expected exit 0, got exit 1	linear.loops	slow
+linear.loops	loops.onnx_exported_prl	exit	expected exit 0, got exit 1	linear.loops	slow
+mm.capacity	capacity.fold_clone_limit	exit	expected exit 1, got exit 0	mm.capacity	slow
+mm.graph_space	graph_space.library_gradients_do_not_pile_up	assertion	verification exited 1	mm.graph_space	slow
+modules.graph_facts	rewrite_macro_simplify	assertion	stdout does not contain 'FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11'	modules.graph_facts	slow
+modules.graph_facts	rewrite_opt	assertion	stdout does not contain 'FACTS gone 271'	modules.graph_facts	slow
+modules.import_audit	import.audit	assertion	stdout does not contain 'import.audit modules=33 a=0 b=2 c=31'	modules.import_audit	slow
+modules.onnx	capability_vs_torch	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	export_loop_cond	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	export_loop_for	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_array_fold	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_core_slice	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_if	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_map	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_map_dynamic	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	pass_export_bytes_same	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx_loop_collect	loop_collect_forward_main.ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	slow
+modules.onnx_loop_collect	loop_collect_ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	slow
+modules.onnx_loop_collect	loop_collect_while_ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	slow
+modules.stdlib_registry	registry.declaration_load_failure_is_an_error	exit	expected exit 0, got exit 1	modules.stdlib_registry	slow
+modules.stdlib_registry	registry.docs_complete	exit	expected exit 0, got exit 1	modules.stdlib_registry	slow
+modules.stdlib_registry	registry.parameter_types_match	assertion	verification exited 1	modules.stdlib_registry	slow
+modules.stdlib_registry	registry.result_types_match	assertion	verification exited 1	modules.stdlib_registry	slow
+modules.tiles	gpu_scope.placement_with_a_device	assertion	output does not contain 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"'	modules.tiles	slow
+opt.algebra	integrated.graph.false	assertion	verification exited 1	opt.algebra	slow
+opt.algebra	integrated.graph.true	assertion	verification exited 1	opt.algebra	slow
+opt.fold_warning	constant_fault_reached.json	assertion	verification exited 1	opt.fold_warning	slow
+opt.inline_use	inline_keeps_stdout.drop.nvm	assertion	stdout does not contain 'INLINE_USE_DROP erased=2'	opt.inline_use	slow
+opt.inline_use	inline_keeps_stdout.inline.nvm	assertion	stdout does not contain 'INLINE_USE kinds=1 console (write)=3'	opt.inline_use	slow
+opt.inline_use	inline_keeps_stdout.twice_inline.nvm	assertion	stdout does not contain 'INLINE_USE kinds=1 console (write)=5'	opt.inline_use	slow
+opt.progen	progen_fixed	exit	expected exit 0, got exit 1	opt.progen	slow
+para.exec_pred	fault.predecessors	assertion	verification exited 1	para.exec_pred	slow
+para.exec_pred	loop.nvm	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	para.exec_pred	slow
+para.exec_pred	loop.prl	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	para.exec_pred	slow
+para.exec_pred	loop.prl_fanout_all	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	para.exec_pred	slow
+smoke.core	gir.gir_snapshot	assertion	snapshot differs from golden	smoke.core	slow
+smoke.core	gir.rgir_snapshot	assertion	edge count mismatch: actual=38, expected=39	smoke.core	slow
+tools.lsp	lsp.editing	exit	expected exit 0, got exit 1	tools.lsp	slow
+tools.lsp	lsp.navigation	exit	expected exit 0, got exit 1	tools.lsp	slow
+trans.cml	print_and_recompile	exit	expected exit 0, got exit 1	trans.cml	slow
+trans.cml	print_then_run_agrees_with_the_origin	exit	expected exit 0, got exit 1	trans.cml	slow
+trans.cpp	agree_with_fvm	exit	expected exit 0, got exit 1	trans.cpp	slow
+trans.cpp	every_fault_program_says_what_fvm_says	exit	expected exit 0, got exit 1	trans.cpp	slow
+trans.jgir	gir_formats_and_json	exit	expected exit 0, got exit 1	trans.jgir	slow
+trans.port_fill_metadata	port_names_and_fill_types	exit	expected exit 0, got exit 1	trans.port_fill_metadata	slow
+transforms	transforms.with_grad_case_study.fvm	timeout	expected exit 0, got timeout after 120000 ms	transforms	slow
+
+# new since 2026-12-29-daily-all-935fe06ca0-reds.tsv: 8 of 58
+# new	consistency.runner	runner.backend_matrix	exit	expected exit 0, got exit 1	consistency.runner	-
+# new	exemplars	08_structured_control_flow	exit	expected exit 0, got exit 1	exemplars	-
+# new	gpu.tiles_transfer	tree_expansion_autodiff_and_device_update	exit	expected exit 0, got exit 1	gpu.tiles_transfer	-
+# new	modules.stdlib_registry	registry.parameter_types_match	assertion	verification exited 1	modules.stdlib_registry	-
+# new	modules.stdlib_registry	registry.result_types_match	assertion	verification exited 1	modules.stdlib_registry	-
+# new	smoke.core	gir.gir_snapshot	assertion	snapshot differs from golden	smoke.core	-
+# new	smoke.core	gir.rgir_snapshot	assertion	edge count mismatch: actual=38, expected=39	smoke.core	-
+# new	trans.cpp	agree_with_fvm	exit	expected exit 0, got exit 1	trans.cpp	-
+# turned green since 2026-12-29-daily-all-935fe06ca0-reds.tsv: 10
+# turned-green	linear.jit_framed	framed.faults.compiled
+# turned-green	linear.jit_framed	framed.faults.div.fvm
+# turned-green	linear.jit_framed	framed.faults.index.fvm
+# turned-green	linear.jit_framed	framed.faults.isolated.fvm
+# turned-green	linear.jit_framed	framed.faults.rem.fvm
+# turned-green	mm.graph_space	graph_space.function_value_keeps_program
+# turned-green	mm.process_state	process_state.stw_give_up_escalates
+# turned-green	opt.generic	simplify_growth_budget.calls_remain
+# turned-green	opt.screens	nn.checkpoint_roundtrip
+# turned-green	tools.compile_bench	compile_bench.smoke
+
+# profile follow-up: 11 named case(s), run undefined, build profile, pass 0, fail 0, skip 0, capped 0
