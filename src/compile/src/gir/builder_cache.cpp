@@ -897,32 +897,13 @@ void freezeSlotTypes(camel::runtime::GraphDraft &draft) {
 
 } // namespace
 
-std::vector<compile_graph_ptr_t> Builder::rootSubgraphsInProgram() const {
-    std::vector<compile_graph_ptr_t> graphs;
-    if (program_ == nullptr || program_->rootGraph_ == nullptr) {
-        return graphs;
-    }
-    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
-        if (graph == nullptr) {
-            continue;
-        }
-        const auto owner = program_->rootSubGraphOwners_.find(graph.get());
-        if (owner != program_->rootSubGraphOwners_.end() && owner->second != nullptr &&
-            !isProgramUnit(owner->second)) {
-            continue;
-        }
-        graphs.push_back(graph);
-    }
-    return graphs;
-}
-
 std::vector<compile_graph_ptr_t> Builder::unitGraphsToEncode() {
     std::vector<compile_graph_ptr_t> graphs;
     if (program_ == nullptr) {
         return graphs;
     }
     freezeStoredTypes();
-    for (const ModuleUnit *unit : programUnits()) {
+    for (const ModuleUnit *unit : program_->unitOrder_) {
         if (unit == nullptr || unit->module == nullptr) {
             continue;
         }
@@ -964,7 +945,7 @@ std::vector<compile_graph_ptr_t> Builder::unitGraphsToEncode() {
 std::vector<compile_graph_ptr_t> Builder::buildNamedFunctionTargets() {
     std::vector<const camel::compile::cache::UnitBody *> bodies;
     if (program_ != nullptr) {
-        for (const ModuleUnit *unit : programUnits()) {
+        for (const ModuleUnit *unit : program_->unitOrder_) {
             if (unit == nullptr) {
                 continue;
             }
@@ -7817,7 +7798,7 @@ bool Builder::loadHitUnitBodiesForProgram(
     std::shared_ptr<std::unordered_map<std::string, std::uint32_t>> nameCompileGraphs;
     if (encodedNumbers != nullptr) {
         nameCompileGraphs = std::make_shared<std::unordered_map<std::string, std::uint32_t>>();
-        for (const auto &[graphId, key] : environmentKeysByGraph(true)) {
+        for (const auto &[graphId, key] : environmentKeysByGraph()) {
             nameCompileGraphs->try_emplace(
                 key,
                 static_cast<std::uint32_t>(camel::runtime::toValue(graphId)));
@@ -8157,7 +8138,7 @@ bool Builder::encodeOwnProgramRoots(
     // entry program's graph at the same number. The manifest row's program id is that number.
     std::unordered_map<std::uint32_t, std::uint32_t> namedEntryNumbers;
     if (!namedTargets.empty()) {
-        const auto keys       = environmentKeysByGraph(true);
+        const auto keys       = environmentKeysByGraph();
         const auto envNumbers = environmentFunctionNumbers();
         for (const compile_graph_ptr_t &target : namedTargets) {
             if (target == nullptr || !camel::runtime::isValid(target->graphId())) {
@@ -8326,7 +8307,7 @@ void Builder::loadCachedUnitBodies(
     // the load (`bindLoadedDeclarations`).
     std::vector<camel::runtime::GraphId> installedGraphs;
     try {
-        for (ModuleUnit *unit : programUnits()) {
+        for (ModuleUnit *unit : program_->unitOrder_) {
             if (unit == nullptr || unit->module == nullptr) {
                 continue;
             }
@@ -8906,30 +8887,8 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             }
         }
     }
-    // The records a program writes cover the units it declares: its graph closure (the entry's
-    // import closure and the prelude) and the units those declarations import (the prelude's type
-    // library). A unit another program declared into the same builder is not one of them. The
-    // declaration order writes an imported unit's record before its importer's.
-    std::unordered_set<const ModuleUnit *> declaredUnits;
-    {
-        std::vector<const ModuleUnit *> pending(programUnits().begin(), programUnits().end());
-        while (!pending.empty()) {
-            const ModuleUnit *unit = pending.back();
-            pending.pop_back();
-            if (unit == nullptr || !declaredUnits.insert(unit).second || unit->module == nullptr) {
-                continue;
-            }
-            for (const camel::core::module::Module *dependency :
-                 unit->module->dependencyModules()) {
-                if (const auto found = program_->units_.find(dependency);
-                    found != program_->units_.end() && found->second != nullptr) {
-                    pending.push_back(found->second.get());
-                }
-            }
-        }
-    }
     for (ModuleUnit *unit : program_->unitOrder_) {
-        if (unit == nullptr || !declaredUnits.contains(unit)) {
+        if (unit == nullptr || unit->module == nullptr) {
             continue;
         }
         auto found = program_->cacheUnits_.find(unit);
