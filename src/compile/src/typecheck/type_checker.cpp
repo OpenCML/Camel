@@ -7234,7 +7234,8 @@ struct TypeChecker::Impl {
                     }
                     return;
                 }
-                if (argument->type() == gct::NodeKind::DATA || argument->operands()) {
+                if (argument->type() == gct::NodeKind::DATA ||
+                    (argument->type() == gct::NodeKind::EXEC && argument->operands())) {
                     recordExpected(argument, position);
                     recordLiteralPosition(argument, position);
                 }
