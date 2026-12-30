@@ -1233,6 +1233,73 @@ void Builder::recordMadeCallOperator(const GCT::node_ptr_t &call, const oper_gro
     selected.oper                              = ops->operAt(0);
 }
 
+namespace {
+
+/// One rule's answer to a call, with the one retry the declaration's form ports need. A `with`
+/// argument whose parameter is written `T?` or `T!` enters the form, as it always did here. An
+/// ordinary argument enters the form its parameter states as well, after the variables the
+/// declaration's parameters name are read from the arguments the call wrote:
+/// `state::set::<T>(r: T&, v: T)` takes `(int?&, int)` that way (the reference binds `T` to
+/// `int?`, and `v`'s `int` enters it); a parameter whose pattern names a variable nothing bound
+/// is not a form a value can enter. A rest pack takes its arguments as they are.
+std::optional<FunctionType *> callRuleWithEntering(
+    const type::resolver_ptr_t &active, FunctionType *declared, const type_vec_t &explicitTypes,
+    Type *expectedResult, type_vec_t &ruleWith, type_vec_t &ruleNorm,
+    const std::vector<camel::core::type::StaticArg> &ruleStatics) {
+    auto result =
+        active->resolveForCall(explicitTypes, expectedResult, ruleWith, ruleNorm, ruleStatics);
+    if (result || declared == nullptr) {
+        return result;
+    }
+    bool changed = false;
+    {
+        type_vec_t entered = ruleWith;
+        for (size_t j = 0; j < entered.size() && j < declared->withTypesCount(); ++j) {
+            Type *param = declared->withTypeAt(j);
+            if (param == nullptr || param == entered[j] || asTagged(param) == nullptr ||
+                asTagged(entered[j]) != nullptr) {
+                continue;
+            }
+            if (entersImplicitly(param, entered[j])) {
+                entered[j] = param;
+                changed    = true;
+            }
+        }
+        ruleWith = std::move(entered);
+    }
+    {
+        type_bindings_t bindings;
+        for (size_t j = 0; j < ruleWith.size() && j < declared->withTypesCount(); ++j) {
+            unifyTypeVars(declared->withTypeAt(j), valueTypeOf(ruleWith[j]), bindings);
+        }
+        for (size_t j = 0; j < ruleNorm.size() && j < declared->normTypesCount(); ++j) {
+            unifyTypeVars(declared->normTypeAt(j), valueTypeOf(ruleNorm[j]), bindings);
+        }
+        type_vec_t entered = ruleNorm;
+        for (size_t j = 0; j < entered.size() && j < declared->normTypesCount(); ++j) {
+            if (declared->hasRest() && j + 1 == declared->normTypesCount()) {
+                break;
+            }
+            Type *param = substituteTypeVars(declared->normTypeAt(j), bindings);
+            if (param == nullptr || param == entered[j] || asTagged(param) == nullptr ||
+                asTagged(entered[j]) != nullptr) {
+                continue;
+            }
+            if (entersImplicitly(param, entered[j])) {
+                entered[j] = param;
+                changed    = true;
+            }
+        }
+        ruleNorm = std::move(entered);
+    }
+    if (!changed) {
+        return result;
+    }
+    return active->resolveForCall(explicitTypes, expectedResult, ruleWith, ruleNorm, ruleStatics);
+}
+
+} // namespace
+
 std::optional<oper_idx_ptr_t> Builder::resolveUnrecordedGroupedCall(
     const oper_group_ptr_t &ops, const type_vec_t &explicitTypes, Type *expectedResult,
     const type_vec_t &withTypes, const type_vec_t &normTypes, static_args_t normStatics,
@@ -1288,32 +1355,14 @@ std::optional<oper_idx_ptr_t> Builder::resolveUnrecordedGroupedCall(
         if (declared != nullptr) {
             completeNormDefaultsFor(declaration, ruleNorm, ruleStatics);
         }
-        auto result =
-            active->resolveForCall(explicitTypes, expectedResult, ruleWith, ruleNorm, ruleStatics);
-        if (!result && declared != nullptr) {
-            type_vec_t entered = ruleWith;
-            bool changed       = false;
-            for (size_t j = 0; j < entered.size() && j < declared->withTypesCount(); ++j) {
-                Type *param = declared->withTypeAt(j);
-                if (param == nullptr || param == entered[j] || asTagged(param) == nullptr ||
-                    asTagged(entered[j]) != nullptr) {
-                    continue;
-                }
-                if (entersImplicitly(param, entered[j])) {
-                    entered[j] = param;
-                    changed    = true;
-                }
-            }
-            if (changed) {
-                ruleWith = std::move(entered);
-                result   = active->resolveForCall(
-                    explicitTypes,
-                    expectedResult,
-                    ruleWith,
-                    ruleNorm,
-                    ruleStatics);
-            }
-        }
+        auto result = callRuleWithEntering(
+            active,
+            declared,
+            explicitTypes,
+            expectedResult,
+            ruleWith,
+            ruleNorm,
+            ruleStatics);
         if (!result) {
             continue;
         }
@@ -1459,38 +1508,14 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
             if (declared != nullptr) {
                 completeNormDefaultsFor(declaration, ruleNorm, ruleStatics);
             }
-            auto result = active->resolveForCall(
+            auto result = callRuleWithEntering(
+                active,
+                declared,
                 explicitTypes,
                 expectedResult,
                 ruleWith,
                 ruleNorm,
                 ruleStatics);
-            if (!result && declared != nullptr) {
-                // The payload of a `T?` / `T!` parameter enters the form; the call's own
-                // arguments decide it, as for every selected rule.
-                type_vec_t entered = ruleWith;
-                bool changed       = false;
-                for (size_t j = 0; j < entered.size() && j < declared->withTypesCount(); ++j) {
-                    Type *param = declared->withTypeAt(j);
-                    if (param == nullptr || param == entered[j] || asTagged(param) == nullptr ||
-                        asTagged(entered[j]) != nullptr) {
-                        continue;
-                    }
-                    if (entersImplicitly(param, entered[j])) {
-                        entered[j] = param;
-                        changed    = true;
-                    }
-                }
-                if (changed) {
-                    ruleWith = std::move(entered);
-                    result   = active->resolveForCall(
-                        explicitTypes,
-                        expectedResult,
-                        ruleWith,
-                        ruleNorm,
-                        ruleStatics);
-                }
-            }
             if (result.has_value()) {
                 return std::make_shared<OperatorIndex>(
                     ops->name(),

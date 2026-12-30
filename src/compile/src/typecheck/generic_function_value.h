@@ -13,6 +13,7 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/typevar.h"
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -118,6 +119,19 @@ callableIdentityText(const std::string &moduleIdentity, const std::string &name)
         return name;
     }
     return moduleIdentity + "::" + name;
+}
+
+/// The identity text of a callable `with` argument whose declaration group is written inside a
+/// body (`first`'s local `bump` overloads): the group's name in the identity of the module that
+/// names it, and the place the written name has in its source. A group a body declares is that
+/// body's declaration, not the module's, so two bodies' groups of one name are two declarations
+/// and their instances do not mix; a module-level group keeps the `module::name` text. The place
+/// is the origin of the name the call writes, which the checker and the builder both hold at the
+/// same argument node, so both compute one text, the hidden `$template:` binding carries it, and
+/// the instance key reads it.
+inline std::string callableLocalIdentityText(
+    const std::string &moduleIdentity, const std::string &name, std::uint64_t writtenOrigin) {
+    return callableIdentityText(moduleIdentity, name) + "#" + std::to_string(writtenOrigin);
 }
 
 /// The type that carries a template identity as a binding value. A type variable is a type with
