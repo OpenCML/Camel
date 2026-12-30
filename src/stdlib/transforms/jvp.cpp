@@ -1118,13 +1118,14 @@ std::optional<GraphId> reverseStubOf(
     // The stub takes what the lifted callee would: the values, then their directions. Its own
     // `F` is those value parameters with the tangent type as its exit and no captures, and its
     // type is a `JvpTangent<F, T>` application, so a call reader takes the value segment from `F`
-    // and the tangent arguments from `T`; the application's exit is the tangent.
+    // and the tangent arguments from `T`; the application's exit is the tangent. A direction is
+    // the lifted callee's slot type (`liftTangentOf`), which is where a caller's tangent for that
+    // parameter is written.
     Type *const tangentType = static_cast<TupleType *>(answer.type)->typeAt(1);
     std::vector<Type *> directions;
     directions.reserve(calleeType->normTypesCount());
     for (size_t i = 0; i < calleeType->normTypesCount(); ++i) {
-        Type *const tangent = camel::core::gradientTypeOf(calleeType->normTypeAt(i));
-        directions.push_back(tangent != nullptr ? tangent : camel::core::type::TupleType::create());
+        directions.push_back(liftTangentOf(calleeType->normTypeAt(i)));
     }
     Type *const directionTuple = camel::core::type::TupleType::create(directions);
     camel::core::type::param_vec_t stubValues;
@@ -1466,9 +1467,11 @@ struct JvpLift {
     /// The zero of a value of `type` with no value at hand: the constant the type states
     /// (`zeroTangentConstantOf`), a static array of zeros for an array of floating scalars, and a
     /// construction of the members' zeros for a value that has no tangent space of its own and a
-    /// gradient of its own type all the same (`hasPartialTangent`) -- every member in its own
-    /// place, a discrete member's the zero of its own type (design principles 12.1). Null when this
-    /// transform cannot write the zero, which the caller reads as "this value has no zero here".
+    /// gradient of its own type all the same (an aggregate with a differentiable member,
+    /// `hasPartialTangent`, or one of discrete scalars only, `isDiscreteScalarAggregate`) -- every
+    /// member in its own place, a discrete member's the zero of its own type (design principles
+    /// 12.1). Null when this transform cannot write the zero, which the caller reads as "this
+    /// value has no zero here".
     gc_node_ref_t zeroConstantFor(Type *type, const ::Array *shapeOf = nullptr) {
         // A zero whose shape was read off one value is that value's zero and is not shared with
         // the next value of the same open type.
@@ -1526,11 +1529,14 @@ struct JvpLift {
                         0);
                 }
             }
-        } else if (camel::core::hasPartialTangent(type)) {
+        } else if (
+            camel::core::hasPartialTangent(type) || camel::core::isDiscreteScalarAggregate(type)) {
             // A value with a gradient of its own type and no tangent space of its own: its zero
             // is every member in its own place at its own zero, the discrete member's being the
             // zero of that member's type. A construction rather than one static value because a
-            // member's zero may be built in turn (an array member, a nested aggregate).
+            // member's zero may be built in turn (an array member, a nested aggregate). An
+            // aggregate of discrete scalars only (`isDiscreteScalarAggregate`, `{n: int, m: int}`)
+            // is the same construction: it is its own tangent slot, filled member by member.
             std::vector<gc_node_ref_t> members;
             const size_t count = camel::core::aggregateSize(type);
             members.reserve(count);
@@ -3311,8 +3317,8 @@ struct JvpLift {
             return transaction.edit().materializeStaticValue(*discreteZero, valueType, 0);
         }
         // A discrete array is its own tangent space as well: the lifted callee's slot for it
-        // is typed with the array (`liftSignature` asks `gradientTypeOf`), so the call fills
-        // it with the zero the type's space builds from the value's own shape.
+        // is typed with the array (`liftTangentOf`), so the call fills it with the zero the
+        // type's space builds from the value's own shape.
         if (const std::string zeroUri = camel::core::discreteZeroOperatorOf(valueType);
             !zeroUri.empty() && copyOf[input] != rt::kInvalidNodeRef) {
             const gc_node_ref_t zero = transaction.edit().addOperNode(valueType, nullptr, zeroUri);
@@ -3320,8 +3326,18 @@ struct JvpLift {
             transaction.edit().setNormInputs(zero, std::span<const gc_node_ref_t>(&source, 1));
             return zero;
         }
-        // Only a type with no tangent space at all -- a `string`, a function -- gets the
+        // An aggregate of discrete scalars is its own tangent as well, its zero being its
+        // members' zeros (`zeroConstantFor`): the lifted callee's slot for it is typed with the
+        // aggregate (`isTypedZeroSlot`), so the call fills it with that zero and not with an
         // empty tuple.
+        if (camel::core::isDiscreteScalarAggregate(valueType)) {
+            if (const gc_node_ref_t zero = zeroConstantFor(valueType);
+                zero != rt::kInvalidNodeRef) {
+                return zero;
+            }
+        }
+        // Only a value the slot law gives the empty tuple -- no tangent space and no zero this
+        // code can write: a `string`, a function -- gets the empty tuple.
         if (emptyTangent == rt::kInvalidNodeRef) {
             emptyTangent = transaction.edit().materializeStaticValue(
                 camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(
@@ -7968,25 +7984,14 @@ bool JvpLift::run() {
         // get is a tangent to walk with -- `tangentPorts` holds the invalid ref, so the chain
         // below reads "nothing to differentiate" and answers a zero contribution rather than a
         // `()`-typed node where a direction belongs.
-        // The slot's type is the signature's -- the **user's** tangent (`gradientTypeOf`,
-        // principle 12.1), which is the parameter's own type for a discrete one. It is a port so
-        // that the graph and the declared type line up position by position, and whether the
-        // chain may *read* it is still the machinery's question (`tangentPorts` below keeps the
-        // invalid ref when no direction can be handed in): a slot typed `()` where the
-        // signature says `int` made every reader after the cut read the wrong half.
-        camel::core::type::Type *const userTangent = camel::core::gradientTypeOf(valueType);
-        // Only a tuple can be the `()` slot; a number's tangent is the number, which is a
-        // typed slot here, not an empty one.
-        const bool userIsTuple =
-            userTangent != nullptr && userTangent->code() == camel::core::type::TypeCode::Tuple;
-        const auto *userTuple =
-            userIsTuple ? tt::as_ptr<camel::core::type::TupleType>(userTangent) : nullptr;
-        const bool typedSlot =
-            userTangent != nullptr && !(userTuple != nullptr && userTuple->size() == 0);
-        camel::core::type::Type *tangentType =
-            typedSlot ? userTangent
-                      : (tangentSpace.hasSpace() ? tangentSpace.space : emptyTupleType());
-        const gc_node_ref_t slot = transaction.edit().addPortNode(
+        // The slot's type is the signature's, from the one answer `liftSignature` writes
+        // (`liftTangentOf`): a port so that the graph and the declared type line up position by
+        // position, and whether the chain may *read* it is still the machinery's question
+        // (`tangentPorts` below keeps the invalid ref when no direction can be handed in). The
+        // signature and the port ask the same question, so one cannot call a slot typed while
+        // the other calls it empty.
+        camel::core::type::Type *const tangentType = liftTangentOf(valueType);
+        const gc_node_ref_t slot                   = transaction.edit().addPortNode(
             tangentType,
             transaction.edit().allocateRuntimeSlot(tangentType));
         transaction.edit().appendNormPort(slot);

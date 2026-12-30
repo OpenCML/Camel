@@ -258,3 +258,21 @@ known_fail_owner = "lane-reds-448 (the flatten now lifts the inner closure's mov
 known_fail_reason = "the outer gradient prints v instead of v + x * dv/dx: the inner closure's moving capture x is lifted and the inner cut's linear half now takes the direction `(float) => float`, but the cut's second half (graph 613) builds its body as three residual-closure calls applied to a constant float 1.0 instead of through its direction port, so the linear half is a constant map and its transpose (graph 688) answers a constant, dropping the computed cotangent; the outer backward half's `mul_tangent(x, v, seed, pullback(seed))` gets a constant cotangent, and the reading is the inner derivative alone (1.0) where the hand-derived value is 2.0."
 known_fail_ends_when = { prints = "grad_capture_v7 x=1.0 d=2.0" }
 known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is how the cut's second half carries the direction, not in the case."
+
+[[tests]]
+name = "nested.range_param_tangent_slot"
+tier = "slow"
+desc = "The tangent slot of a `Range` parameter is the range's own type, at its zero: `gradientTypeOf(Range)` is `Range`, and the zero is writable member by member (`isTypedZeroSlot`; `int?` is a nullable tuple of discrete scalars, so the ends' zero is `none` and the step's is `0`). The `jvp(f)` boundary signature, the lifted graph's port and the slot a lifted call fills are one answer. `span(r) = float(len(r))` answers 3 at `0..3`, `twice(r) = span(r) * 2.0` answers 6, and both derivatives are 0.0: every value is discrete. A call of a lifted callee with a `Range` parameter fills its slot with the range's zero and not with an empty tuple."
+case = "../../../cases/trans/nested/range_param_tangent_slot.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_contains = ["range_slot span y=3.0 d=0.0", "range_slot twice y=6.0 d=0.0"]
+
+[[tests]]
+name = "nested.discrete_aggregate_tangent_slot"
+tier = "slow"
+desc = "The tangent slot of an aggregate of discrete scalars is the aggregate itself, at zero (`{ n: 0, m: 0 }`), in the `jvp(f)` boundary signature, in the lifted graph's port and in the slot a lifted call fills. `weight(c) = c.n + 2 * c.m` answers 5 at { n: 1, m: 2 }, `twice(c) = weight(c) * 2.0` answers 10, and both derivatives are 0.0: every value is discrete. A call of a lifted callee with a `Counts` parameter fills its slot with the aggregate's zero and not with an empty tuple."
+case = "../../../cases/trans/nested/discrete_aggregate_tangent_slot.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_contains = ["int_pair weight y=5.0 d=0.0", "int_pair twice y=10.0 d=0.0"]
