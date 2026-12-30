@@ -36,6 +36,7 @@
 #include <string_view>
 #include <vector>
 #include "camel/core/operator_names.h"
+#include "camel/runtime/graph_refs.h"
 #include "camel/runtime/program.h"
 
 const Function *RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {

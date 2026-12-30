@@ -33,6 +33,7 @@
 #include "camel/runtime/draft_clone.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_refs.h"
 #include "camel/utils/type.h"
 
 #include <format>

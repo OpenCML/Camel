@@ -24,7 +24,9 @@
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/fact_slots.h"
+#include "camel/runtime/graph_flags.h"
 #include "camel/runtime/graph_limits.h"
+#include "camel/runtime/graph_refs.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
@@ -3608,7 +3610,15 @@ bool GCGraph::isMacro() const {
     return false;
 }
 
+bool GCNode::isTerminalRecord() const { return hasFlag(kGCNodeFlagTerminalRecord); }
+
 bool GCGraph::isRoot() const { return !isValid(outerGraphId()); }
+
+std::vector<GCGraph *> GCGraph::dependencies() const { return refsWithRole(kGraphRefCallee); }
+
+std::vector<GCGraph *> GCGraph::staticGraphRefs() const { return refsWithRole(kGraphRefStatic); }
+
+std::vector<GCGraph *> GCGraph::ruleGraphs() const { return refsWithRole(kGraphRefRule); }
 
 std::vector<GCGraph *> GCGraph::refsWithRole(uint8_t role) const {
     std::vector<GCGraph *> graphs;
@@ -3646,6 +3656,19 @@ bool GCGraph::declaresRule() const {
 GraphRuleSide GCGraph::ruleSide() const {
     return static_cast<GraphRuleSide>((flags_ & kGraphFlagRuleSideMask) >> kGraphFlagRuleSideShift);
 }
+
+bool GCGraph::isImplBody() const { return (flags_ & kGraphFlagImplBody) != 0; }
+
+GraphExitBehavior GCGraph::exitBehavior() const {
+    return static_cast<GraphExitBehavior>(
+        (flags_ & kGraphFlagExitBehaviorMask) >> kGraphFlagExitBehaviorShift);
+}
+
+bool GCGraph::executable() const { return (flags_ & kGraphFlagHasWritings) == 0; }
+
+bool GCGraph::madeByPass() const { return (flags_ & kGraphFlagMadeByPass) != 0; }
+
+void GCGraph::recordMadeByPass() { flags_ = static_cast<uint8_t>(flags_ | kGraphFlagMadeByPass); }
 
 std::span<const slot_t> GCGraph::staticSlots() const {
     return staticArea_ ? std::span<const slot_t>(staticArea_->data(), staticArea_->size())

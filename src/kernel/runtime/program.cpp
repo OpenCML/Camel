@@ -23,6 +23,7 @@
 #include "camel/runtime/freed_graph_watch.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_manager.h"
+#include "camel/runtime/graph_refs.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "closure_programs.h"

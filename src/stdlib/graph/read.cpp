@@ -41,6 +41,7 @@
 #include "camel/runtime/effects.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_refs.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"

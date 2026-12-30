@@ -99,7 +99,13 @@ class EnvTableSet;
 struct FactNodeArray;
 struct FactSlotTable;
 struct FrameLayout;
+enum GCGraphFlag : uint8_t;
 class GCGraphManager;
+struct GCGraphRef;
+enum GCGraphRefRole : uint8_t;
+struct GCStaticFunctionAnswer;
+struct GCStaticFunctionTarget;
+enum GCNodeFlag : uint8_t;
 class Program;
 
 } // namespace camel::runtime
@@ -145,20 +151,6 @@ enum class GCFillKind : uint8_t {
 enum class PortRole : uint8_t {
     Normal,
     Context,
-};
-
-enum GCNodeFlag : uint8_t {
-    /// A call written `static f(...)`: a rule side reads it as a call to expand when its code is
-    /// built. It is a property of the call node, kept beside its kind so a direct call (a FUNC)
-    /// and a call through a function value (a CALL) carry the same mark, and so it survives the
-    /// graph's encoding.
-    kGCNodeFlagStaticCall = 1 << 0,
-    /// A LOOP or EACH whose value is the terminal record `(terminal, delivered rounds)` instead of
-    /// the sequence of the values its rounds deliver (`camel/execute/loop_frame.h`,
-    /// `ExecLoop::terminalRecord`). The producer that gives a loop this form sets the mark beside
-    /// the record type it writes; the plan reads the mark, not the type, so a terminal record is
-    /// never mistaken for an ordinary tuple or array value.
-    kGCNodeFlagTerminalRecord = 1 << 1,
 };
 
 class GCGraph;
@@ -273,37 +265,6 @@ enum class GraphExitBehavior : uint8_t {
 /// a rule side, never the graph's name; a graph a program wrote is `None` whatever its name.
 enum class GraphRuleSide : uint8_t { None, Left, Right, Condition };
 
-/// Properties a graph has besides its nodes (GCGraph::flags).
-enum GCGraphFlag : uint8_t {
-    /// Bit 0 is retired.
-    /// A graph's macro-ness is the declaration's fact -- `#macro`, read by tag::declaresMacro off
-    /// the exit node (GCGraph::isMacro) -- so there is no flag and no writer. The number stays
-    /// unused so that every other bit keeps the value it had.
-    /// The graph was made by a commit that recorded made graphs (GCGraph::madeByPass): a
-    /// specialization, an outlined region, a graph a transaction built, or one a satellite program
-    /// added or took in from a program that made it. The record is the graph's own, so an encoded
-    /// copy carries it and the table that holds the copy holds it with the graph. Bit 1 was unused.
-    kGraphFlagMadeByPass = 1 << 1,
-    /// Some values of the graph have several writings (an equivalence table, writings.h). Such
-    /// a graph is not in the executable state: it has no execution plan and no back end or
-    /// exporter takes it; extraction brings it back.
-    kGraphFlagHasWritings = 1 << 2,
-    /// The graph is the semantic body of an `#impl` function (design principles 8.8): an
-    /// ordinary call of the function runs its kernel operator instead, and a consumer that must
-    /// see inside (autodiff, fusion, export, a rule) reads this graph. `Program::implBodies`
-    /// lists the graphs that carry it.
-    kGraphFlagImplBody = 1 << 3,
-    /// The graph's exit behaviour (GraphExitBehavior), in two bits. A graph that passes faults on
-    /// writes nothing, so the two bits are 0 for every ordinary graph and the value costs nothing
-    /// on the graphs that do not write them.
-    kGraphFlagExitBehaviorShift = 4,
-    kGraphFlagExitBehaviorMask  = 3 << kGraphFlagExitBehaviorShift,
-    /// The part of a rule declaration the graph is (GraphRuleSide), in two bits. An ordinary graph
-    /// writes nothing here.
-    kGraphFlagRuleSideShift = 6,
-    kGraphFlagRuleSideMask  = 3 << kGraphFlagRuleSideShift,
-};
-
 /// kWritingDerived: congruence closure found the equivalence, it need not be stored.
 inline constexpr uint8_t kWritingDerived = 1 << 0;
 
@@ -362,7 +323,7 @@ struct GCNode {
     constexpr bool hasFlag(uint8_t mask) const { return (flags & mask) != 0; }
     /// Whether a LOOP or EACH makes the terminal record `(terminal, delivered rounds)` instead of
     /// the sequence of its rounds' values: kGCNodeFlagTerminalRecord.
-    constexpr bool isTerminalRecord() const { return hasFlag(kGCNodeFlagTerminalRecord); }
+    bool isTerminalRecord() const;
     constexpr bool hasPayload() const { return payload != kNoPayload; }
 };
 static_assert(sizeof(GCNode) == 28, "A frozen node record is 28 bytes.");
@@ -372,32 +333,6 @@ static_assert(std::is_trivially_copyable_v<GCNode>);
 /// FUNC, the implementation an OPER caches), so the unit is their alignment.
 using gc_payload_word_t                   = uint64_t;
 inline constexpr size_t kPayloadWordBytes = sizeof(gc_payload_word_t);
-
-/// The roles of an entry of a graph's reference table (bit flags; one graph can have several).
-/// A by-value entry no role names is a graph this one holds as a value (a lambda, a branch arm, a
-/// nested declaration): the table says what it refers to, and "which one is a subgraph" is read
-/// from the graph's cold record (`subGraphs`), not from a role.
-enum GCGraphRefRole : uint8_t {
-    kGraphRefCallee = 1 << 0, // a dependency: called by a FUNC node, a BIND target, or recorded
-    kGraphRefStatic = 1 << 2, // the graph of a function constant of the static area
-    kGraphRefRule   = 1 << 3, // the graph a declaration tag of the graph names (a derivative rule)
-};
-
-/// One entry of a graph's reference table as a builder supplies it. A by-value entry names the
-/// graph by its id; a by-name entry names an environment-table entry by its encoded key, interned
-/// as a symbol, and has no graph id. The two are distinct references even when the name currently
-/// resolves to the same graph. A direct call, a bind's target, a function constant, a recorded
-/// dependency and a declaration tag's rule that name a graph the environment tables hold are
-/// written by name; a graph the tables do not name (a lambda, a nested graph, a transform's graph)
-/// stays by value.
-struct GCGraphRef {
-    GraphId id              = kInvalidGraphId;
-    camel::core::SymId name = camel::core::kEmptySym;
-    uint8_t roles           = 0;
-
-    bool byName() const { return name != camel::core::kEmptySym; }
-};
-static_assert(std::is_trivially_copyable_v<GCGraphRef>);
 
 /// "No graph" in a GCFuncRef or a GCLoopRef: a FUNC node that names no callee yet, the condition
 /// of a For loop.
@@ -727,33 +662,6 @@ struct GCGraphDerivation;
 struct GCGraphBuildAccess;
 class GCGraph;
 
-/// What `GCGraph::staticFunctionGraphOf` answered: the graph a function constant names, or the
-/// reason it named none. The reason is empty exactly when a graph was answered, so a caller cannot
-/// read a graph and a reason at once.
-struct GCStaticFunctionAnswer {
-    const GCGraph *graph    = nullptr;
-    std::string_view reason = {};
-
-    bool hasGraph() const { return graph != nullptr; }
-    /// `graph=<id>`, or `none reason=<why>`.
-    std::string describe() const;
-};
-
-/// The graph a function value names, as far as it is still there. It lives in the graph space,
-/// which Count mode marks from the graph-space roots: a function value a static area holds is a
-/// pool constant and is not a root by itself, so a target that only the value names can be swept
-/// while the value is still in the static area. `GCGraphManager` roots the values held outside the
-/// pools (collectExternalValueRoots) and marks the closure they reach; a value that did not escape
-/// has its target rooted by whoever still holds the graph that owns the static area, and a reader
-/// that would dereference the target asks here first. A target that is gone reads as absent; the
-/// value keeps what it named.
-struct GCStaticFunctionTarget {
-    const GCGraph *graph = nullptr;
-    GraphId id           = kInvalidGraphId;
-};
-
-GCStaticFunctionTarget staticFunctionTargetOf(const ::Function &value);
-
 // The frozen representation of a graph. `camel::graph::Graph` is the graph as a value (the name a
 // callee and a fact anchor use, `kernel/graph/include/camel/graph/graph.h`): this class is one of
 // the two representations that derive from it, so a `const Graph *` names a frozen graph without
@@ -879,7 +787,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// The semantic body of an `#impl` function (kGraphFlagImplBody): an ordinary call of the
     /// function is a call of its kernel operator, and this graph is what an expansion reads
     /// (design principles 8.8).
-    bool isImplBody() const { return (flags_ & kGraphFlagImplBody) != 0; }
+    bool isImplBody() const;
     /// The part of a rule declaration this graph is (kGraphFlagRuleSideMask); `None` for every
     /// graph a program wrote, whatever its name.
     GraphRuleSide ruleSide() const;
@@ -918,20 +826,17 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     uint8_t flags() const { return flags_; }
     /// What the graph does with a fault that reaches its exit (design principles 3.6,
     /// GraphExitBehavior): the two bits of the graph's flags, no second field.
-    GraphExitBehavior exitBehavior() const {
-        return static_cast<GraphExitBehavior>(
-            (flags_ & kGraphFlagExitBehaviorMask) >> kGraphFlagExitBehaviorShift);
-    }
+    GraphExitBehavior exitBehavior() const;
     /// The executable state (graph store design 3.7): every value has exactly one writing.
-    bool executable() const { return (flags_ & kGraphFlagHasWritings) == 0; }
+    bool executable() const;
     /// The graph was made by a commit that recorded made graphs (kGraphFlagMadeByPass): the record
     /// a pass boundary reads beside the ids of the graphs a pass was given. It is the graph value's
     /// own, so the copy an encode makes carries it.
-    bool madeByPass() const { return (flags_ & kGraphFlagMadeByPass) != 0; }
+    bool madeByPass() const;
     /// Records the graph as one a commit made (kGraphFlagMadeByPass). The graph space's own call --
     /// `Program::bindOwn`, `Program::bindTaken(..., made)` and a session's made-graph note -- and
     /// no edit interface sets it.
-    void recordMadeByPass() { flags_ = static_cast<uint8_t>(flags_ | kGraphFlagMadeByPass); }
+    void recordMadeByPass();
     /// The equivalences between the nodes of the graph: empty in the executable state.
     std::span<const WritingUnion> writings() const {
         return {nativePayload_.writings, nativePayload_.writingCount};
@@ -973,18 +878,18 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// The graphs called directly, written inside this one, referred to by a function
     /// constant, and named by a declaration tag of the graph (a derivative rule): views of the
     /// reference table by role.
-    std::vector<GCGraph *> dependencies() const { return refsWithRole(kGraphRefCallee); }
+    std::vector<GCGraph *> dependencies() const;
     /// The graphs written inside this one (a lambda, a branch arm, a declaration the module keeps),
     /// in the order the graph was built with them. Cold derivation data: the reference table holds
     /// the same graphs by value with no role, and this list is the graph's own answer to "which
     /// graphs does it hold", not a role read off a reference.
     std::vector<GraphId> subGraphs() const;
-    std::vector<GCGraph *> staticGraphRefs() const { return refsWithRole(kGraphRefStatic); }
+    std::vector<GCGraph *> staticGraphRefs() const;
     /// The graphs a declaration tag of this graph names (`kGraphRefRule`), held by value: a rule
     /// whose argument is a declaration the environment tables name is a by-name entry and holds no
     /// graph here, so a reader that resolves the rule asks `Program::ruleGraphs(graph)` -- the
     /// table answers the name, the same answer a by-name direct call gets.
-    std::vector<GCGraph *> ruleGraphs() const { return refsWithRole(kGraphRefRule); }
+    std::vector<GCGraph *> ruleGraphs() const;
     /// True when a declaration tag of this graph names a graph (`#vjp(rule)`, `#jvp(rule)`,
     /// `#transpose(rule)`): the fact `declaration_tags` reads in Camel, recorded as `kGraphRefRule`
     /// in the reference table (kGraphRefRule is built from those facts, graph.cpp). A pass that

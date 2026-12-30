@@ -42,6 +42,7 @@
 #include "camel/graph/draft_view.h"
 #include "camel/runtime/draft_clone.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_flags.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/static_constant_table.h"
 #include "camel/utils/log.h"

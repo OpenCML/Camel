@@ -9,6 +9,7 @@
 #pragma once
 
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_refs.h"
 
 #include <functional>
 #include <memory>
