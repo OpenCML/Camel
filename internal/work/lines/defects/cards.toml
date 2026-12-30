@@ -69,3 +69,33 @@ done = "该条 slow 层转绿或期望更新+规则 29 单列（原文→新文+
 id = "C-1216-1306"
 do = "850 报 gc-stress 四后端 rc=139——stream_fault_collect_counts（try 边界 + 计数状态交付 loop 帧保存；m1 栈 markObject←Frame::updateRefs←traceActiveFrames←safepoint←runLoop；来源 2cfb57cff8）。先答 develop(9bd62b22) 默认内存管理下复现不复现。"
 done = "develop 默认下复现/不复现答出；复现：最小例+根因+修好（四后端+gc-stress）；不复现：读数+最小例+判断（供落地后复查）。"
+
+[[card]]
+id = "C-1216-1309"
+do = "daily-all 12-30（84e3abcefc）新慢层红：consistency.runner/runner.backend_matrix exit 1（原表无）。先在届时尖/develop 慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
+done = "仍红→根因+修好；转绿→读数+关闭理由。"
+
+[[card]]
+id = "C-1216-1310"
+do = "daily-all 12-30（84e3abcefc）新慢层红：exemplars/08_structured_control_flow exit 1（原表无）。先在届时尖/develop 慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
+done = "仍红→根因+修好；转绿→读数+关闭理由。"
+
+[[card]]
+id = "C-1216-1311"
+do = "daily-all 12-30（84e3abcefc）新慢层红：gpu.tiles_transfer/tree_expansion_autodiff_and_device_update exit 1（原表无）。先在届时尖慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
+done = "仍红→根因+修好；转绿→读数+关闭理由。"
+
+[[card]]
+id = "C-1216-1312"
+do = "daily-all 12-30（84e3abcefc）新慢层红：modules.stdlib_registry 的 registry.parameter_types_match、registry.result_types_match（断言 exit 1；原表无）。先在届时尖慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
+done = "仍红→根因+修好；转绿→读数+关闭理由。"
+
+[[card]]
+id = "C-1216-1313"
+do = "daily-all 12-30（84e3abcefc）新慢层红：smoke.core 的 gir.gir_snapshot（快照差）、gir.rgir_snapshot（边数 38≠39；原表无）。先在届时尖慢层点名重跑验是否仍红；仍红→定位修/对快照（规则 29），转绿→关并记读数。"
+done = "仍红→根因+修好；转绿→读数+关闭理由。"
+
+[[card]]
+id = "C-1216-1314"
+do = "daily-all 12-30（84e3abcefc）新慢层红：trans.cpp/agree_with_fvm exit 1（原表无）。先在届时尖慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
+done = "仍红→根因+修好；转绿→读数+关闭理由。"
