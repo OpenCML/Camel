@@ -439,6 +439,41 @@ std::function<bool(gc_node_ref_t, SplitGraph &)> backwardBranchHook(
     const std::unordered_set<gc_node_ref_t> *tangentPorts,
     std::function<gc_node_ref_t(gc_node_ref_t, SplitGraph &)> enumPortOf);
 
+/// The source-world function a **lifted self** is the lift of. A value a lift wrote of a function
+/// expression -- the closure it made over captures that move, the function-answering operator's
+/// answer, a call of a lifted graph that answers a function -- carries the label `Jvp<F, m>` with
+/// captures moving (`kCapturesMoveLabel`) or a moved `with` prefix, and is the lift of a value of
+/// `F`: its type is the lifted signature, so its source-world value is a value of the function the
+/// label names (`liftedCallLayoutOf`'s `valuesFunction`). Empty for a value the source program
+/// itself holds: a boundary `Jvp<F>` (the answer of `jvp(f)`, no captures moving) is already the
+/// source-world value, and a value that is no lifted function is no lifted self either.
+inline camel::core::type::Type *
+liftedSelfSourceType(camel::core::type::Type *type, bool unmovedIsLift = false) {
+    if (type == nullptr || type->code() != camel::core::type::TypeCode::Function) {
+        return nullptr;
+    }
+    auto *lifted = tt::as_ptr<camel::core::type::FunctionType>(type);
+    if (lifted == nullptr || !lifted->isInstanceOfTypeFunction("Jvp")) {
+        return nullptr;
+    }
+    const auto &moving = lifted->nominalValueArguments();
+    const bool moves   = !moving.empty() && moving.front().isInt() && moving.front().number != 0;
+    // An unmoved label is the boundary `Jvp<F>` (the answer of `jvp(f)`, no captures moving), which
+    // is already the source-world value; a caller that reads a **lifted code** by the label asks
+    // for its source-world type too (`unmovedIsLift`), because the lifted code says by its lineage
+    // that it is a lift and its label then names the source function the same way a moved one does.
+    if (!moves && !unmovedIsLift) {
+        return nullptr;
+    }
+    if (!moving.empty() && (!moving.front().isInt() || moving.front().number != 0) && !moves) {
+        return nullptr;
+    }
+    const auto layout = liftedCallLayoutOf(lifted, lifted->normTypesCount());
+    return layout.has_value() && layout->valuesFunction != nullptr
+               ? const_cast<camel::core::type::FunctionType *>(layout->valuesFunction)
+               : nullptr;
+}
+
 /// One half of the split while it is being built: the member's draft, the source graph it copies
 /// from, and the port this member gives each parameter of the source (`kInvalidNodeRef` where the
 /// half does not take that component -- the forward half does not take tangents, and the backward
@@ -470,6 +505,8 @@ struct Half {
     std::vector<char> seen;
     /// Which component of every parameter this half takes: false the value, true the tangent.
     bool tangent = false;
+    /// The answer of `reducesFunctions`, asked once per half.
+    mutable std::optional<bool> reducesFunctionsMemo;
     /// The backward half's residual captures: one closure port per residual, in the order
     /// `residualsOf` numbered them. A residual travels in the closure tuple of the `lin` the
     /// forward half builds, not in a parameter of this half -- which is
@@ -633,6 +670,16 @@ struct Half {
     }
 
     std::vector<gc_node_ref_t> halfInputsOf(gc_node_ref_t ref) const {
+        if (!tangent) {
+            // A lifted function value is copied as its source-world value
+            // (`copySourceWorldFunction`); what that copy is computed from is not every value the
+            // lifted node reads. A closure over moving captures is computed from the capture values
+            // alone (the directions are the other half's values); a call of a lifted graph that
+            // answers a function is computed from the values the call passes, not their tangents.
+            if (std::optional<std::vector<gc_node_ref_t>> reads = sourceWorldReadsOf(ref)) {
+                return *reads;
+            }
+        }
         if (const gc_node_ref_t member = constructionMemberOf(ref); member != rt::kInvalidNodeRef) {
             return {member};
         }
@@ -1279,7 +1326,8 @@ struct Half {
         // the walk could not finish (a cycle, a reference that is not a node) is a refusal, not a
         // node with a hole in its inputs.
         std::vector<gc_node_ref_t> inputs;
-        for (gc_node_ref_t input : halfInputsOf(ref)) {
+        const std::vector<gc_node_ref_t> namedInputs = halfInputsOf(ref);
+        for (gc_node_ref_t input : namedInputs) {
             // A constant has no producer, so either half can write it again: a half that reads one
             // takes it as available rather than as an operand that failed to arrive. Without this
             // the answer would turn on where a literal sits and not on what the half computes -- a
@@ -1329,6 +1377,17 @@ struct Half {
                     "not reachable");
             }
             inputs.push_back(copyOf[input]);
+        }
+        // A lifted function value the forward half reads is answered as the source-world value it
+        // is the lift of (`copySourceWorldFunction`); what that value is computed from is what
+        // `halfInputsOf` named for it, and the loop above copied it. A node that is no lifted
+        // function value is copied by the cases below, as it stands.
+        if (!tangent) {
+            if (const std::optional<bool> answered =
+                    copySourceWorldFunction(ref, node, inputs, refusal);
+                answered.has_value()) {
+                return *answered;
+            }
         }
         // The four families read as ordinary operators are cases by operator; every other
         // kind is a case by its kind (`node_operator.h`).
@@ -2150,6 +2209,341 @@ struct Half {
             draft.setSyncInputs(copyOf[ref], sync);
         }
         return true;
+    }
+
+    /// The **lifted code** a lifted function value names, with a lineage: a bind names its code by
+    /// the bind's own payload (the value's code graph), a call by the graph it calls. A graph a
+    /// lift wrote records the code it was made from (`GCGraph::lineage`); a source graph records
+    /// none, so a value whose code has no lineage is no lifted function value.
+    const rt::GCGraph *liftedCodeOf(gc_node_ref_t ref, const rt::GCNode *node) const {
+        const rt::GCGraph *code = nullptr;
+        if (node->kind == rt::GCNodeKind::Bind && program != nullptr) {
+            // A bind's target graph is named by the bind's payload; the view's callee query answers
+            // it only where the reference resolves through the program's tables, which a graph a
+            // lift made in a group of its own is not always found by.
+            if (const auto bound = rt::bindOf(*source, ref)) {
+                code = program->graph(bound->target);
+            }
+        }
+        if (code == nullptr) {
+            code = calleeOf(ref);
+        }
+        return code != nullptr && rt::isValid(code->lineage()) ? code : nullptr;
+    }
+
+    /// The source code graph a lifted graph names: the lineage graph, looked for where the lift
+    /// read the code from (the program the cut reads, the graphs the lifted graph references).
+    const rt::GCGraph *primalOf(GraphId id) const {
+        if (!rt::isValid(id)) {
+            return nullptr;
+        }
+        if (program != nullptr) {
+            if (const rt::GCGraph *found = program->graph(id); found != nullptr) {
+                return found;
+            }
+        }
+        for (const rt::GCGraph *candidate : source->refs()) {
+            if (candidate != nullptr && candidate->id() == id) {
+                return candidate;
+            }
+        }
+        return nullptr;
+    }
+
+    /// Whether `ref` is the callee of a call through a value: the first `with` input of a `Call`
+    /// (`nodevm.cpp#NodeVMSchedPass::run` reads `withInputs().front()` for the callee). A call
+    /// through a function value is the call of the value's `split` half, so the half keeps the
+    /// lifted self the lift made where the value itself may be reduced to its source-world
+    /// function: the lifted self `jvp(v)` is what `split` cuts, and its value half answers
+    /// `(result, lin)` at the call's value arguments.
+    bool isCalleeValue(gc_node_ref_t ref) const {
+        const size_t count = source->nodeCount();
+        for (gc_node_ref_t r = 0; r < count; ++r) {
+            const rt::GCNode *candidate = source->node(r);
+            if (candidate == nullptr || candidate->kind != rt::GCNodeKind::Call) {
+                continue;
+            }
+            const std::span<const gc_node_ref_t> with =
+                source->view().inputs(r, camel::graph::PortGroup::Context);
+            if (!with.empty() && with.front() == ref) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Whether this forward half reduces the lifted function values it reads to the source-world
+    /// values they lift (`copySourceWorldFunction`). A lift that closed a function value over
+    /// captures that move made a closure whose captures carry directions; the forward half does not
+    /// take tangents, so it cannot read that closure and answers the source-world closure instead.
+    /// Every lifted function value of such a graph is read in the source world together -- a call's
+    /// arguments and its callee reduce or stay by the same answer -- so the question is asked of
+    /// the graph once: a lifted graph holding no such closure keeps every lifted function value
+    /// lifted, and its calls are the cuts of the lifted callees at their lifted arguments, as the
+    /// cut of a lifted call reads its own lifted signature. Reducing the lifted self of a plain
+    /// function there would hand a lifted callee's cut the source-world function, whose type is not
+    /// the lifted one its parameter names.
+    bool reducesFunctions() const {
+        if (reducesFunctionsMemo.has_value()) {
+            return *reducesFunctionsMemo;
+        }
+        bool reduces = false;
+        if (!tangent) {
+            const size_t count = source->nodeCount();
+            for (gc_node_ref_t r = 0; r < count && !reduces; ++r) {
+                const rt::GCNode *node = source->node(r);
+                if (node == nullptr || node->kind != rt::GCNodeKind::Bind) {
+                    continue;
+                }
+                if (liftedCodeOf(r, node) == nullptr) {
+                    continue;
+                }
+                if (!source->view().inputs(r, camel::graph::PortGroup::Context).empty()) {
+                    reduces = true;
+                }
+            }
+        }
+        reducesFunctionsMemo = reduces;
+        return reduces;
+    }
+
+    /// A **lifted function value**: the code it names (a lift's graph) and the source-world type it
+    /// is the lift of. The source-world type is the label's source function
+    /// (`liftedSelfSourceType`) where the label names one -- moved captures, a moved `with` prefix,
+    /// or a value place that is itself a function -- and the source code's own type otherwise
+    /// (`__g_...` closures a lift made from a signature with no label to read). A closure the lift
+    /// made over captures that move names a lifted code here, and so does a call of a lifted graph
+    /// that answers a function; a function-answering operator (`transforms:lift_X` is the source's
+    /// `transforms:X`) names no code but its type; a source closure is no lifted value at all. A
+    /// lifted self read as a call's callee is not reduced (`isCalleeValue`): the call is the call
+    /// of the self's `split`, and the operand the self lifts passes the half unchanged.
+    /// Whether `ref` is `jvp(v)` where `v` is the source-world function the lift read: the lifted
+    /// self of a function value the lift could not name the code of. The law names no lifted self
+    /// for a function of no ordinary parameter by its type alone (`liftedShapeOf` answers none), so
+    /// the self is read from its operand: `v` is a function value in the source world -- not
+    /// itself a lifted signature -- and the operator takes it alone.
+    bool isLiftedSelf(gc_node_ref_t ref, const rt::GCNode *node) const {
+        if (node == nullptr || node->kind != rt::GCNodeKind::Oper) {
+            return false;
+        }
+        const auto *body = source->nodeBodyAs<rt::GCOperBody>(ref);
+        if (body == nullptr || body->uri() != "transforms:jvp") {
+            return false;
+        }
+        const std::span<const gc_node_ref_t> operands = source->normInputsOf(ref);
+        if (operands.size() != 1) {
+            return false;
+        }
+        const rt::GCNode *operand = source->node(operands.front());
+        if (operand == nullptr || operand->dataType() == nullptr ||
+            operand->dataType()->code() != TypeCode::Function) {
+            return false;
+        }
+        return !isLiftedCalleeType(
+            tt::as_ptr<FunctionType>(const_cast<Type *>(operand->dataType())));
+    }
+
+    struct LiftedFunction {
+        const rt::GCGraph *code = nullptr;
+        Type *sourceType        = nullptr;
+    };
+    std::optional<LiftedFunction>
+    liftedFunctionOf(gc_node_ref_t ref, const rt::GCNode *node) const {
+        if (tangent || node == nullptr || !reducesFunctions()) {
+            return std::nullopt;
+        }
+        const bool call = node->kind == rt::GCNodeKind::Func;
+        const bool bind = node->kind == rt::GCNodeKind::Bind;
+        const bool oper = node->kind == rt::GCNodeKind::Oper;
+        if (!call && !bind && !oper) {
+            return std::nullopt;
+        }
+        if (oper && isCalleeValue(ref) && isLiftedSelf(ref, node)) {
+            // A lifted self read as a callee stays lifted: `split` of the self is the call's cut,
+            // and the operand the self lifts is the source-world value the call passes unchanged.
+            // Reducing the self to its operand would hand the half the plain function whose lift
+            // the call reads, and the lift of a closure of no ordinary parameter is no `jvp`
+            // application the operator takes (`liftSignature(F, 0)` is refused for such a code).
+            return std::nullopt;
+        }
+        const rt::GCGraph *code = nullptr;
+        if (!oper) {
+            code = liftedCodeOf(ref, node);
+            if (code == nullptr) {
+                return std::nullopt;
+            }
+        }
+        Type *sourceType = liftedSelfSourceType(const_cast<Type *>(node->dataType()), true);
+        if (sourceType == nullptr && code != nullptr) {
+            // A lift of a graph the label does not name (a signature with no argument to attach):
+            // the source code says what the value is. A **call** answers what the source code
+            // answers, not the code's own type -- `jvp(seed_of)(value, tangent)` answers a pair,
+            // the source `seed_of(value)` a float, and reading the code's type for it would make
+            // the source-world call answer its own function.
+            if (const rt::GCGraph *primal = primalOf(code->lineage());
+                primal != nullptr && primal->funcType() != nullptr) {
+                sourceType = call ? primal->funcType()->exitType() : primal->funcType();
+            }
+        }
+        // A lifted **function value** this half may reduce: its source-world value is a function.
+        // The lifted answer of any other node is the lift's pair, which the half copies as it
+        // stands (the operator cases and the call cases below).
+        if (sourceType == nullptr || sourceType->code() != TypeCode::Function) {
+            return std::nullopt;
+        }
+        if (call && (code->funcType() == nullptr || valuePortsOf(code->funcType()).empty())) {
+            return std::nullopt;
+        }
+        return LiftedFunction{code, sourceType};
+    }
+
+    /// The reads of a **lifted function value** the forward half reduces to its source-world value
+    /// (`copySourceWorldFunction`): a closure the lift made over captures that move is read through
+    /// the capture **values** alone -- the directions the lifted code takes after them are values
+    /// of the second half, and a forward half that walked into them would read a parameter's
+    /// tangent. Empty for every other node.
+    std::optional<std::vector<gc_node_ref_t>> sourceWorldReadsOf(gc_node_ref_t ref) const {
+        if (tangent) {
+            return std::nullopt;
+        }
+        const rt::GCNode *node = source->node(ref);
+        if (!liftedFunctionOf(ref, node).has_value()) {
+            return std::nullopt;
+        }
+        if (node->kind == rt::GCNodeKind::Func) {
+            // A call of a lifted graph that answers a function is read through the values the call
+            // passes, not their tangents: the ports of the lifted code's signature that are value
+            // places (`valuePortsOf`), then the values it carries (`callCarriesOf`).
+            const rt::GCGraph *code = liftedCodeOf(ref, node);
+            if (code == nullptr || code->funcType() == nullptr) {
+                return std::nullopt;
+            }
+            const std::vector<size_t> valuePorts = valuePortsOf(code->funcType());
+            if (valuePorts.empty()) {
+                return std::nullopt;
+            }
+            const std::vector<gc_node_ref_t> all = dataInputsOf(source->view(), ref);
+            std::vector<gc_node_ref_t> reads;
+            reads.reserve(valuePorts.size());
+            for (size_t port : valuePorts) {
+                if (port < all.size()) {
+                    reads.push_back(all[port]);
+                }
+            }
+            for (gc_node_ref_t carry : callCarriesOf(*source, ref)) {
+                reads.push_back(carry);
+            }
+            return reads;
+        }
+        if (node->kind != rt::GCNodeKind::Bind) {
+            // An operator's operands are all source-world values already: a lifted operator reads
+            // the lifted operands its source-world counterpart is computed from, and nothing else.
+            return std::nullopt;
+        }
+        const std::span<const gc_node_ref_t> held =
+            source->view().inputs(ref, camel::graph::PortGroup::Context);
+        if (held.size() % 2 != 0) {
+            return std::nullopt;
+        }
+        return std::vector<gc_node_ref_t>(held.begin(), held.begin() + held.size() / 2);
+    }
+
+    /// The forward half's copy of a **lifted function value** as the source-world value it is the
+    /// lift of. The lift replaced every value by its lift: a closure over captures that move by the
+    /// lifted code closed over the captures and their directions, a function-answering operator by
+    /// the lifted operator over the lifted operand, a call of a lifted graph by a call of the lift.
+    /// The forward half answers in the source world -- the value the source expression computed --
+    /// so reading the lifted value would take the directions of the captures, which this half does
+    /// not have (`split_internal.h`, the Port case refuses them). The source-world value is
+    /// `liftedSelfSourceType` of the lifted one: the closure's code is the graph the lifted code
+    /// names its lineage after, closed over the capture values; a function-answering operator is
+    /// the same operator (the lift's `transforms:lift_X` is the source's `transforms:X`, and
+    /// `reinterp` and `jvp` are their own) over the source-world operands; a call of a lifted graph
+    /// is the call of the graph that lift names. Nothing for a node that is no lifted function
+    /// value: the half copies it as it stands. The caller has already copied the operands
+    /// `halfInputsOf` names.
+    std::optional<bool> copySourceWorldFunction(
+        gc_node_ref_t ref, const rt::GCNode *node, const std::vector<gc_node_ref_t> &inputs,
+        SplitGraph &refusal) {
+        const std::optional<LiftedFunction> lifted = liftedFunctionOf(ref, node);
+        if (!lifted.has_value()) {
+            return std::nullopt;
+        }
+        Type *const sourceType = lifted->sourceType;
+        if (node->kind == rt::GCNodeKind::Func) {
+            const rt::GCGraph *code = lifted->code;
+            const size_t carries    = callCarriesOf(*source, ref).size();
+            if (carries > inputs.size()) {
+                return refuseAt(
+                    refusal,
+                    source->view(),
+                    ref,
+                    "a call of a lifted function",
+                    "the call names fewer values than it has `with` positions, so its source-world "
+                    "call has no argument list to pass");
+            }
+            const GraphId primal = code->lineage();
+            const gc_node_ref_t made =
+                draft.addFuncNode(primal, sourceType, 0, draft.allocateRuntimeSlot(sourceType));
+            const size_t normCount = inputs.size() - carries;
+            if (normCount > 0) {
+                draft.setNormInputs(made, std::span<const gc_node_ref_t>(inputs.data(), normCount));
+            }
+            if (carries > 0) {
+                draft.setWithInputs(
+                    made,
+                    std::span<const gc_node_ref_t>(inputs.data() + normCount, carries));
+            }
+            draft.addDependency(primal);
+            copyOf[ref] = made;
+            return made != rt::kInvalidNodeRef;
+        }
+        if (node->kind == rt::GCNodeKind::Bind) {
+            const GraphId primal = lifted->code->lineage();
+            copyOf[ref]          = draft.addBindNode(primal, sourceType, inputs);
+            draft.addDependency(primal);
+            return copyOf[ref] != rt::kInvalidNodeRef;
+        }
+        if (node->kind != rt::GCNodeKind::Oper) {
+            return std::nullopt;
+        }
+        const auto *body = source->nodeBodyAs<rt::GCOperBody>(ref);
+        if (body == nullptr) {
+            return std::nullopt;
+        }
+        const std::string_view uri = body->uri();
+        if (isLiftedSelf(ref, node)) {
+            // `jvp(v)` in lifted code is the lifted self of the source-world value `v`: the value
+            // itself is what the source-world half holds, so the reduction hands the operand's
+            // copy through (the same reading `isLiftedSelf` makes for the reader).
+            if (inputs.size() != 1) {
+                return refuseAt(
+                    refusal,
+                    source->view(),
+                    ref,
+                    "a lifted function value",
+                    "the lift operator takes one operand, and the source-world half reads the "
+                    "value it lifts as that one");
+            }
+            copyOf[ref] = inputs.front();
+            return true;
+        }
+        std::string primalUri;
+        if (uri == "transforms:lift_first_with_as_param") {
+            primalUri = "transforms:first_with_as_param";
+        } else if (uri == "transforms:lift_split_transpose") {
+            primalUri = "transforms:split_transpose";
+        } else if (uri == "transforms:lift_transpose") {
+            primalUri = "transforms:transpose";
+        } else if (uri == "transforms:reinterp" || uri == "transforms:jvp") {
+            primalUri = std::string(uri);
+        } else {
+            return std::nullopt;
+        }
+        const gc_node_ref_t made = draft.addOperNode(sourceType, nullptr, primalUri);
+        placeCallArguments(made, ref, inputs);
+        copyOf[ref] = made;
+        return made != rt::kInvalidNodeRef;
     }
 
     /// Copies everything `root` needs, inputs first, and answers whether the half is complete.

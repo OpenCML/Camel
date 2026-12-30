@@ -1,0 +1,21 @@
+// The inner transform is taken of a closure with no ordinary parameter that reads a moving capture:
+// `grad(func <y: float>() { y * x })<1.0>()` answers x, so the outer function is `x * x` and the
+// outer gradient at x = 1 is 2x = 2.
+//
+// The inner transform is a closure of no ordinary parameter over the moving capture `x`, so the
+// inner cut's linear half takes that capture's direction and the outer backward half reads the
+// term `x * d(value)/dx` through it. `confusion` answers its right 1.0 only because there the
+// inner answer is the constant 1 and `d(value)/dx = 0`.
+import { grad } from vjp
+
+with <x: float>
+func outer() => float {
+    return x * grad(func <y: float>() {
+        y * x
+    })<1.0>()
+}
+
+func main() sync {
+    let d = grad(outer)<1.0>()
+    'zero_arg_linear_half d={}'->format<d>->println
+}

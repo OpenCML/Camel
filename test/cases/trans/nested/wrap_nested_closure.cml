@@ -1,0 +1,19 @@
+// Two layers of `wrap` over a named function: `wrap(g)` answers `x => g(x) * 2.0`, so
+// `wrap(wrap(sq))` with `sq(x) = x * x` is `4 * x^2`. At x = 3 the value is 36.0 and the pullback
+// at cotangent 1.0 answers the one-parameter cotangent (24.0) = 8x: the outer closure holds the
+// inner one as its captured function value, the inner one closes over `sq`, and the lift reaches
+// both, so the derivative is read rather than refused.
+import { vjp } from vjp
+
+func sq(x: float) => float { x * x }
+
+func wrap(g: (x: float) => float) => (x: float) => float {
+    return func (x: float) => float { g(x) * 2.0 }
+}
+
+func main() sync {
+    let h = wrap(wrap(sq))
+    let (y, pb) = vjp(h)(3.0)
+    let d = pb(1.0)
+    'wrap_nested y={} d={}'->format<y, d>->println
+}
