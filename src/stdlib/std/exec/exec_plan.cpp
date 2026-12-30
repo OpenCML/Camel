@@ -5879,10 +5879,22 @@ void requestSlotTable(bool wanted) {
 bool slotTableRequested() { return g_slotTableRequested.load(std::memory_order_relaxed); }
 
 std::span<const ExecPlan::SlotRow> ExecPlan::slotRowSegment(size_t position, uint32_t scope) const {
+    // A position whose rows are only scope zero's has one segment with scope zero; the paths
+    // that ask for their own scope fall back to it (the rows belong to no structure).
+    const SlotRowSegment *common = nullptr;
     for (const SlotRowSegment &segment : slotRowSegments) {
-        if (segment.position == position && segment.scope == scope) {
+        if (segment.position != position) {
+            continue;
+        }
+        if (segment.scope == scope) {
             return {slotRows.data() + segment.begin, segment.end - segment.begin};
         }
+        if (segment.scope == 0) {
+            common = &segment;
+        }
+    }
+    if (common != nullptr) {
+        return {slotRows.data() + common->begin, common->end - common->begin};
     }
     return {};
 }

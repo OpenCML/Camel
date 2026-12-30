@@ -1285,9 +1285,12 @@ class ExecPlan {
     // moves (the target takes the source's reference, the source slot is empty) or drops (the
     // source slot's reference is given back, the slot is empty) it. A read takes nothing: an
     // operator's result owns its own reference, and an operator that answers its argument adds one
-    // itself. Two more row kinds are the check's view of the node and not actions of a back end:
-    // `Make` is the node at the position making its own value in its slot, `Read` is a use the node
-    // makes of a slot (the check asks the source is full, the node itself does nothing else).
+    // itself. A round that hands out a run spreads it into the collection's elements (`Spread`: the
+    // run's members become the holder's, the run's slot empties unless the run is kept and each
+    // member copied, the holder keeps its own reference). Two more row kinds are the check's view
+    // of the node and not actions of a back end: `Make` is the node at the position making its own
+    // value in its slot, `Read` is a use the node makes of a slot (the check asks the source is
+    // full, the node itself does nothing else).
     // Rows are keyed by topo position; position `topo.size()` is the graph's end, where the result
     // is handed to the caller and every other slot is empty. A row at a branch's head or merge may
     // belong to one arm alone: `scope` is zero for a row every path runs, or one plus the arm's
@@ -1320,6 +1323,10 @@ class ExecPlan {
                     // reference or a constant keeps the tuple and copies each member instead. A
                     // target that is not a frame slot is where the member is installed (an
                     // array's element), and leaves every frame slot's fullness as it was
+        Spread = 6, // the run in `from` is spread into the holder `to` (an array's or stream's
+                    // elements): whole action, both full before it, the run's slot empties and the
+                    // holder keeps its own; a run of more than one reference keeps the run and
+                    // copies each member instead (`unpackCopies`), as Unpack does
     };
     /// Where a row reads from or writes to. `FrameSlot` is a data slot of this plan's frame; the
     /// other holders are outside the frame's slot table: a graph constant (source only), a callee's
@@ -1373,7 +1380,9 @@ class ExecPlan {
     std::vector<SlotRow> slotRows;           // the laid-out rows, segment by segment
     std::vector<SlotRef> slotRowUnpackPorts; // Unpack rows' port slots, by row
     /// The rows of one segment of the laid-out table, in the order the executor runs them (reads,
-    /// copies, unpacks, moves, makes, drops). Empty when no segment of that pair holds rows.
+    /// copies, unpacks, spreads, moves, makes, drops). Empty when no segment of that pair holds
+    /// rows. A position whose rows are only scope zero's has one segment with scope zero; a path
+    /// that asks for its own scope there gets that segment.
     std::span<const SlotRow> slotRowSegment(size_t position, uint32_t scope) const;
     /// Every segment of one position, by scope (empty when the position has no rows).
     std::span<const SlotRowSegment> slotRowSegmentsAt(size_t position) const;

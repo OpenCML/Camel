@@ -92,7 +92,7 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
         if (row.from.kind == SlotHolderKind::FrameSlot) {
             widest = std::max(widest, static_cast<gc_data_idx_t>(row.from.index));
         }
-        if (row.to.kind == SlotHolderKind::FrameSlot) {
+        if (row.to.kind == SlotHolderKind::FrameSlot || row.to.kind == SlotHolderKind::Element) {
             widest = std::max(widest, static_cast<gc_data_idx_t>(row.to.index));
         }
     }
@@ -185,6 +185,22 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
                 if (target.kind == SlotHolderKind::FrameSlot) {
                     state[target.index] = 1;
                 }
+            }
+            return true;
+        }
+        case SlotRowKind::Spread: {
+            // One whole action: the run and the holder are full before it; the run's members become
+            // the holder's elements and the holder keeps its own reference. The run's slot empties
+            // unless the run is kept and each member copied.
+            const bool fromSlot = row.from.kind == SlotHolderKind::FrameSlot;
+            if (fromSlot && !holds(row.from)) {
+                return says(std::format("spread of empty slot {}", row.from.index));
+            }
+            if (!holds(row.to)) {
+                return says(std::format("spread into empty holder {}", row.to.index));
+            }
+            if (fromSlot && !row.unpackCopies) {
+                state[row.from.index] = 0;
             }
             return true;
         }

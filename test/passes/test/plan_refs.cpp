@@ -242,7 +242,7 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
         // stopped it; a table that fails the check prints its rows under PLAN_SLOTS_ROW.
         {
             const ExecPlan::SlotCheck check = plan.checkSlotOwnership();
-            size_t copies = 0, moves = 0, drops = 0, makes = 0, reads = 0, unpacks = 0;
+            size_t copies = 0, moves = 0, drops = 0, makes = 0, reads = 0, unpacks = 0, spreads = 0;
             for (const ExecPlan::SlotRow &row : plan.slotRows) {
                 switch (row.kind) {
                 case ExecPlan::SlotRowKind::Copy: ++copies; break;
@@ -251,10 +251,12 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
                 case ExecPlan::SlotRowKind::Make: ++makes; break;
                 case ExecPlan::SlotRowKind::Read: ++reads; break;
                 case ExecPlan::SlotRowKind::Unpack: ++unpacks; break;
+                case ExecPlan::SlotRowKind::Spread: ++spreads; break;
                 }
             }
             os << "PLAN_SLOTS " << name << " rows " << plan.slotRows.size() << " copy " << copies
                << " move " << moves << " drop " << drops << " make " << makes << " read " << reads << " unpack " << unpacks
+               << " spread " << spreads
                << " checked " << (check.checked ? "yes" : "no") << " passed "
                << (check.passed ? "yes" : "no") << " reason "
                << (check.reason.empty() ? std::string_view("none")
@@ -273,11 +275,12 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
                 }
                 return std::string_view("?");
             };
-            const bool debug = name == "main";
+            const bool debug = name == "main" || std::getenv("CAMEL_PLAN_ROWS") != nullptr;
             if (debug) {
                 // The diagnostics the reading of the repetitions was designed from: a graph's
                 // repetition records and the slot of every node of the order it runs in. Only a
                 // program's own graph says these; the graphs it imports would flood the reading.
+                // Setting CAMEL_PLAN_ROWS names any graph the environment asks about.
                 for (const ExecBranch &branch : plan.branches) {
                     os << "PLAN_SLOTS_ARM " << name << " pick " << branch.pick << " head "
                        << branch.head << " merge " << branch.merge;
@@ -327,6 +330,20 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
                     }
                     os << "\n";
                 }
+                for (size_t ji = 0; ji < plan.joins.size(); ++ji) {
+                    const ExecJoin &join = plan.joins[ji];
+                    os << "PLAN_SLOTS_JOIN " << name << " at " << join.position << " begin "
+                       << join.begin << " slot " << join.slot << " inputs";
+                    for (const gc_data_idx_t slot : join.inputSlots) {
+                        os << " " << slot;
+                    }
+                    os << " segments";
+                    for (const ExecJoinSegment &segment : join.segments) {
+                        os << " " << segment.begin << ".." << segment.end << "@"
+                           << segment.resultSlot << (segment.spread ? "s" : "");
+                    }
+                    os << "\n";
+                }
                 for (size_t li = 0; li < plan.loops.size(); ++li) {
                     const ExecLoop &loop = plan.loops[li];
                     os << "PLAN_SLOTS_LOOP " << name << " at " << loop.position << " begin "
@@ -345,12 +362,36 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
                        << " iterable " << loop.iterableSlot << " round " << loop.roundSlot
                        << " roundValue " << loop.roundValueSlot << " indexPort "
                        << loop.indexPortSlot << " bodyResult " << loop.bodyResultSlot
+                       << " bodyResultNode " << loop.bodyResultNode
                        << " condResult " << loop.condResultSlot << " filterResult "
                        << loop.filterResultSlot << " stateSlots";
                     for (uint32_t j = 0; j < loop.stateCount && loop.stateComponents; ++j) {
                         os << " " << loop.stateSlots[j];
                     }
+                    if (loop.keyed) {
+                        os << " keyedBody " << loop.keyedBodyBegin << ".." << loop.keyedBodyEnd
+                           << " keyedSources " << loop.keyedSources.size();
+                        for (size_t r = 0; r < loop.keyedKeys.size(); ++r) {
+                            const ExecEachKeyedRegion &entry = loop.keyedKeys[r];
+                            os << " key" << r << " " << entry.begin << ".." << entry.end
+                               << " result " << entry.resultSlot << " portAt " << entry.portOffset;
+                        }
+                        for (size_t r = 0; r < loop.keyedConds.size(); ++r) {
+                            const ExecEachKeyedRegion &entry = loop.keyedConds[r];
+                            os << " cond" << r << " " << entry.begin << ".." << entry.end
+                               << " result " << entry.resultSlot << " portAt " << entry.portOffset;
+                        }
+                    }
                     os << " slots";
+                    if (loop.handsOutARun) {
+                        os << " handed";
+                    }
+                    if (!loop.collectionSlotList.empty()) {
+                        os << " colSlots";
+                        for (const gc_data_idx_t slot : loop.collectionSlotList) {
+                            os << " " << slot;
+                        }
+                    }
                     const size_t from = loop.slotsOffset;
                     const size_t to = li + 1 < plan.loops.size()
                                           ? plan.loops[li + 1].slotsOffset
@@ -372,8 +413,48 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
                     }
                     os << "\n";
                 }
+                // The laid-out segments as the executor and the check read them: one line per
+                // segment, then its rows in the segment's order. A position whose rows are only
+                // scope zero's prints one segment with scope zero; a repetition's entry moment
+                // prints scope entry, its rows alone; an arm's rows at a branch head print scope
+                // arm, its rows alone.
+                const auto rowKindName = [](ExecPlan::SlotRowKind kind) {
+                    switch (kind) {
+                    case ExecPlan::SlotRowKind::Copy: return std::string_view("copy");
+                    case ExecPlan::SlotRowKind::Move: return std::string_view("move");
+                    case ExecPlan::SlotRowKind::Drop: return std::string_view("drop");
+                    case ExecPlan::SlotRowKind::Make: return std::string_view("make");
+                    case ExecPlan::SlotRowKind::Read: return std::string_view("read");
+                    case ExecPlan::SlotRowKind::Unpack: return std::string_view("unpack");
+                    case ExecPlan::SlotRowKind::Spread: return std::string_view("spread");
+                    }
+                    return std::string_view("?");
+                };
+                for (const ExecPlan::SlotRowSegment &segment : plan.slotRowSegments) {
+                    os << "PLAN_SLOTS_SEG " << name << " at " << segment.position << " scope "
+                       << segment.scope << " begin " << segment.begin << " end " << segment.end
+                       << "\n";
+                }
+                for (const ExecPlan::SlotRowSegment &segment : plan.slotRowSegments) {
+                    for (uint32_t r = segment.begin; r < segment.end; ++r) {
+                        const ExecPlan::SlotRow &row = plan.slotRows[r];
+                        os << "PLAN_SLOTS_SEGROW " << name << " at " << segment.position << " seg "
+                           << segment.scope << " scope " << row.scope << " "
+                           << rowKindName(row.kind) << " from " << holderName(row.from.kind) << " "
+                           << row.from.index << " to " << holderName(row.to.kind) << " "
+                           << row.to.index;
+                        if (row.kind == ExecPlan::SlotRowKind::Unpack) {
+                            os << " ports " << row.portsOffset << " " << row.portCount << " copies "
+                               << row.unpackCopies;
+                        }
+                        if (row.kind == ExecPlan::SlotRowKind::Spread) {
+                            os << " copies " << row.unpackCopies;
+                        }
+                        os << "\n";
+                    }
+                }
             }
-            if (check.checked && !check.passed) {
+            if (check.checked && (!check.passed || std::getenv("CAMEL_PLAN_ROWS") != nullptr)) {
                 for (const ExecBranch &branch : plan.branches) {
                     os << "PLAN_SLOTS_BRANCH " << name << " pick " << branch.pick
                        << " value " << branch.value << " head " << branch.head << " merge "
@@ -397,8 +478,9 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
                                          : row.kind == ExecPlan::SlotRowKind::Move ? "move"
                                          : row.kind == ExecPlan::SlotRowKind::Drop ? "drop"
                                          : row.kind == ExecPlan::SlotRowKind::Make ? "make"
-                                                                                   : row.kind == ExecPlan::SlotRowKind::Unpack ? "unpack"
-                                                                                   : "read";
+                                         : row.kind == ExecPlan::SlotRowKind::Unpack ? "unpack"
+                                         : row.kind == ExecPlan::SlotRowKind::Spread ? "spread"
+                                         : "read";
                         os << "PLAN_SLOTS_ROW " << name << " at " << segment.position << " " << kind
                            << " from " << holderName(row.from.kind) << " " << row.from.index
                            << " to " << holderName(row.to.kind) << " " << row.to.index;
