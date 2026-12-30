@@ -2,8 +2,3 @@
 id = "C-1216-1188"
 do = "S6：BIND 目标按名（bindTargets 并进 functionValueName，graph.cpp:1464 扩到 Func+Bind）；删 rebindProgramGraphRefs（program.cpp/program.h/builder_cache.cpp）；余 11 条运行期持有 program 的 exemptions 收掉。"
 done = "BIND 目标按名、rebindProgramGraphRefs 删净；余 11 条运行期持有：10 条收掉、Stream 经 updateRefs 跟踪（同 Handle：图空间分配、relocate 写回、释放 unpin、cloneAt 取持有；配方唯一持有者中途回收用例四后端；计数 0 泄漏）；全层读数不回退、对表 NEW 0。"
-
-[[card]]
-id = "C-1216-1208"
-do = "S5 续：整程序操作收函数值，遍的产物是函数值（线 next：余 `function->program()` 34、`adoptProgram` 16、`producedHold_` 2、`collectGivenProgram` 3；S6 已随 1188 收）。先量现尖各处余数（旧快照可能已变），再按「整程序操作收函数值」收剩余；已无余量则报结线。"
-done = "现尖逐处余数与清单；按「整程序操作收函数值、遍产物是函数值」收剩余，每处写明改由哪条函数值记录；点名读数与 `-Changed` 对 402 表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"

@@ -607,3 +607,5 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 - lane-nvm-residual 先量（`8266326969c`）：`function->program()` 0、`adoptProgram` 0、`producedHold_` 0、`collectGivenProgram` 0（变体亦 0；旧 34/16/2/3 是 1160 前，1160 在批 46）。S5 形状已齐：`adoptFunction` 10/`adoptClosure` 9、`appendGivenClosureGraphIds` 4、`PassRunResult{function,functionRoot}`、`applyRegisteredPass(const Function*,…)`/`checkPassBoundary(Function,Function)`、函数值本体只含图+环境表+捕获。
 - 非余量：`PassRunResult::program`（kept-by-another-root 视图）、流水线 provisional set、pass 接口 program 底座；**`StaticProgramFunction`（`compile/gir/static_function.h:75`）判非余量**——compile 侧程序载体，值级 transform 自建程序、编码成运行期 `::Function(graph, table)`，不是函数值记所属程序。
 - 裁：1208 空枝结线（不换基、不点 -Changed）；1188 落点后跑 5 个点名结线读数（`compile/module_cache_rule_tag`、`modules/array_whole`、`modules/graph`、`opt/inline_rule_tag`、`tools/unitcache`）并写枝底；**函数值常驻线两条 done 已到，报决策者定下一步**。
+
+## 2026-12-30T12:54+08:00 关卡 C-1216-1208（684a164a9d）：S5 四计数全 0（function->program()/adoptProgram/producedHold_/collectGivenProgram）；StaticProgramFunction 判非余量；空枝结线；1188 落点后 5 点名读数
