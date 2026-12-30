@@ -98,8 +98,12 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
     }
     answer.checked       = true;
     // One segment of the table handed in, the way the plan's own lookup reads its segments: the
-    // path's scope, falling back to the position's scope-zero segment.
-    const auto rowSegment = [&](size_t position, uint32_t scope) -> std::span<const SlotRow> {
+    // path's scope, falling back to the position's scope-zero segment. A moment of a structure
+    // (an entry before the first position, an arm's own rows at its branch's head) is not a path
+    // position: its rows are the ones the table wrote for that scope alone, and the scope-zero
+    // rows of the head ran already as the ordinary position the moment stands at.
+    const auto rowSegment =
+        [&](size_t position, uint32_t scope, bool exact) -> std::span<const SlotRow> {
         const SlotRowSegment *common = nullptr;
         for (const SlotRowSegment &segment : segments) {
             if (segment.position != position) {
@@ -108,7 +112,7 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
             if (segment.scope == scope) {
                 return {rows.data() + segment.begin, segment.end - segment.begin};
             }
-            if (segment.scope == 0) {
+            if (!exact && segment.scope == 0) {
                 common = &segment;
             }
         }
@@ -248,7 +252,7 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
     // one that moment belongs to, and its segment holds that moment's rows alone.
     const auto runRows = [&](size_t position, std::vector<uint8_t> &state, int mode) {
         const uint32_t scope = (mode == 2 || !armPath.empty()) ? armPath.back() : 0u;
-        for (const SlotRow &row : rowSegment(position, scope)) {
+        for (const SlotRow &row : rowSegment(position, scope, mode == 2)) {
             if (!applyRow(row, state, position)) {
                 return false;
             }
@@ -536,7 +540,7 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
             const gc_data_idx_t slot = tail < dataIndexByRef.size() ? dataIndexByRef[tail] : 0;
             const bool constant      = graph.view().kindOf(tail) == camel::graph::NodeKind::Data;
             bool handed              = false;
-            for (const SlotRow &row : rowSegment(topo.size(), 0)) {
+            for (const SlotRow &row : rowSegment(topo.size(), 0, false)) {
                 if (row.to.kind != SlotHolderKind::Return || row.to.index != 0) {
                     continue;
                 }
