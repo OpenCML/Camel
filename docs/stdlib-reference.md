@@ -9071,7 +9071,6 @@ ref: (v: T) => T&
 
 A new box holding `v`, and a handle to it. The box is a new resource: the value written into it
 is the value `v` gives, not a `var` the program handed in.
-@pure
 
 - Example: `get(ref(3))` gives `3`
 
