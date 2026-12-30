@@ -1208,6 +1208,29 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
         return written;
     };
+    // A call whose resolution the checker chose (or left open for the builder) carries each
+    // argument's position in the argument's own record: the declaration's parameter with only
+    // the variables the checker had bound when it read that argument. Read only that cell; the
+    // signature the builder resolved beside it would put a variable bound from the argument
+    // itself into the argument's position. A call the checker did not answer this way keeps the
+    // fallback the builder has always had for that path (assignment's right side keeps the place's
+    // type, which is not a declaration's parameter).
+    const GCT::TypedTree::TypedNode *callTyped = typedRecordOf(gct);
+    const GCT::TypedTree::ResolutionRecord *callResolution =
+        callTyped != nullptr ? callTyped->resolution.get() : nullptr;
+    const bool resolvedCall =
+        callResolution != nullptr &&
+        (callResolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected ||
+         callResolution->status == GCT::TypedTree::ResolutionRecord::Status::Undecided);
+    bool argumentExpectationsRecorded = false;
+    if (resolvedCall) {
+        for (size_t i = 1; i < gct->size(); ++i) {
+            if (typedArgumentExpectationRecorded(gct->at(i))) {
+                argumentExpectationsRecorded = true;
+                break;
+            }
+        }
+    }
     for (size_t i = 1; i < gct->size(); i++) {
         const size_t slot = normSlotOf(i - 1);
         Type *wanted      = argumentSignature && slot < argumentSignature->normTypesCount()
@@ -1222,6 +1245,9 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                              (restTemplate->funcType->normIsConstasAt(at) || at < restFixedCount)
                          ? restTemplate->funcType->normTypeAt(at)
                          : nullptr;
+        }
+        if (argumentExpectationsRecorded && !(isAssignment && i == 2)) {
+            wanted = typedArgumentExpectedOf(gct->at(i));
         }
         if (isAssignment && i == 2 && assignedType != nullptr) {
             wanted = assignedType;

@@ -1,0 +1,8 @@
+/**
+ * The arguments a rest pack takes after the fixed parameter have no position: `println`'s first
+ * argument fixes its `T`, and every argument left over keeps the type it is written with.
+ */
+func main() sync {
+    println(1, 'x', 2.0, true)
+    println('y', 1, false)
+}

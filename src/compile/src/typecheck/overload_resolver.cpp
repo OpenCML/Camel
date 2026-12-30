@@ -564,6 +564,10 @@ struct Fit {
     /// What the condition oracle found wrong with this candidate's `when` condition, when the
     /// condition is a declaration error rather than one it can decide.
     gct::TypedTree::ResolutionRecord::ConditionProblem conditionProblem;
+    /// The position this candidate's declaration states for each argument at the moment the
+    /// argument is checked: the declared parameter type with the type variables bound before
+    /// this argument substituted. Null is an expectation stated as none.
+    std::map<gct::Node *, Type *> argumentExpectations;
 };
 
 enum class ConditionAnswer : std::uint8_t { Holds, Fails, Unknown };
@@ -1374,6 +1378,42 @@ Fit fitCall(
     const auto argumentForCheck = [&](Type *parameter, Type *actual) -> Type * {
         return untypedArrayFits(parameter, actual) ? parameter : actual;
     };
+    // The position a written argument is checked at: the declaration's own parameter, with only
+    // the type variables the call has written or this fit has bound before this argument. The
+    // argument's own type is not substituted into its position (`f(300, xs)` with `T` read from
+    // `xs`); a position still holding a variable states none. The fit records each argument once,
+    // at the pass that checks it, so a later pass binding `T` does not rewrite an earlier
+    // argument's position.
+    const auto captureArgumentExpectation = [&](const ArgView &arg, Type *declared) {
+        if (arg.node == nullptr) {
+            return;
+        }
+        if (fit.argumentExpectations.contains(arg.node)) {
+            return;
+        }
+        // A default is the declaration's value and takes no position. A lambda the position
+        // completes is read against that position: when the declaration states it already it
+        // is recorded here, and when it mentions a variable this pass has not bound the call
+        // settles it later (fillArgumentExpectation). Recording "none" now would leave the
+        // lambda without the function type its body is read against. A lambda that writes its
+        // whole function type keeps the position its declaration states.
+        if (arg.fromDefault) {
+            fit.argumentExpectations.emplace(arg.node, nullptr);
+            return;
+        }
+        Type *position = nullptr;
+        if (declared != nullptr) {
+            Type *substituted =
+                containsTypeVar(declared) ? substituteTypeVars(declared, fit.bindings) : declared;
+            if (isConcrete(substituted)) {
+                position = substituted;
+            }
+        }
+        if (deferredLambdaArgument(arg, env) && declared != nullptr && position == nullptr) {
+            return;
+        }
+        fit.argumentExpectations.emplace(arg.node, position);
+    };
     if (!explicitTypeArguments(site, candidate, env, fit, false)) {
         return fit;
     }
@@ -1602,6 +1642,10 @@ Fit fitCall(
             };
             for (size_t i = 0; i < fixedWith; ++i) {
                 const ArgView &arg = *orderedWith[i];
+                if (arg.fromDefault || (writtenForm(arg) == writtenPass &&
+                                        unnamedStructArgument(arg) == unnamedPass)) {
+                    captureArgumentExpectation(arg, signature->withTypeAt(i));
+                }
                 if (!arg.fromDefault && !isConcrete(arg.type)) {
                     if (deferredLambdaArgument(arg, env)) {
                         continue;
@@ -1625,6 +1669,10 @@ Fit fitCall(
             }
             for (size_t i = 0; i < fixedNorm; ++i) {
                 const ArgView &arg = site.normArgs[i];
+                if (arg.fromDefault || (writtenForm(arg) == writtenPass &&
+                                        unnamedStructArgument(arg) == unnamedPass)) {
+                    captureArgumentExpectation(arg, signature->normTypeAt(i));
+                }
                 if (!arg.fromDefault && !isConcrete(arg.type)) {
                     if (deferredLambdaArgument(arg, env)) {
                         continue;
@@ -1708,6 +1756,47 @@ Fit fitCall(
                 static_cast<camel::core::type::TypeVarType *>(pack)->name(),
                 camel::core::type::TypeCallType::makePack(packTypes));
         }
+    }
+    // A candidate that binds no variable (and an explicitly instantiated one) has no pass that
+    // reads its arguments one by one; record the declaration's positions now. A generic candidate
+    // without written type arguments has already recorded each argument at its own pass: what is
+    // still missing is a default, or a position the declaration could not make concrete before
+    // this argument. A default takes none; a position the declaration could not make concrete
+    // before the argument does not get bindings settled later. A lambda the position completes
+    // is the exception: it has no function type of its own until the position fills it, so the
+    // call's final bindings are the ones that settle its position.
+    const auto fillArgumentExpectation = [&](const ArgView &arg, Type *declared, bool useBindings) {
+        if (arg.node == nullptr || fit.argumentExpectations.contains(arg.node)) {
+            return;
+        }
+        if (arg.fromDefault) {
+            fit.argumentExpectations.emplace(arg.node, nullptr);
+            return;
+        }
+        const bool deferred = deferredLambdaArgument(arg, env);
+        Type *position      = nullptr;
+        if (declared != nullptr) {
+            Type *substituted = (useBindings || deferred) && containsTypeVar(declared)
+                                    ? substituteTypeVars(declared, fit.bindings)
+                                    : declared;
+            if (isConcrete(substituted)) {
+                position = substituted;
+            }
+        }
+        fit.argumentExpectations.emplace(arg.node, position);
+    };
+    const bool fillWithBindings = !fit.generic || !site.explicitTypes.types.empty();
+    for (size_t i = 0; i < fixedWith; ++i) {
+        fillArgumentExpectation(*orderedWith[i], signature->withTypeAt(i), fillWithBindings);
+    }
+    for (size_t i = 0; i < fixedNorm; ++i) {
+        fillArgumentExpectation(site.normArgs[i], signature->normTypeAt(i), fillWithBindings);
+    }
+    for (size_t i = fixedWith; i < site.withArgs.size(); ++i) {
+        captureArgumentExpectation(site.withArgs[i], nullptr);
+    }
+    for (size_t i = fixedNorm; i < site.normArgs.size(); ++i) {
+        captureArgumentExpectation(site.normArgs[i], nullptr);
     }
     for (size_t i = 0; i < fixedWith; ++i) {
         const ArgView &arg = *orderedWith[i];
@@ -4257,6 +4346,27 @@ Resolution resolveStage(
                 *fits.front().fillRefusal,
                 declared,
                 declaration};
+        }
+    }
+    if (resolution.selected >= 0) {
+        resolution.argumentExpectations =
+            fits[static_cast<size_t>(resolution.selected)].argumentExpectations;
+    } else if (
+        resolution.status == Resolution::Status::Undecided && !resolution.undecided.empty()) {
+        // Every candidate still open is built for this call. An argument keeps a position only
+        // where all of them state the same one; a position any candidate leaves open is none.
+        const auto &first = fits[resolution.undecided.front()].argumentExpectations;
+        for (const auto &[node, expected] : first) {
+            bool agreed = true;
+            for (const size_t index : resolution.undecided) {
+                const auto &other = fits[index].argumentExpectations;
+                const auto found  = other.find(node);
+                if (found == other.end() || found->second != expected) {
+                    agreed = false;
+                    break;
+                }
+            }
+            resolution.argumentExpectations.emplace(node, agreed ? expected : nullptr);
         }
     }
     return resolution;

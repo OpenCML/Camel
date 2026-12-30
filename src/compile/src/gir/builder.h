@@ -5990,6 +5990,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
     const GCT::TypedTree::TypedNode *typedRecordOf(const GCT::node_ptr_t &gct) const;
     camel::core::type::Type *typedTypeOf(const GCT::node_ptr_t &gct) const;
     camel::core::type::Type *typedExpectedOf(const GCT::node_ptr_t &gct) const;
+    /// The position a call recorded for this argument, or nullptr when the call records none (or
+    /// no call recorded this node). A call argument is built at this position and at no other.
+    camel::core::type::Type *typedArgumentExpectedOf(const GCT::node_ptr_t &gct) const;
+    /// Whether a call recorded this node as an argument, even when the recorded answer is none.
+    bool typedArgumentExpectationRecorded(const GCT::node_ptr_t &gct) const;
     /// A syntax copy of `gct` in the builder's own tree that keeps the checker's records: a node
     /// the builder copies only to build the same expression again (the value of a write, the
     /// target of a store, a place a path rebuilds) is the same expression in the same context,
