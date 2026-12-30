@@ -707,7 +707,7 @@ f0e5a1474520f4a0 ok src/stdlib/types.cml
 74a591d5f46d5a9d ok src/stdlib/rulesets/probe_batch.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
 9e9e58efbe24c03d ok src/stdlib/rulesets/transpose.cml
-fa841ffff1ca2610 ok src/stdlib/rulesets/vmap.cml
+1e81d50ecc892d5f ok src/stdlib/rulesets/vmap.cml
 6557f0a131d92a16 ok src/stdlib/std/cxx/autodiff.cml
 957eee9814bdc397 no src/stdlib/tensor/signatures/tensor.cml
 14ba3e4643ad8497 ok src/stdlib/tiles/signatures/tiles.cml
@@ -3068,6 +3068,7 @@ f8a83a0e71d28158 ok test/cases/compile/transforms/vjp_loop_gradient.cml
 5b8adcb67bdd2fdc ok test/cases/compile/transforms/vjp_of_a_with_function.cml
 dc8a026a971be456 ok test/cases/compile/transforms/vjp_split_halves.cml
 ba0eb1c10767a34e ok test/cases/compile/transforms/vmap_argmax.cml
+6d484c4624153ef9 ok test/cases/compile/transforms/vmap_array_sum.cml
 0677546e701520ec ok test/cases/compile/transforms/vmap_call_batched.cml
 3dca44bc9f778403 ok test/cases/compile/transforms/vmap_call_of_an_unruled_primitive.cml
 b6fd69c6abe5c988 ok test/cases/compile/transforms/vmap_calls_a_function.cml
