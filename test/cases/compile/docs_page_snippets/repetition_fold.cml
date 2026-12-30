@@ -1,0 +1,13 @@
+/*
+ * The `fold` example of `docs/tutorial/06_repetition.cn.md` (chapter 6, "只要最后的结果，用
+ * `fold`"): a top-level `let` whose value is a pipe whose `fold` takes a lambda as its `with`
+ * argument. The page writes the value, 10, beside the line.
+ *
+ * The page compiles the fence on its own; this case adds only the print of the value.
+ */
+
+let total = [1, 2, 3, 4]->fold<func (acc: int, x: int) => int { acc + x }, 0>   // 10
+
+func main() {
+    println(total)
+}

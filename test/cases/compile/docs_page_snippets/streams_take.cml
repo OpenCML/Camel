@@ -1,0 +1,14 @@
+/*
+ * The array-as-stream example of `docs/tutorial/09_streams.cn.md` ("把数组当流用"): two top-level
+ * `let`s, the second taking the first through `->stream`, `map` with a lambda, `take<2>` and
+ * `collect`. The page writes the value, `[10, 20]`, beside the line.
+ *
+ * The page compiles the fence on its own; this case adds only the print of the value.
+ */
+
+let xs = [1, 2, 3, 4]
+let ys = xs->stream->map<func (x) { x * 10 }>->take<2>->collect     // [10, 20]
+
+func main() {
+    println(ys)
+}

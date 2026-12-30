@@ -1114,6 +1114,9 @@ a6c82cd5a35f8c66 ok test/cases/compile/diag_streams/fault_after_output.cml
 47fa058323acda33 ok test/cases/compile/diag_streams/terminal_through_annotation.cml
 418c913215c1535b ok test/cases/compile/diag_streams/terminal_through_function.cml
 0a1c64bd844a37b7 ok test/cases/compile/diag_streams/two_errors_each_once.cml
+46c8ae6d990b43c0 ok test/cases/compile/docs_page_snippets/expressions_pipe.cml
+72521e8a6da874bc ok test/cases/compile/docs_page_snippets/repetition_fold.cml
+be1ab70e67ec2949 ok test/cases/compile/docs_page_snippets/streams_take.cml
 f93eddc3dccf9747 ok test/cases/compile/edit_view/argument_control_mismatch.cml
 7b88b7251348f115 ok test/cases/compile/edit_view/block_body_when_reads_the_head_module.cml
 792503bcac7e4d6d ok test/cases/compile/edit_view/block_bound_only.cml
