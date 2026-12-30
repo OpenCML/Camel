@@ -3840,6 +3840,7 @@ c8297183932bd017 ok test/cases/effects/open_resource_members/ref_holder_rewrite.
 dc877e5190a02acb ok test/cases/effects/open_resource_members/tuple_callback.cml
 423635ad5fcd6259 ok test/cases/effects/per_unit_settle/helper.cml
 8fde424ec522e67d ok test/cases/effects/per_unit_settle/main.cml
+c259b2e43aff72a4 ok test/cases/effects/rng_clause/imported_rng.cml
 44397de8439bac2e ok test/cases/effects/unreachable_pair/with/reading.cml
 958d3a1d4a53093a ok test/cases/effects/unreachable_pair/without/reading.cml
 d0181e041c829cb5 ok test/cases/format/comments_after_brace.cml

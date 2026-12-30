@@ -1,0 +1,13 @@
+import { rand, rng, seed } from random
+
+/// The promise names the random module's resource through the import binding; the body reaches
+/// the same resource through `rand`'s signature. The declaration is accepted on every back end.
+func draw() => float uses [rng, var rng] {
+    return rand()
+}
+
+func main() {
+    seed(7)
+    let value = draw()
+    println(value >= 0.0 && value < 1.0)
+}
