@@ -44,3 +44,8 @@ done = "推断与显式（segments/本地泛型）同一实例只编一份、键
 id = "C-1216-1216"
 do = "0.3.0 引擎面（D-1230-68）：体形参 `body e(x: X)`、规则两边能写 loop/each、`when` 里能写 `commute` 等事实；先只读交一页：parser/检查器/匹配/施加各缺什么、分几段、每段多大，fuse/fuse_loops/unorder 三例当验收，写明与「多写法函数、多根与高阶模式」重叠处。"
 done = "只读盘点页先交；随后按段做到：带体形参规则、loop/each 模式、commute 等 when 事实、unorder 声明式规则落地；fuse/fuse_loops/unorder 三例验收；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1224"
+do = "重载组函数值绑定 ()：f 是重载组占位时按值调用选择（() → 值调用选择）走通，删掉 1159 保留的兜底（tree.cml:62 的 bump/shift 等 fast 兜底 6 条）；() 占位与具体 Function 两情形都核。"
+done = "重载组占位的正例四后端过（或按规格点名拒绝）；兜底删除；ckpt 的 6 条 fast fallback 归 0；-Changed NEW 0；树净/枝底/尖。"
