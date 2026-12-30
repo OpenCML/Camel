@@ -1,0 +1,31 @@
+/**
+ * The C++ engine imported from `std.cxx.autodiff` with the auxiliary-value forms. `loss` at
+ * w = 3 gives the pair (9, 13) with derivative 6; the pair forms split it and return the
+ * auxiliary value as it is, and the `has_aux: false` forms are the plain transform written out.
+ */
+import { grad, with_grad } from std.cxx.autodiff
+
+with <w: float>
+func loss() => (float, float) {
+    return (w * w, w + 10.0)
+}
+
+func main() sync {
+    let g = grad(loss, has_aux: true)<3.0>()
+    let step = with_grad(loss, has_aux: true)<3.0>()
+    let pair = step.0
+    let plain_grad = grad(func <w: float>() => float {
+        w * w
+    }, has_aux: false)<3.0>()
+    let plain_step = with_grad(func <w: float>() => float {
+        w * w
+    }, has_aux: false)<3.0>()
+    println(g.0)
+    println(g.1)
+    println(pair.0)
+    println(pair.1)
+    println(step.1)
+    println(plain_grad)
+    println(plain_step.0)
+    println(plain_step.1)
+}

@@ -429,6 +429,21 @@ const MODULES = [
         computed: 'signatures/autodiff.cml',
     },
     {
+        name: 'std.cxx.autodiff',
+        title: '`std.cxx.autodiff`: gradients of functions, explicitly imported',
+        kind: 'cpp',
+        // The same engine under its dotted, explicit module name: the declaration module is one
+        // `.cml` beside the installed engine binary, and it inherits the binary's exports. The
+        // operators are the `autodiff` module's, so `registered` names that module and the entries
+        // are the same computed signatures.
+        registered: 'autodiff',
+        source: 'std/cxx/autodiff.cml',
+        declaration: true,
+        computed: 'signatures/autodiff.cml',
+        // The operator signatures are the engine's, filed under its own module directory.
+        computedName: 'autodiff',
+    },
+    {
         name: 'laws',
         title: '`laws`: the mathematics a derivative rule is written from',
         kind: 'camel',
@@ -547,9 +562,10 @@ function sourceOf(module) {
 /// push the answer into a list they filter, so `null` is the shape they expect.
 function computedOf(module) {
     if (!module.computed) return null
+    const owner = module.computedName ?? module.name
     return firstThere([
-        path.join(SRC_LIBRARY, module.name, module.computed),
-        path.join(MOVED_LIBRARY, module.name, module.computed),
+        path.join(SRC_LIBRARY, owner, module.computed),
+        path.join(MOVED_LIBRARY, owner, module.computed),
         path.join(FLAT_LIBRARY, module.computed),
     ])
 }

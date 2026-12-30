@@ -944,6 +944,26 @@ function collect(config, tag) {
             replaceFile(pdb, path.join(stdlibDir, path.basename(pdb)))
         }
     }
+    // A module can stand for the same engine under a dotted, explicit name: `std.cxx.autodiff` is
+    // the autodiff engine whose declaration module is the `.cml` copied above, and the `.cmo` beside
+    // it is the engine's one binary. The loader resolves a dotted name to
+    // `<stdlib>/<components>.cmo`, so the copy lands in the directory that name names; its
+    // declaration module inherits the implementation's exports and protocols (context.cpp, 9.4).
+    // On Linux the copy reaches its `transforms.cmo` dependency through the extra `$ORIGIN/../..`
+    // path the module is linked with (src/stdlib/autodiff/CMakeLists.txt); the other systems search
+    // the engine's own directory for a sibling module, so transforms is copied beside it there.
+    const moduleAliases = new Map([['std/cxx/autodiff.cmo', 'autodiff.cmo']])
+    if (process.platform !== 'linux') moduleAliases.set('std/cxx/transforms.cmo', 'transforms.cmo')
+    for (const [relativeTarget, source] of moduleAliases) {
+        const target = path.join(stdlibDir, ...relativeTarget.split('/'))
+        const from = path.join(stdlibDir, source)
+        if (installedCmo.has(source)) {
+            fs.mkdirSync(path.dirname(target), { recursive: true })
+            replaceFile(from, target)
+        } else if (fs.existsSync(target)) {
+            fs.rmSync(target)
+        }
+    }
     // stdlib/ is copied verbatim above, so a stale `.cmo` still in the source tree would land in
     // the install, and out/<tag>/stdlib is on the module search path. The install is exactly the
     // set the build produced: anything else would be a module that no longer exists.

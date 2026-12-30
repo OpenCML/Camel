@@ -83,6 +83,7 @@ Not in this reference: the profiler (`perf`).
 | [hot](#hot) | `import { ... } from hot` | Camel |
 | [optim](#optim) | `import { ... } from optim` | Camel |
 | [autodiff](#autodiff) | `import { ... } from autodiff` | C++ |
+| [std.cxx.autodiff](#std.cxx.autodiff) | `import { ... } from std.cxx.autodiff` | C++ |
 | [laws](#laws) | `import { ... } from laws` | Camel |
 | [rulesets.jvp](#rulesets.jvp) | `import { ... } from rulesets.jvp` | Camel |
 | [rulesets.vmap](#rulesets.vmap) | `import { ... } from rulesets.vmap` | Camel |
@@ -125,6 +126,7 @@ Not in this reference: the profiler (`perf`).
 | [hot](#hot) | `import { ... } from hot` |  |
 | [optim](#optim) | `import { ... } from optim` |  |
 | [autodiff](#autodiff) | `import { ... } from autodiff` |  |
+| [std.cxx.autodiff](#std.cxx.autodiff) | `import { ... } from std.cxx.autodiff` |  |
 | [laws](#laws) | `import { ... } from laws` |  |
 | [rulesets.jvp](#rulesets.jvp) | `import { ... } from rulesets.jvp` |  |
 | [rulesets.vmap](#rulesets.vmap) | `import { ... } from rulesets.vmap` |  |
@@ -12495,6 +12497,180 @@ the parameters by the decoupled weight decay first.
 
 Automatic differentiation: function transforms that turn a function into the function of its
 gradient. `grad(f)` and `with_grad(f)` take the function as an ordinary argument (it is what is
+transformed, not a configuration) and give a function of the same parameters, so
+`with_grad(loss)<model>(x, y)` is the loss together with the gradient of the model, and the two
+steps can be written apart: `let step = with_grad(loss)`, then `step<model>(x, y)` in the loop.
+
+What is differentiated is the first `with` parameter of `f` (the weights); every other `with`
+parameter is a constant, and so is every ordinary parameter. To differentiate the data, bind it
+as a `with` parameter with a lambda. A function with no `with` parameter, or whose first one has
+no tangent, or a result that is not a scalar float, is refused where the call is compiled.
+There is no `argnums`: which value is differentiated is what the `with` binding says, not a
+position, so a call that would name one is refused as the unknown parameter it is.
+
+`has_aux: true` is for a function whose result is the pair `(value, aux)`, the shape JAX uses it
+for: the first element is the loss and the second is anything the caller wants carried (a count,
+a norm). The pair is split, the first element is differentiated and the second is handed back
+unchanged: `grad(f, has_aux: true)` gives `(gradient, aux)` and
+`with_grad(f, has_aux: true)` gives `((value, aux), gradient)`, which are JAX's orders.
+The argument names which implementation the call reaches: `true` splits the pair, and `false` is
+the plain transform written out -- the same one `grad(f)` gives. It has to be a compile-time
+value, because which implementation a call reaches is settled where the call is compiled.
+
+The gradient has the type of the parameter it is the gradient of: a struct gives a struct of
+gradients, a tuple a tuple, an array of floats an array of the same element type and shape, a
+float a float of its own type. An integer or a bool leaf is not a continuous quantity: its
+gradient is a zero of its own type, so a parameter tree that carries a counter can be updated by
+leaving the counter as it is. A string or a function leaf has no gradient and is refused with
+the path of the leaf named. A value that depends on the differentiated parameter but has no way
+for its gradient to flow (an array of strings read inside a loop) is refused as well, never
+dropped.
+
+`grad` and `with_grad` are the transforms of reverse mode, built on the pass mechanism: they
+need `std::macro` to have expanded what they differentiate, and they leave a call whose callee is
+not known when they run to a run-time refusal. `vjp` is reverse mode for a result that is not a
+scalar (it gives the result and the pullback from the cotangent of the result to the gradient),
+and `jvp` is forward mode (the result and its tangent along a direction); both land with the
+autodiff lane, not before they work.
+
+Trading memory for recomputation is a label, not a transform of this module: `#recompute` on a
+function says its calls store no residual and are computed again on the backward pass, and it is
+a standard tag of the core (`lib/prelude.cml` is where the derivative tags are declared; this one
+needs no rule). Nothing about a derivative changes, so there is nothing here to name.
+
+What is left here is the engine: this module's four transforms are C++ (`src/stdlib/autodiff/`),
+and the derivative rules are the C++ compiler's. Everything a program can *write* has moved out
+of it -- `stop_gradient` with the mathematics of the rules, to `src/stdlib/laws.cml` (`laws`) --
+because a name a program calls must not leave with the engine that builds the graph. The rules
+themselves -- the declarations that attach a statement to a primitive -- live in the ruleset
+modules: `rulesets.jvp` for the forward rules and `rulesets.transpose` for the transposes. A tag
+gives a function's own rules (`#jvp(rule)` forward, `#transpose(rule)` for a linear function,
+`#vjp(rule)` the pullback) and is read back by structure (`graph::rule_of`); a primitive's rules
+are the ruleset's, by the operator of their left side.
+
+#### `grad`
+
+```camel
+grad: (f: F) => Gradient<F> pure when is_function::<F>()
+```
+
+The gradient function of `f`: it takes the parameters of `f` and gives the gradient of `f`'s
+result with respect to its first `with` parameter, in the type of that parameter.
+
+- Pure.
+- Example:
+
+```camel
+let loss_grad = grad(func <w: float>(x: float) { w * x })
+    loss_grad<3.0>(2.0)
+```
+- Gives: `2.0: the derivative of w * x with respect to w is x`
+
+#### `grad`
+
+```camel
+grad: (f: F, constas has_aux: bool) => GradientAndAux<F> pure when is_function::<F>()
+```
+
+The same over a function whose result is the pair `(value, aux)`: the first element is
+differentiated and the second is handed back unchanged, so the gradient function gives
+`(gradient, aux)` -- JAX's `grad(f, has_aux=True)`. `has_aux` has to be the constant `true`:
+the pair is split, or the writer means the plain form and writes `grad(f)`.
+
+- Pure.
+- Example:
+
+```camel
+let loss_grad = grad(func <w: float>(x: float) { (w * x, x) }, has_aux: true)
+    loss_grad<3.0>(2.0)
+```
+- Gives: `(2.0, 2.0): the derivative, then the auxiliary value handed back`
+
+#### `grad`
+
+```camel
+grad: (f: F, constas has_aux: bool = false) => Gradient<F> pure when is_function::<F>()
+```
+
+The plain transform written with its value: `has_aux: false` is the same transform `grad(f)`
+gives -- the pair is not split -- and `true` is the split form above. The value names which
+implementation of the name the call reaches, and each one has its own URI; it is read where the
+call is compiled, so a value the program computes names neither. The parameter is `constas` and
+writes its default, so a call may leave it out and take `false`: `grad(f)` is the plain form
+without the argument written, and `grad(f, has_aux: false)` is the same plain form written out.
+
+- Pure.
+- Example:
+
+```camel
+let loss_grad = grad(func <w: float>(x: float) { w * x }, has_aux: false)
+    loss_grad<3.0>(2.0)
+```
+- Gives: `2.0: the same gradient the one-parameter call gives`
+
+#### `with_grad`
+
+```camel
+with_grad: (f: F) => ValueAndGradient<F> pure when is_function::<F>()
+```
+
+The value and the gradient together: the function it gives returns `(result of f, gradient)`,
+the pair a training step needs from one evaluation. The same compile-time refusals as `grad`.
+
+- Pure.
+- Example:
+
+```camel
+let step = with_grad(func <w: float>(x: float) { w * x })
+    step<3.0>(2.0)
+```
+- Gives: `(6.0, 2.0): the value at w = 3, then the derivative x = 2`
+
+#### `with_grad`
+
+```camel
+with_grad: (f: F, constas has_aux: bool) => ValueAndGradientAndAux<F> pure when is_function::<F>()
+```
+
+The value, the auxiliary value and the gradient of a function whose result is `(value, aux)`:
+the pair the function gives is returned whole, followed by the gradient --
+`((value, aux), gradient)`, JAX's `value_and_grad(f, has_aux=True)`.
+
+- Pure.
+- Example:
+
+```camel
+let step = with_grad(func <w: float>(x: float) { (w * x, x + 1.0) }, has_aux: true)
+    step<3.0>(2.0)
+```
+- Gives: `((6.0, 3.0), 2.0): the pair, then the derivative`
+
+#### `with_grad`
+
+```camel
+with_grad: (f: F, constas has_aux: bool) => ValueAndGradient<F> pure when is_function::<F>()
+```
+
+The plain transform of the pair above, written with its value: `has_aux: false` is the same
+transform `with_grad(f)` gives -- a pair result is not split -- and `true` is the pair form.
+
+- Pure.
+- Example:
+
+```camel
+let step = with_grad(func <w: float>(x: float) { w * x }, has_aux: false)
+    step<3.0>(2.0)
+```
+- Gives: `(6.0, 2.0): the value, then the derivative, as the one-parameter call`
+
+<a id="std.cxx.autodiff"></a>
+
+## `std.cxx.autodiff`: gradients of functions, explicitly imported
+
+Automatic differentiation: function transforms that turn a function into the function of its
+gradient. This is the engine under its explicit module name: `import { grad, with_grad } from
+std.cxx.autodiff`. No program loads it unless it imports this module; the prelude does not.
+`grad(f)` and `with_grad(f)` take the function as an ordinary argument (it is what is
 transformed, not a configuration) and give a function of the same parameters, so
 `with_grad(loss)<model>(x, y)` is the loss together with the gradient of the model, and the two
 steps can be written apart: `let step = with_grad(loss)`, then `step<model>(x, y)` in the loop.

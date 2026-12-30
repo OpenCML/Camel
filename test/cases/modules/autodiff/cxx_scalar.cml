@@ -1,0 +1,19 @@
+/**
+ * The C++ reverse-mode engine under its explicit module name: `import { grad, with_grad } from
+ * std.cxx.autodiff` gives a scalar gradient and the value together, and no other program loads
+ * the engine. `w * x + w * w` at w = 3, x = 2 is 15, and its derivative with respect to the first
+ * `with` parameter is x + 2w = 8.
+ */
+import { grad, with_grad } from std.cxx.autodiff
+
+func main() sync {
+    let gradient = grad(func <w: float>(x: float) => float {
+        w * x + w * w
+    })<3.0>(2.0)
+    let both = with_grad(func <w: float>(x: float) => float {
+        w * x + w * w
+    })<3.0>(2.0)
+    println(gradient)
+    println(both.0)
+    println(both.1)
+}

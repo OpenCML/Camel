@@ -573,10 +573,19 @@ function coverageProblems(reference) {
             }
             continue
         }
-        if (!operatorNames.has(module.name)) {
+        // A reference entry may name the same implementation under a second, explicit module
+        // name: `registered` says whose operators it reads, and the probe covers those operators
+        // by importing that module. The alias needs no implementation directory of its own.
+        const owner = module.registered && module.registered !== '<builtin>' ? module.registered : module.name
+        if (!operatorNames.has(owner)) {
             problems.push(
                 `scripts/stdlib-reference.mjs: MODULES lists '${module.name}', but no module under ` +
-                    `${relative(MODULES_DIR)}/ registers operators under that name`,
+                    `${relative(MODULES_DIR)}/ registers operators${owner === module.name ? '' : ` ('${owner}')`} under that name`,
+            )
+        } else if (owner !== module.name && !imported.has(owner)) {
+            problems.push(
+                `scripts/stdlib-reference.mjs: MODULES lists '${module.name}' as an alias of '${owner}', ` +
+                    `but registry_all.cml does not import '${owner}', so --verify-ops cannot see the operators it reads`,
             )
         }
     }
