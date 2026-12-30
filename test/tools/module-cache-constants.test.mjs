@@ -564,10 +564,13 @@ const FALLIBLE_EXPECTED = 'ok\n7\nsaved\nshown\nno pass\n99\nInvalidArgument\nba
 // under the format it reads. The header's graph word is the block format's version: 3.1 before the
 // static area carried object constants and a fallible tuple had a description, 3.2 after, 3.3
 // after the static area could carry a function constant, 3.4 after that constant was written
-// by its environment-table key, and 3.5 after the static area could carry an enum value and an
-// empty slot of any type (written before the slot's type is read).
+// by its environment-table key, 3.5 after the static area could carry an enum value and an
+// empty slot of any type (written before the slot's type is read), and 3.6 after the declaration
+// facts of a graph were written by their keys and values instead of the writing process's set
+// number.
 const GRAPH_FORMAT_34 = 3 * 65536 + 4
 const GRAPH_FORMAT_35 = 3 * 65536 + 5
+const GRAPH_FORMAT_36 = 3 * 65536 + 6
 {
     const dir = path.join(work, 'old-format')
     writeFiles(dir, {
@@ -587,8 +590,8 @@ func main() sync {
     const container = containersOf(cache).find((name) => name.startsWith('lib-'))
     const file = container === undefined ? '' : path.join(cache, container)
     const bytes = file === '' ? Buffer.alloc(0) : fs.readFileSync(file)
-    const written = Buffer.from(`graph ${GRAPH_FORMAT_35}`)
-    const earlier = Buffer.from(`graph ${GRAPH_FORMAT_34}`)
+    const written = Buffer.from(`graph ${GRAPH_FORMAT_36}`)
+    const earlier = Buffer.from(`graph ${GRAPH_FORMAT_35}`)
     const at = bytes.indexOf(written)
     check(
         'old format: a cold run writes the container under the graph format this build reads',

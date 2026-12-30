@@ -1,15 +1,19 @@
 /**
  * `scale` is declared with a `#vjp` tag whose rule is `square_rule`, declared in `rulelib` and
- * imported here: the rule reference of `scale`'s graph names a declaration of another unit, so the
- * entry program's encode writes that reference by environment-table key, not by graph value. A
- * warm run takes this unit's body from the cache; the rule key then resolves the loaded rule graph
- * of `rulelib`, the same graph the cold run and the cache-off run use. The `#vjp` fact itself is
- * on the compiled declaration and is not carried by the cached body yet (see `main.cml`).
+ * imported here, and with the ordinary `#noinline` intent tag of `std`. The rule reference of
+ * `scale`'s graph names a declaration of another unit, so the entry program's encode writes that
+ * reference by environment-table key, not by graph value. A warm run takes this unit's body from
+ * the cache: the cached body carries the declaration facts (`#vjp` whose argument is the graph of
+ * `square_rule`, and `#noinline` with no argument) and the load rebuilds them, so
+ * `declaration_tags`, `declaration_tag_names` and `rule_of` read the same facts in the cold run, the
+ * warm run and the cache-off run.
  */
 
 import { vjp } from prelude
+import { noinline } from std
 import { square_rule } from rulelib
 
+#noinline
 #vjp(square_rule)
 export func scale(x: float) => float {
     return x * x

@@ -8,11 +8,21 @@ case = "../../../cases/opt/inline/rule_tag_kept.cml"
 expect_exit = 0
 timeout_ms = 20000
 
+# The two entries are one differential between the C++ inliner and the `opt` module's inliner, and
+# both print `std::jgir`. A node's `origin` is the process's own id for a source position: it is
+# renumbered by whatever the process parsed or read from a cache before the dump (the Camel-written
+# `opt` pass is such a file, and so is a unit a cache read loads), while the source span the id
+# stands for is printed beside it. Normalize the id -- `normalize_origins` replaces it with
+# `<ORIGIN>`, keeps the span field and still asserts that a node has an origin
+# (docs/test-plans.md, "normalize_origins") -- because the number is the allocator's snapshot, not
+# graph structure. Both entries carry the same normalizers and the same comparison.
+
 [[tests]]
 name = "inline_rule_tag.by_cpp"
 desc = "The C++ inliner (`std::cxx::inline`) on a program whose function declares `#vjp(rule)`: `main` keeps its call of `scale` (14 nodes, one FUNC; the tags are read in a `view` block, whose body is a graph of its own, so `main` holds the call of that block and not the nodes of its body) instead of the body being spliced in, `grad(use)` answers the rule's 5.0, and `declaration_tags` still names `vjp`."
 kind = "behavior"
 args = ["${case}", "std::cxx::inline", "std::jgir", "std::nvm"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 verify_script = """
 const nl = String.fromCharCode(10)
 const text = input.normalized.stdout.trim()
@@ -38,11 +48,12 @@ if (last !== want) {
 
 [[tests]]
 name = "inline_rule_tag.by_camel"
-desc = "The Camel inliner (`opt::inline`) on the same program: the same graphs and the same reading, byte for byte -- `expandable` asks `declaration_tags` before it expands a call, so the call of `scale` is left as written."
+desc = "The Camel inliner (`opt::inline`) on the same program: the same graphs and the same reading -- the same bytes apart from the opaque origin ids, which `normalize_origins` replaces with `<ORIGIN>` while every source span they stand for is compared (`expandable` asks `declaration_tags` before it expands a call, so the call of `scale` is left as written)."
 kind = "differential"
 args = ["${case}", "opt::inline", "std::jgir", "std::nvm"]
 compare_to = "inline_rule_tag.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 verify_script = """
 const nl = String.fromCharCode(10)
 const text = input.normalized.stdout.trim()

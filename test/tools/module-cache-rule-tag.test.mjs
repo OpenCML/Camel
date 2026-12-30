@@ -14,11 +14,11 @@
  *
  * `main.cml` prints the gradient and the value: the gradient is 10.0 (the rule), not 4.0 (the
  * derivative of `scale`'s body), and `used` records that comparison; all three runs print the same
- * line. `facts.cml` reads the declaration facts of `scale` (`declaration_tags`, `rule_of`): one
- * tag, and `rule_of(scale, 'vjp')` is the graph of `square_rule` in the same program. Those facts
- * live on the compiled declaration, so they are read with the cache off and in the cold run; a
- * warm run's loaded body does not carry them yet (a cache body holds the declaration facts set of
- * the writing process; the reader does not rebuild it), so the warm run does not read them.
+ * line. `facts.cml` reads the declaration facts of `scale` (`declaration_tags`,
+ * `declaration_tag_names`, `rule_of`): the `#vjp` rule tag and the ordinary `#noinline` tag of
+ * `std`, with `rule_of(scale, 'vjp')` the graph of `square_rule` in the same program. The cached
+ * body carries the facts and the load rebuilds them, so the facts are read with the cache off, in
+ * the cold run and in the warm run and print the same line in all three.
  *
  * The encoder's own reading of the rule path is logged at info level: for the cache-off and cold
  * runs the entry program writes rule references by name and none by value; on every run (entry
@@ -52,7 +52,7 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), 'module-cache-rule-tag-'))
 const FILES = ['main.cml', 'facts.cml', 'holder.cml', 'rulelib.cml']
 const UNITS = ['rulelib', 'holder']
 const EXPECTED_MAIN = 'rule_tag_cache g=10.0 v=9.0 used=true\n'
-const EXPECTED_FACTS = 'rule_tag_facts tags=1 rule_vjp=true\n'
+const EXPECTED_FACTS = 'rule_tag_facts tags=1 names=2 ordinary=true rule_name=true rule_vjp=true\n'
 
 const checks = []
 function check(name, holds, detail) {
@@ -129,6 +129,7 @@ for (const backend of ['fvm', 'nvm']) {
     const cold = runHere(main, ['--cache-root-only', '--cache-dir', cacheMain, '--time-phases'])
     const warm = runHere(main, ['--cache-root-only', '--cache-dir', cacheMain, '--time-phases'])
     const coldFacts = runHere(facts, ['--cache-root-only', '--cache-dir', cacheFacts, '--time-phases'])
+    const warmFacts = runHere(facts, ['--cache-root-only', '--cache-dir', cacheFacts, '--time-phases'])
     const label = `${backend}`
     const rowsOf = (run, unit) => cacheRowsOf(run.stderr, unit)
     const unitRows = (run) => UNITS.flatMap((unit) => rowsOf(run, unit))
@@ -145,7 +146,7 @@ for (const backend of ['fvm', 'nvm']) {
         `exit ${off.status} stdout ${JSON.stringify(off.stdout)}`
     )
     check(
-        `${label}: the cache off reads one declaration tag and the rule graph of square_rule`,
+        `${label}: the cache off reads the rule tag, the ordinary tag and the rule graph of square_rule`,
         offFacts.status === 0 && offFacts.stdout === EXPECTED_FACTS,
         `exit ${offFacts.status} stdout ${JSON.stringify(offFacts.stdout)}`
     )
@@ -157,9 +158,23 @@ for (const backend of ['fvm', 'nvm']) {
         `exit ${cold.status} stdout ${JSON.stringify(cold.stdout)} unit rows ${JSON.stringify(unitRows(cold))}`
     )
     check(
-        `${label}: the cold run reads one declaration tag and the rule graph of square_rule`,
+        `${label}: the cold run reads the rule tag, the ordinary tag and the rule graph of square_rule`,
         coldFacts.status === 0 && coldFacts.stdout === EXPECTED_FACTS,
         `exit ${coldFacts.status} stdout ${JSON.stringify(coldFacts.stdout)}`
+    )
+    check(
+        `${label}: the warm run reads the same declaration facts and takes both units from the cache`,
+        warmFacts.status === 0 &&
+            warmFacts.stdout === EXPECTED_FACTS &&
+            unitRows(warmFacts).length === 2 &&
+            unitRows(warmFacts).every((row) => row.name === 'cache.hit'),
+        `exit ${warmFacts.status} stdout ${JSON.stringify(warmFacts.stdout)} unit rows ${JSON.stringify(unitRows(warmFacts))}`
+    )
+    check(
+        `${label}: the warm facts run refuses no cache entry and prints no cache key mismatch`,
+        !warmFacts.stderr.includes('cache entry cannot be loaded') &&
+            phaseRows(warmFacts.stderr).every((row) => row.name !== 'cache.keymismatch'),
+        `stderr ${JSON.stringify(warmFacts.stderr.split('\n').filter((line) => line.trim() !== '').slice(-4))}`
     )
     check(
         `${label}: the warm run prints the same answers and takes both units from the cache`,
@@ -199,6 +214,7 @@ for (const backend of ['fvm', 'nvm']) {
         ['warm', warm],
         ['off facts', offFacts],
         ['cold facts', coldFacts],
+        ['warm facts', warmFacts],
     ]) {
         check(
             `${label}: the ${name} run holds no rule tag by a placeholder declaration on any encode path`,

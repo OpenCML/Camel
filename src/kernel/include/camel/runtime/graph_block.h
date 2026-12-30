@@ -55,6 +55,21 @@
  * Capture names are text, as the graph's name is: version 3.0 wrote them as symbol ids of the
  * writing process, which name unrelated symbols in the process that reads the block.
  *
+ * The declaration facts are written as their entries -- the key's identity and the name a reader
+ * shows (`attr::keyIdentity`, `attr::keyName`), and the value's kind and content (unit, flags,
+ * integer, float, symbol, a tuple of values, or a graph reference) -- not as a set number (version
+ * 3.6; before it a block wrote the writing process's interned set number, which names no set in
+ * the reader's process, so a loaded graph read no declaration tags at all). A graph with no facts
+ * writes a count of 0 and nothing more, the word the format wrote before. A graph reference in a
+ * value names a graph of the unit by its unit-local reference token, or a graph the target
+ * program's environment tables name by its environment-table key; a reader interns the keys and
+ * values into its own registry and rebuilds the set, taking the unit-local graph the load placed
+ * and the table entry's graph number -- which the tables name before that graph is bound. A fact
+ * whose graph is neither a graph of the unit nor named by the tables refuses the encoding, and a
+ * fact whose table key the target program does not know refuses the load. A load with no
+ * `resolveFunctionName` -- a trial load that checks the block in a scratch program holding no
+ * tables -- leaves a table-keyed fact's graph unnamed; the load a hit uses names it.
+ *
  * The static area
  * ---------------
  * The STAT section names the static data type as a local type index, then the slot count, then one
@@ -137,20 +152,23 @@ inline constexpr std::string_view kGraphBlockMagic = "\x89"
                                                      "CGB"
                                                      "\r\n\x1a\n";
 
-/// The block format this build writes and reads. Version 3.5 is the current-column block
+/// The block format this build writes and reads. Version 3.6 is the current-column block
 /// described above; it is not the target block of the graph model's section 4.1. It names types by
 /// local index in its unit body's type table and captures as text. A block written for a unit body
 /// also names its operators by local index in the body's operator URI table; a bare block keeps
-/// the process-local operator id. Version 3.5 adds the enum constant (tag 8) and writes an empty
-/// slot (tag 0) before the slot's type is read, so an empty slot of any type is carried; version
-/// 3.4 let a function constant (tag 7) name its graph by a by-name static reference entry (its
+/// the process-local operator id. Version 3.6 writes the declaration facts as their key/value
+/// entries, with graph references as unit-local tokens or environment-table keys, so a reader
+/// rebuilds the set in its own process; before it a block wrote the writing process's interned
+/// set number. Version 3.5 added the enum constant (tag 8) and wrote an empty slot (tag 0)
+/// before the slot's type is read, so an empty slot of any type is carried; version 3.4 let a
+/// function constant (tag 7) name its graph by a by-name static reference entry (its
 /// environment-table key) instead of a by-value entry; version 3.3 added the function constant,
 /// version 3.2 wrote the static area without function values, version 3.1 wrote the static area
 /// as scalar slots only and refused every object constant, version 3.0 wrote captures as
 /// process-local symbol ids, version 2 wrote the tangent-argument mask, and version 1 wrote raw
 /// process TypeIds.
 inline constexpr std::uint16_t kGraphBlockMajorVersion = 3;
-inline constexpr std::uint16_t kGraphBlockMinorVersion = 5;
+inline constexpr std::uint16_t kGraphBlockMinorVersion = 6;
 
 /// A graph-scoped reference in the block's metadata: a local graph of the unit, the unit root, or
 /// no graph.
@@ -193,6 +211,11 @@ struct GraphBlockEncodeContext {
     /// capture's declaration identity instead of the name a program shows.
     std::function<std::string(const GCGraph &graph, std::size_t capture, std::string_view name)>
         captureText;
+    /// The environment-table key under which the target program's tables name the graph: what a
+    /// declaration fact writes for a graph reference that is not a graph of the unit or its root
+    /// (the graph of a rule another unit declares, say). Empty when no table names the graph; a
+    /// fact that names such a graph refuses the encoding rather than writing the writer's number.
+    std::function<std::string(camel::runtime::GraphId)> factGraphKey;
 };
 
 /// A block, or the reason one cannot be written.
@@ -218,6 +241,12 @@ struct GraphNameTarget {
     /// the program has its graphs and tables. A key known and neither pending nor resolved is a
     /// graph the target program does not hold: the load refuses, naming the key.
     bool pending = false;
+    /// The target program's graph number the key stands for, when the tables name one, even while
+    /// the graph is not bound yet (`kInvalidGraphId` when the resolver knows no number for the
+    /// key). A declaration fact's graph reference is written as the table key, and the set is
+    /// rebuilt as the block is read, before a same-unit or later target is bound: the fact names
+    /// this number. A function constant keeps resolving through `graph` and `pending`.
+    GraphId number = kInvalidGraphId;
 };
 
 /// What loading one block needs. `refs` are the target program's graph ids for the block's
@@ -278,7 +307,12 @@ struct GraphBlockLoadContext {
     /// target program (see `GraphNameTarget`), or says the key's graph is not bound yet and the
     /// value waits. Empty: every by-name function constant waits (`GraphBlockLoad::
     /// deferredFunctionValues`), which is what a trial load that only checks the block wants. A
-    /// key the resolver does not know refuses the load, naming the key.
+    /// key the resolver does not know refuses the load, naming the key. A declaration fact's graph
+    /// reference uses the same resolver and takes the graph when it is bound or the target
+    /// program's number for the key while the graph is not; a key the resolver knows no number
+    /// for refuses the load, naming the key. With no resolver, the facts of a table-keyed graph
+    /// are checked for their form and the graph is left unnamed (the trial's graphs are never
+    /// read); the load a hit uses resolves them.
     std::function<GraphNameTarget(camel::core::SymId)> resolveFunctionName;
     /// The table a function value of this block carries when the target program maps neither the
     /// value's graph nor the slot-holding graph to one. Every function value is born carrying the
