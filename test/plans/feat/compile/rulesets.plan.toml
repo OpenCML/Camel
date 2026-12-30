@@ -428,13 +428,13 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vmap_transform_refuses_a_primitive_of_a_callee"
-desc = "A callee is batched like any function, so a primitive of it that the family has no rule for refuses by name where written: `f` calls `sin`, `rulesets.vmap` has no rule for that primitive, and `vmap(g)` stops at the `sin` in `f` (`uri=math:sin_d`) with `asked=1 found=0 missing=1`, not at the call of `f`. The same primitive `jvp` refuses by name; it is a primitive no family binds, not a comparison."
+desc = "A callee is batched like any function, so a primitive of it that the family has no rule for refuses by name where written: `f` calls `floor`, `rulesets.vmap` has no rule for that primitive, and `vmap(g)` stops at the `floor` in `f` (`uri=math:floor_d`) with `asked=1 found=0 missing=1`, not at the call of `f`. The same primitive `jvp` refuses by name; it is a primitive no family binds, not a comparison."
 case = "../../../cases/compile/transforms/vmap_call_of_an_unruled_primitive.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 1
-expect_refusal = ["vmap cause=body function=f uri=math:sin_d"]
+expect_refusal = ["vmap cause=body function=f uri=math:floor_d"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -640,7 +640,7 @@ args = ["${case}", "test::rule_heads_twice", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-expect_output_contains = ["RULEHEADS-TWICE first=1 second=1 same=yes indexed=1 duplicates=0 family=rulesets.jvp rules=642"]
+expect_output_contains = ["RULEHEADS-TWICE first=1 second=1 same=yes indexed=1 duplicates=0 family=rulesets.jvp rules=675"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

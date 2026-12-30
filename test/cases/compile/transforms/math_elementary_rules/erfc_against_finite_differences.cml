@@ -1,0 +1,54 @@
+// `erfc` at both widths through both legs of the library against a central finite difference:
+// `jvp` and `vjp` of the scalar kernel, one row per width. The reference is a central difference
+// of the float64 twin with h = 1e-5; the f32 row is compared with the f32 rounding bound. Both rows
+// must print `jvp_ok=true vjp_ok=true`.
+//
+// The rounding functions (`floor`, `ceil`, `round`, `trunc`) and `sign` are not differentiable and
+// have no law; `abs` and `clamp` are bodies over `max`/`min`, whose laws are covered elsewhere.
+import { abs, erfc } from math
+import rulesets.jvp
+import rulesets.transpose
+import { jvp } from transforms
+import { vjp } from vjp
+
+func close(a: float, b: float) => bool {
+    return abs(a - b) <= 0.000001 * (1.0 + abs(b))
+}
+
+func close_f(a: f32, b: float) => bool {
+    return abs(float(a) - b) <= 0.0001 * (1.0 + abs(b))
+}
+
+func fd_d(f: (x: float) => float, x: float) => float {
+    let h = 0.00001
+    return (f(x + h) - f(x - h)) / (2.0 * h)
+}
+
+func fd_f(f: (x: float) => float, x: f32) => float {
+    let xf = float(x)
+    let h = 0.00001
+    return (f(xf + h) - f(xf - h)) / (2.0 * h)
+}
+
+func report_unary(name: string, width: string, jvp_ok: bool, vjp_ok: bool, jvp_value: float, vjp_value: float, reference: float) {
+    `math {} {} jvp_ok={} vjp_ok={} jvp={} vjp={} fd={}`->format<name, width, jvp_ok, vjp_ok, jvp_value, vjp_value, reference>->println
+}
+
+func erfc_d(x: float) => float { return erfc(x) }
+func erfc_f(x: f32) => f32 { return erfc(x) }
+
+func main() sync {
+    // float: the tangent of the forward leg and the pullback of the reverse leg, both at 1.0.
+    let (_, t) = jvp(erfc_d)(0.5, 1.0)
+    let (_, p) = vjp(erfc_d)(0.5)
+    let g = p(1.0).0
+    let r = fd_d(erfc_d, 0.5)
+    report_unary('erfc', 'float', close(t, r), close(g, r), t, g, r)
+
+    // f32: the same kernel at f32, against the finite difference of the float64 twin.
+    let (_, tf) = jvp(erfc_f)(f32(0.5), f32(1.0))
+    let (_, pf) = vjp(erfc_f)(f32(0.5))
+    let gf = pf(f32(1.0)).0
+    let rf = fd_f(erfc_d, f32(0.5))
+    report_unary('erfc', 'f32', close_f(tf, rf), close_f(gf, rf), float(tf), float(gf), rf)
+}

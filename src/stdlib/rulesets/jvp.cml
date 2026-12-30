@@ -32,7 +32,7 @@ import { add_tangent, bn_channel_extents, bn_flat_extents, bn_sample_extents, bn
 // second import of a name does not add an overload to the first, it hides it (with both imported,
 // `pow_tangent`'s `log(x)` stops resolving: "No matching function found for
 // argument types: <> (float)"). So the scalar one is named here instead.
-import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, max as math_max, min as math_min, pow as math_pow, sqrt as math_sqrt, tanh as math_tanh } from math
+import { acos as math_acos, asin as math_asin, atan as math_atan, atan2 as math_atan2, cos as math_cos, cosh as math_cosh, erfc as math_erfc, erf as math_erf, exp as math_exp, expm1 as math_expm1, hypot as math_hypot, log as math_log, log10 as math_log10, log1p as math_log1p, log2 as math_log2, max as math_max, min as math_min, pow as math_pow, sin as math_sin, sinh as math_sinh, sqrt as math_sqrt, tan as math_tan, tanh as math_tanh } from math
 // The `debug` module's observation, whose forward rule files below. `print` is imported by name so
 // the left side can spell it; the imported name is above the prelude's console `print` in the name
 // order (`name_layers.h`), so the rule names `debug:print`. The place of the call is the builder's
@@ -1575,6 +1575,18 @@ export rule jvp_pow_d(x: float, y: float) { pow_d(x, y) => func (dx: float, dy: 
     y * math_pow(x, y - 1.0) * dx + math_pow(x, y) * math_log(x) * dy
 } }
 
+/// `pow(x, w)` in the single width: what `math:pow_f` means, and the left side this rule is filed
+/// under.
+func pow_f(x: f32, y: f32) => f32 {
+    return math_pow(x, y)
+}
+
+/// `d(pow(x, w))` over `f32`: both branches of the double-width law, with `f32(1.0)` as the
+/// decrement so the power and the tangent have one width.
+export rule jvp_pow_f(x: f32, y: f32) { pow_f(x, y) => func (dx: f32, dy: f32) {
+    y * math_pow(x, y - f32(1.0)) * dx + math_pow(x, y) * math_log(x) * dy
+} }
+
 // ---- the forward rule of the array power (`tensor:pow`) ----
 //
 // `pow(x, w)` on two arrays is a third operator, not a third spelling of the two above: `^` on two
@@ -1656,6 +1668,17 @@ func sqrt_d(x: float) => float {
 export rule jvp_sqrt_d(x: float) { sqrt_d(x) => func (dx: float) {
     (dx * 0.5) / math_sqrt(x)
 } }
+
+/// `sqrt(x)` in the single width: what `math:sqrt_f` means, and the left side this rule is filed under.
+func sqrt_f(x: f32) => f32 {
+    return math_sqrt(x)
+}
+
+/// `d(sqrt(x))` over `f32`: the double-width law with the half written in `f32`, so the tangent and
+/// the divisor have one width.
+export rule jvp_sqrt_f(x: f32) { sqrt_f(x) => func (dx: f32) {
+    (dx * f32(0.5)) / math_sqrt(x)
+} }
 /// `tanh(x)` in the double width: what `math:tanh_d` means, and the left side this rule is filed
 /// under.
 /// @example tanh_d(0.0)    // 0.0
@@ -1670,6 +1693,18 @@ export rule jvp_tanh_d(x: float) { tanh_d(x) => func (dx: float) {
     dx * (1.0 - math_tanh(x) * math_tanh(x))
 } }
 
+/// `tanh(x)` in the single width: what `math:tanh_f` means, and the left side this rule is filed
+/// under.
+func tanh_f(x: f32) => f32 {
+    return math_tanh(x)
+}
+
+/// `d(tanh(x))` over `f32`: the slope is `1 - tanh(x)^2` in `f32`, so the tangent and the slope
+/// meet at one width.
+export rule jvp_tanh_f(x: f32) { tanh_f(x) => func (dx: f32) {
+    dx * (f32(1.0) - math_tanh(x) * math_tanh(x))
+} }
+
 /// `exp(x)` in the double width: what `math:exp_d` means, and the left side this rule is filed under.
 /// @example exp_d(0.0)    // 1.0
 func exp_d(x: float) => float {
@@ -1682,6 +1717,17 @@ export rule jvp_exp_d(x: float) { exp_d(x) => func (dx: float) {
     math_exp(x) * dx
 } }
 
+/// `exp(x)` in the single width: what `math:exp_f` means, and the left side this rule is filed
+/// under.
+func exp_f(x: f32) => f32 {
+    return math_exp(x)
+}
+
+/// `d(exp(x)) = exp(x) * dx` over `f32`: the same law, the value the operator produced multiplied by
+/// the tangent.
+export rule jvp_exp_f(x: f32) { exp_f(x) => func (dx: f32) {
+    math_exp(x) * dx
+} }
 
 /// `max(a, b)` at `float`: what `math:max_d` means, and the left side this rule is filed under.
 func max_d(a: float, b: float) => float {
@@ -1826,6 +1872,330 @@ func erfc_f(x: f32) => f32 {
 /// `d(erfc(x))` over `f32`.
 export rule jvp_erfc_f(x: f32) { erfc_f(x) => func (dx: f32) {
     (dx * f32(-1.1283791670955126)) * math_exp((x * x) * f32(-1.0))
+} }
+
+// ---- the remaining elementary scalar kernels ----
+//
+// The kernels below are all native `math` operators reached through a declared function; like the
+// laws above, each rule is filed under the width's own kernel name (`math:sin_d` or `math:sin_f`),
+// and the double and single widths are separate laws because their operators and tangent types are
+// separate. The rounding functions (`floor`, `ceil`, `round`, `trunc`) and `sign` are not
+// differentiable and carry no law at all; `abs` and `clamp` are bodies built from `max`/`min`, so a
+// differentiated call reaches those rules instead of a kernel of their own.
+
+/// `expm1(x)` in the double width: what `math:expm1_d` means, and the left side this rule is filed
+/// under.
+/// @example expm1_d(0.0)    // 0.0
+func expm1_d(x: float) => float {
+    return math_expm1(x)
+}
+
+/// `d(expm1(x)) = exp(x) * dx`: `expm1` differs from `exp` by a constant, so the slope is the
+/// exponential at the same point.
+export rule jvp_expm1_d(x: float) { expm1_d(x) => func (dx: float) {
+    math_exp(x) * dx
+} }
+
+/// `expm1(x)` in the single width: what `math:expm1_f` means.
+func expm1_f(x: f32) => f32 {
+    return math_expm1(x)
+}
+
+/// `d(expm1(x))` over `f32`: the double-width law at the single width.
+export rule jvp_expm1_f(x: f32) { expm1_f(x) => func (dx: f32) {
+    math_exp(x) * dx
+} }
+
+/// `log2(x)` in the double width: what `math:log2_d` means, and the left side this rule is filed
+/// under.
+/// @example log2_d(8.0)    // 3.0
+func log2_d(x: float) => float {
+    return math_log2(x)
+}
+
+/// `d(log2(x)) = dx / (x * ln 2)`: the base-two logarithm's scale is one over the natural
+/// logarithm of two, written as the constant the single-width law also uses.
+export rule jvp_log2_d(x: float) { log2_d(x) => func (dx: float) {
+    dx / (x * 0.6931471805599453)
+} }
+
+/// `log2(x)` in the single width: what `math:log2_f` means.
+func log2_f(x: f32) => f32 {
+    return math_log2(x)
+}
+
+/// `d(log2(x))` over `f32`: the constant is the `f32` value of `ln 2`.
+export rule jvp_log2_f(x: f32) { log2_f(x) => func (dx: f32) {
+    dx / (x * f32(0.6931471805599453))
+} }
+
+/// `log10(x)` in the double width: what `math:log10_d` means, and the left side this rule is filed
+/// under.
+/// @example log10_d(100.0)    // 2.0
+func log10_d(x: float) => float {
+    return math_log10(x)
+}
+
+/// `d(log10(x)) = dx / (x * ln 10)`: the base-ten logarithm's scale.
+export rule jvp_log10_d(x: float) { log10_d(x) => func (dx: float) {
+    dx / (x * 2.302585092994046)
+} }
+
+/// `log10(x)` in the single width: what `math:log10_f` means.
+func log10_f(x: f32) => f32 {
+    return math_log10(x)
+}
+
+/// `d(log10(x))` over `f32`: the constant is the `f32` value of `ln 10`.
+export rule jvp_log10_f(x: f32) { log10_f(x) => func (dx: f32) {
+    dx / (x * f32(2.302585092994046))
+} }
+
+/// `log1p(x)` in the double width: what `math:log1p_d` means, and the left side this rule is filed
+/// under.
+/// @example log1p_d(0.0)    // 0.0
+func log1p_d(x: float) => float {
+    return math_log1p(x)
+}
+
+/// `d(log1p(x)) = dx / (1 + x)`: the logarithm's quotient at `1 + x`.
+export rule jvp_log1p_d(x: float) { log1p_d(x) => func (dx: float) {
+    dx / (1.0 + x)
+} }
+
+/// `log1p(x)` in the single width: what `math:log1p_f` means.
+func log1p_f(x: f32) => f32 {
+    return math_log1p(x)
+}
+
+/// `d(log1p(x))` over `f32`: the double-width quotient at the single width.
+export rule jvp_log1p_f(x: f32) { log1p_f(x) => func (dx: f32) {
+    dx / (f32(1.0) + x)
+} }
+
+/// `sin(x)` in the double width: what `math:sin_d` means, and the left side this rule is filed
+/// under.
+/// @example sin_d(0.0)    // 0.0
+func sin_d(x: float) => float {
+    return math_sin(x)
+}
+
+/// `d(sin(x)) = cos(x) * dx`: the slope is the cosine at the same point.
+export rule jvp_sin_d(x: float) { sin_d(x) => func (dx: float) {
+    math_cos(x) * dx
+} }
+
+/// `sin(x)` in the single width: what `math:sin_f` means.
+func sin_f(x: f32) => f32 {
+    return math_sin(x)
+}
+
+/// `d(sin(x))` over `f32`: the double-width law at the single width.
+export rule jvp_sin_f(x: f32) { sin_f(x) => func (dx: f32) {
+    math_cos(x) * dx
+} }
+
+/// `cos(x)` in the double width: what `math:cos_d` means, and the left side this rule is filed
+/// under.
+/// @example cos_d(0.0)    // 1.0
+func cos_d(x: float) => float {
+    return math_cos(x)
+}
+
+/// `d(cos(x)) = -sin(x) * dx`: the sign is the multiplication by `-1` that the backward law
+/// `cos_d_t` also writes, so the two legs read the same coefficient.
+export rule jvp_cos_d(x: float) { cos_d(x) => func (dx: float) {
+    dx * (math_sin(x) * -1.0)
+} }
+
+/// `cos(x)` in the single width: what `math:cos_f` means.
+func cos_f(x: f32) => f32 {
+    return math_cos(x)
+}
+
+/// `d(cos(x))` over `f32`: the double-width law at the single width.
+export rule jvp_cos_f(x: f32) { cos_f(x) => func (dx: f32) {
+    dx * (math_sin(x) * f32(-1.0))
+} }
+
+/// `tan(x)` in the double width: what `math:tan_d` means, and the left side this rule is filed
+/// under.
+/// @example tan_d(0.0)    // 0.0
+func tan_d(x: float) => float {
+    return math_tan(x)
+}
+
+/// `d(tan(x)) = (1 + tan(x)^2) * dx`: the secant squared written through the tangent the operator
+/// already computed.
+export rule jvp_tan_d(x: float) { tan_d(x) => func (dx: float) {
+    dx * (1.0 + math_tan(x) * math_tan(x))
+} }
+
+/// `tan(x)` in the single width: what `math:tan_f` means.
+func tan_f(x: f32) => f32 {
+    return math_tan(x)
+}
+
+/// `d(tan(x))` over `f32`: the double-width law at the single width.
+export rule jvp_tan_f(x: f32) { tan_f(x) => func (dx: f32) {
+    dx * (f32(1.0) + math_tan(x) * math_tan(x))
+} }
+
+/// `asin(x)` in the double width: what `math:asin_d` means, and the left side this rule is filed
+/// under.
+/// @example asin_d(0.0)    // 0.0
+func asin_d(x: float) => float {
+    return math_asin(x)
+}
+
+/// `d(asin(x)) = dx / sqrt(1 - x^2)`.
+export rule jvp_asin_d(x: float) { asin_d(x) => func (dx: float) {
+    dx / math_sqrt(1.0 - x * x)
+} }
+
+/// `asin(x)` in the single width: what `math:asin_f` means.
+func asin_f(x: f32) => f32 {
+    return math_asin(x)
+}
+
+/// `d(asin(x))` over `f32`: the double-width law at the single width.
+export rule jvp_asin_f(x: f32) { asin_f(x) => func (dx: f32) {
+    dx / math_sqrt(f32(1.0) - x * x)
+} }
+
+/// `acos(x)` in the double width: what `math:acos_d` means, and the left side this rule is filed
+/// under.
+/// @example acos_d(1.0)    // 0.0
+func acos_d(x: float) => float {
+    return math_acos(x)
+}
+
+/// `d(acos(x)) = -dx / sqrt(1 - x^2)`: the sign is the multiplication by `-1` the backward law also
+/// writes.
+export rule jvp_acos_d(x: float) { acos_d(x) => func (dx: float) {
+    (dx / math_sqrt(1.0 - x * x)) * -1.0
+} }
+
+/// `acos(x)` in the single width: what `math:acos_f` means.
+func acos_f(x: f32) => f32 {
+    return math_acos(x)
+}
+
+/// `d(acos(x))` over `f32`: the double-width law at the single width.
+export rule jvp_acos_f(x: f32) { acos_f(x) => func (dx: f32) {
+    (dx / math_sqrt(f32(1.0) - x * x)) * f32(-1.0)
+} }
+
+/// `atan(x)` in the double width: what `math:atan_d` means, and the left side this rule is filed
+/// under.
+/// @example atan_d(0.0)    // 0.0
+func atan_d(x: float) => float {
+    return math_atan(x)
+}
+
+/// `d(atan(x)) = dx / (1 + x^2)`.
+export rule jvp_atan_d(x: float) { atan_d(x) => func (dx: float) {
+    dx / (1.0 + x * x)
+} }
+
+/// `atan(x)` in the single width: what `math:atan_f` means.
+func atan_f(x: f32) => f32 {
+    return math_atan(x)
+}
+
+/// `d(atan(x))` over `f32`: the double-width law at the single width.
+export rule jvp_atan_f(x: f32) { atan_f(x) => func (dx: f32) {
+    dx / (f32(1.0) + x * x)
+} }
+
+/// `hypot(x, y)` in the double width: what `math:hypot_d` means, and the left side this rule is
+/// filed under.
+/// @example hypot_d(3.0, 4.0)    // 5.0
+func hypot_d(x: float, y: float) => float {
+    return math_hypot(x, y)
+}
+
+/// `d(hypot(x, y)) = (x * dx + y * dy) / hypot(x, y)`: the two coordinates weighted by their
+/// tangents over the norm the operator computes.
+export rule jvp_hypot_d(x: float, y: float) { hypot_d(x, y) => func (dx: float, dy: float) {
+    (x * dx + y * dy) / math_hypot(x, y)
+} }
+
+/// `hypot(x, y)` in the single width: what `math:hypot_f` means.
+func hypot_f(x: f32, y: f32) => f32 {
+    return math_hypot(x, y)
+}
+
+/// `d(hypot(x, y))` over `f32`: the double-width law at the single width.
+export rule jvp_hypot_f(x: f32, y: f32) { hypot_f(x, y) => func (dx: f32, dy: f32) {
+    (x * dx + y * dy) / math_hypot(x, y)
+} }
+
+/// `atan2(y, x)` in the double width: what `math:atan2_d` means, and the left side this rule is
+/// filed under.
+/// @example atan2_d(1.0, 2.0)    // 0.4636476090008061
+func atan2_d(y: float, x: float) => float {
+    return math_atan2(y, x)
+}
+
+/// `d(atan2(y, x)) = (x * dy - y * dx) / (x^2 + y^2)`: the first parameter is the numerator angle's
+/// `y` and the second its `x`, so the two tangents enter with the signs the quotient rule gives.
+export rule jvp_atan2_d(y: float, x: float) { atan2_d(y, x) => func (dy: float, dx: float) {
+    (x * dy - y * dx) / (x * x + y * y)
+} }
+
+/// `atan2(y, x)` in the single width: what `math:atan2_f` means.
+func atan2_f(y: f32, x: f32) => f32 {
+    return math_atan2(y, x)
+}
+
+/// `d(atan2(y, x))` over `f32`: the double-width law at the single width.
+export rule jvp_atan2_f(y: f32, x: f32) { atan2_f(y, x) => func (dy: f32, dx: f32) {
+    (x * dy - y * dx) / (x * x + y * y)
+} }
+
+/// `sinh(x)` in the double width: what `math:sinh_d` means, and the left side this rule is filed
+/// under.
+/// @example sinh_d(0.0)    // 0.0
+func sinh_d(x: float) => float {
+    return math_sinh(x)
+}
+
+/// `d(sinh(x)) = cosh(x) * dx`.
+export rule jvp_sinh_d(x: float) { sinh_d(x) => func (dx: float) {
+    math_cosh(x) * dx
+} }
+
+/// `sinh(x)` in the single width: what `math:sinh_f` means.
+func sinh_f(x: f32) => f32 {
+    return math_sinh(x)
+}
+
+/// `d(sinh(x))` over `f32`: the double-width law at the single width.
+export rule jvp_sinh_f(x: f32) { sinh_f(x) => func (dx: f32) {
+    math_cosh(x) * dx
+} }
+
+/// `cosh(x)` in the double width: what `math:cosh_d` means, and the left side this rule is filed
+/// under.
+/// @example cosh_d(0.0)    // 1.0
+func cosh_d(x: float) => float {
+    return math_cosh(x)
+}
+
+/// `d(cosh(x)) = sinh(x) * dx`.
+export rule jvp_cosh_d(x: float) { cosh_d(x) => func (dx: float) {
+    math_sinh(x) * dx
+} }
+
+/// `cosh(x)` in the single width: what `math:cosh_f` means.
+func cosh_f(x: f32) => f32 {
+    return math_cosh(x)
+}
+
+/// `d(cosh(x))` over `f32`: the double-width law at the single width.
+export rule jvp_cosh_f(x: f32) { cosh_f(x) => func (dx: f32) {
+    math_sinh(x) * dx
 } }
 
 // ---- the forward rules of the conversions ----
@@ -2351,6 +2721,17 @@ func log_d(x: float) => float {
 
 /// `d(log(x)) = dx / x`: the whole law, which is what the backward half's `ct / x` turns round.
 export rule jvp_log_d(x: float) { log_d(x) => func (dx: float) {
+    dx / x
+} }
+
+/// `log(x)` in the single width: what `math:log_f` means, and the left side this rule is filed
+/// under.
+func log_f(x: f32) => f32 {
+    return math_log(x)
+}
+
+/// `d(log(x)) = dx / x` over `f32`: the same quotient at the single width.
+export rule jvp_log_f(x: f32) { log_f(x) => func (dx: f32) {
     dx / x
 } }
 

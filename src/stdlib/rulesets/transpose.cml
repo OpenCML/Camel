@@ -47,7 +47,7 @@ import {
 // `tensor:pow` whose law is `pow_tensor_t` below -- and the scalar power `pow_d_t` and `pow_t` write
 // in their bodies is `math`'s, which is the same arithmetic at a scalar type and a different
 // operator.
-import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, max as math_max, min as math_min, pow as math_pow, sqrt as math_sqrt, tanh as math_tanh } from math
+import { acos as math_acos, asin as math_asin, atan as math_atan, atan2 as math_atan2, cos as math_cos, cosh as math_cosh, erfc as math_erfc, erf as math_erf, exp as math_exp, expm1 as math_expm1, hypot as math_hypot, log as math_log, log10 as math_log10, log1p as math_log1p, log2 as math_log2, max as math_max, min as math_min, pow as math_pow, sin as math_sin, sinh as math_sinh, sqrt as math_sqrt, tan as math_tan, tanh as math_tanh } from math
 // The `debug` module's observation, whose transpose rule files below. `print` is imported by name
 // so the left side can spell it; the imported name is above the prelude's console `print` in the
 // name order (`name_layers.h`), so the rule names `debug:print`. The place of the call is the
@@ -1925,6 +1925,18 @@ export rule pow_d_t(x: float, y: float) { pow_d(x, y) => func (ct: float) {
     (ct * y * math_pow(x, y - 1.0), ct * math_pow(x, y) * math_log(x))
 } }
 
+/// `pow(x, w)` in the single width: what `math:pow_f` means, and the left side this rule is filed
+/// under.
+func pow_f(x: f32, y: f32) => f32 {
+    return math_pow(x, y)
+}
+
+/// The transpose of `pow(x, w)` over `f32`: the two branches of `pow_d_t` with `f32(1.0)` as the
+/// decrement.
+export rule pow_f_t(x: f32, y: f32) { pow_f(x, y) => func (ct: f32) {
+    (ct * y * math_pow(x, y - f32(1.0)), ct * math_pow(x, y) * math_log(x))
+} }
+
 // ---- the transpose rule of `^` (`:op/pow_d`, `:op/pow_f`) ----
 //
 // `x ^ w` is a **written token**, so its key is derived rather than filed under a call, and the
@@ -1992,6 +2004,17 @@ export rule log_d_t(x: float) { log_d(x) => func (ct: float) {
     ct / x
 } }
 
+/// `log(x)` in the single width: what `math:log_f` means, and the left side this rule is filed
+/// under.
+func log_f(x: f32) => f32 {
+    return math_log(x)
+}
+
+/// The transpose of `log_f`: `ct / x` at the single width.
+export rule log_f_t(x: f32) { log_f(x) => func (ct: f32) {
+    ct / x
+} }
+
 /// `exp(x)` in the double width: what `math:exp_d` means, and the left side this rule is filed under.
 /// @example exp_d(0.0)    // 1.0
 func exp_d(x: float) => float {
@@ -2006,6 +2029,17 @@ export rule exp_d_t(x: float) { exp_d(x) => func (ct: float) {
     ct * exp_d(x)
 } }
 
+/// `exp(x)` in the single width: what `math:exp_f` means, and the left side this rule is filed
+/// under.
+func exp_f(x: f32) => f32 {
+    return math_exp(x)
+}
+
+/// The transpose of `exp_f`: `ct * exp_f(x)` at the single width.
+export rule exp_f_t(x: f32) { exp_f(x) => func (ct: f32) {
+    ct * math_exp(x)
+} }
+
 /// `tanh(x)` in the double width: what `math:tanh_d` means, and the left side this rule is filed under.
 /// @example tanh_d(0.0)    // 0.0
 func tanh_d(x: float) => float {
@@ -2016,6 +2050,17 @@ func tanh_d(x: float) => float {
 /// `tanhVjp` (`lib/math/module.cpp`) builds and the scalar reading of `tanh_t` above.
 export rule tanh_d_t(x: float) { tanh_d(x) => func (ct: float) {
     ct * (1.0 - tanh_d(x) * tanh_d(x))
+} }
+
+/// `tanh(x)` in the single width: what `math:tanh_f` means, and the left side this rule is filed
+/// under.
+func tanh_f(x: f32) => f32 {
+    return math_tanh(x)
+}
+
+/// The transpose of `tanh_f`: `ct * (1 - tanh_f(x)^2)` at the single width.
+export rule tanh_f_t(x: f32) { tanh_f(x) => func (ct: f32) {
+    ct * (f32(1.0) - math_tanh(x) * math_tanh(x))
 } }
 
 // ---- the transposes of the scalar extrema ----
@@ -2136,11 +2181,11 @@ export rule ones_like_t::<T>(x: T[...]) when is_float::<T>() { ones_like(x) => f
 
 // ---- the transposes of the scalar math kernels ----
 //
-// The backward half of the five forward laws at the end of `lib/rulesets/jvp.cml` (`sqrt_d`,
-// `erf_d`, `erfc_d`, `erf_f`, `erfc_f`). Each is the engine's own rule read backwards, in the
-// engine's grouping, for the reason the array laws above record: the two legs of one `grad` are
-// compared bit for bit, and `(ct * k) * exp(...)` and `ct * (k * exp(...))` are the same number on
-// paper and a different last place in the register.
+// The backward half of the scalar math kernels that have an engine counterpart (`sqrt_d`, `erf_d`,
+// `erfc_d`, `erf_f`, `erfc_f`). Each is the engine's own rule read backwards, in the engine's
+// grouping, for the reason the array laws above record: the two legs of one `grad` are compared bit
+// for bit, and `(ct * k) * exp(...)` and `ct * (k * exp(...))` are the same number on paper and a
+// different last place in the register.
 
 /// `sqrt(x)` in the double width: what `math:sqrt_d` means, and the left side this rule is filed under.
 /// @example sqrt_d(9.0)    // 3.0
@@ -2152,6 +2197,18 @@ func sqrt_d(x: float) => float {
 /// law `sqrt_t` above uses -- the multiplication first, then the division.
 export rule sqrt_d_t(x: float) { sqrt_d(x) => func (ct: float) {
     (ct * 0.5) / math_sqrt(x)
+} }
+
+/// `sqrt(x)` in the single width: what `math:sqrt_f` means, and the left side this rule is filed
+/// under.
+func sqrt_f(x: f32) => f32 {
+    return math_sqrt(x)
+}
+
+/// The transpose of `sqrt_f`: `(ct * 0.5) / sqrt(x)` at the single width, the same grouping as
+/// `sqrt_d_t`.
+export rule sqrt_f_t(x: f32) { sqrt_f(x) => func (ct: f32) {
+    (ct * f32(0.5)) / math_sqrt(x)
 } }
 
 /// `erf(x)` in the double width.
@@ -2196,6 +2253,322 @@ export rule erfc_f_t(x: f32) { erfc_f(x) => func (ct: f32) {
     (ct * f32(-1.1283791670955126)) * math_exp((x * x) * f32(-1.0))
 } }
 
+// ---- the transposes of the remaining scalar math kernels ----
+//
+// Each rule below is the transpose of the forward law in `lib/rulesets/jvp.cml` for the same
+// kernel, at both widths. These kernels have no row in the engine's derivative table, so there is no
+// engine grouping to match: the backward half is written as the transpose of the forward law, which
+// is what makes `vjp` return the same derivative `jvp` reports. The rounding functions and `sign`
+// have no rule at all; `abs` and `clamp` are bodies over `max`/`min`, whose laws answer them.
+
+/// `expm1(x)` in the double width: what `math:expm1_d` means, and the left side this rule is filed
+/// under.
+/// @example expm1_d(0.0)    // 0.0
+func expm1_d(x: float) => float {
+    return math_expm1(x)
+}
+
+/// The transpose of `expm1_d`: `ct * exp_d(x)`, the slope of the forward law.
+export rule expm1_d_t(x: float) { expm1_d(x) => func (ct: float) {
+    ct * math_exp(x)
+} }
+
+/// `expm1(x)` in the single width: what `math:expm1_f` means.
+func expm1_f(x: f32) => f32 {
+    return math_expm1(x)
+}
+
+/// The transpose of `expm1_f`: `ct * exp_f(x)`.
+export rule expm1_f_t(x: f32) { expm1_f(x) => func (ct: f32) {
+    ct * math_exp(x)
+} }
+
+/// `log2(x)` in the double width: what `math:log2_d` means, and the left side this rule is filed
+/// under.
+/// @example log2_d(8.0)    // 3.0
+func log2_d(x: float) => float {
+    return math_log2(x)
+}
+
+/// The transpose of `log2_d`: `ct / (x * ln 2)`.
+export rule log2_d_t(x: float) { log2_d(x) => func (ct: float) {
+    ct / (x * 0.6931471805599453)
+} }
+
+/// `log2(x)` in the single width: what `math:log2_f` means.
+func log2_f(x: f32) => f32 {
+    return math_log2(x)
+}
+
+/// The transpose of `log2_f`: `ct / (x * ln 2)` at the single width.
+export rule log2_f_t(x: f32) { log2_f(x) => func (ct: f32) {
+    ct / (x * f32(0.6931471805599453))
+} }
+
+/// `log10(x)` in the double width: what `math:log10_d` means, and the left side this rule is filed
+/// under.
+/// @example log10_d(100.0)    // 2.0
+func log10_d(x: float) => float {
+    return math_log10(x)
+}
+
+/// The transpose of `log10_d`: `ct / (x * ln 10)`.
+export rule log10_d_t(x: float) { log10_d(x) => func (ct: float) {
+    ct / (x * 2.302585092994046)
+} }
+
+/// `log10(x)` in the single width: what `math:log10_f` means.
+func log10_f(x: f32) => f32 {
+    return math_log10(x)
+}
+
+/// The transpose of `log10_f`: `ct / (x * ln 10)` at the single width.
+export rule log10_f_t(x: f32) { log10_f(x) => func (ct: f32) {
+    ct / (x * f32(2.302585092994046))
+} }
+
+/// `log1p(x)` in the double width: what `math:log1p_d` means, and the left side this rule is filed
+/// under.
+/// @example log1p_d(0.0)    // 0.0
+func log1p_d(x: float) => float {
+    return math_log1p(x)
+}
+
+/// The transpose of `log1p_d`: `ct / (1 + x)`.
+export rule log1p_d_t(x: float) { log1p_d(x) => func (ct: float) {
+    ct / (1.0 + x)
+} }
+
+/// `log1p(x)` in the single width: what `math:log1p_f` means.
+func log1p_f(x: f32) => f32 {
+    return math_log1p(x)
+}
+
+/// The transpose of `log1p_f`: `ct / (1 + x)` at the single width.
+export rule log1p_f_t(x: f32) { log1p_f(x) => func (ct: f32) {
+    ct / (f32(1.0) + x)
+} }
+
+/// `sin(x)` in the double width: what `math:sin_d` means, and the left side this rule is filed
+/// under.
+/// @example sin_d(0.0)    // 0.0
+func sin_d(x: float) => float {
+    return math_sin(x)
+}
+
+/// The transpose of `sin_d`: `ct * cos(x)`, the coefficient of the forward law.
+export rule sin_d_t(x: float) { sin_d(x) => func (ct: float) {
+    ct * math_cos(x)
+} }
+
+/// `sin(x)` in the single width: what `math:sin_f` means.
+func sin_f(x: f32) => f32 {
+    return math_sin(x)
+}
+
+/// The transpose of `sin_f`: `ct * cos(x)` at the single width.
+export rule sin_f_t(x: f32) { sin_f(x) => func (ct: f32) {
+    ct * math_cos(x)
+} }
+
+/// `cos(x)` in the double width: what `math:cos_d` means, and the left side this rule is filed
+/// under.
+/// @example cos_d(0.0)    // 1.0
+func cos_d(x: float) => float {
+    return math_cos(x)
+}
+
+/// The transpose of `cos_d`: `ct * -sin(x)`, the coefficient of the forward law.
+export rule cos_d_t(x: float) { cos_d(x) => func (ct: float) {
+    ct * (math_sin(x) * -1.0)
+} }
+
+/// `cos(x)` in the single width: what `math:cos_f` means.
+func cos_f(x: f32) => f32 {
+    return math_cos(x)
+}
+
+/// The transpose of `cos_f`: `ct * -sin(x)` at the single width.
+export rule cos_f_t(x: f32) { cos_f(x) => func (ct: f32) {
+    ct * (math_sin(x) * f32(-1.0))
+} }
+
+/// `tan(x)` in the double width: what `math:tan_d` means, and the left side this rule is filed
+/// under.
+/// @example tan_d(0.0)    // 0.0
+func tan_d(x: float) => float {
+    return math_tan(x)
+}
+
+/// The transpose of `tan_d`: `ct * (1 + tan(x)^2)`, the coefficient of the forward law.
+export rule tan_d_t(x: float) { tan_d(x) => func (ct: float) {
+    ct * (1.0 + math_tan(x) * math_tan(x))
+} }
+
+/// `tan(x)` in the single width: what `math:tan_f` means.
+func tan_f(x: f32) => f32 {
+    return math_tan(x)
+}
+
+/// The transpose of `tan_f`: `ct * (1 + tan(x)^2)` at the single width.
+export rule tan_f_t(x: f32) { tan_f(x) => func (ct: f32) {
+    ct * (f32(1.0) + math_tan(x) * math_tan(x))
+} }
+
+/// `asin(x)` in the double width: what `math:asin_d` means, and the left side this rule is filed
+/// under.
+/// @example asin_d(0.0)    // 0.0
+func asin_d(x: float) => float {
+    return math_asin(x)
+}
+
+/// The transpose of `asin_d`: `ct / sqrt(1 - x^2)`.
+export rule asin_d_t(x: float) { asin_d(x) => func (ct: float) {
+    ct / math_sqrt(1.0 - x * x)
+} }
+
+/// `asin(x)` in the single width: what `math:asin_f` means.
+func asin_f(x: f32) => f32 {
+    return math_asin(x)
+}
+
+/// The transpose of `asin_f`: `ct / sqrt(1 - x^2)` at the single width.
+export rule asin_f_t(x: f32) { asin_f(x) => func (ct: f32) {
+    ct / math_sqrt(f32(1.0) - x * x)
+} }
+
+/// `acos(x)` in the double width: what `math:acos_d` means, and the left side this rule is filed
+/// under.
+/// @example acos_d(1.0)    // 0.0
+func acos_d(x: float) => float {
+    return math_acos(x)
+}
+
+/// The transpose of `acos_d`: `-ct / sqrt(1 - x^2)`, the coefficient of the forward law.
+export rule acos_d_t(x: float) { acos_d(x) => func (ct: float) {
+    (ct / math_sqrt(1.0 - x * x)) * -1.0
+} }
+
+/// `acos(x)` in the single width: what `math:acos_f` means.
+func acos_f(x: f32) => f32 {
+    return math_acos(x)
+}
+
+/// The transpose of `acos_f`: `-ct / sqrt(1 - x^2)` at the single width.
+export rule acos_f_t(x: f32) { acos_f(x) => func (ct: f32) {
+    (ct / math_sqrt(f32(1.0) - x * x)) * f32(-1.0)
+} }
+
+/// `atan(x)` in the double width: what `math:atan_d` means, and the left side this rule is filed
+/// under.
+/// @example atan_d(0.0)    // 0.0
+func atan_d(x: float) => float {
+    return math_atan(x)
+}
+
+/// The transpose of `atan_d`: `ct / (1 + x^2)`.
+export rule atan_d_t(x: float) { atan_d(x) => func (ct: float) {
+    ct / (1.0 + x * x)
+} }
+
+/// `atan(x)` in the single width: what `math:atan_f` means.
+func atan_f(x: f32) => f32 {
+    return math_atan(x)
+}
+
+/// The transpose of `atan_f`: `ct / (1 + x^2)` at the single width.
+export rule atan_f_t(x: f32) { atan_f(x) => func (ct: f32) {
+    ct / (f32(1.0) + x * x)
+} }
+
+/// `hypot(x, y)` in the double width: what `math:hypot_d` means, and the left side this rule is
+/// filed under.
+/// @example hypot_d(3.0, 4.0)    // 5.0
+func hypot_d(x: float, y: float) => float {
+    return math_hypot(x, y)
+}
+
+/// The transpose of `hypot`: `(ct * x / h, ct * y / h)` with `h = hypot(x, y)`.
+export rule hypot_d_t(x: float, y: float) { hypot_d(x, y) => func (ct: float) {
+    (ct * x / math_hypot(x, y), ct * y / math_hypot(x, y))
+} }
+
+/// `hypot(x, y)` in the single width: what `math:hypot_f` means.
+func hypot_f(x: f32, y: f32) => f32 {
+    return math_hypot(x, y)
+}
+
+/// The transpose of `hypot` over `f32`: `(ct * x / h, ct * y / h)` at the single width.
+export rule hypot_f_t(x: f32, y: f32) { hypot_f(x, y) => func (ct: f32) {
+    (ct * x / math_hypot(x, y), ct * y / math_hypot(x, y))
+} }
+
+/// `atan2(y, x)` in the double width: what `math:atan2_d` means, and the left side this rule is
+/// filed under.
+/// @example atan2_d(1.0, 2.0)    // 0.4636476090008061
+func atan2_d(y: float, x: float) => float {
+    return math_atan2(y, x)
+}
+
+/// The transpose of `atan2`: `(ct * x, ct * -y) / (x^2 + y^2)`, the cotangents of the first
+/// parameter (`y`) and the second (`x`).
+export rule atan2_d_t(y: float, x: float) { atan2_d(y, x) => func (ct: float) {
+    (ct * x / (x * x + y * y), (ct * y * -1.0) / (x * x + y * y))
+} }
+
+/// `atan2(y, x)` in the single width: what `math:atan2_f` means.
+func atan2_f(y: f32, x: f32) => f32 {
+    return math_atan2(y, x)
+}
+
+/// The transpose of `atan2` over `f32`: the double-width law at the single width.
+export rule atan2_f_t(y: f32, x: f32) { atan2_f(y, x) => func (ct: f32) {
+    (ct * x / (x * x + y * y), (ct * y * f32(-1.0)) / (x * x + y * y))
+} }
+
+/// `sinh(x)` in the double width: what `math:sinh_d` means, and the left side this rule is filed
+/// under.
+/// @example sinh_d(0.0)    // 0.0
+func sinh_d(x: float) => float {
+    return math_sinh(x)
+}
+
+/// The transpose of `sinh_d`: `ct * cosh(x)`.
+export rule sinh_d_t(x: float) { sinh_d(x) => func (ct: float) {
+    ct * math_cosh(x)
+} }
+
+/// `sinh(x)` in the single width: what `math:sinh_f` means.
+func sinh_f(x: f32) => f32 {
+    return math_sinh(x)
+}
+
+/// The transpose of `sinh_f`: `ct * cosh(x)` at the single width.
+export rule sinh_f_t(x: f32) { sinh_f(x) => func (ct: f32) {
+    ct * math_cosh(x)
+} }
+
+/// `cosh(x)` in the double width: what `math:cosh_d` means, and the left side this rule is filed
+/// under.
+/// @example cosh_d(0.0)    // 1.0
+func cosh_d(x: float) => float {
+    return math_cosh(x)
+}
+
+/// The transpose of `cosh_d`: `ct * sinh(x)`.
+export rule cosh_d_t(x: float) { cosh_d(x) => func (ct: float) {
+    ct * math_sinh(x)
+} }
+
+/// `cosh(x)` in the single width: what `math:cosh_f` means.
+func cosh_f(x: f32) => f32 {
+    return math_cosh(x)
+}
+
+/// The transpose of `cosh_f`: `ct * sinh(x)` at the single width.
+export rule cosh_f_t(x: f32) { cosh_f(x) => func (ct: f32) {
+    ct * math_sinh(x)
+} }
 
 // ---- the transpose rules of the second tranche ----
 //
