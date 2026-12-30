@@ -32,8 +32,22 @@ expect_exit = 0
 expect_stdout_exact = "4.0\n6.0\n4.0\n6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
+
+[[tests]]
+name = "jvp_closure_call.vjp_wrapped_closure_composition"
+tier = "fast"
+desc = "Ordinary closure composition read through the library's pullback: `wrap(f)` answers the closure `x => f(x) + f(x)`, so `wrap(wrap(sq))` with `sq(x) = x * x` is `4x^2`, and at x = 3 the value is 36.0 while the pullback at 1.0 answers the one-parameter cotangent `(24.0)` on all four backends; the tuple is the pullback's answer for a single float parameter. The pullback reads `split_transpose(jvp(h))`, so the split of the lifted body has to restore the lifted function value the lifted body computes (the bind of the recursively lifted captured function) to the source-world closure its helper forward takes."
+kind = "behavior"
+case = "../../../cases/trans/jvp_call/jvp_wrapped_closure_vjp.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "y=36.0 d=(24.0)\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
 known_fail = ["nvm", "fvm", "jit", "prl"]
-known_fail_owner = "lane-moved-witness (transpose of a call through the pullback closure the body computes; fix in src/stdlib/transforms/transpose/members/call_func.cpp)"
-known_fail_reason = "`READING_REFUSAL {\"transform\":\"transpose\",\"cause\":\"call-value-computed-by-the-body\"}` at `src/stdlib/transforms/transpose/members/call_func.cpp:542`: transpose has no forward for the call through the pullback closure the body computes at the answer of `vjp(pair.0)(w)` (member `.1`), so the linear graph's call through a computed closure value refuses; the edge-invariant `PassInternalError` is gone and the wall left is this transpose refusal, not the split's `.1` read value"
-known_fail_note = "Run 20261230_050023_61732_x1es (tip 62bae0f951): all four backends exit 1 with empty stdout and identical stderr, `READING_REFUSAL {\"transform\":\"transpose\",\"function\":\"\",\"cause\":\"call-value-computed-by-the-body\"}` then `(vjp) stdlib/vjp.cml:192:19: transforms: transpose has no transpose for this function: the callee's transpose was built, but it reads a value the function's own body computes out of a loop or a branch, so carrying it means transposing that body` (RuntimeDiag::RuntimeError, code=0x04000000). The expectation is the spec reading 4.0, 6.0, 4.0, 6.0 (vjp.cml grad/vjp, library.cn.md sections 3.2 and 4); the mark records the 1123 wall, it does not weaken the expectation."
-known_fail_ends_when = { prints = "4.0\n6.0\n4.0\n6.0\n" }
+known_fail_owner = "lane-reds-448 (the split cannot reduce a lifted function value to the primal its value half needs; fix in src/stdlib/transforms/split.cpp)"
+known_fail_reason = "The lift of the composed closure builds and `jvp` answers y=36.0 d=24.0, but `split_transpose(jvp(h))` fails: the split of the boundary layer inlines to the lifted member and its forward half passes the lifted closure `(float, float) => (float, float)` the lifted body computes (the bind of the recursively lifted captured function) as ordinary argument 1 of the forward half of the closure-params helper, which takes the source closure `(float) => float`. The pass gives up with `RuntimeDiag::PassInternalError` on the `split_of_jvp_of_...___forward` graph, two edge-invariant violations (nodes 4 and 9), before anything runs; the split does not restore a lifted function value to its source-world primal/forward yet."
+known_fail_note = "Run 20261230_132847_3952_1dzc (tip 16774829df + the lift edit): all four backends exit 1 with empty stdout and identical stderr, `error[RuntimeDiag::PassInternalError]: Pass 'std::nvm' failed with an internal error: Runtime graph 'split_of_jvp_of___g_491___forward' breaks its edge invariants (2 violation(s)): graph 'split_of_jvp_of___g_491___forward' node 4 (10): passes a (float, float) => (float, float) pure as ordinary argument 1 of 'split_of_jvp_of___g_491____closure_params_forward', which takes a (float) => float pure ... node 9 (10): passes a (float, float) => (float, float) pure as ordinary argument 1 of 'split_of_jvp_of___g_491____closure_params_forward', which takes a (float) => float pure.` The expectation is the spec reading y=36.0 d=(24.0) (`4x^2`, 8x at 3); the mark records the split wall, it does not weaken the expectation."
+known_fail_ends_when = { prints = "y=36.0 d=(24.0)\n" }

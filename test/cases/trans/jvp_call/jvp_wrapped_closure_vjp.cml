@@ -1,0 +1,20 @@
+// Ordinary closure composition read through the library's pullback: `wrap(f)` answers the
+// closure `x => f(x) + f(x)`, so `wrap(wrap(sq))` is `4x^2` and its derivative is `8x`. At x = 3
+// the value is 36.0 and the pullback at 1.0 answers the one-parameter cotangent `(24.0)`: the
+// pullback answers a tuple because the differentiated parameter is one float.
+import { vjp } from vjp
+
+func sq(x: float) => float {
+    return x * x
+}
+
+func wrap(f: (x: float) => float) => (x: float) => float {
+    return func (x: float) { f(x) + f(x) }
+}
+
+func main() sync {
+    let h = wrap(wrap(sq))
+    let (y, pullback) = vjp(h)(3.0)
+    let d = pullback(1.0)
+    'y={} d={}'->format<y, d>->println
+}

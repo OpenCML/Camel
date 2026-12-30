@@ -1,0 +1,17 @@
+// The negative case for ordinary closure composition: the inner closure is over `sin`, whose
+// operator `math:sin` has no forward rule (`rulesets/jvp.cml`), so the lift of the composition
+// cannot be built -- and the refusal names the operator, standing on `sin` in the callee's body,
+// not a generic "a call through a captured function value". `wrap` is `x => f(x) + f(x)`.
+import { sin } from math
+import rulesets.jvp
+import { jvp } from transforms
+
+func wrap(f: (x: float) => float) => (x: float) => float {
+    return func (x: float) { f(x) + f(x) }
+}
+
+func main() sync {
+    let h = wrap(wrap(sin))
+    let (y, d) = jvp(h)(3.0, 1.0)
+    'y={} d={}'->format<y, d>->println
+}
