@@ -1,0 +1,11 @@
+/*
+ * The reverse of `entering_table.cml`: entering is one direction. `xs: int[]` binds `T` = `int`;
+ * the `with` argument `o: int?` is a `T?`, and a `T?` does not enter a `T` -- there is no
+ * automatic unwrapping. The call is refused as it was before the entering judgment was widened.
+ */
+func main() sync {
+    let xs: int[] = [1, 2]
+    let o: int? = 5
+    let ys = xs->append<o>
+    println(len(ys))
+}
