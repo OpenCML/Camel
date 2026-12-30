@@ -140,6 +140,7 @@ inline InstanceKey instanceKeyAtUse(
         tmpl->outerBindings,
         fullBindings,
         &constas,
+        declarationTypeParametersOf(*tmpl),
         declarationIdentity,
         enclosingInstance,
         expandedArgs);
@@ -434,16 +435,20 @@ inline std::string instanceDiagnosticLabel(
     // identity texts its key is made from: a reader is shown `show<P>`, not the key's
     // `show<@entry/left.cml::P>`.
     std::vector<std::string> types;
-    instanceDisplayArgumentsOf(tmpl->outerBindings, bindings, types);
+    instanceDisplayArgumentsOf(
+        tmpl->funcType,
+        declarationTypeParametersOf(*tmpl),
+        tmpl->outerBindings,
+        bindings,
+        types);
     types.insert(types.end(), key.constArgs.begin(), key.constArgs.end());
     const std::string instanceName = tmpl->name + "<" + joined(types) + ">";
     std::string bindingsText;
-    for (const auto &[name, bound] : bindings) {
-        if (bound == nullptr ||
-            camel::core::type::findTypeBinding(tmpl->outerBindings, name) != nullptr ||
-            name.rfind("$value:", 0) == 0 || name.rfind("$valuekey:", 0) == 0) {
-            continue;
-        }
+    for (const auto &[name, bound] : instanceOrderedBindings(
+             tmpl->funcType,
+             declarationTypeParametersOf(*tmpl),
+             tmpl->outerBindings,
+             bindings)) {
         bindingsText += (bindingsText.empty() ? "" : ", ") + name + " = " + bound->toString();
     }
     std::string constasText;

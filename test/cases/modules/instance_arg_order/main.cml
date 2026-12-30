@@ -1,0 +1,36 @@
+/**
+ * Runs the inferred and explicit spellings of the generics `lib` declares and prints the graph
+ * each call produced, by name: the instance names and how many instances each spelling made.
+ */
+
+import { name, graphs } from graph
+import { Graph } from graph
+import {
+    fold_inferred,
+    flipped_inferred,
+    flipped_explicit,
+    both_inferred,
+    both_explicit,
+    scan_inferred,
+    segments_inferred,
+    segments_explicit,
+} from lib
+
+func graph_name(g: Graph) => string spelling {
+    return name(g)
+}
+
+func main() sync {
+    view d = main {
+        let xs: int[] = [1, 2, 2, 3]
+        println(fold_inferred(xs))
+        println(flipped_inferred())
+        println(flipped_explicit())
+        println(both_inferred())
+        println(both_explicit())
+        println(scan_inferred(xs)->len)
+        println(segments_inferred(xs)->len)
+        println(segments_explicit(xs)->len)
+        println(graphs(d)->map<graph_name>)
+    }
+}

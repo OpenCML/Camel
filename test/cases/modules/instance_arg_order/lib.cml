@@ -1,0 +1,73 @@
+/**
+ * A generic instance lists its type arguments in the order the declaration writes them, not in
+ * the order a call binds them. `flipped` writes its head as `<A, B>` while its parameters bind
+ * `B` then `A`; `both` writes `<A, B, C>` while its callback binds `B` then `A` then `C`;
+ * `segments` writes `<K, T>` while its callback binds `T` then `K`.
+ *
+ * `fold_inferred` and `scan_inferred` are the stdlib generics whose calls bind their type
+ * parameters in another order than the head writes them. `flipped_inferred` / `flipped_explicit`
+ * are the two call spellings of a generic without a callback: after the ordering change they name
+ * one instance. `both_*` and `segments_*` are the two spellings of a generic whose callback's
+ * resources bind into the instance key: the inferred spelling lists the type arguments in
+ * declaration order followed by the callback's resource binding, while the explicit spelling
+ * creates its instance at `::<...>` with the type arguments alone.
+ */
+
+func add(acc: int, x: int) => int {
+    return acc + x
+}
+
+func add_to_float(acc: float, x: int) => float {
+    return acc + float(x)
+}
+
+func key_of(x: int) => int[] {
+    return [x]
+}
+
+func pair_text(b: string, a: int) => string {
+    return b
+}
+
+// The head is `<A, B>`; the parameters bind `B` then `A`.
+func flipped::<A, B>(b: B, a: A) => A {
+    return a
+}
+
+// The head is `<A, B, C>`; the callback's parameters bind `B` then `A` then `C`.
+with <f: (b: B, a: A) => C>
+func both::<A, B, C>(a: A, b: B) => C {
+    return f(b, a)
+}
+
+export func fold_inferred(xs: int[]) => int {
+    return xs->fold<add, 0>
+}
+
+export func flipped_inferred() => string {
+    return flipped(1, 'x')
+}
+
+export func flipped_explicit() => string {
+    return flipped::<string, int>(1, 'x')
+}
+
+export func both_inferred() => string {
+    return both<pair_text>(1, 'x')
+}
+
+export func both_explicit() => string {
+    return both::<int, string, string><pair_text>(1, 'x')
+}
+
+export func scan_inferred(xs: int[]) => float[] {
+    return xs->scan<add_to_float, 0.0>
+}
+
+export func segments_inferred(xs: int[]) => (int[], int[])[] {
+    return stream(xs)->segments<key_of>->collect
+}
+
+export func segments_explicit(xs: int[]) => (int[], int[])[] {
+    return stream(xs)->segments::<int[], int><key_of>->collect
+}

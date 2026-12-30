@@ -8,7 +8,7 @@
  * The container's header is text, one field per line, so that a person can read a cache file's
  * keys and a test can write one by hand:
  *
- *     CAMELCMC 5
+ *     CAMELCMC 6
  *     graph 0
  *     options 00000000
  *     size 1234
