@@ -1104,3 +1104,5 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-30T21:45+08:00 1230 N2 交回 `80b715c4112f`（栈中性）；pin 批 61；F3/F4 继续
 - N2 `80b715c4112f`（父 `dae8de82f6`，单笔）：`run` jmp 零栈、`runLoop<false>` 0x1d8、`runLoop<true>` 0x428 ≤ 0x458；depth 4000 `limit.raised.option.nvm` PASS；`limits` 116/116、`modules.nn` 63/63、`tensor.shape_inference` 24/24 → `203/203`；6 红按落点转绿（未改期望、没换底）；N2 `-Changed` 旧底 `b7ae` `8728/8663/27/38`、`[NEW] 6` 即上述 6 条、N2 无新增；6 点计划 661/661；fib nvm 指令 `26,556,386,489`（换底前 `29c18c`；对 after2b −3.35%；旧 N2 −5.89% 但帧溢）；规则 29 无、30 收下。**pin `80b715c4112f` 批 61**；**继续 step 3（F3/F4：行表/故障门无钩子快路径、PICK 内联）**，交回后关 1230。
+
+## 2026-12-30T22:15+08:00 关卡 C-1216-1229（3a111bc943）：count 模式 nbody 输出与 default 逐字一致（-0.169075164 / -0.169087605），新例钉住。

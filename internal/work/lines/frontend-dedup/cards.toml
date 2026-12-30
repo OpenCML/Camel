@@ -12,3 +12,13 @@ done = "重载组占位的正例四后端过（或按规格点名拒绝）；兜
 id = "C-1216-1235"
 do = "资源推断移到检查阶段：函数类型在检查时一次定下、建图器不改，按调用图强连通分量推进；删掉建图器里给记录类型补推断资源那个函数（D-1230-111）。前置 one-builder S5（单位＝强连通分量，未开卡）。续 1209：先绑定替换再走普通形参入口（enterParameters）；recordedType 两处在 S5 落时删。"
 done = "检查阶段推出全部函数类型资源（含闭包/组合），记录类型自带；建图器补资源函数删除、grep 为 0；与 docs/design/types/README.cn.md 99–103 行一致；-Changed NEW 0；树净/枝底/尖。"
+
+[[card]]
+id = "C-1216-1251"
+do = "builder 组规则普通实参无进入重试（state::set (int?&, int)）；折叠短规则 slice<0,2> 的 with 默认值在 builder with→norm 只收 3/4 已写实参、2 个不转换。两例先在 base 复现（四后端），再修；不动 1214 的两处共享判断。"
+done = "两例四后端过（普通实参进入重试、slice<0,2>）；base 红→修后绿原文；-Changed 对届时表 NEW 0；树净/底/尖/merge-tree；规则 29/30。"
+
+[[card]]
+id = "C-1216-1252"
+do = "下标读（site.subscriptRead）的 NoMatch 仍留 builder fit：检查器算子 fit 对 T[]/T[...] 给不出元素类型。把下标元素类型收进检查器 fit，随后去掉 1224 留的 (b) 例外；不把 t[0]/dims[i] 判成 float。"
+done = "下标读 NoMatch 走记录拒、builder fallback 探针 0；t[0]/dims[i] 类型正确；stdlib vmap/transpose 编过；-Changed 对届时表 NEW 0；树净/底/尖/merge-tree；规则 29/30。"

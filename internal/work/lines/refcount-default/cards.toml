@@ -67,11 +67,6 @@ do = "把三份基准（classic/binary_trees、classic/fannkuch、rq1/mandelbrot
 done = "三份基准现行写法入库；benchmarks/ 全部 .cml 现尖可编（编不过的逐条列改法）；-Changed NEW 0；树净/枝底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1229"
-do = "benchmarks/rq1/nbody（--arg steps=1000）在 --gc kind=count 下输出第二行 nan（4/4 复现；尖 default 与 base 均 -0.169075164 / -0.169087605）——count 模式改结果。查因修，新例钉住。"
-done = "count 与 default 输出逐字一致（nbody 两行 -0.169075164 / -0.169087605）；新例四后端；-Changed 对届时表 NEW 0；树净/枝底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1230"
 do = "518 后续找 fib 变慢（call-cost.cn.md 施工次序四步，每步一笔）：①nvm 调用取锁/查表（N1，先单独交、进最近批）；②fvm 借用/计数槽布尔（F1、F2）；③无钩子快路与 PICK（F3、F4）；④故障切换分发（F5、N2）；每步附 fib fvm/nvm 指令数前后（WSL perf/callgrind），补看 jit 蹦床 F1/F2；仍慢两成再二分。"
 done = "四步各一笔读数（N1、F1/F2、F3/F4、F5/N2）与 fib fvm/nvm 指令数前后；先交第 1 步进最近批；补看 jit 蹦床；仍慢两成再二分；树净/枝底/尖。"

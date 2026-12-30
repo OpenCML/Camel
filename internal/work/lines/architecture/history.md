@@ -269,3 +269,8 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 
 ## 2026-12-30T21:57+08:00 D-1230-152：1249 只做步 3、4，步 5 去掉
 - 步 5（effect_analysis.h/unit_manifest.h/嵌套类型）不做：builder.h 的 44 个单元都是 Builder 自己的实现文件，拆两个头平均只省 3 个，不值得动，也会和建图器去重线相撞。**卡面 1249 删 builder.h 那格，判据只留量具数 `context.h` 471→195、`program.h` 377→179（`graph.h` 408 不降写明）**；`RunPrograms::of` 移出不另跑计时。步 4 的 179 仍按 a 口径（>179 同步内加 free/edges 一笔）。已转 lane-nvm-residual。
+
+## 2026-12-30T22:19+08:00 1250 开卡 / 1249 口径 C / 1248 进度
+- **D-1230-153/154：开 C-1216-1250（去掉 EACH 的 batched 字节，批处理改换轴）**，派 lane-prl-each（空闲；非 nvm-residual）；第一步只读（1213 用例哪几条过不去、用户 each 在 vmap 下怎样、净行数估计）→ 过目后动手；规格 `library.cn.md` 第 4 节 EACH（c7ba203751 已进 integration）；判据 batched 0 命中、collect/keep/零轮/用户 each 四后端、grad(vmap(f))、keep N vs 2N 耗时、净行数为负。
+- **1249**：步 3 口径 C（195–209 都算到位；到 195 要动 builder_helpers.h 就停）；步 4 按 4a 一笔到 179。
+- **1248**：P1 落 `ba9cff8ed5`（10 plan 9 绿；2 红 smoke.core 金样为 base-red@1172；print_determinism 为安装产物缺预编译缓存）；P2a 计数 9 已确认；探针枝命名改 `lane/C-1216-1248-…`。

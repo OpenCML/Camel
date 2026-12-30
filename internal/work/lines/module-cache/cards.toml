@@ -18,8 +18,3 @@ done = "冷/热与分阶段读数两版各列；多出阶段写明并归因；�
 id = "C-1216-1237"
 do = "热编诊断不等：命中被调方无体时 effectOfGraph 回退到调用节点，EffectInRuleCondition 的 subject/位置与冷编不同（modules.cn.md §6：是否缓存输出与诊断完全一样）。做法：要报该错时把被调方体从容器装进来找位置；装不进来按未命中从源码编；不往记录写位置。"
 done = "冷/热编同一 EffectInRuleCondition 用例 subject/位置逐字相同；装不进来按未命中从源码编（有自测）；记录不新增字段；-Changed NEW 0；树净/枝底/尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1219"
-do = "热编疑似算错：缓存记录 UnitGraphEffect 不含结果别名，命中按新造算，冷/热/关缓存接的顺序边可能不同（one-builder.cn.md §7 末 S0）。"
-done = "跨模块 pick 一例（交回 b 而非 a）比冷编、热编、关缓存三种输出；真不同就补记录并留用例，相同就写明为什么相同后关。"
