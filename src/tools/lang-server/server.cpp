@@ -21,6 +21,7 @@
 #include <regex>
 #include <set>
 #include <sstream>
+#include <vector>
 
 #ifdef _WIN32
 #include <process.h>
@@ -108,8 +109,8 @@ std::string lower(std::string text) {
 
 } // namespace
 
-Server::Server(Transport &transport, std::string executableDir)
-    : transport_(transport), executableDir_(std::move(executableDir)) {}
+Server::Server(Transport &transport, std::string executableDir, camel_cli::CacheOptions cache)
+    : transport_(transport), executableDir_(std::move(executableDir)), cache_(std::move(cache)) {}
 
 int Server::run() {
     for (;;) {
@@ -1001,7 +1002,15 @@ json Server::graph(const json &params) {
         }
         out << doc->text;
     }
-    std::string command = "\"" + camel.string() + "\" --color never \"" + scratch.string() + "\"";
+    std::string command = "\"" + camel.string() + "\" --color never";
+    // The child compiles the scratch file instead of this process; without the same cache switches
+    // it would write `__cmc__` beside the document, where the scratch file lives.
+    std::vector<std::string> cacheArguments;
+    camel_cli::appendCacheOptions(cacheArguments, cache_);
+    for (const std::string &argument : cacheArguments) {
+        command += " \"" + argument + "\"";
+    }
+    command += " \"" + scratch.string() + "\"";
     for (const std::string &pass : passes) {
         command += " " + pass;
     }

@@ -77,3 +77,8 @@ case = "../../../cases/tools/lsp/namespaces.test.mjs"
 name = "lsp.module_identity"
 desc = "Entry self-qualification and native declarations both resolve using the source filename."
 case = "../../../cases/tools/lsp/module_identity.test.mjs"
+
+[[tests]]
+name = "lsp.cache"
+desc = "The module cache: camel-ls writes none beside a user source by default, --cache-dir names the root, --no-cache writes none even over a root, and the compiler child of camel/graph follows the same switches."
+case = "../../../cases/tools/lsp/cache.test.mjs"
