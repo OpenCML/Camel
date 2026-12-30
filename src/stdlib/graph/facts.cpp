@@ -127,10 +127,15 @@ slot_t shapeKernel(ArgsView &, ArgsView &norm, Context &) {
     if (!shape || !shape->dtype) {
         return NullSlot;
     }
-    return makeSomeAt(
+    ::String *text      = ::String::from(fact::toString(*shape), mm::autoSpace());
+    const slot_t answer = makeSomeAt(
         std::source_location::current(),
-        toSlot(::String::from(fact::toString(*shape), mm::autoSpace())),
+        toSlot(text),
         TupleType::nullable(Type::String()));
+    // The nullable keeps its own hold on the text; the hold the making left is given back, so the
+    // answer is the only holder of the string (values-memory: the maker's one is handed back).
+    text->releaseCount();
+    return answer;
 }
 
 /// The numeric extents of the node's value, one entry per dimension, each an `int?` (`null` for an
@@ -163,11 +168,17 @@ slot_t shapeDimsKernel(ArgsView &, ArgsView &norm, Context &) {
                                                            nullableInt)
                                                      : NullSlot;
         array->set<slot_t>(i, element, arrayType);
+        // The array keeps its own hold on the entry's box; the hold the making of the box took is
+        // given back, so an entry the caller never sees is not counted twice.
+        if (element != NullSlot) {
+            fromSlot<::Tuple *>(element)->releaseCount();
+        }
     }
-    return makeSomeAt(
-        std::source_location::current(),
-        toSlot(array),
-        TupleType::nullable(arrayType));
+    const slot_t answer =
+        makeSomeAt(std::source_location::current(), toSlot(array), TupleType::nullable(arrayType));
+    // The answer's box holds the array; the hold the making of the array took is given back.
+    array->releaseCount();
+    return answer;
 }
 
 /// The numeric permissions the program granted the node, as a bit set.

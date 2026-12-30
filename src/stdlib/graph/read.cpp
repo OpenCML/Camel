@@ -134,12 +134,16 @@ Handle *nodeHandle(const Handle *from, gc_node_ref_t node) {
         mm::autoSpace());
 }
 
-/// An array of the handles in `items`, of the array type of `kind`.
+/// An array of the handles in `items`, of the array type of `kind`. The array adds its own hold
+/// on each element, so the hold the making of each handle left is given back here: the answer is
+/// the array, and the handles are counted by the array alone (values-memory: a container's write
+/// adds one, the maker's one is handed back).
 slot_t handleArray(HandleKind kind, const std::vector<Handle *> &items) {
     ArrayType *arrayType = ArrayType::create(HandleType::get(kind));
     Array *array         = Array::create(mm::autoSpace(), items.size());
     for (size_t i = 0; i < items.size(); ++i) {
         array->set<Object *>(i, items[i], arrayType);
+        items[i]->releaseCount();
     }
     return toSlot(array);
 }
@@ -148,12 +152,15 @@ slot_t stringSlot(std::string_view text) {
     return toSlot(String::from(std::string(text), mm::autoSpace()));
 }
 
-/// An array of the strings in `items`, of the string array type.
+/// An array of the strings in `items`, of the string array type. As in `handleArray`, the array's
+/// hold is the one the answer keeps and the maker's hold on each string is given back.
 slot_t stringArraySlot(const std::vector<std::string> &items) {
     static const ArrayType *arrayType = ArrayType::create(Type::String());
     Array *array                      = Array::create(mm::autoSpace(), items.size());
     for (size_t i = 0; i < items.size(); ++i) {
-        array->set<slot_t>(i, stringSlot(items[i]), arrayType);
+        String *text = String::from(std::string(items[i]), mm::autoSpace());
+        array->set<slot_t>(i, toSlot(text), arrayType);
+        text->releaseCount();
     }
     return toSlot(array);
 }
@@ -386,10 +393,13 @@ slot_t exitKernel(ArgsView &, ArgsView &norm, Context &) {
                 "graph.exit",
                 noNode(graphOf(handle, "graph.exit").name()));
         }
-        return makeSomeAt(
+        Handle *node        = nodeHandle(handle, out);
+        const slot_t answer = makeSomeAt(
             std::source_location::current(),
-            toSlot(nodeHandle(handle, out)),
+            toSlot(node),
             TupleType::nullable(HandleType::get(HandleKind::Node)));
+        node->releaseCount();
+        return answer;
     }
     const GCGraph &graph    = graphOf(handle, "graph.exit");
     const gc_node_ref_t out = graph.exitNodeRef();
@@ -404,10 +414,13 @@ slot_t exitKernel(ArgsView &, ArgsView &norm, Context &) {
             "graph.exit",
             noNode(graph.name()));
     }
-    return makeSomeAt(
+    Handle *node        = nodeHandle(handle->function(), handle->closure(), handle->graph(), out);
+    const slot_t answer = makeSomeAt(
         std::source_location::current(),
-        toSlot(nodeHandle(handle->function(), handle->closure(), handle->graph(), out)),
+        toSlot(node),
         TupleType::nullable(HandleType::get(HandleKind::Node)));
+    node->releaseCount();
+    return answer;
 }
 
 // ---- a node ----
@@ -789,10 +802,12 @@ slot_t opKernel(ArgsView &, ArgsView &norm, Context &) {
         oper,
         nullptr,
         mm::autoSpace());
-    return makeSomeAt(
+    const slot_t answer = makeSomeAt(
         std::source_location::current(),
         toSlot(op),
         nullableOf(HandleType::get(HandleKind::Op)));
+    op->releaseCount();
+    return answer;
 }
 
 slot_t opNameKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -997,10 +1012,12 @@ slot_t typeOfKernel(ArgsView &, ArgsView &norm, Context &) {
         0,
         type,
         mm::autoSpace());
-    return makeSomeAt(
+    const slot_t answer = makeSomeAt(
         std::source_location::current(),
         toSlot(ref),
         nullableOf(HandleType::get(HandleKind::TypeRef)));
+    ref->releaseCount();
+    return answer;
 }
 
 slot_t typeNameKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -1073,10 +1090,13 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
         if (callee == nullptr || !program->holds(*callee)) {
             return NullSlot;
         }
-        return makeSomeAt(
+        Handle *named       = graphHandle(handle->function(), program, callee->id());
+        const slot_t answer = makeSomeAt(
             std::source_location::current(),
-            toSlot(graphHandle(handle->function(), program, callee->id())),
+            toSlot(named),
             nullableOf(HandleType::get(HandleKind::Graph)));
+        named->releaseCount();
+        return answer;
     }
     const GCNode &node   = nodeOfFrozen(handle, "graph.callee");
     const GCGraph &graph = graphOf(handle, "graph.callee");
@@ -1096,10 +1116,13 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
     if (callee == nullptr || !program->holds(*callee)) {
         return NullSlot;
     }
-    return makeSomeAt(
+    Handle *named       = graphHandle(handle->function(), program, callee->id());
+    const slot_t answer = makeSomeAt(
         std::source_location::current(),
-        toSlot(graphHandle(handle->function(), program, callee->id())),
+        toSlot(named),
         nullableOf(HandleType::get(HandleKind::Graph)));
+    named->releaseCount();
+    return answer;
 }
 
 slot_t tagsKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -1265,10 +1288,13 @@ slot_t ruleOfKernel(ArgsView &, ArgsView &norm, Context &) {
         handle->closure()->graph(*found) == nullptr) {
         return NullSlot;
     }
-    return makeSomeAt(
+    Handle *rule        = graphHandle(handle->function(), handle->closure(), *found);
+    const slot_t answer = makeSomeAt(
         std::source_location::current(),
-        toSlot(graphHandle(handle->function(), handle->closure(), *found)),
+        toSlot(rule),
         nullableOf(HandleType::get(HandleKind::Graph)));
+    rule->releaseCount();
+    return answer;
 }
 
 /// Whether the node anchors its graph: its exit, output or return node. A rewrite keeps such a
@@ -1667,10 +1693,12 @@ slot_t regionParentKernel(ArgsView &, ArgsView &norm, Context &) {
             handle->draft(),
             region.parent,
             mm::autoSpace());
-        return makeSomeAt(
+        const slot_t answer = makeSomeAt(
             std::source_location::current(),
             toSlot(parent),
             nullableOf(HandleType::get(HandleKind::Region)));
+        parent->releaseCount();
+        return answer;
     }
     const GCGraph &graph = graphOf(handle, "graph.region_parent");
     if (graph.region(region.parent) == nullptr) {
@@ -1684,10 +1712,12 @@ slot_t regionParentKernel(ArgsView &, ArgsView &norm, Context &) {
         region.parent,
         nullptr,
         mm::autoSpace());
-    return makeSomeAt(
+    const slot_t answer = makeSomeAt(
         std::source_location::current(),
         toSlot(parent),
         nullableOf(HandleType::get(HandleKind::Region)));
+    parent->releaseCount();
+    return answer;
 }
 
 slot_t showKernel(ArgsView &, ArgsView &norm, Context &) {
