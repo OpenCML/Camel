@@ -170,8 +170,8 @@ S2 的区①部分（`Local` 端口组、`localPort`、良构三条、编码与�
 | P4 | 分叉在多线程上被拿走 | 第 3 周 | ②（`std/prl`，少量 `std/fvm`） | 未开 |
 | P5 | 重复的惰性二分 | 第 3 周 | ②（`std/prl` + `std/fvm`） | 未开 |
 | P6 | 删（逐节点那条路退役） | 第 3 周 | ②、另碰 ⑧⑨⑩ | 未开 |
-| P7 | `std::prl` 上的 JIT | 第 3 周 | ②（`std/fvm/jit`） | 未开 |
-| P8 | 驻留执行（流的先跑与共享） | 第 3 周 | ②（`std/prl` + `std/exec/stream_runtime`） | 未开 |
+| P7 | `std::prl` 上的 JIT | 第 3 周 | ②（`std/fvm/jit`） | 已落（12-25 `0ac06e59f6`；`std::prl jit=true`，默认关；`jit_compile.plan.toml:77` `run.exec.under.prl.jit`） |
+| P8 | 驻留执行（流的先跑与共享） | 第 3 周 | ②（`std/prl` + `std/exec/stream_runtime`） | 已落（12-24 `dcab077425`／`f1f8e0e528`、12-25 `cf1da6dc91`；`resident_stream.{h,cpp}`；`stream.plan.toml:1701` `stream.shared_map_pair`、`:1791` `stream.fanout_effects_count`） |
 
 - P0 的验收：脚本在构建机跑通；基线表进本页或上面“并行底座读数”一节。上面那张读数表就是 P0 之前的量法（同一窗口三数同源），P0 的表要能与它逐项对得上，对不上要说明量具差在哪。
 

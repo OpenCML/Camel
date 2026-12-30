@@ -685,7 +685,7 @@ e34fa0471de2dff5 ok src/stdlib/rewrite.cml
 b2e928b15bc1a229 ok src/stdlib/rules.cml
 5e963f7005b9eb2c ok src/stdlib/schedule.cml
 6d1c767615a06425 ok src/stdlib/sim.cml
-ccf9c53196d52728 ok src/stdlib/state.cml
+52d1d666d9d997ed ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
 1f43bc574cee9f2c ok src/stdlib/std.cml
 6faf0319129bd1c9 ok src/stdlib/str.cml
