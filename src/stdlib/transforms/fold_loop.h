@@ -6,11 +6,12 @@
  *
  *     loop acc = initial for x in xs do f(acc, x)
  *
- * and when `f` is a function written where the fold is, the two compute the same value. The loop is
- * the form the rest of the derivative library lifts, cuts and transposes (elements of an array
- * carry their tangent through it, `split` has one cut for a loop), so `jvp` lifts the loop form of
- * a function that folds, and the function's lifted type, name and `with` list stay the function's
- * own. This is the one place a fold is read as a loop; there is no rule per fold.
+ * and when `f` is a function written where the fold is, the two compute the same value. The ONNX
+ * export reads a fold as this loop, because ONNX has a `Loop` and no fold; this is the export's
+ * reading of a fold. The derivative library lifts a loop whose round calls a helper -- written
+ * directly or through a function value -- by inlining the helper (`tail_loop`), so it reads the
+ * user's loop form and a library fold through the same rule and does not call this rewrite. This is
+ * the one place a fold is read as a loop for the export; there is no rule per fold.
  */
 
 #pragma once

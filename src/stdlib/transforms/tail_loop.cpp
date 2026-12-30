@@ -13,6 +13,8 @@
 
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
+#include "camel/runtime/draft_clone.h"
+#include "camel/runtime/draft_session.h"
 #include "split_internal.h"
 
 namespace camel::transforms {
@@ -30,6 +32,39 @@ TailLoop notRewritten(std::string why) {
     TailLoop none;
     none.why = std::move(why);
     return none;
+}
+
+/// The plain function a `CALL` node's function input names, when that input is a static function
+/// value written in the body (possibly behind a gate): a literal or a top-level function the
+/// specialization bound into the copy. A value that arrives as a capture or a parameter is not
+/// known here and answers null.
+const ::Function *constantFunctionAt(const rt::GCGraph &graph, gc_node_ref_t at) {
+    for (int steps = 0; steps < 8; ++steps) {
+        const rt::GCNode *node = graph.node(at);
+        if (node == nullptr) {
+            return nullptr;
+        }
+        if (node->kind == rt::GCNodeKind::Gate) {
+            const auto norm = graph.normInputsOf(at);
+            if (norm.empty()) {
+                return nullptr;
+            }
+            at = norm.front();
+            continue;
+        }
+        if (node->kind != rt::GCNodeKind::Data) {
+            return nullptr;
+        }
+        const std::optional<slot_t> constant = graph.view().constantOf(at);
+        Type *const type                     = const_cast<Type *>(graph.view().typeOf(at));
+        if (!constant.has_value() || type == nullptr || type->code() != TypeCode::Function) {
+            return nullptr;
+        }
+        const ::Function *const value =
+            camel::core::rtdata::fromSlot<const ::Function *>(*constant);
+        return value != nullptr && value->graph() != nullptr ? value : nullptr;
+    }
+    return nullptr;
 }
 
 } // namespace
@@ -279,30 +314,145 @@ TailLoop tailLoopOf(
     return made;
 }
 
+/// Whether `ref` is inside a repetition's region (a loop round, or a branch arm of one): the
+/// places whose cut cannot carry a call and whose helper calls `inlinedLoopHelpersOf` splices.
+bool insideRepetitionRegion(const rt::GCGraph &function, gc_node_ref_t ref) {
+    for (uint32_t region = function.nodeRegion(ref); region != 0;) {
+        const rt::GCRegion *part = function.region(region);
+        if (part == nullptr) {
+            return false;
+        }
+        if (rt::isRepetitionRegionKind(part->kind)) {
+            return true;
+        }
+        region = part->parent;
+    }
+    return false;
+}
+
+/// A copy of `function` with its helper calls inlined, for a body that holds a loop: the loop and
+/// its regions are copied whole (`cloneRuntimeGraphWhole`) and each call in a repetition region
+/// whose callee is a plain function -- direct, or through a written function value -- is replaced
+/// by the helper's copied body in the call's own region (`Half::inlineCall`). Unlike a branch arm,
+/// a loop round is a region of its own whose graph cannot carry a call into the cut, so the call
+/// has to be gone from the round before the lift reads it. A call outside every repetition keeps
+/// its place: the cut reads a straight-line call as it is (`myfold`'s `last_or` after its loop).
+TailLoop inlinedLoopHelpersOf(
+    const camel::core::context::context_ptr_t &context, const rt::Program *program,
+    const rt::GCGraph &function) {
+    rt::RuntimeGraphDraftSession session(context, program, const_cast<rt::GCGraph *>(&function));
+    rt::GraphDraftGroup group(context, program);
+    const std::string name            = function.name();
+    const GraphId member              = group.reserve(name, name, function.nameComesFromSource());
+    rt::GraphTransaction &transaction = group.transaction(member);
+    const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphWhole(transaction, &function);
+    if (cloned.exitNode == rt::kInvalidNodeRef) {
+        return notRewritten("");
+    }
+    auto &draft = transaction.edit();
+    draft.setFuncType(function.funcType());
+    draft.setDeclarationFacts(function.declarationFacts());
+    bool inlinedAny = false;
+    for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
+        const rt::GCNode *face = function.node(ref);
+        if (face == nullptr ||
+            (face->kind != rt::GCNodeKind::Func && face->kind != rt::GCNodeKind::Call) ||
+            ref >= cloned.sourceToCloned.size()) {
+            continue;
+        }
+        const gc_node_ref_t call = cloned.sourceToCloned[ref];
+        if (call == rt::kInvalidNodeRef || !draft.alive(call)) {
+            continue;
+        }
+        if (!insideRepetitionRegion(function, ref)) {
+            continue;
+        }
+        // A call through a function value the body holds as a static function is the same
+        // arithmetic as a direct call of that function: resolve its code and copy it in. A
+        // function value that is a runtime parameter is left for the cut to refuse by name.
+        const rt::GCGraph *calleeGraph = nullptr;
+        if (face->kind == rt::GCNodeKind::Call) {
+            const auto with = function.withInputsOf(ref);
+            if (with.empty()) {
+                continue;
+            }
+            const ::Function *const known = constantFunctionAt(function, with.front());
+            if (known == nullptr || known->graph() == nullptr) {
+                continue;
+            }
+            calleeGraph = program->graph(known->graph()->id());
+            if (calleeGraph == nullptr) {
+                calleeGraph = known->graph();
+            }
+        }
+        const auto actuals = draft.normInputsOf(call);
+        std::vector<gc_node_ref_t> inputs(actuals.begin(), actuals.end());
+        Half splice(draft, &function, program, false);
+        splice.inlineCallees = true;
+        draft.setInsertRegion(draft.nodeRegion(call));
+        if (!splice.inlineCall(ref, inputs, calleeGraph) ||
+            splice.copyOf[ref] == rt::kInvalidNodeRef) {
+            draft.setInsertRegion(0);
+            continue;
+        }
+        const gc_node_ref_t result = splice.copyOf[ref];
+        draft.setInsertRegion(0);
+        draft.replaceAllValueUses(call, result);
+        draft.eraseNode(call);
+        inlinedAny = true;
+    }
+    if (!inlinedAny) {
+        return notRewritten("");
+    }
+    group.adopt(session.work());
+    group.encode();
+    TailLoop made;
+    made.graph   = const_cast<rt::GCGraph *>(group.encoded(member));
+    made.program = rt::ProgramHold(*context, group.program());
+    return made;
+}
+
 TailLoop inlinedHelpersOf(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
     const rt::GCGraph &function) {
     if (program == nullptr || function.funcType() == nullptr || !function.closureNodes().empty()) {
         return notRewritten("");
     }
-    // Only a body with a branch has an arm that cannot hold a call: a straight-line body keeps its
-    // calls, which the cut of the body reads as they are. A loop is left to its own cut.
-    bool hasBranch = false;
-    bool hasCall   = false;
+    // A body with a branch has an arm that cannot hold a call, and a loop round is a region whose
+    // cut cannot carry one either: a straight-line body keeps its calls, which the cut of the body
+    // reads as they are. The branch body copies the function through `Half`; the loop body is
+    // copied whole and the calls are spliced into their own regions.
+    bool hasBranch         = false;
+    bool hasLoop           = false;
+    bool hasCall           = false;
+    bool hasRepetitionCall = false;
     for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
         const rt::GCNode *face = function.node(ref);
         if (face == nullptr) {
             continue;
         }
-        if (face->kind == rt::GCNodeKind::Loop || waitsOnAStatement(function, ref)) {
+        if (waitsOnAStatement(function, ref)) {
             return notRewritten("");
         }
         hasBranch = hasBranch || function.view().isBranchValue(ref);
-        hasCall = hasCall || (face->kind == rt::GCNodeKind::Func &&
-                              program->calleeOf(program->enclosingTable(function), function, ref) !=
-                                  &function);
+        hasLoop   = hasLoop || face->kind == rt::GCNodeKind::Loop;
+        const bool call =
+            face->kind == rt::GCNodeKind::Call ||
+            (face->kind == rt::GCNodeKind::Func &&
+             program->calleeOf(program->enclosingTable(function), function, ref) != &function);
+        hasCall           = hasCall || call;
+        hasRepetitionCall = hasRepetitionCall || (call && insideRepetitionRegion(function, ref));
     }
-    if (!hasBranch || !hasCall) {
+    if (!hasCall) {
+        return notRewritten("");
+    }
+    if (hasLoop) {
+        if (!hasRepetitionCall) {
+            return notRewritten("");
+        }
+        return inlinedLoopHelpersOf(context, program, function);
+    }
+    if (!hasBranch) {
         return notRewritten("");
     }
     const camel::graph::GraphView &view = function.view();

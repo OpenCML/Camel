@@ -2846,6 +2846,9 @@ ae565c7b50f651f5 ok test/cases/compile/transforms/jvp_rule_at_the_operand_type.c
 fdfc173aa428881a ok test/cases/compile/transforms/jvp_structural_zero_at_the_wide_widths.cml
 3463f2c835f19daa ok test/cases/compile/transforms/jvp_through_while_stream.cml
 afe0c38b1e3918f4 ok test/cases/compile/transforms/jvp_vjp_array_product_cross.cml
+a5c59b296eb5e0fd ok test/cases/compile/transforms/jvp_wrapped_closure.cml
+16726d3b41f3e517 ok test/cases/compile/transforms/jvp_wrapped_closure_captures.cml
+41c90a9ff7627e7c ok test/cases/compile/transforms/jvp_wrapped_closure_sin.cml
 c663860c85f0ff59 ok test/cases/compile/transforms/last_read_answers_its_gradient.cml
 dbd828b65f41d076 ok test/cases/compile/transforms/layer_norm_jvp.cml
 a547c4e546ae0aa5 ok test/cases/compile/transforms/library_grad_carries_the_second_with_value.cml
@@ -4325,7 +4328,7 @@ b11ffc845fc41f75 ok test/cases/modules/autodiff/library_effect_dropped_with_loop
 3bad0564f3c7a88a ok test/cases/modules/autodiff/library_effect_runs_once.cml
 186b4d5d89eafb3f ok test/cases/modules/autodiff/library_erf_widths.cml
 247849b536680785 ok test/cases/modules/autodiff/library_flat_read_through_call.cml
-7a4df0d599af04e0 ok test/cases/modules/autodiff/library_fold_fault_order.cml
+f5e5b40b1e59af9a ok test/cases/modules/autodiff/library_fold_fault_order.cml
 a5f0e0cab913f228 ok test/cases/modules/autodiff/library_fold_loop.cml
 f3215062ebba9ede ok test/cases/modules/autodiff/library_forward_branch_join.cml
 77a85668ad09fbaf ok test/cases/modules/autodiff/library_forward_elementwise_both_legs.cml
@@ -6459,6 +6462,7 @@ c50f5cf9b65f611c ok test/cases/trans/hand_on/hand_on.cml
 51a8437f7860ec31 ok test/cases/trans/hand_on/nop_params.cml
 c133dbbcded7e0bb ok test/cases/trans/jvp_call/jvp_closure_map_fold.cml
 f404c2755866cadf ok test/cases/trans/jvp_call/jvp_closure_pair_same_signature.cml
+eb8705b936fd974f ok test/cases/trans/jvp_call/jvp_wrapped_closure_vjp.cml
 c7b6da7262984ae6 ok test/cases/trans/macro/basic.cml
 d2ffe1eb5a3779d2 ok test/cases/trans/macro/branch_chain.cml
 e44d53cf02a0d732 ok test/cases/trans/macro/branch_head_captured_array.cml

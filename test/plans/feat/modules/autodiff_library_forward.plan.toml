@@ -125,12 +125,12 @@ timeout_ms = 30000
 
 [[tests]]
 name = "autodiff.fold_statement_keeps_the_fold"
-desc = "`shown` prints, divides by `z` and then folds an array whose step multiplies and adds; a function that prints before it folds holds a statement, so the rewrite leaves its fold as it is and the cut refuses it at the call (`jvp_of_shown__first_with_as_param`, cause `callee`). The print has not run; `fold` itself is lifted as the loop it is, and its last state is read through `last_or`."
+desc = "`shown` prints, divides by `z` and then folds an array whose step multiplies and adds. The print runs once and before the answer; the fold is lifted as the loop it is, so `grad` reports the same value and gradient as the call."
 case = "../../../cases/modules/autodiff/library_fold_fault_order.cml"
 envs = ["MODE=shown"]
-expect_exit = 1
-expect_stderr_contains = ["transforms: split has no rule", 'READING_REFUSAL {"transform":"split","function":"jvp_of_prelude::fold', '"cause":"backward","construct":"a linear half"']
-expect_output_not_contains = ["seen"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "seen\n[-2.0, -2.0, 9.0]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
