@@ -1167,3 +1167,10 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - `-Changed -ChangedBase 8e4fa65706a4`（run 065112_19784）：2209 例 0 fail、`[NEW] 0 against promotion 416`、checks 4 run 0 failed（process-traces 仅历史文本 report-only）、plan-fields/ast-hashes/doc-links exit 0。
 - 改法：① `slot_check.cpp` 只 mode2 传 `exact=true`（`rowSegment`），臂/入口不回退 scope-0；② `slot_rows.cpp` `isStatePort` 按同槽（`dataIndexByRef` 相等且 slot>0）补同 node 匹配，替掉 `scanStatePort` 7 处 `valueBehindGates==portNode`；两处 deliver `if (usesOf[...].empty())` 守卫删、始终 scan+`scanArmInstalls`、`appendUse` 按 (position, install, release, spread, target.kind, target.index) 去重（旧路 grep 0）。
 - 规则 29 未改；30 旧路无。merge-tree 对 `26fbbc7dd7` rc=0 树 `a76829869125`。**1305 的 5 条仍留 1305**（未动）。
+
+## 2026-12-31T07:08+08:00 关卡 C-1216-1304（e300f7ebeb）：落在 e300f7ebebf2（批 68h 单条，批合并 296854f1d9b8）；plan-slots BAD 15→5（余 5 全归 1305）；10 例逐例点名 34 pass/2 fail（两 FAIL 均已知 slow red）；-Changed 对 416 表 NEW 0；规则 29 未改、30 旧路真删；2 文件 +62/−24。
+
+## 2026-12-31T07:13+08:00 1304 落 68h（`e300f7ebebf2`）；1319 修复交回待 68i
+- 68h 落 1304（详见 release 07:13）；1304 卡关；plan-slots BAD 15→5、余 5 全归 1305。
+- 1319（418 新红修复）交回 `c1eb46709bc`（1 笔 −7，`builder_with.cpp` with 实参恢复旧路）；发 68i 单条；落点后起 420（含 68g+68h+1319）。
+- 850 按 D-1231-55 改行产生+nvm（Word），不入批；1254 已派 lane-exec-unify；1246 改派 lane-nvm-residual（1286 等待业主期间）；1154 换底；1286 等业主两文件。
