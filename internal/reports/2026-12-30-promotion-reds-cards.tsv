@@ -152,3 +152,6 @@ modules.stdlib_registry	registry.no_env_switches	C-1216-1259
 modules.autodiff_library_reverse	autodiff.int_array_state_last.nvm	C-1216-1260
 modules.autodiff_library_reverse	autodiff.int_array_state_last.fvm	C-1216-1260
 
+
+# New red of promotion 418 at 35d9b1b88fc1 (attributed to 1295, batch 68e): to C-1216-1319.
+linear.loops	loops.grad_struct_array_name_types	C-1216-1319

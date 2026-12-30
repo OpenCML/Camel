@@ -1141,3 +1141,9 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - checks：ast-hashes 6710/0；plan-fields 669/9218/0；doc-links 973/973；process-traces report-only（既有历史文本）。merge-tree 对 `a86b083aa3` rc=0 树 `ac734dcf1b2a`。
 
 ## 2026-12-31T06:30+08:00 关卡 C-1216-1295（35d9b1b88f）：落批 68e（merge 35d9b1b88fc1，含到达合并 1ccdb18e40）；-Changed 对 417 表 NEW 0；4 新用例全 PASS；规则 29 新预期 4 条旧改 0；规则 30 检查器记 builder 只读；moved 9214→9218 (+4)
+
+## 2026-12-31T06:45+08:00 418 判 new red（未发布）→ 开卡 1319 + 卡表行
+- 418：job `20261230-222929-35d9b1b8`、钉 `35d9b1b88fc1`、06:29:30→06:42:34（13m04.1s），compile 97 s exit 0；`[records] 2026-12-31-promotion-418: 10921 cases, 37 red, 1 new, 0 new crash`；`[unattributed] linear.loops loops.grad_struct_array_name_types`；`[gpu] 0 red, 0 new`；`[done] new red`；develop 仍 `8e4fa65706a4`、tag 仍 `promotion/417`；未建 record/tag。
+- 失败：`Error: the anonymous run is not spelled with the named type`；jgir 里 `{ x: float, y: float }` 出现 0 次；数值不变（兄弟 `loops.grad_struct_array_name` 仍 PASS）。
+- 归因 68e=1295：`builder_with.cpp` `visitWithNode` 新增 `if (typedArgumentExpectationRecorded(gct->at(i))) wanted = typedArgumentExpectedOf(gct->at(i));`——`acc->append<{ x: float(i) * w, y: 0.0 }>` 的 with 实参字面量按声明参数类型（P）建图。417 钉→418 钉只多 docs+1295。
+- 处置：开卡 **C-1319**（frontend-dedup；派 1295 原车道 lane-rule-engine-b 修：恢复匿名类型保留，最小改）；卡表 `internal/reports/2026-12-30-promotion-reds-cards.tsv` 加行（`linear.loops`/`loops.grad_struct_array_name_types`→C-1319）+ 注释；推尖后令晋级席 `promote.mjs publish --job 20261230-222929-35d9b1b8`（读尖上卡表重判、不重跑）发布 418；修落再起 419（含 68f）。

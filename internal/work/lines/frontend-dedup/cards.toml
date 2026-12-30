@@ -12,3 +12,8 @@ done = "主路径读 Selected/ResolutionRecord/typedExpected（0 处自算 key/�
 id = "C-1216-1301"
 do = "1288 续（定稿删残留）：检查器把声明解析器答案、调用处结果类型、图上签名记进调用记录；先数清还缺记录的调用（赋值右侧、绑定当值用、其余各几处）都记上；建图器只读记录，删「按写出类型问一次、拒了再按记录实例问一次」段、上方按记录填类型的循环、推参数位置老路；删检查器给旧读者的分支；builder_operators/overload_resolver 两文件去多余 cstdio/cstdlib。"
 done = "图与诊断逐例比快照；同一调用只解析一次（建图器不问解析器，grep 0）；推参数位置与旧读者分支已删（写明删多少行、哪几个函数没了）；sum_axis_rank 语义不变；-Changed 对 416 表 NEW 0；点名；树净/底/尖/merge-tree；规则 29/30。"
+
+[[card]]
+id = "C-1216-1319"
+do = "418 新红 linear.loops loops.grad_struct_array_name_types：with 实参字面量 {x,y} 按声明参数类型建图、丢匿名类型（builder_with.cpp visitWithNode 的 typedArgumentExpectedOf 新用点，归因 1295）；恢复匿名类型保留，数值不变。"
+done = "该用例四后端绿、兄弟 loops.grad_struct_array_name 等仍绿；-Changed 对 417 表 NEW 0；规则 29/30；树净/底/尖。"
