@@ -71,3 +71,13 @@ id = "C-1216-1234"
 do = "count 模式 view/edit 闭包捕获泄漏（1210 余数）：case_fuse_primitive 余 3 Tuple、case_draft_facts 余 2 Tuple+1 ArraySlots；最小例 edit 块 1 Tuple、view+nodes 1 ArraySlots。修到 leak=0。"
 done = "两例及最小例 count leak=0（Tuple/ArraySlots 归零）；-Changed NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
 after = ["C-1216-1210"]
+
+[[card]]
+id = "C-1216-1262"
+do = "p6：slot_rows.cpp/slot_check.cpp 四后端切换前修三类——①查不出使用/端口/形状一律拒绝（3424/3511/2171/2549/2759/5424/5951/1364），重扫全部计划、拒绝数涨的逐类列并补；②核对器从图/计划推使用、查结果真写到返回处，各加故意写坏的用例；③算表改 plan.step 挪到建计划那步、debug 核对注释对齐。先交一笔。"
+done = "三类修复交一笔：不静默跳过、核对器抓到漏用与错结果（含故意写坏用例）、plan.step 与注释对齐；重扫计划拒绝数变化逐类列出；规则 29/30；读数交回。"
+
+[[card]]
+id = "C-1216-1263"
+do = "D-1231-2 四：按 D-1227-200 的形状合并——循环初值 6 份、找条件端口 5 份、enclosingPort 4 份、条件使用出行 4 份、端口放置约 9 份各并成一份（估少约 900 行）；五套循环体并成按时刻填数据的一套；slot_table.h 与全局开关在切换那一笔删；每步表内容逐字不变、净行数为负。"
+done = "各份合一、旧副本删净；每步表内容逐字不变；净行数为负（报前/后）；slot_table.h 与开关在切换笔删；规则 30；读数交回。"
