@@ -2843,3 +2843,5 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 - **尖 `46542e18da`：默认不复现**（run 20261231_061334_26684_p0kg）；**gc-stress 不复现**（run 20261231_061544_47004_kjnv）；**原用例四后端 gc-stress 4/4 PASS**（run 20261231_061103_8828_j2a9）。
 - 判断：崩溃在 850 WIP `2cfb57cff8` 的行驱动交付（该笔覆盖 delivering repetition、plain state home 改 `roundValueSlotOf(loop)`、改 `frame.h#Frame::set` 的 view 判定；提交说明已把 `stream_fault_collect_counts` 列 known red）；try 边界+计数状态交付 loop 帧保存为触发（850 记 m1 崩/h1 绿；栈 `markObject←Frame::updateRefs←FramePool::traceActiveFrames←markPhase←safepoint←runLoop`）。**1306 不在此修；850 rebase 后用 `stream.fault_collect_counts` slow 四后端 + m1/h1 复验**，若仍红落点在它的 row 交付或 `Frame::set`/state-in-value-slot，p6 裁。
 - 细节 `D:\Temp\c1306-handback.md`；日志 `D:\Temp\c1306_*.log`。1306 关；会话转 1269（修 `Half::makeCopy` 的 `portOf` 映射）。
+
+## 2026-12-31T07:25+08:00 关卡 C-1216-1309（ecb45fcbb6）：落 68j（ecb45fcbb685，快车道单合并提交，builds 0）；test/tools/selftest/run.mjs:1909 rerun/rerunPassed 2/2→3/3；-Changed slow 1 例 runner.backend_matrix PASS 376.01 s、total 1 pass 1、NEW 0 vs 419；规则 29 单列（fixture 4 条/3 次重跑、console 期望 re-run: 3、run-tests.mjs:8275-8281 语义、9a19996ec6 只改一半）。
