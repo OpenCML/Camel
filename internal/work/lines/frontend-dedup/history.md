@@ -1064,3 +1064,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - **1224**（重载组 `()` 值调用兜底 11 条）未派，候 lane-fmt（1230 后）。
 
 ## 2026-12-30T18:06+08:00 关卡 C-1216-1159（b8e623fcbd）：批 57 落 b8e623fcbd（父 5178c17fc7 + 批树 b289f459ef7f）；1159 尖 3c1413cf5b is-ancestor rc=0；-Changed 6320/6303/5/12 NEW 0、AST 1→0；卡关。
+
+## 2026-12-30T19:55+08:00 不做 C-1216-1209：stop-loss：41 NEW 对 404（38 点名+2 inference+1 trans golden）不在 407 表，整枝不合；②+(2) 留枝待拆，余 (a)-(d) 并入 1235（S5 落时删 recordedType）
+
+## 2026-12-30T19:58+08:00 决策（D-1230-136）
+- **1209**：同意默认——整枝不合、记「未落」，发现与 (1)(2)C 全交 1235；例外只有：②+(2) 能不依赖 `51d14581e9` 单独成枝且 NEW 0 才单独交小枝快合，做不到不再花时间、不许为凑 NEW 0 改期望。**1235 卡面已补两件**：先绑定替换再走普通形参入口（`enterParameters`）；`recordedType` 两处在 S5 落时删。
