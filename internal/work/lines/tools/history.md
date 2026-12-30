@@ -781,3 +781,13 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 地板：只靠现有规则 ≈24.5 GB，**到不了 20 GiB**；要到只能改规则/人工点名（调小 `CAMEL_READINGS_YOUNG_MIN`、把引用失败读数点名移出/归档 ~5 GB、或改「失败整目录保留」）。**不删，转决策者。**
 - 另记异常（未动）：86 个 `.keep`+86 个 `.tar.gz` 为 785 旧趟遗留；cleanup.log 06:02:00/06:02:07 同目录各删一次（两个 run 并发跑 cap，rm 幂等）。
 - **C-1216-1307（接着做）**：安全档清理清单 `D:\Temp\lane-tools-clean\cleanup-plan.md`：四条条件=dead-and-live-trees 判据①–④（①闲置>6h ②不在 panel.running ③host /proc cwd 与本地 cmdline 无进程 ④不在不动名单）；点名清单脚本 `scripts/host-cleanup-list.sh` 只管 /tmp 与 tmp（本卡四项不在其根下）；动作：`D:\Temp\c1250` 80.1 MB 精确删；ccache `-c`（8.46→≤5.00 GB，不清空）；池树 8 棵**只还位不删**（compile-path-s4、dailyall-1230、debug-assertions、fold-split、fsh-dailyall、lang-cache-dir、base-54b0835336、fn-values）；本地枝 6 条（1250/1275/1290/1294/1296/1303）已合+树空+卡关；1289 不删；不动 tags/readings/retained 等。执行中。
+
+## 2026-12-31T06:32+08:00 关卡 C-1216-1307（3551db8dcd）：照四条条件与点名清单：c1250 80.12 MB 删；构建机 ccache -c 8.46→5.00 GB（不清空）；池树还位 8 棵（free 8→10，未删）；本地枝删 6 条（1250/1275/1290/1294/1296/1303；837→831）；1289 不删；tags/readings/retained 未动
+
+## 2026-12-31T06:40+08:00 C-1216-1307 交回（安全档清理；报告 `D:\Temp\lane-tools-clean\cleanup-report.md`，清单/四条条件 `cleanup-plan.md`；关卡）
+- 四条条件=dead-and-live-trees 判据①–④（①闲置>6h ②不在 panel.running ③host /proc cwd 与本地 cmdline 无进程 ④不在不动名单）。
+- 动作与前后：本机 D: 余 49.72→49.77 GB；**`D:\Temp\c1250` 80.12 MB 已删**（4,419 文件/526 目录；删前清单 `raw/c1250-manifest.tsv`）。构建机 `/` 余 94→96 GB（06:22→06:30）；**ccache `-c`：8,089→4,787 MB（−3,302 MB）**，统计 8.46→5.00 GB/5.00 GB（99.95%），cleanups 825→841；未 `-C`、未 `-M`。**池：还位 8 棵、一棵未删**（free 8 of 25→10 of 25；池树 4,534.4→4,540.2 MB，+5.8 MB 是 tracked 更新；build/ 保留）：compile-path-s4(73e555ba8e)、dailyall-1230(6c83187402)、debug-assertions(8d35c9fa16)、fold-split(d0cecfcc81)、fsh-dailyall(9992b2ae49)、lang-cache-dir(ebdaa284fd)、base-54b0835336、fn-values（租约过期清了）；现 HEAD 均 `1ccdb18e40`，原 HEAD 已记，`-Reuse -Detach` 可回。**枝：删 6 条**（`camel-remote-cleanup.ps1` 先 plan 再 `-Apply`）：1250@71cb2ae79d、1275@fbce734d13、1290@f400ee7383、1294@74a76878db、1296@a2d95d7189、1303@4c422172a5；本地枝 837→831、staging refs 2,571→2,571；逐条 `show-ref` 确认已无。
+- 未动：tags（409，零 tag 命令）、readings（1,266 目录/35.2 GB、`.keep` 86、`.tar.gz` 86 不变）、retained（23,896 MB/32）、`.slots`/`.tmp`/`/tmp`、主检出、G:。
+- 未删清单：1289（已合树空但卡开）；1263/1288/1306/1308（有 worktree）；develop/docs-local/docsmerge/seat/merge-2/wip 15 条/其余未合旧枝；header-stage3（4.1h<6h）、tidy-775（1.9h）；merge-seat-1/2、fast-lane/publish；14 棵 busy/leased。tmp-1300-before/after 06:08→06:29 被别人收走（非本卡）。
+- 点名脚本 `scripts/host-cleanup-list.sh` 未调用（四项都不在 /tmp、camel-work/tmp 根下）；异常记着未动：`.keep`/`.tar.gz` 785 遗留（349+91 MB）、06:02 并发 cap 重复 rm 账。
+- 剩项：1289 卡关后可删；header-stage3 约 08:07、tidy-775 约 10:19 到龄可还位；还位 8 棵≈6 GB 仍在盘上（真删要 free>16 或你/负责人点头）；ccache 更多用 `-C`/`-M`；readings 回不到 20 GiB（地板≈24.5 GB）。**接着做 1318（readings 压缩试压/实现）**。
