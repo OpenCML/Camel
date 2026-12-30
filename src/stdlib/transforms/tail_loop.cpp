@@ -16,6 +16,7 @@
 #include "camel/runtime/draft_clone.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/program_hold.h"
 #include "split_internal.h"
 
 namespace camel::transforms {

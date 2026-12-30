@@ -3,6 +3,7 @@
 
 #include "vmap.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "jvp.h"
 #include "reinterp_walk.h"

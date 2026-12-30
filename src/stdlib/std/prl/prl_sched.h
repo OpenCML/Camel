@@ -14,6 +14,7 @@
 #include "camel/execute/pass/runtime_sched.h"
 #include "camel/profile/build_mode.h"
 #include "camel/profile/counters.h"
+#include "camel/runtime/freed_graph_watch.h"
 
 #include <algorithm>
 #include <array>

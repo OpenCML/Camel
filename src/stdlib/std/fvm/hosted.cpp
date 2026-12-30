@@ -10,6 +10,7 @@
 #include "camel/core/error/runtime.h"
 #include "camel/profile/build_mode.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/program_hold.h"
 
 #include <algorithm>
 #include <format>

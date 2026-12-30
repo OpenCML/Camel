@@ -28,6 +28,7 @@
 #include "camel/execute/pass/params.h"
 #include "camel/profile/build_mode.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_manager.h"
 #include "camel/utils/log.h"
 #include "camel/utils/path.h"
 #include "camel/utils/str.h"
