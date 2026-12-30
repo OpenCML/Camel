@@ -36,11 +36,12 @@ do = "构建期求值大范围内存探（D-1230-50）：rangeRoundValues 先把
 done = "两例读数与定性（必须算/顺手算）；若涨满按判据修（逐轮给值、顺手留运行时、必须算报轮数太多诊断）；-Changed 对 402 表 NEW 0（若改码）；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1199"
-do = "泛型实例键与名字按声明顺序列类型实参：只改 `instanceArgumentsOf`（`typecheck/instantiation.cpp`），包参数按声明位置展开、不在声明里的绑定照现规则剔除。先量：`xs->fold<f, 0>` 推断实例几份、键/名字；segments 与本地泛型推断 vs 显式同键同名字（fold 显式被建图器拒，归 1206）；缓存键/版本随之变。"
-done = "推断与显式（segments/本地泛型）同一实例只编一份、键与名字相同；`fold` 推断名 `fold<int, int[], pure>`；fold 显式可用性归 1206；泛型与缓存点名计划无新红，其余因名字顺序变的期望逐条列（规则 29）；净行数不大涨；交回含实例份数/键读数、模块缓存版本、guards/AST/traces、树净/枝底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1216"
 do = "0.3.0 引擎面（D-1230-68）：体形参 `body e(x: X)`、规则两边能写 loop/each、`when` 里能写 `commute` 等事实；先只读交一页：parser/检查器/匹配/施加各缺什么、分几段、每段多大，fuse/fuse_loops/unorder 三例当验收，写明与「多写法函数、多根与高阶模式」重叠处。"
 done = "只读盘点页先交；随后按段做到：带体形参规则、loop/each 模式、commute 等 when 事实、unorder 声明式规则落地；fuse/fuse_loops/unorder 三例验收；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1232"
+do = "1199 落进来的实例名声明序与 graph.plan.toml 旧期望（L63/L97/L98/L102 与两处 verify 脚本）不合，anyof_callbacks_keep_their_instances、node_kinds_match_the_graph 成 406 新红。按 1199 名字改期望并复测两例；规则 29 逐条列。"
+done = "两例按 1199 实例名绿（各后端）；-Changed 对届时表 NEW 0；规则 29 列改过的期望（原文/新文/依据）；guards/AST/traces；树净/枝底/尖/merge-tree。"
+after = ["C-1216-1199"]

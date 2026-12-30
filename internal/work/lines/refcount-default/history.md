@@ -1054,3 +1054,5 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - stream_recipe_program.plan.toml,value_allocation_modules.plan.toml（Release、-Tier fast -Backends all）：total 13 / pass 13 / fail 0，RUN_EXIT=0，reds 0；build 与 -NoBuild 同 13/13；checkers（doc-links/gpu）绿。
 - 改：Stream::createRegionAt/createJoinAt 自持 captures（retainChild，与 createSequence/createTry 一致）；writeRegionRecipe/writeJoinRecipe 建流后 captures->releaseCount() 还 maker 计数；Stream::clone 自持、releaseReferences 对称还；stream.h 两工厂说明同改。
 - 阳性对照：前态=晋级 405 的 stream_recipe_program count_check.{nvm,fvm,jit} 新崩（漏 1 Tuple、SIGABRT）；「只 clone/release 自持、工厂不自持」中间态崩 allocation.modules_check（rc=134 Free list ordering error，两流共用 base 被双放）；现均绿，allocation.modules 11 tests 绿。规则 29：无期望变更；规则 30：src/compile 未动 N/A。merge-tree 对 69b433d443 得 96fd7c5038c5… rc=0。guards 0/0、traces 1 commit 0 traces、doc-links 0 断链均 rc=0。修复枝 1 编；当日 1210 累计 2 编（旧基 A+B 在编中取消、0 读数）。进批 55 单独先走，落点后起下一趟晋级（405 的 3 个 new crash 即此）。
+
+## 2026-12-30T17:07+08:00 关卡 C-1216-1211（3ed0737ff5）：批 54 落 3ed0737ff5（15:18 交回 e7f6025df2，基 dd97c9ed00）；count 捕获故障 3 String+1 Struct 归零、-Changed NEW 0。
