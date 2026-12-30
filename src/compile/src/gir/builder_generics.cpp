@@ -703,15 +703,10 @@ Builder::ensureGlobalResourceTemplateInstance(const generic_template_ptr_t &tmpl
 }
 
 std::vector<std::string> Builder::typeParameterNames(const generic_template_ptr_t &tmpl) const {
-    std::vector<std::string> names = tmpl->headParams;
-    std::vector<std::string> fromSignature;
-    GCT::collectTypeVarsWithoutPlaceholders(tmpl->funcType, fromSignature);
-    for (const std::string &name : fromSignature) {
-        if (std::find(names.begin(), names.end(), name) == names.end()) {
-            names.push_back(name);
-        }
-    }
-    return names;
+    return tmpl != nullptr ? camel::compile::typecheck::declarationTypeParametersOf(
+                                 tmpl->headParams,
+                                 tmpl->funcType)
+                           : std::vector<std::string>{};
 }
 
 /// The names of the `constas` parameters a template's functions declare, in the order the
@@ -4627,11 +4622,11 @@ std::map<std::string, camel::core::data::data_ptr_t> constasDataOf(const Constas
 Builder::InstanceArguments Builder::instanceArgumentsOf(
     const generic_template_ptr_t &tmpl, const type_bindings_t &bindings,
     const ConstasValues *constas) const {
-    // The program manifest's argument texts: the instance's own bindings in their binding order
-    // (the outer bindings of an enclosing instance are not its arguments, and a dependent value
-    // binding is not a type argument), and its `constas` values in the order the declaration
-    // writes them. The shared helper builds the list; the instance key and the manifest row both
-    // read it, so they agree.
+    // The program manifest's argument texts: the instance's own bindings in the order the
+    // declaration writes them (the outer bindings of an enclosing instance are not its arguments,
+    // and a dependent value binding is not a type argument), and its `constas` values in the
+    // order the declaration writes them. The shared helper builds the list; the instance key and
+    // the manifest row both read it, so they agree.
     Builder::InstanceArguments arguments;
     if (tmpl == nullptr) {
         return arguments;
@@ -4639,6 +4634,7 @@ Builder::InstanceArguments Builder::instanceArgumentsOf(
     const auto values = constasDataOf(constas);
     camel::compile::typecheck::instanceArgumentsOf(
         tmpl->funcType,
+        camel::compile::typecheck::declarationTypeParametersOf(tmpl->headParams, tmpl->funcType),
         tmpl->outerBindings,
         bindings,
         constas != nullptr ? &values : nullptr,
@@ -4672,6 +4668,9 @@ std::string Builder::instanceKeyOf(
                tmpl->outerBindings,
                bindings,
                constas != nullptr ? &values : nullptr,
+               camel::compile::typecheck::declarationTypeParametersOf(
+                   tmpl->headParams,
+                   tmpl->funcType),
                tmpl->localDeclaration,
                tmpl->localEnclosing,
                expandedArgs)
@@ -4932,18 +4931,19 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             }
         }
     }
-    const auto isDependentValueBinding = [](const std::string &name) {
-        return name.rfind(kValueBindingPrefix, 0) == 0 ||
-               name.rfind(kValueKeyBindingPrefix, 0) == 0;
-    };
     const auto isResourceBinding = [](const std::string &name, const Type *bound) {
         return name.rfind(kClauseBindingPrefix, 0) == 0 && bound != nullptr;
     };
     std::string typeText, bindingsText;
-    for (const auto &[name, bound] : bindings) {
-        if (isDependentValueBinding(name)) {
-            continue;
-        }
+    const type_bindings_t nameBindings = camel::compile::typecheck::instanceOrderedBindings(
+        tmpl->funcType,
+        ownNames,
+        tmpl->outerBindings,
+        bindings);
+    // The name lists the arguments in the order the declaration writes them, as the key does: the
+    // instance's type parameters (head first), then its template and resource bindings in
+    // parameter order.
+    for (const auto &[name, bound] : nameBindings) {
         if (isPassedTemplateBinding(name)) {
             // A receiver's passed template: its identity (the template and the `with` parameters
             // its value binds) is what names the instance, under the receiver parameter's name.

@@ -19,6 +19,7 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/number_text.h"
 
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -245,21 +246,73 @@ std::string constasTextOf(const data_ptr_t &data) { return constasValueText(data
 
 std::string constasDisplayTextOf(const data_ptr_t &data) { return constasValueText(data, false); }
 
+std::vector<std::string>
+declarationTypeParametersOf(const std::vector<std::string> &headParams, FunctionType *funcType) {
+    std::vector<std::string> names = headParams;
+    if (funcType != nullptr) {
+        std::vector<std::string> fromSignature;
+        camel::compile::gct::collectTypeVarsWithoutPlaceholders(funcType, fromSignature);
+        for (const std::string &name : fromSignature) {
+            if (std::find(names.begin(), names.end(), name) == names.end()) {
+                names.push_back(name);
+            }
+        }
+    }
+    return names;
+}
+
+std::vector<std::pair<std::string, Type *>> instanceOrderedBindings(
+    const FunctionType *funcType, const std::vector<std::string> &typeParameterNames,
+    const type_bindings_t &outerBindings, const type_bindings_t &bindings) {
+    std::vector<std::pair<std::string, Type *>> ordered;
+    const auto take = [&](const std::string &name) {
+        if (camel::core::type::findTypeBinding(outerBindings, name) != nullptr ||
+            camel::core::type::findTypeBinding(ordered, name) != nullptr) {
+            return;
+        }
+        if (Type *bound = camel::core::type::findTypeBinding(bindings, name); bound != nullptr) {
+            ordered.emplace_back(name, bound);
+        }
+    };
+    for (const std::string &name : typeParameterNames) {
+        take(name);
+    }
+    // A parameter's template and resource bindings, at the position the declaration gives the
+    // parameter (`with` parameters first, then the ordinary ones). The template binding comes
+    // before the resource one, as it does when a call binds them.
+    if (funcType != nullptr) {
+        const size_t withParams = funcType->withTypesCount();
+        for (size_t i = 0; i < withParams + funcType->normTypesCount(); ++i) {
+            const std::string param(funcType->argNameAt(i));
+            if (param.empty()) {
+                continue;
+            }
+            take("$template:" + param);
+            take("$resources:" + param);
+        }
+    }
+    for (const auto &[name, bound] : bindings) {
+        if (camel::core::type::findTypeBinding(outerBindings, name) != nullptr ||
+            name.rfind(kValueBindingPrefix, 0) == 0 || name.rfind(kValueKeyBindingPrefix, 0) == 0) {
+            continue;
+        }
+        take(name);
+    }
+    return ordered;
+}
+
 namespace {
 
-/// The type arguments of an instance, one text per own binding, by the spelling `boundText`
-/// gives a binding: the key's identity text, or the name a report shows a reader.
+/// The type arguments of an instance, one text per own binding, in the order the declaration
+/// writes them, by the spelling `boundText` gives a binding: the key's identity text, or the name
+/// a report shows a reader.
 template <typename BoundText>
 void appendInstanceTypeArguments(
+    const FunctionType *funcType, const std::vector<std::string> &typeParameterNames,
     const type_bindings_t &outerBindings, const type_bindings_t &bindings,
     std::vector<std::string> &typeArgs, BoundText boundText) {
-    for (const auto &[name, bound] : bindings) {
-        if (camel::core::type::findTypeBinding(outerBindings, name) != nullptr) {
-            continue;
-        }
-        if (name.rfind(kValueBindingPrefix, 0) == 0 || name.rfind(kValueKeyBindingPrefix, 0) == 0) {
-            continue;
-        }
+    for (const auto &[name, bound] :
+         instanceOrderedBindings(funcType, typeParameterNames, outerBindings, bindings)) {
         typeArgs.push_back(boundText(name, bound));
     }
 }
@@ -267,10 +320,13 @@ void appendInstanceTypeArguments(
 } // namespace
 
 void instanceArgumentsOf(
-    const FunctionType *funcType, const type_bindings_t &outerBindings,
-    const type_bindings_t &bindings, const std::map<std::string, data_ptr_t> *constas,
-    std::vector<std::string> &typeArgs, std::vector<std::string> &constArgs) {
+    const FunctionType *funcType, const std::vector<std::string> &typeParameterNames,
+    const type_bindings_t &outerBindings, const type_bindings_t &bindings,
+    const std::map<std::string, data_ptr_t> *constas, std::vector<std::string> &typeArgs,
+    std::vector<std::string> &constArgs) {
     appendInstanceTypeArguments(
+        funcType,
+        typeParameterNames,
         outerBindings,
         bindings,
         typeArgs,
@@ -298,9 +354,12 @@ void instanceArgumentsOf(
 }
 
 void instanceDisplayArgumentsOf(
+    const FunctionType *funcType, const std::vector<std::string> &typeParameterNames,
     const type_bindings_t &outerBindings, const type_bindings_t &bindings,
     std::vector<std::string> &typeArgs) {
     appendInstanceTypeArguments(
+        funcType,
+        typeParameterNames,
         outerBindings,
         bindings,
         typeArgs,
@@ -316,13 +375,20 @@ InstanceKey instanceKeyOf(
     std::string_view moduleIdentity, std::string_view qualifiedName, const FunctionType *funcType,
     std::string_view overload, const type_bindings_t &outerBindings,
     const type_bindings_t &bindings, const std::map<std::string, data_ptr_t> *constas,
-    std::string_view declarationIdentity, std::string_view enclosingInstance,
-    const std::vector<std::string> *expandedArgs) {
+    const std::vector<std::string> &typeParameterNames, std::string_view declarationIdentity,
+    std::string_view enclosingInstance, const std::vector<std::string> *expandedArgs) {
     if (funcType == nullptr) {
         return {};
     }
     InstanceKey key;
-    instanceArgumentsOf(funcType, outerBindings, bindings, constas, key.typeArgs, key.constArgs);
+    instanceArgumentsOf(
+        funcType,
+        typeParameterNames,
+        outerBindings,
+        bindings,
+        constas,
+        key.typeArgs,
+        key.constArgs);
     if (expandedArgs != nullptr) {
         key.expandedArgs = *expandedArgs;
     }

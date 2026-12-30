@@ -25,6 +25,7 @@ namespace camel::compile::typecheck {
 
 using camel::core::data::data_ptr_t;
 using camel::core::type::FunctionType;
+using camel::core::type::Type;
 using camel::core::type::type_bindings_t;
 
 /// The value of a `constas` constant as an instance key carries it: strings quoted, so that
@@ -39,21 +40,45 @@ std::string constasTextOf(const data_ptr_t &data);
 /// the text of its members by that rule; no key is made from this text.
 std::string constasDisplayTextOf(const data_ptr_t &data);
 
+/// The type parameters of a declaration in the order it writes them: its head (`::<...>`) names,
+/// then the type variables only its signature names, in the order the signature writes them. This
+/// is the list an instance's type arguments and the arguments a written `::<...>` binds follow.
+std::vector<std::string>
+declarationTypeParametersOf(const std::vector<std::string> &headParams, FunctionType *funcType);
+
+/// The same list for a template the checker holds, read from its declaration.
+inline std::vector<std::string> declarationTypeParametersOf(const Template &tmpl) {
+    return declarationTypeParametersOf(tmpl.headParams, tmpl.funcType);
+}
+
+/// The instance's own bindings in the order the declaration writes its arguments: its type
+/// parameters first, in declaration order (`declarationTypeParametersOf`), then the template and
+/// resource bindings its parameters name, in parameter order (`with` parameters first, then the
+/// ordinary ones), then any other own binding the current rule keeps. A binding of an enclosing
+/// instance (an outer binding) and a dependent-value binding are not arguments. The instance's
+/// name, its diagnostic label, its key and the manifest row all list the bindings in this order.
+std::vector<std::pair<std::string, Type *>> instanceOrderedBindings(
+    const FunctionType *funcType, const std::vector<std::string> &typeParameterNames,
+    const type_bindings_t &outerBindings, const type_bindings_t &bindings);
+
 /// The instance's own type bindings (not the outer bindings of an enclosing instance, and not a
-/// dependent-value binding) and its `constas` values in the order the declaration writes them.
-/// Each type argument is the binding's identity text (`typeIdentityText`, or
-/// `resourceBindingIdentityText` for a resource position): the type's cross-process name, so two
-/// modules' same-named types are two arguments. The texts are what the key is made from and what
-/// the manifest row carries.
+/// dependent-value binding) and its `constas` values in the order the declaration writes them
+/// (`instanceOrderedBindings`; `typeParameterNames` is `declarationTypeParametersOf`). Each type
+/// argument is the binding's identity text (`typeIdentityText`, or `resourceBindingIdentityText`
+/// for a resource position): the type's cross-process name, so two modules' same-named types are
+/// two arguments. The texts are what the key is made from and what the manifest row carries.
 void instanceArgumentsOf(
-    const FunctionType *funcType, const type_bindings_t &outerBindings,
-    const type_bindings_t &bindings, const std::map<std::string, data_ptr_t> *constas,
-    std::vector<std::string> &typeArgs, std::vector<std::string> &constArgs);
+    const FunctionType *funcType, const std::vector<std::string> &typeParameterNames,
+    const type_bindings_t &outerBindings, const type_bindings_t &bindings,
+    const std::map<std::string, data_ptr_t> *constas, std::vector<std::string> &typeArgs,
+    std::vector<std::string> &constArgs);
 
 /// The same type bindings as a report or an instance name shows a reader: the printed spelling of
-/// each binding (`toString`, or `resourceBindingText` for a resource position). No key is made
-/// from these texts; an instance's name and a diagnostic's label are.
+/// each binding (`toString`, or `resourceBindingText` for a resource position), in the same order
+/// `instanceArgumentsOf` lists them. No key is made from these texts; an instance's name and a
+/// diagnostic's label are.
 void instanceDisplayArgumentsOf(
+    const FunctionType *funcType, const std::vector<std::string> &typeParameterNames,
     const type_bindings_t &outerBindings, const type_bindings_t &bindings,
     std::vector<std::string> &typeArgs);
 
@@ -70,7 +95,8 @@ InstanceKey instanceKeyOf(
     std::string_view moduleIdentity, std::string_view qualifiedName, const FunctionType *funcType,
     std::string_view overload, const type_bindings_t &outerBindings,
     const type_bindings_t &bindings, const std::map<std::string, data_ptr_t> *constas,
-    std::string_view declarationIdentity = {}, std::string_view enclosingInstance = {},
+    const std::vector<std::string> &typeParameterNames, std::string_view declarationIdentity = {},
+    std::string_view enclosingInstance           = {},
     const std::vector<std::string> *expandedArgs = nullptr);
 
 /// The concrete signature of one rest/with-rest call expansion: the declaration's parameters at

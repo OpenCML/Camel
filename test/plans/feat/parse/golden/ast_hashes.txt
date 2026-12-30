@@ -4646,6 +4646,8 @@ e5bb31b99d56c27f ok test/cases/modules/import_audit/use_let/use_let_writer.cml
 a79b8439f5e5920a ok test/cases/modules/install_diag/empty.cml
 ee349e7aec2172c0 ok test/cases/modules/install_diag/hello.cml
 4091521d26380eca ok test/cases/modules/install_diag/pass_program.cml
+00713219a67871f9 ok test/cases/modules/instance_arg_order/lib.cml
+262d6a16eacf6f8d ok test/cases/modules/instance_arg_order/main.cml
 f8a98bbc313de0de ok test/cases/modules/io/effect_graph.cml
 f61e3c2ed4818fc5 ok test/cases/modules/io/eprintln.cml
 197542eced140e89 ok test/cases/modules/io/ordering.cml
