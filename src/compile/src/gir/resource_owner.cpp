@@ -64,15 +64,25 @@ std::string Builder::resolvedAmbientName(const std::string &name) const {
     if (name.empty() || name == "*") {
         return name;
     }
+    // A clause names a resource of another module through that module (`random::rng`), or names a
+    // resource of its own module bare (`r`); an operator record, and a signature a body inferred
+    // from its walk, spell the module with one colon (`random:rng`). The reading states the
+    // clause's spelling: a name that is already written that way stays, and one a record wrote is
+    // read into it.
+    if (name.find("::") != std::string::npos) {
+        return name;
+    }
     const size_t colon = name.find(':');
     if (colon != std::string::npos) {
-        // A clause names a resource of another module through that module (`random::rng`); an
-        // operator record may spell the same resource with one colon (`tensor:threads`). The
-        // reading states the one spelling the clause uses.
-        if (name.compare(colon, 2, "::") == 0) {
-            return name;
+        const std::string module   = name.substr(0, colon);
+        const std::string resource = name.substr(colon + 1);
+        // A resource of the module being checked is written bare there, the way its own clause
+        // and its operators' records name it.
+        if (module_ != nullptr && std::string(module_->name()) == module &&
+            module_->resource(resource) != nullptr) {
+            return resource;
         }
-        return name.substr(0, colon) + "::" + name.substr(colon + 1);
+        return module + "::" + resource;
     }
     if (camel::core::sem::isStandardResource(name)) {
         return name;

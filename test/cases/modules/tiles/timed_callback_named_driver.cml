@@ -1,0 +1,21 @@
+/**
+ * A named callback handed to `time::timed` that writes a resource through a module operator:
+ * `tiles::synchronize` reads and writes `tiles::driver`. The timer's position writes only a
+ * lower bound (`uses var clock`), so the instance promises `clock` together with the resources
+ * the callback itself reaches. The callback's inferred signature names that resource after the
+ * module that declares it, and the timer's clause spells it the way the program writes it; one
+ * resource under two readings is one name, and the call keeps its promise.
+ */
+
+import { timed } from time
+import tiles
+
+func syncer(x: int) => int {
+    tiles::synchronize()
+    return x + 1
+}
+
+func main() sync {
+    let (v, _) = timed(syncer, 1)
+    println(v)
+}

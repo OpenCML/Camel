@@ -5658,6 +5658,7 @@ be1e280dceca74ee ok test/cases/modules/tiles/devices_fallback.cml
 15bca56c0c145ed5 ok test/cases/modules/tiles/empty_axis_mean.cml
 fdc859222a4911c0 ok test/cases/modules/tiles/empty_axis_mean_runtime.cml
 893b2ab47a91ee4c ok test/cases/modules/tiles/empty_mean.cml
+8b4762775fb79588 ok test/cases/modules/tiles/err_timed_callback_write_only.cml
 6d2377b7341f4d47 ok test/cases/modules/tiles/escaped_capture_write.cml
 9c34e15b1e5bd529 ok test/cases/modules/tiles/extent_only_product.cml
 24e65a65ae026af4 ok test/cases/modules/tiles/extrema_bits.cml
@@ -5798,7 +5799,9 @@ c22e3ac3b83382b6 ok test/cases/modules/tiles/stated_extents.cml
 570ad112c08cb5ea ok test/cases/modules/tiles/take_wait_only.cml
 12c11d2b3d4a8450 ok test/cases/modules/tiles/terminal_collection_leaf.cml
 c1dd76e2c590bed1 ok test/cases/modules/tiles/terminal_collection_state.cml
+7f35431dc0fe387a ok test/cases/modules/tiles/timed_callback_closure_driver.cml
 a50bf03099ee0b52 ok test/cases/modules/tiles/timed_callback_instances.cml
+68f61ce35f3ba333 ok test/cases/modules/tiles/timed_callback_named_driver.cml
 a0e467dc550cd296 ok test/cases/modules/tiles/untaken_capture.cml
 54845a64d453ee5f ok test/cases/modules/tiles/upload_download_grad.cml
 8209b0231f54faf8 ok test/cases/modules/tiles/upload_download_jvp.cml

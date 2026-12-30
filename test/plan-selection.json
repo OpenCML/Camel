@@ -910,6 +910,11 @@
             "plans": ["feat/modules/stdlib_registry.plan.toml"]
         },
         {
+            "comment": "The timed-callback resource regression: its three cases are the two minimal callbacks whose inferred resources a written-clause template adopts (a named function and a closure that write the driver through a module operator) and the write-only callback that must still be refused. Reading those cases also reads the regression plan that pins them.",
+            "paths": ["test/cases/modules/tiles/timed_callback_named_driver.cml", "test/cases/modules/tiles/timed_callback_closure_driver.cml", "test/cases/modules/tiles/err_timed_callback_write_only.cml"],
+            "plans": ["regress/timed_callback_resources.plan.toml"]
+        },
+        {
             "comment": "A plan file selects itself: editing the tests of one plan runs that plan. A non-plan file under test/plans (a golden, a fixture) selects the nearest directory that holds a plan, so editing a golden runs the plans it belongs to. The except list keeps the plans the project forbids from an ordinary change out of that: a perf, stress or progen plan edit falls back to the fast layer (name the plan file to run it deliberately).",
             "paths": ["test/plans/"],
             "self": true,

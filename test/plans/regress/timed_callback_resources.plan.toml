@@ -1,0 +1,49 @@
+id = "regress.timed_callback_resources"
+order = 1023
+tier = "fast"
+tags = ["regress", "compile", "effects", "modules", "resources"]
+desc = "A callback handed to `time::timed` that reaches a resource through a module's operator was refused as not keeping the timer's promise: the promise carried the callback's resources under the name its inferred signature reads them by (`tiles:driver`) while the measurement stated the clause's spelling (`tiles::driver`). The timer's position writes only a lower bound (`uses var clock`), so the instance promises the callback's resources; the two spellings are one resource, and the callback compiles as a named function and as a closure written at the call. A promise whose mode really misses the body's access is still refused."
+
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 30000
+
+[[tests]]
+name = "timed_callback_named_driver"
+desc = "A named function that calls `tiles::synchronize` is handed to `time::timed`: the call compiles, and the one timer instance promises the driver beside the clock, in the label's `tiles::driver` spelling. Before the fix the declaration's promise read its own resources canonically and the measurement read the clause's spelling, so the instance was refused naming `tiles::driver`."
+case = "../../cases/modules/tiles/timed_callback_named_driver.cml"
+args = ["--devices", "cpu", "${case}", "std::jgir", "std::nop"]
+verify_script = """
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const { data } = tiles.jgir(input)
+const names = data.graphs.map((graph) => graph.name).filter((name) => name.startsWith('time::timed<'))
+assert(names.length === 1, 'one timer instance for one call: ' + JSON.stringify(names))
+assert(names[0].includes('var clock'), 'the timer keeps the clock its clause writes: ' + names[0])
+assert(names[0].includes('tiles::driver'), 'the timer instance promises the driver its callback writes: ' + names[0])
+"""
+
+[[tests]]
+name = "timed_callback_closure_driver"
+desc = "A closure written at the call that calls `tiles::synchronize` is handed to `time::timed`: the call compiles, and the one timer instance promises the driver beside the clock. Before the fix this minimal shape was refused the same way as the named function."
+case = "../../cases/modules/tiles/timed_callback_closure_driver.cml"
+args = ["--devices", "cpu", "${case}", "std::jgir", "std::nop"]
+verify_script = """
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const { data } = tiles.jgir(input)
+const names = data.graphs.map((graph) => graph.name).filter((name) => name.startsWith('time::timed<'))
+assert(names.length === 1, 'one timer instance for one call: ' + JSON.stringify(names))
+assert(names[0].includes('var clock'), 'the timer keeps the clock its clause writes: ' + names[0])
+assert(names[0].includes('tiles::driver'), 'the timer instance promises the driver its closure writes: ' + names[0])
+"""
+
+[[tests]]
+name = "timed_callback_write_only_refused"
+desc = "The same callback declared `uses var tiles::driver`, a write only, while its body calls `tiles::synchronize`, which reads and writes the driver: the name matches and the mode does not cover the read, so the declaration is refused and names `tiles::driver`. This is the control that the fix equates the spellings and not the modes."
+kind = "negative"
+case = "../../cases/modules/tiles/err_timed_callback_write_only.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_diagnostic_code = "0x030001F1"
+expect_output_contains = ["err_timed_callback_write_only.cml:11:1", "uses var tiles::driver", "does not keep its resource promise: tiles::driver"]
