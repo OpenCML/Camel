@@ -12,10 +12,12 @@
  * typed zero slot and lift as pairs. The loop's state ports are carried as they are (`pairOf` gives
  * the array and the integer no tangent space), so the body's result has no lifted copy and `jvp`
  * refuses this loop by name (`READING_REFUSAL`, `transform=jvp`, `cause=loop`), on both back ends,
- * before `split` is reached and with nothing on stdout. That refusal is what the case pins -- the
- * state is neither lifted with a tangent beside it nor paired; a lift that started pairing the
- * array would print a number here instead of refusing, and the case would go red. The named
- * refusal is what design principles 12.1 asks where no rule can give the derivative.
+ * before `split` is reached and with nothing on stdout. The refusal is a gap, not the goal: this
+ * program should compute 6.0 (the state stays `[1, 2]` and ends at `i = 4`, so the weight's
+ * derivative is `len(xs) + i = 6`); when the loop can carry the integer-array member, this case
+ * should check the number. Until then the case pins the named refusal: the state is neither lifted
+ * with a tangent beside it nor paired, and a lift that started pairing the array would print a
+ * number here instead of refusing.
  */
 import { grad as engine_grad } from autodiff
 import { abs } from math
