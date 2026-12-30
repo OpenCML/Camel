@@ -1,0 +1,4 @@
+[[card]]
+id = "C-1216-1215"
+do = "D-1230-67 编译检查改 Release 参数吃同一提交缓存：RelWithDebInfo 用 Release 同参数（-O3 -DNDEBUG、无调试信息、模块与工具同），只差 CAMEL_PROFILE_BUILD；CMakeLists.txt 75–79/351、libcamel_tool.cmake、camel_module.cmake 与配置目录/依赖头路径并看；检查排主体构建后。"
+done = "同提交先 Release 再检查：报 BUILD_CCACHE hits/misses 与秒数（目标未命中 ~50、三分钟内）；未命中仍多则报原因（抽一文件比两次预处理）；自测钉参同改；测量用 profile 不改；merge-tree/树净/枝底/尖。"
