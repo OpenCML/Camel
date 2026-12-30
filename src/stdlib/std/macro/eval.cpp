@@ -1600,7 +1600,8 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
 
     const auto &plan       = runtimePlan;
     uint32_t resumedLoop   = camel::execute::kNoLoop;
-    const size_t maxRounds = plan.loops.empty() ? 0 : camel::execute::macroRoundLimit(*context_);
+    const size_t maxRounds =
+        plan.loops.empty() ? 0 : camel::execute::staticRoundLimit(context_.get());
     for (size_t at = 0; at < runtimeTopoIndices.size(); ++at) {
         const uint32_t runtimeNodeIndex = runtimeTopoIndices[at];
         mm::safepoint("macro node boundary");
@@ -1626,7 +1627,7 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
                                 "limit is set with {} <n>",
                                 runtimeGraph->name(),
                                 maxRounds,
-                                camel::execute::kMaxMacroRoundsOption));
+                                camel::execute::kMaxStaticRoundsOption));
                     }
                     mm::safepoint("macro loop round");
                 },

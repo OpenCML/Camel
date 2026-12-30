@@ -51,13 +51,18 @@ inline constexpr const char *kMaxRecursionDepthOption = "--max-recursion-depth";
 inline constexpr size_t kDefaultMaxMacroDepth = 64;
 inline constexpr const char *kMaxMacroDepthOption = "--max-macro-depth";
 
-/// The limit on the rounds one loop may run while std::macro evaluates it ahead of time (design
-/// principles 9.8; a loop that would not end makes the compilation fail instead of hang).
-/// `--max-macro-rounds <n>`, else kDefaultMaxMacroRounds. Rounds do not nest, so the count has
-/// no relation to the stack and its range is wider than the depth limits'.
-inline constexpr size_t kDefaultMaxMacroRounds = 1'000'000;
-inline constexpr size_t kMaxRoundsLimit        = size_t{1} << 40;
-inline constexpr const char *kMaxMacroRoundsOption = "--max-macro-rounds";
+/// The limit on the rounds one loop may run while it is evaluated ahead of time (design principles
+/// 9.8): a loop past it is a compile-time diagnostic where the build must evaluate it, and runtime
+/// code where the build only opportunistically knew the call. It is one limit for `std::macro`
+/// and for the build-time evaluator -- a `static` call, a `static for`/`static loop`, or a known
+/// computation in a `static` expansion -- so the two have one default, not two.
+/// 1,000,000 is the round limit `std::macro` already had; build-time evaluation adopts that
+/// number rather than inventing a second one. `--max-static-rounds <n>`, else
+/// kDefaultMaxStaticRounds. Rounds do not nest, so the count has no relation to the stack and its
+/// range is wider than the depth limits'.
+inline constexpr size_t kDefaultMaxStaticRounds     = 1'000'000;
+inline constexpr size_t kMaxRoundsLimit             = size_t{1} << 40;
+inline constexpr const char *kMaxStaticRoundsOption = "--max-static-rounds";
 
 /// The largest value either limit accepts. The interpreters nest on the native stack (NodeVM
 /// for every call, FastVM for calls through function values and higher-order operators, the
@@ -109,9 +114,9 @@ RecursionLimit recursionLimit(const core::context::Context &context);
 size_t macroDepthLimit(const core::context::Context &context);
 /// A round limit written as text: a decimal integer from 1 to kMaxRoundsLimit.
 std::optional<size_t> parseRoundLimit(std::string_view text);
-/// The rounds one loop may run under std::macro in `context`: the option, else the environment,
-/// else kDefaultMaxMacroRounds.
-size_t macroRoundLimit(const core::context::Context &context);
+/// The rounds one loop may run while it is evaluated ahead of time in `context`: the option, else
+/// kDefaultMaxStaticRounds. `context` may be null for an evaluation that has no runtime context.
+size_t staticRoundLimit(const core::context::Context *context);
 
 /// The fault of a call that is not in tail position and would be open call number `limit + 1`.
 /// `graphName` is the graph the call is written in. Every back end raises this one, so the

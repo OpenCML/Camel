@@ -1,0 +1,23 @@
+/**
+ * The body of a `static` call whose own argument is not known is built where the call stands.
+ * An ordinary call in that body whose arguments the build knows is a computation the build may
+ * compute while it builds the expansion; when its `each` over a range goes past the static
+ * rounds limit, the computation is left for run time as code, without a diagnostic.
+ */
+
+func doubled(n: int) => int[] {
+    return (each for x in 0..n do x * 2) as int[]
+}
+
+func outer(a: int) => int {
+    let xs = doubled(10000000000)
+    return len(xs) + a
+}
+
+func at_runtime(a: int) => int {
+    return static outer(a)
+}
+
+func main() sync {
+    println(at_runtime(1))
+}

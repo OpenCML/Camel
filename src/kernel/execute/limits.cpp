@@ -124,11 +124,13 @@ std::optional<size_t> parseRoundLimit(std::string_view text) {
     return value;
 }
 
-size_t macroRoundLimit(const core::context::Context &context) {
-    if (const size_t option = context.maxMacroRounds(); option != 0) {
-        return std::min(option, kMaxRoundsLimit);
+size_t staticRoundLimit(const core::context::Context *context) {
+    if (context != nullptr) {
+        if (const size_t option = context->maxStaticRounds(); option != 0) {
+            return std::min(option, kMaxRoundsLimit);
+        }
     }
-    return kDefaultMaxMacroRounds;
+    return kDefaultMaxStaticRounds;
 }
 
 size_t framePoolBytes(size_t limit) {

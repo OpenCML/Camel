@@ -16,7 +16,9 @@
 #include "camel/compile/literal.h"
 #include "camel/core/type.h"
 
+#include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <vector>
@@ -26,24 +28,79 @@ namespace camel::compile::const_eval {
 using namespace camel::core::data;
 using namespace camel::core::type;
 
+/// The rounds a range names: `from, from + step, ...`, below `to` for a positive step and above
+/// it for a negative one, `to` itself never a round. It is a lazy walk, not a materialized list:
+/// a range with ten billion rounds costs a count, and each round is produced when a loop asks
+/// for it. A step that would take the next value out of the integer values ends the walk at the
+/// last value it holds; a step of zero names no round.
+class RangeRounds {
+  public:
+    class Iterator {
+      public:
+        using iterator_category = std::input_iterator_tag;
+        using value_type        = int64_t;
+        using difference_type   = std::ptrdiff_t;
+        using pointer           = const int64_t *;
+        using reference         = int64_t;
+
+        int64_t operator*() const { return value_; }
+        Iterator &operator++();
+        bool operator==(const Iterator &other) const { return remaining_ == other.remaining_; }
+        bool operator!=(const Iterator &other) const { return !(*this == other); }
+
+      private:
+        friend class RangeRounds;
+        Iterator(int64_t value, int64_t step, size_t remaining)
+            : value_(value), step_(step), remaining_(remaining) {}
+        int64_t value_    = 0;
+        int64_t step_     = 0;
+        size_t remaining_ = 0;
+    };
+
+    RangeRounds() = default;
+    RangeRounds(int64_t from, int64_t to, int64_t step);
+
+    Iterator begin() const;
+    Iterator end() const;
+    size_t size() const { return count_; }
+    int64_t at(size_t index) const;
+
+  private:
+    int64_t from_ = 0;
+    int64_t to_   = 0;
+    int64_t step_ = 0;
+    size_t count_ = 0;
+};
+
 /// A compile-time sequence the compiler can count out. Its rounds are values (an interval, a
 /// `range`, an array literal or a constant array), or the elements of a compile-time tuple
 /// (`for x in ts`, where `ts` is the tuple of values the expansion was given, a rest parameter
 /// included): there each round binds the element `ts.[i]` itself, whose type is the type at that
 /// position -- which is exactly what tells a `static loop` from an ordinary `loop` (the ordinary
-/// one binds an element of one type every round).
+/// one binds an element of one type every round). A range keeps no per-round value: its rounds
+/// are produced by `valueAt` from `RangeRounds`.
 struct StaticSequence {
     /// The type every round's value has, when the rounds are compile-time constants.
     Type *elementType = nullptr;
-    /// Each round's value, a compile-time constant. Empty when the rounds are elements of a
-    /// tuple value.
+    /// Each round's value, a compile-time constant. Empty when the rounds are a range or the
+    /// elements of a tuple value.
     std::vector<data_ptr_t> values;
+    /// The rounds of a range, when this sequence is one; no per-round value is stored.
+    std::optional<RangeRounds> range;
     /// Each round's element, for a compile-time tuple: the value at that position (`ts.[i]`), a
     /// node of the enclosing graph whose type is that position's type. Empty when the rounds are
     /// compile-time constants.
     std::vector<gir::node_handle_t> elements;
     bool byElements() const { return !elements.empty(); }
-    size_t rounds() const { return byElements() ? elements.size() : values.size(); }
+    bool byRange() const { return range.has_value(); }
+    size_t rounds() const {
+        if (byElements()) {
+            return elements.size();
+        }
+        return range.has_value() ? range->size() : values.size();
+    }
+    /// The value of one round: boxed on the spot for a range, the stored value otherwise.
+    data_ptr_t valueAt(size_t index) const;
 };
 
 /// The read-only view the sequence reader asks of the stage that reads a sequence. The graph
@@ -84,15 +141,11 @@ bool isIntervalExpr(const GCT::node_ptr_t &expr);
 std::optional<StaticSequence>
 staticLoopSequenceOf(const GCT::node_ptr_t &subject, StaticSequenceScope &scope);
 
-/// The same sequence where every round is an `int` value: what the compile-time evaluator
-/// reads, which has no room for a type or for another element type.
-std::optional<std::vector<int64_t>>
-staticLoopIntSequenceOf(const GCT::node_ptr_t &subject, StaticSequenceScope &scope);
-
 /// The rounds a range names: `from, from + step, ...`, below `to` for a positive step and above
 /// it for a negative one, `to` itself never a round. A step that would take the next value out
 /// of the integer values ends the walk at the last value it holds. A step of zero names no
-/// round; each reader refuses it before the walk, and no round is the answer.
-std::vector<int64_t> rangeRoundValues(int64_t from, int64_t to, int64_t step);
+/// round; each reader refuses it before the walk, and no round is the answer. The walk is lazy:
+/// no round is stored, and the caller asks for one round at a time.
+RangeRounds rangeRoundValues(int64_t from, int64_t to, int64_t step);
 
 } // namespace camel::compile::const_eval

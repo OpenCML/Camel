@@ -468,7 +468,12 @@ data_ptr_t evaluateCall(
             depth + 1,
             &runtime);
     } catch (const EvalFailure &failure) {
-        throw EvalFailure{failure.kind, failure.call.empty() ? name : failure.call, failure.why};
+        throw EvalFailure{
+            failure.kind,
+            failure.call.empty() ? name : failure.call,
+            failure.why,
+            failure.rounds,
+            failure.limit};
     }
     value = convertResult(value, declaredResult, name);
     if (value->type() == nullptr || (!isConstantKind(value->type()) &&

@@ -50,7 +50,7 @@
 - `--max-recursion-depth <n>`：可同时处于打开状态且不是尾调用的调用数上限（1 到 1000000；见“资源上限”）。  
 - `--max-macro-depth <n>`：`std::macro` 提前求值一次调用时嵌套调用的上限（默认 64；取值范围相同）。  
 - `--commit-check <tiered|all>`：提交检查哪些图。`tiered`（默认）只问本次提交重新编码的图，并且只问它们的编辑种类所欠的问题（编辑分档）；`all` 对提交发布的程序里的每张图问全部六项检查，不论本次是否重新编码它、也不论编辑记录怎么说：怀疑检查被漏掉时打开它，也用它量分档省下了多少  
-- `--max-macro-rounds <n>`：`std::macro` 提前求值时一个循环至多运行的轮数（默认 1000000，取值 1 到 2^40）；超过则这次求值失败。  
+- `--max-static-rounds <n>`：提前求值时一个循环至多运行的轮数，`std::macro` 与构建期求值共用这一个数和这一个默认值：`static` 调用、`static for`/`static loop`，以及 `static` 展开里已知部分的计算（默认 1000000，取值 1 到 2^40）。构建期必须求值的循环超过它时是编译期错误，并写出这个选项；`static` 展开里已知部分的计算超过它时留给运行时。
 - `--gc key=value,...`：运行时值的回收空间，取五个键 `large_threshold_kb`、`large_budget_mb`、`growth_percent`、`heap_limit_mb`、`graph_mb`；没有哪个键用来选回收器（详见英文版 `docs/cli.md` 的 "The collector" 一节）
 - `--spaces block_mb=<megabytes>`：数据块空间的上限（默认 2048 MB，取值 1 到 2^20 MB）；它只防范失控的分配，最后一个持有者消失时块的内存立即归还  
 - `--gc graph_mb=<megabytes>`：图空间比上次回收后多出这么多时要求回收（默认 64）  
@@ -203,7 +203,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 | `std::cxx::saturate` | `rounds: int = 6`（标准规则库的饱和轮数），`strict: bool = false`（只保留逐位成立的规则，与 `std::opt` 的 `safe_fp=true` 相同） |
 | `std::jgir` | `canonical: bool = false`（键按规范顺序排列，两次运行可以逐字节比较），`egraph: bool = false`（写出 `egraph-serialize` 读取的文档，它的 e-class 就是“一个值有多种写法”的那些类；社区工具 `egraph-visualizer` 能打开它） |
 
-仍留在环境变量里的是进程的环境，不是某个遍的设置：`CAMEL_HOME`、`CAMEL_STD_LIB`、`CAMEL_PACKAGES`，日志与诊断格式变量，以及 `CAMEL_STARTUP_PROFILE`。重写引擎的增长预算是上面那些遍的 `growth_budget` 参数，不从环境变量读取。开关是选项和遍参数：`--gc`、`--spaces`、`--gc-stress`、`--gc-check`、`--commit-check`、`--coll`、`--max-recursion-depth`、`--max-macro-depth`、`--max-macro-rounds`、`--native-stack-guard`、`--profile-mode`，以及 `std::profile` 的 `gc_stats`、`type_stats`、`effect_trace` 参数；测试专用的遍在流水线里写出名字即可。
+仍留在环境变量里的是进程的环境，不是某个遍的设置：`CAMEL_HOME`、`CAMEL_STD_LIB`、`CAMEL_PACKAGES`，日志与诊断格式变量，以及 `CAMEL_STARTUP_PROFILE`。重写引擎的增长预算是上面那些遍的 `growth_budget` 参数，不从环境变量读取。开关是选项和遍参数：`--gc`、`--spaces`、`--gc-stress`、`--gc-check`、`--commit-check`、`--coll`、`--max-recursion-depth`、`--max-macro-depth`、`--max-static-rounds`、`--native-stack-guard`、`--profile-mode`，以及 `std::profile` 的 `gc_stats`、`type_stats`、`effect_trace` 参数；测试专用的遍在流水线里写出名字即可。
 
 ### 模块的遍
 

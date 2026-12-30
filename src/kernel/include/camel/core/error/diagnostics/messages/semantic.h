@@ -217,6 +217,10 @@ enum class SemanticDiag : uint32_t {
     // pure and cannot fail -- so what counts is the interval, `range`, an array and a compile-time
     // tuple, not a list of spellings. One the compiler cannot work out is this.
     StaticLoopSequenceNotKnown = 0x0001E7,
+    // The rounds one loop may run while evaluated ahead of time: one limit for `std::macro` and
+    // build-time evaluation (design principles 9.8). A position that must evaluate reports it; a
+    // known computation in a `static` expansion that goes over it is left for run time.
+    TooManyStaticRounds = 0x000256,
 
     // The names of a `static for` / `static loop` head (the rule on
     // `static-loop-sequence-two-argument-range-and-the-tuple-reading`, item 4): the number of names

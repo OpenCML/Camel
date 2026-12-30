@@ -27,6 +27,7 @@
 #include "camel/compile/gct.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/literal.h"
+#include "camel/execute/limits.h"
 #include "camel/utils/phase_timer.h"
 #include "const_eval_call.h"
 #include "const_eval_kernel.h"
@@ -84,6 +85,10 @@ enum class EvalProblem {
     ResultNotConstantKind,
     /// A query on a type that still has a type variable: not known yet, so neither true nor false.
     TypeNotConcrete,
+    /// A loop evaluated ahead of time asks for more rounds than the static rounds limit allows.
+    /// `rounds` and `limit` carry the two numbers for the diagnostic a must-evaluate position
+    /// reports; a position that may leave the computation for run time leaves it silently.
+    TooManyRounds,
     Construct,
 };
 
@@ -92,6 +97,9 @@ struct EvalFailure {
     /// The call the refusal is about, when it is a nested one; empty for the call being folded.
     std::string call;
     std::string why;
+    /// Set when kind is TooManyRounds: the rounds the loop needs and the limit in effect.
+    size_t rounds = 0;
+    size_t limit  = 0;
 };
 
 struct EarlyReturn {
@@ -355,6 +363,27 @@ class ConstantEvaluator {
   private:
     [[noreturn]] static void fail(EvalProblem kind, std::string call, std::string why) {
         throw EvalFailure{kind, std::move(call), std::move(why)};
+    }
+
+    /// A loop that needs `rounds` rounds ahead of time; the limit is read from the one limit both
+    /// std::macro and this evaluator use.
+    [[noreturn]] void failTooManyRounds(size_t rounds) {
+        const size_t limit = camel::execute::staticRoundLimit(runtime_.context);
+        throw EvalFailure{
+            EvalProblem::TooManyRounds,
+            {},
+            std::format(
+                "the loop needs {} rounds, more than the limit of {} rounds (`{}`)",
+                rounds,
+                limit,
+                camel::execute::kMaxStaticRoundsOption),
+            rounds,
+            limit};
+    }
+    void checkRoundLimit(size_t rounds) {
+        if (rounds > camel::execute::staticRoundLimit(runtime_.context)) {
+            failTooManyRounds(rounds);
+        }
     }
 
     /// The value the stage's own view gives a name, when the evaluation was started with one.
@@ -953,16 +982,28 @@ class ConstantEvaluator {
             const std::string &name, size_t index, Type *type, const int64_t *element)> &round) {
         if (bySequence) {
             SequenceAdapter adapter(*this);
-            const std::optional<std::vector<int64_t>> elements =
-                staticLoopIntSequenceOf(operand, adapter);
-            if (!elements.has_value()) {
+            const std::optional<StaticSequence> sequence = staticLoopSequenceOf(operand, adapter);
+            if (!sequence.has_value() || sequence->byElements()) {
                 fail(
                     EvalProblem::Construct,
                     {},
                     "the sequence of its 'static loop' is not known when it is compiled");
             }
-            for (size_t i = 0; i < elements->size(); ++i) {
-                const int64_t element = (*elements)[i];
+            const size_t rounds = sequence->rounds();
+            checkRoundLimit(rounds);
+            for (size_t i = 0; i < rounds; ++i) {
+                const data_ptr_t value = sequence->valueAt(i);
+                int64_t element        = 0;
+                if (auto number = std::dynamic_pointer_cast<PrimaryData<int64_t>>(value)) {
+                    element = number->data();
+                } else if (auto number = std::dynamic_pointer_cast<PrimaryData<int32_t>>(value)) {
+                    element = static_cast<int64_t>(number->data());
+                } else {
+                    fail(
+                        EvalProblem::Construct,
+                        {},
+                        "the sequence of its 'static loop' is not known when it is compiled");
+                }
                 round(std::to_string(element), i, Type::Int64(), &element);
             }
             return;
@@ -970,6 +1011,7 @@ class ConstantEvaluator {
         if (byIndices) {
             const data_ptr_t data = eval(operand);
             if (const auto tuple = std::dynamic_pointer_cast<TupleData>(data)) {
+                checkRoundLimit(tuple->size());
                 for (size_t i = 0; i < tuple->size(); ++i) {
                     const data_ptr_t element = tuple->get(i);
                     round(
@@ -1013,6 +1055,7 @@ class ConstantEvaluator {
             }
             Type *elementType =
                 arrayType->rank() == 1 ? arrayType->elemType() : arrayType->elementAlongAxis(0);
+            checkRoundLimit(count);
             for (size_t i = 0; i < count; ++i) {
                 round(std::to_string(i), i, elementType, nullptr);
             }
@@ -1039,6 +1082,7 @@ class ConstantEvaluator {
         if (!fields) {
             throw std::logic_error("when: the guarded subject has no members");
         }
+        checkRoundLimit(*fields);
         for (size_t i = 0; i < *fields; ++i) {
             round(
                 std::string(tree::childName(subject, i)),
@@ -1454,20 +1498,20 @@ class ConstantEvaluator {
         // for a selection that does not exist. The sequence reader a `static loop` uses reads the
         // two bounds and builds the integers the interval names, constants and known names alike.
         const GCT::node_ptr_t spaceNode = node->eachSpace();
-        std::vector<data_ptr_t> elements;
+        std::optional<StaticSequence> sequence;
+        std::shared_ptr<ArrayData> arraySpace;
+        std::optional<RangeRounds> rangeRounds;
+        size_t roundCount = 0;
         if (isIntervalExpr(spaceNode)) {
             SequenceAdapter adapter(*this);
-            const std::optional<std::vector<int64_t>> integers =
-                staticLoopIntSequenceOf(spaceNode, adapter);
-            if (!integers.has_value()) {
+            sequence = staticLoopSequenceOf(spaceNode, adapter);
+            if (!sequence.has_value() || sequence->byElements()) {
                 fail(
                     EvalProblem::ArgumentNotConstant,
                     {},
                     "the interval a repetition walks has no known integer ends");
             }
-            for (const int64_t value : *integers) {
-                elements.push_back(std::make_shared<PrimaryData<int64_t>>(value));
-            }
+            roundCount = sequence->rounds();
         } else {
             const data_ptr_t space = eval(spaceNode);
             if (space == nullptr) {
@@ -1483,7 +1527,8 @@ class ConstantEvaluator {
                         {},
                         "the space of a repetition is not a resolved one-dimensional array");
                 }
-                elements = array->raw();
+                arraySpace = array;
+                roundCount = array->raw().size();
             } else if (const auto range = std::dynamic_pointer_cast<StructData>(space)) {
                 const auto *rangeType =
                     range->type() != nullptr && range->type()->code() == TypeCode::Struct
@@ -1515,9 +1560,8 @@ class ConstantEvaluator {
                         {},
                         "the range a repetition walks has a step of 0");
                 }
-                for (const int64_t value : rangeRoundValues(ends[0], ends[1], ends[2])) {
-                    elements.push_back(std::make_shared<PrimaryData<int64_t>>(value));
-                }
+                rangeRounds = rangeRoundValues(ends[0], ends[1], ends[2]);
+                roundCount  = rangeRounds->size();
             } else {
                 fail(
                     EvalProblem::ArgumentNotConstant,
@@ -1525,6 +1569,19 @@ class ConstantEvaluator {
                     "the space of a repetition is not a resolved array or range");
             }
         }
+        // One limit for every ahead-of-time loop, read where the loop is about to run. The rounds
+        // are produced one at a time below; a ten-billion-round range is a count until it is
+        // refused here, never a list of ten billion values.
+        checkRoundLimit(roundCount);
+        const auto elementAt = [&](size_t index) -> data_ptr_t {
+            if (sequence.has_value()) {
+                return sequence->valueAt(index);
+            }
+            if (rangeRounds.has_value()) {
+                return std::make_shared<PrimaryData<int64_t>>(rangeRounds->at(index));
+            }
+            return arraySpace->raw()[index];
+        };
 
         Type *elementType = nullptr;
         // The repetition node's own type is recorded beside the tree; its payload holds the
@@ -1570,9 +1627,10 @@ class ConstantEvaluator {
         const auto savedTypes           = typeEnv_;
         size_t produced                 = 0;
         try {
-            for (const data_ptr_t &element : elements) {
-                env_       = saved;
-                env_[name] = element;
+            for (size_t round = 0; round < roundCount; ++round) {
+                const data_ptr_t element = elementAt(round);
+                env_                     = saved;
+                env_[name]               = element;
                 if (condition != nullptr) {
                     bool holds = false;
                     if (!asBool(eval(condition), holds)) {

@@ -1,0 +1,15 @@
+/**
+ * A `static` call whose arguments are known computes its body while the graph is built. The
+ * `each` in the body walks a range with more rounds than the static rounds limit: the build
+ * reports the rounds it needs, the limit in effect and the option that sets it, without
+ * materializing the range.
+ */
+
+func doubled_range(n: int) => int[] {
+    return (each for x in 0..n do x * 2) as int[]
+}
+
+func main() sync {
+    let xs = static doubled_range(10000000000)
+    println(len(xs))
+}

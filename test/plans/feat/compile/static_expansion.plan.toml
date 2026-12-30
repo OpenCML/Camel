@@ -2106,3 +2106,45 @@ expect_diagnostic_name = "SemanticDiag::StaticError"
 expect_stderr_contains = ["leaves are numbers and arrays of numbers", "in Leaf<Match<add_const, plus_zero>>"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+
+[[tests]]
+name = "static_loop_round_limit"
+desc = "A static loop over a range past the static rounds limit is refused before its rounds are materialized: the diagnostic names 10000000000 rounds, the default limit 1000000 and --max-static-rounds."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_loop_round_limit.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TooManyStaticRounds"
+expect_stderr_contains = ["10000000000 rounds", "1000000 rounds", "--max-static-rounds"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_call_round_limit"
+desc = "A static call whose body repeats over a range past the static rounds limit is refused before its rounds are materialized: the diagnostic names 10000000000 rounds, the default limit 1000000 and --max-static-rounds."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_call_round_limit.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TooManyStaticRounds"
+expect_stderr_contains = ["10000000000 rounds", "1000000 rounds", "--max-static-rounds"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_expansion_known_call_round_limit"
+desc = "A known call inside a static expansion whose each over a range past the static rounds limit is left for run time: the build succeeds and its graph still calls doubled."
+case = "../../../cases/compile/static_expansion/static_expansion_known_call_round_limit.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+expect_output_contains = ["doubled"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_expansion_known_call_folds"
+desc = "The same shape with a four-round range folds the known call while the expansion is built: the graph of at_runtime holds its length 4 and no doubled call or EACH node."
+case = "../../../cases/compile/static_expansion/static_expansion_known_call_folds.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+expect_output_not_contains = ["doubled", "EACH"]
+timeout_ms = 20000
