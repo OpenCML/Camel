@@ -1053,3 +1053,7 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-30T13:12+08:00 D-1230-66（#68 改实现不改文档）→ 开 1214（frontend-dedup）
 - 决策者裁：`xs->append<5>` 被拒是缺陷（原则 15 节「值进入 T?/T! 位置自动装入」不分普通/with 实参、不分原生/Camel）；修 `overload_resolver.cpp`：with 与普通实参同一「能否进入」判断（含 `entersImplicitly`），不给 with 单加分支，装入节点仍由 `coerceTo` 一处写；用例一张表（普通/with × 原生/Camel × T?/T!）＋反方向仍拒绝一条。
 - 1214 开卡交 lane-kernel-tidy **紧跟 1209**（同一文件；不打断 1209）；1206 仍无车道待空位。特性表 #68 承接写这件事（1212）。
+
+## 2026-12-30T13:57+08:00 报点（06:00 UTC）
+- **1209 量完**（6035 .cml，探针 `20261230_125947_16720_85i9`，临时计数未提交）：Selected 泛型调用 43769（全 Template）；记录 bindings 43159、key/type/checked 43128、constas 224、rounds 442；GIR vs 记录：名字同 44797/不同 87/GIR 独有 10396（疑 `$value:`/`$template:`/`$resources:` 隐藏名）/记录独有 0；key 比对 34894 次、同 26736、不同 8158、instanceType 不同 5330；普通实参期望 93109 位：记录有 1422、GIR 有 29841、both 176、记录独有 1246、GIR 独有 29665、都无 62022。方案：Selected+记录非空 → 读记录（bindings/key/type/checkedBody/实参 expected），旧 GIR 选路在同场景删/跳；已同意动手，实现后复跑同探针报数。
+- **1159**：value-call 裁进 1159（新 `CallValue` 形态，见 language）；probe27 FALLBACK 入口 0。

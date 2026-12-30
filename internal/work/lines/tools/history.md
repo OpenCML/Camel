@@ -669,3 +669,7 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-30T13:20+08:00 D-1230-67（tools）：开 1215 编译检查改 Release 参数；tools 席位恢复（747 已关，pause 清空）
 - 决策者稿：发布测试里的编译检查（-CompileCheck）用 -O0，与别的构建对不上缓存；RelWithDebInfo 改用与 Release 完全相同的编译参数（-O3 -DNDEBUG、无调试信息、模块与工具目标同），只差 CAMEL_PROFILE_BUILD；CMakeLists.txt 75–79/351、libcamel_tool.cmake、camel_module.cmake 与配置名目录/依赖头路径一并量；检查排主体构建之后；判据：同提交先 Release 再检查，报 BUILD_CCACHE hits/misses 与秒数（目标未命中 ~50、三分钟内）；自测钉参同改；测量用 profile 不改；走工具快车道赶 405。1215 开卡，交 lane-tools（工作树 rules-actions，枝 lane/C-1216-1215-compile-check-release-params）。
+
+## 2026-12-30T13:57+08:00 报点（06:00 UTC）
+- **1215**（编译检查参数 Release 化）仍未开工：团队 16 人满、常驻线优先（1217 排最前，1215 次之，均在 1206/1211 前）；计划 lane-loop-delivery 在 1199 交回后接（枝 `lane/C-1216-1215-compile-check-release-params`，树 `tidy-775`）。tools 线现 0/1 条车道（插件提醒）。
+- **D-1230-69** 只读统计进行中：本机 `run-registry.jsonl` 只保留最近 300 条（今天 06:59 起，`KeepRuns=300`）；12-26..29 需从 `D:\Temp` 下各运行日志重建（合并位日志完整 01:53 起；车道日志散落）；host 负载用只读快照（13:47:37：load 1m 78.18，全体 12348 线程/63 R/1 D/2341% CPU；我方 zjwei 335 线程/22 R/643% CPU，其他用户 41 R/1698% CPU；不写账号名）。

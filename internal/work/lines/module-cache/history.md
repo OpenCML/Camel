@@ -825,3 +825,6 @@
 ## 2026-12-30T09:32+08:00 关卡 C-1216-1135（60da1eb448）：落 60da1eb448（批 46）：热声明事实（图格式 3.6、normalizers、unitcache 3.6 期望）；moved-entries +modules.graph/add_constant_string_is_static。
 
 ## 2026-12-30T12:42+08:00 关卡 C-1216-1166（634604bf96）：程序持有改值持有/ProgramHold、流配方 pin；批 50 落 b858d030c1（合并 11b9d30e76，第二父 634604bf96）
+
+## 2026-12-30T13:57+08:00 报点（06:00 UTC）
+- 1128 换底 `1ac1c981a7`（基 `9fe4d53924`）`-Changed` 重跑中（旧底读数只作参考）；1135 已落。
