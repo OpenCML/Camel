@@ -1460,3 +1460,10 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - **晋级 407**（`20261230-091512-24c36c8d`，pinned `24c36c8dcee`，17:15:12 起）：verdict **no new red** → 发布，**develop `21b9f038e`→`24c36c8dcee`**；记录枝 `1b49bf0e291b` 17:46:57 合入 integration（`297b4541c`）。
 - **批 57**：1159+1155 于 17:38:33 起（预检合批树 `41659ec26a61`）；17:46:57 记录枝合入移动尖 → 合并位重核/重编中；**批 58** 起头 1217（`b53d7b3543`），1232 走快车道。
 - 本地清理：删已合进 develop 枝 38 条 + 撤两棵完工树（rules-actions、jvp-split-forward-rules）；留 `docs/notes6`、`probe-before-base`。
+
+## 2026-12-31T01:46+08:00 晋级 412 已发布（钉 1605b2d2e2，job 20261230-171922-1605b2d2）
+- **判词 no new red**：10868 例、37 红（对 410：0 new、0 new crash、vanished 2、unread 2 带着、28 known、5/5 重跑超时转绿；gpu 1 红 0 new）；`turned_red_with_card`=`registry.no_env_switches`→C-1216-1259；412 红表 65 failed/28 known/39 left（37+2 carried），比 411 的 43 行少 4 条：`autodiff.int_array_state_last.{fvm,nvm}`→1260、`regions.survive_optimization_body` 与 `simplify_growth_budget.table_is_not_an_owner`→1241；无新增行。
+- **发布**：develop `1605b2d2e29b`（`7aa359a68bc..1605b2d2e29`）、tag `promotion/412`、record 枝 `record/promotion-412-1605b2d2e29b`（`0a9cf011ba`）、record commit `0a920275c7`、记录合并落 integration `0ec94051c96f`（父 `69968c234d`）；job phase=done；daily-all 随发布起。
+- **1255 读数（发布条件）**：`-t 8` 200 次 0 坏（1255 交回）；`-t 1` 20 次在 412 钉住安装（`/home/zjwei/retained/tree-2724191469/latest`，camel `7ada4d9608b9`，与 `promotion/tree/out/latest` 同 install）实跑复验 20/20 rc=0/stderr 空/stdout=golden `7164d3f826f7`（240 B，16 行），`-t 8` 抽 5/5 同；原文已贴决策者（D-1231-13）。首次 13–20 次 rc=127 因 host run 收尾撤了 `out/latest` 符号链接（非程序行为），换保留实路径重跑。
+- **D-1231-8 的 28 条 exit1 表**：412 上 27 条仍在（只 `regions/1241` 转绿）；`runtime.block_body.the_cpp_export_refuses_a_block_operator` 的 `expected exit 1, got exit 0` 在 410/411 就是同形红（不在 28 条内）。
+- 之后：批 65 到 `0ec94051c96f` 起（六条：1233/1259/1251/1248 重做/1249/1220；1262 到加第 7 条），对照改用 412 表；落点后关 1259/1251/1233/1248/1220（+1249/1262）卡。
