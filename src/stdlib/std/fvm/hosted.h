@@ -30,6 +30,7 @@
 
 #pragma once
 
+#include "camel/runtime/program_hold.h"
 #include "fastvm.h"
 
 #include <atomic>

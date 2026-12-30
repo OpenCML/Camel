@@ -2849,7 +2849,8 @@ fdfc173aa428881a ok test/cases/compile/transforms/jvp_structural_zero_at_the_wid
 afe0c38b1e3918f4 ok test/cases/compile/transforms/jvp_vjp_array_product_cross.cml
 a5c59b296eb5e0fd ok test/cases/compile/transforms/jvp_wrapped_closure.cml
 16726d3b41f3e517 ok test/cases/compile/transforms/jvp_wrapped_closure_captures.cml
-41c90a9ff7627e7c ok test/cases/compile/transforms/jvp_wrapped_closure_sin.cml
+46c7213c9387afc7 ok test/cases/compile/transforms/jvp_wrapped_closure_floor.cml
+abb27c5cb86ce31d ok test/cases/compile/transforms/jvp_wrapped_closure_sin.cml
 c663860c85f0ff59 ok test/cases/compile/transforms/last_read_answers_its_gradient.cml
 dbd828b65f41d076 ok test/cases/compile/transforms/layer_norm_jvp.cml
 a547c4e546ae0aa5 ok test/cases/compile/transforms/library_grad_carries_the_second_with_value.cml
@@ -3180,6 +3181,7 @@ c86f60163b96e218 ok test/cases/compile/var/loop_write_then_read.cml
 020356ded1580f17 ok test/cases/compile/var/step_var.cml
 d219cb044ea5f598 ok test/cases/compile/var/unused_assigned_value.cml
 1331e3866ac25da9 ok test/cases/compile/var/unused_assigned_value_both_bodies.cml
+1de4e70b19c236e5 ok test/cases/compile/var/var_handback_count.cml
 83161a7d3a37ddc9 ok test/cases/compile/var/var_parameter_write_at_exit.cml
 94d9f2135da41fa4 ok test/cases/compile/var/while_body_value_type.cml
 46325c13a88fbe66 ok test/cases/compile/var/write_in_branch.cml
@@ -4676,8 +4678,8 @@ e5bb31b99d56c27f ok test/cases/modules/import_audit/use_let/use_let_writer.cml
 a79b8439f5e5920a ok test/cases/modules/install_diag/empty.cml
 ee349e7aec2172c0 ok test/cases/modules/install_diag/hello.cml
 4091521d26380eca ok test/cases/modules/install_diag/pass_program.cml
-00713219a67871f9 ok test/cases/modules/instance_arg_order/lib.cml
-262d6a16eacf6f8d ok test/cases/modules/instance_arg_order/main.cml
+fa0fc6b0ee725adf ok test/cases/modules/instance_arg_order/lib.cml
+e3b5f06fee1f799e ok test/cases/modules/instance_arg_order/main.cml
 f8a98bbc313de0de ok test/cases/modules/io/effect_graph.cml
 f61e3c2ed4818fc5 ok test/cases/modules/io/eprintln.cml
 197542eced140e89 ok test/cases/modules/io/ordering.cml

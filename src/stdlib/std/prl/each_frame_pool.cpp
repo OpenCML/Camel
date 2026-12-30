@@ -455,7 +455,7 @@ Frame *EachFramePool::acquire(const camel::runtime::FrameLayout *layout) {
         // carry: the plan's rows give back copies and the frame returns what is left at its end.
         // In the other collector modes the slots are not counted owners, and the plan's rows are
         // the whole account.
-        if (camel::core::rtdata::releaseValuesAtZero()) {
+        if (camel::core::rtdata::releaseValuesAtZero() && layout->hasCountedSlots) {
             frame->markHoldsCounts();
             frame->clearUnreturnedCopies();
         }

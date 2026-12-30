@@ -276,6 +276,19 @@ bool shouldTraverseStaticSlotType(Type *type) {
     return true;
 }
 
+bool hasCountedSlotType(const TupleType *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    for (size_t i = 0; i < type->size(); ++i) {
+        const Type *slotType = type->typeAt(i);
+        if (slotType != nullptr && slotType->isGCTraced()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 namespace {
 
 struct FixedBufferAllocator final : camel::core::mm::IAllocator {
@@ -3208,6 +3221,11 @@ GCGraph::GCGraph(
     frameLayout_->loopOwnedSlots             = frameOwnership.loopOwnedSlots;
     frameLayout_->loopBorrowedFlags          = frameOwnership.loopBorrowedFlags;
     frameLayout_->arrayHandoff               = arrayHandoff;
+    // A frame never takes a count for a slot whose type declares none. The static area is a borrow
+    // from the graph carrier, but a counted value there can still be returned out of the frame, so
+    // the conservative answer asks both types: when neither has one, no frame count is possible.
+    frameLayout_->hasCountedSlots =
+        hasCountedSlotType(runtimeDataType) || hasCountedSlotType(staticDataType);
     frameLayout_->finalized       = runtimeDataType != nullptr;
     frameLayout_->frameSize       = frameLayout_->finalized ? frameSize() : 0;
     if (debugRecord != nullptr) {

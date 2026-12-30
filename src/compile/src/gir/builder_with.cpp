@@ -3,9 +3,8 @@
 
 /*
  * `with` and the access expression: the graph a `with` node becomes (visitWithNode), the
- * selection an access node names (visitAccsNode), and the two readings they are built on -- the
- * refusal of a place that starts at a name the program may not write (requireWritableRoot) and
- * the type a written argument has (writtenArgumentType).
+ * selection an access node names (visitAccsNode), and the reading they are built on -- the
+ * refusal of a place that starts at a name the program may not write (requireWritableRoot).
  */
 
 #include "builder.h"
@@ -72,23 +71,6 @@ void Builder::requireWritableRoot(const GCT::node_ptr_t &expr, const std::string
     throw BuildAbortException();
 }
 
-/// The type of a `with` argument as far as it is known before the callee is chosen: a literal has
-/// the type it is written with, a name has the type it was bound at; anything else takes its type
-/// from the parameter it enters (nullptr).
-Type *Builder::writtenArgumentType(const GCT::node_ptr_t &argument) {
-    if (argument->type() == GCT::NodeKind::DATA) {
-        // A composite literal takes its element types from the position it stands in.
-        Type *literal = argument->data() != nullptr ? argument->data()->type() : nullptr;
-        return literal != nullptr && !isComposite(literal->code()) ? literal : nullptr;
-    }
-    if (argument->type() == GCT::NodeKind::DREF) {
-        if (const auto node = nodeAt(moduleLevelName(argument->name())); node.has_value()) {
-            return valueTypeOf(nodeTypeOf(*node));
-        }
-    }
-    return nullptr;
-}
-
 node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
     ENTER("WITH");
     // `f<w>(x)`: the callee of the call is the target of the binding.
@@ -99,25 +81,23 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
     // (visitDRefNode), it does not make the rule value that early.
     const bool outerRuleBindingCallee = std::exchange(ruleBindingCallee_, true);
     // The explicit type arguments of a generic callee are applied knowing which `with` arguments
-    // follow them.
-    const size_t outerWithWritten = typeApplicationWithWritten_;
-    const auto outerWithNames     = typeApplicationWithNames_;
-    const auto outerWithTypes     = typeApplicationWithTypes_;
-    if (gct->at(0)->type() == GCT::NodeKind::TAPP) {
-        typeApplicationWithWritten_ = gct->size() - 1;
-        typeApplicationWithNames_.clear();
-        typeApplicationWithTypes_.clear();
-        for (size_t i = 1; i < gct->size(); ++i) {
-            typeApplicationWithTypes_.push_back(writtenArgumentType(gct->at(i)));
-        }
-        if (const auto *written = GCT::Tree::of(gct)->argumentNamesOf(gct)) {
-            typeApplicationWithNames_ = *written;
-        }
+    // follow them: the binding's record is what names the declaration whose type parameters they
+    // are (`f::<T><w>`), and a call's own record is the one that counts when this binding is the
+    // callee of that call.
+    const GCT::TypedTree::TypedNode *outerCallRecord = std::exchange(typeApplicationCall_, nullptr);
+    const GCT::TypedTree::TypedNode *outerWithRecord = std::exchange(typeApplicationWith_, nullptr);
+    if (outerCallRecord != nullptr) {
+        typeApplicationCall_ = outerCallRecord;
+    } else if (writesExplicitTypeArguments(gct->at(0))) {
+        // The outermost binding's record names the declaration: the `with` arguments of the
+        // whole value are on it, not only those of an inner binding.
+        typeApplicationWith_ = outerWithRecord != nullptr ? outerWithRecord : typedRecordOf(gct);
+    } else {
+        typeApplicationWith_ = outerWithRecord;
     }
     any targetNodeRes           = visit(gct->at(0));
-    typeApplicationWithWritten_ = outerWithWritten;
-    typeApplicationWithNames_   = outerWithNames;
-    typeApplicationWithTypes_   = outerWithTypes;
+    typeApplicationCall_        = nullptr;
+    typeApplicationWith_        = nullptr;
     ruleBindingCallee_          = outerRuleBindingCallee;
     genericCalleeAllowed_       = false;
     // As in visitLinkNode: a lambda written in place gives its graph.

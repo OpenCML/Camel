@@ -28,6 +28,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
+#include "camel/runtime/program_hold.h"
 #include "camel/runtime/writings.h"
 #include "camel/utils/type.h"
 

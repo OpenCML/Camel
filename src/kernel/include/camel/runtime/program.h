@@ -110,39 +110,7 @@ class Program final : public camel::core::rtdata::Object {
           satellite_(other.satellite_), version_(other.version_), count_(other.count_),
           root_(other.root_), specializations_(other.specializations_), context_(other.context_) {}
     /// Assigning replaces the table and keeps whose program this is.
-    Program &operator=(const Program &other) {
-        GUARD(
-            !queryable_ && !factsVisible_,
-            "A finished program is read-only; it cannot be assigned.");
-        // An assigned program is a draft (a working table, a satellite, a commit's whole-program
-        // copy): it is not in the manager's query list, and only the thread that builds it writes
-        // this table. A reader of `programOf` reaches only published programs, which are immutable;
-        // the collector's own trace is taken by the graph space with the mutators stopped. So the
-        // manager's lock is not what makes this write safe.
-        byId_            = other.byId_;
-        own_             = other.own_;
-        satellite_       = other.satellite_;
-        version_         = other.version_ + 1;
-        count_           = other.count_;
-        root_            = other.root_;
-        specializations_ = other.specializations_;
-        context_         = other.context_;
-        // The tables belong to the load that made the other program; an assigned copy is a
-        // different program and attaches its own when (if) it is loaded.
-        if (manager_ != nullptr) {
-            manager_->forgetEnvTableAttachment(this);
-        }
-        // A copy is a new program and made nothing itself: the commit that produces one records
-        // that it recorded made graphs (`recordMadeCommit`). Carrying the source's record would
-        // let a work table or a satellite claim graphs it did not make. What the graphs
-        // themselves carry (`GCGraph::madeByPass`) is the graph value's own and stays with
-        // them.
-        madeRecorded_ = false;
-        if (manager_ != nullptr) {
-            noteAll();
-        }
-        return *this;
-    }
+    Program &operator=(const Program &other);
 
     // Object: the collector traces the graphs of the table and the program this one copies.
     bool equals(
@@ -224,18 +192,11 @@ class Program final : public camel::core::rtdata::Object {
     /// module root is no entry of its own table, so its declarations name the table it resolves
     /// on: they are entries of the module's table, and the root is their caller. The root table
     /// is recorded with the program's table set (the entry value's table), not looked up.
-    const EnvTable *rootTable() const {
-        return manager_ != nullptr ? manager_->envTableRootOf(this) : nullptr;
-    }
+    const EnvTable *rootTable() const;
     /// The table a function value made for `graph` in this program carries: the table the graph
     /// reads its names in, or the root table for a graph no module table holds -- the root. A
     /// value made before the program attached its tables carries none.
-    const EnvTable *valueTable(const GCGraph *graph) const {
-        if (const EnvTable *table = enclosingTable(graph)) {
-            return table;
-        }
-        return rootTable();
-    }
+    const EnvTable *valueTable(const GCGraph *graph) const;
     /// The graph a by-name callee names: looked up in the environment table the caller holds by
     /// the encoded key the reference stores, following its import links. A name no table the
     /// caller reaches holds answers nullptr; it is never guessed and no other table is asked.
@@ -277,95 +238,23 @@ class Program final : public camel::core::rtdata::Object {
     bool holds(const camel::graph::Graph &graph) const { return heldGraphOf(graph) != nullptr; }
     GCGraph *outerOf(const GCGraph &graph) const { return this->graph(graph.outerGraphId()); }
     /// The graphs `ids` name that the program holds, in order.
-    std::vector<GCGraph *> resolve(std::span<const GraphId> ids) const {
-        std::vector<GCGraph *> graphs;
-        graphs.reserve(ids.size());
-        for (GraphId id : ids) {
-            if (GCGraph *found = this->graph(id)) {
-                graphs.push_back(found);
-            }
-        }
-        return graphs;
-    }
+    std::vector<GCGraph *> resolve(std::span<const GraphId> ids) const;
     /// Views of the reference table of `graph` by role (GCGraphRefRole). A direct call by name is
     /// a callee too: its reference entry holds no graph, so the environment table is what turns the
     /// name into the graph, and a walk that stops at the held graphs would leave it out. A
     /// dependency the build recorded on a declared function is written the same way -- a by-name
     /// callee entry with no node calling it -- so its key is resolved here too, by the same table
     /// the call would read.
-    std::vector<GCGraph *> dependencies(const GCGraph &graph) const {
-        std::vector<GCGraph *> resolved = graph.dependencies();
-        const GCGraph *held             = dynamic_cast<const GCGraph *>(&graph);
-        const EnvTable *table           = enclosingTable(held);
-        const auto names                = graph.refNames();
-        for (size_t i = 0; i < names.size(); ++i) {
-            if (names[i] == camel::core::kEmptySym || (graph.refRoles(i) & kGraphRefCallee) == 0) {
-                continue;
-            }
-            GCGraph *callee = calleeOfName(table, names[i]);
-            if (callee != nullptr &&
-                std::find(resolved.begin(), resolved.end(), callee) == resolved.end()) {
-                resolved.push_back(callee);
-            }
-        }
-        if (!graph.hasNodePayload()) {
-            return resolved;
-        }
-        for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
-            if (graph.calleeNameOf(it.ref()) == camel::core::kEmptySym) {
-                continue;
-            }
-            GCGraph *callee = calleeOf(table, graph, it.ref());
-            if (callee != nullptr &&
-                std::find(resolved.begin(), resolved.end(), callee) == resolved.end()) {
-                resolved.push_back(callee);
-            }
-        }
-        return resolved;
-    }
-    std::vector<GCGraph *> subGraphs(const GCGraph &graph) const { return graph.refsWithRole(0); }
-    std::vector<GCGraph *> staticGraphRefs(const GCGraph &graph) const {
-        std::vector<GCGraph *> refs = graph.staticGraphRefs();
-        // A function value written by name holds its graph through a by-name static reference
-        // entry: the graph is the one the key resolves to in this program's tables, the same
-        // answer a by-name direct call gets.
-        const auto names = graph.refNames();
-        for (size_t i = 0; i < names.size(); ++i) {
-            if (names[i] == camel::core::kEmptySym || (graph.refRoles(i) & kGraphRefStatic) == 0) {
-                continue;
-            }
-            GCGraph *target =
-                calleeOfName(enclosingTable(dynamic_cast<const GCGraph *>(&graph)), names[i]);
-            if (target != nullptr && std::find(refs.begin(), refs.end(), target) == refs.end()) {
-                refs.push_back(target);
-            }
-        }
-        return refs;
-    }
+    std::vector<GCGraph *> dependencies(const GCGraph &graph) const;
+    std::vector<GCGraph *> subGraphs(const GCGraph &graph) const;
+    std::vector<GCGraph *> staticGraphRefs(const GCGraph &graph) const;
     /// The graphs a declaration tag of `graph` names (`#vjp(rule)`, `#jvp(rule)`,
     /// `#transpose(rule)`), in reference-table order: a by-value rule entry holds its graph, and a
     /// by-name rule entry resolves its environment-table key in the table the graph reads its names
     /// in (the same answer a by-name direct call gets); a key that resolves to nothing is left
     /// out. A tag whose argument is a declaration the tables name is written by name, so the rule
     /// is the graph the table names at the time of the read -- not a graph version held by value.
-    std::vector<GCGraph *> ruleGraphs(const GCGraph &graph) const {
-        std::vector<GCGraph *> rules;
-        const auto names = graph.refNames();
-        for (size_t i = 0; i < graph.refs().size(); ++i) {
-            if ((graph.refRoles(i) & kGraphRefRule) == 0) {
-                continue;
-            }
-            GCGraph *target = graph.refs()[i];
-            if (names[i] != camel::core::kEmptySym) {
-                target =
-                    calleeOfName(enclosingTable(dynamic_cast<const GCGraph *>(&graph)), names[i]);
-            }
-            if (target != nullptr && std::find(rules.begin(), rules.end(), target) == rules.end()) {
-                rules.push_back(target);
-            }
-        }
-        return rules;
-    }
+    std::vector<GCGraph *> ruleGraphs(const GCGraph &graph) const;
     /// Calls `visitor` for every graph `graph` reaches: its reference-table entries (a nested entry
     /// to the body of an `#impl` function skipped, design principles 8.8), then each live node's
     /// callee. A static, callee or named-call entry to the body still reaches it.
@@ -386,59 +275,17 @@ class Program final : public camel::core::rtdata::Object {
     /// question. The root set is the parameter (`collectEffects`: the entry alone,
     /// src/kernel/execute/pass.cpp; `keptGraphs`: entry and declarations); `followRules = false`
     /// skips a reference to a rule side and a rule-role-only entry.
-    std::vector<GCGraph *>
-    reachableFrom(std::span<GCGraph *> roots, bool followRules = true) const {
-        std::vector<GCGraph *> graphs;
-        std::unordered_set<const GCGraph *> seen;
-        std::vector<GCGraph *> worklist(roots.begin(), roots.end());
-        while (!worklist.empty()) {
-            GCGraph *graph = worklist.back();
-            worklist.pop_back();
-            if (graph == nullptr || !seen.insert(graph).second) {
-                continue;
-            }
-            graphs.push_back(graph);
-            for (const GraphEdge &edge :
-                 graphEdges(this, *graph, {kEdgeStatic, kEdgeRule, kEdgeDecl})) {
-                if (!followRules &&
-                    (edge.target->ruleSide() != GraphRuleSide::None ||
-                     ((edge.roles & kGraphRefRule) != 0 && (edge.roles & ~kGraphRefRule) == 0))) {
-                    continue;
-                }
-                worklist.push_back(edge.target);
-            }
-            if (followRules) {
-                for (const GraphEdge &edge : graphEdges(this, *graph, {kEdgeStatic, kEdgeRule})) {
-                    if ((edge.roles & kGraphRefRule) != 0) {
-                        worklist.push_back(edge.target);
-                    }
-                }
-            }
-            for (const GraphEdge &edge : graphEdges(this, *graph, {kEdgeCall, kEdgeCallValue})) {
-                worklist.push_back(edge.target);
-            }
-        }
-        return graphs;
-    }
+    std::vector<GCGraph *> reachableFrom(std::span<GCGraph *> roots, bool followRules = true) const;
     /// Every graph `root` reaches through the walk above. `traceGraphs` is the walk an ordinary
     /// pass takes and it skips the nested entry that leads to the body of an `#impl` function; a
     /// program that holds such a body holds what the body refers to (design principles 8.8), so
     /// the question "what does this graph hold" is asked with this walk.
-    std::vector<GCGraph *> heldGraphs(GCGraph *root) const {
-        if (root == nullptr) {
-            return {};
-        }
-        const std::span<GCGraph *> roots(&root, 1);
-        return reachableFrom(roots);
-    }
+    std::vector<GCGraph *> heldGraphs(GCGraph *root) const;
     /// Every graph the program keeps: what its entry and its declarations reach (`holders`).
     /// A declaration is a root -- the module declares the function, so the graph is part of the
     /// program whether or not anything calls it, and a rewrite that walks the last caller out of it
     /// leaves it in the program. Only deleting the declaration takes it away.
-    std::vector<GCGraph *> keptGraphs() const {
-        std::vector<GCGraph *> roots = holders();
-        return reachableFrom(roots);
-    }
+    std::vector<GCGraph *> keptGraphs() const;
     /// True when `graph` is the version this program holds of its graph.
     bool contains(const GCGraph *graph) const {
         return graph != nullptr && this->graph(graph->id()) == graph;
@@ -448,30 +295,13 @@ class Program final : public camel::core::rtdata::Object {
     /// rooted at that function's new version.
     GCGraph *root() const { return root_; }
     /// Every graph of the program, in the order of their ids.
-    std::vector<GCGraph *> graphs() const {
-        std::vector<GCGraph *> graphs;
-        graphs.reserve(count_);
-        for (GCGraph *graph : byId_) {
-            if (graph != nullptr) {
-                graphs.push_back(graph);
-            }
-        }
-        return graphs;
-    }
+    std::vector<GCGraph *> graphs() const;
     size_t size() const { return count_; }
     /// The semantic bodies of the program's `#impl` functions (GCGraph::isImplBody): the graphs
     /// an expansion reads, in the order of their ids. An ordinary call of such a function is a
     /// call of its kernel operator, so these graphs are usually not reachable from the root and
     /// a dump of the root does not show them (design principles 8.8).
-    std::vector<GCGraph *> implBodies() const {
-        std::vector<GCGraph *> bodies;
-        for (GCGraph *graph : byId_) {
-            if (graph != nullptr && graph->isImplBody()) {
-                bodies.push_back(graph);
-            }
-        }
-        return bodies;
-    }
+    std::vector<GCGraph *> implBodies() const;
     /// The graphs that hold what this program holds: its root, the graphs the entry module declares
     /// inside that root, the declarations the environment tables name, the semantic body of each
     /// `#impl` function, the graph of each type specialization, and the graphs a static entry table
@@ -510,29 +340,13 @@ class Program final : public camel::core::rtdata::Object {
     /// this one adopted, or one a session encoded for it. The others are the versions the base had
     /// then, which a later commit may have replaced and freed; those it only holds. A program
     /// that is not a satellite owns all it holds: no commit has moved past it.
-    bool owns(GraphId id) const {
-        if (!isValid(id)) {
-            return false;
-        }
-        if (!satellite_) {
-            return graph(id) != nullptr;
-        }
-        const size_t index = toValue(id);
-        return index < own_.size() && own_[index] != 0;
-    }
+    bool owns(GraphId id) const;
     /// Binds `graph` as one the satellite adds. A graph this program adds is one it made, and that
     /// record is set on the graph itself (`GCGraph::madeByPass`): a session that adopts the graph
     /// hands it on with the record, so a pass that adopts a graph another program made is not
     /// refused for a graph it did not introduce. `bind` records nothing -- the encoder of a library
     /// or definition program uses it -- which is what keeps a real adoption refused and named.
-    void bindOwn(GraphId id, GCGraph *graph) {
-        satellite_ = true;
-        bind(id, graph);
-        markOwn(id, kOwnAddedHere);
-        if (graph != nullptr) {
-            graph->recordMadeByPass();
-        }
-    }
+    void bindOwn(GraphId id, GCGraph *graph);
     /// Binds `graph` as one the satellite takes in rather than inherits: a graph it adopted from
     /// another program, or one a session encoded for it. It is not a version the base had, so
     /// handing it on to a third program is as safe as handing on one it adds -- and that is what
@@ -541,81 +355,20 @@ class Program final : public camel::core::rtdata::Object {
     /// must not turn it into one that owns only part of its table. `made` says the graph is the
     /// pass's own edit (the record the graph carries, see `GCGraph::madeByPass`): it is set on the
     /// graph, so the program that takes it in holds it as made too.
-    void bindTaken(GraphId id, GCGraph *graph, bool made = false) {
-        bind(id, graph);
-        if (satellite_) {
-            markOwn(id, kOwnTakenIn);
-        }
-        if (made && graph != nullptr) {
-            graph->recordMadeByPass();
-        }
-    }
+    void bindTaken(GraphId id, GCGraph *graph, bool made = false);
     /// Takes `graph` in unless the table already holds a version under its id: a version already
     /// held keeps its place. `made` means what it does in `bindTaken`.
-    void bindTakenIfMissing(GCGraph *graph, bool made = false) {
-        if (graph == nullptr || holdsId(graph->id())) {
-            return;
-        }
-        bindTaken(graph->id(), graph, made);
-    }
+    void bindTakenIfMissing(GCGraph *graph, bool made = false);
     /// Binds `graph` when the table has no version under its id, and returns the version the
     /// table holds then (the one it already held, or `graph`); `bound` says whether this call
     /// bound it. A null `graph` binds nothing and answers nullptr.
-    GCGraph *bindIfMissing(GCGraph *graph, bool *bound = nullptr) {
-        if (bound != nullptr) {
-            *bound = false;
-        }
-        if (graph == nullptr) {
-            return nullptr;
-        }
-        if (GCGraph *held = this->graph(graph->id())) {
-            return held;
-        }
-        bind(graph->id(), graph);
-        if (bound != nullptr) {
-            *bound = true;
-        }
-        return graph;
-    }
+    GCGraph *bindIfMissing(GCGraph *graph, bool *bound = nullptr);
     /// Makes the program a satellite of what it holds.
-    void makeSatellite() {
-        GUARD(!queryable_, "A published program is read-only; it cannot become a satellite.");
-        satellite_ = true;
-    }
+    void makeSatellite();
     /// Construction; see the file comment. The id is the graph's allocated GraphId; a graph is
     /// never bound under GraphId::Invalid (0), which is not a key, in any build.
-    void bind(GraphId id, GCGraph *graph) {
-        GUARD(
-            isValid(id),
-            "A graph was bound under GraphId::Invalid (0); a bind needs an allocated graph id.");
-        GUARD(!queryable_, "A published program is read-only; a graph cannot be bound into it.");
-        if (manager_ != nullptr && graph != nullptr) {
-            note(graph, id);
-        }
-        // This program is a draft: the manager registers it with the collector at `reserve`, but
-        // only `publish`, once the tables, graphs and root are complete, makes it an answer to
-        // `programOf`. A published program is immutable and a reader that finds it through
-        // `programOf` reads its table without another writer; a draft is written only by the thread
-        // that builds it, and the collector traces it with the mutators stopped. So no manager
-        // lock is taken around this write. The note above must still come first: telling the facts
-        // store about a graph takes that store's lock and may wait on a facts reader.
-        ++version_;
-        const size_t index = toValue(id);
-        if (index >= byId_.size()) {
-            byId_.resize(index + 1, nullptr);
-        }
-        GCGraph *old = byId_[index];
-        if (old == nullptr && graph != nullptr) {
-            ++count_;
-        } else if (old != nullptr && graph == nullptr) {
-            --count_;
-        }
-        byId_[index] = graph;
-    }
-    void setRoot(GCGraph *root) {
-        GUARD(!queryable_, "A published program is read-only; its root cannot be set.");
-        root_ = root;
-    }
+    void bind(GraphId id, GCGraph *graph);
+    void setRoot(GCGraph *root);
     /// Gives up a construction that failed half way (the encoder ran out of memory or a check
     /// refused the graphs): the program holds no graph afterwards. Every graph it had was built
     /// and is already noted by the manager, so the collector frees the ones nothing else holds;
@@ -640,10 +393,7 @@ class Program final : public camel::core::rtdata::Object {
     /// declares no made graph and adopting its graphs is still the violation the boundary names.
     bool hasMadeRecord() const { return madeRecorded_; }
     /// Called by the commit that produces this program once it has encoded its graphs.
-    void recordMadeCommit() {
-        GUARD(!queryable_, "A published program is read-only; its made record cannot be set.");
-        madeRecorded_ = true;
-    }
+    void recordMadeCommit();
 
     /// The specializations made over the graphs of this program (specializations.h): copied
     /// with the program, so a rewrite that carries a program forward carries what it already
@@ -657,10 +407,7 @@ class Program final : public camel::core::rtdata::Object {
     /// reader of a draft asks it rather than the process's operator table. Null for a program made
     /// outside a context.
     const std::shared_ptr<camel::core::context::Context> &context() const { return context_; }
-    void setContext(const std::shared_ptr<camel::core::context::Context> &context) {
-        GUARD(!queryable_, "A published program is read-only; its context cannot be set.");
-        context_ = context;
-    }
+    void setContext(const std::shared_ptr<camel::core::context::Context> &context);
 
     /// The environment tables of the load that made this program (env_table.h): one table per
     /// module, shared within the load, built from the compile side's rows after every unit --
@@ -670,9 +417,7 @@ class Program final : public camel::core::rtdata::Object {
     /// objects of the graph space; the manager records the set and root table this program
     /// attached, marks them while the program is rooted and frees what nothing marks. The program
     /// itself keeps no table pointer.
-    const EnvTableSet *envTables() const {
-        return manager_ != nullptr ? manager_->envTableSetOf(this) : nullptr;
-    }
+    const EnvTableSet *envTables() const;
     /// The program that attached the environment table set `table` is in (`setEnvTables`): the
     /// program a value carrying that table was made in. A table names no program of its own; the
     /// record is the graph manager's, and this is a reader of it. The answer is nullptr when no
@@ -709,11 +454,7 @@ class Program final : public camel::core::rtdata::Object {
     const std::unordered_map<GraphId, std::string> &graphTableModules() const {
         return graphTableModules_;
     }
-    void recordGraphTableModule(GraphId graph, std::string module) {
-        if (!module.empty()) {
-            graphTableModules_[graph] = std::move(module);
-        }
-    }
+    void recordGraphTableModule(GraphId graph, std::string module);
 
   private:
     friend class GCGraphManager;
@@ -731,26 +472,14 @@ class Program final : public camel::core::rtdata::Object {
     /// scan, and not the id alone: a graph of another program, a draft, or a version a commit
     /// replaced holds a cell that is empty or holds a different value, and nullptr is the answer
     /// those are owed, which is a real answer and not a miss to be searched for.
-    const GCGraph *heldGraph(const GCGraph &graph) const {
-        if (!isValid(graph.id())) {
-            return nullptr;
-        }
-        const size_t index = toValue(graph.id());
-        return index < byId_.size() && byId_[index] == &graph ? &graph : nullptr;
-    }
+    const GCGraph *heldGraph(const GCGraph &graph) const;
     void note(GCGraph *graph, GraphId id);
     void noteAll();
     /// What own_ records of a graph a satellite owns: it adds it, or it took it in.
     static constexpr uint8_t kOwnAddedHere = 1;
     static constexpr uint8_t kOwnTakenIn   = 2;
     /// Records that the satellite owns `graph` (own_ is indexed like byId_).
-    void markOwn(GraphId id, uint8_t how) {
-        const size_t index = toValue(id);
-        if (index >= own_.size()) {
-            own_.resize(index + 1, 0);
-        }
-        own_[index] = how;
-    }
+    void markOwn(GraphId id, uint8_t how);
     GCGraphManager *manager_ = nullptr; // set for a program the manager owns
     std::vector<GCGraph *> byId_; // indexed by the value of the GraphId; nullptr where absent
     // Satellite: 1 where the graph is one it adds, 2 where it took it in, 0 where it inherited it.

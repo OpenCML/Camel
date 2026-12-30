@@ -18,6 +18,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program_hold.h"
 
 #include <string>
 

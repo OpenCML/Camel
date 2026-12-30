@@ -28,6 +28,7 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program_hold.h"
 
 #include <cstdint>
 #include <span>

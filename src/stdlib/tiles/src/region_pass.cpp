@@ -13,6 +13,7 @@
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph_walk.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "tiles/internal/adam_decomposition.h"
 #include "tiles/internal/closure_targets.h"

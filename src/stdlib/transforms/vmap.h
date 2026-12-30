@@ -54,6 +54,7 @@
 #include "camel/core/source/ids.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program_hold.h"
 
 #include <iosfwd>
 #include <string>

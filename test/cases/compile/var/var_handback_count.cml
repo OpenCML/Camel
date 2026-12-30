@@ -1,0 +1,51 @@
+// A `var` call's handed-back value read twice in a row, under the count collector.
+//
+// `nudge` rebinds the caller's place through `var`: the callee's update copies the array when the
+// count is not 1 (the caller keeps a reference for its later reads, the callee for its rounds), and
+// the caller's reads then see the copy the call hands back. The member read that carries the new
+// value owns the reference it answers, so each `energy` call takes its own reference from it: the
+// first call gives its base back to the caller and the second read sees the same array. Both the
+// literal place and the produced place (`init_bodies`) are pinned, on all four back-ends, in
+// `test/plans/feat/compile/var_handback_count.plan.toml`.
+
+func init_bodies() => float[][] {
+    return [
+        [1.0, 2.0, 3.0, 4.0, 0.0, 0.0, 1.0],
+        [5.0, 6.0, 7.0, 8.0, 0.0, 0.0, 2.0],
+        [9.0, 10.0, 11.0, 12.0, 0.0, 0.0, 3.0],
+    ]
+}
+
+func nudge(var bodies: float[][]) => int {
+    let n = len(bodies)
+    loop for i in 0 .. n do {
+        bodies[i][3] = bodies[i][3] + 0.25
+    }
+    return 0
+}
+
+func energy(bodies: float[][]) => float {
+    let n = len(bodies)
+    let potential = loop i = 0, acc = 0.0 while i < n do {
+        let inner = loop j = i + 1, s = 0.0 while j < n do {
+            (j + 1, s + bodies[i][6] * bodies[j][6] / (bodies[i][0] + bodies[j][0]))
+        }
+        (i + 1, acc + (inner->last_or<(0, 0.0)>).1)
+    }
+    return (potential->last).1
+}
+
+func main() sync {
+    var literal = [
+        [1.0, 2.0, 3.0, 4.0, 0.0, 0.0, 1.0],
+        [5.0, 6.0, 7.0, 8.0, 0.0, 0.0, 2.0],
+    ]
+    nudge(literal)
+    '{:.6f}'->format<energy(literal)>->println
+    '{:.6f}'->format<energy(literal)>->println
+
+    var produced = init_bodies()
+    nudge(produced)
+    '{:.6f}'->format<energy(produced)>->println
+    '{:.6f}'->format<energy(produced)>->println
+}

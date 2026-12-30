@@ -2686,6 +2686,94 @@ std::vector<generic_template_ptr_t> Builder::genericOverloadsOf(node_handle_t no
     return group != nullptr ? *group : std::vector<generic_template_ptr_t>{};
 }
 
+generic_template_ptr_t Builder::selectedGenericTemplate(
+    node_handle_t callee, const GCT::TypedTree::TypedNode *typed, const GCT::node_ptr_t &where) {
+    const std::vector<generic_template_ptr_t> candidates = genericOverloadsOf(callee);
+    if (candidates.size() == 1) {
+        return candidates.front();
+    }
+    const GCT::TypedTree::ResolutionRecord *resolution =
+        typed != nullptr ? typed->resolution.get() : nullptr;
+    if (typed != nullptr && resolution != nullptr &&
+        resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
+        typed->selected.kind == GCT::TypedTree::SelectedDecl::Kind::Template) {
+        for (const generic_template_ptr_t &candidate : candidates) {
+            if (candidate->decl.get() != resolution->selectedTemplate &&
+                candidate->func != resolution->selectedNode &&
+                candidate->funcType != resolution->selectedSourceSignature) {
+                continue;
+            }
+            return candidate;
+        }
+        reportInternalError(
+            where,
+            std::format(
+                "the overload record selected a template for '{}' but it is not among the "
+                "declarations the name carries",
+                candidates.empty() ? std::string("?") : candidates.front()->name));
+    }
+    // A named argument the checker's set binding could not place across the overloads -- a name a
+    // position carries in one declaration and another in another -- leaves the site undecided:
+    // placing names is the call's binding stage, and a name that means two things is the call's
+    // `OverloadParameterNames`. With explicit type arguments written at the callee, a name written
+    // beside them reaches the declaration that has it: the call reads the one declaration that
+    // names every argument the call wrote by name, and its binding places them by those names.
+    if (where == nullptr || where->size() == 0 ||
+        (where->type() != GCT::NodeKind::LINK && where->type() != GCT::NodeKind::WITH) ||
+        !writesExplicitTypeArguments(where->at(0))) {
+        return nullptr;
+    }
+    if (resolution != nullptr &&
+        resolution->status != GCT::TypedTree::ResolutionRecord::Status::Undecided) {
+        return nullptr;
+    }
+    const GCT::node_ptr_t written = where->at(0);
+    const GCT::node_ptr_t withNode =
+        where->type() == GCT::NodeKind::WITH
+            ? where
+            : (written->type() == GCT::NodeKind::WITH ? written : nullptr);
+    const auto *withNames =
+        withNode != nullptr ? GCT::Tree::of(withNode)->argumentNamesOf(withNode) : nullptr;
+    const auto *normNames = where->type() == GCT::NodeKind::LINK
+                                ? GCT::Tree::of(where)->argumentNamesOf(where)
+                                : nullptr;
+    const auto namesCover = [](const FunctionType *signature,
+                               bool isWith,
+                               const std::vector<std::optional<std::string>> *names) {
+        if (names == nullptr) {
+            return true;
+        }
+        const std::size_t base = isWith ? 0 : signature->withTypesCount();
+        const std::size_t count =
+            isWith ? signature->withTypesCount() : signature->normTypesCount();
+        for (const auto &name : *names) {
+            if (!name.has_value()) {
+                continue;
+            }
+            bool found = false;
+            for (std::size_t p = 0; signature->hasArgNames() && p < count; ++p) {
+                found = found || signature->argNameAt(base + p) == *name;
+            }
+            if (!found) {
+                return false;
+            }
+        }
+        return true;
+    };
+    generic_template_ptr_t chosen = nullptr;
+    for (const generic_template_ptr_t &candidate : candidates) {
+        const FunctionType *signature = candidate->funcType;
+        if (!namesCover(signature, true, withNames) || !namesCover(signature, false, normNames)) {
+            continue;
+        }
+        if (chosen != nullptr) {
+            return nullptr;
+        }
+        chosen = candidate;
+    }
+    return chosen;
+}
+
 std::string Builder::describeGenericCandidate(const generic_template_ptr_t &tmpl) {
     std::string text = tmpl->name + ": " + tmpl->funcType->toString();
     if (const auto *when = GCT::Tree::of(tmpl->func)->whenOf(tmpl->func)) {
@@ -3172,7 +3260,7 @@ bool Builder::rejectVarFunctionArgument(
 compile_graph_ptr_t Builder::resolveGenericCall(
     const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
     std::vector<Argument> &normInputs, type_vec_t &withTypes, type_vec_t &normTypes,
-    const GCT::node_ptr_t &call, Type *expectedResult) {
+    const GCT::node_ptr_t &call, Type *expectedResult, const type_bindings_t &explicitTypes) {
     try {
         return instantiateForCallBinding(
             tmpl,
@@ -3181,7 +3269,8 @@ compile_graph_ptr_t Builder::resolveGenericCall(
             withTypes,
             normTypes,
             call,
-            expectedResult);
+            expectedResult,
+            explicitTypes);
     } catch (const GenericCallRejected &rejected) {
         // The template was chosen before this point: by the checker's record, or as the one
         // declaration a name carries. A binding refusal is reported against that choice; no
@@ -3351,7 +3440,7 @@ bool Builder::passedTemplateArgumentOf(
 compile_graph_ptr_t Builder::instantiateForCallBinding(
     const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
     std::vector<Argument> &normInputs, type_vec_t &withTypes, type_vec_t &normTypes,
-    const GCT::node_ptr_t &call, Type *expectedResult) {
+    const GCT::node_ptr_t &call, Type *expectedResult, const type_bindings_t &explicitTypes) {
     // A literal rule set a call writes as a `with` value decides the dependent types of the
     // declaration at this call: the instance is bound and checked against that signature, and the
     // value bindings at the end make the instance's own concrete type and key carry the choice.
@@ -3363,6 +3452,19 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         tmpl->name,
         call,
         &valueBindings);
+    // The declaration's own parameter types, before the explicit types are put into it: the
+    // resource binding an instance key carries is read from the declared position, exactly as an
+    // inferred call reads it, so the two spellings join one instance and one key.
+    FunctionType *const declaredSignature = signature;
+    // The type arguments a call wrote with `::<...>` are its types for the instance: they are put
+    // into the signature before anything is bound, so no argument and no expected result can solve
+    // one of them again or widen it (`f::<int>(x)` is an instance of `int`, whatever `x` is).
+    // From here on the binding is the one an inferred call with the same types makes, and every
+    // binding the call derives -- the with arguments' resources and value bindings included --
+    // is that one set.
+    if (!explicitTypes.empty()) {
+        signature = substituteFunctionType(signature, explicitTypes);
+    }
     // A `constas n: T` parameter is bound by an argument written at its position, in the angle
     // brackets or the parentheses: a compile-time constant, not a runtime one. It selects the
     // instance and is then dropped from the call's inputs (design principles 7.4). A declaration
@@ -3602,7 +3704,10 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     // an unnamed struct second (isUnnamedStructArgument), as a call binds the signature's
     // variables: a `T?` payload and a variable that a later named argument determines are bound
     // the same way whichever of the two comes first in the signature.
-    type_bindings_t bindings;
+    // The explicit type arguments of the call are the first bindings: the signature was
+    // substituted with them above, so the positions that mention them no longer hold a variable
+    // and nothing below can give a different type to the same name.
+    type_bindings_t bindings = explicitTypes;
     boundSoFar = &bindings;
     // Whether the argument at `i` is a literal written there — a number, a composite literal, or
     // an expression of literals only that folds to one. A literal's own type is the default its
@@ -4132,12 +4237,12 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     };
     for (size_t i = 0; i < withCount && i < withTypes.size(); ++i) {
         const size_t at = runtimeWithIndices[i];
-        addOpenResourceBinding(signature->withTypeAt(at), valueTypeOf(withTypes[i]), at);
+        addOpenResourceBinding(declaredSignature->withTypeAt(at), valueTypeOf(withTypes[i]), at);
     }
     for (size_t i = 0; i < normCount && i < normTypes.size(); ++i) {
         const size_t at = runtimeIndices[i];
         addOpenResourceBinding(
-            signature->normTypeAt(at),
+            declaredSignature->normTypeAt(at),
             valueTypeOf(normTypes[i]),
             declaredWithCount + at);
     }

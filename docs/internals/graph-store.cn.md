@@ -10,7 +10,7 @@
 
 ## 2. 边界与接口
 
-- 冻结图：`src/kernel/include/camel/runtime/graph.h#GCGraph`、`GCNodeChunk`、`GCRegion`、`GCGraphManager`、`GCGraphDebugRecord`。
+- 冻结图：`src/kernel/include/camel/runtime/graph.h#GCGraph`、`GCNodeChunk`、`GCRegion`、`GCGraphDebugRecord`；管理器 `graph_manager.h#GCGraphManager`（`setGraphCollectionFloorBytes`）；`freed_graph_watch.h#FreedGraphWatch`；`program_hold.h#ProgramHold`、`ProgramRunScope`。
 - 种类与端口组：`src/kernel/graph/include/camel/graph/stored_kinds.h#GCNodeKind`、`GCRegionKind`；`src/kernel/graph/node_kind_table.h#kStoredKinds`、`kindInfo`。
 - 读面：`src/kernel/graph/include/camel/graph/graph_view.h#GraphView`、`NodeKind`；`graph.h#Graph`；适配器 `gc_graph_view.h#FrozenGraphAdapter`、`draft_view.h#DraftGraphAdapter`（均在 `src/kernel/graph/include/camel/graph/`）；链位与提交规范化的共用读数在 `src/kernel/facts/include/camel/facts/chain_place.h`、`src/kernel/facts/chain_place.cpp`。
 - 草稿：`src/kernel/include/camel/runtime/graph_txn.h#GraphTransaction`；`draft.h#GraphDraft`、`EditNote`、`EditKind`、`EditListener`、`ValueMove`；`draft_session.h#RuntimeGraphDraftSession`、`GraphDraftGroup`（均在 `src/kernel/include/camel/runtime/`）。

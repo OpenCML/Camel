@@ -1322,7 +1322,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "typeof.static_key_forms_graph"
-desc = "The graph half of the same reading: each key form has one checked instance, and that instance takes only the value parameter `t` (the constant-name key is a compile-time value, not a port). The implicit call is a direct call of the instance; where the key form also has an explicit-type call, that call applies the instance's function value. Every call has the member's type `int`."
+desc = "The graph half of the same reading: each key form has one checked instance, and that instance takes only the value parameter `t` (the constant-name key is a compile-time value, not a port). The implicit call and the explicit-type call are both direct calls of that one instance: a call's `::<...>` types are fixed by the call's own binding on the instance it calls, so the explicit spelling is no function value applied in `main`; the constas-key form is called directly and has no explicit-type call. Every call has the member's type `int`."
 case = "../../../cases/compile/static_expansion/typeof_static_key_forms.cml"
 args = ["${case}", "std::jgir", "std::nop"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1340,19 +1340,10 @@ for (const name of names) {
   const port = instance.nodes.find((n) => n.id === instance.normalPorts[0])
   assert(port && port.parameter && port.parameter.name === 't', `${instance.name} must take t, got ${JSON.stringify(port && port.parameter)}`)
   const direct = main.nodes.filter((n) => n.kind === 'FUNC' && n.callee === instance.id)
-  assert(direct.length === 1, `${instance.name}: expected one direct call in main, got ${direct.length}`)
-  assert(direct[0].outputType === 'int', `${instance.name}: the direct call has type ${direct[0].outputType}`)
-  if (name === 'name_key') {
-    assert(!main.nodes.some((n) => n.kind === 'DATA' && n.function && n.function.graph === instance.id), `${instance.name}: the constas-key form is called directly, so it has no function value in main`)
-  } else {
-    const value = main.nodes.find((n) => n.kind === 'DATA' && n.function && n.function.graph === instance.id)
-    assert(value, `${instance.name}: the explicit-type call reads the instance's function value`)
-    const applied = main.edges.find((e) => e.kind === 'context' && e.source === value.id)
-    assert(applied, `${instance.name}: the explicit-type call applies the instance's function value`)
-    const call = main.nodes.find((n) => n.id === applied.target)
-    assert(call && call.kind === 'CALL', `${instance.name}: the applied value is called, got ${call && call.kind}`)
-    assert(call.outputType === 'int', `${instance.name}: the explicit-type call has type ${call.outputType}`)
-  }
+  const expected = name === 'name_key' ? 1 : 2
+  assert(direct.length === expected, `${instance.name}: expected ${expected} direct call(s) in main, got ${direct.length}`)
+  assert(direct.every((n) => n.outputType === 'int'), `${instance.name}: a direct call has type ${direct.map((n) => n.outputType).join(', ')}`)
+  assert(!main.nodes.some((n) => n.kind === 'DATA' && n.function && n.function.graph === instance.id), `${instance.name}: the calls are direct, so no function value of the instance stands in main`)
 }
 assert(main.nodes.every((n) => !((n.outputType || '').includes('typeof'))), 'main keeps a typeof placeholder as a node type')
 }

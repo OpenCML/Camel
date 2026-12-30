@@ -19,6 +19,7 @@
 #include "transpose/signature.h"
 
 #include "camel/core/operator_names.h"
+#include "camel/runtime/program_hold.h"
 #include <format>
 #include <functional>
 

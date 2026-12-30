@@ -1370,14 +1370,26 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
-name = "transforms.jvp_wrapped_closure_unruled_callee"
-desc = "The negative reading of closure composition: `wrap(wrap(sin))` lifts the inner closure's captured function recursively, and the lift of `sin` stops at `math:sin` because the forward rule set holds no rule for it, so the refusal names `math:sin_d` at the operator inside `sin`'s body and gives the reason `no forward rule bound at all`. The refusal is the lift's own `cause=rule` reading, not the generic `cause=callee` one for a captured function value, and nothing runs."
+name = "transforms.jvp_wrapped_closure_ruled_callee"
+desc = "The forward reading of closure composition over a callee the forward rule set covers: `wrap(wrap(sin))` lifts the inner closure's captured function recursively, and the lift of `sin` reads the forward rule of `math:sin_d`, so the composition `4 sin x` answers at x = 3 with direction 1 the value y=0.5644800322394689 and derivative d=-3.9599699864017817 on all four backends."
 case = "../../../cases/compile/transforms/jvp_wrapped_closure_sin.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "y=0.5644800322394689 d=-3.9599699864017817\n"
+expect_output_not_contains = ["Warning", "[Error]", "skip=callee"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "transforms.jvp_wrapped_closure_unruled_callee"
+desc = "The negative reading of closure composition: `wrap(wrap(floor))` lifts the inner closure's captured function recursively, and the lift of `floor` stops at `math:floor` because the forward rule set holds no rule for it, so the refusal names `math:floor_d` at the operator inside `floor`'s body and gives the reason `no forward rule bound at all`. The refusal is the lift's own `cause=rule` reading, not the generic `cause=callee` one for a captured function value, and nothing runs."
+case = "../../../cases/compile/transforms/jvp_wrapped_closure_floor.cml"
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
-expect_output_contains = ["(math)", "has no rule for `math:sin_d`", "the operator has no forward rule bound at all", "raised here"]
-expect_refusal = ["jvp cause=rule function=math::sin<float> uri=math:sin_d"]
+expect_output_contains = ["(math)", "has no rule for `math:floor_d`", "the operator has no forward rule bound at all", "raised here"]
+expect_refusal = ["jvp cause=rule function=math::floor<float> uri=math:floor_d"]
 expect_output_not_contains = ["cannot differentiate through a call through a captured function value", "cause\":\"callee"]
 expect_stdout_not_contains = ["y=", "36.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

@@ -36,6 +36,7 @@
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/operator_instance.h"
+#include "camel/runtime/program_hold.h"
 #include "camel/runtime/terminal_readers.h"
 #include "src/stdlib/tensor/attrs.h"
 #include "src/stdlib/tensor/kernels/normalization.h"
