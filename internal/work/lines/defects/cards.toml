@@ -19,3 +19,8 @@ id = "C-1216-1197"
 do = "规则 when 谓词体里的泛型待解析名（如 `abs`/`trunc`）在 rules::simplify 建库解析时不走 ensurePending：已读入 math 的找得到、没读过的 Unresolved（rules.cml:212；`--no-cache`/仅 nvm 过）；查该解析点与 exportAnswer/importedEntity hook 的差别并修或按规格给出不该如此。"
 done = "该解析点走 ensurePending 或按规格给拒；rules 库热跑（默认后端、有缓存）不因 abs/trunc Unresolved；四后端绿；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 after = ["C-1216-1128"]
+
+[[card]]
+id = "C-1216-1198"
+do = "`modules.graph node_kinds_match_the_graph`：88c（with 位置按声明顺序绑定）后 `fold` 实例期望过期——`fold<int[], int, pure>` 应为 `fold<int, int[], pure>`；1172 枝第 7 笔 `e1e3286034b` 已改（plan＋注释），批 48 落即清。"
+done = "`modules.graph node_kinds_match_the_graph` 转绿；批 48 落点后对 402 表无此红；关卡。"
