@@ -300,6 +300,13 @@ struct LoopFrameHost {
     const camel::runtime::ExecLoop &loop;
 
     slot_t initialState(size_t j) { return frame.get<slot_t>(loop.slots[j]); }
+    /// The declared type of the j-th value of the state: read from the slot the state's first value
+    /// comes from. `LoopShape::valueType` is the tuple the state is wrapped in and is null when the
+    /// value is the state itself (k = 1, no collection), which is why the entry asks the host for
+    /// the type of a bare state's name.
+    const camel::core::type::Type *stateType(size_t j) {
+        return frame.typeAt<camel::core::type::Type>(loop.slots[j]);
+    }
     slot_t stateValue() { return frame.get<slot_t>(roundValueSlotOf(loop)); }
     /// The declared type of the round's element port: the body's first port when the loop iterates
     /// (ExecLoop::bodyPortsOffset says where the body's ports begin in ExecLoop::slots), which the
