@@ -3,7 +3,9 @@
 // the same in a cold run (the unit compiled from source) and a hot run (the unit loaded from its
 // `__cmc__` body), on both debuggable back ends. The body stores each source file by its R1
 // root-relative module identity, so the run exercises the write, the identity resolution and the
-// restore in the reading process.
+// restore in the reading process. The sources are copies in the test's own scratch folder and the
+// cache this test reads is the one beside them (`files.cache`): the sessions ask for the debugger's
+// default with `cache: 'source'`, because the client otherwise names the runner's scratch root.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -27,7 +29,8 @@ function copySources(dir) {
 }
 
 async function breakpointSession(t, dir, files, backend) {
-    const dap = await t.dap()
+    // The cache is the one beside the copied sources: no runner scratch root for this session.
+    const dap = await t.dap({ cache: 'source' })
     const out = {}
     out.initialize = await dap.request('initialize', { clientID: 'test', adapterID: 'camel' })
     out.launch = await dap.request('launch', { program: files.program, passes: [backend] })
