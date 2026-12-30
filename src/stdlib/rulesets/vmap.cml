@@ -34,10 +34,14 @@
  * own axis argument (`batched_axis`). A reduction over every axis takes no axis at all -- there is
  * none of the operator's to shift -- so its rule keeps the batch axis in front and folds away the
  * axes the row had after it, over the rank the value itself carries (`shape`). `sum`, `mean`, `max`
- * and `min` are written that way. `argmax` and `argmin` answer a *position*, which no fold of axis
- * positions produces (`argmax` of a `float[2, 3]` row is 5, not `[1, 2]`), so their rule reads the
- * batch as one line instead: `reshape<[shape(xs)[0], -1]>(xs)` puts a row's elements on its last
- * axis, and `argmax` along that axis counts them -- see the section below `vmap_rule_min`.
+ * and `min` are written that way. The array layer's `sum` is a function with a native kernel, so a
+ * call of it is one of four kernel operators (`array:sum_i` .. `array:sum_d`) rather than the
+ * tensor's `sum`; each of their rules is filed under a function of this module named as the
+ * operator's URI ends (`sum_i` .. `sum_d`), below the tensor's rules. `argmax` and `argmin` answer a
+ * *position*, which no fold of axis positions produces (`argmax` of a `float[2, 3]` row is 5, not
+ * `[1, 2]`), so their rule reads the batch as one line instead: `reshape<[shape(xs)[0], -1]>(xs)`
+ * puts a row's elements on its last axis, and `argmax` along that axis counts them -- see the
+ * section below `vmap_rule_min`.
  *
  * `reshape` and the broadcasting moves are the next tier.
  *
@@ -654,6 +658,63 @@ export rule vmap_rule_sum::<T>(xs: T[...]) when is_numeric::<T>() { sum(xs) => f
 /// `mean(xs)` batched: the batch axis stays in front and the row's axes are folded away.
 export rule vmap_rule_mean::<T>(xs: T[...]) when is_float::<T>() { mean(xs) => func (bxs: Lift<T[...]>) {
     vmap_mean(bxs)
+} }
+
+// ---- the array's own whole-array sum ----
+//
+// `array::sum` is a function with a native kernel (`#impl(sum_kernel)`, `array.cml`), so a call of
+// it becomes the kernel's operator, one per element type (`array:sum_i` .. `array:sum_d`). The
+// kernel's declaration is private to `array`, and the name a program writes is `sum` -- which in
+// this module is the tensor's `sum`, whose key is `tensor:sum`. So no left side can be written
+// with the array's name: each law is written with a function of this ruleset named as the
+// operator's URI ends, the way `index_into` below is written for `:op/idx_arr` and `min_f` is
+// written for `math:min_f` (`rulesets/jvp.cml`). The batching is the tensor's: the array's sum and
+// the tensor's whole sum are the same reduction (a float adds in f64 and rounds once, an integer
+// adds in its element type and wraps; `docs/design/operators/floating.cn.md`), and a row's sum
+// folds its axes away with `vmap_sum`.
+
+/// `sum(xs)` on an array at `i32`: what `array:sum_i` means, and the left side this rule is filed
+/// under.
+func sum_i(xs: i32[]) => i32 {
+    return sum(xs)
+}
+
+/// `sum(xs)` on an array at `int`: what `array:sum_l` means, and the left side this rule is filed
+/// under.
+func sum_l(xs: int[]) => int {
+    return sum(xs)
+}
+
+/// `sum(xs)` on an array at `f32`: what `array:sum_f` means, and the left side this rule is filed
+/// under.
+func sum_f(xs: f32[]) => f32 {
+    return sum(xs)
+}
+
+/// `sum(xs)` on an array at `float`: what `array:sum_d` means, and the left side this rule is
+/// filed under.
+func sum_d(xs: float[]) => float {
+    return sum(xs)
+}
+
+/// `sum(xs)` on an array at `i32`, batched: one sum per row, the batch axis kept in front.
+export rule vmap_rule_array_sum_i(xs: i32[]) { sum_i(xs) => func (bxs: Lift<i32[]>) {
+    vmap_sum(bxs)
+} }
+
+/// `sum(xs)` on an array at `int`, batched: one sum per row, the batch axis kept in front.
+export rule vmap_rule_array_sum_l(xs: int[]) { sum_l(xs) => func (bxs: Lift<int[]>) {
+    vmap_sum(bxs)
+} }
+
+/// `sum(xs)` on an array at `f32`, batched: one sum per row, the batch axis kept in front.
+export rule vmap_rule_array_sum_f(xs: f32[]) { sum_f(xs) => func (bxs: Lift<f32[]>) {
+    vmap_sum(bxs)
+} }
+
+/// `sum(xs)` on an array at `float`, batched: one sum per row, the batch axis kept in front.
+export rule vmap_rule_array_sum_d(xs: float[]) { sum_d(xs) => func (bxs: Lift<float[]>) {
+    vmap_sum(bxs)
 } }
 
 /// `max(xs)` batched: one maximum per row. The row's axes are flattened into one (`shape(xs)[0]`

@@ -392,6 +392,27 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "vmap_array_sum_batches_each_row_by_the_array_kernels_rule"
+desc = "The array layer's own whole-array sum, batched: `sum` imported from `array` is a function with a native kernel, so a call of it is `array:sum_f` at `f32` (or `array:sum_i` at `i32`) and not `tensor:sum`. The batching family's rule for each kernel files the row's sum under a function named as the operator's URI ends; a `f32[3]` batch of `[1, 2, 3]`, `[4, 5, 6]`, `[-1, 0, 1]` sums to `[6.0, 15.0, 0.0]`, an `i32` batch to `[6, 3, 0]`, each beside the row-by-row `array.vmap`."
+case = "../../../cases/compile/transforms/vmap_array_sum.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_output_contains = ["rules=vmap_rule_array_sum_f elements=f32", "rules=vmap_rule_array_sum_i elements=i32", "[6.0, 15.0, 0.0]", "[6, 3, 0]"]
+verify_script = """
+({ input, assert }) => {
+const values = input.normalized.stdout.split('\n').filter(line => line.startsWith('['))
+assert(values.length === 4, `printed ${values.length} values: ${JSON.stringify(values)}`)
+for (let i = 0; i < 2; i += 1) {
+    assert(values[2 * i] === values[2 * i + 1], `pair ${i}: batched ${values[2 * i]} vs row by row ${values[2 * i + 1]}`)
+}
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "vmap_whole_extrema_keep_the_batch_axis_and_agree_with_row_by_row_map"
 desc = "Whole-tensor `max` and `min`, batched: the rule folds away each axis the row had -- the folded answer is the row's own extremum. Rows `[1, 2, 3]`, `[4, 5, 6]`, `[-1, 0, 1]` answer maxima `3`, `6`, `1` and minima `1`, `4`, `-1`; signed zeros answer `0.0` and `-0.0`; a NaN row answers `nan`. Readings: `asked=1 found=1 missing=0 rules=vmap_rule_max elements=float`, the same for `min`."
 case = "../../../cases/compile/transforms/vmap_whole_extrema.cml"
@@ -522,7 +543,7 @@ tool = "node"
 case = "../../../cases/compile/rulesets/ruleset_index_agrees_with_the_transform.mjs"
 args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
-expect_stdout_exact = "keys=191 looked=191 hit=25 six_eights=8 first=add/2 last=where/3\n"
+expect_stdout_exact = "keys=195 looked=195 hit=25 six_eights=8 first=add/2 last=where/3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
