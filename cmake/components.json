@@ -83,7 +83,7 @@
     { "name": "camel-cpp", "dirs": ["src/tools/camel-cpp"], "uses": ["kernel", "std"] },
     { "name": "codegen", "dirs": ["src/tools/codegen"], "uses": ["kernel", "std", "compiler"] },
     { "name": "format", "dirs": ["src/tools/format"], "uses": ["kernel", "std", "compiler"] },
-    { "name": "lang-server", "dirs": ["src/tools/lang-server"], "uses": ["kernel", "std", "compiler", "format"] },
+    { "name": "lang-server", "dirs": ["src/tools/lang-server"], "uses": ["kernel", "std", "compiler", "format", "camel-cli"] },
     { "name": "profiler", "dirs": ["src/tools/profiler"], "uses": ["kernel", "std"] }
   ]
 }

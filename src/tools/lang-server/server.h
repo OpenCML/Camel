@@ -20,6 +20,7 @@
 
 #include "protocol.h"
 
+#include "cache_options.h"
 #include "camel/service/semantic/model.h"
 
 #include <map>
@@ -32,7 +33,7 @@ namespace semantic = camel::service::semantic;
 
 class Server {
   public:
-    Server(Transport &transport, std::string executableDir);
+    Server(Transport &transport, std::string executableDir, camel_cli::CacheOptions cache);
     /// Runs until `exit` or the end of the input. Returns the process exit code.
     int run();
 
@@ -52,6 +53,8 @@ class Server {
 
     Transport &transport_;
     std::string executableDir_;
+    /// The cache switches this process runs with, handed to the compiler child of `camel/graph`.
+    camel_cli::CacheOptions cache_;
     std::map<std::string, Document> documents_;
     std::vector<std::string> workspaceRoots_;
     bool refreshDiagnostics_ = false;
