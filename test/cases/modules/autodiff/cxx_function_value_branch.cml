@@ -1,0 +1,34 @@
+/**
+ * The C++ engine imported from `std.cxx.autodiff` through calls of a closure made inside the arms
+ * of a branch, the closure built before the branch. An arm is a graph of its own that reads the
+ * closure as a value; it is given the values the closure captured and builds the closure again,
+ * so that the call is differentiated in the arm and the gradient reaches the captured value
+ * (which depends on the parameter). loss1 takes its first arm at the input, loss2 its second. The
+ * printed gradients are the engine's and agree with central finite differences in float64.
+ */
+import { grad } from std.cxx.autodiff
+import { reshape, sum, tanh } from tensor
+
+with <p: f32[...]>
+func loss1() => float {
+    let s = float(sum(p))
+    let g = func (t: f32[...]) => f32[...] {
+        tanh(t * f32(s))
+    }
+    return if s > 0.0 then float(sum(g(p))) else float(sum(g(p * 2.0))) * 0.5
+}
+
+with <p: f32[...]>
+func loss2() => float {
+    let s = float(sum(p))
+    let g = func (t: f32[...]) => f32[...] {
+        tanh(t * f32(s))
+    }
+    return if s < 0.0 then float(sum(g(p))) else float(sum(g(p * 2.0))) * 0.5
+}
+
+func main() sync {
+    let x = reshape<[3]>([0.5, 0.25, -0.35] as f32[])
+    println(grad(loss1)<x>())
+    println(grad(loss2)<x>())
+}

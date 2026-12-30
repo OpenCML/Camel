@@ -172,6 +172,10 @@ function runCase(file, test) {
 }
 
 // --- the run --------------------------------------------------------------------------------------
+// The record names the tree the run was taken on, read before the first case: the compiler writes
+// beside-source unit caches under `test/cases` as the walk proceeds, and those are outputs of the
+// run, not edits to the tree it read. A tracked change present before the walk still shows.
+const treeAtStart = treeState()
 const files = []
 function walk(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -404,7 +408,7 @@ if (record) {
             'how many fell, a list says which one. `recordedFrom` says which tree and binary the run was ' +
             'and is never compared. Record it with node ' +
             'scripts/autodiff-migration-ledger.mjs --record.',
-        recordedFrom: `tree ${treeState()} / ${relativeToRoot(camelBinary())} built ${binaryStamp()}`,
+        recordedFrom: `tree ${treeAtStart} / ${relativeToRoot(camelBinary())} built ${binaryStamp()}`,
         passing: [...passingNow].sort(),
     }
     fs.mkdirSync(path.dirname(RECORD_PATH), { recursive: true })

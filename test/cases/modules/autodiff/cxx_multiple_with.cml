@@ -1,0 +1,20 @@
+/**
+ * The C++ engine imported from `std.cxx.autodiff`: only the first `with` parameter is
+ * differentiated. `scaled` takes k = 3 and x = 4, both `with` parameters; its value is
+ * k * x * 2 = 24 and its derivative with respect to k is x * 2 = 8, not the 6 that differentiating
+ * x would give.
+ */
+import { grad, with_grad } from std.cxx.autodiff
+
+with <k: float, x: float>
+func scaled() => float {
+    return k * x * 2.0
+}
+
+func main() sync {
+    let gradient = grad(scaled)<3.0, 4.0>()
+    let both = with_grad(scaled)<3.0, 4.0>()
+    println(gradient)
+    println(both.0)
+    println(both.1)
+}

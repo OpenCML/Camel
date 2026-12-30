@@ -708,6 +708,7 @@ f0e5a1474520f4a0 ok src/stdlib/types.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
 9e9e58efbe24c03d ok src/stdlib/rulesets/transpose.cml
 38d4eb55f08c4146 ok src/stdlib/rulesets/vmap.cml
+6557f0a131d92a16 ok src/stdlib/std/cxx/autodiff.cml
 957eee9814bdc397 no src/stdlib/tensor/signatures/tensor.cml
 14ba3e4643ad8497 ok src/stdlib/tiles/signatures/tiles.cml
 ec0eba8f4a42700f no src/stdlib/transforms/signatures/transforms.cml
@@ -4265,6 +4266,10 @@ e0b1b9765a1025d7 ok test/cases/modules/autodiff/collapse_random.cml
 e66fbe8a195740fc ok test/cases/modules/autodiff/concat_array_part.cml
 ba9a2fdc3ea52f25 ok test/cases/modules/autodiff/control_flow_grad.cml
 a1662695f1123b27 ok test/cases/modules/autodiff/custom_rule.cml
+a824b3e4b2ae6941 ok test/cases/modules/autodiff/cxx_function_value_branch.cml
+a6d3ecf78dac81e4 ok test/cases/modules/autodiff/cxx_has_aux.cml
+8c7fe07ad1a48a07 ok test/cases/modules/autodiff/cxx_multiple_with.cml
+191bc8b3619528eb ok test/cases/modules/autodiff/cxx_scalar.cml
 f9e2fa3ab75a274e ok test/cases/modules/autodiff/dependency_chain.cml
 56f48565eb18a33a ok test/cases/modules/autodiff/discrete_zero.cml
 6407dc3b04c08301 ok test/cases/modules/autodiff/discrete_zero_refuse.cml

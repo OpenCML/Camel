@@ -1,0 +1,63 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * Automatic differentiation: function transforms that turn a function into the function of its
+ * gradient. This is the engine under its explicit module name: `import { grad, with_grad } from
+ * std.cxx.autodiff`. No program loads it unless it imports this module; the prelude does not.
+ * `grad(f)` and `with_grad(f)` take the function as an ordinary argument (it is what is
+ * transformed, not a configuration) and give a function of the same parameters, so
+ * `with_grad(loss)<model>(x, y)` is the loss together with the gradient of the model, and the two
+ * steps can be written apart: `let step = with_grad(loss)`, then `step<model>(x, y)` in the loop.
+ *
+ * What is differentiated is the first `with` parameter of `f` (the weights); every other `with`
+ * parameter is a constant, and so is every ordinary parameter. To differentiate the data, bind it
+ * as a `with` parameter with a lambda. A function with no `with` parameter, or whose first one has
+ * no tangent, or a result that is not a scalar float, is refused where the call is compiled.
+ * There is no `argnums`: which value is differentiated is what the `with` binding says, not a
+ * position, so a call that would name one is refused as the unknown parameter it is.
+ *
+ * `has_aux: true` is for a function whose result is the pair `(value, aux)`, the shape JAX uses it
+ * for: the first element is the loss and the second is anything the caller wants carried (a count,
+ * a norm). The pair is split, the first element is differentiated and the second is handed back
+ * unchanged: `grad(f, has_aux: true)` gives `(gradient, aux)` and
+ * `with_grad(f, has_aux: true)` gives `((value, aux), gradient)`, which are JAX's orders.
+ * The argument names which implementation the call reaches: `true` splits the pair, and `false` is
+ * the plain transform written out -- the same one `grad(f)` gives. It has to be a compile-time
+ * value, because which implementation a call reaches is settled where the call is compiled.
+ *
+ * The gradient has the type of the parameter it is the gradient of: a struct gives a struct of
+ * gradients, a tuple a tuple, an array of floats an array of the same element type and shape, a
+ * float a float of its own type. An integer or a bool leaf is not a continuous quantity: its
+ * gradient is a zero of its own type, so a parameter tree that carries a counter can be updated by
+ * leaving the counter as it is. A string or a function leaf has no gradient and is refused with
+ * the path of the leaf named. A value that depends on the differentiated parameter but has no way
+ * for its gradient to flow (an array of strings read inside a loop) is refused as well, never
+ * dropped.
+ *
+ * `grad` and `with_grad` are the transforms of reverse mode, built on the pass mechanism: they
+ * need `std::macro` to have expanded what they differentiate, and they leave a call whose callee is
+ * not known when they run to a run-time refusal. `vjp` is reverse mode for a result that is not a
+ * scalar (it gives the result and the pullback from the cotangent of the result to the gradient),
+ * and `jvp` is forward mode (the result and its tangent along a direction); both land with the
+ * autodiff lane, not before they work.
+ *
+ * Trading memory for recomputation is a label, not a transform of this module: `#recompute` on a
+ * function says its calls store no residual and are computed again on the backward pass, and it is
+ * a standard tag of the core (`lib/prelude.cml` is where the derivative tags are declared; this one
+ * needs no rule). Nothing about a derivative changes, so there is nothing here to name.
+ *
+ * What is left here is the engine: this module's four transforms are C++ (`src/stdlib/autodiff/`),
+ * and the derivative rules are the C++ compiler's. Everything a program can *write* has moved out
+ * of it -- `stop_gradient` with the mathematics of the rules, to `src/stdlib/laws.cml` (`laws`) --
+ * because a name a program calls must not leave with the engine that builds the graph. The rules
+ * themselves -- the declarations that attach a statement to a primitive -- live in the ruleset
+ * modules: `rulesets.jvp` for the forward rules and `rulesets.transpose` for the transposes. A tag
+ * gives a function's own rules (`#jvp(rule)` forward, `#transpose(rule)` for a linear function,
+ * `#vjp(rule)` the pullback) and is read back by structure (`graph::rule_of`); a primitive's rules
+ * are the ruleset's, by the operator of their left side.
+ */
+
+// The three tags a derivative rule is written with (`#jvp`, `#transpose`, `#vjp`) are declared
+// in `prelude`, beside the operators they are written on: a tag is a fact about any function,
+// the library's own operators included, and every program reads the prelude.

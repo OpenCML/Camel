@@ -1400,6 +1400,17 @@ with_grad: (f: F, constas has_aux: bool) => ValueAndGradientAndAux<F> pure when 
 with_grad: (f: F, constas has_aux: bool) => ValueAndGradient<F> pure when is_function::<F>()
 ```
 
+**`std.cxx.autodiff`** — import { ... } from std.cxx.autodiff — 6 name(s)
+
+```text
+grad: (f: F) => Gradient<F> pure when is_function::<F>()
+grad: (f: F, constas has_aux: bool) => GradientAndAux<F> pure when is_function::<F>()
+grad: (f: F, constas has_aux: bool = false) => Gradient<F> pure when is_function::<F>()
+with_grad: (f: F) => ValueAndGradient<F> pure when is_function::<F>()
+with_grad: (f: F, constas has_aux: bool) => ValueAndGradientAndAux<F> pure when is_function::<F>()
+with_grad: (f: F, constas has_aux: bool) => ValueAndGradient<F> pure when is_function::<F>()
+```
+
 **`laws`** — import { ... } from laws — 24 name(s)
 
 ```text

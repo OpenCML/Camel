@@ -1,0 +1,38 @@
+id = "modules.autodiff_cxx"
+order = 1023
+tier = "fast"
+tags = ["feat", "modules", "autodiff", "cxx"]
+desc = "The C++ reverse-mode engine under its explicit module name `std.cxx.autodiff`: grad and with_grad, including the has_aux forms, on the four back ends; no other program loads the engine."
+
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "autodiff_cxx.scalar"
+desc = "A scalar gradient and the value together from `std.cxx.autodiff`; `w * x + w * w` at w = 3, x = 2 is 15 with derivative 8."
+case = "../../../cases/modules/autodiff/cxx_scalar.cml"
+expect_stdout_exact = "8.0\n15.0\n8.0\n"
+
+[[tests]]
+name = "autodiff_cxx.multiple_with"
+desc = "Two `with` parameters: only the first is differentiated, so `k * x * 2` at k = 3, x = 4 is 24 with derivative 8."
+case = "../../../cases/modules/autodiff/cxx_multiple_with.cml"
+expect_stdout_exact = "8.0\n24.0\n8.0\n"
+
+[[tests]]
+name = "autodiff_cxx.has_aux"
+desc = "The has_aux pair forms of grad and with_grad, and the has_aux: false plain forms; the pair (w * w, w + 10) at w = 3 is (9, 13) with derivative 6."
+case = "../../../cases/modules/autodiff/cxx_has_aux.cml"
+expect_stdout_exact = "6.0\n13.0\n9.0\n13.0\n6.0\n6.0\n9.0\n6.0\n"
+
+[[tests]]
+name = "autodiff_cxx.function_value_branch"
+desc = "Gradients through calls of a closure made in the arms of a branch; the expected gradients agree with central finite differences in float64."
+case = "../../../cases/modules/autodiff/cxx_function_value_branch.cml"
+expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[0.6864027, 0.7285644, 0.7143563]\n"

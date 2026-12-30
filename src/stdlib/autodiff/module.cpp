@@ -71,6 +71,12 @@ extern "C" {
 Module *camel_module_create_autodiff(Context *ctx) {
     return new AutodiffModule(ctx->shared_from_this());
 }
+// The same engine binary is also installed where the dotted, explicit module name
+// `std.cxx.autodiff` resolves (`stdlib/std/cxx/autodiff.cmo`). That name is not a C identifier, so
+// it has no `camel_module_create_<name>` entry; the loader asks for the generic entry second
+// (design principles 9.4; module/dynamic.cpp). The declaration module beside the file is what
+// carries the name and the signatures; this entry only makes the implementation load.
+Module *camel_module_create(Context *ctx) { return new AutodiffModule(ctx->shared_from_this()); }
 }
 
 // The executor factory of this module: the protocol it answers and how its executor is built. The
