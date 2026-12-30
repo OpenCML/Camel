@@ -67,5 +67,5 @@ done = "该条转绿（或按规格点名；改期望按规则 29 单列）；`c
 
 [[card]]
 id = "C-1216-1247"
-do = "慢层 `trans.cpp agree_with_fvm` 新红（12-29 daily 后落）：`integer_array_operators.cml` fvm 打 `u8 [9, 8, 11]` vs cpp 打 `u8 Bytes[09 08 0b]`（211 程序 210 同 1 异）；case 最后改于 29c210d7ef。判谁对、修一边。"
+do = "慢层 `trans.cpp agree_with_fvm` 新红：`integer_array_operators.cml` fvm 打 `u8 [9, 8, 11]` vs cpp 打 `u8 Bytes[09 08 0b]`；case 改于 29c210d7ef。先按规格（reference 的数值数组打印写法）定哪边对、改不符的那端；不为两边一致改 fvm。"
 done = "该 case fvm 与 cpp 输出一致；`agree_with_fvm` 点名复测绿；`-Changed` 对新表 NEW 0；规则 29/30、树净/底/尖/merge-tree。"
