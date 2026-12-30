@@ -7,3 +7,8 @@ done = "8 条逐条给出复跑结论（绿/红原文）、噪声 vs 真红归�
 id = "C-1216-1270"
 do = "慢层期望没跟上的合成一笔：smoke core gir/rgir 快照（time:now 语义）、exemplars 08 agir golden（fs 用法）、runner.backend_matrix CUDA pin 34→35、stdlib_registry 两表（6 条未列，核后补表）；gpu.tiles_transfer/agree_with_fvm 按复核结论。"
 done = "所列条目在安静宿主点名绿；规则 29 每条原文/新文/规范行单列；不挡 412；-Changed NEW 0；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1271"
+do = "检查器两处漏跟：① check-plan-slots 正则不含 850 的 spread 列（checked=0/uncovered=345703 空绿仍 exit 0）→ 补列恢复；② check-plan-refs 派生 camel 不带 --cache-dir，75 个 test/cases/**/__cmc__ 留树致 tree 闸红 → 固定缓存目录/关缓存。"
+done = "两脚本修后：check-plan-slots 恢复（checked≈173k、0 failed/silent）；plan_refs_sweep 4/4 PASS 且 TREE clean；规则 29 无；树净/底/尖/merge-tree。"
