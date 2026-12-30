@@ -66,10 +66,10 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
 
     TemplateCandidateProvider templateProvider_;
 
-    /// The operator groups the gathered candidates point into. The gathered candidates outlive
-    /// the graph builder's export caches they were gathered from (generic bodies are checked on
-    /// demand after the module loading step), so the groups are kept alive for this source's
-    /// lifetime.
+    /// The operator groups the gathered candidates point into: they outlive the graph builder's
+    /// export caches they were gathered from. A typed call records its group, and that body is
+    /// built after the check that typed it has been replaced, so the program keeps the group as
+    /// well (`Builder::keepCheckedOperatorGroup`) for as long as its units hold the typed tree.
     mutable std::vector<::oper_group_ptr_t> operatorGroups_;
 
     const camel::compile::name::Declaration *

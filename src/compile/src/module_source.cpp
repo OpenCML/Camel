@@ -83,10 +83,6 @@ struct UserDefinedModuleFrontEnd {
     /// its source was read: no parse tree exists, and the tree below is the one its declarations
     /// were made from.
     bool declaredFromCache = false;
-    /// True when the module's construction tree was rebuilt from the declaration rows of its
-    /// cache record without parsing its source: the tree below is that tree, and the declaration
-    /// that follows it is the loader's own step, as for a module read from source.
-    bool catalogueDeclared = false;
     /// The reader of the module's source: its abstract syntax tree, its concrete tree and the
     /// positions of its tokens. Null until the source is read, and for a module that has none.
     camel::parse::parser_ptr_t parser;
@@ -364,8 +360,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // a parse here.
         camel::compile::gir::Builder &builder = camel::compile::gir::Builder::of(module.context());
         builder.noteSourceRead(module);
-        if (!frontEnd->parser->ast() && !frontEnd->declaredFromCache &&
-            !frontEnd->catalogueDeclared) {
+        if (!frontEnd->parser->ast() && !frontEnd->declaredFromCache) {
             // The check objects are kept for a declaration a lookup reads later (the pending rows
             // of a unit declared from its record, units.cn.md 6): the front end and the
             // diagnostics outlive this read, so they are captured by value; the module alone is
@@ -410,9 +405,11 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                 frontEnd->overloadCandidates.reset();
             };
             // The cache is asked before the source is parsed: a unit whose record carries its
-            // declarations completely is declared from them here, and its source is never read
-            // for the declarations (camel/compile/cache/unit_cache.h, units.cn.md 4.3). A record
-            // that does not answer leaves the module to the source path below.
+            // declarations is declared from them here -- the rows that state their facts at
+            // once, the rows that state none when a name they hold is first looked up -- and its
+            // source is read only for the rows a lookup asks for (camel/compile/cache/unit_cache.h,
+            // units.cn.md 4.3). A record that does not answer leaves the module to the source path
+            // below.
             std::unique_ptr<GCT::Tree> tree;
             if (builder.declareUnitBeforeParse(
                     asModule(module),
@@ -423,20 +420,6 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                 tree != nullptr) {
                 frontEnd->tree              = std::move(tree);
                 frontEnd->declaredFromCache = true;
-                return !diagnostics->hasErrors();
-            }
-            // A unit whose record carries its declarations as a catalogue of rows is rebuilt from
-            // the text those rows name: the slices are parsed and lowered into the tree the
-            // declarations are made from, without reading the source as a whole. A record that
-            // does not answer leaves the module to the source path below; one that was taken and
-            // then failed leaves its errors on the module.
-            std::unique_ptr<GCT::Tree> catalogueTree;
-            if (builder.readCatalogueDeclarations(asModule(module), catalogueTree, typeCheck)) {
-                if (catalogueTree == nullptr) {
-                    return false;
-                }
-                frontEnd->tree              = std::move(catalogueTree);
-                frontEnd->catalogueDeclared = true;
                 return !diagnostics->hasErrors();
             }
             // Neither the record nor its declaration rows declared the module: its declarations
@@ -471,9 +454,9 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         if (frontEnd == nullptr) {
             return false;
         }
-        if (frontEnd->declaredFromCache || frontEnd->catalogueDeclared) {
-            // Declared from its record before any source was read, or rebuilt from the record's
-            // declaration rows: the tree is the one that was read, and there is nothing to build.
+        if (frontEnd->declaredFromCache) {
+            // Declared from its record before any source was read: the tree is the one that was
+            // read, and there is nothing to build.
             return true;
         }
         const diagnostics_ptr_t &diagnostics = module.diagnostics();
@@ -1096,6 +1079,13 @@ const camel::compile::gct::Tree *
 treeOf(const camel::core::module::UserDefinedModule &module) {
     return static_cast<const camel::compile::gct::Tree *>(
         camel::core::module::detail::UserDefinedModuleAccess::constructionTree(module));
+}
+
+void readPendingDeclarations(const camel::core::context::context_ptr_t &context) {
+    if (context == nullptr) {
+        return;
+    }
+    camel::compile::gir::Builder::of(context).readPendingRows();
 }
 
 } // namespace camel::compile

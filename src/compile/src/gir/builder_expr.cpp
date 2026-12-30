@@ -1201,6 +1201,10 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
                      outer                     = outer->outerGraph()) {
                     enclosed = outer.get() == program_->rootGraph_.get();
                 }
+                // A default is evaluated in the program's detached defaults graph: a top-level
+                // value it names is read there through a capture port of that graph, as a
+                // declaration check's body reads one.
+                enclosed = enclosed || currGraph_ == program_->defaultsGraph_;
             }
             if (!enclosed) {
                 diags_->of(SemanticDiag::RestFunctionNeedsExpansion)

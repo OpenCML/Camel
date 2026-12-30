@@ -931,6 +931,16 @@ void Builder::exportOperatorOverloads(const std::string &group, camel::source::o
             existing.has_value() && existing->isOperGroup()) {
             return;
         }
+        // The group is the unit's own by the rules its fact rows state, and its export waits for
+        // the pending rows the name shares with them (`declareModule`): the name is not missing,
+        // and `exportNativeOperators` exports the group after that read.
+        if (currentUnit() != nullptr) {
+            const auto index = currentUnit()->nativeOperatorIndex.find(group);
+            if (index != currentUnit()->nativeOperatorIndex.end() &&
+                !currentUnit()->nativeOperators[index->second].rules.empty()) {
+                return;
+            }
+        }
         diags_->of(SemanticDiag::UnresolvedReference).atOrigin(origin).commit(displayNameOf(group));
         throw BuildAbortException();
     }
