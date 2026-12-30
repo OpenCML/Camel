@@ -1,0 +1,34 @@
+/**
+ * The array layer's own whole-array sum, batched: `sum` imported from `array` is a function with a
+ * native kernel (`#impl(sum_kernel)`), so a call of it becomes the kernel's operator --
+ * `array:sum_f` at `f32`, `array:sum_i` at `i32` -- and not the tensor's `tensor:sum`. The batching
+ * family files each array kernel's law under a function named as the operator's URI ends, and the
+ * rule folds each row's axes away as the tensor's whole-array rule does.
+ *
+ * A batch of `f32[3]` rows therefore answers one number per row: `[1, 2, 3]`, `[4, 5, 6]` and
+ * `[-1, 0, 1]` sum to `6`, `15` and `0`. An `i32` batch sums in its element type and wraps.
+ *
+ * Each batched result is printed beside the row-by-row `array.vmap` of the same function, and the
+ * plan compares the pairs rather than a written golden: what this pins is that the two writings
+ * are one computation, batched by the array kernel's rule.
+ */
+import { sum, vmap as row_vmap } from array
+import rulesets.vmap
+import { vmap } from transforms
+
+func row_sum_f(x: f32[3]) => f32 {
+    return sum(x)
+}
+
+func row_sum_i(x: i32[3]) => i32 {
+    return sum(x)
+}
+
+func main() sync {
+    let fs: f32[3, 3] = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [-1.0, 0.0, 1.0]]
+    println(vmap(row_sum_f)(fs))
+    println(row_vmap(row_sum_f)(fs))
+    let is: i32[3, 3] = [[1, 2, 3], [4, 5, -6], [-1, 0, 1]]
+    println(vmap(row_sum_i)(is))
+    println(row_vmap(row_sum_i)(is))
+}

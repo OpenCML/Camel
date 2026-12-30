@@ -13292,10 +13292,14 @@ it reduces and gains the batch axis in front, so its rule is written in terms of
 own axis argument (`batched_axis`). A reduction over every axis takes no axis at all -- there is
 none of the operator's to shift -- so its rule keeps the batch axis in front and folds away the
 axes the row had after it, over the rank the value itself carries (`shape`). `sum`, `mean`, `max`
-and `min` are written that way. `argmax` and `argmin` answer a *position*, which no fold of axis
-positions produces (`argmax` of a `float[2, 3]` row is 5, not `[1, 2]`), so their rule reads the
-batch as one line instead: `reshape<[shape(xs)[0], -1]>(xs)` puts a row's elements on its last
-axis, and `argmax` along that axis counts them -- see the section below `vmap_rule_min`.
+and `min` are written that way. The array layer's `sum` is a function with a native kernel, so a
+call of it is one of four kernel operators (`array:sum_i` .. `array:sum_d`) rather than the
+tensor's `sum`; each of their rules is filed under a function of this module named as the
+operator's URI ends (`sum_i` .. `sum_d`), below the tensor's rules. `argmax` and `argmin` answer a
+*position*, which no fold of axis positions produces (`argmax` of a `float[2, 3]` row is 5, not
+`[1, 2]`), so their rule reads the batch as one line instead: `reshape<[shape(xs)[0], -1]>(xs)`
+puts a row's elements on its last axis, and `argmax` along that axis counts them -- see the
+section below `vmap_rule_min`.
 
 `reshape` and the broadcasting moves are the next tier.
 
