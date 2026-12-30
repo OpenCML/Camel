@@ -21,16 +21,6 @@ done = "该解析点走 ensurePending 或按规格给拒；rules 库热跑（默
 after = ["C-1216-1128"]
 
 [[card]]
-id = "C-1216-1202"
-do = "`modules.tiles` `gpu_scope.sgd_tree` count 红、默认绿：`sgd_tree.cml:14:1` `precise` 的 `#on(tiles::gpu(0))` Foreign 设备句柄在后续图仍要用时被 dispose（新底 `79958358986e` 上 `s763_prec` 绿；删第二 step/precise 仍红）。修 count 漏 0。"
-done = "`gpu_scope.sgd_tree` count 转绿（leak 0、premature 0）；最小复现（归档 `D:/Temp/1108/probe763`）leak 0；N6 另两条与默认模式不回退；`-Changed` 对届时表 NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1201"
-do = "count 模式 graph 读句柄泄漏：`graph/read.cpp` `handleArray` 的 `array->set` 后未 `releaseCount`，nodes/graphs/inputs/params/tags 各漏 1；`opKernel`/TypeRef/region/parent 的 Tuple 单句柄同漏；draft 句柄 retain 会话 → Foreign 伴生"
-done = "count 模式 `graph/read.cpp` 各读路径 leak=0（含 `view` 与 draft 伴生 Foreign）；`stream_recipe_program.count_check` 三后端转绿；最小例 leak=0；`-Changed` NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1203"
 do = "split 不认用户写的 fold 形：`func myfold`（loop 后 `->last_or<initial>`）经 `total` 以函数常量调用，`jvp_of_myfold<pure>$spec0` backward『a linear half』＋`jvp_of_total__first_with_as_param` callee 拒；`prelude::fold` 靠名被认。"
 done = "用户写的 fold 形（loop→`last_or<initial>`）经 split/autodiff 与 `prelude::fold` 同结果（`myfold` 探针 nvm/fvm 绿）；`fold_loop.cpp` 按名认路可删；`-Changed` NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
