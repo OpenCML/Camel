@@ -43,5 +43,5 @@ done = "只打印函数写不写 uses var console 图与结果同；func bump �
 
 [[card]]
 id = "C-1216-1187"
-do = "`uses rng` 消费侧解析到 `random::rng`：跨模块名解析把裸 `rng` 当 ambient，未按导入解析；现在避开不写消费侧 rng 子句。"
-done = "消费侧 `uses rng` 解析到本模块导入的 rng（非 ambient）；最小用例四后端绿。"
+do = "`uses rng` 消费侧解析到 `random::rng`：跨模块名解析把裸 `rng` 当 ambient，未按导入解析；现在避开不写消费侧 rng 子句。解析处修好后同枝删 1172 的过渡比较归一（`builder_diagnostics.cpp` 的 `canonicalResourceName` 及调用点），承诺比较直接比解析结果。"
+done = "消费侧 `uses rng` 解析到本模块导入的 rng（非 ambient），解析处定一次、承诺比较直接比解析结果；1172 的 `canonicalResourceName` 比较归一删净（`builder_diagnostics.cpp` 0 处）；1172 的 rng 用例仍绿；最小用例四后端绿。"
