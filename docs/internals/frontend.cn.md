@@ -106,11 +106,11 @@
 
 **GCT。** GCT 管"这是什么"：把书写形态降成三十种以内的节点（`src/compile/include/camel/compile/gct/types.h#NodeKind`），把类型表达式解析成 `Type`，定下名字所属的模块与命名空间；它不定表达式类型，不选重载。二元与一元运算降成对运算符的调用，`&&`、`||` 是 `BranchKind::LogicalAnd/LogicalOr` 的分支（原则 6.2）。一个模块的 GCT 由 `src/compile/include/camel/compile/gct/tree.h#Tree` 持有：节点定长、无虚函数、从树的竞技场分配；一个节点至多是一个节点的孩子，要用两处时 `Tree::clone`；不属于每个节点的事实放旁表（标签用法、`do atomic` 的资源列表、`using`、带头块所读的模块），类型检查的记录 `Tree::typed()` 是另一张。构建器（`src/compile/src/gct/builder.h#Builder`）：先声明本模块的类型，再把被导入的 Camel 模块编译到 `Declared`，之后降低其余部分，互相导入的类型成环报 `ModuleTypeCycle`（原则 14.1）；脱糖：格式化字符串、推导式（建图时是没有状态的 `LOOP`，原则 4.2）、`??`、`!!`、`x!`、`&&`、`||`（降成 `PICK`）、复合赋值与路径写入；字面量按写下的值保存，类型到建图才定（原则 7.1）。
 
-**声明、建图、链接。** `src/compile/src/gir/builder.h#Builder` 为一个程序建图：每个模块的函数各是自己的图，每个模块的顶层值在自己的顶层图里，装进程序时并入根图 `__root__`，根图的出口是对入口模块 `main` 的调用（原则 14.1）。每个编译单位（`ModuleUnit`）一个建图器，共享程序的名字表、导出表、实例表。
+**声明、建图、链接。** `src/compile/src/gir/builder.h#Builder` 为一个程序建图：每个模块的函数各是自己的图；每个编译单位（`ModuleUnit`）——入口、被当作入口的库、被导入的模块与前奏——的顶层值在自己的顶层图里；`assembleProgram(entryUnit, entryFunction)` 按单位次序把导入的单位、前奏与入口的顶层段并进根图 `__root__`（入口最后），接上这些节点要的捕获，建对 `main` 的调用（被当作入口的库是它的入口函数），返回根图（原则 14.1）。程序里有哪些图按入口单位的闭包连同前奏选，不再冻结或裁剪根图。每个编译单位一个建图器，共享程序的名字表、导出表、实例表。
 
 1. **声明**（`declareModule`）：把根下的 `DECL` 建成没有函数体的函数图，登记泛型模板、顶层值与类型，按导出集造导出实体；这一步不看别的模块的任何东西，所以模块可以互相导入。
 2. **建图**（`buildClosure` → `buildUnits`）：函数体与顶层值在第一次被用到时才建，谁先用到谁建（跨模块也一样），所以顶层与书写顺序无关；正在建的值又被用到是 `ModuleValueCycle`（原则 14.1）；导入的模块有错误时导入方不建，只在 `import` 处报 `ImportedModuleHasErrors`；一个单位命中模块缓存时函数体从缓存读回（见 [模块、单位与缓存](modules-units.cn.md)）。
-3. **链接**：按端口次序给直接调用接上还欠的捕获、把图后来才取到的捕获补到函数值上（`linkCaptureSites`，最小不动点），建对 `main` 的调用，各单位的图编号并成一套，再做全程序分析。
+3. **链接**：按端口次序给直接调用接上还欠的捕获、把图后来才取到的捕获补到函数值上（`linkCaptureSites`，最小不动点），由 `assembleProgram` 把各单位的顶层段并进根图、接上捕获并建对 `main` 的调用，再做全程序分析。各单位的图在建立时就从程序共用的计数器（`context.graphIds()`）取号，没有事后再把各单位编号并成一套的一步。
 
 建图器在模块之间切换时整个保存再恢复"当前在哪里"（`program.cpp#UnitContext`）。用 Camel 写的遍自成一个程序，另开自己的建图器（`SourceModuleFrontEnd::buildProgramOfItsOwn`）。宿主调用泛型导出函数的解析不另开建图器：它把模块的闭包声明进程序的建图器（`Builder::declaresModule` 认已声明的模块，`declareClosure` 汇编前奏与导入），再用 `Builder::inModule` 在模块的状态里读模板、把诊断记进调用自己的 sink（`SourceModuleFrontEnd::resolveHostCall`）。
 
@@ -125,7 +125,7 @@
 - **只追加的循环状态**：初值是 `[]`、循环体只往后追加的状态，逐轮传整个数组没有必要。建图器认出它（`Builder::collectLoopAppends`），给 `LOOP` 一个收集槽，循环体每轮只交出追加的那个值；按数组交付时，有声明状态的 `loop`（收集各轮之后的状态）、无状态而体交出值的 `loop`（推导式属于这一种）与体尾 `...` 摊开的 `loop`（收集各轮的 run）同样各有一个收集槽，`each` 建的是 `EACH` 节点、值就是收好的数组，没有这个槽。循环的值与体的每轮结果都是"先状态、后收集槽"，哪个分量在哪里一律问 `src/kernel/include/camel/runtime/loop.h#LoopLayout`，读者不自己加偏移。
 - **标签与装饰块**：`#` 标签在这里解析一次，作用于节点的标签变成节点属性，随块的区域累加，块的标签成为只标注、不改顺序的 `Block` 区域（`builder_tags.cpp`）。
 
-**输出。** 产物是 `src/compile/include/camel/compile/gir/draft_graph_builder.h#DraftGraphBuilder` 上的草稿，编译期的图只住在它上面；冻结时 `src/compile/src/gir/graph_encode.cpp` 一次编码出不可变的图（见 [图存储与提交](graph-store.cn.md)）。
+**输出。** 产物是 `src/compile/include/camel/compile/gir/draft_graph_builder.h#DraftGraphBuilder` 上的草稿，编译期的图只住在它上面；编码时 `src/compile/src/gir/graph_encode.cpp` 一次编码出不可变的图（见 [图存储与提交](graph-store.cn.md)）。
 
 **不变式**：
 
