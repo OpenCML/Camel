@@ -735,3 +735,11 @@ assert(at === '16:29,20:32,25:23', `expected the three positions to name the sam
 assert(input.diagnostics.every((d) => d.name === 'SemanticDiag::ElementTypeMismatch'), `unexpected diagnostic among the three: ${JSON.stringify(input.diagnostics)}`)
 }
 """
+
+[[tests]]
+name = "context.generic_argument_out_of_range"
+desc = "A generic call gives its argument no position before the argument itself names the type variable: `echo`'s `T` is open when 9223372036854775808 is built, so the literal keeps its own default type and does not fit an int."
+case = "../../../cases/compile/literals/generic_argument_out_of_range.cml"
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::LiteralNotRepresentable"
+expect_output_contains = ["'9223372036854775808'"]

@@ -1,0 +1,19 @@
+/**
+ * A coalescing expression as an ordinary argument and as a `with` argument keeps its own
+ * nullable position: the `??` takes its fallback from the left operand, and the call gives the
+ * expression no position beyond the one the operator states.
+ */
+func first::<T>(xs: T[], x: T) => T {
+    return x
+}
+
+func show(v: int?) => string {
+    return format<v ?? -1>('{}')
+}
+
+func main() sync {
+    let xs: (int?)[] = [1, 2]
+    println(first(xs, 5) ?? -1)
+    println(show(null as int?))
+    println(show(5 as int?))
+}

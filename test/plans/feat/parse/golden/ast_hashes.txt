@@ -1531,6 +1531,7 @@ dee877081da6d647 ok test/cases/compile/literals/expected_type_typed_value_not_co
 114949a6ffb2d0a7 ok test/cases/compile/literals/expected_type_unresolved.cml
 dc66605155357aa9 ok test/cases/compile/literals/f32_too_large.cml
 fd0fb327a52f5e7a ok test/cases/compile/literals/float_too_large.cml
+a6457f837bfab9ea ok test/cases/compile/literals/generic_argument_out_of_range.cml
 af4665424fbbcad5 ok test/cases/compile/literals/i32_nullable_too_large.cml
 9289c75c729278ea ok test/cases/compile/literals/i32_too_large.cml
 5c0f0e6a237dd7e0 ok test/cases/compile/literals/i32_too_small.cml
@@ -2201,6 +2202,7 @@ d721a33137635ac1 ok test/cases/compile/rest_params/nested_function_reads_the_wit
 16b31c52b88949b1 ok test/cases/compile/rest_params/pack_expand_unbound.cml
 23eb9df6ceca7e2b ok test/cases/compile/rest_params/rest_arg_not_last.cml
 bb96c6ac9dfcd809 ok test/cases/compile/rest_params/rest_arg_not_tuple.cml
+afd38f345931f6da ok test/cases/compile/rest_params/rest_arguments_no_position.cml
 2c8fa91800a7f801 ok test/cases/compile/rest_params/rest_as_value.cml
 009d60926e90b957 ok test/cases/compile/rest_params/rest_inline.cml
 f260789e54957a73 ok test/cases/compile/rest_params/rest_param_not_last.cml
@@ -3289,12 +3291,14 @@ eda9f1bc18efb2cc ok test/cases/compile/when_overloads/err_value_guarded_plain.cm
 c084e4a7b5b9fd6b ok test/cases/compile/with_arguments/computed_type.cml
 41cc20d614be142b ok test/cases/compile/with_arguments/entering_reverse.cml
 ae18a00c192d0cf9 ok test/cases/compile/with_arguments/entering_table.cml
+72b4472e6e59d67b ok test/cases/compile/with_arguments/failed_argument.cml
 f39d31d7daeffbcc ok test/cases/compile/with_arguments/fold_library.cml
 2b5ff48c38574f97 ok test/cases/compile/with_arguments/group_local_str.cml
 1f5c747d7e4c28da ok test/cases/compile/with_arguments/group_module_str.cml
 9addbfa495a9b29b ok test/cases/compile/with_arguments/group_shadow.cml
 b30ba3df0c261dcc ok test/cases/compile/with_arguments/group_shadow_diff.cml
 57d4de5517647b97 ok test/cases/compile/with_arguments/group_shadow_unregistered.cml
+63ba116414dd113f ok test/cases/compile/with_arguments/nullable_argument.cml
 496daf4b5a42594c ok test/cases/compile/with_arguments/nullable_with_param.cml
 d31a3c5046fc26d8 ok test/cases/compile/with_arguments/ordinary_enters.cml
 dfd5a8fc71e7607c ok test/cases/compile/with_arguments/overloads_by_count.cml
