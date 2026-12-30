@@ -29,6 +29,7 @@
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/execute/call_result.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/fault_propagation.h"
@@ -1128,6 +1129,12 @@ slot_t MacroEvaluator::callNativeOperator(
                     for (size_t i = 0; i < withArgs.size(); ++i) {
                         calleeFrame->set(callee->node(with[i])->dataIndex, withArgs[i]);
                     }
+                    // The operator keeps its own references to the arguments it hands on
+                    // (values-and-memory 6), so the callee's entry rows take one reference per
+                    // counted formal before they run, as a marked call frame does in the node VM.
+                    camel::runtime::applyBorrowedIncomingFormals(
+                        camel::execute::planOf(*callee),
+                        calleeFrame);
                 },
                 false);
         };
@@ -1206,9 +1213,14 @@ slot_t MacroEvaluator::executeFunction(
         }
         if (unwinding) {
             // A fault leaves values in the frame whose last-use rows did not run; the frame gives
-            // back the slots the plan still holds there before it goes to the pool. A normal exit
-            // keeps the result the caller takes (the plan never gives that value back here).
+            // back the slots the plan still holds there before it goes to the pool.
             frame->releaseHeldCounts();
+        } else {
+            // A normal exit keeps the one reference the caller takes over (the plan never gives
+            // that value back here) and returns what the frame still holds besides it: the
+            // prefetched copies of a formal, a kept value's further copies and the closure
+            // captures the frame took, as the node VM's `releaseFrames` does at the same end.
+            frame->releaseHeldCounts(true);
         }
         framePool_.release(frame);
     };
@@ -1333,7 +1345,8 @@ struct MacroEvaluator::NodePolicy {
         // refused the body rather than the call.
         // A callee whose exit is a fault boundary is executed inside it, and what this step stores
         // is the value that exit gives, failed form included.
-        slot_t result = owner.executeFunction(
+        GCGraph *const calleeGraph = funcObj->graph();
+        slot_t result              = owner.executeFunction(
             funcObj,
             [&](Frame *calleeFrame, GCGraph *) {
                 camel::execute::fillFrameForIndirectCall(
@@ -1341,9 +1354,24 @@ struct MacroEvaluator::NodePolicy {
                     calleeFrame,
                     &runtimeGraph,
                     runtimeNodeIndex);
+                // The call boundary: the caller's pre-call rows (the copies it retains for a
+                // constant, a capture or a per-round argument, and the handoffs into the callee's
+                // formals), then the callee's incoming rows. The evaluator used to skip this:
+                // the caller's retains never happened while its give-backs did, and a formal's
+                // prefetched copies were never taken.
+                camel::execute::prepareCallFrame(
+                    plan,
+                    &frame,
+                    static_cast<uint32_t>(at),
+                    camel::execute::planOf(*calleeGraph),
+                    calleeFrame,
+                    false);
             },
             false,
             runtimeGraph.nodeOrigin(runtimeNodeIndex));
+        // A counted answer the caller drops at this position (a void call, a result nothing
+        // reads) hands its one reference back here, as every back end does through this call.
+        result = camel::execute::finishCallResult(result, plan.dropsCallResultAt(at), &frame);
         frame.set(node->dataIndex, result);
         return NodeOutcome::Continue;
     }
@@ -1369,6 +1397,16 @@ struct MacroEvaluator::NodePolicy {
                     calleeFrame,
                     &runtimeGraph,
                     runtimeNodeIndex);
+                // The same call boundary as a call through a function value: the caller's
+                // pre-call rows and the callee's incoming rows belong to the position, whichever
+                // spelling the call has.
+                camel::execute::prepareCallFrame(
+                    plan,
+                    &frame,
+                    static_cast<uint32_t>(at),
+                    camel::execute::planOf(*calleeRuntimeGraph),
+                    calleeFrame,
+                    false);
             },
             false,
             runtimeGraph.nodeOrigin(runtimeNodeIndex),
@@ -1376,6 +1414,7 @@ struct MacroEvaluator::NodePolicy {
             true,
             // The direct invoke bound the callee's capture ports from the call's `with` inputs.
             true);
+        result = camel::execute::finishCallResult(result, plan.dropsCallResultAt(at), &frame);
         frame.set(node->dataIndex, result);
         return NodeOutcome::Continue;
     }

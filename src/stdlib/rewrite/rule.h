@@ -7,7 +7,8 @@
  * A rule declaration is two functions of the same parameters and a call that makes the rule from
  * them: the left function is the pattern, the right one what the matched value becomes. The
  * rule value is what the engines of this module take (a list of them is an ordinary array). It
- * holds the two function values, so it keeps the programs they belong to alive.
+ * holds the two function values and the condition, so it keeps the programs they belong to alive;
+ * it is a counted holder of each of them and gives the references back when it ends.
  *
  * A rule whose head declares type parameters or `with` parameters is the exception: it has no
  * function values to hold, and keeps the id of the templates it was registered under instead
@@ -101,6 +102,12 @@ class RuleObject final : public rtdata::Object {
     void print(std::ostream &os, const type::Type *type) const override;
 
     void updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
+    /// Gives back the references the rule took of its two sides and its condition when it was
+    /// made (see the constructor): called by the release that reaches zero and by the sweep of a
+    /// dead rule, once. Without it a rule made from run-time closures left the function values it
+    /// names with a count no one held in count mode, so the first call of the rule read a value
+    /// the counter had already freed.
+    void releaseReferences(rtdata::ReleaseQueue *queue) noexcept override;
 
   private:
     RuleObject(
@@ -110,7 +117,23 @@ class RuleObject final : public rtdata::Object {
         : Object(camel::core::rtdata::ValueKind::Rule, static_cast<uint32_t>(sizeof(RuleObject))),
           name_(name), twoWay_(twoWay), needs_(needs), constParams_(constParams), lhs_(lhs),
           rhs_(rhs), when_(when), ruleId_(ruleId), withValues_(std::move(withValues)),
-          action_(action), serial_(nextSerial()) {}
+          action_(action), serial_(nextSerial()) {
+        // A rule is a holder of the function values it names. The engine reads them long after
+        // the call that made the rule returned, and a call's rows give an argument's reference
+        // back at the return: without the rule's own reference a closure made for the rule (a
+        // side or a condition that captures a value, built by a BIND at run time) reached zero
+        // and was freed while the rule still pointed at it. A static function value has no count
+        // and this is a no-op on it.
+        if (lhs_ != nullptr) {
+            lhs_->retainCount();
+        }
+        if (rhs_ != nullptr) {
+            rhs_->retainCount();
+        }
+        if (when_ != nullptr) {
+            when_->retainCount();
+        }
+    }
 
     static uint32_t nextSerial();
 

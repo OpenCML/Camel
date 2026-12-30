@@ -10,7 +10,10 @@
  * gotovm.cpp, fastvm.cpp's interpreter exit and the Oper branch of
  * PrlSchedPass::executePreparedNode each had their own, and a call that forgets it applies
  * no rows. Here the list is one call, so no back end has a place left to forget it and no back end
- * has a place left to add a second one.
+ * has a place left to add a second one. The macro evaluator is the fifth caller of the same two
+ * entries: it runs an operator through `callOperator`, every other node through `runNode`, and a
+ * call it makes into another activation through the same call boundary as a back end
+ * (`prepareCallFrame`, `finishCallResult` and a frame end that gives its held counts back).
  *
  * `runNode` is that same call for every other node kind: a value's rows are laid out at the
  * position of the node that runs when they are due, and only the operator kind reaches its position
@@ -379,13 +382,13 @@ slot_t callOperator(const OperatorCallSite &site, Call &&call, bool parallelChai
     return runNode(site, std::forward<Call>(call), parallelChains);
 }
 
-/// The call boundary, shared by the four back ends: the caller's pre-call rows (the copies it
-/// retains for a constant, a capture or a per-round argument, and the handoffs that move references
-/// into the callee's formals), then the callee's incoming rows (the copies a formal with several
-/// uses prefetches, and the give-back of a formal that is never read). The caller must have bound
-/// the arguments into the callee's frame before the second half; the caller's own references are
-/// still in its slots for the first. This is the only place a call enters a frame with the count,
-/// so no back end can drop the handoff or the formal's own rows.
+/// The call boundary, shared by the four back ends and the macro evaluator: the caller's pre-call
+/// rows (the copies it retains for a constant, a capture or a per-round argument, and the handoffs
+/// that move references into the callee's formals), then the callee's incoming rows (the copies a
+/// formal with several uses prefetches, and the give-back of a formal that is never read). The
+/// caller must have bound the arguments into the callee's frame before the second half; the
+/// caller's own references are still in its slots for the first. This is the only place a call
+/// enters a frame with the count, so no back end can drop the handoff or the formal's own rows.
 inline void prepareCallFrame(
     const camel::runtime::ExecPlan &callerPlan, camel::core::context::Frame *caller,
     uint32_t callPosition, const camel::runtime::ExecPlan &calleePlan,
