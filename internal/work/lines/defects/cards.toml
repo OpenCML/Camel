@@ -40,3 +40,7 @@ id = "C-1216-1241"
 do = "1223（std::opt 改名与元数展开）引入 2 条新红（408 表）：opt.generic simplify_growth_budget.table_is_not_an_owner（growth_budget 后 verify 失败）与 opt.regions regions.survive_optimization_body（forward 跨块边）。修好补最小例。"
 done = "2 条对届时表转绿；std::opt 预算/内联与块边不变量恢复；最小例；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
 
+[[card]]
+id = "C-1216-1256"
+do = "函数体只含一个标签块（如 #strict { println(1); println(2) } 作体）时：builder 的 helper 图只剩最后一个 println；内联报 effect node ... neither a read of its value nor a place in its chain。查标签块作函数体时语句链与内联衔接。"
+done = "同例四后端按序打印 1 2；内联不再报 effect node；标签块作体与普通块等价；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
