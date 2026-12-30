@@ -420,19 +420,52 @@ inline void applyCalleeIncoming(
 /// The call boundary for a bytecode call, which names its position by the destination slot rather
 /// than by a node reference (`siteOfSlot` is the one translation). A call whose result is void has
 /// no slot to name and no position rows to apply.
-inline void prepareCallFrameForSlot(
+///
+/// `callerRows` and `calleeFormals` are the plan's answers for this call: a back end that compiled
+/// "no rows at the position" or "no incoming formals" as flags passes false and the boundary skips
+/// the half that would have run none. The caller's plan is one the back end already read for the
+/// call, so the lookup is not asked again here.
+inline void prepareCallFrameForSlotWithPlan(
     camel::core::context::Frame &caller, camel::runtime::gc_data_idx_t result,
-    const camel::runtime::ExecPlan &calleePlan, camel::core::context::Frame *callee,
-    bool parallelChains) noexcept {
-    if (result != 0) {
-        const OperatorCallSite site = siteOfSlot(caller, result, planOf(caller));
+    const camel::runtime::ExecPlan &callerPlan, const camel::runtime::ExecPlan &calleePlan,
+    camel::core::context::Frame *callee, bool parallelChains, bool callerRows,
+    bool calleeFormals) noexcept {
+    if (callerRows && result != 0) {
+        const OperatorCallSite site = siteOfSlot(caller, result, callerPlan);
         camel::runtime::applyRefEntriesBeforeCall(
             site.plan,
             &site.frame,
             site.position,
             parallelChains);
     }
-    camel::runtime::applyRefIncomingFormals(calleePlan, callee);
+    if (calleeFormals) {
+        camel::runtime::applyRefIncomingFormals(calleePlan, callee);
+    }
+}
+
+inline void prepareCallFrameForSlot(
+    camel::core::context::Frame &caller, camel::runtime::gc_data_idx_t result,
+    const camel::runtime::ExecPlan &calleePlan, camel::core::context::Frame *callee,
+    bool parallelChains) noexcept {
+    prepareCallFrameForSlotWithPlan(
+        caller,
+        result,
+        planOf(caller),
+        calleePlan,
+        callee,
+        parallelChains,
+        true,
+        true);
+}
+
+inline void applyTailCallRowsForSlotWithPlan(
+    const camel::runtime::ExecPlan &callerPlan, camel::core::context::Frame &caller,
+    camel::runtime::gc_data_idx_t result, bool parallelChains) noexcept {
+    if (result == 0) {
+        return;
+    }
+    const OperatorCallSite site = siteOfSlot(caller, result, callerPlan);
+    applyTailCallRows(site.plan, &site.frame, site.position, parallelChains);
 }
 
 inline void applyTailCallRowsForSlot(
@@ -441,8 +474,7 @@ inline void applyTailCallRowsForSlot(
     if (result == 0) {
         return;
     }
-    const OperatorCallSite site = siteOfSlot(caller, result, planOf(caller));
-    applyTailCallRows(site.plan, &site.frame, site.position, parallelChains);
+    applyTailCallRowsForSlotWithPlan(planOf(caller), caller, result, parallelChains);
 }
 
 /// Writes the captures an entry function value carries into the root frame of the graph it
