@@ -141,9 +141,13 @@ const CUDA_AWARE_MODULES = [
  * softmax (softmax_operators) and transformer (one_sgd_update). The plans that joined the directory
  * without a Python test of their own (block_residency, range_metadata, tiles_shapes,
  * host_scalar_conversion) are in the layer by their other cases only and do not move this number.
+ * 34 -> 35: `loop_invariant_upload_once` joined `gpu.tiles_transfer`
+ * (test/plans/gpu/tiles_transfer.plan.toml). The plan declares `cuda_free_device = true` for its
+ * Python tests and this one asks for an idle card in its `skip_unless`, so it reaches a device and
+ * counts in the layer.
  */
     export const EXPECTED_EXAMINED = 54
-export const EXPECTED_DEVICE_LAYER = 34
+export const EXPECTED_DEVICE_LAYER = 35
 
 function walkPlanFiles(dir, out = []) {
     let entries

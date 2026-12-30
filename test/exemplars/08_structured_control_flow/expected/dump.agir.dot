@@ -88,7 +88,7 @@ digraph GraphIR {
         N31 [label="DATA", type="DATA", origin=<ORIGIN>, span="25:44-25:46", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="string"];
         N32 [label="std:op/tag_null_value", type="OPER", role="export-capability", origin=<ORIGIN>, span="25:41-25:43", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="string"];
         N33 [label="PICK", type="PICK", role="branch-contract", origin=<ORIGIN>, span="25:41-25:43", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="string"];
-        N34 [label="onnx:save", type="OPER", role="effect;export-capability", accesses="rmw ambient fs", origin=<ORIGIN>, span="25:15-25:47", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="void!"];
+        N34 [label="onnx:save", type="OPER", role="effect;export-capability", accesses="write ambient fs", origin=<ORIGIN>, span="25:15-25:47", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="void!"];
         N35 [label="std:op/enter", type="OPER", role="export-capability", origin=<ORIGIN>, span="23:12-25:47", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="void!"];
         N36 [label="PICK", type="PICK", role="branch-contract", origin=<ORIGIN>, span="23:12-25:47", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="void!"];
         N37 [label="std:op/tag_is_error", type="OPER", role="export-capability", origin=<ORIGIN>, span="26:4-35:5", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="bool"];
