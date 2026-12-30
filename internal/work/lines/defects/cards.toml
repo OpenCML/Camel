@@ -64,3 +64,8 @@ done = "用例期望按 §6 改并规则 29 单列（各条 原文→新文＋§
 id = "C-1216-1299"
 do = "慢层红 limit.largest.value.no_crash.prl（不在 412 fast 表；12-30 daily-all slow 表既有、非 NEW、无卡认领）：prl 自 b4a016bffc4 走字节码、经函数值不嵌套，旧「每层 520 B」exit 1 期望过时；按 29 核规格改期望或修，写明依据。"
 done = "该条 slow 层转绿或期望更新+规则 29 单列（原文→新文+依据行）；点名 slow 读数原文；-Changed NEW 0；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1306"
+do = "850 报 gc-stress 四后端 rc=139——stream_fault_collect_counts（try 边界 + 计数状态交付 loop 帧保存；m1 栈 markObject←Frame::updateRefs←traceActiveFrames←safepoint←runLoop；来源 2cfb57cff8）。先答 develop(9bd62b22) 默认内存管理下复现不复现。"
+done = "develop 默认下复现/不复现答出；复现：最小例+根因+修好（四后端+gc-stress）；不复现：读数+最小例+判断（供落地后复查）。"
