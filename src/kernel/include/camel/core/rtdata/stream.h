@@ -244,6 +244,8 @@ class Stream : public rtdata::Object {
     size_t count_                   = 0;
     // `Region`: the recipe. The program outlives the stream (the stream is a value of a running
     // program), the captures are traced.
+    // program-holder-exempt: kept-by-another-root -- the stream is a value of the running program
+    // it names, and the run roots that program for as long as the stream lives.
     const camel::runtime::Program *program_ = nullptr;
     camel::runtime::GraphId graphId_        = {};
     uint32_t construct_                 = 0;

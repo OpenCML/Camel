@@ -1,0 +1,21 @@
+/**
+ * A string constant added to a draft and committed. The string is copied into the permanent
+ * space, which owns it for the life of the process, so the draft's static slot and the
+ * committed graph's pool hold it without a count of the value heap's to give back when the
+ * program ends.
+ */
+import { add_constant } from graph
+
+func subject() => int sync {
+    return 6
+}
+
+func main() sync {
+    let made = edit d from subject {
+        let s = add_constant(d, 'h36-string')
+    }
+    println(match made {
+        case error e => `commit refused: ${e.kind}`
+        case v => 'commit ok'
+    })
+}

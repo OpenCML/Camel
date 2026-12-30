@@ -58,6 +58,9 @@ struct FastVmCodeEntry {
     /// rather than reused, and its old JIT entry is dropped.
     std::uint64_t planEpoch = 0;
     /// The program whose table the bytecode was compiled under.
+    // program-holder-exempt: long-lived-cache -- the entry lives in the graph version's record and
+    // is keyed by the program and its table generation; a pin would keep every program that
+    // compiled the version alive, and a run that reuses the entry roots its program.
     const Program *program = nullptr;
     /// The table set of that program the code resolved its names in. A program can install a new
     /// table without changing identity, so the table is part of what the entry was made for.

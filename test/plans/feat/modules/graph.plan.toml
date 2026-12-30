@@ -987,6 +987,18 @@ args = ["--gc-stress", "safepoint=1", "${case}", "typed_constants::make", "std::
 expect_stdout_exact = "1\n1\n1\n1\n"
 timeout_ms = 30000
 
+# A value's count follows the storage that owns it: a string `add_constant` copies into the
+# permanent space is owned there for good, so at the end of the run the pool has no count of the
+# value heap's to give back.
+
+[[tests]]
+name = "add_constant_string_is_static"
+desc = "An edit adds a string constant and commits; the string is held in the permanent space, which never releases it, so the program ends without a release for a count the value heap never handed out."
+case = "../../../cases/modules/graph_add_constant_string.cml"
+args = ["${case}", "std::nvm"]
+expect_stdout_exact = "commit ok\n"
+timeout_ms = 10000
+
 # Region reads: a graph with the body only has no region column (region_of is null); after
 # inlining, the Inline regions and their parents are there.
 

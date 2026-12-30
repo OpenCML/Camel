@@ -57,6 +57,20 @@ using camel::runtime::Program;
 
 namespace {
 
+/// The graphs a pass is given through one root function value: the closure of the value (the
+/// graph it names and the tables its names resolve in), not every graph of a program. A pass is
+/// handed function values, so what it may read as given is what those values reach.
+void appendGivenClosureGraphIds(const ::Function *function, std::vector<uint32_t> &ids) {
+    if (function == nullptr || function->graph() == nullptr) {
+        return;
+    }
+    for (camel::runtime::GCGraph *graph : camel::runtime::collectReachableGraphs(*function)) {
+        if (graph != nullptr) {
+            ids.push_back(camel::runtime::toValue(graph->id()));
+        }
+    }
+}
+
 class CamelPassApplier final : public GraphIRPass {
   public:
     CamelPassApplier(
@@ -183,24 +197,11 @@ class CamelPassApplier final : public GraphIRPass {
         static const camel::core::type::TupleType *noClosure =
             camel::core::type::TupleType::create();
         givenGraphIds_.clear();
-        // The graphs the pass was given are the closure of each root function value: the graph and
-        // the environment table it carries, not every graph a program happens to hold. The
-        // library function is its own root function value; a function-valued `with` argument
-        // carries its closure already.
-        const auto collectGivenProgram = [this](const ::Function *function) {
-            if (function == nullptr || function->graph() == nullptr) {
-                return;
-            }
-            // The graphs the value reaches are its closure: the graph it names and the tables its
-            // names resolve in (`collectReachableGraphs(const Function &)`), not every graph the
-            // program the value was made in happens to hold.
-            for (camel::runtime::GCGraph *graph :
-                 camel::runtime::collectReachableGraphs(*function)) {
-                if (graph != nullptr) {
-                    givenGraphIds_.push_back(camel::runtime::toValue(graph->id()));
-                }
-            }
-        };
+        // The graphs the pass was given are the closures of the root function values it carries:
+        // the library function the pass is, the subject value it is applied to, and each
+        // function-valued `with` argument. Each value's closure is walked by the same rule the
+        // collector traces a function value by (`collectReachableGraphs(const Function &)`), not
+        // by walking every graph of a program.
         if (tool->program != nullptr && tool->graph != nullptr) {
             camel::core::mm::NoCollectionScope noCollection;
             // The graphs the library function reaches are read from the function value the pass
@@ -211,14 +212,14 @@ class CamelPassApplier final : public GraphIRPass {
                 camel::runtime::holderTableOf(*tool->program, tool->graph);
             ::Function *value =
                 ::Function::create(tool->graph, noClosure, camel::core::mm::autoSpace(), table);
-            collectGivenProgram(value);
+            appendGivenClosureGraphIds(value, givenGraphIds_);
             value->releaseCount();
         }
         // The subject is the function value the pipeline holds, with the captures it was made
         // with; its closure is given to the pass, not an edit the pass made.
         if (const ::Function *subjectFunctionValue = subjectFunction();
             subjectFunctionValue != nullptr) {
-            collectGivenProgram(subjectFunctionValue);
+            appendGivenClosureGraphIds(subjectFunctionValue, givenGraphIds_);
         }
         for (const CamelParam &param : params_) {
             if (param.code != TypeCode::Function || !args_.isFunction(param.name)) {
@@ -227,7 +228,7 @@ class CamelPassApplier final : public GraphIRPass {
             if (const auto *function = camel::core::rtdata::fromSlot<::Function *>(
                     args_.getFunction(param.name).value);
                 function != nullptr) {
-                collectGivenProgram(function);
+                appendGivenClosureGraphIds(function, givenGraphIds_);
             }
         }
         // The values of the `with` parameters are bound to the ports of the tool graph's root

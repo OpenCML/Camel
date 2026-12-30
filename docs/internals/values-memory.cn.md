@@ -33,7 +33,7 @@
 
 **对象头**：16 字节：虚表指针、`int32_t rc`、`uint8_t kind`（`ValueKind`，释放、复制、比较、取大小不经虚函数）、`uint8_t flags`（区域对象、计数分配登记、帧持有计数、图空间标记）、`uint16_t aux`。调试构建另加 8 字节（分配点编号与所属线程）。三态而非全原子，是因为无竞争的原子加减比普通加减贵一个数量级，而绝大多数值只在一个线程里生死。不计数的对象只有：字面量与编译器一侧的静态值、区域里的对象、图空间与类型空间里的东西；值指向类型不计数。
 
-**内存来源**（`MemorySource`）：`Counted` 值堆，`rc = 1` 起，由计数释放；`Region` 区域，带区域标志、`rc = 0`；`Static` 静态存储，与图同寿命（`src/compile/include/camel/compile/gir/arena.h#GraphArena` 交给值工厂，`isStaticValueStorage` 答真），`rc = 0` 且无区域标志，丢弃旧数据存储时不得把它还给值堆。内联孩子与所在值同源，构造期间另外分配的孩子按各自入口选来源。
+**内存来源**（`MemorySource`）：`Counted` 值堆，`rc = 1` 起，由计数释放；`Region` 区域，带区域标志、`rc = 0`；`Static` 静态存储，`rc = 0` 且无区域标志，由不按计数释放其存储的空间拥有——编译期图的静态区（`src/compile/include/camel/compile/gir/arena.h#GraphArena`）与永久空间（`mm::permSpace()`，类型、布局和 `add_constant` 复制进去的字符串）都是这种空间，在 `isStaticValueStorage` 答真，值工厂于是不给计数；丢弃旧数据存储时不得把它还给值堆。内联孩子与所在值同源，构造期间另外分配的孩子按各自入口选来源。
 
 **各种值**：
 - 字符串：不可变 UTF-8；字节内联或指向数据块（来自 `Bytes`、文件、内存映射的长字符串不复制）。`Bytes`：不超过 256 字节内联，否则数据块。

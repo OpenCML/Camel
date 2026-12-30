@@ -889,9 +889,9 @@ ExpandResult expandDefinition(
     const uint64_t origin     = draft.nodeOrigin(node);
     {
         // The definition is one graph of a program of its own: the graph and the table its
-        // module's names resolve in are the whole program the adoption takes in.
+        // module's names resolve in are the closure the adoption takes in.
         camel::core::mm::NoCollectionScope noCollection;
-        session.adoptProgram(
+        session.adoptClosure(
             definition->graph,
             definition->program->enclosingTable(definition->graph));
     }

@@ -280,6 +280,9 @@ internFillSlots(std::span<const camel::runtime::gc_slot_idx_t> slots);
 /// What a BIND compiled to bytecode keeps: the function the bound graph is a value of, which
 /// does not change once the program is fixed.
 struct BindTarget {
+    // program-holder-exempt: long-lived-cache -- a target is interned for the process
+    // (internBindTarget) and a pin would keep every program a bind was compiled in alive; the
+    // bytecode that keeps its pointer is the code entry of the program it names.
     const camel::runtime::Program *program          = nullptr;
     camel::runtime::GraphId graph                   = camel::runtime::kInvalidGraphId;
     const camel::core::type::TupleType *closureType = nullptr;

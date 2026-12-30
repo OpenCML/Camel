@@ -41,6 +41,8 @@ struct ClosureExpansion {
     /// The expanded graph: the code with the captures as its leading ordinary parameters.
     rt::GCGraph *graph = nullptr;
     /// The program that holds `graph`; the walk reads the code's names there (`state.program`).
+    // program-holder-exempt: kept-by-another-root -- the draft group beside it owns `graph` and
+    // `program` until the expansion goes.
     const rt::Program *program = nullptr;
     /// The types of the leading capture parameters, in capture order.
     std::vector<Type *> captures;

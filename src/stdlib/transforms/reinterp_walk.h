@@ -400,6 +400,8 @@ class ReinterpWalk {
     const ::Tuple *captured_;
     /// The program this walk's body is read from: the build's, or the program a captured function
     /// value names when its code is lifted (see the constructor).
+    // program-holder-exempt: kept-by-another-root -- the build's program is rooted for the run;
+    // a captured value's program is held by the value whose code is lifted.
     const camel::runtime::Program *program_;
     /// The source is a closure's code graph: its capture ports are lifted as the lifted closure's
     /// ports, typed by the lift, instead of being read as constants of the closure a value carries.

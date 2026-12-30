@@ -79,6 +79,29 @@ inline Type *tryBlockExitType(Type *bodyResult) {
     return camel::core::type::TupleType::fallible(bodyResult);
 }
 
+/// Whether a block statement is a local function declaration: a FUNC node with a name. It is a
+/// statement, not a value the block hands on.
+inline bool isLocalFunctionDeclaration(const gct::Node *statement) {
+    return statement != nullptr && statement->type() == gct::NodeKind::FUNC &&
+           !statement->name().empty();
+}
+
+/// The statement a block hands its value on through: its last statement that is not a local
+/// function declaration. Null when the block has none.
+inline gct::node_ptr_t blockTailStatement(const gct::Node *block) {
+    if (block == nullptr) {
+        return nullptr;
+    }
+    for (size_t i = block->size(); i > 0; --i) {
+        const gct::node_ptr_t statement = block->at(i - 1);
+        if (isLocalFunctionDeclaration(statement)) {
+            continue;
+        }
+        return statement;
+    }
+    return nullptr;
+}
+
 /// Whether a position of this type takes no value (the graph builder's `isVoidGraphExitType`).
 inline bool takesNoValue(Type *type) { return type == nullptr || type->code() == TypeCode::Void; }
 

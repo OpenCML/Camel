@@ -103,6 +103,8 @@ struct InheritedProgram {
     }
     ~InheritedProgram() { thread_.program = saved_; }
     GcGate::ThreadState &thread_;
+    // program-holder-exempt: borrow-or-foreign-type -- the thread's previous program, put back
+    // when the scope ends; the run or activation that installed it holds it for the scope.
     const camel::runtime::Program *saved_;
 };
 

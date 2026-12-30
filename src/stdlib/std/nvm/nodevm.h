@@ -132,8 +132,11 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     struct NodeWalk {
         static constexpr size_t kNoPosition = std::numeric_limits<size_t>::max();
 
-        camel::runtime::GCGraph *runtimeGraph  = nullptr;
-        ctx::Frame *frame                      = nullptr;
+        camel::runtime::GCGraph *runtimeGraph = nullptr;
+        ctx::Frame *frame                     = nullptr;
+        // program-holder-exempt: kept-by-another-root -- the program the walk's call ids are read
+        // in: the run's (rooted by RunPrograms::beginAt) or a callee value's closure program, held
+        // by the value for the call.
         const camel::runtime::Program *closure = nullptr;
         const camel::runtime::ExecPlan *plan   = nullptr;
         std::span<const gc_node_ref_t> nodes;
