@@ -1533,3 +1533,10 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - 落点：**develop = `22787cddeed6`**（由 `5da094b7a642` 快进）；tag `promotion/420`；record 枝 `record/promotion-420-22787cddeed6` = `32f94db1b49b`（records `aed44206ed2b`，durations `32f94db1b4`）；**records 落 integration = `c8aa46f20d5d`**（父 `e149ec07d9` + `aed44206ed2b`）；68j（`ecb45fcbb6`）在链上；1318 未落。
 - 其他：retention dropped 418（2 kept）；daily-all started；layer tree 938 s（plan 856.7、load 23.59）、checks 1 run/0 failed（393 s）；gpu-plans 0 red；[plans] 556。merge-seat-1 待命；420 起跑后无 421。
 - 1309 卡已关（68j）；1315 已交回进 68k（seat-2 预检完、等 heap 回落起批）；1316 绑定 refcount-base（1315 车道）待「起」。
+
+## 2026-12-31T08:20+08:00 421 已发布（自动）
+- job `20261230-234504-6917e291`；钉 `6917e291dbde1f82bb876cc0955cf8ecf0e9ba06`；07:45:04.467 → 07:57:52.577（12m48.1 s）；phase done；**verdict `no new red`**；`newReds=[]`、`newCrashes=[]`；compile `{exit:0, seconds:158}`。
+- **本趟层=仅 fvm**（420pin→421pin 只多 68k 的 `src/stdlib/rulesets/vmap.cml`，不声明其它后端 → promote 取 default fvm）：`[layer] backends: fvm -- default (fvm)`；`[records] 6908 cases, 30 red, 0 new, 0 new crash`；`[gpu] 0 red, 0 new`；`[known] 7`；`[unread] 8 red copies of the baseline were not read here`（6 条 nvm 红拷贝：loop_gradient.for_while/struct_weight/two_states/two_tangent_states、autodiff_library_reverse two_loops、open_shape_loop_round_counts）；421 表头：37 failed in this layer、7 known、38 left、8 not read carried from baseline；红表 420→421 各 40 行、12 行差异（6 条 nvm 行改为 unread 说明、同 6 名）；`[card] 140 statements / 139 spent`；`cards_at_publish={read_at:6917e291dbde, known_by_card:[], unowned:[]}`。
+- **落点**：develop = `6917e291dbde`（`develop_before 22787cddee`，快进）；tag `promotion/421`；record 枝 `record/promotion-421-6917e291dbde` = `ce753bd09965`（records `50ebbba23bed`）；records 落 integration = `5a12ad405cf5`（parents `6917e291dbde` + `50ebbba23bed`）；retention 丢 419（留 2）；daily-all 已起。
+- 计时：compile 158 s；layer tree exit 1（transfer 17.6 + wait 0.0 + build 49.5 + plan 593.0 + load 25.21；total 671 s）；checks 1 run/0 failed（273 s）；gpu-plans exit 0；`[plans] 556`；host load 25.21–44.97。
+- 下一步：68l 等 1321/1269/1246-1/1301/1320/1254/1279/1154（850/1316/1218/1281/1282 视交回）；1318 快车道（D-1231-64）在 merge-seat-2。
