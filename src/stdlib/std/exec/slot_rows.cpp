@@ -324,9 +324,6 @@ eachPositionRefusal(const GCGraph &graph, const ExecPlan &plan, const ExecLoop &
     if (loop.handsOutARun) {
         return "each-position-run";
     }
-    if (loop.hasSpaceCap) {
-        return "each-position-spacecap";
-    }
     if (loop.position >= count || loop.begin > loop.testAt || loop.testAt >= loop.position ||
         plan.topo[loop.position] >= graph.nodeCount()) {
         return "each-position-order";
@@ -342,10 +339,18 @@ eachPositionRefusal(const GCGraph &graph, const ExecPlan &plan, const ExecLoop &
     }
     const camel::core::type::Type *spaceType =
         graph.view().typeOf(valueBehindGates(graph, norm[0]));
+    const size_t bodyPorts = graph.view().regionParameters(loop.bodyRegion).size();
     if (spaceType != nullptr && spaceType->code() == camel::core::type::TypeCode::Tuple) {
-        return "each-position-space";
+        // A space written as several sequences: the round's number and the round's index are
+        // its first two ports, then one per stream component the run pulls. The counted
+        // components are read by the body at the round's number, so a space with no stream
+        // (nothing the run pulls) is not this shape.
+        if (loop.cursorSlot == UINT32_MAX || bodyPorts != 2u + loop.cursorCount) {
+            return "each-position-space";
+        }
+        return nullptr;
     }
-    if (graph.view().regionParameters(loop.bodyRegion).size() != 1) {
+    if (bodyPorts != 1 && !(bodyPorts == 2 && loop.indexPortSlot != 0)) {
         return "each-position-ports";
     }
     return nullptr;
@@ -1686,9 +1691,24 @@ void planSlotRows(
                     refuseDeliver("loop-deliver-filter");
                     return;
                 }
-                if (loop.hasSpaceCap) {
-                    refuseDeliver("loop-deliver-spacecap");
-                    return;
+                const bool tupleStreams =
+                    loop.iterates && loop.cursorSlot != UINT32_MAX &&
+                    graph.view().typeOf(iterableNode) != nullptr &&
+                    graph.view().typeOf(iterableNode)->code() == camel::core::type::TypeCode::Tuple;
+                // The body's ports before its state's: its first port (the element, or the round's
+                // number when the space is several sequences one of which is a stream), an EACH's
+                // index when it has one, and then one port per stream component the run pulls.
+                size_t bodyLead = 0;
+                if (loop.iterates) {
+                    if (tupleStreams) {
+                        bodyLead = loop.join != ExecLoop::Join::Loop ? 2u : 1u;
+                        bodyLead += loop.cursorCount;
+                    } else {
+                        bodyLead =
+                            1u + (loop.join != ExecLoop::Join::Loop && loop.indexPortSlot != 0
+                                      ? 1u
+                                      : 0u);
+                    }
                 }
                 const size_t lead = loop.iterates ? 1u : 0u;
                 // An EACH over a range names the interval's two bounds as its normal inputs after
@@ -1771,7 +1791,6 @@ void planSlotRows(
                                                          ? plan.topoIndexByRef[resultNode]
                                                          : UINT32_MAX;
                     const auto bodyPorts           = graph.view().regionParameters(loop.bodyRegion);
-                    const size_t bodyLead          = loop.iterates ? 1u : 0u;
                     if (home <= 0 || home != loop.bodyResultSlot || loop.stateSlot <= 0 ||
                         resultNode >= nodeCount || resultPos == UINT32_MAX ||
                         resultPos <= loop.testAt || resultPos >= loop.position || loop.begin == 0 ||
@@ -2118,7 +2137,6 @@ void planSlotRows(
                                                          ? plan.topoIndexByRef[resultNode]
                                                          : UINT32_MAX;
                     const auto bodyPorts           = graph.view().regionParameters(loop.bodyRegion);
-                    const size_t bodyLead          = loop.iterates ? 1u : 0u;
                     if (home <= 0 || home != loop.bodyResultSlot || loop.stateSlot <= 0 ||
                         resultNode >= nodeCount || resultPos == UINT32_MAX ||
                         resultPos <= loop.testAt || resultPos >= loop.position ||
