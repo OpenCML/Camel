@@ -20,6 +20,7 @@
 #include "camel/runtime/node_operator_view.h"
 #include "jvp.h"
 #include "lift.h"
+#include "lifted_operator.h"
 #include "refusal_readings.h"
 #include "walk_stop.h"
 
@@ -47,6 +48,7 @@
 #include <array>
 #include <memory>
 #include <numeric>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -2512,7 +2514,6 @@ struct Half {
         if (body == nullptr) {
             return std::nullopt;
         }
-        const std::string_view uri = body->uri();
         if (isLiftedSelf(ref, node)) {
             // `jvp(v)` in lifted code is the lifted self of the source-world value `v`: the value
             // itself is what the source-world half holds, so the reduction hands the operand's
@@ -2529,19 +2530,23 @@ struct Half {
             copyOf[ref] = inputs.front();
             return true;
         }
-        std::string primalUri;
-        if (uri == "transforms:lift_first_with_as_param") {
-            primalUri = "transforms:first_with_as_param";
-        } else if (uri == "transforms:lift_split_transpose") {
-            primalUri = "transforms:split_transpose";
-        } else if (uri == "transforms:lift_transpose") {
-            primalUri = "transforms:transpose";
-        } else if (uri == "transforms:reinterp" || uri == "transforms:jvp") {
-            primalUri = std::string(uri);
-        } else {
-            return std::nullopt;
+        // The primal of a lifted operator, from the one table both directions read
+        // (`lifted_operator.h`): a lift is asked as a lift, by the operator-table id, never by URI
+        // text. `jvp` and `reinterp` keep their own name in lifted code, so their source-world copy
+        // is the same operator.
+        const std::optional<LiftedOperatorPair> liftPair = liftPairOfLifted(body->oper);
+        camel::core::OperId primal = liftPair.has_value() ? liftPair->primal : camel::core::kNoOper;
+        if (primal == camel::core::kNoOper) {
+            static const camel::core::OperId jvpOper =
+                camel::core::OperatorTable::instance().intern("transforms:jvp");
+            static const camel::core::OperId reinterpOper =
+                camel::core::OperatorTable::instance().intern("transforms:reinterp");
+            if (body->oper != jvpOper && body->oper != reinterpOper) {
+                return std::nullopt;
+            }
+            primal = body->oper;
         }
-        const gc_node_ref_t made = draft.addOperNode(sourceType, nullptr, primalUri);
+        const gc_node_ref_t made = draft.addOperNode(sourceType, nullptr, primal);
         placeCallArguments(made, ref, inputs);
         copyOf[ref] = made;
         return made != rt::kInvalidNodeRef;

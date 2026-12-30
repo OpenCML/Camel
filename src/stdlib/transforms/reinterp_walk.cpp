@@ -186,7 +186,7 @@ std::optional<GraphId> ReinterpWalk::liftedFunction(
     const rt::GCGraph &graph, GraphId graphId, const ::Tuple *captured, FunctionType *&signature,
     std::string &why, const rt::Program *program) {
     const bool closed  = captured == nullptr || captured->size() == 0;
-    const uint64_t key = calleeKey(graphId);
+    const std::string key = calleeKey(graphId);
     if (closed) {
         if (const auto known = state_.callees.find(key); known != state_.callees.end()) {
             signature = state_.calleeTypes.at(key);
