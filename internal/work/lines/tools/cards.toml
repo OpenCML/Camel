@@ -2,3 +2,8 @@
 id = "C-1216-1236"
 do = "测试自己起 camel 不给缓存目录→在用例源旁写 __cmc__，同趟后面的缓存用例读到命中。四处：cppexec/run.py（六处 [CAMEL…]）、debugger/client.mjs（三个 start）、lsp/client.mjs、transformer_training_step.py（cache_root 空）。"
 done = "四处默认把缓存指到 CAMEL_TEST_TMPDIR；自己带缓存参数的不动；dap_cache_origins 要源旁缓存处显式说明；LSP 无缓存参数——查为什么写、缺陷另报；跑完 -Changed（四处涉及计划）后 test 下 __cmc__ 为 0；树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1243"
+do = "camel-ls 分析用户源时模块缓存全局根为空，默认把 `__cmc__/<stem>.cmc` 写源旁，且无 `--cache-dir`/`--no-cache` 开关（`src/tools/lang-server/main.cpp`、`AnalysisOptions` 无 cache 字段）。给 lang-server 一个指缓存根或关缓存的最小开关。"
+done = "lang-server 可指缓存根或不起缓存；分析用户源后源旁不出现 `__cmc__`；-Changed 对届时表 NEW 0；树净/枝底/尖/merge-tree。"
