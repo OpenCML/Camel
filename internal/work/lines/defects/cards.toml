@@ -39,3 +39,8 @@ done = "显式类型实参调用的模板与 with 绑定取检查器已选记录
 id = "C-1216-1225"
 do = "1177 合入与 grad 切库版（甲）的前置：嵌套 grad 捕获变量 x 的切向（d 恒 = ∂inner/∂y，缺 x·∂v/∂x；7 变体表在 1177 交回；主线现为拒绝）。修法：捕获与参数同一件事，内层 cut 的 lin 对会变的捕获也收切向、捕获表与参数表同路，不为嵌套另开分支；1196 同处并着修。"
 done = "7 变体全对（期望 d = x·∂v/∂x + v：2、3、4、2、3、2、2）且四后端一致；-Changed NEW 0；树净。"
+
+[[card]]
+id = "C-1216-1226"
+do = "1196 余步 vjp 段：1177+1225 落点后在新尖重验 `jvp_closure_call.vjp_wrapped_closure_composition` 四后端（现 known_fail 标 1177/owner lane-reds-448，ends_when `prints \"y=36.0 d=(24.0)\"`）；绿则摘该 mark（5 行 known_fail*）。"
+done = "该条四后端按 y=36.0 d=(24.0) 过（或按规格点名拒绝）；known_fail 行摘净；-Changed 对届时表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
