@@ -241,93 +241,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     camel::compile::cache::LoadedUnits &loadedUnits() { return program_->loadedUnits_; }
     const camel::compile::cache::LoadedUnits &loadedUnits() const { return program_->loadedUnits_; }
 
-    /// Records what the program is made of: the root graph's subgraphs as this build left them,
-    /// by identity. Called at the end of a build that calls an entry (a `buildClosure` with
-    /// `callEntry`), which is the last moment the program's composition is the build's.
-    ///
-    /// A module declared into this builder *after* that build is another program's: a pass the
-    /// pipeline loaded (`UserDefinedModule::compileAsProgram` declares the module into a builder
-    /// of its own, but the operator definitions its tool needs are built here), the definition
-    /// library of an operator, an instance of a generic rule built where the rule is applied.
-    /// Each of those makes graphs on this root graph, and the program whose builder this is must
-    /// not take them: one builder serves one program (design principles 14.1), and a program's
-    /// composition is what its build linked.
-    void freezeProgram();
-    /// Numbers the units' graphs as one program: `linkOrder_` decides the order, and a unit's ids
-    /// are `base + local`. Today the ids a build hands out are already that concatenation (a unit's
-    /// graphs are allocated while it is built, and the units are built in `linkOrder_`), so this
-    /// verifies rather than rewrites. A mismatch is the reading that `linkOrder_` missed a unit or
-    /// `rootSubGraphOwners_` gave a graph to the wrong one: it is reported, not corrected.
-    void linkUnits();
-    /// Reads the numbering `linkUnits` wrote: the units against the segments, the ids against the
-    /// rows, and the two counts of ids the program holds. A unit the rows missed, or an id that is
-    /// not its row's base plus its place, shows here.
-    void reportUnitLink() const;
-
-    /// Puts the root graph back to what `freezeProgram` recorded, erasing the subgraphs added
-    /// since. Answers false when no build of this builder froze a program. The one reader that
-    /// runs after a program build -- the encoding of the entry program
-    /// (`SourceModuleFrontEnd::encodeProgram`) -- asks for it, so that the program it encodes is
-    /// the one the compiler built.
-    bool pruneToTheProgram();
-
-    /// What the built program says about each of its units, as the readings below count it: how
-    /// many graphs of the program a unit owns at the top level, the block of graph ids they hold,
-    /// and the unit's piece of the program -- its segment. A compile per unit cuts on these, and
-    /// none of them changes the build: both walks are readings of what the build left, and the two
-    /// `report*` functions format the same numbers they always printed.
-    struct UnitNumbers {
-        /// One unit's numbers.
-        struct Unit {
-            /// The unit's module: the name and the path a record of it writes are read here.
-            const camel::core::module::Module *module = nullptr;
-            /// 1 when the unit has a segment of its own. A segment is a unit's part of the program
-            /// -- the root subgraphs it owns and the graphs nested in them (`reportUnitOwnership`)
-            /// -- so a unit is one segment and this is 1; 0 is a unit that owns no graph, and then
-            /// its top-level values are root nodes, which are not a segment.
-            std::uint32_t topLevelSegments = 0;
-            /// The graphs the unit's segment holds: its own root subgraphs and the graphs nested in
-            /// them. The count `reportUnitOwnership` calls `segment graphs`, per unit.
-            std::uint32_t segmentGraphs = 0;
-            /// The graphs of the program the unit owns at the top level: the count `graphs` of
-            /// this unit in `reportUnitNumbers`. A generic instance the unit asked for at the top
-            /// level is one of them, and is also named in `genericInstances`, so the two counts are
-            /// not added together.
-            std::uint32_t functionGraphs = 0;
-            /// The first and the last graph id of that block. A graph id comes from one counter per
-            /// context, so the ids a unit's graphs get depend on how much of the program was built
-            /// before it: the base is where its block starts.
-            std::uint32_t base = 0;
-            std::uint32_t span = 0;
-            /// Whether the block is the count of its graphs, i.e. no id inside it belongs to
-            /// another unit.
-            bool contiguous = false;
-            /// A digest of the ids taken relative to the base: order-independent, because the order
-            /// the graphs inside a unit were made in is another question, so two builds of one unit
-            /// answer it the same whatever else was built first.
-            std::uint64_t relativeIds = 0;
-            /// The generic instances the unit asked for at the top level, by the name the graph
-            /// carries (`template<type arguments>`, qualified by the module that declares the
-            /// template when it has a name). Sorted, because the order the graphs were made in is
-            /// not the unit's.
-            std::vector<std::string> genericInstances;
-        };
-        /// Every root subgraph of the program, and how many of them a unit owns.
-        std::uint32_t graphs = 0;
-        std::uint32_t owned  = 0;
-        /// `graphs - owned`: the graphs whose owner the build did not record.
-        std::uint32_t nested = 0;
-        /// The units that have a segment.
-        std::uint32_t segments = 0;
-        /// The units, in the order their builds took them.
-        std::vector<Unit> units;
-    };
-
-    /// The numbers `reportUnitNumbers` prints and the segment half of `reportUnitOwnership`, as
-    /// data. A reading of the build from what it left: answers zeros before one, or when there is
-    /// no root graph.
-    UnitNumbers unitNumbers() const;
-
     /// The in-memory manifests of the program's units, in declaration order. The rows are what
     /// the build installed and what each module's environment table holds, not an encoded body;
     /// after a loaded body is linked the same rows name its installed graph ids. `filled` is set
@@ -960,10 +873,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// against the modules of this program.
     camel::core::type::StableTypeContext stableTypeContext() const;
 
-    /// Records that `unit` has just been given a graph, and with it the first id it was handed:
-    /// the position in `linkOrder_` is the numbering order of the program (`linkUnits`).
-    void noteUnitBuilt(const ModuleUnit *unit);
-
     // A top-level declaration of a module that is built when first needed (step two): a value
     // declaration (`let`/`var`, one or several names) or a function.
     enum class BuildState { Declared, Building, Built, Failed };
@@ -1169,9 +1078,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         /// build-host path (`Context::moduleIdentity`).
         std::string moduleKey;
         std::uint32_t declarationOrder = 0;
-        std::uint32_t linkOrder        = 0;
-        std::uint32_t base             = 0;
-        std::uint32_t span             = 0;
         bool entry                     = false;
         bool hasSegment                = false;
         bool fromCache                 = false;
@@ -1329,7 +1235,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// cannot collide today. A compile per unit gives each unit its own counter (handoff section 6,
     /// step 2), and then the unit has to be part of the name or two units' 13 is one 13. Everything
     /// in one builder that keys on a graph id is keyed this way instead; the id a loaded program
-    /// gives the graph is `base + local`, computed when the segments are linked, never here.
+    /// gives the graph is the one its build or its loaded body gave it, never here.
     struct UnitGraphKey {
         const ModuleUnit *unit = nullptr;
         uint32_t local         = 0;
@@ -1698,14 +1604,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // That count is the reading a compile per unit starts from, and it is zero or the split is not
     // sound.
     void reportUnitOwnership() const;
-    // Reads the program the build froze (`freezeProgram`) as the segments a compile per unit would
-    // cut it on, and logs what the segments are made of and which of their graph references leave
-    // them. A graph names another graph one way only -- an entry of its reference table, by
-    // `GraphId` -- so a reference that lands in another segment is the one a segment cannot carry
-    // alone: it would have to name a graph the loaded program numbers. A reference to a graph the
-    // frozen program does not hold is counted apart, because pruning can take a graph a body still
-    // names. Called after the freeze, where the program is the graphs it linked.
-    void reportProgramReferences() const;
     // Makes the root graph the first time a module is declared.
     void ensureRootGraph();
     // The exit of the root graph: the call of the entry function — `main` for a program, the
@@ -3874,13 +3772,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// guard questions were answered from the cache, and how many distinct (function, type
     /// arguments) pairs those questions were about.
     void logPredicateCounts();
-    /// The reading a compile per unit starts from: for each unit, how many graphs of the program it
-    /// owns, the base its ids start at, whether that block is contiguous, and a digest of the ids
-    /// taken relative to that base. A graph id comes from one counter per context
-    /// (`context.graphIds().allocate()`), so the ids a unit's graphs receive depend on how much of
-    /// the program was built before it: the digest says whether the unit's own numbering is the
-    /// same whatever the order, and the base says how far the block moved.
-    void reportUnitNumbers();
     /// Switches the builder to the module a condition is written in for as long as it lives:
     /// the search for a predicate is the declaration's, wherever the selection happens.
     class ConditionContext;
@@ -6477,8 +6368,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
     };
 
     /// The state a program's build keeps, apart from the state of the unit being built: the modules
-    /// of the program, the one root graph every module's top level writes into, which unit owns
-    /// which graph, the composition the freeze recorded, and the export table. A builder of a
+    /// of the program, the root graph their top graphs are assembled into, which unit owns which
+    /// graph, the units the program holds, and the export table. A builder of a
     /// program holds exactly one of these; the units' builders of a compile per unit reach the same
     /// one, so what is true of the program is kept in one place and what is true of a unit is kept
     /// with the unit.
@@ -6529,6 +6420,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // spliced: the program's closure for an entry build, the library's closure for a library
         // build on the same builder.
         std::vector<ModuleUnit *> assemblyUnits_;
+        // The unit the program calls an entry: the entry unit's closure build sets it, and a
+        // library build on the same builder leaves it as the program's. A library built as a
+        // program of its own is the entry of that program (the unit its entry function is in).
+        ModuleUnit *entryUnit_ = nullptr;
         // The next id a compile-time unit top graph takes; its range is outside the program's.
         std::uint32_t nextUnitTopGraphId_ = kUnitTopGraphIdBase;
         // The top-level generic instances the build asked for, in the order they were made. A
@@ -6607,39 +6502,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // only once; an origin only a concrete callback reaches is still reported here.
         std::unordered_map<const GenericTemplate *, std::unordered_set<camel::source::origin_id_t>>
             resourceViolationOrigins_;
-        // ---- How a unit's graphs become the program's ----
-        // The units in the order a graph id was first handed out for them (`noteUnitBuilt`), which
-        // is the order the numbering of the whole program takes: a unit's ids are `base + local`,
-        // `base` being what the units before it gave. It is the build order and not the order the
-        // units are declared in: a unit built on demand -- the prelude is one -- comes first here
-        // though nothing imports it, and `unitOrder_` stays the declaration order for its readers.
-        std::vector<const ModuleUnit *> linkOrder_;
-        // What each unit's build left behind, one row per `linkOrder_` entry and in that order.
-        // `firstGraphId` is the `base` the unit's ids start at and `graphCount` how many it gave.
-        struct UnitBuild {
-            // The unit this stretch of ids belongs to, or nullptr for the stretch no unit owns --
-            // the graphs the build made before a unit was in force. Either way the stretch is a
-            // row, so every id the program has is in exactly one of them.
-            const ModuleUnit *owner    = nullptr;
-            bool built                 = false;
-            bool failed                = false;
-            std::uint32_t firstGraphId = 0;
-            std::uint32_t graphCount   = 0;
-        };
-        std::vector<UnitBuild> unitBuilds_;
-        // The reading `linkUnits` took of the unit builders' assembly against `linkOrder_`: how
-        // many graphs were not at their `base + local`, how many units were split, and how many
-        // ids between 0 and the highest graph had no graph at all. Zero is the identity the
-        // numbering rests on; the report reads them, and nothing is renumbered here.
-        std::uint32_t linkOffBase_        = 0;
-        std::uint32_t linkSplit_          = 0;
-        std::uint32_t linkHoles_          = 0;
-        std::uint32_t linkExaminedUnits_  = 0;
-        std::uint32_t linkExaminedGraphs_ = 0;
-        // The program's composition as its build left it (`freezeProgram`), by identity, and
-        // whether a build recorded one at all.
-        std::vector<compile_graph_ptr_t> programGraphs_;
-        bool programFrozen_ = false;
         // The program's export table (see the constructors): `exports_` points at `ownExports_`
         // for a builder of a program of its own, or at the context's table for the context's
         // program. Never at a module's table: that is the module's own (native) declarations.

@@ -834,18 +834,6 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         camel::runtime::Program &program, bool freshIds) override {
         const auto root =
             std::static_pointer_cast<camel::compile::gir::DraftGraphBuilder>(graph);
-        if (!freshIds) {
-            // The entry program is what its build linked. A module declared into this program's
-            // builder after that build -- a pass library the pipeline loaded and the definition
-            // library of an operator its tool needed -- made its graphs on this root graph, and
-            // they are another program's: the entry program holds what the program's own
-            // `buildClosure` left (Builder::pruneToTheProgram), not what was laid on top of it
-            // afterwards.
-            if (auto session = module.context()->graphBuildSession()) {
-                std::static_pointer_cast<camel::compile::gir::Builder>(session)
-                    ->pruneToTheProgram();
-            }
-        }
         std::unordered_map<camel::runtime::GraphId, std::string> directCalleeKeys;
         std::vector<camel::compile::gir::graph_ptr_t> unitGraphs;
         if (freshIds) {

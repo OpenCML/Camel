@@ -650,112 +650,6 @@ void Builder::reportUnitOwnership() const {
         crossRef.empty() ? crossGraph : crossRef);
 }
 
-void Builder::reportProgramReferences() const {
-    if (!program_->programFrozen_ || program_->programGraphs_.empty()) {
-        return;
-    }
-    if (!::Logger::ShouldEmit(::LogLevel::Info, "ProgramReferences")) {
-        return;
-    }
-    // The program is the graphs the freeze recorded, and its segments are the units those graphs
-    // belong to. A graph's owner is the unit whose build made it (`program_->rootSubGraphOwners_`);
-    // a graph the table does not name belongs to the entry unit, because that is the unit the
-    // program is built from.
-    std::unordered_map<const ModuleUnit *, std::size_t> segmentGraphs;
-    std::unordered_map<camel::runtime::GraphId, const ModuleUnit *> ownerOfGraphId;
-    for (const compile_graph_ptr_t &graph : program_->programGraphs_) {
-        const auto found = program_->rootSubGraphOwners_.find(graph.get());
-        const ModuleUnit *owner =
-            found != program_->rootSubGraphOwners_.end() ? found->second : currentUnit();
-        ownerOfGraphId[graph->graphId()] = owner;
-        if (owner != nullptr) {
-            ++segmentGraphs[owner];
-        }
-    }
-    std::size_t segmentTotal = 0;
-    std::string segmentNames;
-    for (const ModuleUnit *unit : program_->unitOrder_) {
-        const auto found = segmentGraphs.find(unit);
-        if (found == segmentGraphs.end()) {
-            continue;
-        }
-        segmentTotal += found->second;
-        if (!segmentNames.empty()) {
-            segmentNames += ",";
-        }
-        segmentNames += unit->module->name();
-    }
-    // One reference per entry of a graph's reference table. What it means for the cache: the same
-    // segment, another segment (the reference the segment cannot carry alone), or a graph the
-    // frozen program does not hold (pruning took it, and the body still names it).
-    std::size_t sameSegment   = 0;
-    std::size_t crossSegment  = 0;
-    std::size_t notInProgram  = 0;
-    std::size_t namelessFuncs = 0;
-    std::string firstCross;
-    std::string firstNotInProgram;
-    for (const compile_graph_ptr_t &graph : program_->programGraphs_) {
-        const auto found = program_->rootSubGraphOwners_.find(graph.get());
-        const ModuleUnit *owner =
-            found != program_->rootSubGraphOwners_.end() ? found->second : currentUnit();
-        const camel::graph::DraftGraphAdapter view(graph->view());
-        for (const camel::graph::NodeRef ref : view.nodes()) {
-            if (view.kindOf(ref) != camel::graph::NodeKind::Func) {
-                continue;
-            }
-            if (camel::runtime::isValid(graph->view().calleeIdOf(ref))) {
-                continue;
-            }
-            // A FUNC node that names no callee yet. It calls nothing the graph stores: whatever it
-            // becomes is decided when the function value is built, so it is not a reference of the
-            // graph and is counted here so that an empty reference count is read as what it is.
-            ++namelessFuncs;
-        }
-        for (const camel::runtime::GraphId referenced : graph->view().payloadGraphs()) {
-            const auto target = ownerOfGraphId.find(referenced);
-            if (target == ownerOfGraphId.end()) {
-                ++notInProgram;
-                if (firstNotInProgram.empty()) {
-                    firstNotInProgram = std::format(
-                        "graph {} ({}) names graph {} (no graph of the frozen program)",
-                        camel::runtime::toText(graph->graphId()),
-                        owner != nullptr ? owner->module->name() : std::string("?"),
-                        camel::runtime::toText(referenced));
-                }
-                continue;
-            }
-            if (target->second == owner) {
-                ++sameSegment;
-                continue;
-            }
-            ++crossSegment;
-            if (firstCross.empty()) {
-                firstCross = std::format(
-                    "graph {} ({}) names graph {} ({}) in its reference table",
-                    camel::runtime::toText(graph->graphId()),
-                    owner != nullptr ? owner->module->name() : std::string("?"),
-                    camel::runtime::toText(referenced),
-                    target->second != nullptr ? target->second->module->name() : std::string("?"));
-            }
-        }
-    }
-    CAMEL_LOG_INFO_S(
-        "ProgramReferences",
-        "program graphs {}; segments {} ({}); graph references {} (same segment {}, cross-segment "
-        "{}, not in program {}); funcs naming no callee {}; first cross-segment: {}; first not in "
-        "program: {}",
-        program_->programGraphs_.size(),
-        segmentGraphs.size(),
-        segmentNames.empty() ? std::string("none") : segmentNames,
-        sameSegment + crossSegment + notInProgram,
-        sameSegment,
-        crossSegment,
-        notInProgram,
-        namelessFuncs,
-        firstCross.empty() ? std::string("none") : firstCross,
-        firstNotInProgram.empty() ? std::string("none") : firstNotInProgram);
-}
-
 // ---- Step one: declare ----
 
 void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnostics_ptr_t diags) {
@@ -1327,7 +1221,6 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
             program_->rootGraph_->addSubGraph(sub);
             if (!program_->rootSubGraphOwners_.contains(sub.get())) {
                 program_->rootSubGraphOwners_[sub.get()] = candidate.unit;
-                noteUnitBuilt(candidate.unit);
             }
         }
         // The builder-side graph reference lists are what the encoder reads (the draft's own
@@ -1995,387 +1888,6 @@ Builder::UnitGraphKey Builder::unitGraphKeyOf(const compile_graph_ptr_t &graph) 
     return UnitGraphKey{
         owner != program_->rootSubGraphOwners_.end() ? owner->second : currentUnit(),
         static_cast<uint32_t>(camel::runtime::toValue(graph->graphId()))};
-}
-
-Builder::UnitNumbers Builder::unitNumbers() const {
-    UnitNumbers numbers;
-    if (program_->rootGraph_ == nullptr) {
-        return numbers;
-    }
-    // A graph id comes from one counter per context (`context.graphIds().allocate()`, builder.cpp
-    // and builder_generics.cpp), so a unit built after another starts at a higher base and the ids
-    // it gets are only its own up to that base. Two numbers per unit say what a compile per unit
-    // needs to know: the base (which a load relocates) and a digest of the ids relative to it
-    // (which must not depend on the order the units were built in).
-    //
-    // The counts before them say how much of the program is a unit's at all: a graph written down
-    // as a unit's top-level one is `owned`; one made inside a body (`nested`) belongs to the unit
-    // whose function holds it, which the ownership table does not say -- the segment walk does, by
-    // handing a root subgraph's owner down to the graphs nested in it (`segmentOutline`), and that
-    // walk is where `segmentGraphs` comes from. `graphs` is every graph of the program.
-    struct Block {
-        std::size_t count  = 0;
-        std::uint32_t base = UINT32_MAX;
-        std::uint32_t top  = 0;
-    };
-    std::unordered_map<const ModuleUnit *, Block> blocks;
-    const auto idOf = [](const compile_graph_ptr_t &graph) {
-        return static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId()));
-    };
-    std::size_t graphs = 0;
-    std::size_t owned  = 0;
-    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
-        const auto found = program_->rootSubGraphOwners_.find(graph.get());
-        if (found != program_->rootSubGraphOwners_.end() && found->second != nullptr &&
-            !isProgramUnit(found->second)) {
-            continue;
-        }
-        ++graphs;
-        if (found == program_->rootSubGraphOwners_.end() || found->second == nullptr) {
-            continue;
-        }
-        ++owned;
-        Block &entry = blocks[found->second];
-        ++entry.count;
-        entry.base = std::min(entry.base, idOf(graph));
-        entry.top  = std::max(entry.top, idOf(graph));
-    }
-    // Order-independent, because the order the graphs inside a unit were made in is another
-    // question: the digest answers only "is the set of the unit's own ids the same set".
-    std::unordered_map<const ModuleUnit *, std::uint64_t> digests;
-    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
-        const auto found = program_->rootSubGraphOwners_.find(graph.get());
-        if (found == program_->rootSubGraphOwners_.end() || found->second == nullptr ||
-            !isProgramUnit(found->second)) {
-            continue;
-        }
-        std::uint64_t mixed = idOf(graph) - blocks[found->second].base;
-        mixed               = (mixed ^ (mixed >> 30)) * 0xbf58476d1ce4e5b9ULL;
-        mixed               = (mixed ^ (mixed >> 27)) * 0x94d049bb133111ebULL;
-        digests[found->second] ^= (mixed ^ (mixed >> 31));
-    }
-    // The generic instances a unit asked for at the top level, by the name their graph carries. An
-    // instance whose template has no name has no name either, and is not listed: a key made up for
-    // it would be a key no other build answers the same way.
-    std::unordered_map<const ModuleUnit *, std::vector<std::string>> instances;
-    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
-        if (!program_->genericInstanceGraphs_.contains(graph.get()) || graph->name().empty()) {
-            continue;
-        }
-        const auto found = program_->rootSubGraphOwners_.find(graph.get());
-        if (found == program_->rootSubGraphOwners_.end() || found->second == nullptr ||
-            !isProgramUnit(found->second)) {
-            continue;
-        }
-        instances[found->second].push_back(graph->name());
-    }
-    for (auto &[unit, names] : instances) {
-        std::sort(names.begin(), names.end());
-        names.erase(std::unique(names.begin(), names.end()), names.end());
-    }
-    const SegmentOutline outline = segmentOutline();
-    numbers.graphs               = static_cast<std::uint32_t>(graphs);
-    numbers.owned                = static_cast<std::uint32_t>(owned);
-    numbers.nested               = static_cast<std::uint32_t>(graphs - owned);
-    numbers.segments             = static_cast<std::uint32_t>(outline.graphs.size());
-    for (const ModuleUnit *unit : programUnits()) {
-        const auto found = blocks.find(unit);
-        if (found == blocks.end()) {
-            continue;
-        }
-        UnitNumbers::Unit entry;
-        entry.module         = unit->module.get();
-        entry.functionGraphs = static_cast<std::uint32_t>(found->second.count);
-        entry.base           = found->second.base;
-        entry.span           = static_cast<std::uint32_t>(
-            static_cast<std::uint64_t>(found->second.top) - found->second.base + 1);
-        entry.contiguous  = entry.span == entry.functionGraphs;
-        entry.relativeIds = digests[unit];
-        if (const auto segment = outline.graphs.find(unit); segment != outline.graphs.end()) {
-            entry.topLevelSegments = 1;
-            entry.segmentGraphs    = segment->second;
-        }
-        if (const auto named = instances.find(unit); named != instances.end()) {
-            entry.genericInstances = named->second;
-        }
-        numbers.units.push_back(std::move(entry));
-    }
-    return numbers;
-}
-
-void Builder::reportUnitNumbers() {
-    if (program_->rootGraph_ == nullptr) {
-        return;
-    }
-    const UnitNumbers numbers = unitNumbers();
-    std::string line          = std::format(
-        "graphs {} owned {} nested {} segments {}",
-        numbers.graphs,
-        numbers.owned,
-        numbers.nested,
-        numbers.segments);
-    for (const UnitNumbers::Unit &unit : numbers.units) {
-        line += std::format(
-            "; {} graphs {} base {} span {} contiguous {} rel {:016x}",
-            unit.module->name(),
-            unit.functionGraphs,
-            unit.base,
-            unit.span,
-            unit.contiguous ? 1 : 0,
-            unit.relativeIds);
-    }
-    // The scope is Module on purpose: it is one the wall prints, so `-vv` alone shows this line
-    // without asking for a scope by name.
-    CAMEL_LOG_INFO_S("Module", "UnitNumbers {}", line);
-}
-// ---- The units' graphs become one program ----
-void Builder::noteUnitBuilt(const ModuleUnit *unit) {
-    if (program_ == nullptr || unit == nullptr) {
-        return;
-    }
-    for (const ModuleUnit *seen : program_->linkOrder_) {
-        if (seen == unit) {
-            return;
-        }
-    }
-    program_->linkOrder_.push_back(unit);
-}
-
-void Builder::linkUnits() {
-    if (program_ == nullptr || program_->rootGraph_ == nullptr) {
-        return;
-    }
-    // Every graph the program numbers, by the id the build gave it. A graph the build made before
-    // any unit was in force -- the root graph, what the operator library makes -- belongs to no
-    // unit: the numbering therefore starts with a stretch no unit owns, and a unit's stretch
-    // begins after it. That stretch is a row like the others, which is bookkeeping and not an
-    // exemption: every id the program has is in exactly one row.
-    std::map<std::uint32_t, const ModuleUnit *> ownerOfGraph;
-    std::uint32_t highest = 0;
-    ownerOfGraph.emplace(
-        static_cast<std::uint32_t>(camel::runtime::toValue(program_->rootGraph_->graphId())),
-        nullptr);
-    for (const auto &ownership : program_->rootSubGraphOwners_) {
-        if (ownership.first == nullptr) {
-            continue;
-        }
-        const auto id =
-            static_cast<std::uint32_t>(camel::runtime::toValue(ownership.first->graphId()));
-        ownerOfGraph[id] = ownership.second;
-        highest          = std::max(highest, id);
-    }
-    // The rows: a maximal stretch of consecutive ids that one unit (or no unit) holds.
-    std::vector<ProgramState::UnitBuild> rows;
-    std::uint32_t unowned    = 0;
-    const std::uint32_t span = highest + 1;
-    for (std::uint32_t id = 0; id < span; ++id) {
-        const auto found        = ownerOfGraph.find(id);
-        const ModuleUnit *owner = found != ownerOfGraph.end() ? found->second : nullptr;
-        const bool continues    = !rows.empty() && rows.back().owner == owner &&
-                                  rows.back().firstGraphId + rows.back().graphCount == id;
-        if (!continues) {
-            ProgramState::UnitBuild row;
-            row.owner        = owner;
-            row.built        = owner != nullptr && !owner->failed;
-            row.failed       = owner != nullptr && owner->failed;
-            row.firstGraphId = id;
-            rows.push_back(row);
-        }
-        ++rows.back().graphCount;
-        if (owner == nullptr) {
-            ++unowned;
-        }
-    }
-    program_->unitBuilds_ = std::move(rows);
-
-    // The assembly identity the numbering rests on: walking the units in the order `linkOrder_`
-    // first handed a graph id to each, a unit's graphs are the next `count` ids from the base the
-    // units before it left -- `id == base + local` -- and no id is missing in between. The rows
-    // above keep their top-level owned counts; this walk reads the owner of every graph the
-    // segment walk reaches (a body nested in a unit's function is that unit's, too), so a hole or
-    // a stretch of another unit's inside a unit's ids is visible rather than rounded away.
-    std::unordered_map<const ModuleUnit *, std::vector<std::uint32_t>> ownedIds;
-    std::set<std::uint32_t> actualIds;
-    const std::uint32_t rootId =
-        static_cast<std::uint32_t>(camel::runtime::toValue(program_->rootGraph_->graphId()));
-    actualIds.insert(rootId);
-    const SegmentOutline outline = segmentOutline();
-    for (const auto &entry : outline.ownerOf) {
-        actualIds.insert(entry.first);
-        if (entry.first != rootId && entry.second != nullptr) {
-            ownedIds[entry.second].push_back(entry.first);
-        }
-    }
-    for (auto &[unit, ids] : ownedIds) {
-        std::sort(ids.begin(), ids.end());
-    }
-    std::uint32_t holes = 0;
-    if (!actualIds.empty()) {
-        const std::uint32_t last = *actualIds.rbegin();
-        for (std::uint32_t id = 1; id <= last; ++id) {
-            if (!actualIds.contains(id)) {
-                ++holes;
-            }
-        }
-    }
-    // Graph ids start at 1 (0 is the invalid id), so the base is the first id a unit owns; every
-    // id before it is the root graph or something the build made before a unit was in force. A
-    // missing id before the first unit is a hole, not part of any unit's base.
-    std::uint32_t base = 0;
-    for (const auto &[unit, ids] : ownedIds) {
-        if (!ids.empty()) {
-            base = base == 0 ? ids.front() : std::min(base, ids.front());
-        }
-    }
-    std::uint32_t offBase        = 0;
-    std::uint32_t split = 0;
-    std::uint32_t examinedUnits  = 0;
-    std::uint32_t examinedGraphs = 0;
-    std::unordered_set<const ModuleUnit *> ordered;
-    for (const ModuleUnit *unit : program_->linkOrder_) {
-        ordered.insert(unit);
-        const auto found = ownedIds.find(unit);
-        if (found == ownedIds.end() || found->second.empty()) {
-            continue;
-        }
-        const std::vector<std::uint32_t> &ids = found->second;
-        ++examinedUnits;
-        examinedGraphs += static_cast<std::uint32_t>(ids.size());
-        std::size_t stretches = 0;
-        for (std::size_t at = 0; at < ids.size(); ++at) {
-            if (at == 0 || ids[at] != ids[at - 1] + 1) {
-                ++stretches;
-            }
-            if (ids[at] != base + static_cast<std::uint32_t>(at)) {
-                ++offBase;
-            }
-        }
-        if (stretches > 1) {
-            ++split;
-        }
-        base += static_cast<std::uint32_t>(ids.size());
-    }
-    // A unit that owns graphs but is not in `linkOrder_` has been assembled outside the order the
-    // numbering names; its graphs are reported with the units that are not at their base.
-    for (const auto &[unit, ids] : ownedIds) {
-        if (ordered.contains(unit) || ids.empty()) {
-            continue;
-        }
-        ++examinedUnits;
-        examinedGraphs += static_cast<std::uint32_t>(ids.size());
-        offBase += static_cast<std::uint32_t>(ids.size());
-    }
-    program_->linkOffBase_        = offBase;
-    program_->linkSplit_          = split;
-    program_->linkHoles_          = holes;
-    program_->linkExaminedUnits_  = examinedUnits;
-    program_->linkExaminedGraphs_ = examinedGraphs;
-    if (offBase != 0 || split != 0 || holes != 0) {
-        CAMEL_LOG_WARN_S(
-            "UnitAssembly",
-            "the unit numbering is not the assembly {} names: offBase {} split {} holes {}; no "
-            "reference is rewritten",
-            "linkOrder_",
-            offBase,
-            split,
-            holes);
-    }
-}
-
-void Builder::reportUnitLink() const {
-    std::uint32_t span    = 0;
-    std::uint32_t unowned = 0;
-    std::uint32_t unitIds = 0;
-    std::map<const ModuleUnit *, std::size_t> stretchesOf;
-    for (const ProgramState::UnitBuild &row : program_->unitBuilds_) {
-        span += row.graphCount;
-        if (row.owner == nullptr) {
-            unowned += row.graphCount;
-        } else {
-            unitIds += row.graphCount;
-            ++stretchesOf[row.owner];
-        }
-    }
-    // The identity `linkUnits` checked against `linkOrder_`, kept with the program: a unit's graphs
-    // at `base + local`, no unit split, no id missing; `linkUnits` says why when it is not.
-    const std::uint32_t offBase = program_->linkOffBase_;
-    const std::uint32_t split   = program_->linkSplit_;
-    // What the rows account for, against what the outline says the segments hold. The unit rows and
-    // the unowned row are read apart: the segment outline counts the graphs a segment holds, and a
-    // graph no unit owns -- the root graph and what the build made before a unit was in force -- is
-    // not in a segment, so it is neither added to the units' sum nor left out of the report. The
-    // verdict is written out rather than left to be taken by subtraction: `yes` is the reading that
-    // the numbering of the units is the numbering of the segments.
-    const SegmentOutline outline = segmentOutline();
-    std::uint32_t segmentGraphs  = 0;
-    for (const auto &segment : outline.graphs) {
-        segmentGraphs += segment.second;
-    }
-    std::uint32_t covered = 0;
-    for (const ProgramState::UnitBuild &row : program_->unitBuilds_) {
-        covered += row.graphCount;
-    }
-    const bool exactlyOnce      = program_->unitBuilds_.empty() ? covered == 0 : covered == span;
-    const bool unitsAreSegments = unitIds == segmentGraphs;
-    // A unit the rows missed shows here before anywhere else: the segments are what the outline
-    // says the units are, so the two counts must agree, and both are printed.
-    const bool rowsAreSegments = stretchesOf.size() == outline.graphs.size();
-    CAMEL_LOG_INFO_S(
-        "UnitLink",
-        "units {}; segments {}; rows cover every segment {}; unit ids {} == segment graphs {} {}; "
-        "unowned ids {} ({} = {} + {}); id ranges cover 0..{} exactly once {}; unit graphs not at "
-        "base + local {} (examined {} units / {} graphs); units split across stretches {}; ids "
-        "handed out {}, highest id {}",
-        stretchesOf.size(),
-        outline.graphs.size(),
-        rowsAreSegments ? std::string("yes") : std::string("no"),
-        unitIds,
-        segmentGraphs,
-        unitsAreSegments ? std::string("yes") : std::string("no"),
-        unowned,
-        span,
-        unitIds,
-        unowned,
-        span == 0 ? 0 : span - 1,
-        exactlyOnce ? std::string("true") : std::string("false"),
-        offBase,
-        program_->linkExaminedUnits_,
-        program_->linkExaminedGraphs_,
-        split,
-        context_->graphIds().count(),
-        span == 0 ? 0 : span - 1);
-}
-void Builder::freezeProgram() {
-    program_->programGraphs_.clear();
-    if (program_->rootGraph_ == nullptr) {
-        program_->programFrozen_ = false;
-        return;
-    }
-    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
-        program_->programGraphs_.push_back(graph);
-    }
-    program_->programFrozen_ = true;
-}
-
-bool Builder::pruneToTheProgram() {
-    if (!program_->programFrozen_ || program_->rootGraph_ == nullptr) {
-        return false;
-    }
-    std::unordered_set<const DraftGraphBuilder *> kept;
-    kept.reserve(program_->programGraphs_.size());
-    for (const compile_graph_ptr_t &graph : program_->programGraphs_) {
-        kept.insert(graph.get());
-    }
-    std::vector<compile_graph_ptr_t> added;
-    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
-        if (!kept.contains(graph.get())) {
-            added.push_back(graph);
-        }
-    }
-    for (const compile_graph_ptr_t &graph : added) {
-        program_->rootGraph_->eraseSubGraph(graph);
-    }
-    return true;
 }
 
 std::vector<camel::core::RuleObject> Builder::resolvedRuleHeads(const ModuleUnit &unit) {
@@ -3071,6 +2583,7 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     const std::vector<ModuleUnit *> outerAssemblyUnits = program_->assemblyUnits_;
     program_->assemblyUnits_                           = assemblyUnits;
     if (callEntry) {
+        program_->entryUnit_    = &entry;
         program_->programUnits_ = spliceUnits;
         program_->programUnitSet_.clear();
         for (ModuleUnit *unit : spliceUnits) {
@@ -3104,14 +2617,7 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
             diags_->add(std::move(d));
             ok = false;
         }
-        // The units' ids are one numbering from here on: the numbers are written back before the
-        // root nodes are claimed, so everything below reads a program already numbered as one.
-        linkUnits();
         claimRootNodesFromSource(firstNode);
-        // The tables are complete here and this is the last moment the whole program is in them:
-        // the prunings below drop the graphs the program does not run and the imported module's
-        // own. It is also the first moment the program is whole, so the numbering is read here.
-        reportUnitLink();
         reportUnitOwnership();
     }
     // The assembly is over: a nested build that ran inside this one restored its own list, and
@@ -3199,14 +2705,9 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     // root, never encoded, so Program::implBodies (and every consumer that expands on demand)
     // would silently lose it. Keep it: it stays a nested reference, which Program::traceGraphs
     // skips for an ordinary dump or pass, and Program::implBodies still lists it.
-    // The numbering the build gave each unit's graphs, read before the pruning below takes the
-    // graphs the program does not keep: the ids were handed out while every unit's graphs were
-    // here, so that is where they can be read, and this is the numbering a compile per unit has to
-    // match.
     if (ok) {
         fillUnitManifests(spliceUnits);
     }
-    reportUnitNumbers();
 
     std::vector<compile_graph_ptr_t> imported;
     for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
@@ -3230,17 +2731,6 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     }
     for (const compile_graph_ptr_t &graph : imported) {
         program_->rootGraph_->eraseSubGraph(graph);
-    }
-
-    // What the build linked is the program (`freezeProgram`, and `pruneToTheProgram` for the
-    // reader that runs after it). A library build links no program: its graphs are the caller's
-    // (a definition library, an imported module a program built), and nothing freezes here.
-    if (callEntry) {
-        freezeProgram();
-        // What the program is, read where it is one: after the freeze the graphs are the ones the
-        // build linked, so a reference that leaves a segment is a reference the loaded program has
-        // to resolve rather than one the build made on the way.
-        reportProgramReferences();
     }
 
     if (ok) {
@@ -3460,27 +2950,11 @@ void Builder::fillUnitManifest(
         }
         return name;
     };
-    // The unit whose top values are the program root is the entry, including a library built as a
-    // program of its own and a unit whose entry flag belongs to the outer program.
-    manifest.entry =
-        unit.entry || (unit.topGraph != nullptr && unit.topGraph == program_->rootGraph_);
+    // The unit the program calls an entry is the entry.
+    manifest.entry = &unit == program_->entryUnit_;
     for (std::size_t i = 0; i < program_->unitOrder_.size(); ++i) {
         if (program_->unitOrder_[i] == &unit) {
             manifest.declarationOrder = static_cast<std::uint32_t>(i);
-            break;
-        }
-    }
-    for (std::size_t i = 0; i < program_->linkOrder_.size(); ++i) {
-        if (program_->linkOrder_[i] == &unit) {
-            manifest.linkOrder = static_cast<std::uint32_t>(i);
-            break;
-        }
-    }
-    const UnitNumbers numbers = unitNumbers();
-    for (const UnitNumbers::Unit &row : numbers.units) {
-        if (row.module == unit.module.get()) {
-            manifest.base = row.base;
-            manifest.span = row.span;
             break;
         }
     }
@@ -3932,8 +3406,8 @@ void Builder::fillUnitManifest(
             work.push_back(unit.topGraph.get());
         }
         if (unit.entry && program_->rootGraph_ != nullptr) {
-            // The entry's top graph is the root. Its nodes can call another module's graph
-            // directly, so its reference rows are the same reading as a unit top graph's.
+            // The entry's top values are nodes on the root; the root can call another module's
+            // graph directly, so its reference rows are the same reading as a unit top graph's.
             work.push_back(program_->rootGraph_.get());
         }
         while (!work.empty()) {
