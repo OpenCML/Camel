@@ -1,0 +1,35 @@
+id = "compile.docs_page_snippets"
+order = 1023
+tier = "fast"
+tags = ["feat", "compile", "docs"]
+desc = "The three reader-facing examples whose top-level `let` holds a lambda under `map`, `filter` or `fold`: the pipeline example of the expressions reference, the `fold` example of the repetition tutorial and the stream example of the streams tutorial. Each page compiles its fence and writes the value in a comment only, so each case is read as the page's checker reads it: the snippet compiles and the graph is dropped without being run."
+
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+expect_exit = 0
+
+[[tests]]
+name = "docs_page_snippets.expressions_pipe"
+desc = "The `(1..6)->map->filter->fold` pipeline of `docs/reference/expressions.cn.md`: a top-level `let` whose value is an array pipeline with a lambda in each `with` argument. Compiles and the graph is dropped without being run."
+kind = "positive"
+case = "../../../cases/compile/docs_page_snippets/expressions_pipe.cml"
+args = ["${case}", "std::nop"]
+expect_no_diagnostics = true
+
+[[tests]]
+name = "docs_page_snippets.repetition_fold"
+desc = "The `[1, 2, 3, 4]->fold<func (acc: int, x: int) => int { acc + x }, 0>` of `docs/tutorial/06_repetition.cn.md`: a top-level `let` with a lambda in `fold`'s `with` argument. Compiles and the graph is dropped without being run; the page writes the value, 10, as a comment."
+kind = "positive"
+case = "../../../cases/compile/docs_page_snippets/repetition_fold.cml"
+args = ["${case}", "std::nop"]
+expect_no_diagnostics = true
+
+[[tests]]
+name = "docs_page_snippets.streams_take"
+desc = "The `xs->stream->map<func (x) { x * 10 }>->take<2>->collect` of `docs/tutorial/09_streams.cn.md`: two top-level `let`s with a lambda in `map`'s `with` argument. Compiles and the graph is dropped without being run; the page writes the value, `[10, 20]`, as a comment."
+kind = "positive"
+case = "../../../cases/compile/docs_page_snippets/streams_take.cml"
+args = ["${case}", "std::nop"]
+expect_no_diagnostics = true

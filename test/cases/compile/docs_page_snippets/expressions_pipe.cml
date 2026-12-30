@@ -1,0 +1,17 @@
+/*
+ * The pipeline example of `docs/reference/expressions.cn.md` (section 4, "管道与函数组合"): a
+ * top-level `let` whose value runs through `map`, `filter` and `fold`, each taking a lambda as its
+ * `with` argument. The page states the pipeline in this form; the squares of 1..6 are
+ * 1, 4, 9, 16, 25, 36, the odd ones are 1, 9 and 25, and their sum is 35.
+ *
+ * The page compiles the fence on its own; this case adds only the print of the value.
+ */
+
+let total = (1..6)
+    ->map<func (x) { x * x }>
+    ->filter<func (x) { x % 2 == 1 }>
+    ->fold<func (acc: int, x: int) => int { acc + x }, 0>
+
+func main() {
+    println(total)
+}
