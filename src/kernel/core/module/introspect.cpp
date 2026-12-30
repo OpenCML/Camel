@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <format>
 #include <ostream>
+#include <tuple>
 
 namespace camel::core::module {
 
