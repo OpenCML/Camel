@@ -148,6 +148,11 @@ struct UseSite {
     /// FUNC nodes of local declarations or a top-level expression block that the name table does
     /// not hold. When non-empty they are the row's candidates.
     std::vector<const gct::Node *> localCandidates;
+    /// The declarations an overload group a binding carries as its compile-time callable value
+    /// names: a `with` parameter whose type is the group's empty placeholder `()`. The call goes
+    /// through the value, so its candidates are recorded as through-value and its answer names
+    /// the selected signature, not a declaration under the written name.
+    std::vector<const name::Declaration *> localValueDeclarations;
     /// A function-typed local value (`let f = ...`, a function parameter): the binding
     /// declaration and the function type the binding writes. A `f<w>` value read through it
     /// chooses that one function; the binding declaration is recorded as the selected declaration
