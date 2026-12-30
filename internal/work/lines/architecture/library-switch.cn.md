@@ -115,7 +115,7 @@
 - 风险：台账只换 import，`has_aux`、模块名冲突类用例要单列。
 
 **甲1 引擎挂到 std::cxx（只增）**
-- 做：`std::cxx::grad`、`std::cxx::with_grad`（含 aux 形）声明进 `std.cml` 的 `namespace cxx`；`std::mem::blocks()` 说明源码里能调 `std::` 函数。旧 `autodiff` 名暂不动。
+- 做：引擎的 `grad`、`with_grad`（含 aux 形）放进要显式导入的模块 `std.cxx.autodiff`，不进 prelude 与 `std.cml`；`std::mem::blocks()` 说明源码里能调 `std::` 函数。旧 `autodiff` 名暂不动。
 - 文件：`std.cml`、`autodiff/signatures`、`autodiff/module.cpp`、`operators.cpp`。约 +100–200。
 - 验收：新增几例（标量、多 with、has_aux、函数值分支）直接用 `std::cxx::` 名；`autodiff.plan.toml` 不变。
 - 风险：算子 URI `autodiff:*` 写死在算子表、拒句和签名里，C++ 模块改名让出 `autodiff` 时要一起改。
@@ -167,7 +167,7 @@
 ## 6. 已定
 
 1. 甲0 到甲3 不等 jvp 的骨架重构，现在就做。翻转（甲4）之前要有三样：缺口清单里没有不明原因的红；对照读数；循环里调用 `grad(f)` 不每步重做转置的证据。翻转与骨架重构的先后，届时带着读数定，在此之前甲4 不放行。
-2. 翻转后用例就地改用库版，另留约 20 项 `std::cxx::grad` 对照；大范围对照由脚本换名批量跑，不进计划。
+2. 翻转后用例就地改用库版，另留约 20 项 从 `std.cxx.autodiff` 导入的对照；大范围对照由脚本换名批量跑，不进计划。
 3. 编译时间先量再定线：整条 `opt::optimize` 对 `std::cxx::opt`，空、中、一万节点，冷热各一，同时看比值随节点数怎么变。没有读数以前不写数字。
 4. 只留 `std::opt` 一个名字；`opt.cml` 的 `optimize` 是它的实现，不作可点名的遍。
 5. `check_screens`、`settle_runs` 随 C++ 实现去 `std::cxx::opt`，Camel 版不收。
