@@ -48,6 +48,7 @@
 #include "camel/runtime/node_operator_view.h"
 
 #include "camel/core/operator_names.h"
+#include "camel/runtime/env_table.h"
 #include <algorithm>
 #include <atomic>
 #include <deque>

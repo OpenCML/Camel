@@ -3,6 +3,7 @@
 
 #include "camel/core/type/composite/array.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/rt/make.h"

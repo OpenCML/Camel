@@ -28,6 +28,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/module/compiler_service.h"
 #include "camel/core/module/source_loader.h"
 #include "camel/utils/log.h"

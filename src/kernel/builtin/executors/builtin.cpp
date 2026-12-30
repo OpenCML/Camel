@@ -29,6 +29,7 @@ using namespace camel::core::rtdata;
 #include "../operators/stream.h"
 #include "../operators/struct.h"
 #include "../operators/tagged.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/operator_traits.h"
 
 #include <string_view>

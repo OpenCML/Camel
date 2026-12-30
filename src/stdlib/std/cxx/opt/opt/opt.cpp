@@ -76,19 +76,36 @@ std::optional<ParamRefusal> settleRunsRefusal(const PassArgs &args) {
         .reason = std::format("settle_runs must be at least 1, got {}", args.text("settle_runs"))};
 }
 
+/// The one construction of the C++ pipeline's pass: both names that select it (`std::opt`, the
+/// default, and `std::cxx::opt`, the implementation's own name) read the same parameters and make
+/// the same pass, and `passName` is only what a diagnostic about those parameters calls the pass.
+std::unique_ptr<OptimizeRewritePass> makeOptimizePass(
+    const camel::core::context::context_ptr_t &ctx, const PassArgs &args, const char *passName) {
+    OptimizeRewriteConfig config;
+    config.safeFloatingPoint   = args.getBool("safe_fp");
+    config.checkScreens        = args.getBool("check_screens");
+    config.growthBudget        = growthBudgetOf(args, passName);
+    config.constantBudgetBytes = constantBudgetOf(args);
+    config.settleRuns          = settleRunsOf(args);
+    return std::make_unique<OptimizeRewritePass>(ctx, config);
+}
+
 } // namespace
 
 /// `std::opt`, the C++ implementation the default pipeline's name `std::opt` selects.
 CAMEL_PASS_KERNEL(
     optimizeKernel, "std:opt",
     [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
-        OptimizeRewriteConfig config;
-        config.safeFloatingPoint   = args.getBool("safe_fp");
-        config.checkScreens        = args.getBool("check_screens");
-        config.growthBudget        = growthBudgetOf(args, "std::opt");
-        config.constantBudgetBytes = constantBudgetOf(args);
-        config.settleRuns          = settleRunsOf(args);
-        return std::make_unique<OptimizeRewritePass>(ctx, config);
+        return makeOptimizePass(ctx, args, "std::opt");
+    },
+    settleRunsRefusal, true);
+
+/// `std::cxx::opt`, the same implementation under the name the C++ stages are reached by: the one
+/// pass and parameter reader above, under the standard library's `cxx` name.
+CAMEL_PASS_KERNEL(
+    cxxOptimizeKernel, "std:cxx::opt",
+    [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
+        return makeOptimizePass(ctx, args, "std::cxx::opt");
     },
     settleRunsRefusal, true);
 

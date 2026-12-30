@@ -12,6 +12,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/derivative.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator_traits.h"

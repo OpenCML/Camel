@@ -14,6 +14,7 @@
 
 #include "camel/core/rtdata/func.h"
 #include "camel/core/symbol.h"
+#include "camel/runtime/env_table.h"
 
 #include <algorithm>
 #include <cstdint>

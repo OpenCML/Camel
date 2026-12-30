@@ -22,6 +22,7 @@
 #include "camel/utils/type.h"
 #include "core/module/entity_internal.h"
 
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/operator_traits.h"
 #include "camel/core/type/collection.h"
 #include "camel/core/type/other.h"

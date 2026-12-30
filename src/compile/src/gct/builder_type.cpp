@@ -41,6 +41,7 @@
 #include "const_value.h"
 
 #include "camel/compile/gct/value_type_functions.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/parse/ast/rule_match.h"
 
 #define DEBUG_LEVEL -1

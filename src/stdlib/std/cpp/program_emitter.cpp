@@ -16,6 +16,7 @@
 #include "camel/execute/shaped_operators.h"
 #include "camel/graph/graph_view.h"
 #include "camel/graph/oper_shape.h"
+#include "camel/runtime/env_table.h"
 #include "camel/utils/install_layout.h"
 #include "camel/utils/path.h"
 

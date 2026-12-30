@@ -16,6 +16,7 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/draft_clone.h"
 #include "camel/runtime/draft_inline.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/type.h"

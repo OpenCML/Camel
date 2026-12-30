@@ -6,6 +6,7 @@
 #include "camel/compile/cache/unit_body_load.h"
 #include "camel/compile/cache/unit_interface.h"
 #include "camel/core/graph_id.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 

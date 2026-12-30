@@ -36,6 +36,9 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/other.h"
 
+#include "camel/core/error/diagnostics/messages/internal.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
+#include "camel/core/error/diagnostics/messages/syntax.h"
 #include "camel/core/operator_table.h"
 #include <atomic>
 #include <cctype>

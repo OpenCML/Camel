@@ -35,6 +35,7 @@
 #include "camel/core/data/composite/tuple.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/data/ref.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/operator.h"
 #include "camel/core/operator_table.h"

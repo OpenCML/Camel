@@ -5,6 +5,7 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/type/stable.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_block.h"
 #include "camel/runtime/program.h"

@@ -33,6 +33,7 @@
 #include "camel/graph/draft_view.h"
 #include "camel/graph/gc_graph_view.h"
 #include "camel/runtime/control.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"

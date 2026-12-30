@@ -16,6 +16,7 @@
 #include "camel/passes/trans/gir_metadata.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/canonical.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph_walk.h"
 #include "camel/runtime/node_roles.h"

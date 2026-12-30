@@ -15,6 +15,7 @@
 #include "builder.h"
 #include "builder_helpers.h"
 
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/type/composite/array.h"

@@ -30,6 +30,7 @@
 #include "camel/core/type/intern.h"
 #include "camel/profile/build_mode.h"
 #include "camel/profile/profile.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/resources.h"
 #include "camel/utils/log.h"

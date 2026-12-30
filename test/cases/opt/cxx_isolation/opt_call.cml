@@ -1,0 +1,18 @@
+// The C++ pipeline taken as a function value: `f->std::cxx::opt` resolves the pass declaration
+// `std::cxx::opt` by its own name and runs the pass the pipeline word runs; the parameters are
+// written out in the form a source call gives a pass's parameters. `inc` is inlined into the
+// function value, and calling it prints 42.
+
+import std
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    let out = match inc->std::cxx::opt<safe_fp: false, growth_budget: 4096, constant_budget: 8388608, check_screens: false, settle_runs: 32> {
+        case error e => -1
+        case g => g(41)
+    }
+    println(out)
+}

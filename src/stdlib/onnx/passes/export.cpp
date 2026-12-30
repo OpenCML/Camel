@@ -13,6 +13,7 @@
 #include "../exporter.h"
 
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/string.h"
@@ -25,6 +26,7 @@
 #include "camel/execute/pass/params.h"
 #include "camel/graph/graph_view.h"
 #include "camel/passes/opt/config.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/path.h"

@@ -498,3 +498,19 @@ case = "../../../cases/opt/cxx_isolation/paper_figure1.cml"
 args = ["${case}", "opt::inline", "std::jgir canonical=true", "std::nop"]
 compare_to = "cxx_isolation.paper_figure1.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "cxx_isolation.default_pipeline.by_cxx_name"
+desc = "The same pipeline under the implementation's own name, `std::cxx::opt`: the canonical document is the one the default name (`std::opt`) printed, byte for byte. Two names, one pass and one parameter reader; `std::opt` stays the default."
+kind = "differential"
+case = "../../../cases/opt/cxx_isolation/subject.cml"
+args = ["${case}", "std::cxx::opt", "std::jgir canonical=true", "std::nop"]
+compare_to = "cxx_isolation.default_pipeline.by_default_name"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "cxx_isolation.opt_call.by_cxx_name"
+desc = "`f->std::cxx::opt` as a function value: the pass is taken by its own name, the call resolves the pass declaration `std::cxx::opt`, and the answer is the rewritten function's -- 42, which an unresolved or different pass would not print."
+case = "../../../cases/opt/cxx_isolation/opt_call.cml"
+args = ["${case}", "std::nvm"]
+expect_stdout_exact = "42\n"

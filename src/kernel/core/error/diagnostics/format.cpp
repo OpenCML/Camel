@@ -11,6 +11,7 @@
  */
 
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/error/diagnostics/messages/internal.h"
 
 #include <cstddef>
 #include <format>

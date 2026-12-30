@@ -423,7 +423,9 @@ export native func prl::<F>(f: F) => F! uses f when is_function::<F>() from 'std
 //
 // The default pipeline keeps the name it has always had, `std::opt`: the choice "optimize by
 // default", which resolves to `std::opt`, so a program that names no pass, the pass the fixed
-// lowering steps insert, and every page that writes `std::opt` run the C++ pipeline. The
+// lowering steps insert, and every page that writes `std::opt` run the C++ pipeline. The same
+// pipeline is also declared under the name the C++ implementation is reached by, `std::cxx::opt`,
+// with `std::opt`'s parameters: both names run the one pass, and `std::opt` stays the default. The
 // standalone stages do **not** keep their old names: `std::opt::fold` and the rest are gone, and a
 // pipeline that writes one is refused as an unknown pass -- a reader copies `std::cxx::fold` out of
 // docs/cli.md, and an old spelling is a name nothing answers to.
@@ -500,6 +502,34 @@ namespace cxx {
     /// edge A -> C goes away when a path of order edges already orders the two ends. A sync block's
     /// statements are one chain and carry no redundancy.
     export native func order::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::order'
+    
+    /// The C++ implementation of the standard optimization pipeline, under its own name: the pass
+    /// the default pipeline's name `std::opt` selects, declared where the other C++ stages are.
+    /// It lowers the program with `std::defunctionalize` (silently) and then repeats call rewriting,
+    /// folding, cse, algebra and dce until the graph settles; its scope is every graph reachable
+    /// from the entry, including functions passed on as values, and it clones each graph it
+    /// rewrites. The parameters are `std::opt`'s, with the same meanings and defaults.
+    with <
+        /// Keep the algebraic stage to strictly equivalent floating-point transformations
+        /// (design principles 8.4).
+        safe_fp: bool = false,
+        /// Nodes specialization and inlining may copy before the remaining calls are left as calls;
+        /// 0 stops them (design principles 10.5).
+        growth_budget: int = 4096,
+        /// Bytes of constants folding may materialize in a graph. Folding buys run time with
+        /// compile-time memory, which a large value does not repay: a value above this is left as the
+        /// computation that builds it (design principles 10.5); 0 materializes none.
+        constant_budget: int = 8388608,
+        /// Test of the generic passes' screens: give the graphs they skip to the pass anyway and
+        /// fail if it rewrites one.
+        check_screens: bool = false,
+        /// How many runs of the rewrite in a row may each change the same graph before the pass
+        /// reports that it does not settle. This is the engine's internal bound, exposed so that a
+        /// test can prove the report happens; it is not a tuning knob, and 0 is refused rather than
+        /// read as "never report".
+        settle_runs: int = 32
+    >
+    export native func opt::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::opt'
 }
 
 /// `std::jit`: the fast VM's JIT backend (`std::jit` implements it); the parameters are

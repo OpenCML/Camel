@@ -30,6 +30,7 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/tags.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/runtime/env_table.h"
 #include "camel/utils/log.h"
 
 #include <algorithm>

@@ -41,6 +41,7 @@
 #include "camel/execute/node_dispatch.h"
 #include "camel/execute/operator_call.h"
 #include "camel/execute/shaped_operators.h"
+#include "camel/runtime/env_table.h"
 #include "camel/utils/log.h"
 
 #include <algorithm>

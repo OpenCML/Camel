@@ -14,6 +14,7 @@
 
 #include "../closure_expand.h"
 #include "../transpose_operator.h"
+#include "camel/runtime/env_table.h"
 #include "transpose/walk_member.h"
 
 #include <algorithm>

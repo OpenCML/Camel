@@ -38,6 +38,7 @@
 #include "camel/facts/facts.h"
 #include "camel/profile/build_mode.h"
 #include "camel/profile/profile.h"
+#include "camel/runtime/env_table.h"
 
 #include <algorithm>
 #include <atomic>
@@ -46,6 +47,7 @@
 #include <format>
 #include <iostream>
 #include <optional>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 
@@ -101,6 +103,122 @@ const EnvTable *Program::enclosingTable(const GCGraph *graph) const {
         [&](const GCGraph *candidate) { return tables->tableOwning(candidate); },
         [&](GraphId id) { return static_cast<const GCGraph *>(this->graph(id)); },
         [](const GCGraph *current) { return current->outerGraphId(); });
+}
+
+const EnvTable *Program::declaredTable(camel::core::SymId name) const {
+    if (name == camel::core::kEmptySym || envTables() == nullptr) {
+        return nullptr;
+    }
+    const std::string_view module = envEntryKeyModule(camel::core::symbolText(name));
+    return module.empty() ? nullptr : envTables()->table(module);
+}
+
+GCGraph *Program::calleeOfName(
+    const EnvTable *table, camel::core::SymId name, const EnvTable **calleeTable) const {
+    if (calleeTable != nullptr) {
+        *calleeTable = nullptr;
+    }
+    if (name == camel::core::kEmptySym || table == nullptr) {
+        return nullptr;
+    }
+    const EnvTable *owner = nullptr;
+    const EnvEntry *entry = table->lookup(camel::core::symbolText(name), &owner);
+    if (entry == nullptr) {
+        return nullptr;
+    }
+    if (calleeTable != nullptr) {
+        *calleeTable = owner;
+    }
+    return entry->graph;
+}
+
+std::vector<GCGraph *> Program::holders() const {
+    std::vector<GCGraph *> holders;
+    std::unordered_set<const GCGraph *> seen;
+    const auto add = [&](GCGraph *graph) {
+        if (graph != nullptr && seen.insert(graph).second) {
+            holders.push_back(graph);
+        }
+    };
+    add(root_);
+    if (root_ != nullptr) {
+        for (GCGraph *declared : subGraphs(*root_)) {
+            add(declared);
+        }
+    }
+    for (GCGraph *graph : byId_) {
+        if (graph == nullptr) {
+            continue;
+        }
+        if (graph->isImplBody() || graph->typeSpecializationRoot() != kInvalidGraphId) {
+            add(graph);
+        }
+        for (GCGraph *entry : staticGraphRefs(*graph)) {
+            add(entry);
+        }
+    }
+    // A table entry names a graph the module declares or an instance of one of its templates.
+    // A declaration is rooted here: the entry module's root lists its own declarations, and
+    // another module's are rooted by the table that names them. An instance is not rooted --
+    // it was made for a use, and a rewrite that removes the last use removes it -- so a graph
+    // of this program reached through one is kept only while a holder reaches it. Only a graph
+    // this program holds is added: a program of its own carries a copy of the set whose entries
+    // may name the source program's graphs.
+    if (const EnvTableSet *tables = envTables()) {
+        for (const EnvTable *table : tables->all()) {
+            if (table == nullptr) {
+                continue;
+            }
+            for (const EnvEntry &entry : table->entries()) {
+                if (entry.key.kind == EnvEntryKind::Plain && entry.graph != nullptr &&
+                    contains(entry.graph)) {
+                    add(entry.graph);
+                }
+            }
+        }
+    }
+    return holders;
+}
+
+void Program::setEnvTables(const EnvTableSet *tables, const EnvTable *rootTable) {
+    // A definition library is finished and published before the entry program's tables exist;
+    // its one table is attached when they do. Every other write to a published program is
+    // refused, and a second table cannot replace the first.
+    const EnvTableSet *current = envTables();
+    GUARD(
+        !queryable_ || current == nullptr || current == tables,
+        "A published program's table can be attached once; it cannot be replaced.");
+    GUARD(
+        manager_ != nullptr || tables == nullptr,
+        "A program attaches its environment tables through the graph manager.");
+    if (tables != nullptr) {
+        // A table set belongs to one program: the manager records the program that attaches
+        // it (a table names no program of its own), and a second program that needs the same
+        // names builds a set of its own (`copyEnvTableSet`). Attaching one set to a second
+        // program is an internal error.
+        GUARD(
+            manager_ == nullptr || manager_->envTableSetOwner(tables) == nullptr ||
+                manager_->envTableSetOwner(tables) == this,
+            "An environment table set belongs to one program; it cannot be attached to a "
+            "second one.");
+        GUARD(
+            rootTable == nullptr || tables->table(rootTable->moduleKey()) == rootTable,
+            "A program's root table must be one of the tables of the set it attaches.");
+    }
+    // A program that is still being built attaches its tables before it becomes readable: the
+    // attach is finished when it is published, and that is the moment the bindings its
+    // readers answer from move (`GCGraphManager::publishLocked`). A program already readable
+    // attaches a table once (`attachModuleTable`): its graphs' names resolve now.
+    if (current != tables && queryable_) {
+        noteEnvironmentTablesChanged();
+    }
+    if (manager_ != nullptr) {
+        if (tables != nullptr) {
+            manager_->noteEnvTableSet(tables, rootTable, this);
+        } else {
+            manager_->forgetEnvTableAttachment(this);
+        }
+    }
 }
 
 void Program::updateRefs(

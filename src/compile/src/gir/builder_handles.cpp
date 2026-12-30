@@ -28,6 +28,7 @@
 #include "builder_helpers.h"
 #include "builder_support.h"
 
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/resource_semantics.h"
 #include "camel/core/type/composite/array.h"

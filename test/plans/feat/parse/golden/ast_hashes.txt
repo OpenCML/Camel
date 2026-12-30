@@ -672,7 +672,7 @@ bfee6b5e91c4421a ok src/stdlib/laws.cml
 8f062e714487dd11 ok src/stdlib/math.cml
 97cb1cd8a8a11ad5 ok src/stdlib/nn.cml
 33ce68736a858bca ok src/stdlib/onnx.cml
-f77fc4724b60d1a5 ok src/stdlib/opt.cml
+a2b5abc0a78f96cb ok src/stdlib/opt.cml
 58dd13cda6121505 ok src/stdlib/optim.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
 249d7d14563bbd5d ok src/stdlib/prelude.cml
@@ -687,7 +687,7 @@ b2e928b15bc1a229 ok src/stdlib/rules.cml
 6d1c767615a06425 ok src/stdlib/sim.cml
 52d1d666d9d997ed ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-1f43bc574cee9f2c ok src/stdlib/std.cml
+f27f6aee010bad88 ok src/stdlib/std.cml
 6faf0319129bd1c9 ok src/stdlib/str.cml
 ca0b73c0f6d68e0b ok src/stdlib/tensor.cml
 32b68851fe6a22f9 ok src/stdlib/tensor_definitions.cml
@@ -5804,10 +5804,12 @@ f2163aabbcb3e345 ok test/cases/opt/camel_inline/instance_declares_the_effect_the
 43979444ab4157df ok test/cases/opt/camel_inline/instance_signature_holds_template_and_call.cml
 00cc3b04b92646ea ok test/cases/opt/camel_inline/mixed_call_sites.cml
 3269418556c614f8 ok test/cases/opt/camel_inline/mutual_recursion.cml
+c0c5e78bbc17bfb2 ok test/cases/opt/camel_inline/nine_args.cml
 d19866ef55fd87d8 ok test/cases/opt/camel_inline/order_edge.cml
 f265b714fd326ae5 ok test/cases/opt/camel_inline/ordered_call_sites.cml
 8117da9e59a3ce26 ok test/cases/opt/camel_inline/self_recursion.cml
 c04ae1905256101b ok test/cases/opt/camel_inline/two_level_call.cml
+5c666d5cf5c990de ok test/cases/opt/camel_inline/zero_arg.cml
 7fa27892f3fc057c ok test/cases/opt/camel_optimize/optimize.cml
 7ed9568aba165a56 ok test/cases/opt/camel_optimize/program_fold.cml
 cf2ebf8624e82b39 ok test/cases/opt/camel_optimize/rounds.cml
@@ -5855,6 +5857,7 @@ af540e6b60a93ff3 ok test/cases/opt/cxx_isolation/algebra_single_x.cml
 1cae43e3575ca29a ok test/cases/opt/cxx_isolation/algebra_two_writes.cml
 aea1e0495c2b92a2 ok test/cases/opt/cxx_isolation/inline_closure.cml
 2fccca6af9c051d4 ok test/cases/opt/cxx_isolation/inline_figure1.cml
+43d1b3265c915172 ok test/cases/opt/cxx_isolation/opt_call.cml
 68d37d0d040d6039 ok test/cases/opt/cxx_isolation/paper_figure1.cml
 60e48ec737c9dda4 ok test/cases/opt/cxx_isolation/subject.cml
 6e3d58cae538a787 ok test/cases/opt/defun/captured.cml
