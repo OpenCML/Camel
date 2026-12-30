@@ -4,22 +4,22 @@
 /*
  * The one place a node's rows are run, and the one place an operator is called.
  *
- * Four back ends call operators -- std::nvm, std::fvm, std::jit, and the prl scheduler -- and
- * the count's rows are applied here, once, rather than at each place a call can happen. A list that
- * has to be remembered at each call site is how a row goes missing: the SCHD instruction in
- * gotovm.cpp, fastvm.cpp's interpreter exit and the Oper branch of
- * PrlSchedPass::executePreparedNode each had their own, and a call that forgets it applies
- * no rows. Here the list is one call, so no back end has a place left to forget it and no back end
- * has a place left to add a second one. The macro evaluator is the fifth caller of the same two
- * entries: it runs an operator through `callOperator`, every other node through `runNode`, and a
- * call it makes into another activation through the same call boundary as a back end
- * (`prepareCallFrame`, `finishCallResult` and a frame end that gives its held counts back).
+ * The plan's slot-row table gives every position the rows the node there owes: what it makes,
+ * what it copies, moves or unpacks, and what it gives back. The back ends run nodes -- std::nvm,
+ * std::fvm, std::jit and the prl scheduler -- and each reaches the table here, once per position,
+ * with the scope the position is on. No back end keeps a list of its own, so no back end has a
+ * place left to forget a row or to run one twice. The macro evaluator is the fifth caller of the
+ * same entries: it runs an operator through `callOperator`, every other node through `runNode`,
+ * and a call it makes into another activation through the same call boundary as a back end
+ * (`prepareCallFrame`, `applySlotRowsAtEnd` and `finishCallResult`).
  *
- * `runNode` is that same call for every other node kind: a value's rows are laid out at the
- * position of the node that runs when they are due, and only the operator kind reaches its position
- * through an operator call. A CALL, a construction, a COPY and the rest make and read values too --
- * a `state::Ref` made by a call is born with its count at the call -- so a back end that runs one
- * of those nodes runs its position's rows here, in the place it runs the node.
+ * `runNode` runs a non-operator node and then the rows its position owes; `callOperator` is the
+ * same call for an operator. A call's formal rows run before the call and install the counted
+ * arguments into the callee's frame (`applySlotRowsBeforeCall`); the rest of the call position's
+ * rows run when the call returns. A graph's end rows take its result to `Return(0)`: the word and
+ * the reference its slot held leave that slot together, the caller's result slot takes the word as
+ * it stands and its write settles the old value there (`applySlotRowsAtEnd`), and a result the
+ * caller drops gives its one reference back at the call's return (`finishCallResult`).
  *
  * What a back end keeps for itself stays inside the callable it passes: its fault wrapping, its
  * effect site, its profiler, its optimization, and the --gc-check anchor. Those are decisions about
@@ -35,6 +35,7 @@
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/execute/fault_inputs.h"
+#include "camel/execute/slot_presence.h"
 #include "camel/profile/counters.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/formal_slot.h"
@@ -45,6 +46,7 @@
 #include <cstdlib>
 #include <format>
 #include <memory>
+#include <span>
 #include <utility>
 
 /*
@@ -66,11 +68,9 @@
  * A call hands an argument over at the caller's last use of it and retains it otherwise; the callee
  * holds its parameters and gives them back after its last use. A loop's state is handed from round
  * to round. A frame's slots hold what the plan produced; the plan's last-use row gives that slot's
- * reference back and empties the slot, and a frame that leaves early -- a fault, an abandoned
- * activation -- gives back the slots it still holds (`Frame::releaseHeldCounts`, read from the
- * layout's counted slot codes) and empties them as it does. A reference a container holds is the
- * container's, not the plan's: constructing or writing the container is the retain, and the
- * container's release is the give-back (the old `packed` row is gone).
+ * reference back and empties the slot, and a frame that leaves early gives back the slots it still
+ * holds. A reference a container holds is the container's, not the plan's: constructing or writing
+ * the container is the retain, and the container's release is the give-back.
  *
  * Constants are borrowed from the graph's constant pool, which holds one reference to each; module
  * top-level values are held by the module and given back when the `Context` is destroyed. A host
@@ -140,7 +140,9 @@ inline void printExecPlanCountsIfWanted() {
 
 /// Where one operator call stands in the plan it runs in: `position` is the topo position whose
 /// rows the plan laid out for the call, `node` is the node at that position (the node the failure
-/// question is asked of), and `frame` is the frame the call reads and writes.
+/// question is asked of), `frame` is the frame the call reads and writes, and `scope` is the
+/// innermost scope the path stands on at the position (zero outside every arm and repetition;
+/// `plan.slotRowSegment` reads the rows of that path by it).
 ///
 /// The site holds no owner of the plan: the version's record holds it. A plan is a fact of a
 /// graph version and the store that answers it collects its entries while the program runs, so a
@@ -156,7 +158,16 @@ struct OperatorCallSite {
     camel::core::context::Frame &frame;
     camel::runtime::gc_node_ref_t node;
     uint32_t position;
+    uint32_t scope = 0;
+    // Which rows of the position run here. A node's instruction runs its segment; a merge's
+    // instruction runs the segment's scope-zero rows, the rows each arm adds at the merge having
+    // run on the arm's own instruction (`OperatorCallSite::rowMode`). `hasRows` is the compiler's
+    // answer for the instruction: a position with no rows at all skips the table.
+    uint8_t rowMode = 0;
+    bool hasRows    = true;
 };
+constexpr uint8_t kSiteRowsWhole  = 0;
+constexpr uint8_t kSiteRowsCommon = 1;
 
 /// The plan of the frame's version, borrowed from the frame's own record: two loads on the steady
 /// path (the generation and the version's record pointer, once the first ask of the version
@@ -205,58 +216,17 @@ inline const camel::runtime::ExecPlan &planOf(const camel::runtime::GCGraph &gra
     return camel::runtime::execPlanAtVersion(*layout);
 }
 
-/// The site of a bytecode call: bytecode holds the instruction's destination slot where the node
-/// form holds the position, and the plan's own table is the translation (`refPositionOfSlot`) --
-/// one a back end must not write for itself, or two of them would disagree about which position an
-/// instruction is. A slot no operator makes answers `kNotInPlan`, a position with no rows.
+/// The site of a node at a plan position: the position a node instruction just ran and the node
+/// the plan holds there, with the scope the path is in. `rowMode` says which rows of the position
+/// the instruction runs (a node's whole segment, or a merge's scope-zero rows), and `hasRows` is
+/// the compiler's answer whether the position has any rows at all. A bytecode back end names the
+/// position and scope its own row site carries (`Bytecode`'s row site); it never looks a position
+/// up from a slot, so no two back ends disagree about where an instruction ran.
 inline OperatorCallSite siteOfPosition(
     const camel::runtime::ExecPlan &plan, camel::core::context::Frame &frame,
-    camel::runtime::gc_node_ref_t node, uint32_t position) {
-    return OperatorCallSite{plan, frame, node, position};
-}
-
-/// The site of a bytecode call at the position the plan's slot table gives for `result`. A slot no
-/// operator makes has no position and no node.
-inline OperatorCallSite
-siteOfSlot(camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t result) {
-    const camel::runtime::ExecPlan &plan = planOf(frame);
-    const uint32_t position              = plan.refPositionOfSlot(result);
-    const camel::runtime::gc_node_ref_t node =
-        position < plan.topo.size() ? plan.topo[position] : camel::runtime::kInvalidNodeRef;
-    return siteOfPosition(plan, frame, node, position);
-}
-
-/// The same site, for a caller that already holds the plan of the frame's version (`planOf`) and
-/// does not want to ask the record again for it.
-inline OperatorCallSite siteOfSlot(
-    camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t result,
-    const camel::runtime::ExecPlan &plan) {
-    const uint32_t position = plan.refPositionOfSlot(result);
-    const camel::runtime::gc_node_ref_t node =
-        position < plan.topo.size() ? plan.topo[position] : camel::runtime::kInvalidNodeRef;
-    return siteOfPosition(plan, frame, node, position);
-}
-
-/// The site the frame's plan gives a node the back end has just reached, at the position the back
-/// end ran it at. The position is the one the rows are read by; the node is what the failure
-/// question and the count's type fallback are asked of.
-inline OperatorCallSite siteOfNode(
-    camel::runtime::GCGraph *graph, camel::core::context::Frame &frame,
-    camel::runtime::gc_node_ref_t node, uint32_t position) {
-    GUARD(graph != nullptr, "an operator ran in a frame that has no runtime graph");
-    const camel::runtime::FrameLayout *layout = frame.frameLayout();
-    GUARD(layout != nullptr, "an operator ran in a frame that has no runtime graph");
-    bool asked       = false;
-    const auto &plan = camel::runtime::execPlanAtVersion(*layout, &asked);
-    if constexpr (camel::profile::kProfile) {
-        camel::profile::counters::ThreadCounts &counts = camel::profile::counters::thread();
-        if (asked) {
-            ++counts.execPlanOf;
-        } else {
-            ++counts.execPlanCacheHits;
-        }
-    }
-    return siteOfPosition(plan, frame, node, position);
+    camel::runtime::gc_node_ref_t node, uint32_t position, uint32_t scope = 0,
+    uint8_t rowMode = kSiteRowsWhole, bool hasRows = true) {
+    return OperatorCallSite{plan, frame, node, position, scope, rowMode, hasRows};
 }
 
 /// The failure `node`'s inputs carry that the node does not see at its position, with the slot its
@@ -270,68 +240,94 @@ faultOfInputs(const OperatorCallSite &site) {
     return faultAmongInputs(site.plan, site.frame, site.node);
 }
 
-/// Whether the rows at `position` return the reference of the value the position just made -- a
-/// value nothing reads and the program does not keep, whose give-back is due at its own producing
-/// position. A back end that publishes the value after `runNode`/`callOperator` returns must not
-/// store it then: the count's last reference was already given back (and in Count mode the value is
+/// Whether the rows at `position` give the reference of the value the position's node made back at
+/// that position -- a value nothing reads and the program does not keep, whose slot the position's
+/// segment empties (a Drop, or a Move that hands it on at its own position). A back end that
+/// publishes the node's value only after `runNode`/`callOperator` returns must not store it then:
+/// the slot the rows emptied is the slot it would fill again (and in Count mode the value is
 /// gone). The node VM's operator path is the one that stores after the rows; its call and
-/// construction paths store before the rows run and clear the slot there.
-///
-/// Only a value the count owns has rows (`isCountedType`); a value whose type the count does not
-/// own has none, and the value is still live in its slot. The frame's slot type is the authority,
-/// the same question `applyRefEntriesAtPosition` asks; the node's type is the fallback only when
-/// the frame or the slot is unavailable.
+/// construction paths store before the rows run.
 inline bool positionReleasesProducedValue(
     const camel::runtime::ExecPlan &plan, uint32_t position,
-    const camel::core::context::Frame *frame = nullptr) {
+    const camel::core::context::Frame * /*frame*/ = nullptr, uint32_t /*scope*/ = 0) {
     if (position == camel::runtime::ExecPlan::kNotInPlan || position >= plan.topo.size()) {
         return false;
     }
-    for (const camel::runtime::ExecPlan::RefAction &action : plan.refActionsAt(position)) {
-        if (action.kind != camel::runtime::ExecPlan::RefEntryKind::GiveBack ||
-            !action.usesProduced || !action.releasesSlot) {
-            continue;
-        }
-        const camel::runtime::gc_node_ref_t node = plan.topo[position];
-        if (frame != nullptr && node < plan.dataIndexByRef.size()) {
-            const camel::runtime::gc_data_idx_t slot = plan.dataIndexByRef[node];
-            if (slot != 0) {
-                const auto *slotType = frame->typeAt<camel::core::type::Type>(slot);
-                if (slotType != nullptr) {
-                    return camel::runtime::isCountedType(slotType);
-                }
+    const camel::runtime::gc_node_ref_t node = plan.topo[position];
+    if (node >= plan.dataIndexByRef.size()) {
+        return false;
+    }
+    const camel::runtime::gc_data_idx_t slot = plan.dataIndexByRef[node];
+    if (slot == 0) {
+        return false;
+    }
+    for (const camel::runtime::ExecPlan::SlotRowSegment &segment :
+         plan.slotRowSegmentsAt(position)) {
+        for (uint32_t r = segment.begin; r < segment.end; ++r) {
+            const camel::runtime::ExecPlan::SlotRow &row = plan.slotRows[r];
+            if ((row.kind == camel::runtime::ExecPlan::SlotRowKind::Drop ||
+                 row.kind == camel::runtime::ExecPlan::SlotRowKind::Move) &&
+                row.from.kind == camel::runtime::ExecPlan::SlotHolderKind::FrameSlot &&
+                row.from.index == static_cast<uint32_t>(slot)) {
+                return true;
             }
         }
-        if (plan.graph != nullptr) {
-            if (const camel::runtime::GCNode *graphNode = plan.graph->node(node);
-                graphNode != nullptr) {
-                return camel::runtime::isCountedType(graphNode->dataType());
-            }
-        }
-        return true;
     }
     return false;
 }
 
-/// Runs `call`, then the rows the plan has at the call's position, and answers what the operator
-/// produced. A back end that runs bytecode has not published the value into its slot yet (it does
-/// so after this returns), so the value the callable answers is handed to the rows rather than read
-/// back out of the frame. The rows run only when the call returns: a fault leaves the count where
-/// the call left it, which is what every back end did before there was one place.
+/// Whether the rows at `position` install the value the position makes into the node's own slot:
+/// a branch merge whose arm installs the branch value (`Move`/`Copy` from the arm result's slot
+/// or a constant to the merge's slot, on the arm's scope). The rows hand the value's reference to
+/// that slot; the merge's instruction must leave the slot empty for them, and a value it copied
+/// there would be a second holder the rows would settle a second time. A plain branch value has
+/// no install row, and the merge writes its word itself.
+inline bool positionInstallsProducedValue(
+    const camel::runtime::ExecPlan &plan, uint32_t position,
+    const camel::core::context::Frame * /*frame*/ = nullptr, uint32_t /*scope*/ = 0) {
+    if (position == camel::runtime::ExecPlan::kNotInPlan || position >= plan.topo.size() ||
+        position >= plan.step.size() ||
+        plan.step[position] != camel::runtime::ExecStep::BranchMerge) {
+        return false;
+    }
+    const camel::runtime::gc_node_ref_t node = plan.topo[position];
+    if (node >= plan.dataIndexByRef.size()) {
+        return false;
+    }
+    const camel::runtime::gc_data_idx_t slot = plan.dataIndexByRef[node];
+    if (slot == 0) {
+        return false;
+    }
+    for (const camel::runtime::ExecPlan::SlotRowSegment &segment :
+         plan.slotRowSegmentsAt(position)) {
+        for (uint32_t r = segment.begin; r < segment.end; ++r) {
+            const camel::runtime::ExecPlan::SlotRow &row = plan.slotRows[r];
+            if ((row.kind == camel::runtime::ExecPlan::SlotRowKind::Copy ||
+                 row.kind == camel::runtime::ExecPlan::SlotRowKind::Move) &&
+                row.to.kind == camel::runtime::ExecPlan::SlotHolderKind::FrameSlot &&
+                row.to.index == static_cast<uint32_t>(slot)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// Runs `run`, then the rows the plan has at the call's position in the scope the path is on,
+/// and answers what the operator produced. The rows read the node's slot, so the value must be
+/// there before they run: a callable that answers the value without storing it gets it stored
+/// here, in the node's own slot, when the position's value is the node's own. A position whose
+/// value is not the node's own (a GATE's forwarded value, a branch's value at its head, a PORT's)
+/// leaves its slot to the node or the region that fills it.
 ///
 /// A node one of whose inputs carries a failure it does not see at its position does not call at
 /// all: the failure is written into the node's slot and its rows run for it (faultOfInputs above),
 /// so the value that reaches the work after it is the failure and not the work's answer.
 ///
 /// Every node kind a back end runs as a node reaches its position through here except two: an
-/// operator, which is `callOperator` above (the same function, named for the kind), and a LOOP
-/// node, whose position is run once per round and whose rows are its exit's --
-/// `applyRefEntriesForLoopExit`, reached from `loopEnd` by every back end.
-///
-/// `parallelChains` is the executor's answer to the fork-shared question
-/// (`applyRefEntriesAtPosition`): true only where this run's fork groups' chains are running on
-/// other threads. It is handed to the rows' walk as it is; a back end whose chains stay on one
-/// thread passes false.
+/// operator, which is `callOperator` above (the same function, named for the kind), and a LOOP or
+/// EACH node, whose position is run once per round and whose rows are its entry's, its rounds' and
+/// its exit's -- the loop driver runs those segments.
 ///
 /// The boundary belongs in the node's own loop: a loop that runs a node runs the rows that node
 /// owes in the same body, not through a copy shared by every node kind. Keep it in the caller,
@@ -339,44 +335,59 @@ inline bool positionReleasesProducedValue(
 /// of its own.
 template <typename Run>
 CAMEL_ALWAYS_INLINE slot_t runNode(const OperatorCallSite &site, Run &&run, bool parallelChains) {
+    (void)parallelChains;
+    const auto applyRows = [&]() {
+        if (!site.hasRows) {
+            return;
+        }
+        if (site.rowMode == kSiteRowsCommon) {
+            camel::runtime::applySlotRowsCommonAtPosition(
+                site.plan,
+                &site.frame,
+                site.position,
+                site.scope);
+            return;
+        }
+        camel::runtime::applySlotRowsAtPosition(site.plan, &site.frame, site.position, site.scope);
+    };
     if (const auto failed = faultOfInputs(site); failed.has_value()) {
         site.frame.set(failed->first, failed->second);
-        camel::runtime::applyRefEntriesAtPosition(
-            site.plan,
-            &site.frame,
-            site.position,
-            failed->second,
-            parallelChains);
+        applyRows();
         return failed->second;
     }
+    camel::runtime::refuseEmptyInputs(site.plan, &site.frame, site.position);
     camel::core::rtdata::ReturnedValueFrameScope counts(site.frame.holdsCounts());
     const slot_t produced = std::forward<Run>(run)();
-    const camel::core::rtdata::Object *transferred = nullptr;
-    if (site.position < site.plan.refTransfersOperandAt.size() &&
-        site.plan.refTransfersOperandAt[site.position] != 0 &&
-        camel::core::rtdata::contentOfSlot(produced).form ==
-            camel::core::rtdata::SlotContent::Form::Object) {
-        transferred = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(produced);
+    if (site.position < site.plan.topo.size() && site.position < site.plan.step.size() &&
+        site.plan.graph != nullptr && site.node < site.plan.dataIndexByRef.size()) {
+        const camel::runtime::GCNode *record = site.plan.graph->node(site.node);
+        if (record != nullptr &&
+            camel::runtime::positionValueAt(record->kind, site.plan.step[site.position]) ==
+                camel::runtime::PositionValue::Own) {
+            const camel::runtime::gc_data_idx_t slot = site.plan.dataIndexByRef[site.node];
+            // The rows at this position install the value into the node's slot themselves (a
+            // branch merge's arm install): the slot stays empty for them, and the value is not
+            // stored here as well.
+            if (slot != 0 && !positionInstallsProducedValue(site.plan, site.position) &&
+                site.frame.get<slot_t>(slot) != produced) {
+                site.frame.set(slot, produced);
+            }
+        }
     }
-    camel::runtime::applyRefEntriesAtPosition(
-        site.plan,
-        &site.frame,
-        site.position,
-        produced,
-        parallelChains,
-        transferred);
+    applyRows();
     return produced;
 }
 
-/// The same call for a back end that runs the position's count rows itself: an input failure is
-/// still written into the node's slot and answered, and the rows are left to the caller either
-/// way. The JIT's inline count path uses this so a row is applied once -- by the compiled code
-/// when it can be expanded, and by `runNode` above for every other call.
+/// The same call for a back end that runs the position's rows itself: an input failure is still
+/// written into the node's slot and answered, and the rows are left to the caller either way. The
+/// JIT's inline count path uses this so a row is applied once -- by the compiled code when it can
+/// be expanded, and by `runNode` above for every other call.
 template <typename Run> slot_t runNodeWithoutRows(const OperatorCallSite &site, Run &&run) {
     if (const auto failed = faultOfInputs(site); failed.has_value()) {
         site.frame.set(failed->first, failed->second);
         return failed->second;
     }
+    camel::runtime::refuseEmptyInputs(site.plan, &site.frame, site.position);
     camel::core::rtdata::ReturnedValueFrameScope counts(site.frame.holdsCounts());
     return std::forward<Run>(run)();
 }
@@ -389,99 +400,98 @@ slot_t callOperator(const OperatorCallSite &site, Call &&call, bool parallelChai
     return runNode(site, std::forward<Call>(call), parallelChains);
 }
 
-/// The call boundary, shared by the four back ends and the macro evaluator: the caller's pre-call
-/// rows (the copies it retains for a constant, a capture or a per-round argument, and the handoffs
-/// that move references into the callee's formals), then the callee's incoming rows (the copies a
-/// formal with several uses prefetches, and the give-back of a formal that is never read). The
-/// caller must have bound the arguments into the callee's frame before the second half; the
-/// caller's own references are still in its slots for the first. This is the only place a call
-/// enters a frame with the count, so no back end can drop the handoff or the formal's own rows.
+/// The call boundary, shared by the four back ends and the macro evaluator: the call position's
+/// rows whose target is a callee formal, which install every argument into the callee's frame
+/// (`applySlotRowsBeforeCall`). The caller's own references are still in its slots when these
+/// run: a Move empties the caller's slot, a Copy keeps it, and a plain argument's Word narrows to
+/// the formal's declaration and leaves the caller's word in place. The caller fills no formal
+/// ahead of these rows: a formal has one write, its row, and the caller's word arriving before
+/// the row would be a second one. This is the only place a call enters a frame with the count, so
+/// no back end can drop the handoff.
 inline void prepareCallFrame(
     const camel::runtime::ExecPlan &callerPlan, camel::core::context::Frame *caller,
     uint32_t callPosition, const camel::runtime::ExecPlan &calleePlan,
-    camel::core::context::Frame *callee, bool parallelChains) noexcept {
-    camel::runtime::applyRefEntriesBeforeCall(callerPlan, caller, callPosition, parallelChains);
-    camel::runtime::applyRefIncomingFormals(calleePlan, callee);
+    camel::core::context::Frame *callee, bool parallelChains, uint32_t scope = 0) noexcept {
+    (void)parallelChains;
+    camel::runtime::applySlotRowsBeforeCall(
+        callerPlan,
+        caller,
+        callPosition,
+        scope,
+        calleePlan,
+        callee);
 }
 
 inline void prepareCallFrame(
     const OperatorCallSite &site, const camel::runtime::ExecPlan &calleePlan,
     camel::core::context::Frame *callee, bool parallelChains) noexcept {
-    prepareCallFrame(site.plan, &site.frame, site.position, calleePlan, callee, parallelChains);
-}
-
-/// The rows a tail call runs at its source position before the frame is handed to the target: the
-/// pre-call rows and the source's post-call rows, without the call's own result (which the target
-/// produces). The target's incoming formals run after the arguments are bound.
-inline void applyTailCallRows(
-    const camel::runtime::ExecPlan &plan, camel::core::context::Frame *source,
-    uint32_t callPosition, bool parallelChains) noexcept {
-    camel::runtime::applyRefEntriesAtCallForTail(plan, source, callPosition, parallelChains);
-}
-
-inline void applyCalleeIncoming(
-    const camel::runtime::ExecPlan &calleePlan, camel::core::context::Frame *callee) noexcept {
-    camel::runtime::applyRefIncomingFormals(calleePlan, callee);
-}
-
-/// The call boundary for a bytecode call, which names its position by the destination slot rather
-/// than by a node reference (`siteOfSlot` is the one translation). A call whose result is void has
-/// no slot to name and no position rows to apply.
-///
-/// `callerRows` and `calleeFormals` are the plan's answers for this call: a back end that compiled
-/// "no rows at the position" or "no incoming formals" as flags passes false and the boundary skips
-/// the half that would have run none. The caller's plan is one the back end already read for the
-/// call, so the lookup is not asked again here.
-inline void prepareCallFrameForSlotWithPlan(
-    camel::core::context::Frame &caller, camel::runtime::gc_data_idx_t result,
-    const camel::runtime::ExecPlan &callerPlan, const camel::runtime::ExecPlan &calleePlan,
-    camel::core::context::Frame *callee, bool parallelChains, bool callerRows,
-    bool calleeFormals) noexcept {
-    if (callerRows && result != 0) {
-        const OperatorCallSite site = siteOfSlot(caller, result, callerPlan);
-        camel::runtime::applyRefEntriesBeforeCall(
-            site.plan,
-            &site.frame,
-            site.position,
-            parallelChains);
-    }
-    if (calleeFormals) {
-        camel::runtime::applyRefIncomingFormals(calleePlan, callee);
-    }
-}
-
-inline void prepareCallFrameForSlot(
-    camel::core::context::Frame &caller, camel::runtime::gc_data_idx_t result,
-    const camel::runtime::ExecPlan &calleePlan, camel::core::context::Frame *callee,
-    bool parallelChains) noexcept {
-    prepareCallFrameForSlotWithPlan(
-        caller,
-        result,
-        planOf(caller),
+    prepareCallFrame(
+        site.plan,
+        &site.frame,
+        site.position,
         calleePlan,
         callee,
         parallelChains,
-        true,
-        true);
+        site.scope);
 }
 
-inline void applyTailCallRowsForSlotWithPlan(
-    const camel::runtime::ExecPlan &callerPlan, camel::core::context::Frame &caller,
-    camel::runtime::gc_data_idx_t result, bool parallelChains) noexcept {
-    if (result == 0) {
-        return;
-    }
-    const OperatorCallSite site = siteOfSlot(caller, result, callerPlan);
-    applyTailCallRows(site.plan, &site.frame, site.position, parallelChains);
+/// The call boundary when the call instruction carries its position: the rows at that position
+/// whose target is a callee formal install the arguments into `callee`'s frame. A bytecode back
+/// end reads the position and scope off the instruction, so a call inside an arm or a round
+/// reaches the rows on the path it is on.
+inline void prepareCallFrameAtPosition(
+    const camel::runtime::ExecPlan &callerPlan, camel::core::context::Frame *caller,
+    uint32_t callPosition, uint32_t scope, const camel::runtime::ExecPlan &calleePlan,
+    camel::core::context::Frame *callee) noexcept {
+    camel::runtime::applySlotRowsBeforeCall(
+        callerPlan,
+        caller,
+        callPosition,
+        scope,
+        calleePlan,
+        callee);
 }
 
-inline void applyTailCallRowsForSlot(
-    camel::core::context::Frame &caller, camel::runtime::gc_data_idx_t result,
-    bool parallelChains) noexcept {
-    if (result == 0) {
+/// Takes the reference the target frame of a tail call owns for one of its counted formals,
+/// before the frame the call leaves gives its slots back: `value` is the word the call staged
+/// for the callee's port `slot`, and when the plan's formals include it (`slotFormalSlots`) the
+/// target's reference is taken here, while the source frame still holds its own. The count of a
+/// value passed to a tail target never passes through zero on the way: the target's reference
+/// comes first, the source's give-back after. The target frame's release returns the formal's
+/// reference like any other full counted slot. Ordinary, `with` and capture ports are all held
+/// this way; a slot that is not a counted formal takes nothing here.
+inline void holdIncomingFormal(
+    const camel::runtime::ExecPlan &calleePlan, camel::runtime::gc_data_idx_t slot,
+    slot_t value) noexcept {
+    if (slot == 0 || value == NullSlot || value == DeadSlot) {
         return;
     }
-    applyTailCallRowsForSlotWithPlan(planOf(caller), caller, result, parallelChains);
+    bool countedFormal = false;
+    for (const camel::runtime::gc_data_idx_t formal : calleePlan.slotFormalSlots) {
+        if (formal == slot) {
+            countedFormal = true;
+            break;
+        }
+    }
+    if (!countedFormal) {
+        return;
+    }
+    auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
+    if (object != nullptr) {
+        camel::core::rtdata::retainTracedCount(object);
+    }
+}
+
+/// `holdIncomingFormal` for the ports a call stages in order (`values[i]` lands in
+/// `dstSlots[i]`), the shape a direct tail call reads its arguments into.
+inline void holdIncomingFormals(
+    const camel::runtime::ExecPlan &calleePlan,
+    std::span<const camel::runtime::gc_data_idx_t> dstSlots,
+    std::span<const slot_t> values) noexcept {
+    const size_t count = dstSlots.size() < values.size() ? dstSlots.size() : values.size();
+    for (size_t i = 0; i < count; ++i) {
+        holdIncomingFormal(calleePlan, dstSlots[i], values[i]);
+    }
 }
 
 /// Writes the captures an entry function value carries into the root frame of the graph it
@@ -519,9 +529,27 @@ inline void bindEntryFunctionCaptures(
     for (size_t i = 0; i < closureNodes.size(); ++i) {
         const auto *port = graph.node(closureNodes[i]);
         GUARD(port != nullptr, "entry function closure port is null.");
-        frame.set(
-            port->dataIndex,
-            camel::runtime::formalSlotValue(port->dataType()->code(), closure->get<slot_t>(i)));
+        const slot_t value =
+            camel::runtime::formalSlotValue(port->dataType()->code(), closure->get<slot_t>(i));
+        // A frame's formal slots arrive owning a reference: the capture is copied in from the
+        // function value's closure tuple, which keeps its own reference to the value.
+        if (camel::runtime::isCountedType(port->dataType()) && value != NullSlot &&
+            value != DeadSlot) {
+            const auto content = camel::core::rtdata::contentOfSlot(value);
+            const bool isView  = camel::core::rtdata::isViewPointer(
+                reinterpret_cast<void *>(static_cast<uintptr_t>(value)));
+            if (content.form == camel::core::rtdata::SlotContent::Form::Object && !isView) {
+                auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
+                if (object != nullptr) {
+                    if (frame.holdsCounts()) {
+                        camel::core::rtdata::retainTracedCount(object);
+                    } else {
+                        camel::core::rtdata::retainCountNow(object);
+                    }
+                }
+            }
+        }
+        frame.set(port->dataIndex, value);
     }
 }
 

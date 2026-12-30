@@ -1303,7 +1303,16 @@ struct MacroEvaluator::NodePolicy {
     }
 
     CAMEL_ALWAYS_INLINE NodeOutcome onShaped() {
-        (void)camel::execute::runShapedOperator(runtimeGraph, runtimeNodeIndex, frame);
+        // The shaped fast path writes the node's slot itself, so it has to hand its value to the
+        // plan's rows at the node's position the way every other operator does: an accepted plan's
+        // construction leaves the counted members its rows install, so the rows are this
+        // instruction's own (camel/execute/operator_call.h, `callOperator`).
+        (void)camel::execute::callOperator(
+            {plan, frame, runtimeNodeIndex, static_cast<uint32_t>(at)},
+            [&] {
+                return camel::execute::runShapedOperator(runtimeGraph, runtimeNodeIndex, frame);
+            },
+            false);
         return NodeOutcome::Continue;
     }
 
@@ -1352,17 +1361,17 @@ struct MacroEvaluator::NodePolicy {
         slot_t result              = owner.executeFunction(
             funcObj,
             [&](Frame *calleeFrame, GCGraph *) {
+                // A plan with rows writes the call's arguments into the callee's formals at the
+                // position's rows; this fills only the captures the function value hands over.
                 camel::execute::fillFrameForIndirectCall(
                     &frame,
                     calleeFrame,
                     &runtimeGraph,
-                    runtimeNodeIndex);
-                // The call boundary: the caller's pre-call rows (the copies it retains for a
-                // constant, a capture or a per-round argument, and the handoffs into the callee's
-                // formals), then the callee's incoming rows (the prefetched copies of a formal
-                // read more than once and the give-back of one never read). A frame entered from
-                // another activation takes them here or not at all: the caller's rows give back
-                // what they retain, and the formal's uses spend the base its entry rows set up.
+                    runtimeNodeIndex,
+                    plan.slotRowRefusal.empty());
+                // The call boundary: the rows at the call position, whose targets are the callee's
+                // formals -- the caller's own uses of the arguments come back there, and every
+                // formal is written once, by its row.
                 camel::execute::prepareCallFrame(
                     plan,
                     &frame,
@@ -1396,14 +1405,18 @@ struct MacroEvaluator::NodePolicy {
         slot_t result = owner.executeFunction(
             funcObj,
             [&](Frame *calleeFrame, GCGraph *) {
-                camel::execute::fillFrameForDirectInvoke(
-                    &frame,
-                    calleeFrame,
-                    &runtimeGraph,
-                    runtimeNodeIndex);
-                // The same call boundary as a call through a function value: the caller's
-                // pre-call rows and the callee's incoming rows belong to the position, whichever
-                // spelling the call has.
+                // A plan with rows writes the callee's formals at the call position's rows: the
+                // caller fills none of them, or a formal's word would be written twice. A plan
+                // without rows (refused, or the old driver) binds all its ports here.
+                if (!plan.slotRowRefusal.empty()) {
+                    camel::execute::fillFrameForDirectInvoke(
+                        &frame,
+                        calleeFrame,
+                        &runtimeGraph,
+                        runtimeNodeIndex);
+                }
+                // The same call boundary as a call through a function value: the rows at the
+                // position write the callee's formals whichever spelling the call has.
                 camel::execute::prepareCallFrame(
                     plan,
                     &frame,
@@ -1679,7 +1692,11 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
     if (camel::execute::frameHasFaults(*frame)) {
         return NullSlot;
     }
-    return camel::execute::readRuntimeGraphReturn(runtimeGraph, frame);
+    // The end rows at the graph's last position answer its value: a Move to Return takes the word
+    // and the reference its slot held out together for the caller's result slot, a Copy leaves the
+    // holder's own reference with the word carrying one for the caller's slot, and every other
+    // slot is empty from here on.
+    return camel::runtime::applySlotRowsAtEnd(plan, frame);
 }
 
 } // namespace camel::execute::macro_runtime

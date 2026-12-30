@@ -2194,6 +2194,7 @@ f12747526df1d52d ok test/cases/compile/ref/ref_closure.cml
 05862a0928068bfe ok test/cases/compile/ref/ref_closure_capture.cml
 0d3449057d07c9a9 ok test/cases/compile/ref/ref_closure_capture_depth.cml
 42d2409c81969c3b ok test/cases/compile/ref/ref_closure_in_container_control.cml
+9ec9959debea9ae0 ok test/cases/compile/ref/ref_collect_delivered_stream.cml
 3c1ca48c93b12d92 ok test/cases/compile/ref/ref_content_survives.cml
 7fc93fa47f1fbbdc ok test/cases/compile/ref/ref_counted_member_read.cml
 d73431101105f2b9 ok test/cases/compile/ref/ref_fault_copies.cml
@@ -2206,6 +2207,11 @@ aa61b2e7ecdde97f ok test/cases/compile/ref/ref_member_read_in_arm_and_after.cml
 2d51aee02c6bed0d ok test/cases/compile/ref/ref_named_holder_clean.cml
 2147c794be76dd7a ok test/cases/compile/ref/ref_named_holder_update_clean.cml
 0915b8f0735f2634 ok test/cases/compile/ref/ref_one_box_two_names.cml
+3c7dbb99c905d676 ok test/cases/compile/ref/ref_plain_branch_arg.cml
+31aee816d896da11 ok test/cases/compile/ref/ref_plain_closure_state.cml
+fdd865e15f0046bb ok test/cases/compile/ref/ref_plain_nested_state.cml
+692c5715b239b780 ok test/cases/compile/ref/ref_plain_state_tuple.cml
+ddbd62eb07f3580b ok test/cases/compile/ref/ref_recursive_call_rows.cml
 2c2fb9d79ad27bd3 ok test/cases/compile/ref/ref_round_fault_held.cml
 de36f6e7f75d1841 ok test/cases/compile/ref/ref_struct.cml
 5a73b9e670beb14d ok test/cases/compile/ref/ref_struct_field_read_twice.cml

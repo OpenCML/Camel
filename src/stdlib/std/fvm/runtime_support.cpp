@@ -57,7 +57,9 @@ size_t selectBranchArm(const Bytecode &bc, Frame *frame, bool parallelChains) {
     }
     if (frame->frameLayout() != nullptr) {
         const camel::runtime::ExecPlan &plan = camel::execute::planOf(*frame);
-        if (!plan.armReleaseActions.empty()) {
+        // A plan whose arms are given by the row table releases what each path leaves in its rows;
+        // the old arm releases must not run beside them.
+        if (!plan.armReleaseActions.empty() && !plan.slotRowRefusal.empty()) {
             if (const camel::runtime::ExecBranch *branch = plan.branchByChoiceSlot(bc.result)) {
                 camel::runtime::releaseUnselectedArmRefs(
                     plan,

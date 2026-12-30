@@ -5,6 +5,7 @@
  * The static check of the slot table (camel/runtime/exec_plan.h, checkSlotOwnership).
  */
 
+#include "camel/execute/slot_presence.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/node_operator.h"
 #include "slot_rows_internal.h"
@@ -106,6 +107,45 @@ bool forkRecordAnsweredByItsArm(
     return false;
 }
 
+/// The values a node reads before the rows of its position run: the operands an operator or a bind
+/// reads, and the selector and the arm cases a pick reads to choose its arm (`refuseEmptyInputs`,
+/// slot_exec.cpp; a pick's selector and case values are read where it stands, `selectBranchArm`).
+/// The rest of a pick's inputs are the values its arms hand on: they are made where the arms run,
+/// not where the pick stands. A gate forwards the value its first ordinary input holds and no
+/// instruction reads that input at the gate's position (`positionValueAt`); it is a reader only
+/// where a branch head runs the gate, the head reading the value to pick its arm. A loop, an each,
+/// a join and a call hand their inputs to the driver, which the rows answer at the entries and the
+/// space; their inputs are not read here.
+template <typename Each>
+void eachValueInputRead(const GCGraph &graph, gc_node_ref_t node, bool branchHead, Each each) {
+    const camel::graph::NodeKind kind = graph.view().kindOf(node);
+    const auto norm                   = graph.normInputsOf(node);
+    if (kind == camel::graph::NodeKind::Gate) {
+        if (branchHead && !norm.empty()) {
+            each(norm.front());
+        }
+        return;
+    }
+    if (kind == camel::graph::NodeKind::Pick) {
+        if (!norm.empty()) {
+            each(norm.front());
+        }
+        for (const gc_node_ref_t input : graph.withInputsOf(node)) {
+            each(input);
+        }
+        return;
+    }
+    if (kind != camel::graph::NodeKind::Oper && kind != camel::graph::NodeKind::Bind) {
+        return;
+    }
+    for (const gc_node_ref_t input : norm) {
+        each(input);
+    }
+    for (const gc_node_ref_t input : graph.withInputsOf(node)) {
+        each(input);
+    }
+}
+
 } // namespace
 
 /// The static check of slot-ownership.cn.md §9: every source full, every target empty, the frame
@@ -169,6 +209,19 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
     }
     for (const gc_data_idx_t slot : slotFormalSlots) {
         widest = std::max(widest, slot);
+    }
+    // The values the nodes read: an input slot no row names is still one the check must see at
+    // the node's position (an empty record is a read before any fill), so the record covers the
+    // slots the reads name as well.
+    for (const gc_node_ref_t node : topo) {
+        eachValueInputRead(graph, node, true, [&](gc_node_ref_t input) {
+            if (input < dataIndexByRef.size()) {
+                const gc_data_idx_t slot = dataIndexByRef[input];
+                if (slot > 0) {
+                    widest = std::max(widest, slot);
+                }
+            }
+        });
     }
     std::vector<uint8_t> full(static_cast<size_t>(widest) + 1, 0);
     for (const gc_data_idx_t slot : slotFormalSlots) {
@@ -320,11 +373,63 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
     // its first position, or an arm's own rows at its branch's head. The innermost scope is the
     // one that moment belongs to, and its segment holds that moment's rows alone.
     const auto runRows = [&](size_t position, std::vector<uint8_t> &state, int mode) {
-        const uint32_t scope = (mode == 2 || !armPath.empty()) ? armPath.back() : 0u;
+        const uint32_t scope = (mode == 2 || mode == 3 || !armPath.empty()) ? armPath.back() : 0u;
+        // The node at its position reads its value inputs before the position's rows run; the
+        // executor refuses a counted value whose slot holds no value there (`refuseEmptyInputs`).
+        // The record says the slot is full when a row filled it and none cleared it since, so a
+        // read of a slot the record has empty asks the table for the fill it left out. A moment of
+        // a structure (mode 2) is before the node runs; a merge carries an arm's value in, a leave
+        // ends the path, and an elided position does not run its node. The rows a path that takes
+        // no round owns (mode 3) stand for no node of that path: the executor only runs the exit
+        // scope's own rows there (`applySlotRowsOwnedAtPosition`), and no node runs before them.
+        if (mode != 2 && mode != 3 && position < topo.size() && position < step.size()) {
+            const ExecStep at = step[position];
+            if ((at == ExecStep::Node || at == ExecStep::BranchHead) &&
+                (position >= elidedAt.size() || elidedAt[position] == 0)) {
+                const gc_node_ref_t node = topo[position];
+                if (node < graph.nodeCount()) {
+                    bool read = true;
+                    eachValueInputRead(
+                        graph,
+                        node,
+                        at == ExecStep::BranchHead,
+                        [&](gc_node_ref_t input) {
+                            if (!read || input >= dataIndexByRef.size()) {
+                                return;
+                            }
+                            const gc_data_idx_t slot = dataIndexByRef[input];
+                            if (slot <= 0 || static_cast<size_t>(slot) >= state.size()) {
+                                return;
+                            }
+                            if (state[slot] != 0) {
+                                return;
+                            }
+                            if (!slotHoldsNoValue(graph.view().typeOf(input), NullSlot)) {
+                                return;
+                            }
+                            if (why.empty()) {
+                                why = std::format(
+                                    "at {}: node {} reads slot {} and the slot holds no value "
+                                    "(kind "
+                                    "{}, input {})",
+                                    position,
+                                    node,
+                                    slot,
+                                    static_cast<int>(graph.view().kindOf(node)),
+                                    input);
+                            }
+                            read = false;
+                        });
+                    if (!read) {
+                        return false;
+                    }
+                }
+            }
+        }
         // The node at the position writes its own value before the position's rows (a moment of a
         // structure, mode 2, is before the node runs): a plain word the node makes is written for
         // the Word rows that follow it. The record is the weak one Word asks for.
-        if (mode != 2 && position < topo.size()) {
+        if (mode != 2 && mode != 3 && position < topo.size()) {
             const gc_node_ref_t node = topo[position];
             if (node < dataIndexByRef.size()) {
                 const gc_data_idx_t slot = dataIndexByRef[node];
@@ -333,7 +438,10 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                 }
             }
         }
-        for (const SlotRow &row : rowSegment(position, scope, mode == 2)) {
+        for (const SlotRow &row : rowSegment(position, scope, mode == 2 || mode == 3)) {
+            if (mode == 3 && row.scope != scope) {
+                continue; // a row every path through the position runs is no row of the stop's
+            }
             if (!applyRow(row, state, position)) {
                 return false;
             }
@@ -438,6 +546,28 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                     }
                     return false;
                 }
+                // Every later round starts from the state the round before it left, and the
+                // entry's rows ran once: the round's rows have to hold on that state as well, not
+                // only on the entry's (where a slot a later round reads was filled).
+                if (!roundLeft) {
+                    std::vector<uint8_t> later = roundState;
+                    bool laterLeft             = false;
+                    armPath.push_back(roundScope);
+                    ok = self(self, loop.begin, loop.position, later, laterLeft, &loop);
+                    armPath.pop_back();
+                    if (!ok) {
+                        return false;
+                    }
+                    if (!laterLeft && later != roundState) {
+                        if (why.empty()) {
+                            why = std::format(
+                                "at {}: a later round of the repetition does not leave the state "
+                                "its round left",
+                                loop.begin);
+                        }
+                        return false;
+                    }
+                }
                 std::vector<uint8_t> exitState = entry;
                 bool exitLeft                  = false;
                 armPath.push_back(exitScope);
@@ -445,9 +575,29 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                     // The exit path walks the same walk: the condition's positions -- a
                     // repetition's first position when it has no condition -- are the path's
                     // own, a branch among them is walked as a branch and another repetition in
-                    // them is not met. The test's position and the repetition's own position
-                    // then run on the exit scope.
-                    if (loop.testAt > loop.begin) {
+                    // them is not met. A LOOP's condition is the path's: the condition is
+                    // evaluated and its test then decides whether a round is taken. An EACH's
+                    // condition is the round's own: the element is taken before it runs, so a
+                    // space with no element fails the test before it runs (see below). The
+                    // test's position and the repetition's own position then run on the exit
+                    // scope. A keyed each's positions before its test are the key region: a key
+                    // region runs with the keys the rounds group, so the path that takes no
+                    // round runs none of its rows or nodes.
+                    if (loop.keyed) {
+                        // The test's rows (run below) are the path's own.
+                    } else if (
+                        loop.join != ExecLoop::Join::Loop && loop.hasCond &&
+                        loop.testAt > loop.begin) {
+                        // An EACH's condition is the round's own: the test takes the round's
+                        // element before the condition's positions run, and a space with no element
+                        // left fails the test before they run. The path that takes no round runs
+                        // none of their nodes and so none of their reads; the rows the exit scope
+                        // itself owns at those positions -- the only ones the stop runs
+                        // (`applySlotRowsOwnedAtPosition`) -- still run.
+                        for (uint32_t at = loop.begin; ok && at < loop.testAt; ++at) {
+                            ok = runRows(at, exitState, 3);
+                        }
+                    } else if (loop.testAt > loop.begin) {
                         ok = self(self, loop.begin, loop.testAt - 1, exitState, exitLeft, &loop);
                     } else {
                         ok = runRows(loop.begin, exitState, 1);

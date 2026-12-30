@@ -1079,6 +1079,12 @@ void planSlotRows(
         uint32_t bodyDropScope = 0;
     };
     std::vector<std::vector<Use>> usesOf(nodeCount);
+    // A delivering loop's round value: the runtime's driver reads the value out of the slot the
+    // round's result stands in (`ExecLoop::roundValueSlot`), not out of a node's row, so the value
+    // is the loop's own and not one nothing reads. The loop's rows keep it in that slot from the
+    // round's result to the next round's head (the table's `handedRoundValue` block below), and
+    // the value's own rows do not give it back where it is made.
+    std::vector<uint8_t> handedRoundValue(nodeCount, 0);
     std::vector<std::vector<Row>> readsAt(count + 1);
     std::vector<std::vector<Row>> copiesAt(count + 1);
     std::vector<std::vector<Row>> unpacksAt(count + 1);
@@ -3940,6 +3946,24 @@ void planSlotRows(
                     ownLoopPort(port);
                 }
             }
+            // The kept each's condition ports: the round binds them from its element at the
+            // repetition's head, so the row that makes them stands there, every use in the
+            // condition reads them, and the last one empties them before the test, so the round
+            // leaves the port as it found it. A repetition that hands its value out as a stream
+            // leaves before the shared rows of the ports (below); its condition's ports are the
+            // same rows as any other kept each's.
+            const auto emitCondPortRows = [&]() {
+                for (const gc_node_ref_t port : condPorts) {
+                    const gc_data_idx_t slot =
+                        port < plan.dataIndexByRef.size() ? plan.dataIndexByRef[port] : 0;
+                    if (slot <= 0 || !valueIsCounted(graph.view(), port)) {
+                        continue;
+                    }
+                    makesAt[loop.begin].push_back(
+                        Row{.kind = Kind::Make, .to = slotRef(slot), .scope = roundScope});
+                    placePort(port, slot, loop.begin + 1, loop.condEnd - 1, loop.begin);
+                }
+            };
             if (ports.empty() && !loop.delivers) {
                 continue;
             }
@@ -4299,6 +4323,35 @@ void planSlotRows(
                         arrivesFull[loopNode] = 1;
                     }
                 }
+                if (loop.handsOutARun && loop.join == ExecLoop::Join::Loop &&
+                    loop.stateCount == 0 && loop.collectionCount != 0 && loop.roundValueSlot > 0 &&
+                    loop.roundValueSlot == loop.bodyResultSlot &&
+                    loop.roundValueSlot != loop.stateSlot) {
+                    // A loop whose round hands out a run and keeps no state: the round's value
+                    // is the tuple of the run in the body result's slot, and the driver reads
+                    // that slot at the round's end (`deliveredRoundValue`), not a node of the
+                    // graph. The tuple is the loop's own for the round: the entry makes the
+                    // slot, the round's head gives the last round's tuple back before the round
+                    // makes its own at its position, and the path that leaves gives the last
+                    // tuple back. The round's result is made where it stands, as any value is;
+                    // the walk does not give it back there (`handedRoundValue`).
+                    makesAt[loop.begin].push_back(
+                        Row{.kind  = Kind::Make,
+                            .to    = slotRef(loop.roundValueSlot),
+                            .scope = entryScope});
+                    dropsAt[loop.begin].push_back(
+                        Row{.kind  = Kind::Drop,
+                            .from  = slotRef(loop.roundValueSlot),
+                            .scope = roundScope});
+                    dropsAt[loop.position].push_back(
+                        Row{.kind  = Kind::Drop,
+                            .from  = slotRef(loop.roundValueSlot),
+                            .scope = exitScope});
+                    if (loop.bodyResultNode < handedRoundValue.size()) {
+                        handedRoundValue[loop.bodyResultNode] = 1;
+                    }
+                }
+                emitCondPortRows();
                 continue;
             }
             if (loop.join != ExecLoop::Join::Loop) {
@@ -5985,19 +6038,7 @@ void planSlotRows(
                     ownLoopPort(filterElement);
                 }
             }
-            for (const gc_node_ref_t port : condPorts) {
-                // The condition's ports are made at the repetition's head, where the round binds
-                // them, and every use in the condition reads them; the last one empties them
-                // before the test, so the round leaves the port as it found it.
-                const gc_data_idx_t slot =
-                    port < plan.dataIndexByRef.size() ? plan.dataIndexByRef[port] : 0;
-                if (slot <= 0 || !valueIsCounted(graph.view(), port)) {
-                    continue;
-                }
-                makesAt[loop.begin].push_back(
-                    Row{.kind = Kind::Make, .to = slotRef(slot), .scope = roundScope});
-                placePort(port, slot, loop.begin + 1, loop.condEnd - 1, loop.begin);
-            }
+            emitCondPortRows();
         }
     }
     // What each counted value's slot is and where it is made. A value the frame begins with full
@@ -6702,6 +6743,12 @@ void planSlotRows(
             continue;
         }
         if (list.empty()) {
+            if (handedRoundValue[value] != 0) {
+                // A delivering loop's round value: the loop's own rows keep the tuple in its slot
+                // for the driver and give the previous one back at the round's head and the last
+                // one on the path that leaves; the tuple does not come back where it is made.
+                continue;
+            }
             // Born with a reference nothing reads: it comes back where it was made (for a formal,
             // where its port is in the order; for a branch's value, where the arms meet). A branch
             // whose arms do not all install a counted result holds its slot on the installing

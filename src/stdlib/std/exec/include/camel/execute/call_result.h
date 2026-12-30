@@ -10,10 +10,21 @@
  * passes that answer here; no back end asks the type or the readers again at each call, and none
  * carries its own drop rule.
  *
- * A counted value the callee hands back is given its reference back here. The plan's rows name
- * the values of the caller's graph, and a void call's result is not one of them, so the callee's
- * normal end transfers a reference the caller's rows would not return. The call's return is the
- * one place that still has the value and the frame to return it to.
+ * A counted value the callee hands back carries its reference on the word. The plan's rows name
+ * the values of the caller's graph, and a void call's result is not one of them, so the rows do
+ * not return a reference the caller's result slot would not hold. The call's return is the one
+ * place that still has the value and the caller to return it to: a dropped result gives its one
+ * reference back here, and a result the caller keeps is stored in its result slot as it stands.
+ *
+ * The two endings hand a result over the same way:
+ *
+ * - A graph's end (`applySlotRowsAtEnd`): the Return row moves the word and the reference its slot
+ *   held out of the callee's slot together (`Frame::takeSlot`), so the caller's result slot takes
+ *   the word as it stands; a counted constant's Copy leaves the holder's own reference and the
+ *   word carries one of the caller's. A result the call drops gives that one reference back
+ *   here.
+ * - A callable answered by its own code (a native or foreign entry): the value comes with its
+ *   reference, which the caller's slot owns; a dropped result gives that reference back here.
  */
 
 #pragma once

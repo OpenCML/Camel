@@ -746,6 +746,15 @@ openStreamConsumption(camel::core::context::Frame &frame, const camel::runtime::
     }
 }
 
+/// Whether the round's value read from `array` is a name of its own (an array of references gives
+/// a box or a view the round made) or borrowed from the array's storage.
+inline bool roundElementIsOwned(const ::Array *array, const camel::core::type::Type *elementType) {
+    return elementType != nullptr && elementType->code() == camel::core::type::TypeCode::Array &&
+           array->rank() <= 1 &&
+           !(array->elemType() != nullptr &&
+             array->elemType()->code() == camel::core::type::TypeCode::Array);
+}
+
 /// One pull from the consumption at `activation`: the element this round stands for, converted to
 /// `target` when the caller names the type the value is read as (a port's declared type, or the
 /// element type of one component of a space written as several sequences). False when the
@@ -753,7 +762,8 @@ openStreamConsumption(camel::core::context::Frame &frame, const camel::runtime::
 /// for it.
 CAMEL_ALWAYS_INLINE bool pullOneStreamElement(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, uint32_t activation,
-    const camel::core::type::Type *target, slot_t &out, bool *pending = nullptr) {
+    const camel::core::type::Type *target, slot_t &out, bool *pending = nullptr,
+    bool *borrowed = nullptr) {
     auto *activity = camel::core::context::FrameActivities::at(&frame, activation);
     auto *sequence = dynamic_cast<camel::core::exec::SequenceActivity *>(activity);
     if (sequence != nullptr) {
@@ -766,7 +776,13 @@ CAMEL_ALWAYS_INLINE bool pullOneStreamElement(
         ::Array *array = reinterpret_cast<::Array *>(sequence->recipe()->sequence());
         requireFirstDimension(array, loop.origin);
         out = loopRoundValue(array, at, target);
+        if (borrowed != nullptr) {
+            *borrowed = !detail::roundElementIsOwned(array, target);
+        }
         return true;
+    }
+    if (borrowed != nullptr) {
+        *borrowed = false;
     }
     if (activity == nullptr) {
         // A pull asks the consumption the loop opened whether there is another element. A
@@ -977,6 +993,38 @@ struct EachRunWindow {
     }
 };
 
+/// Whether the driver runs this repetition through the slot table's rows: a LOOP of every shape the
+/// table lays out, a delivering one included -- its round rows run where its rounds run and its
+/// exit rows run where its recipe is written -- and an EACH whose values the rounds fill. The whole
+/// graph's table is one table: a graph the rows do not answer has no segment at all and every
+/// repetition keeps the driver of its own shape.
+inline bool
+loopRunsByRows(const camel::runtime::ExecPlan &plan, const camel::runtime::ExecLoop &loop) {
+    if (!plan.slotRowRefusal.empty() || loop.terminalRecord || loop.keyed) {
+        return false;
+    }
+    return true;
+}
+
+/// One more name for a value a frame slot holds: the count of a frame that keeps counts is the
+/// traced one, a frame that does not is the plain one.
+CAMEL_ALWAYS_INLINE void retainCountedValue(
+    camel::core::context::Frame &frame, const camel::core::type::Type *type, slot_t value) {
+    if (type == nullptr || !camel::runtime::isCountedType(type) || value == NullSlot ||
+        value == DeadSlot) {
+        return;
+    }
+    auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
+    if (object == nullptr) {
+        return;
+    }
+    if (frame.holdsCounts()) {
+        camel::core::rtdata::retainTracedCount(object);
+    } else {
+        camel::core::rtdata::retainCountNow(object);
+    }
+}
+
 /// The port a pulled stream element is written into owns the element: the producer's state keeps
 /// its own reference, and a round's element outlives the round that pulled it. Take the port's
 /// reference where the element arrives, so the slot the plan reads and returns has the base the
@@ -1011,19 +1059,29 @@ CAMEL_ALWAYS_INLINE void ownPulledStreamElement(
 /// the repetition's end, and a round is not run for it.
 CAMEL_ALWAYS_INLINE bool pullEachElement(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
-    bool *pending = nullptr) {
+    bool *pending = nullptr, bool byRows = false) {
     const camel::runtime::gc_data_idx_t port = loop.slots[loop.bodyPortsOffset];
     slot_t picked                            = NullSlot;
+    bool borrowed                            = false;
     if (!pullOneStreamElement(
             frame,
             loop,
             loop.cursorSlot,
             frame.typeAt<camel::core::type::Type>(port),
             picked,
-            pending)) {
+            pending,
+            &borrowed)) {
         return false;
     }
-    ownPulledStreamElement(frame, port, picked);
+    if (byRows) {
+        // The rows of the port's uses answer for its reference: a value read out of a sequence is
+        // borrowed from it, a value a producer handed out arrives with a name of its own.
+        if (borrowed) {
+            retainCountedValue(frame, frame.typeAt<camel::core::type::Type>(port), picked);
+        }
+    } else {
+        ownPulledStreamElement(frame, port, picked);
+    }
     frame.set(port, picked);
     return true;
 }
@@ -1045,7 +1103,7 @@ CAMEL_ALWAYS_INLINE bool pullEachElement(
 /// streams only has none, and its rounds end when one of them does ("任一边结束就结束").
 CAMEL_ALWAYS_INLINE bool pullTupleRound(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round,
-    uint32_t streamPortBase, bool *pending = nullptr) {
+    uint32_t streamPortBase, bool *pending = nullptr, bool byRows = false) {
     const auto origin = static_cast<camel::source::origin_id_t>(loop.origin);
     // The bound first: no stream is pulled for a round a counted component has already ended.
     if (loop.hasSpaceCap) {
@@ -1087,17 +1145,31 @@ CAMEL_ALWAYS_INLINE bool pullTupleRound(
             continue;
         }
         slot_t value = NullSlot;
+        bool borrowed = false;
         if (!pullOneStreamElement(
                 frame,
                 loop,
                 loop.cursorSlot + component,
                 frame.typeAt<camel::core::type::Type>(port),
                 value,
-                pending)) {
+                pending,
+                &borrowed)) {
             return false;
         }
-        ownPulledStreamElement(frame, port, value);
-        frame.set(port, value);
+        if (byRows) {
+            // The port takes a name of its own for the element: a reference read out of a sequence
+            // is borrowed from it, and a value a producer handed out arrives with its own.
+            if (borrowed) {
+                detail::retainCountedValue(
+                    frame,
+                    frame.typeAt<camel::core::type::Type>(port),
+                    value);
+            }
+            frame.set(port, value);
+        } else {
+            ownPulledStreamElement(frame, port, value);
+            frame.set(port, value);
+        }
     }
     return true;
 }
@@ -1107,8 +1179,8 @@ CAMEL_ALWAYS_INLINE bool pullTupleRound(
 /// (`pullTupleRound`).
 CAMEL_ALWAYS_INLINE bool pullEveryComponent(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round,
-    bool *pending = nullptr) {
-    return pullTupleRound(frame, loop, round, 2, pending);
+    bool *pending = nullptr, bool byRows = false) {
+    return pullTupleRound(frame, loop, round, 2, pending, byRows);
 }
 
 /// One element of the space, however the space is written: the pull of the one stream it is, or the
@@ -1117,56 +1189,220 @@ CAMEL_ALWAYS_INLINE bool pullEveryComponent(
 /// answers 1 exactly as a space of one stream does.
 CAMEL_ALWAYS_INLINE bool pullEachRound(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round,
-    bool *pending = nullptr) {
+    bool *pending = nullptr, bool byRows = false) {
     const camel::core::type::Type *spaceType =
         frame.typeAt<camel::core::type::Type>(loop.iterableSlot);
     const auto *spaceTuple = spaceType != nullptr
                                  ? dynamic_cast<const camel::core::type::TupleType *>(spaceType)
                                  : nullptr;
     if (spaceTuple == nullptr) {
-        return pullEachElement(frame, loop, pending);
+        return pullEachElement(frame, loop, pending, byRows);
     }
-    return pullEveryComponent(frame, loop, round, pending);
+    return pullEveryComponent(frame, loop, round, pending, byRows);
 }
 
-/// Gives the ports at loop.slots[first ..< first + k] the values of the state.
-///
-/// This runs twice a round (the ports of the body after the test, those of the condition after
-/// the body), so the shapes a loop actually has are spelled out instead of a loop over the
-/// components, each of them through LoopShape: the components of a multi-value state
-/// (ExecLoop::stateComponents), and the one value of state that is the loop's value itself (k = 1,
-/// nothing collected). Every index is still read through Frame::get/Frame::set, which is what says
-/// what a slot of the static area is.
-CAMEL_ALWAYS_INLINE void bindLoopState(
-    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t first) {
-    const uint32_t count = loop.stateCount;
-    if (loop.stateComponents) [[likely]] {
-        const camel::runtime::gc_data_idx_t *source = loop.stateSlots;
-        switch (count) {
-        case 1: {
-            const slot_t value = frame.get<slot_t>(source[0]);
-            detail::loopPortSet(frame, loop, first, value);
-            return;
+/// The scope of a loop's rows of one moment in the slot table: `1 + arms + 3 * loop + moment`, the
+/// entry moment 0, the round moment 1 and the exit moment 2.
+inline uint32_t
+loopRowScope(const camel::runtime::ExecPlan &plan, size_t loopIndex, uint32_t moment) {
+    return 1u + static_cast<uint32_t>(plan.branchArmEntries.size()) +
+           3u * static_cast<uint32_t>(loopIndex) + moment;
+}
+
+/// Whether the j-th value of a loop's state is a value the slot table's rows own. A value the
+/// count does not own is a plain word: no row names it, the runtime carries it.
+inline bool loopStateCounted(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t j) {
+    const auto *type = frame.typeAt<camel::core::type::Type>(loop.slots[j]);
+    return type != nullptr && camel::runtime::isCountedType(type);
+}
+
+/// Whether a loop is a collecting one of several plain state values and no filter (`stateWords`):
+/// its state's words live in its ports -- the condition's when it has a condition, the body's
+/// otherwise -- and no state tuple stands in its own slot between rounds. The round's result is
+/// still the tuple the round made (the value the round hands out); the value the loop leaves with
+/// is made where it leaves, from the words its ports hold. A state value the count owns takes a
+/// state tuple and is not this shape; a filter keeps the state it reads apart and is not this shape
+/// either.
+inline bool
+loopStateWordsInPorts(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    if (loop.delivers || loop.stateComponents || loop.collectionCount == 0 ||
+        loop.stateCount <= 1 || loop.hasFilter || loop.terminalRecord || loop.handsOutARun) {
+        return false;
+    }
+    for (size_t j = 0; j < loop.stateCount; ++j) {
+        if (loopStateCounted(frame, loop, j)) {
+            return false;
         }
-        case 2: {
-            const slot_t firstValue  = frame.get<slot_t>(source[0]);
-            const slot_t secondValue = frame.get<slot_t>(source[1]);
-            detail::loopPortSet(frame, loop, first, firstValue);
-            detail::loopPortSet(frame, loop, first + 1, secondValue);
-            return;
-        }
-        default:
-            break;
-        }
-    } else if (count == 1 && loop.collectionCount == 0) [[likely]] {
-        // One value of state and nothing collected: the state is that value, not a tuple around it
-        // (LoopShape::valueIsTuple), and the port takes it as it is.
-        const slot_t value = frame.get<slot_t>(roundValueSlotOf(loop));
-        detail::loopPortSet(frame, loop, first, value);
+    }
+    return true;
+}
+
+/// The type of a loop's state tuple: the first k members of the loop's value type. A loop whose
+/// state is its value itself has no state tuple, and one whose value type does not name the state
+/// members has none either.
+inline const camel::core::type::TupleType *
+loopStateTupleType(const camel::runtime::ExecLoop &loop) {
+    const auto *valueType = loop.valueType;
+    if (valueType == nullptr || loop.stateCount == 0 || valueType->size() < loop.stateCount) {
+        return nullptr;
+    }
+    std::vector<camel::core::type::Type *> members;
+    members.reserve(loop.stateCount);
+    for (size_t j = 0; j < loop.stateCount; ++j) {
+        members.push_back(valueType->typeAt(j));
+    }
+    return camel::core::type::TupleType::create(members);
+}
+
+/// Makes the loop's state tuple at its home slot: k members, the uncounted ones filled from the
+/// first values the table names. The counted members are left for the rows of the entry -- a Copy
+/// or Move into the member -- and the tuple stands there for the rounds to read.
+inline void
+createLoopStateTuple(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    const size_t k = loop.stateCount;
+    if (k < 2) {
         return;
     }
+    ::Tuple *state = ::Tuple::create(k, camel::core::mm::autoSpace());
+    if (const auto *type = loopStateTupleType(loop); type != nullptr) {
+        state->setType(type);
+    }
+    for (size_t j = 0; j < k; ++j) {
+        if (loopStateCounted(frame, loop, j)) {
+            continue;
+        }
+        state->template set<slot_t>(j, frame.get<slot_t>(loop.slots[j]));
+    }
+    frame.set(roundValueSlotOf(loop), state);
+}
+
+/// Makes the loop's value tuple at its own slot: the k state members and the s collection members,
+/// typed by the loop's value type. The uncounted state values are written by the caller from the
+/// ports the exit rows leave them in; the counted ones are moved into their members by the rows
+/// that follow this shell, and the collection arrays are moved there by the same rows.
+inline ::Tuple *
+createLoopValueTuple(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    ::Tuple *value =
+        ::Tuple::create(loop.layout.valueComponentCount(), camel::core::mm::autoSpace());
+    if (loop.valueType != nullptr) {
+        value->setType(loop.valueType);
+    }
+    frame.set(loop.stateSlot, value);
+    return value;
+}
+
+/// Where the uncounted values of the state are read from: the loop's own slot (the state tuple or
+/// the bare state value), the condition's state ports (a round's head gives them the state before
+/// the condition runs, and they keep it while the round's rows move the counted members on), the
+/// body's own state ports (a collecting loop keeps its state there: its own slot is the loop's
+/// value, which is the state and the arrays together), or the body's own component slots (a loop
+/// whose state is its body's components).
+enum class LoopStateSource : uint8_t { Home, CondPorts, StatePorts, Components };
+
+/// The table index of the body's first state port (defined below with the port reading).
+inline size_t
+loopBodyStatePortIndex(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop);
+
+/// Where a round's head hands the state on from: the condition's ports when the loop has a
+/// condition, the body's own component slots when the state is its body's components, the body's
+/// state ports when a collecting loop keeps its state there, and the loop's own slot otherwise.
+inline LoopStateSource loopHandedStateSource(const camel::runtime::ExecLoop &loop) {
+    if (loop.hasCond) {
+        return LoopStateSource::CondPorts;
+    }
+    if (loop.stateComponents) {
+        return LoopStateSource::Components;
+    }
+    if (loop.collectionCount != 0) {
+        return LoopStateSource::StatePorts;
+    }
+    return LoopStateSource::Home;
+}
+
+/// Gives the ports at loop.slots[first ..< first + k] the uncounted values of the state. A counted
+/// value is moved by the rows of the segment that hands it on; this binds only the words the rows
+/// do not name.
+CAMEL_ALWAYS_INLINE void bindLoopState(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t first,
+    LoopStateSource source = LoopStateSource::Home, bool bindCounted = false) {
+    const uint32_t count = loop.stateCount;
+    if (count == 0) {
+        return;
+    }
+    if (bindCounted) {
+        // A plan the table refused (the old road): no row moves a counted state value between the
+        // ports, so every value of the state is bound into its port here.
+        for (size_t j = 0; j < count; ++j) {
+            detail::loopPortSet(frame, loop, first + j, loopStateComponent(loop, frame, j));
+        }
+        return;
+    }
+    if (loop.stateComponents || source == LoopStateSource::Components) {
+        for (size_t j = 0; j < count; ++j) {
+            if (loopStateCounted(frame, loop, j)) {
+                continue;
+            }
+            detail::loopPortSet(frame, loop, first + j, frame.get<slot_t>(loop.stateSlots[j]));
+        }
+        return;
+    }
+    if (source == LoopStateSource::CondPorts) {
+        for (size_t j = 0; j < count; ++j) {
+            if (loopStateCounted(frame, loop, j)) {
+                continue;
+            }
+            detail::loopPortSet(frame, loop, first + j, frame.get<slot_t>(loop.slots[count + j]));
+        }
+        return;
+    }
+    if (source == LoopStateSource::StatePorts) {
+        const size_t ports = loopBodyStatePortIndex(frame, loop);
+        for (size_t j = 0; j < count; ++j) {
+            if (loopStateCounted(frame, loop, j)) {
+                continue;
+            }
+            detail::loopPortSet(frame, loop, first + j, frame.get<slot_t>(loop.slots[ports + j]));
+        }
+        return;
+    }
+    const camel::runtime::gc_data_idx_t home = roundValueSlotOf(loop);
+    if (count == 1) {
+        if (!loopStateCounted(frame, loop, 0)) {
+            // A collecting loop's one state is the value tuple's first member: the port takes the
+            // component, not the tuple around it.
+            detail::loopPortSet(frame, loop, first, loopStateComponent(loop, frame, 0));
+        }
+        return;
+    }
+    auto *state = camel::core::rtdata::fromSlot<::Tuple *>(frame.get<slot_t>(home));
     for (size_t j = 0; j < count; ++j) {
-        detail::loopPortSet(frame, loop, first + j, loopStateComponent(loop, frame, j));
+        if (loopStateCounted(frame, loop, j)) {
+            continue;
+        }
+        detail::loopPortSet(frame, loop, first + j, state->template get<slot_t>(j));
+    }
+}
+
+/// Makes the fresh arrays a collecting repetition's collection slots hold, one per array, at the
+/// moment the repetition is entered. The arrays live in the frame tail's collection slots
+/// (`ExecLoop::collectionSlotList`); the repetition's value tuple takes them as its collection
+/// members at the exit. The entry rows install the states, each round appends to these arrays by
+/// the rows at the repetition's own position, and the exit moves them to the tuple's members. A
+/// last-only tape keeps its one cell in the array's inline storage: made at size one and emptied,
+/// so the first round's write allocates no block.
+inline void
+initCollectionTapes(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    for (size_t c = 0; c < loop.collectionSlotList.size(); ++c) {
+        const auto slot       = loop.collectionSlotList[c];
+        const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(slot);
+        const bool lastOnly   = c < camel::runtime::LoopLayout::kMarkedCollections &&
+                                ((loop.layout.lastOnlyCollections >> c) & 1u) != 0;
+        ::Array *array = ::Array::create(camel::core::mm::autoSpace(), arrayType, lastOnly ? 1 : 0);
+        if (lastOnly) {
+            array->resize(0, arrayType);
+        }
+        frame.set(slot, array);
     }
 }
 
@@ -1208,40 +1444,219 @@ inline bool roundKept(camel::core::context::Frame &frame, const camel::runtime::
     return true;
 }
 
+/// A value a delivering round hands out, with the reference this round took for the one that keeps
+/// it. The round's value is the receiver's (`take`); a value the round does not hand on -- the
+/// round handed out a run instead (`beginDeliveringRunAt`) and the walk went on to the run's
+/// elements, or the walk ended before the consumer asked for the value -- gives that reference back
+/// when its name is let go, with the pair its frame counts with. So the place the value is dropped
+/// needs no release line of its own: the name carries the count.
+class DeliveredValue {
+  public:
+    DeliveredValue() noexcept = default;
+    /// A value with no reference of this name: a walk's `Done` value, and the element of the run a
+    /// repetition hands out, whose keepers are the rows the run's consumer has.
+    DeliveredValue(slot_t value) noexcept : value_(value) {}
+    DeliveredValue(slot_t value, camel::core::rtdata::Object *object, bool traced) noexcept
+        : value_(value), object_(object), traced_(traced) {}
+    DeliveredValue(const DeliveredValue &)            = delete;
+    DeliveredValue &operator=(const DeliveredValue &) = delete;
+    DeliveredValue(DeliveredValue &&other) noexcept { moveFrom(other); }
+    DeliveredValue &operator=(DeliveredValue &&other) noexcept {
+        if (this != &other) {
+            giveBack();
+            moveFrom(other);
+        }
+        return *this;
+    }
+    ~DeliveredValue() { giveBack(); }
+
+    /// The value with the reference this name holds, for the one that keeps it; the name is empty
+    /// after the take.
+    slot_t take() noexcept {
+        const slot_t value = value_;
+        value_             = NullSlot;
+        object_            = nullptr;
+        traced_            = false;
+        return value;
+    }
+    /// The value without taking the reference.
+    slot_t get() const noexcept { return value_; }
+
+  private:
+    void moveFrom(DeliveredValue &other) noexcept {
+        value_        = other.value_;
+        object_       = other.object_;
+        traced_       = other.traced_;
+        other.value_  = NullSlot;
+        other.object_ = nullptr;
+        other.traced_ = false;
+    }
+    void giveBack() noexcept {
+        if (object_ != nullptr) {
+            if (traced_) {
+                camel::core::rtdata::giveBackTracedCount(object_);
+            } else {
+                camel::core::rtdata::giveBackCountNow(object_);
+            }
+        }
+        object_ = nullptr;
+    }
+    slot_t value_                        = NullSlot;
+    camel::core::rtdata::Object *object_ = nullptr;
+    bool traced_                         = false;
+};
+
+/// One name for the value a frame slot holds, owned by the one that takes it: the reference is the
+/// one `retainCountedValue` takes for the frame's pair. A type the plan counts nothing of, or a
+/// slot holding no object, is the value alone.
+CAMEL_ALWAYS_INLINE DeliveredValue ownedDeliveredValue(
+    camel::core::context::Frame &frame, const camel::core::type::Type *type, slot_t value) {
+    retainCountedValue(frame, type, value);
+    if (type == nullptr || !camel::runtime::isCountedType(type) || value == NullSlot ||
+        value == DeadSlot) {
+        return DeliveredValue{value};
+    }
+    auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
+    if (object == nullptr) {
+        return DeliveredValue{value};
+    }
+    return DeliveredValue{value, object, frame.holdsCounts()};
+}
+
+/// A value the round made for the receiver (a projected tuple): its own first count is the
+/// receiver's, with the pair its frame counts with.
+CAMEL_ALWAYS_INLINE DeliveredValue
+freshDeliveredValue(camel::core::context::Frame &frame, slot_t value) {
+    return DeliveredValue{
+        value,
+        camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value),
+        frame.holdsCounts()};
+}
+
 /// The element a delivering LOOP hands out after a round. The stream's positions are the states
 /// the head declares; the loop's state also carries the `var`s its body writes so their final
 /// values reach the names after the loop, and the body result (the round's slot) holds the whole
 /// state. `ExecLoop::positionCount` names how many leading state components a position takes: none
 /// when they are the whole state, and otherwise a projection out of the tuple the round left.
-inline slot_t
-deliveredRoundValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+///
+/// A repetition the slot table answers has run its round through the rows: the round's head took
+/// the state out of the round's value slot into the ports the round binds from it, and the state
+/// the round leaves is read from there -- the condition's ports when the repetition has a
+/// condition, the body's ports otherwise; without a condition a state the count owns is still in
+/// the tuple the body's result made in the round's value slot. The element the stream hands out is
+/// a name of its own, a `DeliveredValue` that carries the reference the round took: a consumer
+/// keeps the element it pulls, the ports keep the references the next round binds, and a name
+/// dropped without being taken gives its reference back.
+inline DeliveredValue deliveredRoundValue(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
+    const camel::runtime::ExecPlan &plan) {
     using camel::core::rtdata::fromSlot;
     using camel::core::rtdata::toSlot;
-    const slot_t value = frame.get<slot_t>(roundValueSlotOf(loop));
-    if (loop.positionCount == 0 || loop.positionCount >= loop.stateCount) {
-        return value;
-    }
-    ::Tuple *tuple = fromSlot<::Tuple *>(value);
-    GUARD(
-        tuple != nullptr && tuple->size() >= loop.stateCount,
-        "A delivering loop's round value is the state tuple its positions are taken from.");
-    if (loop.positionCount == 1) {
-        return tuple->slotAt(0);
-    }
+    const uint32_t k   = loop.stateCount;
+    const bool whole   = loop.positionCount == 0 || loop.positionCount >= k;
     const auto *stream = dynamic_cast<const camel::core::type::StreamType *>(
         frame.typeAt<camel::core::type::Type>(loop.stateSlot));
     const auto *positionType =
         stream != nullptr ? dynamic_cast<const camel::core::type::TupleType *>(stream->elemType())
                           : nullptr;
-    GUARD(
-        positionType != nullptr && positionType->size() == loop.positionCount,
-        "A delivering loop's stream type states the tuple its projected positions take.");
-    ::Tuple *projected = ::Tuple::create(loop.positionCount, camel::core::mm::autoSpace());
-    projected->setType(positionType);
-    for (uint32_t j = 0; j < loop.positionCount; ++j) {
-        projected->set(j, tuple->slotAt(j), positionType);
+    const auto projectedTuple = [&](const auto &member, uint32_t count) -> slot_t {
+        GUARD(
+            positionType != nullptr && positionType->size() == count,
+            "A delivering loop's stream type states the tuple its projected positions take.");
+        ::Tuple *projected = ::Tuple::create(count, camel::core::mm::autoSpace());
+        projected->setType(positionType);
+        for (uint32_t j = 0; j < count; ++j) {
+            projected->set(j, member(j), positionType);
+        }
+        return toSlot(projected);
+    };
+    if (loopRunsByRows(plan, loop)) {
+        const bool stateLoop = loop.join == camel::runtime::ExecLoop::Join::Loop && k > 0;
+        if (!stateLoop) {
+            // A stream of the rounds' body results (or an EACH): the round's value is the slot its
+            // result stands in, still full at the round's end.
+            const camel::runtime::gc_data_idx_t home = roundValueSlotOf(loop);
+            const slot_t value                       = frame.get<slot_t>(home);
+            if (whole) {
+                return ownedDeliveredValue(
+                    frame,
+                    frame.typeAt<camel::core::type::Type>(home),
+                    value);
+            }
+            ::Tuple *tuple = fromSlot<::Tuple *>(value);
+            GUARD(
+                tuple != nullptr && tuple->size() >= k,
+                "A delivering loop's round value is the state tuple its positions are taken from.");
+            if (loop.positionCount == 1) {
+                return ownedDeliveredValue(
+                    frame,
+                    stream != nullptr ? stream->elemType() : nullptr,
+                    tuple->slotAt(0));
+            }
+            return freshDeliveredValue(
+                frame,
+                projectedTuple([&](uint32_t j) { return tuple->slotAt(j); }, loop.positionCount));
+        }
+        const camel::runtime::gc_data_idx_t home = roundValueSlotOf(loop);
+        const auto portSlot                      = [&](size_t j) -> camel::runtime::gc_data_idx_t {
+            return loop.hasCond ? loop.slots[k + j]
+                                : loop.slots[loopBodyStatePortIndex(frame, loop) + j];
+        };
+        const auto portType = [&](size_t j) -> camel::core::type::Type * {
+            return const_cast<camel::core::type::Type *>(
+                frame.typeAt<camel::core::type::Type>(portSlot(j)));
+        };
+        const auto memberValue = [&](size_t j) -> slot_t {
+            if (loop.hasCond) {
+                return frame.get<slot_t>(portSlot(j));
+            }
+            if (k == 1) {
+                return frame.get<slot_t>(home);
+            }
+            auto *state = fromSlot<::Tuple *>(frame.get<slot_t>(home));
+            GUARD(
+                state != nullptr && state->size() >= k,
+                "A delivering loop's round value is the state tuple its positions are taken from.");
+            return state->slotAt(j);
+        };
+        if (whole) {
+            if (k == 1) {
+                return ownedDeliveredValue(frame, portType(0), memberValue(0));
+            }
+            std::vector<camel::core::type::Type *> members;
+            members.reserve(k);
+            for (size_t j = 0; j < k; ++j) {
+                members.push_back(portType(j));
+            }
+            const auto *tupleType = camel::core::type::TupleType::create(members);
+            ::Tuple *state        = ::Tuple::create(k, camel::core::mm::autoSpace());
+            state->setType(tupleType);
+            for (size_t j = 0; j < k; ++j) {
+                state->set(j, memberValue(j), tupleType);
+            }
+            return freshDeliveredValue(frame, toSlot(state));
+        }
+        if (loop.positionCount == 1) {
+            return ownedDeliveredValue(frame, portType(0), memberValue(0));
+        }
+        return freshDeliveredValue(frame, projectedTuple(memberValue, loop.positionCount));
     }
-    return toSlot(projected);
+    // A driver of its own: the round's value slot holds the state (or the EACH's element) and the
+    // consumer takes its own name of what it pulls. The value leaves here with no reference of this
+    // name: the driver kept none for the round to hand on, so its name carries none.
+    const slot_t value = frame.get<slot_t>(roundValueSlotOf(loop));
+    if (whole) {
+        return DeliveredValue{value};
+    }
+    ::Tuple *tuple = fromSlot<::Tuple *>(value);
+    GUARD(
+        tuple != nullptr && tuple->size() >= k,
+        "A delivering loop's round value is the state tuple its positions are taken from.");
+    if (loop.positionCount == 1) {
+        return DeliveredValue{tuple->slotAt(0)};
+    }
+    return DeliveredValue{
+        projectedTuple([&](uint32_t j) { return tuple->slotAt(j); }, loop.positionCount)};
 }
 
 /// The value of an EACH starts as the array its rounds fill: `Position` gives it the rounds' count
@@ -1424,6 +1839,108 @@ inline void joinEachRound(
     }
 }
 
+/// The loop whose round scope `scope` is, or null when the scope belongs to the graph or to an arm.
+inline const camel::runtime::ExecLoop *
+loopOfRoundScope(const camel::runtime::ExecPlan &plan, uint32_t scope) {
+    const uint32_t arms = static_cast<uint32_t>(plan.branchArmEntries.size());
+    if (scope <= 1u + arms) {
+        return nullptr;
+    }
+    const uint32_t offset = scope - 1u - arms;
+    if (offset % 3u != 1u) {
+        return nullptr;
+    }
+    const size_t index = offset / 3u;
+    return index < plan.loops.size() ? &plan.loops[index] : nullptr;
+}
+
+/// The table index of the body's first state port: the body's ports are the round's element (the
+/// round's number and the stream components for a space written as several sequences), then the
+/// state's k. A `while` head hands the rounds the state values alone.
+inline size_t
+loopBodyStatePortIndex(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    const bool tupleSpace =
+        loop.iterates && loop.cursorSlot != UINT32_MAX &&
+        dynamic_cast<const camel::core::type::TupleType *>(
+            frame.typeAt<camel::core::type::Type>(loop.iterableSlot)) != nullptr;
+    return loop.bodyPortsOffset + (tupleSpace ? 1u + loop.cursorCount : (loop.iterates ? 1u : 0u));
+}
+
+/// Whether the port at `loop.slots[tableIndex]` is declared to hold a value the count owns.
+inline bool loopPortCounted(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t tableIndex) {
+    const auto *type = frame.typeAt<camel::core::type::Type>(loop.slots[tableIndex]);
+    return type != nullptr && camel::runtime::isCountedType(type);
+}
+
+/// Makes the state tuple's shell at the loop's home slot, typed by the loop's state members: the
+/// caller writes the plain members and the round's rows move the counted ones into it.
+inline ::Tuple *
+makeLoopStateShell(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    const size_t k = loop.stateCount;
+    ::Tuple *state = ::Tuple::create(k, camel::core::mm::autoSpace());
+    if (const auto *type = loopStateTupleType(loop); type != nullptr) {
+        state->setType(type);
+    }
+    frame.set(roundValueSlotOf(loop), state);
+    return state;
+}
+
+/// Saves the state values the count does not own into the body's state ports, where the exit rows
+/// leave the ones it owns: the rows that unpack the state take the tuple out of its slot, so the
+/// plain words are read while the state still holds them.
+inline void
+keepLoopPlainState(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    const size_t k = loop.stateCount;
+    if (k == 0 || loop.stateComponents) {
+        return;
+    }
+    const size_t ports = loopBodyStatePortIndex(frame, loop);
+    for (size_t j = 0; j < k; ++j) {
+        if (loopStateCounted(frame, loop, j)) {
+            continue;
+        }
+        slot_t word = NullSlot;
+        if (loop.hasCond) {
+            word = frame.get<slot_t>(loop.slots[k + j]);
+        } else if (loop.collectionCount != 0) {
+            // A collecting loop keeps each state value in its body state port.
+            word = frame.get<slot_t>(loop.slots[ports + j]);
+        } else if (k == 1) {
+            word = frame.get<slot_t>(roundValueSlotOf(loop));
+        } else {
+            auto *state =
+                camel::core::rtdata::fromSlot<::Tuple *>(frame.get<slot_t>(roundValueSlotOf(loop)));
+            if (state != nullptr) {
+                word = state->template get<slot_t>(j);
+            }
+        }
+        frame.set(loop.slots[ports + j], word);
+    }
+}
+
+/// The state values the count does not own, read from the round's result tuple before the rows
+/// that unpack it take it apart: the body's result is the tuple of the next states and the values
+/// the round collects.
+inline void readLoopNextPlain(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
+    std::vector<slot_t> &words) {
+    const size_t k = loop.stateCount;
+    words.assign(k, NullSlot);
+    if (k == 0 || loop.stateComponents || loop.collectionCount == 0 || loop.bodyResultSlot <= 0) {
+        return;
+    }
+    auto *result = camel::core::rtdata::fromSlot<::Tuple *>(frame.get<slot_t>(loop.bodyResultSlot));
+    if (result == nullptr) {
+        return;
+    }
+    for (size_t j = 0; j < k; ++j) {
+        if (!loopStateCounted(frame, loop, j)) {
+            words[j] = result->template get<slot_t>(j);
+        }
+    }
+}
+
 } // namespace detail
 
 /// The loop starts: the round count is 0, the state is the first one, the ports of the condition
@@ -1447,7 +1964,28 @@ inline void loopBegin(
             requireFirstDimension(array, loop.origin);
             array->requireHostElements("each");
         }
-        detail::startEachValue(frame, loop);
+        if (detail::loopRunsByRows(plan, loop)) {
+            // The rows fill the value. A by-position EACH writes each round's result at that
+            // round's own place of the array, which therefore starts with the rounds' count (a
+            // parallel back end hands that array to the ranges of rounds, each writing the places
+            // of its own rounds). A join that collects by appending starts empty. A value that is
+            // `void` keeps the null slot the rows leave it.
+            if (loop.join == camel::runtime::ExecLoop::Join::Position &&
+                loop.cursorSlot == UINT32_MAX && !loop.handsOutARun && !loop.delivers) {
+                detail::startEachValue(frame, loop);
+            } else if (detail::eachGivesNothing(frame, loop)) {
+                frame.set(loop.stateSlot, NullSlot);
+            } else {
+                frame.set(
+                    loop.stateSlot,
+                    ::Array::create(
+                        camel::core::mm::autoSpace(),
+                        frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot),
+                        0));
+            }
+        } else {
+            detail::startEachValue(frame, loop);
+        }
         // A counted space binds the condition's ports here: the round's element and its number are
         // available before the first test. A space that is a stream has no element yet -- the
         // guard's test pulls it and binds the condition's ports after the pull (`loopTest`), so
@@ -1455,70 +1993,150 @@ inline void loopBegin(
         if (loop.cursorSlot == UINT32_MAX) {
             detail::bindEachRound(frame, loop, 0, 0, loop.condPortCount);
         }
+        if (detail::loopRunsByRows(plan, loop)) {
+            // The rows at the repetition's start: the value's array is the driver's to make, and
+            // what the rows of this moment hold is nothing more than that.
+            camel::runtime::applySlotRowsAtPosition(
+                plan,
+                &frame,
+                loop.begin,
+                detail::loopRowScope(plan, static_cast<size_t>(&loop - plan.loops.data()), 0));
+        }
         return;
     }
-    detail::LoopFrameHost host{frame, loop};
     detail::loopScalarSlotSet(frame, loop.roundSlot, camel::core::rtdata::toSlot(int64_t{0}));
     if (loop.cursorSlot != UINT32_MAX) {
         // The space is a stream: its elements do not exist until they are asked for, so this loop
         // opens the consumption it will read through.
         detail::openStreamConsumption(frame, loop);
     }
-    startLoopState(detail::loopShapeOf(loop), host);
-    if (loop.terminalRecord) {
-        // The node's slot becomes the record `(initial state, 0)`, while the state itself stays in
-        // the round's value slot and is moved there by `startLoopState`.
-        detail::startTerminalRecord(frame, loop);
-    }
-    if (loop.stateComponents) {
-        // The loop's value tuple was made from the first state, as a loop of one value makes its
-        // value; the rounds then work on the components in the body's own slots. The tuple stays
-        // in the state slot — it is the loop's value, and what the collector traces — and is
-        // brought up to date from the components: at the end of every round of a loop that
-        // delivers its state as the round's position, and when the loop ends (loopEnd).
-        const slot_t state = frame.get<slot_t>(detail::roundValueSlotOf(loop));
-        const camel::runtime::ExecPlan *heldPlan = frame.holdsCounts() ? &plan : nullptr;
-        for (size_t j = 0; j < loop.stateCount; ++j) {
-            const camel::runtime::gc_data_idx_t slot = loop.stateSlots[j];
-            const slot_t component                   = camel::core::rtdata::materializeCallResult(
-                loopStateComponent(detail::loopShapeOf(loop), state, j),
-                frame.typeAt<camel::core::type::Type>(slot));
-            frame.set(slot, component);
-            // The state slot holds a name of its own for the first round's component: the first
-            // round replaces it with a component the body produced, and the frame answers for the
-            // name it replaced. A slot whose values the plan holds a base for (`frameHeldBase`)
-            // answers for it as the base; a slot the plan holds only copies for answers as a copy.
-            if (heldPlan != nullptr && component != ::NullSlot && component != ::DeadSlot &&
-                camel::runtime::isCountedType(frame.typeAt<camel::core::type::Type>(slot))) {
-                auto *object =
-                    camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(component);
-                if (object != nullptr) {
-                    camel::core::rtdata::retainTracedCount(object);
-                    bool holdsBase       = false;
-                    const auto heldSlots = heldPlan->frameHeldSlots();
-                    const auto heldBase  = heldPlan->frameHeldBase();
-                    for (size_t held = 0; held < heldSlots.size() && held < heldBase.size();
-                         ++held) {
-                        if (heldSlots[held] == slot) {
-                            holdsBase = heldBase[held] != 0 && !frame.slotIsBorrowed(slot) &&
-                                        !frame.loopOwnsBase(object);
-                            break;
+    if (!detail::loopRunsByRows(plan, loop)) {
+        detail::LoopFrameHost host{frame, loop};
+        startLoopState(detail::loopShapeOf(loop), host);
+        if (loop.terminalRecord) {
+            // The node's slot becomes the record `(initial state, 0)`, while the state itself
+            // stays in the round's value slot and is moved there by `startLoopState`.
+            detail::startTerminalRecord(frame, loop);
+        }
+        if (loop.stateComponents) {
+            // The loop's value tuple was made from the first state, as a loop of one value makes
+            // its value; the rounds then work on the components in the body's own slots. The tuple
+            // stays in the state slot — it is the loop's value, and what the collector traces —
+            // and is brought up to date from the components: at the end of every round of a loop that delivers its state as the round's position, and when the loop ends (loopEnd).
+            const slot_t state = frame.get<slot_t>(detail::roundValueSlotOf(loop));
+            const camel::runtime::ExecPlan *heldPlan = frame.holdsCounts() ? &plan : nullptr;
+            for (size_t j = 0; j < loop.stateCount; ++j) {
+                const camel::runtime::gc_data_idx_t slot = loop.stateSlots[j];
+                const slot_t component = camel::core::rtdata::materializeCallResult(
+                    loopStateComponent(detail::loopShapeOf(loop), state, j),
+                    frame.typeAt<camel::core::type::Type>(slot));
+                frame.set(slot, component);
+                // The state slot holds a name of its own for the first round's component: the
+                // first round replaces it with a component the body produced, and the frame
+                // answers for the name it replaced. A slot whose values the plan holds a base for
+                // (`frameHeldBase`) answers for it as the base; a slot the plan holds only copies
+                // for answers as a copy.
+                if (heldPlan != nullptr && component != ::NullSlot && component != ::DeadSlot &&
+                    camel::runtime::isCountedType(frame.typeAt<camel::core::type::Type>(slot))) {
+                    auto *object =
+                        camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(component);
+                    if (object != nullptr) {
+                        camel::core::rtdata::retainTracedCount(object);
+                        bool holdsBase       = false;
+                        const auto heldSlots = heldPlan->frameHeldSlots();
+                        const auto heldBase  = heldPlan->frameHeldBase();
+                        for (size_t held = 0; held < heldSlots.size() && held < heldBase.size();
+                             ++held) {
+                            if (heldSlots[held] == slot) {
+                                holdsBase = heldBase[held] != 0 && !frame.slotIsBorrowed(slot) &&
+                                            !frame.loopOwnsBase(object);
+                                break;
+                            }
                         }
-                    }
-                    if (!holdsBase) {
-                        camel::core::context::retainUnreturnedCopies(
-                            frame,
-                            static_cast<::data_idx_t>(slot),
-                            1);
+                        if (!holdsBase) {
+                            camel::core::context::retainUnreturnedCopies(
+                                frame,
+                                static_cast<::data_idx_t>(slot),
+                                1);
+                        }
                     }
                 }
             }
         }
+        if (loop.hasCond) {
+            detail::bindLoopState(
+                frame,
+                loop,
+                loop.stateCount,
+                detail::LoopStateSource::Home,
+                true);
+        }
+        detail::registerLoopInitialState(frame, loop);
+        return;
     }
+    const size_t loopIndex    = static_cast<size_t>(&loop - plan.loops.data());
+    const uint32_t entryScope = detail::loopRowScope(plan, loopIndex, 0);
+    // The shells the entry's rows install into come first: the state tuple the rounds read and
+    // the arrays the collection slots hold. The values the count does not own are written by the
+    // entry rows (a Word from the first value's slip or constant to the component's own slot);
+    // the ones it owns are installed by the entry rows and, between rounds, by the
+    // round's rows.
+    if (loop.stateComponents) {
+        if (loop.delivers) {
+            // A delivering loop whose state is its components hands one value tuple out a round:
+            // the tuple the loop keeps (the state the head declares is its k members) is made
+            // here from the first state, and brought up to date from the components at each
+            // round's end (`loopEnd`).
+            detail::LoopFrameHost host{frame, loop};
+            startLoopState(detail::loopShapeOf(loop), host);
+        }
+    } else if (
+        loop.stateCount > 1 && loop.collectionCount == 0 &&
+        !detail::loopStateWordsInPorts(frame, loop)) {
+        detail::createLoopStateTuple(frame, loop);
+    }
+    // One plain state value has no shell to make here: the entry rows write its word into its
+    // port when the repetition collects, and the walk that keeps it in its own slot writes it
+    // where a repetition that collects nothing ran.
+    if (loop.collectionCount != 0) {
+        if (loop.collectionSlotList.size() == loop.collectionCount) {
+            detail::initCollectionTapes(frame, loop);
+        } else if (loop.collectionSlotList.empty()) {
+            // The repetition's value is the one array the rounds fill: it lives in the value's
+            // slot, and the rounds append to it through the rows at the repetition's position.
+            const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
+            GUARD(
+                arrayType != nullptr,
+                "A repetition that collects with no state keeps its array in its own slot.");
+            frame.set(
+                loop.stateSlot,
+                ::Array::create(
+                    camel::core::mm::autoSpace(),
+                    const_cast<camel::core::type::ArrayType *>(arrayType),
+                    0));
+        }
+    }
+    camel::runtime::applySlotRowsAtPosition(plan, &frame, loop.begin, entryScope);
     if (loop.hasCond) {
-        detail::bindLoopState(frame, loop, loop.stateCount);
+        // A collecting loop keeps its state in its ports: the condition's ports hold the words
+        // it does not own already, and the round's test hands the state to the body's ports.
+        const bool heldInPort = loop.collectionCount != 0 && !loop.stateComponents;
+        if (!heldInPort) {
+            detail::bindLoopState(
+                frame,
+                loop,
+                loop.stateCount,
+                loop.stateComponents ? detail::LoopStateSource::Components
+                                     : detail::LoopStateSource::Home);
+        }
+        // The first round's condition starts after this: its rows unpack the state out of the
+        // tuple the entry rows just filled.
+        camel::runtime::applySlotRowsAtPosition(
+            plan,
+            &frame,
+            loop.begin,
+            detail::loopRowScope(plan, loopIndex, 1));
     }
-    detail::registerLoopInitialState(frame, loop);
 }
 
 /// True when the condition has no value, asking the fault state the caller already holds. The
@@ -1597,6 +2215,9 @@ inline bool loopTest(
     }
     bool stop           = false;
     slot_t element      = NullSlot;
+    // Whether a stream space's element is borrowed from the sequence it was read out of: a stream
+    // port the count owns takes a name of its own for it.
+    bool streamBorrowed = false;
     // The body's ports: the element first (when the loop iterates), then the k of the state. An
     // EACH's ports begin after its condition's -- the condition's are the round's element and
     // number, bound before the condition ran (bindEachRound).
@@ -1612,6 +2233,9 @@ inline bool loopTest(
         !each && loop.iterates && loop.cursorSlot != UINT32_MAX &&
         dynamic_cast<const camel::core::type::TupleType *>(
             frame.typeAt<camel::core::type::Type>(loop.iterableSlot)) != nullptr;
+    // The graph's rows answer this repetition: the ports' ownership comes from the rows at the
+    // test and the round's value from the rows at the end of the round.
+    const bool byRows = detail::loopRunsByRows(plan, loop);
     if (loop.hasCond && !each) {
         stop = !fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot));
     }
@@ -1630,7 +2254,8 @@ inline bool loopTest(
                             frame,
                             loop,
                             static_cast<size_t>(round),
-                            &eachPending)) {
+                            &eachPending,
+                            byRows)) {
                         if (eachPending) {
                             // The space is still open but has no element yet: the round keeps its
                             // number and this test is asked again after more elements arrive.
@@ -1661,7 +2286,8 @@ inline bool loopTest(
                         loop,
                         static_cast<size_t>(round),
                         1,
-                        &tuplePending)) {
+                        &tuplePending,
+                        byRows)) {
                     if (tuplePending) {
                         if (pending != nullptr) {
                             *pending = true;
@@ -1690,6 +2316,9 @@ inline bool loopTest(
                         element = loopRoundValue(
                             array,
                             at,
+                            frame.typeAt<camel::core::type::Type>(loop.slots[first]));
+                        streamBorrowed = !detail::roundElementIsOwned(
+                            array,
                             frame.typeAt<camel::core::type::Type>(loop.slots[first]));
                     }
                 } else if (activity != nullptr) {
@@ -1791,10 +2420,30 @@ inline bool loopTest(
                     static_cast<size_t>(round),
                     const_cast<camel::core::type::Type *>(
                         frame.typeAt<camel::core::type::Type>(loop.slots[first])));
+                streamBorrowed = !detail::roundElementIsOwned(
+                    array, frame.typeAt<camel::core::type::Type>(loop.slots[first]));
             }
         }
     }
     if (stop) {
+        if (detail::loopRunsByRows(plan, loop)) {
+            const uint32_t exitScope =
+                detail::loopRowScope(plan, static_cast<size_t>(&loop - plan.loops.data()), 2);
+            // The rows the path that leaves owns stand at the positions before the test
+            // (slot-ownership.cn.md, the path that leaves); they run here, where the test fails.
+            // The rows every path through a position runs -- the state's move to the condition's
+            // ports -- the round has already run before this test, so only the rows whose own
+            // scope is the exit scope run, out of the segment of the exit scope itself: a
+            // position with no such segment has nothing the leave path owns.
+            for (uint32_t at = loop.begin; at < loop.testAt; ++at) {
+                camel::runtime::applySlotRowsOwnedAtPosition(plan, &frame, at, exitScope);
+            }
+            // The round's rows read the state out of its slot: the words the count does not own
+            // go to the body's state ports while the state still holds them, and the exit rows
+            // move the ones it owns there from the condition's ports.
+            detail::keepLoopPlainState(frame, loop);
+            camel::runtime::applySlotRowsAtPosition(plan, &frame, loop.testAt, exitScope);
+        }
         detail::loopScalarSlotSet(frame, loop.roundSlot, toSlot(int64_t{-1}));
         return true;
     }
@@ -1819,7 +2468,18 @@ inline bool loopTest(
                 element = camel::core::rtdata::materializeCallResult(
                     element,
                     frame.typeAt<camel::core::type::Type>(loop.slots[first]));
-                detail::ownPulledStreamElement(frame, loop.slots[first], element);
+                if (!byRows) {
+                    detail::ownPulledStreamElement(frame, loop.slots[first], element);
+                }
+                // With rows the port's own reference is taken once below: a borrowed element is
+                // retained there, and an element a producer handed out arrives with a name of its
+                // own.
+            }
+            if (byRows && streamBorrowed) {
+                detail::retainCountedValue(
+                    frame,
+                    frame.typeAt<camel::core::type::Type>(loop.slots[first]),
+                    element);
             }
             detail::loopPortSet(frame, loop, first, element);
         }
@@ -1834,12 +2494,58 @@ inline bool loopTest(
                 toSlot(static_cast<int64_t>(round)));
         }
     }
+    if (byRows && each && !loop.guard) {
+        // An EACH's round begins at the test: its condition, when it has one, has already run, and
+        // its ports hold this round's element and number. The rows of the round's head run here;
+        // the guard record of an EACH with a condition pulls the element before the condition runs
+        // and has no rows of its own (`ExecLoop::guard`).
+        camel::runtime::applySlotRowsAtPosition(
+            plan,
+            &frame,
+            loop.testAt,
+            detail::loopRowScope(plan, static_cast<size_t>(&loop - plan.loops.data()), 1));
+        return false;
+    }
+    if (byRows && !each) {
+        // The round's rows run here at the test: the tests's own rows of the round's scope read
+        // the element and the state out of the ports the condition handed them, and they run
+        // before the body does. The words the count does not own are bound here; the ones it owns
+        // are moved by the rows.
+        const size_t loopIndex    = static_cast<size_t>(&loop - plan.loops.data());
+        const uint32_t roundScope = detail::loopRowScope(plan, loopIndex, 1);
+        const detail::LoopStateSource handed = detail::loopHandedStateSource(loop);
+        if (loop.hasFilter) {
+            // The filter's ports follow the body's in the table and have the same element shape:
+            // the element (or the round number and stream components of a paired space), then the
+            // state. The element ports are given the body's values; a value the count owns takes a
+            // name of its own for the filter's port.
+            const size_t elementPorts = tupleSpace ? 1 + loop.cursorCount : (loop.iterates ? 1 : 0);
+            for (size_t i = 0; i < elementPorts; ++i) {
+                const slot_t copied = frame.get<slot_t>(loop.slots[first + i]);
+                if (detail::loopPortCounted(frame, loop, loop.filterPortsOffset + i)) {
+                    detail::retainCountedValue(
+                        frame,
+                        frame.typeAt<camel::core::type::Type>(
+                            loop.slots[loop.filterPortsOffset + i]),
+                        copied);
+                }
+                detail::loopPortSet(frame, loop, loop.filterPortsOffset + i, copied);
+            }
+            detail::bindLoopState(frame, loop, loop.filterPortsOffset + elementPorts, handed);
+        } else if (loop.hasCond || !detail::loopStateWordsInPorts(frame, loop)) {
+            detail::bindLoopState(frame, loop, detail::loopBodyStatePortIndex(frame, loop), handed);
+        }
+        camel::runtime::applySlotRowsAtPosition(plan, &frame, loop.testAt, roundScope);
+        return false;
+    }
     // A space of several sequences has already given the round its ports -- the number and the
     // pulled components -- and the state begins after them.
     detail::bindLoopState(
         frame,
         loop,
-        tupleSpace ? first + 1 + loop.cursorCount : first + (loop.iterates ? 1 : 0));
+        tupleSpace ? first + 1 + loop.cursorCount : first + (loop.iterates ? 1 : 0),
+        detail::LoopStateSource::Home,
+        true);
     if (loop.hasFilter) {
         // The filter's ports follow the body's in the table and have the same element shape: the
         // element (or the round number and stream components of a paired space), then the state.
@@ -1853,7 +2559,12 @@ inline bool loopTest(
                 loop.filterPortsOffset + i,
                 frame.get<slot_t>(loop.slots[first + i]));
         }
-        detail::bindLoopState(frame, loop, loop.filterPortsOffset + elementPorts);
+        detail::bindLoopState(
+            frame,
+            loop,
+            loop.filterPortsOffset + elementPorts,
+            detail::LoopStateSource::Home,
+            true);
     }
     return false;
 }
@@ -1868,7 +2579,9 @@ void markFilterFaulted(camel::core::context::Frame &frame, const camel::runtime:
 /// The filter has run: true when the round's filter refused it, so the interpreter jumps to the
 /// event that ends the round. A refused round runs no body, keeps the state and hands out nothing;
 /// `loopEnd` reads the same result and advances the round without changing any of them.
-inline bool loopFilter(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+inline bool loopFilter(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
+    const camel::runtime::ExecPlan &plan) {
     // A filter with no value because a node it depends on faulted refuses the round and stops the
     // repetition: the filter is part of the round's condition, so there is no state to carry into
     // another round. The round count is left as it is -- the loop stays open -- so the give-back
@@ -1878,7 +2591,42 @@ inline bool loopFilter(camel::core::context::Frame &frame, const camel::runtime:
         markFilterFaulted(frame, loop);
         return true;
     }
-    return !camel::core::rtdata::fromSlot<bool>(frame.get<slot_t>(loop.filterResultSlot));
+    const bool refused =
+        !camel::core::rtdata::fromSlot<bool>(frame.get<slot_t>(loop.filterResultSlot));
+    if (!detail::loopRunsByRows(plan, loop)) {
+        return refused;
+    }
+    const size_t loopIndex = static_cast<size_t>(&loop - plan.loops.data());
+    if (!refused) {
+        // The body starts here: the words of its state the count does not own come from the
+        // condition's ports when the condition handed them on, and the body's own rows run next,
+        // taking the ones it owns out of the ports the filter left them in.
+        const detail::LoopStateSource handed = detail::loopHandedStateSource(loop);
+        detail::bindLoopState(frame, loop, detail::loopBodyStatePortIndex(frame, loop), handed);
+        camel::runtime::applySlotRowsAtPosition(
+            plan,
+            &frame,
+            loop.condEnd,
+            detail::loopRowScope(plan, loopIndex, 1));
+        return false;
+    }
+    // The round is refused: the state the condition's ports hold goes back to the loop's own slot,
+    // which the refused round left empty. A state of more than one value needs its tuple shell
+    // first, and its plain words are the condition's.
+    if (loop.hasCond && loop.stateCount > 1 && !loop.stateComponents) {
+        ::Tuple *state = detail::makeLoopStateShell(frame, loop);
+        for (size_t j = 0; j < loop.stateCount; ++j) {
+            if (!detail::loopStateCounted(frame, loop, j)) {
+                state->set(j, frame.get<slot_t>(loop.slots[loop.stateCount + j]));
+            }
+        }
+    }
+    camel::runtime::applySlotRowsAtPosition(
+        plan,
+        &frame,
+        loop.condEnd,
+        detail::loopRowScope(plan, loopIndex, 2));
+    return true;
 }
 
 /// A run that is unwinding abandons the loops it was still inside of. The frames it unwinds are
@@ -1915,7 +2663,8 @@ void releaseWithOpenLoops(
 /// of a stream space is kept alive until this is asked, so the value can be read before the frame
 /// goes back to the pool; nothing here resumes or changes the value.
 inline bool endedWithRepetition(
-    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, slot_t &value) {
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
+    const camel::runtime::ExecPlan &plan, slot_t &value) {
     using camel::core::rtdata::fromSlot;
     using camel::core::rtdata::toSlot;
     const auto emptyTuple = []() -> slot_t {
@@ -1932,6 +2681,31 @@ inline bool endedWithRepetition(
     if (loop.join == camel::runtime::ExecLoop::Join::Loop) {
         if (loop.stateCount == 0) {
             value = emptyTuple();
+            return true;
+        }
+        if (detail::loopRunsByRows(plan, loop) && loop.hasCond) {
+            // A repetition the rows answer: the round's head moved the last state out of the
+            // round's value slot into the condition's state ports, where it stays when the test
+            // ends the loop. The terminal is that state: the single value itself, or the tuple of
+            // the states the condition's ports hold.
+            const size_t k     = loop.stateCount;
+            const size_t first = loop.stateCount;
+            if (k == 1) {
+                value = frame.get<slot_t>(loop.slots[first]);
+                return true;
+            }
+            std::vector<camel::core::type::Type *> members;
+            members.reserve(k);
+            for (size_t j = 0; j < k; ++j) {
+                members.push_back(frame.typeAt<camel::core::type::Type>(loop.slots[first + j]));
+            }
+            const auto *tupleType = camel::core::type::TupleType::create(members);
+            ::Tuple *state        = ::Tuple::create(k, camel::core::mm::autoSpace());
+            state->setType(tupleType);
+            for (size_t j = 0; j < k; ++j) {
+                state->set(j, frame.get<slot_t>(loop.slots[first + j]), tupleType);
+            }
+            value = toSlot(state);
             return true;
         }
         const camel::runtime::gc_data_idx_t slot =
@@ -2009,11 +2783,22 @@ lastOnlyTapeOf(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
 /// components when it is the state tuple the head declares (kind 2). A tuple is made here with the
 /// reference the tape's entry needs; the state component's own reference is the state slot's.
 CAMEL_ALWAYS_INLINE slot_t lastOnlyEntryOf(
-    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t c) {
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t c,
+    bool fromValue = false) {
     const uint8_t kind   = loop.lastOnlyEntryKind[c];
     const uint8_t fields = loop.lastOnlyEntryField[c];
+    ::Tuple *value       = nullptr;
+    const auto component = [&](size_t f) -> slot_t {
+        if (!fromValue) {
+            return frame.get<slot_t>(loop.stateSlots[f]);
+        }
+        if (value == nullptr) {
+            value = camel::core::rtdata::fromSlot<::Tuple *>(frame.get<slot_t>(loop.stateSlot));
+        }
+        return value != nullptr && f < value->size() ? value->template get<slot_t>(f) : NullSlot;
+    };
     if (kind == 1) {
-        return frame.get<slot_t>(loop.stateSlots[fields]);
+        return component(fields);
     }
     ASSERT(loop.valueType != nullptr, "A collecting loop's value names the tape's array type.");
     const auto *arrayType =
@@ -2030,7 +2815,7 @@ CAMEL_ALWAYS_INLINE slot_t lastOnlyEntryOf(
     ::Tuple *entry = ::Tuple::create(fields, camel::core::mm::autoSpace());
     entry->setType(entryType);
     for (size_t f = 0; f < fields && f < loop.stateCount; ++f) {
-        entry->set(f, frame.get<slot_t>(loop.stateSlots[f]));
+        entry->set(f, component(f));
     }
     return camel::core::rtdata::toSlot(entry);
 }
@@ -2040,8 +2825,9 @@ CAMEL_ALWAYS_INLINE slot_t lastOnlyEntryOf(
 /// filled here, with the state this round left, and made again when the loop leaves
 /// (`lastOnlyEntryOf`); the first round appends it, and a loop that runs no round hands out an
 /// empty tape, as every last-only tape is until a round fills its cell.
-CAMEL_ALWAYS_INLINE void
-seedLastOnlyEntries(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+CAMEL_ALWAYS_INLINE void seedLastOnlyEntries(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
+    bool tapesInCollectionSlots = false) {
     for (size_t c = 0;
          c < loop.collectionCount && c < camel::runtime::LoopLayout::kMarkedCollections;
          ++c) {
@@ -2049,7 +2835,15 @@ seedLastOnlyEntries(camel::core::context::Frame &frame, const camel::runtime::Ex
         if (kind == 0) {
             continue;
         }
-        ::Array *tape = lastOnlyTapeOf(frame, loop, c);
+        // The rows of a collecting loop whose state is its components keep the tapes in the
+        // collection slots until the loop leaves: no value tuple stands between the rounds
+        // (`initCollectionTapes`). A loop whose state is one tuple keeps them in the tuple.
+        ::Array *tape = tapesInCollectionSlots
+                            ? (c < loop.collectionSlotList.size()
+                                   ? camel::core::rtdata::fromSlot<::Array *>(
+                                         frame.get<slot_t>(loop.collectionSlotList[c]))
+                                   : nullptr)
+                            : lastOnlyTapeOf(frame, loop, c);
         if (tape == nullptr || tape->size() != 0) {
             continue;
         }
@@ -2073,8 +2867,9 @@ seedLastOnlyEntries(camel::core::context::Frame &frame, const camel::runtime::Ex
 /// made again from the state the exit wrote into the loop's value tuple, and the cell's previous
 /// value goes back. A tape nothing filled (a loop with no round) keeps its empty cell and stays
 /// empty: the state the loop leaves is its initial state, which no round collected.
-CAMEL_ALWAYS_INLINE void
-writeLastOnlyEntries(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+CAMEL_ALWAYS_INLINE void writeLastOnlyEntries(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
+    bool fromValue = false) {
     for (size_t c = 0;
          c < loop.collectionCount && c < camel::runtime::LoopLayout::kMarkedCollections;
          ++c) {
@@ -2088,7 +2883,7 @@ writeLastOnlyEntries(camel::core::context::Frame &frame, const camel::runtime::E
         }
         const auto *arrayType = static_cast<const camel::core::type::ArrayType *>(
             loop.valueType->typeAt(loop.stateCount + c));
-        const slot_t entry = lastOnlyEntryOf(frame, loop, c);
+        const slot_t entry = lastOnlyEntryOf(frame, loop, c, fromValue);
         if (entry == NullSlot) {
             continue;
         }
@@ -2166,6 +2961,52 @@ inline bool loopEnd(
                 camel::core::context::FrameActivities::close(&frame, loop.cursorSlot + component);
             }
         }
+        if (detail::loopRunsByRows(plan, loop) && loop.delivers) {
+            // A delivering repetition's value is the recipe its reader pulls, written where the
+            // walk meets the repetition: the rows at its own position are the exit rows of that
+            // write (`writeRegionRecipe`), so nothing is built or given back here.
+            return false;
+        }
+        if (detail::loopRunsByRows(plan, loop) &&
+            loop.join == camel::runtime::ExecLoop::Join::Loop) {
+            // The loop is leaving with the state the test stopped it at: the rows of the exit
+            // scope build the value. The value tuple is the shell the rows move the counted state
+            // and the collection arrays into; its plain members are the words the test saved in
+            // the body's state ports (a loop whose state is its components reads them there), or
+            // the components themselves. A repetition whose value is its one array has it already.
+            const uint32_t exitScope =
+                detail::loopRowScope(plan, static_cast<size_t>(&loop - plan.loops.data()), 2);
+            const bool collects  = loop.collectionCount != 0;
+            const bool arrayOnly = collects && !loop.stateComponents && loop.stateCount == 0 &&
+                                   loop.collectionSlotList.empty();
+            if (loop.stateComponents) {
+                ::Tuple *value = detail::createLoopValueTuple(frame, loop);
+                for (size_t j = 0; j < loop.stateCount; ++j) {
+                    if (!detail::loopStateCounted(frame, loop, j)) {
+                        value->set(j, frame.get<slot_t>(loop.stateSlots[j]));
+                    }
+                }
+            } else if (collects && !arrayOnly) {
+                ::Tuple *value          = detail::createLoopValueTuple(frame, loop);
+                const size_t statePorts = detail::loopBodyStatePortIndex(frame, loop);
+                for (size_t j = 0; j < loop.stateCount; ++j) {
+                    if (!detail::loopStateCounted(frame, loop, j)) {
+                        value->set(j, frame.get<slot_t>(loop.slots[statePorts + j]));
+                    }
+                }
+            }
+            camel::runtime::applySlotRowsAtPosition(plan, &frame, loop.position, exitScope);
+            if (loop.stateComponents) {
+                // The tape's one cell of a last-only collection is the last round's entry made from
+                // this state: the last round's own value the loop leaves with (the entry tuple the
+                // round would have made is elided with the round result, exec_plan.cpp
+                // `planStateComponents`). A tape no round filled stays empty. The components the
+                // count owns were already moved out of their slots by the exit rows above, so the
+                // entry is read off the value tuple's state members, where the rows put them.
+                writeLastOnlyEntries(frame, loop, /*fromValue=*/true);
+            }
+            return false;
+        }
         if ((loop.join == camel::runtime::ExecLoop::Join::Keep ||
              loop.join == camel::runtime::ExecLoop::Join::Arrived) &&
             !loop.delivers && !loop.terminalRecord && !detail::eachGivesNothing(frame, loop)) {
@@ -2177,6 +3018,12 @@ inline bool loopEnd(
             // consumer's pulls are what read them.
             frame.get<::Array *>(loop.stateSlot)
                 ->shrinkToFit(frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot));
+        }
+        if (loop.join != camel::runtime::ExecLoop::Join::Loop &&
+            detail::loopRunsByRows(plan, loop)) {
+            // An EACH's value is the array the rows appended the kept rounds to (trimmed above when
+            // it kept its room): it has no state to release and no old table to give back.
+            return false;
         }
         if (loop.stateComponents) {
             // The body's tuple was not made (the plan elides it): the loop's value is the tuple
@@ -2192,8 +3039,10 @@ inline bool loopEnd(
             // The tape's one cell of a last-only collection is the last round's entry made from
             // this state: the last round's own value the loop leaves with (the entry tuple the
             // round would have made is elided with the round result, exec_plan.cpp
-            // `planStateComponents`). A tape no round filled stays empty.
-            writeLastOnlyEntries(frame, loop);
+            // `planStateComponents`). A tape no round filled stays empty. The entry is read off
+            // the value tuple the loop just brought up to date from the components, the same
+            // place the rows path's exit reads it (one reading, not two).
+            writeLastOnlyEntries(frame, loop, /*fromValue=*/true);
         }
         // The plan's count is applied at the position of the node that ran; the LOOP node's own
         // position is the one position that runs every round and that no operator covers, and this
@@ -2209,7 +3058,18 @@ inline bool loopEnd(
         // There is no state to hand over. A round whose condition did not hold was jumped over by
         // `loopTest` and the body never ran, so there is no result to join: the condition's verdict
         // is what says which of the two this round was.
-        if (detail::eachCondHolds(frame, loop)) {
+        if (detail::loopRunsByRows(plan, loop)) {
+            if (detail::eachCondHolds(frame, loop)) {
+                // The round's result is what the rows at the round's end install into the value's
+                // array: the round's result itself, or the elements of the run it hands out. A
+                // round whose condition did not hold installs nothing.
+                camel::runtime::applySlotRowsAtPosition(
+                    plan,
+                    &frame,
+                    loop.position,
+                    detail::loopRowScope(plan, static_cast<size_t>(&loop - plan.loops.data()), 1));
+            }
+        } else if (detail::eachCondHolds(frame, loop)) {
             detail::joinEachRound(frame, loop, round);
         }
         detail::loopScalarSlotSet(frame, loop.roundSlot, toSlot(round + 1));
@@ -2250,7 +3110,106 @@ inline bool loopEnd(
             camel::profile::loopRound(loop.origin);
         }
         if (loop.hasCond) {
-            detail::bindLoopState(frame, loop, loop.stateCount);
+            if (detail::loopRunsByRows(plan, loop)) {
+                // The refused round left the state in the ports the filter read it in: the words
+                // the count does not own are bound for the next round's condition, and the round's
+                // head rows take the ones it owns out of their ports.
+                detail::bindLoopState(
+                    frame,
+                    loop,
+                    loop.stateCount,
+                    loop.stateComponents
+                        ? detail::LoopStateSource::Components
+                        : (loop.collectionCount != 0 ? detail::LoopStateSource::CondPorts
+                                                     : detail::LoopStateSource::Home));
+                camel::runtime::applySlotRowsAtPosition(
+                    plan,
+                    &frame,
+                    loop.begin,
+                    detail::loopRowScope(plan, static_cast<size_t>(&loop - plan.loops.data()), 1));
+            } else {
+                detail::bindLoopState(
+                    frame,
+                    loop,
+                    loop.stateCount,
+                    detail::LoopStateSource::Home,
+                    true);
+            }
+        }
+        return true;
+    }
+    if (detail::loopRunsByRows(plan, loop)) {
+        const size_t loopIndex    = static_cast<size_t>(&loop - plan.loops.data());
+        const uint32_t roundScope = detail::loopRowScope(plan, loopIndex, 1);
+        const size_t k            = loop.stateCount;
+        const bool collects       = loop.collectionCount != 0;
+        // A collecting loop's next state is the round's result: its plain words are read from the
+        // result tuple before the rows unpack it, and written into the state the rows leave; the
+        // ones the count owns are moved by the rows. Every state value of a collecting loop stays
+        // in its own body state port between rounds; the loop's own slot is its value.
+        std::vector<slot_t> nextPlain;
+        if (collects && !loop.stateComponents && k > 0) {
+            detail::readLoopNextPlain(frame, loop, nextPlain);
+        }
+        camel::runtime::applySlotRowsAtPosition(plan, &frame, loop.position, roundScope);
+        if (loop.stateComponents) {
+            if (loop.delivers) {
+                // A delivering loop of components hands its value tuple out as the round's
+                // position: the tuple is brought up to date from the components the round left
+                // (its members keep their own reference to the counted ones), so the tuple a
+                // round hands out is the state that round left.
+                const auto shape = detail::loopShapeOf(loop);
+                auto *value =
+                    fromSlot<::Tuple *>(frame.get<slot_t>(detail::roundValueSlotOf(loop)));
+                ASSERT(value != nullptr, "A loop of components has its value tuple.");
+                for (size_t j = 0; j < loop.stateCount; ++j) {
+                    value->set(j, frame.get<slot_t>(loop.stateSlots[j]), shape.valueType);
+                }
+            }
+            // The state is where the round left it, in the body's component slots: only the tape's
+            // one cell of a last-only collection is filled, with that state, and the tape is the
+            // array the entry made in its collection slot (the value tuple is the exit's).
+            seedLastOnlyEntries(frame, loop, true);
+        } else if (collects && k > 0) {
+            // The home of a plain word is its port (the condition's when the loop has one, the
+            // body's otherwise). The loop's own slot is its value, which is the state and the
+            // arrays together, so no plain word goes there.
+            const size_t home =
+                loop.hasCond ? loop.stateCount : detail::loopBodyStatePortIndex(frame, loop);
+            for (size_t j = 0; j < k; ++j) {
+                if (!detail::loopStateCounted(frame, loop, j)) {
+                    detail::loopPortSet(frame, loop, home + j, nextPlain[j]);
+                }
+            }
+        } else if (
+            !collects && k == 1 && loop.bodyResultSlot > 0 &&
+            loop.bodyResultSlot != loop.stateSlot && !detail::loopStateCounted(frame, loop, 0)) {
+            // One plain state value and no collection: the body's result is the next state.
+            frame.set(detail::roundValueSlotOf(loop), frame.get<slot_t>(loop.bodyResultSlot));
+        }
+        detail::loopScalarSlotSet(frame, loop.roundSlot, toSlot(round + 1));
+        roundDone(loop, static_cast<size_t>(round + 1));
+        // One round of this loop ended: the step boundary and the per-step numbers of
+        // `std::profile` (camel/profile/profile.h). A flag read and an unlikely branch when
+        // profiling is off, once a round (enabledInline: a call out of the interpreter here is
+        // measurable).
+        if (camel::profile::enabledInline()) [[unlikely]] {
+            camel::profile::loopRound(loop.origin);
+        }
+        if (loop.hasCond) {
+            // The next round's condition starts at `begin`, where the round's head rows take the
+            // state out of its home again: the plain words are bound from the port the round's
+            // end put them in, the owned ones are moved by the rows. A collecting loop keeps its
+            // state in its ports, where the round just put them.
+            detail::bindLoopState(
+                frame,
+                loop,
+                loop.stateCount,
+                loop.stateComponents
+                    ? detail::LoopStateSource::Components
+                    : (loop.collectionCount != 0 ? detail::LoopStateSource::CondPorts
+                                                 : detail::LoopStateSource::Home));
+            camel::runtime::applySlotRowsAtPosition(plan, &frame, loop.begin, roundScope);
         }
         return true;
     }
@@ -2331,7 +3290,7 @@ inline bool loopEnd(
         camel::profile::loopRound(loop.origin);
     }
     if (loop.hasCond) {
-        detail::bindLoopState(frame, loop, loop.stateCount);
+        detail::bindLoopState(frame, loop, loop.stateCount, detail::LoopStateSource::Home, true);
     }
     return true;
 }
@@ -2437,7 +3396,7 @@ inline size_t stepLoops(
             break;
         }
         case ExecLoopEvent::Filter:
-            if (loopFilter(frame, loop) && loop.position != at) {
+            if (loopFilter(frame, loop, plan) && loop.position != at) {
                 return loop.position;
             }
             break;

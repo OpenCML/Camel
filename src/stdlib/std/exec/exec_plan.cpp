@@ -2874,14 +2874,14 @@ void planStorageReuse(
         plan.storageReuseCount(StorageReuse::Input),
         plan.storageReuseCount(StorageReuse::ByArrayCount),
         plan.storageReuseCount(StorageReuse::Copy));
-    // The new table of the redo (slot-ownership.cn.md), computed beside the old rows and not yet
-    // read by a back end: the table and the static check over it are all there is so far. Until a
-    // back end runs it, it is computed only where it is read -- a debug build (which checks every
-    // new plan, slot-ownership.cn.md §9), and the scan passes (`test::plan_refs`,
-    // `test::slot_check_selfcheck`) through `execPlanForScan`. The caller says which plan this is:
-    // the plan fact asks for the rows in a debug build and a release program asks for none.
+    // The table of the rows every back end runs (slot-ownership.cn.md): computed for every plan,
+    // and checked against the executor's reading of it before the plan is handed out. A graph the
+    // table refuses carries the refusal and no rows, and the refusal is what the check reports.
     if (withSlotTable) {
         planSlotRows(graph, plan, valueUses, calleeOf);
+        if (plan.slotRowRefusal.empty()) {
+            validateSlotRowsForExecution(graph, plan);
+        }
     }
 #ifndef NDEBUG
     // Every new plan is checked in a debug build: a table the walk wrote that does not hold its
@@ -4243,64 +4243,6 @@ void planRefRows(
             plan.refFrameHeldKept.push_back(0);
             plan.refFrameHeldBase.push_back(1);
         }
-    }
-
-    // The slot-to-node half of the same table, for the back ends that run bytecode: an instruction
-    // has a destination slot where the node form has the node. The entry is the node whose rows run
-    // where the instruction that writes `slot` runs, so it is filled for the kinds that have an
-    // instruction of their own writing their own slot -- the operator, the two calls, a
-    // construction, a COPY, an ACCS and a merge -- and not for a port or a GATE: both only carry
-    // another node's slot (the bytecode compile gives a GATE its producer's pc and compiles a PORT
-    // into nothing), so a lookup that found one of them would apply a row at the wrong place. Built
-    // once with the rows, and only for the positions that have one, so the run pays one array read
-    // on the operator's path and an empty table everywhere else.
-    const auto runsItsOwnInstruction = [&plan](size_t idx, camel::graph::NodeKind kind) {
-        // The merge of a branch writes the branch's value; its head writes nothing of the value.
-        if (plan.step[idx] != ExecStep::Node) {
-            return plan.step[idx] == ExecStep::BranchMerge;
-        }
-        switch (kind) {
-        case camel::graph::NodeKind::Oper:
-        case camel::graph::NodeKind::Call:
-        case camel::graph::NodeKind::Func:
-        case camel::graph::NodeKind::Bind:
-            return true;
-        case camel::graph::NodeKind::Data:
-        case camel::graph::NodeKind::Port:
-        case camel::graph::NodeKind::Pick:
-        case camel::graph::NodeKind::Loop:
-        case camel::graph::NodeKind::Each:
-        case camel::graph::NodeKind::Join:
-        case camel::graph::NodeKind::Gate:
-            return false;
-        }
-    };
-    gc_data_idx_t widest = 0;
-    for (size_t idx = 0; idx < count; ++idx) {
-        if (plan.refEntryOffsets[idx] == plan.refEntryOffsets[idx + 1]) {
-            continue;
-        }
-        const GCNode *node = graph.node(plan.topo[idx]);
-        if (node == nullptr || !runsItsOwnInstruction(idx, graph.view().kindOf(plan.topo[idx])) ||
-            node->dataIndex <= 0) {
-            continue;
-        }
-        widest = std::max(widest, node->dataIndex);
-    }
-    plan.refRowPositionBySlot.assign(
-        static_cast<size_t>(widest) + 1,
-        static_cast<uint32_t>(ExecPlan::kNotInPlan));
-    for (size_t idx = 0; idx < count; ++idx) {
-        if (plan.refEntryOffsets[idx] == plan.refEntryOffsets[idx + 1]) {
-            continue;
-        }
-        const GCNode *node = graph.node(plan.topo[idx]);
-        if (node == nullptr || !runsItsOwnInstruction(idx, graph.view().kindOf(plan.topo[idx])) ||
-            node->dataIndex <= 0) {
-            continue;
-        }
-        plan.refRowPositionBySlot[static_cast<size_t>(node->dataIndex)] =
-            static_cast<uint32_t>(idx);
     }
 
     // What a branch's unselected arm leaves behind. A value made before the head and used only
@@ -6027,16 +5969,10 @@ CAMEL_FACT_KIND(
                         log.name(*frozen, text, holds);
                     }
                 }
-    // The plan fact: a debug build asks for the slot table so the section 9 check can
-    // run over every plan; a release program computes no rows (a scan asks through
-    // `execPlanForScan`).
-#ifndef NDEBUG
-                constexpr bool withSlotTable = true;
-#else
-                constexpr bool withSlotTable = false;
-#endif
+    // The plan fact: the slot-row table is what every back end runs now, so every plan asks
+    // for it; a debug build checks it (slot-ownership.cn.md §9).
                 std::unique_ptr<ExecPlan> built =
-                    buildExecPlan(*frozen, calleeOf, sequenceUseOf, withSlotTable);
+                    buildExecPlan(*frozen, calleeOf, sequenceUseOf, true);
                 return std::shared_ptr<const void>(std::move(built));
             },
             .merge = {},
@@ -6140,6 +6076,42 @@ std::span<const ExecPlan::SlotRowSegment> ExecPlan::slotRowSegmentsAt(size_t pos
         ++after;
     }
     return {slotRowSegments.data() + first, after - first};
+}
+
+uint32_t ExecPlan::scopeAtPosition(uint32_t position) const {
+    // The innermost scope wins, and a scope's number follows its place in the tables: the arms
+    // first, then the repetitions, so the greatest scope number a path stands on at the position
+    // is the innermost one. An arm's rows on a path are the arm's own at the head, at its merge
+    // and at every position the arm holds; the range an arm holds is its entry..tail, which is
+    // the range its own positions occupy (`branchArmEntries`, `branchArmTails`).
+    uint32_t scope = 0;
+    for (const ExecBranch &branch : branches) {
+        for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+            const uint32_t entry = branchArmEntries[branch.armBegin + arm];
+            const uint32_t tail  = branchArmTails[branch.armBegin + arm];
+            if (entry == UINT32_MAX || position < entry || position > tail) {
+                continue;
+            }
+            const uint32_t at = 1u + branch.armBegin + arm;
+            if (at > scope) {
+                scope = at;
+            }
+        }
+    }
+    const uint32_t armTotal = static_cast<uint32_t>(branchArmEntries.size());
+    for (size_t li = 0; li < loops.size(); ++li) {
+        const ExecLoop &loop = loops[li];
+        // A repetition's rounds stand at the positions after its start and before the position
+        // it ends at; the start itself is its entry moment, which the walk meets at its head.
+        if (position <= loop.begin || position >= loop.position) {
+            continue;
+        }
+        const uint32_t at = 1u + armTotal + 3u * static_cast<uint32_t>(li) + 1u;
+        if (at > scope) {
+            scope = at;
+        }
+    }
+    return scope;
 }
 
 // `noteCountedCreationAt` -- the same question for a back end that holds a pc rather than a node --

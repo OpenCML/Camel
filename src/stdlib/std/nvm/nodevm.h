@@ -122,8 +122,10 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
 
     struct WalkOutcome {
         WalkAnswer answer = WalkAnswer::Done;
-        /// The graph's value for `Done`, the element handed out for `Yielded`.
-        slot_t value = NullSlot;
+        /// The graph's value for `Done`, the element handed out for `Yielded`. A round's element
+        /// arrives as a `DeliveredValue` that carries the reference its round took, so a walk that
+        /// hands out a run in its place lets that reference go where the outcome is replaced.
+        camel::execute::detail::DeliveredValue value{};
     };
 
     /// One walk over one graph: what `run` reads and writes while it runs the graph's nodes in the
@@ -175,6 +177,14 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
         /// Every branch the walk is inside, outermost first: (start, end) in `topo`, which is what
         /// a skip from an arm has to respect.
         std::vector<std::pair<size_t, size_t>> enclosingArms;
+        /// The innermost scope the walk's current position is on: the arm of the branch it took,
+        /// or the round of the repetition it is inside; zero on neither. A position's rows are the
+        /// segment of this scope (`ExecPlan::slotRowSegment`).
+        uint32_t scope = 0;
+        /// Every arm and round the walk is inside, innermost last: the position whose rows end it
+        /// and the scope to go back to -- an arm at its merge, a round at the repetition's
+        /// position.
+        std::vector<std::pair<size_t, uint32_t>> scopesBelow;
         /// The loop the walk is in the middle of: the `kNoLoop` a round's guard test is skipped
         /// for.
         uint32_t resumedLoop = camel::execute::kNoLoop;

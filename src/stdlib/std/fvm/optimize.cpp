@@ -69,16 +69,59 @@ void erasePcNodes(
     *pcNodes = std::move(kept);
 }
 
+void shiftRowSites(RowSitesByPc *rowSites, size_t start, int step) {
+    if (!rowSites || step == 0) {
+        return;
+    }
+    RowSitesByPc updated;
+    updated.reserve(rowSites->size());
+    for (const auto &[pc, sites] : *rowSites) {
+        size_t mapped = pc;
+        if (pc > start) {
+            mapped = static_cast<size_t>(static_cast<int64_t>(pc) + step);
+        }
+        updated[mapped] = sites;
+    }
+    *rowSites = std::move(updated);
+}
+
+void eraseRowSites(RowSitesByPc *rowSites, size_t start, size_t len) {
+    if (!rowSites || len == 0) {
+        return;
+    }
+    RowSitesByPc kept;
+    for (const auto &[pc, sites] : *rowSites) {
+        if (pc < start || pc >= start + len) {
+            kept[pc] = sites;
+        }
+    }
+    *rowSites = std::move(kept);
+}
+
 } // namespace
 
 void moveup(
     bytecode_vec_t &codes, size_t from, size_t to,
     std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins,
-    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *pcNodes) {
+    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *pcNodes, RowSitesByPc *rowSites) {
     GUARD(from > to, "from should be larger than to");
     Bytecode &bc  = codes[from];
     size_t opsize = bc.opsize;
     std::rotate(codes.begin() + to, codes.begin() + from, codes.begin() + from + opsize);
+    if (rowSites) {
+        RowSitesByPc updated;
+        updated.reserve(rowSites->size());
+        for (const auto &[pc, sites] : *rowSites) {
+            size_t mapped = pc;
+            if (pc >= to && pc < from) {
+                mapped = pc + opsize;
+            } else if (pc >= from && pc < from + opsize) {
+                mapped = pc - (from - to);
+            }
+            updated[mapped] = sites;
+        }
+        *rowSites = std::move(updated);
+    }
     if (pcOrigins) {
         std::unordered_map<size_t, camel::source::origin_id_t> updated;
         updated.reserve(pcOrigins->size());
@@ -123,7 +166,7 @@ void moveup(
 void redirect(
     bytecode_vec_t &codes, size_t start, int step,
     std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins,
-    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *pcNodes) {
+    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *pcNodes, RowSitesByPc *rowSites) {
     for (size_t i = 0; i < codes.size(); i += codes[i].opsize) {
         Bytecode &bc = codes[i];
         if (hasJumpTarget(bc.opcode)) {
@@ -134,15 +177,17 @@ void redirect(
     }
     shiftPcOrigins(pcOrigins, start, step);
     shiftPcNodes(pcNodes, start, step);
+    shiftRowSites(rowSites, start, step);
 }
 
 void removeop(
     bytecode_vec_t &codes, size_t index,
     std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins,
-    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *pcNodes) {
+    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *pcNodes, RowSitesByPc *rowSites) {
     Bytecode &bc = codes[index];
     erasePcOrigins(pcOrigins, index, bc.opsize);
     erasePcNodes(pcNodes, index, bc.opsize);
+    eraseRowSites(rowSites, index, bc.opsize);
     codes.erase(codes.begin() + index, codes.begin() + index + bc.opsize);
 }
 
