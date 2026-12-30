@@ -210,10 +210,14 @@ class StateModule final : public BuiltinModule {
                 .operand = 1};
 
             // The three atomic operations answer a number or a bool that is not in the box any
-            // more: a fresh value, and one access of the reference each.
+            // more: a fresh value, and one access of the reference each. The access is a write
+            // whose law is `unordered` (design principles 3.3; evaluation 6.3, 6.9, 9): two
+            // updates whose answers the program does not read may cross each other, and one whose
+            // answer it reads keeps its order by the one pair rule.
             ResourceSpec atomic = writes;
             atomic.accesses     = {
                 operandAccess(ResourceClass::Handle, 0, AccessMode::AtomicUpdate, name)};
+            atomic.accesses.front().modifiers.unordered = true;
             atomic.result      = camel::core::sem::ResultAlias{};
             atomic.result.kind = camel::core::sem::ResultAlias::Kind::Fresh;
 

@@ -27,7 +27,7 @@ expect_stdout_exact = "1\n101\n102\n4\n2\n"
 [[tests]]
 name = "body_chain_verbatim.inline.order_edges"
 tier = "slow"
-desc = "5.7's extra constraint: after the splice every effect node of the body is ordered after the statement written before the call, beside the chain the body brought."
+desc = "5.7's extra constraint: after the splice every effect of the body waits on the statement written before the call -- walking back along sync edges from each reaches it (evaluation 4) -- so a fault there keeps the body from running; the body's chain stands where the call stood and the statement after the call waits on the body's exit value."
 case = "../../../cases/opt/inline/body_chain_verbatim.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
 expect_exit = 0
@@ -47,19 +47,34 @@ verify_script = """
     assert(before, 'the statement written before the call must survive')
     assert(body[0] && body[1], 'both statements of the body must survive the splice')
     assert(!graph.nodes.some(n => n.kind === 'CALL' || n.kind === 'FUNC'), 'the call must be inlined away')
-    for (const node of body) {
-        assert(
-            graph.edges.some(e => e.kind === 'order' && e.source === before.id && e.target === node.id),
-            `the body's print of ${valueOf(node.id)} is not ordered after the statement before the call`)
+    // Every effect of the body waits on the statement written before the call: walking back along
+    // sync edges from it must reach that statement (evaluation 4). The body brought a chain of its
+    // own, so the wait is written at the chain's head -- the first effect waits on the statement
+    // before the call by a sync edge, the second follows the first along the body's chain, and a
+    // statement of the block follows one other (a chain that forks is no chain).
+    const syncReaches = (from, to, seen) => {
+        if (from === to) return true
+        if (seen.has(from)) return false
+        seen.add(from)
+        return graph.edges.some(
+            e => e.kind === 'sync' && e.source === from && syncReaches(e.target, to, seen))
     }
-    // Beside the order edges the body keeps the chain it brought: its own statements are joined to
-    // each other in their written order, and the first of them to what the call was written after.
-    // The kind of those edges is not named: 5.7 asks for the order, not for ctrl or sync.
-    // The incoming constraint uses an order edge; the body's own chain may use either companion.
+    for (const node of body) {
+        assert(syncReaches(before.id, node.id, new Set()),
+            `the body's print of ${valueOf(node.id)} does not wait on the statement before the call`)
+    }
+    assert(
+        graph.edges.some(e => e.kind === 'sync' && e.source === before.id && e.target === body[0].id),
+        'the chain head of the body does not wait on the statement before the call')
+    assert(
+        !graph.edges.some(e => e.kind === 'sync' && e.source === before.id && e.target === body[1].id),
+        'the second statement of the body waits on the statement before the call too; it follows the first')
+    // The body keeps the chain it brought: its own statements are joined to each other in their
+    // written order. The kind of that join is not named: 5.7 asks for the order, not for ctrl or
+    // sync.
     const joins = (source, target) => graph.edges.some(
         e => e.source === source && e.target === target &&
             (e.kind === 'control' || e.kind === 'sync' || e.kind === 'order'))
-    assert(joins(before.id, body[0].id), 'the body is not joined to the statement before the call')
     assert(joins(body[0].id, body[1].id), 'the body statements are not joined in their written order')
     // The spliced body keeps its source: its statements lie in a region of its own that records the
     // function they are a copy of (5.7), so a reader can still tell them from the caller's.

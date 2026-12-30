@@ -5,6 +5,7 @@
 
 #include "camel/compile/gct/tree.h"
 #include "camel/compile/gct/typed_tree.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/resource_semantics.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
@@ -37,12 +38,28 @@ typedRecordOf(const gct::Tree *tree, const gct::Node *node) {
     return owner->typed().find(id);
 }
 
+using RecordLookup = const gct::TypedTree::TypedNode *(*)(void *context, const gct::Node *node);
+
+/// The record of `node`: the checker's own lookup when it supplies one (its private overlay still
+/// holds a body checked on demand), else the record in the node's owning tree.
+inline const gct::TypedTree::TypedNode *
+recordOf(const gct::Tree *tree, const gct::Node *node, RecordLookup lookup, void *context) {
+    if (lookup != nullptr) {
+        if (const gct::TypedTree::TypedNode *record = lookup(context, node); record != nullptr) {
+            return record;
+        }
+    }
+    return typedRecordOf(tree, node);
+}
+
 } // namespace detail
 
 /// The function a value's body is: a lambda is its own; a name follows the local declaration it
 /// binds to (`let g = add` is `add`), then the module's declaration of that name; a chain that
 /// returns to a name it passed stops. Null when the value names a body this stage does not walk.
-inline const gct::Node *bodyFunctionOf(const gct::Tree *tree, const gct::Node *node) {
+inline const gct::Node *bodyFunctionOf(
+    const gct::Tree *tree, const gct::Node *node, detail::RecordLookup recordLookup = nullptr,
+    void *recordContext = nullptr) {
     std::unordered_set<const gct::Node *> seen;
     const auto follow = [&](auto &&self, const gct::Node *at) -> const gct::Node * {
         if (tree == nullptr || at == nullptr || !seen.insert(at).second) {
@@ -54,21 +71,36 @@ inline const gct::Node *bodyFunctionOf(const gct::Tree *tree, const gct::Node *n
         if (at->type() == gct::NodeKind::NREF || at->type() == gct::NodeKind::VARI) {
             return at->empty() ? nullptr : self(self, at->at(0));
         }
-        if (at->type() != gct::NodeKind::DREF) {
+        if (at->type() == gct::NodeKind::CAST) {
+            // `let g: (x: int) => int = add` is one node (the checker's walkCast): the written
+            // type is the node's own, and the value it names is the operand.
+            return at->empty() ? nullptr : self(self, at->at(0));
+        }
+        if (at->type() != gct::NodeKind::DREF && at->type() != gct::NodeKind::DECL) {
             return nullptr;
         }
-        if (const gct::TypedTree::TypedNode *record = detail::typedRecordOf(tree, at);
-            record != nullptr && record->binding.kind != gct::TypedTree::Binding::Kind::None) {
-            const auto *declared = static_cast<const gct::Node *>(record->binding.declaration);
-            if (declared == nullptr ||
-                record->binding.kind == gct::TypedTree::Binding::Kind::Parameter) {
-                return nullptr;
+        if (at->type() == gct::NodeKind::DREF) {
+            if (const gct::TypedTree::TypedNode *record =
+                    detail::recordOf(tree, at, recordLookup, recordContext);
+                record != nullptr && record->binding.kind != gct::TypedTree::Binding::Kind::None) {
+                const auto *declared = static_cast<const gct::Node *>(record->binding.declaration);
+                if (declared == nullptr ||
+                    record->binding.kind == gct::TypedTree::Binding::Kind::Parameter) {
+                    return nullptr;
+                }
+                if (declared->type() == gct::NodeKind::FUNC) {
+                    return declared;
+                }
+                if (declared->type() == gct::NodeKind::NREF ||
+                    declared->type() == gct::NodeKind::VARI) {
+                    return declared->empty() ? nullptr : self(self, declared->at(0));
+                }
+                // A binding whose declaration record names a module declaration is read below
+                // through the module root, the same place an unbound module name is read.
+                if (declared->type() != gct::NodeKind::DECL) {
+                    return nullptr;
+                }
             }
-            if (declared->type() == gct::NodeKind::NREF ||
-                declared->type() == gct::NodeKind::VARI) {
-                return declared->empty() ? nullptr : self(self, declared->at(0));
-            }
-            return nullptr;
         }
         // A name of the module: its own declaration in this tree. A name several declarations
         // carry is left to the fit, which knows which signature the name was taken as.
@@ -108,7 +140,10 @@ inline const gct::Node *bodyFunctionOf(const gct::Tree *tree, const gct::Node *n
 /// cell it cannot name: the walk then proves nothing about the part it could not read.
 class BodyReader {
   public:
-    explicit BodyReader(const gct::Tree *tree) : tree_(tree) {
+    explicit BodyReader(
+        const gct::Tree *tree, detail::RecordLookup recordLookup = nullptr,
+        void *recordContext = nullptr)
+        : tree_(tree), recordLookup_(recordLookup), recordContext_(recordContext) {
         reached_.mode = sem::ResourceSignature::Mode::Concrete;
     }
 
@@ -183,7 +218,8 @@ class BodyReader {
         if (arg->type() != gct::NodeKind::DREF) {
             return Cell::Unknown;
         }
-        const gct::TypedTree::TypedNode *record = detail::typedRecordOf(tree_, arg);
+        const gct::TypedTree::TypedNode *record =
+            detail::recordOf(tree_, arg, recordLookup_, recordContext_);
         if (record == nullptr) {
             return Cell::Unknown;
         }
@@ -228,11 +264,11 @@ class BodyReader {
     /// A function value handed to a parameter whose clause says its own resources are the call's:
     /// the body the argument names is read here as well.
     bool takeFunctionArgument(const gct::Node *arg) {
-        const gct::Node *func = bodyFunctionOf(tree_, arg);
+        const gct::Node *func = bodyFunctionOf(tree_, arg, recordLookup_, recordContext_);
         if (func == nullptr) {
             return false;
         }
-        BodyReader inner(tree_);
+        BodyReader inner(tree_, recordLookup_, recordContext_);
         inner.reading_ = reading_;
         if (!inner.read(func)) {
             return false;
@@ -249,14 +285,68 @@ class BodyReader {
     }
 
     void readCall(const gct::Node *node) {
-        const gct::TypedTree::TypedNode *record = detail::typedRecordOf(tree_, node);
-        if (record == nullptr || record->selected.signature == nullptr) {
+        const gct::TypedTree::TypedNode *record =
+            detail::recordOf(tree_, node, recordLookup_, recordContext_);
+        const camel::core::type::FunctionType *signature =
+            record != nullptr ? record->selected.signature : nullptr;
+        std::string selectedNativeUri =
+            record != nullptr ? record->selected.nativeUri : std::string();
+        // A native candidate the fit left open has no selected declaration, but the checker
+        // records its implementation URI and signature: read the native facts through that same
+        // record instead of refusing the call.
+        if (signature == nullptr && record != nullptr && record->resolution != nullptr &&
+            record->resolution->openNative.has_value()) {
+            signature         = record->resolution->openNative->signature;
+            selectedNativeUri = record->resolution->openNative->uri;
+        }
+        if (record == nullptr || signature == nullptr) {
             complete_ = false;
             return;
         }
-        const camel::core::type::FunctionType *signature = record->selected.signature;
-        const sem::ResourceSignature &clause             = signature->resources();
+        const sem::ResourceSignature *selectedClause = &signature->resources();
+        // A native declaration's selected signature may state its resource clause as open while the
+        // operator table holds the accesses its implementation declares. The body a caller reads
+        // is the implementation's: use the recorded facts where the signature leaves the clause
+        // open.
+        sem::ResourceSignature nativeClause;
+        if (selectedClause->mode != sem::ResourceSignature::Mode::Concrete ||
+            !selectedClause->anyOf.empty()) {
+            std::string uri = selectedNativeUri;
+            if (uri.empty() && record->selected.resolvedOperator.native) {
+                uri = record->selected.resolvedOperator.uri;
+            }
+            const camel::core::OperatorTable &operators = camel::core::OperatorTable::instance();
+            if (!uri.empty()) {
+                const std::optional<camel::core::OperId> id = operators.lookup(uri);
+                const sem::OperatorSemantics *facts =
+                    id.has_value() ? operators.facts(*id) : nullptr;
+                if (facts != nullptr && facts->resources.has_value()) {
+                    nativeClause = sem::signatureOf(
+                        *facts->resources,
+                        static_cast<size_t>(signature->withTypesCount()));
+                    if (nativeClause.mode == sem::ResourceSignature::Mode::Concrete &&
+                        nativeClause.anyOf.empty()) {
+                        selectedClause = &nativeClause;
+                    }
+                }
+            }
+        }
+        const sem::ResourceSignature &clause = *selectedClause;
         if (clause.mode != sem::ResourceSignature::Mode::Concrete || !clause.anyOf.empty()) {
+            // The selected call may be a Camel declaration whose signature is still open only
+            // because the clause is inferred from the body the record names. Read that body with
+            // this walk, the same body the build reads, instead of leaving the call unknown.
+            if (record->resolution != nullptr && record->resolution->checkedBody != nullptr &&
+                record->resolution->checkedBody->type() == gct::NodeKind::FUNC) {
+                BodyReader inner(tree_, recordLookup_, recordContext_);
+                inner.reading_ = reading_;
+                if (inner.read(record->resolution->checkedBody)) {
+                    reach(inner);
+                    if (inner.complete()) {
+                        return;
+                    }
+                }
+            }
             complete_ = false;
             return;
         }
@@ -333,8 +423,10 @@ class BodyReader {
         }
     }
 
-    const gct::Tree *tree_     = nullptr;
-    const gct::Node *function_ = nullptr;
+    const gct::Tree *tree_             = nullptr;
+    detail::RecordLookup recordLookup_ = nullptr;
+    void *recordContext_               = nullptr;
+    const gct::Node *function_         = nullptr;
     std::unordered_set<const gct::Node *> declared_;
     /// The functions being read, outermost first: one already on the list is met, not read again.
     std::vector<const gct::Node *> reading_;

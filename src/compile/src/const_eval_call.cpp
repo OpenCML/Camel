@@ -361,6 +361,13 @@ data_ptr_t evaluateCall(
             "the checker recorded no selection for this call, so the call has no checked body");
     }
     const GCT::TypedTree::ResolutionRecord &resolution = *target->resolution;
+    // The selection's own signature states a declared effect before the checked body is entered:
+    // a condition may see the checked body header still open, while the selected declaration's
+    // signature already carries the resource clause the build enforces, so both readings refuse
+    // the call with the one wording.
+    if (target->selected.signature != nullptr) {
+        checkPurity(*target->selected.signature, name);
+    }
     if (resolution.selectedNode == nullptr) {
         refuse(name, "the call's selected declaration has no checked body here");
     }
@@ -386,7 +393,8 @@ data_ptr_t evaluateCall(
         const GCT::TypedTree::SelectedDecl &selected = target->selected;
         const bool bodiless = !selected.nativeUri.empty() ||
                               selected.kind == GCT::TypedTree::SelectedDecl::Kind::Rule ||
-                              selected.kind == GCT::TypedTree::SelectedDecl::Kind::Operator;
+                              selected.kind == GCT::TypedTree::SelectedDecl::Kind::Operator ||
+                              selected.kind == GCT::TypedTree::SelectedDecl::Kind::CallValue;
         if (!bodiless) {
             throw std::logic_error(
                 "const_eval: the selected declaration of '" + name +

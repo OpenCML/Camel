@@ -4394,6 +4394,10 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
         draft().setInsertRegion(part_);
     }
     const gc_node_ref_t direct = draft().addFuncNode(graph->id(), typeOf(transaction_, call));
+    // The call it replaces may stand in an arm or in a spliced body's region: the direct call
+    // keeps the call's own region, or a wait the body's effect carried beside the caller's chain
+    // becomes a second statement following the chain's previous one.
+    draft().setNodeRegion(direct, draft().nodeRegion(call));
     draft().setWithInputs(direct, std::span(withInputs).subspan(1));
     draft().setNormInputs(direct, copyOf(draft().normInputsOf(call)));
     // The call ran after its callee value was there; keep what that value waited for.
@@ -4459,6 +4463,10 @@ void ForwardRewrite::rewriteClosureCall(
     }
     const gc_node_ref_t direct = draft().addFuncNode(graph->id(), typeOf(transaction_, call));
     draft().setNodeOrigin(direct, draft().nodeOrigin(call));
+    // The call it replaces may stand in an arm or in a spliced body's region: the direct call
+    // keeps the call's own region, or a wait the body's effect carried beside the caller's chain
+    // becomes a second statement following the chain's previous one.
+    draft().setNodeRegion(direct, draft().nodeRegion(call));
     draft().setWithInputs(direct, std::span(withInputs).subspan(1));
     draft().setNormInputs(direct, norm);
     // The call ran after the closure was built; keep what the closure waited for.

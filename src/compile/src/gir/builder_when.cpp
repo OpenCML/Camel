@@ -1698,6 +1698,11 @@ Builder::reportFoldRefusal(const FoldedCall &folded, const GCT::node_ptr_t &orig
 
 void Builder::reportWhenProblem(
     const WhenResult &result, const std::string &name, const GCT::node_ptr_t &origin) {
+    reportWhenProblemAt(result, name, origin);
+}
+
+void Builder::reportWhenProblemAt(
+    const WhenResult &result, const std::string &name, const GCT::Node *origin) {
     const auto at = origin != nullptr ? origin->origin() : camel::source::kInvalidOriginId;
     switch (result.outcome) {
     case WhenOutcome::NotBool:

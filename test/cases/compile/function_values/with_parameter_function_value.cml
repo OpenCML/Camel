@@ -1,0 +1,20 @@
+// A `with` parameter bound to a concrete function type is called through its
+// value. The checker selects the one function the binding carries and records
+// the call; the build reads that record instead of fitting the value's
+// functions again.
+
+func twice(x: int) => int {
+    return x * 2
+}
+
+with <f: (x: int) => int>
+func apply_with(x: int) => int {
+    return f(x)
+}
+
+func main() sync {
+    println(apply_with<twice>(1))
+    println(apply_with<func (x: int) => int {
+        x + 10
+    }>(2))
+}

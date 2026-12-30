@@ -4,10 +4,13 @@
 // the result the body returned (4) and then 2, and every one of those effects must run in that
 // order whether or not the call was inlined.
 //
-// Beside the chain the splice writes 5.7's order edges: each effect (and may-fault) node of the
-// body is ordered after the statement written before the call and before the one written after it.
-// The corpus is built so that the two directions are told apart: the statement before the call
-// prints a constant of its own (1), which makes the node an order edge starts from findable.
+// Beside the chain the splice writes 5.7's extra constraint: the first statement of the body waits
+// on the statement written before the call by a sync edge (evaluation 4), and the body's own chain
+// carries its other effects after that one; the body is ordered before the one written after it.
+// The two statements of the body are successive effects, and both stand after the statement before
+// the call -- the first by the wait, the second through the chain the body brought. The corpus is
+// built so that the two directions are told apart: the statement before the call prints a constant
+// of its own (1), which makes the node the wait starts from findable.
 
 func inner(x: int) => int sync {
     println(101)

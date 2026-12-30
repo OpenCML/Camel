@@ -2083,6 +2083,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// declared `with` arguments (the callee's with-ports in order), then passes every direct call
     /// the captures its callee made after the call was built, until nothing changes.
     void linkCaptureSites();
+    /// Drops the captures of `graph` that no live node reads: a closure carries the names its body
+    /// uses and no others (design principles 3.5; reference expressions, "a closure captures only
+    /// the names its body uses"). `liveNodesOf` roots every capture port, so it cannot say whether
+    /// a name is used; its readers do. Called once the body is built, while the graph's captures
+    /// are the ones its body made; the calls and values the body made of itself (`CaptureSite`,
+    /// `ValueSite`) lose the captures they were handed too.
+    void pruneUnusedCaptures(const compile_graph_ptr_t &graph);
     // The decorated form of each function declared with decorators, by its own graph.
     // The functions that stand for library operators named as values (operatorValueGraphOf),
     // by operator URI and signature.
@@ -3850,6 +3857,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// Never returns: every outcome except Holds is a diagnostic.
     [[noreturn]] void reportWhenProblem(
         const WhenResult &result, const std::string &name, const GCT::node_ptr_t &origin);
+    /// The same report from a condition node the record carries as a plain pointer (the checker
+    /// read the condition and stored its node in the call's record).
+    [[noreturn]] void
+    reportWhenProblemAt(const WhenResult &result, const std::string &name, const GCT::Node *origin);
     /// The predicate a case guard is waiting for, when one could not be settled: reported in
     /// place of "no case selects the type", which would be a wrong reason (the type may well be
     /// one the case's pattern reaches).
@@ -5832,6 +5843,16 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// index) hold one rule each, so the rule is the answer and is written where the node is
     /// made. A group with any other shape states no answer here.
     void recordMadeCallOperator(const GCT::node_ptr_t &call, const oper_group_ptr_t &ops);
+    /// Writes the function a compiler-made call resolves to into the record of the call node.
+    /// A binding the checker decided (`f<w>` as a value, a rule name read as a value) builds a
+    /// forwarding call the type-checking walk never reaches; the binding's own record decides it,
+    /// and this call only carries that decision. `source` is the record of the binding's source
+    /// expression, whose declaration identity the call's graph list is matched by; null when the
+    /// name carries one graph. The forwarder passes every value it binds as an argument, so the
+    /// record fills no default.
+    void recordMadeCallSelection(
+        const GCT::node_ptr_t &call, const GCT::TypedTree::TypedNode *source,
+        const camel::core::type::FunctionType *signature = nullptr);
     /// A CAST of `value` to `target`, made by the compiler (no conversion rule is consulted).
     node_handle_t
     castNodeTo(node_handle_t value, camel::core::type::Type *target, const GCT::node_ptr_t &origin);

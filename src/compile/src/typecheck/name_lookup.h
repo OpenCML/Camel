@@ -59,33 +59,46 @@ inline void declarationsUnder(
 /// written in, joins with `written` to a top-level declaration of the module. A function of a
 /// namespace is written at the module's top level under its qualified name, so the table answers
 /// for it once the qualified name is formed; a qualified name the module does not declare is
-/// left to the opened row. `frames` are the `using namespace` lists in force, outermost first.
-/// The declarations it brings are appended to `declarations`; returns whether it brought any, in
-/// which case the row holds the name.
+/// read through the opened namespace's import row, as `Builder::throughUsing` reads it after the
+/// module's own names. `frames` are the `using namespace` lists in force, outermost first.
+/// The declarations it brings are put in `declarations`; returns whether the row holds the name.
+/// `imported` and `builtin` report the layer that held it when the import row answered.
 inline bool usingNamespaceRow(
     const name::NameTable &names, const camel::core::module::Module &module,
     const std::vector<const std::vector<Reference> *> &frames,
     const std::vector<std::string> &namespacePath, const std::string &written,
-    std::vector<const name::Declaration *> &declarations) {
+    std::vector<const name::Declaration *> &declarations, bool *imported = nullptr,
+    bool *builtin = nullptr) {
     const name::ModuleNames *table = names.find(&module);
-    if (table == nullptr) {
-        return false;
-    }
     for (const std::vector<Reference> *frame : frames) {
         if (frame == nullptr) {
             continue;
         }
         for (const Reference &using_ : *frame) {
             const std::string prefixed = using_.toString() + "::" + written;
-            for (std::size_t depth = namespacePath.size() + 1; depth-- > 0;) {
-                const std::string candidate = joinedName(namespacePath, depth, prefixed);
-                if (!table->declaresAtTopLevel(candidate)) {
-                    continue;
+            if (table != nullptr) {
+                for (std::size_t depth = namespacePath.size() + 1; depth-- > 0;) {
+                    const std::string candidate = joinedName(namespacePath, depth, prefixed);
+                    if (!table->declaresAtTopLevel(candidate)) {
+                        continue;
+                    }
+                    declarationsUnder(*table, candidate, declarations);
+                    if (!declarations.empty()) {
+                        return true;
+                    }
                 }
-                declarationsUnder(*table, candidate, declarations);
-                if (!declarations.empty()) {
-                    return true;
+            }
+            const name::RowResult found =
+                names.importedRow(module, NameRow::ImportedByName, prefixed, false);
+            if (found.status == name::RowResult::Status::Held) {
+                declarations = found.declarations;
+                if (imported != nullptr) {
+                    *imported = !found.builtin;
                 }
+                if (builtin != nullptr) {
+                    *builtin = found.builtin;
+                }
+                return true;
             }
         }
     }
