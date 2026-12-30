@@ -4,13 +4,13 @@ import { with_grad as lwg } from libwg
 
 with <x: float>
 func fixed() => float {
-    return loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + x * x * i
+    return (loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + x * x * i)->last
 }
 
 // fixed count through a range-ish product, state multiplied
 with <x: float>
 func fixed_mul() => float {
-    return loop s = 1.0 for i in [1.0, 2.0, 3.0] do s * x + i
+    return (loop s = 1.0 for i in [1.0, 2.0, 3.0] do s * x + i)->last
 }
 
 // count depends on data: tail recursion over an int counter derived from the weight

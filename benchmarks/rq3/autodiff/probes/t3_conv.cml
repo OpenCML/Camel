@@ -4,7 +4,7 @@ import { reshape, sum, tanh } from tensor
 
 with <w: f32[...]>
 func conv(x: f32[...]) => float {
-    return float(sum(x * w * float(int(float(sum(x * x)) * 0.5))))
+    return float(sum(x * w * f32(float(int(float(sum(x * x)) * 0.5)))))
 }
 
 with <w: f32[...]>

@@ -15,8 +15,20 @@ func rd(x: f32[?, ?]) => float { return float(mean(fwd<m>(x))) }
 func main() sync {
     let m: S = { w: reshape<[3, 4]>([0.3, -0.2, 0.1, 0.05, 0.4, -0.3, 0.2, 0.1, 0.25, -0.1, 0.35, 0.15] as f32[]), b: reshape<[1, 4]>([0.1, -0.1, 0.2, 0.05] as f32[]) }
     let x = reshape<[2, 3]>([1.7, 1.5, -1.3, 0.4, -0.8, 0.9] as f32[])
-    println(attempt(func () { lwg(ra)<m>(x).0 })())
-    println(attempt(func () { lwg(rb)<m>(x).0 })())
-    println(attempt(func () { lwg(rc)<m>(x).0 })())
-    println(attempt(func () { lwg(rd)<m>(x).0 })())
+    match (func () => float! { return lwg(ra)<m>(x).0 })() {
+        case error e => println(`ra error ${e.kind}: ${e.message}`)
+        case r => println(`ra {}`->format<r>)
+    }
+    match (func () => float! { return lwg(rb)<m>(x).0 })() {
+        case error e => println(`rb error ${e.kind}: ${e.message}`)
+        case r => println(`rb {}`->format<r>)
+    }
+    match (func () => float! { return lwg(rc)<m>(x).0 })() {
+        case error e => println(`rc error ${e.kind}: ${e.message}`)
+        case r => println(`rc {}`->format<r>)
+    }
+    match (func () => float! { return lwg(rd)<m>(x).0 })() {
+        case error e => println(`rd error ${e.kind}: ${e.message}`)
+        case r => println(`rd {}`->format<r>)
+    }
 }

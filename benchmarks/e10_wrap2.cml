@@ -7,12 +7,14 @@
 import { grad } from autodiff
 import { relu, mean, reshape } from tensor
 
-func branchy(x: float) => float {
+with <x: float>
+func branchy() => float {
     return if x > 0.0 then x * x * x else x * x
 }
 
-func df(x: float) => float {
-    return grad(branchy)(x)
+with <x: float>
+func df() => float {
+    return grad(branchy)<x>()
 }
 
 func fwd(
@@ -26,7 +28,8 @@ func fwd(
     return h @ w2 + b2
 }
 
-func loss_p(t: float) => float {
+with <t: float>
+func loss_p() => float {
     let w1 = reshape<[2, 3]>([0.5, -0.25, 0.75, 1.0, -0.5, 0.25])
     let b1 = reshape<[3]>([0.1, 0.0, -0.1])
     let w2 = reshape<[3, 1]>([1.0, -1.0, 0.5])
@@ -36,12 +39,13 @@ func loss_p(t: float) => float {
     return float(mean(y * y))
 }
 
-func dloss_p(t: float) => float {
-    return grad(loss_p)(t)
+with <t: float>
+func dloss_p() => float {
+    return grad(loss_p)<t>()
 }
 
 func main() sync {
-    let d2_branch = grad(df)(2.0)
-    let d2_mlp = grad(dloss_p)(1.0)
+    let d2_branch = grad(df)<2.0>()
+    let d2_mlp = grad(dloss_p)<1.0>()
     'd2_branch={} d2_mlp={}'->format<d2_branch, d2_mlp>->println
 }

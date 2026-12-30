@@ -29,7 +29,7 @@ func combine(p: Acc, q: Acc) => Acc {
 
 func perms(done: int[], rest: int[]) => Acc {
     if len(rest) == 0 then value(done) else {
-        loop acc = { c: 0, m: 0, n: 0 } for i in 0 .. len(rest) do combine(acc, perms(concat(done, [rest[i]]), [ rest[j] for j in 0 .. len(rest) if j != i ]))
+        (loop acc = { c: 0, m: 0, n: 0 } for i in 0 .. len(rest) do combine(acc, perms(concat(done, [rest[i]]), [ rest[j] for j in 0 .. len(rest) if j != i ])))->last
     }
 }
 

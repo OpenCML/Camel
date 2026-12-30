@@ -12,13 +12,13 @@ import { sum } from tensor
 
 with <lr: float>
 func scalar_in_loop(w0: f64[...], n: int) => float {
-    let w = loop w = w0 for i in range(0, n, 1) do w - w * f64(lr)
+    let w = (loop w = w0 for i in range(0, n, 1) do w - w * f64(lr))->last
     return float(sum(w))
 }
 
 with <lr: f64[...]>
 func tensor_in_loop(w0: f64[...], n: int) => float {
-    let w = loop w = w0 for i in range(0, n, 1) do w - w * lr
+    let w = (loop w = w0 for i in range(0, n, 1) do w - w * lr)->last
     return float(sum(w))
 }
 

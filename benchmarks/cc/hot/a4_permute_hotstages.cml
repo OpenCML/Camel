@@ -13,12 +13,12 @@ func permute(var v: int[], k: int) => int sync {
     return if k == 0 then 1 else {
         let k1 = k - 1
         let first = permute(v, k1)
-        let r = loop i = k1, total = first while i >= 0 do {
+        let r = (loop i = k1, total = first while i >= 0 do {
             swap(v, k1, i)
             let sub = permute(v, k1)
             swap(v, k1, i)
             (i - 1, total + sub)
-        }
+        })->last
         1 + r.1
     }
 }
