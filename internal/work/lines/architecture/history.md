@@ -209,3 +209,9 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 ## 2026-12-27T37:20+08:00 926：决策者定只写 17 条 ===；参考页列算子声明另开 929（不归 926）
 - **D-1227-211⑤**：`!==` 就是 `===` 取反、照说只写 17 条 `===` 声明；**参考页应当列算子声明、使用者要查得到，另开小卡 929（tools）排在杂项后**——926 不动 `stdlib-reference.mjs`；926 照原计划（17 条 `===` 声明 + 删 builder 抄写），交回照旧。**旧树名额改给 913，918 不再占**（与 926 无关记此）。
 ## 2026-12-27T23:47+08:00 关卡 C-1216-926（e05a0cf2e3）：落 e05a0cf2e3dc；枝 2af5260ad57d；=== 由 prelude 声明、建图器无算子名字面量；参考页列算子声明归 929，builder.cpp→builder_expr.cpp 归 887/邻卡。
+
+## 2026-12-30T13:25+08:00 1213 形状裁定（方案 A）＋开 1216（引擎缺口：声明式 unorder 所需面）
+- lane-nvm-residual 只读量：三条件里「不会故障且已知终止」有（`loopFormEffect`/`core.arrangeable`）、「各轮不写」有（效应位）、「各轮互不冲突」**无**（无 `footprint`/`commute` 事实，只有 `sem::commute` 资源级）；LOOP→EACH 改写不存在，设计 `loops.cn.md:19,27-31` 写了 `rule unorder`；vmap 拒点在 `vmap.cpp` L1135/1141/1146/1153/1158 与 `reinterp_walk.cpp:1240-1242`（无 Each case）。
+- 报卡点：声明式 `unorder` 规则现引擎写不出（无体形参 `body e(x:X)`、规则左右无区域模式、无 each 右值、`footprint`/`commute` 不能作 when 条件、无循环轮次执行账）→ 另开 **1216**（language）记引擎缺口。
+- 裁定（方案 A）：`core.footprint` 新 fact（LOOP 一轮=LoopCond+LoopBody，EACH=EachCond+EachBody，PICK 各臂并，CALL/函数值取 callee，纯值空；收集状态/`$out` 是轮内局部不算共享资源）；`commute` 落 facts 查询 `commuteNodes`（口径只用 `sem::accessesConflict`/`sem::commute` 一处；`roundsConflict`/`roundsOverlap` 不动，对 LOOP 恒 false 记已知缺口）；Camel 面 `footprint(n)` 三布尔摘要＋`commute(a,b)`＋`terminates(n)`；改写落 `opt.cml` 的 `unorder_rounds`/`unorder_round` 遍＋kernel 原语 `graph:unorder`（`draft_unorder.cpp`、`EditKind::Unorder`），无 C++ 私有遍；vmap 的 LOOP 入口**先试同一改写**（同一判定一处实现，`opt::unorder` 遍是独立入口），满足者按 EACH 提升（Collect/Keep、空间不变、体提升），不满足走原三句；vmap 加 `case Each` 并新增点名拒绝（体/条件有效应、空间随行变、条件随行变）。最小例 4 满足 + 6 不满足；规则 29：`vmap_refuses_first_read` desc/注释单列、断言不变。
+- 1216 卡（language）：do 165 / done 169；未派车道（无空位）。

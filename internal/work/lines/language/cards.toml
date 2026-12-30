@@ -50,3 +50,8 @@ done = "两例读数与定性（必须算/顺手算）；若涨满按判据修�
 id = "C-1216-1199"
 do = "泛型实例键与名字按声明顺序列类型实参：只改 `instanceArgumentsOf`（`typecheck/instantiation.cpp`），包参数按声明位置展开、不在声明里的绑定照现规则剔除。先量：`xs->fold<f, 0>` 推断实例几份、键/名字；segments 与本地泛型推断 vs 显式同键同名字（fold 显式被建图器拒，归 1206）；缓存键/版本随之变。"
 done = "推断与显式（segments/本地泛型）同一实例只编一份、键与名字相同；`fold` 推断名 `fold<int, int[], pure>`；fold 显式可用性归 1206；泛型与缓存点名计划无新红，其余因名字顺序变的期望逐条列（规则 29）；净行数不大涨；交回含实例份数/键读数、模块缓存版本、guards/AST/traces、树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1216"
+do = "声明式 unorder 规则所需引擎面（loops.cn.md §2 的 with 体形参/区域模式 one）：体形参 `body e(x: X) => R`、区域模式（LOOP/EACH/PICK）、`each` 右值、`footprint`/`commute` 作 `when` 条件、循环轮次执行账检查；现规则引擎都写不出。"
+done = "逐项做到并有用例：带体形参的规则可写可匹配、LOOP→EACH 能以声明式 rule 写出（或明确不可行并给出替代）；`footprint`/`commute`/`pure`/`may_fault` 可作 when 条件；循环轮次执行账检查生效；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
