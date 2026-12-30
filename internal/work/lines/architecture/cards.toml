@@ -24,3 +24,8 @@ done = "量具 header-coupling.mjs：`context.h` 471→195、`program.h` 377→1
 id = "C-1216-1250"
 do = "去掉 EACH 的 batched 字节：体照提升，轮次汇合 [轮,行,…] 后接交换前两维；元素/轮号/条件不带批、按常量广播；零轮取批长；删 batched、joinBatchedRound、batchOfOneRow、eachCondHolds 批分支与各拒绝；LOOP→EACH 判断改写搬出 vmap 到独立文件，vmap 只提升 EACH。第一步只读。"
 done = "batched 0 命中；collect、keep、零轮、用户写的 each 四后端对逐行计算；grad(vmap(f)) 各一例正确值；keep 轮数 N 与 2N 耗时接近两倍；净行数为负；-Changed 对届时表 NEW 0；树净/底/尖/merge-tree；规则 29/30。"
+
+[[card]]
+id = "C-1216-1254"
+do = "每轮结果是数组或结构体的 vmap each（四例：数组/结构体 × collect/keep）：今天主线点名拒绝（constant array whose elements are not stored as bytes / no batch for this type）。做成两层 each 逐行取。"
+done = "四例四后端与逐行结果一致；既有拒绝文本按新行为更新；-Changed 对届时表 NEW 0；规则 29/30；树净/底/尖/merge-tree。"

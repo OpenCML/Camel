@@ -33,7 +33,9 @@ export CAMEL_HOME=/path/to/project-root/out/latest
 export PATH="$CAMEL_HOME/bin:$PATH"
 ```
 
-The server is started as `camel-ls --stdio` and needs no other argument. Like `camel`, it finds the standard library through `CAMEL_HOME` (or `CAMEL_STD_LIB`).
+The server is started as `camel-ls --stdio`. Like `camel`, it finds the standard library through `CAMEL_HOME` (or `CAMEL_STD_LIB`).
+
+By default the server neither reads nor writes the module cache, so it does not create `__cmc__` beside a user's source. Name a cache root with `--cache-dir <path>` (the directory must be writable, or startup reports the error and exits); `--no-cache` turns the cache off and wins over `--cache-dir`; `--cache-root-only` makes reads and writes use only the named root, and is an error without one. The `camel` child the server starts to compile a temporary file for `camel/graph` receives the same switches.
 
 ### 1.2 The VS Code extension
 

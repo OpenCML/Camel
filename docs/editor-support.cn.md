@@ -33,7 +33,9 @@ export CAMEL_HOME=/path/to/project-root/out/latest
 export PATH="$CAMEL_HOME/bin:$PATH"
 ```
 
-服务器以 `camel-ls --stdio` 启动，不需要其他参数。与 `camel` 一样，它通过 `CAMEL_HOME`（或 `CAMEL_STD_LIB`）找到标准库。
+服务器以 `camel-ls --stdio` 启动。与 `camel` 一样，它通过 `CAMEL_HOME`（或 `CAMEL_STD_LIB`）找到标准库。
+
+服务器默认不读也不写模块缓存，因此不会在用户源文件旁生成 `__cmc__`。需要缓存时用 `--cache-dir <路径>` 指定缓存根（目录必须可写，否则启动时报告错误并退出）；`--no-cache` 关闭缓存，与 `--cache-dir` 同时给出时以它为准；`--cache-root-only` 让读写都只走指定的根，未给根时报错。`camel/graph` 为编译临时文件启动的 `camel` 子进程沿用相同的开关。
 
 ### 1.2 VS Code 扩展
 
