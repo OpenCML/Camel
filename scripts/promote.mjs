@@ -29,8 +29,10 @@
  * Beside the reading the promotion compile-checks the same commit once more, in a tree of its own:
  * the lanes, the merge batches and the layer all build Release, which compiles the diagnostic
  * counts out, so nothing before this point has compiled the profile (`CAMEL_PROFILE_BUILD=1`)
- * sources. The check keeps that macro and every target but builds the profile configuration at
- * -O0 with no debug information, and throws the result away; it answers only whether the commit
+ * sources. The check builds the Release configuration -- Release's own flags, no debug information
+ * -- with that macro set to 1 for every target, so each command line is the same commit's Release
+ * build's but for the one definition and the Release objects answer it from the shared cache. It
+ * collects no install and drops the Release outputs it compiled; it answers only whether the commit
  * still compiles and links. A promotion started with --publish runs it when the layer has built and
  * begins its plans, so the two builds do not wait for one slot; one started without leaves it to
  * `publish --job`. `develop` moves only when it exits 0; a commit that does not compile, and a
@@ -78,9 +80,11 @@
  *   --layer <command>       runs the whole fast layer in {worktree} ({backends}: the back ends to read, comma-joined, or `all`); must leave {worktree}/test/results/fetched/<run>/summary.json; a command that
  *                           names another tier (`fast,slow`, `slow`, `all`) needs --approved-by
  *   --approved-by <id>      the owner's dispatch id for a promotion that reads a layer beyond fast
- *   --compile-command <c>   compile-checks {tree} (a checkout of {sha}) with the profile macro,
- *                           -O0 and no debug information; exit 0 is what lets
- *                           develop move (default: camel-remote.ps1 -Build profile -CompileCheck, with no plan)
+ *   --compile-command <c>   compile-checks {tree} (a checkout of {sha}) by building the Release
+ *                           configuration with CAMEL_PROFILE_BUILD=1, no install collected, and
+ *                           dropping the Release outputs it compiled; exit 0 is what lets develop
+ *                           move (default: camel-remote.ps1 -Build profile -CompileCheck, with no
+ *                           plan)
  *   --layer-timeout <s>     the layer command is ended with its whole tree after this long (default 7200)
  *   --short-timeout <s>     the same for the tree-maker, the cleanup and the publish command (default 600)
  *   --list-cases-command <c>  lists the plan tree of {worktree}, every tier and kind of plan, as the runner's
@@ -180,9 +184,10 @@ const SCRIPT_REPO = path.resolve(path.dirname(SCRIPT), '..')
 // Release does not run the same way.
 const DEFAULT_LAYER =
     'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Jobs {jobs} -Reserved -Kind promote -Build release -FetchFile summary.json -FromThisRun'
-// The profile compile check: same macro (CAMEL_PROFILE_BUILD=1) and targets as the profile build,
-// at -O0 with no debug information, and its install is discarded. `-Kind merge`, not `promote`: what
-// a promotion run builds is kept under the measured revision, and that place is the Release install's.
+// The profile compile check: the Release configuration (Release's own flags, no debug
+// information) built with CAMEL_PROFILE_BUILD=1 and every target; it collects no install and drops
+// the Release outputs it compiled. `-Kind merge`, not `promote`: what a promotion run builds is
+// kept under the measured revision, and that place is the Release install's.
 const DEFAULT_COMPILE =
     'pwsh -NoProfile -File "{tree}/internal/tools/camel-remote.ps1" -Path "{tree}" -Reserved -LeaveReservedSlot -Kind merge -Build profile -CompileCheck'
 // Its own file: the layer's run, host and plan count are read out of the worker log by what a run prints.
@@ -644,7 +649,9 @@ async function compileCheck({ config, children, dir, repo, tree, tip }) {
     } catch (error) {
         answer = { exit: null, error: error.message }
     }
-    const compile = { config: 'RelWithDebInfo', ...answer, seconds: Math.round((Date.now() - started) / 1000) }
+    // The configuration the check compiled: Release's, with CAMEL_PROFILE_BUILD=1 (CMakeLists.txt);
+    // the record says what was built, so a reader does not take it for a measured profile build.
+    const compile = { config: 'Release', ...answer, seconds: Math.round((Date.now() - started) / 1000) }
     updateJob(dir, { compile }, { force: true })
     appendLog(dir, `[compile] ${compileRefusal(config, compile) ?? 'the measured commit passes the profile compile check'} (${compile.seconds} s, ${path.join(dir, COMPILE_LOG)})`)
     return compile

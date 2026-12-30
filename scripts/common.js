@@ -689,6 +689,128 @@ export function copyBuildArtifacts(config) {
     logDone(`Copied all build artifacts`)
 }
 
+// --- the reading a core library carries -------------------------------------
+//
+// `CAMEL_PROFILE_BUILD` is an `if constexpr` switch (`src/kernel/include/camel/profile/build_mode.h`),
+// so a branch it discards is not emitted. A profile build's core library carries the
+// `[commit-check-count]` line (`src/kernel/runtime/draft_session.cpp`), which only a `kProfile`
+// block prints, and not the sentence a non-profile build prints when a run asks for the session
+// (`src/kernel/profile/profile.cpp`); a Release build's carries the sentence and not the line.
+// The compile check reads its own linked core for the profile reading before it drops it, and a
+// Release build reads the install it just collected for the Release reading: "the check built with
+// the macro" and "a Release build installs a binary without it" are read from the bytes, not
+// inferred from the flags a build meant to pass.
+const PROFILE_READING = '[commit-check-count]'
+const RELEASE_READING = "profile not recorded: the session's counts"
+
+/** The core libraries a build of one configuration put under `build/`: `libcamel`, or the components. */
+export function builtCoreLibraries(config) {
+    return (componentSharedEnabled() ? componentLibNames() : [libName])
+        .map((name) => findBuiltSharedLibrary(name, config))
+        .filter(Boolean)
+}
+
+/** The core libraries an install carries under `out/<tag>/libs`. */
+export function installedCoreLibraries(tag) {
+    return (componentSharedEnabled() ? componentLibNames() : [libName])
+        .map((name) => path.join(BASEDIR, 'out', tag, 'libs', name))
+        .filter((file) => fs.existsSync(file))
+}
+
+function libraryShows(file, sentence) {
+    return fs.readFileSync(file).includes(Buffer.from(sentence, 'utf8'))
+}
+
+function assertReading(files, expectProfile, where) {
+    const expected = expectProfile ? PROFILE_READING : RELEASE_READING
+    const opposite = expectProfile ? RELEASE_READING : PROFILE_READING
+    const reading = expectProfile ? 'profile' : 'Release'
+    const missing = files.filter((file) => !libraryShows(file, expected))
+    const carrying = files.filter((file) => libraryShows(file, opposite))
+    if (files.length === 0 || missing.length > 0 || carrying.length > 0) {
+        const how =
+            files.length === 0
+                ? 'no core library was found to read'
+                : [
+                      missing.length > 0 ? `${missing.join(', ')} does not carry "${expected}"` : '',
+                      carrying.length > 0 ? `${carrying.join(', ')} carries "${opposite}"` : ''
+                  ]
+                      .filter(Boolean)
+                      .join('; ')
+        logFail(
+            `${where} is not the ${reading} reading: ${how}. A ${reading} core is one built with ` +
+                `CAMEL_PROFILE_BUILD=${expectProfile ? '1' : '0'} (src/kernel/include/camel/profile/build_mode.h).`
+        )
+        process.exit(1)
+    }
+    logDone(`Read the ${reading} reading from ${files.join(', ')}`)
+}
+
+/** Read the core libraries a build of `config` left under `build/`; exit 1 unless they are that reading. */
+export function assertBuiltReading(config, expectProfile) {
+    assertReading(builtCoreLibraries(config), expectProfile, `the ${config} core built under build/`)
+}
+
+/** Read the core libraries an install under `out/<tag>/libs` carries; exit 1 unless they are that reading. */
+export function assertInstalledReading(tag, expectProfile) {
+    assertReading(installedCoreLibraries(tag), expectProfile, `the core installed under out/${tag}`)
+}
+
+/**
+ * Drop what a compile check compiled in the slot's build tree: every output directory named
+ * `Release` under `build/` (objects, block libraries, module products, tools, tests), and the test
+ * modules' `.cmo` files in `build/test-modules`, which land in one directory whatever configuration
+ * built them. The check compiles the Release configuration with `CAMEL_PROFILE_BUILD=1`; the next
+ * ordinary Release build would take those objects for up-to-date and link them. With them gone it
+ * compiles every Release object again -- from the shared cache, where the Release entries are --
+ * with the macro off. `RelWithDebInfo` and `Debug` outputs are left where they are: a profile build
+ * in the same slot rebuilds nothing because of a check.
+ *
+ * @param {string} [root] - repository root; defaults to this checkout
+ * @returns {number} how many directories were removed
+ */
+export function dropReleaseOutputs(root = BASEDIR) {
+    const buildDir = path.join(root, 'build')
+    let removed = 0
+    const walk = (dir) => {
+        let entries
+        try {
+            entries = fs.readdirSync(dir, { withFileTypes: true })
+        } catch {
+            return
+        }
+        for (const entry of entries) {
+            if (!entry.isDirectory()) continue
+            const sub = path.join(dir, entry.name)
+            if (entry.name === 'Release') {
+                fs.rmSync(sub, { recursive: true, force: true })
+                removed += 1
+                continue
+            }
+            walk(sub)
+        }
+    }
+    if (fs.existsSync(buildDir)) walk(buildDir)
+    let modules = 0
+    for (const dir of [path.join(buildDir, 'test-modules'), path.join(buildDir, 'test-modules', '__cmc__')]) {
+        let names = []
+        try {
+            names = fs.readdirSync(dir)
+        } catch {
+            continue
+        }
+        for (const name of names) {
+            if (!name.endsWith('.cmo')) continue
+            fs.rmSync(path.join(dir, name), { force: true })
+            modules += 1
+        }
+    }
+    logStep(
+        `Dropped ${removed} Release output director${removed === 1 ? 'y' : 'ies'} and ${modules} test-module .cmo files from build/: a compile check leaves no object for the next Release build to link`
+    )
+    return removed
+}
+
 //  --- the build stamp ---------------------------------------------------
 //
 // `out/<tag>/build-info.json` records the sources an install was produced from. Reusing an install
@@ -1124,9 +1246,10 @@ export function buildOptions(root = BASEDIR) {
         // `--stack-trace`: a diagnostic build is a different build, so it is recorded rather than
         // left implicit. It carries `1` or `0` like the flag above it.
         CAMEL_STACK_TRACE: envFlagOn(process.env.CAMEL_STACK_TRACE) ? '1' : '0',
-        // `--compile-check`: the profile build at -O0 with no debug information. It keeps the
-        // CAMEL_PROFILE_BUILD=1 macro and the same targets, but it is not a measurement build and
-        // must not pass for one: two installs built with the other value hash differently.
+        // `--compile-check`: the Release configuration with CAMEL_PROFILE_BUILD=1 -- Release's own
+        // flags, no debug information, every target -- so a command line is a Release build's but
+        // for the one definition. It is not a measurement build (it collects no install) and must
+        // not pass for a Release one: two builds of the other value hash differently.
         CAMEL_COMPILE_CHECK_ONLY: envFlagOn(process.env.CAMEL_COMPILE_CHECK_ONLY) ? '1' : '0',
         // The component shape (`camel-kernel`/`camel-std`/`camel-compiler`) is a different
         // install from the full-host shape: same sources, different libraries. It is named for

@@ -5,7 +5,7 @@ import { spawnSync } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { runCmakeBuild, copyBuildArtifacts, logDone, logWarn, logFail, BASEDIR, removeDir, applyBuildWords, collectOut } from './common.js'
+import { runCmakeBuild, copyBuildArtifacts, logDone, logWarn, logFail, BASEDIR, removeDir, applyBuildWords, collectOut, assertInstalledReading } from './common.js'
 import { getCmakeOptionFlags } from './cmake-opts.js'
 
 const isWin = process.platform === 'win32'
@@ -452,6 +452,11 @@ export default function main(opts = {}) {
         runCmakeBuild(config, cmakeOpts)
         copyBuildArtifacts(config)
         collectOut('build')
+        // What was installed is the Release reading: the core carries the sentence a non-profile
+        // build prints when a run asks for the profile session and not the profile build's
+        // `[commit-check-count]` line. A build that linked a profile object (a compile check's, or
+        // one with the macro on) fails here instead of installing it.
+        assertInstalledReading('latest', false)
         logDone('Release build completed')
     } finally {
         for (const [key, prev] of envStack.reverse()) {

@@ -313,20 +313,40 @@ Check 'collect-out writes out/sanitize-<value> and never out/latest for it' ($co
 Check '-StackTrace now reaches the stamp too, so a diagnostic build is told apart' ($commonText.Contains('CAMEL_STACK_TRACE: envFlagOn(process.env.CAMEL_STACK_TRACE)')) 'buildOptions does not record CAMEL_STACK_TRACE'
 
 # --- -CompileCheck: the profile compile check, its word, its export and its stamp ------
-# The check keeps CAMEL_PROFILE_BUILD=1 and every target, changes the RelWithDebInfo flags to -O0
-# with no debug information, and still builds and links; the build is discarded, so it must not
-# read as a measurement build. The checks below read the wiring at its four places: the switch,
-# the build word, the host's export for the stamp guard and `buildOptions`' record.
+# The check builds the Release configuration with CAMEL_PROFILE_BUILD=1 for every target: Release's
+# own flags and no debug information, so each command line is a Release build's but for the one
+# definition. It collects no install: `scripts/profile.js` builds the Release configuration, reads
+# the linked core for the profile reading, drops the Release outputs it compiled and returns before
+# `collectOut`; a Release build reads the install it collected for the Release reading. The run
+# script builds the check in the slot (no reuse, no install lock, no install recording/retention)
+# and holds the slot to the end. The checks below read the wiring at its places: the switch, the
+# build word, the host's export for the stamp guard, `buildOptions`' record, the CMake definition,
+# the build scripts' branches, and the run script's conditionals.
 Check 'camel-remote takes -CompileCheck as a switch' ($remoteText -match "\[switch\]\`$CompileCheck") 'the -CompileCheck parameter is not in camel-remote.ps1'
 Check 'the switch reaches the build command as --compile-check, unquoted' ($remoteText.Contains("--compile-check'") -and -not $remoteText.Contains("--compile-check '")) 'the build command does not pass --compile-check, or quotes it inside the single-quoted bash -c'
 Check 'the host script exports CAMEL_COMPILE_CHECK_ONLY for the build and the stamp check' ($remoteText.Contains("export CAMEL_COMPILE_CHECK_ONLY='`$compileCheckFlag'")) 'the host script does not export CAMEL_COMPILE_CHECK_ONLY'
 Check 'buildOptions records CAMEL_COMPILE_CHECK_ONLY in the env section the hash covers' ($commonText.Contains('CAMEL_COMPILE_CHECK_ONLY: envFlagOn(process.env.CAMEL_COMPILE_CHECK_ONLY)')) 'buildOptions does not record CAMEL_COMPILE_CHECK_ONLY'
+Check 'a compile check runs the profile build script, which is where the Release configuration and the drop are' ($remoteText.Contains('node scripts/profile.js$buildWords')) 'the build command does not run scripts/profile.js for the profile configuration'
 $cmakeText = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'CMakeLists.txt'))
-Check 'the profile compile check compiles at -O0 with no debug information' ($cmakeText.Contains('$<$<CONFIG:RelWithDebInfo>:-O0>') -and $cmakeText.Contains('CAMEL_COMPILE_CHECK_ONLY=ON')) 'CMakeLists.txt does not carry the -O0/no-debug profile flags'
-Check 'and replaces the generator -O2 -g -DNDEBUG so no target keeps -g' ($cmakeText.Contains('set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O0 -DNDEBUG")') -and $cmakeText.Contains('set(CMAKE_C_FLAGS_RELWITHDEBINFO "-O0 -DNDEBUG")')) 'CMakeLists.txt does not replace the generator profile flags'
-Check 'and keeps the profile macro and the target set' ($cmakeText.Contains('$<$<CONFIG:RelWithDebInfo>:CAMEL_PROFILE_BUILD=1>')) 'the profile macro is no longer set for the profile configuration'
+Check 'the compile check sets CAMEL_PROFILE_BUILD=1 on the Release configuration, not a configuration of its own' ($cmakeText.Contains('if(_camel_compile_check)') -and $cmakeText.Contains('$<$<CONFIG:Release>:CAMEL_PROFILE_BUILD=1>')) 'CMakeLists.txt does not set the profile macro on Release under the compile check'
+Check 'and rewrites no generator flags: the check is the Release configuration as Release defines it' (-not $cmakeText.Contains('CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELEASE}"') -and -not $cmakeText.Contains('CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELEASE}"') -and -not $cmakeText.Contains('-O0 -DNDEBUG')) 'CMakeLists.txt still rewrites flags for the check'
+Check 'a normal Release build keeps CAMEL_PROFILE_BUILD=0 (the macro is the check''s only difference)' ($cmakeText.Contains('$<$<CONFIG:Release>:CAMEL_PROFILE_BUILD=0>')) 'the ordinary Release macro is gone from CMakeLists.txt'
+Check 'the profile macro is still 1 for the profile configuration' ($cmakeText.Contains('$<$<CONFIG:RelWithDebInfo>:CAMEL_PROFILE_BUILD=1>')) 'the profile macro is no longer set for the profile configuration'
+Check 'the profile configuration always carries -O3 -g3, with no branch for the check' ($cmakeText.Contains('set(_camel_profile_flags') -and $cmakeText.Contains('$<$<CONFIG:RelWithDebInfo>:-g3>') -and -not $cmakeText.Contains('set(_camel_profile_flags $<$<CONFIG:RelWithDebInfo>:-O3>)')) 'CMakeLists.txt branches the profile flags on the check'
 $toolCmakeText = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'src/tools/libcamel_tool.cmake'))
-Check 'a tool adds -O3/-g3 only in a normal profile build and -O0 in the compile check' ($toolCmakeText -match 'if\(_camel_compile_check\)' -and $toolCmakeText.Contains('$<$<CONFIG:RelWithDebInfo>:-O0>') -and $toolCmakeText.Contains('$<$<CONFIG:RelWithDebInfo>:-O3>') -and $toolCmakeText.Contains('$<$<CONFIG:RelWithDebInfo>:-g3>')) 'src/tools/libcamel_tool.cmake still hard-codes the profile -O3/-g3 for the compile check'
+Check 'a tool has no compile-check branch: its Release -O3 is the check''s and its profile build keeps -O3 -g3' (-not $toolCmakeText.Contains('_camel_compile_check') -and $toolCmakeText.Contains('$<$<CONFIG:Release>:-O3>') -and $toolCmakeText.Contains('$<$<CONFIG:RelWithDebInfo>:-g3>') -and -not $toolCmakeText.Contains('$<$<CONFIG:RelWithDebInfo>:-O0>')) 'src/tools/libcamel_tool.cmake still gives the tools a flag of their own for the check'
+$moduleCmakeText = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'cmake/camel_module.cmake'))
+Check 'a module has no compile-check branch and keeps its Release -O3 and no -O0' (-not $moduleCmakeText.Contains('_camel_compile_check') -and $moduleCmakeText.Contains('$<$<CONFIG:Release>:-O3>') -and -not $moduleCmakeText.Contains('-O0')) 'cmake/camel_module.cmake still gives the modules a flag of their own for the check'
+$profileText = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'scripts/profile.js'))
+Check 'the build script builds the Release configuration for the check' ($profileText.Contains("const config = compileCheck ? 'Release' : 'RelWithDebInfo'")) 'scripts/profile.js does not build the Release configuration for the check'
+Check 'after the build the check reads the core for the profile reading before it drops it' ($profileText.IndexOf('assertBuiltReading(config, true)') -ge 0 -and $profileText.IndexOf('dropReleaseOutputs()') -gt $profileText.IndexOf('assertBuiltReading(config, true)')) 'scripts/profile.js does not assert the profile reading before dropping the Release outputs'
+Check 'the check returns before collectOut: no install is collected' ($profileText.IndexOf("collectOut('profile')") -gt $profileText.IndexOf('if (compileCheck)')) 'scripts/profile.js collects an install for the check'
+$buildText = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'scripts/build.js'))
+Check 'a Release build reads the install it collected for the Release reading' ($buildText.Contains("assertInstalledReading('latest', false)") -and $buildText.IndexOf("assertInstalledReading('latest', false)") -gt $buildText.IndexOf("collectOut('build')")) 'scripts/build.js does not assert the Release reading of what it installed'
+Check 'the common helpers remove the Release output directories and the shared test-module .cmo files, and name both readings from the sources' ($commonText.Contains("entry.name === 'Release'") -and $commonText.Contains("path.join(buildDir, 'test-modules')") -and $commonText.Contains("'[commit-check-count]'") -and $commonText.Contains("profile not recorded: the session's counts")) 'scripts/common.js does not drop the Release outputs or hold both readings'
+Check 'the run script never reuses an install for a compile check' ($remoteText.Contains("&& [ -z '`$slotCheckList' ] && [ '`$CompileCheck' != 'True' ]; then")) 'the reuse condition does not exclude -CompileCheck'
+Check 'a compile check takes no install lock: it writes no install' ($remoteText.Contains("if [ '`$CompileCheck' != 'True' ]; then") -and $remoteText.Contains('A compile check collects no')) 'the install lock is still taken for a compile check'
+Check 'a compile check records, keeps and reads no install: the run script branches before the artifact record and holds the slot to the end' ($remoteText.Contains("if [ '`$CompileCheck' = 'True' ]; then") -and $remoteText.Contains('collected no install, so nothing is recorded, kept or read') -and $remoteText.Contains('the slot goes back when this run ends')) 'the run script still records or reads an install after a compile check'
 
 # --- -ChangedBase: asked of the runner's resolver, never decided here ------------------
 $baseTool = Join-Path $PSScriptRoot '../../scripts/lib/changed-base.mjs'
@@ -436,7 +456,8 @@ Check 'a -RunCamel-only run without -Build is not refused, and keeps the profile
 
 # --- -CompileCheck: build only, profile only, on the command line it is given ---------
 # It is the build and nothing else, so every parameter that would read or record something is
-# refused before a host is needed; the profile configuration is the only one whose flags it changes.
+# refused before a host is needed; -Build profile is still the name it is given, though the
+# configuration it builds is Release's with CAMEL_PROFILE_BUILD=1.
 $compileCheck = Invoke-ConfigRun @('-Build', 'profile', '-CompileCheck')
 Check 'a profile build with -CompileCheck passes the argument stage' ($compileCheck.Text -notlike '*must name its build*' -and $compileCheck.Text -like '*build configuration: RelWithDebInfo (-Build profile)*' -and $compileCheck.Text -like '*switches:*CompileCheck*') "$($compileCheck.Code) $($compileCheck.Text)"
 $compileCheckDefault = Invoke-ConfigRun @('-CompileCheck')

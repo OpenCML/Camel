@@ -362,7 +362,7 @@ git merge-tree --write-tree <integration> <fsh-dev> 的树 == integration^{tree}
 
 合并批默认编 Release（`scripts/merge-batch.mjs`），与车道、晋级同一套配置，构建机上已有的编译产物三处共用；要在批里看 `profile` 配置的编译，加 `--build-config profile`。它只回答这棵树在 Release 下编不编得过。
 
-只在 `CAMEL_PROFILE_BUILD=1` 时才编译的代码（诊断计数一类）由晋级把关：`scripts/promote.mjs` 读完快层前另做一次 profile 编译检查（`RelWithDebInfo` 的宏与目标不变，`-O0`、不带调试信息，仍编完并链接，产物随后丢弃；`camel-remote.ps1 -CompileCheck`），编不过或没有结果就不推 `develop`。`status` 里有一行 `profile compile check`；修好（或构建机恢复）后 `publish --job <任务号>` 会重查一次再发布。代码有错的，修的提交要进 integration，由下一次晋级带上。
+只在 `CAMEL_PROFILE_BUILD=1` 时才编译的代码（诊断计数一类）由晋级把关：`scripts/promote.mjs` 读完快层前另做一次 profile 编译检查（编的是 **Release 配置**、只把 `CAMEL_PROFILE_BUILD` 设为 1：命令=Release 逐字+仅一个宏，同提交先编 Release 再检查时，不受宏影响的单元从 ccache 预处理的命中回答；不收集安装，编完链接后丢掉自己编出的 Release 产物；`camel-remote.ps1 -CompileCheck`），编不过或没有结果就不推 `develop`。`status` 里有一行 `profile compile check`；修好（或构建机恢复）后 `publish --job <任务号>` 会重查一次再发布。代码有错的，修的提交要进 integration，由下一次晋级带上。
 
 ### 尾部相邻追加：一条计划文件被两处同时往末尾加条目（12-10，`786`/`787` 实测）
 
