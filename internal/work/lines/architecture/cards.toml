@@ -31,11 +31,6 @@ do = "每轮结果是数组或结构体的 vmap each（四例：数组/结构体
 done = "四例四后端与逐行结果一致；既有拒绝文本按新行为更新；-Changed 对届时表 NEW 0；规则 29/30；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1257"
-do = "check-doc-snippets 在尖上红：src/stdlib/graph.cml:576 的 @example footprint(loop).writes 语法错（Unexpected 'loop'），由 1213 一笔 c76031154f 加、已在 84e3；改示例或注释写法使 source examples 全过，保留 LOOP/EACH 的 footprint 说法。"
-done = "check-doc-snippets（source examples）全绿、gate-static 绿；该段仍说明 LOOP/EACH 的 footprint 语义；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1273"
 do = "grad(vmap(f))/vmap(grad(f)) 的 f 带收集循环：jvp 后循环状态成对（值数组+切向数组），loop_to_each 提升现拒（does not collect the array its rounds answer / round result is a tuple）→ 支持多收集槽循环与成对轮值，或严格点名拒绝；两例各出正确值。"
 done = "两例（带循环）按语义出正确值或点名拒绝；规则 29 若改期望单列；-Changed NEW 0；树净/底/尖/merge-tree。"
