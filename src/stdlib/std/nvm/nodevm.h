@@ -134,10 +134,16 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
 
         camel::runtime::GCGraph *runtimeGraph = nullptr;
         ctx::Frame *frame                     = nullptr;
-        /// The program the walk's call ids are read in, rooted by the walk for as long as the walk
-        /// holds it: a walk a producer suspends keeps its closure across safepoints. A tail call
-        /// replaces it, and the walk's previous closure is let go with its root.
-        camel::runtime::ProgramHold closure;
+        /// The program the walk's call ids are read in. A synchronous activation borrows the
+        /// program its caller's run already holds; a walk that suspends into an activity pins its
+        /// closure until the activity ends, and a tail call into another program pins that program
+        /// for as long as the walk stands in it. A tail call replaces the closure, and the walk's
+        /// previous root is let go with it.
+        const camel::runtime::Program *closure = nullptr;
+        /// The root the walk holds for its closure: empty while the walk borrows the program its
+        /// caller roots, set while it is an activity or has been moved to another program by a
+        /// tail call.
+        camel::runtime::ProgramHold closureRoot;
         const camel::runtime::ExecPlan *plan = nullptr;
         std::span<const gc_node_ref_t> nodes;
         std::vector<camel::runtime::ExecNode> recordsOf;
