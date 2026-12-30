@@ -24,10 +24,17 @@
  * does not name the fact is not a hit, so the unit is compiled from its source and the program
  * still prints `1 7`. A reading of "no fact" as "fresh", or a hit that guessed, would print `1 2`.
  *
- * The last section pins the same rule for the atomic reach: an `atomic` block in `main` directly
- * calling another unit's function whose body holds an `atomic` block is refused with
+ * The last but one section pins the same rule for the atomic reach: an `atomic` block in `main`
+ * directly calling another unit's function whose body holds an `atomic` block is refused with
  * `AtomicNested`; a hit on that unit (primed by a program that calls the same function outside an
  * atomic block) has to refuse it the same way the cold compile does.
+ *
+ * The section before the atomic one writes through the reference a **native** function returns:
+ * a unit function makes a box with `state::ref` (a native function whose result is a reference to
+ * a box holding the value it was handed) and writes through it with `state::set`, while the unit
+ * is read from its cache on the warm runs. `state::ref` is a native declaration: its call has no
+ * Camel body and no record, so a reading of its result as fresh -- or as local to the callee --
+ * would drop the write. Cold, warm and cache-off have to print the same value.
  *
  * Run with `node test/tools/module-cache-result-alias.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3.
@@ -368,6 +375,92 @@ if (pickContainer !== null) {
             `exit ${stripped.status}, stdout ${JSON.stringify(stripped.stdout)}`
         )
     }
+}
+
+// A write through the reference a native function returns. `state::ref` is a native function (a
+// body-less declaration): it makes a box from the value it is handed and answers a reference to
+// it. A unit function makes a box that way and writes through the reference with `state::set`;
+// the unit is read from its cache on the warm runs, so the write must be kept both when the unit
+// is built from source and when its declaration graph is the hit's placeholder.
+{
+    const nativeDir = path.join(work, 'native_ref')
+    fs.mkdirSync(nativeDir)
+    const NATIVE_LIB = `import state
+
+/// Makes a box with the native \`state::ref\` and writes through the reference it answers.
+export func fill() => int sync {
+    let c = state::ref(0)
+    state::set(c, 7)
+    return state::get(c)
+}
+`
+    const NATIVE_MAIN = `import state
+import { fill } from hold
+
+func main() sync {
+    let c = state::ref(1)
+    state::set(c, 2)
+    println(fill())
+    println(state::get(c))
+}
+`
+    const nativeEntry = path.join(nativeDir, 'holdmain.cml')
+    fs.writeFileSync(path.join(nativeDir, 'hold.cml'), NATIVE_LIB)
+    fs.writeFileSync(nativeEntry, NATIVE_MAIN)
+    const nativeCache = path.join(nativeDir, '__cache__')
+    const wantNative = '7\n2'
+    const holdRows = (stderr) =>
+        phaseRows(stderr).filter(
+            (row) => row.detail === 'hold' || row.detail.startsWith('hold ')
+        )
+    for (const backend of BACKENDS) {
+        const off = run(['--no-cache', nativeEntry, `std::${backend}`])
+        check(
+            `native ref off ${backend}: the write through the reference state::ref answered is kept`,
+            off.status === 0 && off.stdout === wantNative,
+            `exit ${off.status}, stdout ${JSON.stringify(off.stdout)}`
+        )
+        fs.rmSync(nativeCache, { recursive: true, force: true })
+        const cold = run(['--cache-dir', nativeCache, nativeEntry, `std::${backend}`])
+        check(
+            `native ref cold ${backend}: the write is kept when the unit is built from source`,
+            cold.status === 0 && cold.stdout === wantNative,
+            `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}`
+        )
+        const warm = run(['--cache-dir', nativeCache, '--time-phases', nativeEntry, `std::${backend}`])
+        check(
+            `native ref warm ${backend}: the write is kept on a hit and the hit is taken`,
+            warm.status === 0 &&
+                warm.stdout === wantNative &&
+                holdRows(warm.stderr).some((row) => row.name === 'cache.hit') &&
+                !holdRows(warm.stderr).some((row) => row.name === 'cache.miss'),
+            `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${JSON.stringify(holdRows(warm.stderr))}`
+        )
+    }
+    // `fill` returns an `int`: a value without identity, so its result alias is `Fresh` wherever its
+    // body is read from. The reading of a body compiled from source (cold) and of the same unit read
+    // back from its record (warm) have to be the same text -- the alias is settled where the facts
+    // are produced, not only when the record is written.
+    fs.rmSync(nativeCache, { recursive: true, force: true })
+    const resourcesCold = resourcesOf(
+        run(['--cache-dir', nativeCache, nativeEntry, 'test::resources', 'std::nop']).text
+    )
+    const resourcesWarmRun = run([
+        '--cache-dir',
+        nativeCache,
+        '--time-phases',
+        nativeEntry,
+        'test::resources',
+        'std::nop',
+    ])
+    const resourcesWarm = resourcesOf(resourcesWarmRun.text)
+    check(
+        'native ref resources: the cold and warm readings of a scalar-returning body are the same text',
+        resourcesCold !== '' &&
+            resourcesCold === resourcesWarm &&
+            holdRows(resourcesWarmRun.stderr).some((row) => row.name === 'cache.hit'),
+        `cold ${resourcesCold.length} chars, warm ${resourcesWarm.length} chars, rows ${JSON.stringify(holdRows(resourcesWarmRun.stderr))}, cold tail ${JSON.stringify(resourcesCold.split('\n').slice(-4))}, warm tail ${JSON.stringify(resourcesWarm.split('\n').slice(-4))}`
+    )
 }
 
 // The atomic reach fact: an `atomic` block that directly calls a function whose body holds one is

@@ -743,12 +743,20 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
         }
     }
     // What the graph hands back (docs/design/evaluation/resources.cn.md 6). No return value, or no
-    // return: nothing of the caller's escapes, which is fresh.
+    // return: nothing of the caller's escapes, which is fresh. A return type that carries no
+    // identity -- a scalar, a bool, a string, or a tuple/struct of them alone -- answers fresh
+    // wherever the body read the value from (`sem::resultAliasOfBody`); the alias is settled here,
+    // where a body's facts are produced, so a body walked from source and a record read back
+    // (written from these facts) answer the same.
     const camel::graph::NodeRef returned = graph->view().returnValue();
     if (returned != camel::graph::kNoNode && graph->view().contains(returned)) {
         fp.result = resolver.resultOf(*graph, returned);
     } else {
         fp.result = sem::ResultAlias{.kind = sem::ResultAlias::Kind::Fresh};
+    }
+    if (const camel::graph::GraphView &view = graph->view();
+        view.funcType() != nullptr && view.funcType()->hasExitType()) {
+        fp.result = sem::resultAliasOfBody(view.funcType()->exitType(), fp.result);
     }
     active_.erase(graph);
     grew_ |= merge(memo_[graph], fp);
@@ -895,24 +903,35 @@ NodeResources Resolver::node(const camel::graph::Graph &graph, gc_node_ref_t ref
 }
 
 GraphBodyFacts Resolver::callBodyFacts(const camel::graph::Graph &callee) const {
-    // A body being built reads as its walk so far (the fixed point of a recursive call). One the
-    // owner keeps a record of -- a cache hit's declaration graph, whose body is loaded after the
-    // build -- reads from the record; a record that does not name every fact is not a hit, so a
-    // placeholder without one is the compiler's own defect, reported by the owner's hook. The
-    // remaining body-less graph is a native function's declaration: it says what the call reaches
-    // (the signature the caller already read), not where its result comes from or what it makes,
-    // so those answer unknown -- the conservative reading, never fresh.
-    const bool open = owner_.bodyOpen && owner_.bodyOpen(callee);
-    if (!open && owner_.bodyFacts) {
-        if (const std::optional<GraphBodyFacts> recorded = owner_.bodyFacts(callee)) {
-            return *recorded;
+    // One judgment, asked of the owner: where this graph's body facts are read from
+    // (GraphBodyPlace). Counting the graph's nodes does not answer it -- a declaration graph
+    // carries a port node for every parameter -- and a graph being built from source is not a
+    // placeholder and never reads a record (the owner's `bodyFacts` hook only answers `Record`).
+    const GraphBodyPlace place =
+        owner_.graphBodyPlace ? owner_.graphBodyPlace(callee) : GraphBodyPlace::Here;
+    if (place == GraphBodyPlace::Record) {
+        // A cache hit's declaration graph: the record the hit kept for it is its reading. A record
+        // that does not name every fact is not a hit; the owner's hook reports that defect.
+        if (owner_.bodyFacts) {
+            if (const std::optional<GraphBodyFacts> recorded = owner_.bodyFacts(callee)) {
+                return *recorded;
+            }
         }
-    }
-    if (!open && callee.view().nodes().begin() == callee.view().nodes().end()) {
         return GraphBodyFacts{
             .result    = sem::ResultAlias{.kind = sem::ResultAlias::Kind::Unknown},
             .allocates = sem::Resource{.cls = sem::ResourceClass::Unknown}};
     }
+    if (place == GraphBodyPlace::NativeDeclaration) {
+        // A body-less declaration (a native function's declaration or a rule's binding graph) says
+        // what the call reaches -- the signature the caller already read -- and nothing about where
+        // its result comes from or what it makes: unknown, the conservative reading, never fresh.
+        // Fresh would drop a write made through the result as local to the callee.
+        return GraphBodyFacts{
+            .result    = sem::ResultAlias{.kind = sem::ResultAlias::Kind::Unknown},
+            .allocates = sem::Resource{.cls = sem::ResourceClass::Unknown}};
+    }
+    // The body is here (or is being built, whose walk so far is the fixed point of a recursive
+    // call): walk it.
     const GraphFootprint footprint = footprint_(&callee);
     return GraphBodyFacts{.result = footprint.result, .allocates = footprint.allocates};
 }

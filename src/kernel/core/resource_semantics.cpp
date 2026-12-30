@@ -12,10 +12,12 @@
 #include <array>
 #include <format>
 #include <string_view>
+#include <unordered_set>
 
 #include "camel/core/module/module.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/struct.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
 #include "camel/core/type/other.h"
 
@@ -1093,6 +1095,72 @@ std::string handleResourceName(const type::Type *type) {
         return {};
     }
     return static_cast<const type::OtherType *>(type)->resourceHandleName();
+}
+
+namespace {
+
+/// Whether a value of `type` carries an identity -- a reference, a handle, an object, a stream, a
+/// function value -- or is a value without one: a scalar, a bool, a string, or a tuple/struct made
+/// of those alone (`ResultAlias::Kind::Fresh`). Visited types are remembered so a type that
+/// reaches itself ends there.
+bool typeCarriesIdentity(const type::Type *type, std::unordered_set<const type::Type *> &seen) {
+    if (type == nullptr || !seen.insert(type).second) {
+        return false;
+    }
+    if (isHandleType(type)) {
+        return true;
+    }
+    switch (type->code()) {
+    case type::TypeCode::String:
+    case type::TypeCode::Bool:
+    case type::TypeCode::Complex64:
+    case type::TypeCode::Complex128:
+    case type::TypeCode::BFloat16:
+    case type::TypeCode::Float16:
+        return false;
+    case type::TypeCode::Tuple: {
+        const auto *tuple = static_cast<const type::TupleType *>(type);
+        for (size_t i = 0; i < tuple->size(); ++i) {
+            if (typeCarriesIdentity(tuple->typeAt(i), seen)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case type::TypeCode::Struct: {
+        const auto *record = static_cast<const type::StructType *>(type);
+        for (size_t i = 0; i < record->size(); ++i) {
+            if (typeCarriesIdentity(record->typeAt(i), seen)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    default:
+        break;
+    }
+    if (type->isPrimitive()) {
+        // The numeric scalars (`int`, the narrow integers, the floats): values without identity.
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+ResultAlias resultAliasOfBody(const type::Type *returnType, ResultAlias measured) {
+    // A body that returns no value (`void`, `never`) has no result to place: `Fresh` would name a
+    // value that does not exist, and `GraphFootprint::result` reads `Unknown` where there is no
+    // return value. A `nullptr` type is a graph whose owner stated no type at all.
+    if (returnType == nullptr || returnType->code() == type::TypeCode::Void ||
+        returnType->code() == type::TypeCode::Never) {
+        return measured;
+    }
+    std::unordered_set<const type::Type *> seen;
+    if (typeCarriesIdentity(returnType, seen)) {
+        return measured;
+    }
+    return ResultAlias{.kind = ResultAlias::Kind::Fresh};
 }
 
 std::string toString(const ResourceSignature &signature, const SignatureText &text) {

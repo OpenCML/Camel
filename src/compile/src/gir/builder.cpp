@@ -18,7 +18,6 @@
 #include "camel/execute/pass/params.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
-#include "camel/utils/log.h"
 #include "camel/utils/scope.h"
 
 #include "camel/utils/str.h"
@@ -2193,13 +2192,6 @@ void Builder::buildFuncBody(
                 // has nothing left to say and a caller reads the signature.
                 effects().inProgressReachFor(*this).erase(graph.get());
             }
-            CAMEL_LOG_INFO_S(
-                "Reach",
-                "body '{}': inferred, throughOpenCallee={}, usedOpenCallback={}, anyOf={}",
-                graph->name(),
-                effects().measuredThroughOpenCallee(),
-                measured.usedOpenCallback,
-                measured.anyOf.size());
             if (!effects().measuredThroughOpenCallee() && !measured.usedOpenCallback &&
                 (measured.anyOf.empty() ||
                  (!camel::core::type::hasOpenFunctionParameter(graph->funcType()) &&
@@ -2221,11 +2213,6 @@ void Builder::buildFuncBody(
                     published.onlySet       = true;
                     published.onlySelectors = graph->funcType()->resources().onlySelectors;
                 }
-                CAMEL_LOG_INFO_S(
-                    "Reach",
-                    "body '{}': published {} resource param(s)",
-                    graph->name(),
-                    published.params.size());
                 graph->setResources(published);
             }
             effects().measuredThroughOpenCallee() = false;
