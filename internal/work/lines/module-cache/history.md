@@ -881,3 +881,6 @@
 - 本地已合 develop 的枝清掉 30 条（merged 9 ≤ 20）；CI run 52782055380 linux-x64、win-x64 两腿红，红名归属待 merge-seat-2 抓。
 
 ## 2026-12-31T04:48+08:00 关卡 C-1216-1296（8c22e3b83b）：落批 68a（merge 8c22e3b83b41）；-Changed 对 415 表 NEW 0；415 上 13/13 绿（无错结果，预防性）；版本未升
+
+## 2026-12-31T05:34+08:00 1300 返工 WIP（本地枝、未推、工作树留着；1296 身份）
+- `lane/C-1216-1300-local-identity-from-declaration`@`d63a9b2056`（底 `cbe189d7276b`）：登记时定身份（`module::name#<外层具名函数链>.<第 n 组同名局部>`）、用到写记录、建图器只读、删 ~190 行扫树 + `callableIdentityTexts_`、第 14 项用例 ONE vs TWO（`checked(TWO)==checked(ONE)`、`cache_hit(TWO)>cache_hit(ONE)`）；待 rebase + build + 定向 plan + 旧代码第 14 项应 FAIL + 1296 前后冷编译中位。

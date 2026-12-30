@@ -2827,3 +2827,9 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 探针（414 安装，无批 66 的 1272）gpu 观察红 `gpu.tree_expansion_autodiff_and_device_update`（未 record，负载 82 同时段）；415（有 1272）自己的 gpu 观察 `total=212 pass=200 skip=12 failed=0 red=[]`（04:06:58 exit 0）。同时段同样本：无 1272 红、有 1272 绿 → 1272 修复的旁证，**不记噪声**，按已修关账（1272 已关，不另开卡）。
 
 ## 2026-12-31T04:29+08:00 关卡 C-1216-1292（1efde434c0）：批落 414（merge 1efde434c0）；slice_const/slice_untaken_branch 按期望 exit 1 + slice bounds 诊断（415 实测绿，无真红）；分支已随批清理
+
+## 2026-12-31T05:34+08:00 C-1216-1275 终读（旧底 7581291164）已交回，进 68c 前需换底重取
+- 枝 `lane/C-1216-1275-stack-guard`@`bd57983600`；fast 118/118（run `16956_f8t5`）；slow 11：10/1 红 `limit.largest.value.no_crash.prl`→1299；`-Changed` 对 415 表 NEW 0（10843/10723/36）；TREE_STATE clean；checks 4/0（process-traces 报告 1098）；AST 6696/0 stale；merge-tree tree `29641676`。**换底重读到新尖在跑**（lane-moved-witness 接）。
+
+## 2026-12-31T05:34+08:00 1269 停步 WIP（本地枝、未推、工作树留着）
+- `lane/C-1216-1269-nested-capture-tangent`@`2269da0915`（底 `0f606bd3c0`）——待 build + `grad_capture_v1` trace + 点名 + `-Changed`。

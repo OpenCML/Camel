@@ -1145,3 +1145,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-31T03:34+08:00 关卡 C-1216-1233（c61fb948fe）：批 66 落（merge c61fb948fe）：last-only；0 new 对 412；2 点名绿。
 
 ## 2026-12-31T03:34+08:00 关卡 C-1216-1262（8053dc5a75）：批 66 落（merge 8053dc5a75）：slot-check 拒绝；0 new 对 412；plan_refs 4/4。
+
+## 2026-12-31T05:34+08:00 1263/850 中段（未交回；D-1231-43 会话回收）
+- 1263 step10：`PLAN_SLOTS_SWEEP cases=6026 read=4323 graphs=345860 checked=345858 passed=345843 failed=15 uncovered=2 skipped=1703 silent=0`（BAD 18→15，新 0；15=7 read-empty 检查侧 + 5 make-full 现场态 loop + 2 reduce + fannkuch@134）；p6 在 rebase+压 2 笔+新尖重取。
+- 850 build#2（05:16）验：p1–p8/q1–q8/r1–r5/shapes nvm 全对、q8 check 过、lvs 仍 no；build#3 编译错（`loopRunsByRows` 命名空间）修后 build#4 在跑；三处根因（①`slot_rows.cpp` install 块交付重复加 `!loop.delivers` ②`endedWithRepetition` plan 参数取 `loop.slots[k+j]` ③lvs 非 body port 成员在生产位置发 Make）p6 已准 ①。

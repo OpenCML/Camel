@@ -1475,3 +1475,7 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - **1272 旁证（D-1231-31）**：探针（414 安装，无批 66 的 1272）gpu 观察红 `gpu.tree_expansion_autodiff_and_device_update`；415 自己的 gpu 观察 `total=212 pass=200 skip=12 failed=0` → 1272 已修，不记噪声。
 - **fsh-dev 快车道**：`69059d2299`（04:08:50）在 415 records 之前落 integration。
 - **docs 批**：本段随 docs 合并推（含 C-1216-1297 新卡、C-1216-1264 关卡、1272 旁证）。
+## 2026-12-31T05:34+08:00 416 已发布（钉 9bd62b220467、job 20261230-210700-9bd62b22）
+- 判词 **`no new red`**——`10902 cases, 36 red, 0 new, 0 new crash, 0/0 re-run timeouts green`；`[gpu] 0 red, 0 new against 415`；missing_cases none；对 415 表 38 行逐行相同、2 unread 同；tag `promotion/416`=`9bd62b220467`；done 05:19:45（12m44.6s）、compile 199 s、整树快速层重建（从无到有）605 s、checks 314 s；moved-entries 9201→9208（+7）。落点：**develop `9bd62b220467`**、record 枝 `record/promotion-416-9bd62b220467`=`45e5675eca5f`（records `45e5675eca5f`）落 integration **`97fa50c00e43`**（parents `30caeaf604`+`45e5675eca5f`）；主检出已 ff。
+- 批 68：68a `8c22e3b83b`（1294+1296）、68b `9bd62b220467`（1250，vmap_loop_to_each +4 新拒绝例；moved 9201→9208）。
+- docs 批：本段随 docs 合并推（1250 卡关、1286 换底重读绿、1288 重读绿、1275 终读、1154 交回、1298/1273/1295/1269/1300 停步 WIP、1263/850 中段、tools 堆观察与名册上限、416 发布、卡 1302/1303）。
