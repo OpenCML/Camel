@@ -838,3 +838,7 @@
 - **409：`new red`、未发布**（见 defects history）。1219 侧新红 2 条：`compile.module_cache_result_alias result_alias.cold_and_warm`（1219 缺陷，补丁在改 D-1230-138）、`compile.module_cache_invalidation table.readback_invalidation`（新，开 1244，让 exec-unify 在补丁复验里顺手归因）。
 - **1219 hot-facts 改法（D-1230-138）**：三处收成一个「体在不在」判断（`bodyFacts`/`callBodyFacts`/`graphReachesAtomic`；占位图=`isCachedPlaceholder`、原生声明=自身有无体、不数节点）＋补「经返回参数引用原生函数写入冷/热都不丢」用例＋「正在从源码建的图不是占位图、不许读记录」断言＋删 P174 三处诊断日志；构建最前（1154 前）；交回附 `compile.module_cache_result_alias` 全部项运行号。
 - **定序**：1219 补丁单独先合（merge-seat-1）→ 批 60（1213 `7688485904`/1217 `e9b3eb5958`/1229/1230/1242）→ 410 钉两者之后的尖。
+
+## 2026-12-30T20:55+08:00 1244 改法 (c) 与 1128 verify8f
+- **1244（D-1230-142）**：归因 969：`alias/allocates/atomic` 入 fn 事实与 `arrangementFingerprintOf` → int 返回值 `Same→Fresh` 的**无意义差别**进了 `interfaceFingerprint` → mid `keymismatch`；int 无身份、两次都该 Fresh。修法 **(c) 在事实产出处规整**（不在写记录时）：`ResultAlias` 按返回类型归一（无身份类型一律 Fresh，用现成判断）；冷/热 RESOURCES 逐字相同；用例不动；加反面用例「返回数组从形参改新数组→mid 失效」。并入 `lane/C-1216-1219-hot-facts`。
+- **1128 verify8f 8/9**（build 14，`2ecb4389ee`，`42368-20261230200219`，959 s）：红 = `table.readback_invalidation`（1244，非 1128）；`-Changed`（`42704-20261230202716`）在跑；census 更正 rows 1813 / facts 901 / pending 912（build 13 那组 916/876 作废）。

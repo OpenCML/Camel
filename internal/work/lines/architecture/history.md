@@ -246,3 +246,6 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - **1217 第二段交回收下**（`e9b3eb5958`，底 9eda；读数见 defects history）；进批 60。lane-fact-layer 交回后接 **C-1216-1227（refcount-default）**：新枝 `lane/C-1216-1227-…` 从届时尖（`e7530d49a2`）、自绑 C-1216-1227（原 1236 已由 lane-nvm-residual 接）。
 - **1221**（lane-kernel-tidy）：已开 `lane/C-1216-1221-compile-path-s2`（从 `e7530d49a2`），读卡面与 `one-builder.cn.md` 后报分段打算。
 - 次序 1221→1236→1227→1220；1236 由 lane-nvm-residual（1213 交回后）接。
+
+## 2026-12-30T20:55+08:00 1221 P1/P2 提交与起建
+- 1221（lane-kernel-tidy）：rebase 到 `23b3c673ba`；P1 `8fb4e7178d`（`buildClosure(module, callEntry, entryFunction*, expected*)`/loader 侧/ud 3 份 Compiling 合 1）、P2 `73e555ba8e`（`declareClosure` 提出、`resolveHostCall`=`Builder::of(context)`+`declareClosure`+`inModule(..., sink)`、`Builder::declaresModule`+loader declare no-op、ud 第 4 份 Compiling 换共用、userdef.h/frontend.cn.md 跟上）；merge-tree `0ee06f94b9ee` rc=0；旧入口显式串 0 命中（`buildProgramOfItsOwn` 留 S4）；行数净 +26（不作验收；S2 保留 walk，S4 再删 OwnProgramStart/buildProgramOfItsOwn −450）。建 `35452-20261230202753`（5 plan Release fast,slow 点名；随后同树 `-Changed -ChangedBase 23b3c673ba -Tier fast -NoBuild`）。
