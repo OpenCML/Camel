@@ -159,9 +159,49 @@ int	lane-autodiff	`std:op/atol` converts an array to an `int` element type, whic
 
 # ---- 甲, settled elsewhere: the rows another lane owns ----------------------------------------
 
-log_d	lane-missinglaws	the law is filed for the backward half only (`rulesets/transpose.cml#log_d_t`); the engine's derivative table has no `log_d` row, and no reading asks it for one
-pow_d	lane-missinglaws	the law is filed for the backward half only (`rulesets/transpose.cml#pow_d_t`); `tensor:pow`'s forward question is answered at `^`, and the engine has no `pow_d` row
+log_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_log_d`, `rulesets/transpose.cml#log_d_t`); the engine's derivative table has no `math:log_d` row
+pow_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_pow_d`, `rulesets/transpose.cml#pow_d_t`); the engine's derivative table has no `math:pow_d` row
 max_axis_stated	lane-axistated	`rulesets/transpose.cml#max_axis_stated_t` files the reverse law and the engine's table has no row for the stated key: the stated readings in `test/plans/feat/compile/stated_extents.plan.toml` ask the library
 min_axis_stated	lane-axistated	`rulesets/transpose.cml#min_axis_stated_t` files it; `min_axis_stated` is `max_axis_stated`'s rule with the mask flipped, so the engine row and this one are one decision
 mean_stated	lane-axistated	`rulesets/transpose.cml#mean_stated_t` files it; the engine has no row for the stated key, and the whole-tensor mean is answered through `mean_axis`
 sum_axis_stated	lane-axistated	`rulesets/transpose.cml#sum_axis_stated_t` files it; the engine has no row for the stated key, while `sum_stated`'s forward rule answers the whole-tensor form
+
+# ---- 乙: scalar math kernels beyond the engine's frozen table ----------------------------------
+#
+# Both halves of each key below are filed in the library; the engine's derivative table is a frozen
+# reference and has no row for these scalar kernels, so the library alone answers them. The reason
+# names both laws, so a reader can check the account without opening the rulesets.
+
+acos_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_acos_d`, `rulesets/transpose.cml#acos_d_t`); the engine's derivative table has no `math:acos_d` row
+acos_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_acos_f`, `rulesets/transpose.cml#acos_f_t`); the engine's derivative table has no `math:acos_f` row
+asin_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_asin_d`, `rulesets/transpose.cml#asin_d_t`); the engine's derivative table has no `math:asin_d` row
+asin_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_asin_f`, `rulesets/transpose.cml#asin_f_t`); the engine's derivative table has no `math:asin_f` row
+atan2_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_atan2_d`, `rulesets/transpose.cml#atan2_d_t`); the engine's derivative table has no `math:atan2_d` row
+atan2_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_atan2_f`, `rulesets/transpose.cml#atan2_f_t`); the engine's derivative table has no `math:atan2_f` row
+atan_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_atan_d`, `rulesets/transpose.cml#atan_d_t`); the engine's derivative table has no `math:atan_d` row
+atan_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_atan_f`, `rulesets/transpose.cml#atan_f_t`); the engine's derivative table has no `math:atan_f` row
+cos_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_cos_d`, `rulesets/transpose.cml#cos_d_t`); the engine's derivative table has no `math:cos_d` row
+cos_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_cos_f`, `rulesets/transpose.cml#cos_f_t`); the engine's derivative table has no `math:cos_f` row
+cosh_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_cosh_d`, `rulesets/transpose.cml#cosh_d_t`); the engine's derivative table has no `math:cosh_d` row
+cosh_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_cosh_f`, `rulesets/transpose.cml#cosh_f_t`); the engine's derivative table has no `math:cosh_f` row
+exp_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_exp_f`, `rulesets/transpose.cml#exp_f_t`); the engine's derivative table has no `math:exp_f` row
+expm1_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_expm1_d`, `rulesets/transpose.cml#expm1_d_t`); the engine's derivative table has no `math:expm1_d` row
+expm1_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_expm1_f`, `rulesets/transpose.cml#expm1_f_t`); the engine's derivative table has no `math:expm1_f` row
+hypot_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_hypot_d`, `rulesets/transpose.cml#hypot_d_t`); the engine's derivative table has no `math:hypot_d` row
+hypot_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_hypot_f`, `rulesets/transpose.cml#hypot_f_t`); the engine's derivative table has no `math:hypot_f` row
+log10_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_log10_d`, `rulesets/transpose.cml#log10_d_t`); the engine's derivative table has no `math:log10_d` row
+log10_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_log10_f`, `rulesets/transpose.cml#log10_f_t`); the engine's derivative table has no `math:log10_f` row
+log1p_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_log1p_d`, `rulesets/transpose.cml#log1p_d_t`); the engine's derivative table has no `math:log1p_d` row
+log1p_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_log1p_f`, `rulesets/transpose.cml#log1p_f_t`); the engine's derivative table has no `math:log1p_f` row
+log2_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_log2_d`, `rulesets/transpose.cml#log2_d_t`); the engine's derivative table has no `math:log2_d` row
+log2_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_log2_f`, `rulesets/transpose.cml#log2_f_t`); the engine's derivative table has no `math:log2_f` row
+log_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_log_f`, `rulesets/transpose.cml#log_f_t`); the engine's derivative table has no `math:log_f` row
+pow_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_pow_f`, `rulesets/transpose.cml#pow_f_t`); the engine's derivative table has no `math:pow_f` row
+sin_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_sin_d`, `rulesets/transpose.cml#sin_d_t`); the engine's derivative table has no `math:sin_d` row
+sin_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_sin_f`, `rulesets/transpose.cml#sin_f_t`); the engine's derivative table has no `math:sin_f` row
+sinh_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_sinh_d`, `rulesets/transpose.cml#sinh_d_t`); the engine's derivative table has no `math:sinh_d` row
+sinh_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_sinh_f`, `rulesets/transpose.cml#sinh_f_t`); the engine's derivative table has no `math:sinh_f` row
+sqrt_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_sqrt_f`, `rulesets/transpose.cml#sqrt_f_t`); the engine's derivative table has no `math:sqrt_f` row
+tan_d	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_tan_d`, `rulesets/transpose.cml#tan_d_t`); the engine's derivative table has no `math:tan_d` row
+tan_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_tan_f`, `rulesets/transpose.cml#tan_f_t`); the engine's derivative table has no `math:tan_f` row
+tanh_f	lane-missinglaws	both halves are filed (`rulesets/jvp.cml#jvp_tanh_f`, `rulesets/transpose.cml#tanh_f_t`); the engine's derivative table has no `math:tanh_f` row

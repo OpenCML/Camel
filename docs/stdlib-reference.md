@@ -7325,6 +7325,14 @@ implicitly: `sqrt(4)` is refused, write `sqrt(4.0)` or `sqrt(float(n))`.
   scalar ones here apply to a number, and `xs->map<exp>` is the same function on every element.
   The conversions `f32(xs)`, `float(xs)` are elementwise (core). `sum`, `mean`, `min`, `max` of a
   whole array belong to `array`.
+- Every differentiable scalar function defined here has a forward rule in `rulesets/jvp.cml`
+  and a transpose in `rulesets/transpose.cml`: the unary functions (`sqrt`, `exp`, `expm1`,
+  `log`, `log2`, `log10`, `log1p`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `sinh`, `cosh`,
+  `tanh`, `erf`, `erfc`) and the binary ones (`pow`, `hypot`, `atan2`), each at `float` and
+  `f32`; the reverse side is the transpose of the forward rule. The rounding functions
+  (`floor`, `ceil`, `round`, `trunc`) and `sign` are not differentiable and have no rule.
+  `abs` and `clamp` are bodies over `max` and `min`, whose rules apply; predicates and
+  integer-only functions have no tangent space.
 - Only what a program cannot compute from the language is native: the f64 kernels of the
   elementary functions, the sign-exact selection of `min` and `max`, the parts of a complex
   number, and the bit operations of an integer width.

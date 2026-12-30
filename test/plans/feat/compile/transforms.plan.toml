@@ -124,14 +124,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rulesets_probe_missing.at_the_primitive"
-desc = "With a primitive carrying no forward rule, `jvp(f)` is a diagnostic, not a value: it names the operator (`math:sin_d`), at the primitive's own position (`rulesets_probe_missing.cml:14:12`, the `sin`). The reading line names it (`skip=rule uri=math:sin_d`) and the exit is non-zero. The assertions pin `jvp cause=rule function=f uri=math:sin_d` and the reason (`no forward rule bound at all`)."
+desc = "With a primitive carrying no forward rule, `jvp(f)` is a diagnostic, not a value: it names the operator (`math:floor_d`), at the primitive's own position (`rulesets_probe_missing.cml:14:12`, the `floor`). `floor` is a rounding function, so no tangent law can exist for it; the reading line names it (`skip=rule uri=math:floor_d`) and the exit is non-zero. The assertions pin `jvp cause=rule function=f uri=math:floor_d` and the reason (`no forward rule bound at all`)."
 case = "../../../cases/compile/transforms/rulesets_probe_missing.cml"
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
 expect_output_contains = ["rulesets_probe_missing.cml:14:12: [Error]:", "no forward rule bound at all", "raised here"]
-expect_refusal = ["jvp cause=rule function=f uri=math:sin_d"]
-expect_stdout_not_contains = ["0.9092974268256817"]
+expect_refusal = ["jvp cause=rule function=f uri=math:floor_d"]
+expect_stdout_not_contains = ["2.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 [[tests]]
@@ -1507,6 +1507,217 @@ for (const [name, line, declared] of [
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "math_elementary_rules.sqrt.against_finite_differences"
+desc = "`sqrt` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/sqrt_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.exp.against_finite_differences"
+desc = "`exp` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/exp_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.expm1.against_finite_differences"
+desc = "`expm1` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/expm1_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.log.against_finite_differences"
+desc = "`log` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/log_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.log2.against_finite_differences"
+desc = "`log2` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/log2_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.log10.against_finite_differences"
+desc = "`log10` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/log10_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.log1p.against_finite_differences"
+desc = "`log1p` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/log1p_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.sin.against_finite_differences"
+desc = "`sin` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/sin_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.cos.against_finite_differences"
+desc = "`cos` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/cos_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.tan.against_finite_differences"
+desc = "`tan` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/tan_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.asin.against_finite_differences"
+desc = "`asin` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/asin_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.acos.against_finite_differences"
+desc = "`acos` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/acos_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.atan.against_finite_differences"
+desc = "`atan` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/atan_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.sinh.against_finite_differences"
+desc = "`sinh` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/sinh_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.cosh.against_finite_differences"
+desc = "`cosh` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/cosh_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.tanh.against_finite_differences"
+desc = "`tanh` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/tanh_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.erf.against_finite_differences"
+desc = "`erf` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/erf_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.erfc.against_finite_differences"
+desc = "`erfc` at `float` and `f32` through both legs of the library: `jvp` and `vjp` of the scalar kernel against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/erfc_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.pow.against_finite_differences"
+desc = "`pow` at `float` and `f32` through both legs of the library: `jvp` for both unit tangents and `vjp` for both components against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/pow_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.hypot.against_finite_differences"
+desc = "`hypot` at `float` and `f32` through both legs of the library: `jvp` for both unit tangents and `vjp` for both components against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/hypot_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "math_elementary_rules.atan2.against_finite_differences"
+desc = "`atan2` at `float` and `f32` through both legs of the library: `jvp` for both unit tangents and `vjp` for both components against a central finite difference (h = 1e-5, the float64 twin at the same point for the f32 row), one row per width, with `jvp_ok`/`vjp_ok` true in both. The four back ends run the pair; the shared script reads the function from the entry name and asserts both rows are present exactly once."
+case = "../../../cases/compile/transforms/math_elementary_rules/atan2_against_finite_differences.cml"
+verify_script_path = "../../../cases/compile/transforms/verify/math_elementary_rules_rows.mjs"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 0
+timeout_ms = 60000
+
 
 [[tests]]
 name = "jvp_of_a_pow_call"

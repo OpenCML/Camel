@@ -1,0 +1,71 @@
+// `pow` at both widths through both legs of the library against a central finite difference:
+// `jvp` for both unit tangents and `vjp` for both components, one row per width. The reference is
+// a central difference of the float64 twin with h = 1e-5; the f32 row is compared with the f32
+// rounding bound. Both rows must print `jvp_ok=true vjp_ok=true`.
+//
+// The rounding functions (`floor`, `ceil`, `round`, `trunc`) and `sign` are not differentiable and
+// have no law; `abs` and `clamp` are bodies over `max`/`min`, whose laws are covered elsewhere.
+import { abs, pow } from math
+import rulesets.jvp
+import rulesets.transpose
+import { jvp } from transforms
+import { vjp } from vjp
+
+func close(a: float, b: float) => bool {
+    return abs(a - b) <= 0.000001 * (1.0 + abs(b))
+}
+
+func close_f(a: f32, b: float) => bool {
+    return abs(float(a) - b) <= 0.0001 * (1.0 + abs(b))
+}
+
+func fd_a(f: (a: float, b: float) => float, a: float, b: float) => float {
+    let h = 0.00001
+    return (f(a + h, b) - f(a - h, b)) / (2.0 * h)
+}
+
+func fd_b(f: (a: float, b: float) => float, a: float, b: float) => float {
+    let h = 0.00001
+    return (f(a, b + h) - f(a, b - h)) / (2.0 * h)
+}
+
+func fd_a_f(f: (a: float, b: float) => float, a: f32, b: f32) => float {
+    let af = float(a)
+    let bf = float(b)
+    let h = 0.00001
+    return (f(af + h, bf) - f(af - h, bf)) / (2.0 * h)
+}
+
+func fd_b_f(f: (a: float, b: float) => float, a: f32, b: f32) => float {
+    let af = float(a)
+    let bf = float(b)
+    let h = 0.00001
+    return (f(af, bf + h) - f(af, bf - h)) / (2.0 * h)
+}
+
+func report_binary(name: string, width: string, jvp_ok: bool, vjp_ok: bool, jvp_a: float, jvp_b: float, vjp_a: float, vjp_b: float, fd_a: float, fd_b: float) {
+    `math {} {} jvp_ok={} vjp_ok={} jvp_a={} jvp_b={} vjp_a={} vjp_b={} fd_a={} fd_b={}`->format<name, width, jvp_ok, vjp_ok, jvp_a, jvp_b, vjp_a, vjp_b, fd_a, fd_b>->println
+}
+
+func pow_d(a: float, b: float) => float { return pow(a, b) }
+func pow_f(a: f32, b: f32) => f32 { return pow(a, b) }
+
+func main() sync {
+    // float: both unit tangents and both components of the pullback at 1.0.
+    let (_, ta) = jvp(pow_d)(2.0, 3.0, 1.0, 0.0)
+    let (_, tb) = jvp(pow_d)(2.0, 3.0, 0.0, 1.0)
+    let (_, p) = vjp(pow_d)(2.0, 3.0)
+    let g = p(1.0)
+    let ra = fd_a(pow_d, 2.0, 3.0)
+    let rb = fd_b(pow_d, 2.0, 3.0)
+    report_binary('pow', 'float', close(ta, ra) && close(tb, rb), close(g.0, ra) && close(g.1, rb), ta, tb, g.0, g.1, ra, rb)
+
+    // f32: the same kernel at f32, against the finite differences of the float64 twin.
+    let (_, taf) = jvp(pow_f)(f32(2.0), f32(3.0), f32(1.0), f32(0.0))
+    let (_, tbf) = jvp(pow_f)(f32(2.0), f32(3.0), f32(0.0), f32(1.0))
+    let (_, pf) = vjp(pow_f)(f32(2.0), f32(3.0))
+    let gf = pf(f32(1.0))
+    let raf = fd_a_f(pow_d, f32(2.0), f32(3.0))
+    let rbf = fd_b_f(pow_d, f32(2.0), f32(3.0))
+    report_binary('pow', 'f32', close_f(taf, raf) && close_f(tbf, rbf), close_f(gf.0, raf) && close_f(gf.1, rbf), float(taf), float(tbf), float(gf.0), float(gf.1), raf, rbf)
+}
