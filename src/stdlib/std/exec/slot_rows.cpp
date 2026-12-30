@@ -2570,7 +2570,7 @@ void planSlotRows(
                         arrivesFull[loopNode] = 1;
                     }
                 }
-            } else if (loop.collectionCount != 0) {
+            } else if (loop.collectionCount != 0 && !loop.stateComponents) {
                 // A repetition that collects: the body's result is the tuple (next states..., the
                 // values this round collects) and every collection array is one of the
                 // repetition's own frame-tail slots. The state is one value, or the tuple of k
@@ -2583,14 +2583,6 @@ void planSlotRows(
                 // in the state slot). The path that leaves makes the repetition's value -- the
                 // state and the arrays together -- in the state slot, and moves the state and the
                 // arrays into its members.
-                if (loop.stateComponents) {
-                    // A collecting repetition whose state is its body's components: the body FILL
-                    // is elided and no state tuple stands between the rounds, so the rows that
-                    // hold the state are not the ones below.
-                    plan.slotRowRefusal = "loop-components-collect";
-                    plan.slotRows.clear();
-                    return;
-                }
                 const auto refuse = [&](const char *why) {
                     plan.slotRowRefusal = why;
                     plan.slotRows.clear();
@@ -3250,10 +3242,37 @@ void planSlotRows(
                 const size_t stateCount = loop.stateCount;
                 const bool lead         = loop.iterates;
                 if (stateCount < 2 || loop.hasCond || loop.hasFilter ||
-                    loop.stateSlots == nullptr || loop.stateSlotsOffset == 0 ||
-                    loop.bodyResultNode >= nodeCount || loop.stateSlot <= 0) {
+                    loop.stateSlots == nullptr || loop.bodyResultNode >= nodeCount ||
+                    loop.stateSlot <= 0) {
                     refuse("loop-components-shape");
                     return;
+                }
+                // A repetition that collects as its components keeps the last round's entry of
+                // every collection alone (`LoopLayout::lastOnlyCollections`): the entry is a state
+                // component itself or the tuple of the first components, both elided with the
+                // body's result, and the tape's one cell is written where the loop leaves from
+                // the state it keeps. Anything else a collection keeps is not this rule.
+                const size_t collectCount = loop.collectionCount;
+                if (collectCount != 0) {
+                    if (collectCount > sizeof(loop.lastOnlyEntryKind) ||
+                        collectCount > loop.collectionSlotList.size()) {
+                        refuse("loop-components-collect");
+                        return;
+                    }
+                    for (size_t c = 0; c < collectCount; ++c) {
+                        const uint8_t kind = loop.lastOnlyEntryKind[c];
+                        if ((kind != 1 && kind != 2) || loop.collectionSlotList[c] <= 0 ||
+                            loop.collectionSlotList[c] == loop.stateSlot) {
+                            refuse("loop-components-collect");
+                            return;
+                        }
+                        for (size_t d = 0; d < c; ++d) {
+                            if (loop.collectionSlotList[d] == loop.collectionSlotList[c]) {
+                                refuse("loop-components-collect");
+                                return;
+                            }
+                        }
+                    }
                 }
                 if (ports.size() != stateCount + (lead ? 1u : 0u)) {
                     refuse("loop-components-ports");
@@ -3269,7 +3288,8 @@ void planSlotRows(
                     fill = runtime::fillPayloadOf(graph, fillNode);
                 }
                 if (!fill.has_value() || fill->fillKind != runtime::GCFillKind::Tuple ||
-                    fill->size() != stateCount || fillNode >= plan.topoIndexByRef.size()) {
+                    fill->size() != stateCount + collectCount ||
+                    fillNode >= plan.topoIndexByRef.size()) {
                     refuse("loop-components-fill");
                     return;
                 }
@@ -3292,31 +3312,74 @@ void planSlotRows(
                                            ? plan.dataIndexByRef[statePort[j]]
                                            : 0;
                     counted[j]       = valueIsCounted(graph.view(), statePort[j]) ? 1 : 0;
-                    if (homeSlot[j] <= 0 || homeSlot[j] == loop.stateSlot ||
-                        (counted[j] && statePortSlot[j] <= 0)) {
+                    for (size_t other = 0; other < j; ++other) {
+                        if (counted[j] && homeSlot[j] == homeSlot[other]) {
+                            refuse("loop-components-slots");
+                            return;
+                        }
+                    }
+                    if (homeSlot[j] == 0 || homeSlot[j] == loop.stateSlot ||
+                        (counted[j] && (homeSlot[j] < 0 || statePortSlot[j] <= 0 ||
+                                        statePortSlot[j] == homeSlot[j]))) {
                         refuse("loop-components-slots");
                         return;
                     }
                 }
                 // The component of member j is the body node the elided FILL would install there;
                 // the body makes it where it runs, in the slot the state keeps between rounds.
+                std::vector<gc_node_ref_t> entryOf(collectCount, kInvalidNodeRef);
                 for (size_t k = 0; k < fill->size() && k + 1 < members.size(); ++k) {
-                    const size_t j = fill->slotOf(k);
-                    if (j >= stateCount) {
-                        refuse("loop-components-fill");
-                        return;
-                    }
+                    const size_t j           = fill->slotOf(k);
                     const gc_node_ref_t node = valueBehindGates(graph, members[k + 1]);
-                    if (node >= nodeCount || node >= plan.topoIndexByRef.size() ||
-                        node >= plan.dataIndexByRef.size() ||
-                        graph.view().kindOf(node) == camel::graph::NodeKind::Port ||
-                        graph.view().kindOf(node) == camel::graph::NodeKind::Gate ||
-                        plan.dataIndexByRef[node] != homeSlot[j]) {
+                    if (j < stateCount) {
+                        if (node >= nodeCount || node >= plan.topoIndexByRef.size() ||
+                            node >= plan.dataIndexByRef.size() ||
+                            graph.view().kindOf(node) == camel::graph::NodeKind::Port ||
+                            graph.view().kindOf(node) == camel::graph::NodeKind::Gate ||
+                            plan.dataIndexByRef[node] != homeSlot[j]) {
+                            refuse("loop-components-fill");
+                            return;
+                        }
+                        component[j]    = node;
+                        componentPos[j] = plan.topoIndexByRef[node];
+                    } else if (j < stateCount + collectCount) {
+                        entryOf[j - stateCount] = node;
+                    } else {
                         refuse("loop-components-fill");
                         return;
                     }
-                    component[j]    = node;
-                    componentPos[j] = plan.topoIndexByRef[node];
+                }
+                // A collection member is the body's last round entry: the state component itself
+                // (kind 1) or the tuple of the first state components the head declares (kind 2),
+                // the tuple elided too (`plan.elidedAt`). Both are names of a component the state
+                // keeps, so nothing is installed into a collection slot by a row: the entry makes
+                // the empty array and the exit moves it to the value tuple's member.
+                for (size_t c = 0; c < collectCount; ++c) {
+                    const gc_node_ref_t entry = entryOf[c];
+                    const size_t field        = loop.lastOnlyEntryField[c];
+                    for (size_t j = 0; j < stateCount; ++j) {
+                        if (loop.collectionSlotList[c] == homeSlot[j]) {
+                            refuse("loop-components-collect");
+                            return;
+                        }
+                    }
+                    if (loop.lastOnlyEntryKind[c] == 1) {
+                        if (field >= stateCount || component[field] != entry) {
+                            refuse("loop-components-fill");
+                            return;
+                        }
+                    } else {
+                        if (field == 0 || field > stateCount || entry >= nodeCount ||
+                            entry >= plan.topoIndexByRef.size()) {
+                            refuse("loop-components-fill");
+                            return;
+                        }
+                        const uint32_t at = plan.topoIndexByRef[entry];
+                        if (at >= plan.elidedAt.size() || plan.elidedAt[at] == 0) {
+                            refuse("loop-components-fill");
+                            return;
+                        }
+                    }
                 }
                 for (size_t j = 0; j < stateCount; ++j) {
                     if (component[j] >= nodeCount) {
@@ -3331,7 +3394,13 @@ void planSlotRows(
                     // state, which the body's slot keeps until the round ends, and the node makes
                     // it (a constant or a forwarded value has no row here).
                     for (const Use &use : usesOf[component[j]]) {
-                        if (use.position == fillPos) {
+                        // The elided constructions do not run: the body's result FILL and, for a
+                        // collecting repetition, the last-only entry FILL each install the state
+                        // component into a member the loop never makes as a value.
+                        if (use.position == fillPos ||
+                            (use.position >= ownStart && use.position <= loop.position &&
+                             use.position < plan.elidedAt.size() &&
+                             plan.elidedAt[use.position] != 0)) {
                             continue;
                         }
                         if (use.release || use.position <= componentPos[j] ||
@@ -3436,6 +3505,15 @@ void planSlotRows(
                         }
                     }
                 }
+                // Each collection slot is a fresh, empty array the exit hands to the value's
+                // member; the tape's one cell is the runtime's (the last round's entry from the
+                // state, the entry FILL elided with the body's result), not a row's.
+                for (size_t c = 0; c < collectCount; ++c) {
+                    makesAt[loop.begin].push_back(
+                        Row{.kind  = Kind::Make,
+                            .to    = slotRef(loop.collectionSlotList[c]),
+                            .scope = entryScope});
+                }
                 // Each round: the component moves to the body's state port at the head, the
                 // body node writes the next component into the slot the state keeps, and the
                 // state ports' uses follow the round's branch rules.
@@ -3490,6 +3568,20 @@ void planSlotRows(
                     loopPortMark[fillNode] = 1;
                     loopOwnedValues.push_back(fillNode);
                 }
+                // The constructions the plan elides (the body's result and, for a collection
+                // kept last-only, the tuple of state components it installs there) are not run
+                // and make nothing: no rows for their slots, and the uses they would make of the
+                // state components do not happen.
+                for (size_t at = 0; at < plan.elidedAt.size() && at < plan.topo.size(); ++at) {
+                    if (at < ownStart || at > loop.position || plan.elidedAt[at] == 0) {
+                        continue;
+                    }
+                    const gc_node_ref_t node = plan.topo[at];
+                    if (node < nodeCount && loopPortMark[node] == 0) {
+                        loopPortMark[node] = 1;
+                        loopOwnedValues.push_back(node);
+                    }
+                }
                 // The path that leaves the repetition: the tuple of the state components in the
                 // state slot, the counted components moved into its members.
                 makesAt[testPos].push_back(
@@ -3502,6 +3594,14 @@ void planSlotRows(
                                 .to    = holderRef(Holder::Aggregate, static_cast<uint32_t>(j)),
                                 .scope = exitScope});
                     }
+                }
+                for (size_t c = 0; c < collectCount; ++c) {
+                    movesAt[loop.position].push_back(
+                        Row{.kind = Kind::Move,
+                            .from = slotRef(loop.collectionSlotList[c]),
+                            .to =
+                                holderRef(Holder::Aggregate, static_cast<uint32_t>(stateCount + c)),
+                            .scope = exitScope});
                 }
                 if (usesOf[loopNode].empty()) {
                     if (loopIterableOf[loopNode] == 0) {
@@ -4582,6 +4682,12 @@ void planSlotRows(
                 .to   = holderRef(Holder::Return, 0)});
     }
 
+    // The rows laid out as the executor reads them: one segment per (position, scope), the scope
+    // being the innermost one the path at the position is on. The walk below is the check's walk
+    // (slot_check.cpp) without a state: the positions, the paths and the moments are the same, so
+    // a segment holds exactly the rows the check runs with the scopes of that path. Entering a
+    // repetition is a moment before its first position (only the entry rows are in it), and a
+    // branch's head keeps its own rows apart from the arms' rows at the head.
     //
     // What an executor does with the table (docs/internals/slot-ownership.cn.md section 5, the
     // action contract; `exec_plan.h` `SlotRowKind` / `SlotHolderKind` are the same words):
@@ -4611,12 +4717,6 @@ void planSlotRows(
     // The check below walks these segments and nothing else: one segment per position and
     // innermost scope, so the table the executor runs and the table the check proves are the same
     // rows.
-    // The rows laid out as the executor reads them: one segment per (position, scope), the scope
-    // being the innermost one the path at the position is on. The walk below is the check's walk
-    // (slot_check.cpp) without a state: the positions, the paths and the moments are the same, so
-    // a segment holds exactly the rows the check runs with the scopes of that path. Entering a
-    // repetition is a moment before its first position (only the entry rows are in it), and a
-    // branch's head keeps its own rows apart from the arms' rows at the head.
     struct Ctx {
         std::vector<uint32_t> chain; // the scopes of the path, outermost first
         bool only = false; // the entry moment / an arm's rows at the head: chain.back() alone
