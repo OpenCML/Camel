@@ -274,3 +274,10 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - **D-1230-153/154：开 C-1216-1250（去掉 EACH 的 batched 字节，批处理改换轴）**，派 lane-prl-each（空闲；非 nvm-residual）；第一步只读（1213 用例哪几条过不去、用户 each 在 vmap 下怎样、净行数估计）→ 过目后动手；规格 `library.cn.md` 第 4 节 EACH（c7ba203751 已进 integration）；判据 batched 0 命中、collect/keep/零轮/用户 each 四后端、grad(vmap(f))、keep N vs 2N 耗时、净行数为负。
 - **1249**：步 3 口径 C（195–209 都算到位；到 195 要动 builder_helpers.h 就停）；步 4 按 4a 一笔到 179。
 - **1248**：P1 落 `ba9cff8ed5`（10 plan 9 绿；2 红 smoke.core 金样为 base-red@1172；print_determinism 为安装产物缺预编译缓存）；P2a 计数 9 已确认；探针枝命名改 `lane/C-1216-1248-…`。
+
+## 2026-12-30T22:28+08:00 关卡 C-1216-1217（77cb16e3f2）：头文件第一段：diagnostics.h→messages/index.h 切断、program.h→env_table.h 前向声明；单元数与秒数前后量、点名无新红；落 integration（2a8daff0cb，批 60 再并 77cb16e3f2）。
+
+## 2026-12-30T22:36+08:00 重启前交接快照（architecture）
+- **在途**：1248 `lane/C-1216-1248-compile-path-s3 @ ba9cff8ed5`（kernel-tidy；P1 二修：`-Changed` 抓到 2 条 P1 回归 `module_cache_readback declaration_hit.records_kept`、`module_cache_same_name same_name.cold_and_warm`，根因 `writeUnitsToCache` 改 `programUnits()` 漏 declaration-only 单元；在修+重跑 10 验收 plan+`-Changed`；探针枝名 `lane/C-1216-1248-probe-<n>`）；1249 `lane-nvm-residual`（步 3 口径 C 195–209、步 4 一笔 179；要动 `builder_helpers.h` 就停）；1250 `lane/C-1216-1250-each-batched-byte @ prl-each`（D-1230-155 改道：不加新算子——`rulesets/vmap.cml` 有体函数+现有 `tensor:permute`（放宽任意元素类型/内核按类型补/嵌套用 stack 或等价/结构体退回两层 each）；行数=`len(批样例)` 普通实参、无 `like`；嵌套用 permute 批规则（缺则补）；grad 只 collect、keep 拒「带筛选的 each 还不能转置」不提批处理；文档随代码一笔；先可行性核对+净行数重估；用户写的 each 做成并有例）。
+- **等待**：1246 等 1248；1220 等 1128+1249；批 63 候队：1128 `35a4587c5c`（新尖 build+verify8h/17b/15c/17a+`-Changed` 中）、1243 `5a87dccba0`、1250、1248-P1。
+- **410**：no new red，发布 develop `84e3abcefc`；记录 `1c484ffb52`；daily-all 22:36:01 自起。

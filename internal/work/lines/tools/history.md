@@ -704,3 +704,7 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-30T21:55+08:00 C-1216-1243 派 lane-moved-witness（camel-ls 缓存根/开关）
 - 1243（`do`：camel-ls 分析用户源时把 `__cmc__/<stem>.cmc` 写源旁、无 `--cache-dir`/`--no-cache`；给最小开关）派给刚交回 1247 的空闲 lane-moved-witness：枝 `lane/C-1216-1243-lsp-cache-dir`；先只读方案（字段/开关名/默认值——默认不写源旁、既有 lsp 用例不改期望；调用点；用例与点名计划；camel-ls 自身读数），我过一眼再动。
+
+## 2026-12-30T22:36+08:00 重启前交接快照（tools）
+- **1243** `lane-moved-witness`：`lane/C-1216-1243-lsp-cache @ 5a87dccba0`（底 84e3；`cmake/components.json` lang-server uses += camel-cli，guard 0 findings，amend 后尖）；重编+`lsp.plan -Tier all`+点名 `compile.diag_options`/`lsp.code_and_related`+`-Changed`（会选 smoke/linear/para/modules）中；docs `docsgen/1243-lsp-cache @ fe4126cc73`（`docs/editor-support.{cn,en}.md`）已交，等落点合。
+- **内存/重启空当**：DSH 堆 22.6/31.4 GB（72%）；410 判词已出（22:35 发布）、批 62 在编（22:31 起）——**批 62 落点后、批 63 起前为重启空当**。
