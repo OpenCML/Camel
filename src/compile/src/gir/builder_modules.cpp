@@ -1022,7 +1022,16 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
             throw BuildAbortException();
         }
         if (claimed) {
-            // Nothing is exported: the name is the built-in operator's own.
+            // The declaration's own parameter defaults are the declaration's, as they are for a
+            // declaration that names an operator of a loaded module: the rule it names is what a
+            // call resolves to, and the order a call's `with` arguments take is the declaration's
+            // order. Evaluated here, once, under the written signature the claim carries, so a
+            // reader of that signature (the subscript fold of a slice) finds the values the call
+            // leaves out (`start`/`end` null, `step` 1). Nothing is exported: the name is the
+            // built-in operator's own.
+            if (GCT::Tree::of(gct)->parameterDefaultsOf(gct) != nullptr) {
+                evaluateDefaults(gct, funcType, funcType, false);
+            }
             currentUnit()->operatorOnlyNames.insert(name);
             return;
         }

@@ -1376,21 +1376,66 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // The with-form of a slice operator (design principles 7.4): `xs->slice<axis, start, end>` and
     // `<axis, start, end, step>` are the slice node the subscript and the function form build,
     // whose words after the value are the axis, the two bounds and the step. The with-arguments
-    // become those ordinary words as they stand -- a with-argument the call left out is already the
-    // declaration's default (a null bound, the step 1) -- so there is one node and one rule for
-    // every consumer of it (its derivative, its checks, its lowering). The call is a slice because
-    // an operator it resolves to states that subscript form, not because its group is named.
+    // become those ordinary words with the declaration's defaults filled at the positions the call
+    // left out (`start`/`end` null, `step` 1), so there is one node and one rule for every consumer
+    // of it (its derivative, its checks, its lowering), and a call that writes fewer words meets
+    // the same five-word node as the one that writes them all. The call is a slice because an
+    // operator it resolves to states that subscript form, not because its group is named.
     if (isDrefNode(targetNode)) {
         const auto &sliceTarget = nodeGraphOf(targetNode)->drefTarget(targetNode);
         if (std::holds_alternative<oper_group_ptr_t>(sliceTarget) &&
             groupHasSubscriptForm(
                 std::get<oper_group_ptr_t>(sliceTarget),
                 camel::ops::SubscriptForm::Slice) &&
-            normInputs.size() == 1 && (withInputs.size() == 3 || withInputs.size() == 4)) {
-            for (const Argument &word : withInputs) {
-                normInputs.push_back({word.node, word.expr, std::nullopt});
+            normInputs.size() == 1 && !withInputs.empty() && withInputs.size() <= 4) {
+            const auto &sliceRules = std::get<oper_group_ptr_t>(sliceTarget)->resolvers();
+            // The declaration the slice rule implements states the `with` defaults
+            // (`stdlib/prelude.cml` writes `start`/`end` null and `step` 1), and the rule carries
+            // that declaration's written signature, the one its defaults are registered under. The
+            // selection names the declaration when it selected one; a group whose rules carry no
+            // declaration (`__slice__`'s own rules) has no defaults to fill here.
+            FunctionType *sliceDeclaration = nullptr;
+            const auto carriedByRule       = [&](const FunctionType *candidate) {
+                return candidate != nullptr &&
+                       std::any_of(sliceRules.begin(), sliceRules.end(), [&](const auto &entry) {
+                           return entry.second != nullptr &&
+                                  entry.second->graftedSignature() == candidate;
+                       });
+            };
+            bool carriedByRecord = false;
+            if (const GCT::TypedTree::TypedNode *record = typedRecordOf(gct);
+                record != nullptr && record->resolution != nullptr &&
+                carriedByRule(record->resolution->selectedSourceSignature)) {
+                carriedByRecord = true;
+                sliceDeclaration =
+                    const_cast<FunctionType *>(record->resolution->selectedSourceSignature);
             }
-            withInputs.clear();
+            if (sliceDeclaration == nullptr) {
+                for (const auto &[uri, resolver] : sliceRules) {
+                    (void)uri;
+                    FunctionType *grafted =
+                        resolver != nullptr ? resolver->graftedSignature() : nullptr;
+                    if (grafted != nullptr && defaults_.find(grafted) != defaults_.end()) {
+                        sliceDeclaration = grafted;
+                        break;
+                    }
+                }
+            }
+            // A named `with` argument stands at a parameter the declaration's own signature would
+            // name; the group's signature names none, so a named argument is not put in the
+            // declaration's order and the call stays as written.
+            const bool positional =
+                std::none_of(withInputs.begin(), withInputs.end(), [](const Argument &word) {
+                    return word.name.has_value();
+                });
+            if (sliceDeclaration != nullptr && positional &&
+                completeWithFor(sliceDeclaration, sliceDeclaration, withInputs, withInputTypes)) {
+                for (const Argument &word : withInputs) {
+                    normInputs.push_back({word.node, word.expr, std::nullopt});
+                }
+                withInputs.clear();
+                withInputTypes.clear();
+            }
         }
     }
     // The one place the ordinary argument types are built: from the bound nodes, in the
@@ -3752,7 +3797,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // does not carry, `graph::name`), and one on a rule maker (`__rule`/`__rule_when`/
             // `__rule_generic`, `__fact`), whose sides are functions the checker has no type
             // for and whose kernel the builder binds; those still go through the group's own
-            // selection.
+            // selection. A NoMatch of a group whose declared rules bind a tagged ordinary
+            // parameter is asked again below, where the builder enters the ordinary argument.
             const camel::core::ConstructedOperators &makerOperators =
                 camel::core::constructedOperators();
             const bool makerGroup = groupHasOperator(ops, makerOperators.ruleMaker) ||
@@ -3825,6 +3871,50 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         }
                     }
                 }
+            }
+            // A group rule's ordinary argument can enter the parameter form its declaration
+            // states even though the checker reads a rule's ordinary arguments as written: the
+            // declaration's variables are bound from the arguments the call wrote, and the
+            // parameter becomes the tagged form the argument enters
+            // (`state::set::<T>(r: T&, v: T)` takes `(int?&, int)`). A NoMatch of a group whose
+            // declared rules bind such a form is therefore asked of the builder's own reading
+            // (callRuleWithEntering), which enters the ordinary argument after binding; the
+            // record's refusal stands when that finds no rule, and the conditions a failed retry
+            // collects do not replace the record's report.
+            if (!res.has_value() && groupResolution != nullptr &&
+                groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::NoMatch &&
+                groupResolution->candidateCount > 0 &&
+                std::any_of(
+                    ops->resolvers().begin(),
+                    ops->resolvers().end(),
+                    [](const auto &entry) {
+                        FunctionType *form =
+                            entry.second != nullptr ? entry.second->declaredSignature() : nullptr;
+                        if (form == nullptr) {
+                            return false;
+                        }
+                        for (size_t i = 0; i < form->normTypesCount(); ++i) {
+                            Type *parameter = form->normTypeAt(i);
+                            if (parameter != nullptr &&
+                                (asTagged(parameter) != nullptr || containsTypeVar(parameter))) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    })) {
+                std::vector<std::pair<std::string, std::string>> enteredUnmet;
+                std::vector<std::string> enteredAmbiguous;
+                res = resolveUnrecordedGroupedCall(
+                    ops,
+                    resolutionInputs.explicitTypes,
+                    expectedResult,
+                    withInputTypes,
+                    normInputTypes,
+                    resolutionInputs.statics,
+                    enteredUnmet,
+                    &enteredAmbiguous,
+                    &withInputs,
+                    gct);
             }
             if (res.has_value()) {
                 // The chosen rule may name ordinary parameters the call left to a default
