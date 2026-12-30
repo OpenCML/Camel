@@ -10,11 +10,6 @@ do = "每轮结果是数组或结构体的 vmap each（四例：数组/结构体
 done = "四例四后端与逐行结果一致；既有拒绝文本按新行为更新；-Changed 对届时表 NEW 0；规则 29/30；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1273"
-do = "grad(vmap(f))/vmap(grad(f)) 的 f 带收集循环：jvp 后循环状态成对（值+切向）、多收集槽；现 loop_to_each 提升拒绝。含：循环状态里带不动的成员（整数数组）——autodiff.int_array_state_last 应得 6（i 终值 4、len 2）、现 jvp 点名拒绝；做成后该用例改核数字、以中心差分为准（说明里不写死数）。两例各出正确值。"
-done = "两例（带循环）出正确值；int_array_state_last 改以中心差分为准核对数字（不写死数）；规则 29 单列；-Changed NEW 0；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1286"
 do = "慢层老红 S7：graph_draft_ledger.never_rises——[LEDGER] 18 entered 0 left（builder_cache/captures/program/resource_owner 等 10 src + 8 test；清单见 411 表）；查首红 160 前后哪笔直连带进来，能摘摘掉、需留则 --record --force 写明。"
 done = "18 个文件直连账归零或逐条记录依据；该条绿；-Changed NEW 0；树净/底/尖/merge-tree。"
