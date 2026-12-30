@@ -8987,14 +8987,19 @@ bool liftGraph(
             return false;
         }
     }
-    // A branch holds no call to a helper function: the arithmetic of the helper stands in the arm,
-    // as the same arithmetic written there would (`inlinedHelpersOf`). The lift of a body whose
-    // helpers were just inlined does not inline them again: the flag says so, not the graph's name.
+    // A branch arm or a loop round holds no call to a helper function: the arithmetic of the helper
+    // stands in the arm or the round, as the same arithmetic written there would
+    // (`inlinedHelpersOf`). The lift of a body whose helpers were just inlined does not inline them
+    // again: the flag says so, not the graph's name.
     if (TailLoop inlined =
             helpersInlined ? TailLoop{} : inlinedHelpersOf(state.context, ownProgram, function);
         inlined.graph != nullptr) {
         os << "REINTERP jvp function=" << name << " helpers=inlined\n";
         const camel::runtime::GCGraph &body = *inlined.graph;
+        // The body was copied into the inliner's program, and the calls it still reads are the
+        // inliner's graphs: make them visible where the lift reads its callees
+        // (`GraphDraftGroup::adopt`).
+        state.group.adopt(*inlined.program);
         state.loopForms.push_back(std::move(inlined.program));
         return liftGraph(
             state,
