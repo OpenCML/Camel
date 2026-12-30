@@ -1111,3 +1111,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 1230：步③ F3/F4 `44e9ef7257` 批 62 在编；步④ 内联损失（`runNode` lambda 902M）另枝 `lane/C-1216-1230-inline-loss` 从落点起→批 63；卡 1230 关等 F3/F4 落点；1229 已关。
 - 1227（A）`3a2455bb62` 批 62 在编（底 84e3；-Changed 187/150/0/37 NEW 0）。
 - **850**（常驻）：F clean `395a0a9ff9`（命名 174 例 graphs 9943 / uncovered 43 = loop-deliver-consumed 30 + each-keyed 13）；p6-audit 做 E→C，refusal=0 后给 fuse sha；fuse 等。
+
+## 2026-12-30T22:40+08:00 关卡 C-1216-1227（39d61a9ce7）：44 个基准程序的 AST 行与程序更新，ast-hashes 绿；-Changed 187/150/0/37 NEW 0；落批 62（d42ea3eb5f）。
+
+## 2026-12-30T22:40+08:00 关卡 C-1216-1230（44e0ec1c4a）：四步各一笔读数：N1、F1/F2、F3/F4、F5/N2（fib fvm 4.47G→2.76G）；F3/F4 落批 62（44e0ec1c4a / d42ea3eb5f）；内联损失另枝。
