@@ -1391,10 +1391,13 @@ Fit fitCall(
         if (fit.argumentExpectations.contains(arg.node)) {
             return;
         }
-        // A default is the declaration's value, and a lambda the position completes is the
-        // call's to fill: neither takes this call's parameter as a position. A lambda that
-        // writes its whole function type keeps the position its declaration states.
-        if (arg.fromDefault || deferredLambdaArgument(arg, env)) {
+        // A default is the declaration's value and takes no position. A lambda the position
+        // completes is read against that position: when the declaration states it already it
+        // is recorded here, and when it mentions a variable this pass has not bound the call
+        // settles it later (fillArgumentExpectation). Recording "none" now would leave the
+        // lambda without the function type its body is read against. A lambda that writes its
+        // whole function type keeps the position its declaration states.
+        if (arg.fromDefault) {
             fit.argumentExpectations.emplace(arg.node, nullptr);
             return;
         }
@@ -1405,6 +1408,9 @@ Fit fitCall(
             if (isConcrete(substituted)) {
                 position = substituted;
             }
+        }
+        if (deferredLambdaArgument(arg, env) && declared != nullptr && position == nullptr) {
+            return;
         }
         fit.argumentExpectations.emplace(arg.node, position);
     };
@@ -1754,20 +1760,23 @@ Fit fitCall(
     // A candidate that binds no variable (and an explicitly instantiated one) has no pass that
     // reads its arguments one by one; record the declaration's positions now. A generic candidate
     // without written type arguments has already recorded each argument at its own pass: what is
-    // still missing is a default, a lambda the position leaves to the call, or a position the
-    // declaration could not make concrete before this argument, and none of those gets a surplus
-    // position from bindings settled later.
+    // still missing is a default, or a position the declaration could not make concrete before
+    // this argument. A default takes none; a position the declaration could not make concrete
+    // before the argument does not get bindings settled later. A lambda the position completes
+    // is the exception: it has no function type of its own until the position fills it, so the
+    // call's final bindings are the ones that settle its position.
     const auto fillArgumentExpectation = [&](const ArgView &arg, Type *declared, bool useBindings) {
         if (arg.node == nullptr || fit.argumentExpectations.contains(arg.node)) {
             return;
         }
-        if (arg.fromDefault || deferredLambdaArgument(arg, env)) {
+        if (arg.fromDefault) {
             fit.argumentExpectations.emplace(arg.node, nullptr);
             return;
         }
-        Type *position = nullptr;
+        const bool deferred = deferredLambdaArgument(arg, env);
+        Type *position      = nullptr;
         if (declared != nullptr) {
-            Type *substituted = useBindings && containsTypeVar(declared)
+            Type *substituted = (useBindings || deferred) && containsTypeVar(declared)
                                     ? substituteTypeVars(declared, fit.bindings)
                                     : declared;
             if (isConcrete(substituted)) {
