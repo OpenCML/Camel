@@ -3369,6 +3369,8 @@ const EXCEPTIONS = {
                 'the rule answers a record literal, `{ external: bool, ... }`; the declaration names it `Effects`',
             'effects (graph:effects_function)#result':
                 'the rule answers a record literal, `{ external: bool, ... }`; the declaration names it `Effects`',
+            'footprint (graph:footprint)#result':
+                'the rule answers a record literal, `{ writes: bool, unknown: bool, external: bool } uses [n, graph::graph]`; the declaration names it `Footprint`',
         },
         'rule states a gradient-of result': {
             'reinterp (transforms:reinterp)#result':
