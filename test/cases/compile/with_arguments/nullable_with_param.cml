@@ -1,0 +1,13 @@
+/* A `with` parameter whose type is the nullable form of the call's own `T`: a constant written
+ * for it in the angle brackets enters the `T?` the ordinary arguments state, and `null` is the
+ * absent word of the same position. The body reads the value as the `T?` it is. */
+
+with <v: T?>
+func firstMaybe::<T>(xs: T[]) => T {
+    return v ?? xs[0]
+}
+
+func main() sync {
+    println(firstMaybe<5>([1, 2, 3]))
+    println(firstMaybe<null>([9, 8, 7]))
+}

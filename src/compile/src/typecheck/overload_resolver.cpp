@@ -38,6 +38,8 @@
 
 #include <algorithm>
 #include <bit>
+#include <cstdio>
+#include <cstdlib>
 #include <format>
 #include <string>
 #include <utility>
@@ -2025,14 +2027,14 @@ Fit fitCall(
                     entered = enters(parameter, signature->withTypeAt(i), *orderedWith[i]);
                 }
             }
-            // A group rule's ordinary arguments reach its resolver as written; only a `with`
-            // argument that enters its parameter is retried, as the resolver itself does. Entering
-            // an ordinary argument here would select a rule the builder then cannot build for it
-            // (`f32(0)` choosing `itof` for the int literal); program operator overloads keep the
-            // entering pass their own path has.
+            // A group rule's ordinary arguments reach its resolver as written, with one entrance
+            // the rule and the builder both state: after the declaration's type variables are
+            // bound from the written arguments (`state::set::<T>(r: T&, v: T)` binds `T` to the
+            // reference's content `int?`), a value enters the `T?`/`T!` position the parameter
+            // then names. Numeric and composite entrances are still not admitted here: an int
+            // literal must not choose `itof`, and the rule's own argument reading decides them.
             // The group's rules are matched as written, whatever name the call reached them by
-            // (`f32(0)`, `slice<...>(xs)`, a written operator): the rule's own argument reading,
-            // not the entering pass, decides them here.
+            // (`f32(0)`, `slice<...>(xs)`, a written operator), except for that tagged entrance.
             const bool operatorRuleSite =
                 (site.kind == UseSiteKind::Operator || site.operatorSite) &&
                 (candidate.form == Candidate::Form::OperatorRule ||
@@ -2053,8 +2055,11 @@ Fit fitCall(
                         entered = enters(parameter, signature->normTypeAt(i), effective);
                     }
                 } else if (operatorRuleSite) {
-                    entered =
-                        parameter != nullptr && parameter->assignableFrom(site.normArgs[i].type);
+                    Type *written = site.normArgs[i].type;
+                    entered = parameter != nullptr && written != nullptr &&
+                              (parameter->assignableFrom(written) ||
+                               (asTagged(parameter) != nullptr && asTagged(written) == nullptr &&
+                                camel::core::type::entersImplicitly(parameter, written)));
                 } else {
                     entered = enters(parameter, signature->normTypeAt(i), site.normArgs[i]);
                 }
@@ -2465,21 +2470,32 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
         }
         // The rule reads the constant arguments the builder reads: without their slots a rule
         // such as `tensor:multiply` sees `1.0` as a value whose type is its own and refuses a
-        // call the builder accepts. Each slot is written in the type the rule is asked with
-        // (a literal that entered an `f32` position has an `f32` slot, as the builder's literal
-        // retry makes it).
+        // call the builder accepts. Each slot is read in the type the rule is asked with: a
+        // literal that entered an `f32` position has an `f32` slot, as the builder's literal
+        // retry makes it, and a value that entered a `T?`/`T!` position has the tagged word the
+        // position reads (`enteredStaticArg`, the builder's own conversion).
         std::vector<camel::core::type::StaticArg> statics;
         statics.reserve(askedSite.normArgs.size());
         for (size_t i = 0; i < askedSite.normArgs.size(); ++i) {
-            Type *asked = i < normActual.size() ? normActual[i] : askedSite.normArgs[i].type;
-            statics.push_back(staticArgOf(askedSite.normArgs[i].value, asked));
+            Type *written = askedSite.normArgs[i].type;
+            Type *asked   = i < normActual.size() ? normActual[i] : written;
+            statics.push_back(
+                gct::enteredStaticArg(
+                    staticArgOf(askedSite.normArgs[i].value, written),
+                    written,
+                    asked));
         }
         // The `with` arguments' compile-time values follow the ordinary ones, the order the
         // builder's call statics use: a native operator's result inference reads its axis and
         // `keepdims` there (`sum<axis, true>` keeps the operand's extents).
         for (size_t i = 0; i < askedSite.withArgs.size(); ++i) {
-            Type *asked = i < withActual.size() ? withActual[i] : askedSite.withArgs[i].type;
-            statics.push_back(staticArgOf(askedSite.withArgs[i].value, asked));
+            Type *written = askedSite.withArgs[i].type;
+            Type *asked   = i < withActual.size() ? withActual[i] : written;
+            statics.push_back(
+                gct::enteredStaticArg(
+                    staticArgOf(askedSite.withArgs[i].value, written),
+                    written,
+                    asked));
         }
         const auto resolved = resolver->resolveForCall(
             explicitTypes,

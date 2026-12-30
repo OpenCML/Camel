@@ -18,6 +18,7 @@
 
 #include "camel/compile/gct/tree.h"
 #include "camel/compile/literal.h"
+#include "camel/core/type/resolver.h"
 
 namespace camel::core::type {
 class Type;
@@ -55,6 +56,17 @@ struct EnteringEvidence {
 camel::core::type::Type *enteringArgumentType(
     camel::core::type::Type *param, camel::core::type::Type *actual, bool isVar, bool with,
     bool streamsEnter, const EnteringEvidence &evidence);
+
+/// The compile-time facts of an argument whose type entered its parameter, read in the type it
+/// entered: `written` is the argument's static as its own type states it (`writtenType`), and the
+/// result is the same argument at `enteredType`. A value that enters a `T?` / `T!` position is
+/// tagged as the form's own word (`makeSome` / `makeOk`) around its payload; a value that enters
+/// another numeric type keeps its value in that type's word; an argument that enters a type with
+/// no word for the value it has stays without one. Written once so the checking stage and the
+/// graph builder read one constant at an entered position.
+camel::core::type::StaticArg enteredStaticArg(
+    const camel::core::type::StaticArg &written, camel::core::type::Type *writtenType,
+    camel::core::type::Type *enteredType);
 
 /// The type a candidate reads a headed block argument against: the block's own value states the
 /// type its position writes, so the argument is read as its parameter's type rather than entered.

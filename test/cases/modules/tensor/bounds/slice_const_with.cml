@@ -1,0 +1,9 @@
+/* A `slice` written in the angle-bracket form with constant bounds: the constants written for
+ * `start: int?` and `end: int?` are read as the bounds of the statically known axis, and bounds
+ * outside it are refused where the call writes them. */
+
+func main() sync {
+    let b: f64[3] = [5.0, 4.0, 3.0]
+    let s = slice<0, 8, 9>(b)
+    println(len(s))
+}
