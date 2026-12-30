@@ -2821,3 +2821,7 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 ## 2026-12-31T03:34+08:00 关卡 C-1216-1272（6e29b887bb）：批 66 落（merge 6e29b887bb）：tree expansion macro；0 new 对 412；6 plans -Tier all 已知红 273/217/1；named PASS。
 
 ## 2026-12-31T03:34+08:00 关卡 C-1216-1266（9daf96ed17）：批 66 落（merge 9daf96ed17）：jvp 截断哈希键+URI 表一份；0 new 对 412；1246/1204 pass；图不变；规则 29 无。
+
+## 2026-12-31T04:12+08:00 旁证：1272 已修（D-1231-31）
+
+探针（414 安装，无批 66 的 1272）gpu 观察红 `gpu.tree_expansion_autodiff_and_device_update`（未 record，负载 82 同时段）；415（有 1272）自己的 gpu 观察 `total=212 pass=200 skip=12 failed=0 red=[]`（04:06:58 exit 0）。同时段同样本：无 1272 红、有 1272 绿 → 1272 修复的旁证，**不记噪声**，按已修关账（1272 已关，不另开卡）。
