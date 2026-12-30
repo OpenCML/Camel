@@ -21,6 +21,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 #include "fvm/fastvm.h"

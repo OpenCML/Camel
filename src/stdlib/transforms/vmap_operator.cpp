@@ -27,6 +27,7 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/writings.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/type.h"

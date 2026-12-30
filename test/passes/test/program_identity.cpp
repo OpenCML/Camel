@@ -62,6 +62,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/graph/callee_graph_of.h"
 #include "camel/graph/gc_graph_view.h"
+#include "camel/runtime/env_table.h"
 
 #include <algorithm>
 #include <atomic>

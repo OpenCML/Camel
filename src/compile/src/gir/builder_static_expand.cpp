@@ -11,6 +11,7 @@
 /// the values the match gave.
 #include "builder.h"
 #include "builder_helpers.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 
 #include <algorithm>
 

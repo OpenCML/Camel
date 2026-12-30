@@ -3,6 +3,7 @@
 
 // Replace only the explicit fixture helper with an original-graph native callback.
 
+#include "camel/runtime/env_table.h"
 #include "native_call.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"

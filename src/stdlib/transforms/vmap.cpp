@@ -34,6 +34,7 @@
 #include "camel/core/type/extent.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_txn.h"
 
 #include <algorithm>

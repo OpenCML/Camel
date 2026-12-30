@@ -19,6 +19,7 @@
 #include "camel/execute/shaped_operators.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/block_programs.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/storage_reuse.h"

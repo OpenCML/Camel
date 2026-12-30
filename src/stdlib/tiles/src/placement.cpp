@@ -13,6 +13,7 @@
 #include "camel/core/rtdata/func.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/resources.h"

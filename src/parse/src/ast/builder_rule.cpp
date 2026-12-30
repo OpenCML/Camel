@@ -9,6 +9,7 @@
 
 #include "builder_internal.h"
 
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/rule_index.h"
 #include "camel/parse/ast/rule_match.h"
 

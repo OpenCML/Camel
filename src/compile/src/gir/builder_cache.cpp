@@ -73,6 +73,8 @@ namespace camel::compile::gct {
 Reference defaultImportNamespace(const std::string &path);
 } // namespace camel::compile::gct
 
+#include "camel/core/error/diagnostics/messages/internal.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_block.h"
 #include "camel/runtime/program.h"

@@ -36,6 +36,7 @@
 
 #include "camel/runtime/node_operator.h"
 
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"

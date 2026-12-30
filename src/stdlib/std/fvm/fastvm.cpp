@@ -3,6 +3,7 @@
 
 #include "fastvm.h"
 #include "camel/core/arrival_table.h"
+#include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/module/module.h"
 #include "camel/core/rtdata/aggregate.h"
@@ -25,6 +26,7 @@
 #include "camel/profile/counters.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/call_handoff.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/formal_slot.h"
 #include "camel/runtime/graph.h"

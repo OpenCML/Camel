@@ -12,6 +12,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/draft.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"

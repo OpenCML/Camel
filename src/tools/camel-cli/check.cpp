@@ -4,6 +4,7 @@
 // Frontend checks stop before module loading, execution roots and managed heaps are needed.
 
 #include "check.h"
+#include "camel/core/error/diagnostics/messages/internal.h"
 #include "camel/parse/parse.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/str.h"

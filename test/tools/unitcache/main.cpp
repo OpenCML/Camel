@@ -70,6 +70,7 @@
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/module/module.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/operator_table.h"

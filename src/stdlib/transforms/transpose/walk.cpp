@@ -47,6 +47,7 @@
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/env_table.h"
 #include "camel/utils/assert.h"
 
 #include <algorithm>

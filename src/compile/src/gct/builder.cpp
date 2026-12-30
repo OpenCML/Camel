@@ -14,6 +14,7 @@
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/composite/tuple.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/tags.h"

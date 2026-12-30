@@ -20,6 +20,7 @@
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/data/ref.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/rtdata/struct.h"

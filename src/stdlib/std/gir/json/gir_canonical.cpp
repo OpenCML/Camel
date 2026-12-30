@@ -57,6 +57,7 @@
 #include "camel/runtime/canonical.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/draft.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/graph_walk.h"
 #include "camel/runtime/reachable.h"

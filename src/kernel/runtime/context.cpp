@@ -21,6 +21,7 @@
 #include "camel/core/context/frame_activities.h"
 #include "camel/core/type/resolver.h"
 
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/global_config.h"
 #include "camel/core/mm.h"
 #include "camel/core/mm/deferred.h"
@@ -38,6 +39,7 @@
 #include "camel/ops/operator_record.h"
 #include "camel/runtime/block_programs.h"
 #include "camel/runtime/definitions.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"

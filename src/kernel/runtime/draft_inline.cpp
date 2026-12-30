@@ -37,6 +37,7 @@
 #include "camel/runtime/draft_clone.h"
 #include "camel/runtime/draft_types.h"
 #include "camel/runtime/draft_writes.h"
+#include "camel/runtime/env_table.h"
 #include "camel/utils/log.h"
 
 #include "draft_node_map.h"

@@ -11,6 +11,7 @@
 #include "camel/core/operator_names.h"
 
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 
 #include <algorithm>
 #include <array>

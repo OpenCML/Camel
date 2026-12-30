@@ -4,6 +4,7 @@
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/ref.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/utils/type.h"

@@ -8,6 +8,7 @@
 #include "std_pass_call.h"
 
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/func.h"

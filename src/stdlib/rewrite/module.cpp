@@ -80,7 +80,9 @@
 #include "src/stdlib/std/nvm/nodevm.h"
 #include "verify/translate.h"
 
+#include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/operator_names.h"
+#include "camel/runtime/env_table.h"
 #include "registrations.gen.h"
 #include <algorithm>
 #include <bit>

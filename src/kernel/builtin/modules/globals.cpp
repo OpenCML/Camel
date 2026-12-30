@@ -26,6 +26,7 @@
 #include "camel/core/type/text.h"
 #include "camel/core/type/typevar.h"
 
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
 

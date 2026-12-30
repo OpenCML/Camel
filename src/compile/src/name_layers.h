@@ -46,6 +46,7 @@
 
 #include "camel/core/error/abort.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 
 namespace camel::compile {
 
