@@ -2895,16 +2895,25 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             const GCT::TypedTree::ResolutionRecord *resolution =
                 typed != nullptr ? typed->resolution.get() : nullptr;
             // A record that answered the call: a selected declaration, an ambiguity or unmet
-            // conditions. A refusal (NoMatch) is not read here: the candidate set the checker
-            // refused against can name a declaration whose type the build has since completed
-            // (a function of a module a cycle imports is not constructed yet where it is
-            // checked), and the fit below answers the call from the built declarations.
+            // conditions.
             const bool recordAnswered =
                 resolution != nullptr &&
                 (resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected ||
                  resolution->status == GCT::TypedTree::ResolutionRecord::Status::Ambiguous ||
                  resolution->status == GCT::TypedTree::ResolutionRecord::Status::UnmetCondition ||
                  resolution->status == GCT::TypedTree::ResolutionRecord::Status::ConditionError);
+            // A refusal the checker made against the candidates it saw is the call's answer. Only a
+            // refusal with no candidate at all can be the checker's candidate source missing a
+            // layer the builder gathers (a module's own body-less native group), and that one
+            // still needs the builder's fit. A subscript read of an open-rank value is the other
+            // refusal the builder still reads: the checker's operator fit cannot state the element
+            // type before the builder reads the rank (`t[0]` in a `T[...]` body, `dims[i]` in
+            // rulesets.vmap), so its refusal is not a type the call can answer with.
+            const bool subscriptRead = gct->at(0) != nullptr && isSubscriptOperatorNode(gct->at(0));
+            const bool recordNoMatch =
+                resolution != nullptr &&
+                resolution->status == GCT::TypedTree::ResolutionRecord::Status::NoMatch &&
+                resolution->candidateCount > 0 && !subscriptRead;
             bool recordDecided = false;
             if (recordAnswered) {
                 // The reading of the record has a frame of its own: this function is the one
@@ -3221,11 +3230,10 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 };
                 recordDecided = decideRecordedCall();
             }
-            if (!recordDecided) {
+            if (!recordDecided && !recordNoMatch) {
                 // No record, a record that leaves the choice open (a condition the checker
-                // cannot decide, an argument only the position states), a refusal the build's
-                // declarations do not agree with, or a selection the built types cannot take: the
-                // builder fits the candidates it gathered.
+                // cannot decide, an argument only the position states), or a selection the built
+                // types cannot take: the builder fits the candidates it gathered.
                 for (const int stage : {0, 1, 2}) {
                     if (targetGraph || chosenDecorated) {
                         break;

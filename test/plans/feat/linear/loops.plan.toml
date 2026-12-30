@@ -780,6 +780,22 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_exact = "2\n220\n[7, 7, 3, 4]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
+# The same program read by the Debug build. Its node accessors assert the kind they are for:
+# the loop machine's call through a value reads a literal's slots at the position the callee
+# states, and a candidate is asked for its declaration node, both only of a node that is one.
+# A Release build reads another kind's flag bit there and prints the same output, so this entry
+# is the one that sees the misread; judged on the Debug build and says so with `build`.
+[[tests]]
+name = "loops.carried_var_after_stream_loop.debug"
+build = ["debug"]
+desc = "The carried-var loop read by the Debug build, whose node accessors assert the kind they are for: a call through a value reads a literal's slots at the position the callee states, and a candidate's native declaration is asked of a declaration node, not of a carried `var` or a local value's binding. Every back end runs the same graph."
+case = "../../../cases/linear/loops/carried_var_after_stream_loop.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "2\n220\n[7, 7, 3, 4]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
 # A `let` in a loop body that names a state the loop head carries is a name of the round's value of
 # its own (`:struct/copy_arr`, the same operator the loop rewrite gives a carried array): the path
 # write after it copies, so the name keeps the value the round started with.

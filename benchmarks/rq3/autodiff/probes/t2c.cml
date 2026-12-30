@@ -4,13 +4,13 @@ import { with_grad as lwg } from libwg
 // while loop: count decided by data (halve until <= 1, scaled by weight)
 with <x: float>
 func w_halve() => float {
-    let (s, t) = loop s = x, t = 0.0 while s > 1.0 do (s / 2.0, t + x)
+    let (s, t) = (loop s = x, t = 0.0 while s > 1.0 do (s / 2.0, t + x))->last
     return s * t
 }
 
 with <x: float>
 func over_range() => float {
-    return loop s = x for i in 0 .. 3 do s * x + 1.0
+    return (loop s = x for i in 0 .. 3 do s * x + 1.0)->last
 }
 
 func main() sync {

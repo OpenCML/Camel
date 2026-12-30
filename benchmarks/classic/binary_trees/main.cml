@@ -12,19 +12,19 @@ func make(d: int) => Node {
 }
 
 func check(n: Node) => Count {
-    let kids = loop acc = { n: 0, w: 0 } for c in n.children do {
+    let kids = (loop acc = { n: 0, w: 0 } for c in n.children do {
         let one = check(c)
         { n: acc.n + one.n, w: acc.w + one.w }
-    }
+    })->last
     return { n: kids.n + 1, w: kids.w + 1 + len(n.children) }
 }
 
 func main() sync {
     let depth = 16
-    let t = loop acc = { n: 0, w: 0 } for q in 0 .. 3 do {
+    let t = (loop acc = { n: 0, w: 0 } for q in 0 .. 3 do {
         let one = check(make(depth))
         { n: acc.n + one.n, w: acc.w + one.w }
-    }
+    })->last
     println(t.n)
     println(t.w)
 }

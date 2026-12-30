@@ -47,18 +47,18 @@ func step(m: Sc, x: f32[...]) => (float, Sc) {
 }
 
 func load() => Sc {
-    return { w: reshape<[1]>([0.5]) }
+    return { w: reshape<[1]>([0.5] as f32[]) }
 }
 
 func input_a() => f32[...] {
-    return reshape<[1]>([4.0])
+    return reshape<[1]>([4.0] as f32[])
 }
 
 func do_run(m: Sc) => int sync {
     let dump = get_env('DUMP') ?? ''
     let xa = input_a()
-    let xb = reshape<[1]>([100.0])
-    let x0 = reshape<[1]>([2.0])
+    let xb = reshape<[1]>([100.0] as f32[])
+    let x0 = reshape<[1]>([2.0] as f32[])
     save_params(m, dump + '/init')
     save_npy(xa, dump + '/xa.npy')
     save_npy(xb, dump + '/xb.npy')

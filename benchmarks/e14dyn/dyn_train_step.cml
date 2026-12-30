@@ -21,42 +21,42 @@ import { sgd, save_params } from nn
 import { model, save } from onnx
 import { relu, mean, sum, reshape, shape, load_npy } from tensor
 
-type Mlp = { w1: float[...], b1: float[...], w2: float[...], b2: float[...] }
+type Mlp = { w1: f32[...], b1: f32[...], w2: f32[...], b2: f32[...] }
 
 with <m: Mlp>
-func fwd(x: float[...]) => float[...] {
+func fwd(x: f32[...]) => f32[...] {
     let h = relu(x @ m.w1 + m.b1)
     return h @ m.w2 + m.b2
 }
 
 with <m: Mlp>
-func loss_mean(x: float[...]) => float {
+func loss_mean(x: f32[...]) => float {
     let y = fwd<m>(x)
     return float(mean(y * y))
 }
 
 with <m: Mlp>
-func loss_summean(x: float[...]) => float {
+func loss_summean(x: f32[...]) => float {
     let y = fwd<m>(x)
     return float(sum(y * y)) / float(shape(y)[0] * shape(y)[1])
 }
 
-func step_mean(m: Mlp, x: float[...]) => (float, Mlp) {
+func step_mean(m: Mlp, x: f32[...]) => (float, Mlp) {
     let vg = with_grad(loss_mean)<m>(x)
     return (vg.0, sgd(m, vg.1, 0.01))
 }
 
-func step_summean(m: Mlp, x: float[...]) => (float, Mlp) {
+func step_summean(m: Mlp, x: f32[...]) => (float, Mlp) {
     let vg = with_grad(loss_summean)<m>(x)
     return (vg.0, sgd(m, vg.1, 0.01))
 }
 
 func main() sync {
-    let m = {
-        w1: reshape<[2, 3]>([0.5, -0.25, 0.75, 1.0, -0.5, 0.25]),
-        b1: reshape<[3]>([0.1, 0.0, -0.1]),
-        w2: reshape<[3, 1]>([1.0, -1.0, 0.5]),
-        b2: reshape<[1]>([0.2])
+    let m: Mlp = {
+        w1: reshape<[2, 3]>([0.5, -0.25, 0.75, 1.0, -0.5, 0.25] as f32[]),
+        b1: reshape<[3]>([0.1, 0.0, -0.1] as f32[]),
+        w2: reshape<[3, 1]>([1.0, -1.0, 0.5] as f32[]),
+        b2: reshape<[1]>([0.2] as f32[])
     }
     let x = load_npy::<f32>(get_env('X') ?? '')
     let useMean = (get_env('LOSS') ?? '') == 'mean'

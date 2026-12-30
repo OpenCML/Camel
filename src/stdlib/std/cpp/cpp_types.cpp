@@ -662,13 +662,11 @@ std::optional<std::string> ProgramValues::type(const Type *t, std::string_view p
         return std::nullopt;
     }
     // A `Bytes` is a run of bytes and nothing else (camel/core/rtdata/bytes.h): a length and the
-    // bytes. It is carried as the array of bytes, `rt::Array<uint8_t>` -- the source array's own
-    // representation, rank one, its extent the length -- and not as a class of its own. `rt`'s
-    // text of that array is the interpreter's text of the `Bytes` (`Bytes[00 01]`), which is why
-    // the two print alike. A `u8[]` takes the same representation, so its text currently follows
-    // that of `Bytes`; keeping the two apart means giving `Bytes` a representation of its own.
+    // bytes. It is carried as `rt::Bytes`, a representation of its own, so its text is the
+    // interpreter's `Bytes[00 01]`; a numeric `u8[]` is an `rt::Array<uint8_t>` and prints as a
+    // numeric array.
     if (camel::core::type::isBytesType(t)) {
-        return "rt::Array<uint8_t>";
+        return "rt::Bytes";
     }
     switch (t->code()) {
     case TypeCode::Int8:

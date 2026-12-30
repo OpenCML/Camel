@@ -53,29 +53,29 @@ func loss(x: f32[...], y: f32[...]) => float {
 /// The step is built once, before the loop; the loop only calls it. The answer carries the spans
 /// beside the training result: the chain's, the loop's own accumulated step time with its count,
 /// one steady step timed alone, and the whole `train` call's.
-func train(init: Net, x: f32[...], y: f32[...]) => (Net, float, int, int, int, int, int) {
+func train(init: Net, x: f32[...], y: f32[...]) => (Net, float, int, float, int, float, float) {
     let (step, chain_ns) = timed(func (u: int) { return loss->opt::cse->with_grad !! with_grad(loss) }, 0)
     // The warm-up: twenty steps of the loop, timed like every other step, so the sum stays the
     // loop's own and the programme's `TRAIN` line is the untimed programme's line.
-    let (warm, warm_loss, warm_i, warm_ns, warm_count) = loop p = init, l = 1.0, i = 0, sn = 0,
+    let (warm, warm_loss, warm_i, warm_ns, warm_count) = (loop p = init, l = 1.0, i = 0, sn = 0.0,
         sc = 0 while l > 0.05 && i < 20 do {
         let (r, step_ns) = timed(func (u: int) { return step<p>(x, y) }, 0)
         let (l1, g) = r
         (sgd(p, g, 0.05), l1, i + 1, sn + step_ns, sc + 1)
-    }
+    })->last
     // The one steady step: twenty steps have run, so this call is what a step costs once the run
     // is warm. It is one of the loop's calls -- the loop's own count below starts after it -- so
     // the programme still runs the same fifty steps as the untimed one.
     let (steady_r, steady_ns) = timed(func (u: int) { return step<warm>(x, y) }, 0)
     let (steady_loss, steady_g) = steady_r
     // The rest of the loop, to the same stopping rule, carrying the warm-up's sums on.
-    let (trained, l, steps, step_ns, step_count) = loop p = sgd(warm, steady_g, 0.05),
+    let (trained, l, steps, step_ns, step_count) = (loop p = sgd(warm, steady_g, 0.05),
         l = steady_loss, i = warm_i + 1, sn = warm_ns + steady_ns, sc = warm_count + 1
         while l > 0.05 && i < 50 do {
         let (r, ns) = timed(func (u: int) { return step<p>(x, y) }, 0)
         let (l1, g) = r
         (sgd(p, g, 0.05), l1, i + 1, sn + ns, sc + 1)
-    }
+    })->last
     (trained, l, steps, step_ns, step_count, chain_ns, steady_ns)
 }
 

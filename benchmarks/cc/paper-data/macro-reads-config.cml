@@ -17,7 +17,7 @@ func weights(path: string) => float[] sync {
 
 func score(row: float[]) => float {
     let w = weights('benchmarks/cc/paper-data/macro-reads-config.txt')
-    let (_, acc) = loop i = 0, acc = 0.0 while i < len(row) do (i + 1, acc + w[i] * row[i])
+    let (_, acc) = (loop i = 0, acc = 0.0 while i < len(row) do (i + 1, acc + w[i] * row[i]))->last
     return acc
 }
 

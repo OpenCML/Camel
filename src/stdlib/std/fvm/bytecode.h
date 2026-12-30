@@ -316,6 +316,20 @@ struct BytecodeHeader {                  // 16 bytes
     /// the same operator without the flag runs its blocking kernel, and the bytecode image a
     /// mirror compares is unchanged (flags are never part of that image).
     static constexpr uint8_t kArrivesLater = 1u << 0;
+    /// CALL/FUNC/TAIL/JOIN's no-position-rows flag: the plan has no reference rows at the
+    /// instruction's position, so a call boundary runs no pre-call or post-call rows and a join
+    /// runs no use rows. PICK uses the bit for kNoArmRelease.
+    static constexpr uint8_t kNoPositionRows = 1u << 2;
+    /// CALL/FUNC/TAIL/JOIN's no-input-failure flag: no input of the instruction's node can carry
+    /// a failure, so the call does not ask whether an input failed before entering the callee and
+    /// the join does not ask before taking the arm value.
+    static constexpr uint8_t kNoInputFailure = 1u << 3;
+    /// FUNC/TAIL's no-callee-formals flag: the callee's plan has no incoming-formal rows, so the
+    /// call boundary runs none after the arguments are bound.
+    static constexpr uint8_t kNoCalleeFormals = 1u << 4;
+    /// PICK's no-arm-release flag: the plan has no arm-release rows anywhere, so the selection
+    /// chooses the arm without releasing anything the unselected arms would have used.
+    static constexpr uint8_t kNoArmRelease = 1u << 2;
 
     data_idx_t result    = 0;            // 4 bytes
     data_idx_t fastop[2] = {0, 0};       // 8 bytes

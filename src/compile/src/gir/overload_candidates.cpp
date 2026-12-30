@@ -1471,12 +1471,13 @@ OverloadCandidates::mergeRuleDeclarations(std::vector<Candidate> candidates) con
     for (Candidate &candidate : out) {
         // A native declaration is one candidate with the group rule that implements its URI. A
         // declaration a record states (the catalogue's operator facts: a declaration the record
-        // names with no declaration node of its own) is such a declaration as well.
-        const bool nativeDeclaration = candidate.node != nullptr
-                                           ? candidate.node->nativeDeclaration()
-                                           : candidate.native && candidate.declaration != nullptr;
-        if (candidate.form != Candidate::Form::OperatorRule && candidate.native &&
-            nativeDeclaration) {
+        // names with no declaration node of its own) is such a declaration as well. Only a
+        // candidate that says it is native is asked for a declaration node: a local value or a
+        // graph candidate carries the node its binding stands at, not a declaration.
+        const bool nativeDeclaration =
+            candidate.native && (candidate.node != nullptr ? candidate.node->nativeDeclaration()
+                                                           : candidate.declaration != nullptr);
+        if (candidate.form != Candidate::Form::OperatorRule && nativeDeclaration) {
             const std::string &uri = candidate.nativeUri;
             const bool ruleHeld    = [&] {
                 if (!uri.empty()) {

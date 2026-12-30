@@ -19,14 +19,14 @@ func vel(s: float[], i: int, c: int) => float {
 }
 
 func accel(s: float[], j: int, c: int) => float {
-    return loop acc = 0.0 for i in 0 .. 5 do acc + (if i == j then 0.0 else {
+    return (loop acc = 0.0 for i in 0 .. 5 do acc + (if i == j then 0.0 else {
         let dx = comp(s, i, 0) - comp(s, j, 0)
         let dy = comp(s, i, 1) - comp(s, j, 1)
         let dz = comp(s, i, 2) - comp(s, j, 2)
         let d2 = dx * dx + dy * dy + dz * dz
         let inv = 1.0 / (d2 * sqrt(d2))
         mass(i) * (if c == 0 then dx else (if c == 1 then dy else dz)) * inv
-    })
+    }))->last
 }
 
 // `pairs` is how many (body, other body) pairs one acceleration component walks.
@@ -35,37 +35,37 @@ func step(s: float[], dt: float) => Step {
     let np = [ comp(s, k / 3, k % 3) + dt * (nv[k].v) for k in 0 .. 15 ]
     return {
         s: [ (if k % 6 < 3 then np[k / 6 * 3 + k % 6] else nv[k / 6 * 3 + (k % 6 - 3)].v) for k in 0 .. 30 ],
-        c: (loop acc = 0 for q in nv do acc + q.c)
+        c: (loop acc = 0 for q in nv do acc + q.c)->last
     }
 }
 
 func kinetic(s: float[]) => float {
-    return loop acc = 0.0 for j in 0 .. 5 do acc + (0.5 * mass(j) * (vel(s, j, 0) * vel(s, j, 0) + vel(s, j, 1) * vel(s, j, 1) + vel(s, j, 2) * vel(s, j, 2)))
+    return (loop acc = 0.0 for j in 0 .. 5 do acc + (0.5 * mass(j) * (vel(s, j, 0) * vel(s, j, 0) + vel(s, j, 1) * vel(s, j, 1) + vel(s, j, 2) * vel(s, j, 2))))->last
 }
 
 func potential(s: float[]) => float {
-    return loop acc = 0.0 for i in 0 .. 5 do acc + (loop p = 0.0 for j in 0 .. 5 do p + (if j <= i then 0.0 else {
+    return (loop acc = 0.0 for i in 0 .. 5 do acc + ((loop p = 0.0 for j in 0 .. 5 do p + (if j <= i then 0.0 else {
         let dx = comp(s, i, 0) - comp(s, j, 0)
         let dy = comp(s, i, 1) - comp(s, j, 1)
         let dz = comp(s, i, 2) - comp(s, j, 2)
         mass(i) * mass(j) / sqrt(dx * dx + dy * dy + dz * dz)
-    }))
+    }))->last))->last
 }
 
 func main() sync {
     let steps = 5000
     let dt = 0.01
-    let st0 = [
+    let st0: float[] = [
         0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
         4.841431442, -1.160320044, -0.103622044, 0.606326392, 2.811986844, -0.025218361,
         8.343366718, 4.124798564, -0.403523417, -1.010774346, 1.825662371, 0.008268091,
         12.894369562, -11.208566928, -0.237546115, 1.131486362, 0.693616560, 0.202992449,
         15.379697114, -25.919314794, 0.677608747, 1.043144940, 0.498443384, -0.096236481
     ]
-    let r = loop st = { s: st0, c: 0 } for k in 0 .. steps do {
+    let r = (loop st = { s: st0, c: 0 } for k in 0 .. steps do {
         let one = step(st.s, dt)
         { s: one.s, c: st.c + one.c }
-    }
+    })->last
     let e = kinetic(r.s) - potential(r.s)
     println(int(e * 1000000000.0))
     println(r.c)

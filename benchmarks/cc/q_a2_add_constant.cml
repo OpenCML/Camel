@@ -1,4 +1,5 @@
-// (a2) add_constant(graph, w): the trained tensor handed to add_constant.
+// (a2) add_constant(graph, w): a trained scalar (one element of the trained weight tensor) handed
+// to add_constant, which holds numbers, bools and strings.
 // Trained weight: three gradient steps of a toy loss, a value that exists only at run time.
 import { run } from rewrite
 import { matmul } from tensor
@@ -21,7 +22,7 @@ func main() sync {
     #[change_precision]
     func model(x: float[2, 2]) => float[2, 2] { return matmul(x, w) }
     let opened = edit d from model {
-        let made = add_constant(d, w)
+        let made = add_constant(d, w[0][0])
         println(`made is_constant=${is_constant(made)}`)
     }
     let _ = opened

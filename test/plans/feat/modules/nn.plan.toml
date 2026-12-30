@@ -630,6 +630,16 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
+name = "lr_every_backend"
+desc = "Runs the linear-regression loop on each back end: its open-rank zeros and ones values reach train and predict the same way everywhere."
+case = "../../../cases/modules/nn/lr.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["Iteration 0: MSE Loss = 0.9180565476417542", "Final MSE Loss: 0.08476275205612183", "Predictions: [[0.98675436], [1.0231245], [0.42388058], [1.0801699]]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
 name = "lrit"
 desc = "Exercises tensor math together with recursive state threading in a sync linear-regression trainer."
 case = "../../../cases/modules/nn/lrit.cml"

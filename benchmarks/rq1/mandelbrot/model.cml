@@ -12,11 +12,11 @@
 
 /** Whether the point escapes: the reference's 50-step iteration, its own loop bound included. */
 func in_set(cr: float, ci: float, max_iter: int) => bool {
-    let r = loop i = 0, zr = 0.0, zi = 0.0, tr = 0.0, ti = 0.0 while i < max_iter && tr + ti <= 4.0 do {
+    let r = (loop i = 0, zr = 0.0, zi = 0.0, tr = 0.0, ti = 0.0 while i < max_iter && tr + ti <= 4.0 do {
         let nzr = tr - ti + cr
         let nzi = 2.0 * zr * zi + ci
         (i + 1, nzr, nzi, nzr * nzr, nzi * nzi)
-    }
+    })->last
     return r.3 + r.4 <= 4.0
 }
 

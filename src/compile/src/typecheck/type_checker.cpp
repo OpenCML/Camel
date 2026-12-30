@@ -2611,7 +2611,8 @@ struct TypeChecker::Impl {
     /// type binds the parameter like any other argument.
     bool callableWithArgument(
         const gct::node_ptr_t &argument, std::string &identity,
-        std::vector<camel::core::type::Type *> &boundTypes) const {
+        std::vector<camel::core::type::Type *> &boundTypes,
+        std::vector<const name::Declaration *> *groupDeclarations = nullptr) const {
         gct::node_ptr_t base = argument;
         std::vector<gct::node_ptr_t> boundArgs;
         for (int depth = 0; depth < 8 && base != nullptr; ++depth) {
@@ -2707,6 +2708,9 @@ struct TypeChecker::Impl {
         }
         if (generic == 0 && other == 0 && ordinary > 1) {
             identity = camel::compile::callableIdentityText(currentModuleIdentity, written);
+            if (groupDeclarations != nullptr) {
+                *groupDeclarations = row.declarations;
+            }
             return true;
         }
         return false;
@@ -2775,11 +2779,18 @@ struct TypeChecker::Impl {
                     continue; // a generic function value: the receiver block below reads it
                 }
                 CallableWithArg found;
+                std::vector<const name::Declaration *> groupDeclarations;
                 if (!callableWithArgument(
                         site.withArgs[k].node,
                         found.identity,
-                        found.boundTypes)) {
+                        found.boundTypes,
+                        &groupDeclarations)) {
                     continue;
+                }
+                if (!groupDeclarations.empty()) {
+                    if (generics != nullptr) {
+                        generics->callableGroups[found.identity] = std::move(groupDeclarations);
+                    }
                 }
                 std::vector<std::string> patternVars;
                 camel::compile::gct::collectTypeVarsWithoutPlaceholders(
@@ -7234,7 +7245,8 @@ struct TypeChecker::Impl {
                     }
                     return;
                 }
-                if (argument->type() == gct::NodeKind::DATA || argument->operands()) {
+                if (argument->type() == gct::NodeKind::DATA ||
+                    (argument->type() == gct::NodeKind::EXEC && argument->operands())) {
                     recordExpected(argument, position);
                     recordLiteralPosition(argument, position);
                 }
@@ -8065,14 +8077,32 @@ struct TypeChecker::Impl {
     /// The function a function-typed local value carries, read from the binding the callee name
     /// reads (`let f = ...`, a function parameter, a with parameter whose type is concrete). The
     /// resolver makes it the site's one candidate and fits the call's arguments against it; the
-    /// record names the call as through-value, not as a declaration under the written name.
+    /// record names the call as through-value, not as a declaration under the written name. A
+    /// with parameter bound to an overload group has the group's empty placeholder type `()`
+    /// instead of one function type; its call chooses among the group's declarations and records
+    /// the selected signature the same way.
     void fillLocalValueCallee(UseSite &site, const std::string &name, bool concreteOnly) const {
         if (!site.localCandidates.empty() || !site.row.held) {
             return;
         }
         const Binding *binding = localValueBinding(name);
-        if (binding == nullptr || binding->type == nullptr ||
-            binding->type->code() != TypeCode::Function ||
+        if (binding == nullptr || binding->type == nullptr) {
+            return;
+        }
+        if (site.kind == UseSiteKind::Call && binding->type->code() == TypeCode::Tuple &&
+            tt::as_ptr<TupleType>(binding->type)->size() == 0) {
+            const camel::core::type::Type *identity = camel::core::type::findTypeBinding(
+                typeBindings_,
+                camel::compile::passedTemplateBindingName(name));
+            if (identity != nullptr && generics != nullptr) {
+                if (const auto group = generics->callableGroups.find(identity->toString());
+                    group != generics->callableGroups.end()) {
+                    site.localValueDeclarations = group->second;
+                    return;
+                }
+            }
+        }
+        if (binding->type->code() != TypeCode::Function ||
             (concreteOnly && !isConcrete(binding->type))) {
             return;
         }
@@ -12111,6 +12141,20 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// A `static for` used as a value is the tuple of its rounds' values, the pack a spread
+    /// `...` expands at a call. Each round's value is the type the walk recorded for the body;
+    /// an open or unrecorded round leaves the pack unrecorded, as for a comprehension.
+    void recordStaticForPack(const gct::node_ptr_t &node, const std::vector<Type *> &types) {
+        for (Type *type : types) {
+            if (type == nullptr || !isConcrete(type) || containsTypeVar(type)) {
+                return;
+            }
+        }
+        if (Type *pack = TupleType::create(types)) {
+            recordType(node, pack);
+        }
+    }
+
     /// A `static for` used by a comprehension: each round's body sees the walked entry under the
     /// head's names. A static fold over a sequence also walks a `static for` over a constant
     /// tuple's positions, where the entry's type is the position's.
@@ -12138,6 +12182,7 @@ struct TypeChecker::Impl {
             // cannot read stays one any-round. Each known round binds the head's name to its
             // position, so an access keyed by it has a type.
             const std::optional<size_t> indexCount = indexRoundsOf(operand, operandType);
+            std::vector<Type *> roundTypes;
             const auto walkOne = [&](std::optional<size_t> indexValue) {
                 TypeOfRoundScope round(
                     *this,
@@ -12154,11 +12199,15 @@ struct TypeChecker::Impl {
                     scopes_.back().values[tagsName] = Binding{nullptr, {}};
                 }
                 walk(body, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
+                if (indexCount.has_value()) {
+                    roundTypes.push_back(recordedTypeOf(body));
+                }
             };
             if (indexCount.has_value()) {
                 for (size_t i = 0; i < *indexCount; ++i) {
                     walkOne(i);
                 }
+                recordStaticForPack(node, roundTypes);
             } else {
                 walkOne(std::nullopt);
             }
@@ -12181,6 +12230,7 @@ struct TypeChecker::Impl {
         } else {
             fieldTypes.push_back(nullptr);
         }
+        std::vector<Type *> roundTypes;
         for (size_t i = 0; i < fieldTypes.size(); ++i) {
             TypeOfRoundScope round(
                 *this,
@@ -12210,6 +12260,12 @@ struct TypeChecker::Impl {
             }
             TypeBindingGuard typeBinding(*this, typeName, fieldTypes[i]);
             walk(body, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
+            if (fieldRoundsKnown) {
+                roundTypes.push_back(recordedTypeOf(body));
+            }
+        }
+        if (fieldRoundsKnown) {
+            recordStaticForPack(node, roundTypes);
         }
     }
 
@@ -12387,9 +12443,11 @@ struct TypeChecker::Impl {
         case gct::NodeKind::SCOMP:
             walkStaticComprehension(node, place);
             return;
-        // A spread and an annotation carry a runtime expression of their own. They are read only
-        // where the surrounding body is in a private overlay (a generic instance or a static
-        // form), so a normal function's ordinary walk keeps its answers.
+        // A spread's operand is the compile-time tuple it expands: an instance's call needs the
+        // arguments that expansion gives, so it is read in an instance body too, as well as in
+        // the private overlay (a static form). A normal function's ordinary walk keeps its
+        // answers. An annotation and a variant name still carry only their own runtime
+        // expressions, read in the private overlay.
         case gct::NodeKind::SACC:
             walkStaticAccess(node, place);
             return;
@@ -12397,6 +12455,14 @@ struct TypeChecker::Impl {
             walkStaticError(node, place);
             return;
         case gct::NodeKind::SPRD:
+            if (overlayDepth_ > 0 || instanceDepth_ > 0) {
+                for (size_t i = 0; i < node->size(); ++i) {
+                    walk(
+                        node->at(i),
+                        Place{nullptr, place.atFunctionBody, place.declaredExit, false});
+                }
+            }
+            return;
         case gct::NodeKind::EVAR:
         case gct::NodeKind::ANNO:
             if (overlayDepth_ > 0) {

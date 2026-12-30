@@ -29,6 +29,10 @@
 #include <utility>
 #include <vector>
 
+namespace camel::compile::name {
+struct Declaration;
+}
+
 namespace camel::compile::typecheck {
 
 /// The canonical text of one instance key: the declaration module's identity, the template's
@@ -166,6 +170,13 @@ struct GenericsState {
     InstanceTable table;
     const camel::compile::TemplateStore *templates = nullptr;
     CaptureCoverage captureCoverage;
+    /// The overload groups a compile-time callable `with` argument named, by the identity text the
+    /// receiver's hidden `$template:` binding carries. A rest/with-rest expansion is walked by the
+    /// declaring module's checker, so the groups live in the program's shared state rather than in
+    /// the caller's walk; a call through a `with` parameter whose type is the group's empty
+    /// placeholder `()` chooses among these declarations.
+    std::unordered_map<std::string, std::vector<const camel::compile::name::Declaration *>>
+        callableGroups;
     /// The round path the current walk is in: one entry per static loop/`static for` round,
     /// `match type` arm, rest/with-rest expansion, rule side or `when` condition, outermost
     /// first. The checker pushes it while it walks a body and the graph builder while it builds

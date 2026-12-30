@@ -9,6 +9,7 @@
 #include "camel/core/rtdata/func.h"
 #include "camel/core/trace.h"
 #include "camel/execute/executor.h"
+#include "camel/execute/fault_inputs.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/shaped_operators.h"
@@ -44,6 +45,35 @@ runtimeDataIndexOf(const camel::runtime::GCGraph *graph, camel::runtime::gc_node
     const auto *node = graph ? graph->node(nodeRef) : nullptr;
     GUARD(node != nullptr, "FastVM runtime node lookup resolved to null.");
     return node->dataIndex;
+}
+
+/// Whether the plan's node at `position` has an input that may carry a failure. A node absent from
+/// the plan answers yes: the instruction then keeps its gate, since only a plan that proves no
+/// input is fallible may omit it.
+static bool positionInputsMayHoldFailure(const camel::runtime::ExecPlan &plan, size_t position) {
+    if (position >= plan.topo.size() || plan.graph == nullptr) {
+        return true;
+    }
+    const camel::runtime::gc_node_ref_t node = plan.topo[position];
+    if (node == camel::runtime::kInvalidNodeRef || plan.graph->node(node) == nullptr) {
+        return true;
+    }
+    for (const auto inputs : {plan.graph->normInputsOf(node), plan.graph->withInputsOf(node)}) {
+        for (const camel::runtime::gc_node_ref_t input : inputs) {
+            if (camel::execute::inputMayHoldFailure(plan, input)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// A callee's plan has no incoming-formal rows, so a direct call need not run any after binding
+/// the arguments. A callee whose plan is not readable keeps the rows.
+static bool calleeHasNoIncomingRows(camel::runtime::GCGraph &callee) {
+    const auto plan = callee.execPlan();
+    return plan != nullptr && plan->refIncomingPositions.empty() &&
+           plan->refEntryFormalGiveBacks.empty();
 }
 
 /// A graph whose exit turns faults into errors is a boundary, and a boundary is not tail called:
@@ -781,7 +811,11 @@ static bytecode_vec_t compileRuntimeGraph(
             // The head reads the selector alone of the normal inputs; the rest are the arms'
             // values.
             normOps.resize(1);
-            appendBytecode(bytecodes, OpCode::PICK, branch.choiceSlot, {}, normOps, withOps);
+            Bytecode *pickBc =
+                appendBytecode(bytecodes, OpCode::PICK, branch.choiceSlot, {}, normOps, withOps);
+            if (plan.armReleaseActions.empty()) {
+                pickBc->flags |= BytecodeHeader::kNoArmRelease;
+            }
             const size_t pickEnd = bytecodes.size();
             for (size_t armIndex = 0; armIndex < branch.armCount; ++armIndex) {
                 pickTargetMap[plan.armEntriesOf(branch)[armIndex]].push_back(bytecodes.size());
@@ -812,7 +846,7 @@ static bytecode_vec_t compileRuntimeGraph(
             for (const auto armValue : graph->view().armResultsOf(branch.pick)) {
                 withOps.push_back(runtimeDataIndexOf(graph, armValue));
             }
-            appendBytecode(
+            Bytecode *joinBc = appendBytecode(
                 bytecodes,
                 OpCode::JOIN,
                 record->dataIndex,
@@ -821,6 +855,12 @@ static bytecode_vec_t compileRuntimeGraph(
                 withOps,
                 true,
                 {.pType = record->dataType()});
+            if (plan.refActionsAt(i).empty()) {
+                joinBc->flags |= BytecodeHeader::kNoPositionRows;
+            }
+            if (!positionInputsMayHoldFailure(plan, i)) {
+                joinBc->flags |= BytecodeHeader::kNoInputFailure;
+            }
         } else if (
             const camel::runtime::PositionValue producedAtPosition =
                 camel::runtime::positionValueAt(record->kind, plan.step[i]);
@@ -849,6 +889,12 @@ static bytecode_vec_t compileRuntimeGraph(
                 }
                 if (plan.dropsCallResultAt(i)) {
                     callBc->flags |= BytecodeHeader::kDropsResult;
+                }
+                if (plan.refActionsAt(i).empty()) {
+                    callBc->flags |= BytecodeHeader::kNoPositionRows;
+                }
+                if (!positionInputsMayHoldFailure(plan, i)) {
+                    callBc->flags |= BytecodeHeader::kNoInputFailure;
                 }
                 break;
             }
@@ -888,6 +934,15 @@ static bytecode_vec_t compileRuntimeGraph(
                     directCall.types);
                 if (plan.dropsCallResultAt(i)) {
                     callBc->flags |= BytecodeHeader::kDropsResult;
+                }
+                if (plan.refActionsAt(i).empty()) {
+                    callBc->flags |= BytecodeHeader::kNoPositionRows;
+                }
+                if (!positionInputsMayHoldFailure(plan, i)) {
+                    callBc->flags |= BytecodeHeader::kNoInputFailure;
+                }
+                if (calleeHasNoIncomingRows(*targetRuntimeGraph)) {
+                    callBc->flags |= BytecodeHeader::kNoCalleeFormals;
                 }
                 break;
             }
