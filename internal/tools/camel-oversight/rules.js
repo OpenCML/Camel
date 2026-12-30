@@ -661,7 +661,8 @@ export const RULES = [
     {
         // The host keeps every session's history in its own heap, and reaching the heap limit stops
         // the host with every session in it. Two thresholds: at the first the coordinator learns what
-        // frees memory and what does not; at the second the owner chooses a moment to restart.
+        // frees memory and what does not; at the second every lane commits and pauses, which lets the
+        // collector run, and a restart is asked for only when the pause does not bring the heap down.
         id: 'host-memory',
         level: 'wake',
         hold: 0,
@@ -686,7 +687,7 @@ export const RULES = [
             if (share === null || share < 0.85) return null
             return {
                 key: 'high',
-                text: `${heapLine(memory, share)}快到顶了：车道把手上的改动提交到自己的枝上，负责人找空当重启 DSH（启动时加大上限：$env:NODE_OPTIONS = "--max-old-space-size=16384"），不要等它自己崩。`,
+                text: `${heapLine(memory, share)}快到顶了：全部车道做完手上这一步就提交到自己的枝上，停约 10 分钟等回收，降到八成以下再隔两分钟放一条；停了还不降，就请负责人重启 DSH（堆上限照旧，不要调小）。`,
             }
         },
     },
