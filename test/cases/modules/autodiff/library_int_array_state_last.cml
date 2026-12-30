@@ -2,22 +2,21 @@
  * A loop whose state is an `int[]`, read out with `->last`, under the library's `grad`. An array of
  * integers has no member that moves: the tangent of an integer is not a value of a wider type, so
  * neither the integer nor an array of them has a direction of its own, and design principles 12.1
- * give the array of them the gradient type it already has and no tangent besides. The lift therefore
- * carries the state as it is, and it must not start pairing the array merely because an array is
- * also the shape a collected value has.
+ * give the array of them the gradient type it already has and no tangent besides.
  *
- * The program stops in the forward lift. With the 1177 slot law `(int[], int)` has no tangent slot
- * of its own: its zero is not one this code can write by type alone (an `int[]` zero needs the
- * value's shape), so `liftTangentOf` answers the empty tuple, while the two members are each a
- * typed zero slot and lift as pairs. The loop's state ports are carried as they are (`pairOf` gives
- * the array and the integer no tangent space), so the body's result has no lifted copy and `jvp`
- * refuses this loop by name (`READING_REFUSAL`, `transform=jvp`, `cause=loop`), on both back ends,
- * before `split` is reached and with nothing on stdout. The refusal is a gap, not the goal: this
- * program should compute 6.0 (the state stays `[1, 2]` and ends at `i = 4`, so the weight's
- * derivative is `len(xs) + i = 6`); when the loop can carry the integer-array member, this case
- * should check the number. Until then the case pins the named refusal: the state is neither lifted
- * with a tangent beside it nor paired, and a lift that started pairing the array would print a
- * number here instead of refusing.
+ * The state tuple `(int[], int)` has no tangent space of its own (a tangent of the whole is a
+ * tangent of every part, and an integer has none), so `liftTangentOf` answers the empty tuple. Both
+ * members are typed zero slots all the same -- the zero of an `int[]` is its `zeros_like`, the zero
+ * of an `int` a constant -- so the state lifts member by member: each member at its own lift, the
+ * array paired with its zero and the integer paired with its zero. The loop runs in terminal mode:
+ * its value is the record of the final state and the rounds it delivered, held at the plain state
+ * type, and the branch the `->last` reader answers through carries the boundary form (the tuple of
+ * the members' lifts) that the exit of the lifted function states. The weight's derivative is the
+ * derivative of the weight.
+ *
+ * The case checks the two library engines against each other and the value against central
+ * differences (`all_same=true`): the derivative is read off the program's own behaviour rather
+ * than pinned here.
  */
 import { grad as engine_grad } from autodiff
 import { abs } from math
