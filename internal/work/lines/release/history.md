@@ -1499,3 +1499,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - 68f：落点 `9b8583e7ea4`（含 1300 尖 `26822db48156` 与 1273 尖 `00a011aaad`；并入到达 `34e08fee9024`＝1301 卡面更新）；build 后 regen、checks 全 0；moved 9218→9220（+2）。
 - **1300 卡关**（旧装第 14 项 FAIL 已证、新装过；30 plan 129/129；`-Changed` NEW 0；冷编译无 >1% 稳定变慢；规则 29/30 全列）。
 - **1273 卡不关**：绿的部分落地（1250 两慢例 8/8、int_array_state_last 中心差分、split 守卫、vmap with 行数），余段按 D-1231-51 次序另开卡 1315（array:sum_f）→1316（四形状之元组与数组）→1317（loop_to_each 多收集+反向归约循环），每段单独交。
+
+## 2026-12-31T06:45+08:00 418（钉 `35d9b1b88fc1`）新红 1 条未发布；开 1319 + 卡表行；68g=1298
+- 418 判 `new red`：`linear.loops loops.grad_struct_array_name_types`（归因 68e=1295 `builder_with.cpp` `visitWithNode` 的 `typedArgumentExpectedOf` 新用点）；已开卡 **C-1319**（frontend-dedup）并加卡表行（`2026-12-30-promotion-reds-cards.tsv`）；已令晋级席 `publish --job 20261230-222929-35d9b1b8` 重判发布、随后起 419（钉届时尖，含 68f）；修复派 1295 原车道 lane-rule-engine-b。
+- 68g 起批：**1298@`fb0bc62494`** 单条（见架构 1298 history）。
+- 慢层重测（run 063352_10220）：1310–1314 转绿已关；1309 仍红（`selftest/run.mjs:1909` summary 重跑期望 2/2 vs fixture 3/3；9a19996ec6 只改 console 一半）→ 派 lane-reds-448 改一行并重跑。
