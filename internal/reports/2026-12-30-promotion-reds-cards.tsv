@@ -133,4 +133,4 @@ compile.module_cache_rule_declarations	rule_declarations.kinds_and_guard	C-1216-
 modules.module_cache_ownership	ring_units.ownership	C-1216-1158
 compile.module_cache_invalidation	table.readback_invalidation	C-1216-1153
 # New reds of the layer on the 3.5 block format (the block was raised and the reading expectation was not; the 3.6 bump moves it): to C-1216-1186.
-tools.unitcache	body_bytes_survive_a_write_and_a_read	C-1216-1186
+tools.unitcache	tools.unitcache.body_bytes_survive_a_write_and_a_read	C-1216-1186
