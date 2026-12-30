@@ -39,3 +39,8 @@ done = "只读盘点页先交；随后按段做到：带体形参规则、loop/e
 id = "C-1216-1274"
 do = "09_streams:84 示例 find 于开区间期望 8；实跑 prelude.cml:1456 RangeWithoutEnd（open range has no rounds）。判 find 对开区间该惰性/流式（修实现）还是示例/文档错（改文档+期望，规则 29）；按裁定落地，用例 streams_find 随之转绿。"
 done = "裁定依据（设计原则/streams 设计页）写明；实现或文档+期望按裁定统一；streams_find 用例绿；-Changed NEW 0；树净/底/尖。"
+
+[[card]]
+id = "C-1216-1283"
+do = "慢层老红 S4：ONNX 导出拒绝 7 条（export_array_fold、ort_library_gradient、loop_collect_* 5 例）：is_empty_arr/last_arr/loop-state 类型无 lowering；补 lowering 或按规格点名拒绝（与 868 同文件）。"
+done = "7 条转绿或按规格点名拒绝（规则 29 单列）；-Changed NEW 0；树净/底/尖/merge-tree。"
