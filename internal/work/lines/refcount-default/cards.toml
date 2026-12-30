@@ -62,16 +62,6 @@ do = "构造小对象时不再另造临时数组：shaped_operators.cpp#runConst
 done = "alloc_small、spectral_norm、binary_trees 每次构造堆分配次数减一；四后端输出不变；-Changed NEW 0；树净/枝底/尖。"
 
 [[card]]
-id = "C-1216-1227"
-do = "把三份基准（classic/binary_trees、classic/fannkuch、rq1/mandelbrot）的 loop...for 结果改成 ->last 写法入库；再把 benchmarks/ 下全部 .cml 用现尖各编一遍（只编不跑），编不过的一次改完；不加新闸门。"
-done = "三份基准现行写法入库；benchmarks/ 全部 .cml 现尖可编（编不过的逐条列改法）；-Changed NEW 0；树净/枝底/尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1230"
-do = "518 后续找 fib 变慢（call-cost.cn.md 施工次序四步，每步一笔）：①nvm 调用取锁/查表（N1，先单独交、进最近批）；②fvm 借用/计数槽布尔（F1、F2）；③无钩子快路与 PICK（F3、F4）；④故障切换分发（F5、N2）；每步附 fib fvm/nvm 指令数前后（WSL perf/callgrind），补看 jit 蹦床 F1/F2；仍慢两成再二分。"
-done = "四步各一笔读数（N1、F1/F2、F3/F4、F5/N2）与 fib fvm/nvm 指令数前后；先交第 1 步进最近批；补看 jit 蹦床；仍慢两成再二分；树净/枝底/尖。"
-
-[[card]]
 id = "C-1216-1233"
 do = "循环结果只被 last/last_or 取最后一项时，应只留最后状态、分量照样拆槽，不为交付每轮造元组；先查 planStateComponents L488-497 为什么没走已有的 last-only 路；修在图上事实、不按函数名。与 850 同处；p6 在 850 后接或顺带。"
 done = "mandelbrot/a4_permute/alloc_small 重量（自动字节、纯执行、墙钟）；last 用法只留末状态的读数/规格依据；-Changed NEW 0；树净/枝底/尖/merge-tree。"

@@ -1094,3 +1094,5 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-30T22:36+08:00 重启前交接快照（frontend-dedup）
 - 1224 `bd861b8ddf`（底 84e3；-Changed 6380/6363/5/12 NEW 0）批 62 在编；1214 `e3e6bcb4af`（内容同 d96a98092a）等 1224 落点→`rebase --onto`→四后端 `-Changed` 终读→批 63；1252（下标元素类型收进检查器 fit、删 1224 的 (b) 例外）`lane-rule-engine-b` 只读定因中，等 1224 落点起枝；1251 待派；1235 等 S5。
 - 1154 在 language 线：`e31910f1e4` 换底中（`resources.cpp` 两侧都留）；交回 → 批 63。
+
+## 2026-12-30T22:40+08:00 关卡 C-1216-1224（3ccbd06baf）：组函数值按值调用选中：开放 extent 数组实参 Undecided、recordNoMatch 加回、组声明共享；-Changed 6380/6363/5/12 NEW 0；落批 62（d42ea3eb5f）。

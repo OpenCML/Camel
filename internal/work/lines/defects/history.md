@@ -2704,3 +2704,9 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 - **批 62 在编**（merge-seat-2，22:31 起，底 `ca75c75fcc`，410 记录 `1c484ffb52` 落下后自动重并）：1247 `d0cecfcc81`、1238 `e47816859fd`、1227 `3a2455bb62`、1224 `bd861b8ddf`、1230-F3/F4 `44e9ef7257`。落点出来后：转 1214 换底、关 1224 卡、给 1230 关卡。
 - **在办**：1241 `lane-exec-unify`（`simplify_growth_budget.table_is_not_an_owner`+`regions.survive_optimization_body`；410 记这 2 条随卡 1241 带发）；1244 `lane-fact-layer`（**410 后 `table.readback_invalidation` 已转绿 → 1244 可能不再复现**：先在 84e3 安装上 `-Entry` 复核；绿则关 1244，转 1251 或 1225/1226；探针枝用 `lane/C-1216-1244-<desc>`，别叫 `tmp/…`）；1177/1239 `lane-reds-448`（`e2bf7b4ceb` 换底 ca75；**只补跑被截断的 201 项、先报最耗时前五**；`grad_vmap_f` 4 条+7 种写法若绿先交回；别整趟 `-Changed` 重来）。
 - **待派**：1251（无依赖，frontend-dedup：builder 组规则普通实参进入重试 + slice<0,2> 折叠 with 默认）、1252（rule-engine-b 只读定因中，等 1224 落点）、1225/1226 等 1177、1189 等 1128；1154 在 language（换底 `e31910f1e4`）。
+
+## 2026-12-30T22:38+08:00 关卡 C-1216-1244（16bb857423）：84e3 上已绿、84e3^ 上红：引入笔 1219 的 da3a1cc650d，修 16bb857423 随 84e3 落；本卡无码改动，410 读数里该条无红。
+
+## 2026-12-30T22:40+08:00 关卡 C-1216-1238（78162c3305）：debug walkloop 断言转绿（4 文件）；落批 62（d42ea3eb5f）。
+
+## 2026-12-30T22:40+08:00 关卡 C-1216-1247（f6500c3cd0）：数值数组打印按元素类型（7 文件）；落批 62（d42ea3eb5f）。

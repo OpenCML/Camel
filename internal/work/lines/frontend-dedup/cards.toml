@@ -4,11 +4,6 @@ do = "D-1230-66：`xs->append<5>` 等 with 实参未自动装入是缺陷：`ove
 done = "with 与普通实参同一判断、无 with 专属分支；`xs->append<5>` 等装入成立（四后端）；表驱动用例（普通/with×原生/Camel×T?/T!）＋反方向拒绝一条；`-Changed` 对 402/404 表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1224"
-do = "重载组函数值绑定 ()：f 是重载组占位时按值调用选择（() → 值调用选择）走通，删掉 1159 保留的兜底（tree.cml:62:19 的 bump/shift 等 fast 兜底 11 条 = tree_callable_names 6 条 + tree_operations tree_map 5 条）；() 占位与具体 Function 两情形都核。"
-done = "重载组占位的正例四后端过（或按规格点名拒绝）；兜底删除；ckpt 全量 fast 兜底 11 条归 0（8 bump + 3 shift，tree.cml:62:19）；-Changed NEW 0；树净/枝底/尖。"
-
-[[card]]
 id = "C-1216-1235"
 do = "资源推断移到检查阶段：函数类型在检查时一次定下、建图器不改，按调用图强连通分量推进；删掉建图器里给记录类型补推断资源那个函数（D-1230-111）。前置 one-builder S5（单位＝强连通分量，未开卡）。续 1209：先绑定替换再走普通形参入口（enterParameters）；recordedType 两处在 S5 落时删。"
 done = "检查阶段推出全部函数类型资源（含闭包/组合），记录类型自带；建图器补资源函数删除、grep 为 0；与 docs/design/types/README.cn.md 99–103 行一致；-Changed NEW 0；树净/枝底/尖。"
