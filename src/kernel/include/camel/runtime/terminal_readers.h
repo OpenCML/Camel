@@ -46,6 +46,7 @@
 #include "camel/runtime/stream_constructs.h"
 
 #include <algorithm>
+#include <functional>
 #include <vector>
 
 namespace camel::runtime {
@@ -68,7 +69,16 @@ class SequenceFactReader {
         }
     }
 
+    /// A reader whose answers come from the caller's function table rather than from a program
+    /// scope: the execution plan holds the sequence use of every callee its walk reaches
+    /// (`CalleeSequenceUseOf`, exec_plan.h), so the plan asks it without a program in hand.
+    explicit SequenceFactReader(std::function<camel::core::SequenceUse(const GCGraph &)> calleeUse)
+        : calleeUse_(std::move(calleeUse)) {}
+
     camel::core::SequenceUse of(const GCGraph &callee) const {
+        if (calleeUse_) {
+            return calleeUse_(callee);
+        }
         if (!scope_ || !*scope_ || !scope_->covers(callee)) {
             return camel::core::SequenceUse::None;
         }
@@ -77,6 +87,7 @@ class SequenceFactReader {
 
   private:
     std::optional<camel::facts::ProgramScope> scope_;
+    std::function<camel::core::SequenceUse(const GCGraph &)> calleeUse_;
 };
 
 /// The operator or function call `ref` is, when it reads the sequence `value` as its first normal

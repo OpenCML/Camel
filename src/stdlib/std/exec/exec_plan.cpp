@@ -14,6 +14,7 @@
 #include "camel/runtime/resources.h"
 #include "camel/runtime/slot_table.h"
 #include "camel/runtime/storage_reuse.h"
+#include "camel/runtime/terminal_readers.h"
 
 #include "camel/execute/fork_points.h"
 
@@ -482,21 +483,45 @@ stateTupleOf(const camel::core::type::Type *type, bool terminal = false) {
 /// both its construction and the entry tuple's are artefacts of the state being several values --
 /// the entry is the last state made into a value when the loop leaves -- so both are elided and the
 /// tape's one cell is written at the exit from the loop's value tuple (ExecLoop::lastOnlyEntryKind,
-/// loop_frame.h `lastOnlyEntryOf`). A loop that collects more, delivers its rounds, or hands out a
-/// run per round is not one of these.
+/// loop_frame.h `lastOnlyEntryOf`). A loop that collects more, delivers a collection, or hands out
+/// a run per round is not one of these.
 ///
-/// A repetition that delivers its rounds as a stream is none of these: the tuple the body makes is
-/// the position that round hands out, so it is the value of the round and not an artefact of the
-/// state being several values -- eliding it would give the sequence one tuple for every position.
+/// A repetition that delivers its rounds as a stream is planned the same way when its sequence is
+/// read only for the last round or the count (the plan's sequence-use fact of every reader,
+/// terminal_readers.h `loopDeliveredSequenceAsksLastOrCountWith`) and the positions are the state
+/// the head declares: the tuple the body makes is the position each round hands out, and while any
+/// round's tuple can be read it is the round's value rather than an artefact of the state being
+/// several values. When `last`/`last_or` asks the last round alone and a count asks the round count
+/// alone, no earlier round's tuple is read: the tuple is the state the loop leaves with, and the
+/// loop's one value tuple, made when the loop starts and brought up to date from the components a
+/// round writes, is the only one a round hands out. A reader of the first round reads a position
+/// before the state the loop keeps, so such a sequence is none of these.
 bool planStateComponents(
     const GCGraph &graph, const ControlRegions &regions, ExecPlan &plan, uint32_t bodyRegion,
-    gc_node_ref_t loopRef, ExecLoop &loop) {
+    gc_node_ref_t loopRef, ExecLoop &loop, const CalleeGraphOf &calleeOf,
+    const CalleeSequenceUseOf &sequenceUseOf) {
     const size_t states      = loop.stateCount;
     const size_t collections = loop.collectionCount;
     const size_t components  = states + collections;
-    if (loop.delivers || loop.terminalRecord || states < 2 || loop.valueType == nullptr ||
-        (collections != 0 && loop.valueType->size() != components)) {
+    if (loop.terminalRecord || states < 2 || loop.valueType == nullptr ||
+        loop.valueType->size() != components || loop.handsOutARun) {
         return false;
+    }
+    if (loop.delivers) {
+        // A delivered sequence's positions are the state the round hands out: a loop that collects,
+        // or whose positions expose only part of the state, hands out a value per round that is not
+        // the state the loop keeps.
+        if (collections != 0 || loop.positionCount != 0) {
+            return false;
+        }
+        const camel::runtime::terminal_readers_detail::SequenceFactReader facts(sequenceUseOf);
+        if (!camel::runtime::terminal_readers_detail::loopDeliveredSequenceAsksLastOrCountWith(
+                graph,
+                calleeOf,
+                facts,
+                loopRef)) {
+            return false;
+        }
     }
     // A loop that collects keeps the last round's entry alone in every collection slot: a slot
     // nothing reads or one read only for its length is not last-only, and a loop with more slots
@@ -1628,7 +1653,15 @@ void buildLoopTables(
         // (ExecLoop::lastOnlyEntryKind), the plan eliding the constructions of both. An EACH has
         // no state to keep, so the question is not asked of it.
         if (!each) {
-            planStateComponents(graph, *regions, plan, bodyRegion, ref, loop);
+            planStateComponents(
+                graph,
+                *regions,
+                plan,
+                bodyRegion,
+                ref,
+                loop,
+                calleeOf,
+                sequenceUseOf);
         }
         // Who returns the own reference of the round's result: the table's one answer
         // (`ExecLoop::RoundReturn`, read by the handover, the round rows and the loop-owned state
