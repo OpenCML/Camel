@@ -312,3 +312,6 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - 本地已合 develop 的枝清掉 30 条（merged 9 ≤ 20）；CI run 52782055380 linux-x64、win-x64 两腿红，红名归属待 merge-seat-2 抓。
 
 ## 2026-12-31T00:54+08:00 关卡 C-1216-1257（5fd0d10890）：落批 64（5fd0d10890）；枝尖 351970ad53 为落点祖先；stdc++ 文档示例与源码一致（graph.cml 例子修）。
+
+## 2026-12-31T01:52+08:00 C-1216-1249 收下（nvm-residual）
+- 枝 `628270d10c`（`ff8204a26a` step 3 context 头 + `628270d10c` step 4 program 头；底 `8d0d3ccf13`；353 files +694/−380；树净、merge-tree 对 `51208b1b25` 干净）。`-Changed base 5fd0d10890` 366 files：total 10835/pass 10709/fail 39/skip 59/skippedByBuild 41/known 28；`[NEW] 0 vs 411`；39=36（410 表）+3（411-only：no_env_switches→1259、int_array_state_last×2→1260）。**认 `program.h` 180**（目标 179 为模型：178 实测 TU＋未编译 probe `repro.cpp`；实际 180=178+`fvm/eachrangevm.cpp`、`fvm/inspectvm.cpp` 文本 include `gotovm.cpp`；不再追 1）；`context.h` 233（底 469）、`runtime/graph.h` 407、`context_fwd.h` 483、`program_fwd.h` 35 文件 368 TUs；gauge failed 0、units 894/headers 960。规则 29 无（test 只改 include）；规则 30：step 3 五处内联体搬家（`tagParameterType`/`collectFieldTagUse`/`declaringModuleIdentityOf`/`gct::Builder`/`gir::Builder`），step 4 `RunPrograms::of` 一处（声明 `graph_runtime_support.h:102`、定义 `graph_runtime_support.cpp:95`，旧内联体删）。进批 65。
