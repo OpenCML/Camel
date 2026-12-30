@@ -1,0 +1,14 @@
+// Nested grad with a moving capture: outer(x) = x * grad(inner)<1.0>(), where inner is
+// func<y: float>() { y * x + y } so grad(inner)<1.0>() is d(inner)/dy at y = 1.0.
+// At x = 1 the outer gradient is v + x * dv/dx with v = d(inner)/dy.
+import { grad } from vjp
+
+with <x: float>
+func outer() => float {
+    return x * grad(func <y: float>() { y * x + y })<1.0>()
+}
+
+func main() sync {
+    let d = grad(outer)<1.0>()
+    'grad_capture_v5 x=1.0 d={}'->format<d>->println
+}

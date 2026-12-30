@@ -447,6 +447,41 @@ struct LiftState : WalkState {
     bool implBuilt = false;
 };
 
+/// The closure a lift makes over a **function value the body computed**: the captures are the
+/// values that function closes over, which move here (the leaves of the lifted graph that computes
+/// it), not the function value itself. A function place has no direction of its own
+/// (`liftTangentOf` is the empty tangent): a closure that closed over the function value would hand
+/// the cut an empty direction slot for a value that depends on a moving capture. With the captures
+/// laid out as the values themselves, the capture table and the cut's parameter table carry every
+/// direction (`liftedCaptureLayoutOf`), and the lifted code rebuilds the function value from them.
+/// The description is the lifting graph's own: the closure slots (the values, then their
+/// directions), the nodes of the rebuild and where the code's captures take them.
+struct FlattenedClosure {
+    /// The graph the rebuild's nodes stand in (the lift that made the closure).
+    camel::runtime::GraphId parent = camel::runtime::kInvalidGraphId;
+    /// The lifted code's capture ports, in the code's capture order.
+    size_t captureCount = 0;
+    /// The closure slots, in the order the lifted code's closure tuple holds them: the value slots
+    /// (one per value the capture table closes over), then the direction of each. `slotValues`
+    /// names the parent's node per value slot, `slotDirections` the parent's node per direction.
+    std::vector<gc_node_ref_t> slotValues;
+    std::vector<gc_node_ref_t> slotDirections;
+    /// Per value slot: the source type it is the lift of (the port's own type when it is a lifted
+    /// self, `liftedCaptureLayoutOf`), the port type the lifted code takes, and the direction's
+    /// port type.
+    std::vector<camel::core::type::Type *> slotSourceTypes;
+    std::vector<camel::core::type::Type *> slotValueTypes;
+    std::vector<camel::core::type::Type *> slotDirectionTypes;
+    /// Per capture of the code: the first value slot it takes, how many it takes, and the parent
+    /// node of its lifted value when that value is rebuilt from the slots (invalid when the
+    /// capture is one value slot of its own).
+    std::vector<size_t> captureSlot;
+    std::vector<size_t> captureSlots;
+    std::vector<gc_node_ref_t> captureRebuilt;
+    /// The parent's nodes the rebuild reads, parents before children.
+    std::vector<gc_node_ref_t> dag;
+};
+
 /// The bodies of the program's `#impl` functions by kernel URI. A body that is built on its own
 /// kernel (the scalar `exp` at `float` is `T(exp_kernel(x))`, and the kernel of that instance is
 /// the `math:exp_d` the body calls) has no meaning beyond the atom: the kernel is the primitive
@@ -600,7 +635,7 @@ bool liftGraph(
     camel::runtime::GraphId source, camel::runtime::GraphId member, std::ostream &os,
     JvpGraph &refusal, uint32_t movingWith = 0, bool helpersInlined = false,
     const ::Function *closure = nullptr, const ::Function *codeValue = nullptr,
-    bool answersInlined = false);
+    bool answersInlined = false, const FlattenedClosure *flatten = nullptr);
 
 bool liftDeclaredReverse(
     LiftState &state, const camel::runtime::GCGraph &function, camel::runtime::GraphId self,
@@ -1234,6 +1269,11 @@ struct JvpLift {
     /// references (a callee graph, a closed-over function value code) resolve in. Null for the
     /// graph the lift started in.
     const ::Function *codeValue = nullptr;
+    /// The closure layout this lift was made with when the lift is of a code a closure was made
+    /// over with its captures flattened (`FlattenedClosure`): the lifted code's capture ports are
+    /// the slots named there instead of the source code's captures, and the capture the closure
+    /// closed over is rebuilt from them in this graph. Null for every other lift.
+    const FlattenedClosure *flatten = nullptr;
     /// The program this graph's references resolve in: where its own references resolve. The build
     /// one (the rule family) is the group's program; the two differ for the lift of a captured
     /// function value code, which the run time built in another program: the value that code
@@ -2945,10 +2985,25 @@ struct JvpLift {
         }
         return nullptr;
     }
-    std::optional<GraphId>
-    liftedCalleeFor(GraphId calleeId, const rt::GCGraph &callee, uint32_t moving) {
+    std::optional<GraphId> liftedCalleeFor(
+        GraphId calleeId, const rt::GCGraph &callee, uint32_t moving,
+        const FlattenedClosure *flatten = nullptr) {
+        // A closure the lift makes over a flattening capture (`FlattenedClosure`) is a different
+        // lift of the same code: its captures are the flattened slots, not the code's captures.
+        // It is filed apart from the code's other lifts, under the parent that makes it.
+        uint32_t variant = moving;
+        if (flatten != nullptr) {
+            uint64_t shape = static_cast<uint64_t>(camel::runtime::toValue(flatten->parent)) *
+                             0x9E3779B97F4A7C15ULL;
+            for (const gc_node_ref_t rebuilt : flatten->captureRebuilt) {
+                shape = (shape ^ static_cast<uint64_t>(rebuilt)) * 0x100000001B3ULL;
+            }
+            shape ^= static_cast<uint64_t>(flatten->slotValues.size()) * 0x9E3779B1U;
+            shape ^= static_cast<uint64_t>(flatten->dag.size()) * 0x85EBCA77U;
+            variant = 0x20000000U | static_cast<uint32_t>(shape & 0x1FFFFFFFULL);
+        }
         const WalkState::LiftedCallee once = state.liftedCalleeOnce(
-            calleeKey(calleeId, moving),
+            calleeKey(calleeId, variant),
             "jvp",
             callee.name(),
             callee.nameComesFromSource());
@@ -3061,7 +3116,9 @@ struct JvpLift {
                            moving,
                            false,
                            nullptr,
-                           codeValue)) {
+                           codeValue,
+                           false,
+                           flatten)) {
             refusal = std::move(sub);
             return std::nullopt;
         }
@@ -3321,11 +3378,12 @@ struct JvpLift {
         std::string_view functionName, camel::runtime::GraphId sourceId,
         camel::runtime::GraphId memberId, std::ostream &stream, JvpGraph &refused, uint32_t moving,
         FunctionType *const typeOfSource, FunctionType *liftedSignature,
-        const ::Function *closureValue = nullptr, const ::Function *codeValueArg = nullptr)
+        const ::Function *closureValue = nullptr, const ::Function *codeValueArg = nullptr,
+        const FlattenedClosure *flattenArg = nullptr)
         : state(liftState), function(sourceFunction), name(functionName), source(sourceId),
           member(memberId), os(stream), refusal(refused), movingWith(moving),
           sourceType(typeOfSource), signature(liftedSignature), context(liftState.context),
-          codeValue(codeValueArg), group(liftState.group),
+          codeValue(codeValueArg), flatten(flattenArg), group(liftState.group),
           transaction(liftState.group.transaction(memberId)), store(sourceFunction.nodeCount()),
           copyOf(store.chain), copied(store.copied), valueOf(store.half), tangentOf(store.side) {
         if (closureValue != nullptr) {
@@ -3396,6 +3454,25 @@ struct JvpLift {
     /// node is not a bind, its code is not reachable from this lift's program, or a direction the
     /// lifted code takes cannot be written.
     std::optional<gc_node_ref_t> liftedBindOf(gc_node_ref_t ref, Type *type);
+    /// The captures a closure the body made closes over, when a capture is a function value the
+    /// body computed: the parent's value leaves (in the order met), their directions and source
+    /// types, and the parent nodes the rebuild reads (appended to `dag`, parents before children).
+    /// Nothing when `captured` is not a lifted self this lift computed from its own moving values.
+    std::optional<std::vector<gc_node_ref_t>> flattenedCaptureOf(
+        gc_node_ref_t captured, std::vector<gc_node_ref_t> &leafDirections,
+        std::vector<camel::core::type::Type *> &leafTypes, std::vector<gc_node_ref_t> &dag,
+        std::unordered_set<gc_node_ref_t> &seen);
+    /// The flattened closure a `Bind` node's captures name: the spec the child lift rebuilds the
+    /// captured function values from, and the capture nodes the bind holds (the slots, then their
+    /// directions). Nothing when no capture is a function value this lift computed from its own
+    /// moving values, or when the rebuild cannot be stated completely.
+    struct FlattenedBind {
+        FlattenedClosure spec;
+        std::vector<gc_node_ref_t> captureNodes;
+    };
+    std::optional<FlattenedBind> flattenedBindOf(
+        const rt::BindPayload &bound, const std::vector<gc_node_ref_t> &values,
+        const std::vector<gc_node_ref_t> &directions);
     std::optional<bool> liftLoop(
         [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
         [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase);
@@ -5052,13 +5129,26 @@ JvpLift::liftedCapturedFunction(const ::Function *member, Type *type, uint32_t w
     // is the lift of a closure the body made, not this one. The call's moving `with` positions are
     // parameters of the lifted code beside them.
     const uint32_t moving = kMovingCaptures | withMoving;
-    std::string key       = std::to_string(rt::toValue(code->id()));
-    key += "|";
-    key += std::to_string(moving);
-    key += "|";
-    key += closureFingerprintOf(member);
-    const WalkState::LiftedCallee once =
-        state.closureCalleeOnce(key, "jvp", code->name(), code->nameComesFromSource());
+    // The lifted graph a captured function's code makes is registered in the table the callees are
+    // registered in (`liftedCalleeFor`, `WalkState::callees`): a lift of a code that reaches itself
+    // through the closure it captured meets its own graph there, already reserved, and uses it
+    // instead of lifting the code again. That table is the one place a lift says which lifted graph
+    // of a code is in flight, so the closure and the callee look up there together. What is shared
+    // is the lifted **graph** only: the captures a closure holds are bound by its own `Bind` below.
+    // Its key speaks about the graph's shape alone -- the code, the moving positions, and the
+    // function values the closure holds (a function member is lifted as a captured function of its
+    // own inside the graph's body, and the code each of them closes over is what the body is made
+    // of; `closureFingerprintOf`) -- and is kept apart from a callee's: a closure's lift reads
+    // function captures as closure members and a callee's reads them as ports, so the two are
+    // different graphs even for one code.
+    const uint64_t shape =
+        std::hash<std::string>{}(closureFingerprintOf(member) + "|" + std::to_string(moving));
+    const uint32_t variant             = 0x40000000U | static_cast<uint32_t>(shape & 0x3FFFFFFFULL);
+    const WalkState::LiftedCallee once = state.liftedCalleeOnce(
+        calleeKey(code->id(), variant),
+        "jvp",
+        code->name(),
+        code->nameComesFromSource());
     if (once.fresh) {
         JvpGraph sub;
         if (!liftGraph(
@@ -5177,6 +5267,238 @@ JvpLift::liftedCapturedFunction(const ::Function *member, Type *type, uint32_t w
     return made;
 }
 
+std::optional<std::vector<gc_node_ref_t>> JvpLift::flattenedCaptureOf(
+    gc_node_ref_t captured, std::vector<gc_node_ref_t> &leafDirections,
+    std::vector<camel::core::type::Type *> &leafTypes, std::vector<gc_node_ref_t> &dag,
+    std::unordered_set<gc_node_ref_t> &seen) {
+    if (captured == rt::kInvalidNodeRef || liftedSelfOf(captured) == rt::kInvalidNodeRef) {
+        return std::nullopt;
+    }
+    // The leaves: the ports this lift was handed -- the value and direction ports of the lifted
+    // signature, the `with` ports (declared withs and the captures handed as withs) and the
+    // closure ports -- each with the direction that moves with it. A node of the lifted graph
+    // that is none of these is a node of the rebuild; a port that is none of them is a port the
+    // closure the parent made cannot hand on.
+    std::unordered_map<gc_node_ref_t, gc_node_ref_t> directionOfLeaf;
+    std::unordered_map<gc_node_ref_t, gc_node_ref_t> valueOfDirection;
+    std::unordered_map<gc_node_ref_t, camel::core::type::Type *> sourceTypeOfLeaf;
+    const auto addLeaf =
+        [&](gc_node_ref_t value, gc_node_ref_t direction, camel::core::type::Type *sourceType) {
+            if (value == rt::kInvalidNodeRef || direction == rt::kInvalidNodeRef ||
+                sourceType == nullptr) {
+                return;
+            }
+            // The capture ports are read after the with ports: a capture the lift was handed as a
+            // with is still a capture, and its direction is the capture's own.
+            directionOfLeaf[value]  = direction;
+            sourceTypeOfLeaf[value] = sourceType;
+        };
+    for (size_t i = 0; i < valuePorts.size() && i < valueTypes.size(); ++i) {
+        if (i >= tangentPorts.size() || tangentPorts[i] == rt::kInvalidNodeRef) {
+            continue;
+        }
+        addLeaf(valuePorts[i], tangentPorts[i], valueTypes[i]);
+        valueOfDirection.emplace(tangentPorts[i], valuePorts[i]);
+    }
+    for (const auto &[original, port] : withPortOf) {
+        const rt::GCNode *const face = nodeOf(function, original);
+        camel::core::type::Type *const type =
+            face != nullptr ? const_cast<Type *>(face->dataType()) : nullptr;
+        addLeaf(port, zeroDirectionOf(type, port), type);
+    }
+    for (const auto &[original, port] : capturePortOf) {
+        const rt::GCNode *const face = nodeOf(function, original);
+        camel::core::type::Type *const type =
+            face != nullptr ? const_cast<Type *>(face->dataType()) : nullptr;
+        if (const auto moving = captureTangentPortOf.find(original);
+            moving != captureTangentPortOf.end()) {
+            addLeaf(port, moving->second, type);
+            valueOfDirection.emplace(moving->second, port);
+        } else {
+            addLeaf(port, zeroDirectionOf(type, port), type);
+        }
+    }
+    std::vector<gc_node_ref_t> leaves;
+    std::unordered_map<gc_node_ref_t, size_t> leafAt;
+    const std::function<bool(gc_node_ref_t)> reachedLeaf = [&](gc_node_ref_t at) -> bool {
+        if (const auto valueLeaf = valueOfDirection.find(at); valueLeaf != valueOfDirection.end()) {
+            if (valueLeaf->second != at) {
+                return reachedLeaf(valueLeaf->second);
+            }
+        }
+        const auto direction = directionOfLeaf.find(at);
+        if (direction == directionOfLeaf.end()) {
+            return false;
+        }
+        if (leafAt.emplace(at, leaves.size()).second) {
+            leaves.push_back(at);
+            leafDirections.push_back(direction->second);
+            leafTypes.push_back(sourceTypeOfLeaf.at(at));
+        }
+        return true;
+    };
+    const std::function<bool(gc_node_ref_t)> visit = [&](gc_node_ref_t at) -> bool {
+        if (at == rt::kInvalidNodeRef) {
+            return false;
+        }
+        if (const auto valueLeaf = valueOfDirection.find(at); valueLeaf != valueOfDirection.end()) {
+            return reachedLeaf(valueLeaf->second);
+        }
+        if (directionOfLeaf.contains(at)) {
+            return reachedLeaf(at);
+        }
+        const auto &edit = transaction.edit();
+        if (at >= edit.nodeSlotCount()) {
+            return false;
+        }
+        const rt::DraftNode *const node = edit.node(at);
+        if (node == nullptr) {
+            return false;
+        }
+        // A node of a branch arm or a loop body belongs to its region: the rebuild copies nodes
+        // into the body region only, and a node outside it is not a value the closure's body
+        // computed on the way to the closure. An annotation region (`Inline`, `Block`, `Atomic`)
+        // only records where a node came from and is looked through
+        // (`camel::runtime::isControlRegionKind`): a call the front end inlined is still a value
+        // the body computes on the way to the closure.
+        for (uint32_t region = node->header.region; region != 0;) {
+            if (region >= edit.regionCount()) {
+                return false;
+            }
+            const rt::GCRegion &one = edit.region(region);
+            if (rt::isControlRegionKind(one.kind)) {
+                return false;
+            }
+            region = one.parent;
+        }
+        switch (node->header.kind) {
+        case rt::GCNodeKind::Data:
+            if (node->header.dataIndex >= 0 || node->header.dataType == nullptr) {
+                return false;
+            }
+            break;
+        case rt::GCNodeKind::Oper:
+        case rt::GCNodeKind::Func:
+        case rt::GCNodeKind::Bind:
+            break;
+        default:
+            // A port the lift was not handed, or a node whose value the closure cannot be
+            // rebuilt from here: not a closure the flatten names.
+            return false;
+        }
+        if (!seen.insert(at).second) {
+            return true;
+        }
+        for (const gc_node_ref_t in : edit.normInputsOf(at)) {
+            if (!visit(in)) {
+                return false;
+            }
+        }
+        for (const gc_node_ref_t in : edit.withInputsOf(at)) {
+            if (!visit(in)) {
+                return false;
+            }
+        }
+        dag.push_back(at);
+        return true;
+    };
+    if (!visit(captured) || leaves.empty() || dag.empty() || dag.back() != captured) {
+        // The captured value is itself a place the lift was handed (a function parameter, a
+        // capture of the lift's own closure): there is no graph of this lift to rebuild it from.
+        return std::nullopt;
+    }
+    return leaves;
+}
+
+std::optional<JvpLift::FlattenedBind> JvpLift::flattenedBindOf(
+    const rt::BindPayload &bound, const std::vector<gc_node_ref_t> &values,
+    const std::vector<gc_node_ref_t> &directions) {
+    if (bound.captures.size() != values.size() || directions.size() != values.size()) {
+        return std::nullopt;
+    }
+    const auto typeOfNode = [&](gc_node_ref_t node) -> Type * {
+        const auto *const face = transaction.edit().node(node);
+        return face != nullptr ? face->header.dataType : nullptr;
+    };
+    std::vector<std::optional<std::vector<gc_node_ref_t>>> flattened(bound.captures.size());
+    std::vector<std::vector<gc_node_ref_t>> flattenedDirections(bound.captures.size());
+    std::vector<std::vector<Type *>> flattenedTypes(bound.captures.size());
+    std::vector<gc_node_ref_t> dag;
+    std::unordered_set<gc_node_ref_t> seen;
+    bool anyFlattened = false;
+    for (size_t at = 0; at < bound.captures.size(); ++at) {
+        const rt::GCNode *const face = nodeOf(function, bound.captures[at]);
+        if (face == nullptr || face->dataType() == nullptr ||
+            face->dataType()->code() != TypeCode::Function) {
+            continue;
+        }
+        std::vector<gc_node_ref_t> leafDirections;
+        std::vector<Type *> leafTypes;
+        std::vector<gc_node_ref_t> attempt;
+        std::unordered_set<gc_node_ref_t> attemptSeen = seen;
+        if (const auto leaves =
+                flattenedCaptureOf(values[at], leafDirections, leafTypes, attempt, attemptSeen);
+            leaves.has_value() && !leaves->empty()) {
+            flattened[at]           = *leaves;
+            flattenedDirections[at] = std::move(leafDirections);
+            flattenedTypes[at]      = std::move(leafTypes);
+            dag.insert(dag.end(), attempt.begin(), attempt.end());
+            seen         = std::move(attemptSeen);
+            anyFlattened = true;
+        }
+    }
+    if (!anyFlattened) {
+        return std::nullopt;
+    }
+    FlattenedBind out;
+    FlattenedClosure &spec = out.spec;
+    spec.parent            = member;
+    spec.captureCount      = bound.captures.size();
+    spec.captureSlot.assign(spec.captureCount, 0);
+    spec.captureSlots.assign(spec.captureCount, 0);
+    spec.captureRebuilt.assign(spec.captureCount, rt::kInvalidNodeRef);
+    bool complete = true;
+    for (size_t at = 0; at < bound.captures.size() && complete; ++at) {
+        spec.captureSlot[at] = spec.slotValues.size();
+        if (flattened[at]) {
+            const std::vector<gc_node_ref_t> &leaves = *flattened[at];
+            spec.captureSlots[at]                    = leaves.size();
+            spec.captureRebuilt[at]                  = values[at];
+            for (size_t k = 0; k < leaves.size(); ++k) {
+                spec.slotValues.push_back(leaves[k]);
+                spec.slotDirections.push_back(flattenedDirections[at][k]);
+                spec.slotSourceTypes.push_back(flattenedTypes[at][k]);
+                spec.slotValueTypes.push_back(typeOfNode(leaves[k]));
+                spec.slotDirectionTypes.push_back(typeOfNode(flattenedDirections[at][k]));
+                complete = complete && spec.slotValueTypes.back() != nullptr &&
+                           spec.slotDirectionTypes.back() != nullptr;
+            }
+        } else {
+            const rt::GCNode *const face = nodeOf(function, bound.captures[at]);
+            Type *const memberType =
+                face != nullptr ? const_cast<Type *>(face->dataType()) : nullptr;
+            spec.captureSlots[at] = 1;
+            spec.slotValues.push_back(values[at]);
+            spec.slotDirections.push_back(directions[at]);
+            spec.slotSourceTypes.push_back(memberType);
+            spec.slotValueTypes.push_back(typeOfNode(values[at]));
+            spec.slotDirectionTypes.push_back(typeOfNode(directions[at]));
+            complete = complete && spec.slotValueTypes.back() != nullptr &&
+                       spec.slotDirectionTypes.back() != nullptr;
+        }
+    }
+    if (!complete) {
+        return std::nullopt;
+    }
+    spec.dag         = std::move(dag);
+    out.captureNodes = spec.slotValues;
+    out.captureNodes.insert(
+        out.captureNodes.end(),
+        spec.slotDirections.begin(),
+        spec.slotDirections.end());
+    return out;
+}
+
 std::optional<gc_node_ref_t> JvpLift::liftedBindOf(gc_node_ref_t ref, Type *type) {
     if (type == nullptr || type->code() != TypeCode::Function) {
         return std::nullopt;
@@ -5200,11 +5522,6 @@ std::optional<gc_node_ref_t> JvpLift::liftedBindOf(gc_node_ref_t ref, Type *type
     // lifted closure: a bind whose lift the law does not name is not lifted here.
     FunctionType *lifted = liftSignature(code->funcType(), kMovingCaptures);
     if (lifted == nullptr || !lifted->equals(tt::as_ptr<FunctionType>(type))) {
-        return std::nullopt;
-    }
-    const std::optional<GraphId> liftedCode =
-        liftedCalleeFor(bound->target, *code, kMovingCaptures);
-    if (!liftedCode.has_value()) {
         return std::nullopt;
     }
     // The captures, lifted where they are function values (`liftedValueOf`, the same place a fill
@@ -5236,6 +5553,32 @@ std::optional<gc_node_ref_t> JvpLift::liftedBindOf(gc_node_ref_t ref, Type *type
         Type *const memberType = face != nullptr ? const_cast<Type *>(face->dataType()) : nullptr;
         return captureDirectionOf(member, memberType);
     };
+    std::vector<gc_node_ref_t> captureDirections(bound->captures.size());
+    for (size_t at = 0; at < captureDirections.size(); ++at) {
+        captureDirections[at] = directionOf(at);
+    }
+    // A capture that is a function value the body computed closes over the body's moving values:
+    // the closure is made over those values themselves (`flattenedCaptureOf`), not over one
+    // function place whose direction is the empty tangent. The capture table the cut reads is
+    // then the moving values' own, and the lifted code rebuilds the function value from them.
+    if (const auto flattened = flattenedBindOf(*bound, values, captureDirections);
+        flattened.has_value()) {
+        const std::optional<GraphId> liftedCode =
+            liftedCalleeFor(bound->target, *code, kMovingCaptures, &flattened->spec);
+        if (!liftedCode.has_value()) {
+            return std::nullopt;
+        }
+        const gc_node_ref_t made =
+            transaction.edit().addBindNode(*liftedCode, type, flattened->captureNodes);
+        liftedSelves.insert(made);
+        transaction.edit().addDependency(*liftedCode);
+        return made;
+    }
+    const std::optional<GraphId> liftedCode =
+        liftedCalleeFor(bound->target, *code, kMovingCaptures);
+    if (!liftedCode.has_value()) {
+        return std::nullopt;
+    }
     const std::optional<std::vector<gc_node_ref_t>> captures =
         liftedClosureCaptureNodesOf(values, true, directionOf);
     if (!captures.has_value()) {
@@ -5510,6 +5853,32 @@ std::optional<bool> JvpLift::liftCall(
             const LiftedShape calleeLift = liftedShapeOf(calleeType);
             if (calleeLift.type != nullptr && !calleeLift.pair) {
                 liftedSignature = tt::as_ptr<FunctionType>(calleeLift.type);
+            } else {
+                // A closure of no ordinary parameter: the lift law names no lifted self for it by
+                // its type alone. The closure this body made over captures that move is lifted as
+                // the lifted code closed over the captures and their directions (`liftBind`,
+                // `liftedBindOf`), and that lifted closure's own type is the signature its call
+                // fills -- read it where the lift wrote the callee's lifted value. A closure whose
+                // captures move and whose lifted value the walk did not write here is the same
+                // lift of the closure's code, `liftSignature` with the captures moving.
+                const gc_node_ref_t liftedCallee =
+                    valueOf[calleeValue] != rt::kInvalidNodeRef
+                        ? valueOf[calleeValue]
+                        : (knownClosure != rt::kInvalidNodeRef ? knownClosure
+                                                               : copyOf[calleeValue]);
+                const rt::DraftNodeHeader *const liftedHeader =
+                    liftedCallee != rt::kInvalidNodeRef ? transaction.edit().header(liftedCallee)
+                                                        : nullptr;
+                Type *const liftedCalleeType =
+                    liftedHeader != nullptr ? const_cast<Type *>(liftedHeader->dataType) : nullptr;
+                if (liftedCalleeType != nullptr && liftedCalleeType->code() == TypeCode::Function &&
+                    isLiftedCalleeType(tt::as_ptr<FunctionType>(liftedCalleeType))) {
+                    liftedSignature = tt::as_ptr<FunctionType>(liftedCalleeType);
+                } else if (movingClosureFills.contains(calleeValue)) {
+                    if (FunctionType *liftedClosure = liftSignature(calleeType, kMovingCaptures)) {
+                        liftedSignature = liftedClosure;
+                    }
+                }
             }
         }
         if (liftedSignature != nullptr) {
@@ -6986,7 +7355,35 @@ std::optional<bool> JvpLift::liftOper(
                 // operator answers a lifted function whose split the cut cannot recover and the
                 // program then reads 0.0 for a derivative that has a value. Refuse the function
                 // member by name instead: the lift can only lift code it can read.
-                if (liftedUri != nullptr &&
+                // A closure the body made over captures that move has a code the lift can name:
+                // the operand's function is that closure, through `first_with_as_param` or as it
+                // stands, and its `Bind` names the code graph. The run-time operator reads that
+                // code from the closure the value carries, so the lift leaves the operator to it.
+                const bool closureOperand = [&]() {
+                    if (operandFace->kind != rt::GCNodeKind::Func) {
+                        return false;
+                    }
+                    const rt::GCGraph *const wrapper = calleeCodeAt(operands.front());
+                    if (wrapper == nullptr || !liftLeavesTransformWrapper(*wrapper)) {
+                        return false;
+                    }
+                    const auto args = function.normInputsOf(operands.front());
+                    if (args.empty()) {
+                        return false;
+                    }
+                    gc_node_ref_t g = args.front();
+                    if (const auto *gb = function.nodeBodyAs<rt::GCOperBody>(g);
+                        gb != nullptr && gb->uri() == "transforms:first_with_as_param") {
+                        const auto inner = function.normInputsOf(g);
+                        if (inner.size() != 1) {
+                            return false;
+                        }
+                        g = inner.front();
+                    }
+                    const auto bound = rt::bindOf(function, g);
+                    return bound.has_value() && !bound->captures.empty();
+                }();
+                if (!closureOperand && liftedUri != nullptr &&
                     std::string_view(liftedUri) == "transforms:lift_split_transpose" &&
                     answered.type != nullptr && !answered.pair) {
                     refusal.stop.construct =
@@ -7469,8 +7866,34 @@ std::optional<bool> JvpLift::liftBind(
     if (!captures.has_value()) {
         return std::nullopt;
     }
+    std::vector<gc_node_ref_t> captureNodes = *captures;
     if (capturesMove) {
         target = movingClosureConstants.at(ref).lifted;
+        // A capture that is a function value the body computed closes over the body's moving
+        // values: the closure is made over those values themselves (`flattenedCaptureOf`), not
+        // over the function place whose direction is the empty tangent. The bind holds the
+        // flattened slots, and the lifted code rebuilds the function value from them.
+        std::vector<gc_node_ref_t> captureDirections(bound->captures.size());
+        for (size_t at = 0; at < captureDirections.size(); ++at) {
+            captureDirections[at] = directionOf(at);
+        }
+        if (const auto flattened = flattenedBindOf(*bound, values, captureDirections);
+            flattened.has_value()) {
+            const camel::runtime::Program *const graphProgram = programOfGraph();
+            const rt::GCGraph *codeGraph =
+                graphProgram != nullptr ? graphProgram->graph(bound->target) : nullptr;
+            if (codeGraph != nullptr) {
+                if (const std::optional<GraphId> liftedCode = liftedCalleeFor(
+                        bound->target,
+                        *codeGraph,
+                        kMovingCaptures,
+                        &flattened->spec);
+                    liftedCode.has_value()) {
+                    target       = *liftedCode;
+                    captureNodes = flattened->captureNodes;
+                }
+            }
+        }
         // The lifted fill is typed by the lifted code's own signature (`liftSignature` with the
         // captures moving): the value the body holds is the lifted closure, whose type is the
         // lifted signature, not the source closure type it was made from.
@@ -7482,7 +7905,7 @@ std::optional<bool> JvpLift::liftBind(
             }
         }
     }
-    copyOf[ref] = transaction.edit().addBindNode(target, bindType, *captures);
+    copyOf[ref] = transaction.edit().addBindNode(target, bindType, captureNodes);
     if (movingClosureFills.contains(ref) && bindType != nullptr &&
         bindType->code() == TypeCode::Function) {
         // A closure the lifted code made over moving captures is the lifted self of the closure the
@@ -7639,68 +8062,236 @@ bool JvpLift::run() {
     {
         const std::vector<gc_node_ref_t> captures =
             function.view().ports(camel::graph::PortGroup::Capture);
-        const bool capturesMove                               = (movingWith & kMovingCaptures) != 0;
-        const camel::core::type::TupleType *const closureType = function.closureType();
-        const camel::core::type::TupleType *const layout =
-            capturesMove && closureType != nullptr && closureType->size() == captures.size()
-                ? liftedCaptureLayoutOf(closureType, true)
-                : nullptr;
-        for (size_t at = 0; at < captures.size(); ++at) {
-            gc_node_ref_t original = captures[at];
-            captureRefs.push_back(original);
-            captureIndexOf[original]      = at;
-            const rt::GCNode *captureNode = nodeOf(function, original);
-            camel::core::type::Type *captureType =
-                captureNode != nullptr ? captureNode->dataType() : nullptr;
-            if (captureType == nullptr) {
-                continue;
+        if (flatten != nullptr && flatten->captureCount == captures.size()) {
+            // The closure this lift was made over with flattened captures: the closure slots the
+            // parent named are the ports (`FlattenedClosure`), and the capture a slot stands for
+            // is the lifted value rebuilt from them in this graph -- the parent's lifted graph is
+            // copied here, its leaves the new ports. The capture table of the code is the same as
+            // any other lift of it; what it closes over is the moving values themselves.
+            const auto &parentEdit = state.group.transaction(flatten->parent).edit();
+            const size_t slots     = flatten->slotValues.size();
+            std::vector<gc_node_ref_t> slotValues;
+            std::vector<gc_node_ref_t> slotDirections;
+            slotValues.reserve(slots);
+            slotDirections.reserve(slots);
+            for (size_t i = 0; i < slots; ++i) {
+                camel::core::type::Type *const valueType = flatten->slotValueTypes[i];
+                if (valueType == nullptr) {
+                    continue;
+                }
+                const gc_node_ref_t port = transaction.edit().addPortNode(
+                    valueType,
+                    transaction.edit().allocateRuntimeSlot(valueType));
+                transaction.edit().appendClosureNode(port);
+                if (valueType != flatten->slotSourceTypes[i]) {
+                    // A value slot that is a lifted self (a function value the closure closed
+                    // over without flattening it): the port is the lifted closure itself.
+                    liftedSelves.insert(port);
+                }
+                slotValues.push_back(port);
             }
-            // The capture's port is a value place of the lifted code: a function capture is the
-            // lifted closure the lift closes it over (`liftedValueTypeOf`, the closure layout
-            // `liftedCaptureLayoutOf` declares), a capture of any other type its own value.
-            const camel::core::type::Type *const sourceCaptureType = captureType;
-            const camel::core::type::Type *const liftedType =
-                layout != nullptr ? layout->typeAt(at) : liftedCaptureTypeOf(captureType);
-            if (liftedType == nullptr) {
-                continue;
+            for (size_t i = 0; i < slots; ++i) {
+                camel::core::type::Type *const directionType = flatten->slotDirectionTypes[i];
+                if (directionType == nullptr) {
+                    continue;
+                }
+                const gc_node_ref_t port = transaction.edit().addPortNode(
+                    directionType,
+                    transaction.edit().allocateRuntimeSlot(directionType));
+                transaction.edit().appendClosureNode(port);
+                slotDirections.push_back(port);
             }
-            captureType              = const_cast<camel::core::type::Type *>(liftedType);
-            const gc_node_ref_t port = transaction.edit().addPortNode(
-                captureType,
-                transaction.edit().allocateRuntimeSlot(captureType));
-            transaction.edit().appendClosureNode(port);
-            if (captureType != sourceCaptureType) {
-                liftedSelves.insert(port);
+            const auto failFlatten = [&]() {
+                refusal.stop.construct = "a closure over a computed function value";
+                refusal.stop.why       = "the lifted graph of a function value the body computed "
+                                         "could not be rebuilt in the lift of its code";
+                return false;
+            };
+            if (slotValues.size() != slots || slotDirections.size() != slots) {
+                return failFlatten();
             }
-            capturePortOf[original] = port;
-        }
-        // The captures that move: **every** capture gets a direction port after the captured
-        // values, in the same order, so the lifted closure tuple is `(captures..., directions...)`
-        // and halves by position (`liftedCaptureLayoutOf`). The direction's type is the parameter
-        // law's (`liftTangentOf`): the tangent space where the capture has one, its own type where
-        // it is discrete, and `()` where the user's gradient has no place.
-        if (capturesMove) {
+            std::unordered_map<gc_node_ref_t, gc_node_ref_t> valuePortOfLeaf;
+            std::unordered_map<gc_node_ref_t, gc_node_ref_t> directionPortOfLeaf;
+            for (size_t i = 0; i < slots; ++i) {
+                valuePortOfLeaf.emplace(flatten->slotValues[i], slotValues[i]);
+                directionPortOfLeaf.emplace(flatten->slotDirections[i], slotDirections[i]);
+            }
+            std::unordered_map<gc_node_ref_t, gc_node_ref_t> rebuiltOf;
+            const auto remap = [&](gc_node_ref_t in) -> gc_node_ref_t {
+                if (const auto leaf = valuePortOfLeaf.find(in); leaf != valuePortOfLeaf.end()) {
+                    return leaf->second;
+                }
+                if (const auto leaf = directionPortOfLeaf.find(in);
+                    leaf != directionPortOfLeaf.end()) {
+                    return leaf->second;
+                }
+                const auto at = rebuiltOf.find(in);
+                return at != rebuiltOf.end() ? at->second : rt::kInvalidNodeRef;
+            };
+            for (const gc_node_ref_t p : flatten->dag) {
+                const rt::DraftNode *const pn = parentEdit.node(p);
+                if (pn == nullptr) {
+                    return failFlatten();
+                }
+                const rt::DraftNodeHeader &header = pn->header;
+                std::vector<gc_node_ref_t> norm;
+                std::vector<gc_node_ref_t> with;
+                for (const gc_node_ref_t in : parentEdit.normInputsOf(p)) {
+                    const gc_node_ref_t mapped = remap(in);
+                    if (mapped == rt::kInvalidNodeRef) {
+                        return failFlatten();
+                    }
+                    norm.push_back(mapped);
+                }
+                for (const gc_node_ref_t in : parentEdit.withInputsOf(p)) {
+                    const gc_node_ref_t mapped = remap(in);
+                    if (mapped == rt::kInvalidNodeRef) {
+                        return failFlatten();
+                    }
+                    with.push_back(mapped);
+                }
+                gc_node_ref_t made = rt::kInvalidNodeRef;
+                switch (header.kind) {
+                case rt::GCNodeKind::Data: {
+                    if (header.dataIndex >= 0 || header.dataType == nullptr) {
+                        return failFlatten();
+                    }
+                    const auto index = static_cast<size_t>(-static_cast<int32_t>(header.dataIndex));
+                    if (index >= parentEdit.staticSlots().size()) {
+                        return failFlatten();
+                    }
+                    made = transaction.edit().materializeBorrowedStaticValue(
+                        parentEdit.staticSlots()[index],
+                        header.dataType,
+                        header.runtimeFlags);
+                    break;
+                }
+                case rt::GCNodeKind::Oper: {
+                    const auto *const oper = rt::DraftNodeView::payloadAs<rt::GCOperBody>(pn);
+                    if (oper == nullptr) {
+                        return failFlatten();
+                    }
+                    made =
+                        transaction.edit()
+                            .addOperNode(header.dataType, nullptr, oper->uri(), 0, oper->signature);
+                    break;
+                }
+                case rt::GCNodeKind::Func: {
+                    made = transaction.edit().addFuncNode(
+                        parentEdit.namedGraphOf(p),
+                        header.dataType,
+                        header.runtimeFlags,
+                        transaction.edit().allocateRuntimeSlot(header.dataType));
+                    break;
+                }
+                case rt::GCNodeKind::Bind: {
+                    made = transaction.edit().addBindNode(
+                        parentEdit.namedGraphOf(p),
+                        header.dataType,
+                        with);
+                    break;
+                }
+                default:
+                    return failFlatten();
+                }
+                if (made == rt::kInvalidNodeRef) {
+                    return failFlatten();
+                }
+                if (header.kind == rt::GCNodeKind::Oper || header.kind == rt::GCNodeKind::Func) {
+                    transaction.edit().setNormInputs(made, norm);
+                    if (!with.empty()) {
+                        transaction.edit().setWithInputs(made, with);
+                    }
+                }
+                rebuiltOf.emplace(p, made);
+            }
             for (size_t at = 0; at < captures.size(); ++at) {
-                gc_node_ref_t original        = captures[at];
+                const gc_node_ref_t original = captures[at];
+                captureRefs.push_back(original);
+                captureIndexOf[original] = at;
+                if (flatten->captureRebuilt[at] != rt::kInvalidNodeRef) {
+                    const auto rebuilt = rebuiltOf.find(flatten->captureRebuilt[at]);
+                    if (rebuilt == rebuiltOf.end()) {
+                        return failFlatten();
+                    }
+                    capturePortOf[original] = rebuilt->second;
+                    // The rebuilt value is the lifted self of the function value this capture
+                    // stands for (`liftedValueOf` hands it on where the body calls through it).
+                    liftedSelves.insert(rebuilt->second);
+                } else {
+                    const size_t slot = flatten->captureSlot[at];
+                    if (slot >= slots) {
+                        return failFlatten();
+                    }
+                    capturePortOf[original]        = slotValues[slot];
+                    captureTangentPortOf[original] = slotDirections[slot];
+                }
+            }
+        } else {
+            const bool capturesMove = (movingWith & kMovingCaptures) != 0;
+            const camel::core::type::TupleType *const closureType = function.closureType();
+            const camel::core::type::TupleType *const layout =
+                capturesMove && closureType != nullptr && closureType->size() == captures.size()
+                    ? liftedCaptureLayoutOf(closureType, true)
+                    : nullptr;
+            for (size_t at = 0; at < captures.size(); ++at) {
+                gc_node_ref_t original = captures[at];
+                captureRefs.push_back(original);
+                captureIndexOf[original]      = at;
                 const rt::GCNode *captureNode = nodeOf(function, original);
                 camel::core::type::Type *captureType =
                     captureNode != nullptr ? captureNode->dataType() : nullptr;
                 if (captureType == nullptr) {
                     continue;
                 }
-                const camel::core::type::Type *const directionType =
-                    layout != nullptr ? layout->typeAt(captures.size() + at)
-                                      : liftTangentOf(captureType);
-                if (directionType == nullptr) {
+                // The capture's port is a value place of the lifted code: a function capture is the
+                // lifted closure the lift closes it over (`liftedValueTypeOf`, the closure layout
+                // `liftedCaptureLayoutOf` declares), a capture of any other type its own value.
+                const camel::core::type::Type *const sourceCaptureType = captureType;
+                const camel::core::type::Type *const liftedType =
+                    layout != nullptr ? layout->typeAt(at) : liftedCaptureTypeOf(captureType);
+                if (liftedType == nullptr) {
                     continue;
                 }
-                camel::core::type::Type *const direction =
-                    const_cast<camel::core::type::Type *>(directionType);
+                captureType              = const_cast<camel::core::type::Type *>(liftedType);
                 const gc_node_ref_t port = transaction.edit().addPortNode(
-                    direction,
-                    transaction.edit().allocateRuntimeSlot(direction));
+                    captureType,
+                    transaction.edit().allocateRuntimeSlot(captureType));
                 transaction.edit().appendClosureNode(port);
-                captureTangentPortOf[original] = port;
+                if (captureType != sourceCaptureType) {
+                    liftedSelves.insert(port);
+                }
+                capturePortOf[original] = port;
+            }
+            // The captures that move: **every** capture gets a direction port after the captured
+            // values, in the same order, so the lifted closure tuple is `(captures...,
+            // directions...)` and halves by position (`liftedCaptureLayoutOf`). The direction's
+            // type is the parameter law's (`liftTangentOf`): the tangent space where the capture
+            // has one, its own type where it is discrete, and `()` where the user's gradient has no
+            // place.
+            if (capturesMove) {
+                for (size_t at = 0; at < captures.size(); ++at) {
+                    gc_node_ref_t original        = captures[at];
+                    const rt::GCNode *captureNode = nodeOf(function, original);
+                    camel::core::type::Type *captureType =
+                        captureNode != nullptr ? captureNode->dataType() : nullptr;
+                    if (captureType == nullptr) {
+                        continue;
+                    }
+                    const camel::core::type::Type *const directionType =
+                        layout != nullptr ? layout->typeAt(captures.size() + at)
+                                          : liftTangentOf(captureType);
+                    if (directionType == nullptr) {
+                        continue;
+                    }
+                    camel::core::type::Type *const direction =
+                        const_cast<camel::core::type::Type *>(directionType);
+                    const gc_node_ref_t port = transaction.edit().addPortNode(
+                        direction,
+                        transaction.edit().allocateRuntimeSlot(direction));
+                    transaction.edit().appendClosureNode(port);
+                    captureTangentPortOf[original] = port;
+                }
             }
         }
     }
@@ -8957,7 +9548,7 @@ bool liftGraph(
     LiftState &state, const camel::runtime::GCGraph &function, std::string_view name,
     camel::runtime::GraphId source, camel::runtime::GraphId member, std::ostream &os,
     JvpGraph &refusal, uint32_t movingWith, bool helpersInlined, const ::Function *closure,
-    const ::Function *codeValue, bool answersInlined) {
+    const ::Function *codeValue, bool answersInlined, const FlattenedClosure *flatten) {
     // The program the graph being lifted belongs to is the one its references (a callee graph, a
     // closed-over function value code) resolve in: the lift of a graph the run time built for a
     // captured function value reads the program that value names, not the one the lift started
@@ -8971,12 +9562,16 @@ bool liftGraph(
             ownProgram = owner;
         }
     }
+    // A closure the lift is made over with flattened captures (`FlattenedClosure`) is lifted as its
+    // code stands: a rewrite of the body (an inlined answer, a loop form) changes which ports the
+    // code's captures are, and the flatten names the capture each slot stands for by its place in
+    // the code's closure layout.
     // A call whose answer is a function value the same body calls: the body is lifted as the body
     // the answer closure is called in (`inlinedAnswerCallsOf`), so the call is a call through the
     // closure the callee's body made, like any closure this body made, and the lift reads it by
     // the closure rule. An answer that is only passed out stays a call; a callee that calls itself,
     // or whose body the splice does not copy, is refused here, by name.
-    if (!answersInlined) {
+    if (!answersInlined && flatten == nullptr) {
         AnswerBody inlined = inlinedAnswerCallsOf(state.context, ownProgram, function);
         if (!inlined.refused.empty()) {
             os << "REINTERP jvp function=" << name
@@ -9049,7 +9644,8 @@ bool liftGraph(
     }
     // A tail-recursive function is lifted as the loop it is: the loop form computes the same
     // function and is what the cut and the transposition know how to walk.
-    if (TailLoop loopForm = tailLoopOf(state.context, ownProgram, function);
+    if (TailLoop loopForm =
+            flatten != nullptr ? TailLoop{} : tailLoopOf(state.context, ownProgram, function);
         loopForm.graph != nullptr) {
         os << "REINTERP jvp function=" << name << " tail=loop states=" << loopForm.states
            << " invariants=" << loopForm.invariants << '\n';
@@ -9168,7 +9764,8 @@ bool liftGraph(
             true,
             closure,
             codeValue,
-            answersInlined);
+            answersInlined,
+            flatten);
     }
     // The one lifted signature: `f`'s `with` list stays its own in every lift, so the graph a
     // callee gets and the type a call site fills in are the same list.
@@ -9218,7 +9815,8 @@ bool liftGraph(
         sourceType,
         signature,
         closure,
-        codeValue);
+        codeValue,
+        flatten);
     return lift.run();
 }
 

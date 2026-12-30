@@ -1,0 +1,20 @@
+// Two closures of the same code with different captures, both lifted in one lift: `make(w)`
+// answers `x => w * x`, and the body of `h` makes one at `w` and one at `w + 1`. So
+// `h(w, x) = w*x + (w+1)*x = (2w+1)x`, and d/dw at w = 1.5, x = 2 is 2x = 4.0. The lifted graph
+// of `make`'s closure code is shared by both closures; their captures are bound by each closure's
+// own bind, so neither closure reads the other's `w`.
+import { grad } from vjp
+
+func make(w: float) => (x: float) => float {
+    return func (x: float) => float { w * x }
+}
+
+func main() sync {
+    let h = func <w: float>(x: float) => float {
+        let f = make(w)
+        let g = make(w + 1.0)
+        return f(x) + g(x)
+    }
+    let d = grad(h)<1.5>(2.0)
+    'two_captures d={}'->format<d>->println
+}

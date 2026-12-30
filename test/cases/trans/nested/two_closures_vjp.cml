@@ -1,0 +1,22 @@
+// Two closures of the same signature and the same code, each closing over a different function
+// value: `wrap(g)` answers `x => g(x) * 2.0`, so `wrap(sq)` is `2x^2` and `wrap(cube)` is `2x^3`.
+// `vjp` of the first member of the pair lifts the closure over its captured `sq` (a captured
+// function value whose code is lifted in the same lift), and `pb(1.0)` at x = 3 answers
+// 4 * x = 12.0. A lift that reuses the other closure's lifted member answers the wrong number or
+// crashes; the point of the entry is that both closures share their code and neither shares its
+// captures.
+import { vjp } from vjp
+
+func sq(x: float) => float { x * x }
+func cube(x: float) => float { x * x * x }
+
+func wrap(g: (x: float) => float) => (x: float) => float {
+    return func (x: float) => float { g(x) * 2.0 }
+}
+
+func main() sync {
+    let pair = (wrap(sq), wrap(cube))
+    let (y, pb) = vjp(pair.0)(3.0)
+    let d = pb(1.0)
+    'two_closures y={} d={}'->format<y, d>->println
+}
