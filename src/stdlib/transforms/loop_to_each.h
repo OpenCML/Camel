@@ -1,0 +1,53 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * A loop whose rounds can run as a repetition, written as one.
+ *
+ * `vmap` lifts a repetition of the body's rows: an EACH whose rounds are the rows of the batch.
+ * What a loop has to be for its rounds to be such a repetition -- they commute, they do not
+ * write, the space and (when it keeps a value) the condition are one for the whole batch, the
+ * round answers its value through no branch or repetition of its own -- is judged here, once,
+ * and the loop is rewritten into the EACH the lift then reads. The judgment and the rewrite live
+ * in one place so that the refusal names the loop and the condition that failed, and so that a
+ * function's callees (a `flatten` inside a lifted body) are read the same way as the body itself.
+ *
+ * The rewrite is one shape: a copy of the function, with every loop the judgment takes standing
+ * as an EACH. The round's value is the body's value, the space is the loop's space, the state
+ * the loop carried, the append that grew it, the branch that kept a round and the read of the
+ * collected array have no node; the nodes of the round's value are the EACH's body, the
+ * condition (when it keeps) is its own region over the same element, and the round counter is a
+ * port the EACH owns. Nothing is lifted here: the EACH this writes is an ordinary repetition
+ * (`docs/design/transforms/library.cn.md` §4), and the lift of its body is the walk's.
+ */
+
+#pragma once
+
+#include "camel/core/context/context.h"
+#include "camel/runtime/graph.h"
+#include "camel/runtime/program_hold.h"
+
+#include <string>
+
+namespace camel::transforms {
+
+/// One function with its liftable loops written as EACHes, and the program that holds its graph.
+/// `graph` is the copy (the function itself is never changed); `refusedLoop` names, in the
+/// function the copy was made from, the first loop the judgment did not take -- then `construct`
+/// and `why` are the refusal's two halves and the copy keeps that loop as a LOOP. No loop refused:
+/// `refusedLoop` is `kInvalidNodeRef`.
+struct LoopToEach {
+    camel::runtime::ProgramHold program;
+    camel::runtime::GCGraph *graph            = nullptr;
+    camel::runtime::gc_node_ref_t refusedLoop = camel::runtime::kInvalidNodeRef;
+    std::string construct;
+    std::string why;
+};
+
+/// The copy of `function` with each LOOP the judgment takes written as an EACH. `function` is
+/// read, never changed, and `program` is the program it names its callees in.
+LoopToEach loopToEachOf(
+    const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
+    const camel::runtime::GCGraph &function);
+
+} // namespace camel::transforms

@@ -37,7 +37,7 @@ args = ["${case}"]
 expect_exit = 1
 case = "../../../cases/compile/transforms/vmap_refuse_loop_space.cml"
 backends = ["nvm"]
-expect_output_contains = ["transforms: vmap does not batch a loop whose iteration space varies with the row yet", "is not the one space a batched EACH walks"]
+expect_output_contains = ["transforms: vmap does not batch a loop whose iteration space varies with the row yet", "is not the one space the lifted EACH walks"]
 expect_output_not_contains = ["vmap has no batching for this function", "a port"]
 
 [[tests]]
@@ -72,3 +72,59 @@ case = "../../../cases/compile/transforms/vmap_refuse_loop_branch.cml"
 backends = ["nvm"]
 expect_output_contains = ["transforms: vmap does not batch a loop whose round holds a branch or a repetition of its own yet", "the lifted round is one lifted expression"]
 expect_output_not_contains = ["vmap has no batching for this function", "a port"]
+
+[[tests]]
+name = "vmap_loop_to_each.zero"
+desc = "A loop whose space is empty has no rounds: the lifted value is `[4, 0]`, four empty rows, and the row count still comes from the length of the batch, on all four backends."
+case = "../../../cases/compile/transforms/vmap_loop_to_each_zero.cml"
+expect_stdout_contains = ["rows 4x0", "lens [0, 0, 0, 0]"]
+
+[[tests]]
+name = "vmap_each_source.plain_and_kept"
+desc = "A user-written `each` under `vmap` takes the same path as the rewrite's: the plain repetition and the one whose condition reads the element are both `[4, 3]` and equal the row-wise `map` of the same function (`maxdiff 0.0`), on all four backends."
+case = "../../../cases/compile/transforms/vmap_each_source.cml"
+expect_stdout_contains = ["plain 4x3 maxdiff 0.0", "kept 4x3 maxdiff 0.0"]
+
+[[tests]]
+name = "vmap_each_refuses.round_array"
+desc = "A user-written `each` whose round's result is an array is refused by name before the walk touches the round: the lifted value would give each row a round that is a row of its own."
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+case = "../../../cases/compile/transforms/vmap_refuse_round_array.cml"
+backends = ["nvm"]
+expect_output_contains = ["transforms: vmap does not batch an each whose round's result is an array or a struct yet"]
+expect_output_not_contains = ["a constant array whose elements are not stored as bytes", "a constant of a type this transform has no batch for"]
+
+[[tests]]
+name = "vmap_each_refuses.round_array_keep"
+desc = "The same refusal for a keeping `each` whose round's result is an array."
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+case = "../../../cases/compile/transforms/vmap_refuse_round_array_keep.cml"
+backends = ["nvm"]
+expect_output_contains = ["transforms: vmap does not batch an each whose round's result is an array or a struct yet"]
+expect_output_not_contains = ["a constant array whose elements are not stored as bytes", "a constant of a type this transform has no batch for"]
+
+[[tests]]
+name = "vmap_each_refuses.round_struct"
+desc = "A user-written `each` whose round's result is a struct is refused by the same name."
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+case = "../../../cases/compile/transforms/vmap_refuse_round_struct.cml"
+backends = ["nvm"]
+expect_output_contains = ["transforms: vmap does not batch an each whose round's result is an array or a struct yet"]
+expect_output_not_contains = ["a constant array whose elements are not stored as bytes", "a constant of a type this transform has no batch for"]
+
+[[tests]]
+name = "vmap_each_refuses.round_struct_keep"
+desc = "The same refusal for a keeping `each` whose round's result is a struct."
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+case = "../../../cases/compile/transforms/vmap_refuse_round_struct_keep.cml"
+backends = ["nvm"]
+expect_output_contains = ["transforms: vmap does not batch an each whose round's result is an array or a struct yet"]
+expect_output_not_contains = ["a constant array whose elements are not stored as bytes", "a constant of a type this transform has no batch for"]

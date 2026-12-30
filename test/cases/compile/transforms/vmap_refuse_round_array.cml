@@ -1,0 +1,15 @@
+import rulesets.vmap
+import { vmap } from transforms
+
+// A user-written `each` whose round's result is an array: the lifted value would give each row a
+// round that is itself a row of its own, and this lift does not write that repetition. `vmap`
+// refuses it by name, before the walk touches the round.
+func f(x: f32) => f32[2][] {
+    let es: f32[] = [1.0, 2.0, 3.0]
+    return each for e in es do [x * 2.0 + e, x * 3.0 - e] as f32[2]
+}
+
+func main() sync {
+    let xs: f32[2] = [1.0, -1.0]
+    println(vmap(f)(xs))
+}

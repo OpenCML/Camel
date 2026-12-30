@@ -297,6 +297,19 @@ class WalkDraft {
     /// and the lifted copy has a port per region.
     virtual void repointInputsIn(
         uint32_t region, camel::runtime::gc_node_ref_t from, camel::runtime::gc_node_ref_t to) = 0;
+    /// An operator node written into the current insert region, at `type` and `uri`: a primitive a
+    /// host writes itself, which the rule set is not asked about. `dataIndex` and `signature` are
+    /// the source node's own, so a copy of it reads as the source's did.
+    virtual camel::runtime::gc_node_ref_t primitive(
+        camel::core::type::Type *type, std::string_view uri,
+        camel::runtime::gc_slot_idx_t dataIndex = 0,
+        camel::core::type::TypeId signature     = camel::core::type::kNoTypeId) = 0;
+    /// A direct call of `callee` in the lifted graph, with the arguments given: the callee named
+    /// as static code, as the walk keeps a call nothing of whose inputs varies with the batch.
+    virtual camel::runtime::gc_node_ref_t directCall(
+        camel::runtime::GraphId callee, camel::core::type::Type *type,
+        std::span<const camel::runtime::gc_node_ref_t> arguments,
+        std::span<const camel::runtime::gc_node_ref_t> with) = 0;
 };
 
 /// What a rule set answers to the walk.
@@ -409,6 +422,17 @@ class WalkHost {
         (void)liftedRegion;
         return true;
     }
+    /// Reads a callee the walk is about to lift by its code, before its body is lifted: `graph`
+    /// and `program` are, in place, the graph to lift and the program it names its graphs in.
+    /// `vmap` rewrites a callee's loops into repetitions here, the way it does the body's, so a
+    /// `flatten` inside a lifted body is judged and lifted as the body itself is. False, with the
+    /// stop recorded, when the callee cannot be lifted: the caller keeps the stop.
+    virtual bool
+    calleeToLift(const camel::runtime::GCGraph *&graph, const camel::runtime::Program *&program) {
+        (void)graph;
+        (void)program;
+        return true;
+    }
     /// The reading printed when a member is written, after its walk.
     virtual void readMember(
         ReinterpWalk &walk, camel::runtime::GraphId member,
@@ -435,6 +459,12 @@ class ReinterpWalk {
 
     WalkState &state() { return state_; }
     const camel::runtime::GCGraph &source() const { return source_; }
+    /// The source program the body's callees and function values are read from.
+    const camel::runtime::Program *program() const { return program_; }
+    /// The lifted signature the walk writes the member with: its normal ports are the rows the
+    /// body's parameters are, so the first array port is the batch a repetition takes its rows
+    /// from.
+    camel::core::type::FunctionType *signature() const { return signature_; }
     /// The draft of the member being written; valid during `run`.
     WalkDraft &draft() { return *draft_; }
     const Lift &lifted(camel::runtime::gc_node_ref_t node) const { return lift_[node]; }
@@ -452,6 +482,15 @@ class ReinterpWalk {
         if (liftedRegion_ != nullptr && sourceRegion < liftedRegion_->size()) {
             (*liftedRegion_)[sourceRegion] = region;
         }
+    }
+    /// The ports the walk made for the lifted signature: the normal ones and the `with` ones, in
+    /// the order the signature states them. A host that needs the batch's length as a value reads
+    /// it off the first of these that holds a batch.
+    const std::vector<camel::runtime::gc_node_ref_t> &liftedParameters() const {
+        return liftedParameters_;
+    }
+    const std::vector<camel::runtime::gc_node_ref_t> &liftedWithParameters() const {
+        return liftedWithParameters_;
     }
     /// Records where the walk stopped.
     void stopAt(
@@ -498,6 +537,9 @@ class ReinterpWalk {
     std::vector<uint32_t> *liftedRegion_ = nullptr;
     // the draft of the member, set by `run`
     std::unique_ptr<WalkDraft> draft_;
+    // the ports of the lifted signature, set by `run` before the regions are copied
+    std::vector<camel::runtime::gc_node_ref_t> liftedParameters_;
+    std::vector<camel::runtime::gc_node_ref_t> liftedWithParameters_;
 };
 
 inline bool WalkHost::closeBranch(

@@ -492,13 +492,11 @@ struct GCEachRef {
     /// LOOP's form. The byte was `reserved0`: it carries a meaning now, and a later meaning of this
     /// record does not take this byte again.
     uint8_t spaceForm = 0;
-    /// One byte: when 1, the rounds' results are rows of a batch -- a round answers `RowsOf<R>`
-    /// (one value per row of the batch) and the node's value is `RowsOf<ArrayType<R>>`: for each
-    /// row, the results of its rounds, in round order. 0 for an EACH that stands on its own (its
-    /// value is the array of the rounds' results). A batched EACH is what `vmap` makes of a loop
-    /// whose rounds it lifts, and nothing else writes this byte. The byte was `reserved1`: it
-    /// carries a meaning now, and a later meaning of this record does not take this byte again.
-    uint8_t batched    = 0;
+    /// One byte the record does not give a meaning: the byte `batched` was, which `vmap` wrote
+    /// for a repetition whose rounds answered rows of a batch. A repetition lifted over a batch
+    /// answers plain rounds -- one `RowsOf<R>` per round, the node's value an array of them -- so
+    /// the byte is a reserved byte again and no later meaning takes it without a ruling.
+    uint8_t reserved1  = 0;
     uint32_t reserved2 = 0;
 };
 static_assert(std::is_trivially_copyable_v<GCEachRef>);
@@ -510,10 +508,8 @@ struct GCEachBody {
     /// The form of the iteration space, as GCEachRef::spaceForm states it: 0 an array, 1 a range
     /// iterated by index.
     uint8_t spaceForm = 0;
-    /// Whether the rounds' results are rows of a batch, as GCEachRef::batched states it: a round
-    /// answers `RowsOf<R>` and the node's value is `RowsOf<ArrayType<R>>`.
-    bool batched = false;
 };
+
 static_assert(std::is_trivially_copyable_v<GCEachBody>);
 
 struct GCCallBody {
@@ -1142,10 +1138,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// and its body is the region of kind `GCRegionKind::EachBody` it owns.
     GCEachBody eachBodyOf(gc_node_ref_t ref) const {
         const GCEachRef *body = nodeBodyAs<GCEachRef>(ref);
-        return GCEachBody{
-            .join      = body->join,
-            .spaceForm = body->spaceForm,
-            .batched   = body->batched != 0};
+        return GCEachBody{.join = body->join, .spaceForm = body->spaceForm};
     }
     /// The two bounds of the interval a loop iterates (LoopIterableForm::Interval), the first
     /// bound first: the pair of integers the front end built for `a..b`, whose components 0 and 1

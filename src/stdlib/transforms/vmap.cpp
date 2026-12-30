@@ -9,6 +9,7 @@
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "jvp.h"
+#include "loop_to_each.h"
 #include "reinterp_walk.h"
 
 #include "camel/graph/graph_view.h"
@@ -48,6 +49,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -513,136 +515,6 @@ gc_node_ref_t liftConstantBatch(
     return draft.staticValue(toSlot<Array *>(one), liftedType, true);
 }
 
-/// A loop of the body that `vmap` lifts into an EACH: what the judgment read of it, and the nodes
-/// of the source the lifted repetition replaces or reads differently.
-struct LoopPlan {
-    rt::gc_node_ref_t loop        = rt::kInvalidNodeRef;
-    uint32_t bodyRegion           = 0;
-    uint32_t thenArm              = 0;
-    uint32_t elseArm              = 0;
-    rt::gc_node_ref_t elementPort = rt::kInvalidNodeRef;
-    rt::gc_node_ref_t statePort   = rt::kInvalidNodeRef;
-    rt::gc_node_ref_t roundPort   = rt::kInvalidNodeRef;
-    rt::gc_node_ref_t append      = rt::kInvalidNodeRef;
-    rt::gc_node_ref_t roundValue  = rt::kInvalidNodeRef;
-    rt::gc_node_ref_t pick        = rt::kInvalidNodeRef;
-    rt::gc_node_ref_t condition   = rt::kInvalidNodeRef;
-    rt::gc_node_ref_t space       = rt::kInvalidNodeRef;
-    // A collecting LOOP's own value is the tuple of the state it grew and the slot it collected
-    // into: the array the program reads is the state, the component the `access` beside the loop
-    // reads (`valueAccess`), and the tuple the round hands the state on in is the fill the loop
-    // reads as its body's answer (`bodyResult`).
-    rt::gc_node_ref_t valueAccess = rt::kInvalidNodeRef;
-    rt::gc_node_ref_t bodyResult  = rt::kInvalidNodeRef;
-    // Nodes of the source the lift has no row for and that nothing reads: the `to_range` call an
-    // interval was written as (the LOOP walks the pair of its bounds, not the range value).
-    std::vector<rt::gc_node_ref_t> deadNodes;
-    Type *spaceType   = nullptr; // the source space value's type (not lifted)
-    Type *portType    = nullptr; // the round's element port's type (not lifted)
-    Type *valueType   = nullptr; // the arrays the rounds collect (not lifted)
-    bool interval     = false;
-    bool keep         = false;
-    int64_t fromValue = 0;
-    int64_t toValue   = 0;
-    // the lifted repetition
-    rt::gc_node_ref_t each          = rt::kInvalidNodeRef;
-    uint32_t liftedBody             = 0;
-    uint32_t liftedCond             = 0;
-    rt::gc_node_ref_t liftedElement = rt::kInvalidNodeRef;
-    rt::gc_node_ref_t condPort      = rt::kInvalidNodeRef;
-    rt::gc_node_ref_t liftedRound   = rt::kInvalidNodeRef;
-    rt::gc_node_ref_t liftedSpace   = rt::kInvalidNodeRef;
-    rt::gc_node_ref_t liftedFrom    = rt::kInvalidNodeRef;
-    rt::gc_node_ref_t liftedTo      = rt::kInvalidNodeRef;
-};
-
-/// The params of a region with one port: the round's element.
-static FunctionType *vmapPortParams(Type *type) {
-    camel::core::type::param_vec_t params;
-    params.push_back({type, false});
-    return FunctionType::create(camel::core::type::param_vec_t{}, params, Type::Void());
-}
-
-/// Writes the lifted repetition of `plan` in the draft the walk copies into, before the walk lifts
-/// a node: the EACH node, its body and (for a value its condition keeps) its condition region, and
-/// the round's element. The loop's own regions of the copy are retired and the source regions the
-/// walk writes nodes into are re-pointed at the repetition's regions; the loop's space, its
-/// condition and the nodes of the round are lifted after, by the walk's own rules, and the EACH's
-/// inputs and results are filled when the walk reaches the loop node (`liftNode`).
-static void prepareVmapLoop(ReinterpWalk &walk, LoopPlan &plan, std::vector<uint32_t> &lifted) {
-    WalkDraft &draft = walk.draft();
-    rt::GCEachBody each{};
-    each.join            = plan.keep ? rt::EachJoin::Keep : rt::EachJoin::Collect;
-    each.spaceForm       = plan.interval ? 1 : 0;
-    each.batched         = true;
-    Type *const eachType = liftedTypeOf(plan.valueType);
-    GUARD(eachType != nullptr, "a loop whose rounds collect an array has no lifted value type");
-    draft.writeIn(0);
-    plan.each = draft.addEach(each, eachType);
-    GUARD(plan.each != rt::kInvalidNodeRef, "the lifted repetition was not written");
-    plan.liftedBody = draft.addRegion(rt::GCRegionKind::EachBody, 0, plan.each, 0);
-    if (plan.keep) {
-        plan.liftedCond = draft.addRegion(rt::GCRegionKind::EachCond, 0, plan.each, 0);
-    }
-    // The state the loop carried, the append that grew it and the branch that kept a round have no
-    // place in a repetition: the branch is given up (its arms' nodes go back to the body), and the
-    // loop's own regions of the copy are retired.
-    if (plan.pick != rt::kInvalidNodeRef) {
-        draft.discardBranch(plan.pick);
-    }
-    draft.retireRegion(lifted[plan.bodyRegion]);
-    lifted[plan.bodyRegion] = plan.keep ? plan.liftedCond : plan.liftedBody;
-    if (plan.keep) {
-        lifted[plan.thenArm] = plan.liftedBody;
-        lifted[plan.elseArm] = 0;
-    }
-    // The round's element: the loop reads it through a port of its body region; the EACH reads it
-    // through one port of each of its regions, all typed by the row of the element.
-    Type *const portType = liftedTypeOf(plan.portType);
-    GUARD(portType != nullptr, "the element a round of the loop reads has no lifted type");
-    plan.liftedElement                  = draft.addPortIn(plan.liftedBody, portType);
-    const rt::gc_node_ref_t bodyPorts[] = {plan.liftedElement};
-    draft.setRegionPorts(plan.liftedBody, bodyPorts);
-    draft.setRegionParams(plan.liftedBody, vmapPortParams(portType));
-    if (plan.keep) {
-        plan.condPort                       = draft.addPortIn(plan.liftedCond, portType);
-        const rt::gc_node_ref_t condPorts[] = {plan.condPort};
-        draft.setRegionPorts(plan.liftedCond, condPorts);
-        draft.setRegionParams(plan.liftedCond, vmapPortParams(portType));
-    }
-    // The space is one space for the whole batch and is not lifted: an interval's two bounds, or
-    // the array constant the loop walks.
-    draft.writeIn(0);
-    if (plan.interval) {
-        auto *pairType = dynamic_cast<camel::core::type::TupleType *>(plan.spaceType);
-        GUARD(
-            pairType != nullptr && pairType->size() == 2 && pairType->typeAt(0) != nullptr &&
-                pairType->typeAt(0)->code() == TypeCode::Int64 && pairType->typeAt(1) != nullptr &&
-                pairType->typeAt(1)->code() == TypeCode::Int64,
-            "an interval loop's space is not a pair of integers");
-        ::Tuple *const pair = ::Tuple::create(2, mm::autoSpace());
-        pair->set<slot_t>(0, toSlot<int64_t>(plan.fromValue), pairType);
-        pair->set<slot_t>(1, toSlot<int64_t>(plan.toValue), pairType);
-        plan.liftedSpace = draft.staticValue(toSlot<::Tuple *>(pair), plan.spaceType, true, false);
-        plan.liftedFrom =
-            draft.staticValue(toSlot<int64_t>(plan.fromValue), Type::Int64(), true, false);
-        plan.liftedTo =
-            draft.staticValue(toSlot<int64_t>(plan.toValue), Type::Int64(), true, false);
-        GUARD(
-            plan.liftedSpace != rt::kInvalidNodeRef && plan.liftedFrom != rt::kInvalidNodeRef &&
-                plan.liftedTo != rt::kInvalidNodeRef,
-            "an interval loop's bounds were not written");
-    } else {
-        const std::optional<slot_t> constant = walk.source().view().constantOf(plan.space);
-        GUARD(constant.has_value(), "an array loop's space is not the constant the judgment read");
-        plan.liftedSpace = draft.staticValue(*constant, plan.spaceType, true, false);
-        GUARD(plan.liftedSpace != rt::kInvalidNodeRef, "an array loop's space was not written");
-    }
-    // The slot the rounds are counted in: a port the EACH owns beside its regions.
-    plan.liftedRound = draft.addPortIn(0, Type::Int64());
-    GUARD(plan.liftedRound != rt::kInvalidNodeRef, "the round counter was not written");
-}
-
 /// What `rulesets.vmap` answers to the walk.
 class VmapHost final : public WalkHost {
   public:
@@ -893,82 +765,36 @@ class VmapHost final : public WalkHost {
         return false;
     }
 
-    /// The loops the judgment took: their lifted repetitions are written before the walk lifts a
-    /// node, and the walk's reading of the loop, of the state it carried, of the append that grew
-    /// the state and of the branch that kept a round is answered here.
-    std::vector<LoopPlan> liftable;
-    bool prepareRepetitions(ReinterpWalk &walk, std::vector<uint32_t> &liftedRegion) override {
-        for (LoopPlan &plan : liftable) {
-            prepareVmapLoop(walk, plan, liftedRegion);
+    /// A callee the walk lifts by its code -- a `flatten` inside the body, a function the body
+    /// calls, a body it takes as a value -- is read the way the body is: its loops are judged
+    /// and rewritten into repetitions first, in a program this host keeps, and the walk lifts
+    /// the rewritten graph.
+    std::vector<LoopToEach> rewrittenCallees;
+    bool calleeToLift(const rt::GCGraph *&graph, const rt::Program *&program) override {
+        if (graph == nullptr) {
+            return true;
         }
+        LoopToEach asked = loopToEachOf(st_.context, program, *graph);
+        if (asked.graph == nullptr) {
+            return true;
+        }
+        if (asked.refusedLoop != rt::kInvalidNodeRef) {
+            st_.stop.origin =
+                static_cast<camel::source::origin_id_t>(graph->nodeOrigin(asked.refusedLoop));
+            st_.stop.construct = asked.construct;
+            st_.stop.why       = asked.why;
+            st_.os << "REINTERP vmap function=" << graph->name()
+                   << " skip=" << refusalCauseName(RefusalCause::Loop)
+                   << " construct=" << asked.construct << '\n';
+            noteRefusal(RefusalReading("vmap", graph->name(), RefusalCause::Loop)
+                            .atConstruct(asked.construct));
+            return false;
+        }
+        st_.group.adopt(*asked.program.get());
+        rewrittenCallees.push_back(std::move(asked));
+        graph   = rewrittenCallees.back().graph;
+        program = rewrittenCallees.back().program.get();
         return true;
-    }
-    bool liftNode(ReinterpWalk &walk, gc_node_ref_t node, Lift &out, bool &dropped) override {
-        for (const LoopPlan &plan : liftable) {
-            if (node == plan.loop) {
-                const Lift &roundValue = walk.lifted(plan.roundValue);
-                GUARD(roundValue.valid(), "a round's value was not lifted before its repetition");
-                std::vector<gc_node_ref_t> inputs;
-                if (plan.interval) {
-                    inputs = {plan.liftedSpace, plan.liftedFrom, plan.liftedTo};
-                } else {
-                    inputs = {plan.liftedSpace};
-                }
-                std::vector<gc_node_ref_t> results;
-                results.push_back(roundValue.chain);
-                if (plan.keep) {
-                    const Lift &condition = walk.lifted(plan.condition);
-                    GUARD(
-                        condition.valid(),
-                        "a round's condition was not lifted before its repetition");
-                    results.push_back(condition.chain);
-                    walk.draft().setRegionResult(plan.liftedCond, condition.chain);
-                }
-                results.push_back(plan.liftedRound);
-                walk.draft().setRegionResult(plan.liftedBody, roundValue.chain);
-                walk.draft().setNormInputs(plan.each, inputs);
-                walk.draft().setWithInputs(plan.each, results);
-                out = Lift{plan.each};
-                return true;
-            }
-            if (node == plan.valueAccess) {
-                // The array the program reads out of a collecting loop's tuple is the state the
-                // repetition collects: the repetition's own value, on the lifted type.
-                out = Lift{plan.each};
-                return true;
-            }
-            if (node == plan.append || node == plan.pick || node == plan.bodyResult) {
-                dropped = true;
-                return true;
-            }
-            if (std::find(plan.deadNodes.begin(), plan.deadNodes.end(), node) !=
-                plan.deadNodes.end()) {
-                dropped = true;
-                return true;
-            }
-        }
-        return false;
-    }
-    bool liftRegionPort(ReinterpWalk &walk, gc_node_ref_t node, Lift &out, bool &dropped) override {
-        (void)walk;
-        for (const LoopPlan &plan : liftable) {
-            if (node == plan.elementPort) {
-                // A value the condition keeps: the element is read in the condition's region,
-                // through the port that region declares (the round's value is judged not to read
-                // it), and the body's port of the EACH is given no reader.
-                out = Lift{plan.keep ? plan.condPort : plan.liftedElement};
-                return true;
-            }
-            if (node == plan.roundPort) {
-                out = Lift{plan.liftedRound};
-                return true;
-            }
-            if (node == plan.statePort) {
-                dropped = true;
-                return true;
-            }
-        }
-        return false;
     }
     void readMember(
         ReinterpWalk &walk, GraphId member, FunctionType *signature, size_t copied,
@@ -1011,6 +837,841 @@ class VmapHost final : public WalkHost {
         noteRefusal(RefusalReading("vmap", name, RefusalCause::Body)
                         .atUri(stop.uri)
                         .atConstruct(stop.construct));
+    }
+
+    /// A repetition of the source body lifted into the batched graph.
+    ///
+    /// `docs/design/transforms/library.cn.md` §4 lifts a repetition: the body's region is lifted
+    /// by the same rules as the rest of the body, the iteration space and the condition stay the
+    /// ones the source wrote (they are one for every row of the batch), and the rounds' values
+    /// are gathered into `[round, row, ...]` and then have their first two dimensions exchanged.
+    /// So:
+    ///
+    ///  - the space is written unbatched in the lifted graph (an interval keeps its range and its
+    ///    two bounds; an array form keeps its array): one space for the whole batch;
+    ///  - the element of a round and the round's number are one value for the whole batch and are
+    ///    read as a batch of one row (`lift`, through the carrier rule `vmap_rule_one_row`), which
+    ///    broadcasts the way a constant does; the condition is one value for the whole batch and
+    ///    its region is copied unbatched (constants, primitives and calls as the source wrote
+    ///    them);
+    ///  - the body's region is the lifted round's value, of type `RowsOf<R>`; the EACH's own value
+    ///    is `RowsOf<R[]>` (`[round, row, ...]`), and a call to `swap_rounds_rows` (through
+    ///    `vmap_rule_swap_rounds_rows`) exchanges the first two dimensions into `[row, round,
+    ///    ...]`. The row count is the batch's length, a plain `len` of the batch's first array
+    ///    parameter, so a batch of no round still has its rows.
+    struct LiftedEach {
+        gc_node_ref_t each            = rt::kInvalidNodeRef;
+        uint32_t parentRegion         = 0;
+        uint32_t bodyRegion           = 0;
+        uint32_t condRegion           = 0;
+        gc_node_ref_t roundPort       = rt::kInvalidNodeRef;
+        gc_node_ref_t bodyWrap        = rt::kInvalidNodeRef;
+        gc_node_ref_t roundWrap       = rt::kInvalidNodeRef;
+        gc_node_ref_t condRead        = rt::kInvalidNodeRef;
+        gc_node_ref_t sourceBodyPort  = rt::kInvalidNodeRef;
+        gc_node_ref_t sourceCondPort  = rt::kInvalidNodeRef;
+        gc_node_ref_t sourceRoundPort = rt::kInvalidNodeRef;
+        Type *elementType             = nullptr;
+        Type *roundType               = nullptr;
+        size_t sampleParameter        = static_cast<size_t>(-1);
+        bool keep                     = false;
+        bool interval                 = false;
+        bool elementVoid              = false;
+    };
+    // The repetitions of the source body, by the source's EACH node; the source port nodes that
+    // read a round's element or number, by the source's EACH node; and the nodes the lift writes
+    // as the source wrote them (a condition's constants, primitives and calls, and an interval's
+    // range): the ones the rule set is not asked about.
+    std::unordered_map<gc_node_ref_t, LiftedEach> eachOf_;
+    std::unordered_map<gc_node_ref_t, gc_node_ref_t> portEach_;
+    std::unordered_set<gc_node_ref_t> plainNodes_;
+    // What the source-constant check has answered so far: 0 unknown, 1 no, 2 yes.
+    std::vector<uint8_t> sourceConstant_;
+
+    /// The params of a region with one port: the round's element.
+    static FunctionType *onePortParams(Type *type) {
+        camel::core::type::param_vec_t params;
+        params.push_back({type, false});
+        return FunctionType::create(camel::core::type::param_vec_t{}, params, Type::Void());
+    }
+
+    /// Whether an array type states every length its rows have: the batch of one row a round's
+    /// element is read as has to have the dimensions the element has.
+    static bool arrayExtentsKnown(Type *type) {
+        if (type == nullptr || type->code() != TypeCode::Array) {
+            return true;
+        }
+        const auto *const arrayType = tt::as_ptr<ArrayType>(type);
+        if (arrayType->anyRank()) {
+            return false;
+        }
+        for (const auto &extent : arrayType->extents()) {
+            if (!extent.isConstant()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// Whether the source's node reads the same at every row: a constant, a capture, or a
+    /// primitive or call over values that are.
+    bool sourceConstantNode(ReinterpWalk &walk, gc_node_ref_t ref) {
+        const rt::GCGraph &source = walk.source();
+        if (ref >= source.nodeCount()) {
+            return false;
+        }
+        uint8_t &memo = sourceConstant_[ref];
+        if (memo != 0) {
+            return memo == 2;
+        }
+        const rt::GCNode *const node = source.node(ref);
+        bool answer                  = false;
+        if (node != nullptr) {
+            switch (node->kind) {
+            case rt::GCNodeKind::Data:
+                answer = true;
+                break;
+            case rt::GCNodeKind::Port:
+                for (gc_node_ref_t capture :
+                     source.view().ports(camel::graph::PortGroup::Capture)) {
+                    answer = answer || capture == ref;
+                }
+                break;
+            case rt::GCNodeKind::Oper:
+            case rt::GCNodeKind::Func: {
+                const Type *const type = node->dataType();
+                answer                 = type != nullptr && type->code() != TypeCode::Function &&
+                                         type->code() != TypeCode::Tuple;
+                for (gc_node_ref_t input : source.normInputsOf(ref)) {
+                    answer = answer && sourceConstantNode(walk, input);
+                }
+                for (gc_node_ref_t input : source.withInputsOf(ref)) {
+                    answer = answer && sourceConstantNode(walk, input);
+                }
+                break;
+            }
+            default:
+                break;
+            }
+        }
+        memo = answer ? 2 : 1;
+        return answer;
+    }
+
+    /// The value of a helper of the rule set at one type: `head` is the rule a helper's own
+    /// carrier names (a rule no node of a body answers to), instantiated at `types`, and the
+    /// helper's graph is the name its right side calls. The instance's program is adopted as
+    /// `ruleCalleeOf` does, and the call passes the arguments given.
+    gc_node_ref_t helperCall(
+        ReinterpWalk &walk, gc_node_ref_t ref, const std::string &head, const std::string &at,
+        std::span<Type *const> types, Type *resultType,
+        const std::vector<gc_node_ref_t> &arguments) {
+        const rt::GCGraph *function = &walk.source();
+        WalkDraft &draft            = walk.draft();
+        WalkStop &refused           = st_.stop;
+        const auto &context         = st_.context;
+        const auto fail             = [&](std::string why) {
+            refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
+            refused.uri    = at;
+            refused.why    = std::move(why);
+            return rt::kInvalidNodeRef;
+        };
+        const auto match = st_.family.ruleByHead(head, static_cast<uint32_t>(arguments.size()));
+        if (match.status != camel::core::RuleLookup::Found) {
+            return fail("the rule set has no rule that names the " + head + " helper");
+        }
+        usedRules.push_back(match.rule.name);
+        noteLawApplied(LawReading{"vmap", function->name(), match.rule.name, head});
+        const uint64_t ruleId = ruleIdOf(*context, match.rule.name);
+        if (ruleId == 0) {
+            return fail("the rule is named in the index but not registered");
+        }
+        const size_t at0 = camel::compile::gir::genericRuleInstance(
+            *context,
+            st_.program(),
+            ruleId,
+            std::vector<Type *>(types.begin(), types.end()),
+            {});
+        const auto *entry = camel::compile::gir::genericRuleEntry(*context, ruleId);
+        const camel::compile::gir::GenericRuleInstance *found =
+            camel::compile::gir::genericRuleInstanceAt(*context, st_.program(), ruleId, at0);
+        if (entry == nullptr || found == nullptr || !found->made) {
+            return fail(
+                found != nullptr && !found->why.empty() ? found->why
+                                                        : "no instance of the rule at this type");
+        }
+        std::string calleeWhy;
+        auto *callee = ruleCalleeOf(*found, match.rule.rhsCallee, calleeWhy);
+        if (callee == nullptr || found->program == nullptr) {
+            return fail(
+                calleeWhy.empty() ? "the rule's helper is not a graph a value can name"
+                                  : calleeWhy);
+        }
+        const auto *closureType = camel::core::type::TupleType::create(std::vector<Type *>{});
+        auto *functionValue     = ::Function::create(
+            callee,
+            closureType,
+            mm::autoSpace(),
+            camel::runtime::holderTableOf(*found->program, callee));
+        if (functionValue == nullptr) {
+            return fail("the rule's function is not a graph a value can name");
+        }
+        const gc_node_ref_t named = draft.staticValue(
+            toSlot<::Function *>(functionValue),
+            const_cast<FunctionType *>(callee->funcType()),
+            false);
+        return draft.call(resultType, arguments, std::span<const gc_node_ref_t>(&named, 1));
+    }
+
+    /// A node written as the source wrote it, unbatched: a constant, a primitive, or a direct
+    /// call, its inputs the plain values `plainOf` reads. Used for an interval's range and for
+    /// everything a repetition's condition is written from.
+    gc_node_ref_t
+    plainCopy(ReinterpWalk &walk, gc_node_ref_t ref, std::vector<gc_node_ref_t> &stack) {
+        const rt::GCGraph &source    = walk.source();
+        const rt::GCNode *const node = source.node(ref);
+        if (node == nullptr) {
+            return rt::kInvalidNodeRef;
+        }
+        WalkDraft &draft      = walk.draft();
+        Type *const type      = const_cast<Type *>(node->dataType());
+        const uint32_t region = walk.liftedRegionOf(source.nodeRegion(ref));
+        draft.writeIn(region);
+        if (node->kind == rt::GCNodeKind::Data) {
+            const auto value = source.view().constantOf(ref);
+            if (!value.has_value()) {
+                return rt::kInvalidNodeRef;
+            }
+            return draft.staticValue(*value, type, true, true);
+        }
+        draft.writeIn(region);
+        std::vector<gc_node_ref_t> norm;
+        std::vector<gc_node_ref_t> with;
+        for (gc_node_ref_t input : source.normInputsOf(ref)) {
+            gc_node_ref_t plain = rt::kInvalidNodeRef;
+            if (!plainOf(walk, input, plain, stack)) {
+                return rt::kInvalidNodeRef;
+            }
+            norm.push_back(plain);
+        }
+        for (gc_node_ref_t input : source.withInputsOf(ref)) {
+            gc_node_ref_t plain = rt::kInvalidNodeRef;
+            if (!plainOf(walk, input, plain, stack)) {
+                return rt::kInvalidNodeRef;
+            }
+            with.push_back(plain);
+        }
+        if (node->kind == rt::GCNodeKind::Oper) {
+            const auto *const body = source.nodeBodyAs<rt::GCOperBody>(ref);
+            if (body == nullptr) {
+                return rt::kInvalidNodeRef;
+            }
+            draft.writeIn(region);
+            const gc_node_ref_t made = draft.primitive(type, body->uri(), 0, body->signature);
+            if (made == rt::kInvalidNodeRef) {
+                return rt::kInvalidNodeRef;
+            }
+            if (!norm.empty()) {
+                draft.setNormInputs(made, norm);
+            }
+            if (!with.empty()) {
+                draft.setWithInputs(made, with);
+            }
+            return made;
+        }
+        if (node->kind == rt::GCNodeKind::Func) {
+            const rt::Program *const program = walk.program();
+            const rt::GCGraph *const named =
+                program != nullptr ? program->calleeOf(program->enclosingTable(source), source, ref)
+                                   : nullptr;
+            if (named == nullptr) {
+                return rt::kInvalidNodeRef;
+            }
+            draft.writeIn(region);
+            const gc_node_ref_t made = draft.directCall(named->id(), type, norm, with);
+            return made;
+        }
+        return rt::kInvalidNodeRef;
+    }
+
+    /// The plain value behind a lift: what was kept as the source wrote it, or the one row of a
+    /// batch of one row. False when the value varies with the row of the batch.
+    bool plainOf(
+        ReinterpWalk &walk, gc_node_ref_t input, gc_node_ref_t &out,
+        std::vector<gc_node_ref_t> &stack) {
+        const rt::GCGraph &source = walk.source();
+        if (input >= source.nodeCount() || !walk.hasLift(input)) {
+            return false;
+        }
+        const Lift &lift = walk.lifted(input);
+        if (lift.unlifted) {
+            out = lift.chain;
+            return true;
+        }
+        if (!lift.constant && !sourceConstantNode(walk, input)) {
+            return false;
+        }
+        const rt::GCNode *const node = source.node(input);
+        if (node == nullptr || node->dataType() == nullptr) {
+            return false;
+        }
+        WalkDraft &draft = walk.draft();
+        // A constant the whole batch reads is written as the source wrote it -- a static, a
+        // primitive over plain values, a direct call -- where the value is not one the closure
+        // holds; a capture is read as the one row of its batch of one row.
+        if (node->kind != rt::GCNodeKind::Port) {
+            if (std::find(stack.begin(), stack.end(), input) == stack.end()) {
+                stack.push_back(input);
+                const gc_node_ref_t plain = plainCopy(walk, input, stack);
+                stack.pop_back();
+                if (plain != rt::kInvalidNodeRef) {
+                    out = plain;
+                    return true;
+                }
+            }
+        }
+        const gc_node_ref_t zero =
+            draft.staticValue(toSlot<int64_t>(0), Type::Int64(), true, false);
+        const gc_node_ref_t made =
+            draft.primitive(const_cast<Type *>(node->dataType()), camel::core::uri::IndexArr);
+        if (made == rt::kInvalidNodeRef) {
+            return false;
+        }
+        const gc_node_ref_t arguments[] = {lift.chain, zero};
+        draft.setNormInputs(made, arguments);
+        out = made;
+        return true;
+    }
+
+    bool prepareRepetitions(ReinterpWalk &walk, std::vector<uint32_t> &liftedRegion) override {
+        (void)liftedRegion;
+        const rt::GCGraph &source = walk.source();
+        sourceConstant_.assign(source.nodeCount(), 0);
+        for (gc_node_ref_t ref = 0; ref < source.nodeCount(); ++ref) {
+            const rt::GCNode *const node = source.node(ref);
+            if (node == nullptr || node->kind != rt::GCNodeKind::Each) {
+                continue;
+            }
+            if (!prepareEach(walk, ref)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool prepareEach(ReinterpWalk &walk, gc_node_ref_t ref) {
+        const rt::GCGraph &source = walk.source();
+        WalkDraft &draft          = walk.draft();
+        const auto refuse         = [&](std::string construct, std::string why) {
+            walk.stopAt(ref, std::move(construct), "", std::move(why));
+            return false;
+        };
+        const rt::GCNode *const eachNode = source.node(ref);
+        if (eachNode == nullptr) {
+            return refuse("an each", "the repetition has no node");
+        }
+        const rt::GCEachBody each = source.eachBodyOf(ref);
+        if (each.join == rt::EachJoin::Arrived) {
+            return refuse(
+                "an each arrived",
+                "a repetition that arrives is not lifted: its rounds are "
+                "read by arrival, and the batch has one place per row");
+        }
+        const bool keep     = each.join == rt::EachJoin::Keep;
+        const bool interval = each.spaceForm == 1;
+        const std::vector<gc_node_ref_t> norm(
+            source.normInputsOf(ref).begin(),
+            source.normInputsOf(ref).end());
+        const std::vector<gc_node_ref_t> with(
+            source.withInputsOf(ref).begin(),
+            source.withInputsOf(ref).end());
+        if (with.size() != (keep ? size_t{3} : size_t{2})) {
+            return refuse(
+                "an each",
+                "the repetition's `with` inputs are not its round's value, its condition (when "
+                "it keeps) and its round's number");
+        }
+        uint32_t bodyRegion = 0;
+        uint32_t condRegion = 0;
+        for (uint32_t r = 1; r < source.regionCount(); ++r) {
+            const rt::GCRegion *const region = source.region(r);
+            if (region == nullptr || region->owner != ref) {
+                continue;
+            }
+            if (region->kind == rt::GCRegionKind::EachBody && bodyRegion == 0) {
+                bodyRegion = r;
+            } else if (region->kind == rt::GCRegionKind::EachCond && condRegion == 0) {
+                condRegion = r;
+            }
+        }
+        if (bodyRegion == 0) {
+            return refuse("an each", "the repetition has no body region");
+        }
+        if (keep && condRegion == 0) {
+            return refuse("an each", "the repetition keeps its rounds and has no condition region");
+        }
+        const auto bodyPorts = source.regionPorts(bodyRegion);
+        if (bodyPorts.size() != 1 || source.node(bodyPorts[0]) == nullptr ||
+            source.node(bodyPorts[0])->dataType() == nullptr) {
+            return refuse(
+                "an each",
+                "the body region of a repetition gives its round one element, and this one does "
+                "not");
+        }
+        const gc_node_ref_t sourceBodyPort = bodyPorts[0];
+        Type *const elementType = const_cast<Type *>(source.node(sourceBodyPort)->dataType());
+        if (!arrayExtentsKnown(elementType)) {
+            return refuse(
+                "an each whose element is an array whose length is not written",
+                "the element of a round is one value the whole batch reads, and the batch of one "
+                "row it is read as has no length to give an element whose own length is not "
+                "written");
+        }
+        if (elementType->code() == TypeCode::Function) {
+            return refuse(
+                "an each whose element is a function value",
+                "the element of a round is read as the batch of one row, and a function value is "
+                "not a row of a batch");
+        }
+        // The round's result: the row of the lifted EACH's value. An array or a struct for a
+        // round is a row of its own, which this lift does not write yet.
+        const rt::GCNode *const roundNode =
+            with[0] < source.nodeCount() ? source.node(with[0]) : nullptr;
+        if (roundNode == nullptr || roundNode->dataType() == nullptr) {
+            return refuse("an each", "the value of a round has no type");
+        }
+        Type *const roundType    = const_cast<Type *>(roundNode->dataType());
+        const TypeCode roundCode = roundType->code();
+        if (roundCode == TypeCode::Array || roundCode == TypeCode::Struct) {
+            return refuse(
+                "an each whose round's result is an array or a struct",
+                "a round's result is the row the lifted value gives each row of the batch, and a "
+                "round that answers an array or a struct is more than this lift writes: the "
+                "round's own values would be a repetition of their own");
+        }
+        if (roundCode == TypeCode::Tuple) {
+            return refuse(
+                "an each whose round's result is a tuple",
+                "a round's result is the row the lifted value gives each row of the batch, and a "
+                "round that answers a tuple is more than this lift writes");
+        }
+        if (roundCode == TypeCode::Function) {
+            return refuse(
+                "an each whose round's result is a function value",
+                "a round's result is the row the lifted value gives each row of the batch, and a "
+                "function value is not a row of a batch");
+        }
+        // The space is one for every row of the batch and is written unbatched.
+        if (interval) {
+            if (norm.size() != 3 || source.node(norm[0]) == nullptr) {
+                return refuse(
+                    "an each over a range",
+                    "the interval the repetition walks is not a range and its two bounds");
+            }
+            const rt::GCNodeKind kind = source.node(norm[0])->kind;
+            if (kind != rt::GCNodeKind::Oper && kind != rt::GCNodeKind::Data) {
+                return refuse(
+                    "an each over a range",
+                    "the range the repetition walks is not one the source wrote: it is read from "
+                    "a value of the body, and one repetition is one space for the whole batch");
+            }
+            if (!sourceConstantNode(walk, norm[1]) || !sourceConstantNode(walk, norm[2])) {
+                return refuse(
+                    "an each whose space is not the same for every row",
+                    "the bounds of the repetition's range are not written constants: the rows of "
+                    "the batch would walk different ranges, and one repetition is one space");
+            }
+            plainNodes_.insert(norm[0]);
+        } else {
+            if (norm.size() != 1) {
+                return refuse(
+                    "an each",
+                    "the array form of a repetition walks one array, and this one does not");
+            }
+            if (!sourceConstantNode(walk, norm[0])) {
+                return refuse(
+                    "an each whose space is not the same for every row",
+                    "the array the repetition walks is not a constant the whole batch reads: the "
+                    "rows of the batch would walk their own arrays, and one repetition is one "
+                    "space");
+            }
+        }
+        // The round number: the last `with` input, a plain int port of the EACH.
+        const gc_node_ref_t sourceRoundPort = with.back();
+        {
+            const rt::GCNode *const port =
+                sourceRoundPort < source.nodeCount() ? source.node(sourceRoundPort) : nullptr;
+            if (port == nullptr || port->kind != rt::GCNodeKind::Port ||
+                port->dataType() == nullptr || port->dataType()->code() != TypeCode::Int64) {
+                return refuse(
+                    "an each",
+                    "the round's number of the repetition is not a plain int port: the rounds "
+                    "are counted in one slot per EACH");
+            }
+        }
+        gc_node_ref_t sourceCondPort = rt::kInvalidNodeRef;
+        if (keep) {
+            const auto condPorts = source.regionPorts(condRegion);
+            if (condPorts.size() != 1 || source.node(condPorts[0]) == nullptr) {
+                return refuse(
+                    "an each",
+                    "the condition region of a repetition gives its round one element, and this "
+                    "one does not");
+            }
+            sourceCondPort                 = condPorts[0];
+            const rt::GCRegion *const cond = source.region(condRegion);
+            if (cond == nullptr || cond->result == rt::kInvalidNodeRef ||
+                source.node(cond->result) == nullptr ||
+                source.node(cond->result)->dataType() == nullptr ||
+                source.node(cond->result)->dataType()->code() != TypeCode::Bool) {
+                return refuse(
+                    "an each",
+                    "the condition of a repetition yields no bool: the rounds a repetition keeps "
+                    "are chosen by one value for the whole batch");
+            }
+            for (gc_node_ref_t x = 0; x < source.nodeCount(); ++x) {
+                const rt::GCNode *const node = source.node(x);
+                if (node == nullptr || x == ref ||
+                    !source.isAncestorOf(condRegion, source.nodeRegion(x))) {
+                    continue;
+                }
+                if (source.nodeRegion(x) != condRegion) {
+                    return refuse(
+                        "an each whose condition holds a region of its own",
+                        "the condition of a repetition is copied as the source wrote it: "
+                        "constants, operators, calls and the round's element");
+                }
+                if (x == sourceCondPort) {
+                    continue;
+                }
+                if (node->kind == rt::GCNodeKind::Data || node->kind == rt::GCNodeKind::Oper) {
+                    plainNodes_.insert(x);
+                } else if (node->kind == rt::GCNodeKind::Func) {
+                    const rt::Program *const program = walk.program();
+                    const rt::GCGraph *const named =
+                        program != nullptr
+                            ? program->calleeOf(program->enclosingTable(source), source, x)
+                            : nullptr;
+                    const Type *const type = node->dataType();
+                    const bool valueNode = type != nullptr && type->code() == TypeCode::Function &&
+                                           (named == nullptr || type->equals(named->funcType()));
+                    if (named == nullptr || valueNode) {
+                        return refuse(
+                            "an each whose condition reads a function value",
+                            "a function value computed in the condition is its own value per "
+                            "row, and a condition of a repetition is one value for the whole "
+                            "batch");
+                    }
+                    plainNodes_.insert(x);
+                } else {
+                    return refuse(
+                        "an each whose condition is written from another kind of node",
+                        "the condition of a repetition is copied as the source wrote it: "
+                        "constants, operators, calls and the round's element");
+                }
+            }
+            // Everything the condition reads from outside its region is a constant the whole
+            // batch reads; a value that varies with the row is refused by name, rather than
+            // copied as the first row's.
+            const auto checkInput = [&](gc_node_ref_t input) -> bool {
+                if (input >= source.nodeCount() || source.node(input) == nullptr) {
+                    return false;
+                }
+                if (source.isAncestorOf(condRegion, source.nodeRegion(input))) {
+                    return true;
+                }
+                const rt::GCNode *const node = source.node(input);
+                if (node->kind == rt::GCNodeKind::Port) {
+                    for (gc_node_ref_t capture :
+                         source.view().ports(camel::graph::PortGroup::Capture)) {
+                        if (capture == input) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+                if (node->kind == rt::GCNodeKind::Data) {
+                    return true;
+                }
+                return sourceConstantNode(walk, input);
+            };
+            for (gc_node_ref_t x = 0; x < source.nodeCount(); ++x) {
+                const rt::GCNode *const node = source.node(x);
+                if (node == nullptr || x == ref || x == sourceCondPort ||
+                    source.nodeRegion(x) != condRegion ||
+                    (node->kind != rt::GCNodeKind::Oper && node->kind != rt::GCNodeKind::Func)) {
+                    continue;
+                }
+                for (gc_node_ref_t input : source.normInputsOf(x)) {
+                    if (!checkInput(input)) {
+                        return refuse(
+                            "an each whose condition is not the same for every row",
+                            "the condition of the repetition reads a value that varies with the "
+                            "row of the batch, and a condition is one for the whole batch");
+                    }
+                }
+                for (gc_node_ref_t input : source.withInputsOf(x)) {
+                    if (!checkInput(input)) {
+                        return refuse(
+                            "an each whose condition is not the same for every row",
+                            "the condition of the repetition reads a value that varies with the "
+                            "row of the batch, and a condition is one for the whole batch");
+                    }
+                }
+            }
+        }
+        // The rows a repetition takes its count from: the batch's first array parameter.
+        size_t sampleParameter        = static_cast<size_t>(-1);
+        FunctionType *const signature = walk.signature();
+        for (size_t i = 0; signature != nullptr && i < signature->normTypesCount(); ++i) {
+            const Type *const type = signature->normTypeAt(i);
+            if (type != nullptr && type->code() == TypeCode::Array) {
+                sampleParameter = i;
+                break;
+            }
+        }
+        if (sampleParameter == static_cast<size_t>(-1)) {
+            return refuse(
+                "an each",
+                "the batch has no array among the lifted parameters, and a repetition takes the "
+                "rows of its rounds from the length of one");
+        }
+        const uint32_t parent = walk.liftedRegionOf(source.nodeRegion(ref));
+        LiftedEach lifted;
+        lifted.sourceBodyPort  = sourceBodyPort;
+        lifted.sourceCondPort  = sourceCondPort;
+        lifted.sourceRoundPort = sourceRoundPort;
+        lifted.elementType     = elementType;
+        lifted.roundType       = roundType;
+        lifted.sampleParameter = sampleParameter;
+        lifted.keep            = keep;
+        lifted.interval        = interval;
+        lifted.parentRegion    = parent;
+        lifted.elementVoid     = elementType->code() == TypeCode::Void;
+        rt::GCEachBody liftedBody{};
+        liftedBody.join      = each.join;
+        liftedBody.spaceForm = each.spaceForm;
+        draft.writeIn(parent);
+        // The repetition's value is one row-batch per round (ArrayType(RowsOf<R>)): the rows
+        // come first here and the exchange into Lift<R[]> is the swap call the node lifts to.
+        Type *const eachValueType      = ArrayType::create(rowsOfType(roundType));
+        const gc_node_ref_t liftedEach = draft.addEach(liftedBody, eachValueType);
+        if (liftedEach == rt::kInvalidNodeRef) {
+            return refuse("an each", "the repetition was not written");
+        }
+        lifted.each = liftedEach;
+        // The body's and the condition's regions were copied with the rest of the body before the
+        // walk (one per region of the source, owned by nothing yet): the repetition owns them
+        // instead, and the body's nodes are written into them as the source wrote them.
+        lifted.bodyRegion = walk.liftedRegionOf(bodyRegion);
+        lifted.condRegion = keep ? walk.liftedRegionOf(condRegion) : 0;
+        if (lifted.bodyRegion == 0 || (keep && lifted.condRegion == 0)) {
+            return refuse("an each", "the repetition's regions were not copied with the body");
+        }
+        draft.setRegionOwner(lifted.bodyRegion, liftedEach, source.region(bodyRegion)->index);
+        if (keep) {
+            draft.setRegionOwner(lifted.condRegion, liftedEach, source.region(condRegion)->index);
+        }
+        draft.writeIn(lifted.bodyRegion);
+        const gc_node_ref_t bodyPort       = draft.addPortIn(lifted.bodyRegion, elementType);
+        const gc_node_ref_t bodyPortList[] = {bodyPort};
+        draft.setRegionPorts(lifted.bodyRegion, bodyPortList);
+        draft.setRegionParams(lifted.bodyRegion, onePortParams(elementType));
+        gc_node_ref_t condPort = rt::kInvalidNodeRef;
+        if (keep) {
+            draft.writeIn(lifted.condRegion);
+            condPort                           = draft.addPortIn(lifted.condRegion, elementType);
+            const gc_node_ref_t condPortList[] = {condPort};
+            draft.setRegionPorts(lifted.condRegion, condPortList);
+            draft.setRegionParams(lifted.condRegion, onePortParams(elementType));
+        }
+        lifted.condRead = condPort;
+        draft.writeIn(parent);
+        lifted.roundPort = draft.addPortIn(parent, Type::Int64());
+        // The element of a round and the round's number are one value for the whole batch: each
+        // is read as the batch of one row (`lift`).
+        if (lifted.elementVoid) {
+            lifted.bodyWrap = bodyPort;
+        } else {
+            draft.writeIn(lifted.bodyRegion);
+            lifted.bodyWrap = helperCall(
+                walk,
+                ref,
+                "one_row_rule",
+                "an each",
+                std::span<Type *const>(&elementType, 1),
+                rowsOfType(elementType),
+                std::vector<gc_node_ref_t>{bodyPort});
+            if (lifted.bodyWrap == rt::kInvalidNodeRef) {
+                return refuse(
+                    "an each",
+                    st_.stop.why.empty()
+                        ? "the element of the round was not written as a batch of one row"
+                        : st_.stop.why);
+            }
+        }
+        {
+            Type *const intType = Type::Int64();
+            draft.writeIn(lifted.bodyRegion);
+            lifted.roundWrap = helperCall(
+                walk,
+                ref,
+                "one_row_rule",
+                "an each",
+                std::span<Type *const>(&intType, 1),
+                rowsOfType(intType),
+                std::vector<gc_node_ref_t>{lifted.roundPort});
+            if (lifted.roundWrap == rt::kInvalidNodeRef) {
+                return refuse(
+                    "an each",
+                    st_.stop.why.empty()
+                        ? "the round's number was not written as a batch of one row"
+                        : st_.stop.why);
+            }
+        }
+        // The body's and the condition's regions read the ports of the lifted repetition, and the
+        // source's EACH node reads its round's value and condition through them.
+        portEach_[sourceBodyPort]  = ref;
+        portEach_[sourceRoundPort] = ref;
+        if (keep) {
+            portEach_[sourceCondPort] = ref;
+        }
+        eachOf_[ref] = lifted;
+        return true;
+    }
+
+    bool liftNode(ReinterpWalk &walk, gc_node_ref_t node, Lift &out, bool &dropped) override {
+        const auto each = eachOf_.find(node);
+        if (each != eachOf_.end()) {
+            const gc_node_ref_t value = liftEach(walk, node, each->second);
+            if (value == rt::kInvalidNodeRef) {
+                return false;
+            }
+            out     = Lift{value};
+            dropped = false;
+            return true;
+        }
+        if (plainNodes_.count(node) != 0) {
+            std::vector<gc_node_ref_t> stack;
+            const gc_node_ref_t plain = plainCopy(walk, node, stack);
+            if (plain == rt::kInvalidNodeRef) {
+                return false;
+            }
+            out     = Lift{plain, rt::kInvalidNodeRef, true, true};
+            dropped = false;
+            return true;
+        }
+        return false;
+    }
+
+    bool liftRegionPort(ReinterpWalk &walk, gc_node_ref_t node, Lift &out, bool &dropped) override {
+        const auto each = portEach_.find(node);
+        if (each == portEach_.end()) {
+            return false;
+        }
+        const LiftedEach &lifted = eachOf_.at(each->second);
+        dropped                  = false;
+        if (node == lifted.sourceBodyPort) {
+            if (lifted.elementVoid) {
+                out = Lift{lifted.bodyWrap, rt::kInvalidNodeRef, true, true};
+            } else {
+                out = Lift{lifted.bodyWrap};
+            }
+            return true;
+        }
+        if (node == lifted.sourceRoundPort) {
+            out = Lift{lifted.roundWrap};
+            return true;
+        }
+        if (node == lifted.sourceCondPort) {
+            out = Lift{lifted.condRead, rt::kInvalidNodeRef, true, true};
+            return true;
+        }
+        return false;
+    }
+
+    /// The lifted repetition's value: the EACH's `[round, row, ...]` exchanged into `[row,
+    /// round, ...]` by `swap_rounds_rows`, the rows being the batch's length.
+    gc_node_ref_t liftEach(ReinterpWalk &walk, gc_node_ref_t ref, const LiftedEach &lifted) {
+        const rt::GCGraph &source = walk.source();
+        WalkDraft &draft          = walk.draft();
+        const auto fail           = [&](std::string why) {
+            walk.stopAt(ref, "an each", "", std::move(why));
+            return rt::kInvalidNodeRef;
+        };
+        const std::vector<gc_node_ref_t> norm(
+            source.normInputsOf(ref).begin(),
+            source.normInputsOf(ref).end());
+        const std::vector<gc_node_ref_t> with(
+            source.withInputsOf(ref).begin(),
+            source.withInputsOf(ref).end());
+        std::vector<gc_node_ref_t> stack;
+        std::vector<gc_node_ref_t> space;
+        draft.writeIn(lifted.parentRegion);
+        for (gc_node_ref_t input : norm) {
+            gc_node_ref_t plain = rt::kInvalidNodeRef;
+            if (!plainOf(walk, input, plain, stack)) {
+                return fail(
+                    "the repetition's space was not lifted as one plain value: it is not the "
+                    "same for every row of the batch");
+            }
+            space.push_back(plain);
+        }
+        if (with.size() < (lifted.keep ? size_t{3} : size_t{2}) || !walk.hasLift(with[0])) {
+            return fail("the round's value was not lifted");
+        }
+        const Lift &round = walk.lifted(with[0]);
+        if (round.unlifted) {
+            return fail(
+                "the round's value was kept as the source wrote it, not lifted as a batch of rows");
+        }
+        gc_node_ref_t condLifted = rt::kInvalidNodeRef;
+        if (lifted.keep) {
+            if (!walk.hasLift(with[1])) {
+                return fail("the round's condition was not lifted");
+            }
+            const Lift &cond = walk.lifted(with[1]);
+            if (!cond.unlifted) {
+                return fail(
+                    "the round's condition was lifted as a batch, not as one value for the batch");
+            }
+            condLifted = cond.chain;
+        }
+        draft.writeIn(lifted.parentRegion);
+        std::vector<gc_node_ref_t> withInputs;
+        withInputs.push_back(round.chain);
+        if (lifted.keep) {
+            withInputs.push_back(condLifted);
+        }
+        withInputs.push_back(lifted.roundPort);
+        draft.setNormInputs(lifted.each, space);
+        draft.setWithInputs(lifted.each, withInputs);
+        draft.setRegionResult(lifted.bodyRegion, round.chain);
+        if (lifted.keep) {
+            draft.setRegionResult(lifted.condRegion, condLifted);
+        }
+        // The rows of the batch: the length of the batch's first array parameter, a plain `len`.
+        const gc_node_ref_t sample = walk.liftedParameters()[lifted.sampleParameter];
+        const gc_node_ref_t rows   = draft.primitive(Type::Int64(), camel::core::uri::StructLenArr);
+        if (rows == rt::kInvalidNodeRef) {
+            return fail("the row count of the batch was not written");
+        }
+        draft.setNormInputs(rows, std::span<const gc_node_ref_t>(&sample, 1));
+        Type *const roundType       = lifted.roundType;
+        const gc_node_ref_t swapped = helperCall(
+            walk,
+            ref,
+            "swap_rounds_rows_rule",
+            "an each",
+            std::span<Type *const>(&roundType, 1),
+            liftedTypeOf(source.node(ref)->dataType()),
+            std::vector<gc_node_ref_t>{lifted.each, rows});
+        if (swapped == rt::kInvalidNodeRef) {
+            return fail(
+                st_.stop.why.empty() ? "the rounds' rows were not exchanged into the rows' rounds"
+                                     : st_.stop.why);
+        }
+        return swapped;
     }
 
   private:
@@ -1216,511 +1877,6 @@ class VmapHost final : public WalkHost {
     WalkState &st_;
 };
 
-/// What a loop's round count is computed from, as far as a batch can tell.
-enum class LoopCount {
-    /// The condition reads neither the example nor a value the loop carries: every row runs the
-    /// same
-    /// number of rounds.
-    Constant,
-    /// The condition reads the value the batch is spread over: each row would run its own number of
-    /// rounds.
-    TheExample,
-    /// The condition reads a value a round carries. Whether every row's state keeps the count equal
-    /// is not something a reading of the body settles.
-    TheCarried,
-};
-
-/// What the condition of `loop` is computed from: the dependency cone of the condition region's
-/// result, followed backwards to the ports it ends at.
-///
-/// A loop is a region of the graph and not a value: its condition and its body are control regions
-/// of the same graph, and the value a round carries is a port of those regions
-/// (`camel/runtime/graph.h#GCRegion`). A port the condition reaches is therefore either a parameter
-/// of the function -- the batch -- or a port of the loop's own regions -- a value the round
-/// carries.
-LoopCount loopCountSourceOf(const rt::GCGraph &function, gc_node_ref_t loop) {
-    const std::vector<gc_node_ref_t> parameters =
-        function.view().ports(camel::graph::PortGroup::Normal);
-    const auto isParameter = [&parameters](gc_node_ref_t ref) {
-        return std::find(parameters.begin(), parameters.end(), ref) != parameters.end();
-    };
-    gc_node_ref_t condition = rt::kInvalidNodeRef;
-    for (uint32_t r = 1; r < function.regionCount(); ++r) {
-        const rt::GCRegion *region = function.region(r);
-        if (region != nullptr && region->kind == rt::GCRegionKind::LoopCond &&
-            region->owner == loop) {
-            condition = region->result;
-            break;
-        }
-    }
-    if (condition == rt::kInvalidNodeRef || condition >= function.nodeCount()) {
-        return LoopCount::Constant;
-    }
-    std::vector<char> visited(function.nodeCount(), 0);
-    std::vector<gc_node_ref_t> pending{condition};
-    // Both answers are looked for before either is given: a condition can read the example *and* a
-    // value a round carries (`while i < int(x)`), and the cone's order is not the graph's order, so
-    // the answer must not depend on which input happened to be taken first.
-    bool readsTheExample = false;
-    bool readsCarried    = false;
-    while (!pending.empty()) {
-        const gc_node_ref_t ref = pending.back();
-        pending.pop_back();
-        if (ref >= function.nodeCount() || visited[ref] != 0) {
-            continue;
-        }
-        visited[ref]           = 1;
-        const rt::GCNode *node = function.node(ref);
-        if (node == nullptr) {
-            continue;
-        }
-        if (node->kind == rt::GCNodeKind::Port) {
-            if (isParameter(ref)) {
-                readsTheExample = true;
-                continue;
-            }
-            const uint32_t portRegion = function.nodeRegion(ref);
-            const rt::GCRegion *region =
-                portRegion < function.regionCount() ? function.region(portRegion) : nullptr;
-            if (region != nullptr && (region->kind == rt::GCRegionKind::LoopCond ||
-                                      region->kind == rt::GCRegionKind::LoopBody)) {
-                readsCarried = true;
-            }
-            // A capture or a `with` port reads the same at every row.
-            continue;
-        }
-        for (const gc_node_ref_t input : function.normInputsOf(ref)) {
-            pending.push_back(input);
-        }
-    }
-    if (readsTheExample) {
-        return LoopCount::TheExample;
-    }
-    return readsCarried ? LoopCount::TheCarried : LoopCount::Constant;
-}
-
-/// The one judgment of a loop: whether `vmap` lifts it as a repetition of its rounds, and which
-/// condition of that lift failed when it does not. The conditions are the facts of the rounds
-/// (`core.commute`, `core.terminates`, `core.effects`: the loop's footprint read once), read in one
-/// place; the shape of the loop decides what a repetition of its rounds can keep. Every failed
-/// condition is named; a loop that is taken is lifted by the walk (`prepareVmapLoop`, `liftNode`),
-/// never rewritten. The lifted shape follows the rule of `docs/design/transforms/library.cn.md` §4:
-/// a loop whose rounds commute, that does not write (or does not fault and is known to end), whose
-/// space and (`if` it keeps a value) condition are one for the whole batch, and whose round answers
-/// values through no branch or repetition of its own, is an EACH over the batch's rows.
-static bool judgeVmapLoop(
-    const rt::GCGraph &g, gc_node_ref_t loop, camel::facts::Store &facts, LoopPlan &plan,
-    std::string &construct, std::string &why) {
-    const auto refuse = [&](std::string made, std::string reason) {
-        construct = std::move(made);
-        why       = std::move(reason);
-        return false;
-    };
-    const auto &view = g.view();
-    plan.loop        = loop;
-    // 1. The round count. The two counts a batch cannot run in step keep their readings: a round
-    // count that depends on the example, and one computed from the values the loop carries.
-    switch (loopCountSourceOf(g, loop)) {
-    case LoopCount::TheExample:
-        return refuse(
-            "a loop whose round count depends on the example",
-            "the loop's condition reads a value the batch is spread over, so the rows do not all "
-            "run the same number of rounds: batching this one needs the masked loop (run to the "
-            "slowest row, the rows that finished keep their state), and that is not built yet");
-    case LoopCount::TheCarried:
-        return refuse(
-            "a loop whose round count is computed from the values it carries",
-            "the loop's condition reads a value a round carries, so whether every row runs the "
-            "same number of rounds cannot be read off the body alone: the batched form of a loop "
-            "that carries a batch is not built yet");
-    case LoopCount::Constant:
-        break;
-    }
-    // 2. The loop's regions: one body region. A condition or filter the loop owns as a region of
-    // its own is not the branch its body keeps, and no region of its own can be a repetition's.
-    uint32_t body = 0;
-    for (uint32_t r = 1; r < g.regionCount(); ++r) {
-        const rt::GCRegion *part = g.region(r);
-        if (part == nullptr || part->owner != loop) {
-            continue;
-        }
-        if (part->kind != rt::GCRegionKind::LoopBody || body != 0) {
-            return refuse(
-                "a loop",
-                "the loop's rounds have a condition or a filter of their own: such a loop does not "
-                "collect the array its rounds answer, and a repetition of its rounds is not "
-                "written");
-        }
-        body = r;
-    }
-    if (body == 0) {
-        return refuse("a loop", "the loop has no body region: its rounds answer nothing to repeat");
-    }
-    plan.bodyRegion = body;
-    // 3. What the rounds collect: an array, grown from a state by appending each round's value (a
-    // kept value appends it in one arm of the branch the round ends with).
-    //
-    // A comprehension that collects writes its array through a state the builder keeps as one
-    // component of a tuple: the LOOP's own value is `(the state, the slots collected into)` and
-    // the array the program reads is the state, which the `access` beside the loop reads out
-    // (the builder hands the loop's visible value over that read). The array is the array the
-    // rounds grew, read once; the tuple is the loop's thread of it and not a value a round
-    // answers. A loop whose value is an array collects it as its own value (a value the condition
-    // keeps), and that is the same array read one way further on.
-    Type *valueType               = g.node(loop) != nullptr ? g.node(loop)->dataType() : nullptr;
-    rt::gc_node_ref_t valueAccess = rt::kInvalidNodeRef;
-    if (valueType != nullptr && valueType->code() == TypeCode::Tuple) {
-        for (gc_node_ref_t r = 0; r < g.nodeCount(); ++r) {
-            // The read beside the loop that hands the collected array over reads place 0 of the
-            // loop's value by place: the member read the operator's declaration states, as
-            // `memberReadOf` answers it.
-            const std::optional<MemberRead> member = memberReadOf(view, r);
-            if (!member.has_value() || member->kind != rt::MemberKind::TupleIndex ||
-                member->value != loop || member->place != 0) {
-                continue;
-            }
-            const rt::GCNode *const read = g.node(r);
-            Type *const readType         = read != nullptr ? read->dataType() : nullptr;
-            if (readType == nullptr || readType->code() != TypeCode::Array) {
-                continue;
-            }
-            valueAccess = r;
-            valueType   = readType;
-            break;
-        }
-    }
-    if (valueType == nullptr || valueType->code() != TypeCode::Array) {
-        return refuse(
-            "a loop",
-            "the loop does not collect the array its rounds answer: its value is not the array "
-            "they "
-            "grew, so there is no one value to give the batch's rows");
-    }
-    plan.valueAccess                           = valueAccess;
-    plan.valueType                             = valueType;
-    const std::span<const gc_node_ref_t> ports = g.regionPorts(body);
-    if (ports.size() != 2 || g.node(ports[0]) == nullptr || g.node(ports[1]) == nullptr ||
-        g.node(ports[1])->dataType() != valueType) {
-        return refuse(
-            "a loop",
-            "the loop's body does not give its round one element and carry one array: the state it "
-            "carries is not the array its rounds collect");
-    }
-    plan.elementPort = ports[0];
-    plan.statePort   = ports[1];
-    plan.portType    = g.node(ports[0])->dataType();
-    // The slot the loop counts its rounds in is the port the node keeps last among its `with`
-    // inputs (loop.h `LoopView::roundPort`); the repetition keeps the same slot on its lifted port.
-    const auto loopWith                = g.withInputsOf(loop);
-    plan.roundPort                     = loopWith.empty() ? rt::kInvalidNodeRef : loopWith.back();
-    const rt::GCRegion *const bodyPart = g.region(body);
-    const rt::gc_node_ref_t result = bodyPart != nullptr ? bodyPart->result : rt::kInvalidNodeRef;
-    if (result == rt::kInvalidNodeRef || g.node(result) == nullptr) {
-        return refuse(
-            "a loop",
-            "the loop's body yields no node: its rounds answer nothing to repeat");
-    }
-    if (view.kindOf(result) == camel::graph::NodeKind::Pick) {
-        // A value the condition keeps: `if c then append(out, v) else out`.
-        plan.pick       = result;
-        plan.keep       = true;
-        const auto norm = g.normInputsOf(result);
-        if (norm.empty() || g.node(norm.front()) == nullptr) {
-            return refuse(
-                "a loop",
-                "the branch that keeps a round has no condition: the rounds cannot be told "
-                "apart");
-        }
-        plan.condition   = norm.front();
-        uint32_t arms[2] = {0, 0};
-        for (uint32_t r = 1; r < g.regionCount(); ++r) {
-            const rt::GCRegion *part = g.region(r);
-            if (part == nullptr || part->kind != rt::GCRegionKind::Arm || part->owner != result) {
-                continue;
-            }
-            if (part->index < 2) {
-                arms[part->index] = r;
-            }
-        }
-        if (arms[0] == 0 || arms[1] == 0) {
-            return refuse(
-                "a loop",
-                "the branch that keeps a round does not have the two arms a kept value "
-                "has");
-        }
-        plan.thenArm                       = arms[0];
-        plan.elseArm                       = arms[1];
-        const rt::GCRegion *const thenPart = g.region(plan.thenArm);
-        const rt::GCRegion *const elsePart = g.region(plan.elseArm);
-        if (thenPart == nullptr || thenPart->result == rt::kInvalidNodeRef) {
-            return refuse("a loop", "the arm that appends a round yields no node");
-        }
-        if (elsePart == nullptr || elsePart->result != plan.statePort) {
-            return refuse(
-                "a loop",
-                "the branch that keeps a round does not hand the state on unchanged when the round "
-                "is dropped: the loop is not one array grown by appending each kept value");
-        }
-        plan.append = thenPart->result;
-    } else if (
-        const auto fill = fillPayloadOf(g, result); valueAccess != rt::kInvalidNodeRef &&
-                                                    fill.has_value() &&
-                                                    fill->fillKind == rt::GCFillKind::Tuple) {
-        // The round hands the state it grew on as one component of a tuple (the value the loop
-        // itself has): the append that grows the state is the component the state's next value
-        // fills. The other component is the slot collected into, the same append read as the
-        // round's answer, and the tuple itself stands for the loop's thread and not for a value.
-        plan.bodyResult = result;
-        plan.append     = rt::kInvalidNodeRef;
-        for (size_t k = 0; k < fill->size(); ++k) {
-            if (fill->slotOf(k) == 0) {
-                plan.append = fill->values[k];
-                break;
-            }
-        }
-    } else {
-        plan.append = result;
-    }
-    if (view.kindOf(plan.append) != camel::graph::NodeKind::Oper ||
-        view.operatorOf(plan.append) != camel::core::oper::Append) {
-        return refuse(
-            "a loop",
-            "the loop's round does not append one value to the array it collects: the state is not "
-            "the array the rounds grew");
-    }
-    const auto appendNorm = g.normInputsOf(plan.append);
-    const auto appendWith = g.withInputsOf(plan.append);
-    if (appendNorm.size() != 1 || appendNorm.front() != plan.statePort || appendWith.size() != 1 ||
-        g.node(appendWith.front()) == nullptr) {
-        return refuse(
-            "a loop",
-            "the append that grows the loop's array does not read the state and the round's "
-            "value");
-    }
-    plan.roundValue = appendWith.front();
-    // 4. The value a round answers: nothing of the state the loop carries, and nothing through a
-    // branch or a repetition of its own. The lifted round is a lifted expression whose value is
-    // appended by the repetition itself; a round that read the state would make the rounds depend
-    // on one another, and a branch or a repetition inside the round is not a shape this lift
-    // writes.
-    const auto coneOf = [&](gc_node_ref_t root, std::vector<gc_node_ref_t> &out) {
-        std::vector<gc_node_ref_t> work{root};
-        std::vector<char> seen(g.nodeCount(), 0);
-        while (!work.empty()) {
-            const gc_node_ref_t x = work.back();
-            work.pop_back();
-            if (x >= g.nodeCount() || seen[x] != 0 || g.node(x) == nullptr) {
-                continue;
-            }
-            seen[x] = 1;
-            out.push_back(x);
-            for (const gc_node_ref_t input : g.normInputsOf(x)) {
-                work.push_back(input);
-            }
-            for (const gc_node_ref_t input : g.withInputsOf(x)) {
-                work.push_back(input);
-            }
-        }
-    };
-    {
-        std::vector<gc_node_ref_t> cone;
-        coneOf(plan.roundValue, cone);
-        for (const gc_node_ref_t x : cone) {
-            if (x == plan.statePort || x == plan.append ||
-                (plan.pick != rt::kInvalidNodeRef && x == plan.pick)) {
-                return refuse(
-                    "a loop whose round reads the state it carries",
-                    "the value a round answers is computed from the state the loop carries: the "
-                    "rounds would depend on one another, and a repetition of them has no state");
-            }
-            if (plan.keep && x == plan.elementPort) {
-                return refuse(
-                    "a loop whose round reads the element its condition reads",
-                    "the value a round answers is computed from the round's element, and a "
-                    "batched EACH gives the element its condition in the condition's own region: "
-                    "the lifted round is written without the element");
-            }
-            if (view.kindOf(x) == camel::graph::NodeKind::Pick ||
-                view.kindOf(x) == camel::graph::NodeKind::Loop ||
-                view.kindOf(x) == camel::graph::NodeKind::Each) {
-                return refuse(
-                    "a loop whose round holds a branch or a repetition of its own",
-                    "the value a round answers is computed through a branch or a repetition inside "
-                    "the round: the lifted round is one lifted expression, and a branch or a "
-                    "repetition in it is not written");
-            }
-            const uint32_t r = g.nodeRegion(x);
-            if (r != 0 && r != plan.bodyRegion && (!plan.keep || r != plan.thenArm)) {
-                return refuse(
-                    "a loop whose round holds a branch or a repetition of its own",
-                    "the value a round answers is computed inside another region of the body: only "
-                    "the round's own region and the arm that appends its value are lifted");
-            }
-        }
-    }
-    // 5. A value the condition keeps is kept for the whole batch or for none of its rows: the
-    // condition reads nothing the batch is spread over and nothing a round carries.
-    if (plan.keep) {
-        std::vector<gc_node_ref_t> cone;
-        coneOf(plan.condition, cone);
-        for (const gc_node_ref_t x : cone) {
-            if (view.kindOf(x) == camel::graph::NodeKind::Pick ||
-                view.kindOf(x) == camel::graph::NodeKind::Loop ||
-                view.kindOf(x) == camel::graph::NodeKind::Each) {
-                return refuse(
-                    "a loop whose condition holds a branch or a repetition of its own",
-                    "the condition is computed through a branch or a repetition inside the round: "
-                    "an "
-                    "EACH's condition is one condition for the whole batch");
-            }
-            const uint32_t r = g.nodeRegion(x);
-            if (r != 0 && r != plan.bodyRegion) {
-                return refuse(
-                    "a loop whose condition varies with the row",
-                    "the condition is computed from a region other than the round's own: an EACH's "
-                    "condition is one condition for the whole batch");
-            }
-            if (view.kindOf(x) == camel::graph::NodeKind::Port && x != plan.elementPort) {
-                return refuse(
-                    "a loop whose condition varies with the row",
-                    "the condition reads a value the batch is spread over, a value a round "
-                    "carries, "
-                    "or a constant the batch lifts: an EACH's condition is one condition for the "
-                    "whole batch, not a row's");
-            }
-        }
-    }
-    // 6. The facts of the rounds, read once: what a round reaches outside the program, whether two
-    // rounds conflict, what a round writes, may fault and whether it is known to end. A round's
-    // effects are its body region's (the condition of a kept value stands in that region).
-    const rt::fact::RegionEffects effects = rt::fact::regionEffectsOf(facts, g, loop);
-    const bool external                   = effects.body.external || effects.cond.external;
-    const bool writes          = effects.body.writesVariables || effects.cond.writesVariables;
-    const bool mayFault        = effects.body.mayFault || effects.cond.mayFault;
-    const bool mayNotTerminate = effects.body.mayNotTerminate || effects.cond.mayNotTerminate;
-    // A round that reaches outside the program is refused before the footprint is asked: such a
-    // round does not commute with itself either (two rounds reach the same resource in the end),
-    // and the effect is the reason it does not: an EACH's body and condition run once per round
-    // with no order between rounds, so reaching outside is what has to be named.
-    if (external) {
-        return refuse(
-            "a loop whose body or condition has an effect",
-            "an EACH's body and condition run once per round with no order between rounds, so they "
-            "have to be pure: this one reaches outside the program");
-    }
-    if (!rt::fact::nodeCommutesWithItself(facts, g, loop)) {
-        return refuse(
-            "a loop whose rounds do not commute",
-            "two rounds of the loop access the same resource in conflicting ways: an EACH has no "
-            "order between its rounds, so the rounds have to be independent and a round's "
-            "footprint "
-            "conflicts with itself");
-    }
-    if (writes && (mayFault || mayNotTerminate)) {
-        return refuse(
-            "a loop whose rounds write and may fault or may not end",
-            "a round writes a variable and may fault or may not end: an EACH has no order between "
-            "its rounds, so a round that fails or does not end could not be ordered against the "
-            "writes of the others");
-    }
-    if (writes) {
-        return refuse(
-            "a loop whose body or condition has an effect",
-            "an EACH's body and condition run once per round with no order between rounds, so they "
-            "have to be pure: this one writes a variable");
-    }
-    // 7. The space: one space for the whole batch, read once (not batched). A range is a pair of
-    // constant bounds; an array is one constant array. A space read from the batch, or one computed
-    // for each row, is not one space a batched repetition walks.
-    const auto loopNormal = g.normInputsOf(loop);
-    if (loopNormal.size() < 2 || g.node(loopNormal.front()) == nullptr) {
-        return refuse("a loop", "the loop does not read one space and one state");
-    }
-    plan.space     = loopNormal.front();
-    plan.spaceType = g.node(plan.space)->dataType();
-    plan.interval  = view.loopFormOf(loop).iterableForm == camel::core::LoopIterableForm::Interval;
-    if (plan.spaceType == nullptr) {
-        return refuse(
-            "a loop",
-            "the loop's space has no type: no repetition of its rounds is written");
-    }
-    if (plan.interval) {
-        auto *pairType = dynamic_cast<camel::core::type::TupleType *>(plan.spaceType);
-        if (pairType == nullptr || pairType->size() != 2 || pairType->typeAt(0) == nullptr ||
-            pairType->typeAt(0)->code() != TypeCode::Int64 || pairType->typeAt(1) == nullptr ||
-            pairType->typeAt(1)->code() != TypeCode::Int64) {
-            return refuse(
-                "a loop",
-                "the loop's range is not a pair of integers: no repetition of its "
-                "rounds is written");
-        }
-        if (const auto pair = g.intervalPairValuesOf(plan.space); pair.has_value()) {
-            plan.fromValue = pair->first;
-            plan.toValue   = pair->second;
-        } else if (const auto bounds = g.intervalBoundsOf(plan.space); bounds.has_value()) {
-            const std::optional<slot_t> from = view.constantOf(bounds->first);
-            const std::optional<slot_t> to   = view.constantOf(bounds->second);
-            if (!from.has_value() || !to.has_value()) {
-                return refuse(
-                    "a loop whose iteration space varies with the row",
-                    "one of the loop's bounds is not a constant the lifted graph reads once: a "
-                    "bound that a value of the batch or a round computes gives the rows a space of "
-                    "their own, and a batched EACH walks one space for the whole batch");
-            }
-            plan.fromValue = fromSlot<int64_t>(*from);
-            plan.toValue   = fromSlot<int64_t>(*to);
-        } else {
-            return refuse(
-                "a loop whose iteration space varies with the row",
-                "the loop's range is not a pair of constants the lifted graph reads once: a "
-                "batched EACH walks one space for the whole batch");
-        }
-        // An interval written `a..b` is the pair of bounds the LOOP walks and a `to_range` call
-        // the builder made as well. The call is read by nothing once the loop is read as the pair,
-        // and the walk would ask the rules for a row of a range value -- no ruleset holds a rule
-        // for one: the calls nothing reads are given up here.
-        std::vector<char> read(g.nodeCount(), 0);
-        for (gc_node_ref_t r = 0; r < g.nodeCount(); ++r) {
-            for (const gc_node_ref_t in : g.normInputsOf(r)) {
-                if (in < read.size()) {
-                    read[in] = 1;
-                }
-            }
-            for (const gc_node_ref_t in : g.withInputsOf(r)) {
-                if (in < read.size()) {
-                    read[in] = 1;
-                }
-            }
-        }
-        for (gc_node_ref_t r = 0; r < g.nodeCount(); ++r) {
-            // Only an operator node carries a body: a value node's record is not one to read an
-            // operator's URI out of.
-            if (view.kindOf(r) != camel::graph::NodeKind::Oper) {
-                continue;
-            }
-            const auto *oper = g.nodeBodyAs<rt::GCOperBody>(r);
-            if (oper != nullptr && read[r] == 0 && oper->uri() == camel::core::uri::ToRange) {
-                plan.deadNodes.push_back(r);
-            }
-        }
-    } else {
-        if (plan.spaceType->code() != TypeCode::Array) {
-            return refuse(
-                "a loop whose iteration space is not one array or range",
-                "the loop walks several sequences at once: a batched EACH walks one space, and "
-                "several sequences are not lifted");
-        }
-        if (!view.constantOf(plan.space).has_value()) {
-            return refuse(
-                "a loop whose iteration space varies with the row",
-                "the array the loop walks is not a constant the lifted graph reads once: an array "
-                "of the batch, or one computed for each row, is not the one space a batched EACH "
-                "walks");
-        }
-    }
-    return true;
-}
-
 } // namespace
 
 // The reading of the ruleset's answers lives with the member that stopped; see `readStop`.
@@ -1738,18 +1894,6 @@ static VmapGraph buildVmapGraphInProgram(
         noteRefusal(RefusalReading("vmap", function->name(), RefusalCause::Signature));
         return VmapGraph{};
     }
-    // A loop is judged before the walk, in one place, and the refusal names the loop and the
-    // condition of the lift that failed. The walk copies node by node and the value a round
-    // computes stands in a region of the loop, so a refusal written where the walk stops names a
-    // node of the loop and not the loop itself. What decides a batched loop is the fact of its
-    // rounds -- whether they commute, whether they write and may fault or not end, what the round's
-    // effects are (`core.commute`, `core.terminates`, `core.effects`) -- and the shape that
-    // remains (one space, one condition for the batch); the loop that satisfies them is lifted as
-    // an EACH (`docs/design/transforms/library.cn.md` §4, `judgeVmapLoop`), and every loop that
-    // does not is refused by name for the condition that failed: the two round counts a masked
-    // loop or a carried batch needs, and the conditions of the EACH lift (conflict, writes with a
-    // fault or no end, an effect, a space or condition that varies with the row, a round with a
-    // branch or a repetition of its own).
     // A construct this transform has no reading for is refused at the construct, by name, before
     // the walk: `each arrived`, a `->first` read and a stream (`named_refusals.h`). The stream is
     // asked before the loops so a stream-delivering loop is named as the stream it delivers.
@@ -1760,38 +1904,38 @@ static VmapGraph buildVmapGraphInProgram(
         built.stop = *named;
         return built;
     }
-    std::vector<LoopPlan> liftable;
-    for (const gc_node_ref_t ref : dependencyOrderOf(*function)) {
-        const rt::GCNode *const node = function->node(ref);
-        if (node == nullptr || node->kind != rt::GCNodeKind::Loop) {
-            continue;
-        }
-        LoopPlan plan;
-        std::string construct;
-        std::string why;
-        if (!judgeVmapLoop(*function, ref, context->factsStore(), plan, construct, why)) {
-            os << "REINTERP vmap function=" << function->name()
-               << " skip=" << refusalCauseName(RefusalCause::Loop) << " construct=" << construct
-               << '\n';
-            noteRefusal(RefusalReading("vmap", function->name(), RefusalCause::Loop)
-                            .atConstruct(construct));
-            VmapGraph built;
-            built.stop.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
-            built.stop.construct = construct;
-            built.stop.why       = why;
-            return built;
-        }
-        liftable.push_back(std::move(plan));
+    // The loops of the body are judged and each one that can run as a repetition is written as an
+    // EACH before the walk copies anything (`loop_to_each.h`): the loop, the state it carried, the
+    // append that grew it and the branch that kept a round have no lifted node. The walk then
+    // lifts the repetition, the space it walks, the round's value and its condition by its own
+    // rules (`docs/design/transforms/library.cn.md` §4). A loop that cannot run as a repetition is
+    // refused here, by name, for the condition of the repetition that failed.
+    LoopToEach rewritten = loopToEachOf(context, program, *function);
+    if (rewritten.refusedLoop != rt::kInvalidNodeRef) {
+        os << "REINTERP vmap function=" << function->name()
+           << " skip=" << refusalCauseName(RefusalCause::Loop)
+           << " construct=" << rewritten.construct << '\n';
+        noteRefusal(RefusalReading("vmap", function->name(), RefusalCause::Loop)
+                        .atConstruct(rewritten.construct));
+        VmapGraph built;
+        built.stop.origin =
+            static_cast<camel::source::origin_id_t>(function->nodeOrigin(rewritten.refusedLoop));
+        built.stop.construct = rewritten.construct;
+        built.stop.why       = rewritten.why;
+        return built;
     }
-    camel::runtime::GraphDraftGroup group(context, program);
+    if (rewritten.graph == nullptr || rewritten.program.get() == nullptr) {
+        return VmapGraph{};
+    }
+    camel::runtime::GraphDraftGroup group(context, rewritten.program.get());
     const GraphId member = group.reserve(
         "vmap_of_" + std::string(function->name()),
         "vmap_of_" + std::string(function->name()),
         function->nameComesFromSource());
     WalkState state{context, group, os, {}, {}, {}, {}, family};
     VmapHost host(state);
-    host.liftable = std::move(liftable);
-    ReinterpWalk walk(state, host, *function, member, signature, captured);
+    ReinterpWalk
+        walk(state, host, *rewritten.graph, member, signature, captured, rewritten.program.get());
     const auto asGraph = [&]() {
         VmapGraph built;
         built.stop.origin      = state.stop.origin;
