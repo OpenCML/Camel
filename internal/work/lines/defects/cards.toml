@@ -46,11 +46,6 @@ do = "Range 与 {n:int,m:int} 形参切向槽口径不一（声明 Range、填 (
 done = "Range、{n:int,m:int} 形参直接写 jvp 最小例（base 若不对一并修）；声明与填由 isTypedZeroSlot 一处给出；gradientTypeOf 不变；grad_vmap_f 四后端绿；-Changed NEW 0；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1240"
-do = "1159 记录调用答案引入 7 条新红（408 表，明细见 history.md：nn lr/lrit、opt.screens nn.lr、shape_inference 四条）。泛型显式实参 NoMatchingFunction、ArgumentNeedsConversion 不再产出、选定函数建图无路。修好补回归例。"
-done = "7 条对届时表转绿（4 后端）；NoMatchingFunction/ArgumentNeedsConversion/选定记录路径与既有行为一致；最小例；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1241"
 do = "1223（std::opt 改名与元数展开）引入 2 条新红（408 表）：opt.generic simplify_growth_budget.table_is_not_an_owner（growth_budget 后 verify 失败）与 opt.regions regions.survive_optimization_body（forward 跨块边）。修好补最小例。"
 done = "2 条对届时表转绿；std::opt 预算/内联与块边不变量恢复；最小例；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"

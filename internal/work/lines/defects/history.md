@@ -2658,3 +2658,10 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 - **D-1230-145**：**批 60 现在起、不等 1219**（六条：1229 `6284355196`、1230 `b48143785a`、1217 `e9b3eb5958`、1213 `7688485904`、1242 `df893ceed2`、1206 `eb90ebed60`；merge-seat-2 立即起批，落点 sha 报回）；**1219 交回后单独合在批 60 落点之后**（merge-seat-1 单枝快合），**410 钉两者都落之后的尖**；1219 在跑的测试不因换序重来，冲突或同一段代码才重读。1236 `04298a6aaf4` 走门 1 的快车道（merge-batch 判 no compile 则立刻合，否则批 61）。
 - **1247**：**先按规格（reference 的数值数组打印写法）定哪边对、改不符的那端；不为两边一致改 fvm**（卡面 do 已更新）；暂无人手、等空位派。
 - **1230 N2**：只落 F5、N2 另起一笔（同意）；**N2 判据加：depth 4000 不溢出、`run` 栈帧不大于现在（≤0x458）**。
+
+## 2026-12-30T20:58+08:00 关卡 C-1216-1240（e7530d49a2）：call-fit 回退落地：7 条新红转绿
+
+## 2026-12-30T21:20+08:00 批 60 被守卫棘轮挡下、摘 1213；1236 快车道落；关 1240/1236
+- **批 60 被守卫棘轮挡下**（merge-seat-2：`exit=2 at 20:57:43`，未推、未编译；`check-operator-uri-literals rose from 143 to 146 -- NEW FINDING: 3 above the tip it merged onto`，first failing lane = `lane/C-1216-1213-loop-to-each` @ `7688485904`）：三新发现全在 `src/stdlib/transforms/vmap.cpp`：`:1378 "std:op/access"`、`:1494 "std:struct/append_arr"`、`:1712 "std:range/to_range"`；trial `5cd014d23b` 未推。**处置：不放行守卫、不升基线；摘出 1213，其余五条（1229/1230/1217/1242/1206）对现尖 `6b68bcafbb` 重演后起批；1213 派回 lane-nvm-residual 改非字面量 → 批 61**。
+- **1236 落 `6b68bcafbb`**（快车道 `no compile`；`is-ancestor 04298a6aaf4` rc=0；`6b68bcafbb` 父 `310c4c3767`+`c1d71309dc`，`c1d71309dc` 父 `1e780aa4b6`+`04298a6aaf4`；moved-entries 9147→9147 0 动；81.5 s）→ **C-1216-1236 关**（tools）。
+- **C-1216-1240 关**（defects，commit `e7530d49a2`；call-fit 回退落地）。
