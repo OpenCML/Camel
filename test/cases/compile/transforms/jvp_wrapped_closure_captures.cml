@@ -1,0 +1,38 @@
+// Closure composition over named functions and constants: `scaled(f, k)` is `x => f(x) * k`
+// and `shifted(f, c)` is `x => f(x) + c`, so the outer closure captures the inner closure and
+// its own constant, and the inner closure's function and constant are not in the outer closure's
+// tuple. The lift writes both as values of the lifted graph: the captured function is lifted
+// recursively (a bind of its lifted code), the constant is a constant node. Three chains share
+// the lambda's code; two share the captured function and differ only in the constant -- each
+// answers its own numbers at x = 2: 2x^2 + 3 is (11, 8), 4x^2 + 5 is (21, 16), 5x^3 + 7 is
+// (47, 60).
+import rulesets.jvp
+import { jvp } from transforms
+
+func sq(x: float) => float {
+    return x * x
+}
+
+func cube(x: float) => float {
+    return x * x * x
+}
+
+func scaled(f: (x: float) => float, k: float) => (x: float) => float {
+    return func (x: float) { f(x) * k }
+}
+
+func shifted(f: (x: float) => float, c: float) => (x: float) => float {
+    return func (x: float) { f(x) + c }
+}
+
+func main() sync {
+    let h1 = shifted(scaled(sq, 2.0), 3.0)
+    let h2 = shifted(scaled(sq, 4.0), 5.0)
+    let h3 = shifted(scaled(cube, 5.0), 7.0)
+    let (y1, d1) = jvp(h1)(2.0, 1.0)
+    let (y2, d2) = jvp(h2)(2.0, 1.0)
+    let (y3, d3) = jvp(h3)(2.0, 1.0)
+    'one y={} d={}'->format<y1, d1>->println
+    'two y={} d={}'->format<y2, d2>->println
+    'three y={} d={}'->format<y3, d3>->println
+}
