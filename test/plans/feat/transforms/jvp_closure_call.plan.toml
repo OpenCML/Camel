@@ -32,11 +32,6 @@ expect_exit = 0
 expect_stdout_exact = "4.0\n6.0\n4.0\n6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
-known_fail = ["nvm", "fvm", "jit", "prl"]
-known_fail_owner = "lane-moved-witness (transpose of a call through the pullback closure the body computes; fix in src/stdlib/transforms/transpose/members/call_func.cpp)"
-known_fail_reason = "`READING_REFUSAL {\"transform\":\"transpose\",\"cause\":\"call-value-computed-by-the-body\"}` at `src/stdlib/transforms/transpose/members/call_func.cpp:542`: transpose has no forward for the call through the pullback closure the body computes at the answer of `vjp(pair.0)(w)` (member `.1`), so the linear graph's call through a computed closure value refuses; the edge-invariant `PassInternalError` is gone and the wall left is this transpose refusal, not the split's `.1` read value"
-known_fail_note = "Run 20261230_050023_61732_x1es (tip 62bae0f951): all four backends exit 1 with empty stdout and identical stderr, `READING_REFUSAL {\"transform\":\"transpose\",\"function\":\"\",\"cause\":\"call-value-computed-by-the-body\"}` then `(vjp) stdlib/vjp.cml:192:19: transforms: transpose has no transpose for this function: the callee's transpose was built, but it reads a value the function's own body computes out of a loop or a branch, so carrying it means transposing that body` (RuntimeDiag::RuntimeError, code=0x04000000). The expectation is the spec reading 4.0, 6.0, 4.0, 6.0 (vjp.cml grad/vjp, library.cn.md sections 3.2 and 4); the mark records the 1123 wall, it does not weaken the expectation."
-known_fail_ends_when = { prints = "4.0\n6.0\n4.0\n6.0\n" }
 
 [[tests]]
 name = "jvp_closure_call.vjp_wrapped_closure_composition"
