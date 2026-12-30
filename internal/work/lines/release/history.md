@@ -1494,3 +1494,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - 68e：落点 `35d9b1b88fc1`（第一父 `1ccdb18e40`＝417 records 落点；第二父 `e94c33254c61` 批合并：父 `66a90b5029e6` + 1295 尖 `732fc024e4`）；首推 `e94c33254c61` 被拒（期间到 `b58c5d1449`/`1ccdb18e40`）→并入重推。build 55.0 s、regen 115.4 s、total 313.3 s；merged 1、skipped 0；moved 9214→9218（+4：compile.literal_context/context.generic_argument_out_of_range、compile.rest_params/rest_params.arguments_have_no_position、compile.with_arguments/with_arguments.{failed_argument,nullable_argument}）；checks 全 0。
 - **418 起于 06:29:30，钉 `35d9b1b88fc1`**（job `20261230-222929-35d9b1b8`；基准=417 表；全量构建）。
 - 68f（1300+1273）由合并位 2 随后起；卡 1315/1316/1317（1273 余段①②③）、1318（readings 压缩）已开。
+
+## 2026-12-31T06:39+08:00 批 68f 落（1300+1273；merge `9b8583e7ea4`）
+- 68f：落点 `9b8583e7ea4`（含 1300 尖 `26822db48156` 与 1273 尖 `00a011aaad`；并入到达 `34e08fee9024`＝1301 卡面更新）；build 后 regen、checks 全 0；moved 9218→9220（+2）。
+- **1300 卡关**（旧装第 14 项 FAIL 已证、新装过；30 plan 129/129；`-Changed` NEW 0；冷编译无 >1% 稳定变慢；规则 29/30 全列）。
+- **1273 卡不关**：绿的部分落地（1250 两慢例 8/8、int_array_state_last 中心差分、split 守卫、vmap with 行数），余段按 D-1231-51 次序另开卡 1315（array:sum_f）→1316（四形状之元组与数组）→1317（loop_to_each 多收集+反向归约循环），每段单独交。
