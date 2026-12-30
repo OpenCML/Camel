@@ -175,6 +175,7 @@ export func add(a: int, b: int) => int { return a - (0 - b) }   // 语义（Came
 - 语法是 `#impl(内核名)`：一个参数，取名字而不是值。内核必须是**同一模块**的 `native func` 声明，通常是私有声明。别的模块的声明（`ImplKernelForeign`）、没有声明的名字（`ImplKernelUnknown`）、带函数体的函数（`ImplKernelNotBodyless`，内核必须是 `native func`）、写在无体声明自己身上（`ImplOnBodylessDeclaration`）都被拒绝；`#impl` 不能写在 lambda、类型、字段或块上。
 - **签名必须一致**：`with` 与普通参数的个数、类型和 `var` 标记相同，结果类型相同，内核没有 `constas` 参数；不一致是 `ImplSignatureMismatch`。
 - **函数体仍是语义**，内核与函数体的结果必须相同，由差分测试保证。普通的遍与执行器把这个函数当作一个算子；需要看内部的遍（求导、融合、导出、规则）才按需展开函数体。
+- **效应与先后按函数体推出**：有 `#impl` 的函数，资源、故障与访问的先后从函数体推出，与没有 `#impl` 的函数相同；内核只负责执行，不改变这些。
 - **泛型函数可带 `#impl`**：内核同样带类型参数，每个元素类型一条，各带 `when` 分臂，臂重叠是错误（`WhenDeclarationOverlap`）；调用在实例化时按类型选内核，某个类型没有内核就执行函数体。
 
 ### 6.4 `#on(place)`
