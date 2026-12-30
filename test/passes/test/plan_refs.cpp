@@ -68,19 +68,17 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/program.h"
-#include "camel/runtime/slot_table.h"
 #include "camel/graph/oper_shape.h"
 
 const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
-    // The pass is the sweep: it asks for the slot table (camel/runtime/slot_table.h), which a
-    // release build computes for nothing else before a back end runs it.
-    requestSlotTable(true);
+    // The pass is the sweep: it reads the slot table (`execPlanForScan`), which a release plan
+    // computes for no other reader before a back end runs it.
     for (auto *graph : program->graphs()) {
         if (!graph->hasNodePayload()) {
             continue;
         }
-        const auto heldPlan    = graph->execPlan();
+        const auto heldPlan    = execPlanForScan(*graph);
         const ExecPlan &plan   = *heldPlan;
         const std::string name = graph->name();
         const size_t produced  = plan.refProducedTotal();
@@ -495,7 +493,6 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
             }
         }
     }
-    requestSlotTable(false);
     return passResultFunction(program);
 }
 

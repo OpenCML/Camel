@@ -1511,6 +1511,15 @@ facts::KindId execPlanKind();
 /// writings: they have to be extracted first).
 std::shared_ptr<const ExecPlan> execPlanOf(const GCGraph &graph);
 
+/// The plan of `graph` with its slot table: the plan builder's answer, built with the hooks the
+/// plan fact is computed with (the store's answers across calls) and with the rows asked for.
+/// The table (docs/internals/slot-ownership.cn.md) is computed only where it is read: a debug
+/// build checks every plan it builds, and the scan passes (`test::plan_refs`,
+/// `test::slot_check_selfcheck`) read it through this ask. A release program's plan fact computes
+/// no rows -- nothing runs the table yet -- so this asks the builder directly; the plan it
+/// answers is the one the fact would hold, with the rows beside the same columns.
+std::shared_ptr<const ExecPlan> execPlanForScan(const GCGraph &graph);
+
 /// The plan of the version `layout` describes, borrowed from the version's own record
 /// (`camel/core/frame_layout.h`) instead of asked of the store on every call: the first ask for
 /// a version stores the store's share in the record and answers a borrow, and every later ask is
@@ -1530,6 +1539,11 @@ using CalleeSequenceUseOf = std::function<camel::core::SequenceUse(const GCGraph
 /// Computes the plan of `graph` (a frozen graph with nodes). The kind `std.execPlan`'s computation;
 /// a reader asks `execPlanOf`, which keeps the result.
 ///
+/// `withSlotTable` asks for the slot table to be computed beside the plan's other columns
+/// (docs/internals/slot-ownership.cn.md): the scan passes ask for it, and so does a debug build's
+/// plan fact (which checks every plan); a release program's plan fact asks for none. The rows are
+/// the plan's own, not another reading of the graph.
+///
 /// `calleeOf` answers the graph a FUNC node calls, for the one question the plan asks across a
 /// call: which part of a packed call's value is the place a `var` argument was handed in at
 /// (`runtime::handedBackPlaceOf`). A computation is anchored on one graph and reads another through
@@ -1543,7 +1557,7 @@ using CalleeSequenceUseOf = std::function<camel::core::SequenceUse(const GCGraph
 /// A caller that has no fact store leaves such a call a whole-sequence reader.
 std::unique_ptr<ExecPlan> buildExecPlan(
     const GCGraph &graph, const CalleeGraphOf &calleeOf = {},
-    const CalleeSequenceUseOf &sequenceUseOf = {});
+    const CalleeSequenceUseOf &sequenceUseOf = {}, bool withSlotTable = false);
 
 /// Fills the region columns of `plan` (`items`, `regions`, `regionItems`, `regionChains`, the chain
 /// facts `itemHeadPlaces`, `itemAfterPlaces`, `regionChainHeadPlaces` and `regionChainAfterPlaces`,
