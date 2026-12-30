@@ -1,4 +1,4 @@
-# 38 failed in this layer; 0 taken in as known; 40 left in this table, 2 not read here and carried from the baseline
+# 43 failed in this layer; 4 taken in as known; 41 left in this table, 2 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
@@ -37,6 +37,7 @@ runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected 
 tools.envtable	1b.rebind_direct_call	exit	expected exit 0, got exit 1
 tools.envtable	1c.value_rewrite_two_graphs	exit	expected exit 0, got exit 1
 tools.program_facts	program_facts.known_targets	assertion	verification exited 1
+tools.unitcache	tools.unitcache.body_bytes_survive_a_write_and_a_read	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_round_counts.fvm	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_round_counts.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_condition_reads_state	assertion	output does not contain 'skip=state'
