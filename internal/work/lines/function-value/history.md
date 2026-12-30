@@ -614,3 +614,5 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 - 1208 结线读数：S5 四计数全 0（1188 落点后 5 点名读数由 lane-nvm-residual 跑）；function-value 两条 done 逐条对过：函数值本体只含图＋捕获＋环境表（无 Program 指针/图编号）、换绑定生成新版本旧持有者不受影响；`StaticProgramFunction` 判非余量。
 - line.toml：function-value `kind = "normal"`（退役，next 记结线）；architecture `kind = "standing"`、`seats = 1`、next = LOOP 改写成 EACH，vmap 过循环（D-1230-65 第一批：条件/判据如卡面）。
 - 1213 开卡（architecture）：LOOP 改写成 EACH，vmap 过循环（第二批大，等有界循环那件）；交 lane-nvm-residual（1188 的五个点名计划后接）。
+
+## 2026-12-30T13:41+08:00 关卡 C-1216-1188（95aea6ee3f）：Batch 51 landed 95aea6ee3fb3 (merge 86d9d160c6 = 1188 branch e39d18e9a5); handback readings recorded in language history

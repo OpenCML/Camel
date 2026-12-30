@@ -504,3 +504,7 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - 规则 30：`foldStaticLoopLastOr` 只在规则右式触发（`builder_call.cpp:742-758` `buildingRuleRightSide()`）；程序图只建序列+`last_or`，读者由 `opt::fold`（Camel `src/stdlib/opt.cml` 的 `sequence_use`/`subscript_form` 族 + `release_fill`）与 C++ `std::cxx::fold` 的 `foldLiteralSequenceRead` 回答（两处并比）；新读导出 `sequence_use`/`subscript_form`（`graph.cml`、`graph/module.cpp`、`graph/read.cpp`、`docs/reference/stdlib-system.cn.md`）。
 - 规则 29 的 18 条（原文/新文/依据：D-1229-70/113、`docs/reference/types.cn.md:263`、`docs/design-principles.cn.md:194`）随交回；D-1229-113 RHS 折回常量 20/34 **未达成**（右式 `static total(xs,x)` 是 static 调用，应用时内联程序路建的 fill+last_or 图，`foldStaticLoopLastOr` 看不到；`std::opt` 后或运行时才是 20），如实记录不改期望；`last_or<d>` 与 `count` 由 `std::opt`（内联+C++ 折）回答（A1）。
 - 偏离/报告：guards report-only 3 红（process-traces 1094：本笔 range 0 trace；diagnostic-ownership 50；operator-uses 78 含新读 2）；`-Generate` 生成物（`docs/stdlib-reference.md`、`camel-for-ai-stdlib-signatures.md`）；moved-entries +8/0/3。
+
+## 2026-12-30T13:42+08:00 批 51 落 `95aea6ee3fb3`（含 1188 合并 `86d9d160c6`，第二父链验过）；1188 关
+- 首次推 `86d9d160c6` 被拒（尖被我 docs 批 `d6270572762a` 移动）→ merge-batch re-merge（18 笔只碰 internal/work、不重编）得 `95aea6ee3fb3`（第一父 `d6270572762a`，第二父 `86d9d160c6`；`86d9d160c6` 的父 = `16774829df2f` + `e39d18e9a5b2`）；`git merge-base --is-ancestor e39d18e9a5b2 95aea6ee3fb3` rc=0；构建 2304.5 s、批总 2776.7 s、merged 1 / skipped 0 / pushed yes、BATCH_EXIT=0。18 文件 +403/−148。
+- 1188 关（`lines.mjs close C-1216-1188 --commit 95aea6ee3f --remote origin`）；lane-nvm-residual 去跑 5 点名读数；批 52 = 1120+1201+1202+1187（1199 若赶上并入）交 merge-seat-2 起。
