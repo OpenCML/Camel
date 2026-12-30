@@ -9,6 +9,7 @@
 
 #include "camel/execute/pass/registration.h"
 #include "camel/facts/facts.h"
+#include "camel/runtime/fact_slots.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/reachable.h"
 

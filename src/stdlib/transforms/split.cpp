@@ -4,6 +4,7 @@
 #include "camel/core/context/context.h"
 #include "camel/graph/graph_view.h"
 
+#include "camel/runtime/graph_refs.h"
 #include "camel/runtime/node_operator_view.h"
 #include "refusal_readings.h"
 #include "split_internal.h"

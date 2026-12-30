@@ -15,6 +15,7 @@
 
 #include "builder_support.h"
 #include "camel/core/context/context.h"
+#include "camel/runtime/graph_flags.h"
 #include "camel/runtime/node_operator.h"
 
 #include "camel/compile/gct.h"

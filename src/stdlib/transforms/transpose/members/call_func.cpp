@@ -16,6 +16,7 @@
 #include "../signature.h"
 #include "../transpose_operator.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/graph_refs.h"
 #include "camel/runtime/program.h"
 #include "transpose/walk_member.h"
 

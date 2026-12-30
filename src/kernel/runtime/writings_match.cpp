@@ -3,10 +3,11 @@
 
 // The matcher: patterns, the left side against a node, and the node a right side builds.
 
-#include "camel/runtime/writings.h"
-#include "writings_internal.h"
+#include "camel/runtime/graph_flags.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/reachable.h"
+#include "camel/runtime/writings.h"
+#include "writings_internal.h"
 
 #include "camel/core/operator_table.h"
 #include "camel/core/tags.h"

@@ -30,6 +30,8 @@
 #include "camel/core/operator.h"
 #include "camel/core/resource_semantics.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_flags.h"
+#include "camel/runtime/graph_refs.h"
 #include "camel/runtime/node_ref.h"
 #include "camel/runtime/program_fwd.h"
 #include "camel/utils/assert.h"

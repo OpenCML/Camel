@@ -24,7 +24,9 @@
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/fact_slots.h"
+#include "camel/runtime/graph_flags.h"
 #include "camel/runtime/graph_limits.h"
+#include "camel/runtime/graph_refs.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
@@ -35,6 +37,7 @@
 #include "runtime/graph_build.h"
 
 #include "camel/core/context/frame.h"
+#include "camel/core/frame_layout.h"
 #include "camel/core/mm.h"
 #include "camel/core/mm/deferred.h"
 #include "camel/core/node_attrs.h"
@@ -3607,7 +3610,15 @@ bool GCGraph::isMacro() const {
     return false;
 }
 
+bool GCNode::isTerminalRecord() const { return hasFlag(kGCNodeFlagTerminalRecord); }
+
 bool GCGraph::isRoot() const { return !isValid(outerGraphId()); }
+
+std::vector<GCGraph *> GCGraph::dependencies() const { return refsWithRole(kGraphRefCallee); }
+
+std::vector<GCGraph *> GCGraph::staticGraphRefs() const { return refsWithRole(kGraphRefStatic); }
+
+std::vector<GCGraph *> GCGraph::ruleGraphs() const { return refsWithRole(kGraphRefRule); }
 
 std::vector<GCGraph *> GCGraph::refsWithRole(uint8_t role) const {
     std::vector<GCGraph *> graphs;
@@ -3623,6 +3634,41 @@ std::vector<GCGraph *> GCGraph::refsWithRole(uint8_t role) const {
     }
     return graphs;
 }
+
+bool GCGraph::hasStaticGraphRefs() const {
+    for (gc_cnt_t i = 0; i < refCount_; ++i) {
+        if (refRoles_[i] & kGraphRefStatic) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool GCGraph::declaresRule() const {
+    for (size_t r = 0; r < refs().size(); ++r) {
+        if (refRoles(r) & kGraphRefRule) {
+            return true;
+        }
+    }
+    return false;
+}
+
+GraphRuleSide GCGraph::ruleSide() const {
+    return static_cast<GraphRuleSide>((flags_ & kGraphFlagRuleSideMask) >> kGraphFlagRuleSideShift);
+}
+
+bool GCGraph::isImplBody() const { return (flags_ & kGraphFlagImplBody) != 0; }
+
+GraphExitBehavior GCGraph::exitBehavior() const {
+    return static_cast<GraphExitBehavior>(
+        (flags_ & kGraphFlagExitBehaviorMask) >> kGraphFlagExitBehaviorShift);
+}
+
+bool GCGraph::executable() const { return (flags_ & kGraphFlagHasWritings) == 0; }
+
+bool GCGraph::madeByPass() const { return (flags_ & kGraphFlagMadeByPass) != 0; }
+
+void GCGraph::recordMadeByPass() { flags_ = static_cast<uint8_t>(flags_ | kGraphFlagMadeByPass); }
 
 std::span<const slot_t> GCGraph::staticSlots() const {
     return staticArea_ ? std::span<const slot_t>(staticArea_->data(), staticArea_->size())
@@ -4352,6 +4398,32 @@ void GCGraph::setNodeFactSlot(
     }
 }
 
+const void *GCGraph::factSlot(std::uint32_t kind) const noexcept {
+    return factSlotIn(factSlots_.load(std::memory_order_acquire), kind);
+}
+
+const void *GCGraph::factSlotInTable(const FactSlotTable *table, std::uint32_t kind) noexcept {
+    return factSlotIn(table, kind);
+}
+
+const FactSlotTable *GCGraph::factSlotTable() const noexcept {
+    return factSlots_.load(std::memory_order_acquire);
+}
+
+std::uint32_t GCGraph::factSlotCapacity() const noexcept {
+    const FactSlotTable *table = factSlots_.load(std::memory_order_acquire);
+    return table == nullptr ? 0 : table->capacity;
+}
+
+const void *GCGraph::nodeFactSlot(std::uint32_t kind, gc_node_ref_t node) const noexcept {
+    const FactSlotTable *table = factSlots_.load(std::memory_order_acquire);
+    if (table == nullptr || kind >= table->capacity || node >= nodeCount()) {
+        return nullptr;
+    }
+    const auto *array = table->nodeArrays[kind].load(std::memory_order_acquire);
+    return array == nullptr ? nullptr : array->slots[node].load(std::memory_order_acquire);
+}
+
 namespace {
 
 /// A slot is a property of a frozen graph; a draft has none, which is the answer that leaves the
@@ -4568,6 +4640,98 @@ std::span<const gc_node_ref_t> GCGraph::closureNodes() const {
         return {};
     }
     return {payload.closure, payload.closureCount};
+}
+
+std::span<const gc_node_ref_t> GCGraph::regionPorts(uint32_t id) const {
+    const GCRegion *r = region(id);
+    return r ? std::span<const gc_node_ref_t>(
+                   nativePayload_.regionPorts + r->portBegin,
+                   r->portCount)
+             : std::span<const gc_node_ref_t>();
+}
+
+bool GCGraph::isAncestorOf(uint32_t ancestor, uint32_t region) const {
+    for (uint32_t at = region;;) {
+        if (at == ancestor) {
+            return true;
+        }
+        const GCRegion *one = this->region(at);
+        if (one == nullptr || at == 0 || one->parent == at) {
+            return false;
+        }
+        at = one->parent;
+    }
+}
+
+bool GCGraph::regionIsVisibleFrom(
+    uint32_t portRegion, gc_node_ref_t port, gc_node_ref_t reader) const {
+    if (isAncestorOf(portRegion, nodeRegion(reader))) {
+        return true;
+    }
+    const GCRegion *one = region(portRegion);
+    return one != nullptr && one->owner == reader && one->result == port;
+}
+
+std::span<const gc_node_ref_t> GCGraph::syncInputsOf(gc_node_ref_t ref) const {
+    const GCNode *n = node(ref);
+    return n ? inputRun(ref, n->syncBegin(), n->orderBegin()) : std::span<const gc_node_ref_t>();
+}
+
+std::span<const gc_node_ref_t> GCGraph::orderInputsOf(gc_node_ref_t ref) const {
+    const GCNode *n = node(ref);
+    return n ? inputRun(ref, n->orderBegin(), inputRunEnd(ref)) : std::span<const gc_node_ref_t>();
+}
+
+std::vector<gc_node_ref_t> GCGraph::waitInputsOf(gc_node_ref_t ref) const {
+    std::vector<gc_node_ref_t> waits;
+    for (const gc_node_ref_t pred : syncInputsOf(ref)) {
+        waits.push_back(pred);
+    }
+    return waits;
+}
+
+std::span<const gc_node_ref_t> GCGraph::dataPortsOf(gc_node_ref_t ref) const {
+    const GCNode *n = node(ref);
+    if (!n) {
+        return {};
+    }
+    return inputRun(ref, n->inBegin, n->syncBegin());
+}
+
+PortRole GCGraph::portRoleOf(gc_node_ref_t ref, size_t port) const {
+    const GCNode *n = node(ref);
+    if (!n) {
+        return PortRole::Normal;
+    }
+    const size_t normalPorts = static_cast<size_t>(n->withOff);
+    return port < normalPorts ? PortRole::Normal : PortRole::Context;
+}
+
+gc_off_t GCGraph::inputRunEnd(gc_node_ref_t ref) const {
+    const GCNodeChunk &chunk = chunkOf(ref);
+    const size_t at          = ref & (kNodeChunkNodes - 1);
+    return at + 1 < chunk.nodeCount ? chunk.nodes()[at + 1].inBegin
+                                    : static_cast<gc_off_t>(chunk.edgeCount);
+}
+
+camel::core::LoopKind GCGraph::loopKindOf(gc_node_ref_t ref) const {
+    return nodeBodyAs<GCLoopRef>(ref)->kind;
+}
+
+uint32_t GCGraph::loopCollectionCountOf(gc_node_ref_t ref) const {
+    return nodeBodyAs<GCLoopRef>(ref)->collectionCount;
+}
+
+camel::core::LoopIterableForm GCGraph::loopIterableFormOf(gc_node_ref_t ref) const {
+    return nodeBodyAs<GCLoopRef>(ref)->iterableForm;
+}
+
+GCLoopBody loopBodyOf(const GCGraph &graph, gc_node_ref_t ref) {
+    return GCLoopBody{
+        .kind            = graph.loopKindOf(ref),
+        .iterableForm    = graph.loopIterableFormOf(ref),
+        .collectionCount = graph.loopCollectionCountOf(ref),
+    };
 }
 
 gc_cnt_t GCGraph::armCountOf(gc_node_ref_t pickRef) const {

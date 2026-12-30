@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/runtime/rules.h"
+#include "camel/runtime/graph_flags.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/resources.h"
 

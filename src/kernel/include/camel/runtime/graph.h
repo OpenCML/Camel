@@ -44,7 +44,6 @@
 
 #pragma once
 
-#include "camel/core/frame_layout.h"
 #include "camel/core/graph_id.h"
 #include "camel/core/loop_kind.h"
 #include "camel/core/oper_id.h"
@@ -57,11 +56,8 @@
 #include "camel/graph/graph.h"
 #include "camel/graph/node_kind.h"
 #include "camel/graph/stored_kinds.h"
-#include "camel/runtime/fact_slots.h"
 #include "camel/utils/assert.h"
 
-#include "camel/core/operator_names.h"
-#include "camel/core/operator_table.h"
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
@@ -100,7 +96,16 @@ class ClosurePrograms;
 class ExecPlan;
 class EnvTable;
 class EnvTableSet;
+struct FactNodeArray;
+struct FactSlotTable;
+struct FrameLayout;
+enum GCGraphFlag : uint8_t;
 class GCGraphManager;
+struct GCGraphRef;
+enum GCGraphRefRole : uint8_t;
+struct GCStaticFunctionAnswer;
+struct GCStaticFunctionTarget;
+enum GCNodeFlag : uint8_t;
 class Program;
 
 } // namespace camel::runtime
@@ -146,20 +151,6 @@ enum class GCFillKind : uint8_t {
 enum class PortRole : uint8_t {
     Normal,
     Context,
-};
-
-enum GCNodeFlag : uint8_t {
-    /// A call written `static f(...)`: a rule side reads it as a call to expand when its code is
-    /// built. It is a property of the call node, kept beside its kind so a direct call (a FUNC)
-    /// and a call through a function value (a CALL) carry the same mark, and so it survives the
-    /// graph's encoding.
-    kGCNodeFlagStaticCall = 1 << 0,
-    /// A LOOP or EACH whose value is the terminal record `(terminal, delivered rounds)` instead of
-    /// the sequence of the values its rounds deliver (`camel/execute/loop_frame.h`,
-    /// `ExecLoop::terminalRecord`). The producer that gives a loop this form sets the mark beside
-    /// the record type it writes; the plan reads the mark, not the type, so a terminal record is
-    /// never mistaken for an ordinary tuple or array value.
-    kGCNodeFlagTerminalRecord = 1 << 1,
 };
 
 class GCGraph;
@@ -274,37 +265,6 @@ enum class GraphExitBehavior : uint8_t {
 /// a rule side, never the graph's name; a graph a program wrote is `None` whatever its name.
 enum class GraphRuleSide : uint8_t { None, Left, Right, Condition };
 
-/// Properties a graph has besides its nodes (GCGraph::flags).
-enum GCGraphFlag : uint8_t {
-    /// Bit 0 is retired.
-    /// A graph's macro-ness is the declaration's fact -- `#macro`, read by tag::declaresMacro off
-    /// the exit node (GCGraph::isMacro) -- so there is no flag and no writer. The number stays
-    /// unused so that every other bit keeps the value it had.
-    /// The graph was made by a commit that recorded made graphs (GCGraph::madeByPass): a
-    /// specialization, an outlined region, a graph a transaction built, or one a satellite program
-    /// added or took in from a program that made it. The record is the graph's own, so an encoded
-    /// copy carries it and the table that holds the copy holds it with the graph. Bit 1 was unused.
-    kGraphFlagMadeByPass = 1 << 1,
-    /// Some values of the graph have several writings (an equivalence table, writings.h). Such
-    /// a graph is not in the executable state: it has no execution plan and no back end or
-    /// exporter takes it; extraction brings it back.
-    kGraphFlagHasWritings = 1 << 2,
-    /// The graph is the semantic body of an `#impl` function (design principles 8.8): an
-    /// ordinary call of the function runs its kernel operator instead, and a consumer that must
-    /// see inside (autodiff, fusion, export, a rule) reads this graph. `Program::implBodies`
-    /// lists the graphs that carry it.
-    kGraphFlagImplBody = 1 << 3,
-    /// The graph's exit behaviour (GraphExitBehavior), in two bits. A graph that passes faults on
-    /// writes nothing, so the two bits are 0 for every ordinary graph and the value costs nothing
-    /// on the graphs that do not write them.
-    kGraphFlagExitBehaviorShift = 4,
-    kGraphFlagExitBehaviorMask  = 3 << kGraphFlagExitBehaviorShift,
-    /// The part of a rule declaration the graph is (GraphRuleSide), in two bits. An ordinary graph
-    /// writes nothing here.
-    kGraphFlagRuleSideShift = 6,
-    kGraphFlagRuleSideMask  = 3 << kGraphFlagRuleSideShift,
-};
-
 /// kWritingDerived: congruence closure found the equivalence, it need not be stored.
 inline constexpr uint8_t kWritingDerived = 1 << 0;
 
@@ -323,14 +283,6 @@ struct WritingUnion {
 static_assert(std::is_trivially_copyable_v<WritingUnion>);
 
 /// No payload: the value of GCNode::payload for a node that carries nothing beyond its record.
-/// The operator a `yield` is (streams note 1.2; work/release-0-3-0/streams-core-spec.cn.md 1.2):
-/// `std:op/yield`, whose first input is the producing construction's local resource. The operator
-/// arrives with the front end that builds a producer, so until then no graph has one, and the
-/// checks that read it hold vacuously. One spelling, here, because three places answer for it: the
-/// seal's rules that read a local port's readers, the interpreter that hands an element out where
-/// it meets one, and the front end that builds one.
-inline const std::string kYieldOperatorUriText{camel::core::uri::Yield};
-inline const std::string_view kYieldOperatorUri{kYieldOperatorUriText};
 inline constexpr gc_off_t kNoPayload = static_cast<gc_off_t>(-1);
 
 /// One node of a frozen graph: a fixed 28-byte record (docs/design/graph-model/storage.cn.md, 2.1).
@@ -371,7 +323,7 @@ struct GCNode {
     constexpr bool hasFlag(uint8_t mask) const { return (flags & mask) != 0; }
     /// Whether a LOOP or EACH makes the terminal record `(terminal, delivered rounds)` instead of
     /// the sequence of its rounds' values: kGCNodeFlagTerminalRecord.
-    constexpr bool isTerminalRecord() const { return hasFlag(kGCNodeFlagTerminalRecord); }
+    bool isTerminalRecord() const;
     constexpr bool hasPayload() const { return payload != kNoPayload; }
 };
 static_assert(sizeof(GCNode) == 28, "A frozen node record is 28 bytes.");
@@ -381,32 +333,6 @@ static_assert(std::is_trivially_copyable_v<GCNode>);
 /// FUNC, the implementation an OPER caches), so the unit is their alignment.
 using gc_payload_word_t                   = uint64_t;
 inline constexpr size_t kPayloadWordBytes = sizeof(gc_payload_word_t);
-
-/// The roles of an entry of a graph's reference table (bit flags; one graph can have several).
-/// A by-value entry no role names is a graph this one holds as a value (a lambda, a branch arm, a
-/// nested declaration): the table says what it refers to, and "which one is a subgraph" is read
-/// from the graph's cold record (`subGraphs`), not from a role.
-enum GCGraphRefRole : uint8_t {
-    kGraphRefCallee = 1 << 0, // a dependency: called by a FUNC node, a BIND target, or recorded
-    kGraphRefStatic = 1 << 2, // the graph of a function constant of the static area
-    kGraphRefRule   = 1 << 3, // the graph a declaration tag of the graph names (a derivative rule)
-};
-
-/// One entry of a graph's reference table as a builder supplies it. A by-value entry names the
-/// graph by its id; a by-name entry names an environment-table entry by its encoded key, interned
-/// as a symbol, and has no graph id. The two are distinct references even when the name currently
-/// resolves to the same graph. A direct call, a bind's target, a function constant, a recorded
-/// dependency and a declaration tag's rule that name a graph the environment tables hold are
-/// written by name; a graph the tables do not name (a lambda, a nested graph, a transform's graph)
-/// stays by value.
-struct GCGraphRef {
-    GraphId id              = kInvalidGraphId;
-    camel::core::SymId name = camel::core::kEmptySym;
-    uint8_t roles           = 0;
-
-    bool byName() const { return name != camel::core::kEmptySym; }
-};
-static_assert(std::is_trivially_copyable_v<GCGraphRef>);
 
 /// "No graph" in a GCFuncRef or a GCLoopRef: a FUNC node that names no callee yet, the condition
 /// of a For loop.
@@ -492,10 +418,7 @@ struct GCEachRef {
     /// LOOP's form. The byte was `reserved0`: it carries a meaning now, and a later meaning of this
     /// record does not take this byte again.
     uint8_t spaceForm = 0;
-    /// One byte the record does not give a meaning: the byte `batched` was, which `vmap` wrote
-    /// for a repetition whose rounds answered rows of a batch. A repetition lifted over a batch
-    /// answers plain rounds -- one `RowsOf<R>` per round, the node's value an array of them -- so
-    /// the byte is a reserved byte again and no later meaning takes it without a ruling.
+    /// A reserved byte; write 0.
     uint8_t reserved1  = 0;
     uint32_t reserved2 = 0;
 };
@@ -736,33 +659,6 @@ struct GCGraphDerivation;
 struct GCGraphBuildAccess;
 class GCGraph;
 
-/// What `GCGraph::staticFunctionGraphOf` answered: the graph a function constant names, or the
-/// reason it named none. The reason is empty exactly when a graph was answered, so a caller cannot
-/// read a graph and a reason at once.
-struct GCStaticFunctionAnswer {
-    const GCGraph *graph    = nullptr;
-    std::string_view reason = {};
-
-    bool hasGraph() const { return graph != nullptr; }
-    /// `graph=<id>`, or `none reason=<why>`.
-    std::string describe() const;
-};
-
-/// The graph a function value names, as far as it is still there. It lives in the graph space,
-/// which Count mode marks from the graph-space roots: a function value a static area holds is a
-/// pool constant and is not a root by itself, so a target that only the value names can be swept
-/// while the value is still in the static area. `GCGraphManager` roots the values held outside the
-/// pools (collectExternalValueRoots) and marks the closure they reach; a value that did not escape
-/// has its target rooted by whoever still holds the graph that owns the static area, and a reader
-/// that would dereference the target asks here first. A target that is gone reads as absent; the
-/// value keeps what it named.
-struct GCStaticFunctionTarget {
-    const GCGraph *graph = nullptr;
-    GraphId id           = kInvalidGraphId;
-};
-
-GCStaticFunctionTarget staticFunctionTargetOf(const ::Function &value);
-
 // The frozen representation of a graph. `camel::graph::Graph` is the graph as a value (the name a
 // callee and a fact anchor use, `kernel/graph/include/camel/graph/graph.h`): this class is one of
 // the two representations that derive from it, so a `const Graph *` names a frozen graph without
@@ -819,18 +715,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     }
     /// True when `ancestor` is `region` itself or a region `region` sits in, up to the body (0,
     /// which is every region's ancestor).
-    bool isAncestorOf(uint32_t ancestor, uint32_t region) const {
-        for (uint32_t at = region;;) {
-            if (at == ancestor) {
-                return true;
-            }
-            const GCRegion *one = this->region(at);
-            if (one == nullptr || at == 0 || one->parent == at) {
-                return false;
-            }
-            at = one->parent;
-        }
-    }
+    bool isAncestorOf(uint32_t ancestor, uint32_t region) const;
     /// True when the node `reader` may read the port `port` of the region `portRegion`. Two readers
     /// may: a node of a region `portRegion` contains -- the region itself and every region inside
     /// it -- and the node that owns the region (`region(portRegion)->owner`), but that one only the
@@ -843,13 +728,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// told the two apart would be a special case. Any *other* port of the region is refused to the
     /// owner as well: it is a value that region produces, and it is not there when the owner looks
     /// at it.
-    bool regionIsVisibleFrom(uint32_t portRegion, gc_node_ref_t port, gc_node_ref_t reader) const {
-        if (isAncestorOf(portRegion, nodeRegion(reader))) {
-            return true;
-        }
-        const GCRegion *one = region(portRegion);
-        return one != nullptr && one->owner == reader && one->result == port;
-    }
+    bool regionIsVisibleFrom(uint32_t portRegion, gc_node_ref_t port, gc_node_ref_t reader) const;
     /// The LoopCond or LoopBody region (`part`) of the LOOP node `ref`; 0 when it has none: a For
     /// loop has no condition, and a loop in graph form has no regions.
     uint32_t loopRegionOf(gc_node_ref_t ref, GCRegionKind part) const {
@@ -862,13 +741,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         return 0;
     }
     /// The form ports of region `id`, in order.
-    std::span<const gc_node_ref_t> regionPorts(uint32_t id) const {
-        const GCRegion *r = region(id);
-        return r ? std::span<const gc_node_ref_t>(
-                       nativePayload_.regionPorts + r->portBegin,
-                       r->portCount)
-                 : std::span<const gc_node_ref_t>();
-    }
+    std::span<const gc_node_ref_t> regionPorts(uint32_t id) const;
     /// True when some node of the graph has attributes.
     bool hasNodeAttrs() const { return nativePayload_.hasAttrs; }
     /// The names of the values the function captures from where it was written, in the order
@@ -911,13 +784,10 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// The semantic body of an `#impl` function (kGraphFlagImplBody): an ordinary call of the
     /// function is a call of its kernel operator, and this graph is what an expansion reads
     /// (design principles 8.8).
-    bool isImplBody() const { return (flags_ & kGraphFlagImplBody) != 0; }
+    bool isImplBody() const;
     /// The part of a rule declaration this graph is (kGraphFlagRuleSideMask); `None` for every
     /// graph a program wrote, whatever its name.
-    GraphRuleSide ruleSide() const {
-        return static_cast<GraphRuleSide>(
-            (flags_ & kGraphFlagRuleSideMask) >> kGraphFlagRuleSideShift);
-    }
+    GraphRuleSide ruleSide() const;
     /// The kernel the semantic body of an `#impl` function implements (design principles 8.8):
     /// the operator URI a direct call of the function is compiled to, empty for every other
     /// graph. A consumer that must see inside the function (autodiff, fusion, export, a rule)
@@ -953,20 +823,17 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     uint8_t flags() const { return flags_; }
     /// What the graph does with a fault that reaches its exit (design principles 3.6,
     /// GraphExitBehavior): the two bits of the graph's flags, no second field.
-    GraphExitBehavior exitBehavior() const {
-        return static_cast<GraphExitBehavior>(
-            (flags_ & kGraphFlagExitBehaviorMask) >> kGraphFlagExitBehaviorShift);
-    }
+    GraphExitBehavior exitBehavior() const;
     /// The executable state (graph store design 3.7): every value has exactly one writing.
-    bool executable() const { return (flags_ & kGraphFlagHasWritings) == 0; }
+    bool executable() const;
     /// The graph was made by a commit that recorded made graphs (kGraphFlagMadeByPass): the record
     /// a pass boundary reads beside the ids of the graphs a pass was given. It is the graph value's
     /// own, so the copy an encode makes carries it.
-    bool madeByPass() const { return (flags_ & kGraphFlagMadeByPass) != 0; }
+    bool madeByPass() const;
     /// Records the graph as one a commit made (kGraphFlagMadeByPass). The graph space's own call --
     /// `Program::bindOwn`, `Program::bindTaken(..., made)` and a session's made-graph note -- and
     /// no edit interface sets it.
-    void recordMadeByPass() { flags_ = static_cast<uint8_t>(flags_ | kGraphFlagMadeByPass); }
+    void recordMadeByPass();
     /// The equivalences between the nodes of the graph: empty in the executable state.
     std::span<const WritingUnion> writings() const {
         return {nativePayload_.writings, nativePayload_.writingCount};
@@ -1001,32 +868,25 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         }
     }
     /// True when a function constant of the static area names a graph (kGraphRefStatic).
-    bool hasStaticGraphRefs() const {
-        for (gc_cnt_t i = 0; i < refCount_; ++i) {
-            if (refRoles_[i] & kGraphRefStatic) {
-                return true;
-            }
-        }
-        return false;
-    }
+    bool hasStaticGraphRefs() const;
     /// The entries of the reference table with role `role`, in table order: the by-value entries,
     /// each as the graph it holds.
     std::vector<GCGraph *> refsWithRole(uint8_t role) const;
     /// The graphs called directly, written inside this one, referred to by a function
     /// constant, and named by a declaration tag of the graph (a derivative rule): views of the
     /// reference table by role.
-    std::vector<GCGraph *> dependencies() const { return refsWithRole(kGraphRefCallee); }
+    std::vector<GCGraph *> dependencies() const;
     /// The graphs written inside this one (a lambda, a branch arm, a declaration the module keeps),
     /// in the order the graph was built with them. Cold derivation data: the reference table holds
     /// the same graphs by value with no role, and this list is the graph's own answer to "which
     /// graphs does it hold", not a role read off a reference.
     std::vector<GraphId> subGraphs() const;
-    std::vector<GCGraph *> staticGraphRefs() const { return refsWithRole(kGraphRefStatic); }
+    std::vector<GCGraph *> staticGraphRefs() const;
     /// The graphs a declaration tag of this graph names (`kGraphRefRule`), held by value: a rule
     /// whose argument is a declaration the environment tables name is a by-name entry and holds no
     /// graph here, so a reader that resolves the rule asks `Program::ruleGraphs(graph)` -- the
     /// table answers the name, the same answer a by-name direct call gets.
-    std::vector<GCGraph *> ruleGraphs() const { return refsWithRole(kGraphRefRule); }
+    std::vector<GCGraph *> ruleGraphs() const;
     /// True when a declaration tag of this graph names a graph (`#vjp(rule)`, `#jvp(rule)`,
     /// `#transpose(rule)`): the fact `declaration_tags` reads in Camel, recorded as `kGraphRefRule`
     /// in the reference table (kGraphRefRule is built from those facts, graph.cpp). A pass that
@@ -1036,14 +896,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// own (docs/design-principles.cn.md, "内联保留来源"). Both inliners ask it, so they leave the
     /// same calls: `opt::inline` (`expandable` in stdlib/opt.cml) and `std::cxx::inline`
     /// (stdlib/std/cxx/opt/inline/engine.cpp).
-    bool declaresRule() const {
-        for (size_t r = 0; r < refs().size(); ++r) {
-            if (refRoles(r) & kGraphRefRule) {
-                return true;
-            }
-        }
-        return false;
-    }
+    bool declaresRule() const;
     /// The graph this one was derived from, and kInvalidGraphId for a graph that was not derived:
     /// the graph model's `lineage`. `jvp` writes it on every graph it builds from a primal, so a
     /// transform looking at a call of a lifted graph can reach the function the call meant without
@@ -1121,19 +974,13 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// one does not call.
     GCStaticFunctionAnswer staticFunctionGraphOf(gc_node_ref_t ref) const;
     /// LOOP node `ref`: its form. The node must be a LOOP node.
-    camel::core::LoopKind loopKindOf(gc_node_ref_t ref) const {
-        return nodeBodyAs<GCLoopRef>(ref)->kind;
-    }
+    camel::core::LoopKind loopKindOf(gc_node_ref_t ref) const;
     /// LOOP node `ref`: how many values it collects into arrays each round (0 for a loop the
     /// source wrote). The node must be a LOOP node.
-    uint32_t loopCollectionCountOf(gc_node_ref_t ref) const {
-        return nodeBodyAs<GCLoopRef>(ref)->collectionCount;
-    }
+    uint32_t loopCollectionCountOf(gc_node_ref_t ref) const;
     /// LOOP node `ref`: where its elements come from (camel::core::LoopIterableForm). The node
     /// must be a LOOP node.
-    camel::core::LoopIterableForm loopIterableFormOf(gc_node_ref_t ref) const {
-        return nodeBodyAs<GCLoopRef>(ref)->iterableForm;
-    }
+    camel::core::LoopIterableForm loopIterableFormOf(gc_node_ref_t ref) const;
     /// EACH node `ref`: what it is -- how its rounds join. Its iteration space is its normal inputs
     /// and its body is the region of kind `GCRegionKind::EachBody` it owns.
     GCEachBody eachBodyOf(gc_node_ref_t ref) const {
@@ -1202,18 +1049,10 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     }
     /// The sync predecessors of `ref`, in the order they are stored (by node number): the
     /// statements before it in its `sync` block, whose "used" reaches it.
-    std::span<const gc_node_ref_t> syncInputsOf(gc_node_ref_t ref) const {
-        const GCNode *n = node(ref);
-        return n ? inputRun(ref, n->syncBegin(), n->orderBegin())
-                 : std::span<const gc_node_ref_t>();
-    }
+    std::span<const gc_node_ref_t> syncInputsOf(gc_node_ref_t ref) const;
     /// The order predecessors of `ref`, by node number: the nodes that must run before it when
     /// both run, along an edge that carries no "used".
-    std::span<const gc_node_ref_t> orderInputsOf(gc_node_ref_t ref) const {
-        const GCNode *n = node(ref);
-        return n ? inputRun(ref, n->orderBegin(), inputRunEnd(ref))
-                 : std::span<const gc_node_ref_t>();
-    }
+    std::span<const gc_node_ref_t> orderInputsOf(gc_node_ref_t ref) const;
     /// The nodes `ref` runs after when both run, in node order: its sync predecessors -- the
     /// statements before it in its `sync` block, an edge that carries "used" -- and its order
     /// predecessors, the edge that orders and uses nothing. Those are the two runs of the input
@@ -1231,13 +1070,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
 
     /// What `ref` waits for and is therefore used with: its sync predecessors, as a list
     /// (`GraphDraft::waitInputsOf`). An order edge orders and uses nothing.
-    std::vector<gc_node_ref_t> waitInputsOf(gc_node_ref_t ref) const {
-        std::vector<gc_node_ref_t> waits;
-        for (const gc_node_ref_t pred : syncInputsOf(ref)) {
-            waits.push_back(pred);
-        }
-        return waits;
-    }
+    std::vector<gc_node_ref_t> waitInputsOf(gc_node_ref_t ref) const;
     /// The nodes that wait for `ref`: its sync users, as a list.
     std::vector<gc_node_ref_t> waitUsersOf(gc_node_ref_t ref) const {
         return std::vector<gc_node_ref_t>(uses().sync(ref).begin(), uses().sync(ref).end());
@@ -1247,22 +1080,9 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// context-role ones (docs/design/graph-model/model.cn.md 5.1). The run is one piece of the
     /// input table -- `inBegin .. withBegin` are the normal ports and `withBegin .. syncBegin` the
     /// context ones -- so the whole list is `inBegin .. syncBegin`.
-    std::span<const gc_node_ref_t> dataPortsOf(gc_node_ref_t ref) const {
-        const GCNode *n = node(ref);
-        if (!n) {
-            return {};
-        }
-        return inputRun(ref, n->inBegin, n->syncBegin());
-    }
+    std::span<const gc_node_ref_t> dataPortsOf(gc_node_ref_t ref) const;
     /// The role of the port at `port` of `dataPortsOf(ref)`.
-    PortRole portRoleOf(gc_node_ref_t ref, size_t port) const {
-        const GCNode *n = node(ref);
-        if (!n) {
-            return PortRole::Normal;
-        }
-        const size_t normalPorts = static_cast<size_t>(n->withOff);
-        return port < normalPorts ? PortRole::Normal : PortRole::Context;
-    }
+    PortRole portRoleOf(gc_node_ref_t ref, size_t port) const;
 
     /// How many order edges the graph has in all (the sum of the nodes' order groups), and how many
     /// sync edges.
@@ -1380,12 +1200,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
 
     /// Where the input run of `ref` ends: at the next record's first input in the chunk, or at the
     /// end of the chunk's table for the last record of it.
-    gc_off_t inputRunEnd(gc_node_ref_t ref) const {
-        const GCNodeChunk &chunk = chunkOf(ref);
-        const size_t at          = ref & (kNodeChunkNodes - 1);
-        return at + 1 < chunk.nodeCount ? chunk.nodes()[at + 1].inBegin
-                                        : static_cast<gc_off_t>(chunk.edgeCount);
-    }
+    gc_off_t inputRunEnd(gc_node_ref_t ref) const;
 
     GCGraph(
         GraphId id, const GCGraphDerivation &derivation, GCGraphDebugRecord *debugRecord,
@@ -1449,40 +1264,24 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// limit": it is a kind this graph's table has not grown to yet, and the store answers it.
 
     /// The slot of a Graph fact `kind`: null when this graph's table has no slot for it.
-    const void *factSlot(std::uint32_t kind) const noexcept {
-        return factSlotIn(factSlots_.load(std::memory_order_acquire), kind);
-    }
+    const void *factSlot(std::uint32_t kind) const noexcept;
     /// The slot `kind` has in `table`, which a caller took with `factSlotTable`: the same read,
     /// through the table as it stood at that moment. A table a growth replaced still answers --
     /// the graph keeps it until it ends -- so a reader that took it before the growth is safe.
-    static const void *factSlotInTable(const FactSlotTable *table, std::uint32_t kind) noexcept {
-        return factSlotIn(table, kind);
-    }
+    static const void *factSlotInTable(const FactSlotTable *table, std::uint32_t kind) noexcept;
     /// The table the graph's slots are in right now: null until the first fact is written into
     /// it. A handle for a reader that wants to read the same table twice (a test that grows the
     /// table between the two reads).
-    const FactSlotTable *factSlotTable() const noexcept {
-        return factSlots_.load(std::memory_order_acquire);
-    }
+    const FactSlotTable *factSlotTable() const noexcept;
     /// How many kinds the graph's current table has a slot for: 0 when it has none, which is a
     /// graph no fact was written into and not a graph whose table is merely empty.
-    std::uint32_t factSlotCapacity() const noexcept {
-        const FactSlotTable *table = factSlots_.load(std::memory_order_acquire);
-        return table == nullptr ? 0 : table->capacity;
-    }
+    std::uint32_t factSlotCapacity() const noexcept;
     /// Publishes (`value` not null) or clears (null) the slot of `kind`. Clearing never makes a
     /// table: a graph no fact was written into has nothing to clear.
     void setFactSlot(std::uint32_t kind, const void *value) const noexcept;
     /// The slot of a Node fact `kind` at `node`: null when the graph has no array for that kind or
     /// the node is not one of its nodes.
-    const void *nodeFactSlot(std::uint32_t kind, gc_node_ref_t node) const noexcept {
-        const FactSlotTable *table = factSlots_.load(std::memory_order_acquire);
-        if (table == nullptr || kind >= table->capacity || node >= nodeCount()) {
-            return nullptr;
-        }
-        const auto *array = table->nodeArrays[kind].load(std::memory_order_acquire);
-        return array == nullptr ? nullptr : array->slots[node].load(std::memory_order_acquire);
-    }
+    const void *nodeFactSlot(std::uint32_t kind, gc_node_ref_t node) const noexcept;
     /// Writes one node's slot, making the kind's dense array on the first Node fact of it. The
     /// store calls it under its own lock, so two threads writing different nodes of one kind do
     /// not make two arrays; the making is still guarded by compare-exchange, because a writer that
@@ -1507,13 +1306,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
 };
 
 /// The payload of the LOOP node `ref` of a frozen graph, as values.
-inline GCLoopBody loopBodyOf(const GCGraph &graph, gc_node_ref_t ref) {
-    return GCLoopBody{
-        .kind            = graph.loopKindOf(ref),
-        .iterableForm    = graph.loopIterableFormOf(ref),
-        .collectionCount = graph.loopCollectionCountOf(ref),
-    };
-}
+GCLoopBody loopBodyOf(const GCGraph &graph, gc_node_ref_t ref);
 
 /// The ports of a graph in the order a call hands over its actual inputs: the ordinary ports, the
 /// declared `with` ports, then the capture ports (`docs/design/graph-model/model.cn.md` 4; the
