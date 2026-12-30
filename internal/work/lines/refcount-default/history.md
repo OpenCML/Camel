@@ -1142,3 +1142,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-31T02:00+08:00 1233 两条红定性（① 已修 2c89f5d941；② 旧底非回归）；1233+1262 rebase 现尖后进批 66
 - ① `opt.inline loop_wait_after_inline.body_node_out_of_range.refused`：1233 单独尖 `73b648efcc` 红（`body_node_out_of_range` 打印后 `bad_function_call`）——`planStateComponents` delivering 分支经 terminal_readers 走查，重建时 `calleeOf/sequenceUseOf` 空，`sequenceQuestionWith` 调空 `std::function` → **已修 `2c89f5d941`**（`terminal_readers.h`：无 callee 表走查不把 Func 调用当终端读者；保护式，不改自检语义）。
 - ② `autodiff.int_array_state_last.{nvm,fvm}` **非 1233 回归**：输出 `READING_REFUSAL {"transform":"jvp",...,"cause":"loop"}` = 1260 新钉期望；枝底 `67fc5a6a` 早于 1260 的期望更新（`7f8f308591`）故红。现尖 `429e51cddd` 已含 1260 期望 → **不 cherry-pick，1233 三笔 rebase 到现尖**；1262 两笔 rebase 到新 1233 尖；重跑 2 named + 5 plan_refs（含 `slot_check_selfcheck`）+ `-Changed` 对 412 表 → 交回两尖 → 批 66。1262 卡面三事已收；plan-slots 62 新缺行→1263。
+## 2026-12-31T03:34+08:00 关卡 C-1216-1233（c61fb948fe）：批 66 落（merge c61fb948fe）：last-only；0 new 对 412；2 点名绿。
+
+## 2026-12-31T03:34+08:00 关卡 C-1216-1262（8053dc5a75）：批 66 落（merge 8053dc5a75）：slot-check 拒绝；0 new 对 412；plan_refs 4/4。

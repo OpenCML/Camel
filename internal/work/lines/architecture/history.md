@@ -321,3 +321,6 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 
 ## 2026-12-31T02:00+08:00 批 65 落：1248/1249 合；1220 与 1249 冲突拿掉待 66
 - 批 65 落 **`429e51cddd`**（基 `64e2d7002d`）：1249 `59b2f12cd733`（头文件 3–4 段，见 defects 02:00 条）、1248 重做 `a2591540cd`（S3 one-builder）合；1220 `8d338ec214` 在 `builder_cache.cpp` 与 1249 文本冲突被拿掉 → 批 66 换底重做（reds-448 先做，再回 1275）。moved 9197→9201。1249 结果记：`program.h` 180（认）、`context.h` 233（卡面 195、差 38 记后续）、`graph.h` 407 不降。卡 1248/1249 关。
+## 2026-12-31T03:34+08:00 关卡 C-1216-1220（c59f8175af）：批 66 落（merge c59f8175af）：合并重复编译路径 S1（loadHitUnitBodiesForProgram/loadCachedUnitBodies 合一、删旧）；-Changed 对 412 表 0 new；树净/merge-tree。
+
+## 2026-12-31T03:34+08:00 关卡 C-1216-1293（c30d5bf817）：批 66 落（merge c30d5bf817）：introspect.cpp 补 #include <tuple>（1249 引入）；gate-static std includes 由红转绿；-Changed 0 new。
