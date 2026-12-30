@@ -82,6 +82,11 @@ struct FrameLayout {
     /// after `loopBorrowedFlags`, so the record's size and the offsets of the fields after it stay
     /// as they were.
     bool arrayHandoff = false;
+    /// Whether any slot of the frame's runtime or static type is one the plan counts. When neither
+    /// type has one, the graph can never hand a count to a frame: acquiring a frame needs no
+    /// ownership account and releasing it has nothing to give back. A fact of the types, settled
+    /// with the graph, so a frame can ask it when it is first made, before any plan is built.
+    bool hasCountedSlots = true;
     /// The graph's name, copied here when the graph was made: log lines and fault messages read it
     /// from this record, so they do not need the graph's definition.
     std::string name;

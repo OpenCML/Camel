@@ -5485,6 +5485,17 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
     }
     plan->tailValueIsBranch =
         tailValueNode != nullptr && graph.view().isBranchValue(plan->tailValueRef);
+    // The return rule reads this before it resolves the tail through the forwarding nodes and the
+    // branches: when no value of the graph is borrowed, or the one tail is not, the answer is no
+    // without reading the tail at run time.
+    plan->tailReturnMayBeBorrowed =
+        plan->tailValueRef != kInvalidNodeRef &&
+        (plan->tailValueIsBranch ? std::any_of(
+                                       plan->refBorrowedAt.begin(),
+                                       plan->refBorrowedAt.end(),
+                                       [](uint8_t borrowed) { return borrowed != 0; })
+                                 : plan->tailValueRef < plan->refBorrowedAt.size() &&
+                                       plan->refBorrowedAt[plan->tailValueRef] != 0);
     plan->tailValueTopoIndex = count;
     if (plan->tailValueRef != kInvalidNodeRef &&
         plan->topoIndexByRef[plan->tailValueRef] != ExecPlan::kNotInPlan) {

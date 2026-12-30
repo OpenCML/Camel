@@ -866,6 +866,12 @@ class ExecPlan {
     gc_node_ref_t tailValueRef = kInvalidNodeRef;
     size_t tailValueTopoIndex  = 0;
     bool tailValueIsBranch     = false;
+    /// Whether the value the graph returns can be one the graph borrowed, which the return rule
+    /// must count again for the caller. A tail branch can return any arm's value, so the plan asks
+    /// its borrowed-value column for any entry then; a direct tail asks about that one node. False
+    /// lets the return rule skip resolving the tail and its branches: whatever they name is
+    /// already the graph's own or the program's.
+    bool tailReturnMayBeBorrowed = false;
     /// The tail value is the last thing the graph does but forwarding GATEs: a call that is the
     /// tail value, or feeds a tail merge through forwarding, replaces the rest of the graph (a
     /// tail call). This is the one rule every back end uses.
