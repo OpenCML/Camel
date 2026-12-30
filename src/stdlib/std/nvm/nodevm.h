@@ -32,6 +32,7 @@ using runtime_data_idx_t = camel::runtime::gc_data_idx_t;
 using gc_node_ref_t      = camel::runtime::gc_node_ref_t;
 
 #include "camel/execute/stream_runtime.h"
+#include "camel/runtime/program_hold.h"
 
 /// One group's substream queue: the producer side of the `Queue` recipe its body receives. The
 /// router fills it as source elements arrive for this key; the body's loop pulls it and answers

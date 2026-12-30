@@ -29,6 +29,7 @@
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_limits.h"
+#include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
 #include "camel/runtime/writings.h"

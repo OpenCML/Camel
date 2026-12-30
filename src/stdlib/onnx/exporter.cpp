@@ -56,6 +56,7 @@
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/operator_instance.h"
+#include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/assert.h"
 

@@ -51,6 +51,7 @@
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/region_roots.h"
 #include "camel/runtime/type_agreement.h"

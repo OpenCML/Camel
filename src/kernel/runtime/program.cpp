@@ -20,7 +20,10 @@
  */
 
 #include "camel/runtime/program.h"
+#include "camel/runtime/freed_graph_watch.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_manager.h"
+#include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "closure_programs.h"
 #include "runtime/graph_build.h" // GCGraphDebugRecord, which freeGraph deletes

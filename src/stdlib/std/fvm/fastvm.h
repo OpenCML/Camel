@@ -13,6 +13,7 @@
 #include "camel/execute/observer.h"
 #include "camel/execute/pass/runtime_sched.h"
 #include "camel/profile/build_mode.h"
+#include "camel/runtime/freed_graph_watch.h"
 #include "camel/runtime/graph.h"
 #include "compile.h"
 #include <array>

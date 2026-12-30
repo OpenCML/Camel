@@ -4,6 +4,7 @@
 #include "camel/runtime/block_programs.h"
 
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_hold.h"
 
 #include <optional>
 #include <span>

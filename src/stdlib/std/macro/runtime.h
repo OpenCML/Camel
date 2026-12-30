@@ -19,6 +19,7 @@
 #include "camel/core/type/base.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program_hold.h"
 
 #include <functional>
 #include <iosfwd>

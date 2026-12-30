@@ -6,6 +6,7 @@
 #include "camel/execute/pass/runtime_trans.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program_hold.h"
 
 #include <string>
 #include <unordered_map>
