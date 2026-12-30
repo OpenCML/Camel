@@ -2579,3 +2579,10 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **1204 开做**（lane-rule-engine-b，枝 `lane/C-1216-1204-math-jvp-rules`）：`math.cml` 初等函数 21 个 × float/f32 = 42 键；jvp 只覆 9 键（sqrt_d、exp_d、log_d、pow_d、tanh_d、erf/erfc 两宽），**缺 33 键**（sqrt/exp/log/pow/tanh 的 f32 + 14 函数两宽全缺）；transpose 同缺 33；两处 `sin` 例换 `floor`（`math:floor_d`，保持位置/列/exit 1/拒绝断言）；不可导 floor/ceil/round/trunc/sign，abs/clamp 经 max/min；is_nan/is_inf/is_finite、gcd/lcm 不列。同意，开工。
 - **1196**：jvp 读法 `wrap(wrap(sq))` nvm `y=36.0 d=24.0` 通过（改 `JvpLift::liftedCapturedFunction`：catch 值映射 + DATA 常量 + 护栏）；vjp 读法被 1177 的 split 还原挡住（`split_of_jvp_of___g_491___forward` 边不变量内部错）→ 先交 jvp 部分、vjp 待 1177 落再验；`liftCall` 覆盖拒文允许"已有 refusal 不覆盖"。
 - 1203 重跑/`-Changed` 进行中；1154 见 language；1206 排在 1217/1215 之后。
+
+## 2026-12-30T15:58+08:00 交回 C-1216-1203（3c356c81a9；基 846725a71b；8 文件 +306/−107；树净）
+- 枝 lane/C-1216-1203-split-user-fold@3c356c81a9；换底 range-diff 5 笔全 =；merge-tree 对交回时尖 1ee9c295f3 得 5f26e5cd17 rc=0。
+- 读数（-Build release，install built 15:22:05，camel sha256 7634dd247607）：-Changed run 20261230_150134_14184_bnn3：total 1262 / pass 1246 / fail 12 / known 4；[NEW] 0 对 404；12 fail 全 404 既有红，known 4 为 pair 四后端；目标 8 用例全 PASS（fold 12 后端项、grad_vmap_f 4、loop_array_append_gradient 2）。myfold 探针 4/4 [1.0,1.0,1.0]。
+- guards/AST/traces（run 20261230_154940_39576_7gyo）：gate-static exit 0、ast-hashes exit 0、process-traces exit 1 report-only（1085 条树内既有 comments、0 commit traces）、doc-links 0；4 checks 0 failed、1 report-only red。
+- 规则 29 三条：autodiff_library_forward.plan.toml:autodiff.fold_statement_keeps_the_fold（旧钉拒绝+print 未跑 → 新钉 seen+[-2.0,-2.0,9.0] 精确输出、nvm/fvm、backends_agree；依据 skeleton.cn.md:149/:84，非放宽）；library_fold_fault_order.cml 注释两处；ast_hashes 行 7a4df0d599af04e0→f5e5b40b1e59af9a 重录。规则 30①：把 fold 读作循环从 JVP 两处按名读收到 tail_loop helper inlining 后 liftGraph 的 loop cut 一处；JVP 无按名路；fold_loop.cpp 仅 ONNX 导出保留。
+- 1193 仍暂停、树/读数保留；1200 未重跑。车道（lane-moved-witness，fold-split）转 C-1216-1222（architecture，甲0+甲1）。进批 56+。
