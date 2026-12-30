@@ -580,6 +580,13 @@ class Resolver {
     /// port.
     sem::ResultAlias resultOf(const camel::graph::Graph &graph, gc_node_ref_t returnValue) const;
 
+    /// Where a call of `callee`'s result comes from and what it allocates, for a callee whose
+    /// declaration publishes a Concrete signature: the owner's record of a body it does not hold
+    /// when it keeps one, the body's footprint otherwise, and the declaration's unknown when the
+    /// body-less graph is a native function. Unknown, and never fresh: a write through a result
+    /// read as fresh is the callee's own and drops out of its caller's reach.
+    GraphBodyFacts callBodyFacts(const camel::graph::Graph &callee) const;
+
   private:
     /// The accesses of the node, as the graph and the declarations give them: an external effect
     /// that names no resource is added by `node` itself.
@@ -887,6 +894,29 @@ NodeResources Resolver::node(const camel::graph::Graph &graph, gc_node_ref_t ref
     return r;
 }
 
+GraphBodyFacts Resolver::callBodyFacts(const camel::graph::Graph &callee) const {
+    // A body being built reads as its walk so far (the fixed point of a recursive call). One the
+    // owner keeps a record of -- a cache hit's declaration graph, whose body is loaded after the
+    // build -- reads from the record; a record that does not name every fact is not a hit, so a
+    // placeholder without one is the compiler's own defect, reported by the owner's hook. The
+    // remaining body-less graph is a native function's declaration: it says what the call reaches
+    // (the signature the caller already read), not where its result comes from or what it makes,
+    // so those answer unknown -- the conservative reading, never fresh.
+    const bool open = owner_.bodyOpen && owner_.bodyOpen(callee);
+    if (!open && owner_.bodyFacts) {
+        if (const std::optional<GraphBodyFacts> recorded = owner_.bodyFacts(callee)) {
+            return *recorded;
+        }
+    }
+    if (!open && callee.view().nodes().begin() == callee.view().nodes().end()) {
+        return GraphBodyFacts{
+            .result    = sem::ResultAlias{.kind = sem::ResultAlias::Kind::Unknown},
+            .allocates = sem::Resource{.cls = sem::ResourceClass::Unknown}};
+    }
+    const GraphFootprint footprint = footprint_(&callee);
+    return GraphBodyFacts{.result = footprint.result, .allocates = footprint.allocates};
+}
+
 NodeResources Resolver::accessesOf(const camel::graph::Graph &graph, gc_node_ref_t ref) const {
     const camel::graph::GraphView &view = graph.view();
     switch (view.kindOf(ref)) {
@@ -916,14 +946,14 @@ NodeResources Resolver::accessesOf(const camel::graph::Graph &graph, gc_node_ref
                 ref,
                 /*withArgBase=*/0);
             addFunctionArgumentAccessesForCall(r, graph, ref, calleeType, /*withArgBase=*/0);
-            const GraphFootprint footprint = footprint_(callee);
-            r.result                       = footprint.result;
+            const GraphBodyFacts facts = callBodyFacts(*callee);
+            r.result                   = facts.result;
             if ((r.result.kind == ResultAlias::Kind::Same ||
                  r.result.kind == ResultAlias::Kind::View) &&
                 r.result.operand >= norm.size()) {
                 r.result = ResultAlias{.kind = ResultAlias::Kind::Unknown};
             }
-            r.allocates = footprint.allocates;
+            r.allocates = facts.allocates;
             return r;
         }
         const auto with = view.inputs(ref, camel::graph::PortGroup::Context);
@@ -1342,14 +1372,14 @@ NodeResources Resolver::call(const camel::graph::Graph &graph, gc_node_ref_t ref
             ref,
             /*withArgBase=*/1);
         addFunctionArgumentAccessesForCall(r, graph, ref, calleeType, /*withArgBase=*/1);
-        const GraphFootprint footprint = footprint_(callee);
-        r.result                       = footprint.result;
+        const GraphBodyFacts facts = callBodyFacts(*callee);
+        r.result                   = facts.result;
         if ((r.result.kind == ResultAlias::Kind::Same ||
              r.result.kind == ResultAlias::Kind::View) &&
             r.result.operand >= norm.size()) {
             r.result = ResultAlias{.kind = ResultAlias::Kind::Unknown};
         }
-        r.allocates = footprint.allocates;
+        r.allocates = facts.allocates;
         return r;
     }
     NodeResources r = fromFootprint(

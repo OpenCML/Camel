@@ -127,7 +127,10 @@ namespace {
 using camel::compile::cache::UnitCacheKeys;
 using camel::compile::cache::UnitCacheOutcome;
 using camel::compile::cache::UnitCacheReading;
+using camel::compile::cache::UnitGraphEffect;
 using camel::compile::cache::UnitRecord;
+using camel::compile::cache::encodeUnitGraphAllocates;
+using camel::compile::cache::encodeUnitGraphResult;
 
 int failures = 0;
 
@@ -248,6 +251,37 @@ UnitRecord recordOfTheUnit() {
     group.ident   = "finite_math";
     group.aliases = {"no_nans", "no_infs"}; // qualified names as the page writes them
     record.tags   = {marked, group};
+    {
+        // Two declared graphs' body facts: one whose result is the second norm operand, allocates
+        // nothing and reaches an atomic region, one whose result is fresh, allocates a handle and
+        // reaches none. All three are carried by the record's effect entries and come back with
+        // them, so the round trip reads the fields the body alone knows
+        // (`UnitGraphEffect::result`, `allocates` and `reachesAtomic`).
+        UnitGraphEffect aliased;
+        aliased.localId        = 0;
+        aliased.signature      = "unit_check::(int&, int&) -> int&";
+        aliased.freelyArranged = true;
+        aliased.reachesAtomic  = true;
+        std::string detail;
+        encodeUnitGraphResult(
+            camel::core::sem::ResultAlias{camel::core::sem::ResultAlias::Kind::View, 1},
+            aliased.result,
+            detail);
+        encodeUnitGraphAllocates(std::nullopt, aliased.allocates, detail);
+        UnitGraphEffect fresh;
+        fresh.localId        = 1;
+        fresh.signature      = "unit_check::(int) -> int&";
+        fresh.freelyArranged = false;
+        encodeUnitGraphResult(
+            camel::core::sem::ResultAlias{camel::core::sem::ResultAlias::Kind::Fresh, 0xFF},
+            fresh.result,
+            detail);
+        encodeUnitGraphAllocates(
+            camel::core::sem::Resource{camel::core::sem::ResourceClass::Handle, "state::Ref"},
+            fresh.allocates,
+            detail);
+        record.effects = {std::move(aliased), std::move(fresh)};
+    }
     return record;
 }
 
