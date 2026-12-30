@@ -1,7 +1,6 @@
 title = "函数值不再记所属程序"
-kind  = "standing"
-seats = 1
+kind  = "normal"
 rank  = 2
 done  = ["函数值只由图、捕获和环境表组成，里面没有 Program 指针和图编号", "换绑定生成新版本，旧的持有者不受影响"]
-next  = "S5 续：整程序操作收函数值，遍的产物是函数值（余 function->program() 34、adoptProgram 16、producedHold_ 2、collectGivenProgram 3；S6 在后）"
+next  = "结线（D-1230-64）：两条 done 已到（函数值本体只含图/捕获/环境表；换绑定新版本）；S5 四计数 0、S6 随 1188 收；名额给 architecture 线"
 pause = ""
