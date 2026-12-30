@@ -497,3 +497,10 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - **C-1216-1193 开卡（D-1230-50）**：构建期求值大范围内存探（`const_eval_sequence.cpp` `rangeRoundValues` 每轮值先全放数组再装箱；两例各限内存与 20 s：static loop 0..10_000_000_000、构建期求值函数体 each 大范围；报三态与「必须算/顺手算」定性；涨满则逐轮给值、顺手算留运行时、必须算报轮数诊断、上限取现成）；给 lane-moved-witness、树 wait-fallback。
 
 ## 2026-12-30T11:51+08:00 关卡 C-1216-1172（e1e3286034）：uses 条目分读/写、exit 写全部资源；批 48 落 e48b324bfa（合并 c3c0d6bb34）；25 红全在 402 表 NEW 0、205 NEW 转绿；-Check 14 项 deciding 全绿
+
+## 2026-12-30T13:07+08:00 1120 交回收下（进批 52）：static loop 建序列＋last_or，规则右式保留构建期折；Camel opt.cml 读规则族
+- 枝 `lane/C-1216-1120-static-loop-rules` @ `c6049abee0`（基 `8cd8e6d52b`，1 笔 23 文件 +1270/−1078，树净，未 push；merge-tree 对 `9fe4d53924` rc 0、树 `87ee92b9…`）。
+- 读数（`-Changed -Tier fast -Backends all -Check all`，run 35600）：414 plan / 9193 测，9156 pass / 20 fail / 17 skip；20 红全在 402/404 表内，NEW 0；小面 compile.static_expansion 189、modules.rules 153、rules_static_loop 14、rules_rhs_static 21、generic_function_values 30、rest_params 32、camel_passes 26、cxx_isolation 20、resources 13、parse.frontend 8 全绿。
+- 规则 30：`foldStaticLoopLastOr` 只在规则右式触发（`builder_call.cpp:742-758` `buildingRuleRightSide()`）；程序图只建序列+`last_or`，读者由 `opt::fold`（Camel `src/stdlib/opt.cml` 的 `sequence_use`/`subscript_form` 族 + `release_fill`）与 C++ `std::cxx::fold` 的 `foldLiteralSequenceRead` 回答（两处并比）；新读导出 `sequence_use`/`subscript_form`（`graph.cml`、`graph/module.cpp`、`graph/read.cpp`、`docs/reference/stdlib-system.cn.md`）。
+- 规则 29 的 18 条（原文/新文/依据：D-1229-70/113、`docs/reference/types.cn.md:263`、`docs/design-principles.cn.md:194`）随交回；D-1229-113 RHS 折回常量 20/34 **未达成**（右式 `static total(xs,x)` 是 static 调用，应用时内联程序路建的 fill+last_or 图，`foldStaticLoopLastOr` 看不到；`std::opt` 后或运行时才是 20），如实记录不改期望；`last_or<d>` 与 `count` 由 `std::opt`（内联+C++ 折）回答（A1）。
+- 偏离/报告：guards report-only 3 红（process-traces 1094：本笔 range 0 trace；diagnostic-ownership 50；operator-uses 78 含新读 2）；`-Generate` 生成物（`docs/stdlib-reference.md`、`camel-for-ai-stdlib-signatures.md`）；moved-entries +8/0/3。
