@@ -1525,3 +1525,11 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - 快车道单条 1309（lane/C-1216-1309-daily-all-slow-verify@`3e3a6f1f70`，1 文件 1 行 `test/tools/selftest/run.mjs:1909`）：落 `ecb45fcbb685`（父 `b79560c999`+枝尖 `3e3a6f1f70`；无到达；builds 0、0.0 s；total 77.4 s）；**1309 卡关**。
 - 自测耗时观察（实测 CPU 208–211 s、wall 310–376 s 远超 plan 注释）：决策者说归他工具侧、不开卡。
 - 420 在测；1318 等决策者看改后 diff；其余在跑。
+
+## 2026-12-31T07:34+08:00 420 已发布（自动；1319 红转绿）
+- job `20261230-231541-22787cdd`；钉 `22787cddeed6a240d6529f5c922e1ac3a32f48ff`；07:15:42.107 → 07:33:12.618（17m30.5 s）；phase done、verdict **`no new red`**、publishError 无、newReds=[]、newCrashes=[]、turnedRedWithCard=[]、compile {exit:0, seconds:286}。
+- 判词：`[records] 2026-12-31-promotion-420: 10923 cases, 36 red, 0 new, 0 new crash, 0/0 re-run timeouts green`；`[gpu] 0 red, 0 new against 419`；`[card] 139 statement(s)/138 spent`、`known_by_card=[]、unowned=[]`；missing_cases 无；known 28、unread 2。
+- 红表：419 的 41 行 → 420 的 40 行，唯一差异行 = `linear.loops loops.grad_struct_array_name_types`（消失=修好，1319 撤回后由 1301 真修，已在本钉内）；`vanished_reds: 1`。
+- 落点：**develop = `22787cddeed6`**（由 `5da094b7a642` 快进）；tag `promotion/420`；record 枝 `record/promotion-420-22787cddeed6` = `32f94db1b49b`（records `aed44206ed2b`，durations `32f94db1b4`）；**records 落 integration = `c8aa46f20d5d`**（父 `e149ec07d9` + `aed44206ed2b`）；68j（`ecb45fcbb6`）在链上；1318 未落。
+- 其他：retention dropped 418（2 kept）；daily-all started；layer tree 938 s（plan 856.7、load 23.59）、checks 1 run/0 failed（393 s）；gpu-plans 0 red；[plans] 556。merge-seat-1 待命；420 起跑后无 421。
+- 1309 卡已关（68j）；1315 已交回进 68k（seat-2 预检完、等 heap 回落起批）；1316 绑定 refcount-base（1315 车道）待「起」。
