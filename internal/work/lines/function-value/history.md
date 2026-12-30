@@ -602,3 +602,8 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 - 读数：`stream_recipe_program` mark_sweep 4/4、count_mode 4/4；count_check nvm/fvm/jit 3 红（premature=0 leak=18：17 GraphHandle＋1 Foreign；base 同形同数）→ C-1216-1201；200× 探针 8/8；`-Changed` 快层全量 413 plans 8823/8760/25/38，`[NEW]` 4＝3→1201＋1→1198（已关，1172 已修）⇒ 归 1188 的 NEW 0；规则 29/30、guards/AST/traces 齐。
 - 进了批 51（merge-seat-1，1188 起）。
 - 1208 开卡（function-value 线 next）：S5 续——整程序操作收函数值、遍产物是函数值（余 `function->program()` 34、`adoptProgram` 16、`producedHold_` 2、`collectGivenProgram` 3；先量现尖余数）。
+
+## 2026-12-30T12:52+08:00 1208 结线：S5 四计数全 0；`StaticProgramFunction` 判非余量
+- lane-nvm-residual 先量（`8266326969c`）：`function->program()` 0、`adoptProgram` 0、`producedHold_` 0、`collectGivenProgram` 0（变体亦 0；旧 34/16/2/3 是 1160 前，1160 在批 46）。S5 形状已齐：`adoptFunction` 10/`adoptClosure` 9、`appendGivenClosureGraphIds` 4、`PassRunResult{function,functionRoot}`、`applyRegisteredPass(const Function*,…)`/`checkPassBoundary(Function,Function)`、函数值本体只含图+环境表+捕获。
+- 非余量：`PassRunResult::program`（kept-by-another-root 视图）、流水线 provisional set、pass 接口 program 底座；**`StaticProgramFunction`（`compile/gir/static_function.h:75`）判非余量**——compile 侧程序载体，值级 transform 自建程序、编码成运行期 `::Function(graph, table)`，不是函数值记所属程序。
+- 裁：1208 空枝结线（不换基、不点 -Changed）；1188 落点后跑 5 个点名结线读数（`compile/module_cache_rule_tag`、`modules/array_whole`、`modules/graph`、`opt/inline_rule_tag`、`tools/unitcache`）并写枝底；**函数值常驻线两条 done 已到，报决策者定下一步**。
