@@ -387,19 +387,26 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
                     }
                     os << "\n";
                 }
-                for (size_t position = 0; position <= plan.topo.size(); ++position) {
-                    for (const ExecPlan::SlotRow &row : plan.slotRowsAt(position)) {
+                // The laid-out table prints as the executor reads it: one line per row of each
+                // segment of a position, in the segment's order (the table is the one truth; the
+                // row's own scope and the segment's scope say where the row is laid).
+                for (const ExecPlan::SlotRowSegment &segment : plan.slotRowSegments) {
+                    for (uint32_t r = segment.begin; r < segment.end; ++r) {
+                        const ExecPlan::SlotRow &row = plan.slotRows[r];
                         const char *kind = row.kind == ExecPlan::SlotRowKind::Copy ? "copy"
                                          : row.kind == ExecPlan::SlotRowKind::Move ? "move"
                                          : row.kind == ExecPlan::SlotRowKind::Drop ? "drop"
                                          : row.kind == ExecPlan::SlotRowKind::Make ? "make"
                                                                                    : row.kind == ExecPlan::SlotRowKind::Unpack ? "unpack"
                                                                                    : "read";
-                        os << "PLAN_SLOTS_ROW " << name << " at " << position << " " << kind
+                        os << "PLAN_SLOTS_ROW " << name << " at " << segment.position << " " << kind
                            << " from " << holderName(row.from.kind) << " " << row.from.index
                            << " to " << holderName(row.to.kind) << " " << row.to.index;
                         if (row.scope != 0) {
                             os << " scope " << row.scope;
+                        }
+                        if (segment.scope != row.scope) {
+                            os << " segment " << segment.scope;
                         }
                         os << "\n";
                     }

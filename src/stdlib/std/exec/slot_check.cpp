@@ -191,23 +191,18 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
         }
         return true;
     };
-    const size_t end = slotRowOffsets.empty() ? 0 : slotRowOffsets.size() - 1;
+    // The walk's range: positions 0 .. topo.size(), the graph's end included.
+    const size_t end = topo.size() + 1;
     std::vector<uint32_t> armPath;
-    const auto rowRuns = [&](const SlotRow &row) {
-        return row.scope == 0 ||
-               std::find(armPath.begin(), armPath.end(), row.scope) != armPath.end();
-    };
-    // mode 1: the rows this path runs (scope zero or a scope on the path); mode 2: the rows of the
-    // arm whose scope is the path's innermost one alone (the rows an arm runs at the branch head,
-    // which belong to that arm and not to the scopes the path was already on).
+    // The table is laid out by (position, scope): the segment of the path's innermost scope holds
+    // exactly the rows the path runs at the position, so the walk reads one segment per position
+    // and does not pick rows by scope itself. Mode 1 is a position on the path (the segment of the
+    // scope the path is on); mode 2 is a moment of a structure: the entry of a repetition before
+    // its first position, or an arm's own rows at its branch's head. The innermost scope is the
+    // one that moment belongs to, and its segment holds that moment's rows alone.
     const auto runRows = [&](size_t position, std::vector<uint8_t> &state, int mode) {
-        for (const SlotRow &row : slotRowsAt(position)) {
-            if (mode == 1 && !rowRuns(row)) {
-                continue;
-            }
-            if (mode == 2 && (row.scope == 0 || row.scope != armPath.back())) {
-                continue;
-            }
+        const uint32_t scope = (mode == 2 || !armPath.empty()) ? armPath.back() : 0u;
+        for (const SlotRow &row : slotRowSegment(position, scope)) {
             if (!applyRow(row, state, position)) {
                 return false;
             }
@@ -454,15 +449,19 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
             }
             const uint32_t last =
                 std::min<uint32_t>(regionChainAfterPlaces[chain], static_cast<uint32_t>(end));
-            for (uint32_t position = regionChainHeadPlaces[chain]; position < last; ++position) {
-                for (const SlotRow &row : slotRowsAt(position)) {
+            for (const SlotRowSegment &segment : slotRowSegments) {
+                if (segment.position < regionChainHeadPlaces[chain] || segment.position >= last) {
+                    continue;
+                }
+                for (uint32_t r = segment.begin; r < segment.end; ++r) {
+                    const SlotRow &row = slotRows[r];
                     if ((row.kind == SlotRowKind::Move || row.kind == SlotRowKind::Drop) &&
                         row.from.kind == SlotHolderKind::FrameSlot && row.from.index == slot) {
                         answer.passed = false;
                         answer.reason = std::format(
                             "at {}: slot {} is shared by a fork group's chains and is taken inside "
                             "one of them",
-                            position,
+                            segment.position,
                             slot);
                         return answer;
                     }

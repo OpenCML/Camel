@@ -709,7 +709,7 @@ void planSlotRows(
     const runtime::CalleeGraphOf &calleeOf) {
     const size_t count     = plan.topo.size();
     const size_t nodeCount = graph.nodeCount();
-    plan.slotRowOffsets.assign(count + 2, 0);
+    plan.slotRowSegments.clear();
     plan.slotRows.clear();
     plan.slotFormalSlots.clear();
     plan.slotRowRefusal.clear();
@@ -1171,7 +1171,6 @@ void planSlotRows(
                 if (slotNode == kInvalidNodeRef) {
                     plan.slotRowRefusal = "join-inputs";
                     plan.slotRows.clear();
-                    plan.slotRowOffsets.assign(count + 2, 0);
                     return;
                 }
                 if (!valueIsCounted(graph.view(), slotNode)) {
@@ -1181,7 +1180,6 @@ void planSlotRows(
                 if (value == kInvalidNodeRef) {
                     plan.slotRowRefusal = "join-inputs";
                     plan.slotRows.clear();
-                    plan.slotRowOffsets.assign(count + 2, 0);
                     return;
                 }
                 joinCapture(join, value);
@@ -1208,7 +1206,6 @@ void planSlotRows(
                         // slot. The rows do not answer for that shape yet.
                         plan.slotRowRefusal = "join-refs";
                         plan.slotRows.clear();
-                        plan.slotRowOffsets.assign(count + 2, 0);
                         return;
                     }
                     continue;
@@ -1662,7 +1659,6 @@ void planSlotRows(
                 const auto refuseDeliver = [&](const char *why) {
                     plan.slotRowRefusal = why;
                     plan.slotRows.clear();
-                    plan.slotRowOffsets.assign(count + 2, 0);
                 };
                 if (loop.position >= count || loop.begin > loop.testAt ||
                     loop.testAt >= loop.position || plan.topo[loop.position] >= graph.nodeCount()) {
@@ -2490,7 +2486,6 @@ void planSlotRows(
                     if (loop.stateSlot <= 0) {
                         plan.slotRowRefusal = "loop-deliver-slots";
                         plan.slotRows.clear();
-                        plan.slotRowOffsets.assign(count + 2, 0);
                         return;
                     }
                     makesAt[loop.position].push_back(
@@ -2524,7 +2519,6 @@ void planSlotRows(
                     if (loop.stateSlot <= 0 || (loop.bodyResultSlot <= 0 && !bodyConstant)) {
                         plan.slotRowRefusal = "each-position-slots";
                         plan.slotRows.clear();
-                        plan.slotRowOffsets.assign(count + 2, 0);
                         return;
                     }
                     makesAt[loop.begin].push_back(
@@ -2557,7 +2551,6 @@ void planSlotRows(
                     if (loop.stateSlot <= 0) {
                         plan.slotRowRefusal = "loop-collect-slots";
                         plan.slotRows.clear();
-                        plan.slotRowOffsets.assign(count + 2, 0);
                         return;
                     }
                     makesAt[loop.begin].push_back(
@@ -2596,13 +2589,11 @@ void planSlotRows(
                     // hold the state are not the ones below.
                     plan.slotRowRefusal = "loop-components-collect";
                     plan.slotRows.clear();
-                    plan.slotRowOffsets.assign(count + 2, 0);
                     return;
                 }
                 const auto refuse = [&](const char *why) {
                     plan.slotRowRefusal = why;
                     plan.slotRows.clear();
-                    plan.slotRowOffsets.assign(count + 2, 0);
                 };
                 const size_t stateCount = loop.stateCount;
                 const bool stateTupled  = stateCount > 1;
@@ -3255,7 +3246,6 @@ void planSlotRows(
                 const auto refuse = [&](const char *why) {
                     plan.slotRowRefusal = why;
                     plan.slotRows.clear();
-                    plan.slotRowOffsets.assign(count + 2, 0);
                 };
                 const size_t stateCount = loop.stateCount;
                 const bool lead         = loop.iterates;
@@ -3535,7 +3525,6 @@ void planSlotRows(
                 if (ports.size() != 2) {
                     plan.slotRowRefusal = "loop-plain-state-ports";
                     plan.slotRows.clear();
-                    plan.slotRowOffsets.assign(count + 2, 0);
                     return;
                 }
                 const gc_node_ref_t statePort = ports[1];
@@ -3544,7 +3533,6 @@ void planSlotRows(
                         loop.bodyResultNode >= nodeCount) {
                         plan.slotRowRefusal = "loop-plain-state-slots";
                         plan.slotRows.clear();
-                        plan.slotRowOffsets.assign(count + 2, 0);
                         return;
                     }
                     const gc_data_idx_t statePortSlot =
@@ -3556,7 +3544,6 @@ void planSlotRows(
                         !valueIsCounted(graph.view(), loop.bodyResultNode)) {
                         plan.slotRowRefusal = "loop-plain-state-values";
                         plan.slotRows.clear();
-                        plan.slotRowOffsets.assign(count + 2, 0);
                         return;
                     }
                     const uint32_t initPos   = initial < plan.topoIndexByRef.size()
@@ -3595,13 +3582,11 @@ void planSlotRows(
                         (!resultMade && !resultBranch)) {
                         plan.slotRowRefusal = "loop-plain-state-result";
                         plan.slotRows.clear();
-                        plan.slotRowOffsets.assign(count + 2, 0);
                         return;
                     }
                     if (!resultUsesOk) {
                         plan.slotRowRefusal = "loop-plain-state-resultuse";
                         plan.slotRows.clear();
-                        plan.slotRowOffsets.assign(count + 2, 0);
                         return;
                     }
                     if (graph.view().constantOf(initial).has_value()) {
@@ -3629,14 +3614,12 @@ void planSlotRows(
                             !initMade || (outerHeldInit && initIsSpace)) {
                             plan.slotRowRefusal = "loop-plain-state-init";
                             plan.slotRows.clear();
-                            plan.slotRowOffsets.assign(count + 2, 0);
                             return;
                         }
                         if (initPos == 0xFFFFFFFFu || initPos >= loop.begin ||
                             (!outerHeldInit && initPos < ownStart)) {
                             plan.slotRowRefusal = "loop-plain-state-initpos";
                             plan.slotRows.clear();
-                            plan.slotRowOffsets.assign(count + 2, 0);
                             return;
                         }
                         if (outerHeldInit) {
@@ -3683,7 +3666,6 @@ void planSlotRows(
                             if (filterStateSlot <= 0) {
                                 plan.slotRowRefusal = "loop-plain-filterports";
                                 plan.slotRows.clear();
-                                plan.slotRowOffsets.assign(count + 2, 0);
                                 return;
                             }
                             copiesAt[testPos].push_back(
@@ -3702,7 +3684,6 @@ void planSlotRows(
                             if (!filterUsesOk) {
                                 plan.slotRowRefusal = "loop-plain-filter-use";
                                 plan.slotRows.clear();
-                                plan.slotRowOffsets.assign(count + 2, 0);
                                 return;
                             }
                             scanArmInstalls(filterState, testPos + 1, loop.condEnd, filterUses);
@@ -3748,7 +3729,6 @@ void planSlotRows(
                     if (!bodyUsesOk) {
                         plan.slotRowRefusal = "loop-plain-state-use";
                         plan.slotRows.clear();
-                        plan.slotRowOffsets.assign(count + 2, 0);
                         return;
                     }
                     scanArmInstalls(statePort, bodyFrom, loop.position, bodyUses);
@@ -3820,7 +3800,6 @@ void planSlotRows(
                     (use.position == loop.position && !roundEnd)) {
                     plan.slotRowRefusal = "loop-plain-bodyuse";
                     plan.slotRows.clear();
-                    plan.slotRowOffsets.assign(count + 2, 0);
                     return;
                 }
             }
@@ -3851,7 +3830,6 @@ void planSlotRows(
                     if (filterElementSlot <= 0) {
                         plan.slotRowRefusal = "loop-plain-filterports";
                         plan.slotRows.clear();
-                        plan.slotRowOffsets.assign(count + 2, 0);
                         return;
                     }
                     makesAt[testPos].push_back(
@@ -3869,7 +3847,6 @@ void planSlotRows(
                     if (!filterElementUsesOk) {
                         plan.slotRowRefusal = "loop-plain-filter-use";
                         plan.slotRows.clear();
-                        plan.slotRowOffsets.assign(count + 2, 0);
                         return;
                     }
                     scanArmInstalls(filterElement, testPos + 1, loop.condEnd, filterElementUses);
@@ -4605,28 +4582,204 @@ void planSlotRows(
                 .to   = holderRef(Holder::Return, 0)});
     }
 
-    for (size_t position = 0; position <= count; ++position) {
-        plan.slotRowOffsets[position] = static_cast<uint32_t>(plan.slotRows.size());
-        for (const Row &row : readsAt[position]) {
-            plan.slotRows.push_back(row);
+    //
+    // What an executor does with the table (docs/internals/slot-ownership.cn.md section 5, the
+    // action contract; `exec_plan.h` `SlotRowKind` / `SlotHolderKind` are the same words):
+    //
+    // - The actions are Copy, Move, Drop and Unpack. `Make` and `Read` are the check's view of the
+    //   node, not actions: the node makes its own value in its slot (`Make`) and its operand reads
+    //   take nothing (`Read`) -- an operator's result owns its own reference. The rows of a segment
+    //   are in the order the executor runs them: reads, copies, unpacks, moves, makes, drops.
+    // - A container's counted member is installed by a Copy / Move / Unpack whose target is
+    //   `Aggregate(j)` (a member of the value the node at the position makes, or of the loop's
+    //   value tuple at its entry/exit) or `Element(slot)` (an element of the array in that frame
+    //   slot; in the port order of an Unpack, an append otherwise). The shell is there before the
+    //   position's rows run: a node's opcode makes its own value (FILL / Bind / construction make
+    //   the shell and install the members the count does not own), and the loop's runtime makes its
+    //   tuple and fresh arrays at the moment the entry rows name. Copy keeps the source's reference
+    //   and the container takes one of its own; Move empties the source slot and the container
+    //   takes that reference. Dropping the last reference of a container drops its members.
+    // - At a call position the rows whose target is `CalleeFormal(i)` run before the call: in the
+    //   caller's frame, from a caller slot / Constant / Capture into the callee frame's
+    //   `slotFormalSlots[i]` of the callee's plan (of the function value's plan for an indirect
+    //   call). Every other row of the call position runs after the call returns, in the caller's
+    //   frame, on the result the call left in the call's slot. The callee's end rows (position
+    //   `topo.size()`) move the result to `Return(0)`: the caller's result slot, passed in by the
+    //   executor.
+    // - `Capture(k)` reads the k-th capture of the function value's static area (source only).
+    //
+    // The check below walks these segments and nothing else: one segment per position and
+    // innermost scope, so the table the executor runs and the table the check proves are the same
+    // rows.
+    // The rows laid out as the executor reads them: one segment per (position, scope), the scope
+    // being the innermost one the path at the position is on. The walk below is the check's walk
+    // (slot_check.cpp) without a state: the positions, the paths and the moments are the same, so
+    // a segment holds exactly the rows the check runs with the scopes of that path. Entering a
+    // repetition is a moment before its first position (only the entry rows are in it), and a
+    // branch's head keeps its own rows apart from the arms' rows at the head.
+    struct Ctx {
+        std::vector<uint32_t> chain; // the scopes of the path, outermost first
+        bool only = false; // the entry moment / an arm's rows at the head: chain.back() alone
+    };
+    std::vector<std::vector<Ctx>> ctxAt(count + 1);
+    const uint32_t armTotal = static_cast<uint32_t>(plan.branchArmEntries.size());
+    const auto walkCtx =
+        [&](auto &&self, uint32_t from, uint32_t to, std::vector<uint32_t> chain, int32_t skipLoop)
+        -> void {
+        for (uint32_t position = from; position <= to;) {
+            if (position < plan.step.size() && plan.step[position] == ExecStep::Leave) {
+                ctxAt[position].push_back(Ctx{chain, false});
+                return;
+            }
+            int32_t loopHere = -1;
+            for (size_t li = 0; li < plan.loops.size(); ++li) {
+                const ExecLoop &loop = plan.loops[li];
+                if (static_cast<int32_t>(li) == skipLoop || loop.guard) {
+                    continue;
+                }
+                if (loop.begin == position && loop.begin <= loop.testAt &&
+                    loop.testAt < loop.position) {
+                    loopHere = static_cast<int32_t>(li);
+                    break;
+                }
+            }
+            if (loopHere >= 0 && plan.loops[loopHere].position <= to) {
+                const ExecLoop &loop = plan.loops[loopHere];
+                const uint32_t entry = 1u + armTotal + 3u * static_cast<uint32_t>(loopHere);
+                // The entry moment: before the repetition's first position.
+                {
+                    std::vector<uint32_t> c = chain;
+                    c.push_back(entry);
+                    ctxAt[position].push_back(Ctx{c, true});
+                }
+                // The round path: the first position through the repetition's own position.
+                {
+                    std::vector<uint32_t> c = chain;
+                    c.push_back(entry + 1u);
+                    self(self, loop.begin, loop.position, c, loopHere);
+                }
+                // The exit path: the condition's positions, the test, the repetition's own
+                // position.
+                {
+                    std::vector<uint32_t> c = chain;
+                    c.push_back(entry + 2u);
+                    if (loop.testAt > loop.begin) {
+                        self(self, loop.begin, loop.testAt - 1, c, loopHere);
+                    }
+                    ctxAt[loop.testAt].push_back(Ctx{c, false});
+                    ctxAt[loop.position].push_back(Ctx{c, false});
+                }
+                position = loop.position + 1;
+                continue;
+            }
+            const ExecBranch *branch = plan.branchAtStep(position);
+            if (branch != nullptr && branch->head == position) {
+                // The head's own rows, then each arm: its rows at the head, its range, the merge.
+                ctxAt[position].push_back(Ctx{chain, false});
+                for (uint32_t arm = 0; arm < branch->armCount; ++arm) {
+                    const uint32_t scope    = 1u + branch->armBegin + arm;
+                    const uint32_t entry    = plan.branchArmEntries[branch->armBegin + arm];
+                    const uint32_t tail     = plan.branchArmTails[branch->armBegin + arm];
+                    std::vector<uint32_t> c = chain;
+                    c.push_back(scope);
+                    ctxAt[position].push_back(Ctx{c, true});
+                    if (entry < branch->merge) {
+                        self(self, entry, std::min<uint32_t>(tail, branch->merge - 1), c, skipLoop);
+                    }
+                    ctxAt[branch->merge].push_back(Ctx{c, false});
+                }
+                position = branch->merge + 1;
+                continue;
+            }
+            ctxAt[position].push_back(Ctx{chain, false});
+            ++position;
         }
-        for (const Row &row : copiesAt[position]) {
-            plan.slotRows.push_back(row);
+    };
+    walkCtx(walkCtx, 0, static_cast<uint32_t>(count), std::vector<uint32_t>{}, -1);
+    // A segment's rows are the position's rows in the order every segment keeps (reads, copies,
+    // unpacks, moves, makes, drops): scope zero always, a scope the path is on always; only the
+    // moment's own scope for the entry and for an arm at the branch's head.
+    const auto rowsFor = [&](uint32_t position, const Ctx &ctx, std::vector<Row> &out) {
+        const auto take = [&](const std::vector<Row> &list) {
+            for (const Row &row : list) {
+                if (ctx.only) {
+                    if (row.scope != ctx.chain.back()) {
+                        continue;
+                    }
+                } else if (
+                    row.scope != 0 &&
+                    std::find(ctx.chain.begin(), ctx.chain.end(), row.scope) == ctx.chain.end()) {
+                    continue;
+                }
+                out.push_back(row);
+            }
+        };
+        take(readsAt[position]);
+        take(copiesAt[position]);
+        take(unpacksAt[position]);
+        take(movesAt[position]);
+        take(makesAt[position]);
+        take(dropsAt[position]);
+    };
+    const auto sameRows = [](const std::vector<Row> &a, const std::vector<Row> &b) {
+        if (a.size() != b.size()) {
+            return false;
         }
-        for (const Row &row : unpacksAt[position]) {
-            plan.slotRows.push_back(row);
+        for (size_t i = 0; i < a.size(); ++i) {
+            const Row &x = a[i];
+            const Row &y = b[i];
+            if (x.kind != y.kind || x.from.kind != y.from.kind || x.from.index != y.from.index ||
+                x.to.kind != y.to.kind || x.to.index != y.to.index ||
+                x.portsOffset != y.portsOffset || x.portCount != y.portCount ||
+                x.unpackCopies != y.unpackCopies || x.scope != y.scope) {
+                return false;
+            }
         }
-        for (const Row &row : movesAt[position]) {
-            plan.slotRows.push_back(row);
+        return true;
+    };
+    for (uint32_t position = 0; position <= static_cast<uint32_t>(count); ++position) {
+        // The segments of one position, by scope: the same (position, innermost scope) reached on
+        // two paths (the condition's positions on a round and on the exit, an arm under both) has
+        // the same rows; a difference would be two paths the table cannot tell apart.
+        std::vector<std::pair<uint32_t, std::vector<Row>>> segments;
+        for (const Ctx &ctx : ctxAt[position]) {
+            const uint32_t scope = ctx.chain.empty() ? 0u : ctx.chain.back();
+            std::vector<Row> rows;
+            rowsFor(position, ctx, rows);
+            bool merged = false;
+            for (auto &segment : segments) {
+                if (segment.first != scope) {
+                    continue;
+                }
+                if (!sameRows(segment.second, rows)) {
+                    plan.slotRowRefusal = "slot-scope-mix";
+                    plan.slotRows.clear();
+                    plan.slotRowSegments.clear();
+                    return;
+                }
+                merged = true;
+                break;
+            }
+            if (!merged) {
+                segments.emplace_back(scope, std::move(rows));
+            }
         }
-        for (const Row &row : makesAt[position]) {
-            plan.slotRows.push_back(row);
-        }
-        for (const Row &row : dropsAt[position]) {
-            plan.slotRows.push_back(row);
+        std::sort(segments.begin(), segments.end(), [](const auto &a, const auto &b) {
+            return a.first < b.first;
+        });
+        for (auto &segment : segments) {
+            if (segment.second.empty()) {
+                continue;
+            }
+            plan.slotRowSegments.push_back(
+                ExecPlan::SlotRowSegment{
+                    .position = position,
+                    .scope    = segment.first,
+                    .begin    = static_cast<uint32_t>(plan.slotRows.size()),
+                    .end = static_cast<uint32_t>(plan.slotRows.size() + segment.second.size())});
+            plan.slotRows.insert(plan.slotRows.end(), segment.second.begin(), segment.second.end());
         }
     }
-    plan.slotRowOffsets[count + 1] = static_cast<uint32_t>(plan.slotRows.size());
 }
 
 } // namespace camel::runtime
