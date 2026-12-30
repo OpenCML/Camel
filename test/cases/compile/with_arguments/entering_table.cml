@@ -1,0 +1,59 @@
+/*
+ * A value enters a `T?` or a `T!` position where it stands as an ordinary argument and where it
+ * stands as a `with` argument, for a native function and for a Camel function alike
+ * (design principles 7.1: entering is one relation, `entersImplicitly`, and a `with` argument
+ * stands where an ordinary argument stands).
+ *
+ * The table, one row per argument form and function kind:
+ *
+ *                  ordinary                          with
+ *                  T?             T!                 T?                 T!
+ *   native         println(x, 5)  println(x, 5)      append<5>          append<5>
+ *   Camel          pick(xs, 5)    pick(xs, 5)        firstOf<5>(xs)     firstOf<5>(xs)
+ *
+ * `T` is the type variable of the callee: `println`, `append`, `pick` and `firstOf` bind it from
+ * the value or the array they are given, so the value written after it enters a `T?`/`T!` whose
+ * payload `T` is fixed. `slice<0, 1, 3>` is a `with` argument of a native rule whose `int?`
+ * parameters are written as concrete types, not type variables (`start: int?`, `end: int?`);
+ * that call writes three of the four `with` arguments, so it is the rule's four-word form.
+ *
+ * The reverse direction is refused (`entering_reverse.cml`): a `T?` does not stand where a `T`
+ * is wanted.
+ */
+
+/// The `with` value `v`, at the type variable the array `xs` binds (`T` = the element type).
+with <v: T>
+func firstOf::<T>(xs: T[]) => T {
+    return v
+}
+
+/// The ordinary value `x`, at the type variable the array `xs` binds.
+func pick::<T>(xs: T[], x: T) => T {
+    return x
+}
+
+func main() sync {
+    // T? ------------------------------------------------------------------------------------
+    // ordinary x native: `T` is bound by the first value's type `int?`; 5 enters `int?` in the
+    // rest pack, whose element type is that same `T`.
+    let rq: int? = 5
+    println(rq, 5)
+    // ordinary x Camel: `T` is bound by `(int?)[]`; 5 enters `T` = `int?`.
+    let xq: (int?)[] = [1, 2]
+    println(pick(xq, 5) ?? -1)
+    // with x native: `T` is bound by `(int?)[]`; 5 enters the `with <value: T>` position.
+    println(len(xq->append<5>))
+    // with x Camel: the same with a function the program wrote.
+    println(firstOf<5>(xq) ?? -1)
+    // T! ------------------------------------------------------------------------------------
+    let rf: int! = 5
+    println(rf, 5)
+    let xf: (int!)[] = [1, 2]
+    println(pick(xf, 5) !! -1)
+    println(len(xf->append<5>))
+    println(firstOf<5>(xf) !! -1)
+    // with x native, concrete `int?` parameters (`slice`'s `start: int? = null`, `end: int? = null`):
+    // `slice<0, 1, 3>` writes axis, start and end, so the slice is [2, 3] of length 2.
+    let xs: int[] = [1, 2, 3]
+    println(len(xs->slice<0, 1, 3>))
+}

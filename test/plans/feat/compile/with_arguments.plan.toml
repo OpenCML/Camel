@@ -2,7 +2,7 @@ id = "compile.with_arguments"
 order = 939
 tier = "fast"
 tags = ["feat", "compile", "with", "expected-type"]
-desc = "A `with` argument stands where an ordinary argument stands: a literal takes its type from the parameter, `[]` its element type, and a `T` enters a `T?` (design principles 7.1)"
+desc = "A `with` argument stands where an ordinary argument stands: a literal takes its type from the parameter, `[]` its element type, and a `T` enters a `T?` or a `T!` (design principles 7.1)"
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -36,3 +36,18 @@ name = "with_arguments.fold_library"
 desc = "`fold` is one declaration for an array and for a range because its item type is `FoldItem<T>`, a type function of the container the ordinary argument states; the container binds `T` before that `with` position is read, so an array's element type and a range's integers both fit it. An accumulator of another type (`0.0`) and `sum`'s float accumulation go through the same declaration."
 case = "../../../cases/compile/with_arguments/fold_library.cml"
 expect_stdout_exact = "6\n3\n6.0\n6\n3.0\n6.0\n"
+
+[[tests]]
+name = "with_arguments.entering_table"
+desc = "A value enters a `T?` or `T!` position as an ordinary argument and as a `with` argument alike, for a native function (`println`, `append`) and for a Camel function (`pick`, `firstOf`): ordinary/with by native/Camel by `T?`/`T!`; `slice<0, 1, 3>` is the native rule's four-word form with a concrete `int?` `with` parameter."
+case = "../../../cases/compile/with_arguments/entering_table.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_exact = "5 5\n5\n3\n5\n5 5\n5\n3\n5\n2\n"
+
+[[tests]]
+name = "with_arguments.entering_reverse"
+desc = "The reverse direction is still refused: `xs: int[]` binds `T` = `int`, and the `with` argument `o: int?` is a `T?`, which does not enter a `T`."
+case = "../../../cases/compile/with_arguments/entering_reverse.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_stderr_contains = ["NoMatchingFunction"]

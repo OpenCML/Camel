@@ -3278,6 +3278,8 @@ eda9f1bc18efb2cc ok test/cases/compile/when_overloads/err_value_guarded_plain.cm
 697180b8413b3882 ok test/cases/compile/when_overloads/value_split.cml
 3c80160295aab39d ok test/cases/compile/when_overloads/values.cml
 c084e4a7b5b9fd6b ok test/cases/compile/with_arguments/computed_type.cml
+41cc20d614be142b ok test/cases/compile/with_arguments/entering_reverse.cml
+ae18a00c192d0cf9 ok test/cases/compile/with_arguments/entering_table.cml
 f39d31d7daeffbcc ok test/cases/compile/with_arguments/fold_library.cml
 dfd5a8fc71e7607c ok test/cases/compile/with_arguments/overloads_by_count.cml
 37db64cc97ee9aa1 ok test/cases/compile/with_arguments/positions.cml
