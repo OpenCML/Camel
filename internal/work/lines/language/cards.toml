@@ -53,5 +53,5 @@ done = "推断与显式（segments/本地泛型）同一实例只编一份、键
 
 [[card]]
 id = "C-1216-1216"
-do = "声明式 unorder 规则所需引擎面（loops.cn.md §2 的 with 体形参/区域模式 one）：体形参 `body e(x: X) => R`、区域模式（LOOP/EACH/PICK）、`each` 右值、`footprint`/`commute` 作 `when` 条件、循环轮次执行账检查；现规则引擎都写不出。"
-done = "逐项做到并有用例：带体形参的规则可写可匹配、LOOP→EACH 能以声明式 rule 写出（或明确不可行并给出替代）；`footprint`/`commute`/`pure`/`may_fault` 可作 when 条件；循环轮次执行账检查生效；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
+do = "0.3.0 引擎面（D-1230-68）：体形参 `body e(x: X)`、规则两边能写 loop/each、`when` 里能写 `commute` 等事实；先只读交一页：parser/检查器/匹配/施加各缺什么、分几段、每段多大，fuse/fuse_loops/unorder 三例当验收，写明与「多写法函数、多根与高阶模式」重叠处。"
+done = "只读盘点页先交；随后按段做到：带体形参规则、loop/each 模式、commute 等 when 事实、unorder 声明式规则落地；fuse/fuse_loops/unorder 三例验收；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"

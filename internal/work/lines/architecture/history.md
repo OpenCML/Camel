@@ -215,3 +215,8 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - 报卡点：声明式 `unorder` 规则现引擎写不出（无体形参 `body e(x:X)`、规则左右无区域模式、无 each 右值、`footprint`/`commute` 不能作 when 条件、无循环轮次执行账）→ 另开 **1216**（language）记引擎缺口。
 - 裁定（方案 A）：`core.footprint` 新 fact（LOOP 一轮=LoopCond+LoopBody，EACH=EachCond+EachBody，PICK 各臂并，CALL/函数值取 callee，纯值空；收集状态/`$out` 是轮内局部不算共享资源）；`commute` 落 facts 查询 `commuteNodes`（口径只用 `sem::accessesConflict`/`sem::commute` 一处；`roundsConflict`/`roundsOverlap` 不动，对 LOOP 恒 false 记已知缺口）；Camel 面 `footprint(n)` 三布尔摘要＋`commute(a,b)`＋`terminates(n)`；改写落 `opt.cml` 的 `unorder_rounds`/`unorder_round` 遍＋kernel 原语 `graph:unorder`（`draft_unorder.cpp`、`EditKind::Unorder`），无 C++ 私有遍；vmap 的 LOOP 入口**先试同一改写**（同一判定一处实现，`opt::unorder` 遍是独立入口），满足者按 EACH 提升（Collect/Keep、空间不变、体提升），不满足走原三句；vmap 加 `case Each` 并新增点名拒绝（体/条件有效应、空间随行变、条件随行变）。最小例 4 满足 + 6 不满足；规则 29：`vmap_refuses_first_read` desc/注释单列、断言不变。
 - 1216 卡（language）：do 165 / done 169；未派车道（无空位）。
+
+## 2026-12-30T13:32+08:00 D-1230-68：1213 收窄；1216 扩为 0.3.0 引擎面（先只读盘点页）
+- ① **1213 只做两样**：① 足迹、交换、已知终止三个内置事实（`facts.cn.md` §3 列的；图、检查器、Camel 面读同一份）；② vmap 遇 LOOP 用三事实判一次，满足的照 EACH 的提升走，不满足的保留原拒绝，新拒绝点名是哪个条件。vmap 不需要先把图改写一遍。**不做** kernel 原语 `graph:unorder`、不做 `opt::unorder` 遍。
+- ② LOOP→EACH 改写＝`loops.cn.md` §2 的规则 `unorder`，**归 1216**，不先写 C++ 原语顶着。③ 1216 是 0.3.0 要的：体形参 `body e(x: X)`、规则两边能写 loop/each、`when` 里能写 `commute` 等事实；**先只读交一页**（parser/检查器/匹配/施加各缺什么、分几段、每段多大；`fuse`/`fuse_loops`/`unorder` 三例当验收；与任务池「多写法函数、多根与高阶模式」重叠处写明）。1213 交回后由 lane-nvm-residual 接 1216。④ 判据里"满足的改写成 EACH"移到 1216；1213 最小例只看 vmap。
+- 1213 卡面改为 128/173 字；1216 改为 171/144 字。
