@@ -1069,3 +1069,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 
 ## 2026-12-30T19:58+08:00 决策（D-1230-136）
 - **1209**：同意默认——整枝不合、记「未落」，发现与 (1)(2)C 全交 1235；例外只有：②+(2) 能不依赖 `51d14581e9` 单独成枝且 NEW 0 才单独交小枝快合，做不到不再花时间、不许为凑 NEW 0 改期望。**1235 卡面已补两件**：先绑定替换再走普通形参入口（`enterParameters`）；`recordedType` 两处在 S5 落时删。
+
+## 2026-12-30T20:35+08:00 车道归属（D-1230-141）与前两条进度
+- **frontend-dedup 两条车道**：第一条 = lane-rule-engine-b（1242 交回后立刻回 **1224**，frontend-dedup 的卡；之后 1238）；第二条 = lane-loop-delivery（1206 交回后接 **1214**，排在 1224 之后）；lane-fmt 不抽、把 1230 做完。线归属只看手上的卡。
+- **850 plan 侧**（lane-p6-audit，`60b5be64dd`，A→B→C→`226fc`→`60b5`）：named 174 读 174、**未覆盖 85**（←133←186）；fail13 11 读、未覆盖 2（`stream_fault_collect_counts` 两条 loop-deliver-*）；lc 44 未覆盖 13；6 个 collection-0 样本全过；48 条原 slot-scope-mix 全过；`iterate_map` 按 `loop-components-shape` 拒。余 85 按因：loop-deliver-consumed 22、each-keyed 13、loop-deliver-state-slots 12、loop-plain-state-init 8、each-position-run 7…。余下 D→E→G→H→I→F→C + 11 collecting 余项 + §9 段自检（`PLAN_SLOTS_SEG`/plan_refs.cpp，下一趟带）。
+- **850 执行侧**（lane-graph-fuse，`lane/C-1216-850-execution` @ `60b5be64dd`，契约 `slot_rows.cpp:4721-4755`）：三处运行时与旧执行器/后端 bind 耦合（收集数组在建在循环值元组里），**① 做未接线版**（新增 `initCollectionTapes`、行驱动 `bindLoopState` 变体、新 `takeLoopRound`；旧函数留给旧执行器），**② 一次性接线 + 删旧**（旧运行时、旧 `applyRefEntriesForLoopRound/Exit`/`loopEnd` 读者、元组布局读者；规则 30）；② 前等 p6 refusal=0 + F 的 `Spread` 后换底。

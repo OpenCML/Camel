@@ -693,3 +693,6 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-30T20:30+08:00 1236 与 1243
 - **1236** 计划收下（lane-nvm-residual）：A cppexec/run.py 七处（`default_cache_args`，env 非空才加，插入 `[CAMEL]` 后；已有 `--cache-dir`/`--no-cache` 原样）；B debugger client 三处 `cacheArgs` + `dap_cache_origins` 显式 `cache:'source'`；C 只报不动（LSP 无开关→**C-1216-1243**）；D transformer_training_step.py 基上已合规（env 未设保持旧行为）。验证：`-Changed` 四处 7 计划 + `test/**/__cmc__` 计数口径。构建排 1230 step4 后。
+
+## 2026-12-30T20:35+08:00 1236 整建（工具装被回收）
+- **1236**（lane-nvm-residual）改完提交：`lane/C-1216-1236-test-cache-dirs` 新尖 `04298a6aaf4`（父 e7530d49a2，3 文件 +66/−15，树净）：A `cache_arguments` + cppexec 7 处 `[CAMEL]`；B `cacheArguments` + debugger client 三处 start（模式词后、`options.args` 前）、`dap_cache_origins` 显式 `cache:'source'`；D 不动；C 归 1243。`-NoBuild` 没跑成：`tools-buildcheck` 的 `out/latest/bin/camel` 被回收（`RUN_EXIT=2`，不算红）→ **准它整建**（409 已收场、1219 未到构建）；**② 的 slow 点名 `-Entry` 读已准**（规则 27 允许的点名口径）。
