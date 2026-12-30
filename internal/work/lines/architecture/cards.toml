@@ -25,5 +25,11 @@ done = "甲0 两份清单交回（红因、循环不重做转置的分配/变换
 
 [[card]]
 id = "C-1216-1246"
+after = ["C-1216-1248"]
 do = "S4（one-builder.cn.md）：工具程序（main/inspect/timeit/Python 绑定）改用同一个建图器；删 buildProgramOfItsOwn、OwnProgramStart 与 loader 的 buildProgramOfItsOwn/walk；旧入口不再被调。"
 done = "旧入口 0 命中、无 buildProgramOfItsOwn/OwnProgramStart；工具程序四类各验一次；`-Changed` 对届时表 NEW 0（非本笔照归因）；图与诊断逐例比快照、不同逐条归因；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1248"
+do = "S3（one-builder.cn.md）：每个单位（含入口、被当作入口的库）有自己的顶层图；新增唯一 `assembleProgram(entryUnit, entryFunction)` 按单位次序拼顶层段、接捕获、建出口调用、返回新根图；程序里有哪些图改为按入口单位闭包选取，替代 freeze/prune。"
+done = "freezeProgram/pruneToTheProgram/enterUnitTopLevel 的 unit.entry 特判已无；10 个验收 plan 全绿；金样异动逐条归因（规范形相等、四后端输出不变）且单独一笔；`-Changed` 对届时表 NEW 0；规则 29/30、树净/底/尖/merge-tree。"
