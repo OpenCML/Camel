@@ -1,0 +1,4 @@
+[[card]]
+id = "C-1216-1194"
+do = "参考文档说法不一的十四处（细则随派工）：exclusive/view/loop by 从词法文法删；streams 3.5、原则 5.2、repetition 8、find、try !、sleep、write_text、heap、故障计算、#impl、panic 声明、return 后语句、顶层故障、下标越界——按十四条改文档；只改文档与已判定文法删项；原则 5.2 改法先报 DM。"
+done = "十四条逐条改到位（文档＋文法/词法删项）；引用检查与词法文法检查全过；第 2 条原则 5.2 改法先报 DM；第 8/12 条遇无算子/无诊断先报；改了哪几页回 DM；规则 29 列明（由严改宽点名）；树净/枝底/尖/merge-tree。"
