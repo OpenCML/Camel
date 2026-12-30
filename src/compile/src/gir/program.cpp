@@ -10,7 +10,7 @@
  *    graphs of its functions without bodies, registers its generic functions, its top-level
  *    values and its types, and fills its export table. Nothing of another module is looked
  *    at, so modules may import each other.
- * 2. Build (buildProgram, buildModuleBody): the modules in the order of their imports, each
+ * 2. Build (buildClosure, buildModuleBody): the modules in the order of their imports, each
  *    top-level declaration in the order it is written; but a function or a value is built
  *    when it is first needed, by whichever module needs it (ensureFunctionBuilt,
  *    buildTopLevelValue). So the top level of a module does not depend on the order it is
@@ -21,10 +21,10 @@
  *    the summaries of effects (another fixpoint) and the warnings
  *    that need them, per module.
  *
- * A library (buildLibrary) is built the same way by a builder of its own, from the library
- * module instead of the entry module and without a call of `main`: the definition libraries
- * of operators (docs/internals/operators.cn.md, section 4), compiled when a definition is first
- * asked for, after the program itself is built.
+ * A library is built the same way (buildClosure without the call of an entry function) from
+ * the library module instead of the entry module: the definition libraries of operators
+ * (docs/internals/operators.cn.md, section 4), compiled when a definition is first asked for,
+ * after the program itself is built.
  */
 
 #include "builder.h"
@@ -138,14 +138,15 @@ std::vector<std::string> namespacesOf(const std::string &name) { return Referenc
 } // namespace
 
 bool Builder::inModule(
-    const camel::core::module::module_ptr_t &module, const std::function<void(Builder &)> &body) {
+    const camel::core::module::module_ptr_t &module, const std::function<void(Builder &)> &body,
+    const diagnostics_ptr_t &diags) {
     const auto unit = program_->units_.find(module.get());
     if (unit == program_->units_.end()) {
         return false;
     }
     Builder &target = builderFor(*unit->second);
     if (&target != this) {
-        return target.inModule(module, body);
+        return target.inModule(module, body, diags);
     }
     GuardScope guardScope(*this);
     TagScope tagScope(*this);
@@ -154,6 +155,9 @@ bool Builder::inModule(
     // The sides of a rule are functions of the module's top level: no decorator is around them
     // (docs/reference/tags.cn.md 1), as for the declarations built above.
     AttrScope attrs(currentAttrs_, camel::core::attr::kNoAttrs);
+    if (diags != nullptr) {
+        diags_ = diags;
+    }
     body(*this);
     return true;
 }
@@ -1853,26 +1857,71 @@ void Builder::buildTopLevelValues(ModuleUnit &unit) {
     }
 }
 
-// ---- Steps two and three for the program ----
+// ---- Steps two and three for a closure of units ----
 
-bool Builder::buildProgram() {
-    cacheReadEnabled_ = true;
-    cacheProgram_     = true;
+bool Builder::buildClosure(
+    const module_ptr_t &module, bool callEntry, const std::string *entryFunction,
+    FunctionType *expected) {
+    // Only the program's own build reads the cache and marks a program being compiled: a
+    // library, and a library built as a program of its own, are compiled apart from it.
+    cacheReadEnabled_ = callEntry && entryFunction == nullptr;
+    if (cacheReadEnabled_) {
+        cacheProgram_ = true;
+    }
     ensureRootGraph();
-    const auto entryIt = program_->units_.find(context_ ? context_->mainModule().get() : nullptr);
+    const auto entryIt = program_->units_.find(module.get());
     if (entryIt == program_->units_.end()) {
-        cacheEntryCompiling_ = false;
+        if (callEntry && entryFunction == nullptr) {
+            cacheEntryCompiling_ = false;
+        }
         return false;
     }
-    // The entry unit's own builder builds its program, its link and its entry call; the tables
+    // The entry unit's own builder builds its closure, its link and its entry call; the tables
     // the program shares are the same tables this builder reaches.
-    const bool built = builderFor(*entryIt->second).buildUnits(*entryIt->second, true);
-    // The entry program is done: a library built later reads its source as before.
-    cacheEntryCompiling_ = false;
-    // The reading of what the guards of a `match type` cost: how many predicates ran, how many
-    // were answered from the cache by (function, type arguments), and how many pairs that is.
-    logPredicateCounts();
-    return built;
+    Builder &target = builderFor(*entryIt->second);
+    if (&target != this) {
+        const bool ok = target.buildClosure(module, callEntry, entryFunction, expected);
+        if (entryFunction != nullptr) {
+            libraryEntryProblem_ = target.libraryEntryProblem_;
+            if (ok) {
+                // The program's builder is the one that owns the library's root graph; it says
+                // whose entry the program was built for as well as the entry unit's builder does.
+                libraryEntryFunction_ = *entryFunction;
+                libraryEntryModule_ =
+                    context_ != nullptr ? context_->moduleIdentity(*module) : module->name();
+            }
+        }
+        if (callEntry && entryFunction == nullptr) {
+            cacheEntryCompiling_ = false;
+        }
+        return ok;
+    }
+    if (entryFunction == nullptr) {
+        const bool built = buildUnits(*entryIt->second, callEntry);
+        if (callEntry) {
+            // The entry program is done: a library built later reads its source as before.
+            cacheEntryCompiling_ = false;
+        }
+        // The reading of what the guards of a `match type` cost: how many predicates ran, how many
+        // were answered from the cache by (function, type arguments), and how many pairs that is.
+        logPredicateCounts();
+        return built;
+    }
+    // A library used as a program of its own: the entry call is made by the entry unit's builder,
+    // which holds the per-build state of that unit; the program's caller still reads the problem
+    // from this builder.
+    libraryEntryFunction_ = *entryFunction;
+    libraryEntryModule_ = context_ != nullptr ? context_->moduleIdentity(*module) : module->name();
+    libraryEntryExpected_ = expected;
+    struct ClearEntryFunction {
+        std::string &name;
+        FunctionType *&expected;
+        ~ClearEntryFunction() {
+            name.clear();
+            expected = nullptr;
+        }
+    } clearEntryFunction{libraryEntryFunction_, libraryEntryExpected_};
+    return buildUnits(*entryIt->second, true);
 }
 
 std::uint32_t Builder::unitIndexOf(const ModuleUnit *unit) const {
@@ -2057,56 +2106,6 @@ void Builder::reportUnitNumbers() {
     // without asking for a scope by name.
     CAMEL_LOG_INFO_S("Module", "UnitNumbers {}", line);
 }
-bool Builder::buildLibrary(const module_ptr_t &module) {
-    cacheReadEnabled_ = false;
-    ensureRootGraph();
-    const auto it = program_->units_.find(module.get());
-    if (it == program_->units_.end()) {
-        return false;
-    }
-    // A library build is its own compile.
-    const bool built = builderFor(*it->second).buildUnits(*it->second, false);
-    logPredicateCounts();
-    return built;
-}
-
-bool Builder::buildLibraryEntry(
-    const module_ptr_t &module, const std::string &entryFunction, FunctionType *expected) {
-    ensureRootGraph();
-    const auto it = program_->units_.find(module.get());
-    if (it == program_->units_.end()) {
-        return false;
-    }
-    // The entry call is made by the entry unit's builder, which holds the per-build state of that
-    // unit; the program's caller still reads the problem from this builder.
-    cacheReadEnabled_ = false;
-    Builder &target = builderFor(*it->second);
-    if (&target != this) {
-        const bool ok        = target.buildLibraryEntry(module, entryFunction, expected);
-        libraryEntryProblem_ = target.libraryEntryProblem_;
-        if (ok) {
-            // The program's builder is the one that owns the library's root graph; it says
-            // whose entry the program was built for as well as the entry unit's builder does.
-            libraryEntryFunction_ = entryFunction;
-            libraryEntryModule_ =
-                context_ != nullptr ? context_->moduleIdentity(*module) : module->name();
-        }
-        return ok;
-    }
-    libraryEntryFunction_ = entryFunction;
-    libraryEntryModule_ = context_ != nullptr ? context_->moduleIdentity(*module) : module->name();
-    libraryEntryExpected_ = expected;
-    struct ClearEntryFunction {
-        std::string &name;
-        FunctionType *&expected;
-        ~ClearEntryFunction() {
-            name.clear();
-            expected = nullptr;
-        }
-    } clearEntryFunction{libraryEntryFunction_, libraryEntryExpected_};
-    return buildUnits(*it->second, true);
-}
-
 // ---- The units' graphs become one program ----
 void Builder::noteUnitBuilt(const ModuleUnit *unit) {
     if (program_ == nullptr || unit == nullptr) {

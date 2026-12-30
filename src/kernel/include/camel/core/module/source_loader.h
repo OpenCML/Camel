@@ -80,13 +80,13 @@ class SourceModuleLoader {
         return false;
     }
 
-    /// Builds and links the program the module is the entry of; the module is done when this
-    /// returns true, having been handed that program's root graph through `setProgramGraph`.
-    virtual bool buildProgram(UserDefinedModule &module) = 0;
-
-    /// Compiles the module as a library (see `UserDefinedModule::compileAsLibrary`), on the graph
-    /// builder of the program it belongs to.
-    virtual bool buildLibrary(UserDefinedModule &module) = 0;
+    /// Builds and links the closure of the module `module` -- its unit and the units it imports,
+    /// on the graph builder of the program it belongs to. With `callEntry` the root graph calls
+    /// the program's entry (`main`, the module being the context's entry module); without it
+    /// this is a library's build, no entry call (see `UserDefinedModule::compileAsLibrary`). The
+    /// module is done when this returns true, having been handed the root graph through
+    /// `setProgramGraph`.
+    virtual bool buildClosure(UserDefinedModule &module, bool callEntry) = 0;
 
     /// Compiles the module as a program of its own whose entry is `entryFunction` (see
     /// `UserDefinedModule::compileAsProgram`); `root`, opaque, is the root graph it built.

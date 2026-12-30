@@ -126,8 +126,9 @@ compile_graph_ptr_t Builder::ensureUnitTopGraph(ModuleUnit &unit) {
 }
 
 void Builder::buildEntryCall() {
-    // A program is entered at `main`; a library built as a program of its own (buildLibraryEntry)
-    // at the function the caller runs, which is an ordinary top-level function of the module.
+    // A program is entered at `main`; a library built as a program of its own (`buildClosure` with
+    // an entry function) at the function the caller runs, which is an ordinary top-level function
+    // of the module.
     const std::string entryName =
         libraryEntryFunction_.empty() ? std::string("main") : libraryEntryFunction_;
     compile_graph_ptr_t entryGraph = nullptr;
@@ -239,10 +240,10 @@ void Builder::buildEntryCall() {
                 // Also as the origin of the entry function: the entry graph is rewritten (and
                 // renamed) by passes, the question "where is main" outlives that. That question
                 // is about the program the context runs, so only building that program records
-                // it: a library built as a program of its own (`buildLibraryEntry`: a Camel pass
-                // compiled on demand, such as stdlib/rules.cml) has its own entry function, and
-                // recording it would move every later diagnostic about the running program to
-                // that library's source.
+                // it: a library built as a program of its own (`buildClosure` with an entry
+                // function: a Camel pass compiled on demand, such as stdlib/rules.cml) has its own
+                // entry function, and recording it would move every later diagnostic about the
+                // running program to that library's source.
                 if (libraryEntryFunction_.empty()) {
                     sourceContext->debugMap().registerEntryOrigin(mainOrigin);
                 }

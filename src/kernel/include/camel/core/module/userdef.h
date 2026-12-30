@@ -190,7 +190,9 @@ class UserDefinedModule : public Module {
      * `with` parameter without a value, is `Failed` with the diagnostic a compile-time call would
      * report -- GenericArgumentsMismatch, WhenConditionUnmet, WithArgumentMissing -- at the
      * declaration, handed back resolved in `diagnostic`. That diagnostic is the call's and is not
-     * stored in the module's diagnostics: the module's own errors stay what they were.
+     * stored in the module's diagnostics: the module's own errors stay what they were. The
+     * module is declared into the program's builder, as compiling it as a library declares it,
+     * and the resolution builds no program of its own.
      */
     HostCallStatus resolveHostCall(
         const std::string &entryFunction,
