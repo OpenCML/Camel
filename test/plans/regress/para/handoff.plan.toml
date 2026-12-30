@@ -1,6 +1,6 @@
 id = "regress.para.handoff"
 order = 1024
-tier = "fast"
+tier = "slow"
 tags = ["regress", "para", "handoff", "faults"]
 desc = "A chain another thread takes records its fault in the activation's frame; the activation that joins it reads that fault before the next node runs, so a tail call after the loop does not replace the faulted frame with the round's ordinary value. Twenty consecutive runs at eight workers with `fanout_all=true` make the lost-fault race deterministic."
 
