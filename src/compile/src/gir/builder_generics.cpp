@@ -3715,8 +3715,8 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     // the checker's fit bound them from the arguments, the expected position and the literals, and
     // checked the instance's body at them. The binding plan below is kept for a call whose record
     // states no bindings, a call whose selected instance has no checked copy (a resource-generic
-    // template, a form the checker leaves the builder to check), and a round the record has no
-    // answer for.
+    // template, a form the checker leaves the builder to check), a round the record has no answer
+    // for, and a call whose arguments would give a variable a different resource clause.
     const GCT::TypedTree::TypedNode *const callTyped =
         call != nullptr ? typedRecordOf(call) : nullptr;
     const GCT::TypedTree::ResolutionRecord *const recorded =
@@ -3761,7 +3761,7 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                            ? recordedRound->checkedBody
                            : (recorded->instanceKey.empty() ? nullptr : recorded->checkedBody);
     }
-    const bool recordedBindingsUsed = recordedHere && recordedBody != nullptr &&
+    bool recordedBindingsUsed       = recordedHere && recordedBody != nullptr &&
                                       recordedBindings != nullptr && !recordedBindings->empty();
     type_bindings_t bindings        = explicitTypes;
     boundSoFar                      = &bindings;
@@ -3779,6 +3779,31 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             return true;
         }
         return bindEntering(tagged->payloadType(), actual);
+    };
+    // Whether the argument at `i` is a literal written there — a number, a composite literal, or an
+    // expression of literals only that folds to one. A literal's own type is the default its kind
+    // has (design principles 7.1): the type of the position it is passed to is what it takes, so
+    // the position has its say before the literal is bound. A name is a value of its type, even
+    // when a `let` bound it to a constant, and keeps it: a value is not converted.
+    const auto literalArgument = [&](size_t i) {
+        const GCT::node_ptr_t &expr = inputAt(i).expr;
+        if (expr == nullptr) {
+            return false;
+        }
+        if (literalValueOfExpr(expr).has_value()) {
+            return true;
+        }
+        if (expr->type() != GCT::NodeKind::DATA || expr->data() == nullptr ||
+            expr->data()->type() == nullptr) {
+            return false;
+        }
+        // A composite literal takes the type of its position, and so does a text or a boolean
+        // literal: their type is the type the position asks for as much as a number's default is
+        // (a text literal enters a text position, and nowhere else). The two data a literal
+        // argument is not written as are the hole (`ref`), which stands for a value, and `null`
+        // (`void`), which states nothing about a variable.
+        const TypeCode code = expr->data()->type()->code();
+        return code != TypeCode::Ref && code != TypeCode::Void;
     };
     if (recordedBindingsUsed) {
         bindings = *recordedBindings;
@@ -3806,6 +3831,42 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                 break;
             }
         }
+        // The record's bindings are checked against the arguments' own resource sets before the
+        // instance is made from them. A call whose value arguments would join a variable to a
+        // different resource clause, or would record a resource conflict, is not built from the
+        // record: the binding plan below settles the variable and records the conflict, as it
+        // did before. The probe only reads; a conflict it records for a call the binding plan
+        // then settles is dropped here and recorded again by that plan.
+        type_bindings_t probe        = bindings;
+        const size_t conflictsBefore = effects().resourceConflicts().size();
+        for (size_t i = 0; i < withCount + normCount; ++i) {
+            if (!waiting[i] && !literalArgument(i)) {
+                unifyTypeVars(patternAt(i), bindingActualAt(i), probe);
+            }
+        }
+        if (expectedResult != nullptr && expectedResult->code() != TypeCode::Void &&
+            signature->hasExitType()) {
+            unifyTypeVars(
+                substituteExtentValues(signature->exitType(), extents),
+                expectedResult,
+                probe);
+        }
+        bool holds = probe.size() == bindings.size();
+        for (const auto &[name, type] : bindings) {
+            Type *settled = findTypeBinding(probe, name);
+            if (settled == nullptr || !settled->equals(type)) {
+                holds = false;
+                break;
+            }
+        }
+        const bool conflict = effects().resourceConflicts().size() > conflictsBefore;
+        if (!holds || conflict) {
+            if (conflict) {
+                effects().resourceConflicts().resize(conflictsBefore);
+            }
+            recordedBindingsUsed = false;
+            bindings             = explicitTypes;
+        }
     }
     if (!recordedBindingsUsed) {
         // 1. Each variable takes the type found at its first binding position. An argument that is
@@ -3820,31 +3881,6 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         // The explicit type arguments of the call are the first bindings: the signature was
         // substituted with them above, so the positions that mention them no longer hold a variable
         // and nothing below can give a different type to the same name.
-        // Whether the argument at `i` is a literal written there — a number, a composite literal,
-        // or an expression of literals only that folds to one. A literal's own type is the default
-        // its kind has (design principles 7.1): the type of the position it is passed to is what it
-        // takes, so the position has its say before the literal is bound. A name is a value of its
-        // type, even when a `let` bound it to a constant, and keeps it: a value is not converted.
-        const auto literalArgument = [&](size_t i) {
-            const GCT::node_ptr_t &expr = inputAt(i).expr;
-            if (expr == nullptr) {
-                return false;
-            }
-            if (literalValueOfExpr(expr).has_value()) {
-                return true;
-            }
-            if (expr->type() != GCT::NodeKind::DATA || expr->data() == nullptr ||
-                expr->data()->type() == nullptr) {
-                return false;
-            }
-            // A composite literal takes the type of its position, and so does a text or a boolean
-            // literal: their type is the type the position asks for as much as a number's default
-            // is (a text literal enters a text position, and nowhere else). The two data a literal
-            // argument is not written as are the hole (`ref`), which stands for a value, and `null`
-            // (`void`), which states nothing about a variable.
-            const TypeCode code = expr->data()->type()->code();
-            return code != TypeCode::Ref && code != TypeCode::Void;
-        };
         // 1. The arguments that have a type of their own bind the variables they mention first, as
         // they always have: what a value says about a variable stands, and the position a call
         // stands in never converts it (design principles 7.1). A literal argument is left to the
