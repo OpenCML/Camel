@@ -265,6 +265,12 @@ struct ResourceOwner {
     /// The reach of a body that is being built or has an inferred signature, when that reach is
     /// not the one its function type writes. Empty answers through the function type.
     std::function<std::optional<sem::ResourceSignature>(const camel::graph::Graph &)> liveSignature;
+    /// An ambient resource name as the module reading the graph names it. A published signature
+    /// or operator record names its own module's resource bare; the reader of another module
+    /// binds that resource through an import, so the reading resolves the name before comparing
+    /// it with the reader's clause. Empty, or a name this module has no binding for, keeps the
+    /// name as written.
+    std::function<std::string(const std::string &)> ambientName;
     /// Whether the body's reach may still grow. A cache does not keep a value computed for an
     /// open body.
     std::function<bool(const camel::graph::Graph &)> bodyOpen;

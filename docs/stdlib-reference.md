@@ -10482,6 +10482,48 @@ function value is read outside a block and answers the same question.
 
 - Example: `recursive(func (x: int) => int { x + 1 })`
 
+#### `sequence_use`
+
+```camel
+sequence_use: (n: Node) => string uses graph
+```
+
+What a reader asks of a sequence: `last`, `last_or`, `count`, `first`, or `none` for a reader
+that takes the sequence whole. A body-less operator states its question in the operator table;
+a function value and a call node are answered from their callee's graph by the program fact
+`core.sequenceUse`, not from the reader's name. `none` for a node that asks no sequence.
+
+- With effects: uses graph.
+- Example (a fragment, not compiled): `sequence_use(n)`
+- Why it is not compiled: n is a reader node
+
+#### `sequence_use`
+
+```camel
+sequence_use: (f: F) => string uses graph when is_function::<F>()
+```
+
+The same question for a function value: the sequence use of its graph's first ordinary sequence
+parameter, read from the program facts that graph belongs to.
+
+- With effects: uses graph.
+- Example: `sequence_use(func (xs: int[]) => int { xs->last })`
+
+#### `subscript_form`
+
+```camel
+subscript_form: (n: Node) => string uses graph
+```
+
+Which subscript form the operator of a node is: `index` for `t[i]`, `slice` for `t[a..b:s]`,
+`range` for `range(a, b, s)`, and `none` for a node that is no operator and for an operator
+that states no form. The form is the operator's own declared property
+(`camel/core/subscript_form.h`), read from its record, not spelled out of its name.
+
+- With effects: uses graph.
+- Example (a fragment, not compiled): `subscript_form(n)`
+- Why it is not compiled: n is a node
+
 ### Facts
 
 #### `effects`

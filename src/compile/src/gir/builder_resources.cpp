@@ -566,13 +566,12 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
 }
 
 std::vector<camel::source::origin_id_t> Builder::unpromisedEffectOrigins(
-    const compile_graph_ptr_t &graph, const camel::core::sem::ResourceSignature &promised) const {
+    const compile_graph_ptr_t &graph, const camel::core::sem::ResourceSignature &promised,
+    const runtime::ResourceOwner &owner) const {
     // The first use the clause does not name is what the writer has to look at: the declaration
     // says what a caller may assume, and this is where the body stopped matching it. A use the
     // clause does name is not that place, so it is skipped rather than reported.
     std::vector<camel::source::origin_id_t> origins;
-    ResourceSignature promiseNames = promised;
-    canonicalizeResourceNames(promiseNames);
     for (draft_node_ref_t id = 0; id < graph->view().nodeSlotCount(); ++id) {
         if (!graph->view().alive(id)) {
             continue;
@@ -590,13 +589,12 @@ std::vector<camel::source::origin_id_t> Builder::unpromisedEffectOrigins(
             nullptr,
             nullptr,
             std::nullopt,
-            /*withoutOpenCallback=*/true);
+            /*withoutOpenCallback=*/true,
+            &owner);
         if (!reach.has_value()) {
             continue;
         }
-        ResourceSignature reachNames = *reach;
-        canonicalizeResourceNames(reachNames);
-        if (sem::covers(promiseNames, reachNames)) {
+        if (sem::covers(promised, *reach)) {
             continue; // promised, or not placeable: not what the clause left out
         }
         origins.push_back(nodeDraftOf(node)->nodeOrigin(nodeIdOf(node)));
@@ -811,7 +809,11 @@ void Builder::checkInferredResources() {
         if (type == nullptr) {
             return;
         }
-        const runtime::ResourceOwner owner     = resourceOwner();
+        // A written clause names its resources in this module's terms already; a body's inferred
+        // signature publishes the names as the body reads them, so it is measured the same way,
+        // without resolving a published record through the imports of the module checking it.
+        const bool inferred                = effects().inferredSignatures().contains(graph.get());
+        const runtime::ResourceOwner owner = inferred ? resourceOwner() : resolvingResourceOwner();
         const runtime::GraphFootprint measured = runtime::footprintOf(owner, graph->view());
         const ResourceSignature &promised = type->resources();
         // The spelling is checked whatever the clause says, and before the clause's mode is
@@ -866,25 +868,15 @@ void Builder::checkInferredResources() {
         if (sem::covers(promised, accessed)) {
             return;
         }
-        // A resource another module publishes bare (the spelling its own record and clauses use)
-        // is the resource a clause here names through that module: compare the one identity
-        // (`canonicalResourceName`), so `uses [rng, var rng]` in a caller covers `random::rng`'s
-        // own `rng`.
-        ResourceSignature promiseNames = promised;
-        canonicalizeResourceNames(promiseNames);
-        canonicalizeResourceNames(accessed);
-        if (sem::covers(promiseNames, accessed)) {
-            return;
-        }
         // The report is about the place the body stopped matching, which is measured from the
         // body itself; an open callback's unknown classes are not a place, so the origin search
         // uses the same reading as the comparison.
         const std::vector<camel::source::origin_id_t> origins =
-            unpromisedEffectOrigins(graph, promiseNames);
+            unpromisedEffectOrigins(graph, promised, owner);
         if (tmpl == nullptr) {
             reportResourceViolation(
                 graph,
-                promiseNames,
+                promised,
                 accessed,
                 origins.empty() ? 0 : origins.front(),
                 type);
@@ -902,7 +894,7 @@ void Builder::checkInferredResources() {
                 reported.insert(origin);
             }
             if (!alreadyReported) {
-                reportResourceViolation(graph, promiseNames, accessed, origins.front(), type);
+                reportResourceViolation(graph, promised, accessed, origins.front(), type);
             }
             return;
         }
@@ -910,7 +902,7 @@ void Builder::checkInferredResources() {
             if (reported.contains(origin)) {
                 continue;
             }
-            reportResourceViolation(graph, promiseNames, accessed, origin, type);
+            reportResourceViolation(graph, promised, accessed, origin, type);
             reported.insert(origin);
             return;
         }

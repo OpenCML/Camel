@@ -177,10 +177,12 @@ class ForeignResourceObject final : public Object {
 //
 // Every traced value is counted: the holder count is in its header (design: value representation,
 // section 1.4), so a `Ref` box, an array, a tuple and every other value whose type declares
-// `TypeFlag::GC_Traced` take and give back the count the same way. A value of the `Foreign` kind is
-// the exception that keeps its own answer: a handle whose module declares a count
+// `TypeFlag::GC_Traced` take and give back the count the same way. A value of the `Foreign` kind
+// keeps its count in one of two places: a handle whose module declares a count
 // (`ForeignResourceDescriptor::counted`) is counted in its control block beside the wrapper, and a
-// handle that declares none is left to the collector's tracing, so the calls answer false for it.
+// handle that declares none is counted in the wrapper's own header in Count mode, where the last
+// holder frees the wrapper and its resource; in the marking modes the collector still traces the
+// wrapper, so the calls answer false for it there.
 //
 // Two pairs answer the count. `retainCountNow`/`giveBackCountNow` are the frame that does not hold
 // counts yet: they count a `Ref` box and a counted `Foreign` handle, and answer false for every

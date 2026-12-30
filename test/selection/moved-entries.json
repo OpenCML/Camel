@@ -5231,6 +5231,78 @@
           "split": false,
           "derived": true,
           "why": "1066 (D-1228-179 A) made a stream type a value std::cpp spells; the refusal entry became the behavior entry on the same program"
+        },
+        {
+          "old": "compile.static_expansion/static_loop_graph_matches_unrolled",
+          "new": "compile.static_expansion/static_loop_graph_builds_sequence",
+          "plan": "test/plans/feat/compile/static_expansion.plan.toml",
+          "split": false,
+          "derived": true,
+          "why": "a `static loop` builds the sequence of its states; the entry now reads that graph and the `last_or` call at its end, and the value after `std::opt` is compared with the hand-written fold"
+        },
+        {
+          "old": "compile.static_expansion/static_loop_sequence_graph_matches_unrolled",
+          "new": "compile.static_expansion/static_loop_sequence_graph_builds_sequence",
+          "plan": "test/plans/feat/compile/static_expansion.plan.toml",
+          "split": false,
+          "derived": true,
+          "why": "a `static loop` over a sequence builds the sequence of its states; the entry now reads that graph and the `last_or` call at its end, and the value after `std::opt` is compared with the hand-written fold"
+        },
+        {
+          "old": "compile.static_expansion/indices_graph_matches_unrolled",
+          "new": "compile.static_expansion/indices_graph_builds_sequence",
+          "plan": "test/plans/feat/compile/static_expansion.plan.toml",
+          "split": false,
+          "derived": true,
+          "why": "a `static loop` over `indices` builds the sequence of its states; the entry now reads that graph and the `last_or` call at its end, and the value after `std::opt` is compared with the hand-written fold"
+        },
+        {
+          "new": "compile.static_expansion/static_loop_value_after_opt_matches_unrolled",
+          "plan": "test/plans/feat/compile/static_expansion.plan.toml",
+          "added": true,
+          "why": "the graph entry reads the sequence a `static loop` builds; this entry reads the value with `std::opt`, where the sequence is answered from its states"
+        },
+        {
+          "new": "compile.static_expansion/static_loop_sequence_value_after_opt_matches_unrolled",
+          "plan": "test/plans/feat/compile/static_expansion.plan.toml",
+          "added": true,
+          "why": "the graph entry reads the sequence a `static loop` over a sequence builds; this entry reads the value with `std::opt`, where the sequence is answered from its states"
+        },
+        {
+          "new": "compile.static_expansion/indices_value_after_opt_matches_unrolled",
+          "plan": "test/plans/feat/compile/static_expansion.plan.toml",
+          "added": true,
+          "why": "the graph entry reads the sequence a `static loop` over `indices` builds; this entry reads the value with `std::opt`, where the sequence is answered from its states"
+        },
+        {
+          "new": "modules.rules_static_loop/rules_static_loop.right_side_last_or_value_matches_unfolded",
+          "plan": "test/plans/feat/modules/rules_static_loop.plan.toml",
+          "added": true,
+          "why": "the rule side keeps taking the last state where `last_or` stood; this entry reads the rewritten value with `std::opt` beside the graph entry"
+        },
+        {
+          "new": "opt.camel_passes/camel_passes.fold.literal_sequence_readers_by_camel",
+          "plan": "test/plans/feat/opt/camel_passes.plan.toml",
+          "added": true,
+          "why": "the Camel fold answers a literal sequence's last, indexed and emptiness readers from the fill's items by the reader's sequence use and subscript form, and leaves a `last_or<d>` call for `std::opt`"
+        },
+        {
+          "new": "opt.camel_passes/camel_passes.fold.literal_sequence_readers_value",
+          "plan": "test/plans/feat/opt/camel_passes.plan.toml",
+          "added": true,
+          "why": "the same program after the Camel fold and sweep prints the last state for a `last_or<d>` call the fold leaves, the last item, the emptiness and the indexed item"
+        },
+        {
+          "new": "opt.camel_passes/camel_passes.fold.literal_sequence_readers_after_std_opt",
+          "plan": "test/plans/feat/opt/camel_passes.plan.toml",
+          "added": true,
+          "why": "with `std::opt`, the short `last_or` is inlined and the sequence-use fold answers it: no fill and no reader are left in the graph of either default"
+        },
+        {
+          "new": "opt.camel_passes/camel_passes.fold.literal_sequence_readers_after_std_opt_value",
+          "plan": "test/plans/feat/opt/camel_passes.plan.toml",
+          "added": true,
+          "why": "with `std::opt`, the program prints the last state for both `last_or` defaults, the last item, the emptiness and the indexed item"
         }
       ]
 }

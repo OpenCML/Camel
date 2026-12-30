@@ -332,12 +332,20 @@ bool retainTracedCount(Object *value) noexcept {
     }
     if (value->kind() == ValueKind::Foreign) {
         // A handle whose module declares a count keeps it in its control block, beside the wrapper
-        // value; a handle that declares none is left to the collector's tracing.
+        // value; a handle that declares none keeps it in the wrapper's own header, as every other
+        // traced value does. Count mode is the mode that frees at zero, and there the wrapper's
+        // holder count is what keeps a handle -- and the resource it owns -- alive for the slot
+        // that names it; a marking collector still traces the wrapper, so that mode leaves its
+        // lifetime to the collector and answers false.
         ForeignResourceControlBlock *control = countedBlockOf(value);
-        if (control == nullptr) {
+        if (control != nullptr) {
+            control->retainHolder();
+            return true;
+        }
+        if (!releaseValuesAtZero()) {
             return false;
         }
-        control->retainHolder();
+        value->retainCount();
         return true;
     }
     // Every traced value -- a Ref box, an array, a tuple, a string, an object of a declared type --
@@ -352,10 +360,17 @@ bool giveBackTracedCount(Object *value) noexcept {
     }
     if (value->kind() == ValueKind::Foreign) {
         ForeignResourceControlBlock *control = countedBlockOf(value);
-        if (control == nullptr) {
+        if (control != nullptr) {
+            return control->releaseCountNow();
+        }
+        // A handle that declares no count gives back one reference of its wrapper's holder count in
+        // Count mode, and the last holder frees both wrapper and resource; a marking collector owns
+        // its lifetime, so the calls answer false there.
+        if (!releaseValuesAtZero() || !value->dropCount()) {
             return false;
         }
-        return control->releaseCountNow();
+        value->release();
+        return true;
     }
     if (!value->dropCount()) {
         return false;

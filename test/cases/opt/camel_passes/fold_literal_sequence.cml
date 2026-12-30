@@ -1,0 +1,40 @@
+/**
+ * Literal sequences built by `static loop`s and read by their readers: the last item, the item at
+ * a constant index, whether the sequence is empty. The Camel fold answers a reader from the
+ * fill's items by what the reader asks (its sequence use and subscript form), not by its name.
+ * `last_or<d>` is the reader the Camel fold leaves: its default travels as a with-argument of
+ * the callee, so the call is no operator node and the reader inside the callee reads its
+ * parameter, not the fill; `std::opt` inlines the short `last_or` and answers it from the fill's
+ * states. The value is the last state in both folds, and the Camel fold leaves the `last_or` call
+ * and the sequence it reads for `std::opt`.
+ */
+
+func last_value(x: int) => int {
+    return (static loop acc = 0 for i in 0 .. 3 do acc + x + i)->last
+}
+
+func empty_check(x: int) => bool {
+    let states = (static loop acc = 0 for i in 0 .. 3 do acc + x + i)
+    return states->is_empty()
+}
+
+func index_value(x: int) => int {
+    let states = (static loop acc = 0 for i in 0 .. 3 do acc + x + i)
+    return states[1]
+}
+
+func const_default(x: int) => int {
+    return (static loop acc = 0 for i in 0 .. 3 do acc + x + i)->last_or<100>
+}
+
+func runtime_default(d: int, x: int) => int {
+    return (static loop acc = 0 for i in 0 .. 3 do acc + x + i)->last_or<d>
+}
+
+func main() sync {
+    println(last_value(2))
+    println(empty_check(2))
+    println(index_value(2))
+    println(const_default(2))
+    println(runtime_default(77, 2))
+}
