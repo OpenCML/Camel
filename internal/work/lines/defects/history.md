@@ -2741,3 +2741,5 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 ## 2026-12-31T00:54+08:00 关卡 C-1216-1241（5fd0d10890）：落批 64（5fd0d10890）；枝尖 07ad971f3a 为落点祖先；opt 红表三处修。
 
 ## 2026-12-31T00:54+08:00 关卡 C-1216-1255（5fd0d10890）：落批 64（5fd0d10890）；枝尖 863556e101 为落点祖先；prl 丢 fault 经 join 进 fault gate。
+
+## 2026-12-31T01:08+08:00 关卡 C-1216-1261（8d0d3ccf13）：落批 64（5fd0d10890）做 revert 348381be43 与 1257；4 页片段 + 整条 docs.snippets_compile 绿；快层 3 例枝 f491bf67ac 落 8d0d3ccf13；第 4 例 streams_find 归 1274。
