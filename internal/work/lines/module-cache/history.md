@@ -823,3 +823,5 @@
 ## 2026-12-30T09:32+08:00 关卡 C-1216-1186（60da1eb448）：落 60da1eb448：unitcache body_bytes 的 3.6 期望随 1135 合入转绿（reads 3.6）；卡关。
 
 ## 2026-12-30T09:32+08:00 关卡 C-1216-1135（60da1eb448）：落 60da1eb448（批 46）：热声明事实（图格式 3.6、normalizers、unitcache 3.6 期望）；moved-entries +modules.graph/add_constant_string_is_static。
+
+## 2026-12-30T12:42+08:00 关卡 C-1216-1166（634604bf96）：程序持有改值持有/ProgramHold、流配方 pin；批 50 落 b858d030c1（合并 11b9d30e76，第二父 634604bf96）

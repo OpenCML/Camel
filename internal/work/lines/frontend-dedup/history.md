@@ -1040,3 +1040,5 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - **C-1216-1195 开卡（D-1230-51）**：字面量里的函数名由构造树记原名（`literalRefNames_`/`literalRefName`/`literalRefPosition` 删净、`type_checker.cpp` 净减、默认值补齐 10 例逐字不变）；给 lane-kernel-tidy、基底 `814493cc74`。
 
 ## 2026-12-30T11:51+08:00 关卡 C-1216-1179（814493cc74）：typechecker 自足面第三块（实例请求）落 e48b324bfa（合并 814493cc74，第二父）；读数对 402 表 NEW 0
+
+## 2026-12-30T12:42+08:00 关卡 C-1216-1195（00a565a39b）：字面量函数名由构造树记原名、literalRefNames_ 删净；type_checker.cpp 12255→12173；批 50 落 b858d030c1（合并 11b9d30e76，第二父 00a565a39b）

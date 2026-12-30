@@ -32,5 +32,5 @@ done = "每函数 jvp、vjp 对有限差分、四后端各一张表驱动用例�
 
 [[card]]
 id = "C-1216-1206"
-do = "多泛型重载名字的显式类型实参不可用：`xs->fold::<int, int[]><add, 0>` 建图器 `gir/type_arguments.cpp` `visitTypeApplication` 只按类型参数个数＋with 数/名＋无变量 with 形参预选，fold array/stream 两重载皆 fit → `GenericArgumentsMismatch`；检查器本可选出。"
-done = "多泛型重载名字显式类型实参建图器用检查器已选模板（不猜）：`fold::<int, int[]><add, 0>`、`scan::<int, float><f, 0>` 与推断同实例同键同名字；旧预选路退场；`-Changed` NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
+do = "显式类型实参调用建图器两处不一致（`gir/type_arguments.cpp`）：多泛型重载名预选只按类型参数个数/with 名，`fold::<int,int[]><add,0>` 两重载皆 fit 报 `GenericArgumentsMismatch`；显式调用还漏 `<w>` 绑定（`$resources:`/`$template:` 不进实例）。"
+done = "显式类型实参调用的模板与 with 绑定取检查器已选记录：`fold::<int,int[]><add,0>`、`segments::<int[],int>`、`both::<A,B,C>` 与推断同实例同键同名字（含 `pure`）；旧预选路退场；`-Changed` NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"

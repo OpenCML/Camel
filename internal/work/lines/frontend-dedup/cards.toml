@@ -4,11 +4,6 @@ do = "D-161 重开 1100（编号不复用，故此新号）：先让检查器对
 done = "兜底入口计数到零（附全层读数与分类）；记录补齐或明确错覆盖每处调用；三段选择与辅助函数删净（同一件事只在做一处）；规则 29/30；guards/AST/traces；读数对届时表；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1195"
-do = "字面量里的函数名由构造树记原名：type_checker.cpp 为复合字面量函数值位置加了约 200 行——靠引用名首字符是否数字认「被提前的名字」（literalRefName），判断「字面量的操作数域」的同一段循环写两遍（recordLiteralPosition 与 walk）；根子是构造树把名字换成编号没留原名。构造树在提前元素时记下原名与所在槽，检查器直接读，删猜字符与两遍循环。"
-done = "`literalRefNames_`/`literalRefName`/`literalRefPosition` 三样删净；`type_checker.cpp` 净减；默认值补齐的 10 例逐字不变；-Changed 对 402 表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1207"
 do = "gir/ 里仍在推断的函数清单（线 next）：列出 `src/compile/src/gir/` 里仍在推类型、选重载、查名字的函数，各写明由检查器哪条记录回答（或记录缺口）；按最容易让两边答案不一致排序；只读核对，不写实现。"
 done = "清单：文件:行、函数、检查器记录或缺口、两侧不一致风险；排序；下一张建议（最不一致的一处）；只读、不占构建；树净/枝底/尖/merge-tree。"
