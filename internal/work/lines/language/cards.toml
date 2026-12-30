@@ -45,3 +45,8 @@ done = "只打印函数写不写 uses var console 图与结果同；func bump �
 id = "C-1216-1187"
 do = "`uses rng` 消费侧解析到 `random::rng`：跨模块名解析把裸 `rng` 当 ambient，未按导入解析；现在避开不写消费侧 rng 子句。解析处修好后同枝删 1172 的过渡比较归一（`builder_diagnostics.cpp` 的 `canonicalResourceName` 及调用点），承诺比较直接比解析结果。"
 done = "消费侧 `uses rng` 解析到本模块导入的 rng（非 ambient），解析处定一次、承诺比较直接比解析结果；1172 的 `canonicalResourceName` 比较归一删净（`builder_diagnostics.cpp` 0 处）；1172 的 rng 用例仍绿；最小用例四后端绿。"
+
+[[card]]
+id = "C-1216-1193"
+do = "构建期求值大范围内存探（D-1230-50）：rangeRoundValues 先把每轮值全放数组再装箱；两例各限内存与 20 s：static loop 走 0..10_000_000_000；构建期求值函数体里 each 走大范围。报正常编译/报错/涨满，写明「必须算」还是「顺手算」。先探不改码；若涨满：逐轮给值、顺手算留运行时、必须算报轮数太多诊断（上限取现成的、没有报依据）。"
+done = "两例读数与定性（必须算/顺手算）；若涨满按判据修（逐轮给值、顺手留运行时、必须算报轮数太多诊断）；-Changed 对 402 表 NEW 0（若改码）；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
