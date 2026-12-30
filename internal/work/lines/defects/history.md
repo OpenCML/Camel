@@ -2558,3 +2558,8 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 1123 在途进展：只改 `jvp.cpp` `split_transpose` wrapper 参数判定不解决（cube 仍 0.0）；run36 定位 `lift vjp$spec0` 时 `jvp(g)` Func 节点的 `function.calleeGraphOf()` 为 nullptr（specialized graph 所属 program 的表才能解析 callee）→ leaves=0、已知 g 未走 `emitForwardBind`、生成 `transforms:lift_split_transpose`；已加 `calleeCodeAt`（先 `program->calleeOf(enclosingTable, function, ref)`、再 program graph 回退），`split_transpose` 分支两处（含 fallback）改用它；run37 在验（含 DBG）。若 runtime-only-g 仍 0.0 → 按 D-1230-29 做成显式按名拒绝（绝不 0.0）。
 
 ## 2026-12-30T08:02+08:00 关卡 C-1216-1176（e674db9a42）：前段已落批 44（e674db9a42）：pair 新例 PassInternalError 消、carriedAsItStands 一处谓词；余步（known_fail 四后端摘除与 pair 复测）移 C-1216-1189（after 1123）。
+
+## 2026-12-30T08:46+08:00 关卡 C-1216-1145（529c62948b）：批 45 落 529c62948bbd（1145 合 7ef7e5233dc3；base eb37d71f905b；is-ancestor 0d585b3bf469 rc=0）。
+
+## 2026-12-30T08:47+08:00 批 45 落 529c62948bbd（1145＋908）；1145 关
+- 批 45（merge-seat-1，base `eb37d71f905b`，等槽到 08:04、编译 2852.0 s、总 3237.9 s）落 `529c62948bbd`：`7ef7e5233dc3`（1145 `lane/C-1216-1145-by-name-caller`）→ `575afed50bb9`（908 `lane/C-1216-908-fold-overload-match`）；`is-ancestor` 0d585b3bf469（1145）/88c1d0e88534（908）rc=0；构建期间尖动 `eb37→ddf2bb7f7d`（14 笔无构建输入）；moved-entries：added 1 `compile.overload_guard/overload_guard.range_fold_zero_length_initial`、removed 0、moved 0（9077→9078）；树净。卡 C-1216-1145 关（commit 529c62948bbd）。
