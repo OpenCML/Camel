@@ -1434,3 +1434,7 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - job `20261229-234317-eb37d71f`，pin `eb37d71f905b`，07:43:15 起（merge-seat-2；`promote.mjs start --publish`，层 `test/plans -Tier fast -Jobs 自定`；develop 落后 51 笔；seat 工具过期→`checkout --detach origin/integration` 到尖后起）。**D-1230-41**：判词若表外新红——被测提交卡表里已有的（`tools.unitcache.body_bytes_survive_a_write_and_a_read`→C-1216-1186）照认领；其余先逐名归因：只是期望没跟上、程序行为正确→报 DM 名字与依据、等答了再发；行为变坏或崩溃→修好再发、这趟不发（develop 停 401 不要紧）；逐名报、不重跑。
 
 ## 2026-12-30T08:34+08:00 关卡 C-1216-1056（f0b31136c9）：1052 已落 f0b31136c9cb；docs/internals/frontend.cn.md 含 DebugMap 两行（代码映像分组/释放/查询先定映像、FastVM setPcOrigins 按映像发布），无旧页引用；核实无断链。
+
+## 2026-12-30T10:00+08:00 1194 开卡（D-1230-50 release 十四处）；403 等批 47
+- **C-1216-1194 开卡（D-1230-50）**：参考文档说法不一的十四处（exclusive/view/loop by 从词法文法删；streams 3.5、原则 5.2、repetition 8、find、try 后缀 !、sleep、write_text、heap、遍保留故障计算、#impl、不写 panic 却会故障的原生算子、return 后语句、顶层值故障、下标越界）——只改文档与已判定文法删项、不改编译器语义；原则 5.2 改法先报 DM；第 8/12 条无算子/无诊断先报；改了哪几页回 DM；给 lane-graph-fuse、树 prl-584b、基底 `a99af529f2`。开工三报：5.2 拟文已报 DM（默认按拟文）、heap 有算子访问不删、第 12 条有诊断 `StatementAfterReturn`（0x000201，例 `statement_after_return_sync.cml`）。
+- **403**：按 D-1230-49 等批 47 落点；批 47＝1174 打头＋1123＋759（前置自测绿、在编）；落点后 checkout 新尖、grep `CompileCheck`、起 `promote.mjs start --publish`、报 `[compile]` 秒数＋ccache 命中数（D-1230-46）。
