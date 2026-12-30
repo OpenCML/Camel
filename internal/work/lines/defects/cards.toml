@@ -64,3 +64,8 @@ done = "逐条给出复现结论与归因（CI fvm-only/平台差异或真回归
 id = "C-1216-1268"
 do = "CI macos-arm64-only 红 23 条（不在 407–411 表）：含 attempt 两条 SIGSEGV、probe.t345_blocks_{inline,opt} 两条 signal、run.exec.*、onnx_c7_in_program 等；12-17 时 43/56 已红、13 新现；分平台差异/真回归、定立卡。"
 done = "逐条归因分档（平台差异或真回归、4 条信号先查）；定立卡清单并报；读数与复现命令。"
+
+[[card]]
+id = "C-1216-1269"
+do = "1225 余步：动捕获 lifted 闭包链结果绑成 BIND(code_dirs over (captures,directions))（jvp lift，1177 路，1196 同处）+ split 源闭包按 (values,directions) 对半；四后端 d=2、快层 NEW 0。"
+done = "四后端 d=2/逐行一致；新建/改动用例与规则 29（含 1225 交回列出的 28+4 待改）；-Changed 对届时表 NEW 0；规则 30；树净/底/尖/merge-tree。从 fecc22864d 或 T 起。"
