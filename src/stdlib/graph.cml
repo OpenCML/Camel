@@ -534,6 +534,26 @@ export func recursive(g: Graph) => bool {
 }
 export native func recursive::<F>(f: F) => bool uses graph when is_function::<F>() from 'graph:recursive'
 
+/// What a reader asks of a sequence: `last`, `last_or`, `count`, `first`, or `none` for a reader
+/// that takes the sequence whole. A body-less operator states its question in the operator table;
+/// a function value and a call node are answered from their callee's graph by the program fact
+/// `core.sequenceUse`, not from the reader's name. `none` for a node that asks no sequence.
+/// @example-fragment n is a reader node
+/// @example sequence_use(n)
+export native func sequence_use(n: Node) => string uses graph from 'graph:sequence_use'
+/// The same question for a function value: the sequence use of its graph's first ordinary sequence
+/// parameter, read from the program facts that graph belongs to.
+/// @example sequence_use(func (xs: int[]) => int { xs->last })
+export native func sequence_use::<F>(f: F) => string uses graph when is_function::<F>() from 'graph:sequence_use'
+
+/// Which subscript form the operator of a node is: `index` for `t[i]`, `slice` for `t[a..b:s]`,
+/// `range` for `range(a, b, s)`, and `none` for a node that is no operator and for an operator
+/// that states no form. The form is the operator's own declared property
+/// (`camel/core/subscript_form.h`), read from its record, not spelled out of its name.
+/// @example-fragment n is a node
+/// @example subscript_form(n)
+export native func subscript_form(n: Node) => string uses graph from 'graph:subscript_form'
+
 // ---- facts ----
 
 /// What running the graph once does besides computing its value: `external`, `writes_variables`,

@@ -662,7 +662,7 @@ c19567558a98bee2 ok src/stdlib/autodiff.cml
 7b61f78adc63464e ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
 aef85591e2419516 ok src/stdlib/fs.cml
-d89977232043564b ok src/stdlib/graph.cml
+81559a64f72673a4 ok src/stdlib/graph.cml
 309e77e50262463e ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 9231b05da44c091d ok src/stdlib/io.cml
@@ -672,7 +672,7 @@ bfee6b5e91c4421a ok src/stdlib/laws.cml
 8f062e714487dd11 ok src/stdlib/math.cml
 97cb1cd8a8a11ad5 ok src/stdlib/nn.cml
 33ce68736a858bca ok src/stdlib/onnx.cml
-9d1a3dc2479bed02 ok src/stdlib/opt.cml
+f77fc4724b60d1a5 ok src/stdlib/opt.cml
 58dd13cda6121505 ok src/stdlib/optim.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
 249d7d14563bbd5d ok src/stdlib/prelude.cml
@@ -2321,7 +2321,7 @@ cd798134457f4c30 ok test/cases/compile/static_expansion/comprehensions.cml
 6ddaff758fe72f21 ok test/cases/compile/static_expansion/generic_field_tags.cml
 9ebd88d92986b1ce ok test/cases/compile/static_expansion/indices.cml
 b322819e7d6329be ok test/cases/compile/static_expansion/indices_array.cml
-ddf1b13852bcf832 ok test/cases/compile/static_expansion/indices_graph.cml
+d03842739786c04d ok test/cases/compile/static_expansion/indices_graph.cml
 09d086f51a79d314 ok test/cases/compile/static_expansion/indices_not_tuple.cml
 c118102745d8d897 ok test/cases/compile/static_expansion/indices_shadowed_key.cml
 64ceeda3251db9df ok test/cases/compile/static_expansion/indices_struct_comprehension.cml
@@ -2389,7 +2389,7 @@ c73bbcdbf6c98d81 ok test/cases/compile/static_expansion/static_loop.cml
 bd73037c7d760e15 ok test/cases/compile/static_expansion/static_loop_function_value_elements.cml
 51cb278ab31f919b ok test/cases/compile/static_expansion/static_loop_function_value_literal.cml
 6f946d95a385c6ea ok test/cases/compile/static_expansion/static_loop_function_value_sequence.cml
-10e5187e42e26770 ok test/cases/compile/static_expansion/static_loop_graph.cml
+8e70372d998ae855 ok test/cases/compile/static_expansion/static_loop_graph.cml
 2ffc5deae56356e9 ok test/cases/compile/static_expansion/static_loop_head_name_count.cml
 bce0fc6009b0a943 ok test/cases/compile/static_expansion/static_loop_head_tags.cml
 89f307b8c913c108 ok test/cases/compile/static_expansion/static_loop_key_function_value.cml
@@ -2402,7 +2402,7 @@ daaba8819a7d53af ok test/cases/compile/static_expansion/static_loop_rest_functio
 652f534b4f28779f ok test/cases/compile/static_expansion/static_loop_sequence.cml
 3caa7265a46d9cf6 ok test/cases/compile/static_expansion/static_loop_sequence_custom_range.cml
 a46dd0896d612b2b ok test/cases/compile/static_expansion/static_loop_sequence_forms.cml
-7fc1cda6f0995dea ok test/cases/compile/static_expansion/static_loop_sequence_graph.cml
+e10c772462245a56 ok test/cases/compile/static_expansion/static_loop_sequence_graph.cml
 ed235de69634ddbf ok test/cases/compile/static_expansion/static_loop_sequence_range_module.cml
 d32ecc30d7f1c437 ok test/cases/compile/static_expansion/static_loop_sequence_range_step_zero.cml
 7fe41a3edc226515 ok test/cases/compile/static_expansion/static_loop_sequence_range_two.cml
@@ -2417,9 +2417,9 @@ a7baca2666ee3723 ok test/cases/compile/static_expansion/static_loop_sequence_tup
 160d0bc5fc1ec54d ok test/cases/compile/static_expansion/static_map_closure.cml
 828f4be4e76a1b5e ok test/cases/compile/static_expansion/static_spread.cml
 8f75e0b51d805938 ok test/cases/compile/static_expansion/static_tuple_escape.cml
-6657643d0ef4784b ok test/cases/compile/static_expansion/static_tuple_forward.cml
+2f1e72dec41dfb13 ok test/cases/compile/static_expansion/static_tuple_forward.cml
 9c3eeae51f37e972 ok test/cases/compile/static_expansion/static_tuple_function.cml
-91320615b7f7be17 ok test/cases/compile/static_expansion/static_tuple_graph.cml
+5d14bb104e972892 ok test/cases/compile/static_expansion/static_tuple_graph.cml
 d8111df9a5cd16b5 ok test/cases/compile/static_expansion/static_tuple_indices.cml
 1a3fb3aa2b4a12ef ok test/cases/compile/static_expansion/static_tuple_runtime_tuple.cml
 cda3c495b9b9d327 ok test/cases/compile/static_expansion/tags_field_name_conflict.cml
@@ -5822,6 +5822,7 @@ d65a39e2efcf2e5b ok test/cases/opt/camel_passes/dce_port_reader.cml
 648abe95a983e184 ok test/cases/opt/camel_passes/float_signed_zero.cml
 4735cd21bb42d1f3 ok test/cases/opt/camel_passes/fold_constant_budget.cml
 ac6fdfbfc79391b1 ok test/cases/opt/camel_passes/fold_fault.cml
+662a9334b65fb9da ok test/cases/opt/camel_passes/fold_literal_sequence.cml
 9e87362fa0ca5141 ok test/cases/opt/camel_passes/fold_subject.cml
 1efe1421071df3a3 ok test/cases/opt/camel_passes/nested_declaration.cml
 320ef954d4ee28ba ok test/cases/opt/camel_passes/root_value_table_after_inline.cml

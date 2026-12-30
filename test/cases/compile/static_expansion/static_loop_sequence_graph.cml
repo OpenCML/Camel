@@ -1,9 +1,8 @@
 /**
- * The graph of a `static loop` over a sequence, with `->last_or<0>` taking the sequence's last
- * state, is the hand-written expansion of the same rounds: `for i in 0..3 do acc + t.[i]` is
- * `((0 + t.0) + t.1) + t.2`, one ACCS per round in order, and nothing of the interval is left in
- * the graph -- no array of the elements is made, no sequence of the states is left, and no SLOOP,
- * LOOP, SFOR, SACC or PICK node stands where the loop was written.
+ * A `static loop` over a sequence builds the sequence of its states: the graph holds a FILL over
+ * `((0 + t.0))`, `((0 + t.0) + t.1)` and `(((0 + t.0) + t.1) + t.2)` in round order, and the
+ * `last_or` call that reads its last item. With `std::opt`, the sequence is answered from those
+ * states, no array is built, and the value is the hand-written `((0 + t.0) + t.1) + t.2`.
  */
 
 func loopSum(t: (int, int, int)) => int {
@@ -15,5 +14,6 @@ func unrolled(t: (int, int, int)) => int {
 }
 
 func main() {
-    loopSum((1, 2, 3)) - unrolled((1, 2, 3))
+    println(loopSum((1, 2, 3)))
+    println(unrolled((1, 2, 3)))
 }

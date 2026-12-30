@@ -28,10 +28,15 @@
  * The arithmetic is `eval`'s and follows the C++ pass: an integer operation is exact and a float
  * operation is the double one, computed the way the operator's kernel computes it, once per
  * folding. No other number is computed here.
+ *
+ * `fold` first answers the readers of a literal sequence -- a fill of known length -- from the
+ * fill's items: its last item, an item at a constant index and whether it is empty, by what the
+ * reader declares it asks for, its sequence use and subscript form, not its name. A reader whose
+ * default travels as a with-argument of the callee (`last_or`) is `std::cxx::fold`'s.
  */
 
 import { flatten, all, any, drop, flat_map, unique } from array
-import { Node, Graph, NodeKind, graphs, nodes, inputs, with_inputs, value_users, users, kind, op, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, runs_for_its_effect, may_be_rearranged, is_anchor, is_written_slot, declaration_tags, is_constant, constant_bytes, erase, eval, inline_call, alive, fuse as fuse_loop, size, foldable, recursive } from graph
+import { Node, Graph, NodeKind, graphs, nodes, inputs, with_inputs, value_users, users, kind, op, op_name, type_of, type_name, sequence_use, subscript_form, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, runs_for_its_effect, may_be_rearranged, is_anchor, is_written_slot, declaration_tags, is_constant, constant, add_constant, constant_bytes, erase, replace, eval, inline_call, alive, fuse as fuse_loop, size, foldable, recursive } from graph
 import { Rule, rewrite as rewrite_rules, saturate as saturate_rules, extract as extract_choice } from rewrite
 import { algebra as algebra_laws, distribution, optimizer_rules, simplify, nodes as nodes_cost } from rules
 import { ref, get as read_cell, set as write_cell } from state
@@ -181,6 +186,136 @@ func evaluated(n: Node) => bool {
     return is_operation(n) && constant_operands(n)
 }
 
+// ---- literal sequences ----
+//
+// A sequence built as a fill (`std:op/fill`) of known length has one value per element, so a
+// reader that asks only for its last item, one constant-indexed item or whether it is empty can
+// be answered from the values the fill holds: the fill's inputs after the template are the
+// elements in order, each in its own slot. Whether a reader is such a reader is the operator's
+// declared properties -- its sequence use (`core.sequenceUse`, read through `sequence_use`) and
+// its subscript form (read through `subscript_form`) -- not its name, and the guard for the
+// sequence is the construction node, not where it came from.
+//
+// The last item and the indexed item are nodes the fill already holds, so an edit answers the
+// reader with that node: a node the fill reaches, not a value this pass could write as a term of
+// a rule. A rule cannot ask for a fill's item at all: its right side is a term over the matched
+// nodes and constants (an operator, a constant or a parameter), and a fill's inputs are not
+// nodes a term can name. The bool the emptiness question answers is a constant, which the edit
+// mints with `add_constant` on the graph the reader stands in. `replace` puts the answer in the
+// reader's place; a reader its graph hands out is an anchor and `replace` keeps that node while
+// it moves the exit, output and return names onto the answer, so the edit erases the kept reader
+// and then the fill no node reaches: the graph holds the answer alone. A count (`len`, a number)
+// is `std::cxx::fold`'s; this pass leaves it.
+//
+// `last_or<d>(xs)` is not folded here. Its default travels as a with-argument, so the call is a
+// `FUNC` node of the callee with the default among its inputs: a call is no operator node, and
+// the reader inside the callee reads the callee's parameter, not the fill. `std::cxx::fold`
+// inlines the short `last_or` and answers the reader over the fill's states, so the program's
+// value is the same; the Camel pass leaves the call and the sequence it reads for that pass.
+
+func is_literal_sequence(n: Node) => bool {
+    return if kind(n) != NodeKind::Oper then false else match op(n) {
+        case null => false
+        case o => op_name(o) == 'std:op/fill'
+    }
+}
+
+// The item a reader of a literal sequence asks for, or null when the node is not such a reader or
+// asks for an item the sequence does not hold. A `last` reader reads the last item of the fill;
+// an index reader reads the item its constant index names (the template is the fill's first
+// input, so item `i` is input `i + 1`). A reader is the operator its declaration says it is: the
+// item readers are the ones whose sequence use is `last`, and an index reader is the operator
+// whose subscript form is `INDEX`; a function call (`last_or`, a whole-sequence reader) is no
+// operator node and is left as written.
+func sequence_read_item(n: Node) => Node? {
+    return if kind(n) != NodeKind::Oper then null else {
+        let ins = inputs(n)
+        if len(ins) == 0 then null else if !is_literal_sequence(ins[0]) then null else {
+            let items = inputs(ins[0])
+            let index = if subscript_form(n) == 'index' && len(ins) == 2 then constant::<int>(ins[1]) else null
+            if len(items) < 2 then null
+            else if sequence_use(n) == 'last' && len(ins) == 1 then items[len(items) - 1]
+            else if index != null then (if index >= 0 && index < len(items) - 1 then items[index + 1] else null)
+            else null
+        }
+    }
+}
+
+// Whether the node asks whether a fill is empty: a length reader (sequence use `count`) whose
+// answer is the bool. An empty fill holds only its template; a reader whose answer is a number
+// (`len`) is not this question and is left as written.
+func is_sequence_empty_reader(n: Node) => bool {
+    return if kind(n) != NodeKind::Oper then false else {
+        let ins = inputs(n)
+        if len(ins) != 1 || sequence_use(n) != 'count' || !is_literal_sequence(ins[0]) then false
+        else match type_of(n) {
+            case null => false
+            case t => type_name(t) == 'bool'
+        }
+    }
+}
+
+// The readers an operator answers from the fill's items, in one edit over the graphs the function
+// reaches: a node the reader asked for is not computed from the reader, so `replace` puts it in
+// the reader's place. A reader whose item is not in the fill is left as written, and a function
+// with no such reader is returned as it was without opening an edit.
+func has_sequence_reads::<F>(f: F) => bool {
+    return view d = f {
+        all_nodes(graphs(d))->any<func (n: Node) => bool {
+            sequence_read_item(n) != null || is_sequence_empty_reader(n)
+        }>
+    }
+}
+
+// The fill a reader this pass answers reads: its first input.
+func reader_fill(n: Node) => Node {
+    return inputs(n)[0]
+}
+
+// Drops the fill a reader read, once no node reaches it: the answer is the fill's item (or the
+// constant its length gives), so the fill holds nothing any more. A fill another node still reads
+// (a count, a `last_or` call) stays, and so does one the graph hands out.
+func release_fill(fill: Node) => void {
+    if alive(fill) && len(users(fill)) == 0 && !is_anchor(fill) then {
+        erase(fill)
+    }
+}
+
+// Answers one reader in the edit: `replace` puts the answer in the reader's place, and a reader
+// the graph handed out is kept by `replace` while its exit, output and return names move onto
+// the answer; that kept reader is erased here. The fill goes once no reader reaches it.
+func fold_sequence_reader(g: Graph, n: Node) => void sync {
+    let item = sequence_read_item(n)
+    if item != null then {
+        let fill = reader_fill(n)
+        replace(n, item)
+        if alive(n) then {
+            erase(n)
+        }
+        release_fill(fill)
+    } else if is_sequence_empty_reader(n) then {
+        let fill = reader_fill(n)
+        let answer = add_constant(g, len(inputs(fill)) == 1)
+        replace(n, answer)
+        if alive(n) then {
+            erase(n)
+        }
+        release_fill(fill)
+    }
+}
+
+func fold_sequence_reads::<F>(f: F) => F! when is_function::<F>() sync {
+    return if has_sequence_reads(f) then edit d from f {
+        graphs(d)->foreach<func (g: Graph) => void {
+            nodes(g)->foreach<func (n: Node) => void {
+                if alive(n) then {
+                    fold_sequence_reader(g, n)
+                }
+            }>
+        }>
+    } else f
+}
+
 /// A pure operation whose operands are all constants is the value they compute, until none is
 /// left. The rules are written once, by arity: the function is a parameter, so the same rule folds
 /// every element type's operator (`constant_budget` is the same measure as `std::cxx::fold`). An
@@ -239,18 +374,21 @@ with </// Bytes of constants this pass may materialize in a graph: the same meas
 /// above it is left as the computation that builds it, and 0 materializes none.
 constant_budget: int = 8388608>
 export func fold::<F>(f: F) => F! when is_function::<F>() {
-    return match f->rewrite_rules<[fold_unary, fold_binary, fold_ternary, fold_quaternary],
-        charge: func (m: Match<[fold_unary, fold_binary, fold_ternary, fold_quaternary]>) => int {
-            match m {
-                case fold_unary(u) => constant_bytes(u.result)
-                case fold_binary(b) => constant_bytes(b.result)
-                case fold_ternary(t) => constant_bytes(t.result)
-                case fold_quaternary(q) => constant_bytes(q.result)
-            }
-        },
-        budget: constant_budget> {
+    return match fold_sequence_reads(f) {
         case error e => e
-        case g => g->warn_unreplaceable
+        case read => match read->rewrite_rules<[fold_unary, fold_binary, fold_ternary, fold_quaternary],
+            charge: func (m: Match<[fold_unary, fold_binary, fold_ternary, fold_quaternary]>) => int {
+                match m {
+                    case fold_unary(u) => constant_bytes(u.result)
+                    case fold_binary(b) => constant_bytes(b.result)
+                    case fold_ternary(t) => constant_bytes(t.result)
+                    case fold_quaternary(q) => constant_bytes(q.result)
+                }
+            },
+            budget: constant_budget> {
+            case error e => e
+            case g => g->warn_unreplaceable
+        }
     }
 }
 

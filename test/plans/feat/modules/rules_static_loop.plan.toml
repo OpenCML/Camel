@@ -73,6 +73,18 @@ assert(call.length === 0, `the last_or call was left in the graph: ${call[0]}`)
 timeout_ms = 20000
 
 [[tests]]
+name = "rules_static_loop.right_side_last_or_value_matches_unfolded"
+desc = "With `std::opt`, the rewritten `target` prints the hand-written `unfolded(2)` value `6`: the rule side takes the last state where `last_or` stood, and the optimizers leave that state as it is."
+kind = "behavior"
+case = "../../../cases/modules/rules/static_loop_bound.cml"
+args = ["${case}", "static_loop_bound::apply_mono", "std::opt", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_exact = "6\n"
+timeout_ms = 20000
+
+[[tests]]
 name = "rules_static_loop.runtime_value_abandons"
 desc = "A right-side loop whose rounds come from a run-time value cannot be unrolled: the application is abandoned, the program keeps `a + a` (`4` at `a = 2`), and `why_not` names the matched value that is not a constant."
 case = "../../../cases/modules/rules/static_loop_unbound.cml"

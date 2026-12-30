@@ -1,7 +1,9 @@
 /**
  * The build-time tuple of a rest parameter. `ts` is not a value, so `indices ts`
- * reads only its type and `ts.[j]` reads the argument node directly. The graph of `main` is the
- * hand-written sum of the three arguments: no FILL for `ts` and no ACCS for its elements.
+ * reads only its type and `ts.[j]` reads the argument node directly. The graph of `main` holds
+ * the static loop's state sequence (its one FILL), the `last_or` call that reads its last item and
+ * the three additions: no FILL for `ts` and no ACCS for its elements. With `std::opt`, the
+ * sequence is answered from its states and the value is the hand-written sum `6`.
  */
 
 func sum(...ts) => int {
