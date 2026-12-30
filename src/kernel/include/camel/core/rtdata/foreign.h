@@ -214,10 +214,10 @@ bool retainTracedCount(Object *value) noexcept;
 bool giveBackTracedCount(Object *value) noexcept;
 
 /// Takes one reference for an operator whose answer is a value it did not make: `:op/idx_arr`,
-/// `:enum/field`, the tagged reads, `last_arr` and their kind answer a slot an operand holds and
-/// retain it here. The plan reads every operator result as owned, so the operator returns that
-/// value with a reference of its own. The mode decides the pair: a frame that holds counts counts
-/// every traced value, a marking frame counts only the values its rows count.
+/// `:enum/field`, `array:elements`, the tagged reads, `last_arr` and their kind answer a slot an
+/// operand holds and retain it here. The plan reads every operator result as owned, so the operator
+/// returns that value with a reference of its own. The mode decides the pair: a frame that holds
+/// counts counts every traced value, a marking frame counts only the values its rows count.
 bool retainReturnedValue(slot_t value) noexcept;
 
 /// Drops the reference `retainReturnedValue` took, with the same pair it used. An operator that

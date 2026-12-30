@@ -10818,7 +10818,9 @@ add_constant: (g: Graph, value: T) => Node uses var g when is_ordered::<T>()
 
 Adds a value to the graph's static values and gives the node that holds it. The value is a
 number, a bool or a string; a string is copied into the permanent space because a value a draft
-creates may be live at a safepoint where its draft is not traced.
+creates may be live at a safepoint where its draft is not traced. The permanent space owns its
+values for the life of the process, so the copy carries no count: the draft's static slot and
+the graph's pool hold it without a reference to give back.
 
 - With effects: uses var g.
 - Example: `edit d from (func (x: int) => int { x + 1 }) { let c = add_constant(d, 7) }`

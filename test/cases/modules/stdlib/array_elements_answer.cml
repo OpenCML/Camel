@@ -1,0 +1,16 @@
+/**
+ * An operator's answer is owned: `elements` of a one-dimensional array answers with the array
+ * itself, and the caller still holds its count after the answer is released. A helper flattens
+ * the caller's array and reduces it; the caller's array is whole afterwards.
+ */
+import { flatten, mean, sum } from array
+
+func total(xs: f32[]) => f32 {
+    let es = flatten(xs)
+    return es->sum
+}
+
+func main() sync {
+    let xs = [f32(1.0), f32(2.0)]
+    println(total(xs), xs, len(xs), xs->mean)
+}

@@ -662,7 +662,7 @@ c19567558a98bee2 ok src/stdlib/autodiff.cml
 7b61f78adc63464e ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
 f26e6b05f311f803 ok src/stdlib/fs.cml
-ee1f225fa2252228 ok src/stdlib/graph.cml
+534b50302bdd1f6f ok src/stdlib/graph.cml
 309e77e50262463e ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 eb8f3309aa610713 ok src/stdlib/io.cml
@@ -4184,6 +4184,7 @@ b9346aca9e36f775 ok test/cases/modules/bytes_text_reject.cml
 34a6e3e1768435e9 ok test/cases/modules/coll_predicates.cml
 accd7ac5f4065ed0 ok test/cases/modules/dup_protocol.cml
 8b2adc64e712789c ok test/cases/modules/fs_binary_roundtrip.cml
+1d5c5a7e322dceb9 ok test/cases/modules/graph_add_constant_string.cml
 57a055d848fee750 ok test/cases/modules/graph_facts.cml
 c21a8aacf7e8acdf ok test/cases/modules/graph_function.cml
 ee407bffb3363d2a ok test/cases/modules/graph_handles_compare.cml
@@ -5238,6 +5239,7 @@ f41b91c5f2bd19b8 ok test/cases/modules/std/re/basic.cml
 0d69607104a8915d ok test/cases/modules/std/time/utc_text.cml
 e2dfea90ee64cc9a ok test/cases/modules/stdlib/abs_smallest_int.cml
 ed1726e1cc27dfee ok test/cases/modules/stdlib/array_basic.cml
+983777df2124c81d ok test/cases/modules/stdlib/array_elements_answer.cml
 8aa2ce86048e342e ok test/cases/modules/stdlib/array_hof.cml
 e9831e0507934b75 ok test/cases/modules/stdlib/array_kernels_read_back.cml
 bbaf5bf553e6557a ok test/cases/modules/stdlib/array_large.cml

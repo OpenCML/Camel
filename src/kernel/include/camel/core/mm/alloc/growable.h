@@ -234,6 +234,9 @@ class GrowableBumpAllocator final : public IAllocator, public detail::GrowableSp
     void *alloc(size_t size, size_t align = alignof(slot_t)) override;
     /// The space never releases; a call is a programming error.
     void free(void *payload, size_t payloadSize) override;
+    /// The space owns what it hands out for as long as it exists and never frees it, so values
+    /// made here are static storage: the value factory gives them no count.
+    bool isStaticValueStorage() const noexcept override { return true; }
     size_t available() const override;
     bool contains(void *ptr) const override;
     void iterateAllocated(

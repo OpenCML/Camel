@@ -12,8 +12,9 @@
  * value the pass already holds, and `eval` makes one the program's own operator computes over
  * constants (a fold does): a draft holds the static values of its nodes as raw references, so a
  * value made there must not move or be collected while Camel code runs. A string constant is
- * therefore copied into the permanent space, which is neither collected nor moved (a number is
- * the slot itself); the draft's static slot keeps that reference until `commit` encodes it.
+ * therefore copied into the permanent space, which is neither collected nor moved and never
+ * releases what it holds: the copy carries no count, and the draft's static slot and the graph's
+ * pool hold it without a reference to give back (a number is the slot itself).
  * Design principles 3.6 and the graph-store note, 4.2.
  *
  * Design principles 10.1 keeps the semantics on the module's side: a caller names a node and a
