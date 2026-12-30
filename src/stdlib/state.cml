@@ -73,14 +73,14 @@ export func operator commit::<T>(r: T&, v: T) => void {
 /// integer wraps around on overflow, as `+` does.
 /// @example let r = ref(3)
 ///     fetch_add(r, 3)    // the content before the add
-export native func fetch_add::<T>(r: T&, n: T) => T uses var r when is_supported_by_fetch_add::<T>() from 'state:fetch_add'
+export native func fetch_add::<T>(r: T&, n: T) => T uses [r, var r] when is_supported_by_fetch_add::<T>() from 'state:fetch_add'
 
 /// Writes `v` into the box `r` points at when its content is `null`, and answers whether it wrote.
 /// One access of the reference: of several calls racing for one empty box, exactly one answers
 /// `true` and the box keeps that one's value.
 /// @example let r = ref::<int?>(null)    // an empty box this program holds
 ///     set_if_null(r, 7)               // true when the box was empty
-export native func set_if_null::<T>(r: T?&, v: T) => bool panic uses var r from 'state:set_if_null'
+export native func set_if_null::<T>(r: T?&, v: T) => bool panic uses [r, var r] from 'state:set_if_null'
 
 /// Replaces the content of the box `r` points at with `new` when it equals `expected` by `==`,
 /// and answers whether it replaced. One access of the reference, so a read-compute-write that
@@ -88,7 +88,7 @@ export native func set_if_null::<T>(r: T?&, v: T) => bool panic uses var r from 
 /// supported yet: a reference to any other type is refused where the call is compiled.
 /// @example let r = ref(3)
 ///     compare_and_set(r, 3, 4)    // true when the box held 3
-export native func compare_and_set::<T>(r: T&, expected: T, new: T) => bool uses var r
+export native func compare_and_set::<T>(r: T&, expected: T, new: T) => bool uses [r, var r]
     when is_supported_yet_by_compare_and_set::<T>() from 'state:compare_and_set'
 
 /// Writes `f` of the content into the box `r` points at, and answers the new content: a `get`, the

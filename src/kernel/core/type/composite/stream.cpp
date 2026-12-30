@@ -45,6 +45,10 @@ void appendResourceKey(std::vector<uintptr_t> &key, const sem::ResourceSignature
     for (sem::ResourceClass cls : resources.anyOf) {
         key.push_back(static_cast<uintptr_t>(cls));
     }
+    key.push_back(resources.anyResource.has_value() ? 1 : 0);
+    if (resources.anyResource.has_value()) {
+        key.push_back(static_cast<uintptr_t>(*resources.anyResource));
+    }
     key.push_back(resources.external ? 1 : 0);
 }
 

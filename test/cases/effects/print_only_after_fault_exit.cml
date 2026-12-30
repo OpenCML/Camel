@@ -1,0 +1,23 @@
+/**
+ * A print that faults does not stop a later write that reads nothing: the print-only functions
+ * still run, with or without the declared `uses var console`, and `process::exit(2)` -- which
+ * writes every resource and reads none -- still ends the program with exit code 2.
+ */
+import process
+
+func written() => void uses var console {
+    println('written')
+}
+
+func inferred() => void {
+    println('inferred')
+}
+
+func main() {
+    println('before')
+    let xs: int[] = [1, 2]
+    println(xs[3])
+    written()
+    inferred()
+    process::exit(2)
+}

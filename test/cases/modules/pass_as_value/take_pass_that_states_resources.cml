@@ -6,7 +6,7 @@
 // are two readings of that one clause (design principles 8.8) and neither stands without the other.
 // Taking the name as a value is therefore accepted -- `subject ->tiles::compile` is the composition
 // the design page writes (9.3) -- and the node the composition places says what the value reaches:
-// `accesses="rmw ambient tiles:driver"`.
+// `accesses="write ambient tiles:driver"`.
 import tiles
 
 func subject(x: int) => int {

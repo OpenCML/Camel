@@ -571,6 +571,17 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
                     }
                 }
             }
+            if (resource.empty() && from.anyResource.has_value() &&
+                !sem::onlyAllowsAccess(
+                    only,
+                    sem::writes(*from.anyResource),
+                    sem::ResourceClass::Unknown,
+                    {})) {
+                // `*` is every resource: a value that reaches every resource does not fall under
+                // a `uses only` list that leaves some of them out.
+                resource = "*";
+                write    = sem::writes(*from.anyResource);
+            }
             diags_->of(SemanticDiag::UsesOnlyViolated)
                 .atOrigin(origin != nullptr ? origin->origin() : camel::source::kInvalidOriginId)
                 .commit(

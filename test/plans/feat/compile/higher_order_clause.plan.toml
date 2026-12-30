@@ -22,7 +22,7 @@ verify_script = """
         `expected both calls of map in main, got ${nodes.length}: ${nodes.join(' | ')}`)
     const writes = nodes.find((l) => l.includes(' uses var console>'))
     const pureCall = nodes.find((l) => l.includes(' pure>'))
-    assert(writes && / uses var console>: rmw ambient console; result unknown; allocates unknown; external$/.test(writes),
+    assert(writes && / uses var console>: write ambient console; result unknown; allocates unknown; external$/.test(writes),
         `the map over a printing callback does not carry its write and possible allocation: ${writes}`)
     assert(pureCall && / pure>: result unknown; allocates unknown$/.test(pureCall),
         `the map over the pure callback does not say the callback may allocate: ${pureCall}`)
@@ -30,7 +30,7 @@ verify_script = """
     assert(pure.length === 1, `the instance made for the callback that writes nothing touches something: ${out}`)
     const footprint = out.split('\n').filter((l) => l.startsWith('RESOURCES footprint main '))
     assert(footprint.length === 1, `expected one footprint line for main, got: ${footprint.join(' | ')}`)
-    assert(/rmw ambient console/.test(footprint[0]) && /result fresh/.test(footprint[0]),
+    assert(/write ambient console/.test(footprint[0]) && /result fresh/.test(footprint[0]),
         `main's footprint does not carry the callback's write, or claims the callback's result: ${footprint[0]}`)
 }
 """
@@ -61,7 +61,7 @@ verify_script = """
     const lines = input.normalized.output.split('\n')
     const map = lines.find((line) => line.includes('type="FUNC"') && line.includes('label="prelude::map<'))
     assert(map !== undefined, 'no call of the library map in the dump')
-    assert(map.includes('accesses="rmw ambient console"'), `the call of map lost the write it carries: ${map}`)
+    assert(map.includes('accesses="write ambient console"'), `the call of map lost the write it carries: ${map}`)
     assert(lines.some((line) => line.includes('legend_effect')),
         'no effect legend, so nothing was counted as an effect')
 }

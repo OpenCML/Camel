@@ -41,20 +41,24 @@ export func gpu(i: int) => Place {
 }
 
 /// The CUDA driver and the devices behind it, as one resource: every use of the device is a use
-/// of this.
+/// of this. A call that goes through CUDA reads what the driver was and held and may change it
+/// (loading the driver, creating the context, launching work), and its answer -- whether a device
+/// is there, what it is, how much memory is checked out -- depends on that state, so the
+/// operators that touch it read and write it: `uses [driver, var driver]`. `source` and `inspect`
+/// only read it.
 export resource driver
 
 /// Whether this machine can run a program on a CUDA device: false when the driver, the toolkit or
 /// a visible device is missing. A capability question only -- a device the run names with
 /// `--devices` and that is not there is a fault at start-up, never `false`.
 /// @example available()
-export native func available() => bool uses var driver from 'tiles:available'
+export native func available() => bool uses [driver, var driver] from 'tiles:available'
 
 /// A description of the CUDA device the run selects: its ordinal, name, compute capability and
 /// memory.
 /// @fails error value `DeviceUnavailable` when this build or this machine has no CUDA device
 /// @example device() !! 'no device'
-export native func device() => string! uses var driver from 'tiles:device'
+export native func device() => string! uses [driver, var driver] from 'tiles:device'
 
 /// The selected device's Tiles memory pool as JSON. `live_bytes` is checked-out capacity,
 /// `idle_bytes` is capacity cached for reuse, and `reserved_bytes` is their sum. The corresponding
@@ -62,13 +66,13 @@ export native func device() => string! uses var driver from 'tiles:device'
 /// this pool was created. Capacity is measured after rounding to pool size classes.
 /// @fails error value `DeviceUnavailable` when this run has no CUDA device
 /// @example memory_stats() !! 'no device'
-export native func memory_stats() => string! uses var driver from 'tiles:memory_stats'
+export native func memory_stats() => string! uses [driver, var driver] from 'tiles:memory_stats'
 
 /// Wait for previously issued CUDA work in this process's primary context on the
 /// selected device. This includes work on independent streams and copies no data.
 /// A run selecting the host cannot synchronize a CUDA device.
 /// @example synchronize()
-export native func synchronize() => void panic uses var driver from 'tiles:synchronize'
+export native func synchronize() => void panic uses [driver, var driver] from 'tiles:synchronize'
 
 // -----------------------------------------------------------------------------
 // Passes: functions the pipeline applies to the program

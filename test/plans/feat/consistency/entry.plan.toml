@@ -214,3 +214,33 @@ verify_script = """
 assert(input.normalized.stdout === '-1\n', JSON.stringify(input.normalized.stdout))
 assert(input.normalized.stderr === '', JSON.stringify(input.normalized.stderr))
 """
+
+[[tests]]
+name = "entry.exit_after_print_no_sync"
+desc = "Without sync, println('before') then exit(0) then println('after'): exit writes every resource, so the conflict orders it after the print; all four back ends print before only and give exit code 0."
+case = "../../../cases/consistency/entry/exit_after_print_no_sync.cml"
+expect_exit = 0
+verify_script = """
+assert(input.normalized.stdout === 'before\n', JSON.stringify(input.normalized.stdout))
+assert(input.normalized.stderr === '', JSON.stringify(input.normalized.stderr))
+"""
+
+[[tests]]
+name = "entry.fault_before_print_and_exit"
+desc = "A print whose argument faults (xs[3]) does not stop what comes after it: a print-only function runs whether its declaration writes uses var console or leaves the clause to inference, and exit(2) -- a write of every resource that reads none -- still ends the program with 2. All four back ends print before, written and inferred and give exit code 2."
+case = "../../../cases/effects/print_only_after_fault_exit.cml"
+expect_exit = 2
+verify_script = """
+assert(input.normalized.stdout === 'before\nwritten\ninferred\n', JSON.stringify(input.normalized.stdout))
+assert(input.normalized.stderr === '', JSON.stringify(input.normalized.stderr))
+"""
+
+[[tests]]
+name = "entry.exit_in_if_arm"
+desc = "process::exit(4) in one arm of an if without sync: the print before the exit in that arm is written, the print after the exit in the arm and the print after the if do not run, and the other arm does not run. All four back ends print in arm only and give exit code 4."
+case = "../../../cases/consistency/entry/exit_in_if_arm.cml"
+expect_exit = 4
+verify_script = """
+assert(input.normalized.stdout === 'in arm\n', JSON.stringify(input.normalized.stdout))
+assert(input.normalized.stderr === '', JSON.stringify(input.normalized.stderr))
+"""

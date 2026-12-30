@@ -87,7 +87,7 @@ namespace camel::ops {
 
 bool Record::external() const {
     if (!uses.stated()) {
-        // Nobody said: the operator is read as one that writes the global resource, which is
+        // Nobody said: the operator is read as one that reads and writes every resource, which is
         // outside the program (design principles 3.3).
         return true;
     }

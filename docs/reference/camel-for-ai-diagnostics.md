@@ -296,7 +296,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `RuleSidesResultTypeMismatch` | The rule '{0}' has two sides of different result types: the left side gives '{1}' and the right side gives '{2}'. |
 | `ExtentOfNeedsStatedShape` | `extent_of::<A>()` answers the extents the type `A` writes down, and this call's type writes none: {0}. |
 | `RefContentHoldsRef` | '{0}' cannot be the content of a reference: {1}. |
-| `ResourceInferenceConflict` | The values '{0}' and '{1}' meet where one type is asked for, and the resources they write differ: '{2}' against '{3}'. |
+| `ResourceInferenceConflict` | The values '{0}' and '{1}' meet where one type is asked for, and the resources they read or write differ: '{2}' against '{3}'. |
 | `ClosureAssignsCapturedName` | '{0}' is assigned inside a closure, and a closure holds the value the name had when it was made, not the name. |
 | `VarContextParameterCannotBeBound` | '{0}' cannot be bound to '{1}', a `var` context parameter: a function value made by a partial application has no call of its own to write the value back to. |
 | `OperatorAccessesUndeclared` | The operator '{0}' itemizes no accesses, and an operator of the built-in module must say what it touches. |

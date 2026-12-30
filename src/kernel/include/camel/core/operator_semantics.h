@@ -478,8 +478,8 @@ struct ElementCalls {
  *               cell is not pure (`StateOnly`)
  *   StateOnly   it reaches the program's own variables or objects and nothing outside them
  *   Effectful   it reaches a resource outside the program, or declares an external effect
- *   Undeclared  nobody said; the operator is read as effectful (it writes the global resource),
- *               and `find` still reports that nobody declared it
+ *   Undeclared  nobody said; the operator is read as effectful (it reads and writes every
+ *               resource, `[*, var *]`), and `find` still reports that nobody declared it
  */
 enum class Effect : uint8_t { Undeclared, Pure, StateOnly, Effectful };
 
@@ -494,10 +494,10 @@ struct OperatorSemantics {
     /// What the declaration said about the effect where no access list itemizes it: `Pure` when
     /// it declared the empty access list in words (`OperatorTraits::pure`), `StateOnly` for an
     /// operator whose only accesses are the program's own variables, `Effectful` for one that
-    /// declares an effect it does not itemize (it writes the global resource, design principles
-    /// 3.3), `Undeclared` when nobody declared it. It never overrides an access list that says
-    /// more: `effect()` reads the list first, and `Pure` is not storable as a claim about an
-    /// operator whose list has an access in it.
+    /// declares an effect it does not itemize (it reads and writes every resource, design
+    /// principles 3.3), `Undeclared` when nobody declared it. It never overrides an access list
+    /// that says more: `effect()` reads the list first, and `Pure` is not storable as a claim about
+    /// an operator whose list has an access in it.
     Effect declaredEffect = Effect::Undeclared;
     /// Output element i depends only on input elements i (after broadcasting). Also derived
     /// from a declared `binary.elementwise` law, so the two cannot disagree.
@@ -635,9 +635,9 @@ struct OperatorSemantics {
     /// a node both come here.
     bool mayFault() const { return !faults || !faults->empty(); }
     /// The access list: the accesses the operator declares, or -- for one that declares none --
-    /// the conservative reading, one write of the global resource (design principles 3.3). What
-    /// an effect analysis reads, and what `camel inspect --ops` prints, so a declaration and its
-    /// reader cannot mean two different lists.
+    /// the conservative reading, a read-modify-write of the global resource (`[*, var *]`, design
+    /// principles 3.3). What an effect analysis reads, and what `camel inspect --ops` prints, so a
+    /// declaration and its reader cannot mean two different lists.
     std::vector<ResourceAccess> accessList() const;
 };
 

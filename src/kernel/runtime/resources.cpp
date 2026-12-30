@@ -210,6 +210,9 @@ void readFunctionArgument(
     for (const ResourceClass cls : signature.anyOf) {
         sink.anyOf(cls);
     }
+    if (signature.anyResource.has_value()) {
+        sink.anyResource(*signature.anyResource);
+    }
     sink.external(signature.external);
     sink.spelling(signature.spelling);
 }
@@ -352,6 +355,16 @@ void addFunctionArgumentAccesses(
         void anyOf(ResourceClass cls) override {
             r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
         }
+        void anyResource(sem::AccessMode mode) override {
+            r.accesses.push_back(
+                NodeAccess{
+                    .resource = {},
+                    .mode     = mode,
+                    .region   = sem::ResourceRegion{.kind = sem::ResourceRegion::Kind::Unknown},
+                    .anyValue = true,
+                    .global   = true,
+                });
+        }
         void external(bool value) override { r.external = r.external || value; }
         void spelling(bool value) override { r.spelling = r.spelling || value; }
     };
@@ -457,6 +470,11 @@ bool merge(GraphFootprint &into, const GraphFootprint &from) {
     into.openAnyOf.erase(
         std::unique(into.openAnyOf.begin(), into.openAnyOf.end()),
         into.openAnyOf.end());
+    if (from.anyResource.has_value()) {
+        into.anyResource = into.anyResource.has_value()
+                               ? sem::uniteAccess(*into.anyResource, *from.anyResource)
+                               : from.anyResource;
+    }
     into.external |= from.external;
     into.spelling |= from.spelling;
     into.usedOpenCallback |= from.usedOpenCallback;
@@ -636,6 +654,15 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
             fp.allocates = r.allocates;
         }
         for (const NodeAccess &access : r.accesses) {
+            if (access.global) {
+                // `*`: every resource, with the access the reading gave it. It is the signature's
+                // `anyResource` and not an unnamed class: the mode is part of what the call
+                // promises, and a write of every resource is not a read of every one.
+                fp.anyResource = fp.anyResource.has_value()
+                                     ? sem::uniteAccess(*fp.anyResource, access.mode)
+                                     : std::optional<sem::AccessMode>(access.mode);
+                continue;
+            }
             if (access.anyValue) {
                 if (access.open || (r.unknownAll && r.unknownOpen)) {
                     addOpenAny(fp, access.resource.cls);
@@ -756,6 +783,18 @@ Resolver::fromFootprint(const GraphFootprint &fp, size_t normCount, Bind &&bind)
         const bool open =
             std::find(fp.openAnyOf.begin(), fp.openAnyOf.end(), cls) != fp.openAnyOf.end();
         r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true, .open = open});
+    }
+    if (fp.anyResource.has_value()) {
+        // The call reaches every resource with the access the body's signature promises: the
+        // "global" reading, the same one a declared `*` gives.
+        r.accesses.push_back(
+            NodeAccess{
+                .resource = {},
+                .mode     = *fp.anyResource,
+                .region   = sem::ResourceRegion{.kind = sem::ResourceRegion::Kind::Unknown},
+                .anyValue = true,
+                .global   = true,
+            });
     }
     if (fp.unknownAll) {
         r.unknown.push_back("a call that reaches resources it cannot name");
@@ -996,6 +1035,21 @@ NodeResources Resolver::oper(const camel::graph::Graph &graph, gc_node_ref_t ref
         }
     }
     for (const sem::ResourceAccess &access : spec.accesses) {
+        if (access.binding.kind == sem::ResourceBinding::Kind::Ambient &&
+            access.resource.cls == sem::ResourceClass::Unknown) {
+            // The "global" access of a record (`externalGlobal`): every resource, with the access
+            // the record states. It is the same reading an operator that declares nothing gets,
+            // and it keeps the mode the record gave (`process::exit` writes, and does not read).
+            r.accesses.push_back(
+                NodeAccess{
+                    .resource = {},
+                    .mode     = access.mode,
+                    .region   = sem::ResourceRegion{.kind = sem::ResourceRegion::Kind::Unknown},
+                    .anyValue = true,
+                    .global   = true,
+                });
+            continue;
+        }
         NodeAccess a{
             .resource  = access.resource,
             .mode      = access.mode,
@@ -1360,6 +1414,19 @@ NodeResources Resolver::fromSignature(
     }
     for (ResourceClass cls : signature.anyOf) {
         r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
+    }
+    if (signature.anyResource.has_value()) {
+        // `*`: every resource, with the access the clause wrote. It is no resource a name or an
+        // operand could be bound to, so it is the "global" reading: it meets every resource, and
+        // the mode is what the caller counts (`uses *` reads, `uses var *` writes).
+        r.accesses.push_back(
+            NodeAccess{
+                .resource = {},
+                .mode     = *signature.anyResource,
+                .region   = sem::ResourceRegion{.kind = sem::ResourceRegion::Kind::Unknown},
+                .anyValue = true,
+                .global   = true,
+            });
     }
     // A capture is an extra argument the type names by position and nothing else
     // (`ResourceSignature::captures` is a list of positions; docs/design/evaluation/resources.cn.md
@@ -2123,6 +2190,9 @@ std::string toString(const GraphFootprint &fp) {
     for (ResourceClass cls : fp.anyOf) {
         part(std::format("rmw {} (any)", sem::resourceClassName(cls)));
     }
+    if (fp.anyResource.has_value()) {
+        part(std::string(sem::writes(*fp.anyResource) ? "write" : "read") + " * (any resource)");
+    }
     if (fp.result.kind != ResultAlias::Kind::Unknown) {
         std::string result = std::format("result {}", sem::resultAliasName(fp.result.kind));
         if (fp.result.operand != 0xFF) {
@@ -2148,9 +2218,10 @@ namespace {
 /// the other way. `withCount` is the callee's, so that a With binding keeps its own numbering.
 sem::ResourceSignature signatureOfFootprint(const GraphFootprint &footprint, size_t withCount) {
     sem::ResourceSignature signature;
-    signature.mode     = sem::ResourceSignature::Mode::Concrete;
-    signature.anyOf    = footprint.anyOf;
-    signature.external = footprint.external;
+    signature.mode        = sem::ResourceSignature::Mode::Concrete;
+    signature.anyOf       = footprint.anyOf;
+    signature.anyResource = footprint.anyResource;
+    signature.external    = footprint.external;
     for (const sem::ResourceAccess &access : footprint.accesses) {
         if (access.resource.cls == ResourceClass::Ambient ||
             access.binding.kind == sem::ResourceBinding::Kind::Ambient) {
@@ -2621,6 +2692,11 @@ widened(const sem::ResourceSignature &declared, const sem::ResourceSignature &bo
         if (std::find(wider.anyOf.begin(), wider.anyOf.end(), cls) == wider.anyOf.end()) {
             wider.anyOf.push_back(cls);
         }
+    }
+    if (body.anyResource.has_value()) {
+        wider.anyResource = wider.anyResource.has_value()
+                                ? sem::uniteAccess(*wider.anyResource, *body.anyResource)
+                                : body.anyResource;
     }
     wider.external = wider.external || body.external;
     // A clause that names an ambient resource carries the effect that comes with it, the same way

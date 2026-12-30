@@ -701,8 +701,8 @@ class OperatorTable {
     /// resource reaches outside the program (the console, the file system, a module's own state)
     /// and one to a `Handle`, a `Ref` the program owns whose reader may stand in a graph this one
     /// cannot see. Reading `console` or `fs` reaches outside without being a write, and this
-    /// answers false for it. True for an undeclared operator, whose conservative reading is a write
-    /// of the global resource (design principles 3.3).
+    /// answers false for it. True for an undeclared operator, whose conservative reading is a read
+    /// and a write of the global resource (design principles 3.3).
     bool writesForTheRegion(OperId id) const;
     bool writesForTheRegion(std::string_view uri) const;
 
@@ -1157,14 +1157,14 @@ class OperatorTable {
 
     /// The operator's access list (sem::OperatorSemantics::accessList): what it touches besides
     /// its operands' values, one (resource, mode) per item, or -- for an operator that declares
-    /// none -- the conservative reading, one write of the global resource. Empty means the
-    /// operator is pure. `camel inspect --ops` prints it and the reference checker compares it
-    /// with the `uses` clause a declaration writes, so a declaration and its reader cannot mean
-    /// two different lists.
+    /// none -- the conservative reading, a read-modify-write of the global resource (`[*, var *]`).
+    /// Empty means the operator is pure. `camel inspect --ops` prints it and the reference checker
+    /// compares it with the `uses` clause a declaration writes, so a declaration and its reader
+    /// cannot mean two different lists.
     std::vector<sem::ResourceAccess> accessList(OperId id) const;
 
     /// Whether the operator itemizes the accesses accessList returns: false for one that declares
-    /// none, whose list is the conservative reading of writing the global resource.
+    /// none, whose list is the conservative reading of reading and writing the global resource.
     bool declaresAccesses(OperId id) const {
         const sem::OperatorSemantics *facts = record(id);
         return facts != nullptr && facts->resources.has_value();

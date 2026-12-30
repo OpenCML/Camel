@@ -62,6 +62,12 @@ struct ResourceKey {
 struct ResourceKeys {
     std::vector<ResourceKey> keys;
     bool unnamed = false;
+    /// `*`: the effect reaches every resource with this access (`uses *`, `uses var *`, `uses [*,
+    /// var *]`; `process::exit` writes every resource). The accesses it names are every resource's,
+    /// so it is ordered against every other effect in the block: a write after everything written
+    /// or read before it, and a read after every write before it (a sync edge) and before every
+    /// write after it.
+    std::optional<sem::AccessMode> anyResource;
 };
 
 // What the positions of a `sync` block's chain would ask -- one statement follows the other -- is
@@ -98,7 +104,8 @@ ResourceKeys resourceKeysOf(const camel::core::sem::ResourceSignature &reach) {
                 .mode      = use.mode,
                 .modifiers = use.modifiers});
     }
-    out.unnamed = !reach.anyOf.empty();
+    out.unnamed     = !reach.anyOf.empty();
+    out.anyResource = reach.anyResource;
     return out;
 }
 
@@ -121,6 +128,13 @@ struct BlockEffectOrder {
     std::map<std::string, std::vector<OpenAccess>> open;
     std::map<std::string, OpenAccess> lastWrite;
     draft_node_ref_t lastUnnamed = 0;
+    /// Whether `lastUnnamed` wrote: an effect that may write anything (`any` or `*`) is a write the
+    /// later accesses wait on, while a `*` read only has to stay before the writes after it.
+    bool lastUnnamedWrites = false;
+    /// The accesses that read every resource (`uses *`): a later write of any resource keeps its
+    /// place after them, whichever resource it names (design principles 3.3: a read before a write
+    /// keeps the order).
+    std::vector<draft_node_ref_t> anyReads;
 };
 
 } // namespace
@@ -238,7 +252,27 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             }
             before.push_back(Predecessor{.node = from, .sync = sync});
         };
-        if (named.unnamed) {
+        const bool starWrites = named.anyResource.has_value() && sem::writes(*named.anyResource);
+        const bool starReads =
+            named.anyResource.has_value() && *named.anyResource != sem::AccessMode::Write;
+        if (starReads) {
+            // A `*` read reads every resource: it waits (sync) on every write before it, whichever
+            // resource the write named, and on an effect that may have written anything. An earlier
+            // read needs no edge: a read commutes with a read.
+            for (const auto &entry : block.lastWrite) {
+                if (sem::accessesConflict(
+                        entry.second.modifiers,
+                        entry.second.mode,
+                        sem::ResourceModifiers{},
+                        sem::AccessMode::Read)) {
+                    addBefore(entry.second.node, true);
+                }
+            }
+            if (block.lastUnnamed != 0 && block.lastUnnamedWrites) {
+                addBefore(block.lastUnnamed, true);
+            }
+        }
+        if (named.unnamed || starWrites) {
             // Everything written before it in the block is before it, whatever it touched.
             for (const auto &entry : block.open) {
                 for (const OpenAccess &access : entry.second) {
@@ -246,8 +280,20 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                 }
             }
             addBefore(block.lastUnnamed);
+            // A `*` read before it read every resource this write writes: the write keeps its
+            // place after it.
+            for (const draft_node_ref_t read : block.anyReads) {
+                addBefore(read);
+            }
         } else {
             for (const ResourceKey &key : named.keys) {
+                if (key.mode != sem::AccessMode::Read) {
+                    // A `*` read before it read every resource this write writes: the write keeps
+                    // its place after it.
+                    for (const draft_node_ref_t read : block.anyReads) {
+                        addBefore(read);
+                    }
+                }
                 const auto found = block.open.find(key.key);
                 if (found == block.open.end()) {
                     // The first effect on this resource in the block: it has nothing to be ordered
@@ -379,11 +425,15 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             }
             linkNodes(LinkType::Order, source, target);
         }
-        if (named.unnamed) {
+        if (named.unnamed || starWrites) {
             // What it was ordered after is ordered after this one now: keeping both would say
             // the same thing twice, and this node stands for every resource.
             block.open.clear();
-            block.lastUnnamed = stands;
+            block.lastUnnamed       = stands;
+            block.lastUnnamedWrites = true;
+        } else if (starReads) {
+            // `*` reads every resource: a write written after it keeps its place after it.
+            block.anyReads.push_back(stands);
         }
         // Otherwise the group of accesses on each resource already carries this one (the loop
         // above put it where the ones that stay unordered are kept).
@@ -491,7 +541,7 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         if (callTakesHandleByType) {
             named.unnamed = true;
         }
-        if (!named.unnamed && named.keys.empty()) {
+        if (!named.unnamed && !named.anyResource.has_value() && named.keys.empty()) {
             // An effect the walk places on no resource orders with nothing.
             continue;
         }
@@ -521,6 +571,8 @@ std::vector<camel::source::origin_id_t> Builder::unpromisedEffectOrigins(
     // says what a caller may assume, and this is where the body stopped matching it. A use the
     // clause does name is not that place, so it is skipped rather than reported.
     std::vector<camel::source::origin_id_t> origins;
+    ResourceSignature promiseNames = promised;
+    canonicalizeResourceNames(promiseNames);
     for (draft_node_ref_t id = 0; id < graph->view().nodeSlotCount(); ++id) {
         if (!graph->view().alive(id)) {
             continue;
@@ -542,7 +594,9 @@ std::vector<camel::source::origin_id_t> Builder::unpromisedEffectOrigins(
         if (!reach.has_value()) {
             continue;
         }
-        if (sem::covers(promised, *reach)) {
+        ResourceSignature reachNames = *reach;
+        canonicalizeResourceNames(reachNames);
+        if (sem::covers(promiseNames, reachNames)) {
             continue; // promised, or not placeable: not what the clause left out
         }
         origins.push_back(nodeDraftOf(node)->nodeOrigin(nodeIdOf(node)));
@@ -680,6 +734,19 @@ void Builder::checkFunctionArgumentPromises() {
                         }
                     }
                 }
+                if (resource.empty() && actual.anyResource.has_value() &&
+                    !sem::onlyAllowsAccess(
+                        constraint,
+                        sem::writes(*actual.anyResource),
+                        sem::ResourceClass::Unknown,
+                        {})) {
+                    // `*` is every resource: the value reaches every resource, which a `uses only`
+                    // list that does not leave every resource in refuses -- a `uses var *` value
+                    // (a function that calls `process::exit`, say) can not be handed to a
+                    // parameter that only allows `fs`.
+                    resource = "*";
+                    write    = sem::writes(*actual.anyResource);
+                }
                 if (purePromise && resource.empty()) {
                     // A `pure` refusal is always a write; when no named resource explains it, the
                     // write is the unknown external one.
@@ -799,15 +866,25 @@ void Builder::checkInferredResources() {
         if (sem::covers(promised, accessed)) {
             return;
         }
+        // A resource another module publishes bare (the spelling its own record and clauses use)
+        // is the resource a clause here names through that module: compare the one identity
+        // (`canonicalResourceName`), so `uses [rng, var rng]` in a caller covers `random::rng`'s
+        // own `rng`.
+        ResourceSignature promiseNames = promised;
+        canonicalizeResourceNames(promiseNames);
+        canonicalizeResourceNames(accessed);
+        if (sem::covers(promiseNames, accessed)) {
+            return;
+        }
         // The report is about the place the body stopped matching, which is measured from the
         // body itself; an open callback's unknown classes are not a place, so the origin search
         // uses the same reading as the comparison.
         const std::vector<camel::source::origin_id_t> origins =
-            unpromisedEffectOrigins(graph, promised);
+            unpromisedEffectOrigins(graph, promiseNames);
         if (tmpl == nullptr) {
             reportResourceViolation(
                 graph,
-                promised,
+                promiseNames,
                 accessed,
                 origins.empty() ? 0 : origins.front(),
                 type);
@@ -825,7 +902,7 @@ void Builder::checkInferredResources() {
                 reported.insert(origin);
             }
             if (!alreadyReported) {
-                reportResourceViolation(graph, promised, accessed, origins.front(), type);
+                reportResourceViolation(graph, promiseNames, accessed, origins.front(), type);
             }
             return;
         }
@@ -833,7 +910,7 @@ void Builder::checkInferredResources() {
             if (reported.contains(origin)) {
                 continue;
             }
-            reportResourceViolation(graph, promised, accessed, origin, type);
+            reportResourceViolation(graph, promiseNames, accessed, origin, type);
             reported.insert(origin);
             return;
         }

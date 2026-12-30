@@ -189,6 +189,10 @@ bool encodeResourceBytes(
     for (const auto cls : resources.anyOf) {
         appendByte(out, static_cast<std::uint8_t>(cls));
     }
+    appendByte(out, resources.anyResource.has_value() ? 1 : 0);
+    if (resources.anyResource.has_value()) {
+        appendByte(out, static_cast<std::uint8_t>(*resources.anyResource));
+    }
     appendByte(out, resources.external ? 1 : 0);
     appendByte(out, resources.spelling ? 1 : 0);
     appendByte(out, resources.onlySet ? 1 : 0);
@@ -281,6 +285,19 @@ bool decodeResourceBytes(
             return false;
         }
         resources.anyOf.push_back(static_cast<ResourceClass>(cls));
+    }
+    std::uint8_t anyStar = 0;
+    if (!takeByte(in, anyStar) || anyStar > 1) {
+        detail = "the `*` flag is not one this encoding writes";
+        return false;
+    }
+    if (anyStar != 0) {
+        std::uint8_t access = 0;
+        if (!takeByte(in, access) || access > static_cast<std::uint8_t>(AccessMode::AtomicUpdate)) {
+            detail = "the `*` access is not one this encoding writes";
+            return false;
+        }
+        resources.anyResource = static_cast<AccessMode>(access);
     }
     std::uint8_t external = 0;
     std::uint8_t spelling = 0;

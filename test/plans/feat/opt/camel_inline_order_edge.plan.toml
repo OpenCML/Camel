@@ -177,7 +177,7 @@ verify_script = '''
     }
     const instance = signatures
     const signature = instance[0]
-    if (!signature.endsWith("=> int uses [var console, var fs]")) {
+    if (!signature.endsWith("=> int uses [var console, fs]")) {
         fail("the instance's declared clause does not carry the effect the call brings (read the funcType text): " + signature)
     }
 }
@@ -188,7 +188,7 @@ name = "camel_inline.instance_declares_the_effect_the_call_brings"
 desc = "A template writing `uses var console` that runs a passed function printing and reading a file is accepted, and the instance's declared signature names both effects."
 case = "../../../cases/opt/camel_inline/instance_declares_the_effect_the_call_brings.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_stdout_contains = ["\"signature\": \"(f: ((x: int) => int uses [var console, var fs]), x: int) => int uses [var console, var fs]\""]
+expect_stdout_contains = ["\"signature\": \"(f: ((x: int) => int uses [var console, fs]), x: int) => int uses [var console, fs]\""]
 verify_script = '''
 ({ input }) => {
     const doc = JSON.parse(input.normalized.stdout)
@@ -199,7 +199,7 @@ verify_script = '''
     }
     const instance = signatures
     const signature = instance[0]
-    if (!signature.endsWith("=> int uses [var console, var fs]")) {
+    if (!signature.endsWith("=> int uses [var console, fs]")) {
         fail("the instance's declared clause does not carry the effect the call brings: " + signature)
     }
 }

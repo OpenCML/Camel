@@ -302,9 +302,10 @@ class ParserImpl {
     /// resources a call touches. `uses` and `pure` are contextual keywords. A bare `uses` names one
     /// resource; two or more are written as one bracket list.
     void parseResourceClause();
-    /// usesEntry : 'var'? identRef
+    /// usesEntry : 'var'? ( identRef | '*' )
     /// One resource of the clause, and whether the entry writes it (design principles 3.3): an
-    /// entry without `var` reads the resource, one with `var` writes it.
+    /// entry without `var` reads the resource, one with `var` writes it, and a resource read and
+    /// written lists both entries. `*` is every resource (docs/reference/evaluation.cn.md 6.6).
     void parseUsesEntry();
     /// whenClause : 'when' ('...' dataExpr | logicalOrExpr)
     /// A declaration's applicability condition, after its signature (design principles 6.4). A

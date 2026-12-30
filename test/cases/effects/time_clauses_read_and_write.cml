@@ -1,0 +1,44 @@
+/**
+ * The clock, the random stream and the terminal's input are read and written by one call
+ * (design principles 3.3): `now`, `rand` and `input` depend on the writes before them and
+ * move the resource on, so a clause that promises them names both `uses X` and `uses var X`;
+ * `until` only reads the clock, so its promise is `uses clock` alone (reference evaluation 10.2).
+ *
+ * A read promise over the wait keeps its promise; a read-and-write promise over `now`, `rand` and
+ * `input` keeps its own. Every function below is declared and checked even when `main` does not
+ * call it; the three that are called answer constants: a moment already past is behind every real
+ * clock, the clock is after the epoch, and a uniform number is in [0, 1).
+ *
+ *   true true true
+ */
+
+import { until, now } from time
+import { rand, rng } from random
+import { input } from io
+
+/// A read of the clock: the wait arrives at the moment and does not set one.
+func wait_for(t: float) => float uses clock {
+    return until(t)
+}
+
+/// Taking a moment is both a read and a write of the clock.
+func clock_now() => float uses [clock, var clock] {
+    return now()
+}
+
+/// Taking a key moves the stream on and depends on its state before.
+func draw() => float uses [rng, var rng] {
+    return rand()
+}
+
+/// Taking a line moves the terminal's input on and depends on what was typed before.
+func ask() => string uses [console, var console] {
+    return input('name: ')
+}
+
+func main() sync {
+    println(wait_for(-1.0) > -2.0)
+    println(clock_now() > 0.0)
+    let value = draw()
+    println(value >= 0.0 && value < 1.0)
+}

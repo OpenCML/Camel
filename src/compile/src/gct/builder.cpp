@@ -1579,6 +1579,19 @@ bool Builder::resolveAmbientResource(
     return false;
 }
 
+namespace {
+
+/// What one entry of a `uses` clause promises (design principles 3.3): an entry without `var` is a
+/// read and one with `var` is a write, and a function that both reads and writes a resource lists
+/// both entries -- the two unite to the read-modify-write. `uses *` and `uses var *` are the same
+/// two promises for every resource at once. This is the one reading every place that turns a
+/// clause into a signature uses.
+sem::AccessMode clauseAccess(bool write) {
+    return write ? sem::AccessMode::Write : sem::AccessMode::Read;
+}
+
+} // namespace
+
 sem::ResourceSignature
 Builder::streamResourceSignatureOf(const AST::node_ptr_t &streamTypeAst, const StreamType *built) {
     sem::ResourceSignature signature;
@@ -1614,6 +1627,15 @@ Builder::streamResourceSignatureOf(const AST::node_ptr_t &streamTypeAst, const S
     std::vector<std::string> active;
     std::string failed;
     for (const AST::ResourceClauseLoad::Uses &use : clause->uses()) {
+        if (use.star) {
+            // `*`: every resource, read without `var` and written with it; both entries list both
+            // and unite to the read-modify-write.
+            signature.anyResource =
+                signature.anyResource.has_value()
+                    ? sem::uniteAccess(*signature.anyResource, clauseAccess(use.write))
+                    : clauseAccess(use.write);
+            continue;
+        }
         const std::string written = use.resource.toString();
         ambient.clear();
         if (!resolveAmbientResource(
@@ -1640,16 +1662,14 @@ Builder::streamResourceSignatureOf(const AST::node_ptr_t &streamTypeAst, const S
                     return other.name == entry.key;
                 });
             if (known != ambientUses.end()) {
-                known->mode = sem::uniteAccess(
-                    known->mode,
-                    use.write ? sem::AccessMode::ReadModifyWrite : sem::AccessMode::Read);
+                known->mode      = sem::uniteAccess(known->mode, clauseAccess(use.write));
                 known->modifiers = sem::uniteModifiers(known->modifiers, entry.modifiers);
                 continue;
             }
             ambientUses.push_back(
                 sem::ResourceSignature::AmbientUse{
-                    .name = entry.key,
-                    .mode = use.write ? sem::AccessMode::ReadModifyWrite : sem::AccessMode::Read,
+                    .name      = entry.key,
+                    .mode      = clauseAccess(use.write),
                     .modifiers = entry.modifiers});
         }
     }
@@ -1786,6 +1806,16 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
     std::vector<std::string> active;
     std::string failed;
     for (const AST::ResourceClauseLoad::Uses &use : clause->uses()) {
+        if (use.star) {
+            // `*`: every resource, read without `var` and written with it; both entries list both
+            // and unite to the read-modify-write. The entry names no parameter and no module
+            // resource, so nothing is resolved for it.
+            signature.anyResource =
+                signature.anyResource.has_value()
+                    ? sem::uniteAccess(*signature.anyResource, clauseAccess(use.write))
+                    : clauseAccess(use.write);
+            continue;
+        }
         const std::string written = use.resource.toString();
         const auto param =
             std::find_if(parameters.begin(), parameters.end(), [&](const Parameter &candidate) {
@@ -1806,13 +1836,11 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
             paramUse.index = param->index;
             const bool handle = sem::isHandleType(param->type);
             // `var` in a clause says the call writes the resource; without it the call reads the
-            // resource and nothing else (design principles 3.3). The clause is the caller's
-            // contract, not a promise that the write reads nothing: a body may read a handle
-            // before it writes it, and an external resource's write may read what is there before
-            // it (a rewrite or an append), so a handle and an external resource are both
-            // read-modify-write when the clause writes them. Only an operator whose own record
-            // states the narrower access is read through that record.
-            paramUse.mode = use.write ? sem::AccessMode::ReadModifyWrite : sem::AccessMode::Read;
+            // resource (design principles 3.3). A function that reads and writes the same
+            // resource lists both entries: `uses [c, var c]` says the call reads the handle and
+            // writes it, and the two uses are one entry with the read-modify-write mode. Only an
+            // operator whose own record states the narrower access is read through that record.
+            paramUse.mode = clauseAccess(use.write);
             if (handle) {
                 paramUse.cls  = sem::ResourceClass::Handle;
                 paramUse.name = sem::handleResourceName(param->type);
@@ -1871,17 +1899,17 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
                     return other.name == entry.key;
                 });
             if (known != ambientUses.end()) {
-                // One ambient resource is one use: `uses [fs, var fs]` says nothing twice.
-                known->mode = sem::uniteAccess(
-                    known->mode,
-                    use.write ? sem::AccessMode::ReadModifyWrite : sem::AccessMode::Read);
+                // One ambient resource is one use: `uses [fs, var fs]` says nothing twice. The
+                // read and the write of the two entries are one entry with the read-modify-write
+                // mode; `uses var fs` alone is a write and no read.
+                known->mode      = sem::uniteAccess(known->mode, clauseAccess(use.write));
                 known->modifiers = sem::uniteModifiers(known->modifiers, entry.modifiers);
                 continue;
             }
             ambientUses.push_back(
                 sem::ResourceSignature::AmbientUse{
-                    .name = entry.key,
-                    .mode = use.write ? sem::AccessMode::ReadModifyWrite : sem::AccessMode::Read,
+                    .name      = entry.key,
+                    .mode      = clauseAccess(use.write),
                     .modifiers = entry.modifiers});
         }
     }

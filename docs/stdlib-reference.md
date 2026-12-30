@@ -4427,7 +4427,7 @@ The leaves of a tree, as a tuple.
 #### `save_tree`
 
 ```camel
-save_tree: <dir: string, dataset_manifest_sha256: string? = null> (tree: T) => void! panic uses var fs when has_ckpt_form::<T>()
+save_tree: <dir: string, dataset_manifest_sha256: string? = null> (tree: T) => void! panic uses [fs, var fs] when has_ckpt_form::<T>()
 ```
 
 Saves a tree to a directory, one file per leaf named by its path (`blocks.0.w.npy` for an
@@ -4439,9 +4439,12 @@ renamed into place, and the old directory is kept beside it as the hidden siblin
 destination that does not exist is created; one that does is replaced; a symbolic link there is
 refused. If the process dies between the two renames, `load_tree` reads the sibling and the
 next `save_tree` restores it before replacing it. Only one writer may save to a directory at a
-time; one of two racing saves fails, and a reader still sees a complete checkpoint.
+time; one of two racing saves fails, and a reader still sees a complete checkpoint. Because the
+call reads what is at the destination before it writes -- to refuse a symbolic link, to restore
+an interrupted save, and to keep the old directory beside the new one -- its declaration lists
+the read as well as the write: `uses [fs, var fs]`.
 
-- With effects: uses var fs.
+- With effects: uses [fs, var fs].
 - Failure: error value `PermissionDenied` when the file system refuses a write; error value `IOError` when the directory cannot be written or published, or a symbolic link is in the way.
 - Example: `{ w: 1.0, step: 10 }->save_tree<dir: 'out/ckpt'>`
 
@@ -8205,32 +8208,35 @@ Starts the global stream: the same seed gives the same sequence of keys.
 #### `next_key`
 
 ```camel
-next_key: () => Key uses var rng
+next_key: () => Key uses [rng, var rng]
 ```
 
-The next key of the global stream, and the stream moves on: two calls give two keys.
+The next key of the global stream, and the stream moves on: two calls give two keys. The key
+follows from the stream's state before it, so taking it is both a read and a write of `rng`.
 
-- With effects: uses var rng.
+- With effects: uses [rng, var rng].
 - Example: `next_key()`
 
 #### `rand`
 
 ```camel
-rand: () => float
+rand: () => float uses [rng, var rng]
 ```
 
 A number drawn uniformly from 0 (included) to 1 (excluded) from the global stream.
 
+- With effects: uses [rng, var rng].
 - Example: `rand()`
 
 #### `randn`
 
 ```camel
-randn: () => float
+randn: () => float uses [rng, var rng]
 ```
 
 A number drawn from the normal distribution with mean 0 and deviation 1, from the global stream.
 
+- With effects: uses [rng, var rng].
 - Example: `randn()`
 
 <a id="time"></a>
@@ -8238,68 +8244,71 @@ A number drawn from the normal distribution with mean 0 and deviation 1, from th
 ## `time`
 
 A moment is a `float`: seconds since 1970-01-01 00:00 UTC, with a fraction. Reading the clock is
-an effect, and `now` states it where the function is declared (`uses var clock`); turning a moment
-into text and back is pure and always in UTC, so the same moment gives the same text on every
-machine.
+an effect, and `now` states it where the function is declared (`uses [clock, var clock]`: reading
+the clock is both a read and a write); a wait only reads the clock (`until` writes `uses clock`).
+Turning a moment into text and back is pure and always in UTC, so the same moment gives the same
+text on every machine.
 
 #### `now`
 
 ```camel
-now: () => float uses var clock
+now: () => float uses [clock, var clock]
 ```
 
 The current time, in seconds since the epoch.
 
-The clock is an outside thing that moves on without the program, so taking a moment is a **write**
-of it and not a read of a value (design principles 3.3): two calls are two accesses, neither may be
-reused for the other, and neither may be dropped because nothing reads what it answered.
+The clock is an outside thing that moves on without the program, so taking a moment is both a
+**read** and a **write** of it (design principles 3.3): the answer depends on the writes
+the clock took before it, and the read itself moves the clock on. Two calls are two accesses,
+neither may be reused for the other, and neither may be dropped because nothing reads what it
+answered.
 
-- With effects: uses var clock.
+- With effects: uses [clock, var clock].
 - Example: `now()` gives `1791806400.25`
 
 #### `until`
 
 ```camel
-until: (t: float) => float panic uses var clock
+until: (t: float) => float panic uses clock
 ```
 
 Waits until the clock reaches `t` and answers the moment it had when it did.
 
 The answer arrives when the clock reaches `t`: never earlier, and later by however long the
-schedule was late, so no moment read before the wait could have given it. Waiting is an access
-to the clock and therefore a write of it (design principles 3.3), ordered with the reads and
-writes of the function it is written in. The wait belongs to the runtime: the moment is held in
-its table, the runtime marks the node complete when the table takes the arrival, and only then
-do its successors become ready. The wait itself costs no execution unit; a back end that runs
-one node at a time may instead wait on its entry, which is the same wait with no other runnable
-work to overlap.
+schedule was late, so no moment read before the wait could have given it. Waiting is a **read**
+of the clock (design principles 3.3): it arrives when the clock reaches the moment and does
+not set one, ordered with the reads and writes of the function it is written in. The wait
+belongs to the runtime: the moment is held in its table, the runtime marks the node complete
+when the table takes the arrival, and only then do its successors become ready. The wait itself
+costs no execution unit; a back end that runs one node at a time may instead wait on its entry,
+which is the same wait with no other runnable work to overlap.
 
-- With effects: uses var clock.
+- With effects: uses clock.
 - Failure: fault `InvalidArgument` when t is not a number.
 - Example: `until(now() + 0.05)` gives `1791806400.30`
 
 #### `sleep`
 
 ```camel
-sleep: (seconds: float) => void uses var clock
+sleep: (seconds: float) => void uses [clock, var clock]
 ```
 
 Waits `seconds` seconds: `sleep(d)` is `until(now() + d)`, and nothing else.
 
-The body is a `sync` block, so the wait is a statement of one: waiting is a write of the clock
+The body is a `sync` block, so the wait is a statement of one: `now()` writes the clock
 (design principles 3.3), a statement that writes runs even when nothing reads it, and code
 written after the call is ordered after the wait it holds. A `d` that is not a number faults
 `InvalidArgument` (that is `until`'s check); a negative `d` names a moment already gone, so the
 wait is over when it starts.
 
-- With effects: uses var clock.
+- With effects: uses [clock, var clock].
 - Failure: fault `InvalidArgument` when seconds is not a number.
 - Example: `sleep(0.1)`
 
 #### `ticks`
 
 ```camel
-ticks: (seconds: float) => float.. panic uses var clock
+ticks: (seconds: float) => float.. panic uses [clock, var clock]
 ```
 
 The clock's arrivals every `seconds` seconds, as a stream.
@@ -8315,7 +8324,7 @@ A period that is not positive (zero, negative, or NaN) is refused as `InvalidArg
 stream is made: a stream in which no moment is later than the one before it has no first instant
 to plan.
 
-- With effects: uses var clock.
+- With effects: uses [clock, var clock].
 - Failure: fault `InvalidArgument` when seconds is not positive.
 - Example: `ticks(1.0)->take<3>->collect` gives `three planned instants, one second apart`
 
@@ -8346,37 +8355,37 @@ The moment a text gives when read with a strptime format; the fields are taken a
 #### `timed`
 
 ```camel
-timed: (f: ((x: T) => R uses var clock), x: T) => (R, float) uses var clock
+timed: (f: ((x: T) => R uses var clock), x: T) => (R, float) uses [clock, var clock]
 ```
 
 Runs `f(x)` once and answers its result with how long the call took, in seconds.
 
 The span is the difference of two `now()` moments taken around the call, and the parameter's type
-writes `uses var clock`, so the call through it is one write of the clock, ordered with the two
-reads the body makes (design principles 3.3). What `timed` answers is the result of this call, so
-the call cannot be computed early, moved, or merged with another, and a backend finishes the
-computation before it reads the clock again (design principles 3.4). `f` may be a pure function:
-a value with fewer resources fits a position that writes `clock` (5.2), and the call still takes
-its resources from the position it goes through.
+writes `uses var clock`, so the call through it is one write of the clock, ordered with the
+clock's reads and writes the body makes (design principles 3.3). What `timed` answers is the
+result of this call, so the call cannot be computed early, moved, or merged with another, and a
+backend finishes the computation before it reads the clock again (design principles 3.4). `f`
+may be a pure function: a value with fewer resources fits a position that writes `clock` (5.2),
+and the call still takes its resources from the position it goes through.
 
 `timeit` (module `bench`) is built on this: it repeats the measurement and reports the statistics
 a benchmark needs, and it does not read the clock itself.
 
-- With effects: uses var clock.
+- With effects: uses [clock, var clock].
 - Failure: fault `T` whatever `f(x)` raises, at the call's own position.
 - Example: `timed(func (x: int) => int { return x * x }, 7)` gives `(49, 0.000002)`
 
 #### `timed`
 
 ```camel
-timed: (f: (() => R uses var clock)) => (R, float) uses var clock
+timed: (f: (() => R uses var clock)) => (R, float) uses [clock, var clock]
 ```
 
 The no-argument form of `timed`: runs `f()` once and answers its result with how long the call
 took, in seconds. A function that takes nothing is a different call, so it is a different
 signature and not a value of the one above.
 
-- With effects: uses var clock.
+- With effects: uses [clock, var clock].
 - Failure: fault `T` whatever `f()` raises, at the call's own position.
 - Example: `timed(func () => int { return 6 * 7 })` gives `(42, 0.000002)`
 
@@ -8509,16 +8518,18 @@ Adds bytes to the end of the file at path; creating and errors as for `append_te
 #### `write_lines`
 
 ```camel
-write_lines: <path: string> (lines: string.. uses fs) => void! uses var fs
+write_lines: <path: string> (lines: string.. uses fs) => void! uses [fs, var fs]
 ```
 
 Writes `lines` to the file at path, each line followed by a line feed, including the last;
 creating the file and its parent directories when they are not there. Every line is written as
 soon as it is read from the stream: the file is created empty first, and each line is appended
 before the next one is taken. The value is handed on only after the stream has ended and every
-write has landed; a write that fails stops the consumption and hands on that error.
+write has landed; a write that fails stops the consumption and hands on that error. Taking a
+line reads the `fs` the stream was built on and appending writes it, so the declaration lists
+both: `uses [fs, var fs]`.
 
-- With effects: uses var fs.
+- With effects: uses [fs, var fs].
 - Failure: error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason (no space left included).
 - Example: `stream(['a', 'b'])->write_lines<'out/lines.txt'>`
 
@@ -8641,9 +8652,10 @@ delete; a file or a symbolic link is an error too.
 ## `io`: terminal input
 
 The terminal as a keyboard: what has been typed and not yet read, the keys themselves, and raw
-mode. Reading is a use of the resource `console`, so reads and the changes of mode keep their
-written order. `input` reads a whole line after writing its prompt; writing to the terminal is
-the prelude's (`print`, `println`, `eprintln`).
+mode. Taking input is both a read and a write of the resource `console` (design principles 3.3),
+so reads and the changes of mode keep their written order. `input` reads a whole line
+after writing its prompt; writing to the terminal is the prelude's (`print`, `println`,
+`eprintln`).
 
 #### `set_terminal_raw_mode`
 
@@ -8661,12 +8673,12 @@ off always succeeds. Raw mode is left again when the program ends.
 #### `input`
 
 ```camel
-input: (prompt: string) => string uses var console
+input: (prompt: string) => string uses [console, var console]
 ```
 
 Writes prompt to standard output and reads one line from standard input, without its line end.
 
-- With effects: uses var console.
+- With effects: uses [console, var console].
 - Example: `input('name: ')`
 
 #### `has_input`
@@ -8683,36 +8695,36 @@ Whether a key press is waiting to be read.
 #### `get_chars`
 
 ```camel
-get_chars: (max: int) => string panic uses var console
+get_chars: (max: int) => string panic uses [console, var console]
 ```
 
 Up to max characters of the input that is waiting, as text; the empty text when none is. A
 character is read whole, so max counts code points, not bytes.
 
-- With effects: uses var console.
+- With effects: uses [console, var console].
 - Failure: fault `InvalidArgument` when max is negative.
 - Example: `get_chars(3)` gives `at most three characters`
 
 #### `get_char`
 
 ```camel
-get_char: () => string? uses var console
+get_char: () => string? uses [console, var console]
 ```
 
 The next character of the input that is waiting; null when none is.
 
-- With effects: uses var console.
+- With effects: uses [console, var console].
 - Example: `get_char() ?? ''` gives `'w'`
 
 #### `clear_input_buffer`
 
 ```camel
-clear_input_buffer: () => void uses var console
+clear_input_buffer: () => void uses [console, var console]
 ```
 
 Discards the input that is waiting.
 
-- With effects: uses var console.
+- With effects: uses [console, var console].
 - Example: `clear_input_buffer()`
 
 <a id="process"></a>
@@ -8726,14 +8738,16 @@ Durations are seconds as a `float`, like `time::now`. The terminal is `io`'s, th
 #### `exit`
 
 ```camel
-exit: (code: int) => never uses var process
+exit: (code: int) => never uses var *
 ```
 
 Ends the program with the given exit code, after the buffered output is written and the
 external resources are released. Nothing that is written after the call runs. It gives no
 value at all: its type is the bottom type `never` (design principles 3.6).
+It writes every resource and reads none: an access that failed before the call still ends the
+program with the given code (design principles 3.3, `docs/design/evaluation/resources.cn.md` 7).
 
-- With effects: uses var process.
+- With effects: uses var *.
 - Example: `exit(2)`
 
 #### `user_name`
@@ -9133,14 +9147,14 @@ let r = ref(3)
 #### `fetch_add`
 
 ```camel
-fetch_add: (r: T&, n: T) => T uses var r when is_supported_by_fetch_add::<T>()
+fetch_add: (r: T&, n: T) => T uses [r, var r] when is_supported_by_fetch_add::<T>()
 ```
 
 Adds `n` to the box `r` points at and answers the content from before the add. One access of
 the reference, so two `fetch_add` calls in the rounds of an `each` never lose an addition. An
 integer wraps around on overflow, as `+` does.
 
-- With effects: uses var r.
+- With effects: uses [r, var r].
 - Example:
 
 ```camel
@@ -9152,14 +9166,14 @@ let r = ref(3)
 #### `set_if_null`
 
 ```camel
-set_if_null: (r: T?&, v: T) => bool panic uses var r
+set_if_null: (r: T?&, v: T) => bool panic uses [r, var r]
 ```
 
 Writes `v` into the box `r` points at when its content is `null`, and answers whether it wrote.
 One access of the reference: of several calls racing for one empty box, exactly one answers
 `true` and the box keeps that one's value.
 
-- With effects: uses var r.
+- With effects: uses [r, var r].
 - Example:
 
 ```camel
@@ -9171,7 +9185,7 @@ let r = ref::<int?>(null)
 #### `compare_and_set`
 
 ```camel
-compare_and_set: (r: T&, expected: T, new: T) => bool uses var r when is_supported_yet_by_compare_and_set::<T>()
+compare_and_set: (r: T&, expected: T, new: T) => bool uses [r, var r] when is_supported_yet_by_compare_and_set::<T>()
 ```
 
 Replaces the content of the box `r` points at with `new` when it equals `expected` by `==`,
@@ -9179,7 +9193,7 @@ and answers whether it replaced. One access of the reference, so a read-compute-
 retries until this answers `true` loses no update. Only the numbers, `bool` and `string` are
 supported yet: a reference to any other type is refused where the call is compiled.
 
-- With effects: uses var r.
+- With effects: uses [r, var r].
 - Example:
 
 ```camel
@@ -9329,6 +9343,8 @@ showing that calls really run at the same time.
 Nondeterministic: the result depends on whether another call is waiting at the same moment,
 which is the schedule's business and not the program's. Written for a property of the
 scheduler, never for a program's result.
+The call reads the meeting point as it was (who is waiting) and writes it (it joins and leaves),
+so the clause lists both: `uses [rendezvous_point, var rendezvous_point]`.
 
 - Failure: fault `InvalidArgument` when parties is below 1 or timeout is negative.
 - Example: `rendezvous(2, 1.0)` gives `2 when another call arrived in time`
@@ -10591,12 +10607,12 @@ ordered stays ordered. Both nodes are of the draft, and `new` is normally a node
 #### `erase`
 
 ```camel
-erase: (n: Node) => void uses var n
+erase: (n: Node) => void uses [n, var n]
 ```
 
 Removes a node whose value nobody reads.
 
-- With effects: uses var n.
+- With effects: uses [n, var n].
 - Failure: fault `InvalidArgument` when the value is read, when the node anchors its graph, when the node is of a published graph, or when the draft is over.
 - Example (a fragment, not compiled): `erase(n)`
 - Why it is not compiled: n is a node of the surrounding draft
@@ -10604,7 +10620,7 @@ Removes a node whose value nobody reads.
 #### `merge_attributes`
 
 ```camel
-merge_attributes: (kept: Node, other: Node) => bool uses [var kept, var other]
+merge_attributes: (kept: Node, other: Node) => bool uses [kept, var kept, other, var other]
 ```
 
 Merges the attributes of two nodes a rewrite is about to make one: the node `kept` keeps the
@@ -10618,7 +10634,7 @@ What it may not become is the plan's question: `attributes_merge` answers that o
 graphs, where this write cannot go. The pair is the only shape the two moments allow -- a plan
 read before a draft is open, and the set written inside it -- so it is two facts, not one.
 
-- With effects: uses [var kept, var other].
+- With effects: uses [kept, var kept, other, var other].
 - Failure: fault `InvalidArgument` when either node is of a published graph, when the two are not of the same draft, or when the draft is over.
 - Example (a fragment, not compiled): `merge_attributes(kept, n)`
 - Why it is not compiled: kept and n are nodes of the surrounding draft
@@ -10626,7 +10642,7 @@ read before a draft is open, and the set written inside it -- so it is two facts
 #### `eval`
 
 ```camel
-eval: (n: Node) => Node? uses var n
+eval: (n: Node) => Node? uses [n, var n]
 ```
 
 Evaluates the pure operator of the node over its constant operands and gives the node holding
@@ -10635,14 +10651,14 @@ node is no pure operation, or evaluating it faults). The node the answer names i
 put in place of `n` with `replace`. A constant expression that can only fault is left as written
 and warned about, as the C++ fold does.
 
-- With effects: uses var n.
+- With effects: uses [n, var n].
 - Example (a fragment, not compiled): `eval(n)`
 - Why it is not compiled: n is a node of the surrounding draft
 
 #### `order`
 
 ```camel
-order: (before: Node, after: Node) => void uses [var before, var after]
+order: (before: Node, after: Node) => void uses [before, var before, after, var after]
 ```
 
 Adds an ordering to the graph: when both nodes run, `before` runs before `after`. An order edge
@@ -10653,7 +10669,7 @@ one graph, and the edge is refused when the graph already computes `before` from
 is the cycle it would close. Ordering two nodes that are ordered that way already changes
 nothing and is not an error.
 
-- With effects: uses [var before, var after].
+- With effects: uses [before, var before, after, var after].
 - Failure: fault `InvalidArgument` when the two nodes are not of one graph, when either is gone, when either is of a published graph, or when the edge would form a cycle.
 - Example (a fragment, not compiled): `order(a, b)`
 - Why it is not compiled: a and b are nodes of the surrounding draft
@@ -10661,7 +10677,7 @@ nothing and is not an error.
 #### `inline`
 
 ```camel
-inline: (at: Node, fn: G, ...args) => Node uses var at when is_function::<G>()
+inline: (at: Node, fn: G, ...args) => Node uses [at, var at] when is_function::<G>()
 ```
 
 Splices the body of the function value `fn` into the region `at` is in and gives the node that
@@ -10683,7 +10699,7 @@ A function that takes no parameter is expanded with no argument, which is what
 expanded: the captures of a function are values of the frame the value was made in, and a splice
 into another graph cannot name them.
 
-- With effects: uses var at.
+- With effects: uses [at, var at].
 - Failure: fault `InvalidArgument` when the arguments do not match the function value's parameters, when the function value captures variables, when the node anchors its graph (`at` standing in a chain), when the body cannot be spliced, when `at` is of a published graph, or when the draft is over.
 - Example (a fragment, not compiled): `inline(n, func () { 0 })`
 - Example (a fragment, not compiled): `inline(n, func (y: int) { y + 1 }, 3)`
@@ -10692,7 +10708,7 @@ into another graph cannot name them.
 #### `inline_call`
 
 ```camel
-inline_call: (at: Node) => Node uses var at
+inline_call: (at: Node) => Node uses [at, var at]
 ```
 
 Expands the call `at` where it stands: the body of the function the call names is spliced into
@@ -10705,7 +10721,7 @@ names, so a pass that walks the calls of a program can expand one without holdin
 value it names. The captures of the callee come with that function value, the same way the
 parameters do.
 
-- With effects: uses var at.
+- With effects: uses [at, var at].
 - Failure: fault `InvalidArgument` when the node is not a call, when the callee of the call is not known in this graph (a call through a parameter, or through a closure still being assembled), or when the call is of the graph being edited (a recursion).
 - Example (a fragment, not compiled): `inline_call(n)`
 - Why it is not compiled: n is a call of the surrounding draft
@@ -10733,7 +10749,7 @@ read does not refuse a second time.
 #### `outline`
 
 ```camel
-outline: (ns: Node[]) => Node uses var ns
+outline: (ns: Node[]) => Node uses [ns, var ns]
 ```
 
 Collects a group of the graph's nodes into a function of its own and puts a call of it where the
@@ -10748,7 +10764,7 @@ and go out through one node, with no anchor of the graph in it, no access, no or
 place in a chain. A group that is not that is refused with the rule it broke, before anything of
 it is copied.
 
-- With effects: uses var ns.
+- With effects: uses [ns, var ns].
 - Failure: fault `InvalidArgument` when the group is empty, when its nodes are not all of one graph of the draft, when one of them anchors its graph, when one of them is no pure operation, when the group hands on no value or more than one, or when the draft is over.
 - Example (a fragment, not compiled): `outline(ns)`
 - Why it is not compiled: ns is a group of the surrounding draft's nodes
@@ -10756,7 +10772,7 @@ it is copied.
 #### `fuse`
 
 ```camel
-fuse: (consumer: Node) => Node? uses var consumer
+fuse: (consumer: Node) => Node? uses [consumer, var consumer]
 ```
 
 Fuses the for-loop `consumer` with the stream-delivering loop that is its iteration space: the
@@ -10779,7 +10795,7 @@ reader of the consumer's stream can ask for: a consumer whose value the graph re
 receives as a segment, and a consumer another loop reads, stay as they are. Any shape the
 operator does not recognise answers no node and changes nothing.
 
-- With effects: uses var consumer.
+- With effects: uses [consumer, var consumer].
 - Failure: fault `InvalidArgument` when the node is not a for loop, when it was removed, when it belongs to another graph, or when the draft is over.
 - Example (a fragment, not compiled): `fuse(c)`
 - Why it is not compiled: c is a for loop over a stream loop of the surrounding draft
@@ -10787,7 +10803,7 @@ operator does not recognise answers no node and changes nothing.
 #### `add_param`
 
 ```camel
-add_param: (like: Node) => Node uses var like
+add_param: (like: Node) => Node uses [like, var like]
 ```
 
 Adds a parameter to the draft's graph and gives the port node it is: a node of that graph's own
@@ -10805,7 +10821,7 @@ today (`type_of` gives a `TypeRef?`, and nothing in the language turns one into 
 The block form of 15.3 states it in the head instead, `add_param(d)`, and needs no argument
 here.
 
-- With effects: uses var like.
+- With effects: uses [like, var like].
 - Failure: fault `InvalidArgument` when `like` is not a node of the graph the draft edits, when it has no type, or when the draft is over.
 - Example (a fragment, not compiled): `add_param(n)`
 - Why it is not compiled: n is a node of the surrounding draft
@@ -10813,7 +10829,7 @@ here.
 #### `add_constant`
 
 ```camel
-add_constant: (g: Graph, value: T) => Node uses var g when is_ordered::<T>()
+add_constant: (g: Graph, value: T) => Node uses [g, var g] when is_ordered::<T>()
 ```
 
 Adds a value to the graph's static values and gives the node that holds it. The value is a
@@ -10822,7 +10838,7 @@ creates may be live at a safepoint where its draft is not traced. The permanent 
 values for the life of the process, so the copy carries no count: the draft's static slot and
 the graph's pool hold it without a reference to give back.
 
-- With effects: uses var g.
+- With effects: uses [g, var g].
 - Example: `edit d from (func (x: int) => int { x + 1 }) { let c = add_constant(d, 7) }`
 
 #### `operator edit`
@@ -10996,19 +11012,21 @@ The single-rule form `matches<r>(d)` is the one-rule set.
 #### `apply`
 
 ```camel
-apply: <rules: Rule[]> (n: Node) => bool panic uses var n
-apply: <rules: Rule[], by: (n: Node) => float> (n: Node) => bool panic uses var n
-apply: <rules: Rule> (n: Node) => bool panic uses var n
+apply: <rules: Rule[]> (n: Node) => bool panic uses [n, var n]
+apply: <rules: Rule[], by: (n: Node) => float> (n: Node) => bool panic uses [n, var n]
+apply: <rules: Rule> (n: Node) => bool panic uses [n, var n]
 ```
 
 Applies `rules` once at `n`, the current writing of a node of an `edit` block, and answers
 whether an application landed. The first binding of the first valid canonical candidate is
 taken; a collision between rules is chosen by `by`, and an absent `by` with several additive
 writings is an error. A rule that does not match, whose condition is false, or whose
-application is refused leaves the draft as it was and answers false.
+application is refused leaves the draft as it was and answers false. Both the answer and what
+is written depend on the draft as it was, so the call reads the draft and writes it:
+`uses [n, var n]`.
 The single-rule form `apply<r>(n)` is the one-rule set.
 
-- With effects: uses var n.
+- With effects: uses [n, var n].
 - Example (a fragment, not compiled): `apply<rules>(n)`
 - Why it is not compiled: `rules` and `n` are a rule set and a node of the surrounding edit block
 
@@ -11414,7 +11432,7 @@ type and structure, and where a data block lives is not observable.
 #### `run_preferred_resident`
 
 ```camel
-run_preferred_resident: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => f32 uses var driver
+run_preferred_resident: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => f32 uses [driver, var driver]
 ```
 
 Runs the function through the device path the pipeline prepared for it -- the device when a
@@ -11423,7 +11441,7 @@ array result keeps its data block on the device until `download` or a host read)
 operator `tiles::compile` inserts for an outlined region and the tests use; a program asks for
 the device with `#on(tiles::gpu(0))`, not with this.
 
-- With effects: uses var driver.
+- With effects: uses [driver, var driver].
 - Example: `(f32(2.0), f32(3.0))->run_preferred_resident<func (a: f32, b: f32) => f32 { a + b }>` gives `an ordinary f32`
 
 #### `source`
@@ -11452,13 +11470,13 @@ the values it would keep on the device.
 #### `benchmark`
 
 ```camel
-benchmark: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses var driver
+benchmark: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses [driver, var driver]
 ```
 
 Times the function on the device, and on the host for comparison, and gives the report as JSON
 text.
 
-- With effects: uses var driver.
+- With effects: uses [driver, var driver].
 - Example: `(f32(2.0), f32(3.0))->benchmark<func (a: f32, b: f32) => f32 { a + b }>`
 
 #### `regions`
@@ -11490,33 +11508,33 @@ CUDA ordinals; `tiles::compile` claims the `tiles.gpu` places and refuses an ind
 #### `available`
 
 ```camel
-available: () => bool uses var driver
+available: () => bool uses [driver, var driver]
 ```
 
 Whether this machine can run a program on a CUDA device: false when the driver, the toolkit or
 a visible device is missing. A capability question only -- a device the run names with
 `--devices` and that is not there is a fault at start-up, never `false`.
 
-- With effects: uses var driver.
+- With effects: uses [driver, var driver].
 - Example: `available()`
 
 #### `device`
 
 ```camel
-device: () => string! uses var driver
+device: () => string! uses [driver, var driver]
 ```
 
 A description of the CUDA device the run selects: its ordinal, name, compute capability and
 memory.
 
-- With effects: uses var driver.
+- With effects: uses [driver, var driver].
 - Failure: error value `DeviceUnavailable` when this build or this machine has no CUDA device.
 - Example: `device() !! 'no device'`
 
 #### `memory_stats`
 
 ```camel
-memory_stats: () => string! uses var driver
+memory_stats: () => string! uses [driver, var driver]
 ```
 
 The selected device's Tiles memory pool as JSON. `live_bytes` is checked-out capacity,
@@ -11524,21 +11542,21 @@ The selected device's Tiles memory pool as JSON. `live_bytes` is checked-out cap
 `peak_live_bytes`, `peak_idle_bytes`, and `peak_reserved_bytes` are high-water marks since
 this pool was created. Capacity is measured after rounding to pool size classes.
 
-- With effects: uses var driver.
+- With effects: uses [driver, var driver].
 - Failure: error value `DeviceUnavailable` when this run has no CUDA device.
 - Example: `memory_stats() !! 'no device'`
 
 #### `synchronize`
 
 ```camel
-synchronize: () => void panic uses var driver
+synchronize: () => void panic uses [driver, var driver]
 ```
 
 Wait for previously issued CUDA work in this process's primary context on the
 selected device. This includes work on independent streams and copies no data.
 A run selecting the host cannot synchronize a CUDA device.
 
-- With effects: uses var driver.
+- With effects: uses [driver, var driver].
 - Example: `synchronize()`
 
 #### `compile`
@@ -11702,9 +11720,10 @@ the integers take an int that fits and not a bool or a float, the floats take a 
 and refuse a number the type cannot hold, `string` takes a str and not bytes.
 
 Python code can do anything, including write files and print, and the interpreter holds state
-between calls. So no function here names a resource of its own: each is a use of everything, in
-the written order, never folded, merged or dropped, and it runs when its result is needed or it
-is in a `sync` block. Whatever Python itself refuses -- an exception, a missing module, a missing
+between calls. So no function here names a resource of its own: each is a use of everything, read
+and written (`uses [*, var *]`), in the written order, never folded, merged or dropped, and it
+runs when its result is needed or it is in a `sync` block. Whatever Python itself refuses -- an
+exception, a missing module, a missing
 attribute -- is an error value of kind `PythonError` whose message is the exception, its text and
 its traceback, never a fault of Camel's.
 
@@ -13165,7 +13184,7 @@ Reads the function's graph and writes nothing outside the program: the operator 
 #### `run`
 
 ```camel
-run: <model: Model<F>> (args: A) => ResultOf<F>! uses var fs when is_function::<F>()
+run: <model: Model<F>> (args: A) => ResultOf<F>! uses [fs, var fs] when is_function::<F>()
 ```
 
 Runs a model on the arguments its function takes, given the way `model` took their example:
@@ -13179,7 +13198,7 @@ The result type is the function's own (`ResultOf<F>!`). `A` stands for the argum
 declaration cannot write a rest parameter with a type, so the declaration names one parameter and
 the kernel reads the arguments as the function's parameter list.
 
-- With effects: uses var fs.
+- With effects: uses [fs, var fs].
 - Failure: error value `ExportUnsupported` when the runtime the model targets is unavailable, or its session cannot be loaded or run.
 - Example:
 

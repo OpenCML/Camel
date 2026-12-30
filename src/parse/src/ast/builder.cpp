@@ -916,9 +916,15 @@ Value Builder::visitResourceClause(cst::ResourceClause context) {
     }
     for (const auto entry : context->all<cst::UsesEntry>()) {
         // One resource, and whether it is written with `var` (design principles 3.3): the entry
-        // reads the resource without it and writes the resource with it. The entry's own token
-        // range goes with it, so a clause that breaks the rule is reported where the word belongs.
+        // reads the resource without it and writes the resource with it. An entry that names no
+        // resource is the `*` every resource is written as (docs/reference/evaluation.cn.md 6.6).
+        // The entry's own token range goes with it, so a clause that breaks the rule is reported
+        // where the word belongs.
         const auto ident = entry->get<cst::IdentRef>();
+        if (!ident) {
+            clause->addUseStar(entry->has(TK::KwVar), extractTokenRangeFromContext(entry));
+            continue;
+        }
         clause->addUse(
             value_cast<Reference>(visitIdentRef(ident)),
             entry->has(TK::KwVar),

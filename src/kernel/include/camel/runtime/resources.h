@@ -92,7 +92,11 @@ struct NodeAccess {
     /// The access is the reading of a function value handed to a call whose own resources are
     /// open: it stands for what that value's caller may run, not for a resource this node names.
     bool open = false;
-    /// The access is the synthetic reading of an outside effect when no access names one.
+    /// The access is the "global" reading: it meets every resource, whatever its class or name.
+    /// Two things read that way: the `*` entry of a signature (`uses *`, `uses var *`, `uses [*,
+    /// var *]`) and the synthetic reading of an outside effect when no access names one. It is no
+    /// resource an operand or a name could be bound to, so such an access always carries
+    /// `anyValue`.
     bool global = false;
 
     bool operator==(const NodeAccess &) const = default;
@@ -146,6 +150,8 @@ class FunctionArgumentSink {
     virtual void ambientUse(const sem::ResourceSignature::AmbientUse &use) = 0;
     virtual void parameterUse(const sem::ResourceSignature::ParamUse &use) = 0;
     virtual void anyOf(sem::ResourceClass cls)                             = 0;
+    /// The value's clause wrote `*`: every resource, with this access.
+    virtual void anyResource(sem::AccessMode mode)                         = 0;
     virtual void external(bool value)                                      = 0;
     virtual void spelling(bool value)                                      = 0;
 };
@@ -192,6 +198,11 @@ struct GraphFootprint {
     /// It touches resources it cannot name (an undeclared operator on a value of unknown origin,
     /// a call through a value): any resource of the classes listed may be read and written.
     std::vector<sem::ResourceClass> anyOf;
+    /// It reaches every resource, with this access: a call of a `uses *`/`uses var *` function or
+    /// operator, and the conservative reading of an operator that declares nothing (`[*, var *]`).
+    /// The access is the "global" one of `NodeAccess::global`, kept as one entry of its own so its
+    /// mode reaches the signature a body publishes.
+    std::optional<sem::AccessMode> anyResource;
     /// Where the graph's return value comes from (docs/design/evaluation/resources.cn.md 6): Fresh
     /// when it makes one, Same when it returns one of its norm ports (directly, through a GATE or
     /// through a call that returns the parameter), Unknown otherwise. A `Same` names the norm port.

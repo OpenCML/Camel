@@ -340,6 +340,11 @@ std::string resourceClause(const sem::ResourceSignature &sig, const FunctionType
         for (sem::ResourceClass cls : sig.anyOf) {
             out += "y" + std::to_string(static_cast<int>(cls));
         }
+        // `*` is one entry of its own: the access mode is part of the promise. A signature that
+        // wrote none writes nothing, so the mangled form of every other signature is unchanged.
+        if (sig.anyResource.has_value()) {
+            out += "S" + std::to_string(static_cast<int>(*sig.anyResource));
+        }
         out += sig.external ? "e" : "-";
         out += sig.spelling ? "s" : "-";
         out += sig.onlySet ? "O" : "-";

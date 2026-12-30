@@ -20,9 +20,10 @@
  * and refuse a number the type cannot hold, `string` takes a str and not bytes.
  *
  * Python code can do anything, including write files and print, and the interpreter holds state
- * between calls. So no function here names a resource of its own: each is a use of everything, in
- * the written order, never folded, merged or dropped, and it runs when its result is needed or it
- * is in a `sync` block. Whatever Python itself refuses -- an exception, a missing module, a missing
+ * between calls. So no function here names a resource of its own: each is a use of everything, read
+ * and written (`uses [*, var *]`), in the written order, never folded, merged or dropped, and it
+ * runs when its result is needed or it is in a `sync` block. Whatever Python itself refuses -- an
+ * exception, a missing module, a missing
  * attribute -- is an error value of kind `PythonError` whose message is the exception, its text and
  * its traceback, never a fault of Camel's.
  *

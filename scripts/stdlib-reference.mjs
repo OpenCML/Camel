@@ -2435,7 +2435,10 @@ function describeAccesses(accesses) {
 // as "with 0" or "norm 1" -- or a resource outside the program, which the operator names with its
 // module (`uses driver` in module `tiles` is `tiles:driver`). Both directions are compared: an item
 // the operator does not touch, and a resource it touches that the clause does not name. Purity is
-// the empty list, so `pure` is compared the same way.
+// the empty list, so `pure` is compared the same way. An item `*` names every resource (design
+// principles 3.3; docs/reference/evaluation.cn.md 6.6): the operator states that as its one
+// "global" access (`externalGlobal`, printed as `global`), so `*` meets it and no named item
+// names it -- `process::exit` is declared `uses var *` and registers the global write.
 function compareAccesses(entry, op, declared, declaredPure) {
     const problems = []
     const where = `${entry.file}:${entry.line}: '${entry.name}' (${op.uri})`
@@ -2509,6 +2512,22 @@ function compareAccesses(entry, op, declared, declaredPure) {
     for (const item of declared) {
         if (functionName !== null && item.name === functionName) {
             functionCovered = true
+            continue
+        }
+        // `*` is every resource, which the record states as the one global access
+        // (`externalGlobal`): either side without the other is a different promise, and a `*`
+        // item covers every ambient access the record lists (the global one included).
+        if (item.name === '*') {
+            const every = ambient.filter((one) => one.name === 'global')
+            if (every.length === 0) {
+                problems.push(`${where} declares \`uses ${item.write ? 'var ' : ''}*\` but the operator touches no such resource`)
+                continue
+            }
+            for (const one of ambient) covered.add(one.name)
+            const modes = every.map((one) => one.mode)
+            if (item.write && modes.every((mode) => mode === 'read')) {
+                problems.push(`${where} declares a write of \`*\` and the operator only reads it`)
+            }
             continue
         }
         const access = byName.get(item.name)
@@ -4673,6 +4692,45 @@ function selfTest() {
         claimedResult('(f: <W...>(N...) => float) => <W...>(N...) => gradient of W0').trim() ===
             '<W...>(N...) => gradient of W0',
         'a generic-binder function result with no resource clause was read from its terminal phrase instead of the declaration arrow',
+    )
+    // `*` is every resource, and the record states it as the one global access `externalGlobal`
+    // makes: `uses var *` meets it, a named item does not, and a read of every resource is an
+    // upper bound on an operator that writes every resource. `process::exit` is the declaration
+    // this compares (design principles 3.3, docs/design/evaluation/resources.cn.md 7).
+    const exitEntry = {
+        name: 'exit',
+        uri: 'process:exit',
+        module: 'process',
+        with: [],
+        norm: ['code: int'],
+        file: 'src/stdlib/process.cml',
+        line: 21,
+    }
+    const exitOp = {
+        uri: 'process:exit',
+        with: 0,
+        norm: 1,
+        accesses: [{ binding: 'ambient', name: 'global', mode: 'write' }],
+    }
+    const starWrite = declaredAccesses('(code: int) => never uses var *')
+    check(
+        starWrite !== null && starWrite.length === 1 && starWrite[0].name === '*' && starWrite[0].write === true,
+        'the `uses var *` clause was not read as a write of every resource',
+    )
+    const starProblems = compareAccesses(exitEntry, exitOp, starWrite, false)
+    check(
+        starProblems.length === 0,
+        `uses var * did not meet the operator's global write: ${starProblems.join(' | ')}`,
+    )
+    const namedProblems = compareAccesses(exitEntry, exitOp, declaredAccesses('(code: int) => never uses var process'), false)
+    check(
+        namedProblems.length === 2,
+        `a declaration naming one resource agreed with an operator that writes every resource: ${namedProblems.join(' | ')}`,
+    )
+    const readOnlyOp = { ...exitOp, accesses: [{ binding: 'ambient', name: 'global', mode: 'read' }] }
+    check(
+        compareAccesses(exitEntry, readOnlyOp, starWrite, false).some((problem) => problem.includes('declares a write of `*` and the operator only reads it')),
+        'a write of every resource was not refused on an operator that only reads every resource',
     )
     if (failures.length > 0) {
         for (const failure of failures) console.log(`SELF-TEST: ${failure}`)

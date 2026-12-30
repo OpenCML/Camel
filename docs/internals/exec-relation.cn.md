@@ -90,7 +90,7 @@
 
 **`ArrivalTable`**（`src/kernel/core/arrival_table.cpp`）属于一个 `Context`，项按截止时刻升序持有。`waitFor(deadline)` 阻塞型；`registerWait(deadline, onArrival)` 回调型，给能在节点处停下的调度器，返回不复用的 `WaitId`，回调不得阻塞、只记下到达并让续行可运行，截止已过则返回前就回调；`forget(id)` 撤销未取走的项。真实时间下驱动线程睡到最早截止，一次读钟取走所有到期项；虚拟钟从 0.0 起，只在调度器没有可运行节点时由它调 `advanceVirtualClock()` 前进到最早截止并取走那一刻到期的全部项。`ClockRunScope` 包住一次运行，嵌套共享最外层模式；`endRun` 清掉未取走的项，阻塞型等待者以运行结束时刻作答并被唤醒。
 
-**算子接到表上**：`time::now` 读 `ctx.arrivalTable().now()`，读时钟按外部资源规则是写（`src/stdlib/time.cml` 里 `now`、`until` 都 `uses var clock`，不合并、不折叠）。`time::until` 的内核阻塞，`waitFor` 前建 `mm::BlockingWaitScope` 告诉回收器。能停下的调度器靠语义事实 `arrivesLater`（`src/kernel/include/camel/core/operator_semantics.h`）与到达钩子 `ArrivalHook`：钩子从实参形成 `ArrivalRequest{deadline}` 而不跑内核，实参有问题时抛的故障与内核相同。建图器对没有任何东西用到的等待发警告，判据读 `arrivesLater`。
+**算子接到表上**：`time::now` 读 `ctx.arrivalTable().now()`，取一个时刻既读又写时钟，等待只读时钟（`src/stdlib/time.cml` 里 `now` 是 `uses [clock, var clock]`，`until` 是 `uses clock`；不合并、不折叠）。`time::until` 的内核阻塞，`waitFor` 前建 `mm::BlockingWaitScope` 告诉回收器。能停下的调度器靠语义事实 `arrivesLater`（`src/kernel/include/camel/core/operator_semantics.h`）与到达钩子 `ArrivalHook`：钩子从实参形成 `ArrivalRequest{deadline}` 而不跑内核，实参有问题时抛的故障与内核相同。建图器对没有任何东西用到的等待发警告，判据读 `arrivesLater`。
 
 
 ## 9. 流的运行时

@@ -196,16 +196,18 @@ export native func matches(d: Graph) => Match<rules>[] panic uses d from 'rewrit
 /// whether an application landed. The first binding of the first valid canonical candidate is
 /// taken; a collision between rules is chosen by `by`, and an absent `by` with several additive
 /// writings is an error. A rule that does not match, whose condition is false, or whose
-/// application is refused leaves the draft as it was and answers false.
+/// application is refused leaves the draft as it was and answers false. Both the answer and what
+/// is written depend on the draft as it was, so the call reads the draft and writes it:
+/// `uses [n, var n]`.
 /// The single-rule form `apply<r>(n)` is the one-rule set.
 /// @example-fragment `rules` and `n` are a rule set and a node of the surrounding edit block
 /// @example apply<rules>(n)
 with <rules: Rule[]>
-export native func apply(n: Node) => bool panic uses var n from 'rewrite:apply'
+export native func apply(n: Node) => bool panic uses [n, var n] from 'rewrite:apply'
 with <rules: Rule[], by: (n: Node) => float>
-export native func apply(n: Node) => bool panic uses var n from 'rewrite:apply'
+export native func apply(n: Node) => bool panic uses [n, var n] from 'rewrite:apply'
 with <rules: Rule>
-export native func apply(n: Node) => bool panic uses var n from 'rewrite:apply'
+export native func apply(n: Node) => bool panic uses [n, var n] from 'rewrite:apply'
 
 /// Applies the rearranging rules too, for at most `rounds` rounds, and leaves the function with
 /// every writing the saturation found; `extract` chooses among them. `protect_faults` selects

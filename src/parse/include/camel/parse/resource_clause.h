@@ -12,8 +12,10 @@
  * to: a name that is one of those parameters is a resource variable (`ResourceKey::parameter`), and
  * any other name is a resource by the name it is written under (`ResourceKey::external`) --
  * resolving that name to what a declaration gave it belongs to the steps that read the
- * declarations, not here. An entry with `var` is a write and one without is a read. `pure` is the
- * shorthand for "only *", and a clause with neither `uses` nor `pure` is open.
+ * declarations, not here. An entry with `var` is a write and one without is a read; a function
+ * that both reads and writes a resource lists both entries. The entry `*` is every resource, kept
+ * as the key named `*` (docs/reference/evaluation.cn.md 6.6). `pure` is the shorthand for "only
+ * *", and a clause with neither `uses` nor `pure` is open.
  *
  * `panic` and `spelling` are written inside the same clause but are not accesses: a clause that
  * writes one of them and no `uses` promises nothing about resources, so it reads as open and the

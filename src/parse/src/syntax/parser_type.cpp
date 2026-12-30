@@ -621,18 +621,25 @@ void ParserImpl::parseResourceClause() {
     close(m, NK::ResourceClause);
 }
 
-/// usesEntry : 'var'? identRef
+/// usesEntry : 'var'? ( identRef | '*' )
 ///
 /// One resource of the clause, written the way a parameter is (design principles 3.3): without
-/// `var` the call reads it, with `var` it writes it. `var` is a reserved word, so an entry that
-/// starts with it can only be the written one; a resource whose name is `var` cannot be named in
-/// a clause, as it cannot be named anywhere.
+/// `var` the call reads it, with `var` it writes it, and a function that both reads and writes a
+/// resource lists both entries. `*` is every resource: `uses *` reads every one, `uses var *`
+/// writes every one, and `uses [*, var *]` does both (docs/reference/evaluation.cn.md 6.6);
+/// `process::exit` is the one standard declaration that writes every resource. `var` is a
+/// reserved word, so an entry that starts with it can only be the written one; a resource whose
+/// name is `var` cannot be named in a clause, as it cannot be named anywhere.
 void ParserImpl::parseUsesEntry() {
     const size_t m = mark();
     if (cur_ == TK::KwVar) {
         bump();
     }
-    parseIdentRef(NK::IdentRef);
+    if (cur_ == TK::Star) {
+        bump();
+    } else {
+        parseIdentRef(NK::IdentRef);
+    }
     close(m, NK::UsesEntry);
 }
 

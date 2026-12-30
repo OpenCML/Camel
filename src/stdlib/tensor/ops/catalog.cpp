@@ -34,7 +34,9 @@ void declareResourcesAndDefinitions() {
         "tensor",
         {
             {"show", externalAmbient("console", AccessMode::Write)},
-            {"save_npy", externalAmbient("fs", AccessMode::ReadModifyWrite)},
+            // `save_npy` writes the array's bytes, which its argument owns: the write is not a
+            // read of what the file held before (`uses var fs`).
+            {"save_npy", externalAmbient("fs", AccessMode::Write)},
             {"set_num_threads", externalAmbient("tensor:threads", AccessMode::Write)},
             {"num_threads", externalAmbient("tensor:threads", AccessMode::Read)},
             {"gemm_threads", externalAmbient("tensor:threads", AccessMode::Read)},

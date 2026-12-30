@@ -58,11 +58,14 @@ func every_member_ckpt::<T>() => bool {
 /// destination that does not exist is created; one that does is replaced; a symbolic link there is
 /// refused. If the process dies between the two renames, `load_tree` reads the sibling and the
 /// next `save_tree` restores it before replacing it. Only one writer may save to a directory at a
-/// time; one of two racing saves fails, and a reader still sees a complete checkpoint.
+/// time; one of two racing saves fails, and a reader still sees a complete checkpoint. Because the
+/// call reads what is at the destination before it writes -- to refuse a symbolic link, to restore
+/// an interrupted save, and to keep the old directory beside the new one -- its declaration lists
+/// the read as well as the write: `uses [fs, var fs]`.
 /// @fails error value `PermissionDenied` when the file system refuses a write; error value `IOError` when the directory cannot be written or published, or a symbolic link is in the way
 /// @example { w: 1.0, step: 10 }->save_tree<dir: 'out/ckpt'>
 with <dir: string, dataset_manifest_sha256: string? = null>
-export native func save_tree::<T>(tree: T) => void! panic uses var fs
+export native func save_tree::<T>(tree: T) => void! panic uses [fs, var fs]
     when has_ckpt_form::<T>() from 'ckpt:save_tree'
 
 /// Reads a tree of the type T back from a directory `save_tree` wrote, checking the structure, the

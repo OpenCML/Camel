@@ -54,7 +54,7 @@ const pair = (label, found) => {
   assert(ordered(found[0][1], found[1][1]), `${label}: the two calls are not ordered by control: ${found.map((m) => m[0]).join(' | ')}; orders: ${orders.map((m) => m[0]).join(' | ')}`)
 }
 
-const handles = nodes(/^RESOURCES node \S+ (\d+) FUNC consume: rmw handle \S+::Stream \(node (\d+)\); result unknown$/)
+const handles = nodes(/^RESOURCES node \S+ (\d+) FUNC consume: write handle \S+::Stream \(node (\d+)\); result unknown$/)
 pair('consume', handles)
 assert(handles[0][2] === handles[1][2], `consume: the two calls name different values: ${handles[0][0]} | ${handles[1][0]}`)
 
@@ -62,7 +62,7 @@ assert(handles[0][2] === handles[1][2], `consume: the two calls name different v
 // hands one back, and the second takes the first one's result, which is the order between them (a data
 // edge, not a resource). The reading lists no access for them; the printed cell is the check.
 
-const ambient = nodes(/^RESOURCES node \S+ (\d+) FUNC tick: rmw ambient console; rmw ambient db; external$/)
+const ambient = nodes(/^RESOURCES node \S+ (\d+) FUNC tick: write ambient console; write ambient db; external$/)
 assert(ambient.length === 2, `tick: expected two calls of the group, got ${ambient.map((m) => m[0]).join(' | ')}; all nodes: ${allNodes}`)
 pair('tick', ambient)
 
@@ -533,6 +533,16 @@ expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_output_contains = ["err_write_entry_reaches.cml:5:", "() => int uses var fs"]
 
 [[tests]]
+name = "uses.write_entry_only_refuses_read"
+desc = "`uses var c` promises a write of `c` and no read of it: a body that reads `c` through `state::get` reaches past the promise, so the declaration is refused where it is written and the report names the read `c` and the clause `uses var c`. The same body with `uses [c, var c]` keeps its promise."
+kind = "negative"
+case = "../../../cases/effects/err_uses_var_c_reads.cml"
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_diagnostic_code = "0x030001F1"
+expect_output_contains = ["err_uses_var_c_reads.cml:12:", "uses var c", "does not keep its resource promise", "c"]
+
+[[tests]]
 name = "readonly.entry_is_a_read"
 desc = "A clause reads a resource its module declares `readonly`: `uses graph` on `twice`, not `uses var graph`. The declaration reaches the clause through the module, so the entry is a read of an external resource like `clock`'s, and a promise wider than the body is not a violation -- the program compiles and prints 42."
 case = "../../../cases/effects/readonly_resource_read.cml"
@@ -565,8 +575,8 @@ assert(out === want, `unexpected output: ${out}`)
 timeout_ms = 30000
 
 [[tests]]
-name = "clock.clause_promises_the_write"
-desc = "Taking a moment from the clock is a write of it, so a function whose clause says `uses var clock` keeps its promise and prints `1`."
+name = "clock.clause_promises_the_read_and_write"
+desc = "Taking a moment from the clock reads and writes it, so a function whose clause says `uses [clock, var clock]` keeps its promise and prints `true`."
 case = "../../../cases/effects/clock_clause_is_a_write.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -575,9 +585,19 @@ expect_stdout_exact = "true\n"
 
 [[tests]]
 name = "clock.clause_read_is_refused"
-desc = "The same body with `uses clock`: the call writes the clock, so the read-only promise is refused where it is written, and the diagnostic names the resource."
+desc = "The same body with `uses clock`: the call reads and writes the clock, so the read-only promise is refused where it is written, and the diagnostic names the resource."
 kind = "negative"
 case = "../../../cases/effects/clock_clause_read_is_refused.cml"
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_diagnostic_code = "0x030001F1"
+expect_output_contains = ["clock"]
+
+[[tests]]
+name = "clock.clause_write_only_is_refused"
+desc = "The same body with `uses var clock`: the call reads the clock as well as writing it, so the write-only promise is refused where it is written, and the diagnostic names the resource."
+kind = "negative"
+case = "../../../cases/effects/clock_clause_write_only_is_refused.cml"
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -770,13 +790,13 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_exact = "5\n5\n"
 [[tests]]
-name = "handle.uses_var_keeps_the_read"
-desc = "The body without a clause reads the box, adds one and writes it back; the body with `uses var c` only writes it. A write whose value faults comes before either call; both calls count a read after that write, so the fault reaches both calls and neither box is bumped. The boxes keep `10` and `20` on the four back ends."
-case = "../../../cases/effects/uses_var_handle_keeps_the_read.cml"
+name = "handle.uses_var_writes_without_reading"
+desc = "The body without a clause reads the box, adds one and writes it back; the body with `uses var c` only writes it. A write whose value faults comes before either call: the fault stops the inferred call through the read it makes before its write, so the inferred box keeps `10`, and does not stop the declared call, whose promise is the write alone, so the declared box takes `99`. The four back ends print the same."
+case = "../../../cases/effects/uses_var_handle_writes_without_reading.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_stdout_exact = "inferred 10\ndeclared 20\n"
+expect_stdout_exact = "inferred 10\ndeclared 99\n"
 [[tests]]
 name = "clock.unused_wait_warns"
 desc = "`until(t)` written where nothing uses it: no value reads the moment it gives, and it is not a statement of a `sync` block, so the wait is not executed (design principles 3.3). The body gives `void`, so what it ends with is not the program's result either. The warning is on stderr and the program still builds (exit 0)."
@@ -907,6 +927,41 @@ case = "../../../cases/effects/err_uses_only_callback_counted.cml"
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_output_contains = ["does not keep its resource promise: fs"]
+
+[[tests]]
+name = "uses_only.callback_calls_exit"
+desc = "`uses only [fs]` is checked at instantiation: `stop` calls `process::exit`, which writes every resource, so handing `stop` to `guarded` is refused at the call -- the value reaches `*`, which the list leaves out. The refusal names the write, `*`, and the list."
+kind = "negative"
+case = "../../../cases/effects/err_uses_only_callback_calls_exit.cml"
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesOnlyViolated"
+expect_diagnostic_code = "0x03000249"
+expect_output_contains = ["'*'", "uses only [fs]", "a write to"]
+
+[[tests]]
+name = "print_only.clause_and_inferred_same_result"
+desc = "A function that only prints is the same whether its declaration writes `uses var console` or leaves the clause to inference: both print, and neither type is a read of `console`."
+case = "../../../cases/effects/print_only_clause_and_inferred.cml"
+args = ["${case}", "std::nvm"]
+expect_stdout_exact = "written\ninferred\n"
+expect_output_not_contains = ["[console, var console]"]
+
+[[tests]]
+name = "print_only.clause_and_inferred_same_graph"
+desc = "The graph is the same too: in the GIR the `Function` nodes of `written` and `inferred` both carry the type `() => void uses var console` -- a write-only promise -- and no node prints `console` as read or as read and written."
+case = "../../../cases/effects/print_only_clause_and_inferred.cml"
+args = ["${case}", "std::gir", "std::nop"]
+verify_script = """
+const t = input.normalized.stdout
+const valueOf = (name) => t.split('\n').filter((l) => l.includes('Function(graph=' + name + ',')).join(' | ')
+for (const name of ['written', 'inferred']) {
+  const line = valueOf(name)
+  assert(line !== '', 'no Function node for ' + name + ' in the GIR')
+  assert(line.includes('value_type="() => void uses var console"'), name + ' is ' + line)
+}
+assert(!/\[console, var console\]/.test(t), "console printed as read and written")
+assert(!/uses \[console/.test(t), "console printed as read")
+"""
 
 [[tests]]
 name = "uses.function_entries"

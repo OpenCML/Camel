@@ -260,7 +260,7 @@ const expect = {
   'std:io/eprintln': 'write ambient console; external',
   'io:input': 'rmw ambient console; write ambient console; external',
   'fs:read_bytes': 'read ambient fs; external',
-  'fs:write_bytes': 'rmw ambient fs; external',
+  'fs:write_bytes': 'write ambient fs; external',
   'rand:seed': 'write ambient rng; external',
   'rand:next_key': 'rmw ambient rng; external',
 }
@@ -310,21 +310,21 @@ const expect = {
   'io:has_input': 'read ambient console; external',
   'io:set_terminal_raw_mode': 'write ambient console; external',
   'fs:read_bytes': 'read ambient fs; external',
-  'fs:write_bytes': 'rmw ambient fs; external',
+  'fs:write_bytes': 'write ambient fs; external',
   'rand:seed': 'write ambient rng; external',
   'rand:next_key': 'rmw ambient rng; external',
-  'time:now': 'write ambient clock; external',
-  'time:until': 'write ambient clock; external',
+  'time:now': 'rmw ambient clock; external',
+  'time:until': 'read ambient clock; external',
   'env:get_env': 'read ambient env; external',
   'process:user_name': 'read ambient env; external',
-  'process:exit': 'rmw ambient process:process; external',
+  'process:exit': 'write unknown global region unknown; external',
   'test_support:rendezvous': 'rmw ambient rendezvous_point; external',
   'test_support:thread_count': 'read ambient process:process; external',
   'test_support:cpu_seconds': 'read ambient process:process; external',
   'ckpt:load_tree': 'read ambient fs; write ambient console; external',
   'ckpt:save_tree': 'rmw ambient fs; external',
   'tensor:show': 'write ambient console; external',
-  'nn:save_params': 'rmw ambient fs; external',
+  'nn:save_params': 'write ambient fs; external',
   'tiles:upload': 'none',
   'tiles:download': 'none',
 }
@@ -436,8 +436,8 @@ verify_script = """
   const out = input.normalized.stdout
   const said = out.split('\n').filter((l) => l.includes('int&') && l.includes('uses'))
   assert(said.length === 1, `one declaration was printed: ${said.join(' | ')}`)
-  assert(said[0].endsWith('uses var c'),
-    `the second writing widens the promise to a write of the handle: ${said[0]}`)
+  assert(said[0].endsWith('uses [c, var c]'),
+    `the second writing widens the promise to a read and a write of the handle: ${said[0]}`)
   assert(!said[0].includes('variable'), `and no cell of a parameter's own is printed: ${said[0]}`)
 }
 """

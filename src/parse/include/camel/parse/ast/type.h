@@ -261,11 +261,14 @@ class ResourceClauseLoad : public Load {
     ResourceClauseLoad() : Load(LoadType::ResourceClause) {}
 
     /// One resource of the clause, as it was written (design principles 3.3): an entry without
-    /// `var` reads the resource and one with `var` writes it, the way a parameter is written.
-    /// `range` is where the entry stands, so the report that refuses it can offer the text to add.
+    /// `var` reads the resource and one with `var` writes it, the way a parameter is written; a
+    /// function that both reads and writes one lists both entries. `star` is the entry `*`: every
+    /// resource, read without `var` and written with it. `range` is where the entry stands, so the
+    /// report that refuses it can offer the text to add.
     struct Uses {
         Reference resource;
         bool write = false;
+        bool star  = false;
         camel::core::error::TokenRange range;
     };
 
@@ -306,7 +309,10 @@ class ResourceClauseLoad : public Load {
     void setSpelling(bool spelling) { spelling_ = spelling; }
 
     void addUse(Reference use, bool write, camel::core::error::TokenRange range) {
-        uses_.push_back(Uses{std::move(use), write, range});
+        uses_.push_back(Uses{std::move(use), write, false, range});
+    }
+    void addUseStar(bool write, camel::core::error::TokenRange range) {
+        uses_.push_back(Uses{Reference{}, write, true, range});
     }
     const std::vector<Uses> &uses() const { return uses_; }
 

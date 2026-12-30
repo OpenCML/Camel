@@ -246,6 +246,12 @@ FunctionType *FunctionType::intern(const Parts &unfrozen) {
     for (sem::ResourceClass cls : parts.resources.anyOf) {
         key.push_back(static_cast<uintptr_t>(cls));
     }
+    // `uses *` / `uses var *` is a promise of its own, and the access mode is part of it: a
+    // signature that writes every resource is not the type that reads every one.
+    key.push_back(parts.resources.anyResource.has_value() ? 1 : 0);
+    if (parts.resources.anyResource.has_value()) {
+        key.push_back(static_cast<uintptr_t>(*parts.resources.anyResource));
+    }
     key.push_back(parts.resources.external ? 1 : 0);
     key.push_back(parts.resources.spelling ? 1 : 0);
     // `uses only [...]` is part of the signature's identity: its selectors decide what an

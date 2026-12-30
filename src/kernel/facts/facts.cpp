@@ -1832,7 +1832,8 @@ Arrangeable termsOfOperator(camel::ops::OperId oper) {
     if (const camel::ops::Record *record = table.recordOf(oper); record != nullptr) {
         // The record is the one statement of the three, and this is the only place it is read for
         // this kind: `pure` is the empty `uses` clause, `external` the reach that clause states (a
-        // clause nobody stated reads as writing the global resource, design principles 3.3), and
+        // clause nobody stated reads as reading and writing every resource, design principles 3.3),
+        // and
         // `panic` the fault fact. The built-in module writes its clause into every record it
         // registers, and a Camel declaration writes its own, so a reader of this kind and a reader
         // of the table read one statement instead of two derivations of it.
@@ -2137,7 +2138,8 @@ bool operatorHasResourceAccesses(camel::ops::OperId oper) {
     }
     const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
     // The declaration (`declaresAccesses`), not `accessList()` alone: an operator that declares
-    // nothing touches nothing, while `accessList()` fills in the conservative global write for it.
+    // nothing touches nothing, while `accessList()` fills in the conservative read-modify-write of
+    // the global resource for it.
     // The answer is "it declares an access", not "the resource is written": that second answer has
     // one place in the model (`Record::accessesWritableResource`) and is not computed here. An
     // `observed` access is not one for order: it enters no resource set and orders nothing
