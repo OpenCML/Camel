@@ -49,11 +49,6 @@ done = "计划直接写明谁拿走底数（handedOverBase/transferredProduced �
 after = ["C-1216-850"]
 
 [[card]]
-id = "C-1216-758"
-do = "计数模式 R1 余族（FreeList 堆损坏，余 16 条；F01 11 条 70b 已修）：F02 insertAndCoalesce→free 11（modules.array_whole::array_whole.nvm）、F11 free ABRT 3、F26 corrupted 1、F30 no size kind 0 1；尖上 --gc kind=count 复现并修。"
-done = "R1 余族代表与全 27 条不再崩；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-760"
 do = "计数模式 R3（13 条）：loop/stream 轮状态与 each_by 表——F05 table::retainSlot 6（each_by.arrived.fvm）、F13 3、F17 2、F22 2；尖上 --gc kind=count 复现并修。"
 done = "R3 代表转绿；对 357 NEW=0；guards/AST/traces；规则 29/30；树净。"
