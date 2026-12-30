@@ -189,19 +189,24 @@ install_writer_process() {
 # descriptor open (its shell, collect-out and the children this line is written from); that tree is
 # left out, so only the readings are named.
 install_reader_owners() {
-    local f="$1" entry target p cmd runner='' root='' runs='' others='' owners='' age
-    root=$(install_run_shell $$ 2>/dev/null) || root=''
-    if [ -z "$root" ]; then
+    local f="$1" entry target p cmd runner='' own='' root='' runs='' others='' owners='' age
+    # A process belongs to the run whose shell is the nearest above it. A run started below another run
+    # (this file's self-test, when a run carries it) is a run of its own, not part of the outer one.
+    own=$(install_run_shell $$ 2>/dev/null) || own=''
+    if [ -z "$own" ]; then
         root=$(install_ppid $$ 2>/dev/null) || root=''
     fi
     for entry in /proc/[0-9]*/fd/5; do
         target=$(readlink -- "$entry" 2>/dev/null) || continue
         [ "$target" = "$f" ] || continue
         p=${entry#/proc/}; p=${p%%/*}
+        runner=$(install_run_shell "$p") || runner=''
+        if [ -n "$own" ] && [ "$runner" = "$own" ]; then
+            continue
+        fi
         if [ -n "$root" ] && install_writer_process "$p" "$root"; then
             continue
         fi
-        runner=$(install_run_shell "$p") || runner=''
         if [ -n "$runner" ]; then
             case " $runs " in *" $runner "*) ;; *) runs="$runs $runner" ;; esac
         else
