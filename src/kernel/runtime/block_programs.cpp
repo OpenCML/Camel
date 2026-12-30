@@ -3,6 +3,8 @@
 
 #include "camel/runtime/block_programs.h"
 
+#include "camel/runtime/program.h"
+
 #include <optional>
 #include <span>
 
