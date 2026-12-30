@@ -92,14 +92,6 @@ bool Builder::isTopLevelGraph(const DraftGraphBuilder *graph) const {
 bool Builder::atTopLevel() const { return isTopLevelGraph(currGraph_.get()); }
 
 compile_graph_ptr_t Builder::ensureUnitTopGraph(ModuleUnit &unit) {
-    if (unit.entry) {
-        unit.topGraph = program_->rootGraph_;
-        if (unit.topGraph) {
-            unit.topGraphInfo.present    = true;
-            unit.topGraphInfo.topGraphId = camel::runtime::toValue(program_->rootGraph_->graphId());
-        }
-        return unit.topGraph;
-    }
     if (unit.topGraph) {
         return unit.topGraph;
     }

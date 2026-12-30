@@ -904,9 +904,10 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             // A library's program of its own is made with the tables of the library's manifest:
             // the graphs this encode took in belong to the library's modules, and its root to
             // the library's entry. The tables are attached here, where the program is made, so
-            // no later reader has to ask where the graphs came from.
+            // no later reader has to ask where the graphs came from. They are read from every
+            // unit of the builder, as the library's own build ran on it beside other programs.
             if (owner->buildsLibraryProgram()) {
-                owner->buildEnvTables(program);
+                owner->buildEnvTables(program, true);
             }
             // The static function values were left without their tables until the program had
             // them; they are made now, each with the table of the graph that holds its graph.
@@ -957,13 +958,18 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // declarations are rooted by that module's table, and an instance another module's row
         // names is held only while a holder reaches it.
         const std::string rootModule = module.context()->moduleIdentity(module);
+        // The entry program's root list is the closure's: another program's declarations laid on
+        // the same root after this program's build are not reached by its encode.
+        const std::vector<camel::compile::gir::graph_ptr_t> rootSubGraphs =
+            builder.rootSubgraphsInProgram();
         auto deferred = camel::compile::gir::encodeToRuntimeProgramDeferringFunctionValues(
             root,
             program,
             &directCalleeKeys,
             unitGraphs,
             nullptr,
-            &rootModule);
+            &rootModule,
+            &rootSubGraphs);
         // The program's graphs now exist: a unit whose body was taken from the cache is loaded at
         // the graph numbers its declarations already have, and the units built from source are
         // offered to the writer. A program of its own (fresh numbers) is neither.

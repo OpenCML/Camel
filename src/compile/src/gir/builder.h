@@ -331,31 +331,37 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// The in-memory manifests of the program's units, in declaration order. The rows are what
     /// the build installed and what each module's environment table holds, not an encoded body;
     /// after a loaded body is linked the same rows name its installed graph ids. `filled` is set
-    /// once the final rows are in place.
-    std::vector<UnitManifest> unitManifests();
+    /// once the final rows are in place. `allUnits` reads the units declared in this builder
+    /// (a foreign program's tables for a rule it runs), closure only otherwise.
+    std::vector<UnitManifest> unitManifests(bool allUnits = false);
     /// The same rows grouped into one table per module (an instance in its template's module),
     /// the program-wide instance table merged by instance key, and the program-wide
     /// module-to-unit map.
-    ProgramManifest programManifest();
+    ProgramManifest programManifest(bool allUnits = false);
     /// Builds the environment tables from the unit manifests and the graphs the program holds,
     /// and attaches them to `program`: one table per loaded module, holding that module's
     /// top-level functions and the instances of its templates. A row whose graph the program
     /// does not hold is not an entry; an installed graph that still refers to such a row is
-    /// refused.
-    void buildEnvTables(camel::runtime::Program &program);
+    /// refused. `allUnits` builds every declared unit's tables, for a program that runs a rule
+    /// its builder declared without compiling its module.
+    void buildEnvTables(camel::runtime::Program &program, bool allUnits = false);
     /// The encoded environment-table key of each top-level function or generic instance the
     /// build has a graph for, by the graph id that graph has before the encoder runs. The encoder
     /// uses this to write a direct FUNC reference by name from the start; a graph id absent here
-    /// is not a table entry and its direct reference stays by value.
-    std::unordered_map<camel::runtime::GraphId, std::string> environmentKeysByGraph();
+    /// is not a table entry and its direct reference stays by value. `allUnits` reads every unit
+    /// the builder declared, for a program of its own whose bodies name keys of units outside the
+    /// entry program's closure.
+    std::unordered_map<camel::runtime::GraphId, std::string>
+    environmentKeysByGraph(bool allUnits = false);
     /// The top-level function and generic instance graphs the build has, by encoded
     /// environment-table key. With `tableEntriesOnly`, an instance is included only when a
     /// manifest row names it, as the tables will.
     std::unordered_map<std::string, DraftGraphBuilder *>
-    environmentGraphsByKey(bool tableEntriesOnly);
+    environmentGraphsByKey(bool tableEntriesOnly, bool allUnits = false);
     /// The table rows the two lookups above read, in the order the program's units and instance
     /// records list them: the encoded key and the graph it names.
-    std::vector<std::pair<std::string, DraftGraphBuilder *>> environmentRows(bool tableEntriesOnly);
+    std::vector<std::pair<std::string, DraftGraphBuilder *>>
+    environmentRows(bool tableEntriesOnly, bool allUnits = false);
     /// Every encoded environment-table key the manifest rows name and the program graph number
     /// it names, read once from the rows the tables are built from: a top-level function row or a
     /// merged instance row whose graph the program places. A cached body's by-name function
@@ -375,6 +381,12 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// freeze the runtime graph makes for a node's type (`typeIdOf`), made for the slot lists at
     /// the one moment both the runtime program and the cache writer take the graph.
     std::vector<compile_graph_ptr_t> unitGraphsToEncode();
+
+    /// The root graph's subgraphs that are this program's: the ones its closure units wrote (or
+    /// that no unit owns). The builder's root is shared with every program built on it; the
+    /// declarations a later program -- a tool's, a definition library's -- made on it are that
+    /// program's, and the encoder must neither reach nor encode them here.
+    std::vector<compile_graph_ptr_t> rootSubgraphsInProgram() const;
 
     /// Builds in this program every top-level function the bodies this program's cache hits hold
     /// name by environment-table key, and returns the compile graphs those keys name. A name in
@@ -1347,6 +1359,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// The key of a graph: the unit that owns it (every graph has one: `rootSubGraphOwners_`) and
     /// the id it was built with.
     UnitGraphKey unitGraphKeyOf(const compile_graph_ptr_t &graph) const;
+    /// The units of the program whose builder this is, in the order `buildUnits` walks them: the
+    /// entry unit's import closure and the prelude (a library build does not set this; before the
+    /// program's build the declared units stand in). This is what "the program's graphs" reads:
+    /// a unit declared into the same builder after the program's build is another program's.
+    const std::vector<ModuleUnit *> &programUnits() const;
+    /// Whether `unit` is one of `programUnits_`.
+    bool isProgramUnit(const ModuleUnit *unit) const;
     /// A graph index no unit has, for a graph the walk did not build under one.
     static constexpr std::uint32_t kNoUnitIndex = 0xFFFFFFFFu;
     /// The index of `unit` in this program's unit order (`unitOrder_`): the name a table that
@@ -1517,8 +1536,16 @@ class Builder : public std::enable_shared_from_this<Builder> {
     friend class UnitContext;
     // Steps two and three from `entry` (the walk of `buildClosure`): every module it imports,
     // directly or not, then it; the call of the entry function only when `callEntry`. The outer
-    // walk: it builds each unit through `buildFrom` and then links the units into the program.
+    // walk: it builds each unit through `buildFrom` (its top-level values into its own top
+    // graph) and then assembles the units into the program.
     bool buildUnits(ModuleUnit &entry, bool callEntry);
+    // The program's top graph assembled from its units: copies each closure unit's top graph into
+    // the root in unit order (imports first, the entry last), links the captures the copied nodes
+    // need, makes the exit call (`main`, or the library function a program of its own runs) when
+    // `callEntry`, and returns the root. `entryFunction` names that library function; null means
+    // the program's own `main`, or with `callEntry` false, a library build that only links.
+    compile_graph_ptr_t
+    assembleProgram(ModuleUnit &entryUnit, const std::string *entryFunction, bool callEntry);
     // Step two for one module: its top-level declarations in the order they are written, and the
     // rule heads the build left for the index. Only this unit is built, with the unit's own
     // state in force for as long as the build runs.
@@ -1536,21 +1563,17 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // built inside this one reported is skipped, so one effect is reported once.
     void reportTopLevelValueEffect(
         const TopLevelDeclaration &declaration, size_t firstNode, const compile_graph_ptr_t &graph);
-    // The unit's compile-time top graph: the root for the entry unit, a graph outside the
-    // program's numbering for another unit. Made when the unit first needs it; `enterUnitTopLevel`
-    // still puts the builder on the root, and only a top-level value's build stands in the unit's
-    // top graph.
+    // The unit's compile-time top graph: every unit has its own, the entry included, outside the
+    // program's numbering. Made when the unit first needs it (a unit whose top level holds no
+    // value never gets one); a top-level value's build stands in it.
     compile_graph_ptr_t ensureUnitTopGraph(ModuleUnit &unit);
-    // Whether `graph` is a unit's compile-time top graph (the root counts as the entry's).
+    // Whether `graph` is a unit's compile-time top graph (the program root counts as one).
     bool isTopLevelGraph(const DraftGraphBuilder *graph) const;
     // Whether the builder stands in a module's top level: the root or a unit's top graph.
     bool atTopLevel() const;
-    // Records the nodes `firstNode` and after that the entry unit's top level just built, without
-    // its capture placeholders or nodes an earlier record already holds.
-    void recordEntryTopNodes(ModuleUnit &unit, const compile_graph_ptr_t &graph, size_t firstNode);
-    // Copies each imported unit's top graph into the root first, in `order`, and remaps every
-    // node-keyed table. Called before the entry unit builds, so its references to imported top
-    // values see nodes of the root.
+    // Copies each closure unit's top graph into the root in `order` and remaps every node-keyed
+    // table. Called by `assembleProgram` once every unit is built, so the copied top nodes and
+    // every reference to them become root nodes.
     void spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order);
     // The in-memory manifest of one unit, filled once its graphs and the root's top nodes are in
     // their final places. Loading a cached body changes none of its value fields -- the declared
@@ -1633,8 +1656,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     camel::core::type::FunctionType *publishedNativeSignature(
         camel::core::type::FunctionType *described,
         const camel::core::sem::ResourceSpec *resources);
-    // Notes the nodes of the root graph added since `firstNode` as nodes of the current module.
-    void claimRootNodes(size_t firstNode);
     // Notes the nodes of the root graph added since `firstNode` as nodes of the module each one is
     // written in, and of the current module when it is written in no module's file (a port, a
     // constant the build made): the build does not make a node of one unit while it is being a
@@ -6456,6 +6477,14 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::vector<const ModuleUnit *> rootNodeOwners_;
         // The modules in the order they were declared.
         std::vector<ModuleUnit *> unitOrder_;
+        // The units of the program this builder holds: the entry unit's closure and the prelude,
+        // in build order (empty before the program's build: the declared units stand in for it).
+        std::vector<ModuleUnit *> programUnits_;
+        std::unordered_set<const ModuleUnit *> programUnitSet_;
+        // The units the build currently being assembled built, in the order the top segments are
+        // spliced: the program's closure for an entry build, the library's closure for a library
+        // build on the same builder.
+        std::vector<ModuleUnit *> assemblyUnits_;
         // The next id a compile-time unit top graph takes; its range is outside the program's.
         std::uint32_t nextUnitTopGraphId_ = kUnitTopGraphIdBase;
         // The top-level generic instances the build asked for, in the order they were made. A
