@@ -23,26 +23,6 @@ done = "默认模式整层没有新增红灯；旧回收器代码为 0"
 after = ["C-1216-518"]
 
 [[card]]
-id = "C-1216-547"
-do = "`src/stdlib/tiles/src/tree_transfer.cpp:104` wrapDevice（Foreign，leak 225）：构造 wrapper、release owner、返 toSlot；泄漏在调用者/返回协议，定返回契约再改"
-done = "返回协议写明并落地；该点 leak 归零或转绿；changed new=0；guards/AST/traces〔并入 C-544 作废（未覆盖）；旧枝已存档 archive/lane/C-1216-547-*（sha 见 history）〕"
-
-[[card]]
-id = "C-1216-549"
-do = "`src/kernel/builtin/operators/struct.cpp:367` makeRangeValue（Struct，premature 1）：无释放也无第二持有者，Range 被后续持有者多释放一次；归 premature 家族（C-463 一族）"
-done = "premature 归因写明并修；计数模式该点不再 premature；changed new=0；guards/AST/traces"
-
-[[card]]
-id = "C-1216-550"
-do = "`src/kernel/builtin/operators/struct.cpp:920` __concat_arr__（ArraySlots/SlotStore，leak 1 each）：返回新 Array 当算子结果；定 concat 结果所有权"
-done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards/AST/traces〔并入 C-544 作废（未覆盖）；旧枝已存档 archive/lane/C-1216-550-concat-arr-ownership〕"
-
-[[card]]
-id = "C-1216-551"
-do = "`src/stdlib/rewrite/module.cpp:2677` makeOkAt（Tuple，leak 1）：可失败结果经算子返回调用者；定 rewrite 算子边界上可失败结果的所有权"
-done = "所有权写明并落地；leak 归零或转绿；changed new=0；guards/AST/traces〔并入 C-544 作废（未覆盖）；旧枝已存档 archive/lane/C-1216-551-rewrite-ok-ownership〕"
-
-[[card]]
 id = "C-1216-670"
 do = "C-542 后续：applyRefActionsImpl 靠运行期比指针认“循环已交出”“原地更新答回操作数”是过渡；循环几行改写时让计划直接写明谁拿走底数，把 handedOverBase 与 transferredProduced 两参数一起收掉。"
 done = "计划直接写明谁拿走底数（handedOverBase/transferredProduced 两参数删除）；循环改写后读数绿；规则 29/30。"
