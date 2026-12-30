@@ -7,3 +7,13 @@ done = "三事实可用且图/检查器/Camel 面同源；vmap 遇满足 LOOP �
 id = "C-1216-1217"
 do = "拆影响最广的头文件第一段（architecture.cn.md §6，量具 header-coupling.mjs）：切断 `core/error/diagnostics.h`→`messages/index.h`（各族编号头由报它的 .cpp 自包含，只留公共诊断类型）；`runtime/program.h`→`runtime/env_table.h` 前向声明。热路径内联体不动，不加转发头。"
 done = "两文件单元数前后对照（量具与 --build-dir 报出）；改 `messages/semantic.h` 与 `env_table.h` 各一行后实编单元数与秒数前后各量一次；点名计划无新红；-Changed 对 402/404 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree；第二段按 DM 拆法另报。"
+
+[[card]]
+id = "C-1216-1220"
+do = "合并重复的编译路径 S1（one-builder.cn.md）：loadHitUnitBodiesForProgram 与 loadCachedUnitBodies 合成一个（参数为图号怎么给），删旧函数；builder_cache.cpp 与 1128 撞先问清。"
+done = "module_cache_readback/nested_graphs/rule_instances/definition_expansion/output_closure 与 tools/unitcache 全过；旧函数为 0；净行数为负；-Changed NEW 0；树净/枝底/尖。"
+
+[[card]]
+id = "C-1216-1221"
+do = "合并重复的编译路径 S2（one-builder.cn.md）：resolveHostCall 改在上下文建图器上 inModule(resolveHostEntry)；buildLibrary/buildProgram 合 buildClosure；compileAsLibrary 变薄壳。"
+done = "python_binding、modules/definitions、compile/generics、compile/generic_instance_key、modules/install_diag 全过；旧入口为 0；净行数约 -120；-Changed NEW 0；树净/枝底/尖。"
