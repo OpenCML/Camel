@@ -1980,11 +1980,13 @@ Fit fitCall(
         }
         if (!StaticFuncTypeResolver(resolved).resolve(withActual, actual).has_value()) {
             // The builder tries the call a second time with the arguments that enter their
-            // parameter by their written form: a literal at the parameter's numeric type, a
-            // composite literal at the stated array, an array at a stream position. The type
-            // relation above sees none of those, so a candidate that only fits after entering
-            // is still a candidate here. Only the written evidence enters (`valueFitsParameter`
-            // alone would admit a variable of another numeric type, which the language refuses).
+            // parameter: a value into a `T?`/`T!` position (the one relation, `entersImplicitly`,
+            // design principles 7.1), a literal at the parameter's numeric type, a composite
+            // literal at the stated array, an array at a stream position. The type relation
+            // above sees none of those, so a candidate that only fits after entering is still a
+            // candidate here. Only the written evidence enters beyond `entersImplicitly`
+            // (`valueFitsParameter` alone would admit a variable of another numeric type, which
+            // the language refuses).
             const auto enters = [&](Type *parameter, Type *written, const ArgView &arg) {
                 if (arg.fromDefault) {
                     return true;
@@ -2410,10 +2412,11 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
                 return std::nullopt;
             }
         }
-        // A written signature that fit after a literal or composite entered its position asks
-        // the rule with that entered type: `append<4.0>(xs: f32[])` is asked as `(f32[], f32)`,
-        // the call the builder's literal retry makes, not as `(f32[], float)`, which the rule
-        // rightly refuses.
+        // A written signature that fit after an argument entered its parameter -- a value into a
+        // `T?`/`T!` position, a literal into the parameter's numeric type, a composite literal
+        // into the stated array -- asks the rule with that entered type: `append<4.0>(xs: f32[])`
+        // is asked as `(f32[], f32)`, the call the builder's literal retry makes, not as
+        // `(f32[], float)`, which the rule rightly refuses.
         FunctionType *writtenResolved = nullptr;
         if (written != nullptr && signatureOf(candidate) != nullptr) {
             writtenResolved = substituteFunctionType(signatureOf(candidate), written->bindings);
@@ -2422,6 +2425,11 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
             if (!enterArguments || parameter == nullptr || arg.type == nullptr ||
                 parameter->assignableFrom(arg.type)) {
                 return arg.type;
+            }
+            // The same entrance the call fit reads (design principles 7.1): a `T?`/`T!` parameter
+            // takes the value it wraps, as an ordinary argument and as a `with` argument alike.
+            if (camel::core::type::entersImplicitly(parameter, arg.type)) {
+                return parameter;
             }
             const gct::EnteringEvidence evidence = enteringEvidenceFor(arg, env);
             if (evidence.literalValue) {
