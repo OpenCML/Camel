@@ -12,3 +12,8 @@ done = "Selected 泛型调用的 GIR key/bindings/实参期望与记录逐条相
 id = "C-1216-1214"
 do = "D-1230-66：`xs->append<5>` 等 with 实参未自动装入是缺陷：`overload_resolver.cpp` 里 with 实参与普通实参走同一个「能否进入」判断（含 `entersImplicitly`），不给 with 单加分支；装入节点仍由 `coerceTo` 一处写。用例一张表：普通/with × 原生/Camel × T?/T!，另加一条反方向仍拒绝。"
 done = "with 与普通实参同一判断、无 with 专属分支；`xs->append<5>` 等装入成立（四后端）；表驱动用例（普通/with×原生/Camel×T?/T!）＋反方向拒绝一条；`-Changed` 对 402/404 表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1224"
+do = "重载组函数值绑定 ()：f 是重载组占位时按值调用选择（() → 值调用选择）走通，删掉 1159 保留的兜底（tree.cml:62:19 的 bump/shift 等 fast 兜底 11 条 = tree_callable_names 6 条 + tree_operations tree_map 5 条）；() 占位与具体 Function 两情形都核。"
+done = "重载组占位的正例四后端过（或按规格点名拒绝）；兜底删除；ckpt 全量 fast 兜底 11 条归 0（8 bump + 3 shift，tree.cml:62:19）；-Changed NEW 0；树净/枝底/尖。"
