@@ -1451,3 +1451,5 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 
 ## 2026-12-30T13:07+08:00 1205 落并关：合并 `becf2fbbd67`（第一父 `319ed9e8b143`、第二父 `715ab0de5452`=枝尖，树同 `1bcee376c1`）；快车道 94.7 s 无编译
 - 旧 sha `597ff4f4420` 因提交主题带卡号 `(C-1216-1205)` 被过程痕迹门拒（merge-seat-2 定位 `[DC]-\d{4}-\d+`）；lane-fact-layer 改题目为 `docs: recheck the 0.3.0 feature table at the tip` 得 `715ab0de5452`，重跑即落。卡关在 docs 批 `21733404e5`；1205 卡 done 读数：单表 68 行 全56／部10／无1／待1／未核0。
+
+## 2026-12-30T15:05+08:00 关卡 C-1216-1212（8985087c39）：批 53 落 8985087c39；枝叶 8892618bdc（合 ca414c35ca）是尖祖先；builds 1、368.0 s、total 921.2 s；卡关。
