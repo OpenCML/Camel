@@ -44,3 +44,8 @@ done = "该红在现尖转绿且不绕过检查；修法写成（改由参数/�
 id = "C-1216-1260"
 do = "T 上 1177（4a57b807ae/b49e86a7ac）后 autodiff.int_array_state_last.{nvm,fvm} 变红：期望 \"split does not build this function\"，实得 jvp 对 runs__first_with_as_param 的 loop 拒绝。查明是期望该更新还是回归并修。"
 done = "两条转绿（修复），或按依据更新期望并规则 29 列原文/新文/规格行；NEW 0；交回带读数。"
+
+[[card]]
+id = "C-1216-1261"
+do = "T 上 4 页文档片段（map/filter/fold/take/find；expressions.cn.md:150、06_repetition.cn.md:30、09_streams.cn.md:75/84）编译抛 Camel Invariant Violation: 无诊断；5e575 绿、T 红。定位批 63 来源并修。"
+done = "4 页片段回绿、gate-static document snippets 0 红；不混 1259/1260；规则 29/30 若有；交回带读数。"

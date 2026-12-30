@@ -723,3 +723,5 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - **host-slots（D-166 取证，merge-seat-2）**：`writer-e.err` 非空 124 B `(holder not named)`；日志无 "the writer said" 是 `st_check` 吞了整条检查输出（L787-796）；根因=旧 `install_reader_owners` 根为外层 run 壳，`6b56669fb3` 修；修正版自测 20/20 绿（17.9 s）、候选 `88e17305bc` 1 红；23:42:50 run（尖 aee13a9a07）已绿。**宿主已按 `7aa359a68b` install：host-slots `7115210eb209`、camel-run `d404b9f5c9eb`（未变）**；`host-slots status` 新布局 test-0 保留 + test-1..4 四槽。
 - **CI run 52782055380**（develop@84e3，23:35 起）：merge-seat-2 只读盯；23:57 时 3 leg Build and test 运行中，ASan/UBSan、linux-x64-nojit queued；出数进报告/卡。
 
+
+## 2026-12-31T00:15+08:00 关卡 C-1216-1258（6c83187402）：记录落 integration 6c831874021d（2026-12-30-daily-all-84e3abcefc.record.json + -reds.tsv 58 行 = reds.txt 58/58；较 12-29 新增 8、转绿 10）；先 --no-land 核表再正式落；原件未动；树净。
