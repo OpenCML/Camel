@@ -4,11 +4,6 @@ do = "D-161 重开 1100（编号不复用，故此新号）：先让检查器对
 done = "兜底入口计数到零（附全层读数与分类）；记录补齐或明确错覆盖每处调用；三段选择与辅助函数删净（同一件事只在做一处）；规则 29/30；guards/AST/traces；读数对届时表；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1179"
-do = "拆 type_checker.cpp（续 1151 项 9）：把还在 checker 里的自足面搬到 typecheck/ 下成文件——值/名查找（名行含导入、命名空间、值名解析）、规则侧（动作规则应答、规则声明）、实例请求（检查副本/rest 请求）、参数绑定区（原 7100-7900，1114 已落）；每处先确认不持有 Impl 状态（要就传入），行为与诊断不变。"
-done = "搬出的每处逐条点名（新文件/行、type_checker.cpp 前后行数、份数）；同一条判断只在一处、旧路删净；不改诊断与期望；规则 29/30；guards/AST/traces；读数对届时表；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1195"
 do = "字面量里的函数名由构造树记原名：type_checker.cpp 为复合字面量函数值位置加了约 200 行——靠引用名首字符是否数字认「被提前的名字」（literalRefName），判断「字面量的操作数域」的同一段循环写两遍（recordLiteralPosition 与 walk）；根子是构造树把名字换成编号没留原名。构造树在提前元素时记下原名与所在槽，检查器直接读，删猜字符与两遍循环。"
 done = "`literalRefNames_`/`literalRefName`/`literalRefPosition` 三样删净；`type_checker.cpp` 净减；默认值补齐的 10 例逐字不变；-Changed 对 402 表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"

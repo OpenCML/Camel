@@ -495,3 +495,5 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - **1172**：fs 库修（`fs.cml:107` `uses [fs, var fs]`）、换底 `3896224a44` → 尖 `a62770ad5a`（5 笔、92 文件；range-diff 2–5 `=`、1 `!` 因折进修复）→ 再换底 `da66d76b0d` → 尖 `fb0995150d`（5 笔、94 文件）；205 条 NEW 归因齐（opt 发布记录级联 175/fs 5/draw 4/exit if 4/消息 3/金样 1/真期望 5）；runB2 小面在跑；**排批 48 候**。`draw` 保持 `[rng, var rng]`；② 比较层按 imports 归一（`builder_diagnostics.cpp` `canonicalResourceName`）只作过渡。
 - **1187** 卡面按 **D-1230-49** 更新：解析处修好后**同枝删 ②**（`canonicalResourceName`/`canonicalizeResourceNames` 及 `reportResourceViolation`/`checkGraph`/`unpromisedEffectOrigins` 三处调用点），承诺比较直接比解析结果；1172 rng 用例仍绿；时序＝1172 先落批 48 → 1187 在其落点换底删 ②。
 - **C-1216-1193 开卡（D-1230-50）**：构建期求值大范围内存探（`const_eval_sequence.cpp` `rangeRoundValues` 每轮值先全放数组再装箱；两例各限内存与 20 s：static loop 0..10_000_000_000、构建期求值函数体 each 大范围；报三态与「必须算/顺手算」定性；涨满则逐轮给值、顺手算留运行时、必须算报轮数诊断、上限取现成）；给 lane-moved-witness、树 wait-fallback。
+
+## 2026-12-30T11:51+08:00 关卡 C-1216-1172（e1e3286034）：uses 条目分读/写、exit 写全部资源；批 48 落 e48b324bfa（合并 c3c0d6bb34）；25 红全在 402 表 NEW 0、205 NEW 转绿；-Check 14 项 deciding 全绿

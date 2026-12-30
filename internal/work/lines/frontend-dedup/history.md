@@ -1038,3 +1038,5 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-30T10:00+08:00 1179 块 4 交回（814493cc74）；排批 48；1195 开卡（D-1230-51）
 - 枝 `lane/C-1216-1179-instance-request` @ `814493cc74`（父/底 `da66d76b0d`，树净；对 `a99af529f2` merge-tree rc0 树 `9318ff4907`）。读数 40940：30 targets、`6149: 6132/5/12`、5 红全在 402 表、NEW 0；四区（参数绑定/值名查找/规则侧/实例请求）全搬完、无下一块；规则 30 旧路删净表、共享门一处；guards 0/traces 0/AST 6599 0 stale/doc-links 54 无坏链。**排批 48**；落点后关 1179。
 - **C-1216-1195 开卡（D-1230-51）**：字面量里的函数名由构造树记原名（`literalRefNames_`/`literalRefName`/`literalRefPosition` 删净、`type_checker.cpp` 净减、默认值补齐 10 例逐字不变）；给 lane-kernel-tidy、基底 `814493cc74`。
+
+## 2026-12-30T11:51+08:00 关卡 C-1216-1179（814493cc74）：typechecker 自足面第三块（实例请求）落 e48b324bfa（合并 814493cc74，第二父）；读数对 402 表 NEW 0
