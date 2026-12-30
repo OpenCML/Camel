@@ -12,6 +12,7 @@
 #include "proof.h"
 
 #include "camel/core/mm.h"
+#include "camel/runtime/program.h"
 
 #include <new>
 #include <ostream>

@@ -31,6 +31,7 @@
 #include "camel/passes/opt/inline.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/program.h"
 #include "camel/utils/log.h"
 #include "camel/utils/pointer_set.h"
 

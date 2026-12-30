@@ -20,6 +20,7 @@
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/resources.h"
 
 #include <atomic>

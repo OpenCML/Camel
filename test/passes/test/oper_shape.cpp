@@ -34,6 +34,7 @@
 #include <string>
 #include <string_view>
 #include "camel/core/operator_names.h"
+#include "camel/runtime/program.h"
 
 namespace {
 

@@ -20,6 +20,7 @@
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/graph/graph_view.h"
 #include "execute/camel_pass.h"

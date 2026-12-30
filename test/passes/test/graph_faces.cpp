@@ -69,6 +69,7 @@
 #include "camel/graph/draft_view.h"
 #include "camel/graph/gc_graph_view.h"
 #include "camel/graph/graph_view.h"
+#include "camel/runtime/program.h"
 
 #include <cstdint>
 #include <optional>

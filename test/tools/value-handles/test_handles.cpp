@@ -24,7 +24,7 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/install.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 #include "test_table.h"
 

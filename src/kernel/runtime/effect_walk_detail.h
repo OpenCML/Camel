@@ -14,6 +14,7 @@
 
 #include "camel/facts/loop_effect.h"
 #include "camel/runtime/effects.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/resources.h"
 
 #include "camel/core/loop_kind.h"

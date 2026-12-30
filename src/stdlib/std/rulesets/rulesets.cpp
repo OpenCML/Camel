@@ -3,9 +3,10 @@
 
 #include "src/stdlib/std/rulesets/rulesets.h"
 
-#include "camel/execute/pass/registration.h"
 #include "camel/core/forward.h"
 #include "camel/core/rule_index.h"
+#include "camel/execute/pass/registration.h"
+#include "camel/runtime/program.h"
 
 #include <algorithm>
 #include <cctype>

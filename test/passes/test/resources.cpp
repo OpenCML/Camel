@@ -15,6 +15,7 @@
 #include "camel/runtime/draft.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
 #include "camel/runtime/frozen_resource_owner.h"

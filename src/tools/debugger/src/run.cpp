@@ -13,6 +13,7 @@
 #include "camel/execute/pass/params.h"
 #include "camel/execute/pass/snapshot.h"
 #include "camel/parse/entry.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/utils/log.h"
 #include "compile.h"

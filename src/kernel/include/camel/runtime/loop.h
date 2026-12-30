@@ -59,7 +59,7 @@
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/effects.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 #include <memory>
 #include <optional>

@@ -8,7 +8,7 @@
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/slot.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 #include <cstdint>
 #include <functional>

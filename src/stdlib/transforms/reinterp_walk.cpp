@@ -17,6 +17,7 @@
 #include "camel/runtime/draft.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/program.h"
 
 #include <algorithm>
 #include <span>

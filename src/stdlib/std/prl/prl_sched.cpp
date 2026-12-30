@@ -35,6 +35,7 @@
 #include "camel/runtime/call_handoff.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
 #include "nodevm.h"

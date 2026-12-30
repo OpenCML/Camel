@@ -22,7 +22,6 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_txn.h"
-#include "camel/runtime/program.h"
 
 #include "region_parent.h"
 #include "test_table.h"

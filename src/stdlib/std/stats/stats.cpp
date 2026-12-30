@@ -12,6 +12,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/cycle.h"
 #include "camel/runtime/graph_walk.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 
 #include <format>

@@ -24,7 +24,6 @@
 #include "walk_stop.h"
 
 #include "camel/core/mm.h"
-#include "camel/facts/arrangeable.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
@@ -33,11 +32,13 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
+#include "camel/facts/arrangeable.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_clone.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/program.h"
 #include "camel/utils/type.h"
 
 #include "camel/core/operator_names.h"

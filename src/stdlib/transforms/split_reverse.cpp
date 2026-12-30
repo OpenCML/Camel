@@ -18,6 +18,7 @@
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/type.h"

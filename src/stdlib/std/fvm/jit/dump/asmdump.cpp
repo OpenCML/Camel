@@ -14,6 +14,7 @@
 #include "../backend/backend.h"
 #include "../runtime/trampoline.h"
 #include "camel/core/context/frame.h"
+#include "camel/runtime/program.h"
 #include <unordered_map>
 #endif
 

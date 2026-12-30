@@ -21,9 +21,10 @@
 #include "camel/runtime/committed_graphs.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph_txn.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/resources.h"
+#include "camel/runtime/specializations.h"
 
 #include <cstdint>
 #include <memory>

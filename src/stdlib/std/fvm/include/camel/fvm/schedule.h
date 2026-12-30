@@ -19,7 +19,7 @@
 #include "camel/core/context/context_fwd.h"
 #include "camel/core/slot.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 #include <optional>
 #include <span>

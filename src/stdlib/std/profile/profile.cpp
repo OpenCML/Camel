@@ -19,6 +19,7 @@
 #include "camel/execute/pass/params.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/loop.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 
 #include <format>

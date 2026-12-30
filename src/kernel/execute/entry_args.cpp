@@ -23,6 +23,7 @@
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/draft_types.h"
+#include "camel/runtime/program.h"
 #include "camel/utils/number_text.h"
 #include "camel/utils/path.h"
 #include "camel/utils/utf8.h"

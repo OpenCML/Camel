@@ -11,6 +11,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/resources.h"
 #include "tiles/device.h"
 #include "tiles/internal/closure_targets.h"

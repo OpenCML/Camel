@@ -9,6 +9,7 @@
 #include "camel/execute/entry_args.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/graph/node_kind.h"
+#include "camel/runtime/program.h"
 
 namespace {
 

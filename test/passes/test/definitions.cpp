@@ -12,6 +12,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 
 #include <format>

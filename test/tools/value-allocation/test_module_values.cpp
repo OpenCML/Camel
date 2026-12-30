@@ -16,7 +16,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/pure.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 #include "stdlib/graph/handle.h"
 #include "stdlib/json/value.h"
 

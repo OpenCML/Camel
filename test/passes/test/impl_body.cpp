@@ -14,6 +14,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/passes/trans/gir_metadata.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 
 #include <algorithm>
 #include <format>

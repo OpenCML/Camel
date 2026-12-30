@@ -21,6 +21,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 
 using namespace camel::runtime;
 

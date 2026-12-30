@@ -11,6 +11,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 
 #include <memory>
 #include <vector>

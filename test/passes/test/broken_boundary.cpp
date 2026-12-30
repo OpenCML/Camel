@@ -18,6 +18,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/graph/graph_view.h"
+#include "camel/runtime/program.h"
 
 #include <cstring>
 #include <stdexcept>

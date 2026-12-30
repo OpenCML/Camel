@@ -47,6 +47,7 @@
 #include "camel/runtime/graph_walk.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator_view.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/number_text.h"
 

@@ -32,6 +32,7 @@
 #include "camel/execute/pass/params.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/assert.h"

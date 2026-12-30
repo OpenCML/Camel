@@ -17,6 +17,7 @@
 #include "camel/runtime/call_handoff.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/exec_plan.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/region_roots.h"
 
@@ -90,6 +91,13 @@ void checkRunnable(
 } // namespace
 
 namespace camel::execute {
+
+const camel::runtime::Program &RunPrograms::of(const camel::runtime::GCGraph *graph) const {
+    if (main_ != nullptr && main_->contains(graph)) {
+        return *main_;
+    }
+    throw std::logic_error("A graph being run belongs to no program the run was started with.");
+}
 
 void RunPrograms::begin(
     camel::core::context::Context &context, const camel::runtime::Program *main) {

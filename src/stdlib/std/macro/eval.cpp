@@ -13,6 +13,7 @@
 #include "camel/core/context/context.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
 #include "runtime.h"

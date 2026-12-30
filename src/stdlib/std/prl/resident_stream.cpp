@@ -8,6 +8,7 @@
 #include "camel/core/error/runtime.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 #include "camel/utils/assert.h"
 
 #include <algorithm>

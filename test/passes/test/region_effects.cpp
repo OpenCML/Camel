@@ -8,6 +8,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/core_facts.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
 #include "camel/runtime/frozen_resource_owner.h"

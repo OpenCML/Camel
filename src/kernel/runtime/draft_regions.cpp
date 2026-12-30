@@ -8,6 +8,7 @@
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/draft.h"
+#include "camel/runtime/program.h"
 
 #include <algorithm>
 #include <stdexcept>

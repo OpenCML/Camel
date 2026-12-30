@@ -23,6 +23,7 @@
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/storage_reuse.h"
 
 #include <algorithm>

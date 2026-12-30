@@ -26,7 +26,7 @@
 
 #include "camel/core/rtdata/func.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 namespace camel::core::context {
 class Context;

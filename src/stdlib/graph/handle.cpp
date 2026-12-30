@@ -18,6 +18,7 @@
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 #include "camel/utils/assert.h"
 
 #include <mutex>

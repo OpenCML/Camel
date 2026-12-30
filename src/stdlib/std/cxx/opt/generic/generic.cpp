@@ -51,6 +51,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/operator_instance.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/stream_constructs.h"
 
 #include <algorithm>

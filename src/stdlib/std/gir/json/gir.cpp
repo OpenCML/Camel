@@ -21,6 +21,7 @@
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph_walk.h"
 #include "camel/runtime/node_roles.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
 #include "camel/runtime/writings.h"

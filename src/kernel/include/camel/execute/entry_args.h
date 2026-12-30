@@ -58,7 +58,7 @@
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/type/base.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 #include <functional>
 #include <iosfwd>

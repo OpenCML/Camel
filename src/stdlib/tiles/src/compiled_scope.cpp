@@ -11,7 +11,7 @@
 #include "camel/facts/facts.h"
 #include "camel/facts/registration.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 #include "camel/runtime/resources.h"
 #include "src/stdlib/tensor/ops/support.h"
 #include "tiles/device.h"

@@ -21,7 +21,7 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -99,12 +99,7 @@ class RunPrograms {
     /// graph. A caller that has a function value in hand passes its own closure to call() instead
     /// of asking this: a version can be held by more than one closure, and only the value's
     /// closure names the tables its ids read.
-    const camel::runtime::Program &of(const camel::runtime::GCGraph *graph) const {
-        if (main_ != nullptr && main_->contains(graph)) {
-            return *main_;
-        }
-        throw std::logic_error("A graph being run belongs to no program the run was started with.");
-    }
+    const camel::runtime::Program &of(const camel::runtime::GCGraph *graph) const;
 
   private:
     camel::core::context::Context *context_ = nullptr;

@@ -4,6 +4,7 @@
 #include "bytecode_semantics.h"
 
 #include "camel/core/context/context.h"
+#include "camel/runtime/program.h"
 #include "camel/utils/int_div.h"
 #include "fastvm.h"
 #include "hosted.h"

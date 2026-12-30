@@ -42,6 +42,7 @@
 #include "camel/graph/graph_view.h"
 
 #include "camel/core/source/manager.h"
+#include "camel/runtime/program.h"
 
 #include <algorithm>
 #include <format>
