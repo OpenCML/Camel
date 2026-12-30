@@ -5,7 +5,7 @@ import { vmap } from transforms
 
 // A comprehension with a condition: the condition reads the round's element (`i`), which every
 // row reads the same, so the rounds the condition keeps are one condition for the whole batch.
-// The batched value is the transpose of the row-wise `map` of the same function: `[4, 2]`, read a
+// The lifted value is the transpose of the row-wise `map` of the same function: `[4, 2]`, read a
 // row at a time; each row is cast to the `[2]` the loop collects.
 func keepf(x: f32) => f32[] {
     return [x * 2.0 for i in 0..3 if i > 0]

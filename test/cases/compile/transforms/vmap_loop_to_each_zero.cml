@@ -1,0 +1,17 @@
+import rulesets.vmap
+import { vmap } from transforms
+
+// A loop whose space is empty (`0..0`): there are no rounds to run and no round results to
+// exchange, and the rows still come from the batch's length, so the lifted value is `[4, 0]`,
+// four empty rows. The value is the transpose of the row-wise `map` of the same function.
+func zf(x: f32) => f32[] {
+    return [x * 2.0 for i in 0..0]
+}
+
+func main() sync {
+    let xs: f32[4] = [-2.0, -0.5, 0.0, 1.5]
+    let batched = vmap(zf)(xs)
+    let lens: int[] = [len(batched[i]) for i in 0..4]
+    println(`rows ${len(batched)}x${len(batched[0])}`)
+    println(`lens ${lens}`)
+}

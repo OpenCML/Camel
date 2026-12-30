@@ -1,0 +1,31 @@
+import { max } from array
+import { abs } from tensor
+import rulesets.vmap
+import { vmap } from transforms
+
+// A user-written `each` under `vmap` takes the same path as the `each` a loop is rewritten to:
+// the body region is lifted, the space and the condition are one for the whole batch, and the
+// round's element and number are read as the batch of one row. The plain repetition and the one
+// whose condition reads the element (`e > 1.5`, three of four rounds kept) both answer the row-wise
+// `map` of the same function.
+func plain(x: f32) => f32[] {
+    let es: f32[] = [1.0, 2.0, 3.0]
+    return each for e in es do x * 2.0 + e
+}
+
+func kept(x: f32) => f32[] {
+    let es: f32[] = [1.0, 2.0, 3.0, 4.0]
+    return each for e in es if e > 1.5 do x * 3.0 + e
+}
+
+func main() sync {
+    let xs: f32[4] = [-2.0, -0.5, 0.0, 1.5]
+    let bp = vmap(plain)(xs)
+    let lp = xs->map<func (y: f32) => f32[] { plain(y) }>
+    let dp: f32[] = [max(abs((bp[i] as f32[3]) - (lp[i] as f32[3]))) for i in 0..4]
+    println(`plain ${len(bp)}x${len(bp[0])} maxdiff ${max(dp)}`)
+    let bk = vmap(kept)(xs)
+    let lk = xs->map<func (y: f32) => f32[] { kept(y) }>
+    let dk: f32[] = [max(abs((bk[i] as f32[3]) - (lk[i] as f32[3]))) for i in 0..4]
+    println(`kept ${len(bk)}x${len(bk[0])} maxdiff ${max(dk)}`)
+}

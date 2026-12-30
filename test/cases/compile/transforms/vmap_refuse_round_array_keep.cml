@@ -1,0 +1,14 @@
+import rulesets.vmap
+import { vmap } from transforms
+
+// A user-written `each` with a condition, whose round's result is an array: the same refusal as
+// the collecting one, named before the walk.
+func f(x: f32) => f32[2][] {
+    let es: f32[] = [1.0, 2.0, 3.0, 4.0]
+    return each for e in es if e > 1.5 do [x * 2.0 + e, x * 3.0 - e] as f32[2]
+}
+
+func main() sync {
+    let xs: f32[2] = [1.0, -1.0]
+    println(vmap(f)(xs))
+}
