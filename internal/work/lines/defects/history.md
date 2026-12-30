@@ -2743,3 +2743,7 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 ## 2026-12-31T00:54+08:00 关卡 C-1216-1255（5fd0d10890）：落批 64（5fd0d10890）；枝尖 863556e101 为落点祖先；prl 丢 fault 经 join 进 fault gate。
 
 ## 2026-12-31T01:08+08:00 关卡 C-1216-1261（8d0d3ccf13）：落批 64（5fd0d10890）做 revert 348381be43 与 1257；4 页片段 + 整条 docs.snippets_compile 绿；快层 3 例枝 f491bf67ac 落 8d0d3ccf13；第 4 例 streams_find 归 1274。
+
+## 2026-12-31T01:09+08:00 关卡 C-1216-1267（5fd0d10890）：Windows 新红=NodeVM 深递归 guard 解退预算不足（非逻辑回归、非 FVM）：层帧 4832→2864 B 使触发深度 93→~150、U/F 2.1→≈4.0–4.4 越过 stack/5 隐含 4.0；主疑 80b715c4112；已立 1275（栈界+SP 真实余量）。
+
+## 2026-12-31T01:09+08:00 关卡 C-1216-1268（5fd0d10890）：4 条 macos-only 信号（attempt.library.inline_opt/pipeline.inline、probe.t345_blocks_inline/_opt）：无栈可取、无递归、linux/win 绿、12-17 已红且死法变过 → 平台限定，已立 1276（CI macOS 腿信号取栈重跑，排后）。
