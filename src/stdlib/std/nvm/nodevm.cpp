@@ -639,7 +639,7 @@ slot_t NodeVMSchedPass::call(
     // (`--max-recursion-depth`, `--native-stack-guard off`) is measured in tens of bytes per
     // level.
     try {
-        const WalkOutcome outcome = run(walk);
+        const WalkOutcome outcome = runLoop<false>(walk, false);
 
         slot_t faultedValue = NullSlot;
         if (finishFaultedExit(outcome, walk, rootProgram, rootActivation, faultedValue)) {
@@ -681,7 +681,7 @@ slot_t NodeVMSchedPass::call(
                         return camel::core::exec::StreamAnswer::End;
                     }
                     try {
-                        outcome_ = pass_->run(walk_);
+                        outcome_ = pass_->runLoop<false>(walk_, false);
                         if (outcome_.answer == WalkAnswer::Done) {
                             Frame *exitFrame =
                                 walk_.frame != nullptr ? walk_.frame : walk_.rootFrame;
@@ -1775,7 +1775,7 @@ slot_t NodeVMSchedPass::keyedRunRegion(
         keyedRegionOf < walk.plan->loops.data() + walk.plan->loops.size()) {
         sub.resumedLoop = static_cast<uint32_t>(keyedRegionOf - walk.plan->loops.data());
     }
-    run(sub);
+    runLoop<false>(sub, false);
     releaseTailFrames(sub.tailLow, sub.tailHigh);
     return resultSlot != 0 ? frame->get<slot_t>(resultSlot) : NullSlot;
 }
@@ -2224,7 +2224,8 @@ NodeVMSchedPass::WalkOutcome NodeVMSchedPass::runKeyedProducer(NodeWalk &walk) {
     }
 }
 
-NodeVMSchedPass::WalkOutcome NodeVMSchedPass::run(NodeWalk &walk) {
+template <bool Gated>
+NodeVMSchedPass::WalkOutcome NodeVMSchedPass::runLoop(NodeWalk &walk, bool resuming) {
     // The walk's own state, under the names the loop below is written with. Each name is a
     // reference into the walk, not a copy: what a node writes here is in the walk, which is where a
     // resume after a suspension reads it. What this round derives from that state -- the count of
@@ -2288,6 +2289,9 @@ NodeVMSchedPass::WalkOutcome NodeVMSchedPass::run(NodeWalk &walk) {
     // filled, and neither outlives the node it was filled for.
     std::vector<gc_node_ref_t> &groupMembersOf = walk.groupMembersOf;
     std::vector<slot_t> &withValuesOf          = walk.withValuesOf;
+    // Whether the frame carries a fault. The gated loop starts with what the frame has and sets
+    // it where it records one; the fast loop has no fault of its own and hands over at the first.
+    bool nodeFaults = false;
 
 // Tail-call loop. Rebind currRuntimeGraph/currFrame instead of growing the C++ stack.
 loop_start: {
@@ -2297,15 +2301,32 @@ loop_start: {
     // back to this label without returning to the function's start).
     (void)camel::runtime::execPlanAtVersion(*currFrame->frameLayout());
     gcSafepoint("nodevm graph boundary");
-    groupDeferred.clear();
+    if constexpr (!Gated) {
+        // A faulted entry, or a tail call into a frame that already carries one, runs the gated
+        // loop from here. A held walk carries the fault state in its frame; the flag is only the
+        // fast loop's promise that it has none until it records one below.
+        if (camel::execute::frameHasFaults(*currFrame)) {
+            return runLoop<true>(walk, false);
+        }
+    }
+    // A walk handed over at a recorded fault goes on inside its round: the deferred group members
+    // and the loop it is in the middle of stay as the node that faulted left them. Every other
+    // entry -- a round of a whole graph, a tail call -- starts outside both.
+    if (!resuming) {
+        groupDeferred.clear();
+    }
     const size_t nodesSize = currNodes.size();
     const bool hasLoops    = !currPlan->loops.empty();
     // A walk of a construct stops between two rounds of the loop it produces and takes the round it
     // stopped after up again: the loop it is in the middle of is the one its round's end named, and
     // starting the loop again would give every round the first state. Every other entry into this
     // function -- a round of a whole graph, and a tail call -- begins outside every loop.
-    if (walk.producing == nullptr && walk.keyedRegionOf == nullptr) {
+    if (!resuming && walk.producing == nullptr && walk.keyedRegionOf == nullptr) {
         resumedLoop = camel::execute::kNoLoop;
+    }
+    resuming = false;
+    if constexpr (Gated) {
+        nodeFaults = camel::execute::frameHasFaults(*currFrame);
     }
 
     // The position is the walk's, not this round's: a walk that stops after a node leaves it where
@@ -2557,22 +2578,30 @@ loop_start: {
             }
         }
 
-        // A node whose data or sync predecessor has no value has no value either and does not run.
-        // The shared gate marks it; a blocked branch head is prepared (its arms and merge marked,
-        // its selector given a value the head can compare) and still walked so the arm/merge
-        // bookkeeping restores the enclosing arm. One implementation answers for all back ends.
-        if (camel::execute::faultGateSkipsNode(*currFrame, *currRuntimeGraph, *currPlan, nodeRef)) {
-            continue;
-        }
+        if constexpr (Gated) {
+            // A node whose data or sync predecessor has no value has no value either and does not
+            // run. The shared gate marks it; a blocked branch head is prepared (its arms and merge
+            // marked, its selector given a value the head can compare) and still walked so the
+            // arm/merge bookkeeping restores the enclosing arm. One implementation answers for all
+            // back ends. Asked only for a frame that carries a fault: without one there is no mark
+            // to find and the gate would walk the node's predecessors for nothing.
+            if (nodeFaults && camel::execute::faultGateSkipsNode(
+                                  *currFrame,
+                                  *currRuntimeGraph,
+                                  *currPlan,
+                                  nodeRef)) {
+                continue;
+            }
 
-        // A blocked branch is prepared by marking its head, arms and merge and letting the head
-        // run; the merge itself has no value to hand on when an arm faulted, because the fault is
-        // recorded on the frame and the arm's result slot was never written. Running the merge
-        // would read that empty slot. Its dependants are gated by the fault, so skip it like any
-        // other node whose value a fault took.
-        if (currPlan->step[i] == camel::runtime::ExecStep::BranchMerge &&
-            camel::execute::nodeIsFaulted(*currFrame, nodeRef)) {
-            continue;
+            // A blocked branch is prepared by marking its head, arms and merge and letting the
+            // head run; the merge itself has no value to hand on when an arm faulted, because the
+            // fault is recorded on the frame and the arm's result slot was never written. Running
+            // the merge would read that empty slot. Its dependants are gated by the fault, so skip
+            // it like any other node whose value a fault took.
+            if (nodeFaults && currPlan->step[i] == camel::runtime::ExecStep::BranchMerge &&
+                camel::execute::nodeIsFaulted(*currFrame, nodeRef)) {
+                continue;
+            }
         }
 
         // Debugger hook: live in release builds, one load of a pointer when no observer
@@ -2596,15 +2625,18 @@ loop_start: {
         // reads the failure out of that slot. A tail call whose input failed is skipped the same
         // way -- its frame replacement in `onFunc`/`onCall` never happens -- and the failure is
         // the graph's answer, the tail value.
-        if (n->kind == GCNodeKind::Func || n->kind == GCNodeKind::Call) {
-            const camel::execute::OperatorCallSite site{
-                *currPlan,
-                *currFrame,
-                nodeRef,
-                static_cast<uint32_t>(i)};
-            if (camel::execute::faultOfInputs(site).has_value()) {
-                (void)camel::execute::runNode(site, [] { return NullSlot; }, false);
-                continue;
+        if constexpr (Gated) {
+            // Asked only for a frame that carries a fault, for the same reason as the gate above.
+            if (nodeFaults && (n->kind == GCNodeKind::Func || n->kind == GCNodeKind::Call)) {
+                const camel::execute::OperatorCallSite site{
+                    *currPlan,
+                    *currFrame,
+                    nodeRef,
+                    static_cast<uint32_t>(i)};
+                if (camel::execute::faultOfInputs(site).has_value()) {
+                    (void)camel::execute::runNode(site, [] { return NullSlot; }, false);
+                    continue;
+                }
             }
         }
 
@@ -2631,6 +2663,11 @@ loop_start: {
                 // The fault takes the place of this call node's value, and the walk goes on with
                 // the nodes that do not depend on it.
                 keepCalleeFault(*currFrame, fault, nodeRef);
+                if constexpr (!Gated) {
+                    walk.position = i + 1;
+                    return runLoop<true>(walk, true);
+                }
+                nodeFaults = true;
                 continue;
             } catch (const camel::core::error::RuntimeFault &fault) {
                 // A limit of the running program is not a value and is not passed on: it leaves
@@ -2646,6 +2683,11 @@ loop_start: {
                     nodeRef,
                     static_cast<size_t>(currRecursionDepth_),
                     fault);
+                if constexpr (!Gated) {
+                    walk.position = i + 1;
+                    return runLoop<true>(walk, true);
+                }
+                nodeFaults = true;
                 continue;
             }
             if (outcome == NodeOutcome::TailCall) {
@@ -2718,6 +2760,13 @@ loop_start: {
     return WalkOutcome{
         WalkAnswer::Done,
         camel::execute::readRuntimeGraphReturn(currRuntimeGraph, currFrame)};
+}
+
+NodeVMSchedPass::WalkOutcome NodeVMSchedPass::run(NodeWalk &walk) {
+    // The entry a caller that has no opinion about the frame uses: a faulted frame runs the gated
+    // loop, a clean one the fast loop. The loop's own entry check takes the same decision when a
+    // tail call or a resume brings a faulted frame to the fast build.
+    return runLoop<false>(walk, false);
 }
 
 const Function *NodeVMSchedPass::applyFrom(
@@ -2951,7 +3000,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                     pending_ = {};
                 }
                 for (;;) {
-                    outcome_ = owner_->run(walk_);
+                    outcome_ = owner_->runLoop<false>(walk_, false);
                     started_ = true;
                     if (outcome_.answer == WalkAnswer::Blocked) {
                         // One of the loops this producer reads is still open and has no element
@@ -3066,7 +3115,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                     if (slot == UINT32_MAX) {
                         break;
                     }
-                    outcome_ = owner_->run(walk_);
+                    outcome_ = owner_->runLoop<false>(walk_, false);
                     started_ = true;
                     if (outcome_.answer == WalkAnswer::Blocked) {
                         return camel::core::exec::StreamAnswer::Pending;
@@ -3273,7 +3322,7 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                         walk.position     = segment.begin;
                         walk.stopPosition = segment.end;
                         walk.started      = true;
-                        const WalkOutcome segmentOutcome = owner_->run(walk);
+                        const WalkOutcome segmentOutcome = owner_->runLoop<false>(walk, false);
                         // A segment's walk goes on past the node that faulted, so its frame can
                         // end carrying a fault instead of a value: the fault is the join's
                         // answer, not a result to spread. Inside a fault boundary the stream

@@ -251,6 +251,13 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     // writes only the walk: the frame comes from `call`, which also takes it back, so a walk that
     // stops short leaves the frame to whoever holds the walk.
     WalkOutcome run(NodeWalk &walk);
+    // The node loop, in two builds of the same code: `Gated` asks the fault hooks only after the
+    // frame has a fault; the other build has no fault of its own and hands the walk to the gated
+    // loop at the first fault or when it enters a faulted frame. The fast build is the one every
+    // recursion level runs; the gated build is out of line so its hook calls and fault flag do
+    // not widen the recursive frame. `resuming` keeps the round's loop and deferred-group state
+    // when a node records a fault, as if the node had just run and the loop had gone on.
+    template <bool Gated> WalkOutcome runLoop(NodeWalk &walk, bool resuming);
     // Runs one keyed EACH: `runKeyedCollect` for a node whose value is a Map or nothing, and
     // `runKeyedProducer` for one that delivers a stream (one pull produces up to one element).
     void runKeyedCollect(NodeWalk &walk, const camel::runtime::ExecLoop &loop);
