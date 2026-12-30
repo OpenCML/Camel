@@ -34,6 +34,7 @@ using camel::core::type::FunctionType;
 using camel::core::type::TupleType;
 using camel::core::type::Type;
 using camel::core::type::TypeCode;
+using camel::core::type::TypeId;
 using camel::runtime::gc_node_ref_t;
 using camel::runtime::GraphId;
 
@@ -127,6 +128,24 @@ template <typename Draft> class DraftAdapter final : public WalkDraft {
     void setWithInputs(gc_node_ref_t node, std::span<const gc_node_ref_t> inputs) override {
         draft_.setWithInputs(node, inputs);
     }
+    gc_node_ref_t primitive(
+        Type *type, std::string_view uri, camel::runtime::gc_slot_idx_t dataIndex,
+        TypeId signature) override {
+        return draft_.addOperNode(type, nullptr, uri, dataIndex, signature);
+    }
+    gc_node_ref_t directCall(
+        GraphId callee, Type *type, std::span<const gc_node_ref_t> arguments,
+        std::span<const gc_node_ref_t> with) override {
+        const gc_node_ref_t call = draft_.addFuncNode(callee, type);
+        draft_.addDependency(callee);
+        if (!arguments.empty()) {
+            draft_.setNormInputs(call, arguments);
+        }
+        if (!with.empty()) {
+            draft_.setWithInputs(call, with);
+        }
+        return call;
+    }
     void repointInputsIn(uint32_t region, gc_node_ref_t from, gc_node_ref_t to) override {
         for (gc_node_ref_t ref = 0; ref < draft_.nodeCount(); ++ref) {
             if (draft_.node(ref) == nullptr || draft_.nodeRegion(ref) != region) {
@@ -198,7 +217,15 @@ std::optional<GraphId> ReinterpWalk::liftedFunction(
               "itself has none";
         return std::nullopt;
     }
-    signature = host_.liftedSignature(graph.funcType());
+    // The host may rewrite the callee before it is lifted: `vmap` judges and rewrites the callee's
+    // loops into repetitions the same way it does the body's. The graph read after this is the
+    // host's, and so is the program it names its graphs in.
+    const rt::GCGraph *liftedBody    = &graph;
+    const rt::Program *liftedProgram = program != nullptr ? program : program_;
+    if (!host_.calleeToLift(liftedBody, liftedProgram)) {
+        return std::nullopt;
+    }
+    signature = host_.liftedSignature(liftedBody->funcType());
     if (signature == nullptr) {
         why = "the rule set has no lifted signature for this function";
         return std::nullopt;
@@ -219,14 +246,7 @@ std::optional<GraphId> ReinterpWalk::liftedFunction(
     // a transform built at run time (a transpose's graph, a split's) calls the graphs of that
     // program, and the build's own program holds none of them (`Program::calleeOf` resolves a call
     // in the program that holds the caller).
-    ReinterpWalk inner(
-        state_,
-        host_,
-        graph,
-        member,
-        signature,
-        captured,
-        program != nullptr ? program : program_);
+    ReinterpWalk inner(state_, host_, *liftedBody, member, signature, captured, liftedProgram);
     if (!inner.run()) {
         return std::nullopt;
     }
@@ -254,7 +274,15 @@ std::optional<GraphId> ReinterpWalk::liftedClosureCode(
     const WalkState::LiftedCallee once =
         state_.closureCalleeOnce(key, host_.name(), code.name(), code.nameComesFromSource());
     if (once.fresh) {
-        ReinterpWalk inner(state_, host_, code, once.member, signature, nullptr, readFrom, true);
+        // A closure's code is read the way a callee's body is: the host may rewrite its loops
+        // before its lift.
+        const rt::GCGraph *liftedCode = &code;
+        const rt::Program *liftedFrom = readFrom;
+        if (!host_.calleeToLift(liftedCode, liftedFrom)) {
+            return std::nullopt;
+        }
+        ReinterpWalk
+            inner(state_, host_, *liftedCode, once.member, signature, nullptr, liftedFrom, true);
         if (!inner.run()) {
             return std::nullopt;
         }
@@ -370,6 +398,7 @@ bool ReinterpWalk::run() {
         draft.appendNormPort(port);
         batchPort.push_back(port);
     }
+    liftedParameters_ = batchPort;
     std::vector<gc_node_ref_t> withPort;
     for (size_t i = 0; i < signature_->withTypesCount(); ++i) {
         Type *const type         = const_cast<Type *>(signature_->withTypeAt(i));
@@ -377,6 +406,7 @@ bool ReinterpWalk::run() {
         draft.appendWithPort(port);
         withPort.push_back(port);
     }
+    liftedWithParameters_ = withPort;
 
     // The copy's regions and the branches they hold, made before the walk: an arm is a region of
     // the same graph, so a walk that copies node by node reaches it through the region table
@@ -571,6 +601,12 @@ bool ReinterpWalk::run() {
                         noteLifted(ref);
                         continue;
                     }
+                }
+                // A host hook that recorded why it will not lift the node has stopped the walk:
+                // the walk's own reading would only write over the refusal with a later sentence.
+                if (state_.stop.origin != camel::source::kInvalidOriginId) {
+                    complete = false;
+                    break;
                 }
                 // What the copy of this node is written into: the region of the body it came from.
                 // A body whose nodes are all in the member itself writes where it always did.

@@ -12,6 +12,7 @@ add_camel_module(
     lift_shape.cpp
     named_refusals.cpp
     node_order.cpp
+    loop_to_each.cpp
     reinterp_operator.cpp
     reinterp_walk.cpp
     refusal_text.cpp

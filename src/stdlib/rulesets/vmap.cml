@@ -45,6 +45,7 @@
  * `node scripts/stdlib-reference.mjs --write`.
  */
 
+import { flatten } from array
 import { add, add_stated, argmax, argmin, concat, dim, div_stated, divide, matmul, max, mean, min, mul_stated, multiply, numel, permute, reshape, shape, subtract, subtract_stated, sum, transpose, unsqueeze, where } from tensor
 
 // `tensor` is imported for its operators, not its names. A rule is written as the primitive's own
@@ -53,7 +54,7 @@ import { add, add_stated, argmax, argmin, concat, dim, div_stated, divide, matmu
 // the rule's left side does not build. The product's rule at the bottom of this file is the one
 // that needs it.
 import tensor
-import { is_float, is_numeric, is_same, RowsOf } from types
+import { is_float, is_numeric, is_same, lift, RowsOf } from types
 import { calls_its_callee, ruleset } from rewrite
 
 /// A value of type `T` with its batch in front: the type a batched function takes for one value.
@@ -910,3 +911,65 @@ export rule vmap_rule_where::<T>(cond: bool[...], a: T[...], b: T[...])
     when is_numeric::<T>() { where(cond, a, b) => func (bcond: Lift<bool[...]>, ba: Lift<T[...]>, bb: Lift<T[...]>) {
     vmap_where(bcond, ba, bb)
 } }
+
+// ---- a repetition lifted: its rounds, its rows, and their exchange ----
+//
+// A lifted `each` keeps the repetition the source wrote: the space and the condition are one for
+// every row of the batch, and only the rounds' values are rows of a batch. So the element of a
+// round and the round's number are read as batches of one row (`lift`, which broadcasts the way a
+// constant does), the condition is one plain value for the whole batch, and the rounds come out as
+// `[round, row, ...]` which `swap_rounds_rows` exchanges into `[row, round, ...]`.
+//
+// The transform asks no node of a body for these helpers: it asks the family for the rule under
+// the helper's own name (`one_row_rule`, `swap_rounds_rows_rule`), which no program calls, and the
+// instance's right side names the helper whose graph it then calls. Each helper is written once,
+// at the row's type.
+
+/// The batch of one row, as the row is: the element of a round and the round's number are one
+/// value for the whole batch and are read as one row of it.
+func one_row_rule::<T>(x: T) => RowsOf<T> {
+    return lift::<T>(x)
+}
+
+/// The carrier of `lift`: its left side is the helper it names, answered at the row's type, and
+/// its right side names `lift` itself, the batch of one row.
+export rule vmap_rule_one_row::<T>(x: T) { one_row_rule(x) => func (bx: T) { lift::<T>(bx) } }
+
+/// The rows of a lifted `each`: the rounds as `[round, row, ...]` exchanged into `[row, round,
+/// ...]`. The rounds are one `RowsOf<T>` per round: flattened round-major they are the tensor
+/// `[rounds, rows]`, and `permute<[1, 0]>` exchanges the two axes into the `[rows, rounds]`
+/// the lifted value is (`Lift<T[]>`), a batch of no round being `rows` empty rows.
+func swap_rounds_rows::<T>(rounds: RowsOf<T>[], rows: int) => RowsOf<T[]> {
+    let n: int = len(rounds)
+    let flat: T[] = flatten::<T>(rounds)
+    let shaped = reshape<[n, rows]>(flat)
+    return shaped->permute<[1, 0]>
+}
+
+/// The carrier of `swap_rounds_rows`: its left side is the helper it names and its right side
+/// names the helper itself. Its parameters state the rows plainly (`T[][]`): a rule's transform
+/// names this rule, never a program, and a call to a generic function infers its type arguments
+/// from plain array patterns, not from a match type that adds a dimension. `T[][]` and
+/// `RowsOf<T>[]` are the same type for the row types a repetition lifts.
+func swap_rounds_rows_rule::<T>(rounds: T[][], rows: int) => RowsOf<T[]> {
+    return swap_rounds_rows::<T>(rounds, rows)
+}
+
+/// The rule the transform asks the family for to reach `swap_rounds_rows` at a row's type: neither
+/// side of it is a node a body answers to.
+export rule vmap_rule_swap_rounds_rows::<T>(rounds: RowsOf<T>[], rows: int) {
+    swap_rounds_rows_rule(rounds, rows) => func (brounds: RowsOf<T>[], brows: int) {
+        swap_rounds_rows::<T>(brounds, brows)
+    }
+}
+
+/// `len(xs)` batched: the length of each row's array. Every row has one array of the length its
+/// own row has, and the batch's first axis is the rows, not a length of a row's.
+func vmap_len::<T>(xs: T[][]) => int[] {
+    return range(0, len(xs), 1)->map<func (i: int) => int {
+        len(xs[i])
+    }>
+}
+
+/// `len(x)` batched: one length per row.
+export rule vmap_rule_len::<T>(x: T[]) { len(x) => func (bx: Lift<T[]>) { vmap_len(bx) } }

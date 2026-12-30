@@ -1386,12 +1386,7 @@ class CanonicalDocument {
         json each{
             {"join", eachJoinName(body.join)},
             {"space", body.spaceForm == 1 ? "range" : "array"}};
-        // A batched EACH is another document from the EACH that joins its rounds into one array:
-        // a round answers a row of every row's value. The key is written only when the byte is
-        // set, so the document of an EACH that stands on its own is the one it always was.
-        if (body.batched) {
-            each["batched"] = true;
-        }
+
         const uint32_t conditionRegion = graph->loopRegionOf(ref, GCRegionKind::EachCond);
         const uint32_t bodyRegion      = graph->loopRegionOf(ref, GCRegionKind::EachBody);
         if (conditionRegion != 0)

@@ -191,13 +191,7 @@ struct ExecLoop {
     /// again each round would re-answer a question the plan already answered.
     uint32_t bodyRegion = 0;
     bool handsOutARun   = false;
-    /// EACH only: the round's body was lifted to receive and make a batch, one row per row of the
-    /// batch record (`GCEachRef::batched`, the mark the graph carries). A batched EACH runs the
-    /// same rounds over the same space as the EACH it was lifted from: the space and the condition
-    /// are not batched and run once a round, the body runs once a round on all rows together, and
-    /// the node's value has one more dimension -- the rows of the batch. Read off the graph where
-    /// the plan is built; a record a plan wrote before the mark existed reads false.
-    bool batched = false;
+
     /// The two counts above as the layout the graph answers, taken from `LoopView` where the plan
     /// is built: the run-time side takes a component's place out of one record, as the graph side
     /// does, instead of adding the offset itself.
