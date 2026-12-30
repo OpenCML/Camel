@@ -701,3 +701,6 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - **1236 交回**（lane-nvm-residual；枝 `lane/C-1216-1236-test-cache-dirs` @ `04298a6aaf4`，底 `e7530d49a2`，3 文件 +66/−15，树净；merge-tree 对 `bf3571e0ef` `f76b871283f9…` rc=0）：`-Changed` fast 四后端 `18/18`、`[NEW] 0`；点名 slow 10 条 8 过 2 红（`every_fault_program_says_what_fvm_says` 旧慢红；`agree_with_fvm` 基上新慢红 → C-1216-1247）；③ `http_gateway` 1/1；`__cmc__` 0；C 归 1243；D 未动。**pin `04298a6aaf4`，merge-batch 判 no compile 则快车道，否则批 61**。
 
 ## 2026-12-30T20:58+08:00 关卡 C-1216-1236（6b68bcafbb）：测试工具缓存目录：run.py/client.mjs 三处 cache-dir 可配；-Changed 18/18、__cmc__ 0
+
+## 2026-12-30T21:55+08:00 C-1216-1243 派 lane-moved-witness（camel-ls 缓存根/开关）
+- 1243（`do`：camel-ls 分析用户源时把 `__cmc__/<stem>.cmc` 写源旁、无 `--cache-dir`/`--no-cache`；给最小开关）派给刚交回 1247 的空闲 lane-moved-witness：枝 `lane/C-1216-1243-lsp-cache-dir`；先只读方案（字段/开关名/默认值——默认不写源旁、既有 lsp 用例不改期望；调用点；用例与点名计划；camel-ls 自身读数），我过一眼再动。
