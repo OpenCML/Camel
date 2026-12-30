@@ -838,3 +838,88 @@ verify_script = """
         `the value the splice handed back is typed ${value.outputType}, not the caller's int[3]`)
 }
 """
+
+[[tests]]
+name = "tagged_block_inlined_into_sync.reference"
+desc = "The body's block runs its own effects in order between the caller's prints: 0, then the block's 1 and 2, then the caller's 1."
+case = "../../../cases/opt/inline/tagged_block_inlined_into_sync.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "0\n1\n2\n1\n"
+
+[[tests]]
+name = "tagged_block_inlined_into_sync.inline.runs"
+desc = "A body that writes a block of its own (`#strict`) is inlined into the caller's sync chain (evaluation 4; model 5.3): the commit accepts the graph -- no sync edge joins two blocks -- and every back end runs the same output."
+case = "../../../cases/opt/inline/tagged_block_inlined_into_sync.cml"
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "0\n1\n2\n1\n"
+
+[[tests]]
+name = "tagged_block_inlined_into_sync.opt.runs"
+desc = "std::opt (consecutive inlining rounds of the same body) keeps the block's statements in their block and the program's output: the internal error of a sync edge joining two blocks is gone."
+case = "../../../cases/opt/inline/tagged_block_inlined_into_sync.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "0\n1\n2\n1\n"
+
+[[tests]]
+name = "tagged_block_inlined_into_sync.block_edges"
+tier = "slow"
+desc = "In the inlined caller the body's block keeps its own chain: the block's two prints and the add lie in the block region, the caller's statement before the call is ordered before the block's first print by an order edge (not a sync edge), and no sync edge enters a non-GATE node of the block from outside it -- the commit's `joins two blocks` rule read from the graph."
+case = "../../../cases/opt/inline/tagged_block_inlined_into_sync.cml"
+args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+    const graphs = JSON.parse(input.normalized.stdout).graphs
+    const graph = graphs.find(g => g.name === 'main') || graphs.find(g => g.name === '__root__')
+    assert(graph, 'main graph missing')
+    const regions = graph.regions || []
+    const byId = Object.fromEntries(regions.map(r => [r.id, r]))
+    const nodeById = Object.fromEntries(graph.nodes.map(n => [n.id, n]))
+    const rootBlock = '__body__'
+    // The block a node's statements belong to: its own, looking through the inline regions a splice
+    // put around the code it moved in (a block region is a block of its own).
+    const blockOf = (id) => {
+        const node = nodeById[id]
+        let region = node ? node.region : undefined
+        for (let guard = 0; region && guard < 16; guard++) {
+            const record = byId[region]
+            if (!record) return rootBlock
+            if (record.kind !== 'inline') return region
+            region = record.parent
+        }
+        return rootBlock
+    }
+    const inlineRegion = regions.find(r => r.kind === 'inline' && r.inlined === 'helper')
+    assert(inlineRegion, 'the inlined body must record its source function')
+    const block = regions.find(r => r.kind === 'block' && r.parent === inlineRegion.id)
+    assert(block, 'the block written in the body must survive the splice as the body\'s own block region')
+    const prints = graph.nodes.filter(n => n.label === 'std:io/println')
+    const blockPrints = prints.filter(n => blockOf(n.id) === block.id)
+    assert(blockPrints.length === 2, `expected the block's two prints, got ${blockPrints.length}`)
+    assert(prints.some(n => blockOf(n.id) !== block.id), 'the caller\'s prints must stay outside the block')
+    // No sync edge joins two blocks: one into a non-GATE node of a block from outside it would be
+    // refused by the commit (graph_edges.cpp). The block's exit GATE is the one place a wait leaves
+    // the block's effects, and the body's exit GATE stands in the caller's block.
+    for (const edge of graph.edges) {
+        if (edge.kind !== 'sync') continue
+        const target = nodeById[edge.target]
+        if (!target || target.kind === 'GATE') continue
+        assert(
+            blockOf(edge.source) === blockOf(edge.target),
+            `sync edge ${edge.source} -> ${edge.target} joins two blocks: ${blockOf(edge.source)} and ${blockOf(edge.target)}`)
+    }
+    // The statement before the call orders the block's effects beside the chain: an order edge
+    // (the builder's own ordering for a block, model 5.3), not a sync edge into the block.
+    const before = prints.find(n => blockOf(n.id) !== block.id &&
+        graph.edges.some(e => e.kind === 'sync' && e.source === n.id && e.target === graph.nodes.find(m => m.kind === 'GATE' && blockOf(m.id) !== block.id && graph.edges.some(x => x.kind === 'sync' && x.target === m.id && blockOf(x.source) === block.id))?.id))
+    assert(before, 'the caller\'s statement before the call must reach the block through the body\'s exit gate')
+    const blockPrintIds = new Set(blockPrints.map(n => n.id))
+    const ordered = blockPrints.some(p => graph.edges.some(e => e.kind === 'order' && e.source === before.id && e.target === p.id))
+    assert(ordered, 'the statement before the call must have an order edge to the block\'s first print')
+}
+"""

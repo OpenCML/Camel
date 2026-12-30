@@ -6019,6 +6019,7 @@ bcf5ff7a0983203a ok test/cases/opt/generic/fold_merges_equal_expressions.cml
 aecedae6f6161cf2 ok test/cases/opt/generic/generic_passes.cml
 5bf61f659e7537a1 ok test/cases/opt/generic/graph_identity.cml
 7d46b2e0d7fe92a3 ok test/cases/opt/generic/hang_branch_00017.cml
+cf8cbf367d61c4f3 ok test/cases/opt/generic/inlined_constant_branch_folds.cml
 0ae5fd5da8cb0db5 ok test/cases/opt/generic/interval_bounds_computed.cml
 4db6167fceb1a871 ok test/cases/opt/generic/interval_bounds_constant.cml
 cc77bb9f33ecf722 ok test/cases/opt/generic/owner_refused.cml
@@ -6062,6 +6063,7 @@ ac85b6eaa9117881 ok test/cases/opt/inline/registry_sweep_unique_arm.cml
 e9975d3894227f82 ok test/cases/opt/inline/specialized_arg_keeps_order.cml
 296a569107707aa8 ok test/cases/opt/inline/strategy_hybrid_mix.cml
 eacbd96b93033049 ok test/cases/opt/inline/strategy_small_non_arm.cml
+677674d7a3968463 ok test/cases/opt/inline/tagged_block_inlined_into_sync.cml
 f59f79bfee45de08 ok test/cases/opt/inline/value_ctrl_gate_anchor.cml
 0b26ea2b23db757e ok test/cases/opt/inline/var_array_loop_then_write.cml
 0800fe588b4a81bb ok test/cases/opt/inline_cycle/seed23_fold_inline.cml

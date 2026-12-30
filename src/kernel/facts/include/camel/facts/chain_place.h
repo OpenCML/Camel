@@ -73,6 +73,15 @@ bool occupiesChainPlace(
 /// Whether the declarations of `a` and `b` belong to the same block.
 bool sameSyncBlock(const graph::GraphView &view, graph::NodeRef a, graph::NodeRef b);
 
+/// Whether the sync edge `pred -> user` is a wait written *beside* the block's chain: `user` is
+/// code an inline splice moved into the block (inside an `Inline` region) and `pred` is code of
+/// the block around it. The splice writes such a wait for the body's effects, may-fault nodes and
+/// region owners so that a fault in the statement before the call still stops them (evaluation 4);
+/// it is not a link of the block's chain (a read's wait on the write it reads is another such
+/// wait, which needs the resources and is read where they are known). The checker, the place
+/// resolver and the optimizer's branch fold all have to tell these waits from chain links.
+bool inlinedBodyWait(const graph::GraphView &view, graph::NodeRef pred, graph::NodeRef user);
+
 /// Whether `lhs` and `rhs` pass a value directly to each other.
 bool hasDirectDataDependency(const graph::GraphView &view, graph::NodeRef lhs, graph::NodeRef rhs);
 
