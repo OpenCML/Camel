@@ -20,6 +20,7 @@
 #include "operand_direction.h"
 
 #include "law_readings.h"
+#include "lifted_operator.h"
 #include "named_refusals.h"
 #include "refusal_readings.h"
 #include "rule_expand.h"
@@ -482,6 +483,45 @@ struct FlattenedClosure {
     /// The parent's nodes the rebuild reads, parents before children.
     std::vector<gc_node_ref_t> dag;
 };
+
+/// The full content of a flattened closure, as the key of its lift states it: the parent graph,
+/// the capture count, the value slots and their directions, the capture slots, the captures the
+/// rebuild restores and the rebuild's dag -- every item in order, not a count of them. Two lifts
+/// are one graph only when this text is equal; nothing is hashed to a shorter id.
+std::string flattenedClosureKeyOf(const FlattenedClosure &flatten) {
+    std::string key;
+    const auto append = [&key](uint64_t value) {
+        key += '|';
+        key += std::to_string(value);
+    };
+    key += "|flatten";
+    append(rt::toValue(flatten.parent));
+    append(flatten.captureCount);
+    key += "|values";
+    for (const gc_node_ref_t slot : flatten.slotValues) {
+        append(static_cast<uint64_t>(slot));
+    }
+    key += "|directions";
+    for (const gc_node_ref_t slot : flatten.slotDirections) {
+        append(static_cast<uint64_t>(slot));
+    }
+    key += "|capture-slots";
+    for (const size_t slot : flatten.captureSlot) {
+        append(slot);
+    }
+    for (const size_t slots : flatten.captureSlots) {
+        append(slots);
+    }
+    key += "|rebuilt";
+    for (const gc_node_ref_t rebuilt : flatten.captureRebuilt) {
+        append(static_cast<uint64_t>(rebuilt));
+    }
+    key += "|dag";
+    for (const gc_node_ref_t node : flatten.dag) {
+        append(static_cast<uint64_t>(node));
+    }
+    return key;
+}
 
 /// The bodies of the program's `#impl` functions by kernel URI. A body that is built on its own
 /// kernel (the scalar `exp` at `float` is `T(exp_kernel(x))`, and the kernel of that instance is
@@ -2997,23 +3037,15 @@ struct JvpLift {
         const FlattenedClosure *flatten = nullptr) {
         // A closure the lift makes over a flattening capture (`FlattenedClosure`) is a different
         // lift of the same code: its captures are the flattened slots, not the code's captures.
-        // It is filed apart from the code's other lifts, under the parent that makes it.
-        uint32_t variant = moving;
-        if (flatten != nullptr) {
-            uint64_t shape = static_cast<uint64_t>(camel::runtime::toValue(flatten->parent)) *
-                             0x9E3779B97F4A7C15ULL;
-            for (const gc_node_ref_t rebuilt : flatten->captureRebuilt) {
-                shape = (shape ^ static_cast<uint64_t>(rebuilt)) * 0x100000001B3ULL;
-            }
-            shape ^= static_cast<uint64_t>(flatten->slotValues.size()) * 0x9E3779B1U;
-            shape ^= static_cast<uint64_t>(flatten->dag.size()) * 0x85EBCA77U;
-            variant = 0x20000000U | static_cast<uint32_t>(shape & 0x1FFFFFFFULL);
-        }
-        const WalkState::LiftedCallee once = state.liftedCalleeOnce(
-            calleeKey(calleeId, variant),
-            "jvp",
-            callee.name(),
-            callee.nameComesFromSource());
+        // It is filed apart from the code's other lifts, under the parent that makes it, and its
+        // key states the whole closure content (`flattenedClosureKeyOf`) -- the parent graph, the
+        // rebuilt captures, the value slots and the dag, item by item. Two lifts share a graph only
+        // when that content is equal; nothing is hashed to a shorter id.
+        const std::string key = flatten != nullptr
+                                    ? calleeKey(calleeId, moving) + flattenedClosureKeyOf(*flatten)
+                                    : calleeKey(calleeId, moving);
+        const WalkState::LiftedCallee once =
+            state.liftedCalleeOnce(key, "jvp", callee.name(), callee.nameComesFromSource());
         if (!once.fresh) {
             return once.member;
         }
@@ -5157,15 +5189,12 @@ JvpLift::liftedCapturedFunction(const ::Function *member, Type *type, uint32_t w
     // own inside the graph's body, and the code each of them closes over is what the body is made
     // of; `closureFingerprintOf`) -- and is kept apart from a callee's: a closure's lift reads
     // function captures as closure members and a callee's reads them as ports, so the two are
-    // different graphs even for one code.
-    const uint64_t shape =
-        std::hash<std::string>{}(closureFingerprintOf(member) + "|" + std::to_string(moving));
-    const uint32_t variant             = 0x40000000U | static_cast<uint32_t>(shape & 0x3FFFFFFFULL);
-    const WalkState::LiftedCallee once = state.liftedCalleeOnce(
-        calleeKey(code->id(), variant),
-        "jvp",
-        code->name(),
-        code->nameComesFromSource());
+    // different graphs even for one code. The key carries the fingerprint as its full text, not a
+    // hash of it: two closures share a lift only when their readings agree item by item.
+    const std::string key = "closure|" + std::to_string(rt::toValue(code->id())) + "|" +
+                            std::to_string(moving) + "|" + closureFingerprintOf(member);
+    const WalkState::LiftedCallee once =
+        state.liftedCalleeOnce(key, "jvp", code->name(), code->nameComesFromSource());
     if (once.fresh) {
         JvpGraph sub;
         if (!liftGraph(
@@ -6965,11 +6994,16 @@ std::optional<bool> JvpLift::liftOper(
         }
     }
     const auto *body = nodeBodyOrNull<camel::runtime::GCOperBody>(function, ref);
-    // The reverse transform is recognised by the id the operator table gave it, not by URI text
-    // (`transpose_operator.h`, `transposeOperator`); a node that names no operator carries
-    // `kNoOper`, which is not it.
-    if (body != nullptr && body->oper != camel::core::kNoOper &&
-        body->oper == camel::transforms::transposeOperator()) {
+    // The operators whose lifts read the code of the function they are handed are one table, both
+    // directions (`lifted_operator.h`): a node is one of them by the id the operator table gave
+    // it, not by URI text, and a node that names no operator carries `kNoOper`, which is in none.
+    // Only a primal is lifted here; a lifted operator already in the graph is copied like any
+    // other operator. The pairs are lifted apart: the transpose's lift carries the transposed
+    // code, the other two lift the code they read.
+    const std::optional<camel::transforms::LiftedOperatorPair> liftPair =
+        body != nullptr ? camel::transforms::liftPairOfPrimal(body->oper) : std::nullopt;
+    if (liftPair.has_value() &&
+        liftPair->kind == camel::transforms::LiftedOperatorKind::Transpose) {
         // `transpose(v)` is a function value, and its lift is not the transpose of the
         // lift of `v`: that would ask the transposed function for the values of
         // `v`'s captures, which a transposed signature does not carry. It is the
@@ -6989,10 +7023,8 @@ std::optional<bool> JvpLift::liftOper(
                 liftedValueOf(operands.front(), const_cast<Type *>(operandFace->dataType()));
             if (answered.type != nullptr && !answered.pair &&
                 liftedOperand != rt::kInvalidNodeRef) {
-                const gc_node_ref_t lifted = transaction.edit().addOperNode(
-                    answered.type,
-                    nullptr,
-                    "transforms:lift_transpose");
+                const gc_node_ref_t lifted =
+                    transaction.edit().addOperNode(answered.type, nullptr, liftPair->lifted);
                 liftedSelves.insert(lifted);
                 transaction.edit().setNormInputs(
                     lifted,
@@ -7014,14 +7046,11 @@ std::optional<bool> JvpLift::liftOper(
     // transpose's lift does (`nested-transforms` 2.4, 2.5).
     if (body != nullptr && node->dataType() != nullptr &&
         node->dataType()->code() == camel::core::type::TypeCode::Function) {
-        const std::string_view uri = body->uri();
-        const char *liftedUri      = nullptr;
-        if (uri == "transforms:first_with_as_param") {
-            liftedUri = "transforms:lift_first_with_as_param";
-        } else if (uri == "transforms:split_transpose") {
-            liftedUri = "transforms:lift_split_transpose";
-        }
-        if (liftedUri != nullptr) {
+        // The lifts of `first_with_as_param` and `split_transpose`, from the one table
+        // (`lifted_operator.h`); the transpose pair was lifted above.
+        const bool liftsCode = liftPair.has_value() &&
+                               liftPair->kind != camel::transforms::LiftedOperatorKind::Transpose;
+        if (liftsCode) {
             const std::span<const gc_node_ref_t> operands = function.normInputsOf(ref);
             const rt::GCNode *operandFace =
                 operands.size() == 1 && operands.front() < function.nodeCount()
@@ -7390,7 +7419,9 @@ std::optional<bool> JvpLift::liftOper(
                     }
                     gc_node_ref_t g = args.front();
                     if (const auto *gb = function.nodeBodyAs<rt::GCOperBody>(g);
-                        gb != nullptr && gb->uri() == "transforms:first_with_as_param") {
+                        gb != nullptr &&
+                        gb->oper == camel::transforms::primalOperator(
+                                        camel::transforms::LiftedOperatorKind::FirstWithAsParam)) {
                         const auto inner = function.normInputsOf(g);
                         if (inner.size() != 1) {
                             return false;
@@ -7400,8 +7431,8 @@ std::optional<bool> JvpLift::liftOper(
                     const auto bound = rt::bindOf(function, g);
                     return bound.has_value() && !bound->captures.empty();
                 }();
-                if (!closureOperand && liftedUri != nullptr &&
-                    std::string_view(liftedUri) == "transforms:lift_split_transpose" &&
+                if (!closureOperand && liftPair.has_value() &&
+                    liftPair->kind == camel::transforms::LiftedOperatorKind::SplitTranspose &&
                     answered.type != nullptr && !answered.pair) {
                     refusal.stop.construct =
                         "a call through a function value whose code is chosen at run time";
@@ -7419,7 +7450,7 @@ std::optional<bool> JvpLift::liftOper(
                 if (answered.type != nullptr && !answered.pair &&
                     liftedOperand != rt::kInvalidNodeRef) {
                     const gc_node_ref_t lifted =
-                        transaction.edit().addOperNode(answered.type, nullptr, liftedUri);
+                        transaction.edit().addOperNode(answered.type, nullptr, liftPair->lifted);
                     liftedSelves.insert(lifted);
                     transaction.edit().setNormInputs(
                         lifted,

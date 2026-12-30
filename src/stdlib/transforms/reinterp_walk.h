@@ -68,11 +68,16 @@ struct Lift {
     bool valid() const { return chain != camel::runtime::kInvalidNodeRef; }
 };
 
-/// The key a callee's lift is filed under: the original graph's id and the variant of the lift
-/// (for `jvp`, the set of the `with` positions that move at the call, `liftSignature`). A function
+/// The key a callee's lift is filed under: the variant of the lift (for `jvp`, the set of the
+/// `with` positions that move at the call, `liftSignature`) and the original graph's id. A function
 /// lifted in no variant is the variant `0`, the lift every body and every function value shares.
-inline uint64_t calleeKey(camel::runtime::GraphId callee, uint32_t variant = 0) {
-    return static_cast<uint64_t>(variant) << 32 | camel::runtime::toValue(callee);
+/// The key is text: a lift whose content is more than the code and the variant -- a closure over
+/// captured function values, a closure the body computed -- states that content in full beside them
+/// (`flattenedClosureKeyOf`, `liftedCapturedFunction`), and two lifts are one graph only when
+/// their keys agree item by item. Nothing is hashed to a shorter id.
+inline std::string calleeKey(camel::runtime::GraphId callee, uint32_t variant = 0) {
+    return "lift|" + std::to_string(variant) + "|" +
+           std::to_string(camel::runtime::toValue(callee));
 }
 
 /// What the members of one build share: where the graphs are written, the callees already lifted,
@@ -87,8 +92,8 @@ struct WalkState {
     /// program. It is asked for, not kept: the base the group was made over is the function
     /// value's, and the program the graphs belong to is the group's.
     const camel::runtime::Program *program() const { return group.program(); }
-    std::unordered_map<uint64_t, camel::runtime::GraphId> callees;
-    std::unordered_map<uint64_t, camel::core::type::FunctionType *> calleeTypes;
+    std::unordered_map<std::string, camel::runtime::GraphId> callees;
+    std::unordered_map<std::string, camel::core::type::FunctionType *> calleeTypes;
     /// The helper variant graphs this build made, keyed by `(helper, F, T)`: a rule's right side
     /// calls the same helper at several sites, and every call names the one variant.
     std::unordered_map<
@@ -109,7 +114,8 @@ struct WalkState {
         bool fresh;
     };
     LiftedCallee liftedCalleeOnce(
-        uint64_t key, std::string_view host, std::string_view callee, bool nameComesFromSource) {
+        const std::string &key, std::string_view host, std::string_view callee,
+        bool nameComesFromSource) {
         if (const auto known = callees.find(key); known != callees.end()) {
             return {known->second, false};
         }
