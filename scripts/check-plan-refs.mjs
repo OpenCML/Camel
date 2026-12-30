@@ -61,6 +61,13 @@ const TIMEOUT_MS = Number(process.env.PLAN_REFS_TIMEOUT_MS || 20000)
 // One directory per case and not one for the sweep: two cases of the 3,844 write the same file name,
 // and a leftover that one case can read changes what the next one does.
 const RUN_ROOT = tempDir('camel-plan-refs-')
+// The module cache of every case goes under the same scratch as the case's own writes. A run
+// without a root writes `__cmc__/<stem>.cmc` beside each source it caches, and a case that imports a
+// module under `test/cases` leaves that directory in the checkout: the runner's tree guard reads it
+// as a file the run wrote outside `test/results` and `tmp/test`. One root for the whole sweep is
+// safe because a container is written through a temporary file renamed over the old one, so two
+// cases compiling the same module cannot corrupt it.
+const CACHE_ROOT = path.join(RUN_ROOT, '__cmc__')
 
 function camelBinary() {
     if (process.env.CAMEL_BIN) return process.env.CAMEL_BIN
@@ -182,7 +189,7 @@ async function main() {
             // what a case writes is not this sweep's evidence.
             const cwd = path.join(RUN_ROOT, path.relative(CASES, file).replace(/[\\/]/g, '__'))
             fs.mkdirSync(cwd, { recursive: true })
-            const result = await run(binary, [file, 'test::plan_refs'], cwd)
+            const result = await run(binary, ['--cache-dir', CACHE_ROOT, file, 'test::plan_refs'], cwd)
             dropTree(cwd)
             const { summaries, unbalanced } = tablesOf(result.stdout)
             if (summaries.length === 0) {

@@ -7,8 +7,8 @@
  * the old rows and nothing executes it yet; this sweep is what makes the table a reading.
  *
  * `test::plan_refs` prints, per graph,
- *   PLAN_SLOTS <graph> rows <n> copy <n> move <n> drop <n> make <n> read <n> unpack <n> checked yes|no
- *     passed yes|no reason <word|none>
+ *   PLAN_SLOTS <graph> rows <n> copy <n> move <n> drop <n> make <n> read <n> unpack <n>
+ *     spread <n> checked yes|no passed yes|no reason <word|none>
  * `checked no` is a graph the table was not computed for yet, and `reason` is the construct that
  * stopped it (`loop`, `branch`, `join`, `fork`, `capture`, `fill`, `packed`, ...). `checked yes
  * passed no` is a table that does not hold the static check (§9): the sweep prints its rows under
@@ -41,6 +41,10 @@ const TIMEOUT_MS = Number(process.env.PLAN_SLOTS_TIMEOUT_MS || 20000)
 // A directory per case, for the reason check-plan-refs.mjs gives: a case that writes a relative path
 // writes it beside its own process, and two cases write the same file name.
 const RUN_ROOT = tempDir('camel-plan-slots-')
+// The module cache goes under the same scratch, for the reason check-plan-refs.mjs gives: a case
+// that imports a module under `test/cases` would otherwise cache it in `__cmc__/` beside the
+// module's source, in the checkout.
+const CACHE_ROOT = path.join(RUN_ROOT, '__cmc__')
 
 function camelBinary() {
     if (process.env.CAMEL_BIN) return process.env.CAMEL_BIN
@@ -109,7 +113,7 @@ function tablesOf(stdout) {
     // A graph's name can hold spaces and even the word `reason` (a closure or function named so),
     // so the fields are read from the fixed shape of the line and the name is what precedes them.
     const shape =
-        /^PLAN_SLOTS (?<graph>.*) rows \d+ copy \d+ move \d+ drop \d+ make \d+ read \d+ unpack \d+ checked (?<checked>yes|no) passed (?<passed>yes|no) reason (?<reason>.*)$/
+        /^PLAN_SLOTS (?<graph>.*) rows \d+ copy \d+ move \d+ drop \d+ make \d+ read \d+ unpack \d+ spread \d+ checked (?<checked>yes|no) passed (?<passed>yes|no) reason (?<reason>.*)$/
     for (const line of stdout.split('\n')) {
         if (!line.startsWith('PLAN_SLOTS ')) continue
         if (!line.includes(' checked ')) continue
@@ -150,7 +154,7 @@ async function main() {
             const file = files[index]
             const cwd = path.join(RUN_ROOT, path.relative(CASES, file).replace(/[\\/]/g, '__'))
             fs.mkdirSync(cwd, { recursive: true })
-            const result = await run(binary, [file, 'test::plan_refs'], cwd)
+            const result = await run(binary, ['--cache-dir', CACHE_ROOT, file, 'test::plan_refs'], cwd)
             dropTree(cwd)
             const { summaries, uncovered, failed } = tablesOf(result.stdout)
             if (summaries.length === 0) {
