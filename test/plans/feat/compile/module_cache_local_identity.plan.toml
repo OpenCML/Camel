@@ -1,0 +1,27 @@
+id = "compile.module_cache_local_identity"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "Two bodies of one module each declare a local `bump` group of the same signatures with different bodies and pass it to `tree_map`. The group a body declares is that body's declaration: its identity text names the declaration it is written in and which of that declaration's same-named groups it is, never a source position or a process. Each body gets its own results when the module is read from the cache by a second process, when the file's first lines move and it is compiled again, when the entry's first lines move and the module reloads, and with the cache off; the record keeps the two identities as two keys, and they stay the same keys after the move. The entry program's own two bodies do the same against the library's `tree_map`, whose module is read from the cache."
+
+build = ["release"]
+
+# The case is `test/tools/module-cache-local-identity.test.mjs`. A cache record holds the instance
+# keys of the callable `with` arguments a module's bodies write, so the identity of a local
+# callable group reaches the record through the instance key, and a later process reads the
+# recorded instance and the record's keys again. A text that named a source position (the origin
+# of the written name) would change when a file's earlier lines moved, and a fresh compile's
+# position could name another same-named local group's recorded key; the stable place -- the
+# declaration the group is written in and its ordinal among that declaration's same-named groups,
+# counted in source order -- is the same text in every process and after any earlier line moves.
+
+[[tests]]
+name = "local_identity.cold_warm_moved"
+desc = "two bodies each passing their own same-named local overload group print their own results cold, on a warm reload, after the module's first lines moved, after the entry's first lines moved and with the cache off; the record's two `bump` instance keys are distinct and unchanged by the move"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-local-identity.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-local-identity: ok"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000

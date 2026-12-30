@@ -852,8 +852,10 @@ node_handle_t Builder::inlineRestCall(
     // generic overloads its group's name), an overload group the module the name is written in
     // and the group's name, the shape `typeIdentityText` gives a named type. A group or template
     // the body writes inside itself is that body's declaration: its identity text carries the
-    // place the name has in the source (`callableLocalIdentityText`), so two bodies' groups of
-    // one name (`bump` in `top` and `bump` in `first`) key two instances. One producer for the
+    // group's stable place (`callableLocalIdentityText`: the declaration it is written in and
+    // which of that declaration's same-named groups it is), so two bodies' groups of one name
+    // (`bump` in `top` and `bump` in `first`) key two instances, and the text moves when neither
+    // the process nor the source's earlier lines do. One producer for the
     // checker and the builder's key: the hidden `$template:` binding below carries this text and
     // the instance key reads it, so `twice` and `thrice` (one signature) key two instances.
     const auto callableIdentity = [&](const Argument &argument) -> std::string {
@@ -883,7 +885,9 @@ node_handle_t Builder::inlineRestCall(
                 identity = camel::compile::callableLocalIdentityText(
                     moduleIdentity,
                     written,
-                    base->origin());
+                    gct::Tree::of(base),
+                    base,
+                    context_ != nullptr ? context_->sourceContext().get() : nullptr);
             } else {
                 const std::string name =
                     declared.decl != nullptr ? declared.decl->qualifiedName : declared.name;
@@ -905,7 +909,9 @@ node_handle_t Builder::inlineRestCall(
                            ? camel::compile::callableLocalIdentityText(
                                  moduleIdentity,
                                  name,
-                                 base->origin())
+                                 gct::Tree::of(base),
+                                 base,
+                                 context_ != nullptr ? context_->sourceContext().get() : nullptr)
                            : camel::compile::callableIdentityText(moduleIdentity, name);
         }
         callableIdentityTexts_[argument.node] = identity;

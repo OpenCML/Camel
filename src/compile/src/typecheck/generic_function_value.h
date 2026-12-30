@@ -9,11 +9,15 @@
 
 #pragma once
 
+#include "camel/compile/gct/node.h"
+#include "camel/compile/gct/tree.h"
+#include "camel/core/source/manager.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/typevar.h"
 
 #include <cstdint>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -121,17 +125,115 @@ callableIdentityText(const std::string &moduleIdentity, const std::string &name)
     return moduleIdentity + "::" + name;
 }
 
+/// The start of the source place an origin names: the file and the byte offset its primary span
+/// begins at. False when the context holds no span for it (a node made without source).
+inline bool callableSourcePlaceOf(
+    const camel::source::SourceContext &source, camel::source::origin_id_t origin,
+    std::pair<camel::source::source_file_id_t, std::size_t> &place) {
+    if (origin == camel::source::kInvalidOriginId) {
+        return false;
+    }
+    const camel::source::OriginRecord *record = source.origin(origin);
+    if (record == nullptr || record->primarySpan == camel::source::kInvalidSpanId) {
+        return false;
+    }
+    const camel::source::SourceSpan *span = source.span(record->primarySpan);
+    if (span == nullptr || !span->valid()) {
+        return false;
+    }
+    place = {span->fileId, span->startOffset};
+    return true;
+}
+
+/// Whether the subtree of `root` holds `wanted`.
+inline bool callableNodeHolds(const gct::Node *root, const gct::Node *wanted) {
+    if (root == nullptr || wanted == nullptr) {
+        return false;
+    }
+    if (root == wanted) {
+        return true;
+    }
+    for (std::size_t i = 0; i < root->size(); ++i) {
+        const gct::node_ptr_t child = root->at(i);
+        if (child != nullptr && callableNodeHolds(child.get(), wanted)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// The identity text of a callable `with` argument whose declaration group is written inside a
 /// body (`first`'s local `bump` overloads): the group's name in the identity of the module that
-/// names it, and the place the written name has in its source. A group a body declares is that
-/// body's declaration, not the module's, so two bodies' groups of one name are two declarations
-/// and their instances do not mix; a module-level group keeps the `module::name` text. The place
-/// is the origin of the name the call writes, which the checker and the builder both hold at the
-/// same argument node, so both compute one text, the hidden `$template:` binding carries it, and
-/// the instance key reads it.
+/// names it, and the place the group has in the source: the name of the declaration it is
+/// written in (`first`), and which of that declaration's same-named groups it is, counted in
+/// source order. A group a body declares is that body's declaration, not the module's, so two
+/// bodies' groups of one name are two declarations and their instances do not mix; a module-level
+/// group keeps the `module::name` text. The place is read from the call's node, the same node the
+/// checker and the builder hold, and from the source positions of the name's declarations, never
+/// from a process, a compile or the order the tree was built, so both sides compute one text
+/// across processes and cache reads: the hidden `$template:` binding carries it and the instance
+/// key reads it.
 inline std::string callableLocalIdentityText(
-    const std::string &moduleIdentity, const std::string &name, std::uint64_t writtenOrigin) {
-    return callableIdentityText(moduleIdentity, name) + "#" + std::to_string(writtenOrigin);
+    const std::string &moduleIdentity, const std::string &name, const gct::Tree *tree,
+    const gct::Node *written, const camel::source::SourceContext *source) {
+    std::string outerName;
+    std::size_t ordinal = 1;
+    if (tree != nullptr && written != nullptr) {
+        // The named function the call is written in: the innermost one whose body's subtree holds
+        // the call. A lambda carries no name and claims nothing, so a name written in a lambda is
+        // still written in the function around it.
+        const gct::Node *outer = nullptr;
+        std::size_t outerId    = static_cast<std::size_t>(gct::Tree::kInvalidNodeId);
+        for (std::size_t id = 0; id < tree->nodeCount(); ++id) {
+            const gct::Node *node = tree->nodeOf(static_cast<gct::Tree::NodeId>(id));
+            if (node == nullptr || node->type() != gct::NodeKind::FUNC || node->name().empty() ||
+                id >= outerId) {
+                continue;
+            }
+            bool holds = false;
+            for (std::size_t child = 1; child < node->size() && !holds; ++child) {
+                holds = callableNodeHolds(node->at(child).get(), written);
+            }
+            if (holds) {
+                outer   = node;
+                outerId = id;
+            }
+        }
+        outerName = outer != nullptr ? outer->name() : std::string();
+        // The same-named local declarations written beside the call: the group's place among the
+        // declaration's same-named groups is the count of the places before the call's place in
+        // source order. A name that is a module declaration is not local and is not counted.
+        std::vector<const gct::Node *> declarations;
+        for (std::size_t id = 0; id < tree->nodeCount(); ++id) {
+            const gct::Node *node = tree->nodeOf(static_cast<gct::Tree::NodeId>(id));
+            if (node == nullptr || node->type() != gct::NodeKind::FUNC || node->name() != name ||
+                tree->enclosingFunctionOf(node) != outer) {
+                continue;
+            }
+            declarations.push_back(node);
+        }
+        std::pair<camel::source::source_file_id_t, std::size_t> usePlace;
+        const bool haveUse =
+            source != nullptr && callableSourcePlaceOf(*source, written->origin(), usePlace);
+        std::set<std::pair<camel::source::source_file_id_t, std::size_t>> before;
+        std::set<camel::source::origin_id_t> beforeIds;
+        for (const gct::Node *declaration : declarations) {
+            std::pair<camel::source::source_file_id_t, std::size_t> place;
+            if (source != nullptr && callableSourcePlaceOf(*source, declaration->origin(), place)) {
+                if (haveUse && place < usePlace) {
+                    before.insert(place);
+                }
+            } else if (
+                !haveUse && declaration->origin() != camel::source::kInvalidOriginId &&
+                written->origin() != camel::source::kInvalidOriginId &&
+                declaration->origin() < written->origin()) {
+                beforeIds.insert(declaration->origin());
+            }
+        }
+        ordinal = (haveUse ? before.size() : beforeIds.size()) + 1;
+    }
+    const std::string place = outerName.empty() ? std::string("@") : outerName;
+    return callableIdentityText(moduleIdentity, name) + "#" + place + "." + std::to_string(ordinal);
 }
 
 /// The type that carries a template identity as a binding value. A type variable is a type with
