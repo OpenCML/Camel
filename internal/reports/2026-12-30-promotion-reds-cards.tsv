@@ -146,3 +146,9 @@ modules.graph	node_kinds_match_the_graph	C-1216-1232
 modules.tensor.shape_inference	si_computed_slice	C-1216-1240
 opt.generic	simplify_growth_budget.table_is_not_an_owner	C-1216-1241
 opt.regions	regions.survive_optimization_body	C-1216-1241
+
+# New reds read on the batch-63 tip 67fc5a6af9 (the env switch read of 850-slot-table and 1177's lift change): to C-1216-1259 and C-1216-1260.
+modules.stdlib_registry	registry.no_env_switches	C-1216-1259
+modules.autodiff_library_reverse	autodiff.int_array_state_last.nvm	C-1216-1260
+modules.autodiff_library_reverse	autodiff.int_array_state_last.fvm	C-1216-1260
+

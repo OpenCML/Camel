@@ -34,3 +34,13 @@ done = "2 条对届时表转绿；std::opt 预算/内联与块边不变量恢复
 id = "C-1216-1256"
 do = "函数体只含一个标签块（如 #strict { println(1); println(2) } 作体）时：builder 的 helper 图只剩最后一个 println；内联报 effect node ... neither a read of its value nor a place in its chain。查标签块作函数体时语句链与内联衔接。"
 done = "同例四后端按序打印 1 2；内联不再报 effect node；标签块作体与普通块等价；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1259"
+do = "T 上 850-slot-table（67141550b7）使 test/passes/test/plan_refs.cpp 读 CAMEL_PLAN_ROWS，check-env-switches.mjs 的 LEDGER 无此行 → 新红 registry.no_env_switches。"
+done = "该红在现尖转绿且不绕过检查；修法写成（改由参数/表传入，或按决策者定的登记）；交回带读数。"
+
+[[card]]
+id = "C-1216-1260"
+do = "T 上 1177（4a57b807ae/b49e86a7ac）后 autodiff.int_array_state_last.{nvm,fvm} 变红：期望 \"split does not build this function\"，实得 jvp 对 runs__first_with_as_param 的 loop 拒绝。查明是期望该更新还是回归并修。"
+done = "两条转绿（修复），或按依据更新期望并规则 29 列原文/新文/规格行；NEW 0；交回带读数。"
