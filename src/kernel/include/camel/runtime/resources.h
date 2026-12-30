@@ -249,6 +249,20 @@ struct GraphBodyFacts {
     bool operator==(const GraphBodyFacts &) const = default;
 };
 
+/// Where the facts of a graph's body are read from: the one judgment every reader of "does this
+/// graph have a body" asks -- the owner's `bodyFacts` hook, `Resolver::callBodyFacts` and a
+/// compiler's atomic-reach walk -- so the three cannot disagree.
+/// - `Here`: the body is (or is being) built here and is read by walking the graph.
+/// - `Record`: a module-cache hit left the declaration graph a placeholder; the record its hit
+///   kept names the facts. A placeholder without a record is a compiler defect (not a hit).
+/// - `NativeDeclaration`: a body-less declaration -- a native function's declaration or a rule's
+///   binding graph -- that has no body anywhere and no record. Its result alias and allocation
+///   answer unknown, never fresh: a write through the result is kept, not dropped as local.
+/// The question is never answered by counting nodes: a declaration graph carries a port node for
+/// every parameter, and a graph being built from source is not a placeholder and never reads a
+/// record.
+enum class GraphBodyPlace { Here, Record, NativeDeclaration };
+
 /// A node named together with the graph it belongs to: a value a capture came from may be a node
 /// of another graph, and its number alone would not say which graph to read.
 struct GraphNodeRef {
@@ -282,10 +296,15 @@ struct ResourceOwner {
     /// Where a body's result comes from, what it allocates and whether it reaches an atomic
     /// region, for a graph whose body the owner does not hold (a declaration a module-cache hit
     /// left unbuilt) and keeps a record of instead. A record names every fact for every body it
-    /// carries; a record that does not is not a hit. A body-less graph the owner has no record
-    /// of is a native function's declaration: it answers unknown, never fresh, so a write through
-    /// the result is kept and ordered rather than dropped as local to the callee.
+    /// carries; a record that does not is not a hit. Asked only for a graph `graphBodyPlace`
+    /// answers `Record`; a body-less graph with no record answers unknown in `callBodyFacts`,
+    /// never fresh, so a write through the result is kept and ordered rather than dropped as local
+    /// to the callee.
     std::function<std::optional<GraphBodyFacts>(const camel::graph::Graph &)> bodyFacts;
+    /// Where this graph's body facts are read from (GraphBodyPlace). Empty answers `Here`. The one
+    /// judgment `callBodyFacts` reads; the compile owner answers it from the graph's placeholder
+    /// mark and from whether the declaration it was made for writes a body at all.
+    std::function<GraphBodyPlace(const camel::graph::Graph &)> graphBodyPlace;
     /// An ambient resource name as the module reading the graph names it. A published signature
     /// or operator record names its own module's resource bare; the reader of another module
     /// binds that resource through an import, so the reading resolves the name before comparing

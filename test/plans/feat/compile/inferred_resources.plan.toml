@@ -29,10 +29,13 @@ verify_script = """
 ({ input, assert }) => {
   const out = input.normalized.stdout
   const kept = out.split('\n').filter((l) => l.startsWith('RESOURCES footprint') && !l.startsWith('RESOURCES footprint bump '))
+  // `__root__` and `main` answer a whole number (main's body ends in `0`), so their bodies' results
+  // are settled as `fresh` by their return types: a value without identity. `apply`'s result is
+  // `fresh` for the same reason; `bump` is filtered out so adding it cannot move the two files.
   const expected = [
-    'RESOURCES footprint __root__ write ambient console; read ambient counter; external',
+    'RESOURCES footprint __root__ write ambient console; read ambient counter; result fresh; external',
     'RESOURCES footprint apply result fresh',
-    'RESOURCES footprint main read ambient counter; write ambient console; external',
+    'RESOURCES footprint main read ambient counter; write ambient console; result fresh; external',
   ].join('\n')
   assert(kept.join('\n') === expected, 'the readings are not the recorded ones:\n' + kept.join('\n'))
 }
@@ -47,10 +50,12 @@ verify_script = """
 ({ input, assert }) => {
   const out = input.normalized.stdout
   const kept = out.split('\n').filter((l) => l.startsWith('RESOURCES footprint'))
+  // As in the `with` reading: `__root__` and `main` answer a whole number, so their bodies' results
+  // are `fresh`; the same lines hold with and without the unreached declaration.
   const expected = [
-    'RESOURCES footprint __root__ write ambient console; read ambient counter; external',
+    'RESOURCES footprint __root__ write ambient console; read ambient counter; result fresh; external',
     'RESOURCES footprint apply result fresh',
-    'RESOURCES footprint main read ambient counter; write ambient console; external',
+    'RESOURCES footprint main read ambient counter; write ambient console; result fresh; external',
   ].join('\n')
   assert(kept.join('\n') === expected, 'the readings are not the recorded ones:\n' + kept.join('\n'))
 }

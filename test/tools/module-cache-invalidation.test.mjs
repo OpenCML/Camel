@@ -1239,6 +1239,72 @@ func main() sync {
     )
 }
 
+// The other side of the result-alias rule: an array carries an identity, so where a body's array
+// result comes from is a fact of the library's interface -- the parameter the body handed back,
+// or a new array it made. A library function returning its parameter is changed to one returning
+// a new array (same signature, same `pure`): the library is rebuilt from its source, and the middle
+// unit's entry, which read the old arrangement facts, is refused (`cache.keymismatch`) and rebuilt
+// rather than read back, so the answer follows the new body. A scalar return would answer fresh
+// both ways (`ResultAlias::Fresh`: a value without identity) and leave the middle unit's entry in
+// place; an array does not.
+{
+    const dir = path.join(work, 'alias_array')
+    const keepLib = `export func libv(xs: int[]) => int[] pure {
+    return xs
+}
+`
+    const newLib = `export func libv(xs: int[]) => int[] pure {
+    return [1, 2]
+}
+`
+    const ARR_MID = `import { libv } from lib
+
+export func midv(xs: int[]) => int[] pure {
+    return libv(xs)
+}
+`
+    const ARR_MAIN = `import { midv } from mid
+
+func main() sync {
+    let ys = midv([7, 8])
+    println(ys[0])
+    println(ys[1])
+}
+`
+    writeFiles(dir, { lib: keepLib, mid: ARR_MID, main: ARR_MAIN })
+    const cold = runIn(dir)
+    check(
+        '数组返回值：冷运行写出库与中间单位，答案跟着传入的数组',
+        cold.status === 0 && cold.stdout === '7\n8\n',
+        `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, stderr ${JSON.stringify(cold.stderr.split('\n').slice(-3))}`
+    )
+    const warm = runIn(dir, ['--time-phases'])
+    check(
+        '数组返回值：冷后的热运行 lib 与 mid 都命中',
+        warm.status === 0 &&
+            warm.stdout === '7\n8\n' &&
+            fateOf(warm.stderr, 'lib') === 'cache.hit' &&
+            fateOf(warm.stderr, 'mid') === 'cache.hit',
+        `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${describe(cacheRows(warm.stderr))}`
+    )
+
+    const libSource = path.join(dir, 'lib.cml')
+    const statBefore = fs.statSync(libSource)
+    writeFiles(dir, { lib: newLib })
+    const stamp = new Date(Math.max(Date.now(), statBefore.mtimeMs) + 2000)
+    fs.utimesSync(libSource, stamp, stamp)
+
+    const changed = runIn(dir, ['--time-phases'])
+    check(
+        '返回数组的函数改成返回新数组：lib 重编，mid 的条目按排布事实被拒（cache.keymismatch），答案随新体',
+        changed.status === 0 &&
+            changed.stdout === '1\n2\n' &&
+            fateOf(changed.stderr, 'lib') !== 'cache.hit' &&
+            fateOf(changed.stderr, 'mid') === 'cache.keymismatch',
+        `exit ${changed.status}, stdout ${JSON.stringify(changed.stdout)}, rows ${describe(cacheRows(changed.stderr))}`
+    )
+}
+
 // A unit that declares no function graph -- a module of declarations only, here a type alias and a
 // top-level value -- is an ordinary unit: its body carries no graph and the hit builds nothing of it,
 // but its declarations are what the cache holds and the next run reads it back. The record says the

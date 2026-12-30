@@ -1206,7 +1206,10 @@ const lines = input.normalized.stdout.split('\n')
 const matches = (re) => lines.map((l) => l.match(re)).filter(Boolean)
 const loop = matches(/^RESOURCES node main (\d+) LOOP: read ambient fs; result unknown; external$/)
 assert(loop.length === 1, `expected one loop consumer in main reading fs, got ${loop.map((m) => m[0]).join(' | ')}`)
-const touch = matches(/^RESOURCES node main (\d+) FUNC touch: write ambient fs; result unknown; external$/)
+// `touch` and `consume` answer a whole number: their bodies' results are `fresh`, so each footprint
+// says `result fresh` and each call node prints no result part. A producing loop's own result is
+// still unknown and stays on its LOOP line.
+const touch = matches(/^RESOURCES node main (\d+) FUNC touch: write ambient fs; external$/)
 assert(touch.length === 1, `expected one write of fs in main, got ${touch.map((m) => m[0]).join(' | ')}`)
 assert(
     lines.includes(`RESOURCES order main ${touch[0][1]} ${loop[0][1]} resource ordered by control`),
@@ -1218,10 +1221,10 @@ assert(
     'the loop in consume does not read the stream resource',
 )
 assert(
-    lines.includes('RESOURCES footprint consume write ambient console; read ambient fs; external'),
+    lines.includes('RESOURCES footprint consume write ambient console; read ambient fs; result fresh; external'),
     `consume footprint is ${lines.find((l) => l.startsWith('RESOURCES footprint consume '))}`,
 )
-const calls = matches(/^RESOURCES node main (\d+) FUNC consume: write ambient console; read ambient fs; result unknown; external$/)
+const calls = matches(/^RESOURCES node main (\d+) FUNC consume: write ambient console; read ambient fs; external$/)
 assert(calls.length === 3, `expected three calls of consume in main, got ${calls.map((m) => m[0]).join(' | ')}`)
 for (const call of calls) {
     assert(
@@ -1230,7 +1233,7 @@ for (const call of calls) {
     )
 }
 assert(
-    lines.includes('RESOURCES footprint main rmw ambient fs; write ambient console; external'),
+    lines.includes('RESOURCES footprint main rmw ambient fs; write ambient console; result fresh; external'),
     `main footprint is ${lines.find((l) => l.startsWith('RESOURCES footprint main '))}`,
 )
 const consumerLines = lines.filter((l) => /^RESOURCES (node|footprint) (main|consume) /.test(l))
@@ -1290,7 +1293,7 @@ const lines = input.normalized.stdout.split('\n')
 const matches = (re) => lines.map((l) => l.match(re)).filter(Boolean)
 const each = matches(/^RESOURCES node main (\d+) EACH: read ambient fs; external$/)
 assert(each.length === 1, `expected one each consumer in main reading fs, got ${each.map((m) => m[0]).join(' | ')}`)
-const touch = matches(/^RESOURCES node main (\d+) FUNC touch: write ambient fs; result unknown; external$/)
+const touch = matches(/^RESOURCES node main (\d+) FUNC touch: write ambient fs; external$/)
 assert(touch.length === 1, `expected one write of fs in main, got ${touch.map((m) => m[0]).join(' | ')}`)
 assert(
     lines.includes(`RESOURCES order main ${touch[0][1]} ${each[0][1]} resource ordered by control`),

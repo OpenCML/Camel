@@ -10,6 +10,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/ref.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/env_table.h"
@@ -226,18 +227,31 @@ std::string label(const rt::Program &program, const rt::GCGraph &graph, rt::gc_n
 
 using camel::core::type::FunctionType;
 using camel::core::type::FunctionTypeFactory;
+using camel::core::type::RefType;
 using camel::core::type::Type;
+
+/// What the synthetic graphs answer: the handle the operators they call name in their accesses
+/// (`handle semtest:Stream`). The graphs stand for functions that hand a handle back, and the
+/// model reads them with `Type::Int64()` nodes because the internal model has no handle node type
+/// to build with; the **exit type** is what settles where a body's result comes from
+/// (`sem::resultAliasOfBody`): a scalar exit would settle every handle model's result as `fresh`
+/// and the graphs would stop measuring the `same`/`view` aliases and the data order they are built
+/// to measure. Stating the handle as the exit type keeps the model's inputs and the rule that
+/// reads them in agreement.
+Type *syntheticHandleResult() {
+    return RefType::named("semtest:Stream", Type::Int64(), nullptr);
+}
 
 FunctionType *nullaryInt() {
     FunctionTypeFactory factory;
-    factory.setExitType(Type::Int64());
+    factory.setExitType(syntheticHandleResult());
     return factory.build();
 }
 
 FunctionType *unaryInt() {
     FunctionTypeFactory factory;
     factory.addNormArg("x", Type::Int64(), false);
-    factory.setExitType(Type::Int64());
+    factory.setExitType(syntheticHandleResult());
     return factory.build();
 }
 
@@ -246,7 +260,7 @@ FunctionType *unaryInt() {
 FunctionType *typedUnaryInt(bool usesParameter, bool isVar = false) {
     FunctionTypeFactory factory;
     factory.addNormArg("h", Type::Int64(), isVar);
-    factory.setExitType(Type::Int64());
+    factory.setExitType(syntheticHandleResult());
     ResourceSignature signature;
     signature.mode = ResourceSignature::Mode::Concrete;
     if (usesParameter) {

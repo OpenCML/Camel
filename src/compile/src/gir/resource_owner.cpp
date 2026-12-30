@@ -108,6 +108,31 @@ std::string Builder::resolvedAmbientName(const std::string &name) const {
     return name;
 }
 
+runtime::GraphBodyPlace Builder::graphBodyPlace(const DraftGraphBuilder *graph) const {
+    // One judgment of "does this graph have a body", read by every site that asks it (the owner's
+    // `bodyFacts` hook, `Resolver::callBodyFacts` and the atomic-reach walk). A hit's declaration
+    // graph is a placeholder whose record carries the facts; a native function's declaration and a
+    // rule's binding graph write no body at all; anything else has its body here, or is a graph
+    // being built from source -- never a placeholder, so it never reads a record. No node
+    // counting: a declaration graph is made with a port node for every parameter.
+    if (graph == nullptr) {
+        return runtime::GraphBodyPlace::Here;
+    }
+    if (graph->isCachedPlaceholder()) {
+        return runtime::GraphBodyPlace::Record;
+    }
+    if (program_ != nullptr) {
+        const auto known =
+            program_->topLevelFunctions_.find(const_cast<DraftGraphBuilder *>(graph));
+        if (known != program_->topLevelFunctions_.end() && known->second != nullptr &&
+            known->second->gct != nullptr &&
+            (known->second->gct->nativeDeclaration() || known->second->gct->ruleBinding())) {
+            return runtime::GraphBodyPlace::NativeDeclaration;
+        }
+    }
+    return runtime::GraphBodyPlace::Here;
+}
+
 runtime::ResourceOwner Builder::resourceOwner() {
     runtime::ResourceOwner owner;
 
@@ -212,38 +237,44 @@ runtime::ResourceOwner Builder::resourceOwner() {
         return state != bodyStates_.end() && state->second == BodyState::Open;
     };
 
+    // Where a graph's body facts are read from: the one judgment every reader of "does this graph
+    // have a body" asks (graphBodyPlace), so this hook, `Resolver::callBodyFacts` and the
+    // atomic-reach walk cannot disagree. A graph being built from source is not a placeholder and
+    // never reads a record.
+    owner.graphBodyPlace = [this, builderOf](const graph::Graph &graph) -> runtime::GraphBodyPlace {
+        return graphBodyPlace(builderOf(graph));
+    };
     // A graph whose body a cache hit left unbuilt answers where its result comes from, what it
     // allocates and whether it reaches an atomic region from the record, before its body is
-    // loaded: a caller reading it as fresh would drop a write through the result. A graph whose
-    // body is here (or being built) is read by walking it, never from the record of a body it no
-    // longer is. A hit's placeholder without recorded facts is the compiler's own defect: the
-    // record names every fact for every declared graph, and a record that does not is not a hit.
+    // loaded: a caller reading it as fresh would drop a write through the result. What says the
+    // body is not here is that the hit left the graph a placeholder (graphBodyPlace answers
+    // `Record`) -- not an empty node list and not a graph without nodes: a declaration graph
+    // carries a port node for every parameter, and a hit's declaration graph keeps those ports and
+    // is never given a body (the loaded body is a graph of its own, placed at the declaration's
+    // number). A graph the program built (or is building) from source is read by walking it,
+    // never from a record of what its body was in another run; a body-less declaration (a native
+    // function's declaration or a rule's binding graph) has neither a body nor a record and
+    // answers unknown. A hit's placeholder without recorded facts is the compiler's own defect:
+    // the record names every fact for every declared graph, and a record that does not is not a
+    // hit.
     owner.bodyFacts =
         [this, builderOf](const graph::Graph &graph) -> std::optional<runtime::GraphBodyFacts> {
         DraftGraphBuilder *builder = builderOf(graph);
-        if (builder == nullptr) {
-            return std::nullopt;
-        }
-        // The record answers only for a graph whose body is not here: a graph the program built
-        // (or is building) from source is read by walking it, never from a record of what its
-        // body was in another run.
-        if (graph.view().nodes().begin() != graph.view().nodes().end()) {
+        if (builder == nullptr || graphBodyPlace(builder) != runtime::GraphBodyPlace::Record) {
             return std::nullopt;
         }
         const auto &facts = effects().bodyFactsGraphs_;
         if (const auto found = facts.find(builder); found != facts.end()) {
             return found->second;
         }
-        if (builder->isCachedPlaceholder()) {
-            reportInternalError(
-                nullptr,
-                std::format(
-                    "The cached graph '{}' of unit '{}' has no body and no recorded facts: a "
-                    "record that does not name a graph's result, allocation and atomic reach is "
-                    "not a hit.",
-                    builder->name(),
-                    builder->cachedPlaceholderUnit()));
-        }
+        reportInternalError(
+            nullptr,
+            std::format(
+                "The cached graph '{}' of unit '{}' has no body and no recorded facts: a "
+                "record that does not name a graph's result, allocation and atomic reach is "
+                "not a hit.",
+                builder->name(),
+                builder->cachedPlaceholderUnit()));
         return std::nullopt;
     };
 
