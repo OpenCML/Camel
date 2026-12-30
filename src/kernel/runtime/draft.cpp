@@ -2110,14 +2110,24 @@ void GraphDraft::takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId) {
         // reason is a statement that ends the caller's chain but is also reached by the call's own
         // old place, which the end-of-chain walk then steps over. Not confirmed.
         const bool sameRaw = nodeRegion(pred) == nodeRegion(place.entry);
-        bool free          = true;
+        // A wait the splice wrote beside the caller's chain stands on a statement of the block
+        // around an inlined body, while the call it waits for is inside the body's `Inline`
+        // region. A replacement that keeps the call's own region -- the derivative's forward
+        // rewrite gives the direct call the region of the call it replaces -- then has a
+        // predecessor in a region the entry's region is annotated from: both are the same
+        // block's statements, and the wait stays where the splice wrote it.
+        const bool fromEnclosing = !sameRaw &&
+                                   regionWithin(nodeRegion(place.entry), nodeRegion(pred)) &&
+                                   sameSyncBlock(*this, pred, place.entry);
+        bool free                = true;
         for (gc_node_ref_t follower : syncUsersOf(pred)) {
             const DraftNodeHeader *followerHeader = header(follower);
             free = free && (follower == oldId || follower == place.entry ||
                             followerHeader == nullptr || followerHeader->kind == GCNodeKind::Gate);
         }
-        if (alive(pred) && (sameRaw || (free && header(pred)->kind == GCNodeKind::Gate &&
-                                        sameSyncBlock(*this, pred, place.entry)))) {
+        if (alive(pred) && (sameRaw || fromEnclosing ||
+                            (free && header(pred)->kind == GCNodeKind::Gate &&
+                             sameSyncBlock(*this, pred, place.entry)))) {
             kept.push_back(pred);
         }
     }
