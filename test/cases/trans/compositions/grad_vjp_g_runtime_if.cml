@@ -1,0 +1,26 @@
+// A runtime-only function value chosen by a branch written in the differentiated body itself: `g`
+// is `g0` or `g1` according to the runtime weight, and both compute v*v*v. The expected gradient of
+// 3*w*w at w = 2 is 12.
+//
+// No edge carries a known function value to the call; the lift refuses the member by name (`a call
+// through a function value whose code is chosen at run time`) instead of letting the run-time `Oper`
+// path answer 0.0. The defects line's runtime-only-g card owns the repair; the known_fail in the
+// plan ends when this prints 12.0.
+import { grad } from vjp
+import { vjp } from vjp
+
+func g0(v: float) => float {
+    return v * v * v
+}
+
+func g1(v: float) => float {
+    return v * v * v
+}
+
+func main() sync {
+    let f = func <w: float>() => float {
+        let g = if w > 0.0 then g0 else g1
+        vjp(g)(w).1(1.0).0
+    }
+    println(grad(f)<2.0>())
+}

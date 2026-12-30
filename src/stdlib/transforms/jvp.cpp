@@ -44,8 +44,10 @@
 #include "camel/core/type/resolver.h"
 
 #include "camel/runtime/draft.h"
+#include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/reachable.h"
 #include "camel/utils/type.h"
 
 #include "camel/core/operator_names.h"
@@ -1182,6 +1184,19 @@ bool liftDeclaredReverse(
 } // namespace
 
 namespace {
+
+/// Whether an operator wrapper graph is a transform whose call this lift must leave in place
+/// (`transforms::jvp<F>`'s body is the `transforms:reinterp` reading of `F`).
+bool liftLeavesTransformWrapper(const camel::runtime::GCGraph &graph);
+
+/// The function value a node carries, followed along value edges in a graph: a static function
+/// constant, a closure capture, a gate, a member taken from a static or captured tuple (or a
+/// tuple fill whose member is such a value). One reader for every form of known actual. Empty
+/// when the edge leads to no function value. `closureSlots` and `closureTypes`, when given, are
+/// the closure a value of this graph carries; a capture port is read there.
+const ::Function *knownFunctionValueInGraph(
+    const camel::runtime::GCGraph &graph, const ::Tuple *closureSlots,
+    const TupleType *closureTypes, gc_node_ref_t ref);
 
 struct MovingClosureCode {
     GraphId lifted;
@@ -2885,6 +2900,34 @@ struct JvpLift {
         }
         return function.calleeIdOf(ref);
     }
+    /// The callee code a `Func` node names, resolved the way `calleeIdAt` resolves it. A graph a
+    /// specialization made is held in a program whose tables name its callees; `calleeGraphOf` on
+    /// the graph alone does not read those tables and answers null for such a node, though the
+    /// graph's own program can name the code it calls.
+    const rt::GCGraph *calleeCodeAt(gc_node_ref_t ref) {
+        if (const rt::Program *const graphProgram = programOfGraph(); graphProgram != nullptr) {
+            if (const rt::GCGraph *target =
+                    graphProgram->calleeOf(graphProgram->enclosingTable(function), function, ref);
+                target != nullptr) {
+                return target;
+            }
+        }
+        const GraphId id = calleeIdAt(ref);
+        if (!rt::isValid(id)) {
+            return nullptr;
+        }
+        if (const rt::Program *const graphProgram = programOfGraph(); graphProgram != nullptr) {
+            if (const rt::GCGraph *target = graphProgram->graph(id); target != nullptr) {
+                return target;
+            }
+        }
+        if (state.program() != nullptr) {
+            if (const rt::GCGraph *target = state.program()->graph(id); target != nullptr) {
+                return target;
+            }
+        }
+        return nullptr;
+    }
     std::optional<GraphId>
     liftedCalleeFor(GraphId calleeId, const rt::GCGraph &callee, uint32_t moving) {
         const WalkState::LiftedCallee once = state.liftedCalleeOnce(
@@ -3030,7 +3073,8 @@ struct JvpLift {
                                 : answersNoTangentSpace ? 0
                                                         : movingWithOf(ref, calledType);
         if (!isFunctionValue && calledType != nullptr &&
-            ((calledType->normTypesCount() == 0 && moving == 0) || answersNoTangentSpace)) {
+            ((calledType->normTypesCount() == 0 && moving == 0 && !answersFunction) ||
+             answersNoTangentSpace)) {
             constantCalls.insert(ref);
             return true;
         }
@@ -3221,6 +3265,12 @@ struct JvpLift {
     /// The function value a node is, when the node is a DATA constant of function type: the
     /// constant's own value carries the code graph, so its lift is known at the lift.
     const ::Function *constantFunctionOf(gc_node_ref_t ref) const;
+    /// The function value a node carries, followed along value edges: a static constant, a
+    /// closure capture, a gate, a member taken from a static or captured tuple (or a tuple fill
+    /// whose member is such a value). One resolver for every form of known actual; it names no
+    /// new mechanism and reads only what the graph already holds. Empty when the edge leads to
+    /// no function value.
+    const ::Function *knownFunctionValueOf(gc_node_ref_t ref) const;
     /// The lifted value for a captured function value: the lift of its code graph (a member of
     /// this build, keyed by the code and the function members it carries), bound over the captures
     /// that code closes over and their directions. A capture whose value is not one this lift can
@@ -4687,6 +4737,171 @@ const ::Function *JvpLift::constantFunctionOf(gc_node_ref_t ref) const {
         return nullptr;
     }
     return value;
+}
+
+const ::Function *knownFunctionValueInGraph(
+    const rt::GCGraph &graph, const ::Tuple *closureSlots, const TupleType *closureTypes,
+    gc_node_ref_t ref) {
+    std::unordered_set<gc_node_ref_t> resolveSeen;
+    std::unordered_set<gc_node_ref_t> tupleSeen;
+    using TupleView = std::pair<const ::Tuple *, const TupleType *>;
+    std::function<std::optional<TupleView>(gc_node_ref_t)> tupleView;
+    std::function<const ::Function *(gc_node_ref_t)> resolve;
+
+    const auto captureIndex = [&](gc_node_ref_t node) -> std::optional<size_t> {
+        if (closureSlots == nullptr || closureTypes == nullptr) {
+            return std::nullopt;
+        }
+        const auto captures = graph.view().ports(camel::graph::PortGroup::Capture);
+        for (size_t at = 0; at < captures.size(); ++at) {
+            if (captures[at] == node) {
+                return at;
+            }
+        }
+        return std::nullopt;
+    };
+    const auto constantAt = [&](gc_node_ref_t at) -> const ::Function * {
+        if (nodeOf(graph, at) == nullptr || nodeOf(graph, at)->kind != rt::GCNodeKind::Data) {
+            return nullptr;
+        }
+        const std::optional<slot_t> constant = graph.view().constantOf(at);
+        Type *const type                     = const_cast<Type *>(graph.view().typeOf(at));
+        if (!constant.has_value() || type == nullptr || type->code() != TypeCode::Function) {
+            return nullptr;
+        }
+        const ::Function *const value =
+            camel::core::rtdata::fromSlot<const ::Function *>(*constant);
+        return value != nullptr && value->graph() != nullptr ? value : nullptr;
+    };
+    const auto capturedAt = [&](gc_node_ref_t at) -> const ::Function * {
+        const auto index = captureIndex(at);
+        if (!index.has_value() || *index >= closureTypes->size() ||
+            *index >= closureSlots->size()) {
+            return nullptr;
+        }
+        Type *const type = closureTypes->typeAt(*index);
+        if (type == nullptr || type->code() != TypeCode::Function) {
+            return nullptr;
+        }
+        const ::Function *const value =
+            camel::core::rtdata::fromSlot<const ::Function *>(closureSlots->slotAt(*index));
+        return value != nullptr && value->graph() != nullptr ? value : nullptr;
+    };
+
+    tupleView = [&](gc_node_ref_t at) -> std::optional<TupleView> {
+        if (!tupleSeen.insert(at).second) {
+            return std::nullopt;
+        }
+        const rt::GCNode *const node = nodeOf(graph, at);
+        if (node == nullptr) {
+            return std::nullopt;
+        }
+        if (node->kind == rt::GCNodeKind::Gate) {
+            const auto norm = graph.normInputsOf(at);
+            return norm.empty() ? std::nullopt : tupleView(norm.front());
+        }
+        if (node->kind == rt::GCNodeKind::Data) {
+            const std::optional<slot_t> constant = graph.view().constantOf(at);
+            Type *const type                     = const_cast<Type *>(graph.view().typeOf(at));
+            if (constant.has_value() && type != nullptr && type->code() == TypeCode::Tuple) {
+                const auto *const tupleType = static_cast<const TupleType *>(type);
+                const ::Tuple *const tuple =
+                    camel::core::rtdata::fromSlot<const ::Tuple *>(*constant);
+                if (tuple != nullptr) {
+                    return TupleView{tuple, tupleType};
+                }
+            }
+            return std::nullopt;
+        }
+        if (node->kind == rt::GCNodeKind::Port) {
+            const auto index = captureIndex(at);
+            if (index.has_value() && *index < closureTypes->size()) {
+                Type *const type = closureTypes->typeAt(*index);
+                if (type != nullptr && type->code() == TypeCode::Tuple) {
+                    const auto *const tupleType = static_cast<const TupleType *>(type);
+                    const ::Tuple *const tuple  = camel::core::rtdata::fromSlot<const ::Tuple *>(
+                        closureSlots->slotAt(*index));
+                    if (tuple != nullptr) {
+                        return TupleView{tuple, tupleType};
+                    }
+                }
+            }
+            return std::nullopt;
+        }
+        const auto read = memberReadOf(graph, at);
+        if (read.has_value() && read->kind == camel::runtime::MemberKind::TupleIndex) {
+            const auto base = tupleView(read->value);
+            if (!base.has_value() || read->place >= base->second->size()) {
+                return std::nullopt;
+            }
+            Type *const memberType = base->second->typeAt(read->place);
+            if (memberType != nullptr && memberType->code() == TypeCode::Tuple) {
+                const ::Tuple *const member = camel::core::rtdata::fromSlot<const ::Tuple *>(
+                    base->first->slotAt(read->place));
+                if (member != nullptr) {
+                    return TupleView{member, static_cast<const TupleType *>(memberType)};
+                }
+            }
+        }
+        return std::nullopt;
+    };
+
+    resolve = [&](gc_node_ref_t at) -> const ::Function * {
+        if (!resolveSeen.insert(at).second) {
+            return nullptr;
+        }
+        const rt::GCNode *const node = nodeOf(graph, at);
+        if (node == nullptr) {
+            return nullptr;
+        }
+        if (const ::Function *value = constantAt(at)) {
+            return value;
+        }
+        if (const ::Function *value = capturedAt(at)) {
+            return value;
+        }
+        if (node->kind == rt::GCNodeKind::Gate) {
+            const auto norm = graph.normInputsOf(at);
+            return norm.empty() ? nullptr : resolve(norm.front());
+        }
+        const auto read = memberReadOf(graph, at);
+        if (!read.has_value() || read->kind != camel::runtime::MemberKind::TupleIndex) {
+            return nullptr;
+        }
+        // A tuple fill names its members as nodes; the member is the value the fill writes at the
+        // place (a construction states places in `with` arguments). The value may itself be a
+        // static constant, a captured closure or another member read.
+        if (const auto fill = fillPayloadOf(graph, read->value)) {
+            for (size_t k = 0; k < fill->size(); ++k) {
+                if (fill->slotOf(k) != read->place) {
+                    continue;
+                }
+                if (const ::Function *value = resolve(fill->values[k])) {
+                    return value;
+                }
+            }
+        }
+        // A static or captured tuple carries its members as slots; a function member names its
+        // code graph through its value.
+        if (const auto view = tupleView(read->value)) {
+            if (read->place < view->second->size() &&
+                view->second->typeAt(read->place) != nullptr &&
+                view->second->typeAt(read->place)->code() == TypeCode::Function) {
+                const ::Function *const value = camel::core::rtdata::fromSlot<const ::Function *>(
+                    view->first->slotAt(read->place));
+                if (value != nullptr && value->graph() != nullptr) {
+                    return value;
+                }
+            }
+        }
+        return nullptr;
+    };
+
+    return resolve(ref);
+}
+
+const ::Function *JvpLift::knownFunctionValueOf(gc_node_ref_t ref) const {
+    return knownFunctionValueInGraph(function, closureSlots, closureTypes, ref);
 }
 
 std::optional<gc_node_ref_t>
@@ -6250,6 +6465,361 @@ std::optional<bool> JvpLift::liftOper(
                 operandFace->dataType() != nullptr &&
                 operandFace->dataType()->code() == camel::core::type::TypeCode::Function) {
                 const LiftedShape answered = liftedShapeOf(const_cast<Type *>(node->dataType()));
+                // A source operand whose code the lift can read at construction -- a closure the
+                // source body made, or a `jvp(g)` of a named function with no captures -- is split
+                // and lifted here, and its answer is the BIND of that lifted forward code over the
+                // captures and directions the lifted operand carries. Only an operand whose code
+                // exists solely at run time is left to the operator kernel.
+                if (answered.type != nullptr && !answered.pair) {
+                    const auto programGraph =
+                        [&](rt::GraphId id, const rt::Program *&owner) -> const rt::GCGraph * {
+                        const auto inProgram =
+                            [&](const rt::Program *program) -> const rt::GCGraph * {
+                            if (program == nullptr) {
+                                return nullptr;
+                            }
+                            const rt::GCGraph *code = program->graph(id);
+                            return code != nullptr && code->id() == id ? code : nullptr;
+                        };
+                        if (const rt::GCGraph *code = inProgram(programOfGraph());
+                            code != nullptr) {
+                            owner = programOfGraph();
+                            return code;
+                        }
+                        if (const rt::GCGraph *code = inProgram(state.program()); code != nullptr) {
+                            owner = state.program();
+                            return code;
+                        }
+                        return nullptr;
+                    };
+                    const auto emitForwardBind = [&](const rt::GCGraph *sourceCode,
+                                                     const rt::Program *sourceProgram) -> bool {
+                        if (sourceCode == nullptr || sourceProgram == nullptr ||
+                            !sourceCode->view().ports(camel::graph::PortGroup::Capture).empty()) {
+                            return false;
+                        }
+                        SplitGraph split = buildSplitGraph(
+                            context,
+                            nullptr,
+                            sourceProgram,
+                            const_cast<rt::GCGraph *>(sourceCode),
+                            os);
+                        if (split.forward == nullptr || split.backward == nullptr ||
+                            !split.program) {
+                            return false;
+                        }
+                        rt::ProgramHold forwardProgram = stageSplitPullback(*context, split);
+                        if (!forwardProgram) {
+                            return false;
+                        }
+                        rt::GCGraph *forward = forwardProgram->graph(split.forward->id());
+                        if (forward == nullptr) {
+                            forward = split.forward;
+                        }
+                        if (forward == nullptr ||
+                            !forward->view().ports(camel::graph::PortGroup::Capture).empty()) {
+                            return false;
+                        }
+                        auto *empty = camel::core::type::TupleType::create(
+                            std::vector<camel::core::type::Type *>{});
+                        ::Function *forwardValue = ::Function::create(
+                            forward,
+                            empty,
+                            mm::autoSpace(),
+                            forwardProgram->enclosingTable(forward));
+                        const JvpGraph liftedForward = [&]() {
+                            mm::RootHandle root(
+                                mm::autoSpace(),
+                                forwardValue,
+                                forwardValue->graph()->funcType(),
+                                "transforms.jvp.split_forward");
+                            JvpGraph built = buildJvpGraph(
+                                context,
+                                root.getAs<::Function>(),
+                                os,
+                                state.family,
+                                false,
+                                0);
+                            root.getAs<::Function>()->releaseCount();
+                            return built;
+                        }();
+                        if (liftedForward.graph == nullptr ||
+                            liftedForward.graph->funcType() == nullptr ||
+                            !liftedForward.graph->funcType()->equals(answered.type)) {
+                            return false;
+                        }
+                        group.adopt(*split.program);
+                        for (const rt::ProgramHold &nested : split.nestedPrograms) {
+                            group.adopt(*nested);
+                        }
+                        group.adopt(*forwardProgram);
+                        group.adopt(*liftedForward.program);
+                        const gc_node_ref_t made = transaction.edit().addBindNode(
+                            liftedForward.graph->id(),
+                            answered.type,
+                            std::span<const gc_node_ref_t>{});
+                        transaction.edit().addDependency(liftedForward.graph->id());
+                        liftedSelves.insert(made);
+                        copyOf[ref]  = made;
+                        valueOf[ref] = made;
+                        copied[ref]  = true;
+                        ++copiedKinds;
+                        return true;
+                    };
+                    bool emitted = false;
+                    if (operandFace->kind == rt::GCNodeKind::Bind) {
+                        if (const auto bound = rt::bindOf(function, operands.front());
+                            bound && bound->captures.empty()) {
+                            const rt::Program *owner = nullptr;
+                            if (const rt::GCGraph *code = programGraph(bound->target, owner)) {
+                                emitted = emitForwardBind(code, owner);
+                            }
+                        }
+                    } else if (operandFace->kind == rt::GCNodeKind::Oper) {
+                        const auto *sourceBody =
+                            function.nodeBodyAs<rt::GCOperBody>(operands.front());
+                        if (sourceBody != nullptr && sourceBody->uri() == "transforms:jvp") {
+                            const auto args = function.normInputsOf(operands.front());
+                            if (args.size() == 1) {
+                                if (const auto gBound = rt::bindOf(function, args.front());
+                                    gBound && gBound->captures.empty()) {
+                                    const rt::Program *gOwner = nullptr;
+                                    if (const rt::GCGraph *gCode =
+                                            programGraph(gBound->target, gOwner)) {
+                                        if (gCode->view()
+                                                .ports(camel::graph::PortGroup::Capture)
+                                                .empty()) {
+                                            auto *empty = camel::core::type::TupleType::create(
+                                                std::vector<camel::core::type::Type *>{});
+                                            ::Function *gValue = ::Function::create(
+                                                const_cast<rt::GCGraph *>(gCode),
+                                                empty,
+                                                mm::autoSpace(),
+                                                gOwner->enclosingTable(gCode));
+                                            const JvpGraph sourceLift = [&]() {
+                                                mm::RootHandle root(
+                                                    mm::autoSpace(),
+                                                    gValue,
+                                                    gValue->graph()->funcType(),
+                                                    "transforms.jvp.split_source");
+                                                JvpGraph built = buildJvpGraph(
+                                                    context,
+                                                    root.getAs<::Function>(),
+                                                    os,
+                                                    state.family,
+                                                    false,
+                                                    0);
+                                                root.getAs<::Function>()->releaseCount();
+                                                return built;
+                                            }();
+                                            if (sourceLift.graph != nullptr) {
+                                                emitted = emitForwardBind(
+                                                    sourceLift.graph,
+                                                    sourceLift.program.get());
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (operandFace->kind == rt::GCNodeKind::Func) {
+                        // `jvp(g)` is a call of the transform's wrapper node, whose body is the
+                        // wrapper reading g at run time. Its answer is the lifted g; when the
+                        // argument is a known function value, that lift is built here and its
+                        // forward split is what the BIND closes over. The wrapper itself is not
+                        // evaluated.
+                        const rt::GCGraph *const calledCode = calleeCodeAt(operands.front());
+                        if (calledCode != nullptr && liftLeavesTransformWrapper(*calledCode)) {
+                            const auto args = function.normInputsOf(operands.front());
+                            // The wrapper takes the function and its closure tuple as two normal
+                            // arguments (`(F, ()) => ...`); the function is the first one. A
+                            // pattern that demanded exactly one argument left every such call to
+                            // the run-time `lift_split_transpose` operator, though the closure
+                            // argument is known here (its Bind names its code and closes over
+                            // nothing) and the lift can make the BIND itself.
+                            if (!args.empty()) {
+                                const ::Function *g = knownFunctionValueOf(args.front());
+                                if (g != nullptr && g->graph() != nullptr) {
+                                    // A known closure carries its captured values. A closure-bound
+                                    // graph writes those values as constants and erases the capture
+                                    // ports, so the lift of the code has no captures to bind and
+                                    // its forward split is the BIND's target. The value's own graph
+                                    // and its callers stay as they are.
+                                    JvpGraph sourceLift;
+                                    if (g->tuple() != nullptr && g->tuple()->size() > 0) {
+                                        camel::runtime::RuntimeGraphDraftSession sourceSession(
+                                            context,
+                                            *g);
+                                        camel::runtime::RuntimeGraphDraftSession::RootScope
+                                            sourceRoots(sourceSession);
+                                        camel::runtime::GCGraph *const bound =
+                                            camel::runtime::specializeClosureBoundGraphInDraft(
+                                                sourceSession,
+                                                g,
+                                                sourceSession.nextSpecializationNonce());
+                                        if (bound != nullptr) {
+                                            if (bound != g->graph()) {
+                                                sourceSession.noteMadeGraph(bound);
+                                            }
+                                            const camel::runtime::Program *const program =
+                                                sourceSession.commit();
+                                            if (program != nullptr) {
+                                                const auto committed =
+                                                    sourceSession.committedGraphs().find(bound);
+                                                camel::runtime::GCGraph *const graph =
+                                                    committed !=
+                                                            sourceSession.committedGraphs().end()
+                                                        ? committed->second
+                                                        : program->graph(bound->id());
+                                                if (graph != nullptr) {
+                                                    auto *empty =
+                                                        camel::core::type::TupleType::create(
+                                                            std::vector<
+                                                                camel::core::type::Type *>{});
+                                                    ::Function *const value = ::Function::create(
+                                                        graph,
+                                                        empty,
+                                                        mm::autoSpace(),
+                                                        camel::runtime::holderTableOf(
+                                                            *program,
+                                                            graph));
+                                                    const auto liftBound = [&]() {
+                                                        mm::RootHandle root(
+                                                            mm::autoSpace(),
+                                                            value,
+                                                            value->graph()->funcType(),
+                                                            "transforms.jvp.known_closure");
+                                                        JvpGraph built = buildJvpGraph(
+                                                            context,
+                                                            root.getAs<::Function>(),
+                                                            os,
+                                                            state.family,
+                                                            false,
+                                                            0);
+                                                        root.getAs<::Function>()->releaseCount();
+                                                        return built;
+                                                    };
+                                                    sourceLift = liftBound();
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        sourceLift =
+                                            buildJvpGraph(context, g, os, state.family, false, 0);
+                                    }
+                                    if (sourceLift.graph != nullptr) {
+                                        emitted = emitForwardBind(
+                                            sourceLift.graph,
+                                            sourceLift.program.get());
+                                    }
+                                }
+                                if (!emitted) {
+                                    // A lambda the body binds, closing over no value: the bind's
+                                    // target graph is its code, and a Function value over it is the
+                                    // value the call hands on.
+                                    if (const auto gBound = rt::bindOf(function, args.front());
+                                        gBound && gBound->captures.empty()) {
+                                        const rt::Program *gOwner = nullptr;
+                                        if (const rt::GCGraph *gCode =
+                                                programGraph(gBound->target, gOwner)) {
+                                            if (gCode->view()
+                                                    .ports(camel::graph::PortGroup::Capture)
+                                                    .empty()) {
+                                                auto *empty = camel::core::type::TupleType::create(
+                                                    std::vector<camel::core::type::Type *>{});
+                                                ::Function *gValue = ::Function::create(
+                                                    const_cast<rt::GCGraph *>(gCode),
+                                                    empty,
+                                                    mm::autoSpace(),
+                                                    gOwner->enclosingTable(gCode));
+                                                const JvpGraph sourceLift = [&]() {
+                                                    mm::RootHandle root(
+                                                        mm::autoSpace(),
+                                                        gValue,
+                                                        gValue->graph()->funcType(),
+                                                        "transforms.jvp.split_jsource");
+                                                    JvpGraph built = buildJvpGraph(
+                                                        context,
+                                                        root.getAs<::Function>(),
+                                                        os,
+                                                        state.family,
+                                                        false,
+                                                        0);
+                                                    root.getAs<::Function>()->releaseCount();
+                                                    return built;
+                                                }();
+                                                if (sourceLift.graph != nullptr) {
+                                                    emitted = emitForwardBind(
+                                                        sourceLift.graph,
+                                                        sourceLift.program.get());
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (emitted) {
+                            return std::nullopt;
+                        }
+                        if (calledCode == nullptr || !liftLeavesTransformWrapper(*calledCode)) {
+                            const rt::GCGraph *code  = calleeCodeAt(operands.front());
+                            const rt::Program *owner = nullptr;
+                            if (code != nullptr) {
+                                const auto hasCode = [&](const rt::Program *program) -> bool {
+                                    return program != nullptr && program->graph(code->id()) == code;
+                                };
+                                if (hasCode(programOfGraph())) {
+                                    owner = programOfGraph();
+                                } else if (hasCode(state.program())) {
+                                    owner = state.program();
+                                }
+                            } else if (
+                                const camel::core::SymId name =
+                                    function.calleeNameOf(operands.front());
+                                name != camel::core::kEmptySym) {
+                                for (const rt::Program *program :
+                                     {programOfGraph(), state.program()}) {
+                                    if (program == nullptr) {
+                                        continue;
+                                    }
+                                    if (const rt::GCGraph *named =
+                                            program->calleeOfName(program->rootTable(), name);
+                                        named != nullptr) {
+                                        code  = named;
+                                        owner = program;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (code != nullptr && owner != nullptr) {
+                                emitted = emitForwardBind(code, owner);
+                            }
+                        }
+                    }
+                    if (emitted) {
+                        return std::nullopt;
+                    }
+                }
+                // A `split_transpose` whose function value has no code the lift can read is a
+                // function chosen at run time (a branch, an array index or a field). The run-time
+                // operator answers a lifted function whose split the cut cannot recover and the
+                // program then reads 0.0 for a derivative that has a value. Refuse the function
+                // member by name instead: the lift can only lift code it can read.
+                if (liftedUri != nullptr &&
+                    std::string_view(liftedUri) == "transforms:lift_split_transpose" &&
+                    answered.type != nullptr && !answered.pair) {
+                    refusal.stop.construct =
+                        "a call through a function value whose code is chosen at run time";
+                    refusal.stop.why =
+                        "the lift of `transforms:lift_split_transpose` needs the code of the "
+                        "function it is handed, and no edge makes that code known here (the "
+                        "function value is chosen at run time, as a branch, an array index or a "
+                        "field): the cut cannot recover the function the member stands for. It "
+                        "refuses this member by name rather than leave it to the run-time "
+                        "operator, which answers a lifted function whose derivative reads 0.0.";
+                    return std::optional<bool>(fail(refusal));
+                }
                 const gc_node_ref_t liftedOperand =
                     liftedValueOf(operands.front(), const_cast<Type *>(operandFace->dataType()));
                 if (answered.type != nullptr && !answered.pair &&
@@ -8494,6 +9064,183 @@ bool liftGraph(
 
 } // namespace
 
+namespace {
+
+/// Whether an operator wrapper graph is a transform whose call this lift must leave in place:
+/// `transforms::jvp<F>` is the operator's own wrapper (its body is the `transforms:reinterp`
+/// reading of `F`), and a call to it is not a known function value the lift can specialize away.
+bool liftLeavesTransformWrapper(const camel::runtime::GCGraph &graph) {
+    for (camel::runtime::gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+        const camel::runtime::GCNode *const node = graph.node(ref);
+        if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Oper) {
+            continue;
+        }
+        if (const auto *body = graph.nodeBodyAs<camel::runtime::GCOperBody>(ref);
+            body != nullptr && body->uri() == "transforms:reinterp") {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Whether any actual of a call has function type. A call whose actuals hold no function value
+/// has nothing the closure-bound specialization can bind, and is left to the direct path.
+bool hasFunctionTypedActual(
+    const camel::runtime::GraphTransaction &transaction, camel::runtime::gc_node_ref_t callRef) {
+    const camel::runtime::GraphDraft &draft = transaction.graph();
+    const auto isFunction                   = [&](camel::runtime::gc_node_ref_t actual) {
+        const auto *node = draft.header(actual);
+        return node != nullptr && node->dataType != nullptr &&
+               node->dataType->code() == camel::core::type::TypeCode::Function;
+    };
+    for (const camel::runtime::gc_node_ref_t actual : draft.normInputsOf(callRef)) {
+        if (isFunction(actual)) {
+            return true;
+        }
+    }
+    for (const camel::runtime::gc_node_ref_t actual : draft.withInputsOf(callRef)) {
+        if (isFunction(actual)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// A working copy of `function` with every call of its body that passes a known function value
+/// specialized once, and the Function value over that copy. The source function and its callers
+/// stay as they are (design principles 11.3): the copy is what the lift walks, so the lift sees
+/// the specialized callee graph at the call (a new graph id, which its `(calleeId, moving)` cache
+/// already separates). A call of a transform wrapper is left in place: the lift reads the wrapper's
+/// argument, it does not evaluate the transform.
+std::optional<JvpGraph> specializeKnownFunctionCallsBeforeLift(
+    const camel::core::context::context_ptr_t &context, const ::Function *function,
+    std::ostream &os, const camel::core::RuleFamily &family, bool movingCaptures,
+    uint32_t movingWith, const std::function<JvpGraph(const ::Function *)> &liftPrepared) {
+    camel::runtime::RuntimeGraphDraftSession session(context, *function);
+    camel::runtime::RuntimeGraphDraftSession::RootScope draftRoots(session);
+    camel::runtime::GraphTransaction &transaction = session.rootDraft();
+    const size_t count                            = transaction.graph().nodeSlotCount();
+    std::vector<camel::runtime::gc_node_ref_t> calls;
+    calls.reserve(count);
+    for (camel::runtime::gc_node_ref_t ref = 0; ref < count; ++ref) {
+        const auto *header = transaction.graph().header(ref);
+        if (header != nullptr && header->kind == camel::runtime::GCNodeKind::Func) {
+            calls.push_back(ref);
+        }
+    }
+    // A function value the call passes that is known along value edges -- a static constant, a
+    // closure capture, a member of a static or captured tuple -- is written as a static carrier
+    // of the working copy first. The direct specialization then binds that carrier through the
+    // same function-values-only entry an ordinary static constant takes; no second specialization
+    // is written here. The source function and its other callers keep the original value.
+    const auto replaceWithConstants = [&]() {
+        const rt::GCGraph &source = *function->graph();
+        auto &draft               = transaction.edit();
+        for (const camel::runtime::gc_node_ref_t ref : calls) {
+            if (!draft.alive(ref)) {
+                continue;
+            }
+            std::vector<gc_node_ref_t> norm(
+                draft.normInputsOf(ref).begin(),
+                draft.normInputsOf(ref).end());
+            std::vector<gc_node_ref_t> with(
+                draft.withInputsOf(ref).begin(),
+                draft.withInputsOf(ref).end());
+            bool replaced      = false;
+            const auto replace = [&](std::vector<gc_node_ref_t> &actuals) {
+                for (gc_node_ref_t &actual : actuals) {
+                    const auto *const header = draft.header(actual);
+                    if (header == nullptr || header->dataType == nullptr ||
+                        header->dataType->code() != TypeCode::Function) {
+                        continue;
+                    }
+                    if (header->kind == rt::GCNodeKind::Data && header->dataIndex < 0) {
+                        continue;
+                    }
+                    const ::Function *const known = knownFunctionValueInGraph(
+                        source,
+                        function->tuple(),
+                        function->tupleType(),
+                        actual);
+                    if (known == nullptr || known->graph() == nullptr) {
+                        continue;
+                    }
+                    const gc_node_ref_t carrier = draft.materializeBorrowedStaticValue(
+                        camel::core::rtdata::toSlot<::Function *>(const_cast<::Function *>(known)),
+                        header->dataType,
+                        0);
+                    actual   = carrier;
+                    replaced = true;
+                }
+            };
+            replace(norm);
+            replace(with);
+            if (replaced) {
+                draft.setNormInputs(ref, norm);
+                draft.setWithInputs(ref, with);
+            }
+        }
+    };
+    replaceWithConstants();
+    bool specialized = false;
+    os << "REINTERP prespec function=" << function->graph()->name()
+       << " graph=" << rt::toValue(function->graph()->id()) << " calls=" << calls.size() << '\n';
+    for (const camel::runtime::gc_node_ref_t ref : calls) {
+        if (!transaction.graph().alive(ref)) {
+            continue;
+        }
+        const camel::runtime::GCGraph *const callee = transaction.graph().calleeGraphOf(ref);
+        if (callee == nullptr || liftLeavesTransformWrapper(*callee)) {
+            continue;
+        }
+        const bool direct =
+            camel::runtime::specializeDirectFuncInDraft(session, transaction, ref, true);
+        const bool bound =
+            !direct && hasFunctionTypedActual(transaction, ref) &&
+            camel::runtime::specializeBoundFuncCallInDraft(session, transaction, ref, function);
+        os << "REINTERP prespec call node=" << ref << " callee=" << callee->name()
+           << " calleeGraph=" << rt::toValue(callee->id()) << " direct=" << direct
+           << " bound=" << bound << '\n';
+        if (direct || bound) {
+            specialized                                = true;
+            const camel::runtime::GCGraph *const after = transaction.graph().calleeGraphOf(ref);
+            os << "REINTERP prespec specialized node=" << ref
+               << " to=" << (after != nullptr ? after->name() : "none")
+               << " graph=" << (after != nullptr ? rt::toValue(after->id()) : -1) << '\n';
+        }
+    }
+    if (!specialized) {
+        return std::nullopt;
+    }
+    const camel::runtime::Program *const specializedProgram = session.commit();
+    if (specializedProgram == nullptr) {
+        return std::nullopt;
+    }
+    const camel::runtime::GCGraph *const source     = function->graph();
+    const auto committed                            = session.committedGraphs().find(source);
+    camel::runtime::GCGraph *const specializedGraph = committed != session.committedGraphs().end()
+                                                          ? committed->second
+                                                          : specializedProgram->graph(source->id());
+    if (specializedGraph == nullptr) {
+        return std::nullopt;
+    }
+    ::Function *const specializedFunction = ::Function::createOver(
+        *function,
+        specializedGraph,
+        camel::core::mm::autoSpace(),
+        camel::runtime::holderTableOf(*specializedProgram, specializedGraph));
+    camel::core::mm::RootHandle root(
+        camel::core::mm::autoSpace(),
+        specializedFunction,
+        specializedFunction->graph()->funcType(),
+        "transforms.jvp.specialized_function");
+    JvpGraph built = liftPrepared(root.getAs<::Function>());
+    root.getAs<::Function>()->releaseCount();
+    return built;
+}
+
+} // namespace
+
 JvpGraph buildJvpGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *function,
     std::ostream &os, const camel::core::RuleFamily &family, bool movingCaptures,
@@ -8501,20 +9248,34 @@ JvpGraph buildJvpGraph(
     if (function == nullptr || function->graph() == nullptr) {
         return JvpGraph{};
     }
-    camel::runtime::GraphDraftGroup group(
-        context,
-        function,
-        context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
-    return buildJvpGraphInGroup(
-        context,
-        group,
-        *function->graph(),
-        function->graph()->name(),
-        function->graph()->id(),
-        os,
-        movingWith | (movingCaptures ? kMovingCaptures : 0U),
-        family,
-        function);
+    const auto buildPrepared = [&](const ::Function *prepared) {
+        camel::runtime::GraphDraftGroup group(
+            context,
+            prepared,
+            context->programOfRuntimeGraphForFacts(*prepared->graph(), prepared->envTable()));
+        return buildJvpGraphInGroup(
+            context,
+            group,
+            *prepared->graph(),
+            prepared->graph()->name(),
+            prepared->graph()->id(),
+            os,
+            movingWith | (movingCaptures ? kMovingCaptures : 0U),
+            family,
+            prepared);
+    };
+    if (std::optional<JvpGraph> specialized = specializeKnownFunctionCallsBeforeLift(
+            context,
+            function,
+            os,
+            family,
+            movingCaptures,
+            movingWith,
+            buildPrepared);
+        specialized.has_value()) {
+        return std::move(*specialized);
+    }
+    return buildPrepared(function);
 }
 
 JvpGraph buildJvpBoundaryGraph(
@@ -8523,21 +9284,35 @@ JvpGraph buildJvpBoundaryGraph(
     if (function == nullptr || function->graph() == nullptr) {
         return JvpGraph{};
     }
-    camel::runtime::GraphDraftGroup group(
-        context,
-        function,
-        context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
-    return buildJvpGraphInGroup(
-        context,
-        group,
-        *function->graph(),
-        function->graph()->name(),
-        function->graph()->id(),
-        os,
-        0,
-        family,
-        function,
-        true);
+    const auto buildPrepared = [&](const ::Function *prepared) {
+        camel::runtime::GraphDraftGroup group(
+            context,
+            prepared,
+            context->programOfRuntimeGraphForFacts(*prepared->graph(), prepared->envTable()));
+        return buildJvpGraphInGroup(
+            context,
+            group,
+            *prepared->graph(),
+            prepared->graph()->name(),
+            prepared->graph()->id(),
+            os,
+            0,
+            family,
+            prepared,
+            true);
+    };
+    if (std::optional<JvpGraph> specialized = specializeKnownFunctionCallsBeforeLift(
+            context,
+            function,
+            os,
+            family,
+            false,
+            0,
+            buildPrepared);
+        specialized.has_value()) {
+        return std::move(*specialized);
+    }
+    return buildPrepared(function);
 }
 
 } // namespace camel::transforms

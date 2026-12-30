@@ -229,12 +229,19 @@ FunctionType *buildLiftSignature(FunctionType *function, uint32_t movingWith, bo
         // the same answer `liftedParametersOf` and `valuePortsOf` read the shape back with.
         params.emplace_back(liftTangentOf(type), false);
     }
-    if (params.empty() && (movingWith & kMovingCaptures) == 0) {
+    const bool answersLiftedFunction = function->exitType() != nullptr &&
+                                       function->exitType()->code() == TypeCode::Function &&
+                                       liftedShapeOf(function->exitType()).type != nullptr;
+    if (params.empty() && (movingWith & kMovingCaptures) == 0 && !answersLiftedFunction) {
         // A function of no parameter and no moving capture has nothing to differentiate and is
-        // refused here. A closure whose **captures** move is the one exception: its directions
-        // arrive with the captures (`liftedCaptureLayoutOf`), not as parameters, so its code still
-        // has a forward transform of its own -- one that takes no parameter and answers
-        // `(value, tangent)` read from its closure.
+        // refused here. Two exceptions keep a forward transform of their own: a closure whose
+        // **captures** move, whose directions arrive with the captures
+        // (`liftedCaptureLayoutOf`) rather than as parameters, and a function of no parameter whose
+        // **answer is a function** that has a lift (`liftedShapeOf` is that function's own
+        // signature). The answer closure's captured values are what move, and the lifted code
+        // answers its lifted self; copying the call as a constant would leave the call through the
+        // answer to the run-time lift, which cannot read the captures the answer was made over
+        // (`jvp.cpp`, `liftFuncValue`: a call that answers a function is not a constant call).
         return nullptr;
     }
     // The `with` list, in the declaration's order and of its own type: the body reads a weight
