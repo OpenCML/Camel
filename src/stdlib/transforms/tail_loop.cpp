@@ -314,12 +314,29 @@ TailLoop tailLoopOf(
     return made;
 }
 
+/// Whether `ref` is inside a repetition's region (a loop round, or a branch arm of one): the
+/// places whose cut cannot carry a call and whose helper calls `inlinedLoopHelpersOf` splices.
+bool insideRepetitionRegion(const rt::GCGraph &function, gc_node_ref_t ref) {
+    for (uint32_t region = function.nodeRegion(ref); region != 0;) {
+        const rt::GCRegion *part = function.region(region);
+        if (part == nullptr) {
+            return false;
+        }
+        if (rt::isRepetitionRegionKind(part->kind)) {
+            return true;
+        }
+        region = part->parent;
+    }
+    return false;
+}
+
 /// A copy of `function` with its helper calls inlined, for a body that holds a loop: the loop and
-/// its regions are copied whole (`cloneRuntimeGraphWhole`) and each call whose callee is a plain
-/// function -- direct, or through a written function value -- is replaced by the helper's copied
-/// body in the call's own region (`Half::inlineCall`). Unlike a branch arm, a loop round is a
-/// region of its own whose graph cannot carry a call into the cut, so the call has to be gone from
-/// the round before the lift reads it.
+/// its regions are copied whole (`cloneRuntimeGraphWhole`) and each call in a repetition region
+/// whose callee is a plain function -- direct, or through a written function value -- is replaced
+/// by the helper's copied body in the call's own region (`Half::inlineCall`). Unlike a branch arm,
+/// a loop round is a region of its own whose graph cannot carry a call into the cut, so the call
+/// has to be gone from the round before the lift reads it. A call outside every repetition keeps
+/// its place: the cut reads a straight-line call as it is (`myfold`'s `last_or` after its loop).
 TailLoop inlinedLoopHelpersOf(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
     const rt::GCGraph &function) {
@@ -345,6 +362,9 @@ TailLoop inlinedLoopHelpersOf(
         }
         const gc_node_ref_t call = cloned.sourceToCloned[ref];
         if (call == rt::kInvalidNodeRef || !draft.alive(call)) {
+            continue;
+        }
+        if (!insideRepetitionRegion(function, ref)) {
             continue;
         }
         // A call through a function value the body holds as a static function is the same
@@ -402,9 +422,10 @@ TailLoop inlinedHelpersOf(
     // cut cannot carry one either: a straight-line body keeps its calls, which the cut of the body
     // reads as they are. The branch body copies the function through `Half`; the loop body is
     // copied whole and the calls are spliced into their own regions.
-    bool hasBranch = false;
-    bool hasLoop   = false;
-    bool hasCall   = false;
+    bool hasBranch         = false;
+    bool hasLoop           = false;
+    bool hasCall           = false;
+    bool hasRepetitionCall = false;
     for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
         const rt::GCNode *face = function.node(ref);
         if (face == nullptr) {
@@ -415,15 +436,20 @@ TailLoop inlinedHelpersOf(
         }
         hasBranch = hasBranch || function.view().isBranchValue(ref);
         hasLoop   = hasLoop || face->kind == rt::GCNodeKind::Loop;
-        hasCall =
-            hasCall || face->kind == rt::GCNodeKind::Call ||
+        const bool call =
+            face->kind == rt::GCNodeKind::Call ||
             (face->kind == rt::GCNodeKind::Func &&
              program->calleeOf(program->enclosingTable(function), function, ref) != &function);
+        hasCall           = hasCall || call;
+        hasRepetitionCall = hasRepetitionCall || (call && insideRepetitionRegion(function, ref));
     }
     if (!hasCall) {
         return notRewritten("");
     }
     if (hasLoop) {
+        if (!hasRepetitionCall) {
+            return notRewritten("");
+        }
         return inlinedLoopHelpersOf(context, program, function);
     }
     if (!hasBranch) {

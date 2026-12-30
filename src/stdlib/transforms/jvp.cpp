@@ -79,6 +79,14 @@ using camel::runtime::GraphId;
 
 namespace {
 
+/// Specializes the calls of `function` that pass a known function value, and lifts the copy it
+/// made (`buildJvpGraph` for the top-level function, `liftedCalleeFor` for a callee's body whose
+/// own known calls must be bound before the lift reads them). Defined after `liftGraph`.
+std::optional<JvpGraph> specializeKnownFunctionCallsBeforeLift(
+    const camel::core::context::context_ptr_t &context, const ::Function *function,
+    std::ostream &os, const camel::core::RuleFamily &family, bool movingCaptures,
+    uint32_t movingWith, const std::function<JvpGraph(const ::Function *)> &liftPrepared);
+
 /// A run of node ids as a list the walk can keep: the frozen graph hands out spans, and the lists
 /// this walk builds are appended to (the lifted copies of a node's inputs, a fill's members).
 inline std::vector<gc_node_ref_t> idListOf(std::span<const gc_node_ref_t> ids) {
@@ -426,6 +434,9 @@ struct LiftState : WalkState {
     /// The programs that hold the loop forms tail-recursive functions were lifted from
     /// (`tail_loop.h`): the lift reads their graphs until it ends.
     std::vector<camel::runtime::ProgramHold> loopForms;
+    /// The programs that hold the copies a callee's known function-value calls were specialized
+    /// into (`specializeKnownFunctionCallsBeforeLift`): the lift reads their graphs until it ends.
+    std::vector<camel::runtime::ProgramHold> calleeSpecializations;
     /// The semantic bodies of the program's `#impl` functions by the kernel they implement, read
     /// once
     /// (`implBodiesOf`): a call of such a function is one OPER of its kernel, and its derivative is
@@ -2942,18 +2953,108 @@ struct JvpLift {
         // lifted, and it keeps the same lifted signature the top-level one has -- values,
         // tangents, and the callee's own `with` list (`liftSignature`).
         JvpGraph sub;
-        if (!liftGraph(
-                state,
-                callee,
-                callee.name(),
-                calleeId,
-                liftedCallee,
-                os,
-                sub,
-                moving,
-                false,
-                nullptr,
-                codeValue)) {
+        bool lifted = false;
+        // A callee's body is a program of its own, and its call of a known function value has to
+        // be bound in a copy before the lift reads it. The top-level lift gets that copy from
+        // `buildJvpGraph`; a callee reached here gets the same copy, or its loop would keep a call
+        // through a function parameter (`array::sum64`'s fold) and the cut would refuse it.
+        if (state.context != nullptr && callee.funcType() != nullptr &&
+            callee.closureNodes().empty()) {
+            bool hasFunctionActual = false;
+            for (gc_node_ref_t ref = 0; ref < callee.nodeCount() && !hasFunctionActual; ++ref) {
+                const rt::GCNode *const face = callee.node(ref);
+                if (face == nullptr || face->kind != rt::GCNodeKind::Func) {
+                    continue;
+                }
+                const auto hasFunction = [&](std::span<const gc_node_ref_t> actuals) {
+                    for (const gc_node_ref_t actual : actuals) {
+                        const rt::GCNode *const node = callee.node(actual);
+                        if (node != nullptr && node->dataType() != nullptr &&
+                            node->dataType()->code() == TypeCode::Function) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+                hasFunctionActual =
+                    hasFunction(callee.normInputsOf(ref)) || hasFunction(callee.withInputsOf(ref));
+            }
+            const rt::Program *const graphProgram = programOfGraph();
+            if (hasFunctionActual && graphProgram != nullptr) {
+                static const TupleType *const noClosure = TupleType::create();
+                ::Function *calleeValue                 = nullptr;
+                {
+                    const mm::NoCollectionScope noCollection;
+                    calleeValue = ::Function::create(
+                        const_cast<rt::GCGraph *>(&callee),
+                        noClosure,
+                        mm::autoSpace(),
+                        camel::runtime::holderTableOf(*graphProgram, &callee));
+                }
+                mm::RootHandle calleeRoot(
+                    mm::autoSpace(),
+                    calleeValue,
+                    calleeValue->graph()->funcType(),
+                    "transforms.jvp.callee_calls");
+                // A callee's lift is a member of the top-level group and has no encoded graph of
+                // its own yet, so its JvpGraph carries only the refusal when the lift fails. The
+                // callback records that outcome itself; `liftPrepared`'s answer says only that a
+                // specialization was committed, which is what makes the original lift fall away.
+                JvpGraph builtCallee;
+                bool calleeLiftOk       = false;
+                const auto liftPrepared = [&](const ::Function *prepared) -> JvpGraph {
+                    const rt::Program *const specializedProgram =
+                        state.context->programOfRuntimeGraphForFacts(
+                            *prepared->graph(),
+                            prepared->envTable());
+                    if (specializedProgram == nullptr) {
+                        return JvpGraph{};
+                    }
+                    state.calleeSpecializations.emplace_back(*state.context, specializedProgram);
+                    state.group.adopt(*specializedProgram);
+                    calleeLiftOk = liftGraph(
+                        state,
+                        *prepared->graph(),
+                        callee.name(),
+                        calleeId,
+                        liftedCallee,
+                        os,
+                        builtCallee,
+                        moving,
+                        false,
+                        nullptr,
+                        codeValue);
+                    return JvpGraph{};
+                };
+                if (specializeKnownFunctionCallsBeforeLift(
+                        state.context,
+                        calleeRoot.getAs<::Function>(),
+                        os,
+                        state.family,
+                        false,
+                        moving,
+                        liftPrepared)
+                        .has_value()) {
+                    if (!calleeLiftOk) {
+                        refusal = std::move(builtCallee);
+                        return std::nullopt;
+                    }
+                    lifted = true;
+                }
+            }
+        }
+        if (!lifted && !liftGraph(
+                           state,
+                           callee,
+                           callee.name(),
+                           calleeId,
+                           liftedCallee,
+                           os,
+                           sub,
+                           moving,
+                           false,
+                           nullptr,
+                           codeValue)) {
             refusal = std::move(sub);
             return std::nullopt;
         }
