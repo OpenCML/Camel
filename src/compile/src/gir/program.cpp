@@ -2718,6 +2718,7 @@ void Builder::registerDeclaredRules(ModuleUnit &unit) {
         } else {
             for (const auto &declaration : unit.declarations) {
                 if (declaration != nullptr && declaration->gct != nullptr &&
+                    declaration->gct->type() == GCT::NodeKind::FUNC &&
                     declaration->gct->ruleBinding() &&
                     std::find(declaration->names.begin(), declaration->names.end(), rule.name) !=
                         declaration->names.end()) {
