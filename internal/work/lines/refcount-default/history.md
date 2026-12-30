@@ -1115,3 +1115,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-30T22:40+08:00 关卡 C-1216-1227（39d61a9ce7）：44 个基准程序的 AST 行与程序更新，ast-hashes 绿；-Changed 187/150/0/37 NEW 0；落批 62（d42ea3eb5f）。
 
 ## 2026-12-30T22:40+08:00 关卡 C-1216-1230（44e0ec1c4a）：四步各一笔读数：N1、F1/F2、F3/F4、F5/N2（fib fvm 4.47G→2.76G）；F3/F4 落批 62（44e0ec1c4a / d42ea3eb5f）；内联损失另枝。
+
+## 2026-12-30T23:38+08:00 收工前记录（refcount-default）
+- **C-1216-1253 交回并 pin 批 63**（lane-fmt；`lane/C-1216-1230-inline-loss @ d56a24246e`，底 `88d0f10097`，只 `operator_call.h` +7/−1：`runNode` 加 `CAMEL_ALWAYS_INLINE` + 引 `brpred.h`）：fib nvm 26,334,991,787→25,726,998,795（−2.31%）、fvm 2,757,674,563→2,757,731,295（+0.002%）、内联例 small_calls nvm 27,709,478,656→27,297,591,939（−1.49%）；`runNode<runLoop<false>::lambda#2>` 902M 消失、`runLoop<false>` 4,740,211,896→5,032,352,180、`onOper` 390M 仍以 `callOperator` 在（旧账）；`-Changed -ChangedBase 88d0f10097` 2209/2186/fail 0/skip 23、NEW 0、RUN_EXIT=0；规则 29 无改、30 一处；树净；merge-tree 对 a526 `829aa781`。
+- **1230-call-cost 引入 PRL 丢故障**（1255 的归因，见 defects 23:38）：`b48143785a`（fvm: dispatch faults through a gate instead of checking every instruction，20:50，随 `a83f6a25d7` 20:59 落）删掉 `NEXT()/JUMP()` 里每次 `while (faultSkipAtPc(...))`，改成只在进入/catch 回顶/`handleFaultedReturn` 三处选 `faultTable`；FORK/JOINCHAIN 交结果时 owner 只读 `task.error`（已记故障不是异常）、join 后不重选表 → 链2 TAIL 越过本应跳它的门。已存安装：`promotion/e753`(19:55)/`fn-values 542da`(21:04) 0/20 干净，`fold-split 1178a5`(21:18，基 `f005dc79ef`) 起坏 9/20，往上各台 4–10/20。

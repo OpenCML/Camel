@@ -1096,3 +1096,6 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - 1154 在 language 线：`e31910f1e4` 换底中（`resources.cpp` 两侧都留）；交回 → 批 63。
 
 ## 2026-12-30T22:40+08:00 关卡 C-1216-1224（3ccbd06baf）：组函数值按值调用选中：开放 extent 数组实参 Undecided、recordNoMatch 加回、组声明共享；-Changed 6380/6363/5/12 NEW 0；落批 62（d42ea3eb5f）。
+
+## 2026-12-30T23:38+08:00 收工前记录（frontend-dedup）
+- **1251**（lane-fact-layer）：D-159 组函数值声明表只读核完：两函数体各同名局部重载、各当 with 值 → **不串、各选各的**（group_single nvm/fvm `(2, 2.5)`；group_collide `(2, 2.5)`/`(11, 22.5)`）；表在类型检查侧 `GenericsState::callableGroups`（generics.h:179，`module::name` 键），local 分支（type_checker.cpp:2612-2718）不填 `groupDeclarations`，builder 各调用点各解（builder_rest.cpp:855-895）。变体风险（模块级同名组+局部同名组并存、模块级组当 with 值 → `module::bump` 撞键）待只读取证；真串 → 按决策者话改用声明身份作键、进 1251（位置：generics.h:179 键型、type_checker.cpp:2792 写入、local 分支记声明指针、fillLocalValueCallee :8096-8099、builder_rest.cpp:855-895）。1251 两例（set_enter/slice_short base 红）在做。
