@@ -59,3 +59,8 @@ done = "2 条对届时表转绿；std::opt 预算/内联与块边不变量恢复
 id = "C-1216-1242"
 do = "批 59 的 1204（math jvp 规则）让 transforms.jvp_wrapped_closure_unruled_callee.nvm 从绿转红（b7ae 绿、69e4 红；期望 exit 1 得 exit 0）：被调方已不再 unruled。改用仍旧 unruled 的被调方（或按规则 29 改期望并写原文/新文/依据）；不改语义。"
 done = "该条转绿（或按规则 29 单列期望改动的原文/新文/依据）；四后端一致；-Changed 对届时表 NEW 0；树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1244"
+do = "409 新红 `compile.module_cache_invalidation table.readback_invalidation`（FAIL 改掉警告：库重新编译、警告不再出现、中间单位的缓存仍被读回；220 checks 1 failed）——归因未定（1219 / 1240 fit fallback / 批 59），先判哪笔引入再修；不改期望。"
+done = "该条转绿（或按规格点名；改期望按规则 29 单列）；`compile.module_cache_invalidation` 整计划原文；-Changed 对届时表 NEW 0；树净/枝底/尖/merge-tree。"

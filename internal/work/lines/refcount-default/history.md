@@ -1077,3 +1077,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-30T20:08+08:00 1227 派工 / 1128 build 14
 - **C-1216-1227 交 lane-fact-layer**（1217 第二段交回后；新枝从 `e7530d49a2`、自绑 C-1216-1227）：三份基准（classic/binary_trees、classic/fannkuch、rq1/mandelbrot）loop...for 结果改 `->last` 入库；benchmarks/ 下全部 .cml 用现尖各编一遍（只编不跑），编不过一次改完；不加新闸门。
 - **1128**（lane-stream-s3-fuse）rebase 到 `e7530d49a2` 完成（7 笔，尖 `2ecb4389ee`，25 文件 +2554/−913）；与 1219 合并一处（`declareUnit...` body 校验：1219 的 `hasBody` effects.count=functionRows + 每条 result/allocates 可解 + 缺项 decline 回源，与本枝「hasBody 段 0 图数=functionRows、无体记录 functionGraphs=0」合成一段）；`takeContextUnitBodyHit` 补 `bodyFactsGraphs_`；build 14 20:02:18 起、HEAD `2ecb4389ee`。build 13 电池全绿（70 s：pending_rows 7/7、verify1128 rc=0、seqtest cold=warm=0、soak 30×5 crash=0）；verify8e 9/9（run `20261230_195034_3324_yfsl`）。565 口径按「旧稿对不上、以实测为准」（M=797/K=592/事实 495/待析 302/缓存待析行读 105）。
+
+## 2026-12-30T20:30+08:00 409/1240 与 1230 step4 基差
+- **409：`new red`、未发布**。1240 的 7 条已绿（不在 red 表）；新红 1219 两条 + 1242 jvp + 1244（module_cache_invalidation）。
+- **1230 step4**（lane-fmt，`08357a77df` 父 `9d216`，2 文件 +56/−11）：`-Changed`（基 b7ae，含 step2+step4）8728/8659/31/38/killed 1；NEW 10 = 4 条 `limit.raised.option.{nvm,fvm,jit,prl}`（`nodeFaults` 放 run 局部→depth 4000 每层多占栈→NVM SIGSEGV；改 NodeWalk 字段，重建复验中）+ 6 条 `modules.nn lr/lrit`、`si_*`（基差：e753 含 25af36e、b7ae 无；同树 e753 上绿）→ **选 B**：保持父 `9d216`/基 b7ae、交回时单列基差、等批 60 落点后再换底复验；批 60 的 1230 pin 改用含 step4 的新尖。

@@ -690,3 +690,6 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-30T20:08+08:00 1236 开工
 - **1236（tools）交 lane-nvm-residual**（1213 交回后）：新枝 `lane/C-1216-1236-…` 从 `e7530d49a2`、自绑 C-1216-1236；分段打算：A 读四处与 `CAMEL_TEST_TMPDIR` 定义处（cppexec/run.py 六个启动、debugger/client.mjs 三个 start、lsp/client.mjs、transformer_training_step.py 空 cache_root；确认带显式缓存参数的不动、run-tests 如何注入默认 tmpdir）；B 改四处默认指到 `CAMEL_TEST_TMPDIR`（派生每用例独立子目录、不落源旁 `__cmc__`；`dap_cache_origins` 显式说明源旁缓存处；LSP 无缓存参数→查清另报、不顺手改语义）；C 验证：-Changed（四处涉及计划）后 `test/` 下 `__cmc__` 计数 0；树净/底/尖/merge-tree、规则 29/30。
+
+## 2026-12-30T20:30+08:00 1236 与 1243
+- **1236** 计划收下（lane-nvm-residual）：A cppexec/run.py 七处（`default_cache_args`，env 非空才加，插入 `[CAMEL]` 后；已有 `--cache-dir`/`--no-cache` 原样）；B debugger client 三处 `cacheArgs` + `dap_cache_origins` 显式 `cache:'source'`；C 只报不动（LSP 无开关→**C-1216-1243**）；D transformer_training_step.py 基上已合规（env 未设保持旧行为）。验证：`-Changed` 四处 7 计划 + `test/**/__cmc__` 计数口径。构建排 1230 step4 后。
