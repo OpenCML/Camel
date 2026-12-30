@@ -65,3 +65,8 @@ done = "上述各例 count leak=0（String/Struct 归零）；`-Changed` NEW 0�
 id = "C-1216-1210"
 do = "count 模式 loop/stream 轮状态与 each_by 泄漏：纯 loop-stream `make(n)` 在 base 漏 1 Tuple；EACH/map 常结果 lambda 漏句柄；`case_fuse_primitive`/`case_draft_facts` 余数。`stream_recipe_program.count_check` 三后端余 1 Tuple 归本卡。"
 done = "上述各例 count leak=0（含 EACH/map 常结果）；`stream_recipe_program.count_check` 三后端在 1188+1201+本枝合树转绿；最小例 leak=0；`-Changed` NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1218"
+do = "构造小对象时不再另造临时数组：shaped_operators.cpp#runConstruction 一带与 fvm/bytecode_semantics.h 的构造直接写进新对象或用帧上定长缓冲（small-values-plan.cn.md 段 0）。"
+done = "alloc_small、spectral_norm、binary_trees 每次构造堆分配次数减一；四后端输出不变；-Changed NEW 0；树净/枝底/尖。"
