@@ -331,31 +331,37 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// The in-memory manifests of the program's units, in declaration order. The rows are what
     /// the build installed and what each module's environment table holds, not an encoded body;
     /// after a loaded body is linked the same rows name its installed graph ids. `filled` is set
-    /// once the final rows are in place.
-    std::vector<UnitManifest> unitManifests();
+    /// once the final rows are in place. `allUnits` reads the units declared in this builder
+    /// (a foreign program's tables for a rule it runs), closure only otherwise.
+    std::vector<UnitManifest> unitManifests(bool allUnits = false);
     /// The same rows grouped into one table per module (an instance in its template's module),
     /// the program-wide instance table merged by instance key, and the program-wide
     /// module-to-unit map.
-    ProgramManifest programManifest();
+    ProgramManifest programManifest(bool allUnits = false);
     /// Builds the environment tables from the unit manifests and the graphs the program holds,
     /// and attaches them to `program`: one table per loaded module, holding that module's
     /// top-level functions and the instances of its templates. A row whose graph the program
     /// does not hold is not an entry; an installed graph that still refers to such a row is
-    /// refused.
-    void buildEnvTables(camel::runtime::Program &program);
+    /// refused. `allUnits` builds every declared unit's tables, for a program that runs a rule
+    /// its builder declared without compiling its module.
+    void buildEnvTables(camel::runtime::Program &program, bool allUnits = false);
     /// The encoded environment-table key of each top-level function or generic instance the
     /// build has a graph for, by the graph id that graph has before the encoder runs. The encoder
     /// uses this to write a direct FUNC reference by name from the start; a graph id absent here
-    /// is not a table entry and its direct reference stays by value.
-    std::unordered_map<camel::runtime::GraphId, std::string> environmentKeysByGraph();
+    /// is not a table entry and its direct reference stays by value. `allUnits` reads every unit
+    /// the builder declared, for a program of its own whose bodies name keys of units outside the
+    /// entry program's closure.
+    std::unordered_map<camel::runtime::GraphId, std::string>
+    environmentKeysByGraph(bool allUnits = false);
     /// The top-level function and generic instance graphs the build has, by encoded
     /// environment-table key. With `tableEntriesOnly`, an instance is included only when a
     /// manifest row names it, as the tables will.
     std::unordered_map<std::string, DraftGraphBuilder *>
-    environmentGraphsByKey(bool tableEntriesOnly);
+    environmentGraphsByKey(bool tableEntriesOnly, bool allUnits = false);
     /// The table rows the two lookups above read, in the order the program's units and instance
     /// records list them: the encoded key and the graph it names.
-    std::vector<std::pair<std::string, DraftGraphBuilder *>> environmentRows(bool tableEntriesOnly);
+    std::vector<std::pair<std::string, DraftGraphBuilder *>>
+    environmentRows(bool tableEntriesOnly, bool allUnits = false);
     /// Every encoded environment-table key the manifest rows name and the program graph number
     /// it names, read once from the rows the tables are built from: a top-level function row or a
     /// merged instance row whose graph the program places. A cached body's by-name function
@@ -375,6 +381,12 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// freeze the runtime graph makes for a node's type (`typeIdOf`), made for the slot lists at
     /// the one moment both the runtime program and the cache writer take the graph.
     std::vector<compile_graph_ptr_t> unitGraphsToEncode();
+
+    /// The root graph's subgraphs that are this program's: the ones its closure units wrote (or
+    /// that no unit owns). The builder's root is shared with every program built on it; the
+    /// declarations a later program -- a tool's, a definition library's -- made on it are that
+    /// program's, and the encoder must neither reach nor encode them here.
+    std::vector<compile_graph_ptr_t> rootSubgraphsInProgram() const;
 
     /// Builds in this program every top-level function the bodies this program's cache hits hold
     /// name by environment-table key, and returns the compile graphs those keys name. A name in
@@ -625,6 +637,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// unit already declared or being declared, is a no-op. The name tables and the export
     /// table's missing hook come here; nothing else calls it.
     void ensurePending(const camel::core::module::Module &module, const std::string &name);
+    /// Reads every pending row of this program's units, one name at a time through
+    /// `ensurePending`: a program of its own declares the context's modules from the trees the
+    /// context's program filled, and a body it builds may name a row no lookup there asked for.
+    void readPendingRows();
     /// Installs `ensurePending` as the export table's missing hook: a name lookup that finds
     /// nothing asks it and reads the table again. Called before a unit is declared from its
     /// record, so the hook is in place before any name the record left pending is read.
@@ -651,8 +667,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
         const std::function<void()> &clearCheck);
     /// The imports a record names, compiled to their declarations and checked against the closure
     /// the record states, their bindings noted on the module in the order they were written.
-    /// `readCatalogueDeclarations` and `declareUnitFromCatalogueFacts` both take the record's
-    /// imports this way. False leaves the module to the source path.
+    /// `declareUnitFromCatalogueFacts` takes the record's imports this way. False leaves the
+    /// module to the source path.
     bool adoptCatalogueImports(
         const camel::core::module::module_ptr_t &module,
         const camel::compile::cache::UnitRecord &record);
@@ -683,7 +699,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// Declares the tags and resources a unit's record states as facts: the declarations its
     /// catalogue rows carry outside their text. Called by the declaration of every unit whose
     /// record states them, after the root graph exists and before the module's names are read, and
-    /// by the rows read-back path before the slices are lowered, because a tag a declaration names
+    /// by the pending read before the slices are lowered, because a tag a declaration names
     /// and a resource an atomic clause touches are looked up there. A unit's rows are installed
     /// once; a second call for the same module declares nothing.
     void declareCatalogueAuxRows(const camel::core::module::module_ptr_t &module);
@@ -695,17 +711,20 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// for the module it declares; the facts' signature cells are shared, so each row's signature
     /// decodes once in the process.
     void adoptCatalogueDeclarations(const camel::core::module::Module &module);
-    /// Reads the record of a unit whose source is not parsed and rebuilds its declarations from
-    /// the catalogue the record carries: every row slice is parsed as the source text the row
-    /// names, lowered into one construction tree in the order the rows stand in the source, and
-    /// declared as the module's own source would declare it. `typeCheck` runs the type-checking
-    /// stage over the tree, inside the construction-tree phase. True when the tree is built
-    /// (`tree` is set; the declaration itself is the step the loader asks for next); false leaves
-    /// the module to the source path, with nothing of the module changed.
-    bool readCatalogueDeclarations(
-        const camel::core::module::module_ptr_t &module,
-        std::unique_ptr<camel::compile::gct::Tree> &tree,
-        const std::function<bool(camel::compile::gct::Tree &)> &typeCheck);
+    /// Takes the hit body a unit's declarations carry in the context's program, for a program of
+    /// its own: the context's program read the unit's record and took its function graphs from the
+    /// body, so the construction tree this program declares the unit from states its declarations
+    /// and not the graphs of its bodies. The unit's function declarations become placeholders and
+    /// the body is loaded into this program when it is encoded (`encodeOwnProgramRoots`), at the
+    /// declarations' numbers. Nothing is read from the cache and nothing is written to it for this
+    /// program's own units. Called by `declareModule` after the declarations and their interface
+    /// are frozen; false when there is no such hit, or for the context's own builder.
+    bool takeContextUnitBodyHit(ModuleUnit &unit);
+    /// Finishes a unit whose body `takeContextUnitBodyHit` took: builds its top-level values, the
+    /// captures its cached graphs record, and files its rules, as a hit in the context's program
+    /// does. Called by `buildFrom` before the unit's build; false when the unit takes no body from
+    /// the context's program.
+    bool buildUnitWithTakenBody(ModuleUnit &unit);
     /// Files the rule index of a unit's module: the rules the declarations state, the head each
     /// compiled to and the types it compiled to. `buildFrom` calls this after the body is built
     /// and `fileRulesOfCachedUnit` when the body came from the cache, so a cold build and a hit
@@ -741,8 +760,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// its top-level values and functions, and its exports. The builder must be the unit's own
     /// (`builderFor`) and its scopes are entered here for the duration; diagnostics are the
     /// unit's. `declareModule` and the declaration of a unit whose pending rows were read later
-    /// both come here: the one place the reading of a unit's declarations is written.
-    void declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree);
+    /// both come here: the one place the reading of a unit's declarations is written. The root's
+    /// first `from` nodes are the declarations it already holds: a later call declares only the
+    /// declarations the tree gained since, and the groups and exports the first call made stay.
+    void declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree, std::size_t from = 0);
 
     /// The name table of a unit whose pending rows were read after its declaration: the names
     /// the tree now holds are read into the table the module already has, in place. A lookup
@@ -755,8 +776,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// rows were parsed into the unit's tree by the caller, which also read the unit's names
     /// (`rebuildNamesInPlace`); this lowers the declarations the tree now holds into the unit and
     /// exports them. The interface the unit froze when it was declared from the record stays as
-    /// it is: the record states the interface the unit has, and its rows agree with it.
-    void declarePendingUnit(const camel::core::module::module_ptr_t &module, ModuleUnit &unit);
+    /// it is: the record states the interface the unit has, and its rows agree with it. The root's
+    /// first `from` nodes are the declarations the unit already holds; only the ones the rows
+    /// added are declared here.
+    void declarePendingUnit(
+        const camel::core::module::module_ptr_t &module, ModuleUnit &unit, std::size_t from = 0);
 
     /// The unit's interface and graph shape, once its body has been built (or, for a hit, once the
     /// cached interface has been checked): the fingerprint an importer keys on, and whether the
@@ -868,10 +892,18 @@ class Builder : public std::enable_shared_from_this<Builder> {
     templateInterfaceFacts(const ModuleUnit &unit, std::set<std::string> *reached = nullptr) const;
     /// Whether the declaration writes a default on one of its parameters. A parameter without one
     /// keeps its place in the list with a null expression, so the list being there says nothing.
-    /// A row cannot state a default, so such a declaration stays a plain row and is parsed from
-    /// its text: the writer and the check that reads the rows' facts back agree by asking this.
+    /// A function row cannot state a default, so such a function stays a plain row and is parsed
+    /// from its text: the writer and the check that reads the rows' facts back agree by asking
+    /// this.
     static bool
     writesParameterDefault(const camel::compile::gct::Tree::ParameterDefaults *defaults);
+    /// The `def` fact of a declaration's parameter defaults: one item per defaulted parameter,
+    /// `w<index>=<word>` for a `with` parameter and `n<index>=<word>` for an ordinary one, the word
+    /// a scalar's data fact or `q` for a null; `-` when the declaration writes no default. False
+    /// when a default is not a constant the fact states, in which case the row stays plain. The
+    /// facts writer and the check that reads the rows' facts back agree by asking this.
+    static bool
+    defaultFactsOf(const camel::compile::gct::Tree::ParameterDefaults *defaults, std::string &out);
     /// The unit's declaration catalogue: one row for each top-level declaration the interface
     /// carries (an exported one, one a generic reaches, or one a load has to register), with its
     /// text's span and hash, its namespace and `using` bindings. The inferred facts are filled
@@ -880,9 +912,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
     declarationInterfaceFacts(const ModuleUnit &unit, bool settled);
     /// Compares the facts the unit's operator and pass rows state with the declarations the unit's
     /// name table and construction tree hold, item by item: the URI, the signature's entry in the
-    /// unit's type table, the call form's counts, and a pass's condition. Called from the writer
-    /// under `CAMEL_TEST_INTERFACE_ROWS`; a difference is thrown with the unit, the row and the
-    /// two readings, and a clean unit prints its counts to the standard error.
+    /// unit's type table (and whether the entry needs the unit's declarations to read: `sigctx`),
+    /// the call form's counts, the declared parameter defaults (`def`), and a pass's condition.
+    /// Called from the writer under `CAMEL_TEST_INTERFACE_ROWS`; a difference is thrown with the
+    /// unit, the row and the two readings, and a clean unit prints its counts to the standard
+    /// error.
     void checkInterfaceRowFacts(const ModuleUnit &unit);
     /// Compares the facts the unit's tag and resource rows state (the auxiliary rows) with the
     /// declarations the module holds, item by item: a tag's places, parameters, type parameters,
@@ -1171,6 +1205,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
   private:
     /// A unit top graph is compile-time only: its id is outside the program's graph numbering.
     static constexpr std::uint32_t kUnitTopGraphIdBase = 0x40000000u;
+    /// The graph a declaration's default values are read in is compile-time only and emitted
+    /// nowhere: it is not a unit top graph and takes no number of the program's own, so the
+    /// numbers the program's graphs are named by are the ones they would have without it.
+    static constexpr std::uint32_t kDefaultsGraphId = 0x3FFFFFFFu;
 
     struct ModuleUnit {
         camel::core::module::module_ptr_t module;
@@ -1220,6 +1258,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
             // name itself (a declaration that collides with an entity the C++ module exports).
             camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
             std::vector<std::pair<std::string, camel::core::type::resolver_ptr_t>> rules;
+            // Where each rule's declaration is written, in the order of `rules`. A unit's rules
+            // are declared facts first and parsed rows later, so the group puts them back in the
+            // order of the source they stand for before it is exported (exportNativeOperators).
+            std::vector<std::size_t> ruleStarts;
         };
         std::vector<NativeOperators> nativeOperators;
         // The position of each name's group in `nativeOperators`, so a declaration finds the
@@ -1347,6 +1389,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// The key of a graph: the unit that owns it (every graph has one: `rootSubGraphOwners_`) and
     /// the id it was built with.
     UnitGraphKey unitGraphKeyOf(const compile_graph_ptr_t &graph) const;
+    /// The units of the program whose builder this is, in the order `buildUnits` walks them: the
+    /// entry unit's import closure and the prelude (a library build does not set this; before the
+    /// program's build the declared units stand in). This is what "the program's graphs" reads:
+    /// a unit declared into the same builder after the program's build is another program's.
+    const std::vector<ModuleUnit *> &programUnits() const;
+    /// Whether `unit` is one of `programUnits_`.
+    bool isProgramUnit(const ModuleUnit *unit) const;
     /// A graph index no unit has, for a graph the walk did not build under one.
     static constexpr std::uint32_t kNoUnitIndex = 0xFFFFFFFFu;
     /// The index of `unit` in this program's unit order (`unitOrder_`): the name a table that
@@ -1517,8 +1566,16 @@ class Builder : public std::enable_shared_from_this<Builder> {
     friend class UnitContext;
     // Steps two and three from `entry` (the walk of `buildClosure`): every module it imports,
     // directly or not, then it; the call of the entry function only when `callEntry`. The outer
-    // walk: it builds each unit through `buildFrom` and then links the units into the program.
+    // walk: it builds each unit through `buildFrom` (its top-level values into its own top
+    // graph) and then assembles the units into the program.
     bool buildUnits(ModuleUnit &entry, bool callEntry);
+    // The program's top graph assembled from its units: copies each closure unit's top graph into
+    // the root in unit order (imports first, the entry last), links the captures the copied nodes
+    // need, makes the exit call (`main`, or the library function a program of its own runs) when
+    // `callEntry`, and returns the root. `entryFunction` names that library function; null means
+    // the program's own `main`, or with `callEntry` false, a library build that only links.
+    compile_graph_ptr_t
+    assembleProgram(ModuleUnit &entryUnit, const std::string *entryFunction, bool callEntry);
     // Step two for one module: its top-level declarations in the order they are written, and the
     // rule heads the build left for the index. Only this unit is built, with the unit's own
     // state in force for as long as the build runs.
@@ -1536,21 +1593,17 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // built inside this one reported is skipped, so one effect is reported once.
     void reportTopLevelValueEffect(
         const TopLevelDeclaration &declaration, size_t firstNode, const compile_graph_ptr_t &graph);
-    // The unit's compile-time top graph: the root for the entry unit, a graph outside the
-    // program's numbering for another unit. Made when the unit first needs it; `enterUnitTopLevel`
-    // still puts the builder on the root, and only a top-level value's build stands in the unit's
-    // top graph.
+    // The unit's compile-time top graph: every unit has its own, the entry included, outside the
+    // program's numbering. Made when the unit first needs it (a unit whose top level holds no
+    // value never gets one); a top-level value's build stands in it.
     compile_graph_ptr_t ensureUnitTopGraph(ModuleUnit &unit);
-    // Whether `graph` is a unit's compile-time top graph (the root counts as the entry's).
+    // Whether `graph` is a unit's compile-time top graph (the program root counts as one).
     bool isTopLevelGraph(const DraftGraphBuilder *graph) const;
     // Whether the builder stands in a module's top level: the root or a unit's top graph.
     bool atTopLevel() const;
-    // Records the nodes `firstNode` and after that the entry unit's top level just built, without
-    // its capture placeholders or nodes an earlier record already holds.
-    void recordEntryTopNodes(ModuleUnit &unit, const compile_graph_ptr_t &graph, size_t firstNode);
-    // Copies each imported unit's top graph into the root first, in `order`, and remaps every
-    // node-keyed table. Called before the entry unit builds, so its references to imported top
-    // values see nodes of the root.
+    // Copies each closure unit's top graph into the root in `order` and remaps every node-keyed
+    // table. Called by `assembleProgram` once every unit is built, so the copied top nodes and
+    // every reference to them become root nodes.
     void spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order);
     // The in-memory manifest of one unit, filled once its graphs and the root's top nodes are in
     // their final places. Loading a cached body changes none of its value fields -- the declared
@@ -1633,8 +1686,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     camel::core::type::FunctionType *publishedNativeSignature(
         camel::core::type::FunctionType *described,
         const camel::core::sem::ResourceSpec *resources);
-    // Notes the nodes of the root graph added since `firstNode` as nodes of the current module.
-    void claimRootNodes(size_t firstNode);
     // Notes the nodes of the root graph added since `firstNode` as nodes of the module each one is
     // written in, and of the current module when it is written in no module's file (a port, a
     // constant the build made): the build does not make a node of one unit while it is being a
@@ -2943,8 +2994,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
     std::vector<std::string>
     constasParameterNames(const generic_template_ptr_t &tmpl, size_t expected) const;
     // Registers the generic functions declared directly in the block `exec`, before anything
-    // in the block is built: a call may precede the declaration.
-    void registerGenericTemplates(const GCT::node_ptr_t &exec);
+    // in the block is built: a call may precede the declaration. The block's first `from`
+    // declarations were registered before; only the ones after them are registered here.
+    void registerGenericTemplates(const GCT::node_ptr_t &exec, std::size_t from = 0);
     // The instance of `tmpl` that the arguments of `call` ask for: binds the type variables,
     // checks every argument against its parameter, and builds the instance unless it exists.
     /// An error at `at` when `type` holds a Map or a Set whose key type is not allowed, which
@@ -3524,8 +3576,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// Resolves the `#impl` tags of the module whose declarations were just read (step one):
     /// checks each kernel and records the body graph it stands for, so a direct call of the
     /// function is a call of the kernel (visitDRefNode) while the graph stays the semantic body
-    /// (the expansion a consumer uses).
-    void resolveImplDeclarations(const GCT::node_ptr_t &root);
+    /// (the expansion a consumer uses). The first `from` declarations were resolved before; only
+    /// the ones after them are resolved here.
+    void resolveImplDeclarations(const GCT::node_ptr_t &root, std::size_t from = 0);
     /// Whether the body-less declaration `kernel` is the same function as `function`, for the
     /// non-generic case where one signature answers for all calls (design principles 8.8).
     static bool sameImplSignature(FunctionType *function, FunctionType *kernel);
@@ -4098,8 +4151,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// defaults -- a compile-time constant expression read where the declaration is written --
     /// see the functions the block declares, as a body of the block sees them (design
     /// principles 6.4, 7.4). The graph is the one the declaration itself makes: `enterScope`
-    /// looks it up by name and type before it makes one, so the later walk reuses it.
-    void registerOrdinaryFunctionGraphs(const GCT::node_ptr_t &exec);
+    /// looks it up by name and type before it makes one, so the later walk reuses it. The block's
+    /// first `from` declarations were registered before; only the ones after them are here.
+    void registerOrdinaryFunctionGraphs(const GCT::node_ptr_t &exec, std::size_t from = 0);
     compile_graph_ptr_t enterScope(
         FunctionType *funcType, const std::string &name = "",
         const std::vector<camel::source::origin_id_t> &parameterOrigins = {});
@@ -5512,6 +5566,12 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// needs each half as it is, and one half alone is what an entity of one form holds.
     void gatherOverloads(
         const camel::core::module::entity &e, OperatorOverloads &out, bool includeTemplates = true);
+    /// Keeps an operator group the checker gathered its candidates from alive with the program:
+    /// a typed call records the group it was resolved in, and a unit's body may be built after
+    /// the check that typed it has been replaced (a pending read runs a check of its own).
+    void keepCheckedOperatorGroup(const oper_group_ptr_t &group) {
+        program_->checkedOperatorGroups_.push_back(group);
+    }
     /// The built-in layer's name, assembled from the two places its halves live: the rules of the
     /// built-in module's group of `name` and the functions the prelude declares under it. The
     /// prelude IS the built-in layer (design principles 14.2), and a `from` declaration of the
@@ -6440,6 +6500,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // The declaration templates of the program's modules, by function node: the name tables
         // name them and the graph builder pairs its own templates with them.
         camel::compile::TemplateStore templateStore_;
+        // The operator groups the checker gathered its candidates from: a typed call records the
+        // group it was resolved in, and a unit's body may be built after the check that typed it
+        // has been replaced (a pending read runs a check of its own). The groups live as long as
+        // the program whose units hold those typed trees.
+        std::vector<oper_group_ptr_t> checkedOperatorGroups_;
         // The program's generic instances (the checked copies of generic bodies, one record per
         // canonical key). Made on first use; the table names declaration templates and outlives
         // nothing the program outlives, so it moves with the declaration-side program table.
@@ -6456,6 +6521,14 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::vector<const ModuleUnit *> rootNodeOwners_;
         // The modules in the order they were declared.
         std::vector<ModuleUnit *> unitOrder_;
+        // The units of the program this builder holds: the entry unit's closure and the prelude,
+        // in build order (empty before the program's build: the declared units stand in for it).
+        std::vector<ModuleUnit *> programUnits_;
+        std::unordered_set<const ModuleUnit *> programUnitSet_;
+        // The units the build currently being assembled built, in the order the top segments are
+        // spliced: the program's closure for an entry build, the library's closure for a library
+        // build on the same builder.
+        std::vector<ModuleUnit *> assemblyUnits_;
         // The next id a compile-time unit top graph takes; its range is outside the program's.
         std::uint32_t nextUnitTopGraphId_ = kUnitTopGraphIdBase;
         // The top-level generic instances the build asked for, in the order they were made. A
@@ -6497,6 +6570,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::vector<GenericInstanceRecord> genericInstances_;
         // ---- The root graph, and which unit owns which part of it ----
         compile_graph_ptr_t rootGraph_;
+        // The detached graph a declaration's default values are evaluated in (evaluateDefaults):
+        // its nodes are dead after the one evaluation, and no emitted graph may carry them.
+        compile_graph_ptr_t defaultsGraph_;
         // generic instance of one, a lambda at the top level): the root graph lists as its own
         // functions only the entry module's, so that what the program does not use of the
         // modules it imports is not part of it.
@@ -6661,6 +6737,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // counter `cache.claims.decoded` counts rows, not readers.
         struct CatalogueOperatorSignature {
             std::string encoded;
+            // Set when the row's signature names a type of this program and was read while the row
+            // was, with the unit's type table and declarations: the first question then answers
+            // `value`, which is not null from the start.
+            bool eager = false;
             std::once_flag once;
             camel::core::type::FunctionType *value = nullptr;
         };
@@ -6697,6 +6777,22 @@ class Builder : public std::enable_shared_from_this<Builder> {
             // states as written, a native operator's the signature with its record's resources
             // (publishedNativeSignature).
             bool pass = false;
+            // The signature the row states names a type of this program (`sigctx`): the row is
+            // read with the unit's type table when the facts are declared.
+            bool contextSignature = false;
+            // The defaults the declaration writes, as the row states them (`-` when none): items
+            // `w<index>=<word>` and `n<index>=<word>` in the parameter lists' order, the word a
+            // scalar constant or `q` for a null. Read with the signature's parameter types when
+            // the rule is made, and kept under the signature a call reads its defaults by.
+            bool hasDefaults = false;
+            std::string defaultFact;
+            // The row's defaults as a checker candidate reads them: the declaration's nodes, made
+            // once in a tree of the row's own (a fact row has no declaration node in a program's
+            // tree), and the table candidate.defaults points at. Null until a candidate asks for
+            // the row; a call that omits a defaulted slot is then judged as the declaration states
+            // it, the way a source declaration's candidate is.
+            std::shared_ptr<camel::compile::gct::Tree> defaultsTree;
+            std::shared_ptr<camel::compile::gct::Tree::ParameterDefaults> defaults;
         };
         // One operator or pass row a record states as facts, made the same way by the rows path
         // and the facts path: the name, the URI of the built-in operator the row names, the
@@ -6718,10 +6814,31 @@ class Builder : public std::enable_shared_from_this<Builder> {
             fact.signatureCell          = std::make_shared<CatalogueOperatorSignature>();
             fact.signatureCell->encoded = entry;
             fact.pass                   = row.kind == "pass";
+            fact.contextSignature       = row.hasSigContext;
+            fact.hasDefaults            = row.hasDefaults;
+            fact.defaultFact            = row.defaultFact;
             return fact;
         }
+        // The defaults a catalogue operator row states (`def`), read with the signature's
+        // parameter types into the values a call fills an omitted parameter from: the item
+        // `w<i>=<word>` is the i-th `with` parameter's and `n<i>=<word>` the i-th ordinary one's,
+        // the word a scalar constant or `q` for null. The expression kept with each value is the
+        // declaration's DATA node in `tree`, where a diagnostic about it and the value's origin
+        // point. False when the fact names no value the parameter's type takes.
+        static bool catalogueOperatorDefaults(
+            const CatalogueOperatorFact &fact, camel::core::type::FunctionType *signature,
+            GCT::Tree *tree, DeclarationDefaults &out);
         std::unordered_map<const camel::core::module::Module *, std::vector<CatalogueOperatorFact>>
             catalogueNativeOperators_;
+        // The modules whose operator facts were declared: the facts are a unit declaration like
+        // the nodes of its tree, read once, when the module is declared, however many times the
+        // unit's declaration is added to afterwards.
+        std::unordered_set<const camel::core::module::Module *> catalogueNativeOperatorsDeclared_;
+        // The names a unit's pending rows share with its fact rows: the unit's declaration reads
+        // their rows itself, before the interface it freezes and the hit row's rows are counted,
+        // because a lookup of the name finds the fact declaration and never asks the pending store.
+        std::unordered_map<const camel::core::module::Module *, std::vector<std::string>>
+            eagerPendingNames_;
         // The rules made from such facts for the module's own operator group: they were checked
         // when the record was written, so the group takes them without asking their signatures
         // (OperatorGroup::addCachedRule).
@@ -6756,6 +6873,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
             std::string bytes;
             std::string fingerprint;
             std::size_t rows = 0;
+            // The rows of the record the unit is declared from so far: the fact rows and the
+            // pending rows the lookups read (`decls=K/M`).
+            std::size_t parsedRows = 0;
             std::string interfaceFingerprint;
             std::string arrangementFingerprint;
         };

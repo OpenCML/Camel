@@ -13,6 +13,7 @@
  */
 
 #include "../closure_expand.h"
+#include "../signature.h"
 #include "../transpose_operator.h"
 #include "camel/runtime/env_table.h"
 #include "transpose/walk_member.h"
@@ -338,7 +339,21 @@ bool MemberWalk::nodeCallFunc(
         calleeId   = function->calleeIdOf(ref);
         argumentAt = 0;
     }
-    if (inputs.size() <= argumentAt && !rt::isValid(calleeId)) {
+    // A call through a value this graph **receives** (a Port) may pass no ordinary argument: the
+    // callee is that value, the call is `transpose(v)` applied to its cotangent, and a function
+    // whose parameters take no argument answers the empty tuple of cotangents (`portParametersOf`:
+    // a `()` place is an answer, not an argument). A call with no operand to read and no callee to
+    // transpose is still refused with the node's kind: a closure the body built --
+    // `let h = func () { x }; h()` -- is not a value the graph receives.
+    bool receivedCallee = false;
+    if (isCall) {
+        const auto carried = function->withInputsOf(ref);
+        const camel::runtime::GCNode *const carriedNode =
+            !carried.empty() && carried.front() < nodeCount ? function->node(carried.front())
+                                                            : nullptr;
+        receivedCallee = carriedNode != nullptr && carriedNode->kind == rt::GCNodeKind::Port;
+    }
+    if (inputs.size() <= argumentAt && !rt::isValid(calleeId) && !receivedCallee) {
         refuse(TransposeRefusalCause::Kind);
         os << " node=" << ref << " kind=" << static_cast<int>(node->kind) << '\n';
         return false;
@@ -507,7 +522,12 @@ bool MemberWalk::nodeCallFunc(
         const gc_node_ref_t cotangentOfCall = cotangent[ref];
         if (transposedType != nullptr && transposedType->exitType() != nullptr &&
             cotangentOfCall != rt::kInvalidNodeRef) {
-            const size_t linearParams = linearType->normTypesCount();
+            // The arguments the caller passes, not the places the type declares: a `()` place is
+            // an answer the half gives and never an argument it takes, so the count is the one the
+            // port rule names. A linear half a cut hands out carries one `()` place for every
+            // parameter with no direction to pass (`splitHalvesWith`'s backward signature) and its
+            // call passes no argument for it.
+            const size_t linearParams = portParametersOf(linearType).size();
             if (inputs.size() != linearParams) {
                 refuse(TransposeRefusalCause::CallNoTranspose);
                 os << " node=" << ref << " callee=none value=" << carrier
@@ -585,22 +605,57 @@ bool MemberWalk::nodeCallFunc(
                     ? tt::as_ptr<camel::core::type::TupleType>(answerType)
                     : nullptr;
             const size_t answerCount = answerTuple != nullptr ? answerTuple->size() : 1;
-            if (answerCount != inputs.size()) {
+            // The answer carries one slot per parameter a cotangent is answered for, in parameter
+            // order (`transposeSignature`), while the call passes one argument per parameter that
+            // takes a port (`portParametersOf`): a `()` place is an answer with an empty slot and
+            // takes no argument, so its cotangent is nothing to add and the slots after it pair
+            // with the arguments the same reading names. The count is read from that reading, not
+            // from the argument count: a linear half a cut hands out carries one `()` place for
+            // every parameter with no direction, and its call passes no argument for it.
+            std::vector<size_t> answered;
+            transposeSignature(
+                const_cast<FunctionType *>(linearType),
+                {},
+                &answered,
+                nullptr,
+                false);
+            const std::vector<size_t> argumentParams = portParametersOf(linearType);
+            for (const size_t parameter : argumentParams) {
+                if (std::find(answered.begin(), answered.end(), parameter) == answered.end()) {
+                    // A parameter the transposed member takes as a value: the call would have to
+                    // hand it that value as well as the cotangent, and this step hands it the
+                    // cotangent only. Refused by name, never written as a call of the wrong arity.
+                    refuse(TransposeRefusalCause::CallNoTranspose);
+                    os << " node=" << ref << " callee=none value=" << carrier
+                       << " value-parameter=" << parameter << " args=" << inputs.size() << '\n';
+                    return false;
+                }
+            }
+            if (answered.size() != answerCount || argumentParams.size() != inputs.size()) {
                 refuse(TransposeRefusalCause::CallNoTranspose);
                 os << " node=" << ref << " callee=none value=" << carrier
-                   << " answers=" << answerCount << " args=" << inputs.size() << '\n';
+                   << " answers=" << answerCount << " slots=" << answered.size()
+                   << " args=" << inputs.size() << " ports=" << argumentParams.size() << '\n';
                 return false;
             }
-            for (size_t k = 0; k < inputs.size(); ++k) {
+            for (size_t slot = 0; slot < answered.size(); ++slot) {
+                const auto argument =
+                    std::find(argumentParams.begin(), argumentParams.end(), answered[slot]);
+                if (argument == argumentParams.end()) {
+                    // A `()` place: its answer slot is the empty tuple and no argument stands in
+                    // it.
+                    continue;
+                }
+                const size_t at = static_cast<size_t>(argument - argumentParams.begin());
                 if (answerTuple == nullptr) {
                     // One parameter, one answer: the cotangent is the call's value.
-                    addCotangent(inputs[k], transposedCall);
+                    addCotangent(inputs[at], transposedCall);
                     break;
                 }
                 const gc_node_ref_t part =
-                    draft.addMemberReadNode(answerTuple->typeAt(k), static_cast<uint32_t>(k));
+                    draft.addMemberReadNode(answerTuple->typeAt(slot), static_cast<uint32_t>(slot));
                 draft.setNormInputs(part, std::span<const gc_node_ref_t>(&transposedCall, 1));
-                addCotangent(inputs[k], part);
+                addCotangent(inputs[at], part);
             }
             return true;
         }

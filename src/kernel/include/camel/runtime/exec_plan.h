@@ -1285,15 +1285,32 @@ class ExecPlan {
     // moves (the target takes the source's reference, the source slot is empty) or drops (the
     // source slot's reference is given back, the slot is empty) it. A read takes nothing: an
     // operator's result owns its own reference, and an operator that answers its argument adds one
-    // itself. Two more row kinds are the check's view of the node and not actions of a back end:
-    // `Make` is the node at the position making its own value in its slot, `Read` is a use the node
-    // makes of a slot (the check asks the source is full, the node itself does nothing else). The
-    // plan is not executed from this table yet: `checkSlotOwnership` is its only reader.
+    // itself. A round that hands out a run spreads it into the collection's elements (`Spread`: the
+    // run's members become the holder's, the run's slot empties unless the run is kept and each
+    // member copied, the holder keeps its own reference). Two more row kinds are the check's view
+    // of the node and not actions of a back end: `Make` is the node at the position making its own
+    // value in its slot, `Read` is a use the node makes of a slot (the check asks the source is
+    // full, the node itself does nothing else).
     // Rows are keyed by topo position; position `topo.size()` is the graph's end, where the result
     // is handed to the caller and every other slot is empty. A row at a branch's head or merge may
     // belong to one arm alone: `scope` is zero for a row every path runs, or one plus the arm's
     // place in the plan's arm table (1 + branch.armBegin + arm), so the check runs the row only on
-    // the path that takes that arm.
+    // the path that takes that arm. A repetition's scopes follow the arms, three per repetition in
+    // plan order: entry, round and exit (`1 + branchArmEntries.size() + 3 * loopIndex`).
+    //
+    // The rows are laid out as the executor reads them: `slotRows` is in the order the segments
+    // below place them, and every segment is the rows of one (position, scope) pair -- the path
+    // that stands at the position with that scope as its innermost one. The segment holds the
+    // position's scope-zero rows and the rows of the scopes the path is on (the innermost one and
+    // the ones outside it); a row of scope zero is therefore in every segment of its position. A
+    // position the paths reach with one scope only (a position on no arm or repetition, scope
+    // zero) is one segment. Entering a repetition is a moment before its first position, not a way
+    // of walking that position: the entry segment of the first position holds the entry rows
+    // alone, and the position's own (scope zero) rows belong to the round's and the exit's
+    // segments there. A branch's head has the same two moments: its own rows are in the segment
+    // of the scope it is reached on, and the arms' rows at the head are in each arm's segment
+    // alone. `slotRowSegments` is sorted by position, then by scope; `slotRowSegment(position,
+    // scope)` is the empty span when no segment of that pair holds rows.
     enum class SlotRowKind : uint8_t {
         Copy   = 0, // the target takes a reference of its own; the source keeps its
         Move   = 1, // the target takes the source's reference; the source slot is empty
@@ -1306,6 +1323,10 @@ class ExecPlan {
                     // reference or a constant keeps the tuple and copies each member instead. A
                     // target that is not a frame slot is where the member is installed (an
                     // array's element), and leaves every frame slot's fullness as it was
+        Spread = 6, // the run in `from` is spread into the holder `to` (an array's or stream's
+                    // elements): whole action, both full before it, the run's slot empties and the
+                    // holder keeps its own; a run of more than one reference keeps the run and
+                    // copies each member instead (`unpackCopies`), as Unpack does
     };
     /// Where a row reads from or writes to. `FrameSlot` is a data slot of this plan's frame; the
     /// other holders are outside the frame's slot table: a graph constant (source only), a callee's
@@ -1338,17 +1359,33 @@ class ExecPlan {
         bool unpackCopies =
             false; // Unpack: the tuple stays (more than one reference, or a constant member copied)
         // 0: every path. Before the repetitions: 1 + the arm's place in the plan's arm table (the
-        // rows of one branch arm). Past the arms, two per repetition in plan order: the first is
-        // the path a round takes (the test true path, the body and the rows the round runs at the
-        // repetition's position), the second the path that leaves the repetition (the test false
-        // path and the exit rows at its position). A row carries one scope: a repetition inside an
-        // arm or another repetition is refused until the scopes can be combined.
+        // rows of one branch arm). Past the arms, three per repetition in plan order: the moment
+        // of entering the repetition, the round path (the test true path, the body and the rows
+        // the round runs at the repetition's position), and the exit path (the test false path,
+        // the condition's positions and the exit rows at its position). A row carries one scope;
+        // the laid-out segments hold it on the paths whose innermost scope is that scope or one
+        // outside it (see slotRowSegments).
         uint32_t scope = 0;
     };
-    std::vector<uint32_t> slotRowOffsets; // topo.size() + 2 entries: positions 0..topo.size()
-    std::vector<SlotRow> slotRows;
+    /// One segment of the laid-out table: the rows a path runs at `position` when its innermost
+    /// scope is `scope` (zero when the position is on no arm or repetition). `begin` and `end`
+    /// index `slotRows`; segments are sorted by position, then by scope.
+    struct SlotRowSegment {
+        uint32_t position = 0;
+        uint32_t scope    = 0;
+        uint32_t begin    = 0;
+        uint32_t end      = 0;
+    };
+    std::vector<SlotRowSegment> slotRowSegments;
+    std::vector<SlotRow> slotRows;           // the laid-out rows, segment by segment
     std::vector<SlotRef> slotRowUnpackPorts; // Unpack rows' port slots, by row
-    std::span<const SlotRow> slotRowsAt(size_t position) const;
+    /// The rows of one segment of the laid-out table, in the order the executor runs them (reads,
+    /// copies, unpacks, spreads, moves, makes, drops). Empty when no segment of that pair holds
+    /// rows. A position whose rows are only scope zero's has one segment with scope zero; a path
+    /// that asks for its own scope there gets that segment.
+    std::span<const SlotRow> slotRowSegment(size_t position, uint32_t scope) const;
+    /// Every segment of one position, by scope (empty when the position has no rows).
+    std::span<const SlotRowSegment> slotRowSegmentsAt(size_t position) const;
     /// The frame's formal slots: they arrive owning a reference (the caller's rows moved or copied
     /// the argument in, or the frame copied a capture in from the function value). Every other
     /// counted slot is empty at entry.

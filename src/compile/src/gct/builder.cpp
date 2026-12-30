@@ -588,6 +588,26 @@ bool Builder::buildSlicesCore(
     BorrowedTree borrowed{tree_, into};
     bool failed = false;
     initInnerTypes();
+    // The types the tree the slices are added to already declares are in scope while the slices
+    // are lowered: a unit declared from its record's facts holds those declarations as nodes, and
+    // a row read later names them (a signature's `Point`). A module lowered in one go lowers its
+    // type declarations before the declarations that name them, so the rows are given the same
+    // scope here.
+    if (into != nullptr && tree_->root() != nullptr) {
+        const node_ptr_t &root = tree_->root();
+        for (std::size_t i = 0; i < root->size(); ++i) {
+            const node_ptr_t &child = root->at(i);
+            if (child == nullptr || child->type() != NodeKind::DECL || child->isFunc() ||
+                child->nativeDeclaration() || child->size() == 0 || child->at(0) == nullptr ||
+                child->at(0)->type() != NodeKind::TYPE) {
+                continue;
+            }
+            Type *declared = child->at(0)->dataType();
+            if (declared != nullptr) {
+                typeScope_->insert(Reference(child->name()), declared);
+            }
+        }
+    }
     // What a declaration slice is: its kind decides when it is lowered, and its place in `slices`
     // decides where its declarations stand on the root.
     const auto kindOf = [](const AST::node_ptr_t &slice) -> AST::StmtType {
@@ -642,18 +662,53 @@ bool Builder::buildSlicesCore(
             resolveCoreTagParamTypes();
         }
         node_ptr_t root = makeExec();
+        // A tree the slices are added to keeps what it already declares: the declarations it
+        // held stand first, in the order they stand, and the names both roots export are
+        // exported together.
+        const node_ptr_t previous = into != nullptr ? tree_->root() : nullptr;
+        std::vector<Reference> inheritedExports;
+        if (previous != nullptr) {
+            // The children keep their identity but change root: a node hangs on one parent, so
+            // they are released from the root they stood on before they hang on the new one. The
+            // names that root exported are read before the release, which empties it.
+            std::vector<node_ptr_t> inherited;
+            for (std::size_t c = 0; c < previous->size(); ++c) {
+                const node_ptr_t &child = previous->at(c);
+                if (child == nullptr) {
+                    continue;
+                }
+                if (child->type() == NodeKind::EXPT) {
+                    for (std::size_t n = 0; n < child->exportCount(); ++n) {
+                        inheritedExports.emplace_back(child->exportName(n));
+                    }
+                } else {
+                    inherited.push_back(child);
+                }
+            }
+            tree_->releaseChildren(*previous);
+            for (const node_ptr_t &child : inherited) {
+                *root << child;
+            }
+        }
         for (const std::vector<node_ptr_t> &children : childrenOf) {
             for (const node_ptr_t &child : children) {
                 *root << child;
             }
         }
-        if (!exports.empty()) {
-            std::vector<Reference> refs;
-            refs.reserve(exports.size());
-            for (const std::string &name : exports) {
-                refs.emplace_back(name);
+        std::vector<Reference> refs = std::move(inheritedExports);
+        for (const std::string &name : exports) {
+            refs.emplace_back(name);
+        }
+        if (!refs.empty()) {
+            // Each name once, in the order the two lists write it.
+            std::vector<Reference> unique;
+            std::unordered_set<std::string> seen;
+            for (const Reference &ref : refs) {
+                if (seen.insert(ref.toString()).second) {
+                    unique.push_back(ref);
+                }
             }
-            *root << tree_->makeExpt(refs);
+            *root << tree_->makeExpt(unique);
         }
         tree_->setRoot(root);
         if (!slices.empty()) {

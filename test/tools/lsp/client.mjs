@@ -30,6 +30,27 @@ function serverPath() {
     return path.join(home, 'bin', exe)
 }
 
+/**
+ * The cache arguments a server started here gets: `--cache-dir <scratch>` for the directory the
+ * plan runner hands every case in `CAMEL_TEST_TMPDIR`, which is the cache root it names for a
+ * `camel` entry. The server has no cache root of its own (it would otherwise write `__cmc__`
+ * beside the document), so the tests name the case's root here; a case that tests the server's
+ * own default passes `cache: 'default'`, and a caller that names a cache switch keeps its own
+ * choice. A run by hand, with no variable, is left as it was.
+ */
+function cacheArguments(options) {
+    if (options.cache === 'default') {
+        return []
+    }
+    const args = options.args || []
+    const switches = ['--no-cache', '--cache-dir', '--cache-root-only']
+    if (args.some((word) => switches.includes(word) || word.startsWith('--cache-dir='))) {
+        return []
+    }
+    const root = process.env.CAMEL_TEST_TMPDIR
+    return root ? ['--cache-dir', root] : []
+}
+
 let failures = 0
 let checks = 0
 
@@ -55,10 +76,14 @@ export function checkEq(actual, expected, what) {
 
 export class LspClient {
     constructor(options = {}) {
-        this.proc = spawn(serverPath(), ['--stdio', ...(options.args || [])], {
-            stdio: ['pipe', 'pipe', 'pipe'],
-            env: { ...process.env, ...(options.env || {}) },
-        })
+        this.proc = spawn(
+            serverPath(),
+            ['--stdio', ...cacheArguments(options), ...(options.args || [])],
+            {
+                stdio: ['pipe', 'pipe', 'pipe'],
+                env: { ...process.env, ...(options.env || {}) },
+            },
+        )
         this.buffer = Buffer.alloc(0)
         this.nextId = 1
         this.pending = new Map() // id -> {resolve}

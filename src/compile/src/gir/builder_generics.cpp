@@ -331,9 +331,9 @@ bool Builder::compileTimeNameOf(const GCT::node_ptr_t &expression) {
            !declaredLocally(name);
 }
 
-void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
+void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec, std::size_t from) {
     std::unordered_set<std::string> plainNames;
-    for (size_t i = 0; i < exec->size(); ++i) {
+    for (size_t i = from; i < exec->size(); ++i) {
         const auto &child = exec->at(i);
         if (child->type() != GCT::NodeKind::FUNC) {
             continue;
@@ -347,11 +347,11 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
     // The ordinary functions of the block are registered by name before the templates are, so
     // that the defaults read below see them: a default is read where the declaration is written,
     // and the names the block declares are visible there as they are in a body of the block.
-    registerOrdinaryFunctionGraphs(exec);
+    registerOrdinaryFunctionGraphs(exec, from);
     // The templates this block declares, in the order they are written: registered first, so
     // that two of them may call one another, then resolved by name (the second loop below).
     std::vector<generic_template_ptr_t> declared;
-    for (size_t i = 0; i < exec->size(); ++i) {
+    for (size_t i = from; i < exec->size(); ++i) {
         const auto &child = exec->at(i);
         if (child->type() != GCT::NodeKind::FUNC) {
             continue;

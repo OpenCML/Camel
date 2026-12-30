@@ -138,12 +138,17 @@ camel::core::type::Type *liftedValueTypeOf(camel::core::type::Type *type);
 camel::core::type::Type *sourceValueTypeAt(camel::core::type::FunctionType *lifted, size_t i);
 
 /// The tangent slot `Lift` writes for a **value**: the value's **user** tangent
-/// (`gradientTypeOf`) when it has one -- a number, a boolean and a discrete array or aggregate
-/// included, each being its own type at zero -- and the empty tuple where the user has no gradient
-/// (a string or a function). This is the one definition of a value's tangent slot: `liftSignature`
-/// writes it into the tangent half, and `liftedParametersOf` and the cut's `valuePortsOf` read the
-/// shape back through it, so a writer and a reader cannot ask two different questions. A null value
-/// (which no well-formed signature has) takes the empty slot.
+/// (`gradientTypeOf`) when a caller can fill it -- the value has a tangent space of its own
+/// (`tangentSpaceOf`), moves member by member (`hasPartialTangent`), or is a discrete value whose
+/// zero this code can write (`isTypedZeroSlot`: a number, a boolean, a discrete array, an
+/// aggregate of those, or an aggregate with a nullable tuple of them, each being its own type at
+/// zero) -- and the empty tuple where it has none (a string or a function) or where no zero can
+/// be written. A discrete value's tangent only holds its place and no rule reads its content, so
+/// a nullable field is filled with none. This is the one definition of a value's tangent slot:
+/// `liftSignature` writes it into the tangent half, a lifted graph's tangent ports are made at the
+/// same type, and `liftedParametersOf` and the cut's `valuePortsOf` read the shape back through
+/// it, so a writer and a reader cannot ask two different questions. A null value (which no
+/// well-formed signature has) takes the empty slot.
 camel::core::type::Type *liftTangentOf(camel::core::type::Type *value);
 
 /// Whether a callee's type is an application of `Jvp` or `JvpTangent`. The application is the

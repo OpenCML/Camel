@@ -1,0 +1,29 @@
+// The tangent slot of a `Range` parameter: the range's own type, filled with its zero.
+//
+// A `Range` is `{ start: int?, stop: int?, step: int }`. Its user gradient is the range's own type
+// (`gradientTypeOf`), and its zero is writable member by member (`isTypedZeroSlot`: `int?` is a
+// nullable tuple of discrete scalars, so the ends' zero is "no end" and the step's is 0). The slot
+// a lifted function declares for it and the slot a lifted call fills for it are therefore both
+// the range's type at that zero -- one answer in the boundary `jvp(f)` signature, the lifted
+// graph's port and the call's argument.
+//
+// `span` answers the number of integers in the range: 3 for `0..3`. `twice` calls it and doubles
+// the answer: 6. The derivative is 0.0 in both: every value here is discrete, so the direction is
+// the range's zero and nothing in the body reads it.
+import rulesets.jvp
+import { jvp } from transforms
+
+func span(r: Range) => float {
+    return float(len(r))
+}
+
+func twice(r: Range) => float {
+    return span(r) * 2.0
+}
+
+func main() sync {
+    let (y, d) = jvp(span)(0..3, 0..0)
+    'range_slot span y={} d={}'->format<y, d>->println
+    let (y2, d2) = jvp(twice)(0..3, 0..0)
+    'range_slot twice y={} d={}'->format<y2, d2>->println
+}

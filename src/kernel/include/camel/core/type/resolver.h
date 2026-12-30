@@ -491,6 +491,9 @@ class DeclaredFuncTypeResolver : public FuncTypeResolver {
     /// The signature as declared, closed (an operator's type is not a function still being
     /// built); null when the declaration has type variables, whose instances are not this rule.
     FunctionType *fixedSignature() const override {
+        // Whether the declaration has variables is part of what its signature says: a rule read
+        // back from a record materializes the signature on its first question, this one included.
+        (void)type();
         return generic_ || core_ != nullptr ? nullptr : type();
     }
 

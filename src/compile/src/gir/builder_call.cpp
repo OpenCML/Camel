@@ -34,6 +34,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/utils/debug.h"
 #include "camel/utils/log.h"
+#include "camel/utils/phase_timer.h"
 #include "camel/utils/scope.h"
 #include "camel/utils/str.h"
 #include "camel/utils/type.h"
@@ -777,26 +778,48 @@ std::optional<node_handle_t> Builder::foldStaticLoopLastOr(const GCT::node_ptr_t
     if (callee == nullptr || callee->type() != GCT::NodeKind::DREF || callee->name() != "last_or") {
         return std::nullopt;
     }
+    // A refusal here leaves the call on the side, which the pattern reader then refuses as a term
+    // it does not read; the reason the fold did not take is counted where the call was built, and
+    // a `--time-phases` report shows it beside the failure.
+    const auto refuse = [](const char *reason) {
+        camel::utils::phase::count(std::string("gir.fold.last_or.") + reason, 1);
+        return std::optional<node_handle_t>{};
+    };
     const GCT::TypedTree::TypedNode *typed = typedRecordOf(gct);
     const GCT::TypedTree::ResolutionRecord *resolution =
         typed != nullptr ? typed->resolution.get() : nullptr;
     if (typed == nullptr || resolution == nullptr ||
         resolution->status != GCT::TypedTree::ResolutionRecord::Status::Selected) {
-        return std::nullopt;
+        return refuse("resolution");
     }
-    const auto *tmpl = static_cast<const camel::compile::Template *>(resolution->selectedTemplate);
-    if (tmpl == nullptr || tmpl->name != "last_or" || context_ == nullptr ||
-        context_->preludeModule() == nullptr || tmpl->module != context_->preludeModule().get()) {
-        return std::nullopt;
+    if (context_ == nullptr || context_->preludeModule() == nullptr) {
+        return refuse("context");
+    }
+    // The selected declaration is the prelude's `last_or` template. Its identity is the module the
+    // name table holds the declaration in, or -- when the table holds no record of it -- the tree
+    // the declaration node belongs to; a declaration node the two do not agree on is not the
+    // call's. The node's own name is the declaration's, which says `last_or` where the module does
+    // not.
+    const auto *selectedNode = static_cast<const GCT::Node *>(resolution->selectedNode);
+    bool fromPrelude         = resolution->selectedModule == context_->preludeModule().get();
+    if (!fromPrelude && selectedNode != nullptr && program_ != nullptr) {
+        const auto unit = program_->units_.find(context_->preludeModule().get());
+        fromPrelude     = unit != program_->units_.end() && unit->second != nullptr &&
+                          unit->second->tree != nullptr &&
+                          GCT::Tree::of(selectedNode) == unit->second->tree;
+    }
+    if (!fromPrelude || selectedNode == nullptr || selectedNode->name() != "last_or" ||
+        typed->selected.kind != GCT::TypedTree::SelectedDecl::Kind::Template) {
+        return refuse("declaration");
     }
     const FunctionType *signature = typed->selected.signature;
     if (signature == nullptr || signature->withTypesCount() != 1 ||
         signature->normTypesCount() != 1 || withArgs.size() != 1 || withArgs.front() == nullptr) {
-        return std::nullopt;
+        return refuse("signature");
     }
     Type *resultType = typed->type;
     if (resultType == nullptr) {
-        return std::nullopt;
+        return refuse("result");
     }
     const GCT::node_ptr_t &initExpr = withArgs.front();
     const StaticLoopLastOnly saved  = staticLoopLastOnly_;

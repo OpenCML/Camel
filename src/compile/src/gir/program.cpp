@@ -277,12 +277,10 @@ void Builder::enterUnitTopLevel(ModuleUnit &unit) {
     tree_                 = unit.tree;
     recorder_             = static_cast<camel::compile::SemanticRecorder *>(
         context_ ? context_->semanticRecorder() : nullptr);
+    // The builder stands on the program root at a unit's top level; a top-level value's build
+    // moves to the unit's own top graph (`buildTopLevelValue`). A function declared at the top
+    // level is a subgraph of the root.
     currGraph_            = program_->rootGraph_;
-    if (unit.entry && program_->rootGraph_) {
-        unit.topGraph                = program_->rootGraph_;
-        unit.topGraphInfo.present    = true;
-        unit.topGraphInfo.topGraphId = camel::runtime::toValue(program_->rootGraph_->graphId());
-    }
     nodeScope_            = unit.nodeScope;
     graphScope_           = unit.graphScope;
     decoratedScope_       = unit.decoratedScope;
@@ -362,18 +360,6 @@ void Builder::claimRootNodesFromSource(size_t firstNode) {
     }
 }
 
-void Builder::claimRootNodes(size_t firstNode) {
-    const size_t count = program_->rootGraph_->view().nodeSlotCount();
-    if (program_->rootNodeOwners_.size() < count) {
-        program_->rootNodeOwners_.resize(count, nullptr);
-    }
-    for (size_t id = firstNode; id < count; ++id) {
-        if (program_->rootNodeOwners_[id] == nullptr) {
-            program_->rootNodeOwners_[id] = currentUnit();
-        }
-    }
-}
-
 Builder::SegmentOutline Builder::segmentOutline() const {
     SegmentOutline outline;
     if (program_->rootGraph_ == nullptr) {
@@ -390,6 +376,10 @@ Builder::SegmentOutline Builder::segmentOutline() const {
         const auto found = program_->rootSubGraphOwners_.find(graph.get());
         const ModuleUnit *owner =
             found != program_->rootSubGraphOwners_.end() ? found->second : inherited;
+        // A graph another program's build added to the same builder is not this program's.
+        if (owner != nullptr && !isProgramUnit(owner)) {
+            return;
+        }
         outline.ownerOf[static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId()))] =
             owner;
         if (owner != nullptr) {
@@ -460,10 +450,13 @@ Builder::UnitOwnership Builder::unitOwnership() const {
     std::vector<std::string> instanceOwners;
     UnitOwnership::CrossUnit firstCrossGraph;
     for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
-        ++graphCount;
         const auto found = program_->rootSubGraphOwners_.find(graph.get());
         const ModuleUnit *owner =
             found != program_->rootSubGraphOwners_.end() ? found->second : nullptr;
+        if (owner != nullptr && !isProgramUnit(owner)) {
+            continue;
+        }
+        ++graphCount;
         if (owner == nullptr) {
             ++unownedGraphs;
             continue;
@@ -506,7 +499,7 @@ Builder::UnitOwnership Builder::unitOwnership() const {
     const SegmentOutline outline = segmentOutline();
     std::size_t segmentTotal     = 0;
     std::vector<std::string> segmentNames;
-    for (const ModuleUnit *unit : program_->unitOrder_) {
+    for (const ModuleUnit *unit : programUnits()) {
         const auto found = outline.graphs.find(unit);
         if (found == outline.graphs.end()) {
             continue;
@@ -530,6 +523,9 @@ Builder::UnitOwnership Builder::unitOwnership() const {
         const auto found = program_->rootSubGraphOwners_.find(graph.get());
         const ModuleUnit *owner =
             found != program_->rootSubGraphOwners_.end() ? found->second : inherited;
+        if (owner != nullptr && !isProgramUnit(owner)) {
+            return;
+        }
         // A graph names another graph in a node payload: a call names its callee, an operator body
         // names the graphs it runs. Those are the numbers a segment would have to carry, so they
         // are what this reading counts -- once per graph, from the payload table the draft keeps.
@@ -813,16 +809,42 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
 
     UnitContext context(*this, unit);
     declareUnitNodes(unit, tree);
+    // The pending rows of the names the unit's fact rows and pending rows share are read with its
+    // declaration: the declaration's names find the fact rows and do not ask the pending store, so
+    // the read stands here, before the interface freezes and the hit row counts the rows.
+    if (program_->eagerPendingNames_.find(module.get()) != program_->eagerPendingNames_.end()) {
+        const std::vector<std::string> names = program_->eagerPendingNames_.at(module.get());
+        // The unit's operator groups wait for these reads (a name in this map defers their
+        // export): a read the declaration makes while it is read waits for the same export, so
+        // no rule of a name is exported on its own before the ones its source puts beside it
+        // are read. The map entry goes when the reads are done or when one of them throws.
+        struct PendingNames {
+            ProgramState *program;
+            const camel::core::module::Module *module;
+            ~PendingNames() { program->eagerPendingNames_.erase(module); }
+        } pendingNames{program_, module.get()};
+        for (const std::string &name : names) {
+            ensurePending(*module, name);
+        }
+        // The read above declared the pending rows of the unit's mixed names into its operator
+        // groups; the export the declaration deferred (`declareUnitNodes`) stands here.
+        program_->eagerPendingNames_.erase(module.get());
+        exportNativeOperators();
+    }
     // The declarations are complete and their signatures are the ones the bodies will be built
     // against: the interface the cache reads and writes is taken here, before any body exists.
     freezeDeclaredInterface(unit);
+    // A program of its own takes the hit body the context's program read for a unit: the
+    // declarations stand as its tree states them and the function graphs are the body's,
+    // loaded at this program's encoding. No record is read here and none is written.
+    takeContextUnitBodyHit(unit);
     // A record whose body carries no graph is answered here, for a unit that declares its
     // functions and builds none of their bodies: a module of types and templates or the ambient
     // prelude. A unit whose bodies are in its record is read at its build.
     readDeclarationRecord(unit);
 }
 
-void Builder::declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree) {
+void Builder::declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree, std::size_t from) {
     // The declarations of the unit are read against the unit's scopes, its diagnostics and its
     // tree; the caller keeps them in force (the scopes are the caller's for the whole declaration).
     const GCT::node_ptr_t &root = tree.root();
@@ -833,13 +855,13 @@ void Builder::declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree) {
         const bool savedDeclaringTopLevel = declaringTopLevelTemplates_;
         declaringTopLevelTemplates_       = true;
         try {
-            registerGenericTemplates(root);
+            registerGenericTemplates(root, from);
         } catch (...) {
             declaringTopLevelTemplates_ = savedDeclaringTopLevel;
             throw;
         }
         declaringTopLevelTemplates_ = savedDeclaringTopLevel;
-        for (size_t i = 0; i < root->size(); ++i) {
+        for (size_t i = from; i < root->size(); ++i) {
             const GCT::node_ptr_t &child = root->at(i);
             if (child->type() != GCT::NodeKind::DECL) {
                 continue;
@@ -853,7 +875,9 @@ void Builder::declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree) {
         // The prelude operators the unit's record states as facts: their rows were not parsed and
         // are no declarations of the tree, so their rules are given the URI, the signature and the
         // call form here, with the declarations the tree has, before the operator groups are
-        // exported and the claims of the prelude are checked.
+        // exported and the claims of the prelude are checked. The facts are declared once: a
+        // later call reads only the declarations the unit gained and its groups already hold the
+        // rules the facts made.
         declareCatalogueNativeOperators(unit);
         // The body-less declarations are exported as the operator groups of their names once
         // all of them have been read: the group of a name is its set of overloads (design
@@ -861,14 +885,24 @@ void Builder::declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree) {
         // table; an operator group is the module's own, as it is for a C++ module. The name
         // table read the export list: a declaration the module does not export is a private
         // operator of the module.
-        exportNativeOperators();
+        // A name whose fact rows and pending rows mix reads its pending rows with the
+        // declaration (`declareModule`), after the facts are in the unit's group: the export
+        // waits for that read so the group holds a name's rules in the order of the source, facts
+        // and parsed declarations together. A read the declaration makes while it is read waits
+        // for the same export, so the facts are not exported on their own before the rules their
+        // source puts beside them are read.
+        const bool pendingNamesWait = program_->eagerPendingNames_.find(unit.module.get()) !=
+                                      program_->eagerPendingNames_.end();
+        if (!pendingNamesWait) {
+            exportNativeOperators();
+        }
         // The `#impl` functions of this module, once every body-less declaration of it is
         // known: each kernel is checked against the function it stands for, and the function's
         // body graph is recorded as the semantic body a call does not use (design principles
         // 8.8).
-        resolveImplDeclarations(root);
+        resolveImplDeclarations(root, from);
         // What step two builds, in the order it is written.
-        for (size_t i = 0; i < root->size(); ++i) {
+        for (size_t i = from; i < root->size(); ++i) {
             const GCT::node_ptr_t &child = root->at(i);
             auto declaration             = std::make_unique<TopLevelDeclaration>();
             declaration->gct             = child;
@@ -943,13 +977,13 @@ void Builder::declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree) {
     }
 }
 
-void Builder::declarePendingUnit(const module_ptr_t &module, ModuleUnit &unit) {
+void Builder::declarePendingUnit(const module_ptr_t &module, ModuleUnit &unit, std::size_t from) {
     if (module == nullptr || unit.tree == nullptr) {
         return;
     }
     Builder &target = builderFor(unit);
     if (&target != this) {
-        target.declarePendingUnit(module, unit);
+        target.declarePendingUnit(module, unit, from);
         return;
     }
     // The declarations of the rows read on demand are read the way the unit's first declaration
@@ -957,13 +991,18 @@ void Builder::declarePendingUnit(const module_ptr_t &module, ModuleUnit &unit) {
     // interface stays, and the declaration record is not read again: the record stated the
     // interface the unit has, and the rows just read are the rows that interface was written
     // from (units.cn.md 6).
+    // The rules the rows just read are declarations the unit did not hold when it was first
+    // declared: its rules' operator URIs resolved then without them, so the answer it remembers
+    // is the one of a unit that declared fewer rules than it has now.
+    unit.resolvedRulesDone = false;
+    unit.resolvedRules.clear();
     GuardScope guardScope(*this);
     TagScope tagScope(*this);
     ResourceConflictScope conflictScope(*this);
     recorder_ = static_cast<camel::compile::SemanticRecorder *>(
         context_ ? context_->semanticRecorder() : nullptr);
     UnitContext context(*this, unit);
-    declareUnitNodes(unit, *unit.tree);
+    declareUnitNodes(unit, *unit.tree, from);
 }
 
 // ---- Step two: build ----
@@ -1052,12 +1091,11 @@ void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
     // Built in the namespace it is declared in, with the `using namespace` of its blocks.
     namespacePath_ = namespacesOf(declaration);
     UsingScope usings(*this, declaration.unit->tree->usingsOf(declaration.gct));
-    // A non-entry unit's top value is built in that unit's top graph; the entry's top graph is
-    // the program root. The nodes reach the root by the splice, before the entry unit builds.
+    // Every unit's top value is built in that unit's top graph, the entry's included; the nodes
+    // reach the program root by the splice `assembleProgram` makes.
     const compile_graph_ptr_t topGraph = ensureUnitTopGraph(*declaration.unit);
     currGraph_                         = topGraph;
     const size_t firstNode             = topGraph->view().nodeSlotCount();
-    const bool topIsRoot               = topGraph == program_->rootGraph_;
     try {
         (void)visit(declaration.gct);
         reportTopLevelValueEffect(declaration, firstNode, topGraph);
@@ -1071,9 +1109,6 @@ void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
                 }
             }
         }
-        if (topIsRoot) {
-            recordEntryTopNodes(*declaration.unit, topGraph, firstNode);
-        }
     } catch (...) {
         declaration.state = BuildState::Failed;
         for (const std::string &name : declaration.names) {
@@ -1081,14 +1116,8 @@ void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
                 poisonedNames_[nodeScope_].insert(name);
             }
         }
-        if (topIsRoot) {
-            claimRootNodes(firstNode);
-        }
         program_->buildStack_.pop_back();
         throw;
-    }
-    if (topIsRoot) {
-        claimRootNodes(firstNode);
     }
     program_->buildStack_.pop_back();
 }
@@ -1124,37 +1153,6 @@ void Builder::reportTopLevelValueEffect(
     }
 }
 
-void Builder::recordEntryTopNodes(
-    ModuleUnit &unit, const compile_graph_ptr_t &graph, size_t firstNode) {
-    if (!graph || graph != program_->rootGraph_) {
-        return;
-    }
-    unit.topGraphInfo.present    = true;
-    unit.topGraphInfo.topGraphId = camel::runtime::toValue(program_->rootGraph_->graphId());
-    std::unordered_set<node_handle_t> ports;
-    if (auto found = capturedValues_.find(graph.get()); found != capturedValues_.end()) {
-        for (const CapturedValue &captured : found->second) {
-            ports.insert(captured.port);
-        }
-    }
-    std::unordered_set<node_handle_t> seen;
-    for (const auto &[top, root] : unit.topGraphInfo.nodeMap) {
-        seen.insert(root);
-    }
-    auto &draft = graph->view();
-    for (draft_node_ref_t id = static_cast<draft_node_ref_t>(firstNode); id < draft.nodeSlotCount();
-         ++id) {
-        if (!draft.alive(id)) {
-            continue;
-        }
-        const node_handle_t node = graph->view().ref(id);
-        if (ports.contains(node) || !seen.insert(node).second) {
-            continue;
-        }
-        unit.topGraphInfo.nodeMap.emplace_back(node, node);
-    }
-}
-
 void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
     if (!program_->rootGraph_) {
         return;
@@ -1177,8 +1175,7 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
     }
     std::vector<Candidate> candidates;
     for (ModuleUnit *unit : order) {
-        if (unit == nullptr || unit->entry || !unit->topGraph ||
-            unit->topGraph == program_->rootGraph_) {
+        if (unit == nullptr || !unit->topGraph || unit->topGraph == program_->rootGraph_) {
             continue;
         }
         Candidate candidate;
@@ -1924,6 +1921,25 @@ bool Builder::buildClosure(
     return buildUnits(*entryIt->second, true);
 }
 
+auto Builder::programUnits() const -> const std::vector<ModuleUnit *> & {
+    // Before the program's build there is no closure to name: the units declared in this builder
+    // are the program's. A library build on the same builder leaves the program's closure as the
+    // program's build set it.
+    return program_ != nullptr && !program_->programUnits_.empty() ? program_->programUnits_
+                                                                   : program_->unitOrder_;
+}
+
+bool Builder::isProgramUnit(const ModuleUnit *unit) const {
+    if (unit == nullptr || program_ == nullptr) {
+        return false;
+    }
+    if (program_->programUnits_.empty()) {
+        return std::find(program_->unitOrder_.begin(), program_->unitOrder_.end(), unit) !=
+               program_->unitOrder_.end();
+    }
+    return program_->programUnitSet_.contains(unit);
+}
+
 std::uint32_t Builder::unitIndexOf(const ModuleUnit *unit) const {
     if (unit == nullptr) {
         return kNoUnitIndex;
@@ -2009,8 +2025,12 @@ Builder::UnitNumbers Builder::unitNumbers() const {
     std::size_t graphs = 0;
     std::size_t owned  = 0;
     for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
-        ++graphs;
         const auto found = program_->rootSubGraphOwners_.find(graph.get());
+        if (found != program_->rootSubGraphOwners_.end() && found->second != nullptr &&
+            !isProgramUnit(found->second)) {
+            continue;
+        }
+        ++graphs;
         if (found == program_->rootSubGraphOwners_.end() || found->second == nullptr) {
             continue;
         }
@@ -2025,7 +2045,8 @@ Builder::UnitNumbers Builder::unitNumbers() const {
     std::unordered_map<const ModuleUnit *, std::uint64_t> digests;
     for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
         const auto found = program_->rootSubGraphOwners_.find(graph.get());
-        if (found == program_->rootSubGraphOwners_.end() || found->second == nullptr) {
+        if (found == program_->rootSubGraphOwners_.end() || found->second == nullptr ||
+            !isProgramUnit(found->second)) {
             continue;
         }
         std::uint64_t mixed = idOf(graph) - blocks[found->second].base;
@@ -2042,7 +2063,8 @@ Builder::UnitNumbers Builder::unitNumbers() const {
             continue;
         }
         const auto found = program_->rootSubGraphOwners_.find(graph.get());
-        if (found == program_->rootSubGraphOwners_.end() || found->second == nullptr) {
+        if (found == program_->rootSubGraphOwners_.end() || found->second == nullptr ||
+            !isProgramUnit(found->second)) {
             continue;
         }
         instances[found->second].push_back(graph->name());
@@ -2056,7 +2078,7 @@ Builder::UnitNumbers Builder::unitNumbers() const {
     numbers.owned                = static_cast<std::uint32_t>(owned);
     numbers.nested               = static_cast<std::uint32_t>(graphs - owned);
     numbers.segments             = static_cast<std::uint32_t>(outline.graphs.size());
-    for (const ModuleUnit *unit : program_->unitOrder_) {
+    for (const ModuleUnit *unit : programUnits()) {
         const auto found = blocks.find(unit);
         if (found == blocks.end()) {
             continue;
@@ -2809,6 +2831,12 @@ bool Builder::buildFrom(ModuleUnit &unit) {
         unit.failed = true;
         return false;
     }
+    // A unit whose body the context's program took from its record: its function graphs are
+    // that body, loaded at this program's encoding, and only its top-level values, the captures
+    // its cached graphs record and its rules are built here.
+    if (buildUnitWithTakenBody(unit)) {
+        return true;
+    }
     // The cache's question is asked here, after the module is declared and its imports are known
     // (the imports were built before it, so their interfaces are fingerprints the key can use). A
     // hit does not open the per-unit `gir` row: no function body of the unit is built.
@@ -2926,6 +2954,33 @@ void Builder::checkUnitOutput(const ModuleUnit &unit) {
     }
 }
 
+compile_graph_ptr_t
+Builder::assembleProgram(ModuleUnit &entryUnit, const std::string *entryFunction, bool callEntry) {
+    // The entry's builder assembles the program; another unit's builder links a library's closure
+    // into the builder the program shares, which is why the body below reaches the same tables.
+    Builder &entryBuilder = builderFor(entryUnit);
+    if (&entryBuilder != this) {
+        return entryBuilder.assembleProgram(entryUnit, entryFunction, callEntry);
+    }
+    if (entryFunction != nullptr) {
+        libraryEntryFunction_ = *entryFunction;
+    }
+    UnitContext context(*this, entryUnit);
+    // The captures a call in a top graph is still owed are linked there first: the root holds
+    // copies of those nodes, made after the link, so a late capture or a reordered `with` input
+    // is in the copied node.
+    linkCaptureSites();
+    // The top graphs are copies of the units' top-level nodes: the root is the program's top
+    // graph, no unit's. They are copied in unit order (imports first, the entry last), so a
+    // reference to a top value of another unit meets that unit's root node.
+    spliceUnitTopGraphs(program_->assemblyUnits_);
+    if (callEntry) {
+        buildEntryCall();
+        linkCaptureSites();
+    }
+    return program_->rootGraph_;
+}
+
 bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     // A program's units, its link and its entry call are built by the entry unit's builder.
     Builder &entryBuilder = builderFor(entry);
@@ -2965,10 +3020,11 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     // Build those values into the prelude's own top graph before the root is assembled, and
     // splice it with the imported units. Its functions stay on demand, as before.
     std::vector<ModuleUnit *> spliceUnits = order;
+    ModuleUnit *preludeUnit               = nullptr;
     if (context_ != nullptr && context_->preludeModule() != nullptr) {
         const auto prelude = context_->preludeModule();
         if (auto found = program_->units_.find(prelude.get()); found != program_->units_.end()) {
-            ModuleUnit *preludeUnit = found->second.get();
+            preludeUnit = found->second.get();
             if (preludeUnit != nullptr && preludeUnit != &entry &&
                 std::find(order.begin(), order.end(), preludeUnit) == order.end()) {
                 Builder &preludeBuilder = builderFor(*preludeUnit);
@@ -2985,49 +3041,50 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
                     }
                 }
                 spliceUnits.push_back(preludeUnit);
+            } else {
+                preludeUnit = nullptr;
             }
         }
     }
 
-    // The unit this build is entered at is the program's top level: its top values live in the
-    // root, whether it is the context's main module or a library built as a program of its own.
-    if (program_->rootGraph_) {
-        entry.topGraph                = program_->rootGraph_;
-        entry.topGraphInfo.present    = true;
-        entry.topGraphInfo.topGraphId = camel::runtime::toValue(program_->rootGraph_->graphId());
-        entry.topGraphInfo.nodeMap.clear();
+    // A program assembled from its entry unit copies its top segments into the root in unit
+    // order: the imported units, the prelude's values (ambient, built before the root is
+    // assembled and spliced beside the imported units), and the entry last. The root is the
+    // program's top graph, no unit's.
+    std::vector<ModuleUnit *> assemblyUnits;
+    for (ModuleUnit *unit : order) {
+        if (unit != &entry) {
+            assemblyUnits.push_back(unit);
+        }
+    }
+    if (preludeUnit != nullptr) {
+        assemblyUnits.push_back(preludeUnit);
+    }
+    assemblyUnits.push_back(&entry);
+
+    // A program built from its entry unit holds that unit's closure: every unit buildable from
+    // the entry through imports, the prelude beside them. That closure is what "the program's
+    // graphs" means here (`programUnits_`); a unit declared into the same builder afterwards by
+    // another program (a tool's, a definition library's) is not one of them. A library build
+    // (callEntry false) links its closure into the shared builder and does not redefine the
+    // program that builder already holds.
+    const std::vector<ModuleUnit *> outerAssemblyUnits = program_->assemblyUnits_;
+    program_->assemblyUnits_                           = assemblyUnits;
+    if (callEntry) {
+        program_->programUnits_ = spliceUnits;
+        program_->programUnitSet_.clear();
+        for (ModuleUnit *unit : spliceUnits) {
+            program_->programUnitSet_.insert(unit);
+        }
     }
 
     const auto inError = [](const ModuleUnit *unit) {
         return unit->failed || (unit->diags && unit->diags->hasErrors());
     };
+    // Every unit of the closure builds its own declarations, its top-level values into its own
+    // top graph, the entry's included; the entry is last in the import order.
     for (ModuleUnit *unit : order) {
-        if (unit == &entry) {
-            continue;
-        }
         builderFor(*unit).buildFrom(*unit);
-    }
-    // Every imported unit's top values are built by now, and the prelude's with them. Copy those
-    // top graphs into the root before the entry unit builds, so a reference to a top value is a
-    // root reference when the entry's own top graph and function graphs are made. A unit that
-    // failed leaves the program unbuilt; the splice has nothing to assemble then.
-    const bool importedOk =
-        std::none_of(spliceUnits.begin(), spliceUnits.end(), [&](const ModuleUnit *unit) {
-            return unit != &entry && inError(unit);
-        });
-    const bool hasTopGraphs =
-        std::any_of(spliceUnits.begin(), spliceUnits.end(), [&](const ModuleUnit *unit) {
-            return unit != &entry && unit->topGraph != nullptr;
-        });
-    if (importedOk && hasTopGraphs) {
-        UnitContext context(*this, entry);
-        spliceUnitTopGraphs(spliceUnits);
-    }
-    for (ModuleUnit *unit : order) {
-        if (unit == &entry) {
-            builderFor(*unit).buildFrom(*unit);
-            break;
-        }
     }
     bool ok = std::none_of(spliceUnits.begin(), spliceUnits.end(), inError);
 
@@ -3037,14 +3094,10 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         refOrigin_             = camel::source::kInvalidOriginId;
         const size_t firstNode = program_->rootGraph_->view().nodeSlotCount();
         try {
-            // Every direct call gets the captures of its callee; then the entry call, made
-            // once `main` has all of its captures (its value holds them); then the captures
-            // that call needed.
-            linkCaptureSites();
-            if (callEntry) {
-                buildEntryCall();
-                linkCaptureSites();
-            }
+            // The top graphs are spliced into the root in unit order, every direct call gets the
+            // captures of its callee, the entry call is made once `main` has all of its captures,
+            // and then the captures that call needed: `assembleProgram`.
+            (void)assembleProgram(entry, nullptr, callEntry);
         } catch (const BuildAbortException &) {
             ok = false;
         } catch (Diagnostic &d) {
@@ -3061,6 +3114,9 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         reportUnitLink();
         reportUnitOwnership();
     }
+    // The assembly is over: a nested build that ran inside this one restored its own list, and
+    // this build's units are done being spliced.
+    program_->assemblyUnits_ = outerAssemblyUnits;
     // The private records stay in the table: a build of a library after this one (a ruleset the
     // optimizer asks for) is another build of the same program and reads the same instances and
     // units; the table lets its records go when the program goes.
@@ -4021,10 +4077,11 @@ void Builder::fillUnitManifests(const std::vector<ModuleUnit *> &order) {
     reportProgramManifest();
 }
 
-std::vector<Builder::UnitManifest> Builder::unitManifests() {
+std::vector<Builder::UnitManifest> Builder::unitManifests(bool allUnits) {
+    const std::vector<ModuleUnit *> &order = allUnits ? program_->unitOrder_ : programUnits();
     std::unordered_map<std::string, std::string> moduleIdentityByName;
     bool haveIdentities = false;
-    for (ModuleUnit *unit : program_->unitOrder_) {
+    for (ModuleUnit *unit : order) {
         if (unit != nullptr && !unit->manifest.filled) {
             if (!haveIdentities) {
                 moduleIdentityByName = moduleIdentitiesByName();
@@ -4034,8 +4091,8 @@ std::vector<Builder::UnitManifest> Builder::unitManifests() {
         }
     }
     std::vector<UnitManifest> manifests;
-    manifests.reserve(program_->unitOrder_.size());
-    for (ModuleUnit *unit : program_->unitOrder_) {
+    manifests.reserve(order.size());
+    for (ModuleUnit *unit : order) {
         if (unit != nullptr) {
             manifests.push_back(unit->manifest);
         }
@@ -4043,9 +4100,9 @@ std::vector<Builder::UnitManifest> Builder::unitManifests() {
     return manifests;
 }
 
-Builder::ProgramManifest Builder::programManifest() {
+Builder::ProgramManifest Builder::programManifest(bool allUnits) {
     ProgramManifest result;
-    result.units = unitManifests();
+    result.units               = unitManifests(allUnits);
     const auto mergeRequesters = [](UnitManifest::InstanceRow &into,
                                     const UnitManifest::InstanceRow &from) {
         for (const std::string &requester : from.requesters) {

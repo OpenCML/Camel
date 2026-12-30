@@ -1357,6 +1357,45 @@ void Builder::evaluateDefaults(
         }
         return values;
     };
+    // A default's value is read once, where the declaration is, and every call materializes its
+    // own node from it (design principles 6.4): the nodes the evaluation builds are part of no
+    // emitted graph. A declaration's default is not evaluated at a declaration that is read from
+    // a record, so building its nodes in the graph the declaration happens to stand in (the
+    // root's shell, a function's body) would leave dead data nodes in an emitted graph and make
+    // a cold build differ from a hit one. The evaluation therefore runs in a graph detached from
+    // every emitted one, one per program. Its id is fixed and outside the program's numbering: a
+    // number taken from the program's graphs would move every graph created after it, and the
+    // names of the anonymous ones are the numbers they are given.
+    compile_graph_ptr_t savedGraph;
+    bool detached = false;
+    if (program_ != nullptr && context_ != nullptr && context_->sourceContext() != nullptr) {
+        if (program_->defaultsGraph_ == nullptr) {
+            program_->defaultsGraph_ = createCompileGraph(
+                draftOwners(),
+                *context_->sourceContext(),
+                static_cast<camel::runtime::GraphId>(kDefaultsGraphId),
+                FunctionType::create(),
+                nullptr,
+                "__defaults__",
+                {},
+                false);
+            program_->defaultsGraph_
+                ->setExtra<camel::source::SourceContext, kSourceContextExtraIndex>(
+                    context_->sourceContext().get());
+        }
+        savedGraph = currGraph_;
+        currGraph_ = program_->defaultsGraph_;
+        detached   = true;
+    }
+    struct RestoreGraph {
+        Builder *builder;
+        compile_graph_ptr_t graph;
+        ~RestoreGraph() {
+            if (builder != nullptr) {
+                builder->currGraph_ = std::move(graph);
+            }
+        }
+    } restore{detached ? this : nullptr, std::move(savedGraph)};
     defaults_[owner] = DeclarationDefaults{
         evaluate(written->with, withCount, true),
         evaluate(written->norm, normCount, false)};

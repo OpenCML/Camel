@@ -8,10 +8,14 @@
  *   camel-ls [--stdio]            serve the language server protocol on the standard streams
  *   camel-ls --dump-model <file>  print the semantic model of a file and exit (for debugging)
  *   camel-ls --time <file>        print how long building the model of a file takes
+ *
+ * The module cache is off unless `--cache-dir <path>` names its root; `--no-cache` keeps it off.
  */
 
 #include "camel/compile/windows_parser_guard.h"
 #include "server.h"
+
+#include "cache_options.h"
 
 #include "camel/core/mm.h"
 #include "camel/init.h"
@@ -28,6 +32,7 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <vector>
 
 namespace mm = camel::core::mm;
 
@@ -44,6 +49,28 @@ static bool readFile(const std::string &path, std::string &text) {
 }
 
 int main(int argc, char *argv[]) {
+    // The cache switches have to hold before the first module is loaded, so they are taken out of
+    // the command line before the mode arguments are read.
+    std::vector<std::string> arguments;
+    arguments.reserve(static_cast<size_t>(argc));
+    for (int i = 0; i < argc; ++i) {
+        arguments.emplace_back(argv[i]);
+    }
+    camel_cli::CacheOptions cacheOptions;
+    std::string cacheError;
+    std::vector<std::string> remaining =
+        camel_cli::takeCacheOptions(arguments, cacheOptions, cacheError);
+    if (!cacheError.empty()) {
+        std::cerr << cacheError << "\n";
+        return 1;
+    }
+    // The server has no cache root of its own: without one it reads and writes no module cache, so
+    // a user source never gets a `__cmc__` directory beside it. `--cache-dir` names the root;
+    // `--no-cache` wins when both are given.
+    if (cacheOptions.cacheDir.empty() && !cacheOptions.rootOnly) {
+        cacheOptions.noCache = true;
+    }
+
     // The runtime's construction is where the installation root is resolved, and a `CAMEL_HOME`
     // that names no installation is refused there (install_layout.h). A setting that is wrong is a
     // message about that setting; left uncaught it is an exception the program dies of, with the
@@ -53,6 +80,12 @@ int main(int argc, char *argv[]) {
         camelRuntime = std::make_unique<camel::ScopedRuntime>();
     } catch (const std::exception &error) {
         std::cerr << "camel-ls: " << error.what() << "\n";
+        return 1;
+    }
+    // The runtime has initialized the library, and no module is loaded yet. A root that cannot be
+    // prepared is an error naming the path, not a cache quietly turned off.
+    if (!camel_cli::applyCacheOptions(cacheOptions, cacheError)) {
+        std::cerr << cacheError << "\n";
         return 1;
     }
     // The analysis this server runs builds a context and compiles modules, so it is a host: the
@@ -71,14 +104,14 @@ int main(int argc, char *argv[]) {
     (void)mm::metaSpace();
     (void)mm::permSpace();
 
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg = argv[i];
+    for (size_t i = 1; i < remaining.size(); ++i) {
+        const std::string arg = remaining[i];
         if (arg == "--stdio") {
             continue; // the only transport
         }
-        if ((arg == "--dump-model" || arg == "--time") && i + 1 < argc) {
+        if ((arg == "--dump-model" || arg == "--time") && i + 1 < remaining.size()) {
             camel::service::semantic::AnalysisOptions options;
-            options.path = argv[i + 1];
+            options.path = remaining[i + 1];
             if (!readFile(options.path, options.text)) {
                 return 1;
             }
@@ -124,7 +157,7 @@ int main(int argc, char *argv[]) {
     }
 
     camel::ls::Transport transport(std::cin, std::cout);
-    camel::ls::Server server(transport, executableDir);
+    camel::ls::Server server(transport, executableDir, cacheOptions);
     const int code = server.run();
     // The reader thread may still be blocked in a read: leave without waiting for it.
     std::cout.flush();
