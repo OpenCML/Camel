@@ -28,4 +28,4 @@ done = "`modules.graph node_kinds_match_the_graph` 转绿；批 48 落点后对 
 [[card]]
 id = "C-1216-1200"
 do = "`modules.autodiff_library_forward` 7 红：split 拒 `jvp_of_prelude::fold<float, float[], pure>$spec0`（backward 线性半）及 `*__first_with_as_param`（callee）；402、47 前绿，47 后红，疑 1123＋88c；随 1177 窄修转绿则归它，否则修。"
-done = "7 条转绿（或逐名归因到既有卡并由其覆盖）；对表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
+done = "7 条转绿；对表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
