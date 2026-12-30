@@ -30,6 +30,7 @@
 
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/exec_plan.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/slot_table.h"
 
 namespace {
