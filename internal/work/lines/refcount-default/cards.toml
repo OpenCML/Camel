@@ -66,8 +66,3 @@ after = ["C-1216-1210"]
 id = "C-1216-1305"
 do = "5 条 make into full slot（state_in_place_block 四形 + fold_view）：就地改状态环，下一 state 由旧 state 派生或原地增长，行仍把 make 写到还满的 state 槽。给出正确行序（读旧/派生/写新/移槽），或统一为有名字的 refusal。"
 done = "5 条清零或统一 refusal（5 图都报它、uncovered 单列）；-Check plan-slots 无新 BAD；其余环行逐字不变。"
-
-[[card]]
-id = "C-1216-1218"
-do = "构造无临时数组：writeRuntimeFillSlots 收「第 i 个值」模板取值函数（非 std::function），帧直读写入；两条构造路+闭包路共用；makeBoundFunction 收取值函数或帧下标表；nvm 去 placed，槽号 constructionSlotAt 逐个取；struct.cpp 的 __fill_value__ 若调它签名一致；generic.cpp 不动。"
-done = "两条构造路+闭包路无 std::vector、无 new（>256 成员同）；计数的成员加减次数与改前同（现有 count 模式用例核）；四后端输出不变；-Changed 无新红；签名新旧两版不留；树净/枝底/尖。"

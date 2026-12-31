@@ -51,11 +51,6 @@ do = "慢层老红 S5：opt.camel_inline_order_edge :: camel_inline.fs_copies_or
 done = "该例绿或按规格改名（规则 29 单列）；四后端一致；-Changed NEW 0；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1282"
-do = "慢层老红 S3：two_states/two_tangent_states 4 条 Index -1（空流 last）。判读=用例错：rounds=0 时 loop 值不含初态、空流 last 按 repetition.cn.md:36 / prelude:1678-1684 应 fault，却期望 1.0。改用例（last_or<初态>/fold 或删 0 轮）+ 复核期望。"
-done = "4 条按规格改用例（期望/说明规则 29 单列）；四后端一致；-Changed NEW 0；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1287"
 do = "slow 红 limit.raised.isolated（nvm/jit/inline_jit）按 errors.cn.md §6 裁定：资源极限不转成可接住的故障；核是否 C-1210-825 旧慢红/哪笔改的；改用例期望（try 不得接住，带位置终止、诊断原文），不动语义；1275 的 attempt 用例按同条写。"
 done = "用例期望按 §6 改并规则 29 单列（各条 原文→新文＋§6 行）；nvm/jit/inline_jit 读数原文；1275 attempt 用例核对/改正；-Changed NEW 0；树净/底/尖。"
