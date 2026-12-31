@@ -1286,6 +1286,18 @@ class GraphDraft : public camel::graph::Graph {
     /// in both directions (replaceOrderEdgesAt). A node that stood in no chain still hands its
     /// order edges over -- the clause is about replacing a node, not about sync blocks.
     void takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId);
+    /// A node `gone` is no longer there: the nodes that waited on it wait on the exits that took
+    /// its place instead. `exits` names those exits -- the statements that write where it wrote, in
+    /// an inlined body every write its chain ends in -- and a waiter waits on every one of them:
+    /// the writes they stand for need not be ordered among themselves, and each wait it had on
+    /// `gone` is replaced by all of them. A waiter keeps its other waits and its place; only its
+    /// wait on `gone` goes. When nothing takes the node's place, the waiters wait on what `gone`
+    /// itself waited on. A statement that merely followed `gone` in its chain is not a waiter: its
+    /// place is handed over by the caller (`handChainPlaceTo`, `takeStatementPlace`,
+    /// `closeChainOver`). Called by those three places and by a splice that knows the writes its
+    /// body ends in; a waiter whose wait edge would become a second place for it is left with the
+    /// waits that are waits and no second link.
+    void redirectWaitsOver(gc_node_ref_t gone, std::span<const gc_node_ref_t> exits);
     /// The order edges that met at `oldId` meet at `newId`: what ordered `oldId` orders `newId`,
     /// and what `oldId` ordered is ordered by `newId` (docs/design/evaluation/evaluation.cn.md 7).
     /// An edge whose other end lies outside `newId`'s region is dropped rather than moved: an

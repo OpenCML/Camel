@@ -656,6 +656,18 @@ void replaceNode(
         }
         if (!lastRead.empty()) {
             draft.handChainPlaceTo(id, lastRead.back());
+            // What the node ran after is what the effects taking its place run after. An order
+            // predecessor is what the node was written after when it has no chain link to name it
+            // (a node that follows a statement has that statement for its predecessor; a node
+            // written after an effect is ordered after it), and the place the handover gives is
+            // only the node's own. The chain that closes over the node would leave the order edge
+            // behind (`eraseNode`), and with it the write it ordered.
+            for (gc_node_ref_t pred : draft.orderInputsOf(id)) {
+                if (pred == id || pred == lastRead.back() || !draft.alive(pred)) {
+                    continue;
+                }
+                camel::runtime::appendWait(transaction, pred, lastRead.back());
+            }
             // An expression with several effects in it is a chain of them, and what the statement
             // was written after is what the first of them is written after: the place was handed to
             // the last one above.

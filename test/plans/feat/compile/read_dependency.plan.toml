@@ -70,3 +70,11 @@ case = "../../../cases/effects/two_references_write_do_not_cover.cml"
 expect_exit = 1
 expect_stdout_exact = "before\n"
 expect_output_contains = ["Attempted division by zero"]
+
+[[tests]]
+name = "read_dependency.inline_writes_two_resources"
+desc = "An inlined body writes two references and reads nothing between them: the two writes stand on different resources and neither orders the other. The reads written after the call read each resource once and must wait on the write the body made -- every tail write, not only the last one. The optimizer inlines the call; the values printed are the two writes'."
+case = "../../../cases/effects/inline_writes_two_resources.cml"
+args = ["${case}", "std::opt", "${backend}"]
+expect_exit = 0
+expect_stdout_exact = "7 7 8\n"

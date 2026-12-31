@@ -3454,6 +3454,38 @@ DraftInlineResult inlineCallableInDraft(
     const std::vector<gc_node_ref_t> callSyncUsers(
         draft.syncUsersOf(funcNodeId).begin(),
         draft.syncUsersOf(funcNodeId).end());
+    // The reads that wait on the call's write, read before anything is handed over: they keep
+    // their own place in the chain and their wait is carried to the body's writes
+    // (`redirectWaitsOver`), so they are never place users, whatever the splice has written by
+    // the time the place is handed over.
+    std::vector<gc_node_ref_t> callWaiters;
+    for (const gc_node_ref_t user : callSyncUsers) {
+        const DraftNodeHeader *userHeader = draft.header(user);
+        if (userHeader != nullptr && draft.alive(user) && userHeader->kind != GCNodeKind::Gate &&
+            syncWaitOf(draft, funcNodeId, user) == SyncWaitKind::ReadOnWrite) {
+            callWaiters.push_back(user);
+        }
+    }
+    // The statements the body stands for in the block: what was cloned for this splice at the
+    // call's own level -- its effects, calls, control regions and may-fault statements (a
+    // region's own statements cannot be waited on from outside it; its PICK or LOOP is what the
+    // block sees). A reader of the call's write waits on every one of them that is a wait for it:
+    // the body may write the resource in more than one place, with no order between the writes. A
+    // GATE is no statement of the block's chain: it forwards a value or a region's effect and is
+    // no write of the body's own, so it is no exit.
+    std::vector<gc_node_ref_t> bodyExits;
+    for (gc_node_ref_t id = static_cast<gc_node_ref_t>(slotsBefore); id < draft.nodeSlotCount();
+         ++id) {
+        if (id == funcNodeId || !inCallBlock(id)) {
+            continue;
+        }
+        const DraftNodeHeader *exitHeader = draft.header(id);
+        if (exitHeader == nullptr || exitHeader->kind == GCNodeKind::Gate ||
+            !isChainStatement(draft, id)) {
+            continue;
+        }
+        bodyExits.push_back(id);
+    }
     if (callHasChainPlace && !bodyHasChain) {
         const gc_node_ref_t chainAnchor = spliceChainAnchor(
             transaction,
@@ -3472,6 +3504,9 @@ DraftInlineResult inlineCallableInDraft(
                 draft.setSyncInputs(chainAnchor, {});
             }
         }
+        // The reads that wait on the call's write are moved to the body's exits once the body
+        // stands in the block (`redirectWaitsOver` at the end of the splice); the place handover
+        // here moves the call's waiters to what takes its place, so the anchor is not bypassed.
         draft.takeStatementPlace(funcNodeId, chainAnchor);
         if (!anchorWaits.empty()) {
             std::vector<gc_node_ref_t> waits =
@@ -3656,7 +3691,12 @@ DraftInlineResult inlineCallableInDraft(
         // A read that waits on the call's write is not the statement written after the call: it
         // keeps its own place in its block's chain and its wait is carried to the body's writes
         // below (resources.cn.md 7). Only a read's wait keeps it out: the regions' wait of an
-        // inlined body on the statement before its call is not a read of the call's write.
+        // inlined body on the statement before its call is not a read of the call's write. The
+        // reads are the ones the splice began with (`callWaiters`): by now their wait has been
+        // moved to the body's writes, so the edge to the call says nothing about it.
+        if (std::ranges::find(callWaiters, user) != callWaiters.end()) {
+            continue;
+        }
         if (userHeader->kind == GCNodeKind::Gate || draft.isChainFollowerOf(funcNodeId, user) ||
             syncWaitOf(draft, funcNodeId, user) != SyncWaitKind::ReadOnWrite) {
             placeUsers.push_back(user);
@@ -3743,6 +3783,11 @@ DraftInlineResult inlineCallableInDraft(
     // owes the body's effects is written (evaluation 4, `addSpliceChainReach`).
     addSpliceChainReach(transaction, slotsBefore, funcNodeId, ctrlPreds);
 
+    // The reads that wait on the call's write wait on the body's writes: the code that took the
+    // call's place is the body's statements, and a read waits on every one of them that writes
+    // what it reads -- for a body whose writes are not ordered among themselves, not only on the
+    // last.
+    draft.redirectWaitsOver(funcNodeId, bodyExits);
     draft.eraseNode(funcNodeId);
     resolvePlaceForks(draft);
     (void)draft.eraseOrphanedChainGates();

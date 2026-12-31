@@ -2041,6 +2041,23 @@ void GraphDraft::closeChainOver(gc_node_ref_t id) {
                 setChainInputs(place.entry, only);
             }
         }
+        // A GATE the chain closes over waits for any number of statements, and they need not stand
+        // in one chain: a `sync` block whose bodies were spliced into it can end in two effect
+        // chains that write different resources and so are ordered against nothing (a wait is
+        // kept for every chain -- it is the gate that joins them). The statement that follows the
+        // gate follows one of them as its place, and every other one stays a wait beside it
+        // (`appendWait`: a GATE on the value the statement reads, or an order edge). Following
+        // only the first left the other chain unread: nothing else named its statements, so its
+        // effects fell out of the execution. The predecessors that do stand in one chain were
+        // already reduced to the one that stands last above, so this adds waits only where they
+        // are not comparable.
+        if (place.entry == user && kept.size() > 1) {
+            for (size_t i = 1; i < kept.size(); ++i) {
+                if (kept[i] != user && alive(kept[i])) {
+                    (void)appendWait(user, kept[i]);
+                }
+            }
+        }
     }
 }
 
@@ -2169,6 +2186,8 @@ void GraphDraft::handChainPlaceTo(gc_node_ref_t id, gc_node_ref_t tail, PlaceHan
     ++mutations_;
     const gc_node_ref_t oldEntry = id;
     const gc_node_ref_t oldExit  = id;
+    // What the node followed and waited for is handed over with its place: its chain predecessors,
+    // or its waits when it is no statement of a chain.
     const std::vector<gc_node_ref_t> preds = chainPredecessorsOf(oldEntry);
     // The users that take a place after the node: a statement that follows it in its block's
     // chain, and a GATE that waited for it. A read that waits on its write keeps its own place and
@@ -2226,6 +2245,10 @@ void GraphDraft::handChainPlaceTo(gc_node_ref_t id, gc_node_ref_t tail, PlaceHan
         // on writes stay beside it (resources.cn.md 7).
         setChainInputs(user, {});
     }
+    // A read that waited on the node -- and any other node whose sync edge to it was a wait --
+    // waits on the tail that took its place instead; its own place and its other waits stay.
+    const gc_node_ref_t exit[1] = {place.exit};
+    redirectWaitsOver(oldExit, exit);
     const DraftNodeHeader *entryHeader = header(place.entry);
     if (entryHeader != nullptr && entryHeader->kind == GCNodeKind::Gate) {
         // A gate that takes the place waits for the node's predecessors as well as for what it
@@ -2373,18 +2396,28 @@ void GraphDraft::takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId) {
         }
     }
     if (preds.empty() && users.empty()) {
+        // No chain place to prepare: the node's place is taken by `newId` itself, and a read that
+        // waited on the old node waits on it. A node that only followed it waits for nothing here.
+        const gc_node_ref_t exit[1] = {newId};
+        redirectWaitsOver(oldExit, exit);
         if (sameRegion) {
             replaceOrderEdgesAt(oldId, newId);
         }
         return;
     }
     if (!sameSyncBlock(*this, oldId, newId)) {
+        // The place does not cross blocks: a wait that cannot be written here is left to the
+        // erasure of the old node (`eraseNode` waits the waiters on what it waited on).
         if (sameRegion) {
             replaceOrderEdgesAt(oldId, newId);
         }
         return;
     }
     if (!syncInputsOf(newId).empty() || !syncUsersOf(newId).empty()) {
+        // The replacer already holds a place of its own: it is that place the old node's waiters
+        // wait on, not a new chain link.
+        const gc_node_ref_t exit[1] = {newId};
+        redirectWaitsOver(oldExit, exit);
         if (sameRegion) {
             replaceOrderEdgesAt(oldId, newId);
         }
@@ -2461,6 +2494,104 @@ void GraphDraft::takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId) {
         // nothing about what the user reads (resources.cn.md 7).
         setChainInputs(user, only);
     }
+    // A read that waited on the old node -- and any other node whose sync edge to it was a wait --
+    // waits on the node that took its place instead; its own place and its other waits stay.
+    const gc_node_ref_t exit[1] = {place.exit};
+    redirectWaitsOver(oldExit, exit);
+}
+
+void GraphDraft::redirectWaitsOver(gc_node_ref_t gone, std::span<const gc_node_ref_t> exits) {
+    requireOneWriting("redirectWaitsOver");
+    if (gone == kInvalidNodeRef || !alive(gone)) {
+        return;
+    }
+    // The nodes that took the gone node's place: the statements that write where it wrote. An
+    // inlined body may end in several of them -- writes to different resources need no order among
+    // themselves -- and each is waited on: the last of them alone is not where every write the gone
+    // node stood for went. When no node takes its place, what it waited on is what its waiters wait
+    // on.
+    std::vector<gc_node_ref_t> targets;
+    for (const gc_node_ref_t exit : exits) {
+        if (exit != gone && exit != kInvalidNodeRef && alive(exit) &&
+            std::ranges::find(targets, exit) == targets.end()) {
+            targets.push_back(exit);
+        }
+    }
+    if (targets.empty()) {
+        for (const gc_node_ref_t pred : syncInputsOf(gone)) {
+            if (pred != gone && pred != kInvalidNodeRef && alive(pred) &&
+                std::ranges::find(targets, pred) == targets.end()) {
+                targets.push_back(pred);
+            }
+        }
+    }
+    if (targets.empty()) {
+        return;
+    }
+    // A waiter is a GATE -- which waits for any number of nodes -- or a node whose sync edge from
+    // the gone node is a wait (`syncWaitOf`): a read's wait on its write, or a body's wait on the
+    // statement before its call. A node the gone node was merely followed by in a chain has a sync
+    // edge that is no wait; its place is the caller's to hand over, and it is left alone here.
+    const std::vector<gc_node_ref_t> users(syncUsersOf(gone).begin(), syncUsersOf(gone).end());
+    for (const gc_node_ref_t user : users) {
+        if (user == gone || !alive(user)) {
+            continue;
+        }
+        const DraftNodeHeader *userHeader = header(user);
+        if (userHeader == nullptr) {
+            continue;
+        }
+        // A statement the gone node was merely followed by in its chain holds that edge as its
+        // place, not as a wait (`syncWaitOf` finds no wait between the two): the caller hands the
+        // place over (`handChainPlaceTo`, `takeStatementPlace`), also where it moves the readers'
+        // waits before doing so (an inline splice moves the waits the call's write is read with
+        // before it hands the call's place over). Touching it here took its place away from the
+        // handover. A node that follows the gone node and reads what it wrote has both a place and
+        // a wait on that one edge, and the wait is still carried below; a GATE holds no place.
+        if (userHeader->kind != GCNodeKind::Gate && isChainFollowerOf(gone, user) &&
+            syncWaitOf(*this, gone, user) == SyncWaitKind::None) {
+            continue;
+        }
+        const std::vector<gc_node_ref_t> inputs(
+            syncInputsOf(user).begin(),
+            syncInputsOf(user).end());
+        if (std::ranges::find(inputs, gone) == inputs.end()) {
+            continue;
+        }
+        std::vector<gc_node_ref_t> waits;
+        for (const gc_node_ref_t pred : inputs) {
+            if (pred != gone) {
+                waits.push_back(pred);
+            }
+        }
+        // The exits a waiter waits on are all the exits that are waits for it -- writes it reads,
+        // or a body's wait. An exit that is no wait for it can only be the place it stands after,
+        // and it is added only while the node has no place left.
+        std::vector<gc_node_ref_t> later;
+        for (const gc_node_ref_t target : targets) {
+            if (target == user || target == gone || !alive(target) ||
+                std::ranges::find(waits, target) != waits.end() ||
+                !sameSyncBlock(*this, target, user)) {
+                continue;
+            }
+            if (userHeader->kind == GCNodeKind::Gate ||
+                syncWaitOf(*this, target, user) != SyncWaitKind::None) {
+                waits.push_back(target);
+            } else {
+                later.push_back(target);
+            }
+        }
+        if (userHeader->kind != GCNodeKind::Gate) {
+            bool hasPlace = false;
+            for (const gc_node_ref_t pred : waits) {
+                hasPlace = hasPlace || syncWaitOf(*this, pred, user) == SyncWaitKind::None;
+            }
+            if (!hasPlace && !later.empty()) {
+                waits.push_back(later.front());
+            }
+        }
+        setSyncInputs(user, waits);
+    }
 }
 
 void GraphDraft::eraseNode(gc_node_ref_t id) {
@@ -2532,6 +2663,11 @@ void GraphDraft::eraseNode(gc_node_ref_t id) {
             (void)carryWaitEdge(pred, user);
         }
     }
+    // A read that waited on the erased node's write, and every other node whose wait on it is still
+    // there, waits on what the erased node waited on: nothing took its place in the graph as the
+    // writer it was. A node that took its place was handed the readers' waits by the call that
+    // handed the place over (`handChainPlaceTo`, `takeStatementPlace`) before the erasure.
+    redirectWaitsOver(id, {});
     // The orderings that passed through the node survive it the same way
     // (docs/design/evaluation/resources.cn.md docs/design/evaluation/evaluation.cn.md 7), and both
     // splices run before the node's own runs go.
