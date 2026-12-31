@@ -1,0 +1,15 @@
+// The inner function is held in a tuple and taken out by member read: pair.0 is
+// func<y: float>() { y * x }, so grad(pair.0)<1.0>() = x and outer(x) = x * x. At x = 1 the
+// outer derivative is 2.0.
+import { grad } from vjp
+
+with <x: float>
+func outer() => float {
+    let pair = (func <y: float>() { y * x }, func <y: float>() { y + x })
+    return x * grad(pair.0)<1.0>()
+}
+
+func main() sync {
+    let d = grad(outer)<1.0>()
+    'guard_tuple x=1.0 d={}'->format<d>->println
+}

@@ -1,0 +1,15 @@
+// The inner function is the value of an `if` whose arms are both closures over x:
+// g = func<y: float>() { y * x }, so grad(g)<1.0>() = x and outer(x) = x * x. At x = 1 the
+// outer derivative is 2.0.
+import { grad } from vjp
+
+with <x: float>
+func outer() => float {
+    let g = if x > 0.0 then func <y: float>() { y * x } else func <y: float>() { y * x }
+    return x * grad(g)<1.0>()
+}
+
+func main() sync {
+    let d = grad(outer)<1.0>()
+    'guard_branch x=1.0 d={}'->format<d>->println
+}

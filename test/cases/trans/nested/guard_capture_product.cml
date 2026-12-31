@@ -1,0 +1,15 @@
+// The captured value is a product of x, not x itself: p = x * x, inner = func<y: float>() { y * p }
+// so grad(inner)<1.0>() = p = x^2 and outer(x) = x * p = x^3. At x = 1 the outer derivative is
+// 3x^2 = 3.0.
+import { grad } from vjp
+
+with <x: float>
+func outer() => float {
+    let p = x * x
+    return x * grad(func <y: float>() { y * p })<1.0>()
+}
+
+func main() sync {
+    let d = grad(outer)<1.0>()
+    'guard_product x=1.0 d={}'->format<d>->println
+}
