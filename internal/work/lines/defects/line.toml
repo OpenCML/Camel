@@ -2,5 +2,5 @@ title = "缺陷"
 kind  = "defect"
 seats = 3
 done  = ["没有挡住发布或合并的缺陷"]
-next  = "1356（1340 余留库红，graph-fuse 先修）→批十一；1156→1354 graph-fuse；1348 五笔重放；1284 B；1269 修；429 在跑；1355 探针；慢红排后"
+next  = "1356 短修→单枝批→430；1354 含删 callTakesHandleByType；1348 五笔+nested 6 例；1355 仅规则中→1280 后；1352 三笔；1269/1284 等 T"
 pause = ""

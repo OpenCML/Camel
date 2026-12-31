@@ -8,6 +8,7 @@
 - 读数树 `72f07f3bca`（当时的 C-739 枝尖，基 `76e27e97c3` = promotion 357 尖）。同一内容换底到 `ed7ada5a16` 后为 `816567cc29`；`-Changed` 重跑（run `20261225_164649_41128_4ulm`，基 `5062b13209`）：395 个计划文件、5699 条，`[NEW] 0 new red(s) against promotion 357`，40 红逐名都在 357 表里。
 - 二进制：built `2026-12-25T16:32:09+08:00`，sha256 `6af1f07be1ec`（安装 `/tmp/c739h/after-clean-final`）。测量机 tangshan88，取计时时 load 38.23 / 42.20 / 51.85。
 - 标准库单位 53 个，`rulesets.probe_batch` 不参与（分母 52）。
+  - **2026-12-31 注**：`para` 已删（`c9733715dc2`），现为 52 = 46 flat + 6 rulesets（int8/jvp/transpose/vmap/probe_missing/probe_batch）；排除 `probe_batch` 后**分母 51**。此后同类读数（如 C-1216-1339 的 ④）按 51 报。
 
 ## 口径与命令
 
