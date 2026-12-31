@@ -1266,3 +1266,6 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 
 ## 2026-12-31T18:49+08:00 1339 addArm 排队读数（带 WIP 补丁）编译+unwrap 9/9 fvm 绿
 - run 28748-20261231183730（unwrap.plan，带 4 文件 +181/−51 WIP 补丁，release）：编译通过、9/9 fvm PASS、0 红、check-doc-links 过；未跑四后端/其他计划——只作 addArm 编译+take_layers 证据。WIP 仍在 D:\Temp\C-1216-1339-addarm-record-wip.patch，枝 lane/C-1216-1339-addarm-record@e119a924bc 未动。待 1348 交回后回来做，或 lane-fmt 四修完接。
+
+## 2026-12-31T20:22+08:00 D-1231-169：新卡 C-1216-1360（条件结果两份枚举并一份）；排本车道现活之后、不急
+- 决策者派：[frontend-dedup] `ConditionProblem::Kind`（typed_tree.h）是 `WhenOutcome`（builder_types.h）的抄本，`builder_call.cpp` 用一个 switch 逐项翻译。并成一个枚举：检查器写、建图器读，switch 删掉。口径：按各线次序排、不停在做的活；1209 交回后同一条车道接着做，不急——**1209 已停损（12-30 19:55 并入 1235）**，故本卡排在 lane-fmt 现活（1339 → 1235/481/482）之后；已开卡 C-1216-1360（do 112 字）并告 lane-fmt。

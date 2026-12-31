@@ -7,3 +7,8 @@ done = "检查阶段推出全部函数类型资源（含闭包/组合），记�
 id = "C-1216-1339"
 do = "先收 1301 重复推断四处（规则集取值、实参常量、两段位置循环、折叠结果进记录；D-1231-135 四点），再列 gir/ 仍在推断函数清单，并对四处之外的最前几条改读记录、同枝删旧路；为 1235/S5 排路。"
 done = "四处收净（两边合计净减、行为不变、对 427 表新红 0）；stdlib 冷编毫秒 1301 前/后/本卡后三数；清单交回、四处之外最前几条落地；规则 29/30、四后端、guards/AST/traces、树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1360"
+do = "ConditionProblem::Kind（typed_tree.h）是 WhenOutcome（builder_types.h）的抄本，builder_call.cpp 用 switch 逐项翻译。并成一个枚举：检查器写、建图器读，switch 删掉。排本车道现活之后，不急（1209 已停损、并入 1235）。"
+done = "一个枚举：检查器写、建图器读，翻译 switch 删；无行为变化；规则 29/30；guards/AST/traces；树净/底/尖/merge-tree。"
