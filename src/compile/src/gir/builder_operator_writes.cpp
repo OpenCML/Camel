@@ -13,7 +13,7 @@
 #include "typecheck/report.h"
 
 #include "camel/compile/gir/static_function.h"
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/operator_names.h"

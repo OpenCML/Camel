@@ -12,7 +12,7 @@
 #include "../kernels/elementwise.h"
 #include "../kernels/layout.h"
 #include "camel/core/array_convert.h"
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "catalog.h"
 #include "support.h"
 
