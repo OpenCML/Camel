@@ -2295,6 +2295,11 @@ size_t dceDraft(camel::runtime::GraphTransaction &transaction, bool valuesOnly =
                 if (!draft.syncUsersOf(id).empty()) {
                     if (h->kind == GCNodeKind::Gate && draft.soleWaitOf(id) != kInvalidNodeRef) {
                         draft.handChainPlaceTo(id, draft.soleWaitOf(id));
+                    } else if (
+                        h->kind == GCNodeKind::Gate && waitsHoldItsLastReads(transaction, id)) {
+                        // The waits already hold every last read of the gate's value and are
+                        // handed to the nodes that take its place: a keeper would only make
+                        // another unread GATE with the same waits (`waitsHoldItsLastReads`).
                     } else {
                         const gc_node_ref_t stood =
                             keepThroughValue(transaction, id, kInvalidNodeRef);

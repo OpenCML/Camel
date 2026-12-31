@@ -505,6 +505,58 @@ bool removalStrandsAnObservedRun(
     return false;
 }
 
+bool waitsHoldItsLastReads(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id) {
+    const auto &draft                             = transaction.graph();
+    const camel::runtime::DraftNodeHeader *header = draft.header(id);
+    if (header == nullptr || header->kind != GCNodeKind::Gate || !draft.alive(id)) {
+        return false;
+    }
+    // Only a node that takes the gate's place in the block's chain receives the waits: a reader
+    // whose sync edge is a wait on the gate's write keeps its own place (resources.cn.md 7).
+    const auto placeTaker = [&](gc_node_ref_t user) {
+        const camel::runtime::DraftNodeHeader *userHeader = draft.header(user);
+        return userHeader != nullptr && draft.alive(user) &&
+               (userHeader->kind == GCNodeKind::Gate || draft.isChainFollowerOf(id, user));
+    };
+    bool takesPlace = false;
+    for (gc_node_ref_t user : draft.syncUsersOf(id)) {
+        takesPlace = takesPlace || placeTaker(user);
+    }
+    if (!takesPlace) {
+        return false;
+    }
+    for (gc_node_ref_t source : orderedSources(transaction, id)) {
+        if (!draft.alive(source) || !camel::runtime::carriesOrdering(draft, source)) {
+            continue;
+        }
+        bool readElsewhere = false;
+        for (auto group :
+             {draft.normUsersOf(source), draft.withUsersOf(source), draft.syncUsersOf(source)}) {
+            for (gc_node_ref_t user : group) {
+                readElsewhere = readElsewhere || (user != id && user != source);
+            }
+        }
+        if (readElsewhere) {
+            continue;
+        }
+        const camel::runtime::DraftNodeHeader *sourceHeader = draft.header(source);
+        if (sourceHeader == nullptr || (sourceHeader->kind != GCNodeKind::Gate &&
+                                        !camel::runtime::isChainStatement(draft, source))) {
+            return false;
+        }
+        const auto waits = draft.syncInputsOf(id);
+        if (std::ranges::find(waits, source) == waits.end()) {
+            return false;
+        }
+        for (gc_node_ref_t user : draft.syncUsersOf(id)) {
+            if (placeTaker(user) && !camel::runtime::sameSyncBlock(draft, source, user)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 void replaceNode(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t id, gc_node_ref_t replacement) {
     auto &draft     = transaction.edit();
@@ -612,7 +664,7 @@ void replaceNode(
     // place in the chain -- what follows the statement follows the effect (5.7's handover, the same
     // one a splice uses) -- rather than being left reached by nothing when the chain closes over
     // the node.
-    if (!draft.syncUsersOf(id).empty()) {
+    if (!draft.syncUsersOf(id).empty() && !waitsHoldItsLastReads(transaction, id)) {
         std::vector<gc_node_ref_t> lastRead;
         for (gc_node_ref_t source : orderedSources(transaction, id)) {
             if (!camel::runtime::carriesOrdering(draft, source)) {
