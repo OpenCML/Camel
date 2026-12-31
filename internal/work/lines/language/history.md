@@ -649,3 +649,6 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-31T15:50+08:00 **P175 派 lane-pack-params；C-1216-1216 收窄为第一段并派 lane-fact-query**（D-1231-121/122/123）
 - P175：`lane-pack-params`，树 `compile-path-s4`，枝 `lane/C-1216-1337-pack-parameters` @ `61b5711348`，task-16；第①步只读报改点与净行数后不等点头接着做。
 - 1216 第一段（when 问事实）：`lane-fact-query`，树 `tangent-tuple`，枝 `lane/C-1216-1216-fact-queries` @ `61b5711348`，task-17；四内核遇草稿句柄抛 InvalidArgument；做法按句柄所在图回答、草稿/发布同一算法；commute 两段不同代码用 footprintsCommute；答不出=不知道，规则不施加、遍不失败。1216 原伞卡收窄为第一段；后续各段（二体形参/where 语法/类型/Match 形状，三区域匹配与放回，四定义/匹配处检查，五 loop/连续语句/收集/条件，六 opt.cml 改规则）各另开卡。
+## 2026-12-31T16:49+08:00 关卡 C-1216-1330（0c485ffa81）：已落 0c485ffa81（第四批 p1=6ac606 p2=366da7fe）；6 命名计划 124/124 四后端、NEW 0；慢层 2 红 catalog.coverage_zero/pinned_coverage 为 base 继承（不在 fast 表）；AST 6749/0 stale；规则 29 三项说明、30 单判断；卡关。
+
+## 2026-12-31T16:49+08:00 关卡 C-1216-1154（0c485ffa81）：已落 0c485ffa81（第四批 p2=366da7fe）；18 计划 496/496、慢 20/20；-Changed 10177/26 红全在 426、NEW 0；规则 29 一条放宽（statement_two_preds_refused 1→0，fork 仍拒）；DSE 残余（overwriting 无第二调用方、仅单判断+注释）已知；卡关。
