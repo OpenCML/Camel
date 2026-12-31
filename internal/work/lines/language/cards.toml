@@ -32,8 +32,8 @@ done = "裁定依据（设计原则/streams 设计页）写明；实现或文档
 
 [[card]]
 id = "C-1216-1283"
-do = "慢层老红 S4：ONNX 导出拒绝 7 条（export_array_fold、ort_library_gradient、loop_collect_* 5 例）：is_empty_arr/last_arr/loop-state 类型无 lowering；补 lowering 或按规格点名拒绝（与 868 同文件）。"
-done = "7 条转绿或按规格点名拒绝（规则 29 单列）；-Changed NEW 0；树净/底/尖/merge-tree。"
+do = "慢层老红 S4：ONNX 导出 7 条。is_empty_arr/last_arr 补 lowering；for_while_collect 修数组循环；while_collect/forward_collect 导出：只被 last 读的序列读 Loop 末态、不造状态，逐轮 append 数组照旧 scan；同 for+while/while 一路；零轮报现导出或写 desc+文档差别。"
+done = "7 条全绿，含 ort_while_collect 与 ort_forward_collect 两份比数（零轮差别写明）；-Changed NEW 0（16 底红剔除）；规则 29/30；树净/底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1337"

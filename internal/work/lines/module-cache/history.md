@@ -897,3 +897,8 @@
 
 ## 2026-12-31T17:50+08:00 **1265 进行：③b 残余与基线；final run 49112；旧 cache-tail 枝；1291 随后**
 - 1265（lane-tools-cleanup）：旧枝 `lane/C-1216-1265-cache-tail` @`1ed414f6b4` 已判 1265①（不再用，交回后删本地）；③b 残余与基线：0c485 基底安装 `/home/zjwei/retained/merge-seat-2-2708786034/latest` vs final（measure1128，5 程序/5 中位）；final run 49112；1265 交回并落点后接 1291（另枝不混）；D-142 合并不等 428，交回发 seat-1（抄 seat-2）。
+
+## 2026-12-31T17:55+08:00 **1265 交回（三笔）；③b 另开 1346；排 seat-1 编译批；1291 待落点**
+- 1265 交回（lane-tools-cleanup，树 `agree-red`，枝 `lane/C-1216-1265-cache-records` @`937d92f718`，底 `0c485ffa81`，三笔 `465a38c5bc` ①/`2564cd6ad3` ②/`937d92f718` ③a，树净）：①缺事实算未命中（`takeContextUnitBodyHit`/`buildUnitWithTakenBody`/`ensurePending`/`declareUnitFromCatalogueFacts`；4 条坏记录例）；②行写 deps/calls/kernels/rule/side、读侧 `cataloguePendingGroup` 按行字段闭合、版本 9→10、读侧文字扫描 0；③a `settledInterfaceFacts`+`declaredFunctionGraphsOf`，两处各用一次。26 点名计划 38/0/3 skip；`-Changed` 7358/7266/28/12，28=12 在 427 表+16 底红 1342-44，表外 0；热编译无退化（5 程序中位/输出/hits 一致；底 load 36.26/41.93→36.60）；规则 29 逐条（sha256 改 1 条+新期望 7 条+说明 3 处）已列；规则 30：src +491/−365（净 +126，builder_cache −123）。merge-tree 对 `65818f` = `5d3c5f68` rc=0；已排 seat-1 下一编译批；落点后关 1265。
+- **③b 未动**：tag/resource 两路都活（`record.tags`+`restoreTagDecls` vs 行 `on/params`+`installCatalogueAuxRows`/`declareCatalogueAuxRows`，并一份要动 `UnitRecord` tag-only 路与 `CatalogueAuxRow`）；`checkInterfaceAuxFacts` 与 `addAuxRow` 同字段清单两处维护；不属 1265 三笔，另开 **C-1216-1346**（module-cache，未派，等 1291 后/空槽），已报决策者。
+- 1291（坏 sig decline 后回写旧类型索引）等 1265 落点后另起枝（不混枝）；严格 12 文件版 `-Changed` 不重跑（16 是底红、表外 0）。

@@ -23,3 +23,8 @@ done = "三笔交回（先①一笔）；文字扫描函数 0；module_cache 各
 id = "C-1216-1291"
 do = "坏 sig 记录 decline 后由源编译改写，回写行仍用旧类型索引而 body 类型表已新 → 下一跑仍 decline 再重编（1265 发现，疑既有问题）。核成因（源编译后重写记录/类型表索引对齐），修或按既有缺陷归因。"
 done = "成因原文或对照读数；修后坏记录→未命中+原因+源回退三条用例过且下一跑命中；或按规格/既有问题记账；-Changed NEW 0；树净/底/尖。"
+
+[[card]]
+id = "C-1216-1346"
+do = "1265 ③b：unit cache 的 tag/resource 两路活（tags+restoreTagDecls vs 行 on/params+install/declareCatalogueAuxRows），并一份要动 UnitRecord 与 CatalogueAuxRow；checkInterfaceAuxFacts 与 addAuxRow 两处清单；并一份 helper，行为不变。"
+done = "接口声明事实只有一处；两路/两清单并一，旧路删净；点名 module_cache/unitcache 计划+工具单测绿；-Changed 对 427 表 NEW 0（16 底红剔除）；规则 29/30；树净/底/尖/merge-tree。"
