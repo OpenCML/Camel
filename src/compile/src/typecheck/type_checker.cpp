@@ -2072,13 +2072,13 @@ struct TypeChecker::Impl {
         return false;
     }
 
-    /// The compile-time value a `constas` parameter of an enclosing body holds, when `node` reads
-    /// that parameter by name and no declaration of the body the walk is in stands over the name.
-    std::optional<ConstValue> forwardedConstantOf(const gct::Node *node) const {
-        if (node == nullptr || node->type() != gct::NodeKind::DREF || constasFrames_.empty()) {
+    /// The compile-time value a `constas` parameter of an enclosing body holds under `written`,
+    /// when no declaration of the body the walk is in stands over the name.
+    std::optional<ConstValue> forwardedConstantOfName(const std::string &written) const {
+        if (constasFrames_.empty()) {
             return std::nullopt;
         }
-        const std::string name = moduleLevelName(node->name());
+        const std::string name = moduleLevelName(written);
         const Binding *binding = lookupValueBinding(name);
         // From the innermost body out: the first body with the name decides, and a body the walk
         // reached from elsewhere stops the search at its frame. A parameter of an outer body is a
@@ -2112,6 +2112,31 @@ struct TypeChecker::Impl {
             return value;
         }
         return std::nullopt;
+    }
+
+    /// The compile-time value a `constas` parameter of an enclosing body holds, when `node` reads
+    /// that parameter by name and no declaration of the body the walk is in stands over the name.
+    std::optional<ConstValue> forwardedConstantOf(const gct::Node *node) const {
+        if (node == nullptr || node->type() != gct::NodeKind::DREF) {
+            return std::nullopt;
+        }
+        return forwardedConstantOfName(node->name());
+    }
+
+    /// The data a name the body reads holds for a literal array's elements: a `constas`
+    /// parameter's value, or a value binding the walk knows as a constant (a local or module
+    /// `let`). The builder fills a written array with the same value, so the checked elements
+    /// read it here.
+    camel::core::data::data_ptr_t constantDataOfName(const std::string &written) const {
+        if (const auto forwarded = forwardedConstantOfName(written);
+            forwarded.has_value() && forwarded->known) {
+            return forwarded->value;
+        }
+        if (const Binding *binding = lookupValueBinding(moduleLevelName(written));
+            binding != nullptr && binding->constant.has_value() && binding->constant->known) {
+            return binding->constant->value;
+        }
+        return nullptr;
     }
 
     ArgView
@@ -2315,6 +2340,11 @@ struct TypeChecker::Impl {
             return static_cast<Impl *>(context)->findSelectionRecord(node);
         };
         env.recordContext = this;
+        env.constantOfName = [](void *context,
+                                const std::string &name) -> camel::core::data::data_ptr_t {
+            return static_cast<Impl *>(context)->constantDataOfName(name);
+        };
+        env.constantContext = this;
         env.computedLiteralAtPosition =
             [](void *context, const gct::Node *literal, Type *expected) -> bool {
             return static_cast<Impl *>(context)->computedLiteralAtPosition(literal, expected);
@@ -2334,6 +2364,7 @@ struct TypeChecker::Impl {
             env.conditions = static_cast<ConditionOracle *>(&literalConditionOracle);
             resolution     = resolveOverload(site, env);
         }
+        fillCallFacts(site, env, resolution);
         return resolution;
     }
 
@@ -2390,6 +2421,61 @@ struct TypeChecker::Impl {
         }
         report.overloads += "\n";
         noMatchingReports_.emplace(node, std::move(report));
+    }
+
+    /// Write the constants the checker folded for one call and its arguments. The graph builder
+    /// reads them from these records instead of folding the written expressions again; a call in
+    /// the private overlay publishes them to its tree as the builder reads the tree's record.
+    void recordCallFacts(
+        const gct::node_ptr_t &node, const UseSite &site, const Resolution &resolution) {
+        const auto hasValue = [](const camel::core::type::StaticArg &arg) {
+            return arg.value.has_value() || arg.elements.has_value();
+        };
+        const auto publish = [&](const gct::node_ptr_t &at) {
+            if (overlayDepth_ <= 0 || at == nullptr) {
+                return;
+            }
+            gct::Tree *factTree = gct::Tree::of(at);
+            if (factTree == nullptr || factTree->idOf(at) == gct::Tree::kInvalidNodeId) {
+                return;
+            }
+            gct::TypedTree::TypedNode &published = factTree->typed().entry(factTree->idOf(at));
+            if (gct::TypedTree::TypedNode *record = writableRecord(at); record != nullptr) {
+                published.staticArg    = record->staticArg;
+                published.ruleSetValue = record->ruleSetValue;
+            }
+        };
+        if (resolution.staticArg.has_value() && hasValue(*resolution.staticArg)) {
+            if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
+                record->staticArg = resolution.staticArg;
+                publish(node);
+            }
+        }
+        const auto recordArguments = [&](const std::vector<ArgView> &args,
+                                         const std::vector<camel::core::type::StaticArg> &statics) {
+            for (size_t i = 0; i < args.size() && i < statics.size(); ++i) {
+                if (!hasValue(statics[i])) {
+                    continue;
+                }
+                if (gct::TypedTree::TypedNode *record = writableRecord(args[i].node);
+                    record != nullptr) {
+                    record->staticArg = statics[i];
+                    publish(args[i].node);
+                }
+            }
+        };
+        recordArguments(site.normArgs, resolution.normStatics);
+        recordArguments(site.withArgs, resolution.withStatics);
+        for (size_t i = 0; i < site.withArgs.size() && i < resolution.withRuleSets.size(); ++i) {
+            if (!resolution.withRuleSets[i].has_value()) {
+                continue;
+            }
+            if (gct::TypedTree::TypedNode *record = writableRecord(site.withArgs[i].node);
+                record != nullptr) {
+                record->ruleSetValue = *resolution.withRuleSets[i];
+                publish(site.withArgs[i].node);
+            }
+        }
     }
 
     void recordResolution(
@@ -2657,6 +2743,7 @@ struct TypeChecker::Impl {
             resolution.selectedCandidate() != nullptr) {
             operatorIdentities_[node] = resolution.resolvedOperator;
         }
+        recordCallFacts(node, site, resolution);
     }
 
     /// A rest/with-rest call selected by the resolver: one call expansion is one instance -- the

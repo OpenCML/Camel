@@ -2313,15 +2313,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     bool completeWithFor(
         const void *owner, FunctionType *signature, std::vector<Argument> &inputs,
         camel::core::type::type_vec_t &types);
-    /// The rules a `with` value gives when it is known at compile time: a literal rule set, a
-    /// top-level constant array of rules, or `concat` of two such values, as the shapes the names
-    /// resolve to in the scope of the module whose code the call is in: the unit's own, or the
-    /// module declaring the template (or other declaration) whose body is being built. False when
-    /// the value is computed at run time (a variable, a call whose result is not a constant); the
-    /// call then keeps the deferred type, and a use that needs the record is refused there.
-    bool compileTimeRuleSetOf(
-        const GCT::node_ptr_t &expr, std::vector<const camel::parse::ast::RuleMatchShape *> &shapes,
-        int depth = 0);
     /// `funcType` with the dependent types a call's compile-time `with` values decide
     /// (`Match<rules>`) resolved to their concrete record or enum. A value the program computes
     /// rather than writes as a rule set leaves its type as written; the call is refused at the use
@@ -3700,10 +3691,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// has to be asked before the operator overload set is even looked at -- otherwise a plain
     /// name's edit call fails as "no candidate applies", which says nothing about the missing box.
     void checkReferenceWriteSource(node_handle_t target, const std::vector<Argument> &normInputs);
-    /// The constants among the arguments, the with-arguments' after the ordinary ones. Reads the
-    /// arguments only, so a caller that must not consume anything can ask it too.
-    std::vector<camel::core::type::StaticArg> callStaticsFor(
-        const std::vector<Argument> &withInputs, const std::vector<Argument> &normInputs) const;
     /// The explicit type arguments of `target`, **taken**: the record is emptied
     /// (`takeCallResolutionInputs`).
     camel::core::type::type_vec_t takeExplicitTypesOf(node_handle_t target);
