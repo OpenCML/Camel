@@ -813,3 +813,12 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-31T08:00+08:00 1318 第 5 笔（纯整理）与快车道起批
 - 第 5 笔 `042b6339e52a`（父 `5c57693684`；底 `11eec5cd2d`；树净；对 `6917e291db` merge-tree `5ffbca991e` rc=0）：把收尾 A/B 与打包后「取锁/改名/删/写两处日志」收成一个函数三处调用，行为不变；自检 cleanup 230/0、fetch 82/0、clean-readings 43/0、host-slots 21/0、host-slots.test 6/0。D-1231-64 批合（C 留）；已向 merge-seat-2 起「1318 快车道」（合前宿主 `-NoBuild` 最小无 plan run → 快车道推 → 推后 `camel-run.sh install`）。合后第一次真压（输出行：压了几个/前后/还剩几个）与已压读数取回核对等堆回落后由 lane-prl-each 做；卡关删宿主 `/home/zjwei/camel-work/.tmp/C-1216-1318/`。
 - 同时：1246 第一笔（`ed6727b94a`，去 Context 槽改显式传参、29 处调用点、21 文件 +566/−404）12 计划+4 检查读数出（252/216/3/33；3 红全是既有 `runtime.block_body` 行；checks 4/0；只差 `-Changed`）；1301 到 `28df654561`（trans/cpp 67/0/3、linear/loops 71/0、`loops.grad_struct_array_name_types` PASS）；1254 修法在树待验证；1320 第一笔 `0133f90248` + 基线 896 TU；1316 设计/探针落 notes。
+
+## 2026-12-31T08:18+08:00 关卡 C-1216-1318（5338573cf0）：打包在配置上限以上时按 2 分钟额度封包：先标 packed=1 再改名、目录原子改名后删、下次 cap 清 .removing-* 与孤儿记录、失败留包；合前宿主 -NoBuild 无 plan run 过，合后 install host-slots，自检 230/82/43/21/6 过
+
+## 2026-12-31T08:18+08:00 1318 落 integration 并关；host-slots 已 install
+- 落点 **`5338573cf0`**（快车道：`no compile`；`merged 1`；`moved-entries 9221`；parents `d3d6e3b8ff` + `49a4772e7f`〔1318 第六笔〕，树 `cdbbab337543`）；`is-ancestor` pin 与起批尖均 rc=0。
+- 两次痕迹检查被拒：第一次两笔提交消息（`D-1231-58/60 on C-1216-1318…`）→ 改写消息（新 pin `c93194a306`，树逐字节同 `042b6339a`）；第二次 5 行注释含 `C-1216-785`（`camel-remote.ps1` 6020/6160/6182/6594/6595）→ 改注释（新 pin `49a4772e7f`，第六笔，检查器 rc=0、自检 230/82/43/21/6 全过）。**教训**：痕迹检查也扫注释里的旧卡号。
+- 合前（新合并树 `cdbbab337543`）宿主 `-NoBuild` 无 plan run：`RUN_EXIT=0`、`TREE_STATE=clean`（host run `20261231_081246_32412_idyj`，总 172 s）。推后 `camel-run.sh install`：`installed 5338573cf`（host-slots `272b6f60`，旧 `8cea3400`），self-test 5/0。
+- 卡 **C-1216-1318 关**（result：封包规则 + 自检）。合后第一次真压（输出行：压了几个/前后/还剩几个）与已压读数取回核对由 lane-prl-each 做；宿主 `.tmp/C-1216-1318/` 交回后删。
+- 同轮：**421 已发布**（job `20261230-234504-6917e291`，verdict `no new red`，层=仅 fvm〔规矩，不另起全读〕，develop `6917e291dbde`、tag `promotion/421`、records 落 `5a12ad405cf5`；details 在 release history）；**1246** 第一笔 `a7c3d65a92`（去空白与已量 `ed6727b94a` 同）+ 12 计划读数（252/216/3/33，3 红全既有 `runtime.block_body`；checks 4/0），待重跑与 `-Changed`；**1301** `28df654561`；**1320** 两笔 `0133f90248`+`eb18bfb5d4`（基线 896 TU），待换底；**1321** 扩围（D-1231-65）开工；**850** 交接 lane-reds-448（D-1231-66）；**1269** 两层 WIP `7aaf9990d3`。
