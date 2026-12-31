@@ -18,7 +18,7 @@ func same_void(f: () => void) => () => void {
 func same_console(f: (() => void uses var console)) => (() => void uses var console) {
     return f
 }
-func same_var(f: (var v: int) => int) => (var v: int) => int {
+func same_var(f: (var v: int) => void) => (var v: int) => void {
     return f
 }
 
