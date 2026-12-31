@@ -392,3 +392,8 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - 读数：run8 `20261231_083844_46576_9kf1`（`-NoBuild -UpdateAstHashes -Plan vmap_loop_to_each -Backends all`）**38/38**（array/array_keep/struct/struct_keep × 四后端；`array 2x3 maxdiff 0.0 first 3.0 -6.0`、`array keep 2x3 maxdiff 0.0 first 4.0 -7.0`、`struct 2x3 maxdiff 0.0 first 3.0 -3.0`、`struct keep 2x3 maxdiff 0.0 first 4.0 2.0`）；run9 `20261231_084037_19216_07`/`..._ko07`（`-Changed -ChangedBase 11eec5cd2d`，fvm，32 plans，861 started）1512/847/7/651，`[NEW] 0`（对 418 与 421 均 0；7 红全旧：loop_gradient×4、transpose_loop_condition_reads_state、open_shape_loop_round_counts.fvm、loop_grad_zero_rounds）。
 - 规则 29/30：旧拒绝 construct+why 配对在 HEAD 为 0、旧 4 负例 git-D；arr/struct 轮走同一条两层 EACH 路径（`prepareRowEach`/`liftRowEach`/`rowPlainCopy` 无按形状分支）；成员结果类型改按答案类型一处（`flatRowsOfNested` 保留，按类型形状、在 walk 末尾一处）。
 - 已交 merge-seat-2 起编译批（D-1231-69 回交即成批合）；卡 1254 待落点关。
+
+## 2026-12-31T08:50+08:00 关卡 C-1216-1254（479a77486a）：落 479a77486a34（编译批单枝）：vmap 行轮两层 EACH 落地，旧 4 拒/4 负例真删；38/38 四后端、-Changed NEW 0
+
+## 2026-12-31T08:52+08:00 1254 落 479a77486a34，卡关
+- 编译批单枝（merge-seat-2）：`merged 1: 1254 → 479a77486a34`，builds 1、47.7 s（ccache hits 2/misses 2），regen 38.1 s，total 195.9 s，`moved-entries 9221→9221: 4 added, 4 removed`（+vmap_each_round.{array,array_keep,struct,struct_keep}，−vmap_each_refuses.round_*），pushed yes。落点 p1=`3f0e44859e`（起批 base）、p2=`0aab107050`（pin）；pin/base/07aa 均 anc rc=0；tip..base 13 文件 +661/−120。检查器全量 `--range 11eec5cd2d..0aab107050` rc=0（95 comment lines/1 message，0 痕迹）。未改宿主工具，不 install。**卡 C-1216-1254 已关**（commit `479a77486a34`）。
