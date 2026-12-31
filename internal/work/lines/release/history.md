@@ -1662,3 +1662,6 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 
 ## 2026-12-31T18:47+08:00 批十用 1343/1340 新尖 d52ddad3ac（1452be738c 作废）
 - seat-2 预检：revert-1279 `598f985d2f` merge-tree rc=0（树 b80ccf8bf987）、traces 1/0；1343+1340 枝尖 18:42 重写为 **`d52ddad3ac`**（基 6cf46accc6，单笔，9 files +147/−43，比 1452be738c 多改 draft.h/draft.cpp），merge-tree rc=0（树 3cf55735620e）、traces 1/0。**批十用 d52ddad3ac**，已告 seat-1/2；1452be738c 作废。
+
+## 2026-12-31T18:48+08:00 批十一候选 +1283（dcbe331c54 新底绿）
+- 1283@`dcbe331c54`（基 1fe9；树净）：onnx_loop_collect 10/10、onnx slow 7/7、-Changed 2970/1370/3/1597 NEW 0、AST 2/2、guards 0、doc-links/traces 齐；已转 seat-2 入批十一候选。
