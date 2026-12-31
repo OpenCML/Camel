@@ -1754,6 +1754,7 @@ void Builder::reportWhenProblemAt(
             .atOrigin(at)
             .commit(name, result.subject, result.detail);
         break;
+    case WhenOutcome::None:
     case WhenOutcome::Fails:
     case WhenOutcome::Holds:
         throw std::runtime_error("reportWhenProblem is for a condition that does not hold");

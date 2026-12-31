@@ -586,8 +586,6 @@ struct Fit {
     std::map<gct::Node *, Type *> argumentExpectations;
 };
 
-enum class ConditionAnswer : std::uint8_t { Holds, Fails, Unknown };
-
 /// Put the written `with` arguments in parameter order. A named argument chooses the parameter
 /// that carries its name; an unnamed one takes its written place. False when a name is unknown,
 /// the same parameter is given twice, or an argument has no parameter to stand in for.
@@ -701,22 +699,22 @@ bool knownConstas(const ArgView &arg) {
     return literal || (arg.value.known && arg.value.value != nullptr);
 }
 
-ConditionAnswer checkWhen(
+OracleAnswer checkWhen(
     const Candidate &candidate, const ResolveEnv &env, const ConstantBindings &known, Fit &fit) {
     if (candidate.when == nullptr || candidate.when->condition == nullptr) {
-        return ConditionAnswer::Holds;
+        return OracleAnswer::Holds;
     }
     const OracleAnswer answer =
         env.conditions != nullptr
             ? env.conditions->condition(candidate.when->condition, &candidate, &known)
             : OracleAnswer::Unknown;
     if (answer == OracleAnswer::Holds) {
-        return ConditionAnswer::Holds;
+        return OracleAnswer::Holds;
     }
     if (answer == OracleAnswer::Fails) {
         fit.conditionFailed = true;
         fit.conditionText   = candidate.when->text;
-        return ConditionAnswer::Fails;
+        return OracleAnswer::Fails;
     }
     fit.conditionUnknown = true;
     if (env.conditions != nullptr) {
@@ -725,7 +723,7 @@ ConditionAnswer checkWhen(
             fit.conditionProblem = std::move(problem);
         }
     }
-    return ConditionAnswer::Unknown;
+    return OracleAnswer::Unknown;
 }
 
 /// The type a written type argument states, resolved as far as this stage can. A part that
@@ -2239,12 +2237,11 @@ Fit fitCall(
         }
         return fit;
     }
-    const ConditionAnswer answer =
-        checkWhen(candidate, env, knownFor(candidate, fit, site, env), fit);
-    if (answer == ConditionAnswer::Fails) {
+    const OracleAnswer answer = checkWhen(candidate, env, knownFor(candidate, fit, site, env), fit);
+    if (answer == OracleAnswer::Fails) {
         return fit;
     }
-    if (answer == ConditionAnswer::Unknown) {
+    if (answer == OracleAnswer::Unknown) {
         fit.state = Fit::State::Undecided;
         return fit;
     }
@@ -2727,12 +2724,11 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
     if (!*accepted) {
         return fit;
     }
-    const ConditionAnswer answer =
-        checkWhen(candidate, env, knownFor(candidate, fit, site, env), fit);
-    if (answer == ConditionAnswer::Fails) {
+    const OracleAnswer answer = checkWhen(candidate, env, knownFor(candidate, fit, site, env), fit);
+    if (answer == OracleAnswer::Fails) {
         return fit;
     }
-    if (answer == ConditionAnswer::Unknown) {
+    if (answer == OracleAnswer::Unknown) {
         fit.state = Fit::State::Undecided;
         return fit;
     }
@@ -3093,12 +3089,11 @@ Fit fitValue(
                                                        &fit.fillRefusal)) {
         return fit;
     }
-    const ConditionAnswer answer =
-        checkWhen(candidate, env, knownFor(candidate, fit, site, env), fit);
-    if (answer == ConditionAnswer::Fails) {
+    const OracleAnswer answer = checkWhen(candidate, env, knownFor(candidate, fit, site, env), fit);
+    if (answer == OracleAnswer::Fails) {
         return fit;
     }
-    if (answer == ConditionAnswer::Unknown) {
+    if (answer == OracleAnswer::Unknown) {
         fit.state = Fit::State::Undecided;
         return fit;
     }
@@ -3144,12 +3139,11 @@ Fit fitTypeApplication(const UseSite &site, const Candidate &candidate, const Re
         fit.state = Fit::State::Undecided;
         return fit;
     }
-    const ConditionAnswer answer =
-        checkWhen(candidate, env, knownFor(candidate, fit, site, env), fit);
-    if (answer == ConditionAnswer::Fails) {
+    const OracleAnswer answer = checkWhen(candidate, env, knownFor(candidate, fit, site, env), fit);
+    if (answer == OracleAnswer::Fails) {
         return fit;
     }
-    if (answer == ConditionAnswer::Unknown) {
+    if (answer == OracleAnswer::Unknown) {
         fit.state = Fit::State::Undecided;
         return fit;
     }
@@ -3226,12 +3220,11 @@ Fit fitPredicate(const UseSite &site, const Candidate &candidate, const ResolveE
             return fit;
         }
     }
-    const ConditionAnswer answer =
-        checkWhen(candidate, env, knownFor(candidate, fit, site, env), fit);
-    if (answer == ConditionAnswer::Fails) {
+    const OracleAnswer answer = checkWhen(candidate, env, knownFor(candidate, fit, site, env), fit);
+    if (answer == OracleAnswer::Fails) {
         return fit;
     }
-    if (answer == ConditionAnswer::Unknown) {
+    if (answer == OracleAnswer::Unknown) {
         fit.state = Fit::State::Undecided;
         return fit;
     }
@@ -5071,8 +5064,7 @@ Resolution resolveStage(
         // the call Undecided for the stages that can decide it. Operators and value sites keep
         // their own selection paths.
         for (const size_t index : resolution.undecided) {
-            if (fits[index].conditionProblem.kind !=
-                gct::TypedTree::ResolutionRecord::ConditionProblem::Kind::None) {
+            if (fits[index].conditionProblem.outcome != gct::WhenOutcome::None) {
                 resolution.conditionProblem = fits[index].conditionProblem;
                 resolution.status           = Resolution::Status::ConditionError;
                 break;

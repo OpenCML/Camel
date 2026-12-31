@@ -47,6 +47,27 @@ struct Declaration;
 
 namespace camel::compile::gct {
 
+/// What a `when` condition (or a `match type` guard) says at one instantiation (design
+/// principles 6.4): the checker records the problem it found, or `None` when it recorded none,
+/// and the graph builder reads the same values without translating them. The condition is a
+/// compile-time predicate over the declaration's type parameters and `with` parameters; it is
+/// evaluated when the declaration is instantiated or selected, never when it is parsed. A
+/// condition the compiler cannot answer is never taken for `true`.
+enum class WhenOutcome : uint8_t {
+    None,            // no problem recorded: the checker found none
+    Holds,           // it is true
+    Fails,           // it is false: the declaration is not applicable here
+    NeedsWithValue,  // it reads a `with` parameter whose value the call did not give
+    NotBool,         // its value is not a bool
+    NotEvaluable,    // it is not a compile-time predicate (a runtime value, a user call, ...)
+    TypeNotConcrete, // a type query still sees a type variable
+    UnknownName,     // a name outside the declaration (an ordinary parameter, a body name, ...)
+    // A predicate call the condition cannot make, though the name exists.
+    NotImported,        // declared by a module this one does not import
+    NotCompileTime,     // imported, but not a generic function answered at compile time
+    PredicateAmbiguous, // two imports bring predicates of that name, and neither is chosen
+};
+
 class TypedTree {
   public:
     using NodeId = Tree::NodeId;
@@ -158,20 +179,9 @@ class TypedTree {
         /// What the checker found wrong with a candidate's condition, when status is
         /// ConditionError: the outcome the condition report is worded by, the declaration it
         /// belongs to, the subject and detail the report names, and the condition node the
-        /// report points at.
+        /// report points at. `WhenOutcome::None` is no problem recorded.
         struct ConditionProblem {
-            enum class Kind : uint8_t {
-                None,
-                NeedsWithValue,
-                NotBool,
-                NotEvaluable,
-                TypeNotConcrete,
-                UnknownName,
-                NotImported,
-                NotCompileTime,
-                PredicateAmbiguous,
-            };
-            Kind kind = Kind::None;
+            WhenOutcome outcome = WhenOutcome::None;
             std::string declaration;
             std::string subject;
             std::string detail;
