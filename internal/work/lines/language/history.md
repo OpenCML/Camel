@@ -702,3 +702,10 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
   - B 明确缺可排期（3）：G11 within<pred,t>（3.2 表；stdlib-system:539）；G12 算子性质五查询 commutative/associative/identity/distributes/elementwise（3.8:263；引擎侧有 BinaryLaw 性质）；G13 f<w> 部分应用匹配（3.7.4；GIR 规则编译无 Bind 模式分支，标待实测）。
   - C 口径待裁（2）：G14 shipped 构建对 graph-module-only Camel 遍跳过两项提交检查（pass.cpp:2525-2546、base.h:92-105）vs 5.4/edit 4“没有跳过检查的模式”；G15 edit 5/原则 11.3“用证明过的规则做的改写不带 uses graph” vs rewrite/saturate/extract/run 声明带 uses graph。G16 库交出的可写句柄：机制有、无库实例、未验证，不列差额。
   - D 对账已实现清单（§4）、1352/D-158 排除清单（§5）。需裁集中 G1/G2（一段还是两段、是否暂缓）、G4（是否本轮、怎么分段）、G5–G8 归属与语法面。报告未落仓库、已转决策者（路径+要点）。1353 卡开着等你裁后分段；lane-pack-params 绑定已改回 1337，等 T rebase+快重读。
+
+## 2026-12-31T21:25+08:00 D-1231-164：1353 十五项分四处裁定；第一笔现在起（lane-pack-params，新枝）
+- 一、**1353 第一笔（现在做；薄层、不碰规则语法）**：G6 `replace_input`；G7 `d.exit`、`d.ports`、块头 `=>` 类型；G8 `writings`、`same` 归这里、**只在块里用**；G5 `equate` 走 saturate 已有的写法附加表、不另存一份；**G15** `rewrite`/`saturate`/`extract` **去掉 `uses graph`**（规则契约两边相等、交回函数行为不变；`run`/`explain`/`why_not`/带函数的 `check` 留着——它们交出报告；规格已写明）；**G14 并入第一笔**：先写一例——发布构建里一个 Camel 遍 inline 出超出声明的访问；提交已拦下 → 把遍边界那项连同 `commitChecksEnabled` 开关一起删；没拦下 → 在提交里补上、开关照删。
+- 二、**1353 第二笔**：G9 `std::opt` 的 `rules` 参数两种写法都通（缺陷、先做）；G11 `within`；G12 五个性质查询（读引擎侧已有的那份性质、不另列表）；G13 先写一例实测，不通就并到第三处。
+- 三、**P182**：G1、G3（和没通的 G13）归 P182，1337 落地后放行；都改规则声明与 Match，分开做会撞。四、**G2、G4** 排在区域匹配与放回之后，决策者另进任务池，现在不做。
+- 口径：**G10 不加 `call`**（`inline(a, func (x) { log(x) }, a)` 在草稿里造出这次调用，设计页示例决策者已改）；G14 读码结论：提交检查在每种构建里都做，按构建关掉的是遍边界上另一项，其理由“只用图模块的遍造不出带访问的节点”不成立（inline 带 println 的函数就造得出）；G15 规格已写。慢层八条已有卡，按现次序排、不另派。
+- 已派 lane-pack-params：从当前尖 03c81f4920 起 1353 新枝（名以 1353 开头）在 compile-path-s4，自绑 1353；1337 枝原处留、等 T 再 rebase。1353 卡 do/done 按两笔改写（199/125）。交回各笔交 seat-2 抄 lead。

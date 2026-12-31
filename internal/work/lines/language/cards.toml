@@ -47,5 +47,5 @@ done = "仓库 .cml view 块 0；四后端绿；describe 逐节点一次原生�
 
 [[card]]
 id = "C-1216-1353"
-do = "按 D-1231-149 第二件：对现行规格（原则 11 节、reference/graph.cn.md 3、internals/passes-rewrite.cn.md 第 17 条；final.cn.md 为早稿、view/replace_input 以现行规格为准）交图编辑其余差额清单，再分段。"
-done = "差额清单交决策者（每条：规格、现状、差额；接不住的先报）；分段经裁后开工；不自行加新写法。"
+do = "按 D-164 分四处：一笔=G6 replace_input、G7 d.exit/d.ports/块头=>类型、G8 writings/same（块内）、G5 equate（saturate 写法表）、G15 三遍去 uses graph、G14 发布构建 inline 超声明访问一例；二笔=G9 rules 两写法、G11 within、G12 五性质、G13 先一例；余归 P182/后做。"
+done = "两笔各自可合：四后端绿、新例与期望单列；G14 一例结果明确（拦下/补上）；G15 去 uses graph 后行为不变；G10 不加 call（设计页已改）；规则 29/30；guards/AST/traces；树净/底/尖/merge-tree。"
