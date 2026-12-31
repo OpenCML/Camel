@@ -1021,7 +1021,7 @@ bool compileOnce(
         return false;
     }
     check(true, "the fixture compiles and loads");
-    const Program *program = context->entryProgram(camel::compile::entryProgramAssembly(context));
+    const Program *program = context->entryProgram();
     if (program == nullptr) {
         check(false, "the load produced an entry program");
         return false;

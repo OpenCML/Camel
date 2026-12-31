@@ -109,7 +109,9 @@ const Function *RuleTwoProgramsTestPass::apply(const Program *program, std::ostr
         std::make_shared<UserDefinedModule>(name, std::string(), context_, parser);
     std::string problem;
     std::shared_ptr<void> root;
-    const auto status = module->compileAsProgram("main", problem, root, nullptr);
+    std::shared_ptr<void> programAssembly;
+    const auto status =
+        module->compileAsProgram("main", problem, root, programAssembly, nullptr);
     if (status != UserDefinedModule::ProgramStatus::Built || !root) {
         std::ostringstream text;
         if (module->diagnostics() != nullptr) {
@@ -130,10 +132,10 @@ const Function *RuleTwoProgramsTestPass::apply(const Program *program, std::ostr
     }
 
     Program *first = context_->reserveProgram();
-    loader->encodeProgram(root, *module, *first, true);
+    loader->encodeProgram(root, *module, *first, true, programAssembly);
     context_->pinRuntimeProgram(first);
     Program *second = context_->reserveProgram();
-    loader->encodeProgram(root, *module, *second, true);
+    loader->encodeProgram(root, *module, *second, true, programAssembly);
     for (GCGraph *graph : second->graphs()) {
         if (graph != nullptr) {
             graph->recordMadeByPass();

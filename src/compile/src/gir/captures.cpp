@@ -37,7 +37,16 @@ using camel::compile::typecheck::CaptureCoverage;
 namespace camel::compile::gir {
 
 std::string Builder::captureNameOf(node_handle_t origin, const std::string &fallback) const {
-    const auto it = program_->topLevelValues_.find(origin);
+    auto it = program_->topLevelValues_.find(origin);
+    if (it == program_->topLevelValues_.end()) {
+        // The name table is keyed by the root's copy of the value (`spliceUnitTopGraphs`); a
+        // lookup that named the unit's own node still finds the value through the copy the latest
+        // splice made.
+        const auto copy = program_->topNodeRoots_.find(origin);
+        if (copy != program_->topNodeRoots_.end()) {
+            it = program_->topLevelValues_.find(copy->second);
+        }
+    }
     if (it == program_->topLevelValues_.end()) {
         return fallback;
     }
@@ -67,6 +76,24 @@ node_handle_t Builder::captureInto(
     DraftGraphBuilder *const capturingGraph = capturing != nullptr ? capturing : graph.get();
     if (nodeGraphOf(origin) == graph.get()) {
         return origin;
+    }
+    // A value of a unit's top level is shared by every program: the shared tables name the unit's
+    // own node, and the copies a program made of it live in that program's root. A capture made
+    // while one program builds binds the value of the program being built -- the root's copy of
+    // this program, not the unit's node and not a copy another program's root made. A capture
+    // the build makes before the splice still names the unit's node; the splice maps it.
+    if (const auto top = canonicalTopNode(origin);
+        top != origin || program_->rootTopNodes_.contains(top)) {
+        origin = top;
+        if (const compile_graph_ptr_t &root = programAssembly().root;
+            root != nullptr && nodeGraphOf(top) != root.get()) {
+            for (const auto &[rootNode, unitNode] : program_->rootTopNodes_) {
+                if (unitNode == top && nodeGraphOf(rootNode) == root.get()) {
+                    origin = rootNode;
+                    break;
+                }
+            }
+        }
     }
     if (!name.empty()) {
         originNames_.try_emplace(origin, name);
@@ -112,6 +139,20 @@ node_handle_t Builder::captureInto(
     if (const compile_graph_ptr_t outer = graph->outerGraph(); outer != nullptr) {
         (void)captureInto(outer, origin, name, capturingGraph);
     } else {
+        std::string chain;
+        for (const DraftGraphBuilder *step = capturingGraph; step != nullptr;
+             step                          = step->outerGraph().get()) {
+            chain += std::format(
+                "{}'{}' (#{})",
+                program_->rootSubGraphOwners_.contains(const_cast<DraftGraphBuilder *>(step))
+                    ? "owned "
+                    : "",
+                step->name(),
+                static_cast<uint32_t>(step->graphId()));
+            if (step->outerGraph() != nullptr) {
+                chain += " -> ";
+            }
+        }
         GUARD(
             graph.get() == programAssembly().root.get() || isDeclarationCheckGraph(graph) ||
                 graph == program_->defaultsGraph_,
@@ -119,7 +160,7 @@ node_handle_t Builder::captureInto(
                 "A captured value must belong to a graph that encloses the capturing one: node {} "
                 "of graph '{}' (#{}) is captured into graph '{}' (#{}), and the walk up from it "
                 "reached '{}' (#{}), which has no enclosing graph. The builder stands in graph "
-                "'{}' (#{}).",
+                "'{}' (#{}), and its program's root is '{}' (#{}). The chain: {}.",
                 nodeIdOf(origin),
                 nodeGraphOf(origin)->name(),
                 static_cast<uint32_t>(nodeGraphOf(origin)->graphId()),
@@ -128,7 +169,13 @@ node_handle_t Builder::captureInto(
                 graph->name(),
                 static_cast<uint32_t>(graph->graphId()),
                 currGraph_ != nullptr ? currGraph_->name() : std::string("<no current graph>"),
-                currGraph_ != nullptr ? static_cast<uint32_t>(currGraph_->graphId()) : 0u));
+                currGraph_ != nullptr ? static_cast<uint32_t>(currGraph_->graphId()) : 0u,
+                programAssembly().root != nullptr ? programAssembly().root->name()
+                                                  : std::string("<no root>"),
+                programAssembly().root != nullptr
+                    ? static_cast<uint32_t>(programAssembly().root->graphId())
+                    : 0u,
+                chain));
     }
 
     const std::string shown = captureNameOf(origin, name.empty() ? originNames_[origin] : name);

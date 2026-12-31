@@ -250,18 +250,6 @@ bool UserDefinedModule::compileAsLibrary() {
 }
 
 void UserDefinedModule::setProgramGraph(const std::shared_ptr<void> &root) {
-    if (buildingAProgramOfItsOwn_) {
-        // compileAsProgram() builds a program of its own from this module: its root graph is
-        // kept with that program's builder, and the graph this module was loaded as part of
-        // (the program that uses it, or the library of compileAsLibrary) stays as it was.
-        //
-        // The module is not marked built here. What it exports in this program is this
-        // program's, and a module is declared once per program: the program being compiled
-        // (or another tool program) that loads the module later must declare it into its own
-        // export table (task). Marking it Done would skip that declaration and leave the
-        // names of this program as the module's only ones.
-        return;
-    }
     programGraph_ = root;
     stage_        = CompileStage::Done;
     loaded_       = true;
@@ -269,7 +257,7 @@ void UserDefinedModule::setProgramGraph(const std::shared_ptr<void> &root) {
 
 UserDefinedModule::ProgramStatus UserDefinedModule::compileAsProgram(
     const std::string &entryFunction, std::string &problem, std::shared_ptr<void> &root,
-    camel::core::type::FunctionType *expected) {
+    std::shared_ptr<void> &programAssembly, camel::core::type::FunctionType *expected) {
     if (compiling_) {
         return ProgramStatus::Failed;
     }
@@ -288,7 +276,7 @@ UserDefinedModule::ProgramStatus UserDefinedModule::compileAsProgram(
         return ProgramStatus::Failed;
     }
     Compiling compiling(compiling_);
-    return loader->buildProgramOfItsOwn(*this, entryFunction, problem, root, expected);
+    return loader->compileProgram(*this, entryFunction, problem, root, programAssembly, expected);
 }
 
 UserDefinedModule::HostCallStatus UserDefinedModule::resolveHostCall(
@@ -379,10 +367,6 @@ std::shared_ptr<void> UserDefinedModuleAccess::programGraph(const UserDefinedMod
     return module.programGraph_;
 }
 
-void UserDefinedModuleAccess::setBuildingAProgramOfItsOwn(
-    UserDefinedModule &module, bool on) {
-    module.buildingAProgramOfItsOwn_ = on;
-}
 
 } // namespace camel::core::module::detail
 

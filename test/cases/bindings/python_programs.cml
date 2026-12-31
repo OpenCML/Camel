@@ -1,0 +1,26 @@
+/**
+ * The Camel side of the two program-ownership cases of the Python binding: a module whose
+ * functions the binding builds as programs of their own, on the context's one builder.
+ *
+ * `main` is the module's entry program; `adjust` is an ordinary export; `twice` is generic.
+ * `base` is a module-level value, so the root of every program built from this module computes it
+ * before the call. A program built after another one reuses the units the first one declared, and
+ * the first program still gives the answer it gave before.
+ */
+
+let base: int = 40
+
+/// The entry program the binding runs first.
+export func main() => int {
+    return base + 2
+}
+
+/// An ordinary export: the second program built on the same context and builder.
+export func adjust(x: int) => int {
+    return base + x
+}
+
+/// A generic export: one program per type argument, on the same context and builder.
+export func twice::<T>(x: T) => T {
+    return x + x
+}

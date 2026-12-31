@@ -203,8 +203,8 @@ class Context : public std::enable_shared_from_this<Context> {
     std::unique_ptr<module::ProgramExports> programExports_;
     /// See graphBuildSession.
     std::shared_ptr<void> graphBuildSession_;
-    /// See programBuildSessions.
-    std::vector<std::shared_ptr<void>> programBuildSessions_;
+    /// See entryProgramAssembly.
+    std::shared_ptr<void> entryProgramAssembly_;
     /// See genericRuleTemplates.
     std::shared_ptr<void> genericRuleTemplates_;
     /// See libraryState. Declared after the graph manager, so what a library keeps (a watch over
@@ -440,16 +440,16 @@ class Context : public std::enable_shared_from_this<Context> {
     /// The program the entry module's load made (camel/runtime/program.h): the front end encodes
     /// the main module's graphs into it the first time it is asked for. It is the starting value
     /// of a pipeline and is never replaced: a rewrite or a pass that follows returns a program of
-    /// its own and nothing publishes it here. `programAssembly` is the assembly of that program
-    /// (the compiler's `Builder::ProgramAssembly`; opaque here), which its encode reads as a
-    /// parameter: the units the program holds, its root and its entry.
-    const camel::runtime::Program *entryProgram(const std::shared_ptr<void> &programAssembly);
+    /// its own and nothing publishes it here. The assembly of that program (the compiler's
+    /// `Builder::ProgramAssembly`; opaque here), which its encode reads as a parameter, is handed
+    /// to the context once when the program is built (entryProgramAssembly).
+    const camel::runtime::Program *entryProgram();
     /// The entry program when the context has one already, without loading it: null while the
     /// entry module is still being compiled, and in a context that never loads one.
     const camel::runtime::Program *entryProgramIfLoaded() const;
     /// Encodes the main module's graphs into the program `entryProgram` hands out, with the
-    /// assembly of that program (`programAssembly` as for `entryProgram`).
-    const camel::runtime::Program *loadEntryProgram(const std::shared_ptr<void> &programAssembly);
+    /// assembly the context was handed for it, and returns it.
+    const camel::runtime::Program *loadEntryProgram();
     /// A new, empty Program owned by the context, for whoever builds one.
     camel::runtime::Program *reserveProgram();
     /// A new, empty Program for the closure of one function value: not rooted by the context or
@@ -705,12 +705,13 @@ class Context : public std::enable_shared_from_this<Context> {
     std::shared_ptr<void> &graphBuildSession() { return graphBuildSession_; }
 
     /**
-     * The graph builders of the programs a module compiled of its own (a pass module), one per
-     * entry function. They own the modules and graphs they made, as the graph build session does,
-     * and the context keeps them for as long as it keeps that session (`~Context` releases both).
-     * Opaque here: the compiler's GIR builder owns them.
+     * The assembly of the entry program (the compiler's `Builder::ProgramAssembly`; opaque here):
+     * the units the program holds, its root and its entry. The compiler hands it to the context
+     * once when the entry program is built; the load of the entry program reads it from here, so
+     * no reader passes one.
      */
-    std::vector<std::shared_ptr<void>> &programBuildSessions() { return programBuildSessions_; }
+    std::shared_ptr<void> &entryProgramAssembly() { return entryProgramAssembly_; }
+    const std::shared_ptr<void> &entryProgramAssembly() const { return entryProgramAssembly_; }
 
     /**
      * The containers this context has read, one image per source, shared by the graph builders of
@@ -743,10 +744,9 @@ class Context : public std::enable_shared_from_this<Context> {
 
     /**
      * The exported entities of the program compiled on this context: the names each module
-     * declares for this program, with the graphs this program built (design principles 14.1;
-     * one table per program, task). The graph builder of the context's program shares this
-     * table; a program of its own (a pass compiled by compileAsProgram) has one of its own, so
-     * the same module can be declared in both without either seeing the other's graphs.
+     * declares, with the graphs the builder built for them. One table serves the context: a
+     * program of its own (a pass compiled by compileAsProgram) declares its module here too, so a
+     * module is declared once and every program of the context reads the same names.
      *
      * Created on first use. Readers that are not the graph builder (the semantic analysis, an
      * operator's definition lookup) read it here.

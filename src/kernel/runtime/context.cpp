@@ -339,7 +339,8 @@ Context::~Context() {
     loadedModulePtrs_.clear();
     // The builders own modules and graphs, and a module no longer keeps its builder alive: release
     // the builders while the context still exists, so what they own is destroyed in its presence.
-    programBuildSessions_.clear();
+    // The entry program's assembly goes first: it names the program's root and units.
+    entryProgramAssembly_.reset();
     graphBuildSession_.reset();
     builtinModules_.clear();
     exeMgr_.reset();
@@ -1461,18 +1462,16 @@ Context::loadModuleFrom(const std::string &moduleName, const std::string &path, 
     return UserDefinedModule::fromFile(moduleName, path, shared_from_this());
 }
 
-const camel::runtime::Program *Context::entryProgram(const std::shared_ptr<void> &programAssembly) {
+const camel::runtime::Program *Context::entryProgram() {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    return runtimeGraphMgr_->entry() ? runtimeGraphMgr_->entry()
-                                     : loadEntryProgram(programAssembly);
+    return runtimeGraphMgr_->entry() ? runtimeGraphMgr_->entry() : loadEntryProgram();
 }
 
 const camel::runtime::Program *Context::entryProgramIfLoaded() const {
     return runtimeGraphMgr_ != nullptr ? runtimeGraphMgr_->entry() : nullptr;
 }
 
-const camel::runtime::Program *
-Context::loadEntryProgram(const std::shared_ptr<void> &programAssembly) {
+const camel::runtime::Program *Context::loadEntryProgram() {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
     runtimeGraphMgr_->clear();
     GUARD(mainModule_ != nullptr, "Main module is not set in context.");
@@ -1494,7 +1493,7 @@ Context::loadEntryProgram(const std::shared_ptr<void> &programAssembly) {
         camel::core::module::reportNoCompiler(*rtmDiags());
         return nullptr;
     }
-    service->loader->encodeProgram(graph, *rootModule, *program, false, programAssembly);
+    service->loader->encodeProgram(graph, *rootModule, *program, false, entryProgramAssembly_);
     runtimeGraphMgr_->adoptEntry(program);
     return program;
 }

@@ -479,7 +479,7 @@ int useCompilerOnly(const std::string &programPath) {
         }
         std::cout << "prelude: " << (preludeCompiled ? "compiled" : "missing") << "\n";
         const camel::runtime::Program *program =
-            context->entryProgram(camel::compile::entryProgramAssembly(context));
+            context->entryProgram();
         std::cout << "program: "
                   << (program != nullptr && program->root() != nullptr ? "encoded" : "absent")
                   << "\n";
@@ -520,7 +520,7 @@ int applyCamelPassWithoutExecutor(
             return 1;
         }
         const camel::runtime::Program *program =
-            context->entryProgram(camel::compile::entryProgramAssembly(context));
+            context->entryProgram();
         std::cout << "program: "
                   << (program != nullptr && program->root() != nullptr ? "encoded" : "absent")
                   << "\n";
