@@ -81,6 +81,14 @@ struct ResourceKeys {
     /// or read before it, and a read after every write before it (a sync edge) and before every
     /// write after it.
     std::optional<sem::AccessMode> anyResource;
+    /// The type wrote `*` itself, as opposed to a class the reading could not name (`any unknown`).
+    /// Both order against every resource alike, but only the written `*` is a write of everything
+    /// the runtime reading certifies as a sync predecessor of a later read.
+    bool star = false;
+    /// An access of class Unknown that names no value (`any unknown`): it reaches every resource,
+    /// as `*` does, but it is a class-any access and the runtime reading cannot certify it as a
+    /// write of everything when it stands for a body's reach; it waits with an order edge.
+    bool classAnyUnknown = false;
 };
 
 // One write on one resource in one block, with what the write said about itself and where it was
@@ -96,6 +104,12 @@ struct WriteAccess {
     // owner node standing for a region: only an operator's own write can cover or be covered
     // (resources.cn.md 7).
     bool direct = false;
+    // The runtime reading recognizes this write as one reaching every resource, so a later read
+    // of any resource can wait on it with a sync edge. A call, branch, loop, binding or owner node
+    // that stands for every resource only because its access is not pinned to one may touch
+    // anything, but the runtime does not see that from its footprint: it is ordered with later
+    // reads, not a sync predecessor of them.
+    bool sync = true;
     // A later write covers this one: it is not read by a read after that write.
     bool covered = false;
 };
@@ -158,6 +172,7 @@ ResourceKeys resourceKeysOf(
         // is ordered as one. Any other class is "any one of this class", ordered only against
         // accesses of that class.
         if (use.cls == sem::ResourceClass::Unknown) {
+            out.classAnyUnknown = true;
             out.anyResource = out.anyResource.has_value()
                                   ? sem::uniteAccess(*out.anyResource, use.mode)
                                   : std::optional<sem::AccessMode>(use.mode);
@@ -173,6 +188,7 @@ ResourceKeys resourceKeysOf(
         }
     }
     if (reach.anyResource.has_value()) {
+        out.star        = true;
         out.anyResource = out.anyResource.has_value()
                               ? sem::uniteAccess(*out.anyResource, *reach.anyResource)
                               : reach.anyResource;
@@ -183,6 +199,7 @@ ResourceKeys resourceKeysOf(
 /// Adds a class-any access to a node's keys: one entry per class, the modes united.
 void addAnyUse(ResourceKeys &keys, sem::ResourceClass cls, sem::AccessMode mode) {
     if (cls == sem::ResourceClass::Unknown) {
+        keys.classAnyUnknown = true;
         keys.anyResource = keys.anyResource.has_value() ? sem::uniteAccess(*keys.anyResource, mode)
                                                         : std::optional<sem::AccessMode>(mode);
         return;
@@ -367,13 +384,25 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         const bool starWrites = named.anyResource.has_value() && sem::writes(*named.anyResource);
         const bool starReads =
             named.anyResource.has_value() && *named.anyResource != sem::AccessMode::Write;
+        // A write whose access is class-any (`any <class>`, including `any unknown`) or an effect
+        // the walk could place on no resource names no pinned box: it is ordered after earlier
+        // effects and before later reads, but the runtime reading cannot certify it as a write of
+        // everything when it stands for a call, branch, loop, binding or owner node, so it is not
+        // their sync predecessor. A `*` the type wrote itself (`named.star`) and an operator's own
+        // write of everything are certified and stay sync predecessors; `named.unnamed` keeps its
+        // older meaning -- an effect placed on no resource at all.
+        const bool pinnedEvery =
+            named.star && named.anyResource.has_value() && sem::writes(*named.anyResource);
+        const bool unpinnedUnnamed =
+            (named.unnamed || !named.anyOf.empty() || named.classAnyUnknown) && !pinnedEvery &&
+            nodeKindOf(draft.ref(stands)) != runtime::GCNodeKind::Oper;
         if (starReads) {
-            // A `*` read reads every resource: it waits (sync) on every write before it, whichever
-            // resource the write named or whether it wrote every resource (a read depends on every
-            // earlier write it reads; resources.cn.md 7, evaluation 6.9). A write a later write
-            // covered through the same reference value is one the read does not see, as for a named
-            // read (`covered && direct`). An earlier read needs no edge: a read commutes with a
-            // read.
+            // A `*` read reads every resource: it waits (sync) on every write before it that the
+            // runtime reading certifies as reaching every resource, and is ordered after an
+            // unpinned write; whichever resource the write named (a read depends on every earlier
+            // write it reads; resources.cn.md 7, evaluation 6.9). A write a later write covered
+            // through the same reference value is one the read does not see, as for a named read
+            // (`covered && direct`). An earlier read needs no edge: a read commutes with a read.
             for (const auto &entry : block.writes) {
                 for (const WriteAccess &write : entry.second) {
                     if (!sem::accessesConflict(
@@ -386,7 +415,7 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                     if (write.covered && direct) {
                         continue;
                     }
-                    addBefore(write.node, true);
+                    addBefore(write.node, write.sync);
                 }
             }
             for (const auto &entry : block.classWrites) {
@@ -401,7 +430,7 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                     if (write.covered && direct) {
                         continue;
                     }
-                    addBefore(write.node, true);
+                    addBefore(write.node, write.sync);
                 }
             }
         }
@@ -480,11 +509,12 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                         }
                     }
                     // A write of every resource is a write of this one: the read waits on every
-                    // such write before it as well.
+                    // such write before it the runtime reading certifies, and is ordered after an
+                    // unpinned one.
                     const auto anyWrites = block.writes.find(kAnyResourceKey);
                     if (anyWrites != block.writes.end()) {
                         for (const WriteAccess &write : anyWrites->second) {
-                            addBefore(write.node, true);
+                            addBefore(write.node, write.sync);
                         }
                     }
                     // A write of "any one resource of this class" may be this one: the read waits
@@ -634,7 +664,7 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                             if (write.covered && direct) {
                                 continue;
                             }
-                            addBefore(write.node, true);
+                            addBefore(write.node, write.sync);
                         }
                     }
                     for (const auto &entry : block.classWrites) {
@@ -649,7 +679,7 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                                     use.mode)) {
                                 continue;
                             }
-                            addBefore(write.node, true);
+                            addBefore(write.node, write.sync);
                         }
                     }
                 }
@@ -785,7 +815,8 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                     .mode = named.unnamed ? sem::AccessMode::ReadModifyWrite : *named.anyResource,
                     .modifiers = {},
                     .root      = std::nullopt,
-                    .direct    = direct});
+                    .direct    = direct,
+                    .sync      = !unpinnedUnnamed});
         } else if (starReads) {
             // `*` reads every resource: a write written after it keeps its place after it.
             block.anyReads.push_back(stands);

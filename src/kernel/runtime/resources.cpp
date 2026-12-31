@@ -2412,19 +2412,18 @@ bool readsWaitOnWrite(const NodeResources &earlier, const NodeResources &later) 
                     continue;
                 }
                 if (!doneAny && !accessAny) {
-                    if (!(done.resource == access.resource)) {
+                    // Two handles are named by the declaration a call site happened to spell, not
+                    // by the box: the same box can be named by a generic `T&` formal at one call
+                    // and by a named reference at another. The builder orders a handle access by
+                    // the handle value the call hands over, so the sync edge already came from
+                    // that reading and a differing declaration name does not make it something
+                    // other than the read's wait. An ambient resource is its name alone; any
+                    // other named resource also keeps its value.
+                    const bool handle = done.resource.cls == sem::ResourceClass::Handle;
+                    if (!(done.resource == access.resource) && !handle) {
                         continue;
                     }
-                    // An ambient resource is its name alone; any other resource is the value that
-                    // names it. A handle is read as the box its declaration names: two values of
-                    // one reference type may name one box, so a write through one and a read
-                    // through the other are a conflict the body ordered (evaluation 6.8, 6.9:
-                    // "说不清按可能相同"), and the edge between them is the read's wait. The
-                    // reference value decides only what covers what (`overwriting`,
-                    // resources.cn.md 7), which is the builder's question and none of a sync
-                    // edge's: an edge a body made already came from that reading.
-                    if (done.resource.cls != sem::ResourceClass::Ambient &&
-                        done.resource.cls != sem::ResourceClass::Handle &&
+                    if (done.resource.cls != sem::ResourceClass::Ambient && !handle &&
                         done.value != access.value) {
                         continue;
                     }
