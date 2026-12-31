@@ -1283,3 +1283,7 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - 提醒读数：常驻线 frontend-dedup 该 2 条、只有 0 条已 2 小时 9 分（lane-fmt 1339 交回后接 1362、kernel-tidy 在 1348 但 1348 记在 defects；且该线停着会让别的线派工被拒）。**纠书**：**C-1216-1348 从 defects 移入本线**（1279 是去重线的卡，1348 是 1279 五笔的回归修、原车道修）→ kernel-tidy 算本线 1 条；**lane-fmt 改绑 C-1216-1235**（本线，from `9a31304a87`/届时尖起 `lane/C-1216-1235-…`）→ 本线 2 条。**1363（one-builder S5）撤**：S5 并入 1235 同枝先做（1235 卡面已写前置 S5）；S5 第一笔按交回规矩交回，卡 1235 保持开；S5 落点后做 1235 那半。**1362 移交 lane-tools-cleanup**（留 defects；它原 idle 待命，按规则 31 常驻线不接缺陷）；lane-fmt 已做的复现线索一句留它。1339 在批十二；1360 关。
 
 ## 2026-12-31T21:11+08:00 关卡 C-1216-1339（ee1ceb1f9e）：随批十二落 T12（ee1ceb1f9e）；四修、addArm 半留待 1348
+
+## 2026-12-31T21:28+08:00 1339 关早了：开卡 1367（void 臂取位置类型规则挪进检查器）；lane-fmt 1235 后或先接
+- D-1231-184 三：1339 已落 T12，但 uilder_control.cpp:2134 仍自 joinTypes 合臂类型（检查器 ecordJoinType 已记一份），差「void 臂取所在位置类型」规则。**卡 C-1216-1367**（frontend-dedup）：规则挪进检查器、建图器只读记录、缺记录报内部错误。lane-fmt 接在 1235（S5）后或先于它，车道定。
+- lane-kernel-tidy：1348/1355 退出批十三（1355 根因=1279 记进单元容器后热读回丢元素型；ETA 22:15/22:30/22:44）。

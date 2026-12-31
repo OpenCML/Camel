@@ -3292,3 +3292,10 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 ## 2026-12-31T21:23+08:00 1197：rule-engine-b 也“不记得”；1284#1 (a) 实验 31/31 绿只作诊断旁证（不采用）
 - lane-rule-engine-b 回“不记得”12-30 上午 rules/math 的 1197 复现（无缓存目录/run id）；1197 不再问人——grad-slow 已有 lane-stream-s3-fuse 的笔记（§5.6：UnresolvedReference: 'abs' at rules.cml:212:31，	ypedInstanceFunction 退回未检查 	mpl->func 头号嫌疑）。
 - lane-rule-engine-b 收到 D-1231-175：**已恢复 #1 原样（含 transpose 抄源子句）改追“产出处漏子句”**；(a) 补记：撤抄子句后那 7 例 **31/31 全绿**（run 20261231_211558_36436_2crm，T12+3eaa1a2b2b），印证“体里调的是无子句函数值”；按裁定不采用，只作交回里的诊断旁证。
+
+## 2026-12-31T21:28+08:00 D-1231-184：1269 三例 known_fail 先查（431 前）；1216 余留卡 1366（431 前）；1339 余留 1367、1269 收拢 1368、1216 graph.h 并 1347（后续）
+- **D-1231-184 一（最急，431 前有结论）**：1269 删了 jvp.cpp 原「函数值可能取决于正在求导的量」拒绝，主线搜不到该句；
+ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三例仍 known_fail 且理由引该句 → 就算现在印出错导数也只算老红。做法：用 T12 现成安装直跑三例四后端报原样输出（印 d=2.0 → 去 known_fail；按别的名字拒 → 改理由；印别的数 → 补回拒绝、单枝先合再起 431）。**已派 seat-2 先跑这趟（先于 1354 单枝批，约 2 分钟）**，读数发我+seat-1。**以后 known_fail 用例改了行为，交回要写出现在印什么**（DM 令）。
+- **D-1231-184 二（431 前有结论）**：ffect_walk_detail.h of() 遇空图返空摘要（=无效应、无故障、必终止）；draft.cpp calleeGraphOf 多处返空正好走它→规则条件 movable 一类误放行。改解析不到按未知：有外部效应、可能故障、可能不终止；单节点那条路同改；补一例（草稿调解析不到的函数，条件查询应为假）。**卡 C-1216-1366**；派 **lane-fact-query 交完 1352 笔一后立即做**（优先于 1352 笔二），目标 ~21:55 前交、431 前落；交回直发我+seat-1+seat-2。
+- **D-1231-184 三（后续，不挡 431）**：(a) 1339 关早了——uilder_control.cpp:2134 仍自 joinTypes 合臂类型（检查器 ecordJoinType 已记一份），只差「void 臂取所在位置类型」规则；挪进检查器、建图器只读记录、缺记录报内部错误；**卡 C-1216-1367**（frontend-dedup），lane-fmt 接在 1235（S5）后或先于它，车道定。(b) 1216 往 graph.h 加的四函数只 acts.cpp 用→挪单独小头文件、**并进 1347**（已告 lane-stream-s3-fuse）。(c) 1269 净增 1400 行里四份剥 irst_with_as_param、约五份「建函数、提升、释放」、两处各自判捕获会不会动→各收一处、读 jvp 已写标签、不从类型形状反推、净行数为负；**卡 C-1216-1368**，排 1361 后同一车道（lane-exec-unify）。
+- **D-1231-177**：转 C++ 时流类型局部值（来源 internal/reports/2026-12-26-old-reds-source.cn.md）：trans.cpp narrow_argmax 旧红——rray::find_index while-only 循环交出流，std::cpp 按名拒流类型值；只取末项时按既有融合规则变普通循环+末态变量再翻译，真逃出仍按名拒；先查 std::cpp 前是否已跑融合、没跑就接上，不在翻译器里另写展开。**卡 C-1216-1365**（defects），排队等空车道。
