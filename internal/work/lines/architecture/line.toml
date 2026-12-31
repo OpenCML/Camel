@@ -1,7 +1,7 @@
 title = "架构收口"
 kind  = "standing"
-seats = 4
+seats = 2
 rank  = 4
 done  = ["每个概念只有一份实现", "依赖只从上层指向下层"]
-next  = "1347 单元1 批九→单元2 拆接口面→②graph.h 等850→③builder.h 避1339→④layer-includes 零；1341→①三规则+elements→②LOOP→③拒→④删 sum_f；第4席不 reserve"
+next  = "1347 单元1 批九→单元2 拆接口面→②graph.h 等850→③builder.h 避1339→④layer-includes 零；1341→①三规则+elements→②LOOP→③拒→④删 sum_f"
 pause = ""
