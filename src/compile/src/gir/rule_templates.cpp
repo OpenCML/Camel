@@ -22,6 +22,7 @@
 #include "camel/core/data/composite/tuple.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/mm/blocking.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
@@ -39,8 +40,10 @@
 #include "camel/utils/str.h"
 
 #include <algorithm>
+#include <deque>
 #include <format>
 #include <map>
+#include <mutex>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -62,7 +65,9 @@ using Table = std::vector<std::shared_ptr<GenericRuleEntry>>;
 /// rules. A rule entry is the declaration and nothing here is written back to it, so two programs
 /// that run the same rule keep their own instances and their own tables.
 struct ProgramRuleStore {
-    std::unordered_map<uint64_t, std::vector<GenericRuleInstance>> instances;
+    // A deque, not a vector: a program's instance at an index is a pointer a caller reads after
+    // the ask returns, while another ask may add the next instance of the same rule beside it.
+    std::unordered_map<uint64_t, std::deque<GenericRuleInstance>> instances;
     std::unordered_map<uint64_t, std::shared_ptr<void>> compiled;
 };
 
@@ -76,7 +81,27 @@ struct RuleRegistry {
     // program is only named (by its address and root id) and the stores pin nothing, so a pin
     // here would keep every program that ever ran a rule alive.
     std::map<std::pair<const camel::runtime::Program *, uint32_t>, ProgramRuleStore> programs;
+    /// Makes one rule instance's ask run at a time. A transform runs on a scheduler worker and asks
+    /// for the instance in the program of the function it walks in; another worker asks for the
+    /// same rule in another program at the same time. Instantiating a rule's sides returns the
+    /// shared graphs of the rule's templates, and publishing encodes those graphs into a program of
+    /// its own by writing the runtime callee ids into the graphs' drafts: two publishes at once
+    /// build the instance twice and read each other's half-written drafts. A nested ask on the
+    /// thread that holds the lock runs inside the same lock.
+    std::recursive_mutex mutex;
 };
+
+/// Takes the registry's lock for an ask. The ask runs inside a native operator, inside a GC region,
+/// and a wait there keeps the collector from running for as long as it waits (`mm/blocking.h`): the
+/// wait is announced so the scheduler leaves the region until the lock is taken.
+std::unique_lock<std::recursive_mutex> lockRegistry(RuleRegistry &registry) {
+    std::unique_lock<std::recursive_mutex> lock(registry.mutex, std::defer_lock);
+    {
+        camel::core::mm::BlockingWaitScope wait;
+        lock.lock();
+    }
+    return lock;
+}
 
 uint32_t rootIdOf(const camel::runtime::Program *program) {
     if (program == nullptr || program->root() == nullptr) {
@@ -943,6 +968,11 @@ size_t instanceAt(
     camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
     GenericRuleEntry &entry, const std::vector<Type *> &types, const RuleWithArguments &with,
     const StaticBindings &bindings, bool bound) {
+    // A transform on a scheduler worker asks for an instance while another worker asks for the same
+    // rule in the program of the function it walks in. The ask instantiates the rule's sides and
+    // publishes them into a program of its own, which encodes the shared compile graphs the sides
+    // are: one ask at a time, a nested ask included (`RuleRegistry::mutex`).
+    auto instanceLock = lockRegistry(registryOf(context));
     // A transform running on a scheduler worker can demand a rule instance without a Builder guard
     // being stack-active on that thread: the owner builder's handles name the context's registry.
     DraftOwnersScope ownersScope(ensureDraftOwners(context));
@@ -968,8 +998,8 @@ size_t instanceAt(
             }
         }
     } ownerAssembly(ownerBuilder, context);
-    ProgramRuleStore &store                     = storeOf(context, program);
-    std::vector<GenericRuleInstance> &instances = store.instances[ruleId];
+    ProgramRuleStore &store                    = storeOf(context, program);
+    std::deque<GenericRuleInstance> &instances = store.instances[ruleId];
     const std::string withKey   = withArgumentsKey(with);
     const std::string withText = withArgumentsText(with, entry.withParams);
     const std::string boundKey  = bound ? boundArgumentsKey(entry, bindings) : std::string();
@@ -1130,6 +1160,7 @@ const GenericRuleInstance *genericRuleInstanceAt(
     camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
     size_t index) {
     RuleRegistry &registry = registryOf(context);
+    auto lock              = lockRegistry(registry);
     const auto found       = registry.programs.find(programKeyOf(program));
     if (found == registry.programs.end()) {
         return nullptr;
@@ -1144,12 +1175,15 @@ const GenericRuleInstance *genericRuleInstanceAt(
 std::shared_ptr<void> &genericRuleCompiledState(
     camel::core::context::Context &context, const camel::runtime::Program *program,
     uint64_t ruleId) {
-    return storeOf(context, program).compiled[ruleId];
+    RuleRegistry &registry = registryOf(context);
+    auto lock              = lockRegistry(registry);
+    return registry.programs[programKeyOf(program)].compiled[ruleId];
 }
 
 void materializeDeferredRuleInstances(
     camel::core::context::Context &context, const camel::runtime::Program &program) {
     RuleRegistry &registry = registryOf(context);
+    auto lock              = lockRegistry(registry);
     const auto found       = registry.programs.find(programKeyOf(&program));
     if (found == registry.programs.end()) {
         return;
