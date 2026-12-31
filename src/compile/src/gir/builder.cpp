@@ -18,8 +18,10 @@
 #include "camel/execute/executor.h"
 #include "camel/execute/limits.h"
 #include "camel/execute/pass/params.h"
+#include "camel/graph/draft_view.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/region_roots.h"
 #include "camel/utils/scope.h"
 
 #include "camel/utils/str.h"
@@ -2669,6 +2671,21 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
                 // the GATE at all, so this pair is written as it stands rather than dropped as
                 // "already ordered".
                 writeSyncStatement(lastSyncedNode_, gate);
+                {
+                    // The GATE hands the block's value to the region around the block, so it
+                    // stands where that region's own exit GATE stands -- the region that decides
+                    // whether the block runs, not inside a tagged block of its own (evaluation
+                    // 5.3: the block's effects are caught by the exit GATE outside the block). A
+                    // tag block is transparent to `decidingRegionOf`; a GATE left in the tag
+                    // block's region and named as the body's exit was no node of the body the
+                    // freeze could see as a value (`reachesBlockValue`): the encode erased it as an
+                    // orphan chain GATE, and with it every effect behind it -- a body written as
+                    // nothing but `#strict sync { println(1); println(2) }` printed nothing.
+                    auto &draft = currGraph_->transaction().edit();
+                    const camel::graph::DraftGraphAdapter view(draft);
+                    const runtime::gc_node_ref_t gateId = nodeIdOf(gate);
+                    draft.setNodeRegion(gateId, runtime::decidingRegionOf(view, gateId));
+                }
                 res = gate;
             }
         }

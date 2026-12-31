@@ -2690,6 +2690,7 @@ d9ea45a3009c6b11 ok test/cases/compile/tagged/two_layer.cml
 28f9a8bc825f7a37 ok test/cases/compile/tagged/unwrap_null_attempt.cml
 2448d98f73743fdd ok test/cases/compile/tagged/unwrap_value.cml
 eae169390d6618c6 ok test/cases/compile/tagged/user_cast_is_a_conversion.cml
+80b541da438838a9 ok test/cases/compile/tags/body_tag_block.cml
 e73c479d65800edc ok test/cases/compile/tags/decl.cml
 382d3af56d6a3905 ok test/cases/compile/tags/err_arg_call_type.cml
 874b761373d0b5af ok test/cases/compile/tags/err_arg_impure.cml
@@ -6103,6 +6104,7 @@ ac85b6eaa9117881 ok test/cases/opt/inline/registry_sweep_unique_arm.cml
 e9975d3894227f82 ok test/cases/opt/inline/specialized_arg_keeps_order.cml
 296a569107707aa8 ok test/cases/opt/inline/strategy_hybrid_mix.cml
 eacbd96b93033049 ok test/cases/opt/inline/strategy_small_non_arm.cml
+df0eee84d01ab294 ok test/cases/opt/inline/tagged_block_body_between_effects.cml
 677674d7a3968463 ok test/cases/opt/inline/tagged_block_inlined_into_sync.cml
 f59f79bfee45de08 ok test/cases/opt/inline/value_ctrl_gate_anchor.cml
 0b26ea2b23db757e ok test/cases/opt/inline/var_array_loop_then_write.cml

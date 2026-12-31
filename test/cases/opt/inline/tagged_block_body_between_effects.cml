@@ -1,0 +1,26 @@
+/**
+ * A call in a `sync` block to a function whose whole body is a tag block (`#strict`) is inlined
+ * between two statements (evaluation 4, "内联同步链上的调用"): the body's block keeps its own chain,
+ * its effects are ordered after the statement before the call and caught by the body's exit GATE
+ * outside the block, and the caller's statement after the call waits on that GATE.
+ *
+ * `talk`'s last print is the value the body hands out, a node written in the tag block's region: a
+ * body that inlines between two effects must still place that block's first effect on the caller's
+ * chain, or the pass refuses the caller graph -- "graph 'main' has effect node ... with neither a
+ * read of its value nor a place in its chain". The program prints 0, then the body's 1 and 2, then
+ * the caller's 3, without and with the pass.
+ */
+
+func talk() {
+    #strict
+    {
+        println(1)
+        println(2)
+    }
+}
+
+func main() sync {
+    println(0)
+    talk()
+    println(3)
+}

@@ -1,0 +1,41 @@
+/**
+ * A tag block as the whole body of a function is the body's block: its statements are the body's,
+ * in order, and both effects run (design principles 3.1: the writes of a region run with it;
+ * evaluation, "图上的形态": the body's exit GATE carries every write of the body, and a tag block
+ * is a block of the body, its region only records where the nodes were written).
+ *
+ * Three bodies: a tag block, the same block without the tag (the reference: a tag records a fact
+ * and changes no order), and a `sync` tag block -- the block's own chain ends at a GATE that hands
+ * its value to the body. All three print the same two lines. `body_tag_block.exit_gate` reads the
+ * graphs: the body's exit GATE reads the second print and waits on the first, directly or through
+ * the chain the block wrote, and the GATE of a block that ends a `sync` chain stands outside the
+ * block, in the body.
+ */
+
+func tagged() {
+    #strict
+    {
+        println(1)
+        println(2)
+    }
+}
+
+func plain() {
+    {
+        println(1)
+        println(2)
+    }
+}
+
+func taggedSync() {
+    #strict sync {
+        println(3)
+        println(4)
+    }
+}
+
+func main() sync {
+    tagged()
+    plain()
+    taggedSync()
+}

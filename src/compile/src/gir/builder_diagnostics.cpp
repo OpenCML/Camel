@@ -118,8 +118,17 @@ void Builder::layRegionWriteEdges() {
                                                     : runtime::kInvalidNodeRef;
             };
             // The exit is a node of the region it is the exit of. The body is region 0, and a node
-            // of an arm, of a loop's parts or of a block is not in the body: only a node written
-            // there is.
+            // of an arm or of a loop's parts is not in the body: it runs only when the region that
+            // chose it does.
+            //
+            // A tag block (or any other region that only records where a node was written) is
+            // not such a region: it is transparent, and a node written in one that stands in the
+            // body runs with the body. So the body's exit may be a node of such a block -- a body
+            // written as nothing but `#strict { println(1); println(2) }` ends at the second
+            // `println`, a node of the block's region -- and asking `decidingRegionOf` is what
+            // says the node is the body's own. Asking the raw region membership here said the
+            // exit was not the body's, so the first `println` was never hung on the body's GATE
+            // and the body lost it.
             //
             // The one shape that is not a node *of* its region is a region's own `result`: what an
             // arm hands out need not be built inside the arm. A constant the arm ends with is
@@ -127,7 +136,8 @@ void Builder::layRegionWriteEdges() {
             // the write rule is about the value the reader takes, not about where the value was
             // built -- `test/cases/compile/ref/refwrite_shapes.cml` writes into a box and then
             // hands out a `1`, and refusing that exit left the write carried by nothing.
-            const auto exitInRegion = [&draft](uint32_t region, runtime::gc_node_ref_t exit) {
+            const auto exitInRegion = [&draft,
+                                       &view](uint32_t region, runtime::gc_node_ref_t exit) {
                 if (exit == runtime::kInvalidNodeRef || !draft.alive(exit)) {
                     return false;
                 }
@@ -135,8 +145,11 @@ void Builder::layRegionWriteEdges() {
                     draft.region(region).result == exit) {
                     return true;
                 }
+                if (region == 0) {
+                    return runtime::decidingRegionOf(view, exit) == 0;
+                }
                 const uint32_t at = draft.nodeRegion(exit);
-                return region == 0 ? at == 0 : (at != 0 && draft.regionWithin(at, region));
+                return at != 0 && draft.regionWithin(at, region);
             };
             // Whether `from` reaches `target` through the edges that carry "used" -- data, `with`,
             // control and sync: the reading is "`target` is upstream of `from`", because the walk
