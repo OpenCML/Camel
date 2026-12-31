@@ -1632,3 +1632,6 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - job `20261231-092035-65818f32`，钉 `65818f32aa`，未 `--publish`；phase done 21m28s；**11082 cases / 60 red / 32 new / 4 new crash**；gpu 0 新；known 52；1/1 timeout 重跑绿；记录 `2026-12-31-promotion-428-reds.tsv`。
 - 32 新红：**A 已归属 16** = 1342 blocks×4、1343 callback×8、1344 unwrap×4；**B 另 16** = `compositions.grad_of_grad_quartic` fvm/nvm（2）、`jvp_closure_call.tuple_closure_pair_same_signature` fvm/jit/nvm/prl（4，**同时 4 new crash**）、`lifted_member_call` 6（hessian_of_a_quadratic、nest_cube、nest_quartic、nest_square、nested_grad_min、nested_grad_through_a_binding）、`modules.autodiff_library_reverse autodiff.refuses_nested_grad` fvm/jit/nvm/prl（4）。
 - 428 未发布（D-140：新红不进表、不发布）；429 不能起（32 新红 + 4 新 crash）；无 daily-all。B 组+crash 待决策者定卡/归属；候选 1281(760e)/1279(65818f)/1330-1154(0c485)。
+
+## 2026-12-31T17:52+08:00 **428 的 16 新红+4 crash 归 1281；1281 选测缺口**
+- 428 的 B 组 16 新红+4 crash 归 1281（760e，`pullback.cpp`）：4bb004b6dd..65818f32aa 唯一代码变动；1279 非因。1281 交回只有 138 例 compile/rulesets+smoke，未跑 `-Changed`/未覆盖 autodiff 计划（映射本会选中 feat/transforms 的 16 红计划）→ 选测缺口漏网。另开 defect 卡 1348（修或裁撤）；已请示决策者打断 lane-grad-slow（现做 1280）。428 未 publish、不落记录枝、不落 daily-all；429 编号仍比 427。**另：我的文档批 1035e55152 压了 seat-1 批八底 ee06987ae4**（17:48:16 推；批八 17:47 起），批八会被到达检查拒，已让 seat-1 重底 1035e55152 重起，白编记我头上。

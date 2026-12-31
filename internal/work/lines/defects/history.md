@@ -3097,3 +3097,8 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 - 1344 归因（lane-kernel-tidy）：9bf（1301 批）三计划 222/222 四后端绿（run `20261231_173540_49144_9ynn`）→ 非 1301；`ee2033109e`（1330 单独）在跑；静态指 1330 `setArmResult`/`coerceArmExit`：`if n > 5 then null else n` 在 `int?!` 位，null 臂成 Void，`joinTypes(Void,int?!)=int?!?`，`maybe(3)!`=`int??`；拟在 `builder_control.cpp` 同 1339 枝第二笔修（等 1330 单独确认；已让 1330 车道 1284 别碰该文件）。
 - 1284（lane-rule-engine-b）：裁用例那笔已 reset 回 0c485（未推未交）；按 D-141 查 `gradientSignature` 的 sourceClause/pureClause 为什么 jgir 派生图 `__g_745__/__g_751__` 无子句、`step/train_loop` 推成 any unknown；查清形状即报；不裁用例、修在造签名处。
 - 1154 车道 -Changed 三计划答复：选中、开跑、没出红；1330 车道答复：选中且开跑，取消前已出 12 红未在交回报（选择器没错，漏在取消读数未交回）。
+
+## 2026-12-31T17:52+08:00 **428 B 组归因 1281；开卡 1348（16 新红+4 crash）；1265 关**
+- 428 的 B 组 16 新红+4 crash（`jvp_closure_call.tuple_closure_pair_same_signature` 4 后端 SIGABRT）：归 **1281（760e）**。证据（merge-seat-2）：`4bb004b6dd..65818f32aa` 唯一代码变动 = 1281 的 `src/stdlib/autodiff/pullback.cpp` +2 plan 行（builder_generics 8 行只是缩进）；16 红全是二阶/嵌套梯度+闭包（grad_of_grad_quartic、refuses_nested_grad、jvp closure SIGABRT、lifted_member_call d2=0.0）；1279 非因（其 4bb0 run 25 行 = 9 表内+16 底红，无这些）；1281 交回读数 138 例 compile/rulesets+smoke，未跑 `-Changed`/未覆盖 autodiff 计划（映射本会选中 feat/transforms 全部 16 红计划，选测缺口漏网，非映射缺）。修复车道建议 `-Changed` 或点 `feat/transforms`+`feat/modules/autodiff_library_reverse`。
+- 开 defect 卡 **C-1216-1348**（do 198/done 150）：1281 带进 16 新红+4 crash；修或按裁撤（撤则新枝 revert 760e + 读数）；不得砍用例/放宽期望。已向决策者请求二次确认打断 lane-grad-slow（现做 1280）改修；10 分钟无回复按默认开工。
+- **1265 已关**（landing `ee06987ae4`，result “落第七批（1317 同批）；1265 记录补丁在，见 history”）；1346 顺 1291 车道（lane-tools-cleanup 已从 1035e55152 起 `lane/C-1216-1291-cache-read-verdict`，按 D-146 单点读入校验；1346 另枝顺后）。428 未 publish、不落记录枝、不落 daily-all；429 编号不受影响（仍比 427）。
