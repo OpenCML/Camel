@@ -24,7 +24,6 @@
 #include "camel/utils/utf8.h"
 #include "ops.h"
 #include <format>
-#include <numeric>
 #include <optional>
 #include <source_location>
 #include <vector>
@@ -1731,8 +1730,6 @@ slot_t __fill_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Object *templateValue = norm.get<Object *>(0);
     GUARD(templateValue != nullptr, "a construction's template value is null.");
     const size_t fieldCount = norm.size() - 1;
-    std::vector<camel::runtime::gc_slot_idx_t> slots(fieldCount);
-    std::iota(slots.begin(), slots.end(), camel::runtime::gc_slot_idx_t{0});
     if (with.size() > 0) {
         // The components the fields fill, as the declaration states them: one `int` per field, in
         // the order the fields are given. A count that does not match, or a component the target
@@ -1763,18 +1760,21 @@ slot_t __fill_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
             GUARD(
                 at >= 0 && static_cast<size_t>(at) < componentCount,
                 "a construction's field order names a component the target does not have.");
-            slots[i] = static_cast<camel::runtime::gc_slot_idx_t>(at);
         }
     }
     requireFillTarget(type);
-    std::vector<slot_t> values(fieldCount);
-    for (size_t i = 0; i < fieldCount; ++i) {
-        values[i] = norm.slot(i + 1);
-    }
     // The generic clone has no site-aware entry; the template copy stays on the value heap.
     Object *made = templateValue->clone(camel::rt::detail::valueAllocator(), type, false);
     GUARD(made != nullptr, "a construction's target value is null.");
-    camel::core::rtdata::writeRuntimeFillSlots(made, type, slots, values);
+    // Neither the components nor the values are gathered into an array first: the component at
+    // step k is the order's k-th entry (k itself when the call states no order), and the value is
+    // the call's (k + 1)-th ordinary operand.
+    camel::core::rtdata::writeRuntimeFillSlots(
+        made,
+        type,
+        fieldCount,
+        [&with](size_t k) { return k < with.size() ? with.get<Int64>(k) : static_cast<Int64>(k); },
+        [&norm](size_t k) { return norm.slot(k + 1); });
     return rtdata::toSlot(made);
 }
 

@@ -287,12 +287,15 @@ struct BindTarget {
 /// compiles to keeps a pointer to it.
 const BindTarget *internBindTarget(const BindTarget &target);
 
-/// The function value of `target` with `values` in its closure, value k in closure slot k. When
-/// `rootFrame` names a slot, the function is put there first, so the function and the closure it
-/// holds stay reachable while the closure is filled. `rootSlot` 0 names no slot.
+/// The function value of `target` with the captures read from `frame` at `valueSlots` in its
+/// closure, capture k in closure slot k. The captures are read as the closure is filled, so the
+/// caller keeps no array of them. When `rootSlot` names a slot, the function is put there first, so
+/// the function and the closure it holds stay reachable while the closure is filled; `rootSlot` 0
+/// names no slot.
 Function *makeBoundFunction(
-    const BindTarget &target, std::span<const slot_t> values,
-    camel::core::context::Frame *rootFrame = nullptr, camel::runtime::gc_data_idx_t rootSlot = 0);
+    const BindTarget &target, camel::core::context::Frame &frame,
+    std::span<const camel::runtime::gc_data_idx_t> valueSlots,
+    camel::runtime::gc_data_idx_t rootSlot = 0);
 
 void fillFrameForDirectInvoke(
     camel::core::context::Frame *from, camel::core::context::Frame *dest,

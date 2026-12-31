@@ -1560,7 +1560,12 @@ bool foldStaticFill(
                        ->clone(camel::core::mm::autoSpace(), result, false);
     // Keep the object alive until commit moves it into the graph's static area.
     roots.emplace_back(camel::core::mm::autoSpace(), object, result, "std::cxx::fold");
-    camel::core::rtdata::writeRuntimeFillSlots(object, result, made->slots, values);
+    camel::core::rtdata::writeRuntimeFillSlots(
+        object,
+        result,
+        values.size(),
+        [&made](size_t k) { return made->slotOf(k); },
+        [&values](size_t k) { return values[k]; });
     replaceFoldResult(
         transaction,
         id,
