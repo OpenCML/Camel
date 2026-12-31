@@ -104,3 +104,13 @@ done = "两例四后端绿；定位到丢边并修（不许去 overwriting）；
 id = "C-1216-1348"
 do = "1281（760e pullback.cpp）带进 16 新红+4 crash：grad_of_grad_quartic 2、jvp_closure_call.tuple_closure_pair_same_signature 4（SIGABRT=4 crash）、lifted_member_call 6、autodiff.refuses_nested_grad 4；1279 非因。修或裁撤。"
 done = "16 红+4 crash 四后端全绿；-Changed 以 feat/transforms + feat/modules/autodiff_library_reverse 为准；不得砍用例/放宽期望；若撤 1281 另起 revert 枝附读数；规则 29/30；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1349"
+do = "daily-all 12-30（84e3abcefc）新慢层红：consistency.runner/runner.backend_matrix exit 1（原表无）。先在届时尖慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
+done = "先在届时尖/develop 慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
+
+[[card]]
+id = "C-1216-1350"
+do = "daily-all 12-30（84e3abcefc）新慢层红：trans.cpp/agree_with_fvm exit 1（原表无）。先在届时尖慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
+done = "先在届时尖/develop 慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
