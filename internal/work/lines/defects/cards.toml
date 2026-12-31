@@ -101,11 +101,6 @@ do = "daily-all 12-30（84e3abcefc）新慢层红：trans.cpp/agree_with_fvm exi
 done = "先在届时尖/develop 慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
 
 [[card]]
-id = "C-1216-1348"
-do = "D-1231-153：1279 五笔（泛型调用读记录）弄错嵌套求导与闭包调用——grad_of_grad_quartic 2、tuple_closure 4（SIGABRT）、lifted_member_call 6、refuses_nested_grad 4；归 1279 原车道修（A/B 证据由 lane-grad-slow 交）；修好 1279 五笔连修复整笔重交。"
-done = "B16 全绿（四计划四后端；two_loops×2 仍 427 旧红）；nested slow 6 例四后端仍绿；1279 五笔+修复重交（批十 revert 后按 revert-of-revert+fix 于新尖）；交回前按 D-151 ① 点名求导全部计划；规则 29/30、-Changed 对 427 NEW 0（B16 剔除）、树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1355"
 do = "泛型 helper 类型参数在第二位（如 fill_rows::<T>(shape:int[], value:T[])）时 T 实例化错落 f16：库内四律（float/f32/bf16/f16 调用者同模块共用一个 helper）中；普通代码同形态（同模块四种类型四函数共用+换书写顺序）也要验；最小例复现后修，或按规格拒并写明。"
 done = "最小例按规格绿/拒；规则与四后端行为正确；规则 29/30、guards/AST/traces、树净/底/尖/merge-tree。"
