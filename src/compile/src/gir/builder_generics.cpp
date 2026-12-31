@@ -29,6 +29,7 @@
 #include "camel/utils/log.h"
 #include "camel/utils/scope.h"
 #include "camel/utils/str.h"
+
 #include "camel/utils/type.h"
 #include "core/module/entity_internal.h"
 
@@ -5442,6 +5443,20 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     // graph is not a function the program has: left a subgraph, it would be part of the program as
     // a graph nothing calls -- encoded with the rest, walked by any pass that walks the closure,
     // and compiled by a backend that compiles what the closure holds.
+    // A template declared at the top level keeps the graph it was declared in. In the program that
+    // declared it that graph is the program's root; in a program the module was not declared by
+    // (the module came from the entry program or from an earlier program of its own) the root is
+    // the one this program made now: an instance built at the top level belongs under this root,
+    // not under the root the program that declared the template made.
+    const auto parentGraphOfTemplate = [&](const compile_graph_ptr_t &owner) {
+        if (owner != nullptr && owner->outerGraph() == nullptr && owner->name() == "__root__") {
+            const compile_graph_ptr_t &root = rootGraph();
+            if (root != nullptr && root != owner) {
+                return root;
+            }
+        }
+        return owner;
+    };
     const auto markFailed = [&] {
         if (checkOnly) {
             // Check graphs are detached and their failure belongs to the check's own memo; the
@@ -5473,7 +5488,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         if (graph && tmpl->ownerGraph) {
             // The instance stays in `tmpl->instances` as the memo of the attempt, so the graph
             // object itself is kept; only the place in its outer graph's subgraphs goes.
-            tmpl->ownerGraph->eraseSubGraph(graph);
+            parentGraphOfTemplate(tmpl->ownerGraph)->eraseSubGraph(graph);
         }
         if (foreign) {
             diags_->locateByOriginFrom(diagsBefore);
@@ -5483,7 +5498,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     try {
         BuildState saved(*this, *tmpl, chainName, call->origin());
         AttrScope attrs(currentAttrs_, tmpl->attrs);
-        currGraph_      = tmpl->ownerGraph;
+        currGraph_      = parentGraphOfTemplate(tmpl->ownerGraph);
         module_         = tmpl->module;
         namespacePath_  = tmpl->namespacePath;
         usingFrames_    = tmpl->usingFrames;

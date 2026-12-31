@@ -118,7 +118,7 @@ Builder::functionEntryKey(std::string_view moduleKey, const FunctionRowIdentity 
 }
 
 std::vector<std::pair<std::string, DraftGraphBuilder *>>
-Builder::environmentRows(bool tableEntriesOnly, bool allUnits, const ProgramAssembly *assembly) {
+Builder::environmentRows(bool tableEntriesOnly, const ProgramAssembly &assembly, bool allUnits) {
     std::vector<std::pair<std::string, DraftGraphBuilder *>> rows;
     if (program_ == nullptr) {
         return rows;
@@ -128,7 +128,7 @@ Builder::environmentRows(bool tableEntriesOnly, bool allUnits, const ProgramAsse
     // keeps the graph id it was built with.
     ProgramManifest manifest;
     if (tableEntriesOnly) {
-        manifest = programManifest(allUnits, assembly);
+        manifest = programManifest(assembly, allUnits);
     }
     const auto identityOf = [&](const camel::core::module::Module *module,
                                 std::string_view fallback) -> std::string {
@@ -177,7 +177,7 @@ Builder::environmentRows(bool tableEntriesOnly, bool allUnits, const ProgramAsse
 }
 
 std::shared_ptr<const std::unordered_map<std::string, std::uint32_t>>
-Builder::environmentFunctionNumbers() {
+Builder::environmentFunctionNumbers(const ProgramAssembly &assembly) {
     auto numbers = std::make_shared<std::unordered_map<std::string, std::uint32_t>>();
     if (program_ == nullptr) {
         return numbers;
@@ -186,7 +186,7 @@ Builder::environmentFunctionNumbers() {
     // table, or a merged instance row. The row's graph number is the program number the table
     // entry names; a row that names no graph of the program resolves to nothing. Every unit the
     // builder declared is read, so a program of its own finds the keys its bodies name.
-    const ProgramManifest manifest = programManifest(true);
+    const ProgramManifest manifest = programManifest(assembly, true);
     for (const auto &[moduleKey, table] : manifest.moduleTables) {
         for (const UnitManifest::TableRow &row : table.functions) {
             if (!row.module.empty() && row.module != moduleKey) {
@@ -210,18 +210,18 @@ Builder::environmentFunctionNumbers() {
 }
 
 std::unordered_map<std::string, DraftGraphBuilder *> Builder::environmentGraphsByKey(
-    bool tableEntriesOnly, bool allUnits, const ProgramAssembly *assembly) {
+    bool tableEntriesOnly, const ProgramAssembly &assembly, bool allUnits) {
     std::unordered_map<std::string, DraftGraphBuilder *> graphs;
-    for (const auto &[encoded, graph] : environmentRows(tableEntriesOnly, allUnits, assembly)) {
+    for (const auto &[encoded, graph] : environmentRows(tableEntriesOnly, assembly, allUnits)) {
         graphs.try_emplace(encoded, graph);
     }
     return graphs;
 }
 
 std::unordered_map<camel::runtime::GraphId, std::string>
-Builder::environmentKeysByGraph(bool allUnits, const ProgramAssembly *assembly) {
+Builder::environmentKeysByGraph(const ProgramAssembly &assembly, bool allUnits) {
     std::unordered_map<camel::runtime::GraphId, std::string> keys;
-    for (const auto &[encoded, graph] : environmentGraphsByKey(true, allUnits, assembly)) {
+    for (const auto &[encoded, graph] : environmentGraphsByKey(true, assembly, allUnits)) {
         if (graph != nullptr) {
             keys.try_emplace(graph->graphId(), encoded);
         }
@@ -230,8 +230,8 @@ Builder::environmentKeysByGraph(bool allUnits, const ProgramAssembly *assembly) 
 }
 
 void Builder::buildEnvTables(
-    camel::runtime::Program &program, bool allUnits, const ProgramAssembly *assembly) {
-    const ProgramManifest manifest = programManifest(allUnits, assembly);
+    camel::runtime::Program &program, const ProgramAssembly &assembly, bool allUnits) {
+    const ProgramManifest manifest = programManifest(assembly, allUnits);
     camel::runtime::EnvTableSetBuilder builder;
 
     for (const auto &[moduleKey, table] : manifest.moduleTables) {
@@ -482,8 +482,10 @@ void Builder::buildEnvTables(
                 break;
             }
         }
-        if (rootTable == nullptr && buildsLibraryProgram()) {
-            rootTable = tables->table(libraryProgramModuleKey());
+        if (rootTable == nullptr && !assembly.entryFunction.empty() &&
+            assembly.entryUnit != nullptr && assembly.entryUnit->module != nullptr &&
+            context_ != nullptr) {
+            rootTable = tables->table(context_->moduleIdentity(*assembly.entryUnit->module));
         }
         if (rootTable == nullptr) {
             fail(

@@ -106,13 +106,13 @@
 
 **GCT。** GCT 管"这是什么"：把书写形态降成三十种以内的节点（`src/compile/include/camel/compile/gct/types.h#NodeKind`），把类型表达式解析成 `Type`，定下名字所属的模块与命名空间；它不定表达式类型，不选重载。二元与一元运算降成对运算符的调用，`&&`、`||` 是 `BranchKind::LogicalAnd/LogicalOr` 的分支（原则 6.2）。一个模块的 GCT 由 `src/compile/include/camel/compile/gct/tree.h#Tree` 持有：节点定长、无虚函数、从树的竞技场分配；一个节点至多是一个节点的孩子，要用两处时 `Tree::clone`；不属于每个节点的事实放旁表（标签用法、`do atomic` 的资源列表、`using`、带头块所读的模块），类型检查的记录 `Tree::typed()` 是另一张。构建器（`src/compile/src/gct/builder.h#Builder`）：先声明本模块的类型，再把被导入的 Camel 模块编译到 `Declared`，之后降低其余部分，互相导入的类型成环报 `ModuleTypeCycle`（原则 14.1）；脱糖：格式化字符串、推导式（建图时是没有状态的 `LOOP`，原则 4.2）、`??`、`!!`、`x!`、`&&`、`||`（降成 `PICK`）、复合赋值与路径写入；字面量按写下的值保存，类型到建图才定（原则 7.1）。
 
-**声明、建图、链接。** `src/compile/src/gir/builder.h#Builder` 为一个程序建图：每个模块的函数各是自己的图；每个编译单位（`ModuleUnit`）——入口、被当作入口的库、被导入的模块与前奏——的顶层值在自己的顶层图里；`assembleProgram(entryUnit, entryFunction)` 按单位次序把导入的单位、前奏与入口的顶层段并进根图 `__root__`（入口最后），接上这些节点要的捕获，建对 `main` 的调用（被当作入口的库是它的入口函数），返回根图（原则 14.1）。程序里有哪些图按入口单位的闭包连同前奏选，不再冻结或裁剪根图。每个编译单位一个建图器，共享程序的名字表、导出表、实例表。
+**声明、建图、链接。** `src/compile/src/gir/builder.h#Builder`（上下文一个，不按程序分）为上下文里的每个程序建图：每个模块的函数各是自己的图；每个编译单位（`ModuleUnit`）——入口、被当作入口的库、被导入的模块与前奏——的顶层值在自己的顶层图里；`assembleProgram(entryUnit, entryFunction)` 按单位次序把导入的单位、前奏与入口的顶层段并进根图 `__root__`（入口最后），接上这些节点要的捕获，建对 `main` 的调用（被当作入口的库是它的入口函数），返回根图（原则 14.1）。程序里有哪些图按入口单位的闭包连同前奏选，不再冻结或裁剪根图。每个编译单位一个建图器，共享上下文的名字表、导出表、实例表；入口程序与工具程序（遍、算子定义、宿主调用）都走同一条 `buildClosure`→`assembleProgram`，各拿自己的 `ProgramAssembly`。声明阶段建的根图属于正在编译的程序：程序自己的声明在一个作用域里，根图建在它自己的 `ProgramAssembly`（由调用者持有）；不在任何程序作用域里声明的（入口程序及其库的声明）属于入口程序，那个 `ProgramAssembly` 由上下文持有。声明、建图与编码各由一个作用域对象把该程序的 `ProgramAssembly` 设为当前，供期间读它的深辅助函数使用，离开即恢复；规则模板的实例化与发布、规则实例的编码取当前程序的 `ProgramAssembly`（当前有程序作用域时是它，否则是入口程序），并把它设为当前。
 
 1. **声明**（`declareModule`）：把根下的 `DECL` 建成没有函数体的函数图，登记泛型模板、顶层值与类型，按导出集造导出实体；这一步不看别的模块的任何东西，所以模块可以互相导入。
 2. **建图**（`buildClosure` → `buildUnits`）：函数体与顶层值在第一次被用到时才建，谁先用到谁建（跨模块也一样），所以顶层与书写顺序无关；正在建的值又被用到是 `ModuleValueCycle`（原则 14.1）；导入的模块有错误时导入方不建，只在 `import` 处报 `ImportedModuleHasErrors`；一个单位命中模块缓存时函数体从缓存读回（见 [模块、单位与缓存](modules-units.cn.md)）。
 3. **链接**：按端口次序给直接调用接上还欠的捕获、把图后来才取到的捕获补到函数值上（`linkCaptureSites`，最小不动点），由 `assembleProgram` 把各单位的顶层段并进根图、接上捕获并建对 `main` 的调用，再做全程序分析。各单位的图在建立时就从程序共用的计数器（`context.graphIds()`）取号，没有事后再把各单位编号并成一套的一步。
 
-建图器在模块之间切换时整个保存再恢复"当前在哪里"（`program.cpp#UnitContext`）。用 Camel 写的遍自成一个程序，另开自己的建图器（`SourceModuleFrontEnd::buildProgramOfItsOwn`）。宿主调用泛型导出函数的解析不另开建图器：它把模块的闭包声明进程序的建图器（`Builder::declaresModule` 认已声明的模块，`declareClosure` 汇编前奏与导入），再用 `Builder::inModule` 在模块的状态里读模板、把诊断记进调用自己的 sink（`SourceModuleFrontEnd::resolveHostCall`）。
+建图器在模块之间切换时整个保存再恢复"当前在哪里"（`program.cpp#UnitContext`）。用 Camel 写的遍自成一个程序，由上下文的同一个建图器建（`SourceModuleFrontEnd::compileProgram`）：`buildClosure` 建单位、`assembleProgram` 拼出它自己的根图，它自己的 `ProgramAssembly` 由调用者拿着，交给 `encodeProgram(freshIds=true)` 编码。宿主调用泛型导出函数的解析也在同一个建图器上：它把模块的闭包声明进去（`Builder::declaresModule` 认已声明的模块，`declareClosure` 汇编前奏与导入），再用 `Builder::inModule` 在模块的状态里读模板、把诊断记进调用自己的 sink（`SourceModuleFrontEnd::resolveHostCall`）。
 
 **翻译的规则。**
 

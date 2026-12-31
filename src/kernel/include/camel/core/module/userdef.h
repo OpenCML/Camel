@@ -58,10 +58,6 @@ class UserDefinedModule : public Module {
     // Set while compile() runs: a module imported back by a module it imports is not compiled
     // again from inside its own compilation.
     bool compiling_ = false;
-    /// Set while compileAsProgram() builds a program of its own from this module: the graph of
-    /// that program is not the graph the module was loaded as part of, so setProgramGraph must
-    /// not replace it. Written only by the loader.
-    bool buildingAProgramOfItsOwn_ = false;
     // A `.cml` found beside a `.cmo` of its name declares that C++ module's operators
     // (design principles 9.4, step 1): its top-level functions have no body and
     // `implementation_` is the C++ module, kept alive for its executors and operator traits.
@@ -142,10 +138,12 @@ class UserDefinedModule : public Module {
     bool compileAsLibrary();
     /**
      * Compiles the module as a program of its own whose entry is the exported function
-     * `entryFunction` (a pass written in Camel: src/kernel/execute/camel_pass.cpp), by a graph
-     * builder of its own. `Built` with `root` set to its root graph -- opaque, since the kernel
-     * names no compile graph -- `NoSuchFunction` or `NotAFunction` when the export table has no
-     * such function, `Failed` when the module does not compile (its diagnostics say why).
+     * `entryFunction` (a pass written in Camel: src/kernel/execute/camel_pass.cpp), by the graph
+     * builder of the context, which builds one program after another. `Built` with `root` set to
+     * its root graph and `programAssembly` to its assembly -- both opaque, since the kernel names
+     * no compile graph -- `NoSuchFunction` or `NotAFunction` when the export table has no such
+     * function, `Failed` when the module does not compile (its diagnostics say why). The caller
+     * holds the assembly and hands it to the encode of that program.
      *
      * The program is the module, not the function: its root graph holds the top-level values of
      * the module and calls the function, so a module-level `let` -- a literal, an expression, or
@@ -154,17 +152,20 @@ class UserDefinedModule : public Module {
      * alone, as a definition library does, leaves its capture ports unbound: nothing computes
      * the values they stand for.
      *
-     * The build is a program of its own and does not replace the graph the module was loaded as
-     * part of; its builder is kept with the module, like the one of compileAsLibrary. The modules
-     * written in Camel that this one imports are declared to that builder, in import order, and
-     * built before it, so the pass may name what a Camel library exports.
+     * The build is a program of its own: its root is its own and holds its own units, while the
+     * modules it imports and their units are the ones the context already built (the program of
+     * its own reuses them). The graph the module was loaded as part of stays as it was. The
+     * modules written in Camel that this one imports are declared into the context's builder, in
+     * import order, and built before it when they are not built yet, so the pass may name what a
+     * Camel library exports.
      */
     ProgramStatus compileAsProgram(
         const std::string &entryFunction, std::string &problem, std::shared_ptr<void> &root,
+        std::shared_ptr<void> &programAssembly,
         camel::core::type::FunctionType *expected = nullptr);
     /// Called by the program's graph builder once the program is built: `root` is its root
-    /// graph (opaque), and the module is done. A program the module is the entry of only: while
-    /// compileAsProgram() builds a program of its own, the graph the module was loaded as part
+    /// graph (opaque), and the module is done. A program the module is the entry of only:
+    /// compileAsProgram()'s program does not set it, so the graph the module was loaded as part
     /// of stays as it was.
     void setProgramGraph(const std::shared_ptr<void> &root);
 

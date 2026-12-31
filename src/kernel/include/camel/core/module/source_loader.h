@@ -82,25 +82,29 @@ class SourceModuleLoader {
     }
 
     /// Builds and links the closure of the module `module` -- its unit and the units it imports,
-    /// on the graph builder of the program it belongs to. With `callEntry` the root graph calls
-    /// the program's entry (`main`, the module being the context's entry module); without it
-    /// this is a library's build, no entry call (see `UserDefinedModule::compileAsLibrary`). The
-    /// module is done when this returns true, having been handed the root graph through
-    /// `setProgramGraph`.
+    /// on the graph builder of the context (one builder for every program of the context). With
+    /// `callEntry` the root graph calls the program's entry (`main`, the module being the
+    /// context's entry module); without it this is a library's build, no entry call (see
+    /// `UserDefinedModule::compileAsLibrary`). Either way the program is the entry program: what
+    /// it builds joins that program's assembly, which the context holds. The module is done when
+    /// this returns true, having been handed the root graph through `setProgramGraph`.
     virtual bool buildClosure(UserDefinedModule &module, bool callEntry) = 0;
 
-    /// Compiles the module as a program of its own whose entry is `entryFunction` (see
-    /// `UserDefinedModule::compileAsProgram`); `root`, opaque, is the root graph it built.
-    virtual UserDefinedModule::ProgramStatus buildProgramOfItsOwn(
+    /// Builds the module as a program of its own whose entry is `entryFunction` (see
+    /// `UserDefinedModule::compileAsProgram`) on the context's builder: `root`, opaque, is the
+    /// root graph it built, and `programAssembly`, opaque, is that program's assembly, which the
+    /// caller holds and hands to `encodeProgram`.
+    virtual UserDefinedModule::ProgramStatus compileProgram(
         UserDefinedModule &module, const std::string &entryFunction, std::string &problem,
-        std::shared_ptr<void> &root, camel::core::type::FunctionType *expected) = 0;
+        std::shared_ptr<void> &root, std::shared_ptr<void> &programAssembly,
+        camel::core::type::FunctionType *expected) = 0;
 
     /// Resolves a host's call of the exported function `entryFunction` with arguments whose
     /// types are `argumentTypes` (see `UserDefinedModule::resolveHostCall`): `Built` with
     /// `instanceType` the concrete function type of the instance the types call for and
     /// `instanceKey` its compile-time instance key; `Failed` with the compile-time diagnostic
     /// (at the declaration, resolved against the module's file) handed back in `diagnostic`; and
-    /// `NoSuchFunction` / `NotAFunction` as `buildProgramOfItsOwn` reports them -- `NotAFunction`
+    /// `NoSuchFunction` / `NotAFunction` as `compileProgram` reports them -- `NotAFunction`
     /// here for a name that is no type-parameter generic function, which the host calls as an
     /// ordinary function.
     virtual UserDefinedModule::ProgramStatus resolveHostCall(
@@ -130,12 +134,13 @@ class SourceModuleLoader {
     /// program never holds two graphs of one id (the definition graphs of operators; see
     /// `camel/compile/gir/encode.h`). `programAssembly` is the program's assembly
     /// (`Builder::ProgramAssembly` in the compiler; opaque here): the units the program holds,
-    /// its root and its entry, which the encode reads. Empty for a program of its own, whose
-    /// encode reads the assembly of the builder that holds it.
+    /// its root and its entry, which the encode reads -- the entry program's for the encode of
+    /// the entry program, and the one `compileProgram` built for the encode of a program of its
+    /// own. Every encode names its program this way.
     virtual void encodeProgram(
         const std::shared_ptr<void> &graph, UserDefinedModule &module,
         camel::runtime::Program &program, bool freshIds,
-        const std::shared_ptr<void> &programAssembly = {}) = 0;
+        const std::shared_ptr<void> &programAssembly) = 0;
 
     /// The graph of `module`'s exported function `name` that takes `params` ordinary parameters
     /// and no `with` parameter: the definition graph of an operator

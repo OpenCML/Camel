@@ -717,6 +717,7 @@ a35781b26d5c9bd1 ok test/cases/bindings/python_broken.cml
 37463505511cf297 ok test/cases/bindings/python_generic.cml
 9b79caeae6e59834 ok test/cases/bindings/python_generic_err_underivable.cml
 99ae35f9b5a7ce63 ok test/cases/bindings/python_generic_err_when.cml
+daf9c0ca5d7aeb03 ok test/cases/bindings/python_programs.cml
 e9c601e6bab9f535 ok test/cases/bindings/python_rules.cml
 0036c156a9a6cdc5 ok test/cases/bindings/python_shapes.cml
 10c696666966a928 ok test/cases/bindings/python_stack.cml
@@ -1042,7 +1043,7 @@ d5e818c2eca46e88 ok test/cases/compile/copy_identity/plain.cml
 225f13c336a8001f ok test/cases/compile/copy_identity/shadowed.cml
 72a1155c2dcfe359 ok test/cases/compile/decorators/block_mismatch.cml
 4025179a9098f271 ok test/cases/compile/decorators/block_type_decorator.cml
-dffa82c6b4508891 ok test/cases/compile/decorators/blocks.cml
+f87d326369100c33 ok test/cases/compile/decorators/blocks.cml
 b86eb5d48810a281 no test/cases/compile/decorators/decorated_fact_refused.cml
 025db71ed87ac15c no test/cases/compile/decorators/decorated_namespace_refused.cml
 025db71ed87ac15c no test/cases/compile/decorators/decorated_rule_refused.cml

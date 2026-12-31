@@ -1608,7 +1608,7 @@ struct TypeChecker::Impl {
 
         bool
         takeConditionProblem(gct::TypedTree::ResolutionRecord::ConditionProblem &problem) override {
-            if (problem_.kind == gct::TypedTree::ResolutionRecord::ConditionProblem::Kind::None) {
+            if (problem_.outcome == gct::WhenOutcome::None) {
                 return false;
             }
             problem = problem_;
@@ -1634,10 +1634,9 @@ struct TypeChecker::Impl {
         }
 
         void setProblem(
-            gct::TypedTree::ResolutionRecord::ConditionProblem::Kind kind,
-            const std::string &subject, const std::string &detail, const gct::Node *condition,
-            const Candidate *candidate) {
-            problem_.kind        = kind;
+            gct::WhenOutcome outcome, const std::string &subject, const std::string &detail,
+            const gct::Node *condition, const Candidate *candidate) {
+            problem_.outcome     = outcome;
             problem_.declaration = conditionDeclaration(candidate);
             problem_.subject     = subject;
             problem_.detail      = detail;
@@ -1666,7 +1665,7 @@ struct TypeChecker::Impl {
                                               ? node->data()->type()->toString()
                                               : std::string("a value without a type");
                 setProblem(
-                    gct::TypedTree::ResolutionRecord::ConditionProblem::Kind::NotBool,
+                    gct::WhenOutcome::NotBool,
                     shown,
                     "the condition is not a bool",
                     node,
@@ -1696,7 +1695,7 @@ struct TypeChecker::Impl {
                                 return true;
                             }
                             setProblem(
-                                gct::TypedTree::ResolutionRecord::ConditionProblem::Kind::NotBool,
+                                gct::WhenOutcome::NotBool,
                                 name,
                                 "the 'with' parameter is not a bool",
                                 node,
@@ -1706,7 +1705,7 @@ struct TypeChecker::Impl {
                         }
                     }
                     setProblem(
-                        gct::TypedTree::ResolutionRecord::ConditionProblem::Kind::NeedsWithValue,
+                        gct::WhenOutcome::NeedsWithValue,
                         name,
                         "the call did not give a compile-time value for this 'with' parameter",
                         node,
@@ -1724,7 +1723,7 @@ struct TypeChecker::Impl {
                 return false;
             }
             setProblem(
-                gct::TypedTree::ResolutionRecord::ConditionProblem::Kind::UnknownName,
+                gct::WhenOutcome::UnknownName,
                 name,
                 "a condition sees the declaration's type parameters and 'with' parameters, not "
                 "its ordinary parameters or body",
@@ -1947,7 +1946,7 @@ struct TypeChecker::Impl {
                          failure.kind ==
                              camel::compile::const_eval::EvalProblem::ArgumentNotConstant)) {
                         setProblem(
-                            gct::TypedTree::ResolutionRecord::ConditionProblem::Kind::NotEvaluable,
+                            gct::WhenOutcome::NotEvaluable,
                             {},
                             failure.why,
                             conditionNode,

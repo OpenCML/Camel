@@ -150,6 +150,13 @@ bool Builder::inModule(
     if (&target != this) {
         return target.inModule(module, body, diags);
     }
+    // A rule's condition is evaluated at the run, outside any program's build: the helpers that
+    // instantiate the generic functions of the condition read the program through this builder,
+    // so the context's entry program's assembly (or the assembly a build already made current)
+    // is kept current while the body runs, as a build does, and the shared unit graphs hang from
+    // its root.
+    ProgramAssembly &assembly = declarationAssembly();
+    ProgramAssemblyScope activeAssembly(*this, assembly);
     GuardScope guardScope(*this);
     TagScope tagScope(*this);
     ResourceConflictScope conflictScope(*this);
@@ -251,10 +258,20 @@ Builder &Builder::builderFor(ModuleUnit &unit) {
         slot = std::unique_ptr<Builder>(new Builder(*program_, context_, unit));
     }
     // The unit's builder belongs to the program this builder holds and to the build this builder
-    // is in: the assembly reaches it as the program state already does (the handle is copied, the
-    // value is one).
-    slot->heldAssembly_ = heldAssembly_;
-    slot->assembly_     = assembly_;
+    // is in: the assembly reaches it as the program state already does, for as long as the build
+    // runs (the build clears it again when it returns).
+    slot->assembly_ = assembly_;
+    // A unit builder keeps the graph it stood in after its last build. When the program is another
+    // one (an entry build's unit builder used while a program of its own is built), it stands in
+    // that program's root now: a graph it makes before entering a unit (`instantiateGeneric`, a
+    // rule side) must hang from this root, not from the root of the program that built it last.
+    const compile_graph_ptr_t &root = slot->rootGraph();
+    if (root != nullptr &&
+        (slot->currGraph_ == nullptr ||
+         (slot->currGraph_ != root && slot->currGraph_->outerGraph() == nullptr &&
+          slot->currGraph_->name() == "__root__"))) {
+        slot->currGraph_ = root;
+    }
     return *slot;
 }
 
@@ -661,11 +678,15 @@ void Builder::reportUnitOwnership() const {
 // ---- Step one: declare ----
 
 void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnostics_ptr_t diags) {
-    ensureRootGraph();
-    // A module's catalogue declaration facts were read from its record by the context's program
-    // (the only program whose declarations are read from records before parsing): a program of
-    // its own declares the same module from the same facts.
-    adoptCatalogueDeclarations(*module);
+    // The declaration belongs to the program whose scope is current (a program of its own, which
+    // declared its modules before its build), or, outside any program's scope, to the context's
+    // entry program's assembly (the one the context holds). The scope keeps that assembly current
+    // while the declarations are read: a declaration's deep helpers read it, and the declarations
+    // stand the builder in the root of this assembly, so the block's ordinary function graphs are
+    // registered there before the declaration walk (a default above a declaration reads them).
+    ProgramAssembly &declaration = declarationAssembly();
+    ensureRootGraph(declaration);
+    ProgramAssemblyScope activeAssembly(*this, declaration);
     // The tags and resources a record states outside the declaration catalogue are declared
     // before the module's names are read: a declaration row of the module may name one of them.
     declareCatalogueAuxRows(module);
@@ -888,6 +909,12 @@ void Builder::declarePendingUnit(const module_ptr_t &module, ModuleUnit &unit, s
         target.declarePendingUnit(module, unit, from);
         return;
     }
+    // The rows are declarations of the program whose scope is current, or of the context's entry
+    // program outside any scope; the scope keeps that assembly current while they are read, as
+    // `declareModule` does for the unit's first declaration.
+    ProgramAssembly &declaration = declarationAssembly();
+    ensureRootGraph(declaration);
+    ProgramAssemblyScope activeAssembly(*this, declaration);
     // The declarations of the rows read on demand are read the way the unit's first declaration
     // read its declarations. The interface the unit froze when it was declared from the record's
     // interface stays, and the declaration record is not read again: the record stated the
@@ -1098,6 +1125,12 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
         }
         unit->topGraphInfo.present    = true;
         unit->topGraphInfo.topGraphId = camel::runtime::toValue(candidate.graph->graphId());
+        // The copies the last root held of these top nodes keep naming their unit node: the
+        // handles shared tables took from that root are read back as the unit's own and mapped to
+        // this root's copy below.
+        for (const auto &[top, oldRoot] : unit->topGraphInfo.nodeMap) {
+            program_->rootTopNodes_[oldRoot] = top;
+        }
         unit->topGraphInfo.nodeMap.clear();
         candidates.push_back(std::move(candidate));
     }
@@ -1135,6 +1168,12 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
                 }
             }
             return Resolved{programAssembly().root.get(), nodeIdOf(node)};
+        }
+        if (const auto copy = program_->rootTopNodes_.find(node);
+            copy != program_->rootTopNodes_.end()) {
+            // A node of a root spliced earlier is this unit node's copy: what it stands for in
+            // this program is the copy this splice makes.
+            return resolve(copy->second, depth + 1);
         }
         if (isTopLevelGraph(graph)) {
             if (capturePorts.contains(node)) {
@@ -1217,6 +1256,8 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
                 programAssembly().root->registerOperTarget(rootHandle, *oper);
             }
             candidate.unit->topGraphInfo.nodeMap.emplace_back(node, rootHandle);
+            program_->rootTopNodes_[rootHandle] = node;
+            program_->topNodeRoots_[node]       = rootHandle;
         }
         for (const compile_graph_ptr_t &sub : candidate.graph->subGraphs()) {
             if (sub == nullptr || sub == programAssembly().root) {
@@ -1343,6 +1384,16 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
         const node_handle_t rootHandle = programAssembly().root->view().ref(rootId);
         if (rootHandle != nullptr) {
             remap.emplace(port, rootHandle);
+        }
+    }
+    // The shared tables (a unit's name scope and exported values, capture origins, the tables of
+    // top-level values) hold the previous root's copies of the unit top nodes: map each such copy
+    // to this root's copy of the same unit node, so no handle a unit shares names a root of a
+    // program other than the one being encoded.
+    for (const auto &[oldRootNode, topNode] : program_->rootTopNodes_) {
+        const auto top = remap.find(topNode);
+        if (top != remap.end()) {
+            remap.emplace(oldRootNode, top->second);
         }
     }
     const auto mapNode = [&](node_handle_t node) -> node_handle_t {
@@ -1758,56 +1809,85 @@ void Builder::buildTopLevelValues(ModuleUnit &unit) {
 // ---- Steps two and three for a closure of units ----
 
 bool Builder::buildClosure(
-    const module_ptr_t &module, bool callEntry, const std::string *entryFunction,
-    FunctionType *expected) {
-    // Only the program's own build reads the cache and marks a program being compiled: a
+    const module_ptr_t &module, bool callEntry, ProgramAssembly &assembly,
+    const std::string *entryFunction, FunctionType *expected, std::string *problem) {
+    // Only the entry program's own build reads the cache and marks a program being compiled: a
     // library, and a library built as a program of its own, are compiled apart from it.
     cacheReadEnabled_ = callEntry && entryFunction == nullptr;
     if (cacheReadEnabled_) {
         cacheProgram_ = true;
     }
-    ensureRootGraph();
+    // The assembly the build fills is the one its caller made and holds: the entry program's (the
+    // context holds it) or a program of its own (the caller of compileProgram holds it). The
+    // build's deep helpers read it while the build runs; the scope restores what was there
+    // before, so nothing outside a build or an encode reads a program the builder does not own.
+    ProgramAssemblyScope activeAssembly(*this, assembly);
+    ensureRootGraph(assembly);
+    // A program whose modules were all declared by an earlier program (the entry program imported
+    // them) reaches here with its root made only now: the scope above could not stand the builder
+    // in a root that did not exist yet, so it does so here, before anything this program builds
+    // hangs a graph from the builder's current graph.
+    std::unordered_set<const ModuleUnit *> closureUnits;
+    if (callEntry) {
+        std::vector<ModuleUnit *> pending;
+        if (auto found = program_->units_.find(module.get());
+            found != program_->units_.end() && found->second != nullptr) {
+            pending.push_back(found->second.get());
+        }
+        while (!pending.empty()) {
+            ModuleUnit *unit = pending.back();
+            pending.pop_back();
+            if (!closureUnits.insert(unit).second) {
+                continue;
+            }
+            for (const camel::core::module::Module *dependency :
+                 unit->module->dependencyModules()) {
+                if (auto found = program_->units_.find(dependency);
+                    found != program_->units_.end() && found->second != nullptr) {
+                    pending.push_back(found->second.get());
+                }
+            }
+        }
+        if (context_ != nullptr && context_->preludeModule() != nullptr) {
+            if (auto found = program_->units_.find(context_->preludeModule().get());
+                found != program_->units_.end() && found->second != nullptr) {
+                closureUnits.insert(found->second.get());
+            }
+        }
+    }
+    attachSharedGraphsToRoot(callEntry ? &closureUnits : nullptr);
     const auto entryIt = program_->units_.find(module.get());
     if (entryIt == program_->units_.end()) {
         if (callEntry && entryFunction == nullptr) {
             cacheEntryCompiling_ = false;
         }
         return false;
-    }
-    // The assembly this build works on: the program this builder holds (made by ensureRootGraph
-    // above). The build's units and its link read it; nothing is swapped into a shared field.
-    ProgramAssembly &assembly = assembly_ != nullptr ? *assembly_ : ensureHeldAssembly();
-    struct ActiveAssembly {
-        Builder &builder;
-        ProgramAssembly *outer;
-        ActiveAssembly(Builder &builder, ProgramAssembly &assembly)
-            : builder(builder), outer(builder.assembly_) {
-            builder.assembly_ = &assembly;
-        }
-        ~ActiveAssembly() { builder.assembly_ = outer; }
-    } activeAssembly(*this, assembly);
-    // The entry unit's own builder builds its closure, its link and its entry call; the tables
+    } // The entry unit's own builder builds its closure, its link and its entry call; the tables
     // the program shares are the same tables this builder reaches.
     Builder &target = builderFor(*entryIt->second);
-    if (&target != this) {
-        const bool ok = target.buildClosure(module, callEntry, entryFunction, expected);
-        if (entryFunction != nullptr) {
-            libraryEntryProblem_ = target.libraryEntryProblem_;
-            if (ok) {
-                // The program's builder is the one that owns the library's root graph; it says
-                // whose entry the program was built for as well as the entry unit's builder does.
-                libraryEntryFunction_ = *entryFunction;
-                libraryEntryModule_ =
-                    context_ != nullptr ? context_->moduleIdentity(*module) : module->name();
+    // A unit builder reads the assembly only while the build runs: the scope object above handed
+    // it over, and it is taken back here, so no reader after the build finds a program through
+    // the builder.
+    const auto releaseUnitAssemblies = [&]() {
+        for (auto &entry : program_->unitBuilders_) {
+            if (entry.second != nullptr) {
+                entry.second->assembly_ = nullptr;
             }
         }
+    };
+    if (&target != this) {
+        const bool ok =
+            target.buildClosure(module, callEntry, assembly, entryFunction, expected, problem);
+        releaseUnitAssemblies();
         if (callEntry && entryFunction == nullptr) {
             cacheEntryCompiling_ = false;
         }
         return ok;
     }
     if (entryFunction == nullptr) {
-        const bool built = buildUnits(*entryIt->second, callEntry, assembly);
+        const bool built =
+            buildUnits(*entryIt->second, callEntry, assembly, nullptr, nullptr, nullptr);
+        releaseUnitAssemblies();
         if (callEntry) {
             // The entry program is done: a library built later reads its source as before.
             cacheEntryCompiling_ = false;
@@ -1818,20 +1898,12 @@ bool Builder::buildClosure(
         return built;
     }
     // A library used as a program of its own: the entry call is made by the entry unit's builder,
-    // which holds the per-build state of that unit; the program's caller still reads the problem
-    // from this builder.
-    libraryEntryFunction_ = *entryFunction;
-    libraryEntryModule_ = context_ != nullptr ? context_->moduleIdentity(*module) : module->name();
-    libraryEntryExpected_ = expected;
-    struct ClearEntryFunction {
-        std::string &name;
-        FunctionType *&expected;
-        ~ClearEntryFunction() {
-            name.clear();
-            expected = nullptr;
-        }
-    } clearEntryFunction{libraryEntryFunction_, libraryEntryExpected_};
-    return buildUnits(*entryIt->second, true, assembly);
+    // which holds the per-build state of that unit; `problem` carries why a generic entry has no
+    // instance for the type it was asked for.
+    const bool built =
+        buildUnits(*entryIt->second, true, assembly, entryFunction, expected, problem);
+    releaseUnitAssemblies();
+    return built;
 }
 
 auto Builder::programUnits(const ProgramAssembly &assembly) const
@@ -2367,12 +2439,14 @@ bool Builder::buildFrom(ModuleUnit &unit) {
     // that body, loaded at this program's encoding, and only its top-level values, the captures
     // its cached graphs record and its rules are built here.
     if (buildUnitWithTakenBody(unit)) {
+        unit.built = true;
         return true;
     }
     // The cache's question is asked here, after the module is declared and its imports are known
     // (the imports were built before it, so their interfaces are fingerprints the key can use). A
     // hit does not open the per-unit `gir` row: no function body of the unit is built.
     if (readUnitFromTheCache(unit)) {
+        unit.built = true;
         return true;
     }
     if (program_ != nullptr && unit.module != nullptr &&
@@ -2430,6 +2504,7 @@ bool Builder::buildFrom(ModuleUnit &unit) {
         effects().withHost(*this).publishInferredResources(unit);
         finishUnitCache(unit);
     }
+    unit.built = true;
     return !inError(&unit);
 }
 
@@ -2488,16 +2563,25 @@ void Builder::checkUnitOutput(const ModuleUnit &unit) {
 
 Builder::ProgramAssembly &Builder::assembleProgram(
     ModuleUnit &entryUnit, const std::string *entryFunction, bool callEntry,
-    const std::vector<ModuleUnit *> &spliceUnits, ProgramAssembly &assembly) {
+    const std::vector<ModuleUnit *> &spliceUnits, ProgramAssembly &assembly, FunctionType *expected,
+    std::string *problem) {
     // The entry's builder assembles the program; another unit's builder links a library's closure
     // into the builder the program shares, which is why the body below reaches the same tables.
     Builder &entryBuilder = builderFor(entryUnit);
     if (&entryBuilder != this) {
-        return entryBuilder
-            .assembleProgram(entryUnit, entryFunction, callEntry, spliceUnits, assembly);
+        return entryBuilder.assembleProgram(
+            entryUnit,
+            entryFunction,
+            callEntry,
+            spliceUnits,
+            assembly,
+            expected,
+            problem);
     }
     if (entryFunction != nullptr) {
-        libraryEntryFunction_ = *entryFunction;
+        // The program is a library used through its own entry: its tables are the library's, and
+        // they are attached to the program the encode makes.
+        assembly.entryFunction = *entryFunction;
     }
     UnitContext context(*this, entryUnit);
     // The captures a call in a top graph is still owed are linked there first: the root holds
@@ -2509,17 +2593,20 @@ Builder::ProgramAssembly &Builder::assembleProgram(
     // reference to a top value of another unit meets that unit's root node.
     spliceUnitTopGraphs(spliceUnits);
     if (callEntry) {
-        buildEntryCall();
+        buildEntryCall(entryFunction, expected, problem);
         linkCaptureSites();
     }
     return assembly;
 }
 
-bool Builder::buildUnits(ModuleUnit &entry, bool callEntry, ProgramAssembly &assembly) {
+bool Builder::buildUnits(
+    ModuleUnit &entry, bool callEntry, ProgramAssembly &assembly, const std::string *entryFunction,
+    FunctionType *expected, std::string *problem) {
     // A program's units, its link and its entry call are built by the entry unit's builder.
     Builder &entryBuilder = builderFor(entry);
     if (&entryBuilder != this) {
-        return entryBuilder.buildUnits(entry, callEntry, assembly);
+        return entryBuilder
+            .buildUnits(entry, callEntry, assembly, entryFunction, expected, problem);
     }
     // From here on this builder answers the `match type` cases whose guards decide them, and those
     // whose case names a tag: the type layer asks for the answer while it selects a case, and only
@@ -2615,8 +2702,13 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry, ProgramAssembly &ass
         return unit->failed || (unit->diags && unit->diags->hasErrors());
     };
     // Every unit of the closure builds its own declarations, its top-level values into its own
-    // top graph, the entry's included; the entry is last in the import order.
+    // top graph, the entry's included; the entry is last in the import order. A unit another
+    // program of the builder already built (an import both programs hold, a hit the entry program
+    // took from the cache) is reused as it stands: a unit builds once.
     for (ModuleUnit *unit : order) {
+        if (unit->built) {
+            continue;
+        }
         builderFor(*unit).buildFrom(*unit);
     }
     bool ok = std::none_of(spliceUnits.begin(), spliceUnits.end(), inError);
@@ -2630,7 +2722,14 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry, ProgramAssembly &ass
             // The top graphs are spliced into the root in unit order, every direct call gets the
             // captures of its callee, the entry call is made once `main` has all of its captures,
             // and then the captures that call needed: `assembleProgram`.
-            (void)assembleProgram(entry, nullptr, callEntry, assemblyUnits, assembly);
+            (void)assembleProgram(
+                entry,
+                entryFunction,
+                callEntry,
+                assemblyUnits,
+                assembly,
+                expected,
+                problem);
         } catch (const BuildAbortException &) {
             ok = false;
         } catch (Diagnostic &d) {
@@ -2751,9 +2850,14 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry, ProgramAssembly &ass
     }
 
     if (ok) {
-        for (ModuleUnit *unit : order) {
-            if (auto userModule = std::dynamic_pointer_cast<UserDefinedModule>(unit->module)) {
-                userModule->setProgramGraph(assembly.root);
+        // A library used as a program of its own does not make its modules the entry modules of
+        // a program: their graph in the program that loaded them stays theirs, and only the
+        // entry program's build (and a library build that links into it) hands a root graph out.
+        if (entryFunction == nullptr) {
+            for (ModuleUnit *unit : order) {
+                if (auto userModule = std::dynamic_pointer_cast<UserDefinedModule>(unit->module)) {
+                    userModule->setProgramGraph(assembly.root);
+                }
             }
         }
     }
@@ -2941,16 +3045,17 @@ std::unordered_map<std::string, std::string> Builder::moduleIdentitiesByName() c
     return byName;
 }
 
-void Builder::fillUnitManifest(ModuleUnit &unit, const ProgramAssembly &assembly) {
+void Builder::fillUnitManifest(const ModuleUnit &unit, const ProgramAssembly &assembly) {
     fillUnitManifest(unit, moduleIdentitiesByName(), assembly);
 }
 
 void Builder::fillUnitManifest(
-    ModuleUnit &unit, const std::unordered_map<std::string, std::string> &moduleIdentityByName,
+    const ModuleUnit &unit,
+    const std::unordered_map<std::string, std::string> &moduleIdentityByName,
     const ProgramAssembly &assembly) {
     UnitManifest manifest;
     if (unit.module == nullptr) {
-        unit.manifest = std::move(manifest);
+        assembly.manifests[&unit] = std::move(manifest);
         return;
     }
     const auto identityOfModule = [&](const camel::core::module::Module *module,
@@ -3550,9 +3655,8 @@ void Builder::fillUnitManifest(
     for (const auto &[top, root] : unit.topGraphInfo.nodeMap) {
         manifest.topSegment.nodeMap.emplace_back(nodeIdOf(top), nodeIdOf(root));
     }
-    manifest.filled = true;
-    unit.manifest   = std::move(manifest);
-    reportUnitManifestRows(unit.manifest);
+    assembly.manifests[&unit] = std::move(manifest);
+    reportUnitManifestRows(assembly.manifests[&unit]);
 }
 
 void Builder::fillUnitManifests(
@@ -3566,17 +3670,17 @@ void Builder::fillUnitManifests(
             fillUnitManifest(*unit, moduleIdentityByName, assembly);
         }
     }
-    reportProgramManifest(&assembly);
+    reportProgramManifest(assembly);
 }
 
 std::vector<Builder::UnitManifest>
-Builder::unitManifests(bool allUnits, const ProgramAssembly *assembly) {
-    const ProgramAssembly &chosen          = assembly != nullptr ? *assembly : programAssembly();
+Builder::unitManifests(const ProgramAssembly &assembly, bool allUnits) {
+    const ProgramAssembly &chosen          = assembly;
     const std::vector<ModuleUnit *> &order = allUnits ? program_->unitOrder_ : programUnits(chosen);
     std::unordered_map<std::string, std::string> moduleIdentityByName;
     bool haveIdentities = false;
     for (ModuleUnit *unit : order) {
-        if (unit != nullptr && !unit->manifest.filled) {
+        if (unit != nullptr && chosen.manifests.find(unit) == chosen.manifests.end()) {
             if (!haveIdentities) {
                 moduleIdentityByName = moduleIdentitiesByName();
                 haveIdentities       = true;
@@ -3588,15 +3692,15 @@ Builder::unitManifests(bool allUnits, const ProgramAssembly *assembly) {
     manifests.reserve(order.size());
     for (ModuleUnit *unit : order) {
         if (unit != nullptr) {
-            manifests.push_back(unit->manifest);
+            manifests.push_back(chosen.manifests.at(unit));
         }
     }
     return manifests;
 }
 
-Builder::ProgramManifest Builder::programManifest(bool allUnits, const ProgramAssembly *assembly) {
+Builder::ProgramManifest Builder::programManifest(const ProgramAssembly &assembly, bool allUnits) {
     ProgramManifest result;
-    result.units               = unitManifests(allUnits, assembly);
+    result.units               = unitManifests(assembly, allUnits);
     const auto mergeRequesters = [](UnitManifest::InstanceRow &into,
                                     const UnitManifest::InstanceRow &from) {
         for (const std::string &requester : from.requesters) {
@@ -3638,11 +3742,11 @@ Builder::ProgramManifest Builder::programManifest(bool allUnits, const ProgramAs
     return result;
 }
 
-void Builder::reportProgramManifest(const ProgramAssembly *assembly) {
+void Builder::reportProgramManifest(const ProgramAssembly &assembly) {
     if (!manifestRowsRequested()) {
         return;
     }
-    reportProgramManifestRows(programManifest(false, assembly));
+    reportProgramManifestRows(programManifest(assembly, false));
 }
 
 } // namespace camel::compile::gir

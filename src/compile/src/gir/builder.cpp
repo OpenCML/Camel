@@ -26,6 +26,7 @@
 
 #include "camel/utils/str.h"
 #include "camel/utils/type.h"
+
 #include "core/module/entity_internal.h"
 #include <iostream>
 
@@ -51,10 +52,6 @@ using namespace camel::core::type;
 
 namespace camel::compile::gir {
 
-Builder::Builder(const camel::core::context::context_ptr_t &context)
-    : context_(camel::core::context::Context::handleOf(context)),
-      draftOwners_(&ensureDraftOwners(*context_)), draftOwnersScope_(*draftOwners_),
-      programStorage_(std::make_unique<ProgramState>()), program_(programStorage_.get()) {}
 Builder::Builder(
     const camel::core::context::context_ptr_t &context,
     camel::core::module::ProgramExports &exports)
@@ -69,8 +66,7 @@ camel::compile::cache::UnitCacheImages &Builder::unitCacheImages() {
     return *static_cast<camel::compile::cache::UnitCacheImages *>(slot.get());
 }
 
-void Builder::ensureRootGraph() {
-    ProgramAssembly &assembly = assembly_ != nullptr ? *assembly_ : ensureHeldAssembly();
+void Builder::ensureRootGraph(ProgramAssembly &assembly) {
     if (assembly.root) {
         return;
     }
@@ -90,23 +86,182 @@ void Builder::ensureRootGraph() {
 }
 
 compile_graph_ptr_t Builder::rootGraph() const {
-    const ProgramAssembly *assembly = assembly_ != nullptr ? assembly_ : heldAssembly_.get();
-    return assembly != nullptr ? assembly->root : nullptr;
+    return assembly_ != nullptr ? assembly_->root : nullptr;
 }
 
 Builder::ProgramAssembly &Builder::programAssembly() const {
-    return assembly_ != nullptr ? *assembly_ : *heldAssembly_;
+    GUARD(assembly_ != nullptr, "A builder reads its program's assembly only while a build runs.");
+    return *assembly_;
 }
 
-const std::shared_ptr<Builder::ProgramAssembly> &Builder::assemblyHandle() const {
-    return heldAssembly_;
+Builder::ProgramAssembly &Builder::declarationAssembly() {
+    return assembly_ != nullptr ? *assembly_ : entryAssembly();
 }
 
-Builder::ProgramAssembly &Builder::ensureHeldAssembly() {
-    if (!heldAssembly_) {
-        heldAssembly_ = std::make_shared<ProgramAssembly>();
+node_handle_t Builder::canonicalTopNode(node_handle_t node) const {
+    if (node == nullptr || program_ == nullptr) {
+        return node;
     }
-    return *heldAssembly_;
+    const auto copy         = program_->rootTopNodes_.find(node);
+    const node_handle_t top = copy != program_->rootTopNodes_.end() ? copy->second : node;
+    if (!program_->topNodeRoots_.contains(top)) {
+        return top;
+    }
+    // A value of a unit's top level has one node in the unit's own top graph and a copy in the
+    // root of every program that made one. A reader of the program being built (or run) is
+    // answered with this program's copy when the root has made it yet; before the splice it is
+    // still the unit's own node, which the splice maps. A node of another program's root is read
+    // back as the unit's node first, so a table a former program filled never names a node of
+    // this program's build by the wrong root.
+    const compile_graph_ptr_t &root = assembly_ != nullptr ? assembly_->root : nullptr;
+    if (root != nullptr && nodeGraphOf(top) != root.get()) {
+        for (const auto &[rootNode, unitNode] : program_->rootTopNodes_) {
+            if (unitNode == top && nodeGraphOf(rootNode) == root.get()) {
+                return rootNode;
+            }
+        }
+    }
+    return top;
+}
+
+void Builder::attachSharedGraphsToRoot(const std::unordered_set<const ModuleUnit *> *programUnits) {
+    if (program_ == nullptr || assembly_ == nullptr || assembly_->root == nullptr) {
+        return;
+    }
+    const compile_graph_ptr_t &root = assembly_->root;
+    // A builder that was left standing in the root of another program (the entry program's while
+    // a build, or a run's rule, took the unit's builder) builds in this program's root now: a
+    // graph it makes beside the builder (a rule side, an instance) must hang from this root, not
+    // from the root the previous program left it standing in.
+    if (currGraph_ == nullptr || (currGraph_ != root && currGraph_->outerGraph() == nullptr &&
+                                  currGraph_->name() == "__root__")) {
+        currGraph_ = root;
+    }
+    // Only the units of the program being built hang their graphs under its root: a module only
+    // another program imported keeps its graphs under that program's root. A build passes its
+    // entry's closure; a scope inside an assembled program reads the assembly's units; a scope
+    // during the declaration of a program of its own reads the closure of the module being
+    // declared.
+    std::unordered_set<const ModuleUnit *> closure;
+    const std::unordered_set<const ModuleUnit *> *allowedUnits = programUnits;
+    if (allowedUnits == nullptr && !assembly_->units.empty()) {
+        allowedUnits = &assembly_->unitSet;
+    } else if (allowedUnits == nullptr && program_->programClosureRoot_ != nullptr) {
+        std::vector<ModuleUnit *> pending;
+        const auto include = [&](const camel::core::module::Module *module) {
+            if (module == nullptr) {
+                return;
+            }
+            if (auto found = program_->units_.find(module);
+                found != program_->units_.end() && found->second != nullptr) {
+                pending.push_back(found->second.get());
+            }
+        };
+        include(program_->programClosureRoot_);
+        if (pending.empty()) {
+            for (const camel::core::module::Module *dependency :
+                 program_->programClosureRoot_->dependencyModules()) {
+                include(dependency);
+            }
+        }
+        if (context_ != nullptr && context_->preludeModule() != nullptr) {
+            include(context_->preludeModule().get());
+        }
+        while (!pending.empty()) {
+            ModuleUnit *unit = pending.back();
+            pending.pop_back();
+            if (!closure.insert(unit).second) {
+                continue;
+            }
+            for (const camel::core::module::Module *dependency :
+                 unit->module->dependencyModules()) {
+                include(dependency);
+            }
+        }
+        allowedUnits = &closure;
+    }
+    if (programUnits != nullptr) {
+        for (const ModuleUnit *unit : *programUnits) {
+            if (unit != nullptr && unit->topGraph != nullptr && unit->topGraph != root) {
+                unit->topGraph->setOuterGraph(root);
+            }
+        }
+    } else if (!assembly_->units.empty()) {
+        for (ModuleUnit *unit : assembly_->units) {
+            if (unit != nullptr && unit->topGraph != nullptr && unit->topGraph != root) {
+                unit->topGraph->setOuterGraph(root);
+            }
+        }
+    } else if (allowedUnits != nullptr) {
+        for (const ModuleUnit *unit : *allowedUnits) {
+            if (unit != nullptr && unit->topGraph != nullptr && unit->topGraph != root) {
+                unit->topGraph->setOuterGraph(root);
+            }
+        }
+    } else {
+        for (const auto &entry : program_->units_) {
+            ModuleUnit *unit = entry.second.get();
+            if (unit != nullptr && unit->topGraph != nullptr && unit->topGraph != root) {
+                unit->topGraph->setOuterGraph(root);
+            }
+        }
+    }
+    for (const auto &[graph, owner] : program_->rootSubGraphOwners_) {
+        if (graph == nullptr || graph == root.get()) {
+            continue;
+        }
+        if (allowedUnits != nullptr && (owner == nullptr || !allowedUnits->contains(owner))) {
+            continue;
+        }
+        // A top-level graph of a unit is a direct subgraph of the program's root: the root being
+        // built owns the list, so it is taken out of the list of the root that owned it last and
+        // put in this one. The encoder reads the root's list as the program's top-level graphs;
+        // a graph left in the old list while hanging from this root would be encoded with the
+        // other program's root.
+        compile_graph_ptr_t shared;
+        for (const compile_graph_ptr_t &sub : root->subGraphs()) {
+            if (sub.get() == graph) {
+                shared = sub;
+                break;
+            }
+        }
+        const compile_graph_ptr_t old = graph->outerGraph();
+        if (shared == nullptr && old != nullptr) {
+            for (const compile_graph_ptr_t &sub : old->subGraphs()) {
+                if (sub.get() == graph) {
+                    shared = sub;
+                    break;
+                }
+            }
+        }
+        if (shared == nullptr) {
+            graph->setOuterGraph(root);
+            continue;
+        }
+        if (old != nullptr && old != root) {
+            old->eraseSubGraph(shared);
+        }
+        root->addSubGraph(shared);
+        graph->setOuterGraph(root);
+    }
+}
+
+Builder::ProgramClosureScope::ProgramClosureScope(
+    Builder &builder, const camel::core::module::Module *module)
+    : builder_(builder), outer_(builder.program_->programClosureRoot_) {
+    builder_.program_->programClosureRoot_ = module;
+}
+
+Builder::ProgramClosureScope::~ProgramClosureScope() {
+    builder_.program_->programClosureRoot_ = outer_;
+}
+
+Builder::ProgramAssembly &Builder::entryAssembly() {
+    auto &handle = context_->entryProgramAssembly();
+    if (!handle) {
+        handle = std::make_shared<ProgramAssembly>();
+    }
+    return *static_cast<ProgramAssembly *>(handle.get());
 }
 
 void Builder::noteGraphCreator(DraftGraphBuilder *graph) {
@@ -159,14 +314,16 @@ compile_graph_ptr_t Builder::ensureUnitTopGraph(ModuleUnit &unit) {
     return unit.topGraph;
 }
 
-void Builder::buildEntryCall() {
+void Builder::buildEntryCall(
+    const std::string *entryFunction, FunctionType *expected, std::string *problem) {
     // A program is entered at `main`; a library built as a program of its own (`buildClosure` with
     // an entry function) at the function the caller runs, which is an ordinary top-level function
-    // of the module.
-    const std::string entryName =
-        libraryEntryFunction_.empty() ? std::string("main") : libraryEntryFunction_;
+    // of the module. The entry function comes from the program's caller and is not kept by the
+    // builder: the program's assembly (`ProgramAssembly::entryFunction`) says what it is.
+    const bool isLibraryEntry      = entryFunction != nullptr;
+    const std::string entryName    = isLibraryEntry ? *entryFunction : std::string("main");
     compile_graph_ptr_t entryGraph = nullptr;
-    if (libraryEntryFunction_.empty()) {
+    if (!isLibraryEntry) {
         if (auto decoratedMain = decoratedGraphAt(entryName)) {
             entryGraph = *decoratedMain;
         } else if (auto gv = graphsAt(entryName); gv.has_value() && !gv.value()->empty()) {
@@ -198,7 +355,7 @@ void Builder::buildEntryCall() {
                 ? currentUnit()->module.get()
                 : module_.get();
         if (module != nullptr) {
-            const Reference entryRef(libraryEntryFunction_);
+            const Reference entryRef(*entryFunction);
             using Access = camel::core::module::detail::EntityAccess;
             if (auto entity = exports().exportedEntity(*module, entryRef);
                 entity.has_value() && Access::isGraphSet(*entity)) {
@@ -207,7 +364,7 @@ void Builder::buildEntryCall() {
                     entryGraph = asCompileGraph((*set)[0]);
                 }
             }
-            if (entryGraph == nullptr && libraryEntryExpected_ == nullptr) {
+            if (entryGraph == nullptr && expected == nullptr) {
                 entryGraph = asCompileGraph(exports().exportedGraphHandle(*module, entryRef));
                 if (entryGraph == nullptr) {
                     // A resource-generic export of a program of its own: the entity the table
@@ -239,7 +396,7 @@ void Builder::buildEntryCall() {
             }
         }
     }
-    if (entryGraph == nullptr && libraryEntryExpected_ != nullptr) {
+    if (entryGraph == nullptr && expected != nullptr) {
         // A pass is a generic function of the function it transforms (`(f: F) => F!`, design
         // principles 10.1): the entry is its instance that is a function of the expected type.
         if (auto group = genericAt(entryName); group.has_value()) {
@@ -247,11 +404,13 @@ void Builder::buildEntryCall() {
                 for (const generic_template_ptr_t &tmpl : *templates) {
                     std::string why;
                     if (compile_graph_ptr_t instance =
-                            instantiateGenericAs(tmpl, libraryEntryExpected_, tmpl->func, why)) {
+                            instantiateGenericAs(tmpl, expected, tmpl->func, why)) {
                         entryGraph = instance;
                         break;
                     }
-                    libraryEntryProblem_ = why;
+                    if (problem != nullptr) {
+                        *problem = why;
+                    }
                 }
             }
         }
@@ -278,7 +437,7 @@ void Builder::buildEntryCall() {
                 // function: a Camel pass compiled on demand, such as stdlib/rules.cml) has its own
                 // entry function, and recording it would move every later diagnostic about the
                 // running program to that library's source.
-                if (libraryEntryFunction_.empty()) {
+                if (!isLibraryEntry) {
                     sourceContext->debugMap().registerEntryOrigin(mainOrigin);
                 }
             }
@@ -322,14 +481,14 @@ void Builder::buildEntryCall() {
                     programAssembly()
                         .root->addPortNode(isVar ? TupleType::cell(type) : type, name, false));
             }
-            if (!libraryEntryFunction_.empty()) {
+            if (isLibraryEntry) {
                 // A library built as a program of its own has the signature of the function it
                 // runs: whoever calls its root (the pass runner) supplies the same arguments and
                 // reads the same result as from a call of that function.
                 rootTypeFactory.setExitType(entryType->exitType());
             }
             programAssembly().root->setFuncType(rootTypeFactory.build());
-        } else if (!libraryEntryFunction_.empty()) {
+        } else if (isLibraryEntry) {
             FunctionTypeFactory rootTypeFactory;
             rootTypeFactory.setExitType(entryType->exitType());
             programAssembly().root->setFuncType(rootTypeFactory.build());
@@ -349,7 +508,7 @@ void Builder::buildEntryCall() {
             nodeIdOf(entryCall),
             nodeIdOf(entryCall),
             entryGraph->funcType()->exitType());
-    } else if (!libraryEntryFunction_.empty()) {
+    } else if (isLibraryEntry) {
         // The caller checked that the module exports this function before asking for the build;
         // its body is in error if it has no graph.
         throw BuildAbortException();
@@ -1419,7 +1578,11 @@ parameterPortOrigins(const context_ptr_t &context, const GCT::node_ptr_t &gct) {
 }
 
 void Builder::registerOrdinaryFunctionGraphs(const GCT::node_ptr_t &exec, std::size_t from) {
-    if (exec == nullptr || currGraph_ != programAssembly().root) {
+    // The declarations of the block this registration belongs to have not been walked yet; the
+    // placeholders are what a default read above a declaration finds, at the top level of a unit
+    // as in a body (a top-level declaration stands in a program's root as a body stands in its
+    // block's graph). Outside any root, and in another program's root, nothing is registered.
+    if (exec == nullptr || currGraph_ == nullptr || currGraph_ != programAssembly().root) {
         return;
     }
     // The declarations of the block this registration belongs to have not been walked yet, so

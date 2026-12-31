@@ -198,7 +198,17 @@ void publish(
     std::vector<camel::runtime::GCGraph *> encoded;
     std::unique_ptr<DeferredFunctionValues> deferred;
     std::vector<camel::runtime::GraphBlockDeferredFunctionValue> loaderDeferred;
+    // The program a rule instance is made from is the one current at the ask: the entry program's
+    // when the runtime asks for it (the one builder of the context built the rules of the entry
+    // closure and of the libraries beside it), and the program a build is making when a rule
+    // instance is published during that build. Its assembly names the units the instance's hit
+    // bodies are loaded from and the rows the tables are built from.
+    Builder::ProgramAssembly &assembly = Builder::of(context.handle()).declarationAssembly();
     if (owner != nullptr) {
+        // The encode may build the bodies of named function targets the cache hit left declared
+        // only: the scope keeps the entry program's assembly current for those deep helpers while
+        // the encode runs, as `buildClosure` does for a build, and restores it afterwards.
+        Builder::ProgramAssemblyScope activeAssembly(*owner, assembly);
         // A side that reaches a declaration graph of a unit the cache served reaches a
         // placeholder the hit left without a body: the load of the hit units' bodies and the
         // encode are the one call a program of its own takes (`encodeOwnProgramRoots`), so
@@ -208,6 +218,7 @@ void publish(
         if (!owner->encodeOwnProgramRoots(
                 *program,
                 roots,
+                assembly,
                 encoded,
                 why,
                 nullptr,
@@ -277,7 +288,7 @@ void publish(
         // rule's module, built from the declarations of the builder that holds the rule, so the
         // function values stay with the program that reads them and no other program's table is
         // borrowed.
-        owner->buildEnvTables(*program, true);
+        owner->buildEnvTables(*program, assembly, true);
         homeTable = homeTableOf(program, moduleKey);
     }
     if (homeTable != nullptr) {
@@ -850,6 +861,28 @@ size_t instanceAt(
     // A transform running on a scheduler worker can demand a rule instance without a Builder guard
     // being stack-active on that thread: the owner builder's handles name the context's registry.
     DraftOwnersScope ownersScope(ensureDraftOwners(context));
+    // A rule instance is built and encoded from the program current at the ask: instantiating
+    // its templates and encoding it are deep helpers that read the program through the context's
+    // and the owner's builders, so that program's assembly is kept current here, as a build's
+    // scope does for its own program, and restored when the ask returns. At the run no build is
+    // current and the program is the entry program's.
+    Builder *const ownerBuilder = static_cast<Builder *>(entry.owner);
+    struct OwnerAssemblyScope {
+        std::unique_ptr<Builder::ProgramAssemblyScope> contextScope;
+        std::unique_ptr<Builder::ProgramAssemblyScope> ownerScope;
+        OwnerAssemblyScope(Builder *owner, const camel::core::context::Context &context) {
+            Builder &contextBuilder           = Builder::of(context.handle());
+            Builder::ProgramAssembly &current = contextBuilder.declarationAssembly();
+            // The context's builder is the one a rule condition's evaluation runs on, and the
+            // owner's is the one the instance's templates are built on: both keep the program
+            // current at the ask (the entry program at the run, the program a build is making
+            // during that build) in scope.
+            contextScope = std::make_unique<Builder::ProgramAssemblyScope>(contextBuilder, current);
+            if (owner != nullptr && owner != &contextBuilder) {
+                ownerScope = std::make_unique<Builder::ProgramAssemblyScope>(*owner, current);
+            }
+        }
+    } ownerAssembly(ownerBuilder, context);
     ProgramRuleStore &store                     = storeOf(context, program);
     std::vector<GenericRuleInstance> &instances = store.instances[ruleId];
     const std::string withKey   = withArgumentsKey(with);

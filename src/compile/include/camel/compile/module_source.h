@@ -43,11 +43,4 @@ treeOf(const camel::core::module::UserDefinedModule &module);
 /// read of the source does. A program built from source has no such rows and nothing is read.
 void readPendingDeclarations(const camel::core::context::context_ptr_t &context);
 
-/// The assembly of the context's entry program (the program the entry module's build made: the
-/// units it holds, its root graph and its entry unit), as the opaque handle the entry program's
-/// encode takes. Empty before the entry module's program is built. The assembly belongs to the
-/// builder that built the program; a reader of the entry program names it here, and the encode
-/// reads it as a parameter.
-std::shared_ptr<void> entryProgramAssembly(const camel::core::context::context_ptr_t &context);
-
 } // namespace camel::compile

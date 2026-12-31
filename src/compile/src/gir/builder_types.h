@@ -31,6 +31,7 @@
 #include "core/module/entity_internal.h"
 
 #include "camel/compile/gct.h"
+#include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/rule_templates.h"
 #include "camel/compile/gir/value_entity.h"
@@ -195,23 +196,9 @@ inline GenericGroup *genericGroupOf(const generic_ref_t &ref) { return ref.group
 /// template asks `Builder::girTemplateOf`/`girTemplatesOfEntity`, which pairs each declaration
 /// template with the builder template registered for its function node.
 
-/// What a declaration's `when` condition says at one instantiation (design principles 6.4).
-/// The condition is a compile-time predicate over the declaration's type parameters and `with`
-/// parameters; it is evaluated when the declaration is instantiated or selected, never when it
-/// is parsed. A condition the compiler cannot answer is never taken for `true`.
-enum class WhenOutcome {
-    Holds,           // it is true
-    Fails,           // it is false: the declaration is not applicable here
-    NeedsWithValue,  // it reads a `with` parameter whose value the call did not give
-    NotBool,         // its value is not a bool
-    NotEvaluable,    // it is not a compile-time predicate (a runtime value, a user call, ...)
-    TypeNotConcrete, // a type query still sees a type variable
-    UnknownName,     // a name outside the declaration (an ordinary parameter, a body name, ...)
-    // A predicate call the condition cannot make, though the name exists.
-    NotImported,        // declared by a module this one does not import
-    NotCompileTime,     // imported, but not a generic function answered at compile time
-    PredicateAmbiguous, // two imports bring predicates of that name, and neither is chosen
-};
+/// The outcome of a declaration's `when` condition at one instantiation (typed_tree.h): the
+/// checker records the problem it found with the same values and the graph builder reads them.
+using WhenOutcome = gct::WhenOutcome;
 
 struct WhenResult {
     WhenOutcome outcome = WhenOutcome::NotEvaluable;

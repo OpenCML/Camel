@@ -392,9 +392,13 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::libraryFunction
     // ports are bound from values that were computed (design principles 14.1). The graph the
     // caller runs is that program's root; its signature is the function's.
     std::shared_ptr<void> rootGraph;
+    // The program's assembly: the builder the call builds on holds no program of its own, so the
+    // caller keeps the assembly the build filled and hands it to the encode that follows.
+    std::shared_ptr<void> programAssembly;
     UserDefinedModule::ProgramStatus status = UserDefinedModule::ProgramStatus::Failed;
     try {
-        status = module->compileAsProgram(functionName, problem, rootGraph, expected);
+        status =
+            module->compileAsProgram(functionName, problem, rootGraph, programAssembly, expected);
     } catch (const core::error::DiagnosticsLimitExceededBaseException &) {
         // The compile stopped at the diagnostics limit of the context. In a `--timeit` context
         // that limit is the first error, which is a property of the iteration, not of the
@@ -447,7 +451,7 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::libraryFunction
         problem.clear();
         return remember(std::nullopt, false, std::nullopt, what);
     }
-    service->loader->encodeProgram(rootGraph, *module, *program, true);
+    service->loader->encodeProgram(rootGraph, *module, *program, true, programAssembly);
     attachModuleTable(
         context_,
         program,
@@ -624,10 +628,16 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::hostFunction(
         return remember(std::move(entry));
     }
     std::shared_ptr<void> rootGraph;
+    std::shared_ptr<void> programAssembly;
     std::string buildProblem;
     UserDefinedModule::ProgramStatus built = UserDefinedModule::ProgramStatus::Failed;
     try {
-        built = module->compileAsProgram(functionName, buildProblem, rootGraph, instanceType);
+        built = module->compileAsProgram(
+            functionName,
+            buildProblem,
+            rootGraph,
+            programAssembly,
+            instanceType);
     } catch (const core::error::DiagnosticsLimitExceededBaseException &) {
         built = UserDefinedModule::ProgramStatus::Failed;
     }
@@ -656,7 +666,7 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::hostFunction(
         entry.lookup = what;
         return remember(std::move(entry));
     }
-    service->loader->encodeProgram(rootGraph, *module, *program, true);
+    service->loader->encodeProgram(rootGraph, *module, *program, true, programAssembly);
     attachModuleTable(
         context_,
         program,
@@ -750,7 +760,10 @@ DefinitionStore::Entry &DefinitionStore::build(core::OperId oper) {
     // Kept for as long as the context, refused or not: nothing else owns them.
     Program *program = context_.reserveProgram();
     program->setContext(context_.handle());
-    definitionLoader->encodeProgram(function, *module, *program, true);
+    // The function's graph is the entry program's (an operator definition is a declaration of the
+    // module there), so the program it is encoded into reads that program's assembly.
+    definitionLoader
+        ->encodeProgram(function, *module, *program, true, context_.entryProgramAssembly());
     attachModuleTable(
         context_,
         program,

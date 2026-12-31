@@ -669,6 +669,9 @@ Builder::ValueLookup Builder::resolveValueName(
         out              = std::move(*answer.found);
         out.importedName = true;
         out.builtinLayer = builtinLayer;
+        if (out.form == ValueLookup::Form::Node && out.node != nullptr) {
+            out.node = canonicalTopNode(out.node);
+        }
         return out;
     }
 

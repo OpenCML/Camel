@@ -34,6 +34,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+
 #include "camel/core/operator_names.h"
 #include "camel/runtime/program.h"
 
@@ -317,8 +318,8 @@ class BlockExecutor final : public Executor {
 /// program like any other, and nothing outside `test::block_body` reads the prefix. Do not move it
 /// into the compiler, the parser or a plan: a body becomes a body here only because a case asked
 /// this pass to read one. A source file that names no such function contributes no body, which is
-/// why the reading this pass started with (`test/cases/linear/loops/captures.cml`) still measures the
-/// bodies it always measured.
+/// why the reading this pass started with (`test/cases/linear/loops/captures.cml`) still measures
+/// the bodies it always measured.
 constexpr std::string_view kSourceBodyPrefix = "block_";
 
 /// The text of `path`, or the empty string when it cannot be read: a source file this pass cannot
@@ -399,7 +400,9 @@ camel::runtime::Program *BlockBodyTestPass::compileBody(
         parser);
     std::string problem;
     std::shared_ptr<void> root;
-    const auto status = module->compileAsProgram(function, problem, root, nullptr);
+    std::shared_ptr<void> programAssembly;
+    const auto status =
+        module->compileAsProgram(function, problem, root, programAssembly, nullptr);
     if (status != camel::core::module::UserDefinedModule::ProgramStatus::Built || !root) {
         os << std::format(
             "BLOCK_BODY failed to build the {}: status={} problem={}\n",
@@ -423,7 +426,7 @@ camel::runtime::Program *BlockBodyTestPass::compileBody(
     // The body as a program of its own, encoded by the same compiler and pinned to the context:
     // the module that built it ends with this call, and the graphs would go with it.
     camel::runtime::Program *body = context_->reserveProgram();
-    loader->encodeProgram(root, *module, *body, true);
+    loader->encodeProgram(root, *module, *body, true, programAssembly);
     context_->pinRuntimeProgram(body);
     return body;
 }

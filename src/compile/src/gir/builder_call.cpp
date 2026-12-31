@@ -2947,40 +2947,15 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         WhenResult verdict;
                         verdict.subject = problem.subject;
                         verdict.detail  = problem.detail;
-                        switch (problem.kind) {
-                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::NotBool:
-                            verdict.outcome = WhenOutcome::NotBool;
-                            break;
-                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::
-                            TypeNotConcrete:
-                            verdict.outcome = WhenOutcome::TypeNotConcrete;
-                            break;
-                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::
-                            NeedsWithValue:
-                            verdict.outcome = WhenOutcome::NeedsWithValue;
-                            break;
-                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::NotEvaluable:
-                            verdict.outcome = WhenOutcome::NotEvaluable;
-                            break;
-                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::UnknownName:
-                            verdict.outcome = WhenOutcome::UnknownName;
-                            break;
-                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::NotImported:
-                            verdict.outcome = WhenOutcome::NotImported;
-                            break;
-                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::
-                            NotCompileTime:
-                            verdict.outcome = WhenOutcome::NotCompileTime;
-                            break;
-                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::
-                            PredicateAmbiguous:
-                            verdict.outcome = WhenOutcome::PredicateAmbiguous;
-                            break;
-                        case GCT::TypedTree::ResolutionRecord::ConditionProblem::Kind::None:
+                        verdict.outcome = problem.outcome;
+                        if (verdict.outcome == WhenOutcome::None) {
+                            // The checker records a problem with its outcome; None is only the
+                            // record's default, so a condition error that carries it is an
+                            // internal fault. Report it as an undecided condition.
                             reportInternalError(
                                 gct,
                                 "the checker's condition problem carries no outcome");
-                            break;
+                            verdict.outcome = WhenOutcome::NotEvaluable;
                         }
                         reportWhenProblemAt(
                             verdict,
