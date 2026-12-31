@@ -107,7 +107,7 @@ done = "B16 全绿（四计划四后端；two_loops×2 仍 427 旧红）；neste
 
 [[card]]
 id = "C-1216-1355"
-do = "规则 RHS 调泛型 helper 且类型参数不在第一个位置（如 full 的 shape:int[] 在前、value:T[] 在后）时，实例化把 T 落成 f16（运行时 f32 对 f16 错）；最小例复现后修，或按规格拒并写明。"
+do = "泛型 helper 类型参数在第二位（如 fill_rows::<T>(shape:int[], value:T[])）时 T 实例化错落 f16：库内四律（float/f32/bf16/f16 调用者同模块共用一个 helper）中；普通代码同形态（同模块四种类型四函数共用+换书写顺序）也要验；最小例复现后修，或按规格拒并写明。"
 done = "最小例按规格绿/拒；规则与四后端行为正确；规则 29/30、guards/AST/traces、树净/底/尖/merge-tree。"
 
 [[card]]

@@ -5,7 +5,7 @@ done = "安静宿主复测数字与结论（比值/ms 带枝底与负载）；�
 
 [[card]]
 id = "C-1216-1341"
-do = "vmap 认带状态的循环（library.cn.md §4）：先复现两例报断点；①shape/sum_stated/full 三条批量规则用 .cml（参照 reshape）；②条件不随行变的 LOOP 直接提升（状态带批、其余照旧、体同规则、仍一 LOOP；序列带批按轮取列）；③条件随行/体有效应点名拒；④两例绿后看 array:sum_f 规则删否；不写 jvp 规则、不放开 #impl。"
+do = "vmap 认带状态循环：①shape/sum_stated/full 批量规则用 .cml；②条件不随行变的 LOOP 直接提升（状态带批、仍一 LOOP；序列按轮取列）；③条件随行/体有效应点名拒；④看 sum_f 删否；⑤数值转换按算子逐元素性质一规则接整族（ltof/itof/i8tof32…），被盖旧律删、缺记录补、形状 row_extents；不写 jvp、不放开 #impl。"
 done = "两例四后端与逐行一致；补零轮、两状态各一例；EACH 老例输出不变；①各最小例；③点名拒；④删后结果不变或报慢数；若 ② 要改 loop_to_each 停下说清；规则 29/30；树净/底/尖/merge-tree。"
 
 [[card]]
