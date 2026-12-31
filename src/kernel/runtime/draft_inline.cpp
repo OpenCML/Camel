@@ -3310,8 +3310,13 @@ DraftInlineResult inlineCallableInDraft(
         return id >= static_cast<gc_node_ref_t>(slotsBefore) && draft.alive(id) &&
                controlRegionOf(draft, id) == callBlockRegion;
     };
+    // A statement of the body is one that is a chain statement and stands in a chain place. A
+    // value the block hands on behind a GATE stands in a place too (the sync edge that reaches the
+    // GATE, `occupiesChainPlace`), but it is not a statement: the chain link the join below writes
+    // must end on a statement, and a GATE's wait is not a place a statement follows.
     const auto isBodyStatement = [&](gc_node_ref_t id) {
-        return id != funcNodeId && inCallBlock(id) && occupiesChainPlace(draft, id);
+        return id != funcNodeId && inCallBlock(id) && occupiesChainPlace(draft, id) &&
+               isChainStatement(draft, id);
     };
     struct BodyChain {
         gc_node_ref_t head = kInvalidNodeRef;
