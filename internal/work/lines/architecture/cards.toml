@@ -6,8 +6,8 @@ after = ["C-1216-1248"]
 
 [[card]]
 id = "C-1216-1286"
-do = "慢层老红 S7：graph_draft_ledger.never_rises——[LEDGER] 18 entered 0 left（builder_cache/captures/program/resource_owner 等 10 src + 8 test；清单见 411 表）；查首红 160 前后哪笔直连带进来，能摘摘掉、需留则 --record --force 写明。"
-done = "18 个文件直连账归零或逐条记录依据；该条绿；-Changed NEW 0；树净/底/尖/merge-tree。"
+do = "D-1231-113：删 runtime.graph_draft_ledger.never_rises 检查（check.mjs、baseline.json、plan 该条），handle_and_region_invariants 留；枝上改走统一接口的改动照合，只躲名单、接口没变好的退掉、逐条说明；-Changed 对 425 表 NEW 0；树净/底/尖/merge-tree；不推。"
+done = "检查/baseline/plan 该条已删、handle_and_region_invariants 绿；留/退改动逐条列（带理由）；规则 29/30；-Changed 对 425 表 NEW 0（该行 missing 记明）；树净/底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1297"

@@ -86,11 +86,11 @@ do = "1269 余步：lift 追值到码——g 作 helper 参数、if 两臂合流
 done = "grad_helper/branch_arms/tuple_member 四后端算出 2.0；三例 known_fail 摘除；不可知仍按名拒；规则 29/30；-Changed 对届时表 NEW 0；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1329"
-do = "无头状态、靠外层 var 携带状态的 void/空序列 loop 上取 last 或 len 段错误（423 上已有、四后端 exit 139；LOOP value_type=int 被 last_arr/len_arr 直接吃；有头状态时正常）。合法程序不该崩；按规格给按名报错或正确值（先报规格依据）。普通空数组 last 已正确按名报错。"
-done = "最小例四后端不崩、按规格按名报错或给正确值（原文+规格依据）；对照读数（423 崩原文、普通空数组 IndexOutOfRange）；-Changed 对 423 表 NEW 0；规则 29/30；树净/底/尖/merge-tree；不推。"
-
-[[card]]
 id = "C-1216-1331"
 do = "无头 carried + 流迭代空间：每轮结果分“交出的”与“带去下一轮的”两部分，LOOP 直接记；deliveredRoundValue 不再从状态前缀猜；有头状态时两部分重合、同走一条；删 positionCount 投影。等 850 落地后做（现在动会撞 850 的交接改动）。"
 done = "流迭代 + 外层 var 的体值任意（n*10→[10,20,30]、last=30、n=3、零轮对）；有头/无头同一条路；positionCount 投影删净；四后端、-Changed 对 423 表 NEW 0、规则 29/30、树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1333"
+do = "阶段⑤：Make 变真动作，行表建循环槽壳；收集/状态槽按各自声明类型建；refused 计划归零后删手写 loop 路径；引用计数切默认前必须完成。"
+done = "Make 建壳、行表独立建槽、refused 计划 0、手写路径删；四后端；对 425 表 NEW 0；规则 29/30；树净/底/尖/merge-tree；不推。"
