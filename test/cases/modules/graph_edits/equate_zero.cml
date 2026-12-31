@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 // `equate` declares a pure value another writing of a value: the class holds both, `writings`
-// answers the class and `same` answers that the two are one value. The committed programme still
-// computes the same answer, because the claim is true (`t + 0` is `t` for an int).
+// answers the class and `same` answers that the two are one value. The commit delivers the
+// function in the Tabled state the equivalence puts it in, and the extraction the pass runs before
+// handing the programme on chooses one writing of the class; the programme still computes the
+// same answer, because the claim is true (`t + 0` is `t` for an int).
 func inc(x: int) => int {
     return x + 1
 }
