@@ -23,6 +23,7 @@
 
 #include "txn.h"
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/facts/arrangeable.h"
 
 #include "handle.h"
@@ -1603,7 +1604,9 @@ slot_t graphOfKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     // the program rooted.
     const camel::runtime::Program *owner =
         function->graph() != nullptr
-            ? ctx.programOfRuntimeGraphForFacts(*function->graph(), function->envTable())
+            ? camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+                  *function->graph(),
+                  function->envTable())
             : nullptr;
     camel::runtime::ProgramHold ownerHold(ctx, owner);
     camel::runtime::ProgramHold closure;

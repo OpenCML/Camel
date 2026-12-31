@@ -14,6 +14,7 @@
 #include "transpose/walk.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/type/text.h"
 #include "camel/runtime/draft.h"
@@ -141,7 +142,9 @@ TransposeGraph buildTransposeGraph(
     camel::runtime::GraphDraftGroup closure(
         context,
         function,
-        context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
+        camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
+            *function->graph(),
+            function->envTable()));
     return buildTransposeGraph(
         context,
         function,

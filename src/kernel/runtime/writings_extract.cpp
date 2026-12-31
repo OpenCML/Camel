@@ -10,6 +10,7 @@
 #include "writings_internal.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"
@@ -684,7 +685,9 @@ severalWritingsOf(const Function &function, camel::core::context::Context *conte
     // not read, as a value with no program was not before.
     const Program *owner =
         context != nullptr
-            ? context->programOfRuntimeGraphForFacts(*function.graph(), function.envTable())
+            ? camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
+                  *function.graph(),
+                  function.envTable())
             : nullptr;
     if (owner == nullptr) {
         return std::nullopt;

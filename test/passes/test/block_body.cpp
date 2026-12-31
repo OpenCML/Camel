@@ -4,6 +4,7 @@
 #include "block_body.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/module/compiler_service.h"
 #include "camel/core/module/source_loader.h"
@@ -427,7 +428,7 @@ camel::runtime::Program *BlockBodyTestPass::compileBody(
     // the module that built it ends with this call, and the graphs would go with it.
     camel::runtime::Program *body = context_->reserveProgram();
     loader->encodeProgram(root, *module, *body, true, programAssembly);
-    context_->pinRuntimeProgram(body);
+    camel::core::context::ContextRuntimeFacts(*context_).pinRuntimeProgram(body);
     return body;
 }
 
@@ -445,7 +446,7 @@ const Function *BlockBodyTestPass::apply(const camel::runtime::Program *program,
         std::string function;
         std::string text;
         // program-holder-exempt: kept-by-another-root -- compileBody pins each body's program to
-        // the context (Context::pinRuntimeProgram).
+        // the context (ContextRuntimeFacts::pinRuntimeProgram).
         camel::runtime::Program *program = nullptr;
         camel::runtime::GCGraph *graph   = nullptr;
         std::string uri;

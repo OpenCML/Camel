@@ -4,6 +4,7 @@
 #include "program_index.h"
 #include "camel/compile/module_source.h"
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/operator_table.h"
 #include "camel/execute/node_step.h"
 #include "camel/graph/graph_view.h"
@@ -316,7 +317,9 @@ void ProgramIndex::collect(
     std::unordered_set<origin_t> *origins, ArmOwners *arms) {
     const auto *rootImpl = pairing::graphOf(ctx_, root);
     const camel::runtime::Program *program =
-        rootImpl != nullptr ? ctx_->programOfRuntimeGraph(*rootImpl) : nullptr;
+        rootImpl != nullptr
+            ? camel::core::context::ContextRuntimeFacts(*ctx_).programOfRuntimeGraph(*rootImpl)
+            : nullptr;
     if (program == nullptr) {
         return;
     }
@@ -418,7 +421,9 @@ void ProgramIndex::findLiveGraphs(const camel::graph::GraphView *root) {
     liveOrigins_.clear();
     const auto *rootImpl = pairing::graphOf(ctx_, root);
     const camel::runtime::Program *program =
-        rootImpl != nullptr ? ctx_->programOfRuntimeGraph(*rootImpl) : nullptr;
+        rootImpl != nullptr
+            ? camel::core::context::ContextRuntimeFacts(*ctx_).programOfRuntimeGraph(*rootImpl)
+            : nullptr;
     if (program == nullptr) {
         return;
     }
@@ -815,7 +820,9 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
     // the run reaches. `ASSERT` is `((void)0)` in the build that ships, so the two checks that
     // stood here were a dereference of null.
     const camel::runtime::Program *programOfGraph =
-        gImpl != nullptr && ctx_ != nullptr ? ctx_->programOfRuntimeGraph(*gImpl) : nullptr;
+        gImpl != nullptr && ctx_ != nullptr
+            ? camel::core::context::ContextRuntimeFacts(*ctx_).programOfRuntimeGraph(*gImpl)
+            : nullptr;
     if (programOfGraph == nullptr) {
         auto unpaired     = std::make_unique<GraphInfo>();
         unpaired->graph   = g;
@@ -1169,17 +1176,18 @@ graphOf(const camel::core::context::context_ptr_t &ctx, const camel::graph::Grap
         }
     }
     GraphHandle found = nullptr;
-    ctx->forEachRuntimeProgram([&](const camel::runtime::Program &program) {
-        if (found != nullptr) {
-            return;
-        }
-        for (GraphHandle graph : program.graphs()) {
-            if (graph != nullptr && &graph->view() == view) {
-                found = graph;
+    camel::core::context::ContextRuntimeFacts(*ctx).forEachRuntimeProgram(
+        [&](const camel::runtime::Program &program) {
+            if (found != nullptr) {
                 return;
             }
-        }
-    });
+            for (GraphHandle graph : program.graphs()) {
+                if (graph != nullptr && &graph->view() == view) {
+                    found = graph;
+                    return;
+                }
+            }
+        });
     return found;
 }
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/graph/graph_view.h"
 
 #include "camel/runtime/graph_refs.h"
@@ -948,11 +949,12 @@ bool readFunctionAnswer(
             }
         }
         if (primal == nullptr && context != nullptr) {
-            context->forEachRuntimeProgram([&](const rt::Program &candidate) {
-                if (primal == nullptr) {
-                    primal = candidate.graph(target->lineage());
-                }
-            });
+            camel::core::context::ContextRuntimeFacts(*context).forEachRuntimeProgram(
+                [&](const rt::Program &candidate) {
+                    if (primal == nullptr) {
+                        primal = candidate.graph(target->lineage());
+                    }
+                });
         }
     }
     if (target == nullptr || primal == nullptr || !rt::isValid(target->lineage()) ||
@@ -7106,15 +7108,17 @@ SplitGraph buildSplitGraph(
         if (fn.primal == nullptr || program->graph(fn.primal->id()) != nullptr) {
             continue;
         }
-        const rt::Program *holder = context->programOfRuntimeGraph(*fn.primal);
+        const rt::Program *holder =
+            camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraph(*fn.primal);
         if (holder == nullptr) {
             // The program that holds the code is the one the primal function value named, reached
             // through the published programs by the identity the code is held under.
-            context->forEachRuntimeProgram([&](const rt::Program &candidate) {
-                if (holder == nullptr && candidate.graph(fn.primal->id()) != nullptr) {
-                    holder = &candidate;
-                }
-            });
+            camel::core::context::ContextRuntimeFacts(*context).forEachRuntimeProgram(
+                [&](const rt::Program &candidate) {
+                    if (holder == nullptr && candidate.graph(fn.primal->id()) != nullptr) {
+                        holder = &candidate;
+                    }
+                });
         }
         if (holder != nullptr) {
             nestedPrograms.emplace_back(*context, holder);
@@ -7724,7 +7728,9 @@ SplitGraph buildSplitGraph(
     camel::runtime::GraphDraftGroup closure(
         context,
         function,
-        context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
+        camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
+            *function->graph(),
+            function->envTable()));
     // A lifted layer is cut with the layer inlined down to the lifted graph it calls; the internal
     // build reads the layer by its structure (`layerToInline`) and does the splice. This is the
     // **external** cut: `split`/`split_transpose` of a bound lifted value, whose

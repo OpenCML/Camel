@@ -4,6 +4,7 @@
 // Translate the supported pure tensor subgraphs without running user operators on the host.
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/derivative.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/gen.h"
@@ -1038,7 +1039,9 @@ class Compiler {
             context,
             home,
             home->graph() != nullptr
-                ? context->programOfRuntimeGraphForFacts(*home->graph(), home->envTable())
+                ? camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
+                      *home->graph(),
+                      home->envTable())
                 : nullptr);
         return call(g, with, norm, captures, rt::frozenResourceOwner(*closure.program()));
     }

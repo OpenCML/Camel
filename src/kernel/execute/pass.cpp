@@ -4,6 +4,7 @@
 #include "camel/execute/pass.h"
 #include "camel/common/scope.h"
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/context/frame_activities.h"
 #include "camel/core/debug_breakpoint.h"
 #include "camel/core/error/diagnostics.h"
@@ -2724,7 +2725,9 @@ PassRunResult applyRegisteredPass(
     // program to hand on.
     const camel::runtime::Program *produced =
         ctx != nullptr && function != nullptr && function->graph() != nullptr
-            ? ctx->programOfRuntimeGraphForFacts(*function->graph(), function->envTable())
+            ? camel::core::context::ContextRuntimeFacts(*ctx).programOfRuntimeGraphForFacts(
+                  *function->graph(),
+                  function->envTable())
             : nullptr;
     if (function == nullptr || produced == nullptr) {
         if (ctx) {
@@ -2857,12 +2860,13 @@ class FactsVisibleProgram {
             // The mark names the program to the facts store for the whole pass, so the scope roots
             // it until the mark is taken back.
             program_ = camel::runtime::ProgramHold(*context_, program);
-            context_->noteFactsRuntimeProgram(program_);
+            camel::core::context::ContextRuntimeFacts(*context_).noteFactsRuntimeProgram(program_);
         }
     }
     ~FactsVisibleProgram() {
         if (context_ != nullptr && program_) {
-            context_->forgetFactsRuntimeProgram(program_);
+            camel::core::context::ContextRuntimeFacts(*context_).forgetFactsRuntimeProgram(
+                program_);
         }
     }
     FactsVisibleProgram(const FactsVisibleProgram &)            = delete;
@@ -2930,7 +2934,9 @@ PassRunResult applyRegisteredPass(
     run.functionRoot = carried.release();
     run.program =
         run.function != nullptr && run.function->graph() != nullptr
-            ? ctx->programOfRuntimeGraphForFacts(*run.function->graph(), run.function->envTable())
+            ? camel::core::context::ContextRuntimeFacts(*ctx).programOfRuntimeGraphForFacts(
+                  *run.function->graph(),
+                  run.function->envTable())
             : nullptr;
     return run;
 }
@@ -3346,9 +3352,10 @@ PassApplyResult applyPassesDetailed(
                     if (nextFunction != nullptr) {
                         camel::runtime::GCGraph *graph = nextFunction->graph();
                         const camel::runtime::Program *owner =
-                            graph != nullptr ? ctx->programOfRuntimeGraphForFacts(
-                                                   *graph,
-                                                   nextFunction->envTable())
+                            graph != nullptr ? camel::core::context::ContextRuntimeFacts(*ctx)
+                                                   .programOfRuntimeGraphForFacts(
+                                                       *graph,
+                                                       nextFunction->envTable())
                                              : nullptr;
                         std::optional<camel::runtime::ProgramHold> ownerHold;
                         if (owner != nullptr) {

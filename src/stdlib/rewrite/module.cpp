@@ -31,6 +31,7 @@
 
 #include "camel/compile/gir/rule_templates.h"
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/data/composite/tuple.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/mm.h"
@@ -150,7 +151,9 @@ const camel::runtime::Program *ownerOf(Context &ctx, const ::Function *function)
     if (function == nullptr || function->graph() == nullptr) {
         return nullptr;
     }
-    return ctx.programOfRuntimeGraphForFacts(*function->graph(), function->envTable());
+    return camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+        *function->graph(),
+        function->envTable());
 }
 
 /// The owner of the function value a handle names, or the closure the handle reads for a handle

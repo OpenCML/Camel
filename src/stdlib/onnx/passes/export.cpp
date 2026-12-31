@@ -13,6 +13,7 @@
 #include "../exporter.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/rtdata/array.h"
@@ -105,7 +106,8 @@ std::optional<Example> constantOf(const GCGraph *g, gc_node_ref_t ref) {
 
 /// The program that holds `g`: a graph the pass reads is always one of the context's.
 const camel::runtime::Program &programOfGraph(const core::context::Context &ctx, const GCGraph *g) {
-    const camel::runtime::Program *program = ctx.programOfRuntimeGraph(*g);
+    const camel::runtime::Program *program =
+        camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraph(*g);
     if (program == nullptr) {
         throw std::logic_error("the ONNX export met a graph that belongs to no program");
     }
