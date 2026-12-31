@@ -3197,3 +3197,7 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 - 429 两点：①`compile.effects_syntax callback.write_through_parameter_opt` ×4 并入 1356——同意。②**GPU 94 红先不按机器负载算、一条都不进例外表**（427/428 这层零红，负载高是常态；stdlib 51 模块编不过，GPU 计划同样要用）：merge-seat-1 从 429 现有日志逐条取第一行报错归类报数、不重跑；标准库那条的归 1356；真显存不足/超时单列条数；430 的 GPU 层再看。
 - **430**：照默认——1356 单枝落点一到就起，不等批十二、1269、1355；**起之前确认构建日志里标准库编不过的模块数=0**（`[collect-out] … N module(s) did not compile` 不出现 / `Pre-generated N …` 在），不是 0 就别起。
 - frontend-dedup 常驻线暂一条可以，1348 落地后回去。D-159 仍有效（1356 短修范围、标准库全编零失败判据、1357 先现尖点名 6 例）。已转 merge-seat-1 / merge-seat-2。
+
+## 2026-12-31T19:44+08:00 1356 短修进展：44e1543834；对齐取 A（共用判断答“不是全资源写”）；等 -Changed
+- lane-graph-fuse 现枝 44e1543834（基 e9cd）：`record()` 把 `named.unnamed && !starWrites && 非 Oper` 的 wildcard 写标 `WriteAccess.sync=false`（只顺序、不 sync），读不再 sync 等这类按类型拿句柄的调用；`Oper` 未声明算子与 `uses var *` 仍 sync。build 过；run 20261231_192550_40660_72sj：37/37 PASS、RUN_EXIT=0、**libraryReds=0**；build 日志无 `standard-library cache was not pre-generated`（collect-out 全过）；429 点名的 `callback.write_through_parameter_opt` ×4（nvm/fvm/jit/prl）全绿；`-Changed` 在跑。
+- 它问 D-159 的“两侧读同一个函数”是 A（答“不是对每个资源的写”）还是 B（答“是对每个资源的写”、撤 sync=false、让 runtime/coarse 认 handle 调用）。**裁 A**：1340 把 handle 调用扫进 `*` 写是误收；B 治不了 builder 的两条 sync 前驱/链分叉。要求：判断抽成一个共用函数，`record()`、`readsWaitOnWrite`、`coarseReadsWaitOnWrite` 三处都调它，`Oper`/`uses var *` 仍全资源写、照旧 sync，只顺序边保留，不放宽提交检查、不改声明资源/效应；改完重跑 37/37+libraryReds=0+collect-out+effects_syntax 4+-Changed，交回→单枝批→430。已告决策者，若他认 B 立刻改。
