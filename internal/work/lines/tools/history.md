@@ -828,3 +828,6 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 异常 0：`could not remove|could not be renamed|has no packed=1` 0；40 行 `not packing … already exists` 全是新标记包且同名目录已不在（并发 cap 竞态，`unmarked_among_not_packing=0`、`with_dir=0`）；pack 旁同名目录 0。
 - 取回：包 `20261229_035827_67848_3jwk`（dir 不在、包 6,788,785 B、mark `packed=1`）经同一 `New-CamelReadingFileCommand` 取回 `plan/summary.json` 18,331,054 B、scp rc=0；临时目录已删。
 - 旧 86/21 包不动：86 未标记合计 95,400,790 B 不变、old_modified_today=0、sidecar=0、旧包名在 `readings-cap-pack` 记录 0 次；21 未引用旧包 21/21 在、mtime 12-26 未变。宿主 `/home/zjwei/camel-work/.tmp/C-1216-1318/` 已删（`PROBE_DIR_DELETED`）。数据卷 `D:\Temp\lane-tools-clean\post-merge-real-cap-1318.md`。
+
+## 2026-12-31T09:44+08:00 DSH 堆停手读数（27.5→25.7 GB）
+- 09:37 读 27.5/31.4 GB（87%）：令 8 条开发车道把手上一步提交到本枝后停、seat-1 读完 422 publish 后停；09:42 读 **25.7/31.4 GB（82%）**（回收约 1.8 GB）：**结束已交回、不再复用的会话（850 会话、seat-1 会话等）能放内存**；仍 >80% 暂不放行，继续等到 <80% 再隔 2 分钟放一条。开 **C-1216-1325**（tools）把「≥85% 先停手+结束已停并交回的会话、隔 ~5 分钟复读、仍不降请负责人重启」写成可照做的做法。

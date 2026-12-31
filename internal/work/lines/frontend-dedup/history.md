@@ -1161,3 +1161,6 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 
 ## 2026-12-31T09:31+08:00 1301 换底重跑中；1279 等 1301
 - 1301：-Changed fast 对 421 表 NEW 17（旧底 `6756115f81`：conv2d_shape/pipeline 4+4、pipe.call_forms 2、stream.value_position、gradient_type.printed、err_operator_no_hint.nvm、overloads_to_operators 4）；不改期望；清 detached 调试改、换底 `4d898316cd`（届时尖）后重跑报 NEW。1279 待 1301 落定。
+
+## 2026-12-31T09:45+08:00 1301 本步 `dea4568e54c`；暂停
+- 1301（lane-fmt）：type_checker 两处修（见 architecture 09:45）；extent plan 21/9/0/12、conv2d_shape/pipeline 绿；余 4 plan 线索：grad 缺 pure、pipe/generic_values `__is_null__`/`__null_value__` unrecorded 路径；调试清理完（_tmp_debug 与 /tmp 脚本删）、树净 `dea4568e54c`；放行后本地复测 4 plan → 换底 `1d2783a7a3` → `-Changed` 默认 fast 报 NEW；1279 等 1301 落定。

@@ -410,3 +410,18 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - `26985fc568`（p1 `d0978ea746`、p2 `a7c3d65a92`；tree 与现算 merge-tree 逐字节同；21/21 文件进编译；builds 1 106.3 s；moved-entries 9221→9221）；1246 换底做第二笔。
 - 422：job `20261231-012712-d0978ea7`，钉 `d0978ea746`、基准 421、层 fvm 6908 例；compile 09:30:58 过（147 s）；measure 09:32:23 起；预期 known 7→8、新红 0。
 - 1316 换底目标 T=`d0978ea746`（方案：T 上重放 + `revert -m 1 R` 带回 1254 代码 + 叠平修复）。
+
+## 2026-12-31T09:45+08:00 422 发布；1316 ① 算子问题报决策者；1246 第二笔新判据；1320 第二笔构建过
+- **422**：`no new red`；develop `d0978ea746`；records 落 integration `34cca7b147`（p1 `1d2783a7a3`、p2 `c18b8b4317`）；tag `promotion/422`；详见 defects 09:45。
+- **D-1231-80（1246 第二笔判据）**：assembly 必传引用、空默认全删；工具程序都走 `assembleProgram` 后删 `heldAssembly_`；`assembly_` 仅建图作用域设还、交回列还读它的函数；`Context::entryProgram` 装载交一次、读取不带参；第一笔不返工。卡 1246 do/done 已改。lane-nvm-residual 只读侦察：`compileAsProgram` 现走 `OwnProgramStart` 新建独立 Builder→`buildClosure`→`encodeProgram(fresh=true)`→`owningBuilderOf`+`encodeOwnProgramRoots`；`rule_templates publish` 直连 fresh 编码、`unitcache` 两程序导出表断言等。
+- **1316 ①**：探针（refcount-base @ `61aece6812`，src 未改）报无现成算子把非数值行叠成 rank-2——reshape 对 `(f32[2])[]` RuntimeDiag::DimensionMismatch、对 `Pair[]`/`tuple[]` ArgumentsRejected；unsqueeze/fill/字面量静态或数值；index_take/slice/scatter 保秩；concat_arr/append_arr/zip 只 rank-1；flatten::<T> 只到 R[]；from_bytes 无 jvp/transpose；array:elements 只 compact view。已报决策者：点名「现成 stack」或选 (A) 新泛型叠行算子+新规则 / (B) 类型答嵌套 `(f32[2][])[]`（无新算子无新规则）；默认 (B)。换底+恢复 1254 代码+元组行式不受①阻。
+- **1320 第二笔**（lane-moved-witness）：首笔+第二笔完整 Release 构建过（BUILD_SECONDS 636.1、exit 0；第二笔 42 个用 sem 自由函数的 .cpp 自含 `resource_semantics.h`）；`-Changed` fast 在跑、未出 SUMMARY；停前树净 `f2511d6bad`。
+- **1301**（lane-fmt）本步 `dea4568e54c`：type_checker 两处（参数位置 cell 在 written 走完后写；计算型数组字面量经 EXEC 块取 literalSource 交 staticArgOf，resolver graphSignature 得 rank 4）；旧底 17 中 extent_expressions 8 条已修（extent plan 21/9/0/12，conv2d_shape/pipeline 绿）；余：grad 的 graphSignature 缺 pure、pipe/generic_values 的 `__is_null__`/`__null_value__` 经 unrecorded 路径待验；停手。
+
+## 2026-12-31T09:50+08:00 D-1231-81：1316 走 (A)，array 加泛型 stack（开 C-1216-1326）
+- D-1231-81 收回「用现成 stack、不新写」前提：**(B) 让同一 RowsOf<U> 按 U 的元素种类分两种答案（数字平、结构体/数组嵌套）＝例外**；arrays.cn.md 写明多维数组元素可为任何类型，`(f32[2])[2,3]`、`Pair[2,3]` 合法，造不出是库缺算子。
+- 算子：array 库加泛型 `stack(rows: T[][]) => T[?, ?]`（更一般 `T[...][] => T[?, ...]` 前多一维，与 flatten 相对）；各行同形否则按名报错并指第几行；零行 `[0, ?]`；元素按自身存法、计数的元素加一份；一个核四后端共用；数值元素也走它、不另留数值版。
+- 规则：jvp=对切向同样 stack；转置=按第一维拆行；vmap=整体再带一维；结构体/元组切向逐成员走现有元组规则。
+- 配套：非数值元素二维数组 `b[0,1]`、`b[0]`、shape、numel、打印、相等都要对，进它自己的用例，缺哪补哪；stdlib-core array 表加一行。
+- **分两笔**：stack 算子+规则单独先合（**C-1216-1326**，绑 lane-stream-s3-fuse，枝 `lane/C-1216-1326-array-stack` 从现尖）；1316 用它、连同恢复的 1254 随后（卡 1316 do 已改，去掉「叠用现成 stack」「按 D-1231-75」字样，改引 D-1231-81/1326）。1316 的 `idx_batch::<T>`（T=array 展平/按批取）仍留 1316。
+- 421 与 1324 的情况决策者已知。
