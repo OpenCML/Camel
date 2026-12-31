@@ -3170,3 +3170,8 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 ## 2026-12-31T18:53+08:00 批十落 01e557730c：1343/1340 关，B16 随 revert 1279 清
 - 批十（`01e557730c`，merge 16bcb36721+c299b885dd revert 1279 与 d52ddad3ac 1343/1340）：1343（callback captured_handle/two_ref×4+4）与 1340（资源写两处）落；两卡已关。A16（callback×8）清；B16（16 条）随 revert 1279 撤（1348 修后五笔重放+修复）。
 - 1280（lane-grad-slow）在“撤 1279+1281 在底”上 3 行 12 条四后端全绿（含 two_loops×2、struct_weight×2、open_shape 引擎零轮红消；run 20261231_185044_17868_e5x1；阳性对照）；枝 7c20198890 基 c299b885dd，等批十落点换底重取 -Changed。
+
+## 2026-12-31T19:04+08:00 1341 ① 四规则绿（680e34a546）；开 1355；numel 批量律默认并入 1341
+- lane-p6-audit 1341 ①：四条 .cml 批量规则（shape/1、sum_stated/2、full/2×4、elements/1）+ 5 最小例（vmap_shape/sum_stated/full/full_bad_shape/elements），枝尖 **680e34a546**（8 文件 +395/−5，含 docs/stdlib-reference.md 与 ast_hashes 重录，树净）；compile.rulesets 111/111 四后端（-Backends all -Tier all），index 表与 golden 同步。附带发现：rule RHS 调泛型 helper 且类型参数不在首位（full 的 shape:int[] 在前、value:T[] 在后）时实例化把 T 落成 f16（运行时 f32 对 f16 错）；1341 内改点名单态 helper `vmap_full_{float,f32,bf16,f16}`（共享 `vmap_full_rows::<T>`，T 在首参）绕开——**已单开缺陷卡 C-1216-1355**（do 118 字/done 66 字，未派）。
+- 两例断点（D-151 ①）：`grad_vmap_f_loop` 现断在 `tensor:numel`（rulesets.jvp::flat_shape_of<f32> → jvp_of_array::sum → jvp_of_f lift 体；最小律 vmap_rule_numel::<T>(x: T[...])；flat_shape_of 的数组字面量可能还需构造批量律）；`vmap_grad_f_loop` 仍断在 array:sum #impl fold 正向 LOOP（state 标量+tape 被 loop_to_each 拒；READING_REFUSAL transform=vmap function=split_of_jvp_of_f__first_with_as_param_forward）——正进 ②。
+- numel（及构造）批量律：已问决策者；**默认并入 1341**（最小一规则+一最小例），已按默认继续。

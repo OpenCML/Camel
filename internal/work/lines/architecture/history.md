@@ -596,3 +596,9 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 ## 2026-12-31T18:40+08:00 关 1317；1352 的清单步骤派 lane-fact-query（只读）并行
 - 关 C-1216-1317（落点 ade197056c6，loop_to_each 多收集数组落 integration；两例 grad_vmap_f_loop/vmap_grad_f_loop 按 148dda 移 1341 续修）——已在 integration 枝却开着的卡清掉。
 - D-149 第一件的“先交清单”由 lane-fact-query 先做（只读，绑定 dev/`lane/C-1216-1352-delete-view`/C-1216-1352）：逐处核 stdlib opt.cml/graph.cml/rewrite.cml、测试、parser/AST/检查器/建图器/格式化器/关键字表的 view 用途与去向，列“现行写法接不住的”先报决策者；用 lane-nvm-residual 的 prep（D:\Temp\view-retire\prep.md + 133/27/::<F> 数据）；不动代码；删 view 的动手排在 1351（lane-nvm-residual 的 1246 收尾）与决策者裁清单之后；1353 差额清单同后。
+
+## 2026-12-31T19:04+08:00 D-1231-155：链位由节点记着 → 开 C-1216-1354（architecture，排队等 D-136 等待边落地）
+- 决策者：链位由节点记着，删掉靠猜的推断；等 D-1231-136 那几处等待边修好落地后放行（改同一批文件）。规格 docs/design/graph-model/model.cn.md 5.2 最后一条。
+- ①节点加「链上的前一条」字段，同步边表不动；不另加等待标志（等待=同步前驱里不是链位的那些+按资源仍要等的链位）。每个写同步边的地方由写的人说清是不是链位（草稿写入口分「接在链上/加一条等待」，去掉整表写入）；建图器、规则施加、内联体首语句、GATE 占位边当场知道；region_roots.cpp 295–302 那处混在一起的要分开；draft_construct.cpp 对同一对节点去重保留链位。②克隆/融合/重建/解码原样搬运字段；进节点散列、规范形式；图块版本升一次。③删 chainPlaceOf（draft.cpp 584–689）、chainPredsOf（rules.cpp 479–518）的推断，以及各处自写的「接手链位的后继」过滤，合成草稿上一个动作。④执行计划与各后端不读它。
+- 判据：源码净减；提交检查加「链位在同步前驱里且至多一个」换掉现有计数检查；内联后折叠那几例 + read_dependency、edges 计划全绿；至少补一例「一条边既是链位又是等待，删掉前一条后等待跟着重算」。
+- 开卡 **C-1216-1354**（do 180 字/done 113 字）；architecture next 更新为「…1354 链位（等 136 落）」。门：D-136 等待边修复——能对上 1342/1343/1344/1340（批九/批十已落）；已请决策者确认是否另有未落卡。现 architecture 四枝俱在跑（1341/1347/1351/1352 清单），空槽即派 1354。

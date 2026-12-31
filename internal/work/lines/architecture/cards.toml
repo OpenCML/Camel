@@ -17,3 +17,8 @@ done = "前十各降一半或写理由；layer-includes 归零并删检查；改
 id = "C-1216-1351"
 do = "按 D-1231-152 / one-builder.cn.md S3、S4：单位图永挂单位顶层图，程序根只装拼接段与入口调用；删 attachSharedGraphsToRoot/rootSubGraphOwners_/__root__ 判断；闭包遍历并一处；captures 查找与诊断串删；规则实例先查缓存；⑤ 查清工作线程能否要；先写两例复现。"
 done = "两例绿；modules/opt/unitcache/runtime block_body/bindings 点名四后端无新红；冷编时间不升；src 净行数为负（不到 200 说明差在哪）；规则 29/30、-Changed 对 427 NEW 0、树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1354"
+do = "D-1231-155：节点加「链上前一条」字段；同步边写入口分「接链/加等待」（建图器、规则、内联首句、GATE、region_roots 分开，draft_construct 去重留链位）；克隆融合重建解码搬运、进散列/规范形、图块版本升一次；删 chainPlaceOf/chainPredsOf 推断与各处后继过滤、合成草稿一个动作；执行计划/后端不读。"
+done = "源码净减；提交检查「链位在同步前驱里且至多一个」替计数检查；内联折叠+read_dependency+edges 全绿；「边既链位又等待、删前一条后等待重算」一例；四后端、规则 29/30、树净/底/尖/merge-tree。"

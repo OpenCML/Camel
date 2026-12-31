@@ -104,3 +104,8 @@ done = "先在届时尖/develop 慢层点名重跑验是否仍红；仍红→定
 id = "C-1216-1348"
 do = "D-1231-153：1279 五笔（泛型调用读记录）弄错嵌套求导与闭包调用——grad_of_grad_quartic 2、tuple_closure 4（SIGABRT）、lifted_member_call 6、refuses_nested_grad 4；归 1279 原车道修（A/B 证据由 lane-grad-slow 交）；修好 1279 五笔连修复整笔重交。"
 done = "B16 全绿（四计划四后端；two_loops×2 仍 427 旧红）；1279 五笔+修复重交（批十 revert 后按 revert-of-revert+fix 于新尖）；交回前按 D-151 ① 点名求导全部计划；规则 29/30、-Changed 对 427 NEW 0（B16 剔除）、树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1355"
+do = "规则 RHS 调泛型 helper 且类型参数不在第一个位置（如 full 的 shape:int[] 在前、value:T[] 在后）时，实例化把 T 落成 f16（运行时 f32 对 f16 错）；最小例复现后修，或按规格拒并写明。"
+done = "最小例按规格绿/拒；规则与四后端行为正确；规则 29/30、guards/AST/traces、树净/底/尖/merge-tree。"
