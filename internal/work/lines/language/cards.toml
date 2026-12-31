@@ -42,8 +42,8 @@ done = "现有内联计划输出不变；>16 实参也内联；17 条 unfold 合
 
 [[card]]
 id = "C-1216-1352"
-do = "按 D-1231-149 删 view：先交清单（每处 view 做什么、换何种；接不住的先报决策者，不自加写法）；opt.cml/graph.cml/rewrite.cml 与测试的 view 改事实读/规则/edit；parser、AST、检查器、建图器、格式化器、关键字表删净，旧写法按普通名读，不留兼容。"
-done = "仓库 .cml 里 view 块 0；四后端同绿；清单接不住项已由决策者裁；规则 29/30、-Changed 对 427 NEW 0、树净/底/尖/merge-tree；净行数为负。"
+do = "按 D-149/158 删 view 分三笔：一=乙(无改 edit 返原函数)+describe(f)+same(f,g)单测；二=std 删五预查、same_function→same、parallelism→describe、141 处读 describe(共用)；三=explain/why_not 交回、spelling、删 view 语法至诊断、C 删、edit d=f 缺 from。"
+done = "仓库 .cml view 块 0；四后端绿；describe 逐节点一次原生遍历；清单接不住项已裁；-Changed 对当时红表 NEW 0；规则 29/30；树净/底/尖/merge-tree；净行为负。"
 
 [[card]]
 id = "C-1216-1353"

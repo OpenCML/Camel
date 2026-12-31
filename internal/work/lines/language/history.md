@@ -683,3 +683,8 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 
 ## 2026-12-31T19:08+08:00 1156 的 uses * 例由 lane-graph-fuse 补完交回（D-156）
 - 1156（P145 exit 声明为写每一个资源；uses 收 *）剩「uses * 只读全资源读写顺序例 old new」一项：按 D-1231-156 由 lane-graph-fuse（这批文件的作者）先补完交回（枝 lane/C-1216-1156-uses-star，树 fn-values-r2，基 e9cd），再做 1354。
+
+## 2026-12-31T19:22+08:00 D-1231-158：1352 八点裁定（describe/same/乙，三笔）；1352 卡面改写；笔一起
+- 决策者：根子不是缺八个事实，是缺一个口——块外要遍历整张图时没有东西可用。补设计（graph.cn.md 5.3、edit.cn.md 第 4、5 节，随 fsh-dev 推）：甲 describe(f) 把可达的图一次交成普通数据、节点下标互指、不带身份；analysis.parallelism 改从 describe 取；乙 edit 块什么都没改就交回原函数，不检查、不重编、不出新版本。
+- ① stdlib 不补预检查事实：has_dead/has_sequence_reads/warn_unreplaceable/fuse_round 预查全删、直接开块靠乙；same_function 换成 same(f,g) 原生实现。② explain/why_not 交回报告、块外可用（下标与源码位置指节点）；matches 只在块里；rule_of/tag_graphs 改读 describe 的 tags 与规则名；创建编号/名字/源码位置归 spelling，另给 uses spelling 的函数与 describe 节点同序对齐、字段只取测试真用到的。③ D1 141 改读 describe，不搬进 edit（块里不许有块外效应）；先写一份测试共用小工具。④ C 20 删；names 留；不加 view 专用诊断；edit d=f 的旧拼写专用报错也删（按普通语法错误报缺 from）。⑤ 两条无产出者诊断删、HandleOutsideBlock 留。⑥ 文档示例能用 describe 说清的改、讲节点操作的写 edit。⑦ 基准生成模板删 view 路由、加 describe 路由（新名字、不冒充旧口径）；benchmarks/cc/readings 下的程序与读数不动。⑧ graph_of 等随删。
+- 三笔各自可合：一=乙+describe+same（单测四后端；不碰单位图、不等 1351；lane-fact-query 现在起）；二=stdlib 与测试改写、删预查；三=删 view 的语法到诊断。describe 逐节点只在一次原生调用里走一遍图，不许每个字段回查一次；字段接不住某测试先报、不自己加字段。1352 卡面按三笔改写（do 199/done 103）；language next 更新。lane-fact-query 已起笔一（枝从 e9cd，树 tidy-775），并告知 base 上的 1356 库红不算笔一。

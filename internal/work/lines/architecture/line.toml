@@ -3,5 +3,5 @@ kind  = "standing"
 seats = 2
 rank  = 4
 done  = ["每个概念只有一份实现", "依赖只从上层指向下层"]
-next  = "1347 单元2 补 -Changed→A→②graph.h 等850→③避1339→④layer-includes 零；1341 四规则→LOOP→拒→删 sum_f；1351→1352→1353；1354 链位（graph-fuse 1156 后接）"
+next  = "1347 单元2 补 -Changed→A→②graph.h 等850→③避1339→④layer-incl 零；1341 四规则→LOOP→拒→删 sum_f；1351→1352→1353；1354 链位（1156 后）"
 pause = ""
