@@ -5,11 +5,6 @@ done = "旧入口 0 命中、无 buildProgramOfItsOwn/OwnProgramStart；工具�
 after = ["C-1216-1248"]
 
 [[card]]
-id = "C-1216-1254"
-do = "每轮结果是数组或结构体的 vmap each（四例：数组/结构体 × collect/keep）：今天主线点名拒绝（constant array whose elements are not stored as bytes / no batch for this type）。做成两层 each 逐行取。"
-done = "四例四后端与逐行结果一致；既有拒绝文本按新行为更新；-Changed 对届时表 NEW 0；规则 29/30；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1286"
 do = "慢层老红 S7：graph_draft_ledger.never_rises——[LEDGER] 18 entered 0 left（builder_cache/captures/program/resource_owner 等 10 src + 8 test；清单见 411 表）；查首红 160 前后哪笔直连带进来，能摘摘掉、需留则 --record --force 写明。"
 done = "18 个文件直连账归零或逐条记录依据；该条绿；-Changed NEW 0；树净/底/尖/merge-tree。"
