@@ -385,14 +385,14 @@ expect_stdout_exact = "2.0 2.0 2.0 3.0\n-1\n5\nok 7\n"
 
 [[tests]]
 name = "entering.arm_cell"
-desc = "An arm of `var T` joins as its `T` (the cell read out first) and an arm without a value joins as `null`, so the branch is a `T?` and enters an `int?` position; the effects of the arms happen. Alike on the four back ends."
+desc = "An assignment is a statement with no value, so an arm that writes ends with the name written again; that arm joins as `int`, an arm without a value joins as `null`, and the branch is an `int?` that enters an `int?` position. The effects of the arms happen. Alike on the four back ends."
 kind = "behavior"
 case = "../../../cases/consistency/entering/arm_cell.cml"
 expect_stdout_exact = "0\n-1\n1\n1\n-1\n1\n1\n1\n0\n0\n-1\n1\n1\n7\n0\n"
 
 [[tests]]
 name = "entering.arm_cell.opt"
-desc = "The same program through std::opt, each back end: the read of the cell at the join must survive the optimiser."
+desc = "The same program through std::opt, each back end: the value a written arm hands out at the join must survive the optimiser."
 kind = "behavior"
 case = "../../../cases/consistency/entering/arm_cell.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -407,7 +407,7 @@ expect_stdout_exact = "2 9\n"
 
 [[tests]]
 name = "entering.err_arm_cell_unrelated"
-desc = "Two arms that are cells of unrelated content types are joined as the types their cells hold: the report names `int` and `string`, and neither `var int` nor `var string` (a cell's type does not reach the join), and the compiler reports it rather than falling over."
+desc = "Two arms whose writes hand out unrelated content types are joined as those types: the report names `int` and `string`, never `var int` or `var string` (a bare write would be `void` and would not reach the join), and the compiler reports it rather than falling over."
 kind = "negative"
 case = "../../../cases/consistency/entering/err_arm_cell_unrelated.cml"
 args = ["--diag-format", "short", "${case}"]

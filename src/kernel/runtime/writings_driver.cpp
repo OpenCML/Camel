@@ -645,8 +645,8 @@ RewriteStats DraftWritings::rewrite(
             // is the chain's tail. A read in a plain block also carries a sync predecessor -- the
             // write it reads -- and the plain block's value may have a GATE user (the function's
             // return), but that gate waits on the block's writes, not on the value. Neither is a
-            // link of a statement chain (docs/design/evaluation/evaluation.cn.md 2: the
-            // read's wait on the latest write is not part of the chain); taking either for one
+            // link of a statement chain (docs/design/evaluation/evaluation.cn.md 2: a read's
+            // waits on the writes it reads are not part of the chain); taking either for one
             // would make a plain block look like a sync block and hide its statements from a
             // segment rule.
             const gc_node_ref_t valueGate = valueGateOf(root);
@@ -657,10 +657,11 @@ RewriteStats DraftWritings::rewrite(
                     std::find(gateWaits.begin(), gateWaits.end(), root) != gateWaits.end();
             }
             if (rootOnChain) {
-                // The run immediately before the value's place, read backwards from the value.
+                // The run immediately before the value's place, read backwards from the value. The
+                // statement before a statement is its chain link; a sync edge beside it is a read's
+                // wait on a write, not part of the chain (resources.cn.md 7).
                 gc_node_ref_t cursor    = root;
-                const auto initialWaits = draft_.waitInputsOf(cursor);
-                std::vector<gc_node_ref_t> waits(initialWaits.begin(), initialWaits.end());
+                std::vector<gc_node_ref_t> waits = draft_.chainPredecessorsOf(cursor);
                 std::vector<gc_node_ref_t> matched(count);
                 std::vector<gc_node_ref_t> bind = baseBind;
                 std::vector<uint8_t> bound      = baseBound;
@@ -689,8 +690,7 @@ RewriteStats DraftWritings::rewrite(
                     bind                 = std::move(trialBind);
                     bound                = std::move(trialBound);
                     matched[i]           = target;
-                    const auto nextWaits = draft_.waitInputsOf(target);
-                    waits.assign(nextWaits.begin(), nextWaits.end());
+                    waits                = draft_.chainPredecessorsOf(target);
                 }
                 chosenSegment = std::move(matched);
                 chosenBind    = std::move(bind);
@@ -1932,11 +1932,24 @@ RewriteStats DraftWritings::rewrite(
                             // the chain before the segment and the value's place.
                             gc_node_ref_t prev = chainPred;
                             for (gc_node_ref_t item : rhsStatements) {
+                                // A right side's value that the lowering also lists with its
+                                // statements is not a statement of the chain: only a node the chain
+                                // can place (a GATE, or a statement by the chain's own question)
+                                // takes a place. A pure value ends the segment's statements, and
+                                // the place it is handed is the value's (taken below).
+                                const DraftNodeHeader *itemHeader = draft_.header(item);
+                                if (item == made || itemHeader == nullptr ||
+                                    (itemHeader->kind != GCNodeKind::Gate &&
+                                     !camel::runtime::isChainStatement(draft_, item))) {
+                                    continue;
+                                }
                                 std::vector<gc_node_ref_t> preds;
                                 if (prev != kInvalidNodeRef) {
                                     preds.push_back(prev);
                                 }
-                                draft_.setSyncInputs(item, preds);
+                                // The chain link is rewritten; a wait the right-side statement has
+                                // on a write it reads stays beside it (resources.cn.md 7).
+                                draft_.setChainInputs(item, preds);
                                 prev = item;
                             }
                             if (chainEnd != kInvalidNodeRef) {
@@ -1944,7 +1957,7 @@ RewriteStats DraftWritings::rewrite(
                                 if (prev != kInvalidNodeRef) {
                                     preds.push_back(prev);
                                 }
-                                draft_.setSyncInputs(chainEnd, preds);
+                                draft_.setChainInputs(chainEnd, preds);
                             } else if (rootValueGatesTakeWait) {
                                 // The block's value is still carried by the gates that carried the
                                 // root's: they now wait on the right side's last statement, and the
@@ -1999,15 +2012,58 @@ RewriteStats DraftWritings::rewrite(
                                     }
                                 } else {
                                     // The pure value is the end of the chain itself, without a
-                                    // gate: it waits on the last right-side statement (or on the
+                                    // gate when nothing takes a place after it and it ends the
+                                    // block: it waits on the last right-side statement (or on the
                                     // statement the segment followed when the right side writes
                                     // none), not on the left side's last statement, which may have
-                                    // been removed.
+                                    // been removed. A pure value that followers take a place after,
+                                    // or that does not end the block, needs a GATE to carry the
+                                    // chain instead of ending it on the pure value.
                                     std::vector<gc_node_ref_t> preds;
                                     if (prev != kInvalidNodeRef) {
                                         preds.push_back(prev);
                                     }
-                                    draft_.setSyncInputs(made, preds);
+                                    const DraftNodeHeader *madeHeader = draft_.header(made);
+                                    const bool needsGate = rootHadSyncUsers || !rootWasResult ||
+                                                           !draft_.syncUsersOf(made).empty();
+                                    if (needsGate && madeHeader != nullptr &&
+                                        madeHeader->kind != GCNodeKind::Gate) {
+                                        const gc_node_ref_t gate = draft_.addNode(
+                                            DraftNodeInit{
+                                                .dataIndex = madeHeader->dataIndex,
+                                                .dataType  = madeHeader->dataType,
+                                                .kind      = GCNodeKind::Gate,
+                                                .region    = draft_.nodeRegion(made),
+                                                .normInputs =
+                                                    std::span<const gc_node_ref_t>(&made, 1),
+                                            });
+                                        const std::vector<gc_node_ref_t> followers(
+                                            draft_.syncUsersOf(made).begin(),
+                                            draft_.syncUsersOf(made).end());
+                                        draft_.setSyncInputs(made, {});
+                                        for (gc_node_ref_t user : followers) {
+                                            const DraftNodeHeader *userHeader = draft_.header(user);
+                                            if (user != gate && draft_.alive(user) &&
+                                                userHeader != nullptr &&
+                                                userHeader->kind != GCNodeKind::Gate) {
+                                                const gc_node_ref_t only[1] = {gate};
+                                                draft_.setChainInputs(user, only);
+                                            }
+                                        }
+                                        draft_.replaceCompletionRefs(made, gate);
+                                        if (draft_.outputNode() == made)
+                                            draft_.setOutputNode(gate);
+                                        if (draft_.returnNode() == made)
+                                            draft_.setReturnNode(gate, draft_.returnKind());
+                                        for (uint32_t r = 0; r < draft_.regionCount(); ++r) {
+                                            if (draft_.region(r).result == made)
+                                                draft_.setRegionResult(r, gate);
+                                        }
+                                        chainEnd = gate;
+                                        draft_.setSyncInputs(gate, preds);
+                                    } else {
+                                        draft_.setChainInputs(made, preds);
+                                    }
                                 }
                             }
                             // A pure value that replaced a value with a value gate keeps the
@@ -2023,7 +2079,7 @@ RewriteStats DraftWritings::rewrite(
                                 if (prev != kInvalidNodeRef) {
                                     madePreds.push_back(prev);
                                 }
-                                draft_.setSyncInputs(made, madePreds);
+                                draft_.setChainInputs(made, madePreds);
                                 draft_.setSyncInputs(valueGate, {});
                                 if (draft_.entryNode() == valueGate)
                                     draft_.setEntryNode(made);

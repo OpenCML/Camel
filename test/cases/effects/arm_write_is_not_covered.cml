@@ -1,0 +1,25 @@
+/**
+ * A write inside a branch arm is not covered by a write after the branch (resources.cn.md 7,
+ * evaluation 6.9): the exception asks for both writes and the read to be written directly in one
+ * region, and the arm's write is written in the arm's block, standing in the block around it only
+ * as the branch node that owns the region. The arm's write computes a fault; the `set` after the
+ * branch writes 2 and covers nothing the arm wrote. The read after the branch waits on both, so
+ * the arm's fault reaches it.
+ */
+
+import state
+
+func read_after_arm(flag: bool) => int {
+    let counter = state::ref(0)
+    let zero = 0
+    if flag then {
+        state::set(counter, 100 / zero)
+    }
+    state::set(counter, 2)
+    return state::get(counter)
+}
+
+func main() {
+    println('before')
+    println(read_after_arm(true))
+}

@@ -61,6 +61,10 @@ class TypedTree {
         std::string uri;
         camel::core::OperId oper{};
         const camel::core::type::FunctionType *funcType = nullptr;
+        /// The signature the graph calls this rule with: the checker asked the rule once with the
+        /// call's own argument instance and recorded its answer. The builder reads this signature
+        /// and asks no resolver of its own.
+        camel::core::type::FunctionType *graphSignature = nullptr;
         const void *ruleEntity                          = nullptr;
         const name::Declaration *declaration            = nullptr;
         bool native                                     = false;
@@ -90,9 +94,22 @@ class TypedTree {
         /// the types its call positions were resolved with. The graph builder reads a call's
         /// `with` parameter types from it; null when the selection states no signature.
         const camel::core::type::FunctionType *signature = nullptr;
+        /// The signature the graph reads for this call, recorded by the checker: the declaration
+        /// resolver's answer for a selected operator rule, the selected signature for another
+        /// form. The graph builder uses this signature and asks no resolver again; null when the
+        /// selection states no graph signature.
+        camel::core::type::FunctionType *graphSignature = nullptr;
+        /// The native declaration's resolver did not answer this call (a stream or a generic
+        /// function value where its signature reads a value): the builder reports the call from
+        /// the group's rejection instead of building the selected rule.
+        bool graphSignatureRefused = false;
         /// The native implementation URI the selected native declaration or operator rule names
         /// (`std:struct/append_arr`), empty when the selection has none.
         std::string nativeUri;
+        /// The compiler made this call itself and wrote the record without a typing walk; the
+        /// graph builder resolves its body through the unrecorded group path, since no checker
+        /// selection exists to record a graph signature.
+        bool madeByCompiler = false;
     };
 
     /// One round of a static expansion, as the checker and the graph builder name it: the static

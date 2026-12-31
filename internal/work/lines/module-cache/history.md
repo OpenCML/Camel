@@ -891,3 +891,6 @@
 - checks：ast-hashes 0、plan-fields 0、doc-links 0、process-traces report-only；merge-tree 对 `0d7011fbde` rc=0 树 `a459f73eb924`。临时 worktree `tmp-1300-before/after` 已删；宿主机 retained/tmp-1300-* 留着。
 
 ## 2026-12-31T06:38+08:00 关卡 C-1216-1300（9b8583e7ea）：落批 68f；-Changed 对 416 表 NEW 0；旧装跑新第 14 项 FAIL（checked one 50 two 53; cache_hit one 11 two 12）/新装过；30 plan 129/129；冷编译无 >1% 稳定变慢；规则 29/30 全列
+
+## 2026-12-31T16:07+08:00 **D-1231-127：派 1265→1291**：1336 关、tools 线暂停，空出的开发槽现在给 module-cache；lane-tools-cleanup 在 `agree-red` 从 `15579c037b` 起 `lane/C-1216-1265-cache-records`，先 1265 三笔（先①），1265 交回并落点后接 1291（另枝，不混枝）；1291 是 1265 发现“坏 sig 记录 decline 后源编译改写、回写仍用旧类型索引”的后续。分支只本地提交不推。
+## 2026-12-31T16:12+08:00 **1265① 恢复旧枝；③ 判 (a)**：旧枝 `lane/C-1216-1265-cache-tail` @ `1ed414f6b4`（基 78c3d，02:23，未合，无 worktree）判为 1265①（`a record that cannot state its facts is a miss`）；四处缺口在现尖 15579c 仍在；现尖适配三处，五文件取入，测试三文件与旧枝 patch-id 一致；提交 `b64f419bbc`（+315/−48，树净）。③ 判 **(a)**：`finishUnitCache`（写）与 `readDeclarationRecord`（读时复核）的 settled 接口/声明事实组装（`templateInterfaceFacts` + `declarationInterfaceFacts(unit,true)` + 声明图 `functionInterfaceFacts`）抽一份共用 helper；装体器 pair 已由 1220（`dc2b082df7`→`loadUnitBodies`）并掉；tag-only (b) 先不动，若确认同属“事实声明”两处再报。②（行间依赖/规则侧别、版本+1、文字扫描函数 0）开做；① 等构建槽读数。

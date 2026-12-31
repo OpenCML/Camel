@@ -422,7 +422,7 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
         ExpectedValueScope writeScope(expectedValueType_, held);
         value = argumentNodeOf(visit(written), written);
     }
-    GUARD(value != nullptr, "An assignment always gives a value.");
+    GUARD(value != nullptr, "The value a write writes is built.");
     Type *have = valueTypeOf(nodeTypeOf(value));
     if (held != nullptr && have != nullptr && !held->equals(have)) {
         node_handle_t entered = checkValue(value, held, written);
@@ -484,10 +484,12 @@ node_handle_t Builder::visitAssignNode(const GCT::node_ptr_t &gct) {
         LEAVE("ASSIGN");
         return rebound;
     }
-    // A write to a `var` built as a value: the name is rebound,
-    // and nothing is stored. The statement is worth the value the write gave, which is what the
-    // read of the name after it takes. A dropped assignment is a dropped value, and it is reported
-    // as one (UnusedAssignedValue) rather than as a pure call whose result nobody takes.
+    // A write to a `var` stores nothing: the name is rebound to the value the write builds, which
+    // is what a read of the name after it takes. The write is a statement and gives no value of
+    // its own -- the block whose tail it is gives none (the checking stage records that), and the
+    // node built here stays the tail the block keeps for its effects. A dropped assignment is
+    // reported as a dropped value (UnusedAssignedValue) rather than as a pure call whose result
+    // nobody takes.
     if (node_handle_t written = ssaAssignmentOf(gct)) {
         discardedValues_.insert(written);
         LEAVE("ASSIGN");

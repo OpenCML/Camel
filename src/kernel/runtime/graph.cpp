@@ -24,6 +24,7 @@
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/fact_slots.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph_flags.h"
 #include "camel/runtime/graph_limits.h"
 #include "camel/runtime/graph_refs.h"
@@ -32,6 +33,7 @@
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/region_roots.h"
+#include "camel/runtime/resources.h"
 #include "closure_programs.h"
 #include "graph/node_kind_table.h"
 #include "runtime/graph_build.h"
@@ -1954,7 +1956,13 @@ bool occupiesChainPlace(const GraphDraft &draft, gc_node_ref_t id) {
     if (header == nullptr || !draft.alive(id)) {
         return false;
     }
-    return camel::facts::occupiesChainPlace(draft, id, draftChainCalleeOf(draft));
+    return camel::facts::occupiesChainPlace(
+        draft,
+        id,
+        draftChainCalleeOf(draft),
+        [](const camel::graph::Graph &graph, gc_node_ref_t pred, gc_node_ref_t user) {
+            return readsWaitOnWrite(static_cast<const GraphDraft &>(graph), pred, user);
+        });
 }
 
 bool isBlockValue(const GraphDraft &draft, gc_node_ref_t id) {

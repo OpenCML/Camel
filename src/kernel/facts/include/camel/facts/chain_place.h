@@ -33,6 +33,13 @@ namespace camel::facts {
 /// the callee cannot be seen; the chain walk reads that as "carries the chain".
 using ChainCalleeOf = std::function<const graph::Graph *(const graph::Graph &, graph::NodeRef)>;
 
+/// Whether the sync edge `pred -> user` is a wait beside the chain (resources.cn.md 7; an inlined
+/// body's effect waiting on the statement before the call, docs/design/evaluation/evaluation.cn.md
+/// 4), resolved in the representation that holds the graph by the one reading of a wait
+/// (`readsWaitOnWrite`). The chain link is every other sync edge: a wait is not a statement
+/// following the writer, and it is what lets several sync predecessors meet.
+using ChainWaitOf = std::function<bool(const graph::Graph &, graph::NodeRef, graph::NodeRef)>;
+
 /// The region a node's statements belong to: its own, looking through the regions a splice put
 /// around code that came from another function (`RegionKind::Inline`). That code is the code of
 /// the block it was moved into (docs/design/evaluation/evaluation.cn.md 4).
@@ -66,9 +73,13 @@ bool isBlockValue(
 
 /// Whether `node` occupies a place in a chain: it has a statement after it, or it is a statement
 /// that waits on the chain (a GATE is not one of those: it waits so that a value can be handed on,
-/// and is itself the chain's value).
+/// and is itself the chain's value). The statement after it is a chain link; a sync edge that is a
+/// wait beside the chain (`wait`: a read's wait on a write, or an inlined body's effect waiting on
+/// the statement before the call) is not followed by a statement, so a write whose only sync users
+/// are reads that wait on it is no place a chain goes on from.
 bool occupiesChainPlace(
-    const graph::Graph &graph, graph::NodeRef node, const ChainCalleeOf &callee);
+    const graph::Graph &graph, graph::NodeRef node, const ChainCalleeOf &callee,
+    const ChainWaitOf &wait = ChainWaitOf{});
 
 /// Whether the declarations of `a` and `b` belong to the same block.
 bool sameSyncBlock(const graph::GraphView &view, graph::NodeRef a, graph::NodeRef b);

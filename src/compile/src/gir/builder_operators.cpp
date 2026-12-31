@@ -44,8 +44,6 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
-#include <cstdio>
-#include <cstdlib>
 #include <set>
 #include <stdexcept>
 #define DEBUG_LEVEL -1
@@ -1230,6 +1228,7 @@ void Builder::recordMadeCallOperator(const GCT::node_ptr_t &call, const oper_gro
     resolution->candidateCount = 1;
     record.resolution          = std::move(resolution);
     record.selected.kind       = GCT::TypedTree::SelectedDecl::Kind::Rule;
+    record.selected.madeByCompiler = true;
     GCT::TypedTree::ResolvedOperator &selected = record.selected.resolvedOperator;
     selected.group                             = ops.get();
     selected.ruleIndex                         = 0;
@@ -1385,27 +1384,20 @@ std::optional<oper_idx_ptr_t> Builder::resolveUnrecordedGroupedCall(
 }
 
 std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
-    const oper_group_ptr_t &ops, const type_vec_t &explicitTypes, Type *expectedResult,
-    const type_vec_t &withTypes, const type_vec_t &normTypes, static_args_t normStatics,
-    const std::vector<Argument> *withInputs, const GCT::node_ptr_t &origin,
+    const oper_group_ptr_t &ops, const GCT::node_ptr_t &origin,
     const gct::TypedTree::ResolvedOperator &selected) {
-    // The checker already chose this rule and asked it (the written types first, the entered
-    // instance only when the rule refuses them); the instance the record holds is the call's
-    // signature. The builder uses that instance and asks no rule again. A record that does not
-    // carry the whole call -- a declaration selection, a dependent signature, a `with` or
-    // ordinary default the declaration completes -- is resolved here from the declaration's
-    // arguments: those are the arguments' reading of the chosen declaration, not a choice among
-    // declarations.
-    // A rule identified by the record's group/operator is that rule, even when the group holds
-    // other rules under the same URI (a native name's overloads share the implementation URI).
-    // A selected native declaration carries no group identity: its rule is the one of that URI
-    // whose parameters take this call, and every rule under the URI is tried.
+    // The checker chose this rule and recorded the signature the graph reads. The builder locates
+    // the rule by the record's identity and uses that signature; it asks no resolver and does not
+    // fit the call again. A rule identified by the record's group/operator is that rule, even when
+    // the group holds other rules under the same URI (a native name's overloads share the
+    // implementation URI). A selected native declaration carries no group identity: its rule is
+    // the one of that URI whose parameters take this call.
     // `a != b` resolves in `==`'s group (the checker reads the equality group for the written
     // inequality and negates the one result), while the DREF this call follows still names the
     // written group. A candidate from a declaring-module overlay also records the group copy the
     // checker gathered it from, which need not be the group this call's DREF holds the rule in.
     // Use the recorded group when it actually holds the selected rule; otherwise the group the
-    // call follows answers for it, as it did before the record.
+    // call follows answers for it.
     const auto holdsRule = [&](const OperatorGroup *group) {
         if (group == nullptr || selected.uri.empty()) {
             return false;
@@ -1453,190 +1445,35 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
             identityIndex = selected.ruleIndex;
         }
         for (size_t i = 0; i < ruleResolvers.size(); ++i) {
-            const std::string &uri               = ruleResolvers[i].first;
-            const type::resolver_ptr_t &resolver = ruleResolvers[i].second;
+            const std::string &uri = ruleResolvers[i].first;
             if (uri != selected.uri || (identityIndex.has_value() && i != *identityIndex)) {
                 continue;
             }
-            type_vec_t ruleWith         = withTypes;
-            FunctionType *declaration   = resolver->fixedSignature() != nullptr
-                                              ? resolver->fixedSignature()
-                                              : resolver->declaredSignature();
-            FunctionType *declared      = declaration;
-            type::resolver_ptr_t active = resolver;
-            if (declared != nullptr && withInputs != nullptr &&
-                dynamic_cast<const camel::core::type::DeclaredFuncTypeResolver *>(resolver.get()) !=
-                    nullptr) {
-                FunctionType *resolved = resolveDependentCallSignature(
-                    declared,
-                    *withInputs,
-                    withTypes,
-                    ops->name(),
-                    origin);
-                if (resolved != nullptr && resolved != declared) {
-                    declared = resolved;
-                    active   = camel::core::type::DeclaredFuncTypeResolver::create(resolved);
-                }
-            }
-            if (declared != nullptr) {
-                const auto completed = withTypesCompletedFor(declaration, withTypes, withInputs);
-                // A missing `with` the module gives no default for is still asked of the rule as
-                // written: `debug::print`'s `<fmt>` selects the formatted form, and the call
-                // without it is the plain form the same rule answers (`debugPrinting` takes no
-                // `with`). A rule that needs the parameter refuses it here itself.
-                if (completed.has_value()) {
-                    ruleWith = *completed;
-                }
-            }
-            type_vec_t ruleNorm = normTypes;
-            std::vector<camel::core::type::StaticArg> ruleStatics(
-                normStatics.begin(),
-                normStatics.end());
-            if (declared != nullptr) {
-                completeNormDefaultsFor(declaration, ruleNorm, ruleStatics);
-            }
-            // The record states the instance the checker read the call as: the written type where
-            // the position takes it, and the entered type where the rule refused the written one
-            // (`state::set(rq, 5)` is `(r: int?&, v: int?)`, `slice` keeps its constant bounds as
-            // the `int` they are written as). The builder asks no rule which types the call has:
-            // it asks the resolver once with that instance -- the constants of the positions that
-            // enter read in the entered type (`gct::enteredStaticArg`) -- and keeps the answer,
-            // because the graph reads a rule's answer as its declaration states it (`sum<axis>`
-            // answers the open rank `T[...]`, `grad` a `pure` function) while the rule's own
-            // answer may state a narrower result than the declaration the call wrote.
-            if (const FunctionType *instance = selected.funcType;
-                instance != nullptr && declared == declaration &&
-                ruleWith.size() == withTypes.size() && ruleNorm.size() == normTypes.size() &&
-                instance->withTypesCount() == ruleWith.size() &&
-                instance->normTypesCount() == ruleNorm.size()) {
-                type_vec_t askWith                                   = ruleWith;
-                type_vec_t askNorm                                   = ruleNorm;
-                std::vector<camel::core::type::StaticArg> askStatics = ruleStatics;
-                for (size_t n = 0; n < askNorm.size(); ++n) {
-                    Type *entered = instance->normTypeAt(n);
-                    if (entered == nullptr || entered->assignableFrom(askNorm[n])) {
-                        continue;
-                    }
-                    if (n < askStatics.size()) {
-                        askStatics[n] = gct::enteredStaticArg(askStatics[n], askNorm[n], entered);
-                    }
-                    askNorm[n] = entered;
-                }
-                for (size_t w = 0; w < askWith.size(); ++w) {
-                    Type *entered = instance->withTypeAt(w);
-                    if (entered == nullptr || entered->assignableFrom(askWith[w])) {
-                        continue;
-                    }
-                    const size_t at = normTypes.size() + w;
-                    if (at < askStatics.size()) {
-                        askStatics[at] = gct::enteredStaticArg(askStatics[at], askWith[w], entered);
-                    }
-                    askWith[w] = entered;
-                }
-                if (auto result = active->resolveForCall(
-                        explicitTypes,
-                        expectedResult,
-                        askWith,
-                        askNorm,
-                        askStatics);
-                    result.has_value() && *result != nullptr) {
-                    return std::make_shared<OperatorIndex>(
+            // The checker recorded the signature the graph reads for this selected call. The
+            // record can still carry a `match type` whose guard is a build-time question (a
+            // predicate over the subject type or a value the call binds); the build answers those
+            // here with the evaluators it installs for every type it reads, and asks no resolver.
+            FunctionType *graph = selected.graphSignature;
+            if (graph == nullptr) {
+                reportInternalError(
+                    origin,
+                    std::format(
+                        "the overload record selected a rule of '{}' with URI '{}' for this call, "
+                        "but recorded no graph signature",
                         ops->name(),
-                        *result,
-                        uri,
-                        ruleGroup->operAt(i));
-                }
+                        uri));
+                return std::nullopt;
             }
-            // A record that does not carry the call whole (a declaration selection, a completed
-            // default, a dependent signature) or an instance the resolver refuses: the rule is
-            // read from the declaration as written first -- `slice` reads its bounds as an `int`
-            // or as the tagged `int?` -- and an argument the declaration takes only after entering
-            // is entered to the instance the record holds when the written types are refused.
-            const type_vec_t writtenWith = ruleWith;
-            const type_vec_t writtenNorm = normTypes;
-            const std::vector<camel::core::type::StaticArg> writtenStatics(
-                normStatics.begin(),
-                normStatics.end());
-            auto result = callRuleWithEntering(
-                active,
-                declared,
-                explicitTypes,
-                expectedResult,
-                ruleWith,
-                ruleNorm,
-                ruleStatics,
-                normTypes.size());
-            // A rule that refuses the written types is asked with the instance the checker
-            // selected: an ordinary argument that entered a `T?`/`T!` parameter is that form's
-            // type there (`state::set(rq, 5)` asks `(r: int?&, v: int?)`), and a `with` argument
-            // that entered one is the same. The constants of the positions that enter are read in
-            // the entered type (`gct::enteredStaticArg`), so the word the rule reads and the type
-            // it reads it in are one.
-            if (!result.has_value()) {
-                if (const FunctionType *instance = selected.funcType;
-                    instance != nullptr && instance->withTypesCount() == writtenWith.size() &&
-                    instance->normTypesCount() >= writtenNorm.size()) {
-                    type_vec_t enteredWith                                   = writtenWith;
-                    type_vec_t enteredNorm                                   = writtenNorm;
-                    std::vector<camel::core::type::StaticArg> enteredStatics = writtenStatics;
-                    bool enteredAny                                          = false;
-                    for (size_t i = 0; i < enteredNorm.size(); ++i) {
-                        Type *entered = instance->normTypeAt(i);
-                        // A written type the position already takes as written stays: the
-                        // instance's `float[]` does not narrow `float[4]` to no extent.
-                        if (entered == nullptr || entered->assignableFrom(enteredNorm[i])) {
-                            continue;
-                        }
-                        if (i < enteredStatics.size()) {
-                            enteredStatics[i] =
-                                gct::enteredStaticArg(enteredStatics[i], writtenNorm[i], entered);
-                        }
-                        enteredNorm[i] = entered;
-                        enteredAny     = true;
-                    }
-                    for (size_t j = 0; j < enteredWith.size() && j < instance->withTypesCount();
-                         ++j) {
-                        Type *entered = instance->withTypeAt(j);
-                        if (entered == nullptr || entered->assignableFrom(enteredWith[j])) {
-                            continue;
-                        }
-                        const size_t at = writtenNorm.size() + j;
-                        if (at < enteredStatics.size()) {
-                            enteredStatics[at] =
-                                gct::enteredStaticArg(enteredStatics[at], writtenWith[j], entered);
-                        }
-                        enteredWith[j] = entered;
-                        enteredAny     = true;
-                    }
-                    if (enteredAny) {
-                        if (declared != nullptr) {
-                            completeNormDefaultsFor(declaration, enteredNorm, enteredStatics);
-                        }
-                        result = callRuleWithEntering(
-                            active,
-                            declared,
-                            explicitTypes,
-                            expectedResult,
-                            enteredWith,
-                            enteredNorm,
-                            enteredStatics,
-                            normTypes.size());
-                    }
-                }
+            const camel::core::type::type_bindings_t traversal{{"$graph", nullptr}};
+            if (FunctionType *reduced = camel::core::type::substituteFunctionType(graph, traversal);
+                reduced != nullptr) {
+                graph = reduced;
             }
-            if (result.has_value()) {
-                return std::make_shared<OperatorIndex>(
-                    ops->name(),
-                    *result,
-                    uri,
-                    ruleGroup->operAt(i));
-            }
+            return std::make_shared<OperatorIndex>(ops->name(), graph, uri, ruleGroup->operAt(i));
         }
     }
-    // The selected rule or declaration names an implementation the group holds, but its own
-    // answer refused this call (a static index check, a shape check, a type rule that declines
-    // these arguments). The call's report is that refusal, asked of the group's rules by the
-    // caller; it is not a missing rule, and the selected signature is not used in its place.
+    // The record named a rule the group cannot locate under its URI and identity; the caller
+    // reports the call rather than choosing another rule.
     if (std::any_of(ruleResolvers.begin(), ruleResolvers.end(), [&](const auto &entry) {
             return entry.first == selected.uri;
         })) {

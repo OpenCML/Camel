@@ -294,6 +294,9 @@ struct Resolution {
     /// variables already bound. The graph builder reads a call's `with` parameter types from it;
     /// null when nothing is selected.
     const camel::core::type::FunctionType *selectedSignature = nullptr;
+    /// The signature the graph reads for a selected call: the declaration resolver's answer
+    /// asked with the call's instance. The graph builder reads this record and asks no resolver.
+    camel::core::type::FunctionType *graphSignature = nullptr;
     /// For each argument the call's declaration states a position for, the expectation its
     /// declaration gives at the moment that argument is checked: the declared parameter type,
     /// with only the type variables written at the call or bound before this argument

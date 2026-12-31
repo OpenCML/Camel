@@ -337,7 +337,9 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
             gc_node_ref_t at = node;
             size_t before    = 0;
             while (before < needed) {
-                const auto preds = draft_.waitInputsOf(at);
+                // A statement before a statement is its chain link; a sync edge beside it is a
+                // read's wait on a write, not part of the chain (resources.cn.md 7).
+                const auto preds = draft_.chainPredecessorsOf(at);
                 if (preds.size() != 1) {
                     break;
                 }

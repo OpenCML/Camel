@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The checker's readings of a call's written arguments at their parameter positions: which
- * candidates state a call's positions and which signature states them, the slot a written name
- * fills, the declared type a slot's position states, the signature deferred argument lambdas take
- * their position from, and the arguments standing at `var` positions. They hold no checker state.
+ * The checker's readings of a call's written arguments at their parameter positions: the slot a
+ * written name fills, the declared type a slot's position states, the signature deferred argument
+ * lambdas take their position from, and the arguments standing at `var` positions. The position a
+ * written argument records is the one its own fit wrote; no reader here derives a position from a
+ * selected signature. They hold no checker state.
  */
 
 #pragma once
@@ -65,144 +66,6 @@ inline Type *argumentPositionAt(const FunctionType &signature, std::size_t slot,
     }
     return slot < count ? (with ? signature.withTypeAt(slot) : signature.normTypeAt(slot))
                         : nullptr;
-}
-
-/// What states a call's argument positions: the candidates whose parameters the position is held
-/// to, and whether the positions come from the callee value's function type instead of declared
-/// candidates.
-struct ArgumentPositionSource {
-    std::vector<const Candidate *> holders;
-    /// The chosen candidate's call, or the one declaration a refused call fills its positions from.
-    bool chosen = false;
-    /// The positions are recorded only to fill a declaration's defaults or state its refusal.
-    bool fillsOnly = false;
-    /// The positions are read from the callee value's function type rather than from candidates.
-    bool valueStated = false;
-};
-
-/// The candidates whose parameters state a call's argument positions: the chosen candidate of a
-/// call, the one declaration whose refused call fills its positions, or every candidate the choice
-/// still waits on (an operator site's too). A call through a value or a computed function has none
-/// and states its positions by the value's function type.
-inline ArgumentPositionSource
-argumentPositionSource(const UseSite &site, const Resolution &resolution) {
-    ArgumentPositionSource out;
-    out.chosen           = resolution.status == Resolution::Status::Selected;
-    const bool call      = site.kind == UseSiteKind::Call;
-    const bool refused   = !out.chosen && resolution.status == Resolution::Status::NoMatch && call;
-    const bool fillOnly  = refused && resolution.candidates.size() == 1;
-    const bool valueFill = refused && resolution.candidates.empty();
-    if (out.chosen) {
-        if (!call) {
-            return out;
-        }
-        if (const Candidate *candidate = resolution.selectedCandidate(); candidate != nullptr) {
-            out.holders.push_back(candidate);
-        }
-        return out;
-    }
-    if (fillOnly) {
-        out.holders.push_back(&resolution.candidates.front());
-        out.fillsOnly = true;
-        return out;
-    }
-    if (valueFill) {
-        out.fillsOnly   = true;
-        out.valueStated = true;
-        return out;
-    }
-    if (resolution.status == Resolution::Status::Undecided &&
-        (call || site.kind == UseSiteKind::Operator)) {
-        if (!resolution.undecided.empty()) {
-            for (const std::size_t index : resolution.undecided) {
-                if (index < resolution.candidates.size()) {
-                    out.holders.push_back(&resolution.candidates[index]);
-                }
-            }
-        } else {
-            // A choice the resolver left to a later stage as a whole (`undecidedResolution`):
-            // every candidate it gathered is one the choice waits on.
-            for (const Candidate &candidate : resolution.candidates) {
-                out.holders.push_back(&candidate);
-            }
-        }
-        if (out.holders.empty()) {
-            out.valueStated = true;
-        }
-    }
-    return out;
-}
-
-/// Whether a candidate's written parameters state a position at all. The chosen candidate (and the
-/// one declaration a refused call fills its positions from) must be a plain program function or
-/// generic; a candidate the choice still waits on is a written declaration of any form (a native
-/// operator rule's `with` clause includes).
-inline bool candidateStatesPosition(const Candidate &candidate, bool strict) {
-    if (candidate.signature == nullptr || candidate.restParams || candidate.withRest) {
-        return false;
-    }
-    if (strict) {
-        return !candidate.native && !candidate.decorated &&
-               (candidate.form == Candidate::Form::CamelFunction ||
-                candidate.form == Candidate::Form::CamelGeneric);
-    }
-    return true;
-}
-
-/// The signature whose parameters state positions for these holders, or null when they state none:
-/// the first holder's, with every holder's a written declaration with no rest pack, and while the
-/// choice waits the same parameter counts.
-inline const FunctionType *argumentPositionHead(
-    const std::vector<const Candidate *> &holders, const Resolution &resolution, bool chosen,
-    bool strict) {
-    if (holders.empty()) {
-        return nullptr;
-    }
-    const auto signatureOf = [&](const Candidate *candidate) {
-        return chosen ? resolution.positionSignature(*candidate) : candidate->signature;
-    };
-    const FunctionType *head = signatureOf(holders.front());
-    if (head == nullptr || head->hasRest() || head->hasWithRest()) {
-        return nullptr;
-    }
-    for (const Candidate *candidate : holders) {
-        const FunctionType *signature = signatureOf(candidate);
-        if (!candidateStatesPosition(*candidate, strict) || signature == nullptr ||
-            signature->hasRest() || signature->hasWithRest()) {
-            return nullptr;
-        }
-        if (!chosen && (signature->withTypesCount() != head->withTypesCount() ||
-                        signature->normTypesCount() != head->normTypesCount())) {
-            return nullptr;
-        }
-    }
-    return head;
-}
-
-/// The type a slot's position states for every holder: the head's declared type at the slot, not
-/// a type variable, equal to each other holder's type at the slot. Null when the slot states none,
-/// so the argument's position is not recorded.
-inline Type *agreedArgumentPosition(
-    const std::vector<const Candidate *> &holders, const FunctionType *head,
-    const Resolution &resolution, bool chosen, bool with, std::size_t slot) {
-    if (head == nullptr) {
-        return nullptr;
-    }
-    const auto signatureOf = [&](const Candidate *candidate) {
-        return chosen ? resolution.positionSignature(*candidate) : candidate->signature;
-    };
-    Type *position = with ? head->withTypeAt(slot) : head->normTypeAt(slot);
-    if (position == nullptr || camel::core::type::containsTypeVar(position)) {
-        return nullptr;
-    }
-    for (std::size_t i = 1; i < holders.size(); ++i) {
-        const FunctionType *signature = signatureOf(holders[i]);
-        Type *other = with ? signature->withTypeAt(slot) : signature->normTypeAt(slot);
-        if (other == nullptr || !other->equals(position)) {
-            return nullptr;
-        }
-    }
-    return position;
 }
 
 /// The signature a call's deferred argument lambdas take their position from, and whether the

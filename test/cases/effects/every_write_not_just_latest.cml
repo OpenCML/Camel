@@ -1,0 +1,19 @@
+/**
+ * A read waits on every earlier write to its resource, not only on the latest one
+ * (resources.cn.md 7, reference evaluation 6.9). `console` is written twice without a `sync`
+ * block: the first write's argument is a fault, so that write does not run; the second write does
+ * not depend on it and runs (write and write are joined by an order edge). A read after them
+ * waits on both writes: the first write's fault reaches `has_input`, so the read is not taken and
+ * the line that would show its answer is not printed.
+ */
+
+import { has_input } from io
+
+func main() {
+    let zero = 0
+    println('before')
+    println(100 / zero)
+    println('end')
+    let available = has_input()
+    println('available=' + string(available))
+}

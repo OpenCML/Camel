@@ -1,0 +1,11 @@
+/// A `sync` block that ends in an assignment gives no value: the assignment is a statement
+/// with no value (design principles 3.5; statements 4), so an arm that is such a block joins
+/// as the no-value arm does and the branch is `int?`, not the `int` the function declares.
+func pick(c: bool) => int sync {
+    var n = 0
+    return if c then sync { n = n + 1 } else 0
+}
+
+func main() sync {
+    println(pick(true))
+}

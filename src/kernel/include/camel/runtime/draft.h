@@ -1286,6 +1286,18 @@ class GraphDraft : public camel::graph::Graph {
     /// in both directions (replaceOrderEdgesAt). A node that stood in no chain still hands its
     /// order edges over -- the clause is about replacing a node, not about sync blocks.
     void takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId);
+    /// A node `gone` is no longer there: the nodes that waited on it wait on the exits that took
+    /// its place instead. `exits` names those exits -- the statements that write where it wrote, in
+    /// an inlined body every write its chain ends in -- and a waiter waits on every one of them:
+    /// the writes they stand for need not be ordered among themselves, and each wait it had on
+    /// `gone` is replaced by all of them. A waiter keeps its other waits and its place; only its
+    /// wait on `gone` goes. When nothing takes the node's place, the waiters wait on what `gone`
+    /// itself waited on. A statement that merely followed `gone` in its chain is not a waiter: its
+    /// place is handed over by the caller (`handChainPlaceTo`, `takeStatementPlace`,
+    /// `closeChainOver`). Called by those three places and by a splice that knows the writes its
+    /// body ends in; a waiter whose wait edge would become a second place for it is left with the
+    /// waits that are waits and no second link.
+    void redirectWaitsOver(gc_node_ref_t gone, std::span<const gc_node_ref_t> exits);
     /// The order edges that met at `oldId` meet at `newId`: what ordered `oldId` orders `newId`,
     /// and what `oldId` ordered is ordered by `newId` (docs/design/evaluation/evaluation.cn.md 7).
     /// An edge whose other end lies outside `newId`'s region is dropped rather than moved: an
@@ -1318,6 +1330,36 @@ class GraphDraft : public camel::graph::Graph {
     /// property of the list -- it is a chain of the statements one `sync` block writes, and the
     /// chain's tail is what the block's value reads -- so it is edited as a whole.
     void setSyncInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> inputs);
+    /// Writes the place of `id` in its chain -- the sync predecessors that are its chain link,
+    /// keeping the sync predecessors that are its waits beside the chain (a read's wait on a write,
+    /// resources.cn.md 7; an effect of an inlined body waiting on the statement before the call,
+    /// docs/design/evaluation/evaluation.cn.md 4). A wait is not a place: rewiring a statement in
+    /// its chain does not end its wait on a write it reads.
+    void setChainInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> chain);
+    /// The sync predecessors of `id` that are its place in the chain: the chain link (for a GATE,
+    /// the statements it waits on). `kInvalidNodeRef` for a node not in a chain.
+    std::vector<gc_node_ref_t> chainPredecessorsOf(gc_node_ref_t id) const;
+    /// The sync predecessors of `id` that are waits beside the chain (`readsWaitOnWrite`): the
+    /// edges that are not its place. A read's wait on a write, and an inlined body's effect waiting
+    /// on the statement before the call.
+    std::vector<gc_node_ref_t> writeWaitsOf(gc_node_ref_t id) const;
+    /// Whether `user` is a statement written after `pred` in their block's chain: the chain
+    /// predecessor of `user` is `pred`. A read that waits on `pred`'s write, or an effect of an
+    /// inlined body that waits on the statement before the call, is not one.
+    bool isChainFollowerOf(gc_node_ref_t pred, gc_node_ref_t user) const;
+    /// Carries a wait from `earlier` to `later` to the node that takes an erased node's place: a
+    /// read waits on every earlier write it reads, and the code that stands where the erased node
+    /// stood carries that wait (resources.cn.md 7). The two endpoints are brought to the same
+    /// block first: a node inside a chosen region (an arm, a round, a filter) stands for its
+    /// region's owner in the block around it (`decidingRegionOf`, `decidingOwnerOf`, the reading
+    /// the front end writes region effects with). `syncWaitOf` is the one judge of whether the
+    /// pair is a wait at all; a pair that is none, or still of different blocks after the owners
+    /// are put in their place, writes no edge and is counted in `droppedWaitEdges` (a caller that
+    /// made a structure the owners cannot bridge reports it rather than losing the order).
+    bool carryWaitEdge(gc_node_ref_t earlier, gc_node_ref_t later);
+    /// How many waits `carryWaitEdge` had to drop: zero in a graph whose callers kept the region
+    /// structure a wait can be written in.
+    size_t droppedWaitEdges() const { return droppedWaitEdges_; }
     /// Makes `predecessor` the statement written before `id` in the same `sync` block; refuses a
     /// self edge. A node has at most one: the block is a chain.
     bool setSyncPredecessor(gc_node_ref_t id, gc_node_ref_t predecessor);
@@ -1803,6 +1845,7 @@ class GraphDraft : public camel::graph::Graph {
     bool moduleRoot_        = false; // see isModuleRoot()
     const GCGraph *base_    = nullptr;
     uint64_t mutations_     = 0;
+    size_t droppedWaitEdges_ = 0;
     uint64_t *refsEpoch_    = nullptr;
     /// This draft's identity (epoch()). Minted when the draft is made, before any node of it
     /// exists, and never changed: it is what a DraftNodeRef keeps so that the draft cannot be
@@ -2069,6 +2112,45 @@ camel::ops::OperShape draftOperationShape(const GraphDraft &draft, gc_node_ref_t
 /// (`draft.calleeGraphOf`, `draft.program()`). A draft with no program, or a callee the program
 /// does not hold, answers true for a direct call.
 bool isChainStatement(const GraphDraft &draft, gc_node_ref_t id);
+/// Which kind a sync edge `pred -> user` is, the one question about the edge's kind (model.cn.md
+/// 5.2): `None` for the chain link of a statement or a GATE's wait on its block, `ReadOnWrite` for
+/// a read waiting on a write it reads (resources.cn.md 7), `InlinedBody` for an effect, may-fault
+/// node or chain-place GATE of a body an inline splice moved into the block waiting on the
+/// statement written before the call (docs/design/evaluation/evaluation.cn.md 4).
+enum class SyncWaitKind : std::uint8_t {
+    None        = 0,
+    ReadOnWrite = 1,
+    InlinedBody = 2,
+};
+/// The kind of the sync edge `pred -> user` of a draft: one answer, asked of the draft's own
+/// regions and of what its program stands for, or of the operator table while the draft holds no
+/// program yet (the front end is still building it). `inlinedEffectWait` is the `InlinedBody` half
+/// and the pair reading of resources is the `ReadOnWrite` half.
+SyncWaitKind syncWaitOf(const GraphDraft &draft, gc_node_ref_t pred, gc_node_ref_t user);
+/// Whether the sync edge `pred -> user` is a wait beside the chain (`syncWaitOf` is not `None`): a
+/// read's wait on a write (resources.cn.md 7) or an effect of a body an inline splice moved into
+/// the block waiting on the statement written before the call
+/// (docs/design/evaluation/evaluation.cn.md 4; model.cn.md 5.2). It is the one reading the draft's
+/// edge writers, the chain facts, the inliner and the rewiring of a chain place share, so that the
+/// chain link is always the sync edge that is not a wait. A draft that holds its program is read
+/// through it; a draft the front end is still building has no program yet, and the operator table's
+/// records are the reading there -- a node the table cannot place is taken to read and write
+/// anything, so an edge to it is allowed as a wait and the commit's check answers for it. The
+/// inlined body's wait is the regions' answer and is read in both cases. A reader that means a read
+/// of a write -- the inliner carrying what a call waited on to the body's code that takes its place
+/// -- asks `syncWaitOf` for `ReadOnWrite` exactly: the inlined body's wait is the regions' answer
+/// and no read of anything.
+bool readsWaitOnWrite(const GraphDraft &draft, gc_node_ref_t pred, gc_node_ref_t user);
+/// Whether the sync edge `pred -> user` is an effect, may-fault node or chain-place GATE of a body
+/// an inline splice moved into the block, waiting on the statement written before the call
+/// (docs/design/evaluation/evaluation.cn.md 4; docs/design/graph-model/model.cn.md 5.2): the user
+/// is code the splice moved into the block -- its innermost enclosing region is an `Inline` region
+/// -- and the pred is code of the block around it, outside that region. The regions say it in a
+/// draft and in the finished graph alike, and this is the one implementation of that reading: the
+/// `InlinedBody` half of `syncWaitOf`, which is what `chainPlaceOf` asks to tell this wait from a
+/// read's wait on a write (a read's wait can be the statement's place when the statement follows
+/// the write it reads; this wait is beside the chain and no place).
+bool inlinedEffectWait(const camel::graph::Graph &graph, gc_node_ref_t pred, gc_node_ref_t user);
 /// Whether `id` occupies a chain position rather than only receiving a chain tail as a block value.
 /// A terminal GATE is a block-value carrier, not a continuation of the chain.
 bool occupiesChainPlace(const GraphDraft &draft, gc_node_ref_t id);

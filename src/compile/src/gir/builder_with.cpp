@@ -190,9 +190,10 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
     ruleBindingCallee_ = false;
     for (size_t i = 1; i < gct->size(); i++) {
         const size_t slot = slotOf(i - 1);
-        Type *wanted      = argumentSignature && slot < argumentSignature->withTypesCount()
-                                ? argumentSignature->withTypeAt(slot)
-                                : nullptr;
+        // The position each `with` argument stands at is the checker's cell: the declaration's
+        // parameter, or none where it states none. The selected signature the builder fitted the
+        // call by is not a position, and a binding used as a value records its own.
+        Type *wanted = typedArgumentExpectedOf(gct->at(i));
         ExpectedValueScope argumentScope(
             expectedValueType_,
             wanted && !containsTypeVar(wanted) ? wanted : nullptr);

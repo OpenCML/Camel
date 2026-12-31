@@ -1235,3 +1235,5 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-31T15:03+08:00 1301 全层读数被 30 分钟上限截断（`compile-path-s3` / `lane/C-1216-1301-delete-old-readers`，未跑 132 项；连同 load 89、timed out 11、NEW 9 全为负载/截断产物）——**读数不可比、作废**（lane-fmt 已自判不交回）；按 D-1231-117 等重启后宿主空些、换底届时尖（`e2494d6933a5` 或更新尖）重跑全层，不抢现在。
 
 ## 2026-12-31T15:20+08:00 1301 换底 `e2494d6933a5` → 新尖 `127baea255`（单笔、树净、未推；range-diff `=`）；新底受影响 33 条重读 **33/33 PASS**（run `20261231_145100_48156_46uc`；14+4、旧 17 全数、loops.grad_struct_array_name_types、sum_axis_rank）；guard/traces/doc-links 0。宿主 load 约 70、三条 `--changed` 全层在跑（fn-values-r2 20m、wait-fallback 18m、refcount-base 7m）；1301 用 `-QueueOnTreeLock` 排上全层 `-Changed -ChangedBase 48137c2859` 对 425 表，不轮询抢槽；重启若打断按落盘决定重读。
+
+## 2026-12-31T16:40+08:00 关卡 C-1216-1301（9bf191c9e7）：1301 落点 9bf191c9e7。3 例 PASS；47 点名 fast 47/47；68 点名计划 1039/1039；8 慢例 8/8；31 目标/6405 与 b41 层跑已停不作读数；19 停止前 FAIL 全在 426、表外 0；对 426 NEW 0；慢诊断 diag_fixes/diag_catalog 等未跑，427 钉 15579 不含 1301，记下一趟/日跑缺口。树净/merge-tree rc=0。

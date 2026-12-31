@@ -1,0 +1,19 @@
+/**
+ * A write a later write covered is not read by a read after that later write (resources.cn.md 7,
+ * evaluation 6.9): `set` is an `overwriting` write, so the second `set` on the same reference
+ * value covers the first, both written directly in the same plain block. The first `set` computes
+ * a fault, the second writes 1; the read after both waits on the second write only, so it prints
+ * 1. The covered write is still an effect the body owes, so its fault still reaches the body's
+ * value.
+ */
+
+import state
+
+func main() {
+    let counter = state::ref(0)
+    let zero = 0
+    println('before')
+    state::set(counter, 100 / zero)
+    state::set(counter, 1)
+    println(state::get(counter))
+}
