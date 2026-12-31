@@ -1182,3 +1182,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-31T11:14+08:00 暂停回执（1301）：HEAD `63051c867a`；全量 `-Changed` 对 423 表 **NEW 165**（不是 NEW 0）
 - lane-fmt：枝 `lane/C-1216-1301-delete-old-readers` @ **`63051c867a`**（4 笔 a87→dea→348→630），树净、停手；base/merge-base 仍 `48137c2859`（423 合入点），未换底、未推。已 fetch 见 `origin/integration`=`248e173867`。
 - 全量 `-Changed`（`-Tier fast -Backends all -Jobs 8`，对 promotion 423）run `20261231_105419_20924_cyyn`：`[SUMMARY] total: 6366, pass: 6184, fail: 170, skip: 12`，**`[NEW] 165 new red(s) against promotion 423`**。定向 4 计划在 630 上全绿（254/158/0/96）；全量多出大量 `opt.* / modules.stdlib_values / modules.rules` 的 `expected exit 0, got exit 1`。**高度怀疑 630 新加的「with 缺位时回填 selectedSignature 参数」或 NativeGeneric 新拒绝判定误伤库代码/opt 程序**（只影响全量程序，4 计划未覆盖）。放行后先读 failure stderr 定位（不新起 run），修到 NEW 0 再交回。
+
+## 2026-12-31T11:34+08:00 1301 让位停手（D-1231-95）：收窄改动已提交 `e6d862bdb3`（5 笔），未验证，候再放
+- lane-fmt：HEAD **`e6d862bdb3`**（枝 `lane/C-1216-1301-delete-old-readers`，5 笔 a87→dea→348→630→e6d），树净、未推、未换底（base 仍 48137/423）；新提交 `fix(typecheck): keep selected signature for native generic calls`：NativeGeneric 默认仍记 `selectedSignature`，只在 ①stream 在值位 ②泛型函数值落在 bindable 类型变量位时记空，其余不问 resolver。上一读数仍 `run 10924…`（total 6366/pass 6184/fail 170/skip 12，对 423 `[NEW] 165`），**本提交尚未重跑验证**。
+- 停等再放；再放后：先 4 定向计划 + `stdlib_values`/`opt` 抽查绿，再全量 `-Changed -Backends all` 对 423 表 NEW 0。
+- **空位默认次序**：1329 是插队占 1301 的位，1329 落定后位回 1301（先验证 165→0）；1328、1256 等「常跑 6 条」里有人交回落定后空出的位（1328 先、1256 后）。

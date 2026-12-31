@@ -581,3 +581,11 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 
 ## 2026-12-31T10:00+08:00 报点（02:00 UTC）
 - 1154：p2 余 2 红在提交 2–4 间二分修；A/D 归属探针改 `-AllowDirty` 重跑；`ast_hashes` 行按规则 29 单列旧底证据；完事整理 1–2 笔 + 换底 `ae04ab8efa` + 全量 `-Changed`。
+
+## 2026-12-31T11:50+08:00 1193 旧枝按四问判（插件报等 12.1 h 超限）：不排批、不删枝、不换底；挂起等换底重读
+- 枝 `lane/C-1216-1193-range-round-memory` @ `055f324e78`（2 笔 `e38c0dccd3`+`055f324e78`；底 `a526bc7391`，落后现尖 `559236fcc3` 441 笔；末笔 12-30 23:19，已等 12.1 h）。
+- ① **交付齐**：12-30 交回并 pin 批 64（批未起）；`-Changed -ChangedBase a526bc7391` 对 **410 表** 10779/10681/38/56、**NEW 0**；34 文件 +547/−159；新例 `static_call_round_limit`/`static_expansion_known_call_folds`/`static_expansion_known_call_round_limit`/`static_loop_round_limit` 与 `round_budget.error/default`、`macro_rounds.option/refused` 等；AST 6 行；树净。
+- ② **今天尖上不取代**：`roundLimit` 与 4 个新例 **不在** `origin/integration`（`git grep` 0 命中；`static_expansion.plan.toml` 无这些名）；`rangeRoundValues` 在尖 7 处（基上已有）。merge-tree 对 `559236fcc3` **干净**（树 `0ea9d52f29`）；但 34 个改动文件里 **14 个**尖上也动过（落后 441 笔）。
+- ③ **卡仍要这形**：C-1216-1193 仍开（language 线）；`roundLimit` 迟走与轮数诊断仍是卡面 done 的「若涨满按判据修」。
+- ④ **无可排批读数**：只有旧 410 表上的 NEW 0；对 423 表未量。
+- **结论**：不排批、不删枝、不换底（照 812 旧枝先例）；挂起等车道换底到现尖 + 重读到 **423 表 NEW 0**（新例 AST 行/guards/traces/merge-tree 齐）再进批。**排位默认**：1329 落定回 1301；常跑 6 条里有人落定空位 → 1328 → 1256 → 1193。若决策者要它提前，插到 1328 前。
