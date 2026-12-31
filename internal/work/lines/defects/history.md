@@ -3109,3 +3109,9 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 - 读数：run tl49（release，四后端）nested 106 total/86 pass/0 fail/20 xfail/0 crash/0 timeout，reds 0；guard_capture_closure 四后端 exit 1、`cml:9:21` jvp/callee 具名拒绝、函数 `split_of_jvp_closure_of___g_701____first_with_as_param_forward`、捕获 g；9bf1 主线同例即此拒绝；a056bac30c 曾退步为运行期 PassInternalError，现恢复同位。D-145：无取消/未跑完；透明：最早 fix1 该例 known_fail 下 SIGSEGV（计 xfail 未显红），fix2 起具名拒绝；检查全绿（guards/traces/ast-hashes/doc-links/reading_refusal/merge-tree）；未改检查器；未重跑 1291。
 
 ## 2026-12-31T18:00+08:00 关卡 C-1216-1342（4677865482）：落第八批（6b5a30689a）；blocks void 用例修
+
+## 2026-12-31T18:10+08:00 **1284 第三种形状（lane-rule-engine-b 停手报）**
+- 两处已按 D-141 改（未提交）：`split.cpp` 后一半→pure；`transposeSignature`→`withResources(function->resources())`；对“带声明的源函数”探针成立：with_grad/grad 派生类型 `uses var console`、vjp pullback `(ct: float)=>(float[3],) pure`、jvp 带 console；nvm 4 次 in loss（pb 不重跑写）。
+- 原例 `camel_inline.fs_copies_order` 仍红（exit 1 `PassEffectBeyondType`: main 的 train_loop$spec0 体 write unknown）：`cross_entropy->opt::cse->with_grad` 链上 `opt::cse` 的 F 被实例化成 open（`<m:Net>(...)=>float`），于是 `vjp::with_grad<<...>=>float>` 是 open 特化；直接 `with_grad(cross_entropy)` 得 pure（`__g_751__` pure，`__g_745__` 无子句）。探针 un5m：v_ge/v_plain/v_cse 端口 pure、v_wg_direct pure、v_wg_cse=(ge->opt::cse)->with_grad open。**缺口在 generic 函数名作值传给非宏泛型算子 `opt::cse` 时 F 的 clause 取声明 open 而非图推断 pure（`opt::cse` 的 F 推断/特化），不在 with_grad/grad/vjp/jvp 造签名处，也不在 pullback.cpp。**
+- 默认：继续在 1284 上修这条（通用修，不按派生/调用点特判、不碰 pullback.cpp、不放宽检查）；两处改动先提交在该枝、探针移出树；若再遇到需要改通用函数值架构或新形状，再停手报。待决策者裁。
+- camel-remote 报 `git ls-remote origin failed`（GitHub 偶发不可达），staging/origin 比对待重试；本地 origin/integration 仍在。

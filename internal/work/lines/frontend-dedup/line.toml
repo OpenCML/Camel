@@ -3,5 +3,5 @@ kind  = "standing"
 seats = 2
 rank  = 1
 done  = ["建图器里没有推类型、选重载、查名字的代码", "同一条诊断只在检查器里报"]
-next  = "1339 两车道：lane-fmt 四修；lane-kernel-tidy 清单+①② 与 1344（先 9bf 跑，红=1301，maybe(3)! = int?）；1279 已关；16 底红按 1342/1343/1344 剔除"
+next  = "1339：lane-fmt 四修（-Changed/④ 冷编数在跑）；lane-kernel-tidy ①②+1344（a3e16b45 批九）；1279 已归 1281 交互；后接 C-481/482"
 pause = ""

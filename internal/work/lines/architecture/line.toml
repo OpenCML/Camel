@@ -3,5 +3,5 @@ kind  = "standing"
 seats = 4
 rank  = 4
 done  = ["每个概念只有一份实现", "依赖只从上层指向下层"]
-next  = "1347 头文件第二段①四头三类数→②graph.h 等 850→③gir/builder.h 避 1339→④layer-includes 归零；1341 vmap 带状态循环（复现两例→①三规则→②LOOP→③拒→④删 sum_f）"
+next  = "1347 单元1 批九→单元2 拆接口面→②graph.h 等850→③builder.h 避1339→④layer-includes 零；1341→①三规则+elements→②LOOP→③拒→④删 sum_f；第4席不 reserve"
 pause = ""

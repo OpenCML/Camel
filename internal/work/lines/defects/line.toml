@@ -2,5 +2,5 @@ title = "缺陷"
 kind  = "defect"
 seats = 3
 done  = ["没有挡住发布或合并的缺陷"]
-next  = "1343+1340 最急（同笔）→1344 a3e16b45 交回→批八 1342/1338/1246→1348 1281 回归（16 红+4 crash）→1284；32 红+4 crash 清后 429"
+next  = "1343+1340（captured DCE/two_ref inline）→1344 批九→1348 1281×0c485 回归（16 红+4 crash）→1284；清 32 红+4 crash 后 429；慢红排后"
 pause = ""
