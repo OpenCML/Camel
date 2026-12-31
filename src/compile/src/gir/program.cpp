@@ -1258,42 +1258,17 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
         }
     }
 
-    // The root's child list is the program's top-level graph list: the graphs that make up this
-    // program's top level, in unit order. The root owns the list, not the graphs -- each graph
-    // keeps its own outer graph, the unit's top graph -- and the list names what the program's
-    // walk from its root reaches, which is the entry module's own top-level graphs and the
-    // implementation bodies (a rule's sides) of the units. Another module's declared graph is
-    // that module's output and the program's tables name it; it is not a graph the root reaches
-    // unless something in the program calls it.
+    // The root's child list is the program's top-level graph list: the top-level graphs of the
+    // units the program is made of, in unit order. The root owns the list, not the graphs -- each
+    // graph keeps its own outer graph, the unit's top graph. The encoder reads the list with the
+    // rule the program's tables set: a graph of another module that a table row names is that
+    // module's output, and is reached by its row; the graphs the entry's own walk needs are the
+    // entry's and the implementation bodies (a rule's sides) of the units.
     for (Candidate &candidate : candidates) {
         for (const compile_graph_ptr_t &graph : candidate.graph->subGraphs()) {
-            if (graph == nullptr) {
-                continue;
+            if (graph != nullptr) {
+                programAssembly().root->addSubGraph(graph);
             }
-            const bool semanticBody =
-                (graph->view().flags() & camel::runtime::kGraphFlagImplBody) != 0;
-            // An instance's graph belongs to the module that declares its template (the module
-            // its table row names), the way the old declarer table answered it; every other
-            // top-level graph belongs to the unit whose top graph holds it.
-            const ModuleUnit *owner = candidate.unit;
-            if (program_->genericInstanceGraphs_.contains(graph.get())) {
-                for (const auto &record : program_->genericInstances_) {
-                    if (record.graph.get() != graph.get() || record.owner != candidate.unit) {
-                        continue;
-                    }
-                    if (record.templateModule != nullptr) {
-                        if (const auto found = program_->units_.find(record.templateModule);
-                            found != program_->units_.end() && found->second != nullptr) {
-                            owner = found->second.get();
-                        }
-                    }
-                    break;
-                }
-            }
-            if (!semanticBody && (owner == nullptr || !owner->entry)) {
-                continue;
-            }
-            programAssembly().root->addSubGraph(graph);
         }
     }
 

@@ -860,19 +860,34 @@ void freezeSlotTypes(camel::runtime::GraphTransaction &transaction) {
 
 std::vector<compile_graph_ptr_t>
 Builder::programTopSubgraphs(const ProgramAssembly &assembly) const {
-    // The program's top-level graphs are the root's own child list, which the splice fills with
-    // the graphs that make up this program's top level (in unit order); the root owns the list,
-    // no graph in it hangs from the root. A unit's top-level graphs stay the unit's: their outer
-    // graph is the unit's top graph.
+    // The program's top-level graphs are the top-level graphs of the units it is made of, in
+    // unit order: a unit's top graph's children, which a top-level declaration, an instance and
+    // a rule side all hang from. The splice copies this list into the root's own child list at
+    // the time it runs; reading the units here as well names a graph a later build hung from a
+    // unit's top graph (an instance asked for while the entry call was built), which the root's
+    // snapshot does not hold. The root owns the list, no graph in it hangs from the root.
     if (assembly.root == nullptr) {
         return {};
     }
     std::vector<compile_graph_ptr_t> graphs;
-    graphs.reserve(assembly.root->subGraphs().size());
-    for (const compile_graph_ptr_t &graph : assembly.root->subGraphs()) {
-        if (graph != nullptr) {
+    std::unordered_set<const DraftGraphBuilder *> taken;
+    const auto take = [&](const compile_graph_ptr_t &graph) {
+        if (graph != nullptr && taken.insert(graph.get()).second) {
             graphs.push_back(graph);
         }
+    };
+    if (program_ != nullptr) {
+        for (const ModuleUnit *unit : programUnits(assembly)) {
+            if (unit == nullptr || !unit->topGraph || unit->topGraph == assembly.root) {
+                continue;
+            }
+            for (const compile_graph_ptr_t &child : unit->topGraph->subGraphs()) {
+                take(child);
+            }
+        }
+    }
+    for (const compile_graph_ptr_t &graph : assembly.root->subGraphs()) {
+        take(graph);
     }
     return graphs;
 }

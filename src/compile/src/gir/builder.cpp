@@ -73,7 +73,10 @@ Builder::ProgramAssemblyScope::~ProgramAssemblyScope() {
     }
     for (auto &entry : builder_.program_->unitBuilders_) {
         if (entry.second != nullptr && entry.second->assembly_ == assembly_) {
-            entry.second->assembly_ = outer_ != assembly_ ? outer_ : nullptr;
+            // A nested scope of the same program returns the units to that program, not to no
+            // program: its outer scope is still running a build. Only the outermost scope leaves
+            // the units with no assembly.
+            entry.second->assembly_ = outer_;
         }
     }
 }
@@ -1456,10 +1459,10 @@ parameterPortOrigins(const context_ptr_t &context, const GCT::node_ptr_t &gct) {
 
 void Builder::registerOrdinaryFunctionGraphs(const GCT::node_ptr_t &exec, std::size_t from) {
     // The declarations of the block this registration belongs to have not been walked yet; the
-    // placeholders are what a default read above a declaration finds, at the top level of a unit
-    // as in a body (a top-level declaration stands in a program's root as a body stands in its
-    // block's graph). Outside any root, and in another program's root, nothing is registered.
-    if (exec == nullptr || currGraph_ == nullptr || currGraph_ != programAssembly().root) {
+    // placeholders are what a default read above a declaration finds. The block is the top level
+    // of a unit (its own top graph) or the program's root; a block inside a body is not one of
+    // these, and nothing is registered there.
+    if (exec == nullptr || currGraph_ == nullptr || !isTopLevelGraph(currGraph_.get())) {
         return;
     }
     // The declarations of the block this registration belongs to have not been walked yet, so
