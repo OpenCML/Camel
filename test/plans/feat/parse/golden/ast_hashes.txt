@@ -1139,6 +1139,7 @@ acee0d8cabc01891 ok test/cases/compile/edit_view/edit_head_type_wins_over_positi
 fd4c206ad6aa964c ok test/cases/compile/edit_view/edit_head_writes_the_committed_type.cml
 55ceae7fb6bea121 ok test/cases/compile/edit_view/edit_operator_direct_use.cml
 a87db8a834d4405b ok test/cases/compile/edit_view/edit_value.cml
+54b5181bc88abf3e ok test/cases/compile/edit_view/edit_write_then_read.cml
 dc9329d7b790245c ok test/cases/compile/edit_view/generic_block.cml
 cbd9254eac654c27 ok test/cases/compile/edit_view/head_evaluated_once.cml
 09723c763a94233f ok test/cases/compile/edit_view/if_without_else.cml

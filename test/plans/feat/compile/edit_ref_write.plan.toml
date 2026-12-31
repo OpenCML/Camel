@@ -41,6 +41,15 @@ case = "../../../cases/compile/edit_view/draft_base_overlay.cml"
 expect_stdout_contains = ["base_plus_overlay=true", "base=2", "changed=42"]
 
 [[tests]]
+name = "edit_write_then_read"
+desc = "An edit block calls a function that takes a draft node and replaces it, then reads the draft: the read after the call sees the replacement, and a read before the next write sees the earlier value. The call is ordered beside the read rather than waited on, and the read must still follow it; the committed function returns the value written last."
+case = "../../../cases/compile/edit_view/edit_write_then_read.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = "after_write=1\nbefore_next=0\nafter_second=1\nresult=9\n"
+
+[[tests]]
 name = "ref_edit_failure_skips_commit"
 desc = "A body that faults after writing the draft skips the commit: the box keeps its old value and the failure is the block's value."
 case = "../../../cases/compile/edit_view/ref_edit_failure_skips_commit.cml"

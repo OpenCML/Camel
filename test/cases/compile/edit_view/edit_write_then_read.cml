@@ -1,0 +1,61 @@
+/**
+ * An edit block calls a function that takes a node of the draft and replaces it, then reads the
+ * draft back: the read after the call sees the replacement. The reverse order reads before the
+ * next write. The call is only ordered beside the read (an unpinned handle call is no write of
+ * every resource), and the read must still follow it and see the written node.
+ */
+import { Graph, Node, nodes, inputs, add_constant, replace, op, op_name, constant } from graph
+
+func subject(x: int) => int {
+    return x + 1
+}
+
+func opText(n: Node) => string {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+func isAdd(m: Node) => bool {
+    return opText(m) == 'std:op/add_l'
+}
+
+func firstWhere(ns: Node[]) => Node {
+    return ns[0]
+}
+
+func addOf(g: Graph) => Node {
+    return firstWhere(nodes(g)->filter<isAdd>)
+}
+
+func replace_node(g: Graph, n: Node, value: int) sync {
+    replace(n, add_constant(g, value))
+}
+
+func countValue(g: Graph, value: int) => int {
+    return len(nodes(g)->filter<func (m: Node) => bool {
+        match constant::<int>(m) {
+            case null => false
+            case v => v == value
+        }
+    }>)
+}
+
+func edited(f: (x: int) => int) => ((x: int) => int)! sync {
+    return edit d from f {
+        let add = addOf(d)
+        let one = inputs(add)[1]
+        replace_node(d, one, 5)
+        println(`after_write=${countValue(d, 5)}`)
+        println(`before_next=${countValue(d, 9)}`)
+        replace_node(d, add, 9)
+        println(`after_second=${countValue(d, 9)}`)
+    }
+}
+
+func main() sync {
+    let next = edited(subject)
+    let changed = next !! subject
+    println(`result=${changed(1)}`)
+}
