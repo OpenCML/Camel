@@ -397,3 +397,16 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 
 ## 2026-12-31T08:52+08:00 1254 落 479a77486a34，卡关
 - 编译批单枝（merge-seat-2）：`merged 1: 1254 → 479a77486a34`，builds 1、47.7 s（ccache hits 2/misses 2），regen 38.1 s，total 195.9 s，`moved-entries 9221→9221: 4 added, 4 removed`（+vmap_each_round.{array,array_keep,struct,struct_keep}，−vmap_each_refuses.round_*），pushed yes。落点 p1=`3f0e44859e`（起批 base）、p2=`0aab107050`（pin）；pin/base/07aa 均 anc rc=0；tip..base 13 文件 +661/−120。检查器全量 `--range 11eec5cd2d..0aab107050` rc=0（95 comment lines/1 message，0 痕迹）。未改宿主工具，不 install。**卡 C-1216-1254 已关**（commit `479a77486a34`）。
+
+## 2026-12-31T09:31+08:00 1254 撤 `d0978ea746`；1246/1316 进展；422 起
+- 1254 撤：探针答错数（见 defects 09:31）→ `revert/row-wise-each-lift` @ `d86402956f` 落 `d0978ea746`（p1 `739ceac510`）；1254 的 13 文件回 pre-1254(`3f0e44859e`) 残差 0；1321 `jvp.cpp`/`nested.plan.toml` 未动；卡 1254 已关记录留（代码撤）。
+- 1316（lane-stream-s3-fuse，`refcount-base` @ `4d898316cd` 脏）：D-1231-72/75；探针读数见 defects；换底方案已批（T 上重放 + `revert -m 1 R` 带回 1254 代码 + 叠平修复）；落地内容=撤后尖+1254 平值版+修复；卡 1316 do/done 已改。
+- 1246（lane-nvm-residual，`tools-buildcheck` @ `a7c3d65a92`，净）：第一笔交回（21 文件 +481/−319）；seat-2 在 1321 落点后单枝编译批；合后换底做第二笔。
+- 1321 落 `739ceac510`（p1 `4d898316cd`、p2 `28bb1b2200`；builds 1 48.8 s；moved-entries 9221→9221）；卡关。
+- 422 起：job `20261231-012712-d0978ea7`，钉 `d0978ea746`，基准 421，层 fvm 6908 例；预期 known 7→8、新红 0。
+
+## 2026-12-31T09:38+08:00 撤 1254 落 `d0978ea746`；1246 落 `26985fc568`；422 起
+- `d0978ea746`（p1 `739ceac510`、p2 `d86402956f`「transforms: withdraw the row-wise lift of an each over an array or struct round」；15 文件撤回；1254 的 13 文件回 pre-1254(`3f0e44859e`) 残差 0；docs 里 1254 记录未撤）；builds 1 60.9 s；moved-entries 9221→9221。
+- `26985fc568`（p1 `d0978ea746`、p2 `a7c3d65a92`；tree 与现算 merge-tree 逐字节同；21/21 文件进编译；builds 1 106.3 s；moved-entries 9221→9221）；1246 换底做第二笔。
+- 422：job `20261231-012712-d0978ea7`，钉 `d0978ea746`、基准 421、层 fvm 6908 例；compile 09:30:58 过（147 s）；measure 09:32:23 起；预期 known 7→8、新红 0。
+- 1316 换底目标 T=`d0978ea746`（方案：T 上重放 + `revert -m 1 R` 带回 1254 代码 + 叠平修复）。

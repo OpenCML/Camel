@@ -1158,3 +1158,6 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - 1279（前端去重 A，泛型调用 bindings/instanceKey/instanceType/checkedBody/expected 读记录 + 删旧绑定路）派 lane-rule-engine-b（`call-record` 树、新枝 `lane/C-1216-1279-generic-call-records`）；边界：1301 的范围（typedArgumentExpectedOf 家族、with 实参、推参数位置/旧读者分支）不碰；同区改动交回列 hunk，合并位按序。读对 419 表。
 - 1301（lane-fmt）判据已加：查清 append 带匿名结构体字面量时检查器为何把位置记成具名类型，改在检查器里；建图器 with 实参也只读记录；以 `loops.grad_struct_array_name_types` 为准（D-1231-58）。
 - 1319 落 68i 后卡关；1235 前置 S5 未开卡故不派。
+
+## 2026-12-31T09:31+08:00 1301 换底重跑中；1279 等 1301
+- 1301：-Changed fast 对 421 表 NEW 17（旧底 `6756115f81`：conv2d_shape/pipeline 4+4、pipe.call_forms 2、stream.value_position、gradient_type.printed、err_operator_no_hint.nvm、overloads_to_operators 4）；不改期望；清 detached 调试改、换底 `4d898316cd`（届时尖）后重跑报 NEW。1279 待 1301 落定。
