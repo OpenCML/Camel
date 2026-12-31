@@ -555,3 +555,8 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - lane-stream-s3-fuse 已从 `origin/integration@65818f32aa` 起枝 `lane/C-1216-1347-header-includes-2`（1317 枝不动，树净）；`oversight_bind dev/C-1216-1347` 被拒：“没有这张卡：C-1216-1347；刚开的卡先走快车道合进集成分支”（卡在 docs 批，18:00 推上 integration 后再 bind）。
 - ① 首版数（启发式，逐文件复核在窄头时做）：draft.h 70＝句柄 27/接口 30/布局 13；program.h 173＝17/151/5；resources.h 48＝14/8/26；context.h 218＝15/110/93（context 计 `context_ptr_t` 别名；`vector<shared_ptr<T>>` 误计进布局）。接着：program.h 17 句柄→program_fwd.h、context.h 15→context_fwd.h，build-only 验编译后报单元数；然后 context.h 拆接口/挪内联、resources.h 26 布局、draft.h 拆小头；②graph.h 等 850 合；③gir/builder.h 避 1339 四处；④收窄公开包含目录、layer-includes 归零删检查；每步单独可合。
 - lane-nvm-residual 的 1246 已交回（task-7 complete）；unbind 被 architecture 名额挡（“走后剩 1/2”，1347 未在 integration）；先待命，18:00 卡上 integration、lane-stream-s3-fuse 绑 1347 后重试；D-130 第 4 席不占，若仍拒按 D-130 报决策者后 force。
+
+## 2026-12-31T17:50+08:00 **1338 65818 重读交回（NEW 16 全归 1342-44；1338 NEW 0）**
+- lane-p6-audit：枝尖 `3c73a231883068e70368e672840a8ba3385f8d15` / 底 `65818f32aa`；range-diff `9bf..873f5a2b39` 与 `4a503..c3a84f945e` 均 = 新尖；merge-tree vs 65818f rc=0；树净未推；已发 seat-1（抄 seat-2）。
+- run `20261231_172237_33416_vfzp`（对 427 表）：**6452/6419/21/12**；`[NEW] 16` = 全按 base 归因 1342×4+1343×8+1344×4（0c485 起、卡在 9ad），**1338 归因 NEW 0**；另 5 旧已知红在 427；21=16+5；与 4a503 跑红名单逐名一致；9bf 的 6405 只作 9bf 用、4a503 读数作废。
+- AST 6757/0；gate 13/13；traces exit 1 只报（既有 1083、commit 0）；guards 0（294/84849，cap 300/85000）；doc-links 0；when/typecheck 27 快计划全过；12 skip 全 build；选择 248 计划/6452（非整层）。规则 29 无测试/计划改动；规则 30 旧名 0、枚举各一份、翻译 switch 删净；D-135 已点名（builder_when 自身求值属 1339，非翻译副本，未删）；D-145：4 趟全到 [SUMMARY]，无取消/未跑完运行。卡 1338/task-18 completed；绑位保留；不碰 count-mode。等 seat-1 编批。
