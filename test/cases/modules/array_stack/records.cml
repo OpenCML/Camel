@@ -1,0 +1,40 @@
+// Non-numeric rows: a stack of struct or tuple rows is one array of the rows' own elements, with
+// the row's own storage. Indexing reads one element and one whole row, `shape` and `numel` count
+// the rows and their elements, and printing and equality are the array's usual ones.
+import { stack, shape, numel } from array
+
+type Pair = { a: f32, b: f32 }
+type Tag = { label: string, n: int }
+
+func main() sync {
+    // struct rows
+    let p00: Pair = { a: 1.0, b: 2.0 }
+    let p01: Pair = { a: 3.0, b: 4.0 }
+    let p10: Pair = { a: 5.0, b: 6.0 }
+    let p11: Pair = { a: 7.0, b: 8.0 }
+    let prows: Pair[][] = [[p00, p01], [p10, p11]]
+    let pb = prows->stack
+    let pg: Pair[?, ?] = [[p00, p01], [p10, p11]] as Pair[2, 2]
+    let prow1: Pair[] = [p10, p11]
+    println("pair ", shape(pb), " ", numel(pb), " ", pb[0, 1], " ", pb[0], " ", pb[1], " ", pb)
+    println("pair eq ", pb == pg, " ", pb[1] == prow1, " ", pb[0, 1] == p01)
+    println("pair rows ", prows)
+
+    // tuple rows: a tuple member that is an integer is still just an element
+    let trows: (int, float)[][] = [[(1, 1.0), (2, 2.0)], [(3, 3.0), (4, 4.0)]]
+    let tb = trows->stack
+    let tg: (int, float)[?, ?] = [[(1, 1.0), (2, 2.0)], [(3, 3.0), (4, 4.0)]] as (int, float)[2, 2]
+    let trow1: (int, float)[] = [(3, 3.0), (4, 4.0)]
+    println("tup ", shape(tb), " ", numel(tb), " ", tb[0, 1], " ", tb[1], " ", tb, " ", tb == tg, " ", tb[1] == trow1)
+
+    // struct rows whose elements are counted (strings)
+    let row0: Tag[] = [{ label: 'x', n: 1 }, { label: 'y', n: 2 }]
+    let row1: Tag[] = [{ label: 'z', n: 3 }, { label: 'w', n: 4 }]
+    let tagrows: Tag[][] = [row0, row1]
+    let tags = tagrows->stack
+    let tagg: Tag[?, ?] = [[{ label: 'x', n: 1 }, { label: 'y', n: 2 }], [{ label: 'z', n: 3 }, { label: 'w', n: 4 }]] as Tag[2, 2]
+    let first: Tag = tags[0, 1]
+    println("tag ", shape(tags), " ", numel(tags), " ", tags[0, 1], " ", tags[1], " ", tags == tagg, " ", first.label, " ", first.n)
+    // the answer outlives the rows it was built from: the strings it holds are counted references
+    println("tag rows still ", tagrows, " ", tags)
+}

@@ -1,0 +1,86 @@
+id = "modules.array_stack"
+order = 947
+tier = "fast"
+tags = ["feat", "modules", "stdlib", "array", "kernels"]
+desc = "`stack(rows)`: the rows of a rank-one array copied into one array in row order -- the same kernel for numeric, struct, tuple and array rows -- with each element's own storage kept and counted elements retained, zero rows answered as a zero first dimension with the row's extents kept, the faults of rows of different shapes and of a flat rank-two array, the three transform rules (`jvp`, `transpose`, `vmap`) on numeric, struct and tuple rows, and the ownership the counted elements carry under collection stress"
+
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "array_stack.rows"
+desc = "`stack` of scalar rows (the array itself), of numeric rows, and of array rows: the extents, the element count, one element, one whole row, printing, equality against the flat array of the same values, and `StackOf`'s reading of the answer type. No rows answer a zero first dimension with the row's extents kept (`int[0]` is `[0]`, `Tag[][0]` and `Tag[][]` are `[0, 0]`, `(f32[2])[0]` is `[0, 2]`), and an answer read after the rows it was built from is gone still holds its strings."
+case = "../../../cases/modules/array_stack/rows.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "types  true   true   true   true   true\nscalar  [1, 2, 3]   [3]   3   true\nscalar str  [ab, cd]   true\nint  [2, 2]   4   2   3   [1, 2]   [3, 4]\nint eq  true   [[1, 2], [3, 4]]\narr  [2, 2]   4   2.0   3.0   [1.0, 2.0]   [[1.0, 2.0], [3.0, 4.0]]   true\nzero scalar  [0]   0   []\nzero tag  [0, 0]   0   []   [0, 0]   []\nzero arr  [0, 2]   0   []\nlife str  [[ab, cd], [ef, gh]]   gh   [2, 2]   true\nlife tag  [2, 2]   [[{ label: x, n: 1 }, { label: y, n: 2 }], [{ label: z, n: 3 }, { label: w, n: 4 }]]   z   3\n"
+
+[[tests]]
+name = "array_stack.records"
+desc = "`stack` of non-numeric rows: struct rows (`Pair`), tuple rows with an integer member, and struct rows whose members are counted strings (`Tag`). One element (`b[0, 1]`), one whole row (`b[0]`), `shape`, `numel`, printing and equality with the flat array of the same values, and an answer read after the rows it was built from are gone still holding its strings."
+case = "../../../cases/modules/array_stack/records.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "pair  [2, 2]   4   { a: 3.0, b: 4.0 }   [{ a: 1.0, b: 2.0 }, { a: 3.0, b: 4.0 }]   [{ a: 5.0, b: 6.0 }, { a: 7.0, b: 8.0 }]   [[{ a: 1.0, b: 2.0 }, { a: 3.0, b: 4.0 }], [{ a: 5.0, b: 6.0 }, { a: 7.0, b: 8.0 }]]\npair eq  true   true   true\npair rows  [[{ a: 1.0, b: 2.0 }, { a: 3.0, b: 4.0 }], [{ a: 5.0, b: 6.0 }, { a: 7.0, b: 8.0 }]]\ntup  [2, 2]   4   (2, 2.0)   [(3, 3.0), (4, 4.0)]   [[(1, 1.0), (2, 2.0)], [(3, 3.0), (4, 4.0)]]   true   true\ntag  [2, 2]   4   { label: y, n: 2 }   [{ label: z, n: 3 }, { label: w, n: 4 }]   true   y   2\ntag rows still  [[{ label: x, n: 1 }, { label: y, n: 2 }], [{ label: z, n: 3 }, { label: w, n: 4 }]]   [[{ label: x, n: 1 }, { label: y, n: 2 }], [{ label: z, n: 3 }, { label: w, n: 4 }]]\n"
+
+[[tests]]
+name = "array_stack.transform"
+desc = "`stack` under the three transforms on numeric array rows: jvp stacks the tangent rows (an open rows count, a stated count of 3, and no rows), transpose splits the cotangent along its first dimension back into the rows (a stated count and no rows), vjp of the open rows reads the count from the residual, and vmap stacks each row of the batch and then the answers along the batch axis."
+case = "../../../cases/modules/array_stack/transform_stack.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "jvp  [2, 2]   [[1.0, 2.0], [3.0, 4.0]]   [2, 2]   [[0.5, 0.25], [1.0, -1.0]]\njvp3  [3, 2]   [[1.0, 2.0], [3.0, 4.0], [1.0, 2.0]]   [3, 2]   [[0.5, 0.25], [1.0, -1.0], [0.5, 0.25]]\njvp0  [0, 2]   [0, 2]   []   []\ntr3  [3]   3   [[1.0, 2.0], [3.0, 4.0], [1.0, 2.0]]   true   true   true\ntr0  [0]   []   0\nvjp  [[1.0, 2.0], [3.0, 4.0]]   [3]   [[1.0, 2.0], [3.0, 4.0], [1.0, 2.0]]   true\nvmap  [2, 2, 2]   [[[1.0, 2.0], [3.0, 4.0]], [[0.5, 0.25], [1.0, -1.0]]]   0.25   [2, 2]\n"
+
+[[tests]]
+name = "array_stack.transform_rules"
+desc = "The three rules are the ones the transforms read for `array:stack`: the trace names `jvp_stack` for the jvp of the open and the stated-count rows, `stack_t` for the transpose of the stated-count and the zero rows, and `vmap_rule_stack` for the vmap, each with the operator's URI."
+case = "../../../cases/modules/array_stack/transform_stack.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ['LAW_APPLIED {"transform":"jvp","function":"stacked","law":"jvp_stack","uri":"array:stack"}', 'LAW_APPLIED {"transform":"jvp","function":"stacked3","law":"jvp_stack","uri":"array:stack"}', 'LAW_APPLIED {"transform":"transpose","function":"stacked3","law":"stack_t","uri":"array:stack"}', 'LAW_APPLIED {"transform":"transpose","function":"stacked0","law":"stack_t","uri":"array:stack"}', 'LAW_APPLIED {"transform":"vmap","function":"stacked","law":"vmap_rule_stack","uri":"array:stack"}']
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "array_stack.transform_records"
+desc = "`stack` of struct and tuple rows under the three transforms: a struct row's tangent is the row of its members' tangents and a tuple row's tangent is the tuple of member tangents, so jvp stacks the tangent rows, transpose splits the cotangent into the struct or tuple rows, and vmap stacks each row of the batch and then the answers along the batch axis."
+case = "../../../cases/modules/array_stack/transform_records.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "jvp pair  [2, 2]   [[{ a: 1.0, b: 2.0 }, { a: 3.0, b: 4.0 }], [{ a: 5.0, b: 6.0 }, { a: 7.0, b: 8.0 }]]   [2, 2]   [[{ a: 1.0, b: 2.0 }, { a: 3.0, b: 4.0 }], [{ a: 5.0, b: 6.0 }, { a: 7.0, b: 8.0 }]]\ntr pair  [3]   [[{ a: 1.0, b: 2.0 }, { a: 3.0, b: 4.0 }], [{ a: 5.0, b: 6.0 }, { a: 7.0, b: 8.0 }], [{ a: 1.0, b: 2.0 }, { a: 3.0, b: 4.0 }]]   true   true   true\nvmap pair  [2, 2, 2]   [[[{ a: 1.0, b: 2.0 }, { a: 3.0, b: 4.0 }], [{ a: 5.0, b: 6.0 }, { a: 7.0, b: 8.0 }]], [[{ a: 1.0, b: 2.0 }, { a: 3.0, b: 4.0 }], [{ a: 5.0, b: 6.0 }, { a: 7.0, b: 8.0 }]]]   { a: 3.0, b: 4.0 }   true\njvp tup  [2, 2]   [[(1.0, 2.0), (3.0, 4.0)], [(5.0, 6.0), (7.0, 8.0)]]   [2, 2]   [[(1.0, 2.0), (3.0, 4.0)], [(5.0, 6.0), (7.0, 8.0)]]\ntr tup  [3]   [[(1.0, 2.0), (3.0, 4.0)], [(5.0, 6.0), (7.0, 8.0)], [(1.0, 2.0), (3.0, 4.0)]]   true   true\nvmap tup  [2, 2, 2]   [[[(1.0, 2.0), (3.0, 4.0)], [(5.0, 6.0), (7.0, 8.0)]], [[(1.0, 2.0), (3.0, 4.0)], [(5.0, 6.0), (7.0, 8.0)]]]   true\n"
+
+[[tests]]
+name = "array_stack.rows_of_different_shapes"
+desc = "Rows of different shapes are a fault of kind InvalidArgument that names the row that differs and both shapes: rows of a type that does not state the row's extents (`f32[][]`) reach that check with the rows the program built."
+kind = "negative"
+case = "../../../cases/modules/array_stack/err_ragged.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_output_contains = ["RuntimeDiag::InvalidArgument", "Invalid argument of 'array.stack': the rows of a stack are all the same shape: row 1 has shape [1] and row 0 has shape [2].", "err_ragged.cml:14:19"]
+
+[[tests]]
+name = "array_stack.flat_rank_two_is_not_rows"
+desc = "A flat rank-two array is not a rank-one array of rows: `stack` is declared for a rows type whose shape has rank one (`is_same::<ShapeOf<A>, int[1]>()`), so `int[2, 2]` has no candidate and the call is refused where it is written, naming the condition."
+kind = "negative"
+case = "../../../cases/modules/array_stack/err_rank2.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
+expect_output_contains = ["No candidate of 'stack' applies to (<> (int[2, 2]))", "is_same::<ShapeOf<A>, int[1]>()"]
+
+[[tests]]
+name = "array_stack.owned_under_collection"
+desc = "An answer of `stack` owns its counted elements and keeps them alive across collections: the strings and string-bearing structs the answer holds are read after the rows were dropped, under `--gc-stress` and `--gc-check verify=both` with both collectors."
+kind = "behavior"
+case = "../../../cases/modules/array_stack/gc_owned.cml"
+args = ["--gc-stress", "alloc=5,safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+tier = "slow"
+expect_exit = 0
+expect_stdout_exact = "str  [[ab, cd], [ef, gh]]   gh   true   [2, 2]\ntag  [[{ label: x, n: 1 }, { label: y, n: 2 }], [{ label: z, n: 3 }, { label: w, n: 4 }]]   z   3   true   [2, 2]\n"
+timeout_ms = 120000

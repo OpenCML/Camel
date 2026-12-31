@@ -1,0 +1,16 @@
+// `stack` of rows of different shapes is a fault of kind InvalidArgument naming the row that
+// differs and both shapes. Rows whose type states no row shape (`f32[][]`, a rank-one array of
+// rank-one arrays) reach that check with the rows the program built.
+import { stack } from array
+
+func ragged() => f32[][] {
+    let a = [f32(1.0), f32(2.0)]
+    let b = [f32(3.0)]
+    return [a, b]
+}
+
+func main() sync {
+    let rows = ragged()
+    let s = rows->stack
+    println(s)
+}
