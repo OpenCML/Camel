@@ -18,3 +18,8 @@ done = "两带循环例各出正确值（四后端）；1273 慢例 vmap_grad_f/
 id = "C-1216-1338"
 do = "P170：条件判定的重复枚举两对并成一份。① ConditionProblem::Kind 与 WhenOutcome（builder_call.cpp:3025-3053 switch 逐项翻译）；② OracleAnswer 与 ConditionAnswer。检查器写、建图器读，switch 删掉。"
 done = "两对枚举各并一份；检查器写、建图器读；switch 及旧枚举删净；三态/诊断/输出不变；现有 when/typecheck 用例全绿；规则 29/30；-Changed 对 426 表 NEW 0；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1341"
+do = "1317 余量（rules/引擎，设计级）：jvp 正向规则为 #impl 内核函数（array:sum_f）可写（rule_templates.cpp:300 断言 FUNC node 命名环境表项、function value 做不出）；vmap 三律；归约循环/tape；两例 grad_vmap_f_loop/vmap_grad_f_loop 移来。"
+done = "路线与决策者定；jvp #impl 规则或按规格点名拒；vmap 三律与归约循环/tape；两例转绿或按规格点名；规则 29/30；树净/底/尖/merge-tree。"
