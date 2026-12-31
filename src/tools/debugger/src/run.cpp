@@ -192,9 +192,7 @@ bool compileInto(const std::string &targetFile) {
     } catch (std::exception &e) {
         std::cout << "Error: " << e.what() << std::endl;
     }
-    core.endCompile(
-        ok ? &st.ctx->entryProgram(camel::compile::entryProgramAssembly(st.ctx))->root()->view()
-           : nullptr);
+    core.endCompile(ok ? &st.ctx->entryProgram()->root()->view() : nullptr);
     st.compiledPending = ok;
     return ok;
 }
@@ -284,7 +282,7 @@ RunOutcome runScriptOnce(const std::string &targetFile) {
         st.ctx->clearProcessExitCode();
 
         requireKnownPasses(passes, st.ctx);
-        const auto *program = st.ctx->entryProgram(camel::compile::entryProgramAssembly(st.ctx));
+        const auto *program = st.ctx->entryProgram();
         // The loaded program is held until the passes have it (and for the fallback run).
         camel::runtime::ProgramHold loadedHold(*st.ctx, program);
         // The values given for the parameters of `main` become constants of the entry graph

@@ -31,9 +31,6 @@ class UserDefinedModuleAccess {
     /// The root graph of the program the module is the entry of, as the loader handed it over
     /// (null before it is built): what `camel inspect` and the debugger draw.
     static std::shared_ptr<void> programGraph(const UserDefinedModule &module);
-    /// Set while the module compiles a program of its own (see
-    /// `UserDefinedModule::setProgramGraph`). Written only by the loader.
-    static void setBuildingAProgramOfItsOwn(UserDefinedModule &module, bool on);
     /// The module's graph construction tree, opaque (null before it is built). Defined beside the
     /// loader, which is the only code that knows what the front end holds.
     static const void *constructionTree(const UserDefinedModule &module);

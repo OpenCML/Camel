@@ -100,21 +100,18 @@ class Builder : public std::enable_shared_from_this<Builder> {
   public:
     struct UnitManifest;
     struct ProgramManifest;
-    /// A builder for a program of its own: it owns the program's export table (ProgramExports).
-    explicit Builder(const camel::core::context::context_ptr_t &context);
-
-    /// A builder that declares its modules into `exports`: the program the table belongs to
-    /// (the context's own program, whose table other readers use too).
+    /// A builder that declares its modules into `exports`: the context's program export table
+    /// (one table for every program the context compiles; other readers use it too).
     Builder(
         const camel::core::context::context_ptr_t &context,
         camel::core::module::ProgramExports &exports);
 
-    /// The builder of the program compiled on `context`, created on first use.
+    /// The builder of the programs compiled on `context`, created on first use: the one builder
+    /// of the context, which builds the entry program and every program of its own.
     static Builder &of(const camel::core::context::context_ptr_t &context);
 
-    /// The entities the modules of this program export. One table per program: declaring a
-    /// module again for another program (a pass compiled as a program of its own) writes that
-    /// program's table, not this one (task).
+    /// The entities the modules of this context export. One table for the context: a program of
+    /// its own declares its module here too, and a module is declared once.
     camel::core::module::ProgramExports &exports() { return *program_->exports_; }
     const camel::core::module::ProgramExports &exports() const { return *program_->exports_; }
 
@@ -173,6 +170,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// of the module a name is imported from, and the declarations it publishes.
     const camel::compile::name::NameTable &nameTables() const;
 
+    /// One program's assembly, defined after `ModuleUnit` below.
+    struct ProgramAssembly;
     /// Steps two and three for the closure of the module `module` (declared with declareModule
     /// on this builder): its unit and every unit it imports, directly or not. Builds the
     /// function bodies and the top-level values of the units, in the order of the imports, each
@@ -180,26 +179,28 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// is written in); then links (captures, the summaries of effects and the warnings that need
     /// them).
     ///
-    /// With `callEntry`, the root graph calls an entry function: `main` when `entryFunction` is
-    /// null, for the program whose entry is `module`; the function `*entryFunction` for a
-    /// library used as a program of its own (a pass written in Camel, run so by
+    /// `assembly` is the program the build fills and links into: the entry program's (the
+    /// context holds it; a program with `main`, or with `callEntry` false a library's build that
+    /// only links into it), or a program of its own, which the caller made and holds. With
+    /// `callEntry`, the root graph calls an entry function: `main` when `entryFunction` is null,
+    /// for the program whose entry is `module`; the function `*entryFunction` for a library used
+    /// as a program of its own (a pass written in Camel, run so by
     /// UserDefinedModule::compileAsProgram), whose root graph takes the function's type and holds
     /// the library's top-level values, so they are computed before the call, exactly as a
     /// program computes them before `main` (design principles 14.1); the function's captures
     /// are its value's closure, bound by that call. Without it this is a library's build: no
     /// entry call, no cache read (the definition libraries of operators are built so, by
-    /// UserDefinedModule::compileAsLibrary). False when a module is in error or a named entry
-    /// has no graph.
+    /// UserDefinedModule::compileAsLibrary). `expected` is the type of a generic entry function
+    /// and `problem` receives why such an entry has no instance. False when a module is in error
+    /// or a named entry has no graph.
     bool buildClosure(
-        const camel::core::module::module_ptr_t &module, bool callEntry,
-        const std::string *entryFunction = nullptr, FunctionType *expected = nullptr);
-    /// Whether this builder is the program of a library used through its own entry
-    /// (`buildClosure` with an entry function). Its manifest is that library's, so the program
-    /// made from it takes the tables of that manifest when it is made.
-    bool buildsLibraryProgram() const { return !libraryEntryFunction_.empty(); }
-    /// The module whose table the root of a library program belongs to: the module whose
-    /// function is the library's entry.
-    const std::string &libraryProgramModuleKey() const { return libraryEntryModule_; }
+        const camel::core::module::module_ptr_t &module, bool callEntry, ProgramAssembly &assembly,
+        const std::string *entryFunction = nullptr, FunctionType *expected = nullptr,
+        std::string *problem = nullptr);
+    /// The assembly of the context's entry program: the one the context holds, made on first
+    /// use and handed to the context once. Every program of the context is built by this one
+    /// builder, so the context's own program lives here, not in the builder.
+    ProgramAssembly &entryAssembly();
 
     /// The instance a host's call of the generic function(s) exported under `entryName` asks for,
     /// given the types its arguments have: the type parameters are fixed from those types alone
@@ -222,73 +223,80 @@ class Builder : public std::enable_shared_from_this<Builder> {
     HostCallResolution
     resolveHostEntry(const std::string &entryName, const std::vector<Type *> &argumentTypes);
 
-    /// One program's assembly, defined after `ModuleUnit` below.
-    struct ProgramAssembly;
-    /// The root graph of the program this builder holds: the top-level values of every unit the
-    /// program holds are its nodes, and its exit is the call of the entry.
+    /// The root graph of the program the build in progress works on: the top-level values of
+    /// every unit the program holds are its nodes, and its exit is the call of the entry. Null
+    /// between builds. A build's deep helpers read it through this; a reader outside a build
+    /// names the program's assembly as a parameter.
     compile_graph_ptr_t rootGraph() const;
-    /// The program this builder holds: its own program's assembly (the context's program for the
-    /// context's builder, the program of its own for a builder made for one). A build or encode in
-    /// progress on this builder works on that same value; the caller of a build or an encode names
-    /// the assembly it works on as a parameter.
+    /// The program the build in progress on this builder works on: the assembly its scope object
+    /// set for the build, and restored when the build returns. A build's deep helpers read it
+    /// through this; the encode, the manifests and the diagnostics name the assembly as a
+    /// parameter.
     ProgramAssembly &programAssembly() const;
-    /// The program the build or encode now in progress on this builder works on (see
-    /// `programAssembly`): a unit builder reads the assembly of the build that made it current.
-    const std::shared_ptr<ProgramAssembly> &assemblyHandle() const;
+    /// The assembly a declaration of this builder belongs to: the program whose scope is current
+    /// (a program of its own declaring its modules), or, outside any program's scope, the context's
+    /// entry program's assembly. A declaration stands the builder in that assembly's root (so the
+    /// block's ordinary function graphs are registered there before the declarations are walked),
+    /// and its deep helpers read this assembly the way a build's read the program's.
+    ProgramAssembly &declarationAssembly();
+    /// The unit top node a handle names: the top node itself, or a root's copy of it from a
+    /// program this builder built before. A unit's tables name one node for every program that
+    /// shares the unit; a root's copy is the root's, so a lookup turns it back to the unit's node
+    /// and the splice maps it into the root being built.
+    node_handle_t canonicalTopNode(node_handle_t node) const;
     /// The units the program has linked from read-back bodies. A unit read back from the module
     /// cache is in this table after its graphs are in the program; the table is the program's, not
     /// a unit's, because the numbers in a row belong to this program.
     camel::compile::cache::LoadedUnits &loadedUnits() { return program_->loadedUnits_; }
     const camel::compile::cache::LoadedUnits &loadedUnits() const { return program_->loadedUnits_; }
 
-    /// The in-memory manifests of the program's units, in declaration order. The rows are what
-    /// the build installed and what each module's environment table holds, not an encoded body;
-    /// after a loaded body is linked the same rows name its installed graph ids. `filled` is set
-    /// once the final rows are in place. `allUnits` reads the units declared in this builder
+    /// The in-memory manifests of the program's units, in declaration order. The program's
+    /// assembly holds them; the rows are what the build installed and what each module's
+    /// environment table holds, not an encoded body, and after a loaded body is linked the same
+    /// rows name its installed graph ids. A unit whose row the build left for a reader is filled
+    /// here, into the same assembly. `allUnits` reads the units declared in this builder
     /// (a foreign program's tables for a rule it runs), closure only otherwise. `assembly` is the
-    /// program whose closure rows are read; null reads the program this builder holds.
-    std::vector<UnitManifest>
-    unitManifests(bool allUnits = false, const ProgramAssembly *assembly = nullptr);
+    /// program whose closure rows are read; a reader names it, and no reader falls back on a
+    /// program the builder might be holding.
+    std::vector<UnitManifest> unitManifests(const ProgramAssembly &assembly, bool allUnits = false);
     /// The same rows grouped into one table per module (an instance in its template's module),
     /// the program-wide instance table merged by instance key, and the program-wide
     /// module-to-unit map. `assembly` as for `unitManifests`.
-    ProgramManifest
-    programManifest(bool allUnits = false, const ProgramAssembly *assembly = nullptr);
+    ProgramManifest programManifest(const ProgramAssembly &assembly, bool allUnits = false);
     /// Builds the environment tables from the unit manifests and the graphs the program holds,
     /// and attaches them to `program`: one table per loaded module, holding that module's
     /// top-level functions and the instances of its templates. A row whose graph the program
     /// does not hold is not an entry; an installed graph that still refers to such a row is
     /// refused. `allUnits` builds every declared unit's tables, for a program that runs a rule
     /// its builder declared without compiling its module. `assembly` is the program whose closure
-    /// rows are read when not `allUnits`; null reads the program this builder holds.
+    /// rows are read when not `allUnits`.
     void buildEnvTables(
-        camel::runtime::Program &program, bool allUnits = false,
-        const ProgramAssembly *assembly = nullptr);
+        camel::runtime::Program &program, const ProgramAssembly &assembly, bool allUnits = false);
     /// The encoded environment-table key of each top-level function or generic instance the
     /// build has a graph for, by the graph id that graph has before the encoder runs. The encoder
     /// uses this to write a direct FUNC reference by name from the start; a graph id absent here
     /// is not a table entry and its direct reference stays by value. `allUnits` reads every unit
     /// the builder declared, for a program of its own whose bodies name keys of units outside the
-    /// entry program's closure. `assembly` is the program whose closure rows are read; null reads
-    /// the program this builder holds.
+    /// entry program's closure. `assembly` is the program whose closure rows are read.
     std::unordered_map<camel::runtime::GraphId, std::string>
-    environmentKeysByGraph(bool allUnits = false, const ProgramAssembly *assembly = nullptr);
+    environmentKeysByGraph(const ProgramAssembly &assembly, bool allUnits = false);
     /// The top-level function and generic instance graphs the build has, by encoded
     /// environment-table key. With `tableEntriesOnly`, an instance is included only when a
     /// manifest row names it, as the tables will. `assembly` as for `environmentKeysByGraph`.
     std::unordered_map<std::string, DraftGraphBuilder *> environmentGraphsByKey(
-        bool tableEntriesOnly, bool allUnits = false, const ProgramAssembly *assembly = nullptr);
+        bool tableEntriesOnly, const ProgramAssembly &assembly, bool allUnits = false);
     /// The table rows the two lookups above read, in the order the program's units and instance
     /// records list them: the encoded key and the graph it names. `assembly` as for
     /// `environmentKeysByGraph`.
-    std::vector<std::pair<std::string, DraftGraphBuilder *>> environmentRows(
-        bool tableEntriesOnly, bool allUnits = false, const ProgramAssembly *assembly = nullptr);
+    std::vector<std::pair<std::string, DraftGraphBuilder *>>
+    environmentRows(bool tableEntriesOnly, const ProgramAssembly &assembly, bool allUnits = false);
     /// Every encoded environment-table key the manifest rows name and the program graph number
     /// it names, read once from the rows the tables are built from: a top-level function row or a
     /// merged instance row whose graph the program places. A cached body's by-name function
-    /// constants resolve through this map so the load keeps no builder alive.
+    /// constants resolve through this map so the load keeps no builder alive. `assembly` is the
+    /// program whose closure rows are read.
     std::shared_ptr<const std::unordered_map<std::string, std::uint32_t>>
-    environmentFunctionNumbers();
+    environmentFunctionNumbers(const ProgramAssembly &assembly);
     /// The declared graphs of the units this build compiles from source, in graph order, for the
     /// encoder to take as roots beside the entry graph. A unit's output is all its declared
     /// function graphs and the environment tables name every top-level function it declares,
@@ -325,10 +333,12 @@ class Builder : public std::enable_shared_from_this<Builder> {
 
     /// The same, for the bodies a program of its own loads: the graphs the names in `bodies`
     /// refer to, built where a name stands for a function only declared, in the order the bodies
-    /// are met (deduplicated). `loadUnitBodies` (a program of its own) hands back the answer for
-    /// the units it loads, and the encode of that program takes each graph as a root.
-    std::vector<compile_graph_ptr_t>
-    namedFunctionTargetsOf(const std::vector<const camel::compile::cache::UnitBody *> &bodies);
+    /// are met (deduplicated). `assembly` is the program whose closure rows are read.
+    /// `loadUnitBodies` (a program of its own) hands back the answer for the units it loads, and
+    /// the encode of that program takes each graph as a root.
+    std::vector<compile_graph_ptr_t> namedFunctionTargetsOf(
+        const std::vector<const camel::compile::cache::UnitBody *> &bodies,
+        const ProgramAssembly &assembly);
 
     /// Closes the signature each frame and static slot of a source-built graph records, when its
     /// parts are settled: the result its body decided and the resource set the effect analysis
@@ -391,7 +401,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// miss and reports the refusal, and a caller that drops a program of its own drops the graphs
     /// this call bound into it. `assembly` is the program the load belongs to: the entry program's
     /// load reads its closure units, its root and its entry from it; a program of its own's load
-    /// reads the builder's declared units and fills its manifests from it.
+    /// reads the program's closure units and fills its manifests from it.
     bool loadUnitBodies(
         UnitBodiesLoad &load, const ProgramAssembly &assembly, std::string &why,
         std::string *failedUnit = nullptr);
@@ -401,32 +411,25 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// numbers). The bodies of the hit units the roots reach are loaded into `program` before
     /// anything is encoded, so a declaration graph a cache hit left a placeholder is never
     /// encoded from its empty draft; `encoded` receives the runtime graph of each root in `roots`
-    /// order. False, with `why` (and the unit whose body was refused, when one is named), when a
-    /// reached unit's body cannot be loaded; nothing is encoded then. A placeholder the encode
-    /// reaches outside the preloaded bodies is the compiler's own error. When `deferred` is given,
-    /// the encode leaves the static function values for the caller to make after the program's
-    /// tables are attached, with `materializeDeferredFunctionValues`.
+    /// order. `assembly` is the program the instance is made from (the entry program's for a rule
+    /// instance, the program of its own for a library or a definition). False, with `why` (and the
+    /// unit whose body was refused, when one is named), when a reached unit's body cannot be
+    /// loaded; nothing is encoded then. A placeholder the encode reaches outside the preloaded
+    /// bodies is the compiler's own error. When `deferred` is given, the encode leaves the static
+    /// function values for the caller to make after the program's tables are attached, with
+    /// `materializeDeferredFunctionValues`.
     bool encodeOwnProgramRoots(
         camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
-        std::vector<camel::runtime::GCGraph *> &encoded, std::string &why,
-        std::string *failedUnit                                                      = nullptr,
+        const ProgramAssembly &assembly, std::vector<camel::runtime::GCGraph *> &encoded,
+        std::string &why, std::string *failedUnit = nullptr,
         std::unique_ptr<DeferredFunctionValues> *deferred                            = nullptr,
         std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *loaderDeferred = nullptr);
 
-    /// True when `graph` is one of this builder's program's graphs: the root or a root subgraph
-    /// of the module units it declared. The builder that declares a graph is the one whose cache
-    /// hits are in, so it is the one that can load that graph's body.
-    bool ownsGraph(const DraftGraphBuilder *graph) const;
     /// Records on the graph the module whose table its body resolves its names in. The creator of a
     /// compile graph states it once here, when the graph is made: the graph reads its names in the
     /// table of the module being built, so a graph inside a lambda follows the enclosing body's
     /// module and a generic instance reads its names in the template's module.
     void noteGraphCreator(DraftGraphBuilder *graph);
-    /// The builder of `context` that owns `graph`: one of the context's program-of-its-own
-    /// builders (`programBuildSessions`) or the context's own graph build session, in that
-    /// order. Null when no builder of the context declares the graph.
-    static Builder *owningBuilderOf(
-        const camel::core::context::context_ptr_t &context, const DraftGraphBuilder *graph);
 
     /// What the built program's nodes and root subgraphs belong to, as `reportUnitOwnership`
     /// prints it: how many each unit's build made, and the references that leave a unit's segment.
@@ -484,9 +487,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// subgraph came from, read against the table that says which unit's build made it. Zeros when
     /// there is no root graph or no source context -- the two conditions the reading needs.
     UnitOwnership unitOwnership() const;
-
-    /// Why a generic entry function has no instance for the type it was asked for.
-    const std::string &libraryEntryProblem() const { return libraryEntryProblem_; }
 
     /// The instance of one registered generic rule at `types`: its two sides and its condition,
     /// built here, in the builder the rule's templates belong to (where it was declared). Answers
@@ -660,14 +660,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// and a resource an atomic clause touches are looked up there. A unit's rows are installed
     /// once; a second call for the same module declares nothing.
     void declareCatalogueAuxRows(const camel::core::module::module_ptr_t &module);
-    /// Adopts the catalogue declaration facts the context's program read from this module's
-    /// record into the program this builder builds: the operator declarations a record states as
-    /// facts, the tag and resource rows it states and the declaration rows it carries are the
-    /// module's declaration data, and a program of its own that declares the module again reads
-    /// them here, so the second declaration is the one the first made. Called by `declareModule`
-    /// for the module it declares; the facts' signature cells are shared, so each row's signature
-    /// decodes once in the process.
-    void adoptCatalogueDeclarations(const camel::core::module::Module &module);
     /// Takes the hit body a unit's declarations carry in the context's program, for a program of
     /// its own: the context's program read the unit's record and took its function graphs from the
     /// body, so the construction tree this program declares the unit from states its declarations
@@ -963,10 +955,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::string &detail) const;
 
   public:
-    /// The manifest of one unit: what the build installed for it and the tables its module keeps.
-    /// It is in memory on the unit; nothing of it is encoded, and it is not the module cache's
-    /// body. A row of a top-level value or a generic instance is a row of the loaded body too, so
-    /// the same structure holds both what a source build wrote and what a body brought back.
+    /// The manifest of one unit in one program: what the build installed for it and the tables its
+    /// module keeps. The program's assembly holds it; nothing of it is encoded, and it is not the
+    /// module cache's body. A row of a top-level value or a generic instance is a row of the
+    /// loaded body too, so the same structure holds both what a source build wrote and what a
+    /// body brought back.
     struct UnitManifest {
         struct GraphRow {
             std::uint32_t localId   = 0;
@@ -1108,7 +1101,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
             bool nameRef = false;
         };
 
-        bool filled = false;
         /// The unit's module identity: the load-visible name of where the unit came from, never a
         /// build-host path (`Context::moduleIdentity`).
         std::string moduleKey;
@@ -1190,6 +1182,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::vector<std::unique_ptr<ExportedValue>> exportedValues;
         // Whether step two found it in error.
         bool failed = false;
+        // Whether step two has settled the unit: its bodies, its top-level values, its declaration
+        // checks and its record. A unit builds once, whichever program of the builder asks; a
+        // unit with no declarations to show for it is no unit that has built.
+        bool built = false;
         // The body-less declarations of the module (step 1): per name, the
         // operator URI each rule declares and the rule itself. They are exported as one
         // operator group once every declaration of the module has been read.
@@ -1262,23 +1258,34 @@ class Builder : public std::enable_shared_from_this<Builder> {
             std::vector<std::pair<node_handle_t, node_handle_t>> nodeMap;
         };
         TopGraphInfo topGraphInfo;
-        UnitManifest manifest;
     };
 
   public:
     /// One program's assembly: the state a program's build makes and its encode, manifest,
     /// diagnostics and closure reads. The value is made and filled by the program's build
-    /// (`assembleProgram`, `buildUnits`) and is held by whoever owns the program (the context's
-    /// program by the context builder, a program of its own by the builder that builds it); a
-    /// reader takes it as a parameter, so two programs of the same builder (the entry program and
-    /// a tool's, a rule instance's) each read their own.
+    /// (`assembleProgram`, `buildUnits`) and is held by whoever owns the program: the entry
+    /// program's by the context (handed to it once, `Context::entryProgramAssembly`), a program of
+    /// its own by the caller that made it (compileProgram returns it with the root). A reader
+    /// takes it as a parameter, so two programs of the same builder (the entry program and a
+    /// tool's, a rule instance's) each read their own. The builder holds none.
     struct ProgramAssembly {
+        /// The manifest of each unit the program's build or a reader filled: the entry flag, the
+        /// cache rows and the graph numbers a manifest states are this program's, so the program
+        /// holds them and they end with it; a unit two programs share has one manifest in each.
+        /// A unit present holds its final rows, and a reader that finds one absent fills it here.
+        /// `mutable` because the readers that name the assembly take it as a constant and still
+        /// settle a row the build left for them.
+        mutable std::unordered_map<const ModuleUnit *, UnitManifest> manifests;
         /// The unit the program calls its entry (the entry module's unit, or the module whose
         /// function is a library program's entry); null until a program with an entry is assembled.
         ModuleUnit *entryUnit = nullptr;
         /// The root graph: the top-level values of every unit the program holds are its nodes, and
         /// its exit is the call of the entry. Null until the program's declaration made it.
         compile_graph_ptr_t root;
+        /// The entry function a library program runs; empty for a program whose entry is `main`.
+        /// The encode of a library program of its own attaches the tables of the library's
+        /// manifest, and nothing else makes tables for such a program.
+        std::string entryFunction;
         /// The units the program holds, in build order (the entry unit's closure and the prelude),
         /// or empty when the builder's declared units stand for them (a build that has not linked a
         /// closure yet).
@@ -1288,6 +1295,44 @@ class Builder : public std::enable_shared_from_this<Builder> {
         /// The unit whose top level put each node of the root on it, by node id. A node of the root
         /// that no unit owns is another program's top level or the entry call.
         std::vector<const ModuleUnit *> rootNodeOwners;
+    };
+
+    /// A program's assembly kept current while the build or the encode of it runs: the deep
+    /// graph-building helpers (`ensureRootGraph`, `atTopLevel`, the bodies the encode builds for
+    /// named function targets) read the program through `programAssembly()`, and the scope
+    /// restores what the builder answered before when it ends. A scope surrounds each declaration,
+    /// build, encode and rule instance, and it hangs the shared units' graphs (their top graphs
+    /// and the graphs the root holds) from the root of the program it names; no reader outside such
+    /// a scope reaches a program through the builder.
+    class ProgramAssemblyScope {
+      public:
+        ProgramAssemblyScope(Builder &builder, ProgramAssembly &assembly)
+            : builder_(builder), outer_(builder.assembly_) {
+            builder_.assembly_ = &assembly;
+            builder_.attachSharedGraphsToRoot();
+        }
+        ~ProgramAssemblyScope() { builder_.assembly_ = outer_; }
+        ProgramAssemblyScope(const ProgramAssemblyScope &)            = delete;
+        ProgramAssemblyScope &operator=(const ProgramAssemblyScope &) = delete;
+
+      private:
+        Builder &builder_;
+        ProgramAssembly *outer_;
+    };
+
+    /// The module whose program is being declared and built from an empty assembly: the shared
+    /// graphs moved under that program's root are only those of the module's unit closure, not of
+    /// every unit the context has declared for another program (the entry program's imports).
+    class ProgramClosureScope {
+      public:
+        ProgramClosureScope(Builder &builder, const camel::core::module::Module *module);
+        ~ProgramClosureScope();
+        ProgramClosureScope(const ProgramClosureScope &)            = delete;
+        ProgramClosureScope &operator=(const ProgramClosureScope &) = delete;
+
+      private:
+        Builder &builder_;
+        const camel::core::module::Module *outer_;
     };
 
   private:
@@ -1537,17 +1582,21 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // directly or not, then it; the call of the entry function only when `callEntry`. The outer
     // walk: it builds each unit through `buildFrom` (its top-level values into its own top
     // graph) and then assembles the units into the program.
-    bool buildUnits(ModuleUnit &entry, bool callEntry, ProgramAssembly &assembly);
+    bool buildUnits(
+        ModuleUnit &entry, bool callEntry, ProgramAssembly &assembly,
+        const std::string *entryFunction, FunctionType *expected, std::string *problem);
     // The program's top graph assembled from its units: copies each closure unit's top graph into
     // the root in unit order (imports first, the entry last), links the captures the copied nodes
     // need, makes the exit call (`main`, or the library function a program of its own runs) when
     // `callEntry`, and returns the program's assembly. `entryFunction` names that library
     // function; null means the program's own `main`, or with `callEntry` false, a library build
     // that only links. `spliceUnits` is the unit order the splice walks (the closure units and the
-    // prelude); `assembly` is filled and returned.
+    // prelude); `assembly` is filled and returned; `expected` is the type a generic entry function
+    // is asked as and `problem` receives why it has no instance.
     ProgramAssembly &assembleProgram(
         ModuleUnit &entryUnit, const std::string *entryFunction, bool callEntry,
-        const std::vector<ModuleUnit *> &spliceUnits, ProgramAssembly &assembly);
+        const std::vector<ModuleUnit *> &spliceUnits, ProgramAssembly &assembly,
+        FunctionType *expected, std::string *problem);
     // Step two for one module: its top-level declarations in the order they are written, and the
     // rule heads the build left for the index. Only this unit is built, with the unit's own
     // state in force for as long as the build runs.
@@ -1577,17 +1626,28 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // table. Called by `assembleProgram` once every unit is built, so the copied top nodes and
     // every reference to them become root nodes.
     void spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order);
-    // The in-memory manifest of one unit, filled once its graphs and the root's top nodes are in
-    // their final places. Loading a cached body changes none of its value fields -- the declared
-    // graphs' rows already say they come from the cache and the instance rows name the records
-    // the build made -- so the load fills the unit again only for an instance it had not built.
-    // `assembly` is the program the unit's manifest rows are read for (its entry and its root).
-    void fillUnitManifest(ModuleUnit &unit, const ProgramAssembly &assembly);
+    // The units, their top graphs and the graphs the root holds are shared by every program of
+    // the context, while a graph hangs from the root of the program being built or encoded. A
+    // program's scope makes its root the one those graphs hang from: the top graph and the
+    // `rootSubGraphOwners_` graphs of the program's units get the assembly's root as their outer
+    // graph. A build names its entry's closure; a scope inside an assembled program reads its
+    // units. A graph keeps its nodes and its own subgraphs; only the outer link moves, back and
+    // forth with the program whose scope is current.
+    void
+    attachSharedGraphsToRoot(const std::unordered_set<const ModuleUnit *> *programUnits = nullptr);
+    // The in-memory manifest of one unit in one program, filled once its graphs and the root's top
+    // nodes are in their final places and kept on that program's assembly. Loading a cached body
+    // changes none of its value fields -- the declared graphs' rows already say they come from the
+    // cache and the instance rows name the records the build made -- so the load fills the row
+    // again only for an instance it had not built. `assembly` is the program the manifest rows are
+    // read for and the one that holds them (its entry and its root).
+    void fillUnitManifest(const ModuleUnit &unit, const ProgramAssembly &assembly);
     // Fills the manifest from a module-name-to-identity map that the caller made once with
     // `moduleIdentitiesByName` for the units it fills: each module's identity is asked of its
     // module once per pass, not once per unit. The one-unit overload asks for it for the program.
     void fillUnitManifest(
-        ModuleUnit &unit, const std::unordered_map<std::string, std::string> &moduleIdentityByName,
+        const ModuleUnit &unit,
+        const std::unordered_map<std::string, std::string> &moduleIdentityByName,
         const ProgramAssembly &assembly);
     // Every module of the program by name, with the identity its module carries. Made for the one
     // fill pass that reads it and dropped with it: the identities themselves live on the modules.
@@ -1595,8 +1655,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
     void fillUnitManifests(const std::vector<ModuleUnit *> &order, const ProgramAssembly &assembly);
     // The program-wide manifest reading at the manifest log level: each module table and the
     // merged instance table. Reads the same in-memory rows `programManifest()` returns.
-    // `assembly` is the program read; null reads the program this builder holds.
-    void reportProgramManifest(const ProgramAssembly *assembly = nullptr);
+    // `assembly` is the program read; a reader names it.
+    void reportProgramManifest(const ProgramAssembly &assembly);
     // Builds the body of the top-level function `graph` unless it is built or being built (a
     // recursive call). An error in it is reported and leaves the caller's build going.
     void ensureFunctionBuilt(const compile_graph_ptr_t &graph);
@@ -1673,15 +1733,19 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // That count is the reading a compile per unit starts from, and it is zero or the split is not
     // sound.
     void reportUnitOwnership() const;
-    // Makes the root graph the first time a module is declared.
-    void ensureRootGraph();
+    // Makes the root graph in the program's assembly the first time a module is declared or a
+    // build starts. A declaration belongs to the context's entry program's assembly (the one the
+    // context holds): a program of its own makes its assembly when it builds, after the modules it
+    // names are declared.
+    void ensureRootGraph(ProgramAssembly &assembly);
     // The exit of the root graph: the call of the entry function — `main` for a program, the
-    // function named by `libraryEntryFunction_` for a library built as a program of its own
-    // (EntryModuleMissingMain when a program has none). It takes the parameters that function
-    // takes, and the root graph's type is that function's when the build is a library's
-    // (`buildClosure` with an entry function), so that the program's root has the signature of
-    // its entry.
-    void buildEntryCall();
+    // function `*entryFunction` for a library built as a program of its own (EntryModuleMissingMain
+    // when a program has none). It takes the parameters that function takes, and the root graph's
+    // type is that function's when the build is a library's (`buildClosure` with an entry
+    // function), so that the program's root has the signature of its entry. `expected` is the type
+    // a generic entry function is asked as, and `problem` receives why it has no instance.
+    void
+    buildEntryCall(const std::string *entryFunction, FunctionType *expected, std::string *problem);
     // The value of the top level of a module that a node of the root graph is: the module that
     // declares it and its name there (with the namespaces it is declared in). A capture of
     // such a node is a capture of that value; diagnostics name it so.
@@ -1698,17 +1762,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // assignment spelled out, the tag operators of `??`) are made by it.
     GCT::Tree *tree_ = nullptr;
     compile_graph_ptr_t currGraph_;
-    // The function the root graph calls, when the build is a library used as a program of its
-    // own (`buildClosure` with an entry function); empty for a program, whose entry is `main`.
-    std::string libraryEntryFunction_;
-    // The identity of the module that declares `libraryEntryFunction_`: the module the root of
-    // that library program belongs to.
-    std::string libraryEntryModule_;
-    // The type of the entry function when it is generic (a pass `(f: F) => F!`): the instance
-    // that is a function of this type is the one the root graph calls (instantiateGenericAs).
-    FunctionType *libraryEntryExpected_ = nullptr;
-    // Why the generic entry has no instance of the expected type, when it has none.
-    std::string libraryEntryProblem_;
 
     node_scope_ptr_t nodeScope_;
     graph_scope_ptr_t graphScope_;
@@ -1756,19 +1809,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
     void enterUnitTopLevel(ModuleUnit &unit);
     std::unique_ptr<ProgramState> programStorage_;
     ProgramState *program_ = nullptr;
-    /// The program this builder holds: the context's program for the context's builder, the
-    /// program of its own for a builder made for one. Made on first build and shared by the unit
-    /// builders of the same program (copying the handle, never the value).
-    std::shared_ptr<ProgramAssembly> heldAssembly_;
-    /// The assembly the build or encode in progress on this builder works on: set at the entry of
-    /// the build and restored on return (an active reference to the value the caller holds; it is
-    /// no program state and no program is swapped into it), so a helper deep in a unit build reads
-    /// the assembly of the build that is running. Null outside a build: the builder's own program
-    /// is `heldAssembly_` then.
+    /// The assembly the build in progress on this builder works on: set by the scope object of
+    /// `buildClosure` when the build starts and restored when it returns (an active reference to
+    /// the value the caller holds; no program is swapped into it), so a helper deep in a unit
+    /// build reads the assembly of the build that is running. Null outside a build: the builder
+    /// holds no program of its own; the entry program's assembly belongs to the context and a
+    /// program of its own to the caller that made it.
     ProgramAssembly *assembly_ = nullptr;
-    /// The assembly this builder holds, made on first use (the context's program for the context's
-    /// builder, a program of its own for a builder made for one).
-    ProgramAssembly &ensureHeldAssembly();
     // The module cache's two switches belong to the entry program's build, not to one builder:
     // each unit has a builder of its own and every one of them asks whether the unit may be read
     // from the cache. They live in ProgramState (`cacheReadEnabled_`, `cacheProgram_`) and the
@@ -4078,6 +4125,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
         if (!found.has_value() && (names == nullptr || names->hasValue(name)) &&
             buildTopLevelValueNamed(name)) {
             found = nodeScope_->get(name);
+        }
+        if (found.has_value()) {
+            found = canonicalTopNode(*found);
         }
         return found;
     }
@@ -6491,11 +6541,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// one, so what is true of the program is kept in one place and what is true of a unit is kept
     /// with the unit.
     struct ProgramState {
-        explicit ProgramState(camel::core::module::ProgramExports *table = nullptr) {
-            if (table != nullptr) {
-                exports_ = table;
-            }
-        }
+        explicit ProgramState(camel::core::module::ProgramExports *table) : exports_(table) {}
         // The scope trees keep their entered scopes and those scopes keep the trees, and generic
         // templates keep the scopes they were declared in; the unit builders hold the scopes while
         // they build. Once those builders are gone, the trees are released here.
@@ -6524,6 +6570,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // One build state per unit, made on first use and alive as long as the program: every
         // builder of the program reaches the same unit state.
         std::unordered_map<const ModuleUnit *, std::unique_ptr<UnitState>> unitStates_;
+        // The module whose program of its own is being declared and built from an empty assembly,
+        // while that declaration and build run: the shared graphs its scopes may move under its
+        // root are its closure's, not those of every unit another program declared.
+        const camel::core::module::Module *programClosureRoot_ = nullptr;
         // The modules in the order they were declared.
         std::vector<ModuleUnit *> unitOrder_;
         // The next id a compile-time unit top graph takes; its range is outside the program's.
@@ -6606,11 +6656,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // only once; an origin only a concrete callback reaches is still reported here.
         std::unordered_map<const GenericTemplate *, std::unordered_set<camel::source::origin_id_t>>
             resourceViolationOrigins_;
-        // The program's export table (see the constructors): `exports_` points at `ownExports_`
-        // for a builder of a program of its own, or at the context's table for the context's
-        // program. Never at a module's table: that is the module's own (native) declarations.
-        camel::core::module::ProgramExports ownExports_;
-        camel::core::module::ProgramExports *exports_ = &ownExports_;
+        // The program's export table (see the constructor): the context's table, the one table of
+        // the context's programs. Never at a module's table: that is the module's own (native)
+        // declarations.
+        camel::core::module::ProgramExports *exports_ = nullptr;
         // ---- The declarations the whole program shares: what its modules build ----
         // The top-level functions of every module by their graphs.
         std::unordered_map<DraftGraphBuilder *, TopLevelDeclaration *> topLevelFunctions_;
@@ -6652,6 +6701,14 @@ class Builder : public std::enable_shared_from_this<Builder> {
             WhenResult>
             declaredWhenAnswers_;
         std::unordered_map<node_handle_t, TopLevelValue> topLevelValues_;
+        // The copies a root holds of the unit top nodes, by the root's node: the splice copies a
+        // unit's top graph into the program's root and records the pair. A shared table keeps a
+        // root's copy from the last program spliced; the next splice maps it to its unit top node
+        // and then to that root's copy, so a handle a unit shares never keeps a program's root.
+        std::unordered_map<node_handle_t, node_handle_t> rootTopNodes_;
+        // The other direction: a unit top node to the copy the latest splice put in a root, so a
+        // table read by the unit's own node still finds the entry the splice keyed by its copy.
+        std::unordered_map<node_handle_t, node_handle_t> topNodeRoots_;
         // What is being built on demand, outermost first: a top-level value or function. A value
         // asked for while it is in here depends on itself (ModuleValueCycle). It is the program's,
         // not a unit's: a value of one unit is built on demand while another unit's build asks for

@@ -209,9 +209,8 @@ bool declareClosure(
         if (builder.declaresModule(mod)) {
             continue;
         }
-        // The module object may already export names for the program that loaded it. Those names
-        // are that program's, and they stay there: this builder has its own export table
-        // (Builder::exports), so declaring the module again records this program's graphs (task).
+        // One builder and one export table serve every program of the context: a module another
+        // program already declared is left as it is, with the names and graphs it has there.
         UserDefinedModuleFrontEnd *importedFrontEnd = frontEndOf(*mod);
         if (importedFrontEnd == nullptr || !importedFrontEnd->tree) {
             return false;
@@ -234,52 +233,6 @@ bool declareClosure(
     builder.declareModule(asModule(module), *frontEnd->tree, module.diagnostics());
     return !module.diagnostics()->hasErrors();
 }
-
-/// The start of a program of its own (`UserDefinedModule::compileAsProgram`): one fresh builder
-/// with the module's prelude and imports declared, then the module itself. The flags on the
-/// modules say they are being built as a program of their own for as long as this object lives:
-/// they are cleared when it is destroyed, so the same module may be built again for another
-/// program.
-struct OwnProgramStart {
-    explicit OwnProgramStart(UserDefinedModule &m) : module(m) {
-        UserDefinedModuleAccess::setBuildingAProgramOfItsOwn(module, true);
-        // The context keeps this program's builder for as long as it keeps the context's graph
-        // build session. A declaration registers the module's rules in the context's rule table
-        // with this builder as their owner (`registerDeclaredRules`), and rule values made and
-        // rewritten later resolve them there: a program whose declarations reached that table has
-        // to outlive the build that made them. The builder owns what the module's graphs refer
-        // to.
-        module.context()->programBuildSessions().push_back(builder);
-    }
-    ~OwnProgramStart() {
-        UserDefinedModuleAccess::setBuildingAProgramOfItsOwn(module, false);
-        for (const auto &mod : imported) {
-            UserDefinedModuleAccess::setBuildingAProgramOfItsOwn(*mod, false);
-        }
-    }
-    OwnProgramStart(const OwnProgramStart &)            = delete;
-    OwnProgramStart &operator=(const OwnProgramStart &) = delete;
-
-    /// Declares the closure into this program's builder (see `declareClosure`), and marks the
-    /// modules it declared there as being built as a program of their own: their graphs in this
-    /// builder are this program's, and `setProgramGraph` must not replace the graph they have in
-    /// the program that loaded them.
-    bool declare() {
-        imported.clear();
-        if (!declareClosure(*builder, module, &imported)) {
-            return false;
-        }
-        for (const auto &mod : imported) {
-            UserDefinedModuleAccess::setBuildingAProgramOfItsOwn(*mod, true);
-        }
-        return true;
-    }
-
-    UserDefinedModule &module;
-    std::shared_ptr<camel::compile::gir::Builder> builder =
-        std::make_shared<camel::compile::gir::Builder>(module.context());
-    std::vector<std::shared_ptr<UserDefinedModule>> imported;
-};
 
 /// The first error of a diagnostics sink as a diagnostic a caller can hold after the sink is
 /// gone: its range resolved against the module's token positions, so its file, line, column and
@@ -572,20 +525,23 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         }
         // The `library` phase is the kernel's: it opens around the declaration and this build
         // together.
-        // The module is built by the graph builder of its program, not one of its own: the
-        // modules written in Camel it imports are declared there already, by compileImportedModules
-        // when this module's construction tree was built (each of them had to be declared before a
-        // body could name what it exports). Building the closure on the same builder keeps the
-        // graphs those modules export the ones their importer names, and the whole import closure
-        // is in one place, so the closure builds the imported bodies too.
-        auto &builder = camel::compile::gir::Builder::of(module.context());
+        // The module is built by the graph builder of the context, the one builder every program
+        // of the context is built by: the modules written in Camel it imports are declared there
+        // already, by compileImportedModules when this module's construction tree was built (each
+        // of them had to be declared before a body could name what it exports). Building the
+        // closure on the same builder keeps the graphs those modules export the ones their
+        // importer names, and the whole import closure is in one place, so the closure builds the
+        // imported bodies too. The program it builds is the entry program, whose assembly the
+        // context holds.
+        auto &builder  = camel::compile::gir::Builder::of(module.context());
+        auto &assembly = builder.entryAssembly();
         // A program's own build opens its `gir` row; a library build gets the same per-unit lines
         // and total when the time report is asked for, and none without it, as before.
         std::unique_ptr<camel::utils::phase::Scope> girPhase;
         if (callEntry || camel::utils::phase::counting()) {
             girPhase = std::make_unique<camel::utils::phase::Scope>("gir", module.name());
         }
-        if (!builder.buildClosure(asModule(module), callEntry) ||
+        if (!builder.buildClosure(asModule(module), callEntry, assembly) ||
             module.diagnostics()->hasErrors()) {
             return false;
         }
@@ -595,20 +551,30 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         return true;
     }
 
-    UserDefinedModule::ProgramStatus buildProgramOfItsOwn(
+    UserDefinedModule::ProgramStatus compileProgram(
         UserDefinedModule &module, const std::string &entryFunction, std::string &problem,
-        std::shared_ptr<void> &root, camel::core::type::FunctionType *expected) override {
+        std::shared_ptr<void> &root, std::shared_ptr<void> &programAssembly,
+        camel::core::type::FunctionType *expected) override {
         using Status = UserDefinedModule::ProgramStatus;
         camel::utils::phase::Scope phaseScope("library", module.name());
-        OwnProgramStart start(module);
-        if (!start.declare()) {
+        auto &builder = camel::compile::gir::Builder::of(module.context());
+        // The program's assembly: the caller holds it and hands it to the encode of this program,
+        // and the scope keeps it current for the declaration and the build below, so the root the
+        // declaration makes and the deep helpers that read the program are this program's, not
+        // the entry program's.
+        auto assembly = std::make_shared<camel::compile::gir::Builder::ProgramAssembly>();
+        camel::compile::gir::Builder::ProgramAssemblyScope activeAssembly(builder, *assembly);
+        camel::compile::gir::Builder::ProgramClosureScope programClosure(builder, &module);
+        // The module and its imports are declared into the context's builder, the one builder
+        // every program of the context is built by: what another program already declared and
+        // built is reused (a unit is built once), and the module's names, its graphs and its rule
+        // heads are the context's.
+        if (!declareClosure(builder, module)) {
             return Status::Failed;
         }
-        auto builder = start.builder;
         // The export table is filled by the declaration: the function the program runs must be one
         // non-generic function of this module, exactly as registerCamelPass demands of a pass.
-        const auto entity =
-            builder->exports().exportedEntity(module, Reference(entryFunction));
+        const auto entity = builder.exports().exportedEntity(module, Reference(entryFunction));
         if (!entity) {
             // A function that is there but not exported is the mistake `module::name` cannot tell
             // from a name that is not there; only the construction tree can.
@@ -654,25 +620,28 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         if (camel::utils::phase::counting()) {
             girPhase = std::make_unique<camel::utils::phase::Scope>("gir", module.name());
         }
-        if (!builder->buildClosure(asModule(module), true, &entryFunction, expected) ||
+        std::string buildProblem;
+        if (!builder.buildClosure(
+                asModule(module),
+                true,
+                *assembly,
+                &entryFunction,
+                expected,
+                &buildProblem) ||
             module.diagnostics()->hasErrors()) {
-            if (!builder->libraryEntryProblem().empty()) {
-                problem = builder->libraryEntryProblem();
+            if (!buildProblem.empty()) {
+                problem = buildProblem;
             }
             return Status::Failed;
         }
-        auto built = builder->rootGraph();
-        if (built == nullptr) {
+        if (assembly->root == nullptr) {
             return Status::Failed;
         }
-        root = built;
-        // The context keeps the builder of this program of its own for as long as it keeps the
-        // context's graph build session (OwnProgramStart): the builder owns what the module's
-        // graphs refer to.
-        // The module is not marked built: this program's exports are this program's, and another
-        // program that loads the module (the one being transformed, another pass) declares it into
-        // its own export table (task). The front end (parse, GCT) is done, which is what the
-        // module object shares with every program.
+        root            = assembly->root;
+        programAssembly = assembly;
+        // The module is not marked built: its graph in the program that loaded it stays that
+        // module's own, and the front end (parse, GCT) is done, which is what the module object
+        // shares with every program.
         return Status::Built;
     }
 
@@ -837,30 +806,41 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         const auto root = std::static_pointer_cast<camel::compile::gir::DraftGraphBuilder>(graph);
         std::unordered_map<camel::runtime::GraphId, std::string> directCalleeKeys;
         std::vector<camel::compile::gir::graph_ptr_t> unitGraphs;
+        using ProgramAssembly = camel::compile::gir::Builder::ProgramAssembly;
+        // Every encode names its program: the assembly the build made -- the entry program's for
+        // the entry program, the one `compileProgram` built and the caller held for a program of
+        // its own (or a rule instance's, the entry program's).
+        ProgramAssembly *const encodedAssembly =
+            static_cast<ProgramAssembly *>(programAssembly.get());
+        if (encodedAssembly == nullptr) {
+            return;
+        }
+        ProgramAssembly &assembly = *encodedAssembly;
+        // The encode is where the named function targets' bodies and the tables are made: the
+        // one builder keeps this program current for those deep helpers while the encode runs, as
+        // `buildClosure` did for the build, and a program of its own reads its own assembly here,
+        // never the entry program's.
+        auto &encodingBuilder = camel::compile::gir::Builder::of(module.context());
+        camel::compile::gir::Builder::ProgramAssemblyScope activeAssembly(
+            encodingBuilder,
+            assembly);
         if (freshIds) {
             // A program of its own: a definition's function or a pass library's entry. The
             // bodies of the hit units `root` reaches are loaded into this program before the
             // encode -- the one call a program of its own takes (`encodeOwnProgramRoots`), the
             // same one a rule instance's sides go through -- so a declaration graph the cache
-            // hit left without a body is never encoded from its empty draft. The builder that
-            // declared the graph is the one whose units the cache hits are in.
-            camel::compile::gir::Builder *const owner =
-                camel::compile::gir::Builder::owningBuilderOf(module.context(), root.get());
-            if (owner == nullptr) {
-                camel::compile::gir::encodeToRuntimeProgram(
-                    root,
-                    program,
-                    &module.context()->graphIds());
-                return;
-            }
+            // hit left without a body is never encoded from its empty draft. The one builder of
+            // the context is the one its units are in.
+            auto &owner = encodingBuilder;
             std::vector<camel::runtime::GCGraph *> encoded;
             std::unique_ptr<camel::compile::gir::DeferredFunctionValues> deferred;
             std::vector<camel::runtime::GraphBlockDeferredFunctionValue> loaderDeferred;
             std::string why;
             std::string failedUnit;
-            if (!owner->encodeOwnProgramRoots(
+            if (!owner.encodeOwnProgramRoots(
                     program,
                     {root},
+                    assembly,
                     encoded,
                     why,
                     &failedUnit,
@@ -876,10 +856,11 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             // A library's program of its own is made with the tables of the library's manifest:
             // the graphs this encode took in belong to the library's modules, and its root to
             // the library's entry. The tables are attached here, where the program is made, so
-            // no later reader has to ask where the graphs came from. They are read from every
-            // unit of the builder, as the library's own build ran on it beside other programs.
-            if (owner->buildsLibraryProgram()) {
-                owner->buildEnvTables(program, true);
+            // no later reader has to ask where the graphs came from. The assembly says whether the
+            // program built is a library's (a root that calls an entry function) and which units
+            // its build held.
+            if (!assembly.entryFunction.empty()) {
+                owner.buildEnvTables(program, assembly);
             }
             // The static function values were left without their tables until the program had
             // them; they are made now, each with the table of the graph that holds its graph.
@@ -901,15 +882,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             }
             return;
         }
-        auto &builder = camel::compile::gir::Builder::of(module.context());
-        // The program's assembly comes in as a parameter: the program's build assembled it and
-        // its reader names it (`entryProgramAssembly`). Empty only for a caller that names none,
-        // which reads the program the builder holds instead.
-        using ProgramAssembly = camel::compile::gir::Builder::ProgramAssembly;
-        const ProgramAssembly *const encodedAssembly =
-            static_cast<const ProgramAssembly *>(programAssembly.get());
-        const ProgramAssembly &assembly =
-            encodedAssembly != nullptr ? *encodedAssembly : builder.programAssembly();
+        auto &builder = encodingBuilder;
         // The bodies this program loads from the cache name their callees and function values by
         // environment-table key: the key names a function the writer built from source, so build
         // the named functions here too before the keys are read. A name of a graph the program
@@ -917,7 +890,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // encode lays out.
         const std::vector<camel::compile::gir::graph_ptr_t> namedFunctionTargets =
             builder.buildNamedFunctionTargets(assembly);
-        directCalleeKeys = builder.environmentKeysByGraph(false, &assembly);
+        directCalleeKeys = builder.environmentKeysByGraph(assembly, false);
         // The units compiled from source are encoded whole: a function nothing calls is still
         // part of its unit's output and a name its table holds, and a cache body read back names
         // its callees by that name whether or not a source body reaches them.
@@ -976,7 +949,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // The tables name the graphs the program holds, including the bodies just loaded from the
         // cache; build them after that load and before the writer offers the units. The deferred
         // function values then take their tables before anything reads the program.
-        builder.buildEnvTables(program, false, &assembly);
+        builder.buildEnvTables(program, assembly);
         camel::compile::gir::materializeDeferredFunctionValues(program, *deferred);
         // A function value a loaded body carries was left without its table too: it is made now,
         // each with the table of the graph its block names.
@@ -1099,13 +1072,6 @@ void readPendingDeclarations(const camel::core::context::context_ptr_t &context)
         return;
     }
     camel::compile::gir::Builder::of(context).readPendingRows();
-}
-
-std::shared_ptr<void> entryProgramAssembly(const camel::core::context::context_ptr_t &context) {
-    if (context == nullptr || !context->graphBuildSession()) {
-        return {};
-    }
-    return camel::compile::gir::Builder::of(context).assemblyHandle();
 }
 
 } // namespace camel::compile

@@ -980,11 +980,12 @@ Builder::buildNamedFunctionTargets(const ProgramAssembly &assembly) {
             bodies.push_back(&found->second.body);
         }
     }
-    return namedFunctionTargetsOf(bodies);
+    return namedFunctionTargetsOf(bodies, assembly);
 }
 
 std::vector<compile_graph_ptr_t> Builder::namedFunctionTargetsOf(
-    const std::vector<const camel::compile::cache::UnitBody *> &bodies) {
+    const std::vector<const camel::compile::cache::UnitBody *> &bodies,
+    const ProgramAssembly &assembly) {
     std::vector<compile_graph_ptr_t> named;
     if (program_ == nullptr) {
         return named;
@@ -1020,7 +1021,7 @@ std::vector<compile_graph_ptr_t> Builder::namedFunctionTargetsOf(
     // its direct-call names from). A key that names an instance graph the row table here does not
     // hold is left to the body load, which places the loaded bodies' instances itself.
     const std::unordered_map<std::string, DraftGraphBuilder *> graphs =
-        environmentGraphsByKey(false);
+        environmentGraphsByKey(false, assembly);
     std::unordered_set<const DraftGraphBuilder *> seen;
     for (const std::string &name : names) {
         const auto found = graphs.find(name);
@@ -2779,55 +2780,6 @@ bool Builder::buildUnitWithTakenBody(ModuleUnit &unit) {
     return true;
 }
 
-void Builder::adoptCatalogueDeclarations(const camel::core::module::Module &module) {
-    if (program_ == nullptr || context_ == nullptr) {
-        return;
-    }
-    // A unit's record is read before its source only while the entry program is being compiled
-    // (`cacheEntryCompiling_`), and that program's builder is the context's own (`Builder::of`).
-    // The declaration data the record carries is the module's, not that program's: the builder
-    // that declares the module in a program of its own takes it from the context's builder.
-    if (!context_->graphBuildSession()) {
-        return;
-    }
-    Builder &session = Builder::of(context_);
-    if (&session == this || session.program_ == nullptr || session.program_ == program_) {
-        return;
-    }
-    // A program of its own declares the context's modules from the construction trees the
-    // context's program built. The rows a record leaves to the module's text are read into
-    // those trees when a name they hold is first looked up in the context's program; a body
-    // this program builds may name one of them before any lookup there, so every such row is
-    // read here, before the trees are declared into this program. A builder of the same program
-    // (a unit's own) holds those trees already: a read here would add the rows while the unit's
-    // declaration is still being read from them, and the declaration would then read the rows'
-    // generic templates a second time as redeclarations.
-    session.readPendingRows();
-    const ProgramState &from = *session.program_;
-    if (const auto facts = from.catalogueNativeOperators_.find(&module);
-        facts != from.catalogueNativeOperators_.end()) {
-        program_->catalogueNativeOperators_.try_emplace(&module, facts->second);
-    }
-    if (const auto aux = from.catalogueAuxRows_.find(&module);
-        aux != from.catalogueAuxRows_.end()) {
-        program_->catalogueAuxRows_.try_emplace(&module, aux->second);
-    }
-    if (const auto kernels = from.implKernelRecordFacts_.find(&module);
-        kernels != from.implKernelRecordFacts_.end()) {
-        program_->implKernelRecordFacts_.try_emplace(&module, kernels->second);
-    }
-    if (const auto rows = from.catalogueFactRows_.find(&module);
-        rows != from.catalogueFactRows_.end()) {
-        program_->catalogueFactRows_.try_emplace(&module, rows->second);
-    }
-    if (from.catalogueDeclaredModules_.contains(&module)) {
-        program_->catalogueDeclaredModules_.insert(&module);
-    }
-    if (from.catalogueFactModules_.contains(&module)) {
-        program_->catalogueFactModules_.insert(&module);
-    }
-}
-
 void Builder::checkInterfaceRowFacts(const ModuleUnit &unit) {
     if (program_ == nullptr || context_ == nullptr || unit.module == nullptr ||
         unit.tree == nullptr) {
@@ -4326,6 +4278,12 @@ bool Builder::declareUnitBeforeParse(
         program_->nameTable_.find(module.get()) != nullptr) {
         return false;
     }
+    // The declaration this read makes belongs to the program whose scope is current, or to the
+    // context's entry program outside any scope; the scope keeps that assembly current for the
+    // deep helpers of the declaration, as `declareModule` does for a module declared from source.
+    ProgramAssembly &declaration = declarationAssembly();
+    ensureRootGraph(declaration);
+    ProgramAssemblyScope activeDeclaration(*this, declaration);
     installPendingHook();
     camel::compile::cache::UnitCacheKeys keys = camel::compile::cache::keysForUnit(module->path());
     keys.importsFingerprint.clear();
@@ -5871,9 +5829,14 @@ bool Builder::declareUnitFromCatalogueFacts(
                 "segments",
                 "body-shape");
         }
-        ensureRootGraph();
-        const camel::runtime::GraphId unitRoot = programAssembly().root != nullptr
-                                                     ? programAssembly().root->graphId()
+        // The declaration reads the cache into the program whose scope is current (a program of
+        // its own declaring its modules), or, outside any program's scope, into the context's
+        // entry program's assembly (the one the context holds).
+        ProgramAssembly &declaration = declarationAssembly();
+        ensureRootGraph(declaration);
+        ProgramAssemblyScope activeDeclaration(*this, declaration);
+        const camel::runtime::GraphId unitRoot = declaration.root != nullptr
+                                                     ? declaration.root->graphId()
                                                      : camel::runtime::kInvalidGraphId;
         std::vector<std::vector<std::string>> captures;
         std::string bodyWhy;
@@ -7556,12 +7519,13 @@ void Builder::restoreCachedCaptures(DraftGraphBuilder *callee) {
         if (const auto separator = name.rfind("::"); separator != std::string::npos) {
             valueName = name.substr(separator + 2);
         }
-        const auto node = declaration->unit != nullptr && declaration->unit->nodeScope != nullptr
-                              ? declaration->unit->nodeScope->get(valueName, false)
-                              : std::nullopt;
+        auto node = declaration->unit != nullptr && declaration->unit->nodeScope != nullptr
+                        ? declaration->unit->nodeScope->get(valueName, false)
+                        : std::nullopt;
         if (!node.has_value()) {
             continue;
         }
+        node                    = canonicalTopNode(*node);
         const std::string shown = declaration->unit != nullptr &&
                                           declaration->unit->module != nullptr &&
                                           declaration->unit != &capturing
@@ -7692,7 +7656,7 @@ bool Builder::loadUnitBodies(
             placeholders[unit].push_back(graph.get());
         }
         const std::unordered_map<std::string, DraftGraphBuilder *> namedGraphs =
-            environmentGraphsByKey(false);
+            environmentGraphsByKey(false, assembly);
         for (std::size_t i = 0; i < bodiesInOrder.size(); ++i) {
             std::vector<BodyFlatGraph> bodyGraphs;
             flattenUnitBodyGraphs(*bodiesInOrder[i], bodyGraphs);
@@ -7748,7 +7712,7 @@ bool Builder::loadUnitBodies(
     }
     if (!entry) {
         if (load.namedTargets != nullptr) {
-            *load.namedTargets = namedFunctionTargetsOf(bodiesInOrder);
+            *load.namedTargets = namedFunctionTargetsOf(bodiesInOrder, assembly);
         }
         if (units.empty()) {
             return true;
@@ -7831,6 +7795,34 @@ bool Builder::loadUnitBodies(
                 }
             }
         }
+        // The numbers the entry program's loaded instance records hold, so a cached instance this
+        // program loads stands at the same number its manifest row names.
+        std::unordered_map<std::string, std::uint32_t> loadedRecordNumbers;
+        for (const ProgramState::GenericInstanceRecord &record : program_->genericInstances_) {
+            if (record.graph != nullptr || record.loadedGraphNumber == 0 ||
+                record.templateQualifiedName.empty() || record.templateSignature.empty()) {
+                continue;
+            }
+            std::string tableModule = record.loadedTemplateModuleKey;
+            if (tableModule.empty() && record.templateModule != nullptr) {
+                tableModule = context_->moduleIdentity(*record.templateModule);
+            }
+            if (tableModule.empty()) {
+                continue;
+            }
+            loadedRecordNumbers.try_emplace(
+                camel::compile::typecheck::encodeInstanceKey(
+                    tableModule,
+                    record.templateQualifiedName,
+                    record.templateSignature,
+                    record.templateOverload,
+                    record.typeArgs,
+                    record.constArgs,
+                    record.declarationIdentity,
+                    record.enclosingInstance,
+                    record.expandedArgs),
+                record.loadedGraphNumber);
+        }
         for (std::size_t u = 0; u < count; ++u) {
             const ModuleUnit *const unit = units[u];
             BodyNumbers &numbering       = numbers[u];
@@ -7841,9 +7833,34 @@ bool Builder::loadUnitBodies(
                 camel::compile::cache::UnitBodyInstancePlacement placement;
                 placement.programGraphNumber = graphNumber(ids.allocate());
                 placement.held               = false;
-                numbering.placements.push_back(placement);
                 InstanceKeyFields fields;
-                if (parseInstanceKey(graph.instanceKey, fields)) {
+                const bool parsed = parseInstanceKey(graph.instanceKey, fields);
+                if (parsed) {
+                    // A loaded instance the entry program already holds keeps its entry-program
+                    // number here: the manifest rows of the entry program name it at that number
+                    // and the tables this program pins resolve the name there. Giving the same
+                    // instance another number would leave the rows naming a graph this program
+                    // does not hold.
+                    const std::string keyText = camel::compile::typecheck::encodeInstanceKey(
+                        fields.moduleIdentity,
+                        fields.templateQualifiedName,
+                        fields.templateSignature,
+                        fields.templateOverload,
+                        fields.typeArgs,
+                        fields.constArgs,
+                        fields.declarationIdentity,
+                        fields.enclosingInstance,
+                        fields.expandedArgs);
+                    const auto held = loadedRecordNumbers.find(keyText);
+                    if (held != loadedRecordNumbers.end()) {
+                        placement.programGraphNumber = held->second;
+                        placement.held =
+                            program.graph(static_cast<camel::runtime::GraphId>(held->second)) !=
+                            nullptr;
+                    }
+                }
+                numbering.placements.push_back(placement);
+                if (parsed) {
                     numbering.instanceKeys.push_back(fields);
                 } else {
                     numbering.instanceKeys.push_back(std::nullopt);
@@ -7868,7 +7885,7 @@ bool Builder::loadUnitBodies(
             }
         }
     }
-    const auto envNumbers = environmentFunctionNumbers();
+    const auto envNumbers = environmentFunctionNumbers(assembly);
     // A by-name function constant of a loaded body names a compile graph through its environment
     // key. A graph this load bound into the program is at its entry-program number (`envNumbers`);
     // a graph the encode builds instead -- a source-built unit's function or the ambient prelude's
@@ -7879,7 +7896,7 @@ bool Builder::loadUnitBodies(
     std::shared_ptr<std::unordered_map<std::string, std::uint32_t>> nameCompileGraphs;
     if (!entry && load.encodedNumbers != nullptr) {
         nameCompileGraphs = std::make_shared<std::unordered_map<std::string, std::uint32_t>>();
-        for (const auto &[graphId, key] : environmentKeysByGraph(true)) {
+        for (const auto &[graphId, key] : environmentKeysByGraph(assembly, true)) {
             nameCompileGraphs->try_emplace(
                 key,
                 static_cast<std::uint32_t>(camel::runtime::toValue(graphId)));
@@ -8030,6 +8047,18 @@ bool Builder::loadUnitBodies(
         const camel::compile::cache::UnitBody &body = *bodies[unit];
         BodyNumbers &numbering                      = numbers[u];
         bool addedInstanceRecord                    = false;
+        if (!entry) {
+            // A cached instance another unit of this load already placed at its number is held:
+            // the body's copy is that graph, not a second graph at the same number.
+            for (camel::compile::cache::UnitBodyInstancePlacement &placement :
+                 numbering.placements) {
+                if (!placement.held && program.graph(
+                                           static_cast<camel::runtime::GraphId>(
+                                               placement.programGraphNumber)) != nullptr) {
+                    placement.held = true;
+                }
+            }
+        }
         if (entry) {
             auto &info         = program_->cacheUnits_.find(unit)->second;
             numbering.declared = declaredFunctionGraphs(*unit);
@@ -8332,7 +8361,7 @@ bool Builder::loadUnitBodies(
             }
             program_->cacheUnits_.find(unit)->second.loaded = true;
             if (addedInstanceRecord) {
-                fillUnitManifest(*const_cast<ModuleUnit *>(unit), assembly);
+                fillUnitManifest(*unit, assembly);
             }
             linkedAny = true;
         } else {
@@ -8380,7 +8409,7 @@ bool Builder::loadUnitBodies(
                     }
                 }
             }
-            fillUnitManifest(*const_cast<ModuleUnit *>(unit), assembly);
+            fillUnitManifest(*unit, assembly);
         }
     }
     if (entry) {
@@ -8393,15 +8422,15 @@ bool Builder::loadUnitBodies(
             program_->runtimeProgram_ = nullptr;
             runtimeProgramScope.state = nullptr;
         }
-        reportProgramManifest(&assembly);
+        reportProgramManifest(assembly);
     }
     return true;
 }
 
 bool Builder::encodeOwnProgramRoots(
     camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
-    std::vector<camel::runtime::GCGraph *> &encoded, std::string &why, std::string *failedUnit,
-    std::unique_ptr<DeferredFunctionValues> *deferred,
+    const ProgramAssembly &assembly, std::vector<camel::runtime::GCGraph *> &encoded,
+    std::string &why, std::string *failedUnit, std::unique_ptr<DeferredFunctionValues> *deferred,
     std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *loaderDeferred) {
     encoded.clear();
     // The one place a program of its own is encoded from graphs that may reach a cache hit's
@@ -8430,7 +8459,7 @@ bool Builder::encodeOwnProgramRoots(
     load.preloaded              = &preloaded;
     load.encodedNumbers         = encodedNumbers;
     load.deferredFunctionValues = loaderDeferred;
-    if (!loadUnitBodies(load, programAssembly(), why, failedUnit)) {
+    if (!loadUnitBodies(load, assembly, why, failedUnit)) {
         return false;
     }
     std::vector<compile_graph_ptr_t> encodeRoots = roots;
@@ -8441,8 +8470,8 @@ bool Builder::encodeOwnProgramRoots(
     // entry program's graph at the same number. The manifest row's program id is that number.
     std::unordered_map<std::uint32_t, std::uint32_t> namedEntryNumbers;
     if (!namedTargets.empty()) {
-        const auto keys       = environmentKeysByGraph(true);
-        const auto envNumbers = environmentFunctionNumbers();
+        const auto keys       = environmentKeysByGraph(assembly, true);
+        const auto envNumbers = environmentFunctionNumbers(assembly);
         for (const compile_graph_ptr_t &target : namedTargets) {
             if (target == nullptr || !camel::runtime::isValid(target->graphId())) {
                 continue;
@@ -8544,41 +8573,6 @@ bool Builder::encodeOwnProgramRoots(
     }
     restoreRoot();
     return true;
-}
-
-bool Builder::ownsGraph(const DraftGraphBuilder *graph) const {
-    if (graph == nullptr || program_ == nullptr) {
-        return false;
-    }
-    return rootGraph().get() == graph ||
-           program_->rootSubGraphOwners_.contains(const_cast<DraftGraphBuilder *>(graph));
-}
-
-Builder *Builder::owningBuilderOf(
-    const camel::core::context::context_ptr_t &context, const DraftGraphBuilder *graph) {
-    if (context == nullptr || graph == nullptr) {
-        return nullptr;
-    }
-    // A program of its own has its builder apart from the context's graph build session (the
-    // entry program's); a definition library's graph is in the session's program, a pass's own
-    // root in its own builder. The graph names the builder that holds the hit units its encode
-    // must load bodies from.
-    for (const std::shared_ptr<void> &session : context->programBuildSessions()) {
-        if (!session) {
-            continue;
-        }
-        auto builder = std::static_pointer_cast<Builder>(session);
-        if (builder != nullptr && builder->ownsGraph(graph)) {
-            return builder.get();
-        }
-    }
-    if (std::shared_ptr<void> &session = context->graphBuildSession(); session) {
-        auto builder = std::static_pointer_cast<Builder>(session);
-        if (builder != nullptr && builder->ownsGraph(graph)) {
-            return builder.get();
-        }
-    }
-    return nullptr;
 }
 
 /// The import statements of a module as the record keeps them: one tab-separated line per

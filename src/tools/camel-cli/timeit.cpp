@@ -543,8 +543,7 @@ int runTimeitMode(std::ostream &os, bool useJsonFormat, std::ostream *diagnostic
                     runtimeDiagnostics);
                 return 1;
             };
-            const camel::runtime::Program *program = invocation->ctx->entryProgram(
-                camel::compile::entryProgramAssembly(invocation->ctx));
+            const camel::runtime::Program *program = invocation->ctx->entryProgram();
             // The loaded program is held for the iteration: the context holds none.
             camel::runtime::ProgramHold loadedHold(*invocation->ctx, program);
             try {

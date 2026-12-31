@@ -46,3 +46,21 @@ expect_stdout_contains = ["values:        id<int>=7 id<float>=2.5 id<string>='ab
 #Slow layer: it starts the compiler twice, which does not fit the fast layer's two seconds on a loaded gate
 #host.
 tier = "slow"
+
+[[tests]]
+name = "python_programs.ordinary"
+desc = "Programs of the binding on one context and one graph builder: the module's entry program (`main`) runs through `Session.call`, then an ordinary export (`adjust`) is built as another program of its own over the units the first one declared, then `main` runs again and gives the answer it gave before. The root and the ProgramAssembly belong to their program; the builder is the context's one."
+case = "../../../cases/bindings/python_programs_ordinary.py"
+expect_stdout_contains = ["entry first:   42", "ordinary:      adjust(5) = 45", "entry again:   42", "python programs (ordinary): PASS"]
+#Slow layer: the binding compiles a module and builds two programs of its own, over the two seconds
+#the fast layer allows on a loaded gate host.
+tier = "slow"
+
+[[tests]]
+name = "python_programs.generic"
+desc = "The same context and builder with a generic export: the module's entry program (`main`) runs through `Session.call`, then `twice` runs for an int and for a float -- two programs of their own, one per type argument -- and then `main` runs again and gives the answer it gave before."
+case = "../../../cases/bindings/python_programs_generic.py"
+expect_stdout_contains = ["entry first:   42", "generic int:   twice(21) = 42", "generic float: twice(2.5) = 5.0", "entry again:   42", "python programs (generic): PASS"]
+#Slow layer: the binding compiles a module and builds three programs of its own, over the two seconds
+#the fast layer allows on a loaded gate host.
+tier = "slow"

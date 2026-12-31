@@ -95,12 +95,6 @@
 #include "camel/utils/install_layout.h"
 #include "camel/utils/path.h"
 #include "camel/utils/sha256.h"
-// The builder of a program of its own, whose export table the second-program check reads: the
-// context keeps the builders it compiled (`Context::programBuildSessions`) and the table is a
-// member of the compiler's builder (`Builder::exports`), which no public header names. The order a
-// program brings to a module is only kept in that table, so reading it is the one place this tool
-// reaches into the compiler's headers (see `exportsOfLastOwnProgram`).
-#include "src/compile/src/gir/builder.h"
 
 #include <algorithm>
 #include <atomic>
@@ -343,7 +337,7 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     check(true, "the unit's source compiles");
 
     const camel::runtime::Program *source =
-        context->entryProgram(camel::compile::entryProgramAssembly(context));
+        context->entryProgram();
     const std::vector<camel::runtime::GCGraph *> sourceGraphs = source->graphs();
     for (const camel::runtime::GCGraph *graph : sourceGraphs) {
         std::cout << "source graph " << graph->name() << " (id "
@@ -756,7 +750,7 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
         return;
     }
     const camel::runtime::Program *target =
-        targetContext->entryProgram(camel::compile::entryProgramAssembly(targetContext));
+        targetContext->entryProgram();
     check(
         target != nullptr && target->root() != nullptr,
         "the link target has an entry graph to own the unit's graphs");
@@ -1229,7 +1223,7 @@ void checkFunctionConstants(const std::filesystem::path &root) {
     check(true, "the function-value fixture compiles");
 
     const camel::runtime::Program *source =
-        context->entryProgram(camel::compile::entryProgramAssembly(context));
+        context->entryProgram();
     auto findGraph = [&](std::string_view suffix) -> camel::runtime::GCGraph * {
         camel::runtime::GCGraph *found = nullptr;
         for (camel::runtime::GCGraph *graph : source->graphs()) {
@@ -1667,7 +1661,7 @@ void checkExportSurface(const std::filesystem::path &root) {
 
     std::vector<camel::runtime::GCGraph *> pickGraphs;
     for (camel::runtime::GCGraph *graph :
-         context->entryProgram(camel::compile::entryProgramAssembly(context))->graphs()) {
+         context->entryProgram()->graphs()) {
         if (graph->name().find("pick") != std::string::npos) {
             pickGraphs.push_back(graph);
         }
@@ -1770,10 +1764,10 @@ ContextCompile compileEntry(
     compileForLoad(entry, CompileStage::Done);
     result.loaded = entry->loaded();
     if (result.loaded &&
-        context->entryProgram(camel::compile::entryProgramAssembly(context)) != nullptr) {
+        context->entryProgram() != nullptr) {
         result.program = true;
         result.graphs =
-            context->entryProgram(camel::compile::entryProgramAssembly(context))->graphs().size();
+            context->entryProgram()->graphs().size();
     } else if (!result.loaded) {
         std::ostringstream text;
         if (entry->diagnostics() != nullptr) {
@@ -1866,19 +1860,6 @@ void checkTwoContexts(const std::filesystem::path &root) {
     round("warm");
 }
 
-/// The export table of the program of its own the context compiled last. The table belongs to the
-/// compiler's builder, which the context keeps in `Context::programBuildSessions` as an opaque
-/// pointer; the compiler's header is included by this file for that access alone. The order a
-/// program brings to a module is only held in that table: the runtime program holds no export list,
-/// the interface a container carries is sorted by module and name, and the semantic model reads the
-/// context's own program. A second program's export order is what the check below is about, so it
-/// reads the second program's table itself.
-camel::core::module::ProgramExports &exportsOfLastOwnProgram(
-    const std::shared_ptr<camel::core::context::Context> &context) {
-    using camel::compile::gir::Builder;
-    std::shared_ptr<void> &session = context->programBuildSessions().back();
-    return static_cast<Builder *>(session.get())->exports();
-}
 
 /// The names a program brings to `module` in the order it visits them: one name per exported
 /// entity, the program's own names in the order they were declared and the module's native names
@@ -1904,12 +1885,13 @@ std::shared_ptr<camel::core::module::UserDefinedModule> importedModule(
     return nullptr;
 }
 
-/// A second program compiled in a context that already compiled the entry program exports a module
-/// in the order the same program compiled alone does. The fixtures declare a type, an operator
-/// overload, a plain function and a generic function, so a program's view of the library holds
-/// program names before the library's native names, and the entry program's body uses a generic
-/// function of the library so that program exports names beyond its declaration; a view the entry
-/// program left behind would put those names into the second program's view.
+/// One export table, one builder: a second program compiled in a context that already compiled the
+/// entry program leaves the library's export table the entry program built as it stands, and that
+/// table reads the library in the order the same program compiled alone does. The fixtures declare
+/// a type, an operator overload, a plain function and a generic function, so a program's view of
+/// the library holds program names before the library's native names; the entry program's body
+/// uses a generic function of the library, so the entry program's view has the instance's name,
+/// and the second program, which asks for the same instance, adds nothing to it.
 void checkSecondProgramExportOrder(const std::filesystem::path &root) {
     using camel::core::context::Context;
     using camel::core::error::Diagnostics;
@@ -1997,9 +1979,14 @@ void checkSecondProgramExportOrder(const std::filesystem::path &root) {
     check(first->loaded(), "the first program compiles");
     auto libInFirst = importedModule(first, "two_programs_lib");
     auto secondInFirst = loadModule(withFirst, "two_programs_second.cml");
+    // The library's view in the context's one table, as the entry program left it.
+    const std::vector<std::string> beforeSecond =
+        exportedOrderOf(withFirst->programExports(), *libInFirst);
     std::string problem;
     std::shared_ptr<void> secondRoot;
-    const auto secondStatus = secondInFirst->compileAsProgram("entry", problem, secondRoot, nullptr);
+    std::shared_ptr<void> secondAssembly;
+    const auto secondStatus = secondInFirst->compileAsProgram(
+        "entry", problem, secondRoot, secondAssembly, nullptr);
     check(
         secondStatus == UserDefinedModule::ProgramStatus::Built && secondRoot != nullptr,
         "the second program compiles in the context that compiled the first");
@@ -2009,8 +1996,15 @@ void checkSecondProgramExportOrder(const std::filesystem::path &root) {
         }
         return;
     }
-    ProgramExports &secondExports = exportsOfLastOwnProgram(withFirst);
-    const std::vector<std::string> inFirstContext = exportedOrderOf(secondExports, *libInFirst);
+    // One table for the context's programs: the second program built on the builder of the entry
+    // program and declared nothing new into the library's view, which is still the entry
+    // program's.
+    const std::vector<std::string> afterSecond =
+        exportedOrderOf(withFirst->programExports(), *libInFirst);
+    check(
+        afterSecond == beforeSecond,
+        "the second program leaves the library's export order as the entry program made it");
+    const std::vector<std::string> inFirstContext = afterSecond;
 
     // The same program compiled alone in a fresh context: its own declaration of the library, and
     // nothing another program exported for it.
@@ -2018,7 +2012,9 @@ void checkSecondProgramExportOrder(const std::filesystem::path &root) {
     auto secondAlone = loadModule(alone, "two_programs_second.cml");
     std::string aloneProblem;
     std::shared_ptr<void> aloneRoot;
-    const auto aloneStatus = secondAlone->compileAsProgram("entry", aloneProblem, aloneRoot, nullptr);
+    std::shared_ptr<void> aloneAssembly;
+    const auto aloneStatus = secondAlone->compileAsProgram(
+        "entry", aloneProblem, aloneRoot, aloneAssembly, nullptr);
     check(
         aloneStatus == UserDefinedModule::ProgramStatus::Built && aloneRoot != nullptr,
         "the second program compiles alone");
@@ -2033,7 +2029,7 @@ void checkSecondProgramExportOrder(const std::filesystem::path &root) {
         check(false, "the alone program holds the library's module");
         return;
     }
-    ProgramExports &aloneExports = exportsOfLastOwnProgram(alone);
+    ProgramExports &aloneExports = alone->programExports();
     const std::vector<std::string> aloneOrder = exportedOrderOf(aloneExports, *libInAlone);
 
     std::cout << " after the first program:";
@@ -2046,8 +2042,8 @@ void checkSecondProgramExportOrder(const std::filesystem::path &root) {
     }
     std::cout << '\n';
     check(
-        inFirstContext == aloneOrder,
-        "the second program exports the library in the order the program compiled alone does");
+        afterSecond == aloneOrder,
+        "the context's one table exports the library in the order the program compiled alone does");
 }
 
 /// A type a C++ module registered has a stable description even when its declaration is outside a
