@@ -726,3 +726,8 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - 批十二第一趟（20:41）合并树 `0214b88afc`：`check-edge-kind-layer` 0→2，`src/stdlib/graph/read.cpp:2153 syncInputsOf`、`:2154 orderInputsOf` 两条 “read outside the semantic layer”；基 `9a31304a87` 为 0 → 笔一新引入（交回页里 “guards overage pre-existing” 是误读）。批十二剔除 1352 笔一待修（否则该批全退）。
 - 已告 lane-fact-query：① 两处 edge-kind 调用改回语义层（不绕 guard、不改基线）；② 本地 guards 到 0 above baseline，重跑 -Changed（快层对 427）与 AST/traces；③ 换底到届时尖重读后交回；**笔二不叠**、等笔一落点后从新尖起。
 - 1352 卡仍开（笔一/二/三）；1216（`6a08a5d67a`）已入 20:50 重起的批十二。
+
+## 2026-12-31T21:02+08:00 1283 换底重读交回 @75c230f1df（ONNX 7/7、loop_collect 10/10、-Changed NEW 0）→ 批十三
+- lane-refcount-c1b：枝 `lane/C-1216-1283-onnx-export` @ **`75c230f1df`**（基 `9a31304a87`=430 记录尖；range-diff `1:=1:`；11 文件 +330/−50；树净未推；merge-tree vs `9a31304a87` rc=0 树 `547310a3b4`）。
+- 读数：点名 onnx slow 7 run `20261231_204612_46640_lwp9` **7/7 pass**（export_array_fold, ort_array_fold, ort_library_gradient, export_loop_for, export_loop_cond, ort_loop_values, ort_struct_loop）；`onnx_loop_collect` 10/10 run `20261231_203928_29612_1djl`（含 loop_collect_while_ort、loop_collect_forward_main.ort）；`-Changed` run `20261231_204023_48028_qj9a`（base 9a31304a87，对 430）：**2970 total / 1370 pass / 3 fail / 1597 skip，`[NEW] 0`**，3 红均 430 TSV 既有（export_each_if、runtime.block_identity.a_body_names_its_content、runtime.block_scheduler.the_block_answers_through_a_scheduler）；RUN_EXIT=1 为旧红。AST 6764/0；guards 0；traces 1 笔 0 trace；doc-links 0；树净。
+- `-Tier slow` 39 条另见 6 条本卡不点的旧慢红（gated/pass_bytes_same 已在 T 基复现；ort_each_if 为 export_each_if 连带；ort_core_slice 既有），不影响目标 7 条与 NEW 0。规则 29/30 无新增。**入批十三**；c1b 随即起 1358（枝 `lane/C-1216-1358-untyped-struct` @ `55c2d6bf4c`）。
