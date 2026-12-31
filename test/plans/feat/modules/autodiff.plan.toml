@@ -901,7 +901,9 @@ timeout_ms = 10000
 name = "loop_grad_zero_rounds"
 desc = "A loop over an empty array runs no round: the tape is empty, the reverse pass does not run, and the gradient of the parameter the body would have used is zero, not the seed."
 case = "../../../cases/modules/autodiff/loop_grad_zero_rounds.cml"
-args = ["${case}", "${run_nvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_exact = "loop_grad_zero_rounds vg=(0.0, 0.0)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
