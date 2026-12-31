@@ -590,3 +590,9 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - D-152：单位的图归单位、不在程序间搬（one-builder.cn.md S3/S4）；1246 合入后收尾给 lane-nvm-residual（1246 的车道）先做，删 view 排它后面。现状：builder.cpp attachSharedGraphsToRoot 把共享单位的图从上一程序根摘下挂当前程序根、离开不还原；S4 计划净减 450 行、实际两件合起来净增 330。先写例复现（入口与遍库都导入 L，编过遍后取入口规则实例比较根的子图表前后；连续编两个共用 L 的遍），哪例有可见后果先报。做法①单位图永挂单位顶层图、父指针建成不改、程序根只装拼接段与入口调用；编码/规则实例/各遍问“程序顶层图”按单位闭包枚举；②删 attachSharedGraphsToRoot、rootSubGraphOwners_、三处 "__root__" 判断；rootTopNodes_/topNodeRoots_ 归 ProgramAssembly；③单位闭包遍历并一处（builder.cpp 149-182 与 program.cpp 1830-1857）；captures.cpp 88-101 查找与 142-160 诊断串删；④规则实例先查缓存、单位建图器指向当前程序的指针改作用域对象（异常见还原）；⑤查清规则实例能否在工作线程被要并写一句。判据见卡 1351。
 - D-149（language）：图编辑收尾先删 view 再对其余差额；原则 11 节、reference/graph.cn.md 3、internals/passes-rewrite.cn.md 第 17 条为现行规格（final.cn.md 早稿，view/replace_input 以现行规格为准）。第一件独立先做：view 整个删掉（块外读图=带 uses graph 的普通调用，只交回算子名/形状/个数等事实；节点与匹配只在规则/edit 块）；opt.cml/graph.cml/rewrite.cml 与测试的 view 改写；parser/AST/检查器/建图器/格式化器/关键字表删净，旧写法按普通名读不留兼容。**先交清单**：每处 view 做什么、换成哪种、有没有现行写法接不住的（接不住的先报决策者，不自己加新写法）。第二件：图编辑其余差额，先对现行规格交差额清单再分段。卡 1352（删 view）、1353（差额清单）。
 - 开卡 1351/1352/1353（architecture 1、language 2）；lane-nvm-residual 保留 1297 占位不先解绑、直接绑 1351；作 1352/1353 在 1351 之后。
+
+## 2026-12-31T18:37+08:00 关卡 C-1216-1317（ade197056c）：loop_to_each 多收集数组落 integration（ade19705）；grad_vmap_f_loop/vmap_grad_f_loop 两例按 148dda 移 1341 续修
+
+## 2026-12-31T18:40+08:00 关 1317；1352 的清单步骤派 lane-fact-query（只读）并行
+- 关 C-1216-1317（落点 ade197056c6，loop_to_each 多收集数组落 integration；两例 grad_vmap_f_loop/vmap_grad_f_loop 按 148dda 移 1341 续修）——已在 integration 枝却开着的卡清掉。
+- D-149 第一件的“先交清单”由 lane-fact-query 先做（只读，绑定 dev/`lane/C-1216-1352-delete-view`/C-1216-1352）：逐处核 stdlib opt.cml/graph.cml/rewrite.cml、测试、parser/AST/检查器/建图器/格式化器/关键字表的 view 用途与去向，列“现行写法接不住的”先报决策者；用 lane-nvm-residual 的 prep（D:\Temp\view-retire\prep.md + 133/27/::<F> 数据）；不动代码；删 view 的动手排在 1351（lane-nvm-residual 的 1246 收尾）与决策者裁清单之后；1353 差额清单同后。
