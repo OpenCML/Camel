@@ -3184,3 +3184,6 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 
 ## 2026-12-31T19:28+08:00 429 被拒：210 新红全属 1356 族；effects_syntax ×4 先并 1356 查
 - 429 verdict=new red（未发布）：见 release history。210 新红全在 1356 族（collect-out 51 模块 + rounds_by/fold_sequence_reader edge invariant 连带）；`callback.write_through_parameter_opt` ×4（effects_syntax，输出 internal error）先并 1356 族由 lane-graph-fuse 验证；修后仍红另开卡。gpu 94 红单独问决策者（host load 46.95/32、gpu-plans NOT RECORDED）。1357 nested slow 不在 fast、不进 429 表。1355 探针已催 lane-p6-audit。
+
+## 2026-12-31T19:30+08:00 1348 状态（lane-kernel-tidy）：根因已定位，修法定，ETA 40–60 分钟
+- 枝 lane/C-1216-1348-generic-call-fix 仍 6cf46accc6（旧基），树净；交回计划 T=建枝时尖（03c81f4920 或 1356 落点）→ `git revert c299b885dd` 五笔重放 → cherry-pick 修复；不 push。根因：`instantiateForCallBinding` 用记录绑定+记录里 checker 核过的副本，但 builder 为记录绑定做 open-resource 子句填充（recordedType 3816-3834）后记录副本节点类型仍是 checker 未填充的 Generic 子句（first_with_as_param/jvp/闭包 forward 捕获丢 pure；df_da_of_b 丢 uses any unknown），实例测量被 open-callee 跳过、函数值类型相等性因资源子句分叉（多实例合并/提升路线不同）→ hessian 里 m11 提升后间接调用 callee 静态类型 with=0 而 target 声明 with=1。修法：仅当子句填充未改变记录绑定时才复用记录 key/type/副本，一旦改了绑定 key/type/副本走旧构造（仍用记录绑定；不属 mismatch→旧绑定兜底）；只动 builder_generics.cpp。进度：五笔重放未起、修复笔未提交、四后端/B16 未跑；读数计划 B16 四 plan + 对 427 表 -Changed（NEW 0，B16 排除；two_loops 旧红）+ D-151① 全量 autodiff 点名；ETA 40–60 分钟（宿主 load 40+）。已同意，按此做；不换底。
