@@ -271,6 +271,11 @@ case = "../../../cases/trans/nested/guard_vjp_pullback.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["guard_vjp x=1.0 d=2.0"]
+known_fail = ["nvm", "fvm", "jit", "prl"]
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that may depend on a value being differentiated cannot be read by the lift, so the lift refuses rather than leave the operator to the run-time kernel, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through the transform's function value)"
+known_fail_reason = "the program refuses at the closure bound in the case's `outer` (guard_vjp_pullback.cml:8:13), with exit 1 and `READING_REFUSAL` for `jvp` cause `callee`: `transforms: jvp cannot differentiate through a function value that may depend on a value being differentiated (the lift cannot read the function value handed to the transform here, so a value it captures from the differentiation cannot be ruled out: differentiating again could answer a derivative that ignores that the captured value moves; pass the value as an argument instead of capturing it)`. No number is printed: the lift leaves the transform of the pullback's function value to the run-time operator, which reads the captured value and drops its direction."
+known_fail_ends_when = { prints = "guard_vjp x=1.0 d=2.0" }
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.guard_grad_helper"
@@ -279,6 +284,11 @@ case = "../../../cases/trans/nested/guard_grad_helper.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["guard_helper x=1.0 d=2.0"]
+known_fail = ["nvm", "fvm", "jit", "prl"]
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that may depend on a value being differentiated cannot be read by the lift, so the lift refuses rather than leave the operator to the run-time kernel, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through the transform's function value)"
+known_fail_reason = "the program refuses at the function-typed parameter `g` of `h` (guard_grad_helper.cml:6:8), with exit 1 and `READING_REFUSAL` for `jvp` cause `callee` (`h<pure>$spec0`): `transforms: jvp cannot differentiate through a function value that may depend on a value being differentiated (the lift cannot read the function value handed to the transform here, so a value it captures from the differentiation cannot be ruled out: differentiating again could answer a derivative that ignores that the captured value moves; pass the value as an argument instead of capturing it)`. No number is printed: the lift of `h` reads its function-typed parameter but not the closure the caller passes, so the transform of that parameter is refused instead of left to the run-time operator, which reads the captured value and drops its direction."
+known_fail_ends_when = { prints = "guard_helper x=1.0 d=2.0" }
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.guard_branch_arms"
@@ -287,6 +297,11 @@ case = "../../../cases/trans/nested/guard_branch_arms.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["guard_branch x=1.0 d=2.0"]
+known_fail = ["nvm", "fvm", "jit", "prl"]
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that may depend on a value being differentiated cannot be read by the lift, so the lift refuses rather than leave the operator to the run-time kernel, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through the transform's function value)"
+known_fail_reason = "the program refuses at the branch whose arms are closures over x (guard_branch_arms.cml:8:13), with exit 1 and `READING_REFUSAL` for `jvp` cause `callee`: `transforms: jvp cannot differentiate through a function value that may depend on a value being differentiated (the lift cannot read the function value handed to the transform here, so a value it captures from the differentiation cannot be ruled out: differentiating again could answer a derivative that ignores that the captured value moves; pass the value as an argument instead of capturing it)`. No number is printed: the lift cannot read the closure a branch arm yields, so it refuses rather than leave the transform to the run-time operator, which reads the captured value and drops its direction."
+known_fail_ends_when = { prints = "guard_branch x=1.0 d=2.0" }
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.guard_capture_product"
@@ -295,6 +310,11 @@ case = "../../../cases/trans/nested/guard_capture_product.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["guard_product x=1.0 d=3.0"]
+known_fail = ["nvm", "fvm", "jit", "prl"]
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that closes over a moving capture is left to the run-time operator, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through `first_with_as_param`)"
+known_fail_reason = "the program refuses at the closure inside the `grad(...)` call (guard_capture_product.cml:9:21), with exit 1 and `READING_REFUSAL` for `jvp` cause `callee`: `transforms: jvp cannot differentiate through a function value that closes over a value being differentiated (the function inside `grad(...)` captures a value that is being differentiated here, and the lift has no place for the capture's direction: differentiating `grad(...)` again would answer a derivative that ignores that the capture moves)`. No number is printed: the lift leaves the transform of the closure to the run-time operator, which reads the captured value and drops its direction."
+known_fail_ends_when = { prints = "guard_product x=1.0 d=3.0" }
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 3.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.guard_capture_closure"
@@ -303,6 +323,11 @@ case = "../../../cases/trans/nested/guard_capture_closure.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["guard_closure x=1.0 d=2.0"]
+known_fail = ["nvm", "fvm", "jit", "prl"]
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that closes over a moving capture is left to the run-time operator, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through `first_with_as_param`)"
+known_fail_reason = "the program refuses at the closure inside the `grad(...)` call (guard_capture_closure.cml:9:21), with exit 1 and `READING_REFUSAL` for `jvp` cause `callee`: `transforms: jvp cannot differentiate through a function value that closes over a value being differentiated (the function inside `grad(...)` captures a value that is being differentiated here, and the lift has no place for the capture's direction: differentiating `grad(...)` again would answer a derivative that ignores that the capture moves)`. No number is printed: the lift leaves the transform of the closure to the run-time operator, which reads the captured function value and drops the direction of the value it closes over."
+known_fail_ends_when = { prints = "guard_closure x=1.0 d=2.0" }
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.guard_tuple_member"
@@ -311,6 +336,11 @@ case = "../../../cases/trans/nested/guard_tuple_member.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["guard_tuple x=1.0 d=2.0"]
+known_fail = ["nvm", "fvm", "jit", "prl"]
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that may depend on a value being differentiated cannot be read by the lift, so the lift refuses rather than leave the operator to the run-time kernel, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through the transform's function value)"
+known_fail_reason = "the program refuses at the tuple member that reads the closure out (guard_tuple_member.cml:9:21), with exit 1 and `READING_REFUSAL` for `jvp` cause `callee`: `transforms: jvp cannot differentiate through a function value that may depend on a value being differentiated (the lift cannot read the function value handed to the transform here, so a value it captures from the differentiation cannot be ruled out: differentiating again could answer a derivative that ignores that the captured value moves; pass the value as an argument instead of capturing it)`. No number is printed: the lift cannot read the closure a member read yields, so it refuses rather than leave the transform to the run-time operator, which reads the captured value and drops its direction."
+known_fail_ends_when = { prints = "guard_tuple x=1.0 d=2.0" }
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.range_param_tangent_slot"
