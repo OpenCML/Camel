@@ -92,5 +92,5 @@ done = "grad_helper/branch_arms/tuple_member 四后端算出 2.0；三例 known_
 
 [[card]]
 id = "C-1216-1329"
-do = "空数组取 last 崩：普通空数组与 void 元素空数组各一最小例，四后端；应为按名的运行期报错（照现有「空数组取最后一项」说法）。先报 423 上普通空数组是否也崩；若崩，排在 1256 前做。"
-done = "两最小例四后端均为按名运行期报错、不崩；423 对照读数写明（崩/不崩，原文）；-Changed 对 423 表 NEW 0；规则 29/30；树净/底/尖/merge-tree；不推。"
+do = "无头状态、靠外层 var 携带状态的 void/空序列 loop 上取 last 或 len 段错误（423 上已有、四后端 exit 139；LOOP value_type=int 被 last_arr/len_arr 直接吃；有头状态时正常）。合法程序不该崩；按规格给按名报错或正确值（先报规格依据）。普通空数组 last 已正确按名报错。"
+done = "最小例四后端不崩、按规格按名报错或给正确值（原文+规格依据）；对照读数（423 崩原文、普通空数组 IndexOutOfRange）；-Changed 对 423 表 NEW 0；规则 29/30；树净/底/尖/merge-tree；不推。"
