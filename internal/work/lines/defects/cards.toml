@@ -129,3 +129,8 @@ done = "narrow_argmax 绿；一条流逃出函数的反例仍被拒；-Changed �
 id = "C-1216-1369"
 do = "1269 三例 known_fail 理由改对（D-1231-184 一）：现拒点是 lift_split_transpose 的「函数值运行期选码」（jvp has no forward transform for this function…）；改 nested.plan.toml 三例 known_fail_owner/known_fail_reason，期望与 known_fail 不动。"
 done = "三例 known_fail_owner/known_fail_reason 与现拒点逐字相符（seat-2 12 跑原句，md5 10fb8fa8…）；期望与 known_fail 未动（仍按名拒）；只动 nested.plan.toml；随 1366 合入；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1373"
+do = "1280 后续（D-1231-191 二）：split_loop_cut.cpp:449 liftedFromRecursion 不看 lineage，改看本处（被调是否本图函数形参、有无线性半）；补自递归函数里普通循环调可导函数的例；split.cpp:5100 与 :4922 同一判断合一，线性半空一律拒。并入 1368 同批。"
+done = "按本处判断、lineage 路删净；新例四后端绿；两处判断合一且线性半空一律拒；-Changed NEW 0；规则 29/30/guards/AST/traces；树净/底/尖/merge-tree。"

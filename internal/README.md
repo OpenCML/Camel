@@ -236,3 +236,8 @@
 晋级 394（钉 `13f8359e9f`，`new red` 不发布）的 reds 与 record 随本批入 `internal/reports/`。按「留存」表「晋级记录 最近 2 次」，更早的 391 两份同批删（`2026-12-29-promotion-391-reds.tsv` 39 行、`2026-12-29-promotion-391.record.json` 665 行；内容在提交历史与 record 枝 `record/promotion-391-338e4d5b3739`）。为让出 394 record 的 980 行，另退两份无活读者的按日期报告（内容在提交历史）：`2026-12-24-coordinator.cn.md`（107 行，报点页只当轮看，全树只 release history 与索引点名）、`2026-12-25-duplicate-concepts.cn.md`（173 行，全树只 architecture history 与索引点名）。
 
 **数**：`internal/` 从 298 文件 / 85825 行（含 394 两文件与两处 history 追加）降到 294 文件 / 84845 行（含本节；cap 300 / 85000）；`internal/reports/README.md` 索引由 `scripts/reports-index.mjs` 重生成；`check-doc-links` 无断。
+## 2026-12-31 internal 留存清理：九条线的 history 归档到 Camel-Archive（为 daily-all 与晋级记录让出行数）
+
+行帽实测：`internal/` 85007/85000（含本批待落的缓存项与批十三记录；integration 尖 84989/85000，只余 11 行）——daily-all 的 12-31 记录+红表（1432 行，旧对 12-30 的 363 行同批替掉）与 431 记录都落不下。按「留存」与守卫判词（已结线的 history 全文归档到归档仓库、树里留指针；`internal/work/lines/function-value`、`test-tidy` 先例），把九条线的 `history.md` 里 2026-12-30 前的条目**正文**复制到 `D:\Projects\Camel-Archive\internal\work\lines\<线>\history.md`（每份 sha256 写在各自指针行里），树里只留一行指针 + 归档部分各 `关卡`/`不做` 标题行（`lines` 由它们识别已关的卡；删了标题行 `lines check` 会报 `after` 指向不存在的卡）+ 12-30 起的条目。九条：defects、release、red-tests、refcount-default、frontend-dedup、tools、module-cache、language、architecture；`prl`（327 行，无 12-30 条目）与其余小文件未动。`lines.mjs report` 前后逐行相同（交回/没人做计数不变），`lines check` exit 0（12 线 66 open 723 closed）。没动的：`internal/reports/` 全部（12-31 待落、旧 12-30 对）、`cards.toml`、被 history 或现行页引用的旧报告与旧工作页。
+
+**数**：`internal/` 从 85007 行降到 77208 行（含本节与三张新卡）；cap 300 文件 / 85000 行。
