@@ -21,6 +21,7 @@
 - 存储每个上下文一个：`src/kernel/include/camel/core/context/context.h#Context::factsStore`。入口：`obtainValue`、`getValue`、`probe`（`Absent`、`Valid`、`Revalidated`、`Stale`）、`putValue`、`invalidate`、`verify`。
 - 执行计划：读者问 `src/kernel/include/camel/runtime/exec_plan.h#execPlanOf`；种类编号由 `std::exec` 经 `src/kernel/include/camel/runtime/exec_plan_store.h#setExecPlanKind` 交给内核。
 - 事实层读图经 `GraphAccess` 与视图，读算子记录经 `OperatorTable`；不调遍、不调后端。
+- 草稿的 `GraphAccess` 由 `storeHolding` 从草稿自身建起：视图、身份与修订号来自草稿，直接调用与函数值由 `src/kernel/include/camel/runtime/graph.h#calleeForFact` 与 `src/kernel/include/camel/runtime/graph.h#functionTargetForFact` 经草稿的程序解析，自调用答草稿本身；发布图与草稿共用同一算法与同一存储。
 - 守卫：`scripts/check-effect-facts.mjs`（同一语句组合两项以上判定原子又不在事实层与算子定义内即违例）；`scripts/check-arrangeable.mjs` 汇总 `core.arrangeable` 的答案。
 
 ## 3. 不变式

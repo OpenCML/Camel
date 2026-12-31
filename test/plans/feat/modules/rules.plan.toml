@@ -322,6 +322,14 @@ expect_stdout_contains = ["byConst 1\nnotConst 1\nmulSum 1 1\nmulPlain 1\nintDou
 timeout_ms = 20000
 
 [[tests]]
+name = "rules.when_commute"
+desc = "A rule whose condition asks `commute` about the two operands of a subtraction applies where the operands' footprints do not conflict and does not apply where two calls both write the console; the pass reaches the end in both cases. `pure_sub` becomes `x + y + 100`, while `noisy_sub` keeps its subtraction and prints the values its two calls return."
+case = "../../../cases/modules/rules/commute_target.cml"
+args = ["${case}", "commute_rules::apply", "std::nvm"]
+expect_stdout_exact = "113\n10\n3\n7\n"
+timeout_ms = 20000
+
+[[tests]]
 name = "rules.when_on_every_backend"
 desc = "The program a rule with a condition rewrote runs the same on the node VM, the byte-code interpreter, the JIT and the parallel scheduler."
 case = "../../../cases/modules/rules/when_target.cml"

@@ -69,7 +69,8 @@ struct EffectSummary {
 /// This is the one reading of an operator's effect, and the walk takes it at every node it visits
 /// (`effect_walk.h`); `core.nodeEffects` and `core.operatorEffects` both ask it at the node they
 /// are anchored on, which is why the two facts give one answer about that node.
-EffectSummary effectSummaryOfOperator(core::OperId oper, const GCGraph *graph, gc_node_ref_t ref);
+EffectSummary
+effectSummaryOfOperator(core::OperId oper, const camel::graph::Graph *graph, gc_node_ref_t ref);
 
 /// The declaration's half alone, where there is no node to read a function operand's clause off:
 /// a node of a draft under rewrite, which no fact can be anchored on. It answers what the operator

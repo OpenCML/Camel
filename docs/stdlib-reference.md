@@ -10566,7 +10566,8 @@ effects: (f: F) => Effects uses graph when is_function::<F>()
 
 What running the graph once does besides computing its value: `external`, `writes_variables`,
 `may_fault`, `may_not_terminate`. A function value is read outside a block and answers the
-same summary.
+same summary. A draft graph answers about the graph it is editing, from the draft's own fact
+store: the walk reads the same shared view the published graph is read through.
 
 - With effects: uses [g, graph].
 - Example: `effects(func (x: int) => int { x + 1 }).external`
@@ -10581,8 +10582,8 @@ What the code a node stands for does to the resources it reaches: for a LOOP or 
 nodes of the regions it owns -- one round -- and for any other node itself. The summary is the
 same footprint `commute` and `terminates` are judged on (`core.footprint`, one reading:
 `footprintOfNode` of `camel/runtime/resources.h`); the region question is that reading over the
-nodes a region holds, and a node is its special case. A draft is refused: the fact is kept at a
-published graph's node.
+nodes a region holds, and a node is its special case. A draft node answers about the draft it
+is in, from the draft's own fact store; the reading goes through the same shared view.
 
 - With effects: uses [n, graph].
 - Example (a fragment, not compiled): `footprint(loop_node).writes`
@@ -10594,10 +10595,10 @@ published graph's node.
 commute: (a: Node, b: Node) => bool uses [a, b, graph]
 ```
 
-Whether two copies of the node's code commute: the rounds of a loop (`commute(e, e)`), the
-accesses of any other node. The two operands name the same node; a question about two different
-nodes is a region question (`footprintsCommute`, `camel/runtime/resources.h`) and is refused
-here with that sentence. A draft is refused: the fact is kept at a published graph's node.
+Whether two pieces of code commute. The same node asks whether two rounds of its code commute
+(`commute(e, e)`); two different nodes of one graph ask whether their two footprints commute
+(`footprintsCommute`, `camel/runtime/resources.h`). A draft answers from the draft's own fact
+store; two nodes of different graphs have no answer, which a rule's `when` reads as false.
 
 - With effects: uses [a, b, graph].
 - Example (a fragment, not compiled): `commute(n, n)`
@@ -10611,7 +10612,8 @@ terminates: (n: Node) => bool uses [n, graph]
 
 Whether running the node is known to end: a `while` may not, a `for` over a stream may not, a
 call through a value may run for ever, and a loop's rounds are its regions'. It is the one
-answer `core.nodeEffects` states (`mayNotTerminate`), read at the node (`core.terminates`).
+answer `core.nodeEffects` states (`mayNotTerminate`), read at the node (`core.terminates`). A
+draft node answers from the draft's own fact store.
 
 - With effects: uses [n, graph].
 - Example (a fragment, not compiled): `terminates(n)`

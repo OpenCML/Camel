@@ -203,40 +203,52 @@ const GCGraph *bindGraph(const facts::Anchor &anchor, facts::ReadLog &log) {
     return graph;
 }
 
+/// The graph an anchor names, either representation: the four readings that go through the shared
+/// view (`effects`, `footprint`, `commute`, `terminates`) answer a draft with the one algorithm.
+const graph::Graph *bindAnyGraph(const facts::Anchor &anchor, facts::ReadLog &log) {
+    if (anchor.graph == nullptr) {
+        log.uncovered();
+        return nullptr;
+    }
+    return anchor.graph;
+}
+
 /// The effect walk's reader over the store's graph access: every question about another graph is
 /// the owner's answer for the graph it is asked about, the same answer `ResourceOwner` reads.
 struct GraphAccessReader {
-    using Graph = GCGraph;
+    using Graph = camel::graph::Graph;
     using Node  = gc_node_ref_t;
 
     const facts::GraphAccess *graphs = nullptr;
 
-    uint32_t nodeCount(const Graph *graph) const { return graph->nodeCount(); }
+    uint32_t nodeCount(const Graph *graph) const { return graph->view().nodeSlotCount(); }
     bool hasNode(const Graph *graph, gc_node_ref_t ref) const {
-        return graph->node(ref) != nullptr;
+        return graph->view().contains(ref);
     }
     GCNodeKind nodeKind(const Graph *graph, gc_node_ref_t ref) const {
-        return graph->node(ref)->kind;
+        return camel::graph::storedKindOf(graph->view().kindOf(ref));
     }
     uint32_t nodeRegion(const Graph *graph, gc_node_ref_t ref) const {
-        return graph->nodeRegion(ref);
+        return graph->view().regionOf(ref);
     }
     std::optional<uint32_t> regionParent(const Graph *graph, uint32_t region) const {
-        const auto *found = graph->region(region);
-        if (found == nullptr) {
+        if (region >= graph->view().regionCount()) {
             return std::nullopt;
         }
-        return found->parent;
+        const uint32_t parent = graph->view().region(region).parent;
+        if (parent == camel::graph::kNoRegion) {
+            return std::nullopt;
+        }
+        return parent;
     }
     EffectSummary operatorEffect(const Graph *graph, gc_node_ref_t ref) const {
-        return effectSummaryOfOperator(graph->nodeBodyAs<GCOperBody>(ref)->oper, graph, ref);
+        return effectSummaryOfOperator(graph->view().operatorOf(ref), graph, ref);
     }
-    const GCGraph *calleeOf(const Graph &graph, gc_node_ref_t ref) const {
+    const camel::graph::Graph *calleeOf(const Graph &graph, gc_node_ref_t ref) const {
         if (graphs == nullptr || !graphs->callee) {
             return nullptr;
         }
-        return dynamic_cast<const GCGraph *>(
-            graphs->callee(graph, static_cast<facts::NodeId>(ref)));
+        return graphs->callee(graph, static_cast<facts::NodeId>(ref));
     }
     effectwalk::detail::OperandClause callClauseOf(const Graph &graph, gc_node_ref_t ref) const {
         return effectwalk::detail::callClause(graph, ref);
@@ -288,7 +300,7 @@ std::optional<EffectSummary> computeGraphEffects(
         log.uncovered();
         return std::nullopt;
     }
-    const GCGraph *graph = bindGraph(anchors[0], log);
+    const graph::Graph *graph = bindAnyGraph(anchors[0], log);
     if (graph == nullptr) {
         return std::nullopt;
     }
@@ -606,7 +618,7 @@ std::optional<RegionFootprint> computeFootprint(
         log.uncovered();
         return std::nullopt;
     }
-    const GCGraph *graph = bindGraph(anchors[0], log);
+    const graph::Graph *graph = bindAnyGraph(anchors[0], log);
     if (graph == nullptr) {
         return std::nullopt;
     }
@@ -622,7 +634,7 @@ std::optional<bool> computeCommute(
         log.uncovered();
         return std::nullopt;
     }
-    const GCGraph *graph = bindGraph(anchors[0], log);
+    const graph::Graph *graph = bindAnyGraph(anchors[0], log);
     if (graph == nullptr) {
         return std::nullopt;
     }
@@ -638,7 +650,7 @@ std::optional<bool> computeTerminates(
         log.uncovered();
         return std::nullopt;
     }
-    const GCGraph *graph = bindGraph(anchors[0], log);
+    const graph::Graph *graph = bindAnyGraph(anchors[0], log);
     if (graph == nullptr) {
         return std::nullopt;
     }
@@ -679,12 +691,13 @@ std::optional<TensorShape> shapeOfType(const camel::core::type::Type *type) {
 
 namespace {
 
-[[noreturn]] void rejectMissing(const char *kind, const GCGraph &graph, gc_node_ref_t node) {
-    throw std::logic_error(std::format(
-        "{} has no answer for node {} of graph '{}': nothing may compute a second one here",
-        kind,
-        static_cast<unsigned>(node),
-        graph.name()));
+[[noreturn]] void rejectMissing(const char *kind, const graph::Graph &graph, gc_node_ref_t node) {
+    throw std::logic_error(
+        std::format(
+            "{} has no answer for node {} of graph '{}': nothing may compute a second one here",
+            kind,
+            static_cast<unsigned>(node),
+            graph.view().name()));
 }
 
 } // namespace
@@ -712,7 +725,8 @@ EffectSummary nodeEffects(facts::Store &facts, const GCGraph &graph, gc_node_ref
     return *summary;
 }
 
-RegionFootprint footprintOfNode(facts::Store &facts, const GCGraph &graph, gc_node_ref_t node) {
+RegionFootprint
+footprintOfNode(facts::Store &facts, const graph::Graph &graph, gc_node_ref_t node) {
     const facts::Anchor anchor{&graph, static_cast<facts::NodeId>(node)};
     const auto footprint = facts.obtain<RegionFootprint>(facts::footprintKind(), anchor);
     if (!footprint) {
@@ -721,7 +735,7 @@ RegionFootprint footprintOfNode(facts::Store &facts, const GCGraph &graph, gc_no
     return *footprint;
 }
 
-bool nodeCommutesWithItself(facts::Store &facts, const GCGraph &graph, gc_node_ref_t node) {
+bool nodeCommutesWithItself(facts::Store &facts, const graph::Graph &graph, gc_node_ref_t node) {
     const facts::Anchor anchor{&graph, static_cast<facts::NodeId>(node)};
     const auto commutes = facts.obtain<bool>(facts::commuteKind(), anchor);
     if (!commutes) {
@@ -730,7 +744,21 @@ bool nodeCommutesWithItself(facts::Store &facts, const GCGraph &graph, gc_node_r
     return *commutes;
 }
 
-bool nodeTerminates(facts::Store &facts, const GCGraph &graph, gc_node_ref_t node) {
+bool nodesCommute(
+    facts::Store &facts, const graph::Graph &graph, gc_node_ref_t a, gc_node_ref_t b) {
+    if (a == b) {
+        return nodeCommutesWithItself(facts, graph, a);
+    }
+    // Two different pieces of code: each footprint is the fact of its node (so a node is read once
+    // and dropped with what it read), and the pair is judged by the one `footprintsCommute` the
+    // self-question also uses. The pair is not kept: the answer is a comparison of two cached
+    // footprints, and it cannot be stale while either of them is valid.
+    const RegionFootprint left  = footprintOfNode(facts, graph, a);
+    const RegionFootprint right = footprintOfNode(facts, graph, b);
+    return footprintsCommute(resourceOwnerOf(facts.access()), graph, left, right);
+}
+
+bool nodeTerminates(facts::Store &facts, const graph::Graph &graph, gc_node_ref_t node) {
     const facts::Anchor anchor{&graph, static_cast<facts::NodeId>(node)};
     const auto terminates = facts.obtain<bool>(facts::terminatesKind(), anchor);
     if (!terminates) {

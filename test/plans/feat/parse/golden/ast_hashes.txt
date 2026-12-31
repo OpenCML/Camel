@@ -662,7 +662,7 @@ c19567558a98bee2 ok src/stdlib/autodiff.cml
 7b61f78adc63464e ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
 aef85591e2419516 ok src/stdlib/fs.cml
-4aca4289ab4df9e9 ok src/stdlib/graph.cml
+da12f8c0cf7dd41c ok src/stdlib/graph.cml
 309e77e50262463e ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 9231b05da44c091d ok src/stdlib/io.cml
@@ -4646,8 +4646,8 @@ bb0ce1e54f000ead ok test/cases/modules/graph_edits/replace_exit_plain_one_input.
 c9a646161e34e4a9 ok test/cases/modules/graph_edits/replace_exit_plain_two_inputs.cml
 038568ddc208b960 ok test/cases/modules/graph_edits/replace_exit_sync_one_input.cml
 fcf4ba309699ef9b ok test/cases/modules/graph_edits/replace_exit_sync_other_readers.cml
-a2e36a9e6da0309b ok test/cases/modules/graph_facts/draft_effects_refused.cml
 b0dbb1d9960598f2 ok test/cases/modules/graph_facts/draft_facts.cml
+387e4a2e7c12fc38 ok test/cases/modules/graph_facts/draft_four_facts.cml
 f41e504dbfc9993a ok test/cases/modules/graph_facts/footprint.cml
 a695e2385fc3e160 ok test/cases/modules/graph_facts/loop_effects.cml
 92d029855a5a8f82 ok test/cases/modules/graph_facts/loop_over_faulting_stream.cml
@@ -5125,6 +5125,8 @@ be3e9f0506a7fbea ok test/cases/modules/rules/check_rules.cml
 5fa3945d84e0f94c ok test/cases/modules/rules/check_type_cannot_be_made.cml
 4835f1d1525daa8d ok test/cases/modules/rules/check_when.cml
 0c155e8a5b576db7 ok test/cases/modules/rules/commit_during_rewrite.cml
+28fb5e3489f2611c ok test/cases/modules/rules/commute_rules.cml
+f9fc4ffbfdc5ee7b ok test/cases/modules/rules/commute_target.cml
 fc7b4e6951cf544a ok test/cases/modules/rules/condition_commit.cml
 20cabf887d4fb011 ok test/cases/modules/rules/condition_generic_commit.cml
 be568a8f1936b458 ok test/cases/modules/rules/condition_generic_print.cml

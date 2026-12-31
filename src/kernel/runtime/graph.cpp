@@ -4440,13 +4440,69 @@ const GCGraph *frozenGraphOf(const camel::graph::Graph &graph) {
     return dynamic_cast<const GCGraph *>(&graph);
 }
 
-/// The draft a `const graph::Graph *` names, or null: the other half of `frozenGraphOf`, and the
-/// one place the two representations are told apart (`camel/runtime/graph.h`).
+} // namespace
+
 const GraphDraft *draftGraphOf(const camel::graph::Graph &graph) {
     return dynamic_cast<const GraphDraft *>(&graph);
 }
 
+const Program *programOfDraft(const camel::graph::Graph &graph) {
+    if (const GraphDraft *draft = draftGraphOf(graph)) {
+        return draft->program();
+    }
+    return nullptr;
+}
+
+namespace {
+
+/// A call that resolves to the draft being edited names the draft, not the frozen version the
+/// program last held: the facts about that call are the draft's.
+const camel::graph::Graph *
+substituteEditing(const GraphDraft *editing, const camel::graph::Graph *target) {
+    if (target != nullptr && editing != nullptr &&
+        graphIdentity(*target) == graphIdentity(*editing)) {
+        return editing;
+    }
+    return target;
+}
+
 } // namespace
+
+const camel::graph::Graph *calleeForFact(
+    const Program *program, const GraphDraft *editing, const camel::graph::Graph &graph,
+    gc_node_ref_t node) {
+    if (const GraphDraft *draft = draftGraphOf(graph)) {
+        const std::optional<camel::graph::NodeKind> kind = draft->view().kindOfNode(node);
+        if (!kind ||
+            (*kind != camel::graph::NodeKind::Func && *kind != camel::graph::NodeKind::Bind)) {
+            return nullptr;
+        }
+        return substituteEditing(draft, draft->calleeGraphOf(node));
+    }
+    const GCGraph *frozen = dynamic_cast<const GCGraph *>(&graph);
+    if (frozen != nullptr && program != nullptr) {
+        return substituteEditing(
+            editing,
+            program->calleeOf(program->enclosingTable(frozen), graph, node));
+    }
+    return nullptr;
+}
+
+const camel::graph::Graph *functionTargetForFact(
+    const Program *program, const GraphDraft *editing, const camel::graph::Graph &graph,
+    gc_node_ref_t node) {
+    if (const GraphDraft *draft = draftGraphOf(graph)) {
+        const std::optional<camel::graph::NodeKind> kind = draft->view().kindOfNode(node);
+        if (!kind ||
+            (*kind != camel::graph::NodeKind::Func && *kind != camel::graph::NodeKind::Bind)) {
+            return nullptr;
+        }
+        return substituteEditing(draft, draft->calleeGraphOf(node));
+    }
+    return program != nullptr
+               ? substituteEditing(editing, functionValueTarget(*program, graph, node))
+               : nullptr;
+}
 
 const camel::graph::GraphView *graphViewOf(const camel::graph::Graph &graph) {
     return &graph.view();

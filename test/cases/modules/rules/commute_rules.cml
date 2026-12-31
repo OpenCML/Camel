@@ -1,0 +1,14 @@
+/**
+ * A rule whose condition asks `commute` about the two operands of a subtraction. The condition
+ * reads the draft's facts: the operands commute when the code computing them does not conflict.
+ */
+import { commute } from graph
+import { rewrite } from rewrite
+
+rule add_when_commute(x: int, y: int) when commute(x, y) {
+    x - y => x + y + 100
+}
+
+export func apply::<F>(p: F) => F! {
+    return p->rewrite<[add_when_commute]>
+}

@@ -5306,6 +5306,13 @@
           "plan": "test/plans/feat/opt/camel_passes.plan.toml",
           "added": true,
           "why": "with `std::opt`, the program prints the last state for both `last_or` defaults, the last item, the emptiness and the indexed item"
+        },
+        {
+          "old": "modules.graph_facts/draft_effects_refused",
+          "new": "modules.graph_facts/draft_four_facts",
+          "plan": "test/plans/feat/modules/graph_facts.plan.toml",
+          "split": false,
+          "derived": true
         }
       ]
 }
