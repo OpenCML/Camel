@@ -13,6 +13,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/env_table.h"
@@ -30,6 +31,8 @@ namespace mm = camel::core::mm;
 namespace rt = camel::runtime;
 using camel::core::rtdata::fromSlot;
 using camel::core::rtdata::toSlot;
+using camel::core::type::ArrayType;
+using camel::core::type::ExtentForm;
 using camel::core::type::FunctionType;
 using camel::core::type::TupleType;
 using camel::core::type::Type;
@@ -39,6 +42,30 @@ using camel::runtime::gc_node_ref_t;
 using camel::runtime::GraphId;
 
 namespace {
+
+/// The flat rows-of form of a nested array: the outer value's rows (`T[]` of `T[]`, the rows
+/// unknown) read as the flat array `T[?, ...]` that the rows-of rule writes for a source result
+/// that states its own array shape. nullptr for every other type.
+Type *flatRowsOfNested(const Type *type) {
+    if (type == nullptr || type->code() != TypeCode::Array) {
+        return nullptr;
+    }
+    const auto *outer = tt::as_ptr<ArrayType>(const_cast<Type *>(type));
+    if (outer->anyRank() || outer->extents().size() != 1 || !outer->extents()[0].isUnknown()) {
+        return nullptr;
+    }
+    Type *const row = const_cast<Type *>(outer->elemType());
+    if (row == nullptr || row->code() != TypeCode::Array) {
+        return nullptr;
+    }
+    const auto *array = tt::as_ptr<ArrayType>(row);
+    std::vector<ExtentForm> forms;
+    forms.reserve(array->extents().size() + 1);
+    forms.push_back(ExtentForm::unknown());
+    forms.insert(forms.end(), array->extents().begin(), array->extents().end());
+    return array->anyRank() ? ArrayType::openRank(array->elemType(), forms)
+                            : ArrayType::create(array->elemType(), forms, array->packName());
+}
 
 template <typename Draft> class DraftAdapter final : public WalkDraft {
   public:
@@ -1525,6 +1552,21 @@ bool ReinterpWalk::run() {
         stopAt(out, "the exit", "", "the lifted value has no type");
         host_.readStop(*this);
         return false;
+    }
+    // The member declares the value it hands on. A body that answers one dimension of arrays of
+    // the value it gives each row -- a repetition whose round's result is itself an array or a
+    // struct, lifted as two repetitions -- answers a nested array, while the rows-of signature of
+    // the source's result type names the flat array of the same elements. The member's result
+    // type follows its answer there; every other lift's answer already is the signature's result.
+    if (header->dataType != signature_->exitType()) {
+        Type *const rows = flatRowsOfNested(header->dataType);
+        if (rows != nullptr && (rows->equals(const_cast<Type *>(signature_->exitType())) ||
+                                const_cast<Type *>(signature_->exitType())->assignableFrom(rows))) {
+            if (FunctionType *const declared = signature_->withExitType(header->dataType)) {
+                signature_ = declared;
+                draft.setFuncType(declared);
+            }
+        }
     }
     draft.setExitNode(answer);
     draft.setOutputNode(answer);
