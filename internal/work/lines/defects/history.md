@@ -3079,3 +3079,5 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 ## 2026-12-31T14:58+08:00 850 检查点 `cb92cd82e5`（父 `5c760a0a7d`，树净，22 笔未推）：按 D-1231-117 布局修法做全（循环槽只离开时写；每 state 值住自己类型 body state port，k=1/k>1 同；k>1 的 s7 Make/Unpack 全改掉、逐分量 Move、filter copy+drop 回 port；手写 loopBegin/loopEnd/loopHandedStateSource/keepLoopPlainState/混合 entry 同步；Frame::set 视图注释改）。**工具现实**：检查版 `slotFitsType`（`slot_contract.cpp:172-239`）**只按 kind 检**——k=1 数组落 tuple 槽被 checked set 抓（`throwMisplacedFrameValue`），k>1 的 k 元组落 `(k+s)` 元组槽 kind 相同抓不到；违规靠结构消除。已报决策者问是否升级为完整声明类型吻合（默认按结构消除+debug k=1/k=2/c1b 报 mismatch，不动断言）。提醒“>8 笔整理”：850 读数已做过，按规矩原样进批、不为笔数压枝。
 
 ## 2026-12-31T15:01+08:00 **D-1231-118**：断言不升级（结构上每分量住自己类型槽，错写不出来，不必加深检查）；850 debug 跑 k=1/k=2/c1b 各一次报 mismatch 即可；布局改法收下；22 笔不为笔数压、照规矩进批。
+
+## 2026-12-31T15:50+08:00 **1281 派 lane-grad-slow**（D-1231-121；task-15）：树 `fold-split`，现有枝 `lane/C-1216-1281-append-grad-last` @ `c89995c43e`（1 笔，落后现尖）；换底 `61b5711348`；先判旧笔留/重做；1281 交回待落点后接 1280，不混枝；与 1269 同碰求导变换，换底以先落为准。
