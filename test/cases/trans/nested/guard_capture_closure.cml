@@ -1,11 +1,11 @@
-// The captured value is a function that itself closes over x: g = func<y: float>() { y * x },
+// The captured value is a function that itself closes over x: g(y) = y * x,
 // inner = func<y: float>() { g(y) }, so grad(inner)<1.0>() = x and outer(x) = x * x. At x = 1
 // the outer derivative is 2.0.
 import { grad } from vjp
 
 with <x: float>
 func outer() => float {
-    let g = func <y: float>() { y * x }
+    let g = func (y: float) => float { y * x }
     return x * grad(func <y: float>() { g(y) })<1.0>()
 }
 
