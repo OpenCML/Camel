@@ -109,3 +109,13 @@ done = "B16 全绿（四计划四后端；two_loops×2 仍 427 旧红）；neste
 id = "C-1216-1355"
 do = "泛型 helper 类型参数在第二位（如 fill_rows::<T>(shape:int[], value:T[])）时 T 实例化错落 f16：库内四律（float/f32/bf16/f16 调用者同模块共用一个 helper）中；普通代码同形态（同模块四种类型四函数共用+换书写顺序）也要验；最小例复现后修，或按规格拒并写明。"
 done = "最小例按规格绿/拒；规则与四后端行为正确；规则 29/30、guards/AST/traces、树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1361"
+do = "旧慢红：modules.autodiff grad_effects_kept.macro.simplify（D-151① 点名露出；11af 与 e119 都红：实出 13 行、缺第 2/3 段 loss: helper returned，期望 15 行；用例 10-06 加入；fast 表与 1349/1350 名单无）。核自哪笔起、期望文字还是行为，修或按规格改期望。"
+done = "归因明确（改期望写依据或修代码）；点名计划四后端绿；规则 29/30；guards/AST/traces；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1362"
+do = "底 flake：compositions.hessian_of_a_quadratic.prl 干净 T 6 次 1 次 SIGABRT rc=134，graph_encode.cpp(606) difference.empty()（__g_950__ node 2 callee draft kind=0 frozen kind=2）；1269 支那次绿；非新增红、信号性崩溃，查根因修或定级。"
+done = "复现与归因（哪条路径/是否非确定）；修到干净 T 上连跑不崩或按规格裁定；四后端/点名；guards/AST/traces；树净/底/尖/merge-tree。"

@@ -712,3 +712,12 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 
 ## 2026-12-31T20:01+08:00 D-1231-165：NodeFact 字段改名 type→value_type、sync→waits（order 不变）；不用动态键、不加关键字转义
 - 决策者：describe 两字段名写错，改名——`value_type`（原 type）、`waits`（原 sync，它要等的那些节点下标），`order` 不变；语言不加关键字转义；规格页（graph.cn.md 5.3）他改；原生注册同名改掉，笔二按新名写。已告 lane-fact-query：改原生注册字段名、笔一测试回点读 `n.value_type`/`n.waits`、文档旧名顺手改；继续覆盖/commit；1216 重读等 T。
+
+## 2026-12-31T20:36+08:00 1352 笔一交回（milestone）@d2bcdab604：乙+describe+same；字段改名 value_type/waits；graph_describe 12/12
+- lane-fact-query：枝 `lane/C-1216-1352-delete-view` 尖 **`d2bcdab604568de12f89786f4c1dbb65e93e3bc5`**（底 T `9da9f85ca2`，rebase 干净、range-diff 1:1，树净；9 文件 +760/−1）。原生 `NodeFact` 字段按 D-165 改名 `value_type`/`waits`，测试点读新名（去掉动态键绕法）。新计划 `test/plans/feat/modules/graph_describe.plan.toml` 12/12 pass（nvm/fvm/jit/prl 全，run `20261231_202053_39364_o8ua`）；focused graph_function/graph_facts/graph_read_facts/graph_edits 53/54——唯一红 `graph_read_facts.pure_function_reads_graph` 为旧红（03c81 与 T 同红，非 1356、非本笔）；五个旧底 1356 族红在 T 上已消。AST `frontend.ast_record_changed` PASS（6767 行，+4/−1，净 +3）；traces 0；guards exit 0（旧报告项 `check-edge-kind-layer 2 above baseline 0`，diff 无 edge-kind 查询）；`docs/stdlib-reference.md` 的新 describe/same 声明留给 host 在合并批 `-Generate` 重生成（已告 seat-2）。未跑 `-Changed`（笔一非整卡）。**下一步**：1216 在 T 重跑（枝 `6a08a5d67a`）交回；随后笔二（std 删五预查、`same_function`→`same`、`parallelism`→`describe`、141 处读 describe）、笔三。笔一可单独入批十二。
+
+## 2026-12-31T20:52+08:00 1216 T 上重读交回 @6a08a5d67a（-Changed 9094=9045/20/29、NEW 0；AST 6766/0）→ 批十三
+- lane-fact-query：枝 `lane/C-1216-1216-fact-queries` @ **`6a08a5d67a`**（基 T `9da9f85ca2`；`8367ac3773`→`6a08a5d67a` 换底、range-diff 1:1；24 文件 +494/−232；树净未推）。
+- `-Changed -Backends all` run `20261231_203216_42768_653y`：**total 9094 / pass 9045 / fail 20 / skip 29 / skipped by build 24**，`[NEW] 0` vs 427（0 owned by a standing card），exit 1 因 20 旧红；provenance `6a08a5d67a… sha256 37f56e333823`；四后端都跑（nvm 1839、fvm 1448、jit 1035、prl 1016；`rules.when_on_every_backend` 4/4）；目标例 `draft_four_facts`、`rules.when_commute` 过。20 红全旧：`graph_read_facts.pure_function_reads_graph`（T 与 03c81 同红）、`open_shape_loop_round_counts`×2、`autodiff.two_loops`×2、`loop_collect_*`、ONNX export、runtime blocks、`camel_inline.fs_copies_order` 等。
+- AST：只读 `[PASS] frontend.ast_record_changed`（run `20261231_202934_34200_4spg`）；tip 上重录 `6766 lines, 0 added and 0 removed`、AST_UPDATE_EXIT 0、树净未改提交；guards 0；traces 0（commits 0 traces）。
+- 下一步：笔二在新枝上叠 1352 笔一尖 `d2bcdab604`，然后笔三。**1216 入批十三**。
