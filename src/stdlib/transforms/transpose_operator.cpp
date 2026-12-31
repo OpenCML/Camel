@@ -69,7 +69,10 @@ FunctionType *transposeOperatorSignature(FunctionType *function) {
     FunctionTypeFactory factory;
     factory.addNormArg("f", function, false);
     factory.setExitType(transposed);
-    return factory.build();
+    // The operator value is the callee of the call of the transposed function, and a call is judged
+    // by the clause its callee states: the operator states the function's own
+    // (`transposeOperatorType` states the same one).
+    return factory.build()->withResources(function->resources());
 }
 
 /// transpose: `(f: (float) => float) => (cotangent: float) => (float,)`. The cotangent of `f`'s

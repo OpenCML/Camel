@@ -155,7 +155,10 @@ FunctionType *firstWithAsParamOperatorSignature(FunctionType *function) {
     FunctionTypeFactory factory;
     factory.addNormArg("f", function, false);
     factory.setExitType(reinterpreted);
-    return factory.build();
+    // The operator value is the callee of the call of the function it answers, and a call is judged
+    // by the clause its callee states: the operator states the function's own, the same clause the
+    // reinterpreted signature carries.
+    return factory.build()->withResources(function->resources());
 }
 
 /// `first_with_as_param`: one function in, the same function with its first `with` parameter moved
