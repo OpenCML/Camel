@@ -923,3 +923,89 @@ verify_script = """
     assert(ordered, 'the statement before the call must have an order edge to the block\'s first print')
 }
 """
+
+[[tests]]
+name = "tagged_block_body_between_effects.reference"
+desc = "The caller prints 0, calls a body written as nothing but a tag block of two prints, then prints 3: the body's 1 and 2 run between the caller's 0 and 3."
+case = "../../../cases/opt/inline/tagged_block_body_between_effects.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "0\n1\n2\n3\n"
+
+[[tests]]
+name = "tagged_block_body_between_effects.inline.runs"
+desc = "A body written as a tag block is inlined into the caller's sync chain between two effects (evaluation 4, \"内联同步链上的调用\"): every back end runs 0, the body's 1 and 2, then 3."
+case = "../../../cases/opt/inline/tagged_block_body_between_effects.cml"
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "0\n1\n2\n3\n"
+
+[[tests]]
+name = "tagged_block_body_between_effects.opt.runs"
+desc = "std::opt (consecutive inlining rounds of the same body) keeps the body's tag block and the program's output: the body's two prints stay in the block and are caught by the body's exit GATE."
+case = "../../../cases/opt/inline/tagged_block_body_between_effects.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "0\n1\n2\n3\n"
+
+[[tests]]
+name = "tagged_block_body_between_effects.inline.chain"
+tier = "slow"
+desc = "In the inlined caller every print stands on the chain: the body's tag block keeps its own region and its prints, the body's exit GATE stands outside the block and reads the block's second print, it waits on the caller's first print and on the block's first print, and the caller's last print waits on it. The pass's effect check refused the body's first effect before: it was neither read nor placed in a chain."
+case = "../../../cases/opt/inline/tagged_block_body_between_effects.cml"
+args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const graphs = JSON.parse(input.normalized.stdout).graphs
+  const graph = graphs.find(g => g.name === 'main') || graphs.find(g => g.name === '__root__')
+  assert(graph, 'main graph missing')
+  const regions = graph.regions || []
+  const byId = Object.fromEntries(regions.map(r => [r.id, r]))
+  const nodeById = Object.fromEntries(graph.nodes.map(n => [n.id, n]))
+  // The block a node's statements belong to: its own, looking through the inline region a splice put
+  // around the body it moved in (a tag block of the body is a block of its own).
+  const blockOf = (id) => {
+    const node = nodeById[id]
+    let region = node ? node.region : undefined
+    for (let guard = 0; region && guard < 16; guard++) {
+      const record = byId[region]
+      if (!record) return '__body__'
+      if (record.kind !== 'inline') return region
+      region = record.parent
+    }
+    return '__body__'
+  }
+  const prints = graph.nodes.filter(n => n.label === 'std:io/println')
+  const valueOf = (id) => {
+    const feed = graph.edges.find(e => e.target === id && e.kind === 'normal')
+    const value = feed ? nodeById[feed.source] : undefined
+    return value ? value.label : undefined
+  }
+  const printOf = (v) => prints.find(p => valueOf(p.id) === String(v))
+  const p0 = printOf(0), p1 = printOf(1), p2 = printOf(2), p3 = printOf(3)
+  assert(p0 && p1 && p2 && p3, 'all four prints must survive the splice: the caller\'s 0 and 3 and the body\'s 1 and 2')
+  assert(!graph.nodes.some(n => n.kind === 'CALL' || n.kind === 'FUNC'), 'the call must be inlined away')
+  const block = regions.find(r => r.kind === 'block')
+  assert(block, 'the body\'s tag block must survive the splice as a block region')
+  assert(blockOf(p1.id) === block.id && blockOf(p2.id) === block.id, 'the body\'s two prints must stay in the block')
+  assert(blockOf(p0.id) !== block.id && blockOf(p3.id) !== block.id, 'the caller\'s prints must stay outside the block')
+  const sync = (from, to) => graph.edges.some(e => e.kind === 'sync' && e.source === from && e.target === to)
+  const gate = graph.nodes.find(n => n.kind === 'GATE' &&
+    graph.edges.some(e => e.kind === 'normal' && e.target === n.id && e.source === p2.id) &&
+    sync(n.id, p3.id))
+  assert(gate, 'the body\'s exit GATE reading the block\'s second print and handing to the caller\'s last print is missing')
+  assert(blockOf(gate.id) !== block.id, 'the body\'s exit GATE must stand outside the block')
+  assert(sync(p0.id, gate.id), 'the body\'s exit GATE must wait on the caller\'s first print')
+  assert(sync(p1.id, gate.id), 'the body\'s exit GATE must wait on the block\'s first print')
+  assert(graph.edges.some(e => e.kind === 'order' && e.source === p1.id && e.target === p2.id),
+    'the block\'s second print must stay ordered after its first')
+  for (const p of prints) {
+    const read = graph.edges.some(e => (e.kind === 'normal' || e.kind === 'context') && e.source === p.id)
+    const placed = graph.edges.some(e => e.kind === 'sync' && (e.source === p.id || e.target === p.id))
+    assert(read || placed || graph.exit === p.id, 'print ' + valueOf(p.id) + ' is neither read nor on a chain')
+  }
+}
+"""

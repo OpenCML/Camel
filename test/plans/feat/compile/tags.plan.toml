@@ -944,3 +944,65 @@ const lines = input.normalized.stdout.trim().split('\n').map((l) => l.trim())
 assert(lines.join('|') === '5', JSON.stringify(lines))
 }
 """
+
+[[tests]]
+name = "body_tag_block.runs"
+desc = "A function whose whole body is a tag block runs both of its statements in order, and so does the same block without the tag; a `sync` tag block as the whole body also runs both. The four back ends print 1, 2, 1, 2, 3, 4."
+kind = "behavior"
+case = "../../../cases/compile/tags/body_tag_block.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "1\n2\n1\n2\n3\n4\n"
+
+[[tests]]
+name = "body_tag_block.exit_gate"
+desc = "std::jgir shows each of the three bodies ending at the body's exit GATE: the GATE reads the body's value, the second print, and the first print reaches it along sync edges -- directly for the tag block and the plain block, through the chain the `sync` tag block wrote for the third body. A tag block is a region of its own holding its prints, and the GATE a `sync` block ends at stands in the body, outside the block: in the block's region the freeze would take it for an orphan chain GATE and drop it, with every effect behind it."
+kind = "behavior"
+case = "../../../cases/compile/tags/body_tag_block.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+verify_script = """
+({ input, assert }) => {
+  const graphs = JSON.parse(input.normalized.stdout).graphs
+  const shape = (name) => {
+    const graph = graphs.find(g => g.name === name)
+    assert(graph, name + ': graph missing')
+    const regions = graph.regions || []
+    const block = regions.find(r => r.kind === 'block')
+    const prints = graph.nodes.filter(n => n.label === 'std:io/println')
+    assert(prints.length === 2, name + ': expected two prints, got ' + prints.length)
+    const gate = graph.nodes.find(n => n.id === graph.exit)
+    assert(gate && gate.kind === 'GATE', name + ': the body must exit at a GATE, got ' + graph.exit)
+    const reads = graph.edges.filter(e => e.kind === 'normal' && e.target === gate.id).map(e => e.source)
+    const value = prints.find(p => reads.includes(p.id))
+    assert(value, name + ': the exit GATE must read the body\'s value, one of the prints')
+    const other = prints.find(p => p.id !== value.id)
+    // The other print reaches the exit GATE along sync edges: the GATE waits on it itself, or on the
+    // chain a `sync` block wrote from it (first print -> second print -> GATE).
+    const reaches = (from, to) => {
+      const seen = new Set([from])
+      const stack = [from]
+      while (stack.length) {
+        const at = stack.pop()
+        for (const e of graph.edges) {
+          if (e.kind !== 'sync' || e.source !== at) continue
+          if (e.target === to) return true
+          if (!seen.has(e.target)) { seen.add(e.target); stack.push(e.target) }
+        }
+      }
+      return false
+    }
+    assert(reaches(other.id, gate.id), name + ': the first print never reaches the body\'s exit GATE')
+    if (name === 'plain') {
+      assert(!block, 'plain: a plain block is no region of its own')
+    } else {
+      assert(block, name + ': the tag block must be a region of its own')
+      for (const p of prints) assert(p.region === block.id, name + ': both prints must be written in the tag block region')
+      assert(gate.region !== block.id, name + ': the exit GATE must stand outside the tag block')
+    }
+  }
+  shape('tagged')
+  shape('plain')
+  shape('taggedSync')
+}
+"""
