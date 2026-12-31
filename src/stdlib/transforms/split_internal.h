@@ -1194,6 +1194,27 @@ struct Half {
             draft.addDependency(callee->id());
             break;
         }
+        case rt::GCNodeKind::Call: {
+            // The lifted body computed the capture by applying a value -- an operator, or a
+            // function the graph names -- at its arguments: make the same application from the
+            // copies this half holds of the callee (the call's first context input) and the
+            // arguments. A capture a lifted body computes can be such a call: the residual the
+            // lifted forward half hands its backward member (the split's answer, a value the
+            // forward computed and the backward half was closed over) is one, and without it the
+            // backward half's closure cannot be bound on this side.
+            if (contextInputs.empty()) {
+                why = "the lifted body computes a capture by a call that names no callee";
+                return true;
+            }
+            const auto *callBody = site.lifted->nodeBodyAs<rt::GCCallBody>(capture);
+            made = callBody != nullptr ? draft.addCallNode(node->dataType(), *callBody)
+                                       : draft.addCallNode(node->dataType());
+            if (made == rt::kInvalidNodeRef) {
+                why = "the lifted body computes a capture by a call the cut cannot add";
+                return true;
+            }
+            break;
+        }
         default:
             why = "the lifted body computes a capture with a node the cut cannot copy";
             return true;
