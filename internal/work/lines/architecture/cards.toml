@@ -5,11 +5,6 @@ done = "旧入口 0 命中、无 buildProgramOfItsOwn/OwnProgramStart/heldAssemb
 after = ["C-1216-1248"]
 
 [[card]]
-id = "C-1216-1286"
-do = "D-1231-113：删 runtime.graph_draft_ledger.never_rises 检查（check.mjs、baseline.json、plan 该条），handle_and_region_invariants 留；枝上改走统一接口的改动照合，只躲名单、接口没变好的退掉、逐条说明；-Changed 对 425 表 NEW 0；树净/底/尖/merge-tree；不推。"
-done = "检查/baseline/plan 该条已删、handle_and_region_invariants 绿；留/退改动逐条列（带理由）；规则 29/30；-Changed 对 425 表 NEW 0（该行 missing 记明）；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1297"
 do = "vmap keep/提升 超线性复测（1250 timing 前提：keep 256.6/337.4→940.1/1020.4 ms、比 3.66/3.02；裸 each 30.2→82.4；负载 75 无定论）。安静宿主复测 keep/collect/裸 each/逐行 map，N=1000/2000/4000、4 行，给比值与结论。"
 done = "安静宿主复测数字与结论（比值/ms 带枝底与负载）；能定则定，不能定写明还需什么；不整树、不改语义。"
