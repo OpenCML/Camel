@@ -906,3 +906,7 @@
 - lane-tools-cleanup 在 1265 终稿安装（agree-red-383528700，sha256 c8a12d00f36b）上复现：冷跑干净 → 把 body 类型表 `scale.sig` 项换成 `factor.type`（`[1]=int,[3]=函数`；行文本/指纹没动）→ warm：仍 `cache.miss.facts.declined=1`、parse/gct lib 各 1、无改写记录，随后 body 从同一记录取中（cache.hit lib，stdout 42）；第三跑同。
 - 成因：facts 按 body 表判 `twice.sig=1` 非闭合函数 → decline（1265 guard 正确）；源编译重建声明行恰得 `sig=1`（与记录 rows 字节相同）；`takeContextUnitBodyHit` 只验 `hit.body.interfaceBytes`/接口指纹、不验声明行 sig 项对 `hit.body.typeTable` → 接受坏 body hit；`finishUnitCache`/`writeUnitsToCache` 早退不重写，坏表留盘；下跑再 decline+源重编，永不命中。**不是“回写旧索引”**。
 - 修向：接受 body 前用与 facts 同套行校验（至少函数行 sig 项须闭合函数类型）核对 `iface.declarations.rows` 对 `hit.body.typeTable`；不一致即不命中→源编译→写一致记录→下跑命中；用例=坏记录→未命中+原因+源回退，再跑命中（cache.hit、0 decline、0 parse/gct lib）。卡 1291 do/done 已按此改。等 1265 落点另起枝做（不混 1265/1346）。1346（③b）未派，等 1291 后另排。
+
+## 2026-12-31T17:56+08:00 **D-1231-146 改 1291 修向：一处校验、一条记录只判一次**
+- 决策者：现象同意，修向改一处——**不要在接受 body 前再加第二份行校验**；一条记录只判一次、整条有效或整条作废（毛病正是同一条记录 facts 路判坏、body 路另判一次说好）。
+- 做法：读进记录时**一处校验**（行、类型表、指纹、各段互相对得上）给一个结论，facts 与 body 两路都只读它；作废即两路都不命中→源编译→写回新记录覆盖坏的；原来散在两路里的校验并进这一处，**删掉 takeContextUnitBodyHit 自己那份**；只在记录头次读进时校验，**热命中毫秒数不许涨**；分清“坏”与“过期”（依赖变=正常不命中，不记坏）。判据：原坏 sig 例 + 再多一例别的段被改坏的变体，都是**一次未命中后自愈**（随后 cache.hit、0 decline、0 parse/gct lib）；-Changed NEW 0（16 底红剔除）；规则 29/30；树净/底/尖/merge-tree。卡 1291 do/done 已按此改；等 1265 落点另起枝做（1346 顺后）。
