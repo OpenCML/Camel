@@ -505,6 +505,57 @@ bool removalStrandsAnObservedRun(
     return false;
 }
 
+bool waitsHoldItsLastReads(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id) {
+    const auto &draft                             = transaction.graph();
+    const camel::runtime::DraftNodeHeader *header = draft.header(id);
+    if (header == nullptr || header->kind != GCNodeKind::Gate || !draft.alive(id)) {
+        return false;
+    }
+    // Only a node that takes the gate's place in the block's chain receives the waits: a reader
+    // whose sync edge is a wait on the gate's write keeps its own place (resources.cn.md 7).
+    const auto placeTaker = [&](gc_node_ref_t user) {
+        const camel::runtime::DraftNodeHeader *userHeader = draft.header(user);
+        return userHeader != nullptr && draft.alive(user) &&
+               (userHeader->kind == GCNodeKind::Gate || draft.isChainFollowerOf(id, user));
+    };
+    bool takesPlace = false;
+    for (gc_node_ref_t user : draft.syncUsersOf(id)) {
+        takesPlace = takesPlace || placeTaker(user);
+    }
+    if (!takesPlace) {
+        return false;
+    }
+    for (gc_node_ref_t source : orderedSources(transaction, id)) {
+        if (!draft.alive(source) || !camel::runtime::carriesOrdering(draft, source)) {
+            continue;
+        }
+        bool readElsewhere = false;
+        for (auto group :
+             {draft.normUsersOf(source), draft.withUsersOf(source), draft.syncUsersOf(source)}) {
+            for (gc_node_ref_t user : group) {
+                readElsewhere = readElsewhere || (user != id && user != source);
+            }
+        }
+        if (readElsewhere) {
+            continue;
+        }
+        const camel::runtime::DraftNodeHeader *sourceHeader = draft.header(source);
+        if (sourceHeader == nullptr || (sourceHeader->kind != GCNodeKind::Gate &&
+                                        !camel::runtime::isChainStatement(draft, source))) {
+            return false;
+        }
+        if (!draft.waitsDirectlyFor(id, source)) {
+            return false;
+        }
+        for (gc_node_ref_t user : draft.syncUsersOf(id)) {
+            if (placeTaker(user) && !camel::runtime::sameSyncBlock(draft, source, user)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 void replaceNode(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t id, gc_node_ref_t replacement) {
     auto &draft     = transaction.edit();
@@ -535,9 +586,11 @@ void replaceNode(
     // the chain over the removed node, with the control edge naming the same pair beside the sync
     // edge; this only has to know which users are already this node's successors in the chain.
     const auto syncUsers = copy(draft.syncUsersOf(id));
-    // The waits the removed node carried through a chain, which its consumers keep in that kind
-    // (`handOverSyncWait`).
-    const auto chainWait = draft.waitsToInheritFrom(id);
+    // The statement the removed node stood after in its chain: a consumer that takes that place
+    // follows it in the sync kind (`handOverSyncWait`). A wait the removed node carried on a write
+    // (resources.cn.md 7) is not a place, and is handed on as a wait (`appendWait`), never as a
+    // chain link.
+    const auto chainPlace = draft.chainPredecessorsOf(id);
     // The wait the removed node carried for its successor, when the chain does not hand one on.
     // A branch is not one of them: what waits on a PICK is in one of its arms, and the successor
     // standing where the removed node stood keeps its own arm (src/kernel/runtime/branch_arms.cpp).
@@ -553,19 +606,6 @@ void replaceNode(
     // + println(6)) - 1` with `r` unread: the sum is the block's value, the block's GATE waits on
     // it, and the prints are reached only through the sum. The GATE is the end of the chain, not an
     // unused node, and dropping the sum must leave it waiting on the prints themselves.
-    std::vector<gc_node_ref_t> inheritedWait;
-    const auto addInheritedWait = [&](gc_node_ref_t pred) {
-        if (std::ranges::find(inheritedWait, pred) == inheritedWait.end()) {
-            inheritedWait.push_back(pred);
-        }
-    };
-    for (gc_node_ref_t pred : draft.waitsToInheritFrom(id)) {
-        addInheritedWait(pred);
-    }
-    for (gc_node_ref_t pred : orderedSources(transaction, id)) {
-        addInheritedWait(pred);
-    }
-
     if (replacement != kInvalidNodeRef) {
         // The value this node's readers take is the replacement, with every node whose last read
         // this removal takes hung on a `GATE` on the way (design principles 3.3): the readers' use
@@ -604,9 +644,11 @@ void replaceNode(
             continue;
         }
         for (gc_node_ref_t pred : preds) {
-            // A wait that came through the chain is handed on in that kind: the consumer that is a
-            // statement of the block follows the same predecessor through a sync edge.
-            if (std::ranges::find(chainWait, pred) != chainWait.end() &&
+            // A place in the chain is handed on in that kind: the consumer that is a statement of
+            // the block follows the same predecessor through a sync edge. A wait on a write is a
+            // wait for the consumer too, and `appendWait` writes it as a sync edge exactly when the
+            // consumer reads that write.
+            if (std::ranges::find(chainPlace, pred) != chainPlace.end() &&
                 handOverSyncWait(transaction, pred, user)) {
                 continue;
             }
@@ -621,7 +663,7 @@ void replaceNode(
     // place in the chain -- what follows the statement follows the effect (5.7's handover, the same
     // one a splice uses) -- rather than being left reached by nothing when the chain closes over
     // the node.
-    if (!draft.syncUsersOf(id).empty()) {
+    if (!draft.syncUsersOf(id).empty() && !waitsHoldItsLastReads(transaction, id)) {
         std::vector<gc_node_ref_t> lastRead;
         for (gc_node_ref_t source : orderedSources(transaction, id)) {
             if (!camel::runtime::carriesOrdering(draft, source)) {
@@ -644,9 +686,11 @@ void replaceNode(
         // are written, and they run in that order.
         std::sort(lastRead.begin(), lastRead.end());
         lastRead.erase(std::unique(lastRead.begin(), lastRead.end()), lastRead.end());
-        const std::vector<gc_node_ref_t> chainPreds = draft.waitsToInheritFrom(id);
-        const auto chainTo = [&](gc_node_ref_t user, gc_node_ref_t pred) {
-            draft.setSyncInputs(user, {});
+        const std::vector<gc_node_ref_t> chainPreds = draft.chainPredecessorsOf(id);
+        const auto chainTo                          = [&](gc_node_ref_t user, gc_node_ref_t pred) {
+            // Only the place in the chain is rewritten; the waits on writes the user reads stay
+            // beside it (resources.cn.md 7).
+            draft.setChainInputs(user, {});
             return draft.appendChainStatement(user, pred);
         };
         for (size_t i = 1; i < lastRead.size(); ++i) {
@@ -663,6 +707,18 @@ void replaceNode(
         }
         if (!lastRead.empty()) {
             draft.handChainPlaceTo(id, lastRead.back());
+            // What the node ran after is what the effects taking its place run after. An order
+            // predecessor is what the node was written after when it has no chain link to name it
+            // (a node that follows a statement has that statement for its predecessor; a node
+            // written after an effect is ordered after it), and the place the handover gives is
+            // only the node's own. The chain that closes over the node would leave the order edge
+            // behind (`eraseNode`), and with it the write it ordered.
+            for (gc_node_ref_t pred : draft.orderedAfterOf(id)) {
+                if (pred == id || pred == lastRead.back() || !draft.alive(pred)) {
+                    continue;
+                }
+                camel::runtime::appendWait(transaction, pred, lastRead.back());
+            }
             // An expression with several effects in it is a chain of them, and what the statement
             // was written after is what the first of them is written after: the place was handed to
             // the last one above.
@@ -678,41 +734,6 @@ void replaceNode(
         }
     }
     draft.eraseNode(id);
-    // Closing the chain over a node hands its successor the place that node stood in -- and that
-    // place is the removed node's chain predecessor alone. What the removed node waited on outside
-    // the chain is not in it: the effects it was written after, and the nodes its value was
-    // computed from. A successor of another block keeps none of the place either (the chain of a
-    // block joins its own statements, docs/design/graph-model/model.cn.md 5.2), and one that
-    // already holds a wait of its own kept only that wait. Either way the successor is left with no
-    // edge to those nodes, and everything the removed node waited on stops being reached from the
-    // program's result, which is what ran those effects (section 2) -- or, when the two are
-    // accesses to one resource, the two are published unordered
-    // (`docs/design/evaluation/effect-facts.cn.md` 4 item six, which is what `std::opt` over
-    // `bump(s)` inlined into a `sync` block tripped: the write of the cell and the branch that
-    // reads it were ordered through the GATE the inliner left standing for the call, and sweeping
-    // that GATE took the only edge between them). The successor keeps that wait instead: it runs
-    // where the removed code did, which is where its own statement was written. This is the
-    // control-edge half of what `eraseNode` does for order edges
-    // (`spliceOrderEdgesOver`, docs/ docs/design/evaluation/evaluation.cn.md 7: what a node waited
-    // on, what stands where it stood waits on).
-    for (gc_node_ref_t user : syncUsers) {
-        if (user == id || !draft.alive(user)) {
-            continue;
-        }
-        for (gc_node_ref_t pred : inheritedWait) {
-            // A predecessor the user already stands after cannot be written as one more input: the
-            // edge would close a cycle of inputs, which the seal check refuses.
-            if (pred == user || !draft.alive(pred) || reaches(transaction, user, pred)) {
-                continue;
-            }
-            // The chain takes the tail as a wait of its own kind when it can (`handOverSyncWait`),
-            // which is what the block's value does: it waits on the statement written before it
-            // (docs/design/graph-model/model.cn.md 5.2, 5.3 item 3). Otherwise the wait is control.
-            if (!handOverSyncWait(transaction, pred, user)) {
-                camel::runtime::appendWait(transaction, pred, user);
-            }
-        }
-    }
 }
 
 size_t eraseOrphanedChainGates(camel::runtime::GraphTransaction &transaction) {

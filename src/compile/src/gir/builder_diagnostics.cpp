@@ -58,9 +58,10 @@ void Builder::layRegionWriteEdges() {
     //
     // So what is laid here is a GATE, not a fan-in of sync edges: the exit receives the writes as
     // **normal inputs** and nothing joins the writes to one another. That is what makes the
-    // promise keepable at all -- a node has one sync predecessor (the draft's `setSyncInputs`
-    // refuses two), so an exit cannot receive one edge per statement the region owes, while a GATE
-    // holds as many inputs as it likes.
+    // promise keepable at all -- a statement has one sync predecessor that is its place in the
+    // chain (the draft's `setSyncInputs` refuses two places, and a read's waits on writes stand
+    // beside the place), while a GATE holds as many inputs as it likes, one per write the region
+    // owes.
     //
     // Three rules, and they are the whole of what this lays:
     //
@@ -1030,8 +1031,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph) {
             if (kind != runtime::GCNodeKind::Loop && kind != runtime::GCNodeKind::Each) {
                 return false;
             }
-            const auto measured =
-                nodeReachOf(graph.get(), nodeIdOf(node), nullptr, nullptr, nodeIdOf(node));
+            const auto measured = nodeReachOf(graph.get(), nodeIdOf(node), nullptr, nodeIdOf(node));
             return measured.has_value() && sem::writesForTheRegion(*measured);
         };
         const auto iteratesASpace = [&](node_handle_t node) {

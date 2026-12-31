@@ -113,10 +113,10 @@ expect_output_not_contains = ["refused"]
 
 [[tests]]
 name = "a_chain_end_waits_for_several_nodes"
-desc = "A GATE that ends its chain is where a block or a region hands its value on, and it waits for as many nodes as the block or region owes: the draft takes two sync predecessors on it and the commit freezes both. A statement of the chain follows one other statement, and the draft refuses a second."
+desc = "A GATE that ends its chain is where a block or a region hands its value on, and it waits for as many nodes as the block or region owes: the draft takes two sync predecessors on it and the commit freezes both. A statement of the chain follows one other statement: the draft takes the second edge, and the commit refuses the graph that has it -- the fork is refused at the seal, not at the writer; with one chain edge on the statement the gate's two waits commit."
 args = ["${case}", "test::edges_sync_gate_many"]
-expect_stdout_contains = ["SYNCMANY statement_two_preds_refused=1", "SYNCMANY gate_preds=2", "EDGES accepted", "SYNCMANY frozen_widest_gate=2"]
-expect_output_not_contains = ["refused:"]
+expect_stdout_contains = ["SYNCMANY statement_two_preds_refused=0", "SYNCMANY statement_two_preds_taken=2", "EDGES refused", "is the second predecessor of one statement", "SYNCMANY gate_preds=2", "EDGES accepted", "SYNCMANY frozen_widest_gate=2"]
+expect_output_not_contains = ["fork_accepted"]
 
 [[tests]]
 name = "two_edits_of_one_graph_are_independent"

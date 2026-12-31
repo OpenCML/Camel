@@ -503,17 +503,29 @@ void GraphDraft::appendInput(
         if (kind == DraftEdgeKind::Sync && node(userId)->header.kind != GCNodeKind::Gate) {
             const auto present = inputsOf(userId, kind, role);
             if (!present.empty()) {
-                // A statement of a chain is written directly after one other statement, so it
-                // takes one sync predecessor (setSyncInputs, and the seal check of
-                // docs/design/graph-model/model.cn.md 5.2, refuse a second). A GATE is where a
-                // block or a region hands its value on and may wait for several nodes.
-                throw std::logic_error(
-                    std::format(
-                        "A statement of a sync block already follows node {}, so it cannot follow "
-                        "node "
-                        "{} as well.",
-                        present[0],
-                        inputId));
+                // A statement of a chain follows one other statement; a sync edge it takes beside
+                // that one is its wait on a write it reads (resources.cn.md 7), and a read may
+                // wait on several writes. So at most one predecessor is the chain link
+                // (`readsWaitOnWrite` answers which edges are waits). A GATE is where a block or
+                // a region hands its value on and may wait for several nodes.
+                size_t chain = 0;
+                for (const gc_node_ref_t pred : present) {
+                    if (!readsWaitOnWrite(*this, pred, userId)) {
+                        ++chain;
+                    }
+                }
+                if (!readsWaitOnWrite(*this, inputId, userId)) {
+                    ++chain;
+                }
+                if (chain > 1) {
+                    throw std::logic_error(
+                        std::format(
+                            "A statement of a sync block already follows node {}, so it cannot "
+                            "follow node {} as well (a sync edge beside the chain link is only a "
+                            "read's wait on a write).",
+                            present[0],
+                            inputId));
+                }
             }
         }
     }

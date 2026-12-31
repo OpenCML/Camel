@@ -204,12 +204,22 @@ bool isBlockValue(
 }
 
 bool occupiesChainPlace(
-    const graph::Graph &graph, graph::NodeRef node, const ChainCalleeOf &callee) {
+    const graph::Graph &graph, graph::NodeRef node, const ChainCalleeOf &callee,
+    const ChainWaitOf &wait) {
     if (!graph.view().contains(node)) {
         return false;
     }
-    if (!graph.view().successors(node, graph::EdgeKind::Sync).empty()) {
-        return true;
+    for (const graph::NodeRef user : graph.view().successors(node, graph::EdgeKind::Sync)) {
+        // A successor that is a statement after this node is a place the chain goes on to, and a
+        // GATE after it carries a block's value on. A successor that is a wait beside the chain is
+        // not a statement after it (a read waiting on this node's write, or an effect of an inlined
+        // body waiting on the statement before the call): the wait says the read must see the
+        // write, not that the chain continues with the read.
+        if (!wait || !wait(graph, node, user) ||
+            graph.view().kindOf(user) == graph::NodeKind::Gate ||
+            isChainStatement(graph, user, callee)) {
+            return true;
+        }
     }
     return graph.view().kindOf(node) != graph::NodeKind::Gate &&
            isChainStatement(graph, node, callee) &&
@@ -247,7 +257,18 @@ bool inlinedBodyWait(const graph::GraphView &view, graph::NodeRef pred, graph::N
         }
         region = view.region(region).parent;
     }
-    return true;
+    // The wait the splice writes starts at the statement the call was written after -- the block's
+    // chain -- and lands on the body's effects: the edge starts at a node that can start a sync
+    // edge (`canStartSyncEdge`, src/kernel/runtime/graph_edges.cpp), in the block the body was
+    // moved into. A value the block computes is no such node, and a pair of a computed value and
+    // code an inline moved into the block is not that wait: what waits there is a read's own wait
+    // on a write, judged by the resources, or the block's chain. The regions alone do not say a
+    // wait; the node the edge starts at has to be one a wait may start at.
+    if (!sameSyncBlock(view, pred, user)) {
+        return false;
+    }
+    return statementRule(view, pred) || view.kindOf(pred) == graph::NodeKind::Gate ||
+           view.predecessors(pred, graph::EdgeKind::Sync).empty();
 }
 
 bool hasDirectDataDependency(const graph::GraphView &view, graph::NodeRef lhs, graph::NodeRef rhs) {

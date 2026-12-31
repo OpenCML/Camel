@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/runtime/rules.h"
+#include "camel/facts/chain_place.h"
 #include "camel/runtime/graph_flags.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/resources.h"
@@ -12,6 +13,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/typevar.h"
 #include "camel/execute/executor.h"
+#include "camel/graph/graph_placement.h"
 #include "camel/graph/graph_view.h"
 
 #include <algorithm>
@@ -84,7 +86,7 @@ class SideReader {
         gc_node_ref_t valueNode = tail;
         gc_node_ref_t chainTail = kInvalidNodeRef;
         if (graph_.view().kindOf(tail) == camel::graph::NodeKind::Gate) {
-            const auto waits = graph_.view().predecessors(tail, camel::graph::EdgeKind::Sync);
+            const auto waits = chainPredsOf(tail);
             if (waits.size() != 1) {
                 fail("has a block value that waits for more than one statement");
             }
@@ -96,8 +98,7 @@ class SideReader {
             if (chainTail == valueNode) {
                 // The gate forwards the value the chain ends in: the value is the last
                 // statement, so the statements before it end at its own sync predecessor.
-                const auto prior =
-                    graph_.view().predecessors(valueNode, camel::graph::EdgeKind::Sync);
+                const auto prior = chainPredsOf(valueNode);
                 if (prior.size() > 1) {
                     fail("has a block value that waits for more than one statement");
                 }
@@ -112,7 +113,7 @@ class SideReader {
         // place. A side graph that hands the value on directly names that wait on the value's
         // own sync predecessor.
         if (chainTail == kInvalidNodeRef && !valueOnChain) {
-            const auto waits = graph_.view().predecessors(valueNode, camel::graph::EdgeKind::Sync);
+            const auto waits = chainPredsOf(valueNode);
             if (waits.size() == 1) {
                 chainTail = waits.front();
             } else if (waits.size() > 1) {
@@ -139,7 +140,7 @@ class SideReader {
                 }
                 statements.push_back(cursor);
             }
-            const auto waits = graph_.view().predecessors(cursor, camel::graph::EdgeKind::Sync);
+            const auto waits = chainPredsOf(cursor);
             if (waits.empty()) {
                 break;
             }
@@ -474,6 +475,47 @@ class SideReader {
     std::set<uint32_t> variables_;
     std::vector<gc_node_ref_t> statementNodes_;
     gc_node_ref_t valueNode_ = kInvalidNodeRef;
+
+    /// The sync predecessors of `node` that are its place in the chain: a sync edge that is not
+    /// only a read's wait on a write (resources.cn.md 7). A statement of a `sync` side that reads
+    /// the write of the statement before it has one edge for both; when every predecessor is such
+    /// a wait, the place is the predecessor written directly before the node (the last one built),
+    /// and a pure value has no place: every sync edge into it is a wait.
+    std::vector<gc_node_ref_t> chainPredsOf(gc_node_ref_t node) const {
+        std::vector<gc_node_ref_t> out;
+        const auto preds = graph_.view().predecessors(node, camel::graph::EdgeKind::Sync);
+        const bool nodeIsStatement =
+            camel::facts::isChainStatement(graph_, node, camel::facts::ChainCalleeOf{});
+        for (const gc_node_ref_t pred : preds) {
+            if (!source_.hasOwner || !readsWaitOnWrite(source_.owner, graph_, pred, node)) {
+                out.push_back(pred);
+            }
+        }
+        if (!out.empty() || !nodeIsStatement || preds.empty()) {
+            return out;
+        }
+        // Every sync predecessor is a read's wait on a write. When the read is the statement
+        // written after the write it reads, that one edge is both its place and its wait
+        // (resources.cn.md 7); the other waits are on writes written before the statement before
+        // it. The graph keeps its side edges sorted, so the order they were written in says
+        // nothing; the place is the last of those statements built, which is the one written
+        // directly before this one (a rule side is built once, in writing order, and never
+        // rewritten).
+        gc_node_ref_t place = kInvalidNodeRef;
+        for (const gc_node_ref_t pred : preds) {
+            if (place != kInvalidNodeRef && pred < place) {
+                continue;
+            }
+            const auto kind = graph_.view().kindOf(pred);
+            if (kind == camel::graph::NodeKind::Gate || kind == camel::graph::NodeKind::Oper) {
+                place = pred;
+            }
+        }
+        if (place != kInvalidNodeRef) {
+            out.push_back(place);
+        }
+        return out;
+    }
 };
 
 /// Whether two statement patterns write the same statement: the same operators, constants and

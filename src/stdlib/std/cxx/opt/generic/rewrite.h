@@ -335,6 +335,20 @@ bool removalStrandsAnObservedRun(
     const camel::runtime::GraphTransaction &transaction, gc_node_ref_t removed);
 
 /**
+ * True when a GATE's waits hand every last read of its value to the nodes that take its place:
+ * the gate is unread and its users are statements or waiters, and each node its value came from
+ * whose last read this removal takes is a GATE or a chain statement the gate already waits on in
+ * the same block. Erasing the gate then closes the chain over those waits (`closeChainOver`), so
+ * the sources keep a user that says they run and no keeper GATE is needed for them.
+ *
+ * Writing a keeper for them was a loop: the keeper took the gate's place waiting on the source,
+ * the gate's other waits were added to it (`handChainPlaceTo`), and the next pass found another
+ * unread GATE with several waits and repeated it. The shape is a branch arm's inlined result
+ * gate waiting on the arm's statement and on the value GATE that statement waits for.
+ */
+bool waitsHoldItsLastReads(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id);
+
+/**
  * True when `id` stands in a block's chain: one judgement of what a place in a chain is, asked by
  * the fold and by the constant merge, and written once.
  *

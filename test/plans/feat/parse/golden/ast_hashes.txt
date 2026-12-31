@@ -3767,6 +3767,7 @@ a21bcae0fbe4614b ok test/cases/consistency/values/tagged_values.cml
 8a6b7b3f8585d659 ok test/cases/consistency/values/tail_value.cml
 57f072492bbc6420 ok test/cases/consistency/values/with_params.cml
 4b7cc034ac8afa18 ok test/cases/effects/a_wait_statement_is_kept.cml
+79a6f3b8f9a71160 ok test/cases/effects/arm_write_is_not_covered.cml
 8e5b6f5416a9a5ec ok test/cases/effects/atomic_block.cml
 6f7c7f5a7d864641 ok test/cases/effects/atomic_block_list.cml
 43911a4b6ea30056 ok test/cases/effects/atomic_blocks_empty.cml
@@ -3788,6 +3789,9 @@ f017cba98ab57416 ok test/cases/effects/callback_write_through_parameter.cml
 c49083cc41e66045 ok test/cases/effects/clock_clause_read_is_refused.cml
 6ad4b34ec2e04c4b ok test/cases/effects/clock_clause_write_only_is_refused.cml
 b831954ad1359f9a ok test/cases/effects/closure_captures_only_used_names.cml
+3c8e6f478ed2f220 ok test/cases/effects/covered_write_is_not_read.cml
+040644e4c11b500d ok test/cases/effects/covered_write_read_in_arm.cml
+35fef9fb092b8804 ok test/cases/effects/covered_write_read_in_loop.cml
 af1cabcc20a1b7e6 ok test/cases/effects/declared.cml
 3cf810faf3e1be9a ok test/cases/effects/each_collects_a_handle_read.cml
 5c68964560a03d2f ok test/cases/effects/each_reads_a_parameter_ref.cml
@@ -3840,6 +3844,7 @@ f10f3b5e9f1501ba no test/cases/effects/err_uses_two_functions.cml
 d05fa9fc518fbea2 ok test/cases/effects/err_wide_parameters.cml
 37be9fd8af117f54 ok test/cases/effects/err_write_entry_reaches.cml
 316815861ff6dcae ok test/cases/effects/err_write_readonly_resource.cml
+3bb62c7909e490ed ok test/cases/effects/every_write_not_just_latest.cml
 2fa2d10a1868dc27 ok test/cases/effects/exported_resource_imported.cml
 cd9a027731dcacb5 ok test/cases/effects/exported_resource_qualified.cml
 f661c8761e82b67f ok test/cases/effects/generic_parameter_takes_instantiation.cml
@@ -3851,6 +3856,7 @@ d771e5ae6a5cdb2e ok test/cases/effects/hof_callback_effect_footprint.cml
 85154d137b411426 ok test/cases/effects/inferred_clause_modifiers.cml
 70480759e0329f11 ok test/cases/effects/inferred_observed_is_pure.cml
 ea31d9b21ecc8911 ok test/cases/effects/inferred_recursive_is_empty.cml
+7b703902c94c410c ok test/cases/effects/inline_writes_two_resources.cml
 53a711f8d924411e ok test/cases/effects/loop_stream_resources.cml
 e885ea8c309e63ab ok test/cases/effects/native_clause_wrong.cml
 e4e6f1383ba47265 ok test/cases/effects/ok_capture_local_var.cml
@@ -3866,6 +3872,7 @@ a3a4d8aceb0a07ff ok test/cases/effects/pure_reads_a_ref.cml
 cb4c925e82d5f709 ok test/cases/effects/pure_takes_var.cml
 8b78a864d8957369 ok test/cases/effects/pure_through_parameter.cml
 96443ac9451a004b ok test/cases/effects/pure_writes_an_external_resource_is_refused.cml
+1b67e2e88f93b606 ok test/cases/effects/read_waits_on_every_write.cml
 b8f65c2e04cc17f4 ok test/cases/effects/read_write_entries.cml
 3a09325abb6d7b6f ok test/cases/effects/readonly_resource_read.cml
 24b89ea4ec689890 ok test/cases/effects/resource_modifier_words.cml
@@ -3877,6 +3884,7 @@ fa6fc7ef7a8bff68 ok test/cases/effects/sleep_is_held_not_spun.cml
 b803ab3dea89ce82 ok test/cases/effects/sync_block_inline_named_value.cml
 4229ec3b9f0c21d1 ok test/cases/effects/time_clauses_read_and_write.cml
 7487ff4a210d5657 ok test/cases/effects/two_calls_through_values_keep_both_writes.cml
+98871c71796396f7 ok test/cases/effects/two_references_write_do_not_cover.cml
 40b1739151a76efc ok test/cases/effects/two_references_write_one_object.cml
 8364fdfa9a7449dc ok test/cases/effects/two_references_write_one_object_unsynced.cml
 50b2dbc0de796b7c ok test/cases/effects/uncalled_hof_type_error_once.cml

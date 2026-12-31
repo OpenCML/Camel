@@ -457,6 +457,66 @@ struct ResourceConflict {
 ResourceConflict resourceConflict(
     const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b);
 
+/// Whether the sync edge `earlier -> later` is a read's wait on a write (docs/design/evaluation/
+/// resources.cn.md 7): the earlier node writes a resource through a value (or names it as an
+/// ambient resource), and the later node reads that same resource. Two values of one reference
+/// type may name one box, so a write through one and a read through the other are one resource's
+/// write and read (reference 6.8, 6.9); the reference value decides only what an `overwriting`
+/// write covers, and a pair the builder left an edge on is read here by the rule the builder
+/// ordered it with. A read-modify-write and an atomic update read the state they replace, so they
+/// wait as a read does; a plain write to the resource is the chain's next statement writing it and
+/// that pair keeps only its order edge. A node that reads one resource and writes another still
+/// waits on the read's write. A `*` access, or an access of unknown class, stands for every
+/// resource (resources.cn.md 7: a `*` read reads every resource): a write of every resource is a
+/// write of each resource a later read names, and a read of every resource reads each write before
+/// it, so either side of the pair is met as if it named the other's resource.
+///
+/// This is the one reading of what a wait is: the draft's edge writers, the chain facts
+/// (`occupiesChainPlace`), the rewiring of a chain place, the inliner's place resolution and the
+/// commit's sync check all ask it, so no two of them can disagree about which sync predecessors are
+/// the chain and which are waits. The chain link is every other sync edge. This pair reading asks
+/// it of two lists of accesses; the graph reading below asks it of two nodes, which is what an edge
+/// has.
+bool readsWaitOnWrite(const NodeResources &earlier, const NodeResources &later);
+
+/// The kind of the sync edge `earlier -> later` of `graph`, asked of `owner`'s tables: the one
+/// answer to which kind the edge is (`SyncWaitKind`, draft.h): `InlinedBody` when the later node is
+/// code an inline splice moved into the block and the earlier node is the statement it waits on
+/// (the regions' answer, no table consulted); otherwise `ReadOnWrite` or `None` by the pair reading
+/// below. `readsWaitOnWrite` is this answer being not `None`; a caller that means a read of a write
+/// -- the inliner carrying a call's waits to the body's code that takes its place -- asks this for
+/// `ReadOnWrite` exactly.
+SyncWaitKind syncWaitOf(
+    const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t earlier,
+    gc_node_ref_t later);
+
+/// Whether the sync edge `earlier -> later` of `graph` is a wait beside the chain, not a link of
+/// it. Two edges are waits: a read's wait on a write, asked of what the two nodes stand for in the
+/// block they sit in (docs/design/evaluation/resources.cn.md 7), and an effect, may-fault node or
+/// chain-place GATE of a body an inline splice moved into the block waiting on the statement
+/// written before the call (docs/design/evaluation/evaluation.cn.md 4; docs/design/graph-model/
+/// model.cn.md 5.2). The first is read through the standing of a node that owns regions: a node
+/// that owns regions stands for the accesses of the nodes in them (and of the regions those nodes
+/// own, on down), which is how a region's effects are represented in the block around it, and the
+/// same standing the order pairs read (`orderStandsOf`). The builder puts a read's wait on the
+/// owner node when the read is inside a region it owns, and a region's write stands on the owner
+/// likewise; `resourcesOf` gives an owner node no accesses of its own (a PICK, a LOOP: no other
+/// kind reaches a resource through this node), so the pair reading alone would call those edges the
+/// chain's next statement and disagree with the graph they were written on. A node that owns no
+/// region stands for itself. The second is read from the regions alone: the later node is code an
+/// inline splice moved into the block (its innermost enclosing region is an `Inline` region) and
+/// the earlier node is code of the block around it, outside that region. The splice writes that
+/// wait for every node the body's own sync waits do not carry to the statement before the call
+/// (`addSpliceOrderEdges`), so a fault in that statement still stops the body's effects; the
+/// body's other effects follow the body's own chain, so the edge is beside the block's chain and
+/// not a link of it, as a read's wait is. This reading and the pair reading are the one question
+/// `syncWaitOf` answers, and this is the question `syncWaitOf` being not `None`; the draft's chain
+/// facts, the inliner's place resolution and the commit's sync check all ask `syncWaitOf` (or this
+/// as its "is a wait at all").
+bool readsWaitOnWrite(
+    const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t earlier,
+    gc_node_ref_t later);
+
 /// Whether one access, made once in every round of a repetition, conflicts with the same access
 /// made in another round. The pair a repetition asks about is an access and itself: which round
 /// runs first is not written down, so no data edge, sync edge, order edge or region's GATE input

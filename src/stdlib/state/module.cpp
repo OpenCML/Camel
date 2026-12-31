@@ -203,8 +203,12 @@ class StateModule final : public BuiltinModule {
                 .operand = 0};
 
             // `set` answers the value it was handed: its own operand, a write of the box alone.
+            // The write reads nothing of the box, so the declaration names it `overwriting`
+            // (`docs/design/evaluation/resources.cn.md` 7): it covers every earlier write of the
+            // box through the same reference value, and a read after it waits on `set` alone.
             ResourceSpec writes;
             writes.accesses = {operandAccess(ResourceClass::Handle, 0, AccessMode::Write, name)};
+            writes.accesses[0].modifiers.overwriting = true;
             writes.result = camel::core::sem::ResultAlias{
                 .kind    = camel::core::sem::ResultAlias::Kind::Same,
                 .operand = 1};

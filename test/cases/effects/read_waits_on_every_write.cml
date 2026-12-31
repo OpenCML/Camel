@@ -1,0 +1,23 @@
+/**
+ * A read waits on every earlier write it reads (resources.cn.md 7, evaluation 6.9). `log.txt` is
+ * written twice with `fs::append_bytes` in a plain function body: the content of the first append
+ * is a fault, so that write does not execute, while the second append does not depend on it and
+ * executes -- write and write are joined by an order edge, not by a sync edge. The read after them
+ * waits on both writes, so the first write's fault reaches it: the read is not taken, the `!!` on
+ * its value does not run, and the run faults at the write.
+ */
+
+import { get_env } from env
+import { encode } from bytes
+import { append_bytes, read_text } from fs
+
+func main() {
+    let root = get_env('CAMEL_TEST_TMPDIR') ?? ''
+    let path = root + '/read_waits_on_every_write.txt'
+    let zero = 0
+    println('before')
+    let _ = (string(100 / zero))->encode->append_bytes<path>
+    let _ = 'end\n'->encode->append_bytes<path>
+    let all = path->read_text
+    println(all !! 'fault')
+}
