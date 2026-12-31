@@ -646,3 +646,6 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-31T14:15+08:00 1330 开工（lane-rule-engine-b；换底 `e7f53b8bd2`、枝 `lane/C-1216-1330-void-tail`、`prl-each`）：块尾赋值→void（检查器一处判、五处同一规则、edit/view 块不动）；`=> int` 尾赋值落 `BodyGivesNoValue`（0x234，非 ReturnTypeMismatch）+ help 提示“末尾再写一次名字”；builder 只读记录不加第二处判断；旧用法 5 臂+2 注释+2 lambda 丢值例+37 void 尾赋值核 UnusedAssignedValue；标准库/examples/docs 0；交回对 425 表 NEW 0、规则 29/30、树净不推。
 
 ## 2026-12-31T15:43+08:00 **P175 包形参放行，开 C-1216-1337**（D-1231-121/122；language）：规则包形参把 `opt.cml` 的 17 条 unfold 并成 1 条；设计在 fsh-dev 的 `docs/design/graph-editing/rules.cn.md` 第 2 节“包形参匹配一段实参”、`docs/reference/graph.cn.md` 3.1、`docs/design/optimizer/calls.cn.md` 第 2 节。现派一条 language 车道；第①步只读报改哪几处与净行数，之后不等点头接着做；与 1269 同碰求导变换，换底以先落为准。判据见卡。
+## 2026-12-31T15:50+08:00 **P175 派 lane-pack-params；C-1216-1216 收窄为第一段并派 lane-fact-query**（D-1231-121/122/123）
+- P175：`lane-pack-params`，树 `compile-path-s4`，枝 `lane/C-1216-1337-pack-parameters` @ `61b5711348`，task-16；第①步只读报改点与净行数后不等点头接着做。
+- 1216 第一段（when 问事实）：`lane-fact-query`，树 `tangent-tuple`，枝 `lane/C-1216-1216-fact-queries` @ `61b5711348`，task-17；四内核遇草稿句柄抛 InvalidArgument；做法按句柄所在图回答、草稿/发布同一算法；commute 两段不同代码用 footprintsCommute；答不出=不知道，规则不施加、遍不失败。1216 原伞卡收窄为第一段；后续各段（二体形参/where 语法/类型/Match 形状，三区域匹配与放回，四定义/匹配处检查，五 loop/连续语句/收集/条件，六 opt.cml 改规则）各另开卡。
