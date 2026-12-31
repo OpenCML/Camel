@@ -3212,3 +3212,6 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 - 决策者同意 A；先合 1356、起 430。**①合前点名一例四后端**：edit 块里先调一个真会写草稿的函数（形参拿 Node 或 Node[]，体里 replace），紧接着读同一份草稿；再反过来先读后写；标成只排先后之后，读必须仍看得到前面的写（已有用例点名，没有才加）。已写进 1356 交回判据、告 lane-graph-fuse。
 - **②根子** `builder_resources.cpp::callTakesHandleByType`：实参含图句柄就把整次调用记成“说不清、读写所有资源”，不看被调者声明；analysis 的 `op_text`、`ports_of` 这类只读函数被当成写一切，多出等待边与多余先后。规格 design/evaluation/effect-facts.cn.md 第 1 节：说不清只到那一类为止，读写按被调者声明。**并进 1354 作第一步**：删该标志；调用访问取被调者类型上的读写；容器里的句柄记成“图句柄这一类的任一个”，模式仍取声明；只有真没有声明的才算读写一切。判据：analysis 与 opt 的这两个函数里不再有读等读的边；①那例仍对；标准库全编零失败；1356 加的那套区分（sync=false）做完后用不上、一并删。
 - 1354 卡 do/done 已改（do 190 字）：含①删 callTakesHandleByType/删 1356 区分、②链位字段等原卡内容；done 含 analysis/opt op_text、ports_of 无读等读的边、编辑块先写后读一例四后端、标准库全编零失败。已告 lane-graph-fuse、merge-seat-2。
+
+## 2026-12-31T20:02+08:00 429 归因（seat-1，不重跑）：GPU 94=TagArgumentNotConstant；主层 210=tag 106+edge 104；皆 1340
+- 详见 release history。不另开卡、无 gpu 例外、不重跑；1356 修版 44e1543834 实测覆盖 tag 族（placement.cml e9cd exit 1→fix exit 0）。430 起前：构建日志标准库编不过=0 + placement.cml 冒烟 exit 0。
