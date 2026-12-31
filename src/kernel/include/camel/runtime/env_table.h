@@ -168,7 +168,7 @@ class EnvTable final : public camel::core::rtdata::Object {
 /// are shared within the load and imports point into the same set.
 ///
 /// The set is an object of the graph space like its tables: a Program's table set is the set its
-/// load attached (`Program::setEnvTables`); the manager records which program attached it
+/// load attached (`ProgramEnvTables::setEnvTables`); the manager records which program attached it
 /// (`GCGraphManager::envTableSetOwner`, `programOfEnvTable`) and marks the set while that program
 /// is rooted, and the set marks its tables. A set is attached to one program only.
 class EnvTableSet final : public camel::core::rtdata::Object {
@@ -241,8 +241,9 @@ class EnvTableSetBuilder {
     void addImport(std::string fromModule, std::string targetModule);
 
     /// Builds the set in the graph space and returns it; the set is registered with the graph
-    /// manager when a Program attaches it (`Program::setEnvTables`). The caller attaches it before
-    /// a collection can run (the load does so immediately), and the set is unowned until then.
+    /// manager when a Program attaches it (`ProgramEnvTables::setEnvTables`). The caller attaches
+    /// it before a collection can run (the load does so immediately), and the set is unowned until
+    /// then.
     EnvTableSet *build();
 
     /// Empty until a check fails; the first failure is kept.

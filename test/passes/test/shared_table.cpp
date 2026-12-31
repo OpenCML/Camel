@@ -32,6 +32,7 @@
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_env_tables.h"
 #include "camel/runtime/program_graph_hold.h"
 #include "camel/runtime/reachable.h"
 
@@ -133,7 +134,7 @@ const Function *SharedTableTestPass::apply(const camel::runtime::Program *progra
         return noAnswer();
     }
     Program *second = context_->reserveProgram();
-    second->setEnvTables(otherTables, otherTables->all().front());
+    camel::runtime::ProgramEnvTables(*second).setEnvTables(otherTables, otherTables->all().front());
     camel::runtime::ProgramGraphHold(*second).bindIfMissing(shared);
     second->setRoot(shared);
     second->setContext(context_->handle());

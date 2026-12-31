@@ -13,6 +13,7 @@
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_env_tables.h"
 #include "runtime/graph_validate.h"
 
 #include <cstdint>
@@ -386,7 +387,8 @@ void Builder::buildEnvTables(
     // hands that record to the program with the runtime graph id, whichever program the graph is
     // encoded into, so this reader asks the program's record and not a builder's compile-time id.
     // Loaded bodies have no creation record in this program and keep the manifest row's module.
-    for (const auto &[graphId, module] : program.graphTableModules()) {
+    for (const auto &[graphId, module] :
+         camel::runtime::ProgramEnvTables(program).graphTableModules()) {
         if (program.graph(graphId) != nullptr && manifest.moduleTables.contains(module)) {
             graphModules[graphId] = module;
         }
@@ -493,7 +495,7 @@ void Builder::buildEnvTables(
                 "' of the program has no module table to read its names in");
         }
     }
-    program.setEnvTables(tables, rootTable);
+    camel::runtime::ProgramEnvTables(program).setEnvTables(tables, rootTable);
     // Every name a graph in this program reads (a call by name and a function value its static
     // area holds by name, `GCGraph::forEachNamedReference`) has an item in the table its own graph
     // reads its names in. A name that resolves only through another table is still missing from

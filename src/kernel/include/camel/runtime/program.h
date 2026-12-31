@@ -52,6 +52,7 @@ class EnvTable;
 class EnvTableSet;
 class GCGraphManager;
 class Program;
+class ProgramEnvTables;
 class ProgramGraphHold;
 /// The graph a function value of `node` names statically (runtime/resources.cpp).
 const camel::graph::Graph *
@@ -99,7 +100,7 @@ std::vector<GraphEdge> graphEdges(
 /// -- compares this number with the one it recorded and rebuilds when it moved. Seeing a change
 /// is enough; the table set itself stays the authority.
 std::uint64_t environmentTableEpoch();
-/// Records that a table set was installed (called by `Program::setEnvTables`).
+/// Records that a table set was installed (called by `ProgramEnvTables::setEnvTables`).
 void noteEnvironmentTablesChanged();
 
 class Program final : public camel::core::rtdata::Object {
@@ -355,33 +356,10 @@ class Program final : public camel::core::rtdata::Object {
     /// attached, marks them while the program is rooted and frees what nothing marks. The program
     /// itself keeps no table pointer.
     const EnvTableSet *envTables() const;
-    /// The program that attached the environment table set `table` is in (`setEnvTables`): the
-    /// program a value carrying that table was made in. A table names no program of its own; the
-    /// record is the graph manager's, and this is a reader of it. The answer is nullptr when no
-    /// program attached the set, and the returned program may have been freed since (a table
-    /// outlives its program): compare the pointer, or ask the graph space before reading it.
-    const Program *environmentTableOwner(const EnvTable *table) const;
-    /// Attaches the table set the load built and the root table (`rootTable`) the program's root
-    /// reads its names in. The manager records both; a program keeps no table pointer of its own.
-    void setEnvTables(const EnvTableSet *tables, const EnvTable *rootTable);
-    /// A working copy of another program holds the same graphs and the same names: a session's
-    /// work table answers a by-name call through the tables of the program it copies, exactly as
-    /// that program does, in a table set of its own (`copyEnvTableSet`): a set belongs to one
-    /// program, and the copy is a different program.
-    void adoptEnvironmentTables(const Program &other);
-
-    /// The module whose table the graph's body reads its names in, carried with the graph when it
-    /// was encoded into this program and recorded before the table set is built. It is the
-    /// creator's record the compile side reads when it builds the table set (`buildEnvTables`),
-    /// not a table record: the table a graph belongs to is derived from the tables themselves
-    /// (`enclosingTable`).
-    const std::unordered_map<GraphId, std::string> &graphTableModules() const {
-        return graphTableModules_;
-    }
-    void recordGraphTableModule(GraphId graph, std::string module);
 
   private:
     friend class GCGraphManager;
+    friend class ProgramEnvTables;
     friend class ProgramGraphHold;
     /// The representation a value has, when it is this program's: a value that is not one of the
     /// runtime's graphs (a draft, a view of another kind) names nothing the table can hold, and
@@ -578,9 +556,9 @@ const Program *makeProgram(
 
 /// Whether `value` is a value of `program`. A value names the program it belongs to through the
 /// environment table it carries: a table set is attached to one program, and the graph manager
-/// records which program attached it (`Program::environmentTableOwner`), so the table, not the
-/// graph, tells two versions apart -- they share the graph values a commit did not replace, and a
-/// pass that hands back a value it was given keeps the value on the program it came from. A value
+/// records which program attached it (`ProgramEnvTables::environmentTableOwner`), so the table, not
+/// the graph, tells two versions apart -- they share the graph values a commit did not replace, and
+/// a pass that hands back a value it was given keeps the value on the program it came from. A value
 /// with no table yet -- a body encoded before its load attached the tables, a value built without
 /// one -- names its graph only: it belongs to `program` when `program` holds that graph and its
 /// module tables name it. A transform's value made over a graph of its own names a graph no
