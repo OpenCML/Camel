@@ -377,9 +377,9 @@ export func fold_zero_adds::<F>(f: F) => F! when is_function::<F>() {
   type GraphFact  = { params: int[], exit: int?, regions: RegionFact[], nodes: NodeFact[] }
   type RegionFact = { owner: int?, role: string }                    // 哪个节点的哪一块：臂、条件、体；最外层没有
   type NodeFact   = {
-      kind: NodeKind, op: string?, type: string, region: int,
+      kind: NodeKind, op: string?, value_type: string, region: int,
       value: string?,                                                // 标量常量的写法
-      inputs: int[], with_inputs: int[], sync: int[], order: int[],  // 都是同一张图里 nodes 的下标
+      inputs: int[], with_inputs: int[], waits: int[], order: int[], // waits 是同步边、order 是顺序边；都是同一张图里 nodes 的下标
       callee: int?,                                                  // graphs 的下标
       effects: Effects, movable: bool, may_fault: bool, tags: string[]
   }
