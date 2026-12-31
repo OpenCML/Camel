@@ -3,5 +3,5 @@ kind  = "standing"
 seats = 2
 rank  = 1
 done  = ["建图器里没有推类型、选重载、查名字的代码", "同一条诊断只在检查器里报"]
-next  = "1339 四修交回（批十二）；lane-fmt 接 1235/481/482；addArm 半等 1348 落后由 lane-kernel-tidy 顶；1360 已关（P170 落）"
+next  = "1339 四修交回（批十二）；1360 关；1235 等 S5（1363，nvm-residual 起）；lane-fmt 接 1362；addArm 半等 1348 落点；481/482 旧卡已关"
 pause = ""
