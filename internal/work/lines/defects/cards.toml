@@ -142,5 +142,55 @@ done = "归因写明（首红提交）；两例绿或按规格改期望单列；
 
 [[card]]
 id = "C-1216-1375"
-do = "慢层新红（12-31 daily-all 新 59 之一，430 表无、无卡）：trans.source_spelling std::cml linear。核自哪笔起、归因（检查器/建图器/移植）还是期望；修或按规格改期望并单列。"
+do = "慢层新红（12-31 daily-all 新 59 之一，430 表无、无卡）：trans.source_spelling every_generator_writes_source_the_parser_reads。核自哪笔起、归因（检查器/建图器/移植）还是期望；修或按规格改期望并单列。"
 done = "归因写明（首红提交）；例绿或按规格改期望单列；-Changed NEW 0；规则 29/30；四后端/点名计划绿；guards/AST/traces；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1376"
+do = "daily-all 12-31 新慢层红 gpu.tiles 32 条（430 表无；行表 internal/reports/2026-12-31-daily-all-9da9f85ca2-reds.tsv）：先核是否 GPU 观测行/例外表口径（规则 11，晋级跳过）；真回归定位修到绿，转绿关并记读数。"
+done = "归因写明（观测行/例外表 或 首红提交）；真红转绿、观测行登记例外表；点名读数与记录；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1377"
+do = "daily-all 12-31 新慢层红 gpu.range_metadata 7 条（430 表无；行表 internal/reports/2026-12-31-daily-all-9da9f85ca2-reds.tsv）：先核是否 GPU 观测行/例外表口径（规则 11，晋级跳过）；真回归定位修到绿，转绿关并记读数。"
+done = "归因写明（观测行/例外表 或 首红提交）；真红转绿、观测行登记例外表；点名读数与记录；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1378"
+do = "daily-all 12-31 新慢层红 gpu.transformer 6 条（430 表无；行表 internal/reports/2026-12-31-daily-all-9da9f85ca2-reds.tsv）：先核是否 GPU 观测行/例外表口径（规则 11，晋级跳过）；真回归定位修到绿，转绿关并记读数。"
+done = "归因写明（观测行/例外表 或 首红提交）；真红转绿、观测行登记例外表；点名读数与记录；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1379"
+do = "daily-all 12-31 新慢层红 gpu.tiles_shapes 3 条（430 表无；行表 internal/reports/2026-12-31-daily-all-9da9f85ca2-reds.tsv）：先核是否 GPU 观测行/例外表口径（规则 11，晋级跳过）；真回归定位修到绿，转绿关并记读数。"
+done = "归因写明（观测行/例外表 或 首红提交）；真红转绿、观测行登记例外表；点名读数与记录；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1380"
+do = "daily-all 12-31 新慢层红 gpu.tiles_transfer 2 条（430 表无；行表 internal/reports/2026-12-31-daily-all-9da9f85ca2-reds.tsv）：先核是否 GPU 观测行/例外表口径（规则 11，晋级跳过）；真回归定位修到绿，转绿关并记读数。"
+done = "归因写明（观测行/例外表 或 首红提交）；真红转绿、观测行登记例外表；点名读数与记录；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1381"
+do = "daily-all 12-31 新慢层红 gpu.tiles_gelu 1 条（430 表无；行表 internal/reports/2026-12-31-daily-all-9da9f85ca2-reds.tsv）：先核是否 GPU 观测行/例外表口径（规则 11，晋级跳过）；真回归定位修到绿，转绿关并记读数。"
+done = "归因写明（观测行/例外表 或 首红提交）；真红转绿、观测行登记例外表；点名读数与记录；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1382"
+do = "daily-all 12-31 新慢层红 gpu.tiles_layer_norm 1 条（430 表无；行表 internal/reports/2026-12-31-daily-all-9da9f85ca2-reds.tsv）：先核是否 GPU 观测行/例外表口径（规则 11，晋级跳过）；真回归定位修到绿，转绿关并记读数。"
+done = "归因写明（观测行/例外表 或 首红提交）；真红转绿、观测行登记例外表；点名读数与记录；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1383"
+do = "daily-all 12-31 新慢层红 gpu.tiles_softmax 1 条（430 表无；行表 internal/reports/2026-12-31-daily-all-9da9f85ca2-reds.tsv）：先核是否 GPU 观测行/例外表口径（规则 11，晋级跳过）；真回归定位修到绿，转绿关并记读数。"
+done = "归因写明（观测行/例外表 或 首红提交）；真红转绿、观测行登记例外表；点名读数与记录；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1384"
+do = "daily-all 12-31 新慢层红 gpu.c2 1 条（430 表无；行表 internal/reports/2026-12-31-daily-all-9da9f85ca2-reds.tsv）：先核是否 GPU 观测行/例外表口径（规则 11，晋级跳过）；真回归定位修到绿，转绿关并记读数。"
+done = "归因写明（观测行/例外表 或 首红提交）；真红转绿、观测行登记例外表；点名读数与记录；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1385"
+do = "daily-all 12-31 新慢层红（430 表无、无卡）：modules.autodiff benchmark_gradients_vs_torch。先核自哪笔起（旧红或新出）、归因（期望/实现/标定）；修到绿或按规格改期望并单列。"
+done = "归因写明（首红提交或旧红）；例绿或按规格改期望单列；-Changed NEW 0；规则 29/30；四后端/点名计划绿；guards/AST/traces；树净/底/尖/merge-tree。"
