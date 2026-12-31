@@ -1722,3 +1722,7 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 ## 2026-12-31T20:55+08:00 文档快车道落 e821beaceab（9a31304a87 + internal/work 14 文件 79/10）；1361/1362/1363 卡上尖
 - `docspush-6` = origin/integration `9a31304a87` + merge docsmerge（`--no-ff`“Land the work records and the card openings after the promotion”）；`origin/integration..docspush-6` 只 internal/work 14 文件 +79/−10（无 internal/ 之外）；push 过钩子（moved-entries 0/0/0、9273 同前），integration 现 **`e821beaceab`**；docsmerge ff 到 e821beaceab、docspush-6 删。含：1360 关；1361/1362/1363 开卡；1269/1216/1291/1347A/1339 读数；各线 next 修正（去 481/482 旧字）。lane-fmt/lane-exec-unify 重绑 1362/1361，nvm-residual 交 1351 后绑 1363。
 - 批十二（seat-2，20:41 起，基 9a31304a87）在编；daily-all 在跑（钉 T）。
+
+## 2026-12-31T20:58+08:00 批十二第一趟 20:41 被 guard 拒（1352 笔一 check-edge-kind-layer 0→2）；20:50 重起 6 条
+- 第一趟（20:41，seat-2，基 9a31304a87，5 条=1347u2/1269/1339/1352p1/1192）：**被 guard 闸拒**，exit 2、pushed=False、builds=0（未编译、2.9 分钟止）；`check-edge-kind-layer` 合并树 `0214b88afc` 上 0→2：`src/stdlib/graph/read.cpp:2153 syncInputsOf`、`:2154 orderInputsOf` “read outside the semantic layer”；基 9a31304a87 为 0 → **1352 笔一引入**（lane 交回“pre-existing 2 above baseline”是误读）；账记 1352 笔一。
+- **20:50 重起批十二**（基 `e821beaceab`，6 条）：1347 单元2 `c9bdee1bf0`、1269 `98db452d88`、1339 四修 `0de88c21f9`、1192 `c72b0820a2`、1216 `6a08a5d67a`、1291 `76165dd724`；**1352 笔一剔除待修**；1347 单元3 A（`5d693e7712`）与单元2 在 `graph_encode.cpp`/`program.h`/`draft_session.cpp` 真冲突（同卡两单元）→ 批十三；1280×1269（split_internal.h）→ 批十三。批十三候选：1280、1283、1337、1284#1、1347A、1348（+1355）、1351、850、1341、1352 笔一修后。

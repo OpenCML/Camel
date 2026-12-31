@@ -721,3 +721,8 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - `-Changed -Backends all` run `20261231_203216_42768_653y`：**total 9094 / pass 9045 / fail 20 / skip 29 / skipped by build 24**，`[NEW] 0` vs 427（0 owned by a standing card），exit 1 因 20 旧红；provenance `6a08a5d67a… sha256 37f56e333823`；四后端都跑（nvm 1839、fvm 1448、jit 1035、prl 1016；`rules.when_on_every_backend` 4/4）；目标例 `draft_four_facts`、`rules.when_commute` 过。20 红全旧：`graph_read_facts.pure_function_reads_graph`（T 与 03c81 同红）、`open_shape_loop_round_counts`×2、`autodiff.two_loops`×2、`loop_collect_*`、ONNX export、runtime blocks、`camel_inline.fs_copies_order` 等。
 - AST：只读 `[PASS] frontend.ast_record_changed`（run `20261231_202934_34200_4spg`）；tip 上重录 `6766 lines, 0 added and 0 removed`、AST_UPDATE_EXIT 0、树净未改提交；guards 0；traces 0（commits 0 traces）。
 - 下一步：笔二在新枝上叠 1352 笔一尖 `d2bcdab604`，然后笔三。**1216 入批十三**。
+
+## 2026-12-31T20:58+08:00 1352 笔一被 guard 拦（read.cpp:2153/2154 edge-kind 读越层）；批十二剔除待修
+- 批十二第一趟（20:41）合并树 `0214b88afc`：`check-edge-kind-layer` 0→2，`src/stdlib/graph/read.cpp:2153 syncInputsOf`、`:2154 orderInputsOf` 两条 “read outside the semantic layer”；基 `9a31304a87` 为 0 → 笔一新引入（交回页里 “guards overage pre-existing” 是误读）。批十二剔除 1352 笔一待修（否则该批全退）。
+- 已告 lane-fact-query：① 两处 edge-kind 调用改回语义层（不绕 guard、不改基线）；② 本地 guards 到 0 above baseline，重跑 -Changed（快层对 427）与 AST/traces；③ 换底到届时尖重读后交回；**笔二不叠**、等笔一落点后从新尖起。
+- 1352 卡仍开（笔一/二/三）；1216（`6a08a5d67a`）已入 20:50 重起的批十二。
