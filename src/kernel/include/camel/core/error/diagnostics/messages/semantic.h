@@ -586,6 +586,14 @@ enum class SemanticDiag : uint32_t {
     /// An action rule's block answers the node that takes the place of the matched value; any other type is refused at the answer.
     RuleActionAnswerNotNode = 0x000253,
     RuleNotTopLevel         = 0x000255,
+    /// A rule's argument table writes more than one pack parameter: two runs of arguments have no one place to split.
+    RulePackCount = 0x000258,
+    /// A rule's pack parameter names no pack type parameter the head declares: nothing gives the run its length.
+    RulePackTypeNotParameter = 0x000259,
+    /// A rule's `const` parameter is written as a pack: one value is not a run of them.
+    RuleConstPackParam = 0x00025A,
+    /// A rule declares a pack parameter on a commutative operator: its operands are a multiset with no order for a run to match.
+    RulePackOnCommutativeOperator = 0x00025B,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.

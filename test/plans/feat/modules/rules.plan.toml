@@ -2018,3 +2018,52 @@ expect_diagnostic_line = 7
 expect_output_contains = ["No matching function found for argument types: <> (string, int, int, int)", "(name: string, two_way: bool, needs: int, consts: int, ...args) => Rule"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+
+[[tests]]
+name = "rules.pack_fixed_items"
+desc = "A pack parameter matches a run of arguments between fixed ones: `trim_middle` declares `first: int`, the pack `...xs: ...P`, `last: float` and a function `h` of the same shape, and its head calls `h(first, ...xs, last)`, so `alpha(1, 2, 3, 4.5)` in the target has a two-member run and `len(xs) == 2` holds. The right side hands the same arguments back around the pack, which the rule engine expands through the static call, and the program prints the same values it did before the rewrite. `beta` (ends in an `int`) and `gamma` (starts with a `float`) fit no instance and stay calls."
+case = "../../../cases/modules/rules/rule_pack_fixed_target.cml"
+args = ["${case}", "rule_pack_fixed_law::apply", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["rewrites 1\n", "10.5 10 11.0\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.pack_two_parameters_refused"
+desc = "A rule's argument table takes at most one pack parameter: `two_runs` declares two (`...xs: ...P, ...ys: ...Q`), and a run of arguments has no one place it could split into two. The second pack is refused where it is written (RulePackCount); the first is not reported."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_pack_two.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RulePackCount"
+expect_diagnostic_line = 7
+expect_output_contains = ["The rule 'two_runs' writes more than one pack parameter"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.pack_const_refused"
+desc = "A `const` parameter written with a pack type (`const xs: ...P`) is refused where it is written (RuleConstPackParam): a `const` parameter matches one constant value and the condition reads it as that value, while a pack parameter matches a run of nodes and reads them as one tuple."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_pack_const.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleConstPackParam"
+expect_diagnostic_line = 7
+expect_output_contains = ["The `const` parameter 'xs' of the rule 'const_run' is written as a pack"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.pack_on_commutative_operator_refused"
+desc = "A rule that declares a pack parameter for a commutative operator is refused where it is written (RulePackOnCommutativeOperator): `add_with_pack` has a `+` head on fixed `x` and `y` and declares `...xs: ...P`, and the operands of a commutative operator are a multiset with no order to read a run against. The rule that matches a run writes its head as a call (`h(...xs)`), which is no operator."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_pack_commutative.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RulePackOnCommutativeOperator"
+expect_diagnostic_line = 9
+expect_output_contains = ["The rule 'add_with_pack' declares a pack parameter on the operator", "which is commutative"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

@@ -99,6 +99,12 @@ struct GenericRuleInstance {
     const camel::runtime::GCGraph *when  = nullptr;
     /// The number of parameters of the condition, which is the arity of its node list.
     uint32_t whenArity = 0;
+    /// How many ports each of the rule's own parameters takes on the instance's left side, in the
+    /// order the declaration writes them: one for an ordinary parameter, and one per member for a
+    /// pack parameter (`...xs: ...P`), whose run was expanded into that many ports when the
+    /// instance was made. Empty for a rule that writes no pack (every parameter is one port); the
+    /// readers of the instance's Match record and of a `when` call fall back to one port each.
+    std::vector<uint32_t> paramPorts;
 
     /// The compile-time builder the right side was built with (`compile_graph_ptr_t`, a
     /// `shared_ptr<DraftGraphBuilder>`). Kept because a function value naming a graph is made from

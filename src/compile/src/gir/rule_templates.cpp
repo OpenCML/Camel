@@ -610,17 +610,41 @@ const FunctionType *calledParameterOf(const FunctionType &lhs, const GenericRule
     return nullptr;
 }
 
-bool sameType(Type *left, Type *right) {
-    return left == right || (left != nullptr && right != nullptr && left->equals(right));
+/// How many ports each of the rule's own parameters takes on an instance's left side: one for an
+/// ordinary parameter and one per member for a pack parameter (`...xs: ...P`), whose type expands
+/// into that many ordinary parameters when the instance's signature is rebuilt at the type tuple.
+/// In the declaration's parameter order, leaving out the `constas` parameters the rule's `with`
+/// values are: the list lines the rule's parameters up with the ports of its left side.
+std::vector<uint32_t>
+instanceParamPorts(const GenericRuleEntry &entry, const std::vector<Type *> &types) {
+    const FunctionType *left = signatureOf(entry.lhs, entry.lhsTemplate);
+    if (left == nullptr) {
+        return {};
+    }
+    camel::core::type::type_bindings_t bindings;
+    for (size_t i = 0; i < entry.typeParams.size() && i < types.size(); ++i) {
+        bindings.emplace_back(entry.typeParams[i], types[i]);
+    }
+    std::vector<uint32_t> ports;
+    for (size_t i = 0; i < left->normTypesCount(); ++i) {
+        if (left->normIsConstasAt(i)) {
+            continue;
+        }
+        Type *paramType = left->normTypeAt(i);
+        uint32_t width  = 1;
+        if (camel::core::type::TypeCallType::isExpand(paramType)) {
+            Type *expanded = camel::core::type::substituteTypeVars(paramType, bindings);
+            if (expanded != nullptr && expanded->code() == TypeCode::Tuple) {
+                width = static_cast<uint32_t>(static_cast<TupleType *>(expanded)->size());
+            }
+        }
+        ports.push_back(width);
+    }
+    return ports;
 }
 
-void addCandidate(std::vector<Type *> &out, Type *type) {
-    for (Type *known : out) {
-        if (sameType(known, type)) {
-            return;
-        }
-    }
-    out.push_back(type);
+bool sameType(Type *left, Type *right) {
+    return left == right || (left != nullptr && right != nullptr && left->equals(right));
 }
 
 /// The node's type tuple candidates: the declared type parameters in their declaration order, with
@@ -652,14 +676,75 @@ std::vector<std::vector<Type *>> nodeTypeTuples(
     }
 
     if (const FunctionType *called = calledParameterOf(lhs, head); called != nullptr) {
-        if (node.operands.size() != called->normTypesCount()) {
-            return {};
+        // The call the head writes takes one operand per parameter of the function parameter it
+        // names. A function parameter that declares a pack (`h: (...P) => R`) takes a run of
+        // operands whose types are the members of the pack: the fixed parameters before and after
+        // the pack are matched with the operands at their positions, and the pack is bound to the
+        // pack of the run's operand types. The length is the run's, known here before the rule
+        // instance is made (graph.cn.md 3.1, rules.cn.md section 2).
+        size_t expandAt = called->normTypesCount();
+        for (size_t i = 0; i < called->normTypesCount(); ++i) {
+            if (!camel::core::type::TypeCallType::isExpand(called->normTypeAt(i))) {
+                continue;
+            }
+            if (expandAt != called->normTypesCount()) {
+                // Two packs in one function parameter's signature: no one split of the operands.
+                return {};
+            }
+            expandAt = i;
         }
         camel::core::type::type_bindings_t trial = bindings;
-        for (size_t i = 0; i < node.operands.size(); ++i) {
-            if (node.operands[i] == nullptr ||
-                !camel::core::type::unifyTypeVars(called->normTypeAt(i), node.operands[i], trial)) {
+        if (expandAt == called->normTypesCount()) {
+            if (node.operands.size() != called->normTypesCount()) {
                 return {};
+            }
+            for (size_t i = 0; i < node.operands.size(); ++i) {
+                if (node.operands[i] == nullptr || !camel::core::type::unifyTypeVars(
+                                                       called->normTypeAt(i),
+                                                       node.operands[i],
+                                                       trial)) {
+                    return {};
+                }
+            }
+        } else {
+            const size_t fixedBefore = expandAt;
+            const size_t fixedAfter  = called->normTypesCount() - expandAt - 1;
+            if (node.operands.size() < fixedBefore + fixedAfter) {
+                return {};
+            }
+            const size_t run = node.operands.size() - fixedBefore - fixedAfter;
+            std::vector<Type *> members;
+            members.reserve(run);
+            for (size_t i = 0; i < node.operands.size(); ++i) {
+                if (node.operands[i] == nullptr) {
+                    return {};
+                }
+                if (i >= fixedBefore && i < fixedBefore + run) {
+                    members.push_back(node.operands[i]);
+                    continue;
+                }
+                const size_t at = i < fixedBefore ? i : expandAt + 1 + (i - fixedBefore - run);
+                if (!camel::core::type::unifyTypeVars(
+                        called->normTypeAt(at),
+                        node.operands[i],
+                        trial)) {
+                    return {};
+                }
+            }
+            // The pack the run fills: every type variable the expand writes that the rule declares
+            // is bound to the pack of the members. `h: (...P) => R` binds `P`; the rule's own pack
+            // parameter (`...xs: ...P`) names the same pack, and its run is this one.
+            std::vector<std::string> packNames;
+            camel::core::type::collectTypeVars(called->normTypeAt(expandAt), packNames);
+            Type *packType = camel::core::type::TypeCallType::makePack(members);
+            for (const std::string &packName : packNames) {
+                if (std::find(entry.typeParams.begin(), entry.typeParams.end(), packName) ==
+                    entry.typeParams.end()) {
+                    continue;
+                }
+                if (camel::core::type::findTypeBinding(trial, packName) == nullptr) {
+                    trial.emplace_back(packName, packType);
+                }
             }
         }
         if (called->hasExitType()) {
@@ -912,6 +997,9 @@ size_t instanceAt(
     instance.withText  = withText;
     instance.boundKey  = boundKey;
     instance.boundText = boundText;
+    // How many left-side ports each of the rule's own parameters takes: a pack parameter takes one
+    // per member of the pack, the length the operand types fixed before the instance was made.
+    instance.paramPorts = instanceParamPorts(entry, types);
     auto *owner        = static_cast<Builder *>(entry.owner);
     compile_graph_ptr_t lhs, rhs, when;
     // The condition is asked *before* the instance is made, and its answer is what decides whether

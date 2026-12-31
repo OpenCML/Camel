@@ -69,7 +69,10 @@ void ParserImpl::parseRuleDeclRest(size_t m) {
     if (cur_ == TK::ColonColon && (peek(1) == TK::Lt || peek(1) == TK::LAngle)) {
         parseTypeParams();
     }
-    parseParentParams(false, false, true);
+    // A rule's parameter table may write one pack parameter (`...xs: ...P`): the other form of
+    // the rest marker, whose parameter is an ordinary named parameter of a pack type. The
+    // declaration builder reads which spelling it is and refuses the forms that are not a pack.
+    parseParentParams(true, false, true);
     // The applicability condition, between the parameters and the body: it is part of the
     // signature (design principles 6.4), written in the same position a function writes it in.
     if (atWord(0, "when")) {

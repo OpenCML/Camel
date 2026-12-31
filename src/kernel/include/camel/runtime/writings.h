@@ -359,6 +359,13 @@ struct Rule {
     /// instantiated from the values its left side matched finds each bound name here.
     std::vector<std::string> paramNames;
     std::vector<uint8_t> constParams;
+    /// How many ports of the left side each parameter takes, in the rule's parameter order: one
+    /// for an ordinary parameter and one per member for a pack parameter (`...xs: ...P`), whose run
+    /// the instance expanded into that many ports. Empty when the rule writes no pack, one port
+    /// each. `constParams` is indexed by port, and parameter `i` begins at the sum of the widths
+    /// before it; a metric's field for a pack parameter holds the array of the handles its ports
+    /// matched (`Node[]`).
+    std::vector<uint32_t> paramPorts;
     bool generic = false;
     /// Makes the rule again for the values a match bound to its parameters, when its right side
     /// is a template over those values (a `static loop` whose rounds the left side matched). It

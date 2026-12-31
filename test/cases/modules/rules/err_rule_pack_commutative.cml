@@ -1,0 +1,11 @@
+/**
+ * A rule for `+` that declares a pack: the operands of a commutative operator are matched as a
+ * multiset with no order to read a run of them against (graph.cn.md 3.1, rules.cn.md section 2).
+ * A rule that matches a run writes its head as a call (`h(...xs)`), which is no operator; here
+ * the head is `+` on fixed `x` and `y` and the pack is empty (`len(xs) == 0`), and it is refused
+ * all the same because the operator's operands have no order to read the pack's place in.
+ */
+
+rule add_with_pack::<...P>(x: int, y: int, ...xs: ...P) when len(xs) == 0 {
+    x + y => x
+}

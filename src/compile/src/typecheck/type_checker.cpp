@@ -4213,6 +4213,60 @@ struct TypeChecker::Impl {
                 }
             }
             record->resultType = declaredExit;
+            // The packs this instance's signature expands into named parameters: a rule side's
+            // template parameter written `...P` became one parameter per member of `P` when the
+            // instance's signature was rebuilt at its type bindings, and the body reads the
+            // parameter's name as the tuple of those members, as a lambda reads its completed
+            // pack. The members and where they begin are read from the declaration's signature
+            // with the instance's bindings applied, over the ordinary parameters (the `constas`
+            // parameters of `with` values are not ports). A pack of no members (a call with no
+            // argument for it) is the empty tuple here and binds the name too. A condition takes
+            // its pack as the array of the nodes of the run (`Node[]`, not an expand) and does not
+            // come through this path.
+            std::vector<gct::TypedTree::LambdaPack> packs;
+            std::vector<std::pair<std::string, Type *>> packBindings;
+            if (tmpl != nullptr && tmpl->funcType != nullptr) {
+                const camel::core::type::FunctionType *declared = tmpl->funcType;
+                size_t port                                     = 0;
+                const bool hasNames = declared->hasArgNames() &&
+                                      declared->argNamesCount() ==
+                                          declared->withTypesCount() + declared->normTypesCount();
+                for (size_t i = 0; i < declared->normTypesCount(); ++i) {
+                    if (declared->normIsConstasAt(i)) {
+                        continue;
+                    }
+                    Type *paramType = declared->normTypeAt(i);
+                    if (!camel::core::type::TypeCallType::isExpand(paramType)) {
+                        ++port;
+                        continue;
+                    }
+                    Type *expanded = camel::core::type::substituteTypeVars(paramType, bindings);
+                    std::vector<Type *> members;
+                    if (expanded != nullptr && expanded->code() == TypeCode::Tuple) {
+                        auto *tuple = static_cast<TupleType *>(expanded);
+                        members.reserve(tuple->size());
+                        for (size_t k = 0; k < tuple->size(); ++k) {
+                            members.push_back(tuple->typeAt(k));
+                        }
+                    }
+                    if (hasNames) {
+                        const std::string name(declared->argNameAt(declared->withTypesCount() + i));
+                        gct::TypedTree::LambdaPack pack;
+                        pack.name    = name;
+                        pack.members = members;
+                        pack.inWith  = false;
+                        pack.first   = port;
+                        packs.push_back(std::move(pack));
+                        packBindings.emplace_back(name, TupleType::create(members));
+                    }
+                    port += members.size();
+                }
+            }
+            if (!packs.empty()) {
+                if (gct::TypedTree::TypedNode *typed = writableRecord(copy); typed != nullptr) {
+                    typed->packs = std::move(packs);
+                }
+            }
             walkFunctionBody(
                 copy,
                 funcType,
@@ -4221,7 +4275,8 @@ struct TypeChecker::Impl {
                 false,
                 copy,
                 checkerTriggered,
-                constas);
+                constas,
+                &packBindings);
             // A signature that leaves its result open states it by the checked body: the selected
             // arm of a value `match type`, or the body's direct return. An open or differing body
             // leaves the result unknown here rather than guessing one.

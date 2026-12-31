@@ -13,10 +13,11 @@
 namespace camel::parse::ast {
 
 /// The type a rule parameter gives a `Match<rule>` field: a value or body parameter is a handle
-/// of the node it matched, a `const` parameter its value, and a function parameter the function
-/// value it matched. The fields are read from the declaration while it is still AST, before the
-/// compiler builds the rule's graphs.
-enum class RuleFieldKind : uint8_t { Value, Const, Function };
+/// of the node it matched, a `const` parameter its value, a function parameter the function
+/// value it matched, and a pack parameter the array of the handles one run of arguments was
+/// matched to (`Node[]`). The fields are read from the declaration while it is still AST, before
+/// the compiler builds the rule's graphs.
+enum class RuleFieldKind : uint8_t { Value, Const, Function, Pack };
 
 /// One parameter of a rule, as a `Match<rule>` field. `type` is the declared type when its
 /// field carries a value (a `const` parameter or a function parameter of a non-generic rule);
