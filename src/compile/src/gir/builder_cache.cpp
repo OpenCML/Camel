@@ -82,6 +82,7 @@ Reference defaultImportNamespace(const std::string &path);
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_block.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_env_tables.h"
 #include "camel/utils/log.h"
 #include "camel/utils/path.h"
 #include "camel/utils/sha256.h"
@@ -401,7 +402,7 @@ void recordNestedGraphTables(
         }
         const std::string &module = topModules[topOfFlat[flat]];
         if (!module.empty()) {
-            program.recordGraphTableModule(graph->id(), module);
+            camel::runtime::ProgramEnvTables(program).recordGraphTableModule(graph->id(), module);
         }
     }
 }

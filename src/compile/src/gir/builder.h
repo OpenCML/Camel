@@ -3412,6 +3412,12 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// part of it; a function it calls is its own body and is built as one.
     bool buildingRuleRightSide_ = false;
     bool buildingRuleRightSide() const { return buildingRuleRightSide_; }
+    /// Whether the body being built is a rule's side (its left or right side): there a call may
+    /// write a pack in the middle of its arguments (`h(first, ...xs, last)`), the fixed items
+    /// matched from both ends of the target's argument list (rules.cn.md section 2). An ordinary
+    /// call still writes its rest argument last.
+    bool buildingRuleSide_ = false;
+    bool buildingRuleSide() const { return buildingRuleSide_; }
     /// Whether the body being built is the declaration of a rule's right side that is not a
     /// template (an ordinary rule): a `static` step that cannot be done there is not an error --
     /// the application of the rule is void and `why_not` says why (principles 9.7; the reference,

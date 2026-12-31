@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-392 diagnostics: 366 errors, 26 warnings. 15 carry a machine-applicable edit, 377 say why they carry none.
+396 diagnostics: 370 errors, 26 warnings. 15 carry a machine-applicable edit, 381 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -332,6 +332,10 @@ prints one entry.
 | `0x03000255` | [SemanticDiag::RuleNotTopLevel](#rulenottoplevel) | Error | no |
 | `0x03000256` | [SemanticDiag::TooManyStaticRounds](#toomanystaticrounds) | Error | no |
 | `0x03000257` | [SemanticDiag::LoopStreamCarriedState](#loopstreamcarriedstate) | Error | no |
+| `0x03000258` | [SemanticDiag::RulePackCount](#rulepackcount) | Error | no |
+| `0x03000259` | [SemanticDiag::RulePackTypeNotParameter](#rulepacktypenotparameter) | Error | no |
+| `0x0300025A` | [SemanticDiag::RuleConstPackParam](#ruleconstpackparam) | Error | no |
+| `0x0300025B` | [SemanticDiag::RulePackOnCommutativeOperator](#rulepackoncommutativeoperator) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10858,6 +10862,112 @@ func main() {
     let xs = loop for x in stream([1, 2, 3]) do { n = n + 1; n * 10 }
     println(xs->last)
     println(n)
+}
+```
+
+### RulePackCount
+
+`0x03000258` · Error · `SemanticDiag::RulePackCount`
+
+**Fix**
+
+None: choice: which run the pack is, and where the fixed parameters go around it, is the writer's
+
+**Message**
+
+```text
+The rule '{0}' writes more than one pack parameter: a run of arguments has no second place it could start.
+```
+
+**Help**
+
+```text
+A rule's argument table takes at most one pack parameter (`...xs: ...P`), with fixed parameters before and after it to say where the run begins and ends (`graph.cn.md` 3.1). Two packs leave the split between their runs open, so combine them into one pack or write a rule for one run.
+```
+
+**Example** (`test/cases/modules/rules/err_rule_pack_two.cml`, run as `camel test/cases/modules/rules/err_rule_pack_two.cml`)
+
+```camel
+rule two_runs::<...P, ...Q, R>(...xs: ...P, ...ys: ...Q, h: (...P) => R) when len(xs) == len(ys) {
+    h(...xs) => static h(...xs)
+}
+```
+
+### RulePackTypeNotParameter
+
+`0x03000259` · Error · `SemanticDiag::RulePackTypeNotParameter`
+
+**Fix**
+
+None: choice: which pack type parameter the run takes is the writer's
+
+**Message**
+
+```text
+The parameter '{0}' of the rule '{1}' is written as a pack, but its type is not a pack type parameter the rule declares.
+```
+
+**Help**
+
+```text
+How many members a rule's pack parameter matches is a length of the instance's type tuple, so the pack must name a type parameter the rule declares as a pack: write the parameter as `...xs: ...P` with `P` in the rule's `::<...P>` list. A pack type written out (`...int`) or left out has no length an instance could give it, and a rest parameter `...xs` without a pack type is a rest parameter of a function, not a pack of a rule.
+```
+
+*No example: no test small enough to show raises it.*
+
+### RuleConstPackParam
+
+`0x0300025A` · Error · `SemanticDiag::RuleConstPackParam`
+
+**Fix**
+
+None: choice: whether the parameter drops `const` or becomes a constant of a value type is the writer's
+
+**Message**
+
+```text
+The `const` parameter '{0}' of the rule '{1}' is written as a pack.
+```
+
+**Help**
+
+```text
+A `const` parameter matches one constant value, and the rule's condition and right side read it as that value; a pack parameter matches a run of nodes and reads them as one tuple. A pack cannot be constant: write the parameter without `const`, or make it an ordinary `const` parameter of a value type.
+```
+
+**Example** (`test/cases/modules/rules/err_rule_pack_const.cml`, run as `camel test/cases/modules/rules/err_rule_pack_const.cml`)
+
+```camel
+rule const_run::<...P, R>(const xs: ...P, h: (...P) => R) {
+    h(...xs) => static h(...xs)
+}
+```
+
+### RulePackOnCommutativeOperator
+
+`0x0300025B` · Error · `SemanticDiag::RulePackOnCommutativeOperator`
+
+**Fix**
+
+None: choice: whether the rule keeps fixed operands or moves to a call head is the writer's
+
+**Message**
+
+```text
+The rule '{0}' declares a pack parameter on the operator '{1}', which is commutative.
+```
+
+**Help**
+
+```text
+The operands of a commutative operator are matched as a multiset, with no order to read a run of them against (`graph.cn.md` 3.1, `rules.cn.md` section 2). A pack's fixed arguments before and after it, and the tuple the condition and right side read, need the order the arguments are written in; a rule for a commutative operator writes its operands as fixed parameters. To match a run of a call's arguments, write the rule on a call head (`h(...xs)`) instead.
+```
+
+**Example** (`test/cases/modules/rules/err_rule_pack_commutative.cml`, run as `camel test/cases/modules/rules/err_rule_pack_commutative.cml`)
+
+```camel
+rule add_with_pack::<...P>(x: int, y: int, ...xs: ...P) when len(xs) == 0 {
+    x + y => x
 }
 ```
 

@@ -1,0 +1,9 @@
+/**
+ * Two pack parameters in one rule's parameter table: a run of arguments has no one place to split
+ * into two, so the second pack is refused where it is written (graph.cn.md 3.1, rules.cn.md
+ * section 2).
+ */
+
+rule two_runs::<...P, ...Q, R>(...xs: ...P, ...ys: ...Q, h: (...P) => R) when len(xs) == len(ys) {
+    h(...xs) => static h(...xs)
+}

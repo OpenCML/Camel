@@ -642,3 +642,7 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 
 ## 2026-12-31T21:15+08:00 1347 单元2 随批十二落 T12（`082d00f25a`）；A 换底 T12 解五处重叠；C 在做
 - 批十二（T12 `ee1ceb1f9e`）合 **1347 单元2**（`082d00f25adf`；program graph hold）；1347 卡保持开（A/C）。**A `5d693e7712`** 对 T12 merge-tree rc=1，撞 `graph_encode.cpp`/`program.h`/`draft_session.cpp`/`program.cpp`/`shared_table.cpp`（与 u2 落地的重叠）→ lane-stream-s3-fuse 换底 T12、取 u2 版本 + A 的 hunk、重跑读数后重交回（批十三）；**C**（context runtime facts）在做。批十三预检：1283 `75c230f1df` 净；1354 第一步在补读数；1341 在办；1351 在办。
+
+## 2026-12-31T21:28+08:00 1354 第一步：缓存命中路径未修好（预生成缓存被路径拒→源码重编）；1347 并入 1216 的 graph.h 四函数
+- **1354 第一步（lane-graph-fuse）**：见 release 同日条——预生成 	iles.cmc 因 record 依赖路径≠安装路径被 cache 拒→源码重编；同一安装运行期写 __cmc__ 后 	iles::gpu(0) 命中即红。-Changed 与合并核对等缓存结论后再发；本提交内补缓存命中路径（若与 step1 同根因：声明模式/访问在记录读回丢了→记录里带上并在读回用）；读数须含「运行期写 __cmc__ 后二次 supported 绿」；22:00 前补不动须报根因+范围。seat-1 查 20:14 F 绿是否有运行期写缓存记录。
+- **1347 并入 1216 余留（D-1231-184 三）**：1216 往 graph.h 加的四函数只 acts.cpp 用→挪单独小头文件，并进 1347（已告 lane-stream-s3-fuse；交回单列/下一单元）。

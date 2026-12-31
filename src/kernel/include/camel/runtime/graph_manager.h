@@ -130,14 +130,14 @@ class GCGraphManager {
     /// closure program that holds it. A draft or a session's working copy is skipped, so a
     /// committed graph copied into one still answers its committed program. When `valueTable` is
     /// given, the manager records the program that attached the table's set
-    /// (`Program::setEnvTables`, `programOfEnvTable`): two program versions can hold the same graph
-    /// while only the value's own program carries the table it was made with, so that owner answers
-    /// when it is facts-visible and holds the graph -- a published program, a closure program, or
-    /// the program a pass runs on while it runs. Only the graph-only answer is used when the owner
-    /// is not facts-visible or does not hold the graph. The graph-only answer is the newest holder
-    /// the manager indexed for that graph when the program became readable (`publish`,
-    /// `noteFactsProgram`), in the order the programs became readable; no list of programs is
-    /// walked for it. A graph the manager never indexed has no holder to name.
+    /// (`ProgramEnvTables::setEnvTables`, `programOfEnvTable`): two program versions can hold the
+    /// same graph while only the value's own program carries the table it was made with, so that
+    /// owner answers when it is facts-visible and holds the graph -- a published program, a closure
+    /// program, or the program a pass runs on while it runs. Only the graph-only answer is used
+    /// when the owner is not facts-visible or does not hold the graph. The graph-only answer is the
+    /// newest holder the manager indexed for that graph when the program became readable
+    /// (`publish`, `noteFactsProgram`), in the order the programs became readable; no list of
+    /// programs is walked for it. A graph the manager never indexed has no holder to name.
     const Program *
     programForFacts(const camel::graph::Graph &graph, const EnvTable *valueTable = nullptr) const;
     /// Visits every published program the manager holds, newest first, under one hold of the graph
@@ -174,17 +174,18 @@ class GCGraphManager {
     void unpin(const Program *program);
 
     /// Registers an environment table set and its tables with the graph-space sweep: a set a
-    /// Program attaches (`Program::setEnvTables`) is noted here, so the sweep can free the tables
-    /// and the set nothing marks. The attaching program is recorded as the owner of the set, of
-    /// its root table and of each of its tables: the tables name no program themselves, and this
+    /// Program attaches (`ProgramEnvTables::setEnvTables`) is noted here, so the sweep can free the
+    /// tables and the set nothing marks. The attaching program is recorded as the owner of the set,
+    /// of its root table and of each of its tables: the tables name no program themselves, and this
     /// record is how a value's table names the program it was made in (`programForFacts`). The
     /// program's root table is the table its entry value reads its names in: the graph of the
     /// program's root is no entry of a module table, so the root table is recorded with the set
     /// rather than looked up among the others.
     void
     noteEnvTableSet(const EnvTableSet *tables, const EnvTable *rootTable, const Program *program);
-    /// The table set the program `program` attached (`Program::setEnvTables`), or nullptr when it
-    /// attached none or has been freed. This is the one record a Program reads its table set from.
+    /// The table set the program `program` attached (`ProgramEnvTables::setEnvTables`), or nullptr
+    /// when it attached none or has been freed. This is the one record a Program reads its table
+    /// set from.
     const EnvTableSet *envTableSetOf(const Program *program) const;
     /// The root table recorded for `program` with its table set, or nullptr.
     const EnvTable *envTableRootOf(const Program *program) const;
@@ -197,9 +198,9 @@ class GCGraphManager {
     /// keeps its tables alive. A program that attached none is left alone.
     void traceAttachedTables(
         const Program *program, const camel::core::rtdata::Object::RefRelocator &relocate);
-    /// The program that attached `tables` (`Program::setEnvTables`), or nullptr when no program
-    /// did. A set belongs to one program; the returned program may have been freed since the
-    /// attach (the set outlives it), so a caller compares the pointer or asks the graph space
+    /// The program that attached `tables` (`ProgramEnvTables::setEnvTables`), or nullptr when no
+    /// program did. A set belongs to one program; the returned program may have been freed since
+    /// the attach (the set outlives it), so a caller compares the pointer or asks the graph space
     /// before reading it.
     const Program *envTableSetOwner(const EnvTableSet *tables) const;
     /// The program that attached the set `table` is in, or nullptr when no program did. The table

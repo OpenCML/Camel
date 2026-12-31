@@ -1,0 +1,28 @@
+/**
+ * A rule whose pack sits between two fixed parameters: `trim_middle` matches a call whose first
+ * argument is an `int`, whose last is a `float`, and whose middle run is the pack `P`
+ * (`...xs: ...P`). The run has two members on a call of `rule_pack_fixed_target.cml`, which the
+ * condition reads as the array of the nodes they matched (`len(xs) == 2`), and the right side
+ * calls the same function with the same arguments written out around the pack. A call that ends
+ * in an `int`, or starts with a `float`, has no instance and is left as written.
+ */
+
+import { NodeKind, kind, callee, recursive, declaration_tags } from graph
+import { Rule, rewrite, run } from rewrite
+
+rule trim_middle::<...P, R>(first: int, ...xs: ...P, last: float, h: (first: int, ...P, last: float) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 && len(xs) == 2 {
+    h(first, ...xs, last) => static h(first, ...xs, last)
+}
+
+/// Applies the rule to the target and reports how many rewrites it made; the program then runs.
+export func apply::<F>(f: F) => F! spelling sync {
+    return match f->run<[trim_middle], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            println('rewrites', r.rewrites)
+            return r.result
+        }
+    }
+}

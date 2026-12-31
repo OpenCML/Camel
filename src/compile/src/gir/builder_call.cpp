@@ -1025,9 +1025,13 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             expectedValueType_,
             wanted && !containsTypeVar(wanted) ? wanted : nullptr);
         if (gct->at(i)->type() == GCT::NodeKind::SPRD) {
-            // `..e`: the elements are arguments of their own. The marker is last, so nothing
-            // follows that could be mistaken for an element.
-            if (i + 1 != gct->size()) {
+            // `..e`: the elements are arguments of their own. An ordinary call writes its rest
+            // argument last, so nothing follows that could be mistaken for an element. A rule's
+            // side writes the pack where the pattern or the replacement puts it: `h(first, ...xs,
+            // last)` matches and writes the fixed items from both ends of the target's arguments
+            // (rules.cn.md section 2), so there the spread may stand in the middle and the items
+            // written after it are arguments of their own as well.
+            if (i + 1 != gct->size() && !buildingRuleSide()) {
                 const GCT::node_ptr_t operand = gct->at(i)->at(0);
                 diags_->of(SemanticDiag::RestArgumentNotLast)
                     .atOrigin(operand->origin() != 0 ? operand->origin() : gct->origin())

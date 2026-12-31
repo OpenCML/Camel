@@ -521,6 +521,11 @@ class TypedTree {
         /// not settled yet (a template body's type variable; a call argument whose call has not
         /// been selected).
         std::optional<LambdaCompletion> lambda;
+        /// The packs an instance's signature expanded into named parameters (`...P`, `...Node<P>`):
+        /// the completed signature holds one parameter per member from `first` on, named
+        /// `<name>_0`, `<name>_1`, ..., and the body reads the name as the tuple of them. Filled by
+        /// the checker where the instance is made; empty when the instance expands no pack.
+        std::vector<LambdaPack> packs;
         /// The declaration identity text of a compile-time callable `with` argument: a generic
         /// template's or an overload group's identity text (`module::name`), a local function or
         /// function group's own text (`module::name#<chain>.<ordinal>`, the chain of the named

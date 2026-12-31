@@ -10572,6 +10572,35 @@ store: the walk reads the same shared view the published graph is read through.
 - With effects: uses [g, graph].
 - Example: `effects(func (x: int) => int { x + 1 }).external`
 
+#### `describe`
+
+```camel
+describe: (f: F) => GraphFacts uses graph when is_function::<F>()
+```
+
+The function's reachable graphs as ordinary records and arrays, its own graph first. Nodes are
+in canonical order and name one another by indices in the same graph; a call names its callee
+graph by an index in `graphs`. The data carries no handle or identity, so it stays usable
+outside the block: a whole-graph analysis reads it once instead of asking a query per node and
+per field. The one native call walks every reachable graph and every node once.
+
+- With effects: uses graph.
+- Example: `describe(func (x: int) => int { x + 1 }).graphs[0].nodes->len`
+
+#### `same`
+
+```camel
+same: (f: F, g: F) => bool uses graph when is_function::<F>()
+```
+
+Whether two function values are the same graph. An `edit` block that changes nothing hands
+back the function it was given, so its result is the same graph as its input; a block that
+changed something is a new graph. The read is native and stays outside a block: no handle, no
+view.
+
+- With effects: uses graph.
+- Example: `same(func (x: int) => int { x + 1 }, func (x: int) => int { x + 1 })`
+
 #### `footprint`
 
 ```camel

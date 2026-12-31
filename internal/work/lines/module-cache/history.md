@@ -914,3 +914,16 @@
 ## 2026-12-31T17:49+08:00 关卡 C-1216-1265（ee06987ae4）：落第七批（1317 同批）；1265 记录补丁在，见 history
 
 ## 2026-12-31T21:11+08:00 关卡 C-1216-1291（ee1ceb1f9e）：随批十二落 T12（ee1ceb1f9e）；-Changed 6464=6446/5/12 NEW 0；-Check exit 0、guards 0
+
+## 2026-12-31T21:28+08:00 D-1231-176：1291 后续开卡 1364（记录解码一次、两路共用）；排下一张、等空车道
+- 1291 已落 T12 关。D-1231-176：1291 后仍有两处判——一条记录解码一次、两路共用解出的结果。DM 读 uilder_cache.cpp（05c68f6708）：ecordProblem 收了大部分核对，但取接口事实那条路还自己判坏（约 4890 行枚举变体形状不对 continue、注说由事实路拒；约 5678–5692 事实路才拒）→结论空、函数体路照样命中、info.hit 真、写回处（约 9059）跳过，坏条目永远换不掉；同类：operator 默认值读不回、聚合常量类型不符、标签与资源事实读不回；且命中变贵（声明接口/每行/类型表/签名各解两遍）。
+- 做法（卡 C-1216-1364）：把「先核对、再各自解码」改成「解码一次，解不出就是坏」——进记录时一次解出行/类型/签名/默认值/标签资源事实，得解好的记录或一句坏的原因；两路只收解好的记录、不再有判「记录自身坏」的分支，类型上拿不到未解文本；两路只剩与当前程序有关的比对（名字撞、导入的类型在不在），不中记「键变」一类、坏记录另写；同一错文只写一处。先写四例：上面四种各改坏一条记录，第一次运行重编并覆盖、第二次命中（现为二次仍不命中）。判据：四例绿；命中一单位每行只解码一次（计数探针，不进产品）；热命中毫秒不慢于 1291 前（报两数）；本文件净行数为负（收回 1291 净增 400 行）。
+- 排法：按 DM「按各线次序排、不停在做活、有车道空出来时再接」→ module-cache 下一张 1364；候选 lane-nvm-residual（1351 交回后）或 lane-tools-cleanup（1362 交回后、1291 作者）；**与 1348/1355 的 uilder_cache.cpp 记录编解码同文件，开枝前先对区段、同处排它落点后**（已告 lane-kernel-tidy）。
+
+## 2026-12-31T21:38+08:00 D-1231-185：缓存命中 tiles::gpu(0) 非常量=老缺陷（429 同红，不挡 431）；真命中 0/46；卡 1370 交 nvm-residual 先于 1364
+- DM（185）：tiles::gpu(0) 命中缓存后不再是编译期常量，**单独看、不并进 1354**；三问：①430/427 安装各跑两次定新旧；②命中读侧缺什么（体没取到 vs 取到判不能编译期算；1354 读写归类是否进记录）；③预生成缓存被依赖路径拒=另一缺陷（标准库从未热命中），依赖改按模块名与内容记，量 51 模块几个真命中；谁修=接 1364 的车道先于 1364 整理；挡 431 看①。
+- **①（我跑，现成安装、零编译）**：**427 安装已被保留策略清掉**（host ~/retained/promotion 只留 430 9da9f85c、429 9cd3c7c、更旧 282ffc37；15579c03 全盘无）→ 用 **429 9cd3c7c** 对 **430 9da9f85ca2**（430 安装=/home/zjwei/retained/tree-2724191469/latest）。两者相同：清 __cmc__ 后 placement.cml std::gir std::nop 首跑 exit 0（写 __cmc__/prelude|tiles|types.cmc）；**二次 placement exit 1（2 错）、supported.cml std::nvm exit 1（1 错）**，均 SemanticDiag::TagArgumentNotConstant: The argument 'tiles::gpu(0)' of the tag 'on' is not a compile-time value.（placement.cml:9:2、24:6；supported.cml:8:2）。→ **429 也红=早于 430 的老缺陷，不挡 431**。
+- **②（lane-graph-fuse 定位，与我读数一致）**：cache-hit 的 	iles 函数由记录 n/decl 事实行声明（unctionsFromFacts），只取回 graph；signature 与 core.effects 正常、pure；但 ResolutionRecord::checkedBody/Declaration::definition 不是源码编译那份真 GCT body → 	agArgumentConstant→ConstantEvaluator::runExpression 折叠不成立 → null → TagArgumentNotConstant。**与 1354 的读写归类无关**（step1 不碰）。
+- **③（量）**：430 安装 stdlib 顶层 **46** 个 .cml、**46** 份预生成 .cmc（另 13 个非顶层 .cml 无预生成；不是 51）。带预生成缓存跑 placement 的 -vv：prelude、	iles 均 Module 'X' is not declared from the facts in its record: the record's imports are not the closure the program holds → declared from its source after the cache declined: facts ⇒ **真命中 0/46**（此趟只碰 2 个；同路径 decline 是共性）。
+- **处置**：卡 C-1216-1370（module-cache）交 **lane-nvm-residual**：1351 交回后**先 1370 再 1364**；1370 判据=读侧根因+可折叠体（保留可求值 checked body 或 tag 常量位回退缓存图求值）、依赖按模块名+内容记、真命中数前后各报、四后端/点名计划（compile/tags/placement、gpu/nofallback、tiles 计划）绿、-Changed NEW 0、规则 30 写清一处/旧路删净、guards/AST/traces、树净/底尖/merge-tree。**不挡 431**。
+- 1354：裁 **A**——graph-fuse 本提交只交 step1 + 缓存差异报告（根因如上），**不用试修 cache-hit**；Release 构建已成（2adf9a3b6d clean、852.8s、install /home/zjwei/retained/fn-values-r2-3186336508/latest），计划集排队中。

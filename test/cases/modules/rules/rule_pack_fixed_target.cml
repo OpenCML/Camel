@@ -1,0 +1,23 @@
+/**
+ * The program the pack rule of `rule_pack_fixed_law.cml` rewrites: `alpha` is called with four
+ * arguments (`int, int, int, float`) and has the shape `first: int, ...P, last: float` with a
+ * two-member run in the middle; `beta` ends in an `int` and `gamma` starts with a `float`, so
+ * the fixed items refuse them and only `alpha`'s call is rewritten. The values the program
+ * prints are the same before and after.
+ */
+
+func alpha(a: int, b: int, c: int, d: float) => float {
+    return float(a + b + c) + d
+}
+
+func beta(a: int, b: int, c: int, d: int) => int {
+    return a + b + c + d
+}
+
+func gamma(a: float, b: float, c: int, d: int) => float {
+    return a + b + float(c + d)
+}
+
+func main() sync {
+    println(alpha(1, 2, 3, 4.5), beta(1, 2, 3, 4), gamma(1.5, 2.5, 3, 4))
+}

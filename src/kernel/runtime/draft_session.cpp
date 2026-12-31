@@ -16,6 +16,7 @@
 #include "camel/runtime/graph_ref_check.h"
 #include "camel/runtime/graph_refs.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_env_tables.h"
 #include "camel/runtime/program_graph_hold.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
@@ -1505,7 +1506,7 @@ RuntimeGraphDraftSession::RuntimeGraphDraftSession(
     ASSERT(runtimeRoot_ != nullptr, "Runtime graph draft session requires a runtime root graph.");
     work_  = ProgramHold(*context_, context_->reserveProgram());
     *work_ = *program_;
-    work_->adoptEnvironmentTables(*program_);
+    camel::runtime::ProgramEnvTables(*work_).adoptEnvironmentTables(*program_);
 #ifndef NDEBUG
     // The safepoint check finds this session through DraftRootsDebug and reports the call site
     // when a draft is left unrooted. The session is a cell of its own so that a move of the
@@ -1542,7 +1543,7 @@ RuntimeGraphDraftSession::RuntimeGraphDraftSession(
     program_->setContext(context_->handle());
     work_  = ProgramHold(*context_, context_->reserveProgram());
     *work_ = *program_;
-    work_->adoptEnvironmentTables(*program_);
+    camel::runtime::ProgramEnvTables(*work_).adoptEnvironmentTables(*program_);
 #ifndef NDEBUG
     debugRoots_                               = std::make_unique<DraftRootsDebug>(std::format(
         "session #{} opened at {}:{} over program root '{}'",
@@ -2922,7 +2923,7 @@ void RuntimeGraphDraftSession::rebuildCommittedEnvTables(
     const EnvTable *baseRoot = base->rootTable();
     const EnvTable *mappedRoot =
         baseRoot != nullptr ? tables->table(baseRoot->moduleKey()) : nullptr;
-    committed->setEnvTables(tables, mappedRoot);
+    camel::runtime::ProgramEnvTables(*committed).setEnvTables(tables, mappedRoot);
 }
 
 void RuntimeGraphDraftSession::inheritDeliveredRevisions(const CommitEncoding &encoding) const {
@@ -3444,7 +3445,7 @@ void RuntimeGraphDraftSession::resetAfterCommit(
     runtimeRoot_ = program_->root();
     work_        = ProgramHold(*context_, context_->reserveProgram());
     *work_       = *program_;
-    work_->adoptEnvironmentTables(*program_);
+    camel::runtime::ProgramEnvTables(*work_).adoptEnvironmentTables(*program_);
     closureCache_.valid = false;
 #ifndef NDEBUG
     noteDraftsCleared(*debugRoots_);
@@ -3542,7 +3543,7 @@ GraphDraftGroup::GraphDraftGroup(
     // reads has direct calls written by name, and the group's program is the one a reader asks
     // for a graph it holds. It shares the load's immutable tables, exactly as a working copy
     // does, so those names resolve while the transform runs.
-    program_->adoptEnvironmentTables(*base);
+    camel::runtime::ProgramEnvTables(*program_).adoptEnvironmentTables(*base);
     camel::runtime::ProgramGraphHold(*program_).makeSatellite();
     // A copy does not carry that a commit recorded made graphs (`Program::operator=`), but a group
     // is made over the program an earlier transform of the same pass handed on -- the cut of a

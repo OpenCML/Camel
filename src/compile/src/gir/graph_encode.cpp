@@ -37,6 +37,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_refs.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_env_tables.h"
 #include "camel/runtime/program_graph_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
@@ -473,7 +474,9 @@ class EncodeSession {
         for (const PreparedGraph &prepared : prepared_) {
             if (!prepared.preloaded && prepared.source != nullptr &&
                 !prepared.source->tableModule().empty()) {
-                program_.recordGraphTableModule(prepared.runtimeId, prepared.source->tableModule());
+                camel::runtime::ProgramEnvTables(program_).recordGraphTableModule(
+                    prepared.runtimeId,
+                    prepared.source->tableModule());
             }
         }
         try {

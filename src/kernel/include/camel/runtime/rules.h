@@ -48,6 +48,12 @@ struct RuleSource {
     const GCGraph *rhs = nullptr;
     /// Per parameter: `const x: T`, which only matches a constant.
     std::vector<uint8_t> constParams;
+    /// How many ports of the left side each parameter takes, in the declaration's order: one for an
+    /// ordinary parameter and one per member for a pack parameter (`...xs: ...P`), whose run the
+    /// instance expanded into that many ports. Empty when the rule writes no pack: one port each.
+    /// `constParams` is per *port* of the left side (a pack's ports are no constant); a parameter
+    /// `i` starts at the sum of the widths before it.
+    std::vector<uint32_t> paramPorts;
     /// One of the instances of a generic rule: its fields in `Match<rules>` are handles even where
     /// an ordinary rule's field is the actual value (design 2.11).
     bool generic = false;

@@ -92,6 +92,7 @@
 #include "camel/runtime/graph_refs.h"
 #include "camel/runtime/install.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_env_tables.h"
 #include "camel/utils/install_layout.h"
 #include "camel/utils/path.h"
 #include "camel/utils/sha256.h"
@@ -763,7 +764,7 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     // construction table does, and link the unit's graphs into that.
     camel::runtime::Program &targetProgram = *targetContext->reserveProgram();
     targetProgram                          = *target;
-    targetProgram.adoptEnvironmentTables(*target);
+    camel::runtime::ProgramEnvTables(targetProgram).adoptEnvironmentTables(*target);
 
     auto reserveRange = [&](std::size_t count) -> camel::runtime::GraphId {
         const camel::runtime::GraphId first = targetContext->graphIds().allocate();

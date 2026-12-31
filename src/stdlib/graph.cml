@@ -60,6 +60,25 @@ export type RegionKind
 export type Effects
 export type Footprint
 export type Value = Node
+
+/// One region of a graph: the node whose arm, loop condition, loop body or other part it is, and
+/// which part. The body has no owner.
+export type RegionFact = { owner: int?, role: string }
+/// One node of a graph, in the canonical order, naming other nodes of the same graph by their
+/// positions in `GraphFact.nodes`: its inputs, its with-inputs, its waits and order edges, and the
+/// region it is in. `callee` is a position in `GraphFacts.graphs`; `op` is an operator's name,
+/// `value` a scalar constant's spelling, and `tags` its attributes. Indices are positions in this
+/// data, not identities. Its fields are `kind: NodeKind`, `op: string?`, `value_type: string`,
+/// `region: int`, `value: string?`, `inputs: int[]`, `with_inputs: int[]`, `waits: int[]`,
+/// `order: int[]`, `callee: int?`, `effects: Effects`, `movable: bool`, `may_fault: bool` and
+/// `tags: string[]`; the module builds and exports the record type.
+export type NodeFact
+/// One reachable graph: its parameter nodes, its exit node (null for a function that yields no
+/// value), its regions in region-id order and its nodes in canonical order.
+export type GraphFact = { params: int[], exit: int?, regions: RegionFact[], nodes: NodeFact[] }
+/// The function's own graph first, then the graphs it reaches; `tags` are the names written on the
+/// function's declaration.
+export type GraphFacts = { tags: string[], graphs: GraphFact[] }
 /// The bounds of a value as the range fact reads them: an interval of the node's value type.
 export type Interval<T> = { lo: T, hi: T }
 
@@ -566,6 +585,21 @@ export native func effects(g: Graph) => Effects uses [g, graph] from 'graph:effe
 // The handle form of `effects` reads the draft it is handed, so it stays before the commit. A
 // function value has no draft, so its read is an operator of its own naming only the graph.
 export native func effects::<F>(f: F) => Effects uses graph when is_function::<F>() from 'graph:effects_function'
+
+/// The function's reachable graphs as ordinary records and arrays, its own graph first. Nodes are
+/// in canonical order and name one another by indices in the same graph; a call names its callee
+/// graph by an index in `graphs`. The data carries no handle or identity, so it stays usable
+/// outside the block: a whole-graph analysis reads it once instead of asking a query per node and
+/// per field. The one native call walks every reachable graph and every node once.
+/// @example describe(func (x: int) => int { x + 1 }).graphs[0].nodes->len
+export native func describe::<F>(f: F) => GraphFacts uses graph when is_function::<F>() from 'graph:describe'
+
+/// Whether two function values are the same graph. An `edit` block that changes nothing hands
+/// back the function it was given, so its result is the same graph as its input; a block that
+/// changed something is a new graph. The read is native and stays outside a block: no handle, no
+/// view.
+/// @example same(func (x: int) => int { x + 1 }, func (x: int) => int { x + 1 })
+export native func same::<F>(f: F, g: F) => bool uses graph when is_function::<F>() from 'graph:same'
 
 /// What the code a node stands for does to the resources it reaches: for a LOOP or an EACH the
 /// nodes of the regions it owns -- one round -- and for any other node itself. The summary is the

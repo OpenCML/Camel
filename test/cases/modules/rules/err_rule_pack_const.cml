@@ -1,0 +1,9 @@
+/**
+ * A `const` parameter written with a pack type: a pack is a run of arguments matched in order, not
+ * one constant to match, so the parameter is refused where it is written (graph.cn.md 3.1,
+ * rules.cn.md section 2).
+ */
+
+rule const_run::<...P, R>(const xs: ...P, h: (...P) => R) {
+    h(...xs) => static h(...xs)
+}

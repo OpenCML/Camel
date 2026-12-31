@@ -1473,7 +1473,11 @@ Type *Builder::matchTypeForRuleSet(
         camel::core::type::StructTypeFactory factory;
         for (const camel::parse::ast::RuleMatchField &field : shape.fields) {
             Type *fieldType = nullptr;
-            if (shape.generic) {
+            if (field.kind == camel::parse::ast::RuleFieldKind::Pack) {
+                // A pack field holds the handles the run's members matched, one per member
+                // (`Node[]`, graph.cn.md 3.1); a zero-member run is the empty array.
+                fieldType = ArrayType::create(nodeType);
+            } else if (shape.generic) {
                 fieldType =
                     field.kind == camel::parse::ast::RuleFieldKind::Function ? graphType : nodeType;
             } else if (field.kind == camel::parse::ast::RuleFieldKind::Value) {

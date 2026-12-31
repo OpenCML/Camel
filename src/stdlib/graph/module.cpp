@@ -42,6 +42,7 @@ using camel::graphmod::factKernels;
 using camel::graphmod::footprintType;
 using camel::graphmod::HandleKind;
 using camel::graphmod::HandleType;
+using camel::graphmod::nodeFactType;
 using camel::graphmod::nodeKindType;
 using camel::graphmod::readKernels;
 using camel::graphmod::regionKindType;
@@ -156,6 +157,9 @@ class GraphModule final : public BuiltinModule {
         // The type of the value `footprint` gives: a structural type whose fields are `writes`,
         // `unknown` and `external`, named by the declaration of `footprint` in stdlib/graph.cml.
         camel::core::type::registerNativeType("graph", "Footprint", footprintType());
+        // The type of one node record `describe` gives: a structural type the graph module builds,
+        // exported under this name by the declaration of `NodeFact` in stdlib/graph.cml.
+        camel::core::type::registerNativeType("graph", "NodeFact", nodeFactType());
         // `Draft<F>`: the draft an edit block opens on a function of type `F`. It is the graph
         // handle -- the kernels take it as they take a graph -- and carries `F`, which is the type
         // its commit hands back. Registered without one: a declaration that states one (`Draft<F>`)
@@ -255,6 +259,8 @@ class GraphModule final : public BuiltinModule {
                 {"constant", true},
                 {"effects", true},
                 {"effects_function", true},
+                {"describe", true},
+                {"same", true},
                 {"shape_text", true},
                 {"shape_dims", true},
                 {"permissions", true},
@@ -447,6 +453,8 @@ class GraphModule final : public BuiltinModule {
                     {"sequence_use", readsGraph},
                     {"subscript_form", readsGraph},
                     {"effects_function", readsGraph},
+                    {"describe", readsGraph},
+                    {"same", readsGraph},
                     {"reads_written_slot", readsGraph},
                     {"attributes_merge", readsGraph},
                     {"ungated", readsGraph},

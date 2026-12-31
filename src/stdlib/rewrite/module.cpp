@@ -328,10 +328,16 @@ struct WhenCall {
     // context, which pins it for its own lifetime (rule_templates.cpp).
     const camel::runtime::Program *program = nullptr;
     const camel::runtime::GCGraph *graph   = nullptr;
-    /// The rule's own parameters, the condition's, and which of the rule's are `const`.
+    /// The rule's own parameters as the condition takes them (one per rule parameter, a pack one
+    /// parameter holding the array of its nodes), how many parameters the condition takes, and
+    /// which of the rule's ports are `const`: one flag per left-side port, a pack's ports clear.
     size_t own           = 0;
     size_t arity         = 0;
-    uint64_t constParams = 0;
+    std::vector<uint8_t> constParams;
+    /// How many ports of the left side each of the rule's parameters takes: one for an ordinary
+    /// parameter and one per member for a pack parameter. Empty when the rule writes no pack (one
+    /// port each).
+    std::vector<uint32_t> paramPorts;
     /// The name the messages use.
     std::string name;
 };
@@ -384,7 +390,43 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
                         : call.arity;
     const size_t own =
         rule != nullptr ? static_cast<size_t>(rule->lhs()->graph()->normPorts().size()) : call.own;
-    const uint64_t constParams = rule != nullptr ? rule->constParams() : call.constParams;
+    // Which ports are `const`: an ordinary rule's declaration bits say it per parameter, which is
+    // one port each; an instance carries the bits already expanded over its ports (a pack's ports
+    // are clear).
+    const uint64_t ruleConstParams = rule != nullptr ? rule->constParams() : 0;
+    const auto constAt             = [&](size_t port) -> bool {
+        return rule != nullptr ? port < 64 && ((ruleConstParams >> port) & 1) != 0
+                               : port < call.constParams.size() && call.constParams[port] != 0;
+    };
+    // Where each of the rule's parameters begins on the left side, and how many ports it takes:
+    // a pack parameter (`...xs: ...P`) takes one port per member of its run, and the condition
+    // takes it as the array of the nodes those ports matched (`Node[]`, graph.cn.md 3.1), while an
+    // ordinary parameter is one port and the handle it matched. The condition's signature says
+    // which of its own parameters is a pack's array.
+    const auto widthOf = [&](size_t p) -> uint32_t {
+        return rule == nullptr && p < call.paramPorts.size() ? call.paramPorts[p] : 1;
+    };
+    std::vector<uint32_t> portStarts(own, 0);
+    {
+        uint32_t next = 0;
+        for (size_t p = 0; p < own; ++p) {
+            portStarts[p] = next;
+            next += widthOf(p);
+        }
+    }
+    const ::Function *whenFunction = rule != nullptr ? rule->when() : nullptr;
+    const camel::runtime::GCGraph *conditionGraph =
+        whenFunction != nullptr ? whenFunction->graph() : call.graph;
+    const camel::core::type::FunctionType *conditionType =
+        conditionGraph != nullptr ? conditionGraph->funcType() : nullptr;
+    const auto packParamOf = [&](size_t p) {
+        if (p >= own || conditionType == nullptr || p >= conditionType->normTypesCount()) {
+            return false;
+        }
+        camel::core::type::Type *type = conditionType->normTypeAt(p);
+        const auto *array = type != nullptr ? camel::core::type::asArrayType(type) : nullptr;
+        return array != nullptr && HandleType::is(array->elemType(), HandleKind::Node);
+    };
     // The rule's name, read where it is needed: an ordinary rule's object moves under the
     // collector, an instance's name is part of the call description.
     const auto ruleName = [&]() -> std::string_view {
@@ -398,18 +440,20 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
     std::vector<slot_t> args;
     roots.reserve(arity);
     args.reserve(arity);
-    const auto constantOf = [&](size_t i) {
-        return i < match.vars.size()
-                   ? match.constant(static_cast<uint32_t>(i))
+    const auto constantOf = [&](size_t port) {
+        return port < match.vars.size()
+                   ? match.constant(static_cast<uint32_t>(port))
                    : std::optional<std::pair<slot_t, camel::core::type::Type *>>{};
     };
     // The `const` parameter the hidden node parameter `i` belongs to: the hidden ones follow the
-    // rule's own in the order of the `const` parameters, so it is the (i - own)-th of them.
+    // rule's own in the order of the `const` parameters, so it is the (i - own)-th of them, and a
+    // `const` parameter is one port (a pack is never `const`).
     const auto constParamOfNode = [&](size_t i) {
         const size_t wanted = i - own;
         size_t seen         = 0;
         for (size_t p = 0; p < own; ++p) {
-            if (p < 64 && ((constParams >> p) & 1) != 0) {
+            const uint32_t port = portStarts[p];
+            if (constAt(port)) {
                 if (seen == wanted) {
                     return p;
                 }
@@ -419,10 +463,12 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
         return SIZE_MAX;
     };
     for (size_t i = 0; i < arity; ++i) {
-        const bool isConst = i < 64 && ((constParams >> i) & 1) != 0;
         if (i < own) {
+            const uint32_t start = portStarts[i];
+            const uint32_t span  = widthOf(i);
+            const bool isConst   = constAt(start);
             if (isConst) {
-                const auto found = constantOf(i);
+                const auto found = constantOf(start);
                 if (!found) {
                     throw std::runtime_error(
                         std::format(
@@ -442,8 +488,35 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
                         : nullptr);
                 continue;
             }
+            if (packParamOf(i)) {
+                // The pack's run: the array of the handles its ports matched. The array is rooted
+                // before its members are made, because making a handle can collect.
+                const auto *conditionArray =
+                    camel::core::type::asArrayType(conditionType->normTypeAt(i));
+                ArrayType *arrayType = const_cast<ArrayType *>(conditionArray);
+                Array *array         = Array::create(mm::autoSpace(), span);
+                roots.push_back(
+                    std::make_unique<mm::RootHandle>(
+                        mm::autoSpace(),
+                        array,
+                        arrayType,
+                        "rewrite.whenPack"));
+                for (uint32_t k = 0; k < span; ++k) {
+                    const uint32_t at = start + k;
+                    const camel::runtime::gc_node_ref_t ref =
+                        at < match.vars.size() ? match.vars[at] : camel::runtime::kInvalidNodeRef;
+                    if (ref == camel::runtime::kInvalidNodeRef) {
+                        continue;
+                    }
+                    Handle *handle = nodeHandleOf(writings, ref);
+                    auto *array    = static_cast<::Array *>(roots.back()->get());
+                    array->set<Object *>(k, handle, arrayType);
+                    handle->releaseCount();
+                }
+                continue;
+            }
             const camel::runtime::gc_node_ref_t ref =
-                i < match.vars.size() ? match.vars[i] : camel::runtime::kInvalidNodeRef;
+                start < match.vars.size() ? match.vars[start] : camel::runtime::kInvalidNodeRef;
             Handle *handle = nodeHandleOf(writings, ref);
             roots.push_back(
                 std::make_unique<mm::RootHandle>(
@@ -455,7 +528,7 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
         }
         // A hidden node parameter: the node the `const` parameter it belongs to was bound to.
         const size_t constParam = constParamOfNode(i);
-        if (constParam == SIZE_MAX || !constantOf(constParam)) {
+        if (constParam == SIZE_MAX || !constantOf(portStarts[constParam])) {
             // A `const` parameter the left side does not use has no node to hand over: a node the
             // condition could read does not exist, and the rule says nothing about the program.
             throw camel::runtime::RuleCompileError(
@@ -465,7 +538,7 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
                     ruleName(),
                     i + 1));
         }
-        const camel::runtime::gc_node_ref_t bound = match.vars[constParam];
+        const camel::runtime::gc_node_ref_t bound = match.vars[portStarts[constParam]];
         if (bound == camel::runtime::kInvalidNodeRef) {
             throw camel::runtime::RuleCompileError(
                 std::format(
@@ -485,9 +558,17 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
     // Making a handle can collect: the arguments are read from the roots after the last one, so
     // each slot names where the collector put it, or the constant's bits.
     for (size_t i = 0; i < arity; ++i) {
-        if (i < own && i < 64 && ((constParams >> i) & 1) != 0) {
-            args.push_back(roots[i] != nullptr ? toSlot(roots[i]->get()) : constantOf(i)->first);
-            continue;
+        if (i < own) {
+            const uint32_t start = portStarts[i];
+            if (constAt(start)) {
+                args.push_back(
+                    roots[i] != nullptr ? toSlot(roots[i]->get()) : constantOf(start)->first);
+                continue;
+            }
+            if (packParamOf(i)) {
+                args.push_back(toSlot(roots[i]->get()));
+                continue;
+            }
         }
         args.push_back(toSlot(roots[i]->getAs<Handle>()));
     }
@@ -749,6 +830,40 @@ struct CompiledInstances {
     std::vector<bool> made;
 };
 
+/// The `const` bits of an instance's left side, one per port: the rule's mask says which of the
+/// rule's parameters are `const`, and a pack parameter (`...xs: ...P`) takes one port per member of
+/// its run, so the parameters are expanded the same way the instance's left side was. A pack is
+/// never `const` (the declaration refuses it), so its ports are clear; an ordinary parameter's port
+/// carries its bit.
+std::vector<uint8_t>
+instanceConstPorts(const RuleObject &rule, const GenericRuleInstance &instance) {
+    std::vector<uint8_t> ports;
+    if (instance.paramPorts.empty()) {
+        const size_t portCount = instance.lhs->normPorts().size();
+        ports.reserve(portCount);
+        for (size_t bit = 0; bit < portCount && bit < 64; ++bit) {
+            ports.push_back(static_cast<uint8_t>((rule.constParams() >> bit) & 1));
+        }
+        return ports;
+    }
+    const uint64_t mask = rule.constParams();
+    for (size_t i = 0; i < instance.paramPorts.size(); ++i) {
+        const uint32_t width  = instance.paramPorts[i];
+        const uint8_t isConst = width == 1 && i < 64 ? static_cast<uint8_t>((mask >> i) & 1) : 0;
+        ports.insert(ports.end(), width, isConst);
+    }
+    return ports;
+}
+
+/// How many parameters the condition of an instance takes of its own: one per rule parameter, a
+/// pack parameter as one parameter -- the array of the nodes its run matched -- where the left
+/// side takes one port per member of the run. Empty `paramPorts` is a rule without a pack, one
+/// port per parameter.
+uint32_t instanceWhenParams(const GenericRuleInstance &instance) {
+    return instance.paramPorts.empty() ? static_cast<uint32_t>(instance.lhs->normPorts().size())
+                                       : static_cast<uint32_t>(instance.paramPorts.size());
+}
+
 /// What one instance of a generic rule says, as the compiler of rules takes it: the graphs the
 /// context published for the type tuple, under the name the reports use (`add_zero<i32>`, so
 /// `explain` names the instance a step came from). There is no rule object behind an instance: the
@@ -769,14 +884,14 @@ camel::runtime::RuleSource instanceOf(
     source.lhs           = instance.lhs;
     source.rhs           = instance.rhs;
     source.action        = rule.action();
-    for (int bit = 0; bit < 64; ++bit) {
-        source.constParams.push_back((rule.constParams() >> bit) & 1);
-    }
+    source.paramPorts    = instance.paramPorts;
+    source.constParams   = instanceConstPorts(rule, instance);
     if (instance.when != nullptr) {
         source.whenArity = instance.whenArity;
         // The parameters of the condition that are the rule's own are its first ones, as for an
-        // ordinary rule: the condition takes them in the order the rule writes them.
-        source.whenNodesStart = static_cast<uint32_t>(instance.lhs->normPorts().size());
+        // ordinary rule: the condition takes them in the order the rule writes them, a pack as the
+        // array of its nodes.
+        source.whenNodesStart = instanceWhenParams(instance);
         source.when = [call](const camel::runtime::Match &match) { return callWhen(*call, match); };
     }
     return source;
@@ -848,9 +963,10 @@ const std::vector<camel::runtime::Rule> &instanceRules(
             call->vm          = std::make_shared<NodeVMSchedPass>(ctx.shared_from_this());
             call->program     = instance.program;
             call->graph       = instance.when;
-            call->own         = instance.lhs->normPorts().size();
+            call->own         = instanceWhenParams(instance);
             call->arity       = instance.whenArity;
-            call->constParams = rule.constParams();
+            call->constParams = instanceConstPorts(rule, instance);
+            call->paramPorts  = instance.paramPorts;
             call->name        = instanceNameOf(rule, instance);
         }
         // The instance's own place in its rule is its id, so that the id a step records is the
@@ -1820,6 +1936,18 @@ MetricMatchArg matchValueOf(
     const size_t hiddenGraph   = fieldCount - 3;
     const size_t hiddenBinding = fieldCount - 2;
     const size_t resultAt      = fieldCount - 1;
+    // Where each parameter's ports begin on the left side: a pack parameter (`...xs: ...P`) is one
+    // run of ports, one per member its instance expanded it into, and the metric's field for it is
+    // the array of the handles those ports matched; an ordinary parameter is one port. A rule that
+    // writes no pack has one port per parameter.
+    std::vector<uint32_t> portStarts(ownParams, 0);
+    {
+        uint32_t next = 0;
+        for (size_t i = 0; i < ownParams; ++i) {
+            portStarts[i] = next;
+            next += i < rule.paramPorts.size() ? rule.paramPorts[i] : 1;
+        }
+    }
     std::vector<MetricField> values;
     values.reserve(fieldCount);
     for (size_t i = 0; i < fieldCount; ++i) {
@@ -1846,18 +1974,44 @@ MetricMatchArg matchValueOf(
                                                           : nodeOf(result));
             continue;
         }
+        const uint32_t portStart = i < portStarts.size() ? portStarts[i] : static_cast<uint32_t>(i);
+        const uint32_t portWidth = i < rule.paramPorts.size() ? rule.paramPorts[i] : 1;
+        const bool isPack =
+            fieldType != nullptr && camel::core::type::asArrayType(fieldType) != nullptr &&
+            HandleType::is(camel::core::type::asArrayType(fieldType)->elemType(), HandleKind::Node);
         const bool isNode     = HandleType::is(fieldType, HandleKind::Node);
         const bool isGraph    = HandleType::is(fieldType, HandleKind::Graph);
         const bool isFunction = fieldType != nullptr && fieldType->code() == TypeCode::Function;
-        const bool isConst    = i < rule.constParams.size() && rule.constParams[i] != 0;
+        const bool isConst =
+            portStart < rule.constParams.size() && rule.constParams[portStart] != 0;
         const camel::runtime::gc_node_ref_t bound =
-            i < match.vars.size() ? match.vars[i] : camel::runtime::kInvalidNodeRef;
+            portStart < match.vars.size() ? match.vars[portStart] : camel::runtime::kInvalidNodeRef;
         const auto constantOfField = [&]() -> std::optional<std::pair<slot_t, Type *>> {
-            if (i >= match.vars.size()) {
+            if (portStart >= match.vars.size()) {
                 return std::nullopt;
             }
-            return match.constant(static_cast<uint32_t>(i));
+            return match.constant(static_cast<uint32_t>(portStart));
         };
+        if (isPack) {
+            // The field is the run of handles the pack parameter's ports matched, one per member:
+            // an empty run is the empty array, a value the metric can read the length of.
+            const auto *arrayType   = camel::core::type::asArrayType(fieldType);
+            Array *array            = Array::create(mm::autoSpace(), portWidth);
+            const MetricField field = rootValue(toSlot(array), fieldType);
+            for (uint32_t k = 0; k < portWidth; ++k) {
+                const uint32_t at = portStart + k;
+                if (at >= match.vars.size() || match.vars[at] == camel::runtime::kInvalidNodeRef) {
+                    continue;
+                }
+                Handle *handle = matchNodeHandleOf(writings, match.vars[at], graphHandle);
+                // Making a handle can collect: the array is read from its root after that.
+                auto *held = static_cast<::Array *>(out.roots[field.rootAt]->get());
+                held->set<Object *>(k, handle, arrayType);
+                handle->releaseCount();
+            }
+            values.push_back(field);
+            continue;
+        }
         if (bound == camel::runtime::kInvalidNodeRef) {
             values.push_back(MetricField{false, 0, NullSlot});
             continue;
@@ -6551,9 +6705,10 @@ void checkGenericRule(
             call->vm          = std::make_shared<NodeVMSchedPass>(ctx.shared_from_this());
             call->program     = instance.program;
             call->graph       = instance.when;
-            call->own         = instance.lhs->normPorts().size();
+            call->own         = instanceWhenParams(instance);
             call->arity       = instance.whenArity;
-            call->constParams = live()->constParams();
+            call->constParams = instanceConstPorts(*live(), instance);
+            call->paramPorts  = instance.paramPorts;
             call->name        = instanceName;
         }
         const RuleObject &currentRule           = *live();

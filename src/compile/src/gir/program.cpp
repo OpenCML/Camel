@@ -35,10 +35,12 @@
 #include "camel/core/mm.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/operator_names.h"
+#include "camel/core/operator_semantics.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rule_index.h"
 #include "camel/core/tags.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/typecall.h"
 #include "camel/graph/draft_view.h"
 #include "camel/runtime/draft_clone.h"
 #include "camel/runtime/graph.h"
@@ -2233,6 +2235,49 @@ void Builder::fileRuleHeads(ModuleUnit &unit) {
                 diag.at(TokenRange{rule.tokenStart, rule.tokenEnd});
                 diag.commit(rule.name, rule.outerUses);
                 continue;
+            }
+            // A pack parameter (`...xs: ...P`) matches a run of the head's operands in the order
+            // they are written: the fixed operands before and after the run, and the tuple the
+            // condition and the right side read. The operands of a commutative operator are a
+            // multiset with no order to read a run against (graph.cn.md 3.1, rules.cn.md section
+            // 2): a rule for such an operator writes its operands as fixed parameters, or states
+            // its head as a call (`h(...xs)`). The operator is the one the head resolved to; the
+            // law is refused here, where it is written, for every type its head can stand for --
+            // the laws of a generic law's operator are read as its declaration states them.
+            const bool hasPack = rule.parameterTypes.has_value() &&
+                                 std::any_of(
+                                     rule.parameterTypes->begin(),
+                                     rule.parameterTypes->end(),
+                                     [](const camel::core::type::Type *type) {
+                                         return camel::core::type::TypeCallType::isExpand(type);
+                                     });
+            bool refusedByPack = false;
+            if (hasPack) {
+                for (const std::string &uri : rule.lhsOperatorUris) {
+                    const std::optional<camel::core::OperId> oper =
+                        camel::core::OperatorTable::instance().lookup(uri);
+                    const camel::core::sem::OperatorSemantics *semantics =
+                        oper.has_value() ? camel::core::OperatorTable::instance().semantics(*oper)
+                                         : nullptr;
+                    if (semantics == nullptr || !semantics->binary) {
+                        continue;
+                    }
+                    const bool commutative = std::any_of(
+                        semantics->binary->laws.begin(),
+                        semantics->binary->laws.end(),
+                        [](const camel::core::sem::BinaryLaw &law) { return law.commutative; });
+                    if (!commutative) {
+                        continue;
+                    }
+                    auto diag = unit.diags->of(SemanticDiag::RulePackOnCommutativeOperator);
+                    diag.at(TokenRange{rule.tokenStart, rule.tokenEnd});
+                    diag.commit(rule.name, uri);
+                    refusedByPack = true;
+                    break;
+                }
+                if (refusedByPack) {
+                    continue;
+                }
             }
             // Filing is everyone's: the index is also what a reader lists a program's rules
             // with (`std::rulesets`), so a module that declares no family is filed like any
