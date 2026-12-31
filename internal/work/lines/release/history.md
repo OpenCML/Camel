@@ -1659,3 +1659,6 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - revert 枝 `lane/C-1216-1348-revert-1279` 尖 `598f985d2f`（基 6cf46accc6，`git revert -m 1 65818f32aa`，4 文件 +156/−415）；读数 run `20261231_183548_48756_43km` 排队。提交信息里的探针句已转 seat-1 本地重写（未推，可改写；无 trace）。
 - 1343/1340：`lane/C-1216-1340-resource-writes` 尖 `1452be738c`（单笔含 1343+1340，基 6cf46accc6）；批十=这两枝，seat-1 编；若 revert 后 1339①②/1344 依赖编不过报缺的 name。
 - 批十一（seat-2）备：1216@3ec33a437b、1284@9d8d5ffb5a、1337@c7ad5922b5、1283@dcbe331c54、1341、1347 单元2、1339 四修、850、1269（grad_vmap_f 修）。
+
+## 2026-12-31T18:47+08:00 批十用 1343/1340 新尖 d52ddad3ac（1452be738c 作废）
+- seat-2 预检：revert-1279 `598f985d2f` merge-tree rc=0（树 b80ccf8bf987）、traces 1/0；1343+1340 枝尖 18:42 重写为 **`d52ddad3ac`**（基 6cf46accc6，单笔，9 files +147/−43，比 1452be738c 多改 draft.h/draft.cpp），merge-tree rc=0（树 3cf55735620e）、traces 1/0。**批十用 d52ddad3ac**，已告 seat-1/2；1452be738c 作废。
