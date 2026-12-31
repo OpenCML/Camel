@@ -697,7 +697,7 @@ ca541240c06e52b2 ok src/stdlib/this.cml
 88791911bbdcce1e ok src/stdlib/time.cml
 b5468bd31ddf096d ok src/stdlib/transforms.cml
 098a3b56d9abbf6d ok src/stdlib/tree.cml
-a34852f7da3cfc1f ok src/stdlib/types.cml
+c2ad5975aa399269 ok src/stdlib/types.cml
 e0280b0ec045a1b1 ok src/stdlib/vjp.cml
 5168fefde4f50938 ok src/stdlib/autodiff/signatures/autodiff.cml
 0565f1c1fde67d1a ok src/stdlib/ckpt/signatures/ckpt.cml
@@ -711,7 +711,7 @@ e0280b0ec045a1b1 ok src/stdlib/vjp.cml
 6557f0a131d92a16 ok src/stdlib/std/cxx/autodiff.cml
 957eee9814bdc397 no src/stdlib/tensor/signatures/tensor.cml
 14ba3e4643ad8497 ok src/stdlib/tiles/signatures/tiles.cml
-ec0eba8f4a42700f no src/stdlib/transforms/signatures/transforms.cml
+06dbac24f9ad4387 no src/stdlib/transforms/signatures/transforms.cml
 58f2a1144eea4ff4 ok test/cases/bindings/python_boundary.cml
 a35781b26d5c9bd1 ok test/cases/bindings/python_broken.cml
 37463505511cf297 ok test/cases/bindings/python_generic.cml
@@ -1305,6 +1305,9 @@ e427c30e5eda3bad ok test/cases/compile/fstring/lambda_spec_format.cml
 687e2878c51a0a9b ok test/cases/compile/fstring/multiline.cml
 8b4b04acb9bc118e ok test/cases/compile/fstring/nested.cml
 ba4ee91b4290c78e ok test/cases/compile/fstring/spec_matches_format.cml
+2b33a0ee3b549a97 ok test/cases/compile/function_type_clause/clause_parameter_not_a_function.cml
+55066a445afa0cf2 ok test/cases/compile/function_type_clause/derived_from_console_writer.cml
+7556d50e4a8b0adb ok test/cases/compile/function_type_clause/derived_from_pure.cml
 fe49156bdbd1177e ok test/cases/compile/function_values/called_value_is_not_a_function.cml
 6e853a4b576a28ff ok test/cases/compile/function_values/capture_operator_name.cml
 ec5c8d33f6372dcc ok test/cases/compile/function_values/grad_value_partial.cml
@@ -3037,7 +3040,7 @@ a97232a572e4eea1 ok test/cases/compile/transforms/sum_axis_lane_derivative.cml
 6c531712317ebeb2 ok test/cases/compile/transforms/tail_recursion_function_value_loop_call.cml
 197139d788e59ffa ok test/cases/compile/transforms/tail_recursion_scalar_gradient.cml
 f13b0e60486460b9 ok test/cases/compile/transforms/tail_recursion_tensor_gradient.cml
-60aa9f19e0349e74 ok test/cases/compile/transforms/tangent_of_a_pack_keeps_every_parameter.cml
+4a5d66d312038f49 ok test/cases/compile/transforms/tangent_of_a_pack_keeps_every_parameter.cml
 7ddd2016ea0cc30a ok test/cases/compile/transforms/tanh_gradient_of_a_stated_shape.cml
 dbde854dc36f2586 ok test/cases/compile/transforms/tanh_gradient_through_the_engine.cml
 baccb3c6e09c0cea ok test/cases/compile/transforms/tanh_gradient_through_the_library.cml
@@ -3202,7 +3205,7 @@ c0d45b80d0861a2b ok test/cases/compile/type_identity/branch_unify.cml
 d5d97dada8287446 no test/cases/compile/type_identity/sync_in_type.cml
 a1f6ed6148159d35 ok test/cases/compile/type_identity/void_member.cml
 d5ed4c89500fa4b5 ok test/cases/compile/type_packs/function_pack_binding.cml
-7cc63a51023c516c ok test/cases/compile/type_packs/function_pack_params.cml
+c6dd050c8d1f95e5 ok test/cases/compile/type_packs/function_pack_params.cml
 208ecef6ee3210d4 ok test/cases/compile/type_packs/function_parts.cml
 acfd68055195a7f6 ok test/cases/compile/type_packs/gradient_type.cml
 e4e7de428bc7d71f ok test/cases/compile/type_packs/length_mismatch.cml

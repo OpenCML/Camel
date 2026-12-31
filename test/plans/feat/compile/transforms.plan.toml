@@ -1222,7 +1222,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "tangent_of_a_pack_keeps_every_parameter"
-desc = "A type function applied to a pack answers one member per parameter. `...Tangent<ParamsOf<F>>` in a function type's parameter list -- the splice `types` writes -- keeps one member per parameter: `Tangent<float[...]>` is `float[...]` and `Tangent<int[...]>` is `int[...]`, so `(a: float[...], b: int[...], c: int[...]) => float` is six parameters, three values and then the tangent of each."
+desc = "A type function applied to a pack answers one member per parameter. `...Tangent<ParamsOf<F>>` in a function type's parameter list -- the splice `types` writes -- keeps one member per parameter: `Tangent<float[...]>` is `float[...]` and `Tangent<int[...]>` is `int[...]`, so `(a: float[...], b: int[...], c: int[...]) => float` is six parameters, three values and then the tangent of each. `Vjp<F>` is the written-out type: the pullback it names runs the reverse half alone, so both spellings write `pure` (docs/reference/evaluation.cn.md 6.6)."
 case = "../../../cases/compile/transforms/tangent_of_a_pack_keeps_every_parameter.cml"
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]

@@ -313,6 +313,22 @@ struct ResourceSignature {
         bool operator==(const AmbientUse &) const = default;
     };
 
+    /// A type parameter the clause names (`uses F`, docs/reference/evaluation.cn.md 6.6): a type
+    /// declaration has no parameter names, so it names the function type whose resources the
+    /// clause is, and the clause is read where the parameter is substituted. Until then the entry
+    /// promises nothing about it, the reading an open clause gets: `covers` proves nothing against
+    /// a signature that carries one and `writesSomething` reads a touch, so a signature whose
+    /// type parameter is still open stays open. A parameter substituted by another type variable
+    /// keeps its entry under the variable it became, waiting for the substitution that binds it;
+    /// one bound to a type that is not a function type is a failure of the clause (`failed`), and
+    /// the substitution that meets it reports it by name instead of returning the function type.
+    struct TypeUse {
+        std::string name;
+        bool failed = false;
+
+        bool operator==(const TypeUse &) const = default;
+    };
+
     Mode mode = Mode::Generic; // the default: a type that says nothing
     /// Sorted by parameter index, then class, then name; one use per (parameter, class, name).
     /// A parameter can carry more than one resource: the value handed to it is one place, and a
@@ -324,6 +340,10 @@ struct ResourceSignature {
     std::vector<uint8_t> captures;
     /// Sorted by name; at most one use per ambient resource.
     std::vector<AmbientUse> ambient;
+    /// Sorted by name; at most one entry per type parameter. Written by a type declaration's
+    /// clause (`uses F`) and by the types derived from one; filled in where the parameter is
+    /// bound (`rebuildFunctionType`). A clause that names none has the empty list.
+    std::vector<TypeUse> typeUses;
     /// Classes the call may touch without naming a value (`anyValue`), with the access each
     /// carries. One entry per class; two accesses to one class unite their modes.
     std::vector<AnyUse> anyOf;
@@ -361,7 +381,8 @@ struct ResourceSignature {
     /// `effects` of a graph that names a node is the empty summary.
     bool pure() const {
         return mode == Mode::Concrete && !onlySet && params.empty() && captures.empty() &&
-               ambient.empty() && anyOf.empty() && !anyResource.has_value() && !external;
+               ambient.empty() && typeUses.empty() && anyOf.empty() && !anyResource.has_value() &&
+               !external;
     }
     bool operator==(const ResourceSignature &) const = default;
 };

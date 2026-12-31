@@ -359,6 +359,15 @@ std::string resourceClause(const sem::ResourceSignature &sig, const FunctionType
                        (selector.writable() ? "w" : "-") + std::to_string(name.size()) + name;
             }
         }
+        // A type parameter the clause names (`uses F`): the name is part of the clause's reading.
+        // Appended only when there is one, so the mangled form of every clause that names none is
+        // unchanged.
+        if (!sig.typeUses.empty()) {
+            out += "T" + std::to_string(sig.typeUses.size());
+            for (const auto &use : sig.typeUses) {
+                out += std::to_string(use.name.size()) + use.name;
+            }
+        }
         return out;
     }
     // The human form is the one printer every reader uses (`sem::toString`); only the parameter

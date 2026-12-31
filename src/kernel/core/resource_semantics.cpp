@@ -651,6 +651,12 @@ ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount) {
 }
 
 bool writesSomething(const ResourceSignature &signature) {
+    // A type parameter the clause names (`uses F`) is not a promise about what the function type
+    // it stands for does: until it is substituted the signature is open, and an open signature
+    // reads as a touch (the conservative reading every unnamed access gets).
+    if (!signature.typeUses.empty()) {
+        return true;
+    }
     for (const ResourceSignature::ParamUse &use : signature.params) {
         // A function slot is not a promise about what the function does: it is filled by an
         // argument, and the check against `pure` or `uses only` happens where the argument fills
@@ -801,8 +807,18 @@ bool covers(const ResourceSignature &target, const ResourceSignature &source) {
     if (target.mode == ResourceSignature::Mode::Generic) {
         return true; // a signature that promises nothing asks for nothing
     }
+    // A clause that names a type parameter promises nothing about it until the parameter is
+    // substituted: a target carrying one asks for nothing, and a source carrying one is not
+    // proved to fit anything (docs/reference/evaluation.cn.md 6.6: open while the parameter's
+    // clause is open).
+    if (!target.typeUses.empty()) {
+        return true;
+    }
     if (source.mode == ResourceSignature::Mode::Generic) {
         return false; // nothing is known about the source, so it is not proved to fit
+    }
+    if (!source.typeUses.empty()) {
+        return false;
     }
     // `uses only [...]` is a restriction: every access the call is known to make must match a
     // selector. Unlike `pure` it also bounds reads; `observed` writes are not in the set and so
@@ -1002,6 +1018,25 @@ ResourceSignature both(const ResourceSignature &left, const ResourceSignature &r
             united.onlySelectors = left.onlySet ? left.onlySelectors : right.onlySelectors;
         }
     }
+    // A clause that names a type parameter (`uses F`) stays open through the union: the entry is
+    // kept so the substitution that binds the parameter can still resolve it, and a half that
+    // named a different parameter brings its own. An open half above has already answered the
+    // union, so no entry survives a signature that is Generic.
+    united.typeUses = left.typeUses;
+    for (const ResourceSignature::TypeUse &use : right.typeUses) {
+        const auto found =
+            std::find_if(united.typeUses.begin(), united.typeUses.end(), [&](const auto &own) {
+                return own.name == use.name;
+            });
+        if (found == united.typeUses.end()) {
+            united.typeUses.push_back(use);
+        } else {
+            found->failed = found->failed || use.failed;
+        }
+    }
+    std::sort(united.typeUses.begin(), united.typeUses.end(), [](const auto &a, const auto &b) {
+        return a.name < b.name;
+    });
     return united;
 }
 
@@ -1263,6 +1298,12 @@ std::string toString(const ResourceSignature &signature, const SignatureText &te
     }
     for (const auto &use : signature.ambient) {
         addMode(use.mode, resourceDisplayName(use.name));
+    }
+    // A type parameter the clause names (`uses F`) prints as the name it wrote, never as a write:
+    // its resources are those of the function type the parameter stands for, and those are read
+    // where the parameter is substituted.
+    for (const auto &use : signature.typeUses) {
+        add(false, use.name);
     }
     // `*` is every resource, and the two promises are written as two entries: `uses *` reads every
     // resource, `uses var *` writes every one, and a call that does both lists both

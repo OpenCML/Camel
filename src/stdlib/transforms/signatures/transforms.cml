@@ -96,9 +96,14 @@ export native func split_transpose(f: (v: float, d: float) => (float, float)) =>
 /// parameters are written, so a weight moved to the front is the cotangent a library `grad` reads
 /// first. Moving it to the end would answer the same numbers for a two-parameter call and the wrong
 /// member for a gradient.
+///
+/// Moving a parameter between the two lists changes which list a call supplies it in, not what the
+/// body does: the reinterpreted function's clause is `F`'s (`uses F`, docs/reference/evaluation.cn.md
+/// 6.6), and a function that writes the console when called still writes it.
 /// @example-fragment `weighted` is a function the program declares, because the example needs a `with` parameter
 /// @example is_same::<FirstWithAsParam<<x: float> (y: float) => float>, (x: float, y: float) => float>()    // true
-export type FirstWithAsParam<F> = match type WithOf<F> { case (W, ...Rest) => <...Rest> (W, ...ParamsOf<F>) => ResultOf<F> }
+/// @example is_same::<FirstWithAsParam<<x: float> (y: float) => float pure>, (x: float, y: float) => float pure>()    // true
+export type FirstWithAsParam<F> = match type WithOf<F> { case (W, ...Rest) => <...Rest> (W, ...ParamsOf<F>) => ResultOf<F> uses F }
 
 /// The signature reinterpretation: `f` with its first `with` parameter moved onto the front of the
 /// ordinary list, and its body untouched. The design's name for this kind of step is

@@ -1,0 +1,9 @@
+/// `uses F` names a function type's clause through the type parameter `F`. A parameter bound to a
+/// type that is no function type has no clause to take: the application is refused, by the name the
+/// clause wrote, as a static error at the type position that applied it.
+type Wrap<F> = (f: F) => float uses F
+
+func main() {
+    let w: Wrap<int> = func (f: int) => float { return 1.0 }
+    println(w(1))
+}

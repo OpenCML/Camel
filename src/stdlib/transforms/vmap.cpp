@@ -300,7 +300,10 @@ FunctionType *vmapSignature(FunctionType *function) {
     }
     camel::core::type::param_vec_t params;
     params.emplace_back(parameter, false);
-    return FunctionType::create(camel::core::type::param_vec_t{}, params, result);
+    // The batch runs the function it is the batch of: `Vmap<F>` has the resources of `F`, the
+    // relation `Jvp<F>` and the library's `grad` answer state the same way.
+    return FunctionType::create(camel::core::type::param_vec_t{}, params, result)
+        ->withResources(function->resources());
 }
 
 /// The reading of the ruleset's answers: how many primitives the walk asked about, how many the
@@ -354,7 +357,9 @@ FunctionType *liftedProjectionSignature(FunctionType *function) {
     if (result == nullptr) {
         return nullptr;
     }
-    return FunctionType::create(withs, params, result);
+    // The batched projection runs the projection it batches: the label's clause is the
+    // projection's own, as `jvpTangentSignature` reads it.
+    return FunctionType::create(withs, params, result)->withResources(function->resources());
 }
 
 /// `JvpTangent<F, T>` batched: `JvpTangent<vmap F, vmap T>`. The label is part of the type's
@@ -428,7 +433,8 @@ FunctionType *vmapMemberSignature(FunctionType *function) {
     if (result == nullptr) {
         return nullptr;
     }
-    return FunctionType::create(withs, params, result);
+    // The batch runs the function it batches: `Vmap<F>` carries `F`'s clause.
+    return FunctionType::create(withs, params, result)->withResources(function->resources());
 }
 
 /// A constant lifted: the batch of one row (`[3.0]` is what a constant becomes, and every rule

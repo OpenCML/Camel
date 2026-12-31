@@ -1,0 +1,32 @@
+/// A function type written `pure` derives `pure` closures. `with_grad`, `grad` and `vjp` over a
+/// `pure` function compute derived types that carry `pure` themselves (`ValueAndGradient<F>`,
+/// `Gradient<F>`, `Vjp<F>`), so a `pure` function builds and calls what they answer: a derived
+/// closure that carried a resource would be refused at the call, and an open derived type would be
+/// an unknown write in a pure graph.
+import { grad, with_grad } from vjp
+import { Gradient, is_same, Pullback, ValueAndGradient } from types
+
+with <w: float>
+func loss(x: float) => float pure {
+    return w * x * x
+}
+
+// A pure function calls the derived closure: the derived type says `pure` and the closure's body
+// runs only pure work, so the call is admitted.
+func trained(x: float) => (float, float) pure {
+    let step = with_grad(loss)
+    return step<2.0>(x)
+}
+
+func slope(x: float) => float pure {
+    let g = grad(loss)
+    return g<2.0>(x)
+}
+
+func main() sync {
+    println(is_same::<ValueAndGradient<<w: float> (x: float) => float pure>, <w: float> (x: float) => (float, float) pure>())
+    println(is_same::<Gradient<<w: float> (x: float) => float pure>, <w: float> (x: float) => float pure>())
+    println(is_same::<Pullback<<w: float> (x: float) => float pure>, (ct: float) => (float,) pure>())
+    let (value, gradient) = trained(3.0)
+    println(`pure value=${value == 18.0} gradient=${gradient == 9.0} slope=${slope(3.0) == 9.0}`)
+}

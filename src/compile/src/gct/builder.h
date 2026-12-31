@@ -404,8 +404,12 @@ class Builder {
     /// (docs/design/evaluation/resources.cn.md 4), in the numbering of `built`: parameters by class
     /// (a handle type a Handle, a `var` a Variable, any other an Object), ambient resources (a
     /// group expanded), or nothing for `pure`. Generic when the type writes no clause.
-    sem::ResourceSignature
-    resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionType *built);
+    /// `declaration` marks the signature of a function declaration: its clause names the
+    /// declaration's parameters, while a function type is a type and may name a type parameter in
+    /// scope
+    /// (`uses F`, docs/reference/evaluation.cn.md 6.6).
+    sem::ResourceSignature resourceSignatureOf(
+        const AST::node_ptr_t &funcTypeAst, const FunctionType *built, bool declaration = false);
     /// The resources a stream type's `uses`/`pure` clause publishes (`T.. uses fs`): ambient
     /// resources, expanded groups, or nothing for `pure`. Generic when the type writes no clause.
     sem::ResourceSignature

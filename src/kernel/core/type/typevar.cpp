@@ -8,6 +8,7 @@
 #include "camel/core/type/typevar.h"
 
 #include "camel/core/mm.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
@@ -833,6 +834,73 @@ Type *emptyTypeForUnboundMatch(Type *type, const type_bindings_t &bindings) {
                                                  : Type::Never();
 }
 
+/// What one of a clause's type-parameter names (`uses F`) resolves to under `bindings`: the
+/// resources of the function type the parameter is bound to (`Resolved`), the variable it is bound
+/// to when that variable is not settled yet (`Unresolved`, under the new name: the entry waits for
+/// the substitution that binds it), or a type it is bound to that can no longer become a function
+/// type (`Failed`, under the name the clause wrote). `Resolved`'s resources may themselves carry
+/// type parameters, which travel into the merged signature as entries of their own.
+struct TypeUseResolution {
+    enum class Kind : std::uint8_t { Unresolved, Resolved, Failed };
+
+    Kind kind = Kind::Unresolved;
+    std::string name;
+    sem::ResourceSignature resources;
+};
+
+TypeUseResolution
+resolveTypeUseBinding(const type_bindings_t &bindings, const sem::ResourceSignature::TypeUse &use) {
+    TypeUseResolution resolution;
+    resolution.name = use.name;
+    Type *bound     = findTypeBinding(bindings, use.name);
+    // A binding may stand for another variable (`F := T`): follow the chain until a variable this
+    // substitution does not bind (the entry takes that name and waits) or a type.
+    size_t depth = 0;
+    while (bound != nullptr && bound->code() == TypeCode::TypeVar && depth < 64) {
+        const std::string next = asVar(bound)->name();
+        if (next == resolution.name) {
+            // A variable bound to itself says nothing: it is still the variable the entry names.
+            return resolution;
+        }
+        Type *const further = findTypeBinding(bindings, next);
+        resolution.name     = next;
+        if (further == nullptr || further == bound) {
+            return resolution; // waits for the substitution that binds `next`
+        }
+        bound = further;
+        ++depth;
+    }
+    if (bound == nullptr) {
+        return resolution; // not bound here: the variable the entry names is still in scope
+    }
+    if (bound->code() == TypeCode::Function) {
+        resolution.kind      = TypeUseResolution::Kind::Resolved;
+        resolution.resources = static_cast<const FunctionType *>(bound)->resources();
+        return resolution;
+    }
+    if (bound->code() == TypeCode::TypeVar) {
+        return resolution; // a chain this reader stopped following still waits
+    }
+    if (bound->code() == TypeCallType::typeCode()) {
+        // An application the type layer has not evaluated yet (its arguments still hold
+        // variables): it may yet be a function type, so the entry stays open.
+        return resolution;
+    }
+    resolution.kind = TypeUseResolution::Kind::Failed;
+    return resolution;
+}
+
+/// The name of the first type-parameter entry a clause could not resolve because its parameter is
+/// not a function type; empty when there is none.
+std::string failedTypeUseOf(const sem::ResourceSignature &resources) {
+    for (const sem::ResourceSignature::TypeUse &use : resources.typeUses) {
+        if (use.failed) {
+            return use.name;
+        }
+    }
+    return {};
+}
+
 } // namespace
 
 /// A factory holding `func` with the variables (and, when `extents` is not null, the named
@@ -975,7 +1043,63 @@ FunctionTypeFactory rebuildFunctionType(
         factory.addNormArg(name, replaced(func->normTypeAt(i)), func->normIsVarAt(i));
     }
     factory.setExitType(func->hasExitType() ? replaced(func->exitType()) : nullptr);
-    factory.setResources(func->resources());
+    // The clause: what it says about parameters and ambient resources is the same after the
+    // substitution, except the type parameters it names (`uses F`). A type declaration has no
+    // parameter names to name its resources by, so it names the function type whose resources the
+    // clause is (docs/reference/evaluation.cn.md 6.6), and the binding is read here where it is
+    // known: the parameter's own clause joins the written one. A parameter bound to a variable
+    // still in scope is renamed to it and waits for the substitution that binds it; a binding that
+    // can no longer be a function type is recorded as a failed entry, which the caller reports by
+    // name instead of returning the type.
+    sem::ResourceSignature resources = func->resources();
+    if (!resources.typeUses.empty()) {
+        sem::ResourceSignature base = resources;
+        base.typeUses.clear();
+        const std::vector<sem::ResourceSignature::TypeUse> written = resources.typeUses;
+        std::string failed;
+        for (const sem::ResourceSignature::TypeUse &use : written) {
+            const TypeUseResolution resolution = resolveTypeUseBinding(bindings, use);
+            switch (resolution.kind) {
+            case TypeUseResolution::Kind::Failed:
+                if (failed.empty()) {
+                    failed = use.name;
+                }
+                break;
+            case TypeUseResolution::Kind::Resolved:
+                if (base.mode == sem::ResourceSignature::Mode::Generic) {
+                    break; // an open half joined the clause: the union is open and stays so
+                }
+                base = sem::both(base, resolution.resources);
+                break;
+            case TypeUseResolution::Kind::Unresolved:
+                if (base.mode == sem::ResourceSignature::Mode::Generic) {
+                    break;
+                }
+                if (std::none_of(base.typeUses.begin(), base.typeUses.end(), [&](const auto &own) {
+                        return own.name == resolution.name;
+                    })) {
+                    sem::ResourceSignature::TypeUse entry;
+                    entry.name = resolution.name;
+                    base.typeUses.push_back(std::move(entry));
+                }
+                break;
+            }
+        }
+        std::sort(base.typeUses.begin(), base.typeUses.end(), [](const auto &a, const auto &b) {
+            return a.name < b.name;
+        });
+        if (!failed.empty()) {
+            sem::ResourceSignature::TypeUse entry;
+            entry.name   = failed;
+            entry.failed = true;
+            base.typeUses.push_back(std::move(entry));
+        }
+        resources = base;
+        if (!(resources == func->resources())) {
+            changed = true;
+        }
+    }
+    factory.setResources(resources);
     return factory;
 }
 
@@ -1308,7 +1432,18 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
             nullptr,
             false,
             changed);
-        return changed ? factory.build() : type;
+        if (!changed) {
+            return type;
+        }
+        FunctionType *rebound = factory.build();
+        // A clause's type parameter has to stand for a function type: there is no function type to
+        // take the resources of, and the type is the failure, named by the parameter the clause
+        // wrote (`static error` at the use that reached it, like any other type-position failure).
+        if (const std::string failed = failedTypeUseOf(rebound->resources()); !failed.empty()) {
+            return StaticErrorType::create(
+                "`uses " + failed + "`: " + failed + " is not a function type");
+        }
+        return rebound;
     }
     default:
         break;
