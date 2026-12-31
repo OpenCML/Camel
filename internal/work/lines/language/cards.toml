@@ -44,3 +44,8 @@ done = "7 条转绿或按规格点名拒绝（规则 29 单列）；-Changed NEW
 id = "C-1216-1330"
 do = "块尾赋值按规格无值（statements.cn.md:68,185）：检查器在产出块类型处认赋值为 void（函数体、分支臂、循环体、lambda、sync 块同一规则）；`=> int` 末尾赋值用现有“返回类型不符”诊断并加提示“在末尾再写一次这个名字”。标准库/用例靠旧行为的同改，旧期望逐条列；先报旧用法处数；1329 后同车道做。"
 done = "块尾赋值→void 且函数体/分支臂/循环体/lambda/sync 块一致、四后端；诊断带“在末尾再写一次这个名字”；标准库与用例改写、旧期望逐条列；-Changed 对 423 表 NEW 0；规则 29/30；树净/底/尖/merge-tree；不推。"
+
+[[card]]
+id = "C-1216-1337"
+do = "P175：规则包形参，把 opt.cml 17 条 unfold 并成 1 条。按 fsh-dev 的 rules.cn.md 第 2 节、graph.cn.md 3.1、calls.cn.md 第 2 节：个数在类型元组建实例时已知，两边 ...xs 当场摊开；Match 包字段 Node[]；定义处拒绝两张包、可交换算子写包、const 写包。"
+done = "现有内联计划输出不变；>16 实参也内联；17 条 unfold 合 1（score、charge 各剩一臂）；零/一/二十实参各内联一次、固定项一例、三条拒绝；报 std::opt 建规则集编译毫秒；graph.cn.md 的 check-doc-snippets 登记等 tagged::<noinline> 解析后删；-Changed 对 426 表 NEW 0；规则 29/30；树净。"
