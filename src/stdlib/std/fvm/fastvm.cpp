@@ -32,6 +32,7 @@
 #include "camel/runtime/formal_slot.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_graph_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/stream_constructs.h"
 #include "camel/utils/log.h"

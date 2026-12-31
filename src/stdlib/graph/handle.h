@@ -8,8 +8,8 @@
  * other handle (a graph, a node, a region, a type, an operator, a tag, a transaction) is a
  * Handle: a kind and the numbers that name the thing inside one whole-program closure. A handle
  * of a function value carries that value and the closure program built from its graph and tables
- * (`Program::holdClosureOf`), so reading through it always sees the closure it came from, and two
- * handles are equal when they name the same thing of the same value or closure.
+ * (`ProgramGraphHold::holdClosureOf`), so reading through it always sees the closure it came from,
+ * and two handles are equal when they name the same thing of the same value or closure.
  */
 
 #pragma once
@@ -144,8 +144,8 @@ class Handle final : public rtdata::Object {
     /// the
     ///   draft a handle names. A transaction itself is an ordinary C++ object outside the
     ///   collector's graph and takes no part in tracing. A handle of a published closure also pins
-    ///   that closure as an explicit root when it is made (`Program::pinHolder`): in count mode,
-    ///   where a value is not traced, that root is what keeps the closure alive.
+    ///   that closure as an explicit root when it is made (`ProgramGraphHold::pinHolder`): in count
+    ///   mode, where a value is not traced, that root is what keeps the closure alive.
     /// - **Identity.** Two handles name the same node when they name the same owner — the same
     ///   transaction pointer, or the same function value / closure — and the same node in it.
     static Handle *createInTransactionAt(
@@ -189,8 +189,8 @@ class Handle final : public rtdata::Object {
     /// Program value or a draft.
     const ::Function *function() const { return function_; }
     /// The whole-program closure the handle reads: built from `function_` by
-    /// `Program::holdClosureOf` when the handle names a function value, or the closure program
-    /// the read came from.
+    /// `ProgramGraphHold::holdClosureOf` when the handle names a function value, or the closure
+    /// program the read came from.
     const camel::runtime::Program *closure() const { return closure_; }
     /// The transaction this handle names a node of, or null for a handle of a published Program.
     const camel::runtime::GraphTransaction *transaction() const { return transaction_; }
@@ -217,9 +217,9 @@ class Handle final : public rtdata::Object {
 
     void updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
     /// Gives back the explicit closure root a handle of a published closure took when it was made
-    /// (`Program::unpinHolder`). The collector calls this once for a swept handle and a release
-    /// that reaches zero once for the last holder; the flag `finalizeOnce` keeps the two from
-    /// giving the same root back twice.
+    /// (`ProgramGraphHold::unpinHolder`). The collector calls this once for a swept handle and a
+    /// release that reaches zero once for the last holder; the flag `finalizeOnce` keeps the two
+    /// from giving the same root back twice.
     void finalize() noexcept override;
     /// Gives back the holder's count of the function value and of the draft value a handle names;
     /// the session lives as long as some handle holds the value that carries it.

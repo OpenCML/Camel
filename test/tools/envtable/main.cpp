@@ -41,6 +41,7 @@
 #include "camel/runtime/graph_refs.h"
 #include "camel/runtime/install.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_graph_hold.h"
 #include "camel/utils/install_layout.h"
 #include "camel/utils/path.h"
 
@@ -1413,7 +1414,7 @@ bool encodeGraphBytes(
 /// entry program's root is a new version too: it declares `target` as one of its nested graphs,
 /// so the commit encodes a new root that names the new target, and the root holds the entry
 /// function value whose table the commit rebinds into the new program.
-/// The graphs the old program keeps are the graphs the new one keeps (`Program::keptGraphs`): a
+/// The graphs the old program keeps are the graphs the new one keeps (`ProgramGraphHold::keptGraphs`): a
 /// compiled program also holds table entries that nothing reaches, and a commit hands on what the
 /// program keeps, not those entries.
 void checkValueRewrite(const Program &program, const context_ptr_t &context) {
@@ -1556,8 +1557,8 @@ void checkValueRewrite(const Program &program, const context_ptr_t &context) {
         std::sort(ids.begin(), ids.end());
         return ids;
     };
-    const std::vector<uint32_t> keptBefore = idSet(program.keptGraphs());
-    const std::vector<uint32_t> keptAfter  = idSet(next->keptGraphs());
+    const std::vector<uint32_t> keptBefore = idSet(camel::runtime::ProgramGraphHold(program).keptGraphs());
+    const std::vector<uint32_t> keptAfter  = idSet(camel::runtime::ProgramGraphHold(*next).keptGraphs());
     check(keptBefore == keptAfter, "the new program keeps the same set of graph ids");
     const auto replacedHas = [&](const GCGraph *graph) {
         return std::find(replaced.begin(), replaced.end(), graph->id()) != replaced.end();

@@ -150,7 +150,8 @@ class RuntimeGraphDraftSession {
         GCGraph *runtimeRoot, std::source_location location = std::source_location::current());
     /// A session over the closure of a function value: the graphs the value reaches and the
     /// tables its names resolve in. The session's program is a satellite built from the value's
-    /// graph and table (`Program::holdClosureOf`), with the value's graph as the runtime root.
+    /// graph and table (`ProgramGraphHold::holdClosureOf`), with the value's graph as the runtime
+    /// root.
     RuntimeGraphDraftSession(
         const camel::core::context::context_ptr_t &context, const Function &function,
         std::source_location location = std::source_location::current());
@@ -343,11 +344,11 @@ class RuntimeGraphDraftSession {
     /// The graphs a pass is handed as what a rewrite reaches (`withDrafts` false), and the closure
     /// a commit delivers (`withDrafts` true). Both start with the runtime root and the graphs this
     /// session made; a commit's closure goes on from the graphs the program keeps
-    /// (`Program::keptGraphs`), the ones its holders carry, after the graphs the rewrite itself
-    /// reaches (`rewrittenOut`). A rewrite that inlines the last call to a graph leaves the walk
-    /// from the root without a path to it; the program still keeps it, the commit still delivers
-    /// it, and the callees it names -- a specialization, a nested declaration -- are delivered
-    /// beside it.
+    /// (`ProgramGraphHold::keptGraphs`), the ones its holders carry, after the graphs the rewrite
+    /// itself reaches (`rewrittenOut`). A rewrite that inlines the last call to a graph leaves the
+    /// walk from the root without a path to it; the program still keeps it, the commit still
+    /// delivers it, and the callees it names -- a specialization, a nested declaration -- are
+    /// delivered beside it.
     std::vector<GCGraph *>
     collectCommitClosure(bool withDrafts, size_t *rewrittenOut = nullptr) const;
     /// What a commit encodes: the graphs that get a new version (`fresh`, a graph -> its copy), the

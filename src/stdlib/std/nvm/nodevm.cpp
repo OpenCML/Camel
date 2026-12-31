@@ -42,6 +42,7 @@
 #include "camel/runtime/install.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_graph_hold.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/utils/log.h"
 #include "execute/graph_caller.h"
