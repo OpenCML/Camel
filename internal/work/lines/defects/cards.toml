@@ -113,4 +113,4 @@ done = "最小例按规格绿/拒；规则与四后端行为正确；规则 29/3
 [[card]]
 id = "C-1216-1356"
 do = "1340 余留：e9cd 上 stdlib 51 模块 collect-out 失败（rounds_by sync edge second predecessor；fold_sequence_reader sync chain forks at node 5）；疑 record() 把 take-handle 调用进 * 写、readsWaitOnWrite 不认；旧表无。修到全过。"
-done = "collect-out 全过（RUN_EXIT=0）；相关计划四后端绿；期望不变；规则 29/30、guards/AST/traces、树净/底/尖/merge-tree。"
+done = "collect-out 全过（编不过=0）；37/37+effects_syntax×4 绿；D-161 编辑块先写后读新例四后端绿；-Changed NEW 0；期望不变；规则 29/30、guards/AST/traces、树净/底/尖/merge-tree。"
