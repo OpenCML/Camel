@@ -96,11 +96,6 @@ do = "0c485 底新红 ×8：callback.captured_handle_through_the_optimizer.* / c
 done = "两例四后端绿；定位到丢边并修（不许去 overwriting）；与 1340 同笔；规则 29 单列；-Changed 对 427 表 NEW 0（16 底红剔除）；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1348"
-do = "1281（760e pullback.cpp）带进 16 新红+4 crash：grad_of_grad_quartic 2、jvp_closure_call.tuple_closure_pair_same_signature 4（SIGABRT=4 crash）、lifted_member_call 6、autodiff.refuses_nested_grad 4；1279 非因。修或裁撤。"
-done = "16 红+4 crash 四后端全绿；-Changed 以 feat/transforms + feat/modules/autodiff_library_reverse 为准；不得砍用例/放宽期望；若撤 1281 另起 revert 枝附读数；规则 29/30；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1349"
 do = "daily-all 12-30（84e3abcefc）新慢层红：consistency.runner/runner.backend_matrix exit 1（原表无）。先在届时尖慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
 done = "先在届时尖/develop 慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
@@ -109,3 +104,8 @@ done = "先在届时尖/develop 慢层点名重跑验是否仍红；仍红→定
 id = "C-1216-1350"
 do = "daily-all 12-30（84e3abcefc）新慢层红：trans.cpp/agree_with_fvm exit 1（原表无）。先在届时尖慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
 done = "先在届时尖/develop 慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
+
+[[card]]
+id = "C-1216-1348"
+do = "D-1231-153：1279 五笔（泛型调用读记录）弄错嵌套求导与闭包调用——grad_of_grad_quartic 2、tuple_closure 4（SIGABRT）、lifted_member_call 6、refuses_nested_grad 4；归 1279 原车道修（A/B 证据由 lane-grad-slow 交）；修好 1279 五笔连修复整笔重交。"
+done = "B16 全绿（四计划四后端；two_loops×2 仍 427 旧红）；1279 五笔+修复重交（批十 revert 后按 revert-of-revert+fix 于新尖）；交回前按 D-151 ① 点名求导全部计划；规则 29/30、-Changed 对 427 NEW 0（B16 剔除）、树净/底/尖/merge-tree。"

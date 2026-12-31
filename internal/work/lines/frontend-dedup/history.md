@@ -1254,3 +1254,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-31T18:18+08:00 **1339 ①②+1344 落 e119a924bc；D-151 ③**
 - 1339 ①②（列表推断收净）+ 1344（addArm unwrap 修正）随批九落 `e119a924bc`；**1339 仍开**（四修 lane-fmt 枝 `0d4992357b` 换底 e119a924bc 重取）；1344 关。
 - **D-151 ③**：1344 `builder_control` `addArm` 若自加判断去重推汇合类型，收尾改为读检查器给该分支记的类型（检查器不对在检查器改）；`joinTypes` 建图器少一处调用；记 1339、落点后做，lane-kernel-tidy 接（先看 lane-fmt 四修枝文件面，同文件报我排先后）。
+
+## 2026-12-31T18:30+08:00 D-151 ③ 开工：1339 addArm 改读检查器记录（lane-kernel-tidy）
+- 文件足迹核对：lane-kernel-tidy 落点 type_checker.cpp（recordJoinType ~11630-11672、walkPick 调用 ~11807/11890、walkExit ~11498-11525）与 lane-fmt 的 0d4992357b（type_checker.cpp ~2335-2714 recordCallFacts 等）相距 ~9000 行、互不重叠；不碰 builder.h；branch 自 e119a924bc，卡 1339 绑定未动。已裁：**直接开工、不等 lane-fmt**，落完后 merge-tree 核无冲突。
+- 做法：检查器 recordJoinType 增“按位置”回答（镜像 coerceTo：assignable 留自身（rank-zero/同名同布局结构按 builder 转 P）、error-in-fallible→P、entersImplicitly→P、range→array、array→stream→P），再 fold joinTypes；&&/|| 位置传 bool，Cond/if/match 传 place.expected；walkExit 在 exitExpected 分支给 return 节点记 recordedValueTypeOf(value)，使以 return 结尾的臂有记录。建图器 addArm 读 typedTypeOf(gct) 作汇合类型；record 存在时不调 joinTypes（**joinTypes 少一处调用**），1415 的 void 特判只 fallback 用；缺记录才走旧 fold+诊断（branch_return_mismatch 等语义诊断保留）；仅真 pick 调用点读记录（合成支 guard 分支、case chain、peelPipe、negate、fused loop 不读）。交回须点名 addArm 实际所在文件（lane 称不动 builder_control.cpp）、joinTypes 少掉的调用点、take_layers unwrap×4、decorators/effects_syntax、branch_return_mismatch 等诊断、四后端、-Changed 在 e119 的选层读数、树净/底/尖/merge-tree、规则 29/30。
+- lane-fmt 的 1339 四修（0d4992357b）需换底到 e119a924bc；与 addArm 同卡两席、合并时核无冲突。批十暂缓（等 1279/1281 裁定），随批十一。

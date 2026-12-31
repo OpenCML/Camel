@@ -44,3 +44,13 @@ done = "现有内联计划输出不变；>16 实参也内联；17 条 unfold 合
 id = "C-1216-1340"
 do = "续 1154 资源读写两处：①被调/分支/循环/绑定的写不得盖/被盖（overwrites 只看 direct、调用节点也按 direct）；②未声明/星形写与未知写进同一 writes 名单，读同步、不只 lastUnnamed；两最小用例四后端，先在 0c485 复现再改；核 callSyncInputs/carryWaitEdge/droppedWaitEdges 三处疑似。"
 done = "两处修、两最小用例四后端先复现；三处疑似逐条结论；规则 29 单列（如改期望/说明）；-Changed 对 427 表 NEW 0；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1352"
+do = "按 D-1231-149 删 view：先交清单（每处 view 做什么、换何种；接不住的先报决策者，不自加写法）；opt.cml/graph.cml/rewrite.cml 与测试的 view 改事实读/规则/edit；parser、AST、检查器、建图器、格式化器、关键字表删净，旧写法按普通名读，不留兼容。"
+done = "仓库 .cml 里 view 块 0；四后端同绿；清单接不住项已由决策者裁；规则 29/30、-Changed 对 427 NEW 0、树净/底/尖/merge-tree；净行数为负。"
+
+[[card]]
+id = "C-1216-1353"
+do = "按 D-1231-149 第二件：对现行规格（原则 11 节、reference/graph.cn.md 3、internals/passes-rewrite.cn.md 第 17 条；final.cn.md 为早稿、view/replace_input 以现行规格为准）交图编辑其余差额清单，再分段。"
+done = "差额清单交决策者（每条：规格、现状、差额；接不住的先报）；分段经裁后开工；不自行加新写法。"

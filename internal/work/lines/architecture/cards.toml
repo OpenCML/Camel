@@ -17,3 +17,8 @@ done = "两例四后端与逐行一致；补零轮、两状态各一例；EACH �
 id = "C-1216-1347"
 do = "头文件牵连第二段：①draft.h/program.h/resources.h/context.h 先列包含者按只用句柄/接口/布局三类数，窄头/挪 .cpp；②graph.h 分读接口与布局两头（等 850 合）；③gir/builder.h 私有成员单用者移 .cpp；④收窄公开包含目录、layer-includes 归零后删检查；净行数不涨。"
 done = "前十各降一半或写理由；layer-includes 归零并删检查；改 graph.h 一处后构建机增量编译快一倍以上；fvm 热路径不慢（偏差一成内）；每步单独可合、报单元数；不用 C++20 模块/PCH；净行数不涨。"
+
+[[card]]
+id = "C-1216-1351"
+do = "按 D-1231-152 / one-builder.cn.md S3、S4：单位图永挂单位顶层图，程序根只装拼接段与入口调用；删 attachSharedGraphsToRoot/rootSubGraphOwners_/__root__ 判断；闭包遍历并一处；captures 查找与诊断串删；规则实例先查缓存；⑤ 查清工作线程能否要；先写两例复现。"
+done = "两例绿；modules/opt/unitcache/runtime block_body/bindings 点名四后端无新红；冷编时间不升；src 净行数为负（不到 200 说明差在哪）；规则 29/30、-Changed 对 427 NEW 0、树净/底/尖/merge-tree。"
