@@ -1089,3 +1089,25 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-31T14:05+08:00 文档批前留存清理：internal 85284→84641（归档 test-tidy 已结线 history）
 - pre-push 拒：`check-internal-lines: 85284 lines under internal/, OVER THE CAP 85000 by 284`（文件 293/300）→ 按「留存」与守卫判词（已结线的 history 归档到归档仓库、树里留指针）：`internal/work/lines/test-tidy/history.md`（644 行；线已结线 2026-12-29 D-1229-52）全文复制到 `D:\Projects\Camel-Archive\internal\work\lines\test-tidy\history.md`（sha256 一致 `3E794F9ECE0A…8EA1`），树里改留一行指针；逐字内容在提交 `8159fab714f6` 及更早（blob `2e8627e2a781`）。
 - 本批首次推被拒两次原因记下：commit message 带 `D-1231-…` 编号（process-traces 拒）；卡 1327 do 写到 225 字（lines check 拒）→ 缩到 190 字；均不需改上限。文档批（11 线文件 + test-tidy 指针）随即合并推到 `8159fab714f6` 上。
+
+## 2026-12-31T14:00+08:00 文档批推 `4f5f7dbf1bd1`（p1 `8159fab714f6`、docs 提交 `938fb0ad15`）：425 发布、1256 落点、1329/1279 派工、850/1269/1329 进展、D-1231-100..111 裁定、绑定与留存放宽记录；同批归档已结线 test-tidy history（644 行 → 指针）
+- 推前两次被拒并修正：① commit message 带 `D-1231-…`（process-traces 拒）→ 改写成不含裁定编号的说明；② 卡 1327 do 225 字 >200（lines check 拒）→ 缩到 190 字。③ 改后 pre-push 又拒 `check-internal-lines 85284/85000 超 284` → 按留存把 `test-tidy/history.md` 全文归档到 `D:\Projects\Camel-Archive`（sha256 一致）后树里留指针 → 84646。
+- checks：lines 12 线 55 open/741 closed；internal 293 文件 84646/85000；traces 2 commits 0 traces；moved 9247→9247（docs 无 moved-entries 变化）；push 落 `4f5f7dbf1bd1`。docs 树 docsmerge 已 reset 到 `4f5f7dbf1bd1` 干净。
+
+## 2026-12-31T14:08+08:00 1329 交回（NEW 0 对 425 表）→ merge-seat-2 优先单枝编译批（枝 `dabb86ec7c31`，落点判据：尖==合并提交 sha 且第二父==`dabb86ec7c31`）；落点后关 1329 卡 → merge-seat-1 钉 426 → lane-rule-engine-b 接 1330（换底新尖、新枝 `lane/C-1216-1330-*`、prl-each 树）
+
+## 2026-12-31T14:10+08:00 1329 批推前报：落点 `a61c8d2efea43ff2ef9b63b83a25b7fc9e50af2e`（tree `ce2e4656d806`=merge-tree；p1 `4f5f7dbf1bd1`、p2 `dabb86ec7c31`；is-ancestor pin/底座 rc=0）；merge-seat-2 14:09:22 起、已 pushed camel-sha-a61c8d2efea4，堆 25.3/31.4（80%）
+
+## 2026-12-31T14:15+08:00 1329 落 `e7f53b8bd2`（merge `a61c8d2efe`，rangen `81ea297897` regen 只改 camel-for-ai 诊断参考）；1329 卡关；**426 令 merge-seat-1 起**（先重 ls-remote 钉当时尖，基准 425 表、层 all、`promote.mjs start --publish`，报 job/pin/基准/层）；1330 开工（lane-rule-engine-b，`lane/C-1216-1330-void-tail`、`prl-each` 树）。dev 8/8、heap 81%。
+
+## 2026-12-31T14:15+08:00 426 起：job `20261231-061420-e7f53b8b`、钉 `e7f53b8bd2`、基准 425 表、层 all；记录枝 `record/promotion-426-e7f53b8bd210`；起时堆 25.0/31.4（79%）、dev 8/14、merge 1/1（seat-2 在跑）、host load 35.68/32、disk free 105 GB
+
+## 2026-12-31T14:20+08:00 1279 裁：不恢复“记录不符回旧绑定”守卫；(b) 本枝修检查器记录产生处（泛型调用 bindings 按实参实际实例化类型；lift 函数值资源承诺按实际）；各一次定位、属别卡/别子系统就停下报证据；#3 已确认在底（`6196e28fa8`）
+
+## 2026-12-31T14:25+08:00 D-1231-113：1286 可派；1286 卡面改写；派 lane-p6-audit→1286（count-mode 树、枝 `lane/C-1216-1286-ledger-never-rises` @ `ba6bc465d7` 换底 `e7f53b8bd2`；旧枝 `-graph-draft-ledger` @ `657d7b9d13` 看有无可取 hunk）；删 never_rises 检查（check.mjs/baseline/plan 条）、留 handle_and_region_invariants；枝上留/退逐条列；对 425 表 NEW 0。口径：新卡不默认带扫源码检查。
+
+## 2026-12-31T14:38+08:00 **堆 26.6/31.4（84%）**（06:17 83%、06:12 79%）；不加车道，常跑 9；默认到 27 停 1154（1256 已落）、28 停全部（已报决策者）；**尖 `65251e9381`** = `Merge fsh-dev into integration`（14:32:31；内容 `ba4988cf17` “test: one reading per property, and the unread coverage table is gone”：删 `test/selection/coverage-table.json` 2589 行、`test/tools/check-no-algo.mjs`、`scripts/check-*.mjs` 各减 8、plan-inventory +3、selfchecks 118 行、stdlib_registry 57 行等，21 文件 +33/−3103）；**426** phase 仍 measure（14:34:50 plan `feat.modules.autodiff_library_reverse`，14:36 起 gpu-plans 等宿主 60/120 s 无新行，compile 97 s 已过）；已告 1301/1246/1154/1286 换底新尖重读，1279 视需要。
+
+## 2026-12-31T14:42+08:00 **D-1231-114 已转**：27 GB 停车次序＝**先 1286、再 1330**（刚起步；停时先本地提交、枝和树留着），**不停 1154**（它在最终整层读数里）；28 GB 全停照旧；**426 发布后 DM 会请人重启 DSH，重启前各车道把未提交改动先提交在本地**。已发 1286、1330、1154、850、1269、1301、1316、1246、1279。现堆 84%（26.6/31.4）；426 phase measure（gpu-plans 等宿主）；尖 `65251e9381`。
+
+## 2026-12-31T15:10+08:00 **D-1231-116 各车道就绪（9/9）＋两合并位，已回决策者可重启**：850 `cb92cd82e5`、1269 `a472845d49`、1279 `56b954957b`、1301 `4a4f2b6142`、1316 `c74a58e3fb`、1330 `2513710e49`、1286 `e704926ad7`、1246 `554bdee2a7`（换底 `e2494d6933a5`，merge-tree rc=0）、1154 `7b3759f65a`；全部本地提交、树净、未推；构建机读数照跑；merge-seat-1 seat `e2494d6933a5` 净、merge-seat-2 seat `e7f53b8bd2` 净，无批无 job。重启后先报 status/log 原文，按恢复次序（合并位→挡人车道→其余）。

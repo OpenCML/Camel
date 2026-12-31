@@ -71,3 +71,13 @@ done = "5 条清零或统一 refusal（5 图都报它、uncovered 单列）；-C
 id = "C-1216-1332"
 do = "850 c1b 探针在 `--gc-check counts` 下 exit leak=6（Tuple×2、ArrayData 等）；423 base 同 6（既有，与同字守卫/prefill 无关，已核）；定位哪条路径多持一份并归位；切默认（C-463 后）之前必须修完。"
 done = "c1b `--gc-check counts` premature=leak=0；四后端输出正确；不新增红；-Changed 对 424 表 NEW 0；规则 29/30；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1334"
+do = "计数模式缺陷（与 1332 同属切默认前清零）：默认回收靠追踪，同一趟 premature=0、rc=0、输出正确，leak=3 只是计数账多 3 份 ArrayData；n7 collect 退出 leak=3（count 模 rc=134）；查谁加的账；850 枝若已 0/0 随 850 关。"
+done = "n7 collect 退出 count 模 leak=0；计数与追踪一致；对 425 表 NEW 0；规则 29/30；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1335"
+do = "try 边界装箱（wrapExitResult/makeOkAt）在途返回字：计数多 1 份（count leak=1、rc=134；zz_tryarr4）且 Tuple::createAt 分配时字无槽指着（违 D-1231-107 第 2 条）；850 一并修，落地关。"
+done = "try 边界装箱 count 模 leak=0；字过分配点有根（在途断言过）；用例入测；对 425 表 NEW 0；规则 29/30；树净/底/尖/merge-tree。"
