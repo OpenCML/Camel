@@ -23,6 +23,7 @@
 
 #include "loop_to_each.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/operator_table.h"

@@ -8,7 +8,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph_txn.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 #include "camel/runtime/resources.h"
 #include "camel/runtime/frozen_resource_owner.h"
 
