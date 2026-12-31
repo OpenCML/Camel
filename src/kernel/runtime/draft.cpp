@@ -743,7 +743,6 @@ bool GraphDraft::carryWaitEdge(gc_node_ref_t earlier, gc_node_ref_t later) {
         const uint32_t region = camel::runtime::decidingRegionOf(view(), id);
         return camel::runtime::decidingOwnerOf(view(), region);
     };
-    bool moved = false;
     // A wait joins two statements of one block: bring both ends to the block that holds them. A
     // node of an arm, a round or a filter is not in the block around it; the region's owner stands
     // there for it (the reading the front end writes a region's effects with).
@@ -769,22 +768,17 @@ bool GraphDraft::carryWaitEdge(gc_node_ref_t earlier, gc_node_ref_t later) {
         }
         earlier = liftEarly ? earlyOwner : earlier;
         later   = liftLate ? lateOwner : later;
-        moved   = true;
         if (earlier == later) {
             return true;
         }
     }
     if (blockOf(earlier) != blockOf(later)) {
-        ++droppedWaitEdges_;
         return false;
     }
     if (syncWaitOf(*this, earlier, later) == SyncWaitKind::None) {
         // The pair is no wait once the owners stand for their regions (a region whose owner reads
-        // nothing of the write is not ordered against it): a wait that cannot be written is a
-        // dropped order, not a silent one.
-        if (moved) {
-            ++droppedWaitEdges_;
-        }
+        // nothing of the write is not ordered against it); the owner stands for both sides, so
+        // there is no wait edge to write.
         return false;
     }
     const auto sync = syncInputsOf(later);

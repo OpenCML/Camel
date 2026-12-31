@@ -1,0 +1,37 @@
+/**
+ * A write reached through a call is written in the callee's body, not directly in the caller's
+ * block, so it covers nothing the caller wrote (resources.cn.md 7, evaluation 6.9). `faulting_write`
+ * reaches `r` and computes a fault; `bump(false)` writes `r` only when its flag is true, yet its
+ * call node's signature carries an `overwriting` write of `r`. The read after the call waits on
+ * both writes: the first write's fault reaches it and nothing after `before` prints.
+ *
+ * `r` is an ambient resource declared `overwriting` so the call node's write carries the law; the
+ * call node is still not an operator written in the caller's block.
+ */
+
+resource r overwriting
+
+func write_r() => void uses var r {
+}
+
+func bump(flag: bool) => void {
+    if flag then {
+        write_r()
+    }
+}
+
+func faulting_write() => void uses [var r, var console] {
+    let zero = 0
+    println(100 / zero)
+}
+
+func read_r() => string uses r {
+    return 'r'
+}
+
+func main() {
+    println('before')
+    faulting_write()
+    bump(false)
+    println(read_r())
+}
