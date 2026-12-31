@@ -25,7 +25,7 @@ expect_output_not_contains = ["agrees=false"]
 
 [[tests]]
 name = "loop_gradient.two_states"
-desc = "Two states, `loop i = 1, s = x while i <= m do (i + 1, s * s * 0.5 + x * float(i))`, at 0, 1, 3 and 5 rounds: the per-round maps do not commute, so a derivative that swapped two rounds or read one round's counter twice would differ. The `int` counter has no tangent, so the cut carries one tangent state and the counter rides in the tape."
+desc = "Two states, `loop i = 1, s = x while i <= m do (i + 1, s * s * 0.5 + x * float(i))`, at 0, 1, 3 and 5 rounds: the per-round maps do not commute, so a derivative that swapped two rounds or read one round's counter twice would differ. The loop's value is the states after its rounds, so a loop that ran no round hands out no state; the final state is read with `last_or` and the state it starts from, which makes the 0-round reading `(1, x)` with derivative 1.0. The `int` counter has no tangent, so the cut carries one tangent state and the counter rides in the tape."
 case = "../../../cases/compile/transforms/loop_two_states_gradient.cml"
 expect_output_contains = ["loop_two_states rounds=0 library=1.0 library_agrees=true", "loop_two_states rounds=1 library=1.5 library_agrees=true", "loop_two_states rounds=3 library=6.51123046875 library_agrees=true", "loop_two_states rounds=5 library=86.99406082830558 library_agrees=true"]
 expect_output_not_contains = ["agrees=false"]
@@ -46,9 +46,9 @@ expect_output_not_contains = ["agrees=false"]
 
 [[tests]]
 name = "loop_gradient.two_tangent_states"
-desc = "A `while` of an `int` counter and two states with a tangent each, `(i + 1, a * b, b + a)`: the backward half's loop carries a pair of tangents and each round's `a` and `b` ride in the tape twice over (each tangent reads both). Read at 0, 1, 2 and 3 rounds."
+desc = "A `while` of an `int` counter and two states with a tangent each, `(i + 1, a * b, b + a)`: the backward half's loop carries a pair of tangents and each round's `a` and `b` ride in the tape twice over (each tangent reads both). Read at 0, 1, 2 and 3 rounds; a loop that ran no round hands out no state, so the final state is read with `last_or` and the state it starts from `(1, x, 2.0 * x)`, whose `a + b` is 3x with derivative 3.0."
 case = "../../../cases/compile/transforms/loop_two_tangent_states_gradient.cml"
-expect_output_contains = ["loop_two_tangent_states rounds=0", "loop_two_tangent_states rounds=3"]
+expect_output_contains = ["loop_two_tangent_states rounds=0 library=3.0 library_agrees=true", "loop_two_tangent_states rounds=1 library=4.6 library_agrees=true", "loop_two_tangent_states rounds=2 library=7.48 library_agrees=true", "loop_two_tangent_states rounds=3"]
 expect_output_not_contains = ["agrees=false"]
 
 [[tests]]

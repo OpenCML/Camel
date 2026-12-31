@@ -6,19 +6,22 @@
 // one round's `i` twice changes the answer; the state `i` is an `int` and has no tangent. The bound
 // `m` is a data value, and the function is read at m = 0, 1, 3 and 5 rounds at x = 0.5 (the state
 // stays small, so the rounds do not blow the derivative up and the central difference stays
-// accurate to better than 1e-6). The loop's final state is read with `->last`
-// (`docs/reference/repetition.cn.md:36`).
+// accurate to better than 1e-6). The loop's value is the states after its rounds and holds no
+// state for a round it did not run, so the final state is read with `->last_or` and the state
+// the loop starts from (`docs/reference/repetition.cn.md:36`): at m = 0 the loop ran no round and
+// the reader answers `(1, x)`, whose derivative is 1.0 (`->last` on that empty stream would be
+// `last`'s `IndexOutOfRange` fault, `src/stdlib/prelude.cml`).
 import { with_grad } from autodiff
 import { grad } from vjp
 
 with <x: float>
 func f(m: int) => float {
-    let (i, s) = (loop i = 1, s = x while i <= m do (i + 1, s * s * 0.5 + x * float(i)))->last
+    let (i, s) = (loop i = 1, s = x while i <= m do (i + 1, s * s * 0.5 + x * float(i)))->last_or<(1, x)>
     return s
 }
 
 func f_plain(x: float, m: int) => float {
-    let (i, s) = (loop i = 1, s = x while i <= m do (i + 1, s * s * 0.5 + x * float(i)))->last
+    let (i, s) = (loop i = 1, s = x while i <= m do (i + 1, s * s * 0.5 + x * float(i)))->last_or<(1, x)>
     return s
 }
 

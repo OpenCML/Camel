@@ -2880,8 +2880,8 @@ ce9ee1b08a292209 ok test/cases/compile/transforms/loop_collect_whole_no_state.cm
 d9274addfedf8494 ok test/cases/compile/transforms/loop_for_while_gradient.cml
 eb227c4f4ce17857 ok test/cases/compile/transforms/loop_struct_weight_gradient.cml
 aaa3dffa9e629fca ok test/cases/compile/transforms/loop_terminal_ending.cml
-5f3c131d0e60ac55 ok test/cases/compile/transforms/loop_two_states_gradient.cml
-953aafc46ca9c83a ok test/cases/compile/transforms/loop_two_tangent_states_gradient.cml
+8f09cd660b820c44 ok test/cases/compile/transforms/loop_two_states_gradient.cml
+cf8ed30dbf34422c ok test/cases/compile/transforms/loop_two_tangent_states_gradient.cml
 653d891a0cc54a43 ok test/cases/compile/transforms/loop_while_gradient.cml
 29b1eb4d8d6b8a00 ok test/cases/compile/transforms/loop_whole_and_member_gradient.cml
 db0f45f63b2781e7 ok test/cases/compile/transforms/loop_with_effect_gradient.cml
