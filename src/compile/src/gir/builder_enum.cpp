@@ -266,6 +266,7 @@ node_handle_t Builder::applyInternalOperatorCall(
                         resolution->candidateCount = static_cast<std::uint32_t>(rules.size());
                         record.resolution          = std::move(resolution);
                         record.selected.kind       = GCT::TypedTree::SelectedDecl::Kind::Rule;
+                        record.selected.graphSignature = (*chosen)->funcType();
                         GCT::TypedTree::ResolvedOperator &selected =
                             record.selected.resolvedOperator;
                         selected.group     = group.get();

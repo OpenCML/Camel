@@ -1162,12 +1162,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         Type *solved = substituteTypeVars(parameter, positionBindings);
         return containsTypeVar(solved) ? nullptr : solved;
     };
-    // `v = e`: the value takes the type of the place it is written to, as inPlaceRebindingOf
-    // already does for the forms it rewrites. The assignment's own signature follows the
-    // place's type, so the call gives the value no expected type of its own; here only a
-    // function type is handed on, for a lambda's unwritten parameter types (design principles
-    // 7.9). Any other type leaves the value as it was.
-    Type *assignedType = nullptr;
     // The declaration of a rest function, when this call names one: its arguments are expanded
     // into a body in place of the call, and no instance is made (inlineRestCall). A pack among the
     // `with` parameters is a pack like any other -- it stands for the `with` arguments given past
@@ -1181,77 +1175,16 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
          generic->second.one()->funcType->hasWithRest())) {
         restTemplate = generic->second.one();
     }
-    const size_t restFixedCount = restTemplate != nullptr
-                                      ? restTemplate->funcType->normTypesCount() -
-                                            (restTemplate->funcType->hasRest() ? 1 : 0) -
-                                            restTemplate->funcType->normConstasCount()
-                                      : 0;
-    const size_t restDeclaredCount =
-        restTemplate != nullptr ? restTemplate->funcType->normTypesCount() : 0;
-    // An ordinary argument may be written by name (`f(1, by: 2)`), and an ordinary parameter
-    // may have a default (design principles 6.4). The name selects the parameter the value is
-    // given to, so the expected type is that parameter's, not the position's: the written
-    // order is only the order the call was written in.
+    // An ordinary argument may be written by name (`f(1, by: 2)`); the name binds the value to its
+    // parameter when the argument is built.
     const auto *argumentNames = GCT::Tree::of(gct)->argumentNamesOf(gct);
-    const auto normSlotOf     = [&](size_t written) -> size_t {
-        if (argumentNames == nullptr || written >= argumentNames->size() ||
-            !(*argumentNames)[written]) {
-            return written;
-        }
-        if (argumentSignature != nullptr && argumentSignature->hasArgNames()) {
-            const std::string &name = *(*argumentNames)[written];
-            for (size_t i = 0; i < argumentSignature->normTypesCount(); ++i) {
-                if (name == argumentSignature->argNameAt(argumentSignature->withTypesCount() + i)) {
-                    return i;
-                }
-            }
-        }
-        return written;
-    };
-    // A call whose resolution the checker chose (or left open for the builder) carries each
-    // argument's position in the argument's own record: the declaration's parameter with only
-    // the variables the checker had bound when it read that argument. Read only that cell; the
-    // signature the builder resolved beside it would put a variable bound from the argument
-    // itself into the argument's position. A call the checker did not answer this way keeps the
-    // fallback the builder has always had for that path (assignment's right side keeps the place's
-    // type, which is not a declaration's parameter).
-    const GCT::TypedTree::TypedNode *callTyped = typedRecordOf(gct);
-    const GCT::TypedTree::ResolutionRecord *callResolution =
-        callTyped != nullptr ? callTyped->resolution.get() : nullptr;
-    const bool resolvedCall =
-        callResolution != nullptr &&
-        (callResolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected ||
-         callResolution->status == GCT::TypedTree::ResolutionRecord::Status::Undecided);
-    bool argumentExpectationsRecorded = false;
-    if (resolvedCall) {
-        for (size_t i = 1; i < gct->size(); ++i) {
-            if (typedArgumentExpectationRecorded(gct->at(i))) {
-                argumentExpectationsRecorded = true;
-                break;
-            }
-        }
-    }
+    // A call's arguments carry the checker's cells: each cell is the declaration's parameter with
+    // only the variables the checker had bound when it read that argument. Read only that cell; a
+    // signature the builder resolves beside it would put a variable bound from the argument itself
+    // into the argument's position. A call the checker never walked (the compiler's own calls)
+    // has no cell and gives its arguments no expected type.
     for (size_t i = 1; i < gct->size(); i++) {
-        const size_t slot = normSlotOf(i - 1);
-        Type *wanted      = argumentSignature && slot < argumentSignature->normTypesCount()
-                                ? argumentSignature->normTypeAt(slot)
-                                : nullptr;
-        if (restTemplate != nullptr) {
-            // The declaration's own parameter, `constas` values included: a `constas` value is
-            // written at its parameter's position like any other argument. The rest parameter
-            // takes every argument after the fixed ones and gives them no expected type.
-            const size_t at = i - 1;
-            wanted = at < restDeclaredCount &&
-                             (restTemplate->funcType->normIsConstasAt(at) || at < restFixedCount)
-                         ? restTemplate->funcType->normTypeAt(at)
-                         : nullptr;
-        }
-        if (argumentExpectationsRecorded && !(isAssignment && i == 2)) {
-            wanted = typedArgumentExpectedOf(gct->at(i));
-        }
-        if (isAssignment && i == 2 && assignedType != nullptr) {
-            wanted = assignedType;
-        }
+        Type *wanted = typedArgumentExpectedOf(gct->at(i));
         // The type variables the position solved are in the parameter now (design principles
         // 7.1, 7.5): a parameter that still mentions one gives its argument no expected type,
         // as it did.
@@ -1315,12 +1248,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             argumentNames != nullptr && i - 1 < argumentNames->size() ? (*argumentNames)[i - 1]
                                                                       : std::nullopt;
         normInputs.push_back({inputNode, argumentExpr, name});
-        if (isAssignment && i == 1) {
-            Type *place = valueTypeOf(nodeTypeOf(inputNode));
-            if (place != nullptr && place->code() == TypeCode::Function) {
-                assignedType = place;
-            }
-        }
     }
     if (lambdaCalleeAfterArguments) {
         // A lambda that writes no parameter type takes the value of a tagged receiver out: it is
@@ -3729,6 +3656,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 const auto &selected =
                     groupTyped != nullptr ? groupTyped->selected : GCT::TypedTree::SelectedDecl{};
                 const bool selectedRule = selected.kind == GCT::TypedTree::SelectedDecl::Kind::Rule;
+                const bool selectedCompilerMade = selected.madeByCompiler;
                 // A body-less native declaration selected as a Function/Template may carry its
                 // URI only on the declaration node, not in the record (`mean`, `relu`, `sigmoid`):
                 // recover it from the node the record names, as the candidate source does.
@@ -3746,20 +3674,23 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 const bool selectedImplBody =
                     selected.kind == GCT::TypedTree::SelectedDecl::Kind::Function &&
                     selected.nativeUri.empty() && kernelOfGroup.has_value();
-                selectedUnresolved =
-                    groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
-                    groupTyped != nullptr && !selectedRule && !selectedNative && !selectedImplBody;
+                selectedUnresolved = (groupResolution->status ==
+                                          GCT::TypedTree::ResolutionRecord::Status::Selected &&
+                                      groupTyped != nullptr && !selectedRule && !selectedNative &&
+                                      !selectedImplBody) ||
+                                     selectedCompilerMade;
                 // A pipe's record names the rule for the receiver's payload when no overload takes
                 // the tagged receiver as it is (`visitPipeLink`): the call built with the receiver
                 // as written is not that call, and the peeled arm is the one the record answers.
-                if (selectedRule && GCT::Tree::of(gct)->isPipe(gct) && !normInputTypes.empty() &&
-                    asTagged(normInputTypes[0]) != nullptr && selected.signature != nullptr &&
-                    selected.signature->normTypesCount() > 0 &&
+                if ((selectedRule || selectedImplBody) && GCT::Tree::of(gct)->isPipe(gct) &&
+                    !normInputTypes.empty() && asTagged(normInputTypes[0]) != nullptr &&
+                    selected.signature != nullptr && selected.signature->normTypesCount() > 0 &&
                     asTagged(selected.signature->normTypeAt(0)) == nullptr) {
                     throw PipeNoMatch();
                 }
                 if (groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
-                    groupTyped != nullptr && (selectedRule || selectedNative || selectedImplBody)) {
+                    groupTyped != nullptr && !selectedCompilerMade &&
+                    (selectedRule || selectedNative || selectedImplBody)) {
                     // A range in an array position reaches the selected rule through its
                     // conversion, as the checker's range retry already read it: the checker picked
                     // `stream`/`from_array` for a Range in an array parameter, and the builder
@@ -3784,20 +3715,16 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         }
                     }
                     GCT::TypedTree::ResolvedOperator operatorOfThisCall = selected.resolvedOperator;
+                    if (selected.graphSignature != nullptr) {
+                        operatorOfThisCall.graphSignature = selected.graphSignature;
+                    }
                     if (operatorOfThisCall.uri.empty()) {
                         operatorOfThisCall.uri =
                             selectedImplBody ? kernelOfGroup->uri : selectedUri;
                     }
-                    res = resolveSelectedOperatorRule(
-                        ops,
-                        resolutionInputs.explicitTypes,
-                        expectedResult,
-                        withInputTypes,
-                        normInputTypes,
-                        resolutionInputs.statics,
-                        &withInputs,
-                        gct,
-                        operatorOfThisCall);
+                    if (!selected.graphSignatureRefused) {
+                        res = resolveSelectedOperatorRule(ops, gct, operatorOfThisCall);
+                    }
                 } else if (
                     groupResolution->status ==
                         GCT::TypedTree::ResolutionRecord::Status::UnmetCondition &&

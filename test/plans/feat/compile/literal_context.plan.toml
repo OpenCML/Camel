@@ -742,4 +742,6 @@ desc = "A generic call gives its argument no position before the argument itself
 case = "../../../cases/compile/literals/generic_argument_out_of_range.cml"
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::LiteralNotRepresentable"
-expect_output_contains = ["'9223372036854775808'"]
+expect_diagnostic_line = 11
+expect_diagnostic_column = 18
+expect_output_contains = ["'9223372036854775808'", "type 'int'"]
