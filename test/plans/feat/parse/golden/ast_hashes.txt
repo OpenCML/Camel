@@ -1042,7 +1042,7 @@ d5e818c2eca46e88 ok test/cases/compile/copy_identity/plain.cml
 225f13c336a8001f ok test/cases/compile/copy_identity/shadowed.cml
 72a1155c2dcfe359 ok test/cases/compile/decorators/block_mismatch.cml
 4025179a9098f271 ok test/cases/compile/decorators/block_type_decorator.cml
-dffa82c6b4508891 ok test/cases/compile/decorators/blocks.cml
+f87d326369100c33 ok test/cases/compile/decorators/blocks.cml
 b86eb5d48810a281 no test/cases/compile/decorators/decorated_fact_refused.cml
 025db71ed87ac15c no test/cases/compile/decorators/decorated_namespace_refused.cml
 025db71ed87ac15c no test/cases/compile/decorators/decorated_rule_refused.cml
