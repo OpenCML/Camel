@@ -2822,9 +2822,9 @@ struct TypeChecker::Impl {
             constasFrames_,
             &expandedArgs);
         // The guard names the declaration, its overload and the call's expanded signature: the
-        // signature is the call's concrete type, so it is the identity text, where two modules'
-        // same-named types are two signatures.
-        const std::string guardKey = restGuardKeyOf(declaringModule, tmpl, signature);
+        // instance type is the call's concrete type, so it is the identity text, where two
+        // modules' same-named types are two signatures.
+        const std::string guardKey = restGuardKeyOf(declaringModule, tmpl, instanceType);
         if (!canWalkInstance(guardKey, tmpl)) {
             return;
         }
@@ -12967,30 +12967,51 @@ struct TypeChecker::Impl {
         }
     }
 
-    /// A plain comprehension's value type: the pack its rounds' values make. A struct
-    /// comprehension names its fields from the walked type, a tuple comprehension keeps the
-    /// rounds' order; each round's value is the type the walk recorded for the round's body.
-    /// A `match type` arm whose result is such a value states the type it gives from this record
+    /// A comprehension's value type: the pack its rounds' values make. A struct comprehension
+    /// names its fields from the walked type, a tuple comprehension keeps the rounds' order; each
+    /// round's value is the type the walk recorded for the round's body. A `match type` arm whose
+    /// result is such a value states the type it gives from this record
     /// (`case struct => {static for ...}`), and the graph builder fills the pack from the round
-    /// values and reads its type here instead of making the struct or tuple again. A round whose
-    /// value the walk did not state, and an open walked type, leave the type unrecorded; a
-    /// same-shape comprehension records its written shape instead (`walkStaticComprehension`).
+    /// values and reads its type here instead of making the struct or tuple again.
+    ///
+    /// A shape comprehension (`T { static for ... }`) is a comprehension whose head names the
+    /// shape, not the members: the members are the rounds' values (design principles 7.5), so its
+    /// pack is read the same way, with the field names, the kind and the round count taken from
+    /// the shape it writes. Recording the written shape itself would state `T`'s member types
+    /// where the value has the rounds' -- for `tree_map` an unmapped tree where the mapped one
+    /// stands. The shape is the fallback the walk records before this runs, for rounds the walk
+    /// states no value type for. A round whose value the walk did not state, and an open walked
+    /// type, leave the pack unrecorded.
     void
     recordStaticComprehensionPack(const gct::node_ptr_t &node, const gct::node_ptr_t &generator) {
-        if (node == nullptr || generator == nullptr || node->comprehensionSameShape() ||
-            generator->staticForBody() == nullptr) {
+        if (node == nullptr || generator == nullptr || generator->staticForBody() == nullptr) {
             return;
         }
         const bool isStruct           = node->comprehensionIsStruct();
         const bool byIndices          = generator->staticForIndices();
+        const bool sameShape          = node->comprehensionSameShape();
         const gct::node_ptr_t operand = generator->staticForOperand();
         // A struct comprehension names its fields from the walked type; positions have no
-        // names to give (the builder refuses that form), so it states no pack here.
-        if (isStruct && byIndices) {
+        // names to give (the builder refuses that form), so it states no pack here. A shape
+        // comprehension names them from the shape it writes, whatever the rounds iterate.
+        if (isStruct && byIndices && !sameShape) {
             return;
         }
         Type *subject     = nullptr;
         size_t roundCount = 0;
+        if (sameShape) {
+            const gct::node_ptr_t shape = node->comprehensionShapeType();
+            if (shape == nullptr) {
+                return;
+            }
+            if (gct::hasTypeOfPlaceholder(shape->dataType())) {
+                (void)resolveTypeOf(shape->dataType(), shape);
+            }
+            subject = resolveTypeOf(shape->dataType(), shape);
+            if (subject == nullptr || containsTypeVar(subject)) {
+                return;
+            }
+        }
         if (byIndices) {
             Type *operandType = operand != nullptr && operand->type() != gct::NodeKind::TYPE
                                     ? typeOfExpression(operand)
@@ -13001,9 +13022,11 @@ struct TypeChecker::Impl {
             }
             roundCount = *count;
         } else {
-            subject = operand != nullptr && operand->type() == gct::NodeKind::TYPE
-                          ? resolveTypeOf(operand->dataType(), operand)
-                          : nullptr;
+            if (subject == nullptr) {
+                subject = operand != nullptr && operand->type() == gct::NodeKind::TYPE
+                              ? resolveTypeOf(operand->dataType(), operand)
+                              : nullptr;
+            }
             if (subject == nullptr || containsTypeVar(subject)) {
                 return;
             }
@@ -13027,7 +13050,11 @@ struct TypeChecker::Impl {
             types.push_back(valueType);
         }
         Type *pack = nullptr;
-        if (isStruct) {
+        // A comprehension written with a shape takes the kind from the shape (`T { ... }`), not
+        // from the way it is written: a struct shape makes a struct of the rounds' values.
+        const bool structPack =
+            isStruct || (sameShape && subject != nullptr && subject->code() == TypeCode::Struct);
+        if (structPack) {
             camel::core::type::StructTypeFactory fields;
             for (size_t i = 0; i < roundCount; ++i) {
                 if (!fields.add(camel::core::type::tree::childName(subject, i), types[i])) {
@@ -13056,10 +13083,11 @@ struct TypeChecker::Impl {
                 if (gct::hasTypeOfPlaceholder(shape->dataType())) {
                     (void)resolveTypeOf(shape->dataType(), shape);
                 }
-                // The value a shape comprehension writes has the shape of its written type
-                // (`T { static for ... }`): once the instance's type variables are bound, that is
-                // the value's type, and a `match type` arm whose result is this value states the
-                // type its body gives (`tree_map`). An open shape leaves it unrecorded.
+                // The written shape (`T { static for ... }`) is the fallback type of the node:
+                // the value shares the shape's field names and kind, and its member types are
+                // the rounds' values, which `recordStaticComprehensionPack` records once the
+                // generator is walked and the rounds state them (design principles 7.5). An open
+                // shape leaves the fallback unrecorded.
                 if (Type *type = resolveTypeOf(shape->dataType(), shape); isConcrete(type)) {
                     recordType(node, type);
                 }
