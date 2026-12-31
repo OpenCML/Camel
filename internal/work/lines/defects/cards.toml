@@ -21,14 +21,9 @@ do = "1196 余步 vjp 段：1177+1225 落点后在新尖重验 `jvp_closure_call
 done = "该条四后端按 y=36.0 d=(24.0) 过（或按规格点名拒绝）；known_fail 行摘净；-Changed 对届时表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1256"
-do = "函数体只含一个标签块（如 #strict { println(1); println(2) } 作体）时：builder 的 helper 图只剩最后一个 println；内联报 effect node ... neither a read of its value nor a place in its chain。查标签块作函数体时语句链与内联衔接。"
-done = "同例四后端按序打印 1 2；内联不再报 effect node；标签块作体与普通块等价；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1269"
 do = "1225 余步：动捕获 lifted 闭包链结果绑成 BIND(code_dirs over (captures,directions))（jvp lift，1177/1196 同处）+ split 源闭包按 (values,directions) 对半；四后端 d=2、快层 NEW 0；落地拆 1321 拒与 8 例登记（grad_capture_v1..v7+confusion）并改回数值。"
-done = "四后端 d=2/逐行一致；新建/改动用例与规则 29（含 1225 交回列出的 28+4 待改）；-Changed 对届时表 NEW 0；规则 30；树净/底/尖/merge-tree；落地时拆 1321 拒与 8 例登记。从 fecc22864d 或 T 起。"
+done = "四后端 d=2/逐行一致；新建/改动用例与规则 29（含 1225 交回列出的 28+4 待改）；-Changed 对届时表 NEW 0；规则 30；树净/底/尖/merge-tree；落地时拆 1321 拒与 8 例登记。guard_vjp_pullback 若一次定位拿不下→留按名拒、加回 known_fail、移 1327，不挡本卡。"
 
 [[card]]
 id = "C-1216-1276"
@@ -87,10 +82,15 @@ done = "同形例 plan_refs 过检且运行时不变（(xx,1) 等）；规则 29
 
 [[card]]
 id = "C-1216-1327"
-do = "1269 余步：lift 追值到码——g 作 helper 参数、if 两臂合流、元组成员取出三形，调用处看得到代码时算出导数值（2.0/2.0/2.0）；摘三例 guard known_fail（4 后端）；代码真不可知仍按名拒。"
+do = "1269 余步：lift 追值到码——g 作 helper 参数、if 两臂合流、元组成员取出三形，调用处看得到代码时算出导数值（2.0）；摘三例 guard known_fail（4 后端）；代码真不可知仍按名拒（含 jvp/transpose 直接传闭包被求值值者，现抛 PassInternalError）；guard_vjp_pullback（切分时回传函数成形参端口）。"
 done = "grad_helper/branch_arms/tuple_member 四后端算出 2.0；三例 known_fail 摘除；不可知仍按名拒；规则 29/30；-Changed 对届时表 NEW 0；树净/底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1329"
 do = "无头状态、靠外层 var 携带状态的 void/空序列 loop 上取 last 或 len 段错误（423 上已有、四后端 exit 139；LOOP value_type=int 被 last_arr/len_arr 直接吃；有头状态时正常）。合法程序不该崩；按规格给按名报错或正确值（先报规格依据）。普通空数组 last 已正确按名报错。"
 done = "最小例四后端不崩、按规格按名报错或给正确值（原文+规格依据）；对照读数（423 崩原文、普通空数组 IndexOutOfRange）；-Changed 对 423 表 NEW 0；规则 29/30；树净/底/尖/merge-tree；不推。"
+
+[[card]]
+id = "C-1216-1331"
+do = "无头 carried + 流迭代空间：每轮结果分“交出的”与“带去下一轮的”两部分，LOOP 直接记；deliveredRoundValue 不再从状态前缀猜；有头状态时两部分重合、同走一条；删 positionCount 投影。等 850 落地后做（现在动会撞 850 的交接改动）。"
+done = "流迭代 + 外层 var 的体值任意（n*10→[10,20,30]、last=30、n=3、零轮对）；有头/无头同一条路；positionCount 投影删净；四后端、-Changed 对 423 表 NEW 0、规则 29/30、树净/底/尖/merge-tree。"

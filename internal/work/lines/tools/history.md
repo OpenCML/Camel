@@ -969,3 +969,123 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-31T11:50+08:00 插件报 1193 旧枝等 12.1 h：按四问判（不排批/不删枝/不换底，挂起等换底重读）；见 language history
 - 1193 结判（①交付齐 ②尖上不取代、merge-tree 干净 `0ea9d52f29` 但落后 441 笔 ③卡仍要 ④只有旧 410 表读数）→ 挂起等换底重读；排位在 1328、1256 之后（默认）。已告知决策者。docs 批已推（含 1320 关、1329 改卡面、各 history）。
+
+## 2026-12-31T12:05+08:00 D-1231-96：1193 → merge-seat-2（换底+一次 -Changed，NEW 0 单枝合入；不改码）；已交回未合清单只 1193
+- merge-seat-2 派工（读堆 ≥26 等回落；rebase 不冲突；`-Changed -ChangedBase 48137c2859` 对 423 表；NEW 0 单枝 `merge-batch --atomic --push`，落点判据二父=换底后枝尖；有新红退回 defects 线）。以后交回未进批的枝隔一轮发布就没合 → 同法（merge 位换底重读，不占开发名额）。
+- 清单（现尖 `07aee892fd` 逐条核 24 条 `lane/*`，1286 除外）：已交回未合＝1193 只此一条；在跑/让位 7（850/1269/1326/1256/1154/1301/1246）；重做已合旧枝 4（1248-P2a/P3→a2591540cd、1220-pre64→c59f8175af、1288→ca0ff209db）；WIP/探针 8（1279×2、1265、1281、1225、1316、1248 三探针）。已告决策者。
+
+## 2026-12-31T12:25+08:00 850 ④第一项（moveSlot）报告已判：继续 ④，c1 家族每步重读；plain Move 无行种（Word 行）；同字守卫已转报；给 423 装补基上 counts
+- 阶段交回（非完整交回）：HEAD `07dc28ffae`、c1 默认+计数对、mv13 `([2,3,4],1)`、counted Move 探针 0/0；未绿：c1b 非 stress count leak=6、stress+counts c1dt/c1m premature=1/leak=1、c1t 垃圾+premature=2/leak=1（残差在 6 个手写交接）。判：继续 stage ④，⑤ 后仍不 0/0 即停下；不新增行种；423 装路径 `retained/tree-2724191469/latest`（538e21dc31）给车道补 base counts。已告知决策者（含 plain Move、同字守卫两点）。
+
+## 2026-12-31T12:35+08:00 D-1231-97：同字守卫只临时、交回前删；形参改由行写（有行的不预填、没行的进 Word 行），删预填+守卫，d1/f1 前；已转 850
+
+## 2026-12-31T12:45+08:00 1326：唯一新红 verify_ops 是读者缺口（when 守卫/嵌套类型函数）；问决策者 A 扩读者 vs B 改声明（默认 A）；要求 -Changed 对 423 表、首笔只含 stack 源码
+
+## 2026-12-31T12:55+08:00 D-1231-98：1326 (A) 扩读者（只许更准、不松；守卫逐字、展开逐 case、读不了仍红；4 探针含 2 应红）；197/677 可；首笔单独对 423，registry 红在首笔就两笔一起合
+
+## 2026-12-31T13:05+08:00 850 423 基 c1 counts 补量：c1b leak=6/3/9 基上既有（非守卫所致）；本枝 stress premature=1/2 是新引入过释放类；c1b 旧 leak 仍在 850 清（已问决策者是否另卡）
+
+## 2026-12-31T13:20+08:00 1329 根因定死（builder 按 declaredStates）；发现块尾赋值规格/实现冲突 → 开 C-1216-1330（language，next 卡号 1331）；③ stream 体值≠状态（得 3 应 30）判归 1329 按产生处修、先报 scope
+
+## 2026-12-31T13:35+08:00 D-1231-99：1330 按规格改实现（块尾赋值→void，五处块同规则，诊断加提示）；排 1329 后同车道；先报旧用法处数；1329 用例不含 `{n=n+1}` 有值体
+
+## 2026-12-31T14:00+08:00 1193 关（落 c88795f9dd）；424 暂缓等 1328；删 3 条已由重做合入的旧枝（patch-id 相同）
+- lines close：docs 树 gh/integration 原停在旧点 → `git fetch origin integration:refs/remotes/gh/integration` 更新到 `c88795f9dd` 后关卡成功（C-1216-1193，language）。
+- 插件 12h 提醒（`lane/C-1216-1248-compile-path-p2a` 等 12 h）：四问已判＝已被同卡重做合入。**patch-id 实证**：P2a `9149a3bd7a`=`18a9c5198e`（在 a2591540cd）、P3 `c7e7a3d99d`=`ffc0a5b876`、1220-pre64 `e902bc4612`=`dc2b082df7`（在 c59f8175af）→ 删这三条本地旧枝；其余 WIP/探针枝（1248×3、1225、1265、1281、1279×2、1288、1316、1286×2）仍留待各自卡。
+- 1301（lane-fmt）已换底到 `a05ff84843`（5 笔，base `c88795f9dd`，树净），仍候放；放行后 `-Changed -ChangedBase 48137c2859 -Backends all` 对 423 表。
+
+## 2026-12-31T14:10+08:00 D-1231-100：合成状态退回；开 C-1216-1331（LOOP 每轮分交出/带去下一轮两部分，等 850 后做）；1329 流改按名报错；1193 RangeRounds 迭代器/越界断言下次动到时清
+
+## 2026-12-31T14:20+08:00 D-1231-101：424 现在起（钉现尖 c88795f9dd、423 表、all 层、--publish）；1328 不再挡 424；已令 merge-seat-1
+
+## 2026-12-31T14:30+08:00 1326 用 tmp 枝 `lane/tmp-1326-first` 被插件报“不是任何卡”；已令改 `lane/C-1216-1326-first`、换底 c88795f9dd 再读、首笔绿先合/registry 红就两笔一起合
+
+## 2026-12-31T14:05+08:00 1301 压成 1 笔 `1b0696053a`（树净、未构建）；仍候放；1329 在 1329 位
+
+## 2026-12-31T14:15+08:00 1301 候放 55 min：报决策者问是否提前起第 7 条（默认守 6 条上限）；1329 未交回
+
+## 2026-12-31T14:20+08:00 D-1231-102：常跑上限 6→8；放 1301（先 165 定向→-Changed→余红归类）、1328（≥2 分钟后起读数）；1256 等下一空位；堆 26 不加/27 先停 1328、1301；424 job `20261231-035500-c88795f9` 已回
+
+## 2026-12-31T12:12+08:00 424 落定（develop `c88795f9dd`、integration `6a0d853799d0`）；本地已合 develop 的旧枝清 23 条；主检出快进到 `c88795f9dd`
+- 清枝（先核工作树在占的枝不删）：按 `git branch --merged origin/develop` ∩ 非工作树枝，删 23 条：`docs-local`、`lane/C-1216-1193`、`1218-construction-scratch`、`1254`、`1263`、`1273`、`1288`、`1289`、`1295`、`1298`、`1300`、`1304`、`1306`、`1308`、`1309`、`1314`、`1315`、`1318`、`1319`、`1321`、`revert/row-wise-each-lift`、`seat/merge-2`、`tmp-docspush`。工作树在占的 `1282/1320/1324/1328/1329` 不动。注意 `git branch -d` 只对照本地 develop（还停在 538e21dc）会误拒 1193/1218/1314/seat/merge-2 这 4 条 → 用 `merge-base --is-ancestor … origin/develop` 核过后 `-D` 删。
+- 主检出 `D:\Projects\Camel`：干净停在 develop `538e21dc31` → `git merge --ff-only origin/develop` 快进到 `c88795f9dd`（dirty=0）。
+
+## 2026-12-31T14:35+08:00 424 后基线统一换 424 表（36 行）；已广播在跑 8 条车道（850/1269/1246/1326/1154/1329/1301/1328）：交回对 424 表、换底当前尖 `6a0d853799`、已跑读数对 423 表的只补核 4 行 loop_gradient 与 423 有而 424 无的行、不重跑整层
+- 1154 环修折进 commit-1，two_call_sites 绿；余 4 新红（budget_bound×2、两超时）。
+
+## 2026-12-31T14:40+08:00 1301 165 定向已起（run `20261231_121445_37260_47sw`，底 c88795f9dd，163?/165 条=8 旧红+157 新红，不含 loop_gradient 4 行）；后换底 6a0d853799 再全量 -Changed 对 424 表
+
+## 2026-12-31T12:25+08:00 1301 165 定向 195/10（同因：with pack void 位被回填），已修换底 `5d417fa4be` 重跑；850 ④(a) 交回步（`621c00ee1c`）：c1dt/c1t/c1m count 0/0、c1b leak=6 同 423 base→开 C-1216-1332，stress premature + counted capture/两跳新回归留 850 定位
+
+## 2026-12-31T12:40+08:00 1225 WIP 枝改名存档 `wip/C-1216-1225-nested-capture-tangent`（3 笔 CAMEL_CUT_DUMP 诊断，主件随 1177 `4a57b807ae` 落、余步在 1269 枝）；卡 1225 留开待决策者
+
+## 2026-12-31T12:50+08:00 1328 交回（`e7331a31`，1 笔 7 文件 +52/−12，对 424 表 NEW 0、merge-tree 净）→ 令 merge-seat-1 单枝编译批；424 已落（develop `c88795f9dd`、integration `6a0d853799`）
+
+## 2026-12-31T12:55+08:00 1256 放（lane-p6-audit，count-mode，8 条常跑满：850/1269/1246/1326/1154/1329/1301/1256）；读：堆 25.1/31.4（80%）、develop c88795f9dd（39 min）、integration 6a0d853799、本地已合而未删枝 3、未合 21；build 队列 holder tools-buildcheck（1246），test 队列 holder refcount-base（1326），1154/1329 在编
+
+## 2026-12-31T13:05+08:00 1328 落 `947a94816889`（integration 尖；build 26.1 s 源已构复用、regen 66.2 s 无变化、guards 0/0、moved +2）；C-1216-1328 关；1256 换底基确认为 `947a94816889`
+
+## 2026-12-31T13:10+08:00 1154 换会话接手已派（lane-graph-fuse；树 fn-values-r2，枝 `lane/C-1216-1154-read-dependency` @ `f8fcb6ba9f`，不增车道）；原车主 lane-frontend-typing 已令段内交回停手（不换底 424）；并入 4 新红根因（DCE 不收敛、setSyncInputs 换手）
+
+## 2026-12-31T13:25+08:00 堆 26.7/31.4（85%，插件提醒）；不加第 9 条；1248 三条探针枝存档 `wip/`；1154 绑定按全 id force 到 language（refcount-default 剩 lane-reds-448 1 条，1332 等空位补）
+- 堆 26.7/31.4（85%）：按决策者 26 不加、27 先停 1301（1328 已收工）执行，不加新车道；1301 全量在跑不主动打断，到 27 再停；已报决策者（插件建议“全部车道停 10 分钟/不降请负责人重启 DSH”，默认按 27 规则，是否全停/重启由他定）。
+- 1248 三探针枝（12h 提醒 `lane/C-1216-1248-probe-2`）：`lane/C-1216-1248-probe-2`（`f694ebf8ee`，probe-1261/ 4 文件 +8）、`lane/C-1216-1248-attrib-find`（`e6b573c3cd`）、`lane/C-1216-1248-compile-path-s3-redo-probe`（`9d61375d1b`）——均诊断/重构旧底（P2a 已重做合入 `a2591540cd`；`docs_page_snippets` 用例含 `streams_take.cml` 已在 integration；卡 1248 已不在任何线）→ 全部改名存档 `wip/C-1216-1248-*`，不合并。无工作树占用。
+- 绑定：1154 交 lane-graph-fuse 后其 `oversight_bind` 被拒（会话 `33ca92cd` 还占 refcount-default 2 名额之 1，走后剩 1）；我用全 id `33ca92cd-9d5d-4dd8-8af1-fcd4a528a6d0` + `force` 绑到 dev/language/1154/fn-values-r2（理由：常跑 8 满、堆 85% 不加第 9 条；refcount-default 暂剩 lane-reds-448，C-1216-1332 等空位补）；顺手清掉我早先用短 id 误建/误改的 2 行（`33ca92cd`、`2f6bdfe2`）。教训：`oversight_bind` 的 `agent` 要全 id（短 id 只建 stale 行）。
+
+## 2026-12-31T13:30+08:00 D-1231-103：不全停；到 27 先停的两条改为 **1256 与 1154**（刚起步损失最小）；**1301 整层不停**；绑定 force 获认可
+- 已通知 1256（lane-p6-audit）/1154（lane-graph-fuse）：每步提交到枝上、随时可停；现在继续。阈值口径：26 不加（已满 8 条）、27 停 1256+1154（不再停 1301）。
+
+## 2026-12-31T13:35+08:00 1301 整层（10935 started）：46 红=32 表内+14 NEW（rules_picking with 回填 8、autodiff.loop_collect 4、si_* 2）；已收窄回填仅 function-typed 位，定向 14+4 中，绿后再跑整层对 424 表
+
+## 2026-12-31T13:40+08:00 D-1231-104（1301）：窄化只作验证；位置类型/实参类型两格分开记（检查器写）；先查谁盖住实参自身类型（建图器 vs 检查器），定向绿后整层一次
+
+## 2026-12-31T13:45+08:00 堆回落到 25.9/31.4（82%，前读 26.7/85%）；未加车道（8 条满）；按 D-1231-103 到 27 停 1256+1154；未向决策者报（回落了）
+
+## 2026-12-31T13:55+08:00 1326 交回 → merge-seat-1 单枝编译批（三笔一起，D-1231-98）；1316 放（同车道）；850 ④(b) 根因报决策者（返回协议两种形状，默认先验证最小改法）
+
+## 2026-12-31T14:00+08:00 D-1231-105：850 返回改跨帧搬动 `returnInto`（否决“被调还+调用者取”）；验收加返回一次计数 0、fib/alloc_small 计数≤423；c1b leak→1332 切默认前修完（已写 1332 卡面）
+
+## 2026-12-31T14:05+08:00 插件提醒：850 枝 20 笔 → 已告 lane-reds-448：读数前按 camel-lane 第6节把中间态合成 1–2 笔，整理后重建并在最终尖重读（旧尖读数只作过程证据）；读数已做过的枝原样进批。8/14 槽在跑（常跑 8 满、堆 82%）→ 不加车道，38 张没人做的卡排队。
+
+## 2026-12-31T14:10+08:00 1326 落 `419305c76c0e`（三提交一起合，build 75.3 s 真编译、regen 42.1 s 无变化、guards 0/0、moved 9233→9241 +8）；C-1216-1326 关；1316 放（换底 M）；integration 现 `419305c76c0e`
+
+## 2026-12-31T14:15+08:00 插件三读数：常驻线欠员（architecture 2/4 5h15、tools 0/1 4h35）→ 默认不破 8 上限、空位优先补 architecture/tools；lane-stream-s3-fuse 绑定改 1316（全 id、树 refcount-base）；"1193 卡还开着" 是因 docs 批未推、插件读 develop 旧态（1193/1326/1328 的关都在待批枝，14:00 推后 425 快进即清）
+
+## 2026-12-31T14:20+08:00 常驻线欠员再提醒（architecture 2/4 5h20、tools 0/1 4h40）：`line.toml` 席位 architecture seats=4、tools seats=1、refcount-default seats=2；占用的是 lane-nvm-residual(1246)+lane-stream-s3-fuse(1316) 两条，其余 5 条架构类车道（lane-kernel-tidy/lane-fact-layer/lane-loop-delivery/lane-prl-each/lane-moved-witness）此刻空闲未绑；**按决策者常跑 8 上限 + 堆 82%（8/14 在跑）不加**；已两次报决策者（默认维持 8、空位优先补 architecture/tools；放宽到 11 由他定）。空位优先序：architecture 2 条（四席里 ③一个单位一个建图器、④求导/std::opt 切 Camel 版等清单）/tools 1 条。
+
+## 2026-12-31T14:25+08:00 1269 交回未完成（1/3）：令继续（同车道修两红+4 卡外 NEW）；洞入 1327 卡面；插件 8/14、37 无人卡：按 8 上限不加；绑定漂移：1329 名字行 stale、活 id 行 e679c6d8 挂 1279/call-record → 令 lane-rule-engine-b 自绑 1329 并报原文
+
+## 2026-12-31T14:30+08:00 绑定：e679c6d8（lane-rule-engine-b）实做 1329，行误挂 1279/call-record；自绑被 frontend-dedup 名额拒 → force 改绑 dev/C-1216-1329/prl-each，清名字旧行；1279 回没人做队列；frontend-dedup 现 1/2。850 形状报备（D-1231-105 前提不成立：站点在被调帧释放后）→ 先验同账搬动，已报决策者（含尾调用/常量 Copy 补读数）
+
+## 2026-12-31T14:35+08:00 D-1231-106（1269）：卡外 4 新红+guard_capture_closure 必须修（同根）；guard_vjp_pullback 一次定位拿不下则留按名拒+known_fail+移 1327，1269 先合；绑定跟值走（源头记、读端查）
+
+## 2026-12-31T14:40+08:00 D-1231-107（850）：takeSlot 形状通过；补三条（交回字自带一份引用·五种去向/宿主列入口、takeSlot→写入间不分配不回收+断言、出错还字用例）入 call_result.h 与 history；850 卡 198 字不动
+
+## 2026-12-31T14:45+08:00 D-1231-108：425 起（钉 `419305c76c0e`、基准 424 表、不等 1329）；merge-seat-1 晋级位、merge-seat-2 留作 1329 交回后的优先合并；424 表在 integration（`internal/reports/2026-12-31-promotion-424-reds.tsv`）不在 develop
+
+## 2026-12-31T14:50+08:00 槽位提醒（8/14、空 6、37 无人卡，05:02 UTC）：仍按决策者常跑 8 上限 + 堆 80–82% 不加（8 条在跑：850/1269/1301/1256/1316/1154/1246/1329）；空位出现时优先 architecture 2 + tools 1；425 晋级在跑
+
+## 2026-12-31T14:55+08:00 425 起：job `20261231-050256-419305c7`、钉 `419305c76c0e`、层 all、measure 约 14–15 分、记录枝 `record/promotion-425-419305c76c0e`
+
+## 2026-12-31T14:55+08:00 插件：integration 28 分未动（`419305c76`）+ 8 车道在跑 → 问合并位在等什么。答：**当前没有交回在排**（1326 已落 12:43、1328 已落 12:29；850/1269/1301/1256/1316/1154/1246/1329 都在做/读数，未交回）；integration 停是因为 **425 晋升级（merge-seat-1，钉 `419305c76c0e`、measure 中）**，不是合并位闲着——merge-seat-2 空闲待 1329 交回即合。常驻线：architecture 2/4、refcount-default 1/2（lane-graph-fuse 改绑 language/1154 后剩 lane-reds-448）、tools 0/1；常跑 8 满、堆 80–82% → 仍不加（已问决策者是否放宽到 11，默认不加）。
+
+## 2026-12-31T15:00+08:00 D-1231-109：重启前不放宽、守 8；空位补员次序 **1332 → 1330 → 1279 → architecture → tools**；常驻线欠员提醒重启前不逐次报
+- 已告知：lane-reds-448（850 交回/落地后同车道接 1332，现在不开）；lane-rule-engine-b（1329 交回/落地后同车道接 1330，现在不开）；lane-fmt（1301 交回/落地后若无别的令，同车道接 1279——第一空位优先级）。1332/1330/1279 均为同线接续，不增常跑数；architecture 2 + tools 1 排在其后。
+
+## 2026-12-31T15:30+08:00 **425 发布**：判词 `no new red`（10980 cases/32 red/0 new/0 new crash，红表 424→425 逐行同 36 行）；develop=`419305c76c0e`（tag `promotion/425`）、integration=`a10218cdc596`（records 落）；新基准表 `2026-12-31-promotion-425-reds.tsv`；主检出快进到 develop；插件"1193/1328 卡还开着"＝docs 批未推（14:00 推 integration，下次晋级 develop 快进即清）
+
+## 2026-12-31T15:45+08:00 850：④b 尾调用类修好（rd-tail-split/inv-all 全 0/0×4）；loop 家族 c1dt/c1m stress rc=139、c1t/c1b leak 是相对 423 base 回归 → 判 (a) 850 内定位修 ③ loop-row give-back、不叠 P2+、不交回带 stress 回归；1332 只收 c1b count leak=6
+
+## 2026-12-31T15:50+08:00 D-1231-110（850）：走 (a)；循环状态交接只由行表做、删手写 loopEnd/bindLoopState（只限循环一族，余留阶段⑤）；最小形逐行加减表随读数交；最小形收用例；c1t 中途 leak=1 也算未过；尾/返回先单独提交一笔
+
+## 2026-12-31T13:52+08:00 1256 交回（NEW 0）→ merge-seat-2 单枝编译批（尖判据：第二父==`644767dbf2`）；lane-p6-audit 解绑空闲；1279 派给 lane-kernel-tidy（自绑 dev/call-record；前端去重 2/2 恢复，补员次序第一张 1279 到位）；下一空位→architecture（1286/1297 待选）→tools
+
+## 2026-12-31T14:00+08:00 D-1231-111：下个空位 1332/1330（1330 在 1329 落点后）→ architecture 1248 余项；**1286 不派不合（等答复：往检查名单加两文件）；1297 现不派（要安静机器）**；lane-p6-audit 空闲备用不派这两张
+
+## 2026-12-31T13:58+08:00 1269：4 卡外新红修（nvm 单跑绿，fvm 待全层）；guard_capture_closure 根因在 jvp lift `emitForwardBind`/flatten 布局——判允许动（D-1231-106 产生处记捕获绑定；1269 卡面点名 jvp lift），范围限定、既有面不回归
+
+## 2026-12-31T14:00+08:00 1256 批推前报：落点 `8159fab714f67f0a431316ed026f5612b981ad16`（tree `9c74caf896`=merge-tree；p1 `a10218cdc596`、p2 `644767dbf2`；is-ancestor pin rc=0）；merge-seat-2 13:49:45 起、已 pushed camel-sha-8159fab714f6、进生成物/检查
+
+## 2026-12-31T14:05+08:00 文档批前留存清理：internal 85284→84641（归档 test-tidy 已结线 history）
+- pre-push 拒：`check-internal-lines: 85284 lines under internal/, OVER THE CAP 85000 by 284`（文件 293/300）→ 按「留存」与守卫判词（已结线的 history 归档到归档仓库、树里留指针）：`internal/work/lines/test-tidy/history.md`（644 行；线已结线 2026-12-29 D-1229-52）全文复制到 `D:\Projects\Camel-Archive\internal\work\lines\test-tidy\history.md`（sha256 一致 `3E794F9ECE0A…8EA1`），树里改留一行指针；逐字内容在提交 `8159fab714f6` 及更早（blob `2e8627e2a781`）。
+- 本批首次推被拒两次原因记下：commit message 带 `D-1231-…` 编号（process-traces 拒）；卡 1327 do 写到 225 字（lines check 拒）→ 缩到 190 字；均不需改上限。文档批（11 线文件 + test-tidy 指针）随即合并推到 `8159fab714f6` 上。

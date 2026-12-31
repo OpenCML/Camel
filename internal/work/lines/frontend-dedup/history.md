@@ -1187,3 +1187,43 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - lane-fmt：HEAD **`e6d862bdb3`**（枝 `lane/C-1216-1301-delete-old-readers`，5 笔 a87→dea→348→630→e6d），树净、未推、未换底（base 仍 48137/423）；新提交 `fix(typecheck): keep selected signature for native generic calls`：NativeGeneric 默认仍记 `selectedSignature`，只在 ①stream 在值位 ②泛型函数值落在 bindable 类型变量位时记空，其余不问 resolver。上一读数仍 `run 10924…`（total 6366/pass 6184/fail 170/skip 12，对 423 `[NEW] 165`），**本提交尚未重跑验证**。
 - 停等再放；再放后：先 4 定向计划 + `stdlib_values`/`opt` 抽查绿，再全量 `-Changed -Backends all` 对 423 表 NEW 0。
 - **空位默认次序**：1329 是插队占 1301 的位，1329 落定后位回 1301（先验证 165→0）；1328、1256 等「常跑 6 条」里有人交回落定后空出的位（1328 先、1256 后）。
+
+## 2026-12-31T13:40+08:00 1301 停手待放行：静态复核发现 e6d 调 private `DeclaredFuncTypeResolver::streamWhereAValueIsRead` 不能编译，改用公开 `streamInValuePosition(valueTypeOf(actual), declared)` 复刻判定并 amend → HEAD `af74ab09d6`（第 5 笔）
+- lane-fmt：`af74ab09d6`、树净、未构建/未测试；收窄语义不变（NativeGeneric 默认 `selectedSignature`；仅 stream 在值位/泛型函数值落 bindable 类型变量位记空）；上一读数仍是 630 的 165 新红（根因 630 已定位、修在 af74 待验）。
+- 判：仍待放行（位在 1329 手里，1301 仍算 6 条常跑内）；放行前让它只做换底（不构建/不跑 plan），有冲突停手；放行后 4 定向 + `stdlib_values`/`opt` → 全量 `-Changed -Backends all` 对 423 表 NEW 0。
+
+## 2026-12-31T14:05+08:00 1301 候放：5 笔压成 1 笔（读数前整理），HEAD `1b0696053a`，树内容未变
+- lane-fmt：`lane/C-1216-1301-delete-old-readers` @ `1b0696053a`（1 笔 `refactor(compile): record call positions and graph signatures in the checker`；`origin/integration..HEAD`=1；merge-base=`c88795f9dd`；树净）；树内容未变（11 files +503/−558，收窄修复在内）；未推、未构建/未测试。仍停手待放行（1329 占位）；放行后 `-Changed -ChangedBase 48137c2859 -Backends all`，先 4 定向 + `stdlib_values`/`opt` 抽查。
+
+## 2026-12-31T14:15+08:00 1301 候放 55 分钟：报决策者问是否提前起第 7 条；默认守 6 条上限继续候放（1329 落定即放）
+- 车道问放行时点（自 11:14 无构建/测试；最终 1 笔 `1b0696053a`、树净、base `c88795f9dd`；未验读数仍是 630 的 165 新红；构建机 test 队列 1154、build 队列 1329）。已报决策者：6 条常跑在跑、1329 未交回、1328/1256 候位、堆 23.7/31.4（75%）；**默认守 6 条上限、1301 继续候放**，1329 落定立即放；若决策者点头提前起第 7 条当轮放。已回车道：保持树净、别起 run，放行消息到按序跑。
+
+## 2026-12-31T14:20+08:00 D-1231-102：1301 现在放（先 165 定向，归零再 -Changed；余红按原因归类）；常跑上限 6→8；1256 等下一空位；424 job 已回
+- 决策者：堆一小时稳 24，常跑上限 6→8；**放 1301，隔两分钟放 1328**；1256 等下一个空位；到 26 不加、到 27 先停 1328/1301。**1301 先跑它自己那 165 条，归零了再跑 `-Changed`；还剩几条按原因归类报，别反复整层重跑。** 424 起了没有回任务号。
+- 已放 lane-fmt：① 630 读数那 165 条定向跑；② 归零 → `-Changed -ChangedBase 48137c2859 -Backends all` 对 423 表 NEW 0；③ 余红按原因归类（用例名、原文、原因/该改哪处），不整层重跑；不改期望（规则 29）；树净不推。已放 1328（lane-graph-fuse，读数起跑 ≥2 分钟）：先换底到当前尖（`c88795f9dd`）再改——`makeBoundFunction` 先填闭包后写槽、删 `rootSlot` 形参与说明、由调用者写槽；两例进现有计划；交回写“现有布局下不触发”（附含 1218 构建上改前/改后读数）；树净/底/尖/merge-tree、`-Changed` 对 423 表 NEW 0。
+- 回决策者：424 job `20261231-035500-c88795f9`，11:55:00 起，钉 `c88795f9dd`，层 all，基准 423，全量重编；11:59:30 compile 192 s 过，measure 中。
+
+## 2026-12-31T14:40+08:00 1301 已起 165 定向（run `20261231_121445_37260_47sw`，底 `c88795f9dd`）
+- lane-fmt：`-Plan all -Entry <630 读数的 165 条>`，`-Tier fast -Backends all -Jobs 8`；165 条=8 条旧红+157 条 630 新红，不含 loop_gradient 4 行（列表只有 `vjp_api.gradient_under_std_opt.nvm`）；名单存 `D:\Temp\c1301-165.txt`；HEAD `1b0696053a` 树净；正在 build。收尾后换底到 `6a0d853799` 再跑 `-Changed -ChangedBase 48137c2859 -Backends all` 对 424 表 NEW 0。
+
+## 2026-12-31T12:25+08:00 1301 165 定向：195 started / 10 fail，8 旧红全绿；10 条同一原因（with pack 的 void 位被回填）已修、换底 `6a0d853799` 重跑
+- lane-fmt（run `20261231_121445_37260_47sw`，底 `c88795f9dd`）：8 条旧红全绿；10 条同因：`with <...args>` 包的实参被 `recordArgumentPositions` 的 with 回填补了 pack 的 `void` 位置（只应回填固定 with 位）→ 改 `fixedWith = withTypesCount - (hasWithRest?1:0)`，pack 位不回填；`overloads_to_operators` 的 fixed with 函数名位置仍回填。10 条：`compile.fstring/fstring_nested.{nvm,fvm,jit,prl}`（block: null）、`compile.tagged/combined.{nvm,fvm}` + `entering.never_fails`（v ?? -1 得 null）、`compile.with_arguments/with_arguments.nullable_argument.{nvm,fvm}`（5/null/null vs 5/-1/5）、`opt.camel_inline_order_edge/camel_inline.order_edge.runs`（null 1 vs 3 1）。已 amend 并换底到 `origin/integration 6a0d853799`：**新 HEAD `5d417fa4be`**，树净；正重跑 165 定向，归零后 `-Changed -ChangedBase 48137c2859 -Backends all` 对 424 表。
+
+## 2026-12-31T12:40+08:00 1301 165 定向归零（新尖）：run `20261231_122042_2916_urqz`，195/195 pass，HEAD `5d417fa4be`（base `6a0d853799`），树净；已起全量 `-Changed -ChangedBase 48137c2859 -Backends all -Jobs 8` 对 424 表
+- 上轮 10 条全绿（with-rest 包不再被回填 pack 位置）；`overloads_to_operators` 仍绿。run id 稍后报。
+
+## 2026-12-31T12:45+08:00 1301 全量已起：run `20261231_122254_42060_ehrw`，HEAD `5d417fa4be`（base `48137c2859`），555 plans/10935 started（whole fast layer），树净；结果按 424 表报 NEW
+
+## 2026-12-31T13:35+08:00 1301 整层读数（`20261231_122254_42060_ehrw`，HEAD `5d417fa4be`）：10935 started，46 红=32 表内+**14 NEW**（对 424 表）；初归 3 类，疑 with 回填扩到非函数位 → 收窄 `asFunctionType(position)!=nullptr`，定向 14+4 中
+- `[tier] fast: 555 plan file(s), 10934 declared test entries, 10935 started`；`[SUMMARY]` 待贴（log `D:\Temp\c1301-changed-424.log`）；reds 46，`[NEW] 14 new red(s) against promotion 424`。
+- 46 红里 32 为 424 表已有；**14 NEW 按原因初归**：`rules_picking.matches_{single_rule,then_rewrite_at}`×4（8 条，`matches<plus_ten>`/`rewrite<[plus_ten],at:...>` 的 with 实参被回填）；`autodiff.loop_collect_{grad,tangent}.{nvm,fvm}`×4；`si_row_loop`、`si_shape_operator`（2 条，`dim<1>`/`reshape<shape(x)>` 等形状实参丢精度）。共同嫌疑：with 回填不只该给 function-typed 位置，非函数 with 实参（shape/rule/value）也被回填 selected 参数 → 现加窄为仅 `asFunctionType(position)!=nullptr`；正跑 14 条 + `overloads_to_operators`×4 确认。若仍红再查 NativeGeneric graphSignature（是否需按旧建图器语义问一次 resolver 而非直接 selectedSignature）。
+- 判：方向对；先 14+4 定向，绿后**再跑一次整层 -Changed 对 424 表**（交回读数须整层 NEW 0）；仍红再查 graphSignature，不放松期望/判据。
+
+## 2026-12-31T13:40+08:00 D-1231-104（1301）：函数位收窄只作验证、不作交回修法；位置类型与实参类型两格分开记（都由检查器写），先查 14 条里谁在盖
+- 裁定原文要点：记录的含义只有一条——**位置类型说“这里要什么”、实参自己的类型说“它是什么”**，两格分开记，都由检查器写。建图时：需靠位置才能定下来的（重载名、无标注 lambda、空数组、规则名数组）按位置定；已有自己类型的值（`shape(x)`、`dim<1>` 的 1、`[plus_ten]`）保留自己的，**更精确的不许被位置类型盖掉**，只在需要装入时转换；形状丢精度就是后一种被盖掉了。
+- 要求：先查那 14 条里是谁在盖：① 建图器读位置格时不看实参自己的类型 → 在该处改；② 检查器把位置写进了实参类型格 → 改检查器。两边都不需要问“是不是函数类型”。若位置格确实只对函数有意义，把理由和例子报回再定。
+- 已转 lane-fmt：`asFunctionType(position)` 窄化只用于验证猜测；定向 14+4 绿后整层一次对 424 表；按两格语义改。
+
+## 2026-12-31T13:52+08:00 1279 重派：lane-kernel-tidy 自绑 dev/1279/call-record（D-1231-109 空位次序第一张；frontend-dedup 2/2 将恢复）
+- 前手（lane-rule-engine-b=e679c6d8，12:44 起改做 1329）在 `call-record` 枝 `lane/C-1216-1279-generic-call-records-2` @ `08ac4ed2d7` 留 2 笔半成品（`23f2f88560` Read generic call instances from the checker's record、`08ac4ed2d7` Settle a recorded call's resource join before building its instance），树净；拨给 lane-kernel-tidy 接着做（先读这两笔/diff，换底届时尖 `a10218cdc596`）。
+- 1279 卡面：do＝泛型调用 bindings/instanceKey/instanceType/checkedBody 与每实参 expected 改读检查器记录（`resolveGenericCall`/`instantiateForCallBinding` 等 4 处）；记录空/未 checked 才回旧绑定；同枝删旧路。done＝主路径读 Selected/ResolutionRecord/typedExpected（0 处自算 key/绑定）；旧路删；1209 探针 key 异/instanceType 异/期望位 GIR 独有前后对比；点名 + faults + `-Changed` 对 425 表 NEW 0；规则 29/30；树净/底/尖/merge-tree。

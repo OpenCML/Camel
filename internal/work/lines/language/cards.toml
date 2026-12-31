@@ -26,11 +26,6 @@ do = "P145 exit 声明为写每一个资源：uses 收 *（=每一个资源、�
 done = "println a; exit(0); println b 不写 sync、四后端只打印 a、退出码 0；写文件再 exit 文件内容在；if 臂里 exit 前打印在、后不在；调用 exit 的函数传 uses only 只许 fs 的形参被拒；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1193"
-do = "构建期求值大范围内存探（D-1230-50）：rangeRoundValues 先把每轮值全放数组再装箱；两例各限内存与 20 s：static loop 走 0..10_000_000_000；构建期求值函数体里 each 走大范围。报正常编译/报错/涨满，写明「必须算」还是「顺手算」。先探不改码；若涨满：逐轮给值、顺手算留运行时、必须算报轮数太多诊断（上限取现成的、没有报依据）。"
-done = "两例读数与定性（必须算/顺手算）；若涨满按判据修（逐轮给值、顺手留运行时、必须算报轮数太多诊断）；-Changed 对 402 表 NEW 0（若改码）；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1216"
 do = "0.3.0 引擎面（D-1230-68）：体形参 `body e(x: X)`、规则两边能写 loop/each、`when` 里能写 `commute` 等事实；先只读交一页：parser/检查器/匹配/施加各缺什么、分几段、每段多大，fuse/fuse_loops/unorder 三例当验收，写明与「多写法函数、多根与高阶模式」重叠处。"
 done = "只读盘点页先交；随后按段做到：带体形参规则、loop/each 模式、commute 等 when 事实、unorder 声明式规则落地；fuse/fuse_loops/unorder 三例验收；反例：轮里累加外层 var 的循环不得被 unorder 改写；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
@@ -44,3 +39,8 @@ done = "裁定依据（设计原则/streams 设计页）写明；实现或文档
 id = "C-1216-1283"
 do = "慢层老红 S4：ONNX 导出拒绝 7 条（export_array_fold、ort_library_gradient、loop_collect_* 5 例）：is_empty_arr/last_arr/loop-state 类型无 lowering；补 lowering 或按规格点名拒绝（与 868 同文件）。"
 done = "7 条转绿或按规格点名拒绝（规则 29 单列）；-Changed NEW 0；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1330"
+do = "块尾赋值按规格无值（statements.cn.md:68,185）：检查器在产出块类型处认赋值为 void（函数体、分支臂、循环体、lambda、sync 块同一规则）；`=> int` 末尾赋值用现有“返回类型不符”诊断并加提示“在末尾再写一次这个名字”。标准库/用例靠旧行为的同改，旧期望逐条列；先报旧用法处数；1329 后同车道做。"
+done = "块尾赋值→void 且函数体/分支臂/循环体/lambda/sync 块一致、四后端；诊断带“在末尾再写一次这个名字”；标准库与用例改写、旧期望逐条列；-Changed 对 423 表 NEW 0；规则 29/30；树净/底/尖/merge-tree；不推。"
