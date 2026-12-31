@@ -2893,3 +2893,9 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 ## 2026-12-31T09:38+08:00 D-1231-79；开 C-1216-1324（1321 拦截漏绕弯写法）
 - D-1231-79（defects，挡发布）：1321 代码方向对，但只认直接 Bind、至多剥两层 first_with_as_param；函数值绕弯则看不见捕获、仍静默走运行期算子。开 **C-1216-1324**，绑回 1321 原会话 lane-p6-audit（tangent-tuple；heapUsed 25.7/31.4 <26）：5 例（`vjp(g)(1.0)`、`h(g)=grad(g)<1.0>()`、if 两臂、捕获 `p=x*x` 或捕获另一个捕获 x 的函数、元组成员取出），外层对 x 求导、内层捕获 x，报应得/实得；答错的修在落到运行期算子之前一处：看得到捕获就查方向，看不到来源但可能依赖被求导值(mayMove)就拒，不许默认「没有」；答对的不许变拒；5 例同时给 1269 当验收（1269 落地后算出正确数）。422 照发不等它。
 - 1254 撤落 `d0978ea746`、1246 第一笔落 `26985fc568`（详见 architecture 09:38）。
+
+## 2026-12-31T09:45+08:00 422 发布（no new red）；1324 六例；1269 直接调 WIP；1154 余 2 红
+- **422 发布**：`no new red`、new_reds 0、new_crashes 0、known 7（`grad_capture_v1..v7.fvm`）、unread 8 同 421、红表 421↔422 0 差异；develop `6917e291db`→`d0978ea746`；records `34cca7b147`（p1 `1d2783a7a3`、p2 `c18b8b4317`）。known 7 非 8 因 `nested.confusion` 是 slow 层，不在 fast/fvm 层。
+- **1324 探针**（lane-p6-audit，WIP `483543dc8b`，底 `1d2783a7a3`）：5 形拆 6 例（`guard_vjp_pullback`/`grad_helper`/`branch_arms`/`capture_product`/`capture_closure`/`tuple_member`）进 `test/plans/feat/trans/nested.plan.toml`，应得数 2.0/2.0/2.0/3.0/2.0/2.0；首例 `pb(1.0)` 返回元组成元组需 `.0`（已改）；余 5 例未跑；保留装是否含 1321 未核。
+- **1269 WIP** `2ffcda8127`（D-1231-77）：成员读保持公有形不再拒；成员调用点改直接调成员代码切口（参数=调用值+bind 捕获），读 21.0 取 (dy_ct,dx_ct)、读 15 不走；v1 split 不再拒，新拒在 transpose `call-no-transpose`（空函数名，报 vjp.cml:192，疑外层切口 backward 残差调用被转置）；下一步取内层拒因、让外层 grad 转置通过，再 v2..v7 与 11 回归。
+- **1154 p2**（run `093702_17416_pcak`，12 计划 1351：1348 过 3 红 = `custom_rule.simplified.nvm` + `defun.effect_place_after_inline_plain.opt` 两条本枝新红 + `loop_grad_zero_rounds` 表内旧红）：B 组 8、C 组 13、faults/fault_preservation/generic/screens/autodiff 其余/parse frontend 全绿；A/D 归属探针因 base checkout dirty 未进 `-AllowDirty` 未跑成；本步提交 `003603ae2f`（closeChainOver 前驱 appendWait、redirectWaitsOver 只跟随者不改 sync、清调试、ast_hashes 补 1 行）。判（09:39）：不带着新红交回；余 2 红在提交 2–4 间二分修掉（涉设计判断就停报）；A/D 在旧底 `6e27` 逐例判归属（本枝引入则修）；ast 行按规则 29 单列。
