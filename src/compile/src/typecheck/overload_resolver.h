@@ -123,6 +123,11 @@ struct ResolveEnv {
     /// body reader then reads the owning tree's records.
     const gct::TypedTree::TypedNode *(*recordOf)(void *context, const gct::Node *node) = nullptr;
     void *recordContext                                                                = nullptr;
+    /// The data a name the checker knows as a constant holds (a `constas` parameter or a value
+    /// binding), supplied by the checker; an array literal whose elements are such names reads it.
+    camel::core::data::data_ptr_t (*constantOfName)(void *context, const std::string &name) =
+        nullptr;
+    void *constantContext = nullptr;
     /// The use site is inside the body of a generic instance: the modules that declare the
     /// argument types contribute their operator overloads to an operator site's candidate set.
     bool declaringModules = false;

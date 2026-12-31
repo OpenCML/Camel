@@ -2072,13 +2072,13 @@ struct TypeChecker::Impl {
         return false;
     }
 
-    /// The compile-time value a `constas` parameter of an enclosing body holds, when `node` reads
-    /// that parameter by name and no declaration of the body the walk is in stands over the name.
-    std::optional<ConstValue> forwardedConstantOf(const gct::Node *node) const {
-        if (node == nullptr || node->type() != gct::NodeKind::DREF || constasFrames_.empty()) {
+    /// The compile-time value a `constas` parameter of an enclosing body holds under `written`,
+    /// when no declaration of the body the walk is in stands over the name.
+    std::optional<ConstValue> forwardedConstantOfName(const std::string &written) const {
+        if (constasFrames_.empty()) {
             return std::nullopt;
         }
-        const std::string name = moduleLevelName(node->name());
+        const std::string name = moduleLevelName(written);
         const Binding *binding = lookupValueBinding(name);
         // From the innermost body out: the first body with the name decides, and a body the walk
         // reached from elsewhere stops the search at its frame. A parameter of an outer body is a
@@ -2112,6 +2112,31 @@ struct TypeChecker::Impl {
             return value;
         }
         return std::nullopt;
+    }
+
+    /// The compile-time value a `constas` parameter of an enclosing body holds, when `node` reads
+    /// that parameter by name and no declaration of the body the walk is in stands over the name.
+    std::optional<ConstValue> forwardedConstantOf(const gct::Node *node) const {
+        if (node == nullptr || node->type() != gct::NodeKind::DREF) {
+            return std::nullopt;
+        }
+        return forwardedConstantOfName(node->name());
+    }
+
+    /// The data a name the body reads holds for a literal array's elements: a `constas`
+    /// parameter's value, or a value binding the walk knows as a constant (a local or module
+    /// `let`). The builder fills a written array with the same value, so the checked elements
+    /// read it here.
+    camel::core::data::data_ptr_t constantDataOfName(const std::string &written) const {
+        if (const auto forwarded = forwardedConstantOfName(written);
+            forwarded.has_value() && forwarded->known) {
+            return forwarded->value;
+        }
+        if (const Binding *binding = lookupValueBinding(moduleLevelName(written));
+            binding != nullptr && binding->constant.has_value() && binding->constant->known) {
+            return binding->constant->value;
+        }
+        return nullptr;
     }
 
     ArgView
@@ -2315,6 +2340,11 @@ struct TypeChecker::Impl {
             return static_cast<Impl *>(context)->findSelectionRecord(node);
         };
         env.recordContext = this;
+        env.constantOfName = [](void *context,
+                                const std::string &name) -> camel::core::data::data_ptr_t {
+            return static_cast<Impl *>(context)->constantDataOfName(name);
+        };
+        env.constantContext = this;
         env.computedLiteralAtPosition =
             [](void *context, const gct::Node *literal, Type *expected) -> bool {
             return static_cast<Impl *>(context)->computedLiteralAtPosition(literal, expected);

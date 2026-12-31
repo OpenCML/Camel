@@ -3745,6 +3745,9 @@ arrayStaticsOfNode(const gct::Node *node, Type *arrayType, const ResolveEnv &env
     Type *elemType = arrayType != nullptr && arrayType->code() == TypeCode::Array
                          ? static_cast<ArrayType *>(arrayType)->elemType()
                          : static_cast<ArrayType *>(literalNode->data()->type())->elemType();
+    // An array whose holes are unresolved references has element type `ref` until the element
+    // types are known; a constant that fills a hole supplies the value and its own type.
+    const bool elemOpen = elemType == nullptr || elemType->code() == TypeCode::Ref;
     std::vector<std::optional<slot_t>> elements(array->raw().size());
     for (size_t i = 0; i < elements.size(); ++i) {
         const auto &element = array->raw()[i];
@@ -3764,18 +3767,20 @@ arrayStaticsOfNode(const gct::Node *node, Type *arrayType, const ResolveEnv &env
         }
     }
     const std::vector<size_t> holes = array->holes();
-    if (!holes.empty() && node->type() == gct::NodeKind::EXEC) {
+    if (!holes.empty()) {
         const std::vector<std::string> refs = array->refs();
         std::vector<const gct::Node *> written;
-        for (size_t i = 0; i < node->size(); ++i) {
-            const gct::Node *child = node->at(i);
-            if (child == nullptr || child == literalNode ||
-                (child->type() == gct::NodeKind::DATA && child->data() != nullptr &&
-                 child->data()->type() != nullptr &&
-                 child->data()->type()->code() == TypeCode::Array)) {
-                continue;
+        if (node->type() == gct::NodeKind::EXEC) {
+            for (size_t i = 0; i < node->size(); ++i) {
+                const gct::Node *child = node->at(i);
+                if (child == nullptr || child == literalNode ||
+                    (child->type() == gct::NodeKind::DATA && child->data() != nullptr &&
+                     child->data()->type() != nullptr &&
+                     child->data()->type()->code() == TypeCode::Array)) {
+                    continue;
+                }
+                written.push_back(child);
             }
-            written.push_back(child);
         }
         for (size_t h = 0; h < holes.size() && holes[h] < elements.size(); ++h) {
             const gct::Node *expr = nullptr;
@@ -3790,14 +3795,30 @@ arrayStaticsOfNode(const gct::Node *node, Type *arrayType, const ResolveEnv &env
             if (expr == nullptr && h < written.size()) {
                 expr = written[h];
             }
-            if (expr == nullptr) {
+            if (expr != nullptr) {
+                const camel::core::type::StaticArg folded =
+                    foldedStaticOfNode(expr, env, depth + 1);
+                const gct::TypedTree::TypedNode *record = typedRecordOfNode(env, expr);
+                Type *exprType = record != nullptr ? record->type : nullptr;
+                if (folded.value.has_value() && (elemOpen || exprType == elemType)) {
+                    elements[holes[h]] = *folded.value;
+                    continue;
+                }
+            }
+            // A hole a `constas` parameter of the body names has no expression node of its own:
+            // the value the instance carries is the element.
+            if (env.constantOfName == nullptr || h >= refs.size()) {
                 continue;
             }
-            const camel::core::type::StaticArg folded = foldedStaticOfNode(expr, env, depth + 1);
-            const gct::TypedTree::TypedNode *record   = typedRecordOfNode(env, expr);
-            Type *exprType                            = record != nullptr ? record->type : nullptr;
-            if (folded.value.has_value() && exprType == elemType) {
-                elements[holes[h]] = *folded.value;
+            const camel::core::data::data_ptr_t constant =
+                env.constantOfName(env.constantContext, refs[h]);
+            if (constant == nullptr || (!elemOpen && constant->type() != elemType)) {
+                continue;
+            }
+            const camel::core::type::StaticArg slot =
+                staticArgOf(ConstValue{true, nullptr, constant}, constant->type());
+            if (slot.value.has_value()) {
+                elements[holes[h]] = *slot.value;
             }
         }
     }
@@ -4193,15 +4214,7 @@ bool hasDeferredMatch(Type *type, int depth = 0) {
 /// when the module writes `Match<rule>` or `Match<[rule, ...]>`). Null for anything else.
 std::optional<TypeValue> ruleSetValueOfArg(const ArgView &arg, const ResolveEnv &env) {
     std::vector<const camel::parse::ast::RuleMatchShape *> shapes;
-    bool known = false;
-    if (arg.value.value != nullptr && ruleSetShapesOfData(arg.value.value, env.user, shapes)) {
-        known = true;
-    }
-    if (!known) {
-        shapes.clear();
-        known = ruleSetShapesOfExpr(arg.node, env, shapes, 0);
-    }
-    if (!known || shapes.empty()) {
+    if (!ruleSetShapesOfExpr(arg.node, env, shapes, 0) || shapes.empty()) {
         return std::nullopt;
     }
     std::vector<std::string> ruleNames;
