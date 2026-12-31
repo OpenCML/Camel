@@ -1,13 +1,15 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 
-# `transforms::vmap` on a loop whose rounds it can batch: the loop is lifted as an EACH over the
-# batch's rows (`docs/design/transforms/library.cn.md` section 4), so a function that walks one
-# space and collects its rounds answers the transpose of the row-wise `map` of the same function:
-# `[n, 3]`, row `i` the function of `xs[i]`. The refusals below name the loop and the condition of
-# the lift that failed, before the walk; the `not_contains` fields keep the walk's fallback
-# sentences out. A refusal is raised before a back end is chosen, so one back end answers it; the
-# two lifts run on all four.
+# `transforms::vmap` on a loop or an `each` whose rounds it can batch: the repetition is lifted as
+# an EACH over the batch's rows (`docs/design/transforms/library.cn.md` section 4), so a function
+# that walks one space and collects its rounds answers the transpose of the row-wise `map` of the
+# same function: `[n, 3]`, row `i` the function of `xs[i]`. A round whose result is an array or a
+# struct is two repetitions -- the batch's rows outside, the source's rounds inside -- and its
+# values are read row by row; it too equals the row-wise `map`. The refusals below name the loop
+# and the condition of the lift that failed, before the walk; the `not_contains` fields keep the
+# walk's fallback sentences out. A refusal is raised before a back end is chosen, so one back end
+# answers it; the lifts run on all four.
 
 [defaults]
 kind = "behavior"
@@ -86,48 +88,28 @@ case = "../../../cases/compile/transforms/vmap_each_source.cml"
 expect_stdout_contains = ["plain 4x3 maxdiff 0.0", "kept 4x3 maxdiff 0.0"]
 
 [[tests]]
-name = "vmap_each_refuses.round_array"
-desc = "A user-written `each` whose round's result is an array is refused by name before the walk touches the round: the lifted value would give each row a round that is a row of its own."
-kind = "negative"
-args = ["${case}"]
-expect_exit = 1
-case = "../../../cases/compile/transforms/vmap_refuse_round_array.cml"
-backends = ["nvm"]
-expect_output_contains = ["transforms: vmap does not batch an each whose round's result is an array or a struct yet"]
-expect_output_not_contains = ["a constant array whose elements are not stored as bytes", "a constant of a type this transform has no batch for"]
+name = "vmap_each_round.array"
+desc = "A user-written `each` whose round's result is an array is lifted as two repetitions, the rows of the batch over the source's rounds, and the round's values are read row by row: the batched value is `[2, 3, 2]` and equals the row-wise `map` of the same function (`maxdiff 0.0`), on all four backends."
+case = "../../../cases/compile/transforms/vmap_each_round_array.cml"
+expect_stdout_contains = ["array 2x3 maxdiff 0.0 first 3.0 -6.0"]
 
 [[tests]]
-name = "vmap_each_refuses.round_array_keep"
-desc = "The same refusal for a keeping `each` whose round's result is an array."
-kind = "negative"
-args = ["${case}"]
-expect_exit = 1
-case = "../../../cases/compile/transforms/vmap_refuse_round_array_keep.cml"
-backends = ["nvm"]
-expect_output_contains = ["transforms: vmap does not batch an each whose round's result is an array or a struct yet"]
-expect_output_not_contains = ["a constant array whose elements are not stored as bytes", "a constant of a type this transform has no batch for"]
+name = "vmap_each_round.array_keep"
+desc = "A keeping `each` whose round's result is an array keeps the same three rounds for every row; the batched value is `[2, 3, 2]` and equals the row-wise `map` (`maxdiff 0.0`), on all four backends."
+case = "../../../cases/compile/transforms/vmap_each_round_array_keep.cml"
+expect_stdout_contains = ["array keep 2x3 maxdiff 0.0 first 4.0 -7.0"]
 
 [[tests]]
-name = "vmap_each_refuses.round_struct"
-desc = "A user-written `each` whose round's result is a struct is refused by the same name."
-kind = "negative"
-args = ["${case}"]
-expect_exit = 1
-case = "../../../cases/compile/transforms/vmap_refuse_round_struct.cml"
-backends = ["nvm"]
-expect_output_contains = ["transforms: vmap does not batch an each whose round's result is an array or a struct yet"]
-expect_output_not_contains = ["a constant array whose elements are not stored as bytes", "a constant of a type this transform has no batch for"]
+name = "vmap_each_round.struct"
+desc = "A user-written `each` whose round's result is a struct is lifted by the same two repetitions and the round's values are read row by row: the batched value is `[2, 3]` of the struct and equals the row-wise `map` (`maxdiff 0.0`), on all four backends."
+case = "../../../cases/compile/transforms/vmap_each_round_struct.cml"
+expect_stdout_contains = ["struct 2x3 maxdiff 0.0 first 3.0 -3.0"]
 
 [[tests]]
-name = "vmap_each_refuses.round_struct_keep"
-desc = "The same refusal for a keeping `each` whose round's result is a struct."
-kind = "negative"
-args = ["${case}"]
-expect_exit = 1
-case = "../../../cases/compile/transforms/vmap_refuse_round_struct_keep.cml"
-backends = ["nvm"]
-expect_output_contains = ["transforms: vmap does not batch an each whose round's result is an array or a struct yet"]
-expect_output_not_contains = ["a constant array whose elements are not stored as bytes", "a constant of a type this transform has no batch for"]
+name = "vmap_each_round.struct_keep"
+desc = "A keeping `each` whose round's result is a struct keeps the same three rounds for every row; the batched value is `[2, 3]` of the struct and equals the row-wise `map` (`maxdiff 0.0`), on all four backends."
+case = "../../../cases/compile/transforms/vmap_each_round_struct_keep.cml"
+expect_stdout_contains = ["struct keep 2x3 maxdiff 0.0 first 4.0 2.0"]
 
 [[tests]]
 name = "vmap_each_refuses.round_tuple"
