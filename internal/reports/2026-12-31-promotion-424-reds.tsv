@@ -1,18 +1,14 @@
-# 37 failed in this layer; 7 taken in as known; 38 left in this table, 8 not read here and carried from the baseline
+# 84 failed in this layer; 52 taken in as known; 34 left in this table, 2 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
 loop_gradient	loop_gradient.for_while.fvm	exit	expected exit 0, got exit 1
-loop_gradient	loop_gradient.for_while.nvm	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+loop_gradient	loop_gradient.for_while.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.struct_weight.fvm	exit	expected exit 0, got exit 1
-loop_gradient	loop_gradient.struct_weight.nvm	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
-loop_gradient	loop_gradient.two_states.fvm	exit	expected exit 0, got exit 1
-loop_gradient	loop_gradient.two_states.nvm	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
-loop_gradient	loop_gradient.two_tangent_states.fvm	exit	expected exit 0, got exit 1
-loop_gradient	loop_gradient.two_tangent_states.nvm	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+loop_gradient	loop_gradient.struct_weight.nvm	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_zero_rounds	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.two_loops.nvm	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
 modules.graph_inline	a_function_nodes_refusal_reads_the_clause_of_the_body_it_names	assertion	stdout does not contain '[commit] refused:'
 modules.graph_read_facts	graph_read_facts.pure_function_reads_graph	assertion	verification exited 1
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
@@ -36,5 +32,5 @@ runtime.block_scheduler	runtime.block_scheduler.the_block_answers_through_a_sche
 runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
 tools.program_facts	program_facts.known_targets	assertion	verification exited 1
 transforms	open_shape_loop_round_counts.fvm	exit	expected exit 0, got exit 1
-transforms	open_shape_loop_round_counts.nvm	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+transforms	open_shape_loop_round_counts.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_condition_reads_state	assertion	output does not contain 'skip=state'
