@@ -1747,3 +1747,9 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - seat-2 预检续：**1354 枝 `lane/C-1216-1354-chain-place` @ `2adf9a3b6d`**（21:13；基 `bf0e608330`；“Keep a class-any access in its declared mode”；35 文件 +696/−286，含新例 `analysis_handle_any.plan.toml` + kernel resources/type/text）merge-tree 对现尖 rc=0；**1352 修 `a5f17ebd87`**（已换底现尖、`ast_hashes.txt` 重录）rc=0；1280 `baa00ae092`（lane-grad-slow 解 `split_internal.h`：留 1269 `linearAnswerTypeOf` + 1280 三声明，7 文件旧/新 diff 逐行同）。
 - **排法**：lane-graph-fuse 交回读数 → seat-2 起**单枝批 1354（只编译）**（431 等它；照 1356 单枝批先例）；落点后 seat-1 起**批十三**（6–8 条：1280、1337、1348、1353、1351、1283、1352、1341 中带齐读数者；1284#1、850 除外）。若 21:20 时批十三已凑齐而 1354 未交回 → 先批十三、1354 单枝随后；两批都应在 22:30 前落。1352 归 lane-fact-query、1353 归 lane-pack-params、1354 归 lane-graph-fuse（已答 seat-1）。
 - 1353 第一笔 `99a4fd78d0`（c0871 基 3 笔）rc=0；1351 `6430d7c33e` rc=0；1283 `75c230f1df` rc=0（换底中）。
+
+## 2026-12-31T21:19+08:00 1353 第一笔需换底 T12 + AST 重录 + -Changed（1337 回执后 30–45 分钟）；批十三不等 1353；1347A -Changed 在跑
+- lane-pack-params：1353 第一笔 99a4fd78d0（基 c0871dba7e，3 笔）代码全落（G15/G6/G5/G8 + 测试 10 文件 +445/−3）；AST 在 c087 底 6 stale（2 mismatch graph.cml/rewrite.cml、4 missing 新用例）→ 换底 T12 重录提交；graph_edits 15/15 与 -Changed 对 430 表未跑。它先交 **1337**（A 已绿 187/169/0/18、checks 4/4、AST 6772/0 stale；B 组在跑），1337 回执后 30–45 分钟出 1353 四样。**批十三不等 1353（候选 7 条：1280/1337/1348/1351/1352/1283/1347A）**，1353 排下一批。
+- **1337**：换底 T12 读数在跑（A 已绿，B 组在跑，-Changed+规则集 ms 随后）。
+- **1347A**：d8f7f9ed01 换底 T12 已解 5 文件冲突（u2 ProgramGraphHold 布局为底 + A 的 env-tables 语义/hunk、program.h 两 friend 与两 companion include 并存、holdClosureOf 内 ProgramEnvTables(*program_).setEnvTables），-Changed 对 430 表在跑；C 随后换底 T12（预览 	est/rule_two_programs.cpp 一处冲突）重读再交。
+- 规则 29/30（1353 G5）：RuntimeGraphDraftSession::runCommit 一处把本提交状态设为 GraphState::Tabled（任一 draft carriesSeveralWritings() 时），复用发布方 GraphState::Tabled/checkWritings，依据 writings.cn.md §8/§11；交回单列。
