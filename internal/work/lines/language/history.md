@@ -662,3 +662,8 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-31T17:55+08:00 **D-143：1283 while_collect/forward_collect 要导出、不许按名拒；1216 换底 65818f 在跑**
 - D-143（1283）：前五条同意（is_empty_arr/last_arr 补 lowering；for_while_collect 修 exporter 数组循环）；**while_collect 与 forward_collect 不许按名拒，要导出**——规格 `scheduling.cn.md` 导出那行：循环写成 Loop、收集输出是 scan 输出，这两例原来就这么导出并在 ONNX Runtime 比过数（forward_collect 是论文主例）。做法：导出时只被 `last` 读的序列读 Loop 末态输出、不为它造状态；状态里逐轮 append 的数组照旧 scan 输出；for+while 与只有 while 同一条路；识别“只被 last 读”复用执行计划/优化现成回答。零轮：Camel 空序列 last 是故障、Loop 末态是初值——先报 for_while_collect 零轮导出的模型给什么；给不出故障写进该用例 desc 与导出文档已知差别。判据：7 条全绿，含 ort_while_collect 与 ort_forward_collect 两份比数。卡面已改。
 - 1216（lane-fact-query）：换底 `65818f32aa`→新尖 `ce58845457`，range-diff 1:1（21→23 文件仅生成物/文档随旧基），树净；`draft_effects_refused`→`draft_four_facts` 在 `test/selection/moved-entries.json` 记 derived move、`rules.when_commute` 新 added（免晋级误读 1 removed+2 added）；新基 Release 构建中，之后重录/生成、终尖 -Changed（base 65818f32）与 slow/AST，交回发 seat-1（抄 seat-2）。
+
+## 2026-12-31T18:40+08:00 D-1231-149：删 view（1352）→图编辑差额（1353）；均排 1246 收尾（1351）后
+- 开卡：language C-1216-1352（删 view：先交清单，接不住的先报决策者、不自加写法；.cml view 块 0、四后端同绿、净行数为负）、C-1216-1353（对现行规格交图编辑差额清单再分段）。lane-nvm-residual 先做 1351（D-152），再做 1352/1353。
+- 只读预备（lane-nvm-residual）：160 个含 view 块用例中 133 个 view-only、27 个 edit/view 混合；view-only 大头 modules/rules/*（借 view 读图）、compile/edit_view* 约 20；graph.cml 已有 name/size/recursive/sequence_use/effects 的 ::<F> 事实读法，但 nodes(g)/graphs(g)/inputs(n) 等要 Graph 句柄的读法没有 ::<F> 形式（view d = f { } 是“把函数当 Graph 读”的唯一入口，graph_function/reads.cml、graph_facts.cml 这样用）→ 三类去向须在清单里定：改 ::<F> 事实函数、移到 edit/规则、纯测 view 语义/报错的删或改拒绝。
+- 1283/1337/1216 交回读数底旧：车道换底到 e119a924bc（代码尖）/1fe9 重读，批十一再入（D-151/D-153）。

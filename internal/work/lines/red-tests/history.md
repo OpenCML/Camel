@@ -1349,3 +1349,8 @@ odeBlockedByFaultFrom 改每次调用带 visited 的迭代遍历（保持 marked
 
 ## 2026-12-31T17:44+08:00 **428 verdict: new red and new crash（32 新红=16 归属+16 新增；4 新 crash）**
 - job `20261231-092035-65818f32`，钉 `65818f32aa`，无 `--publish`；11082/60/32/4；gpu 0；known 52；1/1 timeout 绿。A 16=1342/1343/1344；B 16=`compositions.grad_of_grad_quartic`(2)、`jvp_closure_call.tuple_closure_pair_same_signature`(4，同时 4 crash)、`lifted_member_call`(6)、`modules.autodiff_library_reverse autodiff.refuses_nested_grad`(4)。D-140：新红不进表；428 不发布；429 不能起；B+crash 待决策者定卡。
+
+## 2026-12-31T18:40+08:00 D-1231-153：1279 平反；429 延迟到 grad_vmap_f 查出
+- 决策者：三趟对照做得好，1281 平反，150/148 里撤它的话作废；改撤 1279（批十最前）。
+- grad_vmap_f 四条：先对 428 的表（428 无即 1265/1317/批八/批九之一，按落点二分，只点名那一份）；查出哪笔前不起 429。
+- 428 的 32 新红口径不变；1348 改归 1279 修（B16 复核后），不再按 1281 退。
