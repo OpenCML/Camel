@@ -1760,3 +1760,10 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - **D-1231-184 一 1269 三例 known_fail 读数**已交 seat-2 用 T12 安装先跑（431 前必须有结论）；**D-1231-184 二 1216 余留（卡 1366）** 交 fact-query，431 前落（若 ~21:55 前交出，seat-1 插单枝批或在批十三里一并落）。
 - **1354 第一步缓存读数反转（lane-graph-fuse，21:28）**：预生成 	iles.cmc 因 record 依赖路径是 build slot ≠ 安装路径，**被 cache 拒而源码重编**（所以显绿）；同一安装运行期写 __cmc__ 出的 	iles.cmc 路径匹配、**命中即红**（TagArgumentNotConstant tiles::gpu(0)）。F（21:05，删 callTakesHandleByType+step1 anyOf）同：原样预生成 46 份缓存时 supported exit 0，清空后 placement 运行期写缓存再 supported exit 1 同错；只删 	iles.cmc 第一次绿并写、第二次红；只删 prelude 或 types 都绿；两份 	iles.cmc 只差 types.cml 依赖绝对路径、body hash 相同 ⇒ **step1 尚未修好缓存命中路径**；20:14 F 绿不能算修好（已让 seat-1 查有无「运行期写 __cmc__ 后二次 supported」记录）。lane-graph-fuse 在本提交内补；若 22:00 前补不动须报根因+范围。**这影响 431 的 gpu.tiles ×12 归属**（原写 1340 余留/1354 第一步修）——等 graph-fuse 结论再定。
 - 正式 Release 构建（lane-graph-fuse，921 目标，21:17 起）~21:35 出安装与计划读数；-Changed 等缓存结论后再发。
+
+## 2026-12-31T21:38+08:00 1366 枝已开（1216 余留+1369 并入）；1341⑤ 可单独交；daily-all pass2 截断
+- **1366 枝**：lane-fact-query 已开 lane/C-1216-1366-unknown-effect（1216 余留：ffect_walk_detail.h of() 空图/解析不到按未知、draft.cpp calleeGraphOf 两路、新例），并把 C-1216-1369（nested.plan.toml 三例 known_fail 理由改对，DM 184 一结论）作第二笔同枝；目标 ~21:55 前交四样、431 前落；seat-1 到件插单枝批或并入未起的批十三。
+- **1341（lane-p6-audit，21:27）**：⑤ 已完成在树（float+f32 族 vmap.cml 四条 rule+用例/plan/golden，fvm 单测 12 值全对；四后端读数随最终跑）；② LOOP 直接提升设计已定、改动在落，还需 1–1.5h 才能编译调试绿；1313 不等 1341。已答：⑤ 若四样齐可先单独交回（枝尖只含 ⑤ 提交，② 未完成改动别混进提交），落点排下一批；② 换底新枝续或超预算如实交回（不留半坏的②）。
+- **批十三**（seat-1 21:31）：1280 ✓、1352 笔一 ✓ 已齐；等 1337（重读）、1351（ETA ~21:50）、1283（换底+重读）、1347A（-Changed 在跑）；21:40 按到件起；1354 单枝先（等 seat-2 落点）。
+- **daily-all（D-1216-30）**：pass 1 30 分钟截断 10 项；pass 2（run 20261231_210920_20468_rqap）也 30 分钟截断 10 项未跑（21:30 读）。已要 seat-1 出两趟合并数/红表对 12-30（58 红）/记录落点，431 记录要写。
+- **1313**：不等 1341（已知）。
