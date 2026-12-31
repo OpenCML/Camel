@@ -1665,3 +1665,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 
 ## 2026-12-31T18:48+08:00 批十一候选 +1283（dcbe331c54 新底绿）
 - 1283@`dcbe331c54`（基 1fe9；树净）：onnx_loop_collect 10/10、onnx slow 7/7、-Changed 2970/1370/3/1597 NEW 0、AST 2/2、guards 0、doc-links/traces 齐；已转 seat-2 入批十一候选。
+
+## 2026-12-31T18:46+08:00 revert-1279 枝 amend 为 c299b885dd；批十读数在跑
+- seat-1 把探针提交信息 amend 掉：revert 枝新尖 **`c299b885dd`**（基 6cf46a，diff 不变 4 文件 +156/−415，trace 1 笔 0 trace，树净）；正文“整笔撤 65818；等回归修好五笔一并重放”。
+- 1343+1340 `d52ddad3ac` 复核：单笔基 6cf46a、9 文件 +147/−43（draft.h 7、draft.cpp 10、draft_inline.cpp 10、builder_resources.cpp 81、两新例+计划+AST+docs）、fn-values-r2 树净、merge-tree vs 6cf46a rc=0 树 3cf55735620e。
+- revert 四计划读数：build 完、tests 在跑（autodiff_library_reverse 前几条 PASS）；出来即编批十（c299b885dd + d52ddad3ac）。1283 交回（dcbe331c54 新底绿）归批十一。
