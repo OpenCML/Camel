@@ -1,0 +1,16 @@
+// The inner function is differentiated by `vjp` and its pullback is read in the outer body:
+// outer(x) = x * pb(1.0).0, where g(y) = y * x and the pullback read at cotangent 1 answers
+// dg/dy = x in its one-member cotangent tuple. At x = 1 the outer derivative is d(x^2)/dx = 2.0.
+import { grad, vjp } from vjp
+
+with <x: float>
+func outer() => float {
+    let g = func (y: float) => float { y * x }
+    let (v, pb) = vjp(g)(1.0)
+    return x * pb(1.0).0
+}
+
+func main() sync {
+    let d = grad(outer)<1.0>()
+    'guard_vjp x=1.0 d={}'->format<d>->println
+}

@@ -1,0 +1,18 @@
+// The inner function is passed to an ordinary function that differentiates it:
+// h(g) = grad(g)<1.0>(), and outer(x) = x * h(func<y: float>() { y * x }) = x * x. At x = 1
+// the outer derivative is 2.0.
+import { grad } from vjp
+
+func h(g: <y: float>() => float) => float {
+    return grad(g)<1.0>()
+}
+
+with <x: float>
+func outer() => float {
+    return x * h(func <y: float>() { y * x })
+}
+
+func main() sync {
+    let d = grad(outer)<1.0>()
+    'guard_helper x=1.0 d={}'->format<d>->println
+}

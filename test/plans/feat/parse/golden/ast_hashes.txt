@@ -6585,6 +6585,12 @@ f7f6fb790e3a23f0 ok test/cases/trans/nested/grad_capture_v4.cml
 3db57885a4221f14 ok test/cases/trans/nested/grad_capture_v5.cml
 801ce2016aa10853 ok test/cases/trans/nested/grad_capture_v6.cml
 ceb14957c5c3af49 ok test/cases/trans/nested/grad_capture_v7.cml
+db634c19a9e2c516 ok test/cases/trans/nested/guard_branch_arms.cml
+b01604d918579376 ok test/cases/trans/nested/guard_capture_closure.cml
+82b03047e1e1fe18 ok test/cases/trans/nested/guard_capture_product.cml
+59ae37144b609ba0 ok test/cases/trans/nested/guard_grad_helper.cml
+9efa4cc61c7db5e2 ok test/cases/trans/nested/guard_tuple_member.cml
+b22454adf8a49061 ok test/cases/trans/nested/guard_vjp_pullback.cml
 86df1e0f5ec9217c ok test/cases/trans/nested/hessian.cml
 742877257af1d5b6 ok test/cases/trans/nested/nest_cube.cml
 416617529b443c72 ok test/cases/trans/nested/nest_lambda.cml
