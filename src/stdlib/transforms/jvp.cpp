@@ -85,6 +85,13 @@ using camel::runtime::GraphId;
 
 namespace {
 
+/// The construct a jvp lift refuses when a capture of the closure it lifts is itself a lifted
+/// closure (`RefusalCause::Callee`). The site that writes it and the nesting that carries the
+/// refusal up (`carryNestedRefusal`) name it from here, so the carried stop still knows which
+/// refusal it is when the lift borrows the place of the node that handed the function in.
+constexpr std::string_view kLiftedClosureCaptureConstruct =
+    "a capture whose value is itself a lifted closure";
+
 /// One ordinary operand and nothing else, for running a primal operator kernel on the code a
 /// lift reads at construction (`first_with_as_param`): the kernel takes that function as its one
 /// ordinary argument and no `with` argument.
@@ -871,6 +878,10 @@ camel::runtime::GraphId buildClosureLayer(
             closurePorts.push_back(port);
         }
     }
+    // The closure ports keep the source's capture names: this layer is the closure the lifted
+    // value carries, and a later lift that refuses one of its captures names it by the name its
+    // source had (`guard_capture_closure`: `g`), not by its port number.
+    draft.setCaptureNames(function.captureNames());
     // What `member` is bound over: the closure layout its lift declares -- the lifted captures the
     // layer lifted, or, in the lifted form, the lifted closure's own layout.
     std::vector<gc_node_ref_t> bound;
@@ -7155,6 +7166,126 @@ std::optional<bool> JvpLift::liftOper(
             return false;
         }
         refusal.stop = stop;
+        // A nested lift writes its refusal against a code graph (a cut's half, a closure's
+        // code) that carries no source place of its own. The place the reader knows is the node
+        // that handed the function to the transform (`guard_capture_closure`: the closure inside
+        // `grad(...)`), so the refusal takes that place when the nested stop has none -- and only
+        // for the stop this lift writes itself (the captured lifted closure), because other
+        // carried stops are raised by their own transform and keep their own sentence.
+        if (refusal.stop.construct == kLiftedClosureCaptureConstruct) {
+            // The closure the caller hands the transform: the operand of the node the transform
+            // sits on, followed down through `first_with_as_param` and the transform wrappers to
+            // the `Bind` that names its code (`guard_capture_closure`: `f`, closed over `g`).
+            const auto closureOperand = [&]() -> gc_node_ref_t {
+                const auto operands = function.normInputsOf(ref);
+                if (operands.empty()) {
+                    return rt::kInvalidNodeRef;
+                }
+                gc_node_ref_t inner = operands.front();
+                for (int depth = 0; depth < 3; ++depth) {
+                    const auto *const gb =
+                        nodeBodyOrNull<camel::runtime::GCOperBody>(function, inner);
+                    if (gb == nullptr) {
+                        break;
+                    }
+                    if (gb->oper == camel::transforms::primalOperator(
+                                        camel::transforms::LiftedOperatorKind::FirstWithAsParam)) {
+                        const auto args = function.normInputsOf(inner);
+                        if (args.size() != 1) {
+                            break;
+                        }
+                        inner = args.front();
+                        continue;
+                    }
+                    const rt::GCGraph *const wrapper = calleeCodeAt(inner);
+                    if (wrapper == nullptr || !liftLeavesTransformWrapper(*wrapper)) {
+                        break;
+                    }
+                    const auto args = function.normInputsOf(inner);
+                    if (args.empty()) {
+                        break;
+                    }
+                    inner = args.front();
+                }
+                return rt::bindOf(function, inner).has_value() ? inner : rt::kInvalidNodeRef;
+            };
+            const gc_node_ref_t closure = closureOperand();
+            if (refusal.stop.origin == camel::source::kInvalidOriginId) {
+                // The reader's place is the closure the caller wrote (the `func` inside
+                // `grad(...)`), not the node the transform sits on: when the transform is the
+                // library's `grad` body, its nodes carry the library's place (`vjp.cml`), and
+                // `first_with_as_param` wraps the closure in a node of its own. The operand's own
+                // place, then the node's, are the fallbacks.
+                camel::source::origin_id_t origin =
+                    closure != rt::kInvalidNodeRef
+                        ? static_cast<camel::source::origin_id_t>(function.nodeOrigin(closure))
+                        : camel::source::kInvalidOriginId;
+                if (origin == camel::source::kInvalidOriginId) {
+                    for (const gc_node_ref_t operand : function.normInputsOf(ref)) {
+                        if (operand < function.nodeCount()) {
+                            const camel::source::origin_id_t at =
+                                static_cast<camel::source::origin_id_t>(
+                                    function.nodeOrigin(operand));
+                            if (at != camel::source::kInvalidOriginId) {
+                                origin = at;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (origin == camel::source::kInvalidOriginId) {
+                    origin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+                }
+                if (origin != camel::source::kInvalidOriginId) {
+                    refusal.stop.origin = origin;
+                }
+            }
+            // The nested lift refused a capture of a code graph the transform built (a cut's half),
+            // whose capture ports carry no source names: its `why` names the capture by its place
+            // in the closure (`#0`). The closure's code (the graph the `Bind` names) has the
+            // compiler's capture table -- the names the caller wrote, in the order the closure
+            // carries them -- so those names replace the places; the `Bind`'s capture nodes are
+            // the fallback when the code's table is empty.
+            if (closure != rt::kInvalidNodeRef) {
+                const auto bound              = rt::bindOf(function, closure);
+                const rt::GCGraph *const code = bound.has_value() && state.program() != nullptr
+                                                    ? state.program()->graph(bound->target)
+                                                    : nullptr;
+                std::vector<std::string> names;
+                bool named = false;
+                if (code != nullptr && !code->captureNames().empty()) {
+                    names.reserve(code->captureNames().size());
+                    for (const camel::core::SymId name : code->captureNames()) {
+                        names.emplace_back(camel::core::symbolText(name));
+                    }
+                    named = !names.empty();
+                    for (const std::string &name : names) {
+                        named = named && !name.empty();
+                    }
+                }
+                if (!named && bound.has_value() && !bound->captures.empty()) {
+                    names.clear();
+                    named = true;
+                    for (const gc_node_ref_t capture : bound->captures) {
+                        const std::string_view text = function.nodeName(capture);
+                        names.emplace_back(text);
+                        named = named && !text.empty();
+                    }
+                }
+                if (named) {
+                    for (size_t at = 0; at < names.size(); ++at) {
+                        const std::string place = std::format("`#{}`", at);
+                        for (size_t pos = refusal.stop.why.find(place); pos != std::string::npos;
+                             pos        = refusal.stop.why.find(place, pos + 1)) {
+                            refusal.stop.why.replace(
+                                pos,
+                                place.size(),
+                                std::format("`{}`", names[at]));
+                        }
+                    }
+                }
+            }
+        }
         os << "REINTERP jvp function=" << name << " skip=" << refusalCauseName(RefusalCause::Callee)
            << '\n';
         noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
@@ -7512,6 +7643,9 @@ std::optional<bool> JvpLift::liftOper(
                             root.getAs<::Function>()->releaseCount();
                             return built;
                         }();
+                        if (sourceLift.graph == nullptr && carryNestedRefusal(sourceLift.stop)) {
+                            return false;
+                        }
                         if (sourceLift.graph == nullptr) {
                             return false;
                         }
@@ -7581,12 +7715,26 @@ std::optional<bool> JvpLift::liftOper(
                                 0);
                             root.getAs<::Function>()->releaseCount();
                         }
+                        if (lifted.graph == nullptr && carryNestedRefusal(lifted.stop)) {
+                            return false;
+                        }
                         if (lifted.graph == nullptr) {
                             return false;
                         }
                         return emitForwardBind(lifted.graph, lifted.program.get(), captureNodes);
                     };
                     bool emitted = false;
+                    // A nested build that refused by name (`carryNestedRefusal`) recorded its stop
+                    // on this lift. That stop ends the lift: the walk must not fall through to
+                    // another emission or to the run-time operator, which would answer the value
+                    // the refusal said it does not answer (`guard_capture_closure`: the lift
+                    // refused the captured lifted closure and the operator left in place crashed at
+                    // run time). A nested build that answered nothing without a record is still a
+                    // fallback, as before.
+                    const auto refusedNested = [&]() {
+                        return !refusal.stop.construct.empty() || !refusal.stop.why.empty() ||
+                               !refusal.stop.sentence.empty() || !refusal.stop.uri.empty();
+                    };
                     if (operandFace->kind == rt::GCNodeKind::Bind) {
                         if (const auto bound = rt::bindOf(function, operands.front()); bound) {
                             const rt::Program *owner = nullptr;
@@ -7596,6 +7744,9 @@ std::optional<bool> JvpLift::liftOper(
                                         ? std::vector<gc_node_ref_t>{}
                                         : liftedCaptureNodesOf(operands.front());
                                 emitted = liftAndBindSource(code, owner, captureNodes);
+                                if (!emitted && refusedNested()) {
+                                    return std::optional<bool>(fail(refusal));
+                                }
                             }
                         }
                     } else if (operandFace->kind == rt::GCNodeKind::Oper) {
@@ -7645,6 +7796,9 @@ std::optional<bool> JvpLift::liftOper(
                                                         sourceLift.graph,
                                                         sourceLift.program.get(),
                                                         std::span<const gc_node_ref_t>{});
+                                                    if (!emitted && refusedNested()) {
+                                                        return std::optional<bool>(fail(refusal));
+                                                    }
                                                 }
                                             }
                                         } else {
@@ -7653,6 +7807,9 @@ std::optional<bool> JvpLift::liftOper(
                                                     appliedFunctionNode(args.front()));
                                             emitted =
                                                 liftAndBindSource(gCode, gOwner, captureNodes);
+                                            if (!emitted && refusedNested()) {
+                                                return std::optional<bool>(fail(refusal));
+                                            }
                                         }
                                     }
                                 }
@@ -7752,6 +7909,9 @@ std::optional<bool> JvpLift::liftOper(
                                             sourceLift.graph,
                                             sourceLift.program.get(),
                                             std::span<const gc_node_ref_t>{});
+                                        if (!emitted && refusedNested()) {
+                                            return std::optional<bool>(fail(refusal));
+                                        }
                                     }
                                 }
                                 if (!emitted) {
@@ -7798,6 +7958,9 @@ std::optional<bool> JvpLift::liftOper(
                                                         sourceLift.graph,
                                                         sourceLift.program.get(),
                                                         std::span<const gc_node_ref_t>{});
+                                                    if (!emitted && refusedNested()) {
+                                                        return std::optional<bool>(fail(refusal));
+                                                    }
                                                 }
                                             }
                                         }
@@ -7835,6 +7998,9 @@ std::optional<bool> JvpLift::liftOper(
                                                                          gCode,
                                                                          gOwner,
                                                                          captureNodes);
+                                            if (!emitted && refusedNested()) {
+                                                return std::optional<bool>(fail(refusal));
+                                            }
                                         }
                                     }
                                 }
@@ -7876,6 +8042,9 @@ std::optional<bool> JvpLift::liftOper(
                             if (code != nullptr && owner != nullptr) {
                                 emitted =
                                     emitForwardBind(code, owner, std::span<const gc_node_ref_t>{});
+                                if (!emitted && refusedNested()) {
+                                    return std::optional<bool>(fail(refusal));
+                                }
                             }
                         }
                     }
@@ -8533,6 +8702,53 @@ bool JvpLift::run() {
             }
         }
     }
+    // A capture whose own type already is a lifted closure (`Jvp`, `JvpTangent`): lifting the
+    // capture would lift that closure one level further, and the lift has no value for a closure
+    // lifted twice -- its caller only ever holds the closure lifted once (`guard_capture_closure`:
+    // the lift of a cut's forward half closes over `jvp(g)`, and `liftedCaptureTypeOf` made the
+    // closure port `jvp(jvp(g))` for a bind that can hand it only `jvp(g)`). Refuse by name where
+    // the capture is read, saying which function and which capture, instead of building a port
+    // one lift level above every value the caller can bind to it.
+    const auto refuseLiftedClosureCapture = [&](gc_node_ref_t capture,
+                                                std::string_view captureName) -> bool {
+        const rt::GCNode *face              = nodeOf(function, capture);
+        const camel::core::type::Type *type = face != nullptr ? face->dataType() : nullptr;
+        camel::source::origin_id_t origin =
+            static_cast<camel::source::origin_id_t>(function.nodeOrigin(capture));
+        if (origin == camel::source::kInvalidOriginId && function.nodeCount() > 0) {
+            origin = static_cast<camel::source::origin_id_t>(
+                function.nodeOrigin(function.nodeCount() - 1));
+        }
+        refusal.stop.origin    = origin;
+        refusal.stop.construct = std::string(kLiftedClosureCaptureConstruct);
+        refusal.stop.why       = std::format(
+            "the function `{}` captures `{}`, whose value is already a lifted closure ({}): "
+            "lifting that capture would lift the closure one level further, and the lift has no "
+            "value for a closure lifted twice; pass the function as an argument instead of "
+            "capturing it",
+            name,
+            captureName,
+            type != nullptr ? type->toString() : std::string("?"));
+        os << "REINTERP jvp function=" << name << " skip=" << refusalCauseName(RefusalCause::Callee)
+           << '\n';
+        noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+        discardBranches();
+        return true;
+    };
+    const auto captureNameOf = [&](gc_node_ref_t capture, size_t index) -> std::string {
+        const std::span<const camel::core::SymId> names = function.captureNames();
+        if (index < names.size()) {
+            const std::string_view text = camel::core::symbolText(names[index]);
+            if (!text.empty()) {
+                return std::string(text);
+            }
+        }
+        const std::string_view node = function.nodeName(capture);
+        if (!node.empty()) {
+            return std::string(node);
+        }
+        return std::format("#{}", index);
+    };
     {
         for (size_t i = 0; i < withCount && i < originalWith.size(); ++i) {
             camel::core::type::Type *withType = function.funcType()->withTypeAt(i);
@@ -8562,6 +8778,13 @@ bool JvpLift::run() {
                 continue;
             }
             const camel::core::type::Type *const sourceCaptureType = captureType;
+            if (captureType->code() == TypeCode::Function &&
+                isLiftedCalleeType(tt::as_ptr<FunctionType>(captureType)) &&
+                refuseLiftedClosureCapture(
+                    originalWith[i],
+                    captureNameOf(originalWith[i], i - withCount))) {
+                return false;
+            }
             captureType              = liftedCaptureTypeOf(captureType);
             const gc_node_ref_t port = transaction.edit().addPortNode(
                 captureType,
@@ -8772,6 +8995,11 @@ bool JvpLift::run() {
                 // lifted closure the lift closes it over (`liftedValueTypeOf`, the closure layout
                 // `liftedCaptureLayoutOf` declares), a capture of any other type its own value.
                 const camel::core::type::Type *const sourceCaptureType = captureType;
+                if (captureType->code() == TypeCode::Function &&
+                    isLiftedCalleeType(tt::as_ptr<FunctionType>(captureType)) &&
+                    refuseLiftedClosureCapture(original, captureNameOf(original, at))) {
+                    return false;
+                }
                 const camel::core::type::Type *const liftedType =
                     layout != nullptr ? layout->typeAt(at) : liftedCaptureTypeOf(captureType);
                 if (liftedType == nullptr) {
@@ -8786,6 +9014,14 @@ bool JvpLift::run() {
                     liftedSelves.insert(port);
                 }
                 capturePortOf[original] = port;
+            }
+            // The captures keep the names the source graph gave them: the closure ports are the
+            // capture table a later split copies (`half.draft.setCaptureNames(source's)`) and a
+            // refusal on a capture reads (`guard_capture_closure`: `g`). A lift that dropped the
+            // names left the next lift able to say only `#0` for the capture it refused.
+            if (!captures.empty() && originalWith.size() <= withCount &&
+                function.captureNames().size() <= captures.size()) {
+                transaction.edit().setCaptureNames(function.captureNames());
             }
             // The captures that move: **every** capture gets a direction port after the captured
             // values, in the same order, so the lifted closure tuple is `(captures...,

@@ -6141,6 +6141,8 @@ bool addCapturePorts(Half &half, const rt::GCGraph *function) {
     // list (`splitKernel`, `forwardClosureIndexesOf`).
     const std::vector<size_t> carried =
         splitCutIsExternal() ? std::vector<size_t>{} : forwardClosureIndexesOf(*function);
+    const std::span<const camel::core::SymId> sourceNames = function->captureNames();
+    std::vector<camel::core::SymId> names;
     for (size_t at = 0; at < captures.size(); ++at) {
         if (!splitCutIsExternal() &&
             std::find(carried.begin(), carried.end(), at) == carried.end()) {
@@ -6156,6 +6158,16 @@ bool addCapturePorts(Half &half, const rt::GCGraph *function) {
             half.draft.addPortNode(captureType, half.draft.allocateRuntimeSlot(captureType));
         half.draft.appendClosureNode(port);
         half.capturePortOf[original] = port;
+        if (at < sourceNames.size()) {
+            names.push_back(sourceNames[at]);
+        }
+    }
+    // A half's closure ports stand for the source's captures in the same order, and they keep the
+    // names the source gave them: a later lift that refuses one of them names it by that name
+    // (`guard_capture_closure`: `g`), not by its port number. An internal cut that left a capture
+    // out keeps the table in step with the ports it did carry.
+    if (!names.empty()) {
+        half.draft.setCaptureNames(names);
     }
     return true;
 }
