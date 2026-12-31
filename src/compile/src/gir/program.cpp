@@ -2484,6 +2484,7 @@ bool Builder::buildFrom(ModuleUnit &unit) {
     // that body, loaded at this program's encoding, and only its top-level values, the captures
     // its cached graphs record and its rules are built here.
     if (buildUnitWithTakenBody(unit)) {
+        unit.servedFromCache = true;
         unit.built = true;
         return true;
     }
@@ -2491,6 +2492,7 @@ bool Builder::buildFrom(ModuleUnit &unit) {
     // (the imports were built before it, so their interfaces are fingerprints the key can use). A
     // hit does not open the per-unit `gir` row: no function body of the unit is built.
     if (readUnitFromTheCache(unit)) {
+        unit.servedFromCache = true;
         unit.built = true;
         return true;
     }
@@ -2540,14 +2542,6 @@ bool Builder::buildFrom(ModuleUnit &unit) {
         // would carry and what its callers link against. The check asks the table of constants a
         // unit can carry, whatever the cache's switch says and for the entry unit too.
         checkUnitOutput(unit);
-        // The unit's record is read back as what its bodies settled to. What a body reaches settles
-        // over the calls it makes, so the unit's own inferred resources are published before the
-        // record is taken: a function whose measurement only closes over a cycle of its own carries
-        // the same signature in the record that its callers' manifest rows and their cached calls
-        // name it by. The units this one imports were settled and recorded before it, so the
-        // interfaces its key reads are the settled ones. Link does not re-settle the program.
-        effects().withHost(*this).publishInferredResources(unit);
-        finishUnitCache(unit);
     }
     unit.built = true;
     return !inError(&unit);
@@ -2664,8 +2658,7 @@ bool Builder::buildUnits(
     ResourceConflictScope conflictScope(*this);
 
     // The modules in the order of their imports: a module after those it imports and those whose
-    // interface it reads, except around a cycle, where one of them comes first (its uses of the
-    // others build what it needs of them on demand).
+    // interface it reads.
     std::vector<ModuleUnit *> order;
     std::unordered_set<ModuleUnit *> seen;
     std::function<void(ModuleUnit &)> visitUnit = [&](ModuleUnit &unit) {
@@ -2680,6 +2673,78 @@ bool Builder::buildUnits(
         order.push_back(&unit);
     };
     visitUnit(entry);
+
+    // A unit is one module or a set of modules that import one another: the import graph's
+    // strongly connected components, in the order their imports are built. A group's members
+    // build together and are measured, settled and reported as one unit, so a cycle of modules
+    // has one answer for the whole cycle instead of one per module.
+    std::vector<std::vector<ModuleUnit *>> groups;
+    {
+        std::unordered_map<ModuleUnit *, std::size_t> index;
+        std::unordered_map<ModuleUnit *, std::size_t> low;
+        std::unordered_set<ModuleUnit *> onStack;
+        std::vector<ModuleUnit *> stack;
+        std::size_t nextIndex                     = 0;
+        std::function<void(ModuleUnit &)> connect = [&](ModuleUnit &unit) {
+            index[&unit] = nextIndex;
+            low[&unit]   = nextIndex;
+            ++nextIndex;
+            stack.push_back(&unit);
+            onStack.insert(&unit);
+            for (const camel::core::module::Module *dependency : unit.module->dependencyModules()) {
+                const auto found = program_->units_.find(dependency);
+                if (found == program_->units_.end()) {
+                    continue;
+                }
+                ModuleUnit &target = *found->second;
+                if (!index.contains(&target)) {
+                    connect(target);
+                    low[&unit] = std::min(low[&unit], low[&target]);
+                } else if (onStack.contains(&target)) {
+                    low[&unit] = std::min(low[&unit], index[&target]);
+                }
+            }
+            if (low[&unit] != index[&unit]) {
+                return;
+            }
+            std::vector<ModuleUnit *> group;
+            for (;;) {
+                ModuleUnit *member = stack.back();
+                stack.pop_back();
+                onStack.erase(member);
+                group.push_back(member);
+                if (member == &unit) {
+                    break;
+                }
+            }
+            groups.push_back(std::move(group));
+        };
+        connect(entry);
+    }
+    // Members of a group follow the import path order the modules had; the groups themselves are
+    // already in the order their imports are built.
+    const auto positionInOrder = [&](const ModuleUnit *unit) {
+        return static_cast<std::size_t>(
+            std::find(order.begin(), order.end(), unit) - order.begin());
+    };
+    for (auto &group : groups) {
+        std::sort(group.begin(), group.end(), [&](const ModuleUnit *left, const ModuleUnit *right) {
+            return positionInOrder(left) < positionInOrder(right);
+        });
+    }
+    order.clear();
+    for (const auto &group : groups) {
+        order.insert(order.end(), group.begin(), group.end());
+    }
+    // A group is the unit whose bodies are measured together: the summary a graph publishes is
+    // read only by a caller outside its group, never by one still measuring alongside it.
+    effects().unitGroupOf_.clear();
+    effects().unitFootprints_.clear();
+    for (std::size_t index = 0; index < groups.size(); ++index) {
+        for (ModuleUnit *unit : groups[index]) {
+            effects().unitGroupOf_[unit] = index;
+        }
+    }
 
     // The prelude is ambient: no import site names it, so the import order never holds it, yet
     // its top values are declarations the program's root holds however the entry reaches them.
@@ -2750,11 +2815,35 @@ bool Builder::buildUnits(
     // top graph, the entry's included; the entry is last in the import order. A unit another
     // program of the builder already built (an import both programs hold, a hit the entry program
     // took from the cache) is reused as it stands: a unit builds once.
-    for (ModuleUnit *unit : order) {
-        if (unit->built) {
+    //
+    // A group is one unit: every member's bodies are built before the group's inferred resources
+    // are published and its record is taken, so a measurement that closes over a cycle of modules
+    // reads the whole cycle. A member served from its record has no bodies to publish or record.
+    effects().setBodies({});
+    for (const auto &group : groups) {
+        std::vector<ModuleUnit *> sourceUnits;
+        for (ModuleUnit *unit : group) {
+            if (unit->built) {
+                continue;
+            }
+            builderFor(*unit).buildFrom(*unit);
+            if (!unit->servedFromCache && !inError(unit)) {
+                sourceUnits.push_back(unit);
+            }
+        }
+        if (sourceUnits.empty()) {
             continue;
         }
-        builderFor(*unit).buildFrom(*unit);
+        effects().setBodies(group);
+        for (ModuleUnit *unit : sourceUnits) {
+            Builder &unitBuilder = builderFor(*unit);
+            GuardScope guardScope(unitBuilder);
+            TagScope tagScope(unitBuilder);
+            ResourceConflictScope conflictScope(unitBuilder);
+            UnitContext context(unitBuilder, *unit);
+            unitBuilder.effects().withHost(unitBuilder).publishInferredResources(*unit);
+            unitBuilder.finishUnitCache(*unit);
+        }
     }
     bool ok = std::none_of(spliceUnits.begin(), spliceUnits.end(), inError);
 
@@ -2784,72 +2873,84 @@ bool Builder::buildUnits(
         claimRootNodesFromSource(firstNode);
         reportUnitOwnership();
     }
-    // The private records stay in the table: a build of a library after this one (a ruleset the
-    // optimizer asks for) is another build of the same program and reads the same instances and
-    // units; the table lets its records go when the program goes.
+
+    // A unit's region edges, settled effects, one-resource ordering and declaration checks are
+    // its group's, read over the bodies of its member modules: they run here, where every body
+    // of the group has its measurement. Link only wires captures and makes the entry call.
     if (ok) {
-        // A declaration's clause is a promise; the bodies measure what it actually touches, and
-        // the declaration is held to the promise (docs/design/evaluation/resources.cn.md, step 4).
-        // Each unit settled and recorded its measurements as it was built, within that unit and the
-        // units it imports; link does not settle the program again. The report runs per module
-        // below, with the other diagnostics of the module being reported.
-        //
-        // The measurements exist before the two walks below because
-        // a region's use of its writes is an edge laid at build time from every node
-        // whose *inferred effect* writes (a call, a loop, a branch and an operator alike), and the
-        // effect of a call is the measured signature of its callee, so the measurements have to
-        // exist before the edges are laid. The measurement reads no edge of this kind --
-        // `runtime::footprintOf` walks bodies and callee signatures -- so the two may stand in this
-        // order.
-        // The edges themselves, once: what a write owes its region is not derived by each
-        // walk that asks what runs (the warning's, the liveness of a graph, the encode, the
-        // execution order) -- they follow these edges.
-        layRegionWriteEdges();
-        effects().withHost(*this).settleEffects();
-        // The effects that reach one resource are ordered by the order they are written in
-        // (design principles 3.3). This runs on the settled measurements, before anything reads
-        // the graphs as a schedule: an order edge is not a use, so it neither runs an effect nor
-        // changes what a body reaches.
-        orderEffectsOnOneResource();
-        for (ModuleUnit *unit : order) {
-            // A unit's diagnostics, bodies and per-build readings are its builder's: run the
-            // reports where the unit was built, with the program's shared tables behind them.
-            Builder &unitBuilder = builderFor(*unit);
-            GuardScope guardScope(unitBuilder);
-            TagScope tagScope(unitBuilder);
-            ResourceConflictScope conflictScope(unitBuilder);
-            UnitContext context(unitBuilder, *unit);
-            try {
-                // Before the bodies are let go by reportDroppedEffectsOfBodies.
-                unitBuilder.reportUnusedFallibleValues();
-                unitBuilder.reportUnusedWaits();
-                unitBuilder.reportEffectfulConditions();
-                // Before the bodies are let go, like reportDroppedEffectsOfBodies below.
-                unitBuilder.checkInferredResources();
-                // The `atomic` blocks lock what their bodies touch, which is read from the settled
-                // measurements and written into their regions before the graphs are encoded.
-                unitBuilder.checkAtomicBlocks();
-                // The content rule of `T&`: a reference
-                // may hold any type but one that holds a reference, because the boxes are
-                // reclaimed by counting the handles that point at them. Also before the bodies are
-                // let go.
-                unitBuilder.checkRefContents();
-                // A block's handles do not leave it, are not held outside one, and an edit
-                // operator is written in an edit block.
-                unitBuilder.checkHandleScopes();
-                unitBuilder.reportDroppedEffectsOfBodies();
-                if (unit->entry) {
-                    // The top-level declarations run only as far as the call of `main`
-                    // depends on them.
-                    unitBuilder.reportDroppedEffects(assembly.root);
+        UnitContext context(*this, entry);
+        for (const auto &group : groups) {
+            effects().setBodies(group);
+            effects().withHost(*this);
+            layRegionWriteEdges(group);
+            effects().withHost(*this).settleEffects();
+            orderEffectsOnOneResource(group);
+            for (ModuleUnit *unit : group) {
+                // The unit's graphs answer for it once its effects have settled: every later
+                // group reads the summary, and this one takes it where the bodies were built.
+                Builder &unitBuilder = builderFor(*unit);
+                GuardScope guardScope(unitBuilder);
+                TagScope tagScope(unitBuilder);
+                ResourceConflictScope conflictScope(unitBuilder);
+                UnitContext context(unitBuilder, *unit);
+                unitBuilder.effects().withHost(unitBuilder).recordUnitFootprints(*unit);
+                unitBuilder.effects().withHost(*this);
+            }
+            for (ModuleUnit *unit : group) {
+                // A unit's diagnostics, bodies and per-build readings are its builder's: run the
+                // reports where the unit was built, with the program's shared tables behind them.
+                Builder &unitBuilder = builderFor(*unit);
+                GuardScope guardScope(unitBuilder);
+                TagScope tagScope(unitBuilder);
+                ResourceConflictScope conflictScope(unitBuilder);
+                UnitContext context(unitBuilder, *unit);
+                try {
+                    // Before the bodies are let go by reportDroppedEffectsOfBodies.
+                    unitBuilder.reportUnusedFallibleValues();
+                    unitBuilder.reportUnusedWaits();
+                    unitBuilder.reportEffectfulConditions();
+                    // Before the bodies are let go, like reportDroppedEffectsOfBodies below.
+                    unitBuilder.checkInferredResources();
+                    // The `atomic` blocks lock what their bodies touch, which is read from the
+                    // settled measurements and written into their regions before the graphs are
+                    // encoded.
+                    unitBuilder.checkAtomicBlocks();
+                    // The content rule of `T&`: a reference
+                    // may hold any type but one that holds a reference, because the boxes are
+                    // reclaimed by counting the handles that point at them. Also before the bodies
+                    // are let go.
+                    unitBuilder.checkRefContents();
+                    // A block's handles do not leave it, are not held outside one, and an edit
+                    // operator is written in an edit block.
+                    unitBuilder.checkHandleScopes();
+                    unitBuilder.reportDroppedEffectsOfBodies();
+                } catch (const BuildAbortException &) {
+                } catch (Diagnostic &d) {
+                    unitBuilder.diags_->add(std::move(d));
                 }
-            } catch (const BuildAbortException &) {
-            } catch (Diagnostic &d) {
-                unitBuilder.diags_->add(std::move(d));
             }
         }
         ok = std::none_of(spliceUnits.begin(), spliceUnits.end(), inError);
+        if (ok) {
+            // The entry's top-level declarations run only as far as the call of `main` depends on
+            // them; the report is the program's, so it waits for the root the link just completed.
+            try {
+                Builder &entryBuilder = builderFor(entry);
+                GuardScope guardScope(entryBuilder);
+                TagScope tagScope(entryBuilder);
+                ResourceConflictScope conflictScope(entryBuilder);
+                UnitContext context(entryBuilder, entry);
+                entryBuilder.reportDroppedEffects(assembly.root);
+            } catch (const BuildAbortException &) {
+            } catch (Diagnostic &d) {
+                diags_->add(std::move(d));
+                ok = false;
+            }
+        }
     }
+    // The private records stay in the table: a build of a library after this one (a ruleset the
+    // optimizer asks for) is another build of the same program and reads the same instances and
+    // units; the table lets its records go when the program goes.
 
     // The functions of an imported module are not the root graph's own functions: the walk from
     // the root that the passes start from does not reach them unless something calls them or

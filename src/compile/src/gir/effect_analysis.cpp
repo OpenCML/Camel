@@ -1147,6 +1147,15 @@ bool Builder::EffectAnalysis::recordResourceConflict(
     return true;
 }
 
+void Builder::EffectAnalysis::setBodies(const std::vector<ModuleUnit *> &group) {
+    bodies_.clear();
+    for (const ModuleUnit *unit : group) {
+        for (const compile_graph_ptr_t &graph : unit->builtBodies) {
+            bodies_.push_back(graph.get());
+        }
+    }
+}
+
 void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
     // What a body reaches is the runtime walk's answer (runtime/resources.cpp#FootprintWalk): its
     // fixpoint covers the callees of this unit and of earlier units, recursively. A body that
@@ -1158,10 +1167,6 @@ void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
     // body. A body with an open callback does not publish its caller-dependent reach.
     inProgressReach().clear();
     measuredThroughOpenCallee_ = false;
-    bodies_.clear();
-    for (const compile_graph_ptr_t &graph : unit.builtBodies) {
-        bodies_.push_back(graph.get());
-    }
     const runtime::ResourceOwner owner = host_->resourceOwner();
     for (const compile_graph_ptr_t &graph : unit.builtBodies) {
         if (graph == nullptr || !inferredSignatures_.contains(graph.get())) {
@@ -1260,6 +1265,16 @@ Builder::EffectAnalysis::neededNodesOf(DraftGraphBuilder *graph) {
     return needed;
 }
 
+void Builder::EffectAnalysis::recordUnitFootprints(ModuleUnit &unit) {
+    const runtime::ResourceOwner owner = host_->resourceOwner();
+    for (const compile_graph_ptr_t &graph : unit.builtBodies) {
+        if (graph == nullptr || graph->funcType() == nullptr) {
+            continue;
+        }
+        unitFootprints_[graph.get()] = runtime::footprintOf(owner, graph->view());
+    }
+}
+
 bool Builder::EffectAnalysis::graphIsEffectful(DraftGraphBuilder *graph) {
     const auto found = neededNodes_.find(graph);
     if (found == neededNodes_.end() || found->second.empty()) {
@@ -1285,9 +1300,8 @@ void Builder::EffectAnalysis::settleEffects() {
     for (DraftGraphBuilder *graph : bodies_) {
         neededNodesOf(graph);
     }
-    if (host_->program_ != nullptr && host_->programAssembly().root != nullptr) {
-        neededNodesOf(host_->programAssembly().root.get());
-    }
+    // The program root is not a unit body: its needed nodes are computed when the root is reported,
+    // after the link has filled it.
     for (;;) {
         bool grew = false;
         for (DraftGraphBuilder *graph : bodies_) {
