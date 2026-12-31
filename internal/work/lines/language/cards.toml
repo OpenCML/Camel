@@ -18,7 +18,7 @@ after = ["C-1216-1089", "C-1216-1120"]
 [[card]]
 id = "C-1216-1156"
 do = "P145 exit 声明为写每一个资源：uses 收 *（=每一个资源、既读又写，走「没声明资源的原生算子」那条路，不另造一种；无子句的原生算子=uses [*, var *]（12-29 裁定））；process.cml 的 exit 改 uses var *、module.cpp 登记随改；建图/调度/后端不得出现 exit 名字，按名处理先后的删掉。"
-done = "println a; exit(0); println b 不写 sync、四后端只打印 a、退出码 0；写文件再 exit 文件内容在；if 臂里 exit 前打印在、后不在；调用 exit 的函数传 uses only 只许 fs 的形参被拒；uses * 只读全资源读写顺序例 old new（四后端）；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+done = "println a; exit(0); println b 不写 sync、四后端只打印 a、退出码 0；写文件再 exit 文件内容在；if 臂里 exit 前打印在、后不在；调用 exit 的函数传 uses only 只许 fs 的形参被拒；uses * 只读全资源读写顺序例 old new；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
 id = "C-1216-1216"
