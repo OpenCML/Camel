@@ -119,7 +119,6 @@ name = "equate_joins_a_new_writing_of_a_parameter"
 desc = "`equate` declares a pure value (`t + 0` on the parameter) another writing of the parameter: `writings` answers the class both nodes, `same` answers that they are one value, and the class holds both before and after the class is built. The committed programme still computes the same answer."
 case = "../../../cases/modules/graph_edits/equate_zero.cml"
 args = ["${case}", "editprobe::equate_zero", "std::nvm"]
-backends = ["nvm"]
 expect_stdout_exact = "[equate] before=1 same_before=false same_after=true writings=2 first_is_x=true second_is_c=true\n[run] 2\n"
 
 [[tests]]
@@ -127,7 +126,6 @@ name = "replace_input_moves_one_read_of_a_reader"
 desc = "`replace_input(reader, old, new)` moves the reader's one read of `old` to `new` and leaves its other read where it was: the addition reads the node computing `x * 10` and the constant `1`, and the function computes `x * 10 + 1`."
 case = "../../../cases/modules/graph_edits/replace_input_mul.cml"
 args = ["${case}", "editprobe::replace_input_mul", "std::nvm"]
-backends = ["nvm"]
 expect_stdout_exact = "[replace_input] was_x=true now_c=true other_kept=true\n[run] 11\n"
 
 [[tests]]
@@ -135,5 +133,4 @@ name = "equate_and_replace_input_refuse_what_they_cannot_state"
 desc = "`equate` refuses a new writing computed from the value it would be a writing of and a value of another type; `replace_input` refuses an old value that is no input of the reader. Each failed block returns the error value with the reason, and the function it opened is unchanged."
 case = "../../../cases/modules/graph_edits/equate_refusals.cml"
 args = ["${case}", "std::nvm"]
-backends = ["nvm"]
 expect_stdout_contains = ["[reads] the new writing is computed from the value it is a writing of", "[type] the two values have different types", "[input] the old value is not a value input of the reader"]

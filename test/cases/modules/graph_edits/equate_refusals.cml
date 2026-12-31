@@ -31,9 +31,10 @@ func main() sync {
     }
     let notInput = edit d from inc {
         let x = params(d)[0]
-        let add = nodes(d)->filter<func (n: Node) => bool { kind(n) == NodeKind::Oper && len(inputs(n)) == 2 }>[0]
+        let adds = nodes(d)->filter<func (n: Node) => bool { kind(n) == NodeKind::Oper && len(inputs(n)) == 2 }>
+        let addNode = adds[0]
         let two = add_constant(d, 2)
-        replace_input(add, two, x)
+        replace_input(addNode, two, x)
     }
     match notInput {
         case error e => println(`[input] ${e.message}`)

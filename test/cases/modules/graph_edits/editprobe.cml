@@ -7,13 +7,14 @@
 
 import { Node, Graph, NodeKind, name, graphs, params, nodes, inputs, kind, inline, equate, writings, same, replace_input } from graph
 
-func incGraphOf(d: Graph) => Graph {
-    return graphs(d)->filter<func (g: Graph) => bool { name(g) == 'inc' }>[0]
+func incGraphOf(d: Graph) => Graph spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool { name(g) == 'inc' }>
+    return found[0]
 }
 
 /// Adds a new writing `x + 0` of the parameter `x` and declares it another writing of `x`:
 /// `equate` joins them in one class, and the two queries of the class answer it.
-export func equate_zero::<F>(p: F) => F! sync {
+export func equate_zero::<F>(p: F) => F! spelling sync {
     return edit d from p {
         let g = incGraphOf(d)
         let x = params(g)[0]
@@ -28,15 +29,16 @@ export func equate_zero::<F>(p: F) => F! sync {
 
 /// Rewires the addition's one read of `x` to a node computing `x * 10`, and leaves the addition's
 /// read of the constant `1` as it was: the function then computes `x * 10 + 1`.
-export func replace_input_mul::<F>(p: F) => F! sync {
+export func replace_input_mul::<F>(p: F) => F! spelling sync {
     return edit d from p {
         let g = incGraphOf(d)
         let x = params(g)[0]
         let c = inline(x, func (t: int) => int { t * 10 }, x)
-        let add = nodes(g)->filter<func (n: Node) => bool { kind(n) == NodeKind::Oper && len(inputs(n)) == 2 }>[0]
-        let was = inputs(add)[0] == x
-        let one = inputs(add)[1]
-        replace_input(add, x, c)
-        println(`[replace_input] was_x=${was} now_c=${inputs(add)[0] == c} other_kept=${inputs(add)[1] == one}`)
+        let adds = nodes(g)->filter<func (n: Node) => bool { kind(n) == NodeKind::Oper && len(inputs(n)) == 2 }>
+        let addNode = adds[0]
+        let was = inputs(addNode)[0] == x
+        let one = inputs(addNode)[1]
+        replace_input(addNode, x, c)
+        println(`[replace_input] was_x=${was} now_c=${inputs(addNode)[0] == c} other_kept=${inputs(addNode)[1] == one}`)
     }
 }
