@@ -90,6 +90,11 @@ struct WriteAccess {
     // owner node standing for a region: only an operator's own write can cover or be covered
     // (resources.cn.md 7).
     bool direct = false;
+    // The runtime reading recognizes this write as one reaching every resource, so a later read
+    // of any resource can wait on it with a sync edge. A call that takes a handle by type may
+    // touch anything, but the runtime does not see that from its footprint: it is ordered with
+    // later reads, not a sync predecessor of them.
+    bool sync = true;
     // A later write covers this one: it is not read by a read after that write.
     bool covered = false;
 };
@@ -300,13 +305,20 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         const bool starWrites = named.anyResource.has_value() && sem::writes(*named.anyResource);
         const bool starReads =
             named.anyResource.has_value() && *named.anyResource != sem::AccessMode::Write;
+        // A call, branch, loop, binding or owner node reaches every resource only because the
+        // access it stands for is not pinned to one: the runtime reading cannot certify that
+        // write as reaching every resource. A write of every resource the signature declares
+        // (`uses var *`), and an undeclared operator the runtime reads as a write of everything,
+        // stay sync predecessors of the reads after them.
+        const bool unpinnedUnnamed = named.unnamed && !starWrites &&
+                                     nodeKindOf(draft.ref(stands)) != runtime::GCNodeKind::Oper;
         if (starReads) {
-            // A `*` read reads every resource: it waits (sync) on every write before it, whichever
-            // resource the write named or whether it wrote every resource (a read depends on every
-            // earlier write it reads; resources.cn.md 7, evaluation 6.9). A write a later write
-            // covered through the same reference value is one the read does not see, as for a named
-            // read (`covered && direct`). An earlier read needs no edge: a read commutes with a
-            // read.
+            // A `*` read reads every resource: it waits (sync) on every write before it that the
+            // runtime reading certifies as reaching every resource, and is ordered after an
+            // unpinned write; whichever resource the write named (a read depends on every earlier
+            // write it reads; resources.cn.md 7, evaluation 6.9). A write a later write covered
+            // through the same reference value is one the read does not see, as for a named read
+            // (`covered && direct`). An earlier read needs no edge: a read commutes with a read.
             for (const auto &entry : block.writes) {
                 for (const WriteAccess &write : entry.second) {
                     if (!sem::accessesConflict(
@@ -319,7 +331,7 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                     if (write.covered && direct) {
                         continue;
                     }
-                    addBefore(write.node, true);
+                    addBefore(write.node, write.sync);
                 }
             }
         }
@@ -387,11 +399,12 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                         }
                     }
                     // A write of every resource is a write of this one: the read waits on every
-                    // such write before it as well.
+                    // such write before it the runtime reading certifies, and is ordered after an
+                    // unpinned one.
                     const auto anyWrites = block.writes.find(kAnyResourceKey);
                     if (anyWrites != block.writes.end()) {
                         for (const WriteAccess &write : anyWrites->second) {
-                            addBefore(write.node, true);
+                            addBefore(write.node, write.sync);
                         }
                     }
                 }
@@ -526,7 +539,8 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         if (named.unnamed || starWrites) {
             // What it was ordered after is ordered after this one now: keeping both would say
             // the same thing twice, and this node stands for every resource. It is a write in every
-            // resource's list; a later read of any resource finds it, and a later write of every
+            // resource's list; a later read of any resource finds it (a certified write is waited
+            // on, an unpinned call only orders the read after it), and a later write of every
             // resource is ordered after it, as every earlier one is.
             block.open.clear();
             block.writes[kAnyResourceKey].push_back(
@@ -535,7 +549,8 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                     .mode = named.unnamed ? sem::AccessMode::ReadModifyWrite : *named.anyResource,
                     .modifiers = {},
                     .root      = std::nullopt,
-                    .direct    = direct});
+                    .direct    = direct,
+                    .sync      = !unpinnedUnnamed});
         } else if (starReads) {
             // `*` reads every resource: a write written after it keeps its place after it.
             block.anyReads.push_back(stands);
