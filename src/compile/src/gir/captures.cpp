@@ -113,7 +113,7 @@ node_handle_t Builder::captureInto(
         (void)captureInto(outer, origin, name, capturingGraph);
     } else {
         GUARD(
-            graph.get() == program_->rootGraph_.get() || isDeclarationCheckGraph(graph) ||
+            graph.get() == programAssembly().root.get() || isDeclarationCheckGraph(graph) ||
                 graph == program_->defaultsGraph_,
             std::format(
                 "A captured value must belong to a graph that encloses the capturing one: node {} "

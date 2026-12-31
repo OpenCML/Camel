@@ -118,7 +118,7 @@ Builder::functionEntryKey(std::string_view moduleKey, const FunctionRowIdentity 
 }
 
 std::vector<std::pair<std::string, DraftGraphBuilder *>>
-Builder::environmentRows(bool tableEntriesOnly, bool allUnits) {
+Builder::environmentRows(bool tableEntriesOnly, bool allUnits, const ProgramAssembly *assembly) {
     std::vector<std::pair<std::string, DraftGraphBuilder *>> rows;
     if (program_ == nullptr) {
         return rows;
@@ -128,7 +128,7 @@ Builder::environmentRows(bool tableEntriesOnly, bool allUnits) {
     // keeps the graph id it was built with.
     ProgramManifest manifest;
     if (tableEntriesOnly) {
-        manifest = programManifest(allUnits);
+        manifest = programManifest(allUnits, assembly);
     }
     const auto identityOf = [&](const camel::core::module::Module *module,
                                 std::string_view fallback) -> std::string {
@@ -209,19 +209,19 @@ Builder::environmentFunctionNumbers() {
     return numbers;
 }
 
-std::unordered_map<std::string, DraftGraphBuilder *>
-Builder::environmentGraphsByKey(bool tableEntriesOnly, bool allUnits) {
+std::unordered_map<std::string, DraftGraphBuilder *> Builder::environmentGraphsByKey(
+    bool tableEntriesOnly, bool allUnits, const ProgramAssembly *assembly) {
     std::unordered_map<std::string, DraftGraphBuilder *> graphs;
-    for (const auto &[encoded, graph] : environmentRows(tableEntriesOnly, allUnits)) {
+    for (const auto &[encoded, graph] : environmentRows(tableEntriesOnly, allUnits, assembly)) {
         graphs.try_emplace(encoded, graph);
     }
     return graphs;
 }
 
 std::unordered_map<camel::runtime::GraphId, std::string>
-Builder::environmentKeysByGraph(bool allUnits) {
+Builder::environmentKeysByGraph(bool allUnits, const ProgramAssembly *assembly) {
     std::unordered_map<camel::runtime::GraphId, std::string> keys;
-    for (const auto &[encoded, graph] : environmentGraphsByKey(true, allUnits)) {
+    for (const auto &[encoded, graph] : environmentGraphsByKey(true, allUnits, assembly)) {
         if (graph != nullptr) {
             keys.try_emplace(graph->graphId(), encoded);
         }
@@ -229,8 +229,9 @@ Builder::environmentKeysByGraph(bool allUnits) {
     return keys;
 }
 
-void Builder::buildEnvTables(camel::runtime::Program &program, bool allUnits) {
-    const ProgramManifest manifest = programManifest(allUnits);
+void Builder::buildEnvTables(
+    camel::runtime::Program &program, bool allUnits, const ProgramAssembly *assembly) {
+    const ProgramManifest manifest = programManifest(allUnits, assembly);
     camel::runtime::EnvTableSetBuilder builder;
 
     for (const auto &[moduleKey, table] : manifest.moduleTables) {

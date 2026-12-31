@@ -1227,8 +1227,8 @@ void Builder::EffectAnalysis::settleEffects() {
     for (DraftGraphBuilder *graph : bodies_) {
         neededNodesOf(graph);
     }
-    if (host_->program_ != nullptr && host_->program_->rootGraph_ != nullptr) {
-        neededNodesOf(host_->program_->rootGraph_.get());
+    if (host_->program_ != nullptr && host_->programAssembly().root != nullptr) {
+        neededNodesOf(host_->programAssembly().root.get());
     }
     for (;;) {
         bool grew = false;

@@ -1460,16 +1460,18 @@ Context::loadModuleFrom(const std::string &moduleName, const std::string &path, 
     return UserDefinedModule::fromFile(moduleName, path, shared_from_this());
 }
 
-const camel::runtime::Program *Context::entryProgram() {
+const camel::runtime::Program *Context::entryProgram(const std::shared_ptr<void> &programAssembly) {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    return runtimeGraphMgr_->entry() ? runtimeGraphMgr_->entry() : loadEntryProgram();
+    return runtimeGraphMgr_->entry() ? runtimeGraphMgr_->entry()
+                                     : loadEntryProgram(programAssembly);
 }
 
 const camel::runtime::Program *Context::entryProgramIfLoaded() const {
     return runtimeGraphMgr_ != nullptr ? runtimeGraphMgr_->entry() : nullptr;
 }
 
-const camel::runtime::Program *Context::loadEntryProgram() {
+const camel::runtime::Program *
+Context::loadEntryProgram(const std::shared_ptr<void> &programAssembly) {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
     runtimeGraphMgr_->clear();
     GUARD(mainModule_ != nullptr, "Main module is not set in context.");
@@ -1491,7 +1493,7 @@ const camel::runtime::Program *Context::loadEntryProgram() {
         camel::core::module::reportNoCompiler(*rtmDiags());
         return nullptr;
     }
-    service->loader->encodeProgram(graph, *rootModule, *program, false);
+    service->loader->encodeProgram(graph, *rootModule, *program, false, programAssembly);
     runtimeGraphMgr_->adoptEntry(program);
     return program;
 }

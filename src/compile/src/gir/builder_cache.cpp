@@ -898,18 +898,19 @@ void freezeSlotTypes(camel::runtime::GraphDraft &draft) {
 
 } // namespace
 
-std::vector<compile_graph_ptr_t> Builder::rootSubgraphsInProgram() const {
+std::vector<compile_graph_ptr_t>
+Builder::rootSubgraphsInProgram(const ProgramAssembly &assembly) const {
     std::vector<compile_graph_ptr_t> graphs;
-    if (program_ == nullptr || program_->rootGraph_ == nullptr) {
+    if (program_ == nullptr || assembly.root == nullptr) {
         return graphs;
     }
-    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
+    for (const compile_graph_ptr_t &graph : assembly.root->subGraphs()) {
         if (graph == nullptr) {
             continue;
         }
         const auto owner = program_->rootSubGraphOwners_.find(graph.get());
         if (owner != program_->rootSubGraphOwners_.end() && owner->second != nullptr &&
-            !isProgramUnit(owner->second)) {
+            !isProgramUnit(owner->second, assembly)) {
             continue;
         }
         graphs.push_back(graph);
@@ -917,13 +918,13 @@ std::vector<compile_graph_ptr_t> Builder::rootSubgraphsInProgram() const {
     return graphs;
 }
 
-std::vector<compile_graph_ptr_t> Builder::unitGraphsToEncode() {
+std::vector<compile_graph_ptr_t> Builder::unitGraphsToEncode(const ProgramAssembly &assembly) {
     std::vector<compile_graph_ptr_t> graphs;
     if (program_ == nullptr) {
         return graphs;
     }
     freezeStoredTypes();
-    for (const ModuleUnit *unit : programUnits()) {
+    for (const ModuleUnit *unit : programUnits(assembly)) {
         if (unit == nullptr || unit->module == nullptr) {
             continue;
         }
@@ -962,10 +963,11 @@ std::vector<compile_graph_ptr_t> Builder::unitGraphsToEncode() {
     return graphs;
 }
 
-std::vector<compile_graph_ptr_t> Builder::buildNamedFunctionTargets() {
+std::vector<compile_graph_ptr_t>
+Builder::buildNamedFunctionTargets(const ProgramAssembly &assembly) {
     std::vector<const camel::compile::cache::UnitBody *> bodies;
     if (program_ != nullptr) {
-        for (const ModuleUnit *unit : programUnits()) {
+        for (const ModuleUnit *unit : programUnits(assembly)) {
             if (unit == nullptr) {
                 continue;
             }
@@ -2743,12 +2745,13 @@ bool Builder::buildUnitWithTakenBody(ModuleUnit &unit) {
     // the context's program read the record, and this program takes the names from the body it
     // already has, without asking the cache again.
     std::vector<std::vector<std::string>> bodyCaptures;
-    if (!declared.empty() && declaredDrafts.front() != nullptr && program_->rootGraph_ != nullptr) {
+    if (!declared.empty() && declaredDrafts.front() != nullptr &&
+        programAssembly().root != nullptr) {
         std::string why;
         if (!trialLoadCachedBody(
                 found->second.body,
                 declared.front(),
-                program_->rootGraph_->graphId(),
+                programAssembly().root->graphId(),
                 bodyCaptures,
                 why)) {
             bodyCaptures.clear();
@@ -5868,8 +5871,8 @@ bool Builder::declareUnitFromCatalogueFacts(
                 "body-shape");
         }
         ensureRootGraph();
-        const camel::runtime::GraphId unitRoot = program_->rootGraph_ != nullptr
-                                                     ? program_->rootGraph_->graphId()
+        const camel::runtime::GraphId unitRoot = programAssembly().root != nullptr
+                                                     ? programAssembly().root->graphId()
                                                      : camel::runtime::kInvalidGraphId;
         std::vector<std::vector<std::string>> captures;
         std::string bodyWhy;
@@ -6956,8 +6959,8 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                 // program (empty, with no root yet), resolves callees within the unit and uses
                 // stand-in origin ids; the target program's own link checks and the
                 // materialized origins remain the load's to make.
-                const camel::runtime::GraphId unitRoot = program_->rootGraph_ != nullptr
-                                                             ? program_->rootGraph_->graphId()
+                const camel::runtime::GraphId unitRoot = programAssembly().root != nullptr
+                                                             ? programAssembly().root->graphId()
                                                              : camel::runtime::kInvalidGraphId;
                 std::string preflightWhy;
                 // A body with no graph has nothing to try into the program: it is the body a
@@ -7567,7 +7570,9 @@ void Builder::restoreCachedCaptures(DraftGraphBuilder *callee) {
     }
 }
 
-bool Builder::loadUnitBodies(UnitBodiesLoad &load, std::string &why, std::string *failedUnit) {
+bool Builder::loadUnitBodies(
+    UnitBodiesLoad &load, const ProgramAssembly &assembly, std::string &why,
+    std::string *failedUnit) {
     camel::runtime::Program &program = *load.program;
     const bool entry                 = load.numbering == UnitBodyNumbering::Shared;
     const auto failUnit              = [&](std::string unitName, std::string whyText) -> bool {
@@ -7611,7 +7616,7 @@ bool Builder::loadUnitBodies(UnitBodiesLoad &load, std::string &why, std::string
     std::vector<const camel::compile::cache::UnitBody *> bodiesInOrder;
     std::unordered_map<const ModuleUnit *, std::vector<const DraftGraphBuilder *>> placeholders;
     if (entry) {
-        for (ModuleUnit *unit : programUnits()) {
+        for (ModuleUnit *unit : programUnits(assembly)) {
             if (unit == nullptr || unit->module == nullptr) {
                 continue;
             }
@@ -8326,7 +8331,7 @@ bool Builder::loadUnitBodies(UnitBodiesLoad &load, std::string &why, std::string
             }
             program_->cacheUnits_.find(unit)->second.loaded = true;
             if (addedInstanceRecord) {
-                fillUnitManifest(*const_cast<ModuleUnit *>(unit));
+                fillUnitManifest(*const_cast<ModuleUnit *>(unit), assembly);
             }
             linkedAny = true;
         } else {
@@ -8374,7 +8379,7 @@ bool Builder::loadUnitBodies(UnitBodiesLoad &load, std::string &why, std::string
                     }
                 }
             }
-            fillUnitManifest(*const_cast<ModuleUnit *>(unit));
+            fillUnitManifest(*const_cast<ModuleUnit *>(unit), assembly);
         }
     }
     if (entry) {
@@ -8387,7 +8392,7 @@ bool Builder::loadUnitBodies(UnitBodiesLoad &load, std::string &why, std::string
             program_->runtimeProgram_ = nullptr;
             runtimeProgramScope.state = nullptr;
         }
-        reportProgramManifest();
+        reportProgramManifest(&assembly);
     }
     return true;
 }
@@ -8424,7 +8429,7 @@ bool Builder::encodeOwnProgramRoots(
     load.preloaded              = &preloaded;
     load.encodedNumbers         = encodedNumbers;
     load.deferredFunctionValues = loaderDeferred;
-    if (!loadUnitBodies(load, why, failedUnit)) {
+    if (!loadUnitBodies(load, programAssembly(), why, failedUnit)) {
         return false;
     }
     std::vector<compile_graph_ptr_t> encodeRoots = roots;
@@ -8544,7 +8549,7 @@ bool Builder::ownsGraph(const DraftGraphBuilder *graph) const {
     if (graph == nullptr || program_ == nullptr) {
         return false;
     }
-    return program_->rootGraph_.get() == graph ||
+    return rootGraph().get() == graph ||
            program_->rootSubGraphOwners_.contains(const_cast<DraftGraphBuilder *>(graph));
 }
 
@@ -8686,7 +8691,8 @@ bool Builder::unitIsCacheWritable(const ModuleUnit &unit) {
     return cacheRecordRefusal(unit, declarationOnly, nullptr, nullptr).empty();
 }
 
-void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
+void Builder::writeUnitsToCache(
+    const camel::runtime::Program &program, const ProgramAssembly &assembly) {
     if (!cacheAppliesToThisBuilder() || !camel::compile::cache::enabled()) {
         return;
     }
@@ -8771,7 +8777,9 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
     // declaration order writes an imported unit's record before its importer's.
     std::unordered_set<const ModuleUnit *> declaredUnits;
     {
-        std::vector<const ModuleUnit *> pending(programUnits().begin(), programUnits().end());
+        std::vector<const ModuleUnit *> pending(
+            programUnits(assembly).begin(),
+            programUnits(assembly).end());
         while (!pending.empty()) {
             const ModuleUnit *unit = pending.back();
             pending.pop_back();

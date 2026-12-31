@@ -250,6 +250,11 @@ Builder &Builder::builderFor(ModuleUnit &unit) {
     if (!slot) {
         slot = std::unique_ptr<Builder>(new Builder(*program_, context_, unit));
     }
+    // The unit's builder belongs to the program this builder holds and to the build this builder
+    // is in: the assembly reaches it as the program state already does (the handle is copied, the
+    // value is one).
+    slot->heldAssembly_ = heldAssembly_;
+    slot->assembly_     = assembly_;
     return *slot;
 }
 
@@ -273,16 +278,16 @@ Builder::UnitState &Builder::unitStateOf(ModuleUnit &unit) {
 }
 
 void Builder::enterUnitTopLevel(ModuleUnit &unit) {
-    unitState_            = &unitStateOf(unit);
-    module_               = unit.module;
-    diags_                = unit.diags;
-    tree_                 = unit.tree;
-    recorder_             = static_cast<camel::compile::SemanticRecorder *>(
+    unitState_ = &unitStateOf(unit);
+    module_    = unit.module;
+    diags_     = unit.diags;
+    tree_      = unit.tree;
+    recorder_  = static_cast<camel::compile::SemanticRecorder *>(
         context_ ? context_->semanticRecorder() : nullptr);
     // The builder stands on the program root at a unit's top level; a top-level value's build
     // moves to the unit's own top graph (`buildTopLevelValue`). A function declared at the top
     // level is a subgraph of the root.
-    currGraph_            = program_->rootGraph_;
+    currGraph_            = rootGraph();
     nodeScope_            = unit.nodeScope;
     graphScope_           = unit.graphScope;
     decoratedScope_       = unit.decoratedScope;
@@ -317,14 +322,14 @@ Builder &Builder::of(const context_ptr_t &context) {
 
 void Builder::claimRootNodesFromSource(size_t firstNode) {
     const auto *sourceContext = context_ != nullptr ? context_->sourceContext().get() : nullptr;
-    const std::size_t count   = program_->rootGraph_->view().nodeSlotCount();
-    if (program_->rootNodeOwners_.size() < count) {
-        program_->rootNodeOwners_.resize(count, nullptr);
+    const std::size_t count   = programAssembly().root->view().nodeSlotCount();
+    if (programAssembly().rootNodeOwners.size() < count) {
+        programAssembly().rootNodeOwners.resize(count, nullptr);
     }
     if (sourceContext == nullptr) {
         for (std::size_t id = firstNode; id < count; ++id) {
-            if (program_->rootNodeOwners_[id] == nullptr) {
-                program_->rootNodeOwners_[id] = currentUnit();
+            if (programAssembly().rootNodeOwners[id] == nullptr) {
+                programAssembly().rootNodeOwners[id] = currentUnit();
             }
         }
         return;
@@ -335,9 +340,9 @@ void Builder::claimRootNodesFromSource(size_t firstNode) {
             unitOfFile.emplace(unit->module->path(), unit);
         }
     }
-    const camel::graph::DraftGraphAdapter view(program_->rootGraph_->view());
+    const camel::graph::DraftGraphAdapter view(programAssembly().root->view());
     for (std::size_t id = firstNode; id < count; ++id) {
-        if (program_->rootNodeOwners_[id] != nullptr) {
+        if (programAssembly().rootNodeOwners[id] != nullptr) {
             continue;
         }
         const ModuleUnit *owner = currentUnit();
@@ -358,13 +363,13 @@ void Builder::claimRootNodesFromSource(size_t firstNode) {
         // link makes capture ports and the call of the entry that way. It is the current unit's,
         // and the reading counts them apart so that "the current unit's" never quietly becomes a
         // place a node of another unit hides.
-        program_->rootNodeOwners_[id] = owner;
+        programAssembly().rootNodeOwners[id] = owner;
     }
 }
 
 Builder::SegmentOutline Builder::segmentOutline() const {
     SegmentOutline outline;
-    if (program_->rootGraph_ == nullptr) {
+    if (programAssembly().root == nullptr) {
         return outline;
     }
     // A graph is walked once: a body that is also listed as a nested graph of another would
@@ -379,7 +384,7 @@ Builder::SegmentOutline Builder::segmentOutline() const {
         const ModuleUnit *owner =
             found != program_->rootSubGraphOwners_.end() ? found->second : inherited;
         // A graph another program's build added to the same builder is not this program's.
-        if (owner != nullptr && !isProgramUnit(owner)) {
+        if (owner != nullptr && !isProgramUnit(owner, programAssembly())) {
             return;
         }
         outline.ownerOf[static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId()))] =
@@ -392,8 +397,8 @@ Builder::SegmentOutline Builder::segmentOutline() const {
         }
     };
     outline.ownerOf[static_cast<std::uint32_t>(
-        camel::runtime::toValue(program_->rootGraph_->graphId()))] = currentUnit();
-    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
+        camel::runtime::toValue(programAssembly().root->graphId()))] = currentUnit();
+    for (const compile_graph_ptr_t &graph : programAssembly().root->subGraphs()) {
         claim(graph, currentUnit());
     }
     return outline;
@@ -401,7 +406,7 @@ Builder::SegmentOutline Builder::segmentOutline() const {
 
 Builder::UnitOwnership Builder::unitOwnership() const {
     const auto *sourceContext = context_ != nullptr ? context_->sourceContext().get() : nullptr;
-    if (sourceContext == nullptr || program_->rootGraph_ == nullptr) {
+    if (sourceContext == nullptr || programAssembly().root == nullptr) {
         return {};
     }
     // The file an origin is written in: a node's owner is the module that file belongs to, and the
@@ -417,11 +422,12 @@ Builder::UnitOwnership Builder::unitOwnership() const {
     UnitOwnership::CrossUnit firstCrossNode;
     // The root read through the face both representations share, so the answers are the graph's
     // own.
-    const camel::graph::DraftGraphAdapter view(program_->rootGraph_->view());
+    const camel::graph::DraftGraphAdapter view(programAssembly().root->view());
     for (const camel::graph::NodeRef ref : view.nodes()) {
         ++nodeCount;
-        const ModuleUnit *owner =
-            ref < program_->rootNodeOwners_.size() ? program_->rootNodeOwners_[ref] : nullptr;
+        const ModuleUnit *owner = ref < programAssembly().rootNodeOwners.size()
+                                      ? programAssembly().rootNodeOwners[ref]
+                                      : nullptr;
         if (owner == nullptr) {
             ++unownedNodes;
             continue;
@@ -451,11 +457,11 @@ Builder::UnitOwnership Builder::unitOwnership() const {
     size_t instanceGraphs = 0;
     std::vector<std::string> instanceOwners;
     UnitOwnership::CrossUnit firstCrossGraph;
-    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
+    for (const compile_graph_ptr_t &graph : programAssembly().root->subGraphs()) {
         const auto found = program_->rootSubGraphOwners_.find(graph.get());
         const ModuleUnit *owner =
             found != program_->rootSubGraphOwners_.end() ? found->second : nullptr;
-        if (owner != nullptr && !isProgramUnit(owner)) {
+        if (owner != nullptr && !isProgramUnit(owner, programAssembly())) {
             continue;
         }
         ++graphCount;
@@ -501,7 +507,7 @@ Builder::UnitOwnership Builder::unitOwnership() const {
     const SegmentOutline outline = segmentOutline();
     std::size_t segmentTotal     = 0;
     std::vector<std::string> segmentNames;
-    for (const ModuleUnit *unit : programUnits()) {
+    for (const ModuleUnit *unit : programUnits(programAssembly())) {
         const auto found = outline.graphs.find(unit);
         if (found == outline.graphs.end()) {
             continue;
@@ -525,7 +531,7 @@ Builder::UnitOwnership Builder::unitOwnership() const {
         const auto found = program_->rootSubGraphOwners_.find(graph.get());
         const ModuleUnit *owner =
             found != program_->rootSubGraphOwners_.end() ? found->second : inherited;
-        if (owner != nullptr && !isProgramUnit(owner)) {
+        if (owner != nullptr && !isProgramUnit(owner, programAssembly())) {
             return;
         }
         // A graph names another graph in a node payload: a call names its callee, an operator body
@@ -560,7 +566,7 @@ Builder::UnitOwnership Builder::unitOwnership() const {
             scan(child, owner);
         }
     };
-    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
+    for (const compile_graph_ptr_t &graph : programAssembly().root->subGraphs()) {
         scan(graph, currentUnit());
     }
     UnitOwnership ownership;
@@ -591,7 +597,7 @@ void Builder::reportUnitOwnership() const {
         return;
     }
     const auto *sourceContext = context_ != nullptr ? context_->sourceContext().get() : nullptr;
-    if (sourceContext == nullptr || program_->rootGraph_ == nullptr) {
+    if (sourceContext == nullptr || programAssembly().root == nullptr) {
         return;
     }
     const UnitOwnership ownership = unitOwnership();
@@ -1050,7 +1056,7 @@ void Builder::reportTopLevelValueEffect(
 }
 
 void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
-    if (!program_->rootGraph_) {
+    if (!programAssembly().root) {
         return;
     }
     struct Candidate {
@@ -1071,7 +1077,7 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
     }
     std::vector<Candidate> candidates;
     for (ModuleUnit *unit : order) {
-        if (unit == nullptr || !unit->topGraph || unit->topGraph == program_->rootGraph_) {
+        if (unit == nullptr || !unit->topGraph || unit->topGraph == programAssembly().root) {
             continue;
         }
         Candidate candidate;
@@ -1102,7 +1108,7 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
     // Targets of the copied nodes are ids in the root the clone is about to append; they are
     // not handles yet, because `view().ref` answers the null handle for a node not made.
     std::unordered_map<node_handle_t, gc_node_ref_t> topTarget;
-    size_t nextRoot = program_->rootGraph_->view().nodeSlotCount();
+    size_t nextRoot = programAssembly().root->view().nodeSlotCount();
     for (Candidate &candidate : candidates) {
         candidate.base = nextRoot;
         for (const node_handle_t node : candidate.nodes) {
@@ -1121,14 +1127,14 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
         GUARD(node != nullptr, "A unit top graph's capture has no origin.");
         GUARD(depth < 64, "A unit top graph's capture chain does not end at a value.");
         const DraftGraphBuilder *graph = nodeGraphOf(node);
-        if (graph == program_->rootGraph_.get()) {
+        if (graph == programAssembly().root.get()) {
             if (capturePorts.contains(node)) {
                 const auto origin = captureOriginOf_.find(node);
                 if (origin != captureOriginOf_.end()) {
                     return resolve(origin->second, depth + 1);
                 }
             }
-            return Resolved{program_->rootGraph_.get(), nodeIdOf(node)};
+            return Resolved{programAssembly().root.get(), nodeIdOf(node)};
         }
         if (isTopLevelGraph(graph)) {
             if (capturePorts.contains(node)) {
@@ -1140,7 +1146,7 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
             }
             const auto target = topTarget.find(node);
             if (target != topTarget.end()) {
-                return Resolved{program_->rootGraph_.get(), target->second};
+                return Resolved{programAssembly().root.get(), target->second};
             }
             return std::nullopt;
         }
@@ -1152,18 +1158,18 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
         for (const node_handle_t port : candidate.ports) {
             const auto target = resolve(port, 0);
             GUARD(
-                target.has_value() && target->graph == program_->rootGraph_.get(),
+                target.has_value() && target->graph == programAssembly().root.get(),
                 "A unit top graph's capture port has no root value after the splice.");
             portTargetIds.emplace(port, target->id);
             candidate.targets[nodeIdOf(port)] = target->id;
         }
     }
     std::unordered_map<node_handle_t, gc_node_ref_t> rootPortIds;
-    if (auto rootCaptures = capturedValues_.find(program_->rootGraph_.get());
+    if (auto rootCaptures = capturedValues_.find(programAssembly().root.get());
         rootCaptures != capturedValues_.end()) {
         for (const CapturedValue &captured : rootCaptures->second) {
             const auto target = resolve(captured.port, 0);
-            if (target.has_value() && target->graph == program_->rootGraph_.get()) {
+            if (target.has_value() && target->graph == programAssembly().root.get()) {
                 rootPortIds.emplace(captured.port, target->id);
             }
         }
@@ -1171,7 +1177,7 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
 
     for (Candidate &candidate : candidates) {
         const auto baseNow =
-            static_cast<gc_node_ref_t>(program_->rootGraph_->view().nodeSlotCount());
+            static_cast<gc_node_ref_t>(programAssembly().root->view().nodeSlotCount());
         GUARD(
             baseNow == candidate.base,
             "A unit top graph splice found the root's node count moved under it.");
@@ -1179,7 +1185,7 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
         options.nodeTargets = &candidate.targets;
         options.skipNodes   = &candidate.skip;
         (void)cloneDraftGraphIntoDraft(
-            program_->rootGraph_->transaction(),
+            programAssembly().root->transaction(),
             candidate.graph->transaction(),
             0,
             options);
@@ -1187,40 +1193,40 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
             const auto target = topTarget.find(node);
             GUARD(target != topTarget.end(), "A copied unit top node has no root node.");
             const gc_node_ref_t targetId   = target->second;
-            const node_handle_t rootHandle = program_->rootGraph_->view().ref(targetId);
+            const node_handle_t rootHandle = programAssembly().root->view().ref(targetId);
             GUARD(
                 rootHandle != nullptr,
                 "A copied unit top node is not in the root after the clone.");
-            if (program_->rootNodeOwners_.size() <= targetId) {
-                program_->rootNodeOwners_.resize(targetId + 1, nullptr);
+            if (programAssembly().rootNodeOwners.size() <= targetId) {
+                programAssembly().rootNodeOwners.resize(targetId + 1, nullptr);
             }
-            program_->rootNodeOwners_[targetId] = candidate.unit;
+            programAssembly().rootNodeOwners[targetId] = candidate.unit;
             // A cloned node is a new node of the root: the builder-side facts the node was
             // registered with travel with it, the same way its payload and edges do.
             if (candidate.graph->hasFuncTarget(node)) {
-                program_->rootGraph_->registerFuncTarget(
+                programAssembly().root->registerFuncTarget(
                     rootHandle,
                     candidate.graph->funcTarget(node));
             }
             if (candidate.graph->hasDrefTarget(node)) {
-                program_->rootGraph_->registerDrefTarget(
+                programAssembly().root->registerDrefTarget(
                     rootHandle,
                     candidate.graph->drefTarget(node));
             }
             if (const auto *oper = candidate.graph->operTarget(node)) {
-                program_->rootGraph_->registerOperTarget(rootHandle, *oper);
+                programAssembly().root->registerOperTarget(rootHandle, *oper);
             }
             candidate.unit->topGraphInfo.nodeMap.emplace_back(node, rootHandle);
         }
         for (const compile_graph_ptr_t &sub : candidate.graph->subGraphs()) {
-            if (sub == nullptr || sub == program_->rootGraph_) {
+            if (sub == nullptr || sub == programAssembly().root) {
                 continue;
             }
             const compile_graph_ptr_t outer = sub->outerGraph();
             if (outer == candidate.graph) {
-                sub->setOuterGraph(program_->rootGraph_);
+                sub->setOuterGraph(programAssembly().root);
             }
-            program_->rootGraph_->addSubGraph(sub);
+            programAssembly().root->addSubGraph(sub);
             if (!program_->rootSubGraphOwners_.contains(sub.get())) {
                 program_->rootSubGraphOwners_[sub.get()] = candidate.unit;
             }
@@ -1231,17 +1237,17 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
         // is not copied here: the encoder reads that table from the root's own static slots, the
         // same way a commit re-encodes it from the live ones.
         for (const compile_graph_ptr_t &dep : candidate.graph->dependencyGraphs()) {
-            program_->rootGraph_->addDependencyGraph(dep);
+            programAssembly().root->addDependencyGraph(dep);
         }
         for (const compile_graph_ptr_t &ref : candidate.graph->ruleGraphs()) {
-            program_->rootGraph_->addRuleGraphRef(ref);
+            programAssembly().root->addRuleGraphRef(ref);
         }
     }
 
     // A root capture port was a placeholder for a value of a unit top graph; the value is a root
     // node now, so the root's nodes name it directly and the placeholder goes.
     if (!rootPortIds.empty()) {
-        auto &rootDraft = program_->rootGraph_->transaction().edit();
+        auto &rootDraft = programAssembly().root->transaction().edit();
         std::unordered_map<gc_node_ref_t, gc_node_ref_t> portIds;
         for (const auto &[port, target] : rootPortIds) {
             portIds[nodeIdOf(port)] = target;
@@ -1282,7 +1288,7 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
     // build from source and a build whose bodies came back from the cache give the root the
     // same frame, the same bytes.
     {
-        auto &rootDraft     = program_->rootGraph_->transaction().edit();
+        auto &rootDraft     = programAssembly().root->transaction().edit();
         const auto oldTypes = rootDraft.runtimeSlotTypes();
         if (oldTypes.size() > 1) {
             std::vector<bool> held(oldTypes.size(), false);
@@ -1322,19 +1328,19 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
 
     std::unordered_map<node_handle_t, node_handle_t> remap;
     for (const auto &[top, rootId] : topTarget) {
-        const node_handle_t rootHandle = program_->rootGraph_->view().ref(rootId);
+        const node_handle_t rootHandle = programAssembly().root->view().ref(rootId);
         if (rootHandle != nullptr) {
             remap.emplace(top, rootHandle);
         }
     }
     for (const auto &[port, rootId] : portTargetIds) {
-        const node_handle_t rootHandle = program_->rootGraph_->view().ref(rootId);
+        const node_handle_t rootHandle = programAssembly().root->view().ref(rootId);
         if (rootHandle != nullptr) {
             remap.emplace(port, rootHandle);
         }
     }
     for (const auto &[port, rootId] : rootPortIds) {
-        const node_handle_t rootHandle = program_->rootGraph_->view().ref(rootId);
+        const node_handle_t rootHandle = programAssembly().root->view().ref(rootId);
         if (rootHandle != nullptr) {
             remap.emplace(port, rootHandle);
         }
@@ -1391,7 +1397,7 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
         std::unordered_map<node_handle_t, node_handle_t> updated;
         for (const auto &[key, value] : machinePortOrigin_) {
             if (isCapture(key) && key != nullptr &&
-                (nodeGraphOf(key) == program_->rootGraph_.get() ||
+                (nodeGraphOf(key) == programAssembly().root.get() ||
                  isTopLevelGraph(nodeGraphOf(key)))) {
                 continue;
             }
@@ -1407,7 +1413,7 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
         std::unordered_map<node_handle_t, node_handle_t> updated;
         for (const auto &[key, value] : captureOriginOf_) {
             if (isCapture(key) && key != nullptr &&
-                (nodeGraphOf(key) == program_->rootGraph_.get() ||
+                (nodeGraphOf(key) == programAssembly().root.get() ||
                  isTopLevelGraph(nodeGraphOf(key)))) {
                 continue;
             }
@@ -1422,7 +1428,7 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
     {
         std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> updated;
         for (auto &[graph, captured] : capturedValues_) {
-            if (graph == program_->rootGraph_.get() || isTopLevelGraph(graph)) {
+            if (graph == programAssembly().root.get() || isTopLevelGraph(graph)) {
                 continue;
             }
             std::vector<CapturedValue> values;
@@ -1441,8 +1447,8 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
         std::vector<CaptureSite> updated;
         for (CaptureSite &site : captureSites_) {
             if (site.caller && isTopLevelGraph(site.caller.get()) &&
-                site.caller != program_->rootGraph_) {
-                site.caller = program_->rootGraph_;
+                site.caller != programAssembly().root) {
+                site.caller = programAssembly().root;
             }
             site.call = mapNode(site.call);
             if (site.call != nullptr) {
@@ -1518,8 +1524,8 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
             DraftGraphBuilder *newGraph =
                 const_cast<DraftGraphBuilder *>(static_cast<const DraftGraphBuilder *>(graphKey));
             if (newGraph != nullptr && isTopLevelGraph(newGraph) &&
-                newGraph != program_->rootGraph_.get()) {
-                newGraph = program_->rootGraph_.get();
+                newGraph != programAssembly().root.get()) {
+                newGraph = programAssembly().root.get();
             }
             auto &destination = updated[newGraph];
             for (const auto &[declaration, node] : nodes) {
@@ -1535,8 +1541,8 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
         std::vector<ValueSite> updated;
         for (ValueSite &site : valueSites_) {
             if (site.owner && isTopLevelGraph(site.owner.get()) &&
-                site.owner != program_->rootGraph_) {
-                site.owner = program_->rootGraph_;
+                site.owner != programAssembly().root) {
+                site.owner = programAssembly().root;
             }
             site.node = mapNode(site.node);
             if (site.node != nullptr) {
@@ -1768,6 +1774,18 @@ bool Builder::buildClosure(
         }
         return false;
     }
+    // The assembly this build works on: the program this builder holds (made by ensureRootGraph
+    // above). The build's units and its link read it; nothing is swapped into a shared field.
+    ProgramAssembly &assembly = assembly_ != nullptr ? *assembly_ : ensureHeldAssembly();
+    struct ActiveAssembly {
+        Builder &builder;
+        ProgramAssembly *outer;
+        ActiveAssembly(Builder &builder, ProgramAssembly &assembly)
+            : builder(builder), outer(builder.assembly_) {
+            builder.assembly_ = &assembly;
+        }
+        ~ActiveAssembly() { builder.assembly_ = outer; }
+    } activeAssembly(*this, assembly);
     // The entry unit's own builder builds its closure, its link and its entry call; the tables
     // the program shares are the same tables this builder reaches.
     Builder &target = builderFor(*entryIt->second);
@@ -1789,7 +1807,7 @@ bool Builder::buildClosure(
         return ok;
     }
     if (entryFunction == nullptr) {
-        const bool built = buildUnits(*entryIt->second, callEntry);
+        const bool built = buildUnits(*entryIt->second, callEntry, assembly);
         if (callEntry) {
             // The entry program is done: a library built later reads its source as before.
             cacheEntryCompiling_ = false;
@@ -1813,26 +1831,26 @@ bool Builder::buildClosure(
             expected = nullptr;
         }
     } clearEntryFunction{libraryEntryFunction_, libraryEntryExpected_};
-    return buildUnits(*entryIt->second, true);
+    return buildUnits(*entryIt->second, true, assembly);
 }
 
-auto Builder::programUnits() const -> const std::vector<ModuleUnit *> & {
+auto Builder::programUnits(const ProgramAssembly &assembly) const
+    -> const std::vector<ModuleUnit *> & {
     // Before the program's build there is no closure to name: the units declared in this builder
     // are the program's. A library build on the same builder leaves the program's closure as the
     // program's build set it.
-    return program_ != nullptr && !program_->programUnits_.empty() ? program_->programUnits_
-                                                                   : program_->unitOrder_;
+    return program_ != nullptr && !assembly.units.empty() ? assembly.units : program_->unitOrder_;
 }
 
-bool Builder::isProgramUnit(const ModuleUnit *unit) const {
+bool Builder::isProgramUnit(const ModuleUnit *unit, const ProgramAssembly &assembly) const {
     if (unit == nullptr || program_ == nullptr) {
         return false;
     }
-    if (program_->programUnits_.empty()) {
+    if (assembly.units.empty()) {
         return std::find(program_->unitOrder_.begin(), program_->unitOrder_.end(), unit) !=
                program_->unitOrder_.end();
     }
-    return program_->programUnitSet_.contains(unit);
+    return assembly.unitSet.contains(unit);
 }
 
 std::uint32_t Builder::unitIndexOf(const ModuleUnit *unit) const {
@@ -2468,13 +2486,15 @@ void Builder::checkUnitOutput(const ModuleUnit &unit) {
     }
 }
 
-compile_graph_ptr_t
-Builder::assembleProgram(ModuleUnit &entryUnit, const std::string *entryFunction, bool callEntry) {
+Builder::ProgramAssembly &Builder::assembleProgram(
+    ModuleUnit &entryUnit, const std::string *entryFunction, bool callEntry,
+    const std::vector<ModuleUnit *> &spliceUnits, ProgramAssembly &assembly) {
     // The entry's builder assembles the program; another unit's builder links a library's closure
     // into the builder the program shares, which is why the body below reaches the same tables.
     Builder &entryBuilder = builderFor(entryUnit);
     if (&entryBuilder != this) {
-        return entryBuilder.assembleProgram(entryUnit, entryFunction, callEntry);
+        return entryBuilder
+            .assembleProgram(entryUnit, entryFunction, callEntry, spliceUnits, assembly);
     }
     if (entryFunction != nullptr) {
         libraryEntryFunction_ = *entryFunction;
@@ -2487,19 +2507,19 @@ Builder::assembleProgram(ModuleUnit &entryUnit, const std::string *entryFunction
     // The top graphs are copies of the units' top-level nodes: the root is the program's top
     // graph, no unit's. They are copied in unit order (imports first, the entry last), so a
     // reference to a top value of another unit meets that unit's root node.
-    spliceUnitTopGraphs(program_->assemblyUnits_);
+    spliceUnitTopGraphs(spliceUnits);
     if (callEntry) {
         buildEntryCall();
         linkCaptureSites();
     }
-    return program_->rootGraph_;
+    return assembly;
 }
 
-bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
+bool Builder::buildUnits(ModuleUnit &entry, bool callEntry, ProgramAssembly &assembly) {
     // A program's units, its link and its entry call are built by the entry unit's builder.
     Builder &entryBuilder = builderFor(entry);
     if (&entryBuilder != this) {
-        return entryBuilder.buildUnits(entry, callEntry);
+        return entryBuilder.buildUnits(entry, callEntry, assembly);
     }
     // From here on this builder answers the `match type` cases whose guards decide them, and those
     // whose case names a tag: the type layer asks for the answer while it selects a case, and only
@@ -2578,18 +2598,16 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
 
     // A program built from its entry unit holds that unit's closure: every unit buildable from
     // the entry through imports, the prelude beside them. That closure is what "the program's
-    // graphs" means here (`programUnits_`); a unit declared into the same builder afterwards by
-    // another program (a tool's, a definition library's) is not one of them. A library build
-    // (callEntry false) links its closure into the shared builder and does not redefine the
-    // program that builder already holds.
-    const std::vector<ModuleUnit *> outerAssemblyUnits = program_->assemblyUnits_;
-    program_->assemblyUnits_                           = assemblyUnits;
+    // graphs" means here (`ProgramAssembly::units`); a unit declared into the same builder
+    // afterwards by another program (a tool's, a definition library's) is not one of them. A
+    // library build (callEntry false) links its closure into the shared builder and does not
+    // redefine the program that builder already holds.
     if (callEntry) {
-        program_->entryUnit_    = &entry;
-        program_->programUnits_ = spliceUnits;
-        program_->programUnitSet_.clear();
+        assembly.entryUnit = &entry;
+        assembly.units     = spliceUnits;
+        assembly.unitSet.clear();
         for (ModuleUnit *unit : spliceUnits) {
-            program_->programUnitSet_.insert(unit);
+            assembly.unitSet.insert(unit);
         }
     }
 
@@ -2607,12 +2625,12 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     if (ok) {
         UnitContext context(*this, entry);
         refOrigin_             = camel::source::kInvalidOriginId;
-        const size_t firstNode = program_->rootGraph_->view().nodeSlotCount();
+        const size_t firstNode = assembly.root->view().nodeSlotCount();
         try {
             // The top graphs are spliced into the root in unit order, every direct call gets the
             // captures of its callee, the entry call is made once `main` has all of its captures,
             // and then the captures that call needed: `assembleProgram`.
-            (void)assembleProgram(entry, nullptr, callEntry);
+            (void)assembleProgram(entry, nullptr, callEntry, assemblyUnits, assembly);
         } catch (const BuildAbortException &) {
             ok = false;
         } catch (Diagnostic &d) {
@@ -2622,9 +2640,6 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         claimRootNodesFromSource(firstNode);
         reportUnitOwnership();
     }
-    // The assembly is over: a nested build that ran inside this one restored its own list, and
-    // this build's units are done being spliced.
-    program_->assemblyUnits_ = outerAssemblyUnits;
     // The private records stay in the table: a build of a library after this one (a ruleset the
     // optimizer asks for) is another build of the same program and reads the same instances and
     // units; the table lets its records go when the program goes.
@@ -2682,7 +2697,7 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
                 if (unit->entry) {
                     // The top-level declarations run only as far as the call of `main`
                     // depends on them.
-                    unitBuilder.reportDroppedEffects(program_->rootGraph_);
+                    unitBuilder.reportDroppedEffects(assembly.root);
                 }
             } catch (const BuildAbortException &) {
             } catch (Diagnostic &d) {
@@ -2708,11 +2723,11 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     // would silently lose it. Keep it: it stays a nested reference, which Program::traceGraphs
     // skips for an ordinary dump or pass, and Program::implBodies still lists it.
     if (ok) {
-        fillUnitManifests(spliceUnits);
+        fillUnitManifests(spliceUnits, assembly);
     }
 
     std::vector<compile_graph_ptr_t> imported;
-    for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
+    for (const compile_graph_ptr_t &graph : assembly.root->subGraphs()) {
         // What drops a graph is the source it is written in, which is the declaring unit where the
         // build's own owner would answer differently: the instance of a top-level generic is made
         // by whoever asked for it but its nodes are the template's, so it leaves with the module
@@ -2732,13 +2747,13 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         }
     }
     for (const compile_graph_ptr_t &graph : imported) {
-        program_->rootGraph_->eraseSubGraph(graph);
+        assembly.root->eraseSubGraph(graph);
     }
 
     if (ok) {
         for (ModuleUnit *unit : order) {
             if (auto userModule = std::dynamic_pointer_cast<UserDefinedModule>(unit->module)) {
-                userModule->setProgramGraph(program_->rootGraph_);
+                userModule->setProgramGraph(assembly.root);
             }
         }
     }
@@ -2926,12 +2941,13 @@ std::unordered_map<std::string, std::string> Builder::moduleIdentitiesByName() c
     return byName;
 }
 
-void Builder::fillUnitManifest(ModuleUnit &unit) {
-    fillUnitManifest(unit, moduleIdentitiesByName());
+void Builder::fillUnitManifest(ModuleUnit &unit, const ProgramAssembly &assembly) {
+    fillUnitManifest(unit, moduleIdentitiesByName(), assembly);
 }
 
 void Builder::fillUnitManifest(
-    ModuleUnit &unit, const std::unordered_map<std::string, std::string> &moduleIdentityByName) {
+    ModuleUnit &unit, const std::unordered_map<std::string, std::string> &moduleIdentityByName,
+    const ProgramAssembly &assembly) {
     UnitManifest manifest;
     if (unit.module == nullptr) {
         unit.manifest = std::move(manifest);
@@ -2953,7 +2969,7 @@ void Builder::fillUnitManifest(
         return name;
     };
     // The unit the program calls an entry is the entry.
-    manifest.entry = &unit == program_->entryUnit_;
+    manifest.entry = &unit == assembly.entryUnit;
     for (std::size_t i = 0; i < program_->unitOrder_.size(); ++i) {
         if (program_->unitOrder_[i] == &unit) {
             manifest.declarationOrder = static_cast<std::uint32_t>(i);
@@ -3060,7 +3076,7 @@ void Builder::fillUnitManifest(
             row.programId   = programId;
             row.ownerModule = rootModule;
             row.parentProgramId =
-                program_->rootGraph_ != nullptr ? graphNumber(program_->rootGraph_->graphId()) : 0;
+                assembly.root != nullptr ? graphNumber(assembly.root->graphId()) : 0;
             row.rootSubgraph       = true;
             row.installed          = programId != 0;
             row.fromCache          = true;
@@ -3120,7 +3136,7 @@ void Builder::fillUnitManifest(
                                       ? graph->funcType()->closed()->toString()
                                       : std::string();
             row.parentProgramId =
-                program_->rootGraph_ != nullptr ? graphNumber(program_->rootGraph_->graphId()) : 0;
+                assembly.root != nullptr ? graphNumber(assembly.root->graphId()) : 0;
             row.rootSubgraph = true;
             row.installed    = true;
             // A cache hit's declared function graphs are the graphs of the body it read back,
@@ -3219,7 +3235,7 @@ void Builder::fillUnitManifest(
             graphRow.programId   = row.programId;
             graphRow.ownerModule = rootModule;
             graphRow.parentProgramId =
-                program_->rootGraph_ != nullptr ? graphNumber(program_->rootGraph_->graphId()) : 0;
+                assembly.root != nullptr ? graphNumber(assembly.root->graphId()) : 0;
             graphRow.rootSubgraph    = true;
             graphRow.installed       = row.programId != 0;
             graphRow.fromCache       = loadedInstance;
@@ -3311,16 +3327,16 @@ void Builder::fillUnitManifest(
                 if (const auto top = program_->topLevelValues_.find(target);
                     top != program_->topLevelValues_.end()) {
                     row.bindingModule = identityOfModule(top->second.module, std::string());
-                    row.bindingName = top->second.name;
+                    row.bindingName   = top->second.name;
                 } else {
                     const auto named = originNames_.find(target);
                     row.bindingName  = named != originNames_.end() ? named->second : std::string();
                     const gc_node_ref_t rootId = nodeIdOf(target);
-                    if (rootId < program_->rootNodeOwners_.size() &&
-                        program_->rootNodeOwners_[rootId] != nullptr &&
-                        program_->rootNodeOwners_[rootId]->module != nullptr) {
+                    if (rootId < assembly.rootNodeOwners.size() &&
+                        assembly.rootNodeOwners[rootId] != nullptr &&
+                        assembly.rootNodeOwners[rootId]->module != nullptr) {
                         row.bindingModule = identityOfModule(
-                            program_->rootNodeOwners_[rootId]->module.get(),
+                            assembly.rootNodeOwners[rootId]->module.get(),
                             std::string());
                     }
                 }
@@ -3404,13 +3420,13 @@ void Builder::fillUnitManifest(
                 work.push_back(row.graph.get());
             }
         }
-        if (unit.topGraph != nullptr && unit.topGraph != program_->rootGraph_) {
+        if (unit.topGraph != nullptr && unit.topGraph != assembly.root) {
             work.push_back(unit.topGraph.get());
         }
-        if (unit.entry && program_->rootGraph_ != nullptr) {
+        if (unit.entry && assembly.root != nullptr) {
             // The entry's top values are nodes on the root; the root can call another module's
             // graph directly, so its reference rows are the same reading as a unit top graph's.
-            work.push_back(program_->rootGraph_.get());
+            work.push_back(assembly.root.get());
         }
         while (!work.empty()) {
             const DraftGraphBuilder *graph = work.back();
@@ -3418,12 +3434,11 @@ void Builder::fillUnitManifest(
             if (graph == nullptr || !visited.insert(graph).second) {
                 continue;
             }
-            const bool fromTopGraph =
-                graph == unit.topGraph.get() || graph == program_->rootGraph_.get();
+            const bool fromTopGraph = graph == unit.topGraph.get() || graph == assembly.root.get();
             const std::uint32_t referencingGraphId =
                 fromTopGraph ? 0U : graphNumber(graph->graphId());
             const auto visit = [&](DraftGraphBuilder *target) {
-                if (target == nullptr || target == program_->rootGraph_.get()) {
+                if (target == nullptr || target == assembly.root.get()) {
                     return;
                 }
                 const std::string targetModule = graphModule(target);
@@ -3520,12 +3535,12 @@ void Builder::fillUnitManifest(
     manifest.topSegment.present    = unit.topGraphInfo.present;
     manifest.topSegment.topGraphId = unit.topGraphInfo.topGraphId;
     manifest.topSegment.topNodes   = static_cast<std::uint32_t>(unit.topGraphInfo.nodeMap.size());
-    manifest.topSegment.copied = unit.topGraph != nullptr && unit.topGraph == program_->rootGraph_
-                                     ? 0
-                                     : manifest.topSegment.topNodes;
-    manifest.topSegment.rootNodes = manifest.topSegment.topNodes;
-    if (program_->rootGraph_ != nullptr) {
-        const auto &draft = program_->rootGraph_->view();
+    manifest.topSegment.copied     = unit.topGraph != nullptr && unit.topGraph == assembly.root
+                                         ? 0
+                                         : manifest.topSegment.topNodes;
+    manifest.topSegment.rootNodes  = manifest.topSegment.topNodes;
+    if (assembly.root != nullptr) {
+        const auto &draft = assembly.root->view();
         for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
             if (draft.alive(id)) {
                 ++manifest.topSegment.totalRootNodes;
@@ -3540,21 +3555,24 @@ void Builder::fillUnitManifest(
     reportUnitManifestRows(unit.manifest);
 }
 
-void Builder::fillUnitManifests(const std::vector<ModuleUnit *> &order) {
+void Builder::fillUnitManifests(
+    const std::vector<ModuleUnit *> &order, const ProgramAssembly &assembly) {
     // One map for the whole pass: every module's identity is asked for (and read from its
     // module) once, not once per unit as each fill would.
     const std::unordered_map<std::string, std::string> moduleIdentityByName =
         moduleIdentitiesByName();
     for (ModuleUnit *unit : order) {
         if (unit != nullptr) {
-            fillUnitManifest(*unit, moduleIdentityByName);
+            fillUnitManifest(*unit, moduleIdentityByName, assembly);
         }
     }
-    reportProgramManifest();
+    reportProgramManifest(&assembly);
 }
 
-std::vector<Builder::UnitManifest> Builder::unitManifests(bool allUnits) {
-    const std::vector<ModuleUnit *> &order = allUnits ? program_->unitOrder_ : programUnits();
+std::vector<Builder::UnitManifest>
+Builder::unitManifests(bool allUnits, const ProgramAssembly *assembly) {
+    const ProgramAssembly &chosen          = assembly != nullptr ? *assembly : programAssembly();
+    const std::vector<ModuleUnit *> &order = allUnits ? program_->unitOrder_ : programUnits(chosen);
     std::unordered_map<std::string, std::string> moduleIdentityByName;
     bool haveIdentities = false;
     for (ModuleUnit *unit : order) {
@@ -3563,7 +3581,7 @@ std::vector<Builder::UnitManifest> Builder::unitManifests(bool allUnits) {
                 moduleIdentityByName = moduleIdentitiesByName();
                 haveIdentities       = true;
             }
-            fillUnitManifest(*unit, moduleIdentityByName);
+            fillUnitManifest(*unit, moduleIdentityByName, chosen);
         }
     }
     std::vector<UnitManifest> manifests;
@@ -3576,9 +3594,9 @@ std::vector<Builder::UnitManifest> Builder::unitManifests(bool allUnits) {
     return manifests;
 }
 
-Builder::ProgramManifest Builder::programManifest(bool allUnits) {
+Builder::ProgramManifest Builder::programManifest(bool allUnits, const ProgramAssembly *assembly) {
     ProgramManifest result;
-    result.units               = unitManifests(allUnits);
+    result.units               = unitManifests(allUnits, assembly);
     const auto mergeRequesters = [](UnitManifest::InstanceRow &into,
                                     const UnitManifest::InstanceRow &from) {
         for (const std::string &requester : from.requesters) {
@@ -3620,11 +3638,11 @@ Builder::ProgramManifest Builder::programManifest(bool allUnits) {
     return result;
 }
 
-void Builder::reportProgramManifest() {
+void Builder::reportProgramManifest(const ProgramAssembly *assembly) {
     if (!manifestRowsRequested()) {
         return;
     }
-    reportProgramManifestRows(programManifest());
+    reportProgramManifestRows(programManifest(false, assembly));
 }
 
 } // namespace camel::compile::gir

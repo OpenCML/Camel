@@ -832,9 +832,9 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
 
     void encodeProgram(
         const std::shared_ptr<void> &graph, UserDefinedModule &module,
-        camel::runtime::Program &program, bool freshIds) override {
-        const auto root =
-            std::static_pointer_cast<camel::compile::gir::DraftGraphBuilder>(graph);
+        camel::runtime::Program &program, bool freshIds,
+        const std::shared_ptr<void> &programAssembly) override {
+        const auto root = std::static_pointer_cast<camel::compile::gir::DraftGraphBuilder>(graph);
         std::unordered_map<camel::runtime::GraphId, std::string> directCalleeKeys;
         std::vector<camel::compile::gir::graph_ptr_t> unitGraphs;
         if (freshIds) {
@@ -902,18 +902,26 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             return;
         }
         auto &builder = camel::compile::gir::Builder::of(module.context());
+        // The program's assembly comes in as a parameter: the program's build assembled it and
+        // its reader names it (`entryProgramAssembly`). Empty only for a caller that names none,
+        // which reads the program the builder holds instead.
+        using ProgramAssembly = camel::compile::gir::Builder::ProgramAssembly;
+        const ProgramAssembly *const encodedAssembly =
+            static_cast<const ProgramAssembly *>(programAssembly.get());
+        const ProgramAssembly &assembly =
+            encodedAssembly != nullptr ? *encodedAssembly : builder.programAssembly();
         // The bodies this program loads from the cache name their callees and function values by
         // environment-table key: the key names a function the writer built from source, so build
         // the named functions here too before the keys are read. A name of a graph the program
         // does not otherwise reach is still a graph this program holds, so it joins the roots the
         // encode lays out.
         const std::vector<camel::compile::gir::graph_ptr_t> namedFunctionTargets =
-            builder.buildNamedFunctionTargets();
-        directCalleeKeys = builder.environmentKeysByGraph();
+            builder.buildNamedFunctionTargets(assembly);
+        directCalleeKeys = builder.environmentKeysByGraph(false, &assembly);
         // The units compiled from source are encoded whole: a function nothing calls is still
         // part of its unit's output and a name its table holds, and a cache body read back names
         // its callees by that name whether or not a source body reaches them.
-        unitGraphs = builder.unitGraphsToEncode();
+        unitGraphs = builder.unitGraphsToEncode(assembly);
         for (const camel::compile::gir::graph_ptr_t &target : namedFunctionTargets) {
             if (target != nullptr &&
                 std::find(unitGraphs.begin(), unitGraphs.end(), target) == unitGraphs.end()) {
@@ -933,7 +941,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // The entry program's root list is the closure's: another program's declarations laid on
         // the same root after this program's build are not reached by its encode.
         const std::vector<camel::compile::gir::graph_ptr_t> rootSubGraphs =
-            builder.rootSubgraphsInProgram();
+            builder.rootSubgraphsInProgram(assembly);
         auto deferred = camel::compile::gir::encodeToRuntimeProgramDeferringFunctionValues(
             root,
             program,
@@ -953,7 +961,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             load.deferredFunctionValues = &loaderDeferred;
             std::string why;
             std::string failedUnit;
-            if (!builder.loadUnitBodies(load, why, &failedUnit)) {
+            if (!builder.loadUnitBodies(load, assembly, why, &failedUnit)) {
                 // The body passed every check made before the program existed; binding it can
                 // still fail on what only the bound program knows. The unit's miss is recorded and
                 // its diagnostic names the link's reason; the program is not handed to the run.
@@ -968,7 +976,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // The tables name the graphs the program holds, including the bodies just loaded from the
         // cache; build them after that load and before the writer offers the units. The deferred
         // function values then take their tables before anything reads the program.
-        builder.buildEnvTables(program);
+        builder.buildEnvTables(program, false, &assembly);
         camel::compile::gir::materializeDeferredFunctionValues(program, *deferred);
         // A function value a loaded body carries was left without its table too: it is made now,
         // each with the table of the graph its block names.
@@ -983,14 +991,13 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                     *module.diagnostics());
             }
         }
-        builder.writeUnitsToCache(program);
+        builder.writeUnitsToCache(program, assembly);
     }
 
-    std::shared_ptr<void> definitionGraph(
-        const module_ptr_t &module, const Reference &name, size_t params) override {
-        using Access = camel::core::module::detail::EntityAccess;
-        const auto entity =
-            module->context()->programExports().exportedEntity(*module, name);
+    std::shared_ptr<void>
+    definitionGraph(const module_ptr_t &module, const Reference &name, size_t params) override {
+        using Access      = camel::core::module::detail::EntityAccess;
+        const auto entity = module->context()->programExports().exportedEntity(*module, name);
         if (!entity) {
             return nullptr;
         }
@@ -1092,6 +1099,13 @@ void readPendingDeclarations(const camel::core::context::context_ptr_t &context)
         return;
     }
     camel::compile::gir::Builder::of(context).readPendingRows();
+}
+
+std::shared_ptr<void> entryProgramAssembly(const camel::core::context::context_ptr_t &context) {
+    if (context == nullptr || !context->graphBuildSession()) {
+        return {};
+    }
+    return camel::compile::gir::Builder::of(context).assemblyHandle();
 }
 
 } // namespace camel::compile

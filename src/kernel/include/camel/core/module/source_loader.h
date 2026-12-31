@@ -128,17 +128,21 @@ class SourceModuleLoader {
     /// `program`, with `graph`'s runtime graph as its root. With `freshIds` those graphs take new
     /// ids from the module's context instead of keeping the compile graphs' own, so that one
     /// program never holds two graphs of one id (the definition graphs of operators; see
-    /// `camel/compile/gir/encode.h`).
+    /// `camel/compile/gir/encode.h`). `programAssembly` is the program's assembly
+    /// (`Builder::ProgramAssembly` in the compiler; opaque here): the units the program holds,
+    /// its root and its entry, which the encode reads. Empty for a program of its own, whose
+    /// encode reads the assembly of the builder that holds it.
     virtual void encodeProgram(
         const std::shared_ptr<void> &graph, UserDefinedModule &module,
-        camel::runtime::Program &program, bool freshIds) = 0;
+        camel::runtime::Program &program, bool freshIds,
+        const std::shared_ptr<void> &programAssembly = {}) = 0;
 
     /// The graph of `module`'s exported function `name` that takes `params` ordinary parameters
     /// and no `with` parameter: the definition graph of an operator
     /// (`camel/runtime/definitions.h`). Null when the function has no such overload -- or is not
     /// one function at all, which the export table already answers for.
-    virtual std::shared_ptr<void> definitionGraph(
-        const module_ptr_t &module, const Reference &name, size_t params) = 0;
+    virtual std::shared_ptr<void>
+    definitionGraph(const module_ptr_t &module, const Reference &name, size_t params) = 0;
 };
 
 /// Whether the kernel's registrations are in place: true only after the kernel's table has been

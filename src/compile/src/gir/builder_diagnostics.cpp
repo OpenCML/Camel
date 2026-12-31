@@ -858,8 +858,9 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph) {
         if (!draft.alive(id)) {
             continue;
         }
-        if (graph == program_->rootGraph_ && !(id < program_->rootNodeOwners_.size() &&
-                                               program_->rootNodeOwners_[id] == currentUnit())) {
+        if (graph == programAssembly().root &&
+            !(id < programAssembly().rootNodeOwners.size() &&
+              programAssembly().rootNodeOwners[id] == currentUnit())) {
             continue; // another module's top-level write, reported by that module's own pass
         }
         node_handle_t node = draft.ref(id);
@@ -939,8 +940,9 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph) {
         if (!draft.alive(id) || needed.contains(id)) {
             continue;
         }
-        if (graph == program_->rootGraph_ && !(id < program_->rootNodeOwners_.size() &&
-                                               program_->rootNodeOwners_[id] == currentUnit())) {
+        if (graph == programAssembly().root &&
+            !(id < programAssembly().rootNodeOwners.size() &&
+              programAssembly().rootNodeOwners[id] == currentUnit())) {
             continue; // another module's top-level `fail`, reported by that module's own pass
         }
         node_handle_t node = draft.ref(id);
@@ -1211,8 +1213,8 @@ std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
         if (!draft.alive(id)) {
             continue;
         }
-        if (ownedByUnit && id < program_->rootNodeOwners_.size() &&
-            program_->rootNodeOwners_[id] != currentUnit()) {
+        if (ownedByUnit && id < programAssembly().rootNodeOwners.size() &&
+            programAssembly().rootNodeOwners[id] != currentUnit()) {
             // Another module's top-level value: its own pass over the root graph reports it.
             continue;
         }
@@ -1583,12 +1585,13 @@ void Builder::reportEffectfulConditions() {
     // A rule of a module's top level is a value of the root graph, and one written inside a
     // function is in that function's graph; the bodies of the module are still here (the dropped
     // effects of the same step clear them). The root graph holds the top levels of every module,
-    // so a rule reported from it is the one `currentUnit()` wrote (`program_->rootNodeOwners_`).
+    // so a rule reported from it is the one `currentUnit()` wrote
+    // (`programAssembly().rootNodeOwners`).
     std::vector<compile_graph_ptr_t> roots = currentUnit()->builtBodies;
     std::erase_if(roots, [&](const compile_graph_ptr_t &graph) {
         return isDeclarationCheckGraph(graph);
     });
-    roots.push_back(program_->rootGraph_);
+    roots.push_back(programAssembly().root);
     auto sourceContext = context_ ? context_->sourceContext() : nullptr;
     std::unordered_set<const void *> searched;
     const auto report = [&](const std::string &subject,
@@ -1611,7 +1614,7 @@ void Builder::reportEffectfulConditions() {
         };
     for (const compile_graph_ptr_t &graph : roots) {
         std::vector<RuleCondition> conditions =
-            ruleConditionsIn(graph, searched, graph == program_->rootGraph_);
+            ruleConditionsIn(graph, searched, graph == programAssembly().root);
         for (const RuleCondition &condition : conditions) {
             if (condition.entry != nullptr) {
                 // A rule whose head declares type parameters: what its condition writes where the
