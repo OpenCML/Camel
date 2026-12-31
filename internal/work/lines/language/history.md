@@ -688,3 +688,27 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - 决策者：根子不是缺八个事实，是缺一个口——块外要遍历整张图时没有东西可用。补设计（graph.cn.md 5.3、edit.cn.md 第 4、5 节，随 fsh-dev 推）：甲 describe(f) 把可达的图一次交成普通数据、节点下标互指、不带身份；analysis.parallelism 改从 describe 取；乙 edit 块什么都没改就交回原函数，不检查、不重编、不出新版本。
 - ① stdlib 不补预检查事实：has_dead/has_sequence_reads/warn_unreplaceable/fuse_round 预查全删、直接开块靠乙；same_function 换成 same(f,g) 原生实现。② explain/why_not 交回报告、块外可用（下标与源码位置指节点）；matches 只在块里；rule_of/tag_graphs 改读 describe 的 tags 与规则名；创建编号/名字/源码位置归 spelling，另给 uses spelling 的函数与 describe 节点同序对齐、字段只取测试真用到的。③ D1 141 改读 describe，不搬进 edit（块里不许有块外效应）；先写一份测试共用小工具。④ C 20 删；names 留；不加 view 专用诊断；edit d=f 的旧拼写专用报错也删（按普通语法错误报缺 from）。⑤ 两条无产出者诊断删、HandleOutsideBlock 留。⑥ 文档示例能用 describe 说清的改、讲节点操作的写 edit。⑦ 基准生成模板删 view 路由、加 describe 路由（新名字、不冒充旧口径）；benchmarks/cc/readings 下的程序与读数不动。⑧ graph_of 等随删。
 - 三笔各自可合：一=乙+describe+same（单测四后端；不碰单位图、不等 1351；lane-fact-query 现在起）；二=stdlib 与测试改写、删预查；三=删 view 的语法到诊断。describe 逐节点只在一次原生调用里走一遍图，不许每个字段回查一次；字段接不住某测试先报、不自己加字段。1352 卡面按三笔改写（do 199/done 103）；language next 更新。lane-fact-query 已起笔一（枝从 e9cd，树 tidy-775），并告知 base 上的 1356 库红不算笔一。
+
+## 2026-12-31T19:30+08:00 1216 旧底 -Changed 作废（146 NEW 全 1356 族）；1352 笔一起
+- lane-fact-query 1216 -Changed（尖 8367ac3773、-ChangedBase 01e557730c、release jobs 8、读数 20261231_185744_10192_mmn9）：9090 例 / 166 fail / NEW 146 / 非 NEW 20（原红表，含 graph_read_facts.pure_function_reads_graph、a_function_nodes_refusal_reads_the_clause_of_the_body_it_names、autodiff.two_loops 等）；146 NEW 全是 1356 形状（analysis::rounds_by/opt::fold_sequence_reader edge invariant 及 tiles/tags/log 下游），1216 自测 graph_facts.draft_four_facts 也因同源红、rules.when_commute 过。本基得不到“20 红 NEW 0”→旧底读数作废、不交回；1356 落点后重跑 1216 的 -Changed + AST/Generate/guards/traces 再交回。
+- 1352 笔一：lane-fact-query 已换到 `lane/C-1216-1352-delete-view` 基 03c81f4920（tidy-775；dev/1352 绑定回正）；先做乙+describe+same、单测四后端；1356 库红在读数里注明不算笔一。
+
+## 2026-12-31T19:49+08:00 旧 52 单位口径更正：para 已删，现 51（46 flat + 5 rulesets）；lane-fmt ④ 按 51
+- internal/reports/2026-12-25-module-cache-readings.cn.md:10 写“标准库单位 53 个，rulesets.probe_batch 不参与（分母 52）”，统计时 para 在；c9733715dc2 删 para 后现 52=46 flat+6 rulesets，排除 probe_batch=51。已在该页加 2026-12-31 注；defects history:92 的 53 单位名单含 para（历史原文不改）。lane-fmt ④ 冷编译按 51 报并在交回点名这两处；其两修提交 11a838b9e6（0d4992357b 上，8 文件 +532/−543 净 −11），constas/match 点跑 0 红（run 20261231_193443_30792_glih），换底等 T。
+
+## 2026-12-31T19:57+08:00 C-1216-1353 图编辑其余差额清单已交（16 项/四档）；不落仓库，转决策者裁
+- lane-pack-params（只读取证，未改仓库/未切枝/未编译；基线 origin/integration@03c81f4920，工作树 e758146759=d07197d321+1337；1352/D-158 已裁项不重复、1337 包形参按在途不列）：报告 `D:\Temp\c1353-graph-edit-gaps.md`（27.4 KB，按“规格/现状/差额/接不接得住”）。16 项四档：
+  - A 接不住/先裁（10）：G1 体形参 body/where（3.6 全节；3.1/3.7.2/3.9 引用）解析/AST/类型检查/匹配器/效应全无、RuleFieldKind 只有 Value/Const/Function、零测试；G2 对函数值 match（3.7.2 全节）pattern 无 func 形、零实现测试（lift_lr 例子不能编译）；G3 匿名规则 rule (x:T){...}（3.1 行 128）无表达式形式零测试；G4 程序级事实+四遍写成 Camel（11.2 第5条/4.2）：无 calls/same_const、devirtualize/defunctionalize/specialize 仍 native C++（std.cml:70/455/459）、Camel 只有 inline、同一不动点分析只在 C++；G5 equate、G6 replace_input（内核有 GraphDraft::replaceInput draft.h:1385，薄包装）；G7 d.exit/d.ports+块头带新签名（字段访问全无；add_param 测试自述另一半无人写；带型块头 => T 有但不承担新签名）；G8 writings 读函数（edit 5:74；reference 5.3 describe 没它 → 归 1352 还是 1353 请裁）；G9 std::opt 的 rules: 参数（std.cml:246-264 只有 safe_fp/growth_budget/constant_budget/check_screens/settle_runs；opt::optimize 有 rules 且测试全，但 std::opt 源码/命令行两种写法都不通，params.h:33-37 自承）；G10 call(d, log, [a])（edit 3:52 现行 5.2 算子表无 call、代码无；design 页摘录不编译）。
+  - B 明确缺可排期（3）：G11 within<pred,t>（3.2 表；stdlib-system:539）；G12 算子性质五查询 commutative/associative/identity/distributes/elementwise（3.8:263；引擎侧有 BinaryLaw 性质）；G13 f<w> 部分应用匹配（3.7.4；GIR 规则编译无 Bind 模式分支，标待实测）。
+  - C 口径待裁（2）：G14 shipped 构建对 graph-module-only Camel 遍跳过两项提交检查（pass.cpp:2525-2546、base.h:92-105）vs 5.4/edit 4“没有跳过检查的模式”；G15 edit 5/原则 11.3“用证明过的规则做的改写不带 uses graph” vs rewrite/saturate/extract/run 声明带 uses graph。G16 库交出的可写句柄：机制有、无库实例、未验证，不列差额。
+  - D 对账已实现清单（§4）、1352/D-158 排除清单（§5）。需裁集中 G1/G2（一段还是两段、是否暂缓）、G4（是否本轮、怎么分段）、G5–G8 归属与语法面。报告未落仓库、已转决策者（路径+要点）。1353 卡开着等你裁后分段；lane-pack-params 绑定已改回 1337，等 T rebase+快重读。
+
+## 2026-12-31T20:00+08:00 D-1231-164：1353 十五项分四处裁定；第一笔现在起（lane-pack-params，新枝）
+- 一、**1353 第一笔（现在做；薄层、不碰规则语法）**：G6 `replace_input`；G7 `d.exit`、`d.ports`、块头 `=>` 类型；G8 `writings`、`same` 归这里、**只在块里用**；G5 `equate` 走 saturate 已有的写法附加表、不另存一份；**G15** `rewrite`/`saturate`/`extract` **去掉 `uses graph`**（规则契约两边相等、交回函数行为不变；`run`/`explain`/`why_not`/带函数的 `check` 留着——它们交出报告；规格已写明）；**G14 并入第一笔**：先写一例——发布构建里一个 Camel 遍 inline 出超出声明的访问；提交已拦下 → 把遍边界那项连同 `commitChecksEnabled` 开关一起删；没拦下 → 在提交里补上、开关照删。
+- 二、**1353 第二笔**：G9 `std::opt` 的 `rules` 参数两种写法都通（缺陷、先做）；G11 `within`；G12 五个性质查询（读引擎侧已有的那份性质、不另列表）；G13 先写一例实测，不通就并到第三处。
+- 三、**P182**：G1、G3（和没通的 G13）归 P182，1337 落地后放行；都改规则声明与 Match，分开做会撞。四、**G2、G4** 排在区域匹配与放回之后，决策者另进任务池，现在不做。
+- 口径：**G10 不加 `call`**（`inline(a, func (x) { log(x) }, a)` 在草稿里造出这次调用，设计页示例决策者已改）；G14 读码结论：提交检查在每种构建里都做，按构建关掉的是遍边界上另一项，其理由“只用图模块的遍造不出带访问的节点”不成立（inline 带 println 的函数就造得出）；G15 规格已写。慢层八条已有卡，按现次序排、不另派。
+- 已派 lane-pack-params：从当前尖 03c81f4920 起 1353 新枝（名以 1353 开头）在 compile-path-s4，自绑 1353；1337 枝原处留、等 T 再 rebase。1353 卡 do/done 按两笔改写（199/125）。交回各笔交 seat-2 抄 lead。
+
+## 2026-12-31T20:01+08:00 D-1231-165：NodeFact 字段改名 type→value_type、sync→waits（order 不变）；不用动态键、不加关键字转义
+- 决策者：describe 两字段名写错，改名——`value_type`（原 type）、`waits`（原 sync，它要等的那些节点下标），`order` 不变；语言不加关键字转义；规格页（graph.cn.md 5.3）他改；原生注册同名改掉，笔二按新名写。已告 lane-fact-query：改原生注册字段名、笔一测试回点读 `n.value_type`/`n.waits`、文档旧名顺手改；继续覆盖/commit；1216 重读等 T。

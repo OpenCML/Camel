@@ -1393,3 +1393,11 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-31T19:08+08:00 1192 转 lane-refcount-c1b（graph-fuse 按 D-156 先 1156 再 1354）
 - D-1231-156：lane-graph-fuse 先补 1156 的 uses * 例交回，再接 1354；1192 改绑 lane-refcount-c1b（树 free-recorded；1283 枝不动）。c1b 做 1192：计数模式 stdlib/hot.cml:64 Profile.executed 空数组而 names 有项 → hot_profile_file/hot_only_example 四行（nvm/fvm）count 红；收尾照卡；850 落点一到 1332 优先（先报 1192 做到哪）。
+
+## 2026-12-31T20:08+08:00 D-1231-166：新卡 C-1216-1358（无类型 Struct 释放不归还引用）；接 758 后，排 c1b 的 1192 之后
+- 决策者派：1168 顺带看到、没修的一处——`rewrite::run` 造的 8 字段结果 Struct 没有类型，而 `Struct::releaseReferences` 在 `type_` 为空时什么都不做，字段持有的引用不会归还、固定漏掉。做：产出处给类型（或产出时就用已有的带类型构造）；让“没有类型的 Struct 被释放”在 Debug 构建里报错、查还有没有别处。判据：点名一个走到 `rewrite::run` 的计划，计数检查 leak=0；Debug 断言不触发；guards/AST/traces；树净/底/尖/merge-tree。口径：按各线次序排、不停下在做的活，有车道空出来再接；同一条线接在 758 之后做（758 已落 60da1eb448）。
+- 已开卡 C-1216-1358（refcount-default 线，do 139 字）；已告 lane-refcount-c1b：等 T 把 1192 重读交回后起 1358，1358 在其后；refcount-default next 更新。
+
+## 2026-12-31T20:16+08:00 D-1231-167：新卡 C-1216-1359（宏求值调算子没有计数范围）；经 786 同一入口；排 786 后、不并进它
+- 决策者派：来自 C-1216-786 的盘点——`macro/eval.cpp` 的 `NodePolicy::onShaped` 直接调 `runShapedOperator`，外面没有 `ReturnedValueFrameScope`，而宏的帧池记为自持计数。**先写例**：编译期求值里从元组、结构体、枚举读成员并多次使用、打开计数核对，看有没有提前归零。**走得到**就让它经 C-1216-786 的同一个入口（`retainForFrame`/`ReturnedValueFrameScope` 单入口），不另写一份；**走不到**就写明为什么、关卡。排 C-1216-786 之后，不并进它（786 已关，批 85 `3b0ccf6f1d`：ACCS/CAST 快路与 JIT 元素读补 ReturnedValueFrameScope、retainForFrame 单入口）。
+- 口径：按各线次序排、不停下在做的活，有车道空出来再接。已开卡 C-1216-1359（do 152 字）；已告 c1b：队列 1192 → 1358 → 1359；refcount-default next 更新。430 已起（seat-1）：job 20261231-120634-9da9f85c，钉 T=9da9f85ca2，--publish；pre430 两道闸在 T 构建产物上通过；build record 在；等 verdict。
