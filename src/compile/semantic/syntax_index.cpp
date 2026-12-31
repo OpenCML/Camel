@@ -11,7 +11,7 @@
 
 #include "camel/compile/windows_parser_guard.h"
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/service/semantic/syntax_index.h"
 
 #include "camel/parse/syntax/cst.h"

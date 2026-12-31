@@ -17,7 +17,7 @@
 #include <memory>
 
 #include "camel/compile/gct.h"
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/module/userdef.h"
 
 namespace camel::parse {
