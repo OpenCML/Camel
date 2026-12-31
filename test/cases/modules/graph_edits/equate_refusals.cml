@@ -1,0 +1,42 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// The claims `equate` refuses, each printed with the reason: a new writing computed from the value
+// it would be a writing of (`c` reads `x`), a value of another type, and a `replace_input` whose
+// old value is no input of the reader. The edit that fails leaves the function it opened as it was.
+import { Node, NodeKind, params, nodes, inputs, kind, inline, equate, add_constant, replace_input } from graph
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    let readsBack = edit d from inc {
+        let x = params(d)[0]
+        let c = inline(x, func (t: int) => int { t + 0 }, x)
+        equate(x, c)
+    }
+    match readsBack {
+        case error e => println(`[reads] ${e.message}`)
+        case g => println('[reads] accepted')
+    }
+    let otherType = edit d from inc {
+        let x = params(d)[0]
+        let half = add_constant(d, 1.5)
+        equate(x, half)
+    }
+    match otherType {
+        case error e => println(`[type] ${e.message}`)
+        case g => println('[type] accepted')
+    }
+    let notInput = edit d from inc {
+        let x = params(d)[0]
+        let add = nodes(d)->filter<func (n: Node) => bool { kind(n) == NodeKind::Oper && len(inputs(n)) == 2 }>[0]
+        let two = add_constant(d, 2)
+        replace_input(add, two, x)
+    }
+    match notInput {
+        case error e => println(`[input] ${e.message}`)
+        case g => println('[input] accepted')
+    }
+}

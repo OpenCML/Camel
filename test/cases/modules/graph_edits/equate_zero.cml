@@ -1,0 +1,13 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// `equate` declares a pure value another writing of a value: the class holds both, `writings`
+// answers the class and `same` answers that the two are one value. The committed programme still
+// computes the same answer, because the claim is true (`t + 0` is `t` for an int).
+func inc(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    println(`[run] ${inc(1)}`)
+}
