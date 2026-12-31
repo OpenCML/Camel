@@ -45,11 +45,11 @@ export func log_result(f: (x: float) => float) => ((x: float) => float uses var 
 
 在函数的结果后面插一句打印，就是 `edit` 该做的事：它改变了程序的行为，先后由作者说清。在一条边上插一个节点同理：
 
-<!-- camel-snippet: fragment: inserting a node between a and b; call builds a call node in the draft -->
+<!-- camel-snippet: fragment: inserting a call between a and b, inside an edit block -->
 
 ```camel
 edit d from f {
-    let c = call(d, log, [a])      // 新节点 c 读 a
+    let c = inline(a, func (x: float) => float { log(x) }, a)   // 新节点 c 读 a，体里只有一次调用
     replace_input(b, a, c)         // 只把 b 对 a 的那一次读改接到 c
 }
 ```
@@ -71,7 +71,7 @@ edit d from f {
 
 ## 5. 读图
 
-**图内部的身份不出作用域，块外读图只交出事实**（原则 11.2、11.3；[参考：图](../../reference/graph.cn.md) 第 5.3 节）：类型检查保证节点与匹配离不开作用域，与"块的草稿出不了块"是同一条，不需要记版本或另设诊断。**读图是对只读资源 `graph` 的一次访问**（原则 3.3）：它从不被写，所以不产生顺序、不影响 `pure`、没有运行代价，只在类型里标出"结果取决于函数怎么写"。带它的：读图的函数（`size`、`effects`、`nodes`、`inputs`、`users`、`kind`、`writings`、`same`、`matches` 等，后一半只在块里与规则里用）、`edit`，以及结果可能取决于写法的变换（`grad`、`vjp` 在不可导的点上取决于写法）；不带的：用证明过的规则做的改写。类型里没有它的代码，分不开行为相同的两个函数，遍改写法对它不可见。
+**图内部的身份不出作用域，块外读图只交出事实**（原则 11.2、11.3；[参考：图](../../reference/graph.cn.md) 第 5.3 节）：类型检查保证节点与匹配离不开作用域，与"块的草稿出不了块"是同一条，不需要记版本或另设诊断。**读图是对只读资源 `graph` 的一次访问**（原则 3.3）：它从不被写，所以不产生顺序、不影响 `pure`、没有运行代价，只在类型里标出"结果取决于函数怎么写"。带它的：读图的函数（`size`、`effects`、`nodes`、`inputs`、`users`、`kind`、`writings`、`same`、`matches` 等，后一半只在块里与规则里用）、`edit`，以及结果可能取决于写法的变换（`grad`、`vjp` 在不可导的点上取决于写法）；不带的：`rewrite`、`saturate`、`extract`，规则的契约是两边相等，交回的函数行为不变。类型里没有它的代码，分不开行为相同的两个函数，遍改写法对它不可见。
 
 **遍历全图的分析读一份数据，不读句柄。** `describe(f)` 把可达的图交成数组与记录，节点互相用下标指（字段见参考第 5.3 节）。分析算法本来就要把图抄成按节点编号的数组（关键路径、层次、计数都是），一次交齐，图与普通数据之间就只有这一个转换口，不必为每个问题各添一个查询。下标离开这份数据没有意义，编辑算子的类型也不收它，所以身份仍不出块。代价是按图的大小建一份数据，只有问的人付；单项的问题有单项的函数。
 

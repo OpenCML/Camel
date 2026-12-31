@@ -369,7 +369,7 @@ export func fold_zero_adds::<F>(f: F) => F! when is_function::<F>() {
 
 ### 5.3 读图
 
-- **块外读图只交出事实**：读图是带 `uses graph` 的普通函数调用，不需要块，交回的是普通的值——算子名、形状、个数、效应、可否自由安排等事实——不带节点身份；要改图就在 `edit` 里先在草稿上匹配再改，匹配不出块，所以不会把一版上的匹配用到另一版上。`graph` 是只读资源，从不被写，所以读图不产生顺序、不影响 `pure`、没有运行代价，只在类型里标出"结果取决于函数怎么写"。带它的：读图的查询，以及结果可能取决于写法的变换；不带的：用证明过的规则做的改写。
+- **块外读图只交出事实**：读图是带 `uses graph` 的普通函数调用，不需要块，交回的是普通的值——算子名、形状、个数、效应、可否自由安排等事实——不带节点身份；要改图就在 `edit` 里先在草稿上匹配再改，匹配不出块，所以不会把一版上的匹配用到另一版上。`graph` 是只读资源，从不被写，所以读图不产生顺序、不影响 `pure`、没有运行代价，只在类型里标出"结果取决于函数怎么写"。带它的：读图的查询，交出报告的 `run`、`explain`、`why_not`，以及行为可能取决于写法的变换（`edit`、`grad`、`vjp`）；不带的：`rewrite`、`saturate`、`extract`，规则的契约是两边相等，交回的函数与原来的行为相同，换了哪种写法只有读图的代码分得出来。
 - **`describe(f)` 把整张图交成一份普通的数据**，给要遍历全图的分析、统计、测试与工具用：
 
   ```
@@ -377,9 +377,9 @@ export func fold_zero_adds::<F>(f: F) => F! when is_function::<F>() {
   type GraphFact  = { params: int[], exit: int?, regions: RegionFact[], nodes: NodeFact[] }
   type RegionFact = { owner: int?, role: string }                    // 哪个节点的哪一块：臂、条件、体；最外层没有
   type NodeFact   = {
-      kind: NodeKind, op: string?, type: string, region: int,
+      kind: NodeKind, op: string?, value_type: string, region: int,
       value: string?,                                                // 标量常量的写法
-      inputs: int[], with_inputs: int[], sync: int[], order: int[],  // 都是同一张图里 nodes 的下标
+      inputs: int[], with_inputs: int[], waits: int[], order: int[], // waits 是同步边、order 是顺序边；都是同一张图里 nodes 的下标
       callee: int?,                                                  // graphs 的下标
       effects: Effects, movable: bool, may_fault: bool, tags: string[]
   }
