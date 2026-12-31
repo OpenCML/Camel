@@ -3784,6 +3784,7 @@ afd673f675b1aa3f ok test/cases/effects/atomic_literal_entry.cml
 e41fda8d106c27b4 ok test/cases/effects/atomic_resource_list_narrows.cml
 b1ec5ba42d9ae748 ok test/cases/effects/atomic_update_result_unused.cml
 c9cfd6e27392bcd1 ok test/cases/effects/atomic_update_result_used.cml
+fe9557386945a578 ok test/cases/effects/call_write_is_not_covered.cml
 6a569ba96a998f01 ok test/cases/effects/callback_captured_handle_opt.cml
 d18f4e95304d35a4 ok test/cases/effects/callback_resource_checks_pass.cml
 f017cba98ab57416 ok test/cases/effects/callback_write_through_parameter.cml
@@ -3882,6 +3883,7 @@ b8f65c2e04cc17f4 ok test/cases/effects/read_write_entries.cml
 fad168d50123b401 ok test/cases/effects/sleep_call_is_not_an_unused_wait.cml
 fa6fc7ef7a8bff68 ok test/cases/effects/sleep_is_held_not_spun.cml
 1a45b5c0a02a8438 ok test/cases/effects/sleep_waits_in_order.cml
+63266ee11c3b940f ok test/cases/effects/star_write_read_waits.cml
 28626c07a6de5a60 ok test/cases/effects/sync_block_inline_fault.cml
 b803ab3dea89ce82 ok test/cases/effects/sync_block_inline_named_value.cml
 4229ec3b9f0c21d1 ok test/cases/effects/time_clauses_read_and_write.cml

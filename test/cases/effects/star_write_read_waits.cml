@@ -1,0 +1,23 @@
+/**
+ * A `uses var *` write writes every resource, so every read after it waits on it by a sync edge
+ * (resources.cn.md 7, evaluation 6.9). Two calls that each write every resource stand before a read
+ * of `console`; the first call's branch computes a fault, the second does not. The read waits on
+ * both writes, so the first call's fault reaches it and the answer is not printed.
+ */
+
+import { has_input } from io
+
+func write_any(flag: bool) => void uses var * {
+    let zero = 0
+    if flag then {
+        println(100 / zero)
+    }
+}
+
+func main() {
+    println('before')
+    write_any(true)
+    write_any(false)
+    let available = has_input()
+    println('available=' + string(available))
+}

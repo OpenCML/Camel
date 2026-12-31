@@ -2,7 +2,7 @@ id = "compile.read_dependency"
 order = 1021
 tier = "fast"
 tags = ["feat", "compile", "effects", "resources", "sync"]
-desc = "A read waits on every earlier write it reads and on no write a later write covered (docs/design/evaluation/resources.cn.md 7, reference evaluation 6.9): two appends both reach the read, a read waits on every write and not only on the latest one, a covered `set` does not reach it, a write inside a branch arm is not covered by the write after the branch, a read inside an arm or a loop body keeps waiting on the covered write, and two same-typed references are two reference values. Each case runs on the four back ends."
+desc = "A read waits on every earlier write it reads and on no write a later write covered (docs/design/evaluation/resources.cn.md 7, reference evaluation 6.9): two appends both reach the read, a read waits on every write and not only on the latest one, a covered `set` does not reach it, a write inside a branch arm is not covered by the write after the branch, a write a call reaches is not written directly in the caller's block and covers nothing there, a read inside an arm or a loop body keeps waiting on the covered write, two same-typed references are two reference values, and two writes that reach every resource are both waited on by a later read. Each case runs on the four back ends."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -78,3 +78,19 @@ case = "../../../cases/effects/inline_writes_two_resources.cml"
 args = ["${case}", "std::opt", "${backend}"]
 expect_exit = 0
 expect_stdout_exact = "7 7 8\n"
+
+[[tests]]
+name = "read_dependency.call_write_not_covered"
+desc = "A write a call reaches is written in the callee's body, not directly in the caller's block, so it covers nothing the caller wrote. The earlier `set` computes a fault; the call writes the same reference only in a branch that is not taken, yet its signature carries an `overwriting` write. The read after the call waits on the earlier write, so the fault reaches it and nothing after `before` prints."
+case = "../../../cases/effects/call_write_is_not_covered.cml"
+expect_exit = 1
+expect_stdout_exact = "before\n"
+expect_output_contains = ["Attempted division by zero"]
+
+[[tests]]
+name = "read_dependency.star_writes_all_wait"
+desc = "A `uses var *` write writes every resource; two such calls before a read of `console` are both sync predecessors of the read. The first call's branch computes a fault and the second does not, so with the read waiting on both the answer is not printed."
+case = "../../../cases/effects/star_write_read_waits.cml"
+expect_exit = 1
+expect_stdout_exact = "before\n"
+expect_output_contains = ["Attempted division by zero"]
