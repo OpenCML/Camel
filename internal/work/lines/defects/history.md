@@ -3107,3 +3107,5 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 - lane-exec-unify：枝 `lane/C-1216-1269-nested-capture-tangent` @ `4d327a3e7e`（基 9bf191c9e7，6 笔），树 wait-fallback 干净；交回页 `D:\Temp\c1269\handback-137.md`；已发 seat-1（抄 seat-2）。
 - 只补一处：JvpLift::run 两处捕获循环遇已抬升闭包经现有拒绝通道当场拒（cause callee），liftOper 遇 carried refusal 停；保留捕获名；carried stop 借调用者闭包源位置与 g；`nested.guard_capture_closure` 的 known_fail 改成期望这条拒绝（owner 仍 lane/c-1216-1327 未完）；`guard_vjp_pullback` 未动。
 - 读数：run tl49（release，四后端）nested 106 total/86 pass/0 fail/20 xfail/0 crash/0 timeout，reds 0；guard_capture_closure 四后端 exit 1、`cml:9:21` jvp/callee 具名拒绝、函数 `split_of_jvp_closure_of___g_701____first_with_as_param_forward`、捕获 g；9bf1 主线同例即此拒绝；a056bac30c 曾退步为运行期 PassInternalError，现恢复同位。D-145：无取消/未跑完；透明：最早 fix1 该例 known_fail 下 SIGSEGV（计 xfail 未显红），fix2 起具名拒绝；检查全绿（guards/traces/ast-hashes/doc-links/reading_refusal/merge-tree）；未改检查器；未重跑 1291。
+
+## 2026-12-31T18:00+08:00 关卡 C-1216-1342（4677865482）：落第八批（6b5a30689a）；blocks void 用例修

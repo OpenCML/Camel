@@ -569,3 +569,7 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - lane-stream-s3-fuse：枝 `lane/C-1216-1347-header-includes-2` 尖 **`b30d756048`**、基 `1035e55152`、1 笔 16 文件 +16/−15、树净；交回页 `D:\Temp\c1128\handback1347_unit1.md`；已发 seat-1 排批九。
 - 冲突 1 处 `loop_to_each.cpp`（1317 改过）：保 1317 内容 + 本单元 `context.h` include；diff 复核只多/只换该行（一度误删 `mm.h`/`operator_semantics.h` 已修回 amend）；rebase 后 build-only run `20261231_175228_4792_9c25` exit 0、rebase 前 `7p0f` exit 0；guards 0 above baseline、trace 无、merge-tree rc=0（tree `04fc3fc5`）、无计划改动未跑计划；D-145 三趟失败 build 单列（2941/d8ex/m9um，编译红无计划红、已修）；**单元净行数 +1**（`loop_to_each.cpp` 自补 include），卡级“净行数不涨”留后续单元抵平。
 - 单元 2 等批九落点后另起枝：context.h/program.h 接口面拆分设计 + draft.h/resources.h 句柄小样编译复核；②graph.h 等 850；③避 1339 四处；④公开包含目录/layer-includes。
+
+## 2026-12-31T18:00+08:00 关卡 C-1216-1246（4677865482）：落第八批（379d18892c）；一个建图器收尾
+
+## 2026-12-31T18:00+08:00 关卡 C-1216-1338（4677865482）：落第八批（3c73a23188）；P170 条件枚举并一份
