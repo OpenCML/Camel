@@ -652,3 +652,13 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-31T16:49+08:00 关卡 C-1216-1330（0c485ffa81）：已落 0c485ffa81（第四批 p1=6ac606 p2=366da7fe）；6 命名计划 124/124 四后端、NEW 0；慢层 2 红 catalog.coverage_zero/pinned_coverage 为 base 继承（不在 fast 表）；AST 6749/0 stale；规则 29 三项说明、30 单判断；卡关。
 
 ## 2026-12-31T16:49+08:00 关卡 C-1216-1154（0c485ffa81）：已落 0c485ffa81（第四批 p2=366da7fe）；18 计划 496/496、慢 20/20；-Changed 10177/26 红全在 426、NEW 0；规则 29 一条放宽（statement_two_preds_refused 1→0，fork 仍拒）；DSE 残余（overwriting 无第二调用方、仅单判断+注释）已知；卡关。
+
+## 2026-12-31T17:50+08:00 **1283 派空槽（D-138）；1216 -Changed 9052 更正；1342/1343 归 defects、1284 不裁用例（D-141）**
+- 1283（慢层老红 S4 ONNX 导出 7 条）派 lane-refcount-c1b（task-28）：树 `free-recorded` 现枝 1332 @`f54972a273` 留着，切 `lane/C-1216-1283-onnx-export` 从 `44f539184de` 起（现尖 `65818f32aa` 换底）；**分类先报一句**：`is_empty_arr`/`last_arr` 补 lowering（export_array_fold、ort_library_gradient、for_collect、for_collect_static）；`for_while_collect` 修 exporter tuple scan 列数/槽数后按数组 loop 转绿；`while_collect`/`forward_collect` 的 `->last` 经 collect 把 stream 当循环 state，ONNX Loop 只携带 tensor/scalar/tuple/struct，按规格点名拒绝；报后继续；1332 等 850；P183 不接。
+- 1216（lane-fact-query）：更正——整树快层 11038（1286 交回）；本次 `-Changed` 9052/413 plan 不是整层，D-126 未触发；此前按“整层”取消的 exit 10 不作读数；重跑 `-Changed -ChangedBase 0c485`（9052 条）按卡 426 NEW 0；点名 graph_facts/rules fast+slow；交回发 seat-1（抄 seat-2）。D-142：合并不等 428。
+- 1284 根因：`with_grad` 派生函数/闭包缺资源子句→`any unknown`→section_train 提交检查拒（不是 fs 顺序）；D-141 裁：不裁用例、就在 1284 修实现，在造签名处写源函数资源（反向闭包只列真正访问的、重跑正向才有的写不算），不在提交检查放宽、不逐派生函数补；pullback 与 jvp 两边超过一处停下报形状；判据原用例整份绿 + 新最小例（源函数 `uses var console`→with_grad 签名含它）四后端一致。1345 卡/任务已删折进 1284。
+- 1342 blocks→原 1330 车道（改用例 same_var 收 `(var v:int)=>void`、v 仍 +10、不动检查器）；1343 callback→1340 车道（最急、与 1340 同笔、先于两处；先 6ac606/0c485 两安装、仅 std::opt、逐遍找丢边、不许去 overwriting）；1344→1339 车道。已向 1154/1330 车道问 -Changed 三计划选测。1337（P175）照旧。
+
+## 2026-12-31T17:55+08:00 **D-143：1283 while_collect/forward_collect 要导出、不许按名拒；1216 换底 65818f 在跑**
+- D-143（1283）：前五条同意（is_empty_arr/last_arr 补 lowering；for_while_collect 修 exporter 数组循环）；**while_collect 与 forward_collect 不许按名拒，要导出**——规格 `scheduling.cn.md` 导出那行：循环写成 Loop、收集输出是 scan 输出，这两例原来就这么导出并在 ONNX Runtime 比过数（forward_collect 是论文主例）。做法：导出时只被 `last` 读的序列读 Loop 末态输出、不为它造状态；状态里逐轮 append 的数组照旧 scan 输出；for+while 与只有 while 同一条路；识别“只被 last 读”复用执行计划/优化现成回答。零轮：Camel 空序列 last 是故障、Loop 末态是初值——先报 for_while_collect 零轮导出的模型给什么；给不出故障写进该用例 desc 与导出文档已知差别。判据：7 条全绿，含 ort_while_collect 与 ort_forward_collect 两份比数。卡面已改。
+- 1216（lane-fact-query）：换底 `65818f32aa`→新尖 `ce58845457`，range-diff 1:1（21→23 文件仅生成物/文档随旧基），树净；`draft_effects_refused`→`draft_four_facts` 在 `test/selection/moved-entries.json` 记 derived move、`rules.when_commute` 新 added（免晋级误读 1 removed+2 added）；新基 Release 构建中，之后重录/生成、终尖 -Changed（base 65818f32）与 slow/AST，交回发 seat-1（抄 seat-2）。

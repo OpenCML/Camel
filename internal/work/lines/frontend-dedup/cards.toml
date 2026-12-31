@@ -4,11 +4,6 @@ do = "资源推断移到检查阶段：函数类型在检查时一次定下、�
 done = "检查阶段推出全部函数类型资源（含闭包/组合），记录类型自带；建图器补资源函数删除、grep 为 0；与 docs/design/types/README.cn.md 99–103 行一致；-Changed NEW 0；树净/枝底/尖。"
 
 [[card]]
-id = "C-1216-1279"
-do = "前端去重 A（1277 #1+#3）：泛型调用 bindings/instanceKey/instanceType/checkedBody 与每实参 expected 改读检查器记录（resolveGenericCall/instantiateForCallBinding 等 4 处）；记录空/未 checked 才回旧绑定；同枝删旧路。"
-done = "主路径读 Selected/ResolutionRecord/typedExpected（0 处自算 key/绑定）；旧路删；1209 探针 key 异/instanceType 异/期望位 GIR 独有前后对比；点名 + faults + -Changed NEW 0；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1339"
 do = "先收 1301 重复推断四处（规则集取值、实参常量、两段位置循环、折叠结果进记录；D-1231-135 四点），再列 gir/ 仍在推断函数清单，并对四处之外的最前几条改读记录、同枝删旧路；为 1235/S5 排路。"
 done = "四处收净（两边合计净减、行为不变、对 427 表新红 0）；stdlib 冷编毫秒 1301 前/后/本卡后三数；清单交回、四处之外最前几条落地；规则 29/30、四后端、guards/AST/traces、树净/底/尖/merge-tree。"

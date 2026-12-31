@@ -37,8 +37,8 @@ done = "6 条转绿（规则 29 单列）；四后端一致；-Changed NEW 0；�
 
 [[card]]
 id = "C-1216-1284"
-do = "慢层老红 S5：opt.camel_inline_order_edge :: camel_inline.fs_copies_order（opt 效应自检，首红 165/12-09）：查该例 fs 访问顺序/自检口径与实现谁错，按规格修或改名；四后端一致。"
-done = "该例绿或按规格改名（规则 29 单列）；四后端一致；-Changed NEW 0；树净/底/尖/merge-tree。"
+do = "慢层老红 S5：opt.camel_inline_order_edge :: camel_inline.fs_copies_order——根因：with_grad 派生函数/反向闭包缺资源子句→any unknown→section_train 提交检查拒；不裁用例，修实现（D-141）。"
+done = "在造签名处给 with_grad（及同处造签名的 grad/vjp/jvp）派生函数与反向闭包写上源函数资源（反向闭包只列真正访问、重跑正向写不算）；不在提交检查放宽、不逐派生函数补；原例整份绿 + 新最小例（源函数 uses var console→with_grad 签名含它）四后端一致；两处以上停下报形状；-Changed NEW 0（16 底红剔除）；树净/底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1287"
@@ -92,15 +92,16 @@ done = "Make 建壳、行表独立建槽、refused 计划 0、手写路径删；
 
 [[card]]
 id = "C-1216-1342"
-do = "0c485 底新增红 ×4：blocks.{nvm,fvm,jit,prl}——检查器 same_var 不能接 (var v:int)=>void；三份 case/plan 15579c..0c485 未改、427 时绿；疑 1330 块尾赋值→void 后 case 未改或 1330 改错。定位来源，按规格修或按规则 29 改 case/说明；四后端。"
-done = "定位来源提交；按规格修或按规则 29 改说明（单列）；四后端；-Changed 对 427/NEXT 表 NEW 0；树净/底/尖/merge-tree。"
+do = "0c485 底新增红 ×4：blocks.{nvm,fvm,jit,prl}——1330 对、用例过时（赋值无值，statements.cn.md 3.1，以赋值结尾块是 void）；改用例：same_var 写成 (var v:int)=>void 收、同类型交回，确认 v 仍加过 10，不动检查器。"
+done = "blocks 四后端绿；改用例单列（规则 29，原文/新文/依据）；-Changed 对 427 表 NEW 0（16 底红剔除）；树净/底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1344"
-do = "0c485 底新增红 ×4：unwrap.take_layers.*——int?!? vs int?! 诊断/类型；三份 case/plan 15579c..0c485 未改、427 时绿；疑 1301/1330/1154；定位来源提交并修；四后端。"
-done = "定位来源提交；按规格修或按规则 29 改说明（单列）；四后端；-Changed 对 427/NEXT 表 NEW 0；树净/底/尖/merge-tree。"
+do = "0c485 底新增红 ×4：unwrap.take_layers.*——int?!? vs int?!；先在 9bf191c9e7 上跑一次：红则 1301 引起，归 1339 车道；不红再对 1330、1154 各查；正确结论 maybe(3)! 为 int?，外层只剥 !、不会多一层 ?。"
+done = "定位来源提交；按规格修（maybe(3)! = int?）或规则 29 说明；四后端；-Changed 对 427 表 NEW 0（16 底红剔除）；树净/底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1343"
-do = "0c485 底新增红 ×8：callback.captured_handle_through_the_optimizer.* / callback.two_references_write_one_object_opt.*——opt 期望 1 5 得 1 1；三份 case/plan 15579c..0c485 未改、427 时绿；疑 1154/1301/1330；定位来源并修；四后端。"
-done = "定位来源提交；按规格修或按规则 29 改说明（单列）；四后端；-Changed 对 427/NEXT 表 NEW 0；树净/底/尖/merge-tree。"
+do = "0c485 底新红 ×8：callback.captured_handle_through_the_optimizer.* / callback.two_references_write_one_object_opt.*（5→1、3→1）；归 1340 车道、同笔先于两处；先 6ac606/0c485 定哪次合入；仅 std::opt；逐遍找丢边，修在丢边处、不许去 overwriting。"
+done = "两例四后端绿；定位到丢边并修（不许去 overwriting）；与 1340 同笔；规则 29 单列；-Changed 对 427 表 NEW 0（16 底红剔除）；树净/底/尖/merge-tree。"
+

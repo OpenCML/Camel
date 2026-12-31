@@ -1237,3 +1237,16 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-31T15:20+08:00 1301 换底 `e2494d6933a5` → 新尖 `127baea255`（单笔、树净、未推；range-diff `=`）；新底受影响 33 条重读 **33/33 PASS**（run `20261231_145100_48156_46uc`；14+4、旧 17 全数、loops.grad_struct_array_name_types、sum_axis_rank）；guard/traces/doc-links 0。宿主 load 约 70、三条 `--changed` 全层在跑（fn-values-r2 20m、wait-fallback 18m、refcount-base 7m）；1301 用 `-QueueOnTreeLock` 排上全层 `-Changed -ChangedBase 48137c2859` 对 425 表，不轮询抢槽；重启若打断按落盘决定重读。
 
 ## 2026-12-31T16:40+08:00 关卡 C-1216-1301（9bf191c9e7）：1301 落点 9bf191c9e7。3 例 PASS；47 点名 fast 47/47；68 点名计划 1039/1039；8 慢例 8/8；31 目标/6405 与 b41 层跑已停不作读数；19 停止前 FAIL 全在 426、表外 0；对 426 NEW 0；慢诊断 diag_fixes/diag_catalog 等未跑，427 钉 15579 不含 1301，记下一趟/日跑缺口。树净/merge-tree rc=0。
+
+## 2026-12-31T17:50+08:00 **1279 落第六批 65818f32aa 关；1339 两车道；1344 归 1339；16 红不入卡表、428 不发布（D-139/140/142）**
+- 1279 随第六批落 `65818f32aaf7`（批 `65818f32aa`，p1=`9ad20156fe` 撤表后尖、p2=`6bc6c1056f`，1279 枝 `4bb004b6dd` is-ancestor rc=0）：4 文件 +415/−156；交回 6527/6490/25（9 表内 + 16 底红），无 1279 基底确认 `38124` 恰 16；AST/traces/guards 0/0/0、merge-tree `959eb8b2`；卡关（--commit 65818f32aa）。
+- 1339 两车道：lane-fmt 四修；lane-kernel-tidy 清单+①②。**1344 unwrap.take_layers ×4 归 1339 车道**（task-31）：先在 `9bf191c9e7` 上跑，红=1301 引起、你修，正确结论 `maybe(3)!` 为 `int?`、外层只剥 `!`；不红再对 1330/1154 各查。1339 的 16 底红按 1342/1343/1344 剔除。
+- 16 底红归属（D-139）：blocks 4→1342（原 1330 车道改用例）；callback 8→1343（1340 车道，最急、同笔先于两处）；unwrap 4→1344（1339 车道）。**D-140：相对当前 develop 新出现的红，不论有无卡都不进卡表；卡表只登记 develop 上本来就有的红。** 44f5 的 16 行整文件撤（撤表单笔 `92b57081a6`），落尖 `9ad20156fe`；428 钉 `65818f32aa`（含 1279+撤表后尖）、**不带 `--publish`**、只为列全新红；修完 16 条起 429 发布。
+- D-142：428 钉死不发布，余下合并不等它；merge-seat-1 空着照常编，1338、1317 交回哪条编哪条，修 16 条三笔（1343+1340、1342、1344）一交回插最前；交回发 seat-1（抄 seat-2）。
+
+## 2026-12-31T17:26+08:00 关卡 C-1216-1279（65818f32aa）：第六批 1279 落 65818f32aa；6527/6490/25（9 表内+16 底红）；4 文件 +415/−156；NEW 0；AST/traces/guards/merge-tree 齐；卡关
+
+## 2026-12-31T17:58+08:00 **1339 ①② 读数；1339 四修三件落；1339 ④ 口径**
+- 1339 ①②（lane-kernel-tidy）：枝尖 3a1f68a432a，31 点名目标四后端 run `20261231_172217_18144_xn0r`：6527/6490/25/12；25=9 表内+16 底红（1342 blocks×4、1343 callback×8、1344 unwrap×4）→ 对 426/427 NEW 0；provenance tip 3a1f68a；split build 48.7 s/test 615.1 s；sha256 da77bf6a8ace；证据 fetched/xn0r/reds.txt；交回页 D:\Temp\c1339-handback1.md。
+- 1344 归因：9bf（1301 批）三计划 222/222 四后端绿（run `20261231_173540_49144_9ynn`）→ 非 1301；1330 单独 ee2033109e 在跑；静态指 1330 setArmResult/coerceArmExit（null 臂 Void × int?! → int?!? → maybe(3)!=int??）；拟在 builder_control.cpp 同 1339 枝第二笔修（详见 defects history）。
+- 1339 四修（lane-fmt）：三件已落 `0d4992357b`（检查器记录/删建图器副本/合位置循环；shape_inference、rulesets、overloads、generics、function_values、with、surface、operators 等 16 计划 0 red），正在起 `-Changed` 四后端；④ stdlib 冷编三数：历史无 1301 前/后 52 单位冷编数，已给口径（前=15579c、后=0c485/9bf、本卡后=1339 枝，同机交替，52 单位冷编 CPU 中位；wall 一并报），数出来随交回，不单开枝。
