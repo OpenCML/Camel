@@ -1635,3 +1635,7 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 
 ## 2026-12-31T17:52+08:00 **428 的 16 新红+4 crash 归 1281；1281 选测缺口**
 - 428 的 B 组 16 新红+4 crash 归 1281（760e，`pullback.cpp`）：4bb004b6dd..65818f32aa 唯一代码变动；1279 非因。1281 交回只有 138 例 compile/rulesets+smoke，未跑 `-Changed`/未覆盖 autodiff 计划（映射本会选中 feat/transforms 的 16 红计划）→ 选测缺口漏网。另开 defect 卡 1348（修或裁撤）；已请示决策者打断 lane-grad-slow（现做 1280）。428 未 publish、不落记录枝、不落 daily-all；429 编号仍比 427。**另：我的文档批 1035e55152 压了 seat-1 批八底 ee06987ae4**（17:48:16 推；批八 17:47 起），批八会被到达检查拒，已让 seat-1 重底 1035e55152 重起，白编记我头上。
+
+## 2026-12-31T18:18+08:00 **批九落 e119a924bc；D-151 ①②**
+- 批九 `e119a924bc`（1339+1344@a3e16b4554、1347 单元1@b30d756048）；1344 已关、1339/1347 仍开。**429 路径**：批十 revert 760e45f073（B 组）+ 1343+1340 落 → 32 新红+4 crash 清；1348 修复后补交。
+- **D-151 ①**：改 autodiff/transforms/rulesets 的枝交回必点名 feat/transforms 整目录+feat/modules 全部 autodiff 计划+compositions 四后端（不算整层）；1281 当时只加两份是决策者点少了。**②**：文档推集成不作废在编批（merge-batch 自并再推不重编；不为此停重起，只 exit 3 停）。**⑧**：名额下限推 fsh-dev 856d756032（arch 2、refcount 1），快车道合后放行删 view。develop 落后 77 是 428 未发布所致，429 仍等 32 红+4 crash 清。

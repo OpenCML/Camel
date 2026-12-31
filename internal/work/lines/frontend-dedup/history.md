@@ -1250,3 +1250,7 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - 1339 ①②（lane-kernel-tidy）：枝尖 3a1f68a432a，31 点名目标四后端 run `20261231_172217_18144_xn0r`：6527/6490/25/12；25=9 表内+16 底红（1342 blocks×4、1343 callback×8、1344 unwrap×4）→ 对 426/427 NEW 0；provenance tip 3a1f68a；split build 48.7 s/test 615.1 s；sha256 da77bf6a8ace；证据 fetched/xn0r/reds.txt；交回页 D:\Temp\c1339-handback1.md。
 - 1344 归因：9bf（1301 批）三计划 222/222 四后端绿（run `20261231_173540_49144_9ynn`）→ 非 1301；1330 单独 ee2033109e 在跑；静态指 1330 setArmResult/coerceArmExit（null 臂 Void × int?! → int?!? → maybe(3)!=int??）；拟在 builder_control.cpp 同 1339 枝第二笔修（详见 defects history）。
 - 1339 四修（lane-fmt）：三件已落 `0d4992357b`（检查器记录/删建图器副本/合位置循环；shape_inference、rulesets、overloads、generics、function_values、with、surface、operators 等 16 计划 0 red），正在起 `-Changed` 四后端；④ stdlib 冷编三数：历史无 1301 前/后 52 单位冷编数，已给口径（前=15579c、后=0c485/9bf、本卡后=1339 枝，同机交替，52 单位冷编 CPU 中位；wall 一并报），数出来随交回，不单开枝。
+
+## 2026-12-31T18:18+08:00 **1339 ①②+1344 落 e119a924bc；D-151 ③**
+- 1339 ①②（列表推断收净）+ 1344（addArm unwrap 修正）随批九落 `e119a924bc`；**1339 仍开**（四修 lane-fmt 枝 `0d4992357b` 换底 e119a924bc 重取）；1344 关。
+- **D-151 ③**：1344 `builder_control` `addArm` 若自加判断去重推汇合类型，收尾改为读检查器给该分支记的类型（检查器不对在检查器改）；`joinTypes` 建图器少一处调用；记 1339、落点后做，lane-kernel-tidy 接（先看 lane-fmt 四修枝文件面，同文件报我排先后）。

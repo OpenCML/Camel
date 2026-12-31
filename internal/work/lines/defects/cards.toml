@@ -91,11 +91,6 @@ do = "阶段⑤：Make 变真动作，行表建循环槽壳；收集/状态槽�
 done = "Make 建壳、行表独立建槽、refused 计划 0、手写路径删；四后端；对 425 表 NEW 0；规则 29/30；树净/底/尖/merge-tree；不推。"
 
 [[card]]
-id = "C-1216-1344"
-do = "0c485 底新增红 ×4：unwrap.take_layers.*——int?!? vs int?!；先在 9bf191c9e7 上跑一次：红则 1301 引起，归 1339 车道；不红再对 1330、1154 各查；正确结论 maybe(3)! 为 int?，外层只剥 !、不会多一层 ?。"
-done = "定位来源提交；按规格修（maybe(3)! = int?）或规则 29 说明；四后端；-Changed 对 427 表 NEW 0（16 底红剔除）；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1343"
 do = "0c485 底新红 ×8：callback.captured_handle_through_the_optimizer.* / callback.two_references_write_one_object_opt.*（5→1、3→1）；归 1340 车道、同笔先于两处；先 6ac606/0c485 定哪次合入；仅 std::opt；逐遍找丢边，修在丢边处、不许去 overwriting。"
 done = "两例四后端绿；定位到丢边并修（不许去 overwriting）；与 1340 同笔；规则 29 单列；-Changed 对 427 表 NEW 0（16 底红剔除）；树净/底/尖/merge-tree。"
