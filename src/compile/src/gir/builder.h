@@ -3640,16 +3640,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// (`takeCallResolutionInputs`).
     camel::core::type::type_vec_t takeExplicitTypesOf(node_handle_t target);
 
-    /// The call of the one rule the resolver selected: its URI and the group's rule are taken from
-    /// the typed record (`resolution->selected.resolvedOperator`), and this only resolves that
-    /// rule's signature for this call's arguments (a dependent signature, a `with` default, a
-    /// form-entering argument). It does not choose among rules and keeps no candidate list.
+    /// The call of the one rule the resolver selected: its URI, the group's rule identity and the
+    /// signature the graph reads are taken from the typed record. This locates that rule in the
+    /// group and returns the recorded signature, with a build-time `match type` guard answered by
+    /// the build's own evaluators; it asks no resolver and keeps no candidate list.
     std::optional<oper_idx_ptr_t> resolveSelectedOperatorRule(
-        const oper_group_ptr_t &ops, const camel::core::type::type_vec_t &explicitTypes,
-        Type *expectedResult, const camel::core::type::type_vec_t &withTypes,
-        const camel::core::type::type_vec_t &normTypes,
-        camel::core::type::static_args_t normStatics, const std::vector<Argument> *withInputs,
-        const GCT::node_ptr_t &origin, const gct::TypedTree::ResolvedOperator &selected);
+        const oper_group_ptr_t &ops, const GCT::node_ptr_t &origin,
+        const gct::TypedTree::ResolvedOperator &selected);
     /// The rules of a group for a call the checker could not answer with a selected body: a call
     /// the compiler itself makes (`to_range`, the built-in checks) or one whose candidate carries
     /// a type-layer condition the checker leaves Undecided. Only such a call reaches this, because
@@ -6062,8 +6059,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// The position a call recorded for this argument, or nullptr when the call records none (or
     /// no call recorded this node). A call argument is built at this position and at no other.
     camel::core::type::Type *typedArgumentExpectedOf(const GCT::node_ptr_t &gct) const;
-    /// Whether a call recorded this node as an argument, even when the recorded answer is none.
-    bool typedArgumentExpectationRecorded(const GCT::node_ptr_t &gct) const;
     /// A syntax copy of `gct` in the builder's own tree that keeps the checker's records: a node
     /// the builder copies only to build the same expression again (the value of a write, the
     /// target of a store, a place a path rebuilds) is the same expression in the same context,
