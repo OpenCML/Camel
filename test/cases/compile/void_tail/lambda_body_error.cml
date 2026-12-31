@@ -1,0 +1,9 @@
+/// A lambda that declares a value and ends in an assignment: an assignment is a statement
+/// with no value (design principles 3.5; statements 4), so the lambda body gives nothing.
+func main() sync {
+    let f = func () => int {
+        var n = 0
+        n = n + 1
+    }
+    println(f())
+}

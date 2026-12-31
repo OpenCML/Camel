@@ -1,20 +1,21 @@
 /**
- * A cell's type never reaches the join (the rule on the arm of a branch): two
- * arms that are cells of unrelated content types are joined as the types their cells hold, and
- * the report names those. A join of the cell types themselves would name `var int` and
- * `var string` instead, which is the cell type reaching the join.
+ * Two arms with unrelated value types are joined as the types they hand out, and the report
+ * names those: `int` and `string`, never a cell type. An assignment is a statement and has no
+ * value (design principles 3.5; statements 4), so each arm ends by writing the name it wrote
+ * again; a bare write would give `void` and the join would not name the two content types.
  */
 
-// Each arm is the value of a `sync` block, which is the cell its write returned: nothing here
-// is a `var` read out by the position, so what the join sees is the cell unless the arm merge
-// reads it out.
+// Each arm is the value of a `sync` block, which is the name written again after the write:
+// nothing here hands out a cell, so what the join sees is `int` and `string`.
 func bad(c: bool) => int sync {
     var x: int = 1
     var s: string = 'a'
     return if c then sync {
         x = x + 1
+        x
     } else sync {
         s = s + 'b'
+        s
     }
 }
 

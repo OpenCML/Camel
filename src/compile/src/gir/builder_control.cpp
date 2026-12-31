@@ -691,7 +691,19 @@ void Builder::coerceArmExit(const arm_ptr_t &arm, Type *target, const GCT::node_
     auto &draft                = arm->graph->transaction().edit();
     const uint32_t outerRegion = draft.insertRegion();
     draft.setInsertRegion(arm->region);
-    node_handle_t output  = arm->output;
+    node_handle_t output = arm->output;
+    if (exitType != nullptr && exitType->code() == TypeCode::Void &&
+        !isVoidGraphExitType(nodeTypeOf(output))) {
+        // The checking stage recorded the arm's block as giving nothing, though its tail built a
+        // value (a write hands on the value it wrote): what enters the join is a `void` (the
+        // null constant) that waits for the tail node, so the write and what it read stay
+        // reached from the arm.
+        node_handle_t none = currGraph_->addStaticDataNode(Data::null());
+        node_handle_t wait = currGraph_->addGateNode(Type::Void());
+        linkNodes(LinkType::Norm, none, wait);
+        linkNodes(LinkType::Sync, output, wait);
+        output = wait;
+    }
     node_handle_t coerced = coerceTo(output, target, origin);
     if (coerced == nullptr) {
         // The caller asks with `entersImplicitly`, which is the check `coerceTo` makes last, so
@@ -872,6 +884,7 @@ Builder::arm_ptr_t Builder::buildArm(
     arm->kind                  = kind;
     arm->origin                = exec != nullptr ? exec->origin() : camel::source::kInvalidOriginId;
     arm->firstNode             = static_cast<draft_node_ref_t>(draft.nodeSlotCount());
+    arm->bodyNode              = exec;
     if (context_ && context_->sourceContext()) {
         const auto origin = deriveGirOrigin(
             context_,
@@ -933,7 +946,7 @@ node_handle_t Builder::behindSyncGate(node_handle_t value) {
     return nodeDraftOf(value)->ref(normInputsOf(value).front());
 }
 
-void Builder::setArmResult(ArmBuild &arm, node_handle_t result) {
+void Builder::setArmResult(ArmBuild &arm, node_handle_t result, Type *recordedType) {
     if (arm.returned) {
         return;
     }
@@ -948,7 +961,17 @@ void Builder::setArmResult(ArmBuild &arm, node_handle_t result) {
     node_handle_t value = behindSyncGate(result);
     arm.output          = result;
     arm.value           = value;
-    arm.type            = nodeTypeOf(value);
+    // The arm's value is the value its block gives, as the checking stage recorded it. The node
+    // the tail built stays the arm's output (its effects are anchored there); a block recorded as
+    // giving nothing therefore hands on no value, even when that node is an assignment's name.
+    if (recordedType == nullptr) {
+        recordedType = arm.recordedBlockType;
+    }
+    // Only a block the checking stage recorded as giving nothing (a tail assignment, a position
+    // that takes no value) wins over the node the tail built; a block it left unrecorded -- one
+    // that ends in a `return` -- hands on the value its node has.
+    arm.type = recordedType != nullptr && isVoidGraphExitType(recordedType) ? Type::Void()
+                                                                            : nodeTypeOf(value);
 }
 
 node_handle_t Builder::visitTaggedPickNode(const GCT::node_ptr_t &gct) {
@@ -6051,6 +6074,13 @@ node_handle_t Builder::visitBodyNode(const GCT::node_ptr_t &gct) {
         lastSyncedNode_ = outerLast;
         throw;
     }
+    // The arm's value is the value of the block whose body this is: hand its checked block type to
+    // the arm, which reads it when the arm hands its result on. The node pointer names this block,
+    // so a body built while this one is in hand (a lambda in the arm, another arm) does not
+    // replace it.
+    if (ArmBuild *arm = activeArm(); arm != nullptr && arm->bodyNode == gct) {
+        arm->recordedBlockType = typedTypeOf(gct);
+    }
     synced_         = outerSynced;
     lastSyncedNode_ = outerLast;
     return result;
@@ -6761,7 +6791,8 @@ std::vector<Type *> Builder::collectLoopAppends(
 }
 
 void Builder::setBodyResult(
-    const compile_graph_ptr_t &graph, node_handle_t result, uint64_t bodyOrigin) {
+    const compile_graph_ptr_t &graph, node_handle_t result, uint64_t bodyOrigin,
+    Type *recordedType) {
     if (graph->view().exitNode() != runtime::kInvalidNodeRef) {
         return;
     }
@@ -6787,12 +6818,29 @@ void Builder::setBodyResult(
         return;
     }
     // The graph returns what the GATE a sync block ends with forwards, not the GATE itself.
-    node_handle_t value = behindSyncGate(result);
-    checkDeclaredReturn(graph, nodeTypeOf(value), 0);
+    node_handle_t value        = behindSyncGate(result);
+    const bool endedInSyncGate = result != value;
+    // The body gives the value its block gives, as the checking stage recorded it. The node the
+    // tail built stays the block's output: its effects are anchored there. A block recorded as
+    // giving nothing -- an assignment's tail, a value no position takes -- gives no value, so the
+    // body follows the path a body with no result takes, while `result` keeps the tail reachable.
+    // A block the checking stage left unrecorded (one that ends in a `return`) keeps the type of
+    // the node it built.
+    const bool recordedNoValue = recordedType != nullptr && isVoidGraphExitType(recordedType);
+    Type *resultType           = recordedNoValue ? Type::Void() : nodeTypeOf(value);
+    const bool givesNoValue    = isVoidGraphExitType(resultType);
+    // A body that always gave no value is diagnosed where it did before, at the function; a block
+    // whose node had a value and whose tail now gives none is diagnosed at the body.
+    const uint64_t origin =
+        givesNoValue && !isVoidGraphExitType(nodeTypeOf(value)) ? bodyOrigin : 0;
+    checkDeclaredReturn(graph, resultType, origin);
+    if (givesNoValue) {
+        value = nullptr;
+    }
     if (packs) {
         node_handle_t packed = packVarResults(graph, value, nullptr);
         node_handle_t anchor = packed;
-        if (result != value) {
+        if (endedInSyncGate) {
             anchor = graph->addGateNode(nodeTypeOf(packed));
             linkNodes(LinkType::Norm, packed, anchor);
             writeSyncStatement(result, anchor);
@@ -6800,7 +6848,14 @@ void Builder::setBodyResult(
         setGraphReturnFromResult(graph, nodeIdOf(anchor), nodeIdOf(packed), nodeTypeOf(packed));
         return;
     }
-    setGraphReturnFromResult(graph, nodeIdOf(result), nodeIdOf(value), nodeTypeOf(value));
+    // A body that gives no value hands no node on; the exit is still the tail's node, which keeps
+    // its effects reachable (a void result reads no value node; setGraphReturnFromResult ignores
+    // it for a void exit).
+    setGraphReturnFromResult(
+        graph,
+        nodeIdOf(result),
+        nodeIdOf(value != nullptr ? value : result),
+        resultType);
 }
 
 } // namespace camel::compile::gir

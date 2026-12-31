@@ -1,0 +1,134 @@
+id = "compile.void_tail"
+order = 1025
+tier = "fast"
+tags = ["feat", "compile", "void", "assignment"]
+
+# An assignment is a statement and has no value (design principles 3.5; statements 4): a block
+# that ends in one gives `void`, in every position a block can take -- a function body, an arm
+# of a branch, a loop body, a lambda body and a `sync` block. The positive cases show the write
+# still runs in each position and that a nullable position takes the no-value block as null;
+# each negative case shows a declared value where the block gives none is reported.
+
+[defaults]
+kind = "negative"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 1
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "tail_assignment_effects"
+desc = "A block ending in an assignment gives no value and its write still runs in all five positions: a function body, a branch arm, a lambda body, a loop body and a `sync` block. Alike on the four back ends."
+kind = "behavior"
+case = "../../../cases/compile/void_tail/tail_assignment_effects.cml"
+backends = ["nvm", "fvm", "prl"]
+expect_exit = 0
+expect_stdout_exact = "1\n3\n6\n10\n3\n13\n"
+expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
+
+[[tests]]
+name = "tail_assignment_effects.jit"
+desc = "The same readings on the JIT back end. The entry needs a build with the native JIT (`have-native-jit.mjs`) and is skipped without one."
+kind = "behavior"
+case = "../../../cases/compile/void_tail/tail_assignment_effects.cml"
+backends = ["jit"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_stdout_exact = "1\n3\n6\n10\n3\n13\n"
+expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
+
+[[tests]]
+name = "tail_assignment_effects.opt"
+desc = "The same five positions through std::opt, std::nvm: the write at each tail is still anchored and runs, so the optimizing pipeline does not drop a tail that gives no value."
+kind = "behavior"
+case = "../../../cases/compile/void_tail/tail_assignment_effects.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "1\n3\n6\n10\n3\n13\n"
+expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
+
+[[tests]]
+name = "no_value_joins_null"
+desc = "A block ending in an assignment gives no value where a nullable position takes it: a plain arm, a `match` arm, a `sync` arm and a loop body all join as null while the write still runs. Alike on the four back ends."
+kind = "behavior"
+case = "../../../cases/compile/void_tail/no_value_joins_null.cml"
+backends = ["nvm", "fvm", "prl"]
+expect_exit = 0
+expect_stdout_exact = "-1 1\n-1 1\n-1 7\n-1 4\n-1 4\n-1 2\n"
+expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
+
+[[tests]]
+name = "no_value_joins_null.jit"
+desc = "The same readings on the JIT back end. The entry needs a build with the native JIT (`have-native-jit.mjs`) and is skipped without one."
+kind = "behavior"
+case = "../../../cases/compile/void_tail/no_value_joins_null.cml"
+backends = ["jit"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_stdout_exact = "-1 1\n-1 1\n-1 7\n-1 4\n-1 4\n-1 2\n"
+expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
+
+[[tests]]
+name = "no_value_joins_null.opt"
+desc = "The same joins through std::opt, std::nvm: the block that gives no value still joins as null and its write is still anchored."
+kind = "behavior"
+case = "../../../cases/compile/void_tail/no_value_joins_null.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "-1 1\n-1 1\n-1 7\n-1 4\n-1 4\n-1 2\n"
+expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
+
+[[tests]]
+name = "function_body_error"
+desc = "A function that declares `int` and ends in an assignment gives nothing: the report is SemanticDiag::BodyGivesNoValue, and its help says to hand out the written value by writing that name again at the end of the body."
+case = "../../../cases/compile/void_tail/function_body_error.cml"
+expect_diagnostic_name = "SemanticDiag::BodyGivesNoValue"
+expect_diagnostic_code = "0x03000234"
+expect_diagnostic_line = 5
+expect_diagnostic_column = 5
+expect_output_contains = ["gives no value, and the function declares 'int'", "write that name again at the end of the body"]
+expect_output_not_contains = ["internal error", "Camel Invariant Violation", "requires a value return node"]
+
+[[tests]]
+name = "branch_arm_error"
+desc = "Both arms of a branch end in an assignment, so both arms give `void` and the branch is `void`; a position declared `int` reports SemanticDiag::DeclaredTypeMismatch naming `void`."
+case = "../../../cases/compile/void_tail/branch_arm_error.cml"
+expect_diagnostic_name = "SemanticDiag::DeclaredTypeMismatch"
+expect_diagnostic_line = 6
+expect_diagnostic_column = 5
+expect_output_contains = ["type 'void'", "declared type 'int'"]
+expect_output_not_contains = ["internal error", "Camel Invariant Violation"]
+
+[[tests]]
+name = "loop_body_error"
+desc = "A loop body ending in an assignment gives `void`, even though it writes an outer `var`: the loop's value is `void`, and asking `last` of it is refused at compile time as SemanticDiag::NoMatchingFunction with argument types `<> (void)`."
+case = "../../../cases/compile/void_tail/loop_body_error.cml"
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 14
+expect_output_contains = ["argument types: <> (void)"]
+expect_output_not_contains = ["internal error", "Camel Invariant Violation"]
+
+[[tests]]
+name = "lambda_body_error"
+desc = "A lambda body ending in an assignment is a function body whose tail gives nothing: a lambda that declares `int` reports SemanticDiag::BodyGivesNoValue with the same help as a named function."
+case = "../../../cases/compile/void_tail/lambda_body_error.cml"
+expect_diagnostic_name = "SemanticDiag::BodyGivesNoValue"
+expect_diagnostic_code = "0x03000234"
+expect_diagnostic_line = 5
+expect_diagnostic_column = 9
+expect_output_contains = ["gives no value, and the function declares 'int'", "write that name again at the end of the body"]
+expect_output_not_contains = ["internal error", "Camel Invariant Violation", "requires a value return node"]
+
+[[tests]]
+name = "sync_block_error"
+desc = "A `sync` block that ends in an assignment gives no value: as an arm of a branch it joins like the no-value arm, so the branch is `int?` and a function declared `int` reports SemanticDiag::ReturnTypeMismatch naming `int?`."
+case = "../../../cases/compile/void_tail/sync_block_error.cml"
+expect_diagnostic_name = "SemanticDiag::ReturnTypeMismatch"
+expect_diagnostic_line = 6
+expect_diagnostic_column = 5
+expect_output_contains = ["Return type 'int?' does not match the function's declared return type 'int'"]
+expect_output_not_contains = ["internal error", "Camel Invariant Violation"]
