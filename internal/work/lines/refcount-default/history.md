@@ -1194,3 +1194,16 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 850（lane-reds-448）：`3fd935d9be`（k>1 全 plain 元组 delivering 区间形走行 `rows 26 passed yes`；filter 归既有 `loop-deliver-filter`；`loop-deliver-plain-state` 只剩无 cond 一形；pc13 33/33）；片 2 `eb02ec1e55` 已收（k>1 带 cond 端口槽行；p_j5 rows 13、p_j1 rows 70、p_j5b rows 20 全 passed yes；三数 0/0/6）。
 - count-mode：旧底 `8e4fa65706` 无 `--gc kind=count`（新尖有，`docs/cli.md:629` 滞后已报决策者）；旧底带 kind=count 任何循环 `loopBegin` SIGSEGV；`std::profile` 需 profile build——`-Build profile` 存在且是 camel-remote 默认（RelWithDebInfo，约 290 s+缓存）。换底到新尖后 profile build + `--gc kind=count` 取两档轮数 allocations aggregate/per-step（profile 仍崩即停报栈）。
 - 暂停：无 cond WIP（`loop_frame.h` `loopRowsOwnPlainState`、`loopTest` 跳过 `bindLoopState(Home)`、`loopEnd` 轮末先 bind；`slot_rows` 未动，不能用 Unpack 要轮末 `Drop(home)` 放 `loop.position` roundScope）存 `D:\Temp\lane-reds-448\850-nocond-wip.patch`；树净 `3fd935d9be`。
+
+## 2026-12-31T10:00+08:00 报点（02:00 UTC）
+- 850：`3fd935d9be`（片 3）起补无 cond 形→删 `loop-deliver-plain-state`，第 3 条、④⑤⑥、整理、换底+profile count-mode 取数。
+- 1218 排 refcount-default 第 2 位（等堆 <26 稳后绑空闲 lane）；518 旧回收器退场不动。
+
+## 2026-12-31T09:54+08:00 850 片 4 `8381770c38`：`loop-deliver-plain-state` 真删
+- build15 `run 20261231_095009_21416_lxmx` exit 0；green15 0 失败；pc15 33/33 全 `passed yes reason none`。
+- **无 cond 一形语言里无语法入口**：`loop ...` 后必须 `for`/`while`/`if`，`loop a=0,b=1 do (...)` 报 `SyntaxDiag::UnexpectedToken: Unexpected 'do'; expected 'for', 'while' or 'if'` → WIP 的 `loop_frame.h` `loopRowsOwnPlainState`/`loopTest`/`loopEnd` 改动无对象，**弃用（patch 只留档、不合入）**。
+- k>1 全 plain 元组 delivering 三形归宿：while → 端口槽行（`p_j5 rows 13`）；for（带/不带 while）→ 既有行（`p_rng`/`p_rng2 rows 26`，输出 `[(1, 3), (2, 5), (3, 7)]`）；if → 既有 `loop-deliver-filter`（旧路同输出）。`loop-deliver-plain-state` 整块删（含 `anyCountedState`/`plainTupleRows`/`plainTupleNamed`），拒绝 kinds −1、旧路入口少 1 kind；两形状 `p_w1`/`p_j1` 等一致；三数：接行种类 0、删旧手写 0、剩 6 处、旧路删 1。
+- 下一步：第 3 条（收集侧 k>1 plain 去每轮 `makeLoopStateShell`/`readLoopNextPlain`/`createLoopStateTuple`/stateSlot 状态元组与 Unpack/Make；状态词住端口槽，收集元素元组保留）；阶段④（含「请 p6 复核 unpack 端口语义」待列条）；⑤删旧路；⑥文档；整理 1–2 笔；换底届时尖；全读数（-Changed 默认 fast 对 422 表、四后端、`-Build profile`+`--gc kind=count` 两档）。
+
+## 2026-12-31T09:56+08:00 1218 派 lane-graph-fuse
+- 1218（refcount-default 第二位置，D-1231-82）：构造小对象不再另造临时数组（`shaped_operators.cpp#runConstruction`、`fvm/bytecode_semantics.h` 构造；`small-values-plan.cn.md` 段 0）；done：`alloc_small`/`spectral_norm`/`binary_trees` 每次构造堆分配次数减一、四后端不变、`-Changed` NEW 0。树 free-recorded（无本卡提交，从 `ae04ab8efa` 新开）。

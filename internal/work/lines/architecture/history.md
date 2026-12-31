@@ -425,3 +425,14 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - 配套：非数值元素二维数组 `b[0,1]`、`b[0]`、shape、numel、打印、相等都要对，进它自己的用例，缺哪补哪；stdlib-core array 表加一行。
 - **分两笔**：stack 算子+规则单独先合（**C-1216-1326**，绑 lane-stream-s3-fuse，枝 `lane/C-1216-1326-array-stack` 从现尖）；1316 用它、连同恢复的 1254 随后（卡 1316 do 已改，去掉「叠用现成 stack」「按 D-1231-75」字样，改引 D-1231-81/1326）。1316 的 `idx_batch::<T>`（T=array 展平/按批取）仍留 1316。
 - 421 与 1324 的情况决策者已知。
+
+## 2026-12-31T10:00+08:00 报点（02:00 UTC）
+- **D-1231-81**：1316 走 (A) → 新卡 **1326**（array 泛型 `stack` + jvp/转置/vmap/结构体元组切向规则；单核四后端共用；各行同形否则报错指行；零行 `[0,?]`；数值同走；非数值二维 下标/整行/shape/numel/打印/相等 用例；stdlib-core array 表一行；**单笔先合**），绑 lane-stream-s3-fuse @ refcount-base（枝 `lane/C-1216-1326-array-stack` 从 `ae04ab8efa`）；1316 用它+恢复 1254 随后（卡 do 已改，保留 `idx_batch::<T>`）。
+- **D-1231-82**：1286 等负责人两文件答复、不派；architecture 第 4 位改 **1282**（换底+对表）；refcount-default 第 2 位 **1218**；都等 heapUsed <26 且稳；到点用空闲 lane-loop-delivery（`compile-path-s4`）/lane-graph-fuse（`free-recorded`），先报 status/log 原文。
+- **D-1231-80**：1246 第二笔在跑（四项）。**1320** 第二笔构建过（636.1 s、exit 0）等 `-Changed`。422 records 落 `34cca7b147`。
+
+## 2026-12-31T09:54+08:00 1320 `-Changed` 5 新红一根因→修+换底
+- 09:36:36 `-Changed` fast（枝 `f2511d6bad`）：`[SUMMARY] total 10373 pass 10260 fail 39`、`[NEW] 5`——五条同一根因：生成 standalone C++ 的 `::camel::core::context::Context` 找不到 `camel::core::context` 命名空间（首笔删 `rtdata.h`/`handle.h` 对 `func.h` 的包含时带走了 `Context` 前向声明）。修法：generated 恒含的 `camel/rt.h` 自含 `camel/core/context/context_fwd.h`（不改生成文本、不碰 program.h），已折进首笔；`rebase --onto ae04ab8efa` → 现尖 `d9640d4bef`、底 `ae04ab8efa`、树净；正在新底重跑 `-Changed`（含 422 表）。
+
+## 2026-12-31T09:56+08:00 D-1231-82 补位：1282（defects 线）+ 1218（refcount-default）
+- 按 D-1231-82：1286 不派（等负责人两文件答复）；architecture 第四位改 **1282**、refcount-default 第二位 **1218**；堆 <26 时补。09:52 读 25.7（82%）→ 派：`lane-loop-delivery`→**C-1216-1282**（树 compile-path-s4，换底 `ae04ab8efa`；注意**该卡在 defects 线**，故 architecture 4/4 仍缺 1，候选 1317 等①②/1297 要静机/1286 被挡，已报决策者）；`lane-graph-fuse`→**C-1216-1218**（树 free-recorded，从 `ae04ab8efa` 新开，无本卡提交）。
