@@ -63,7 +63,8 @@ import { print } from debug
 import { avg_pool2d, avg_pool2d_grad, avg_pool2d_stated, batch_norm_train, batch_norm_train_grad, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, conv2d_stated, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { abs, add_stated, broadcast_like, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, ones_like, permute, pick_at, pow, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, softmax_grad, sqrt, subtract, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, unsqueeze, where, zeros, zeros_like } from tensor
 import { download, upload } from tiles
-import { is_array, is_float, is_same } from types
+import { is_array, is_float, is_same, ElementOf, StackOf, WithElement } from types
+import { stack } from array
 import { ruleset } from rewrite
 
 /// The type of the rule set this module is, marked `#ruleset` (`stdlib/rewrite.cml`): the mark the
@@ -1478,6 +1479,30 @@ export rule scatter_slice_t::<T>(dx: T[...], like: T[...], axis: int, start: int
 /// The cotangent of a copy is the cotangent: nothing moved.
 export rule copy_arr_t::<T, X>(xs: X) { copy_arr(xs) => func (ct: T[...]) {
     ct
+} }
+
+// ---- the transpose rule of a stack of rows ----
+
+/// The rows a stacked array was made of: the cotangent read along the first dimension, one row
+/// per position. A row has the element type of the rows type, so one cotangent position of the
+/// stack is one row; the count is a value here, so the answer leaves that extent open.
+func stack_rows::<A>(ct: StackOf<A>) => ElementOf<A>[] {
+    return range(0, len(ct), 1)->map<func (i: int) => ElementOf<A> {
+        ct[i]
+    }>
+}
+
+/// The cotangent of `stack(rows)` is the rows the cotangent's first dimension splits into: a stack
+/// copies each row's elements into one array in row order and computes nothing, so each cotangent
+/// position goes back to the row it was copied from, at the position it had in that row. A row of
+/// a struct or a tuple takes its cotangent member by member, as the rows type's tangent is the row
+/// of the members' tangents.
+///
+/// `T` is the cotangent's own element type and `A` the rows type the stack was handed, the two
+/// types a step's law is instantiated at: the cotangent's element first, then the operands. The
+/// cotangent's type is `StackOf<A>`, whose element is `T`; the rows it splits into are `A`'s rows.
+export rule stack_t::<T, A>(rows: A) { stack(rows) => func (ct: WithElement<StackOf<A>, T>) {
+    stack_rows::<A>(ct)
 } }
 
 // ---- the transpose rule of `append` ----

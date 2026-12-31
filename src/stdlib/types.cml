@@ -107,6 +107,29 @@ export type RowsOf<T> = match type T {
     case _ => T[?]
 }
 
+/// The rows of `Row` with none of them: `Row`'s own dimensions with a zero in front. The zero
+/// rows of a stack, where the rows type states that there are none.
+type ZeroRows<T> = match type T {
+    case E[...Dims] => E[0, ...Dims]
+    case E[...] => E[0, ...]
+    case _ => T[0]
+}
+
+/// The array a stack of rows answers: the rows type `A` with the row's dimensions kept and one
+/// dimension in front for the rows. `stack(rows: T[][])` answers `T[?, ?]` and `stack` of rows of
+/// `T[2]` answers `T[?, 2]` -- `RowsOf` of the row type -- because the rows count is a value.
+///
+/// A rows type that states its count answers it in front: the empty rows `T[][0]` stack to
+/// `T[0, ?]`, and `(f32[2])[0]` to `f32[0, 2]`. That is the one case `StackOf` answers differently
+/// from `RowsOf`, and it is the count the type states, not a value the transform knows.
+/// @example is_same::<StackOf<int[][]>, int[?, ?]>()    // true
+/// @example is_same::<StackOf<(f32[2])[]>, f32[?, 2]>()    // true
+/// @example is_same::<StackOf<(f32[2])[0]>, f32[0, 2]>()    // true
+export type StackOf<A> = match type A {
+    case Row[...Dims] when is_same::<A, Row[0]>() => ZeroRows<Row>
+    case Row[...Dims] => RowsOf<Row>
+}
+
 /// The ordinary parameters of a function type, as a type pack: `..ParamsOf<F>` writes them where a
 /// list of types is (the elements of a tuple); the `constas` parameters are not among them.
 /// @example is_same::<(...ParamsOf<(a: int, b: string) => bool>), (int, string)>()    // true

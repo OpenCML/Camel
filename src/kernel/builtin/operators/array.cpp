@@ -387,6 +387,7 @@ std::unordered_map<std::string, operator_t> getArrayOpsMap() {
         {"shape", __array_shape__},
         {"numel", __array_numel__},
         {"elements", __array_elements__},
+        {"stack", __array_stack__},
         {"to_bytes", __array_to_bytes__},
         // The reductions along an axis are not here: their URI is `tensor:sum_axis` and the five
         // beside it, implemented by the tensor module (`modules/tensor/ops/indexing.cpp`), and one
@@ -450,6 +451,7 @@ void declareArrayOperatorFacts() {
             {"numel", true},
             {"dim", true},
             {"elements", true},
+            {"stack", true},
             {"to_bytes", true},
             {"sum_axis", true},
             {"mean_axis", true},
