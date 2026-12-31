@@ -891,3 +891,21 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-31T10:31+08:00 fsh-dev 已由决策者侧并完（10:22/10:26），尖 `3cb14ce5a9`
 - merge-seat-1 核：`origin/integration`=`3cb14ce5a96f`（`Merge fsh-dev into integration`，p1 `30ff71d6b5`、p2 `17fb5f28ab`）；`30ff71d6b5` = p1 `48137c2859` + p2 `4de394f50f`；fsh-dev 又长出 `bd5d5454ba`（`oversight: the memory reminders claim only what was measured`）并入 `3cb14ce5a9`；全部 `internal/tools/camel-oversight/`、无编译输入；`is-ancestor origin/fsh-dev origin/integration` rc=0、`integration..fsh-dev=0`、`fsh-dev..integration=2`（这两笔并合），merge-base `17fb5f28ab`。seat 未跑 merge-batch、未起晋级、树净待命。**无待合**。
 - 以后派快车道前先 `git ls-remote`/`is-ancestor` 看是不是已被并（这次 10:28 派时人家 10:22/10:26 已并完）。
+
+## 2026-12-31T10:38+08:00 10:38 检查：堆 25.1（80%）@10:32；1282 落；1246 第二笔 `28632ab42c`
+- 读数（10:32）：堆 **25.1/31.4（80%）**（25.8@10:22 → 25.1；<26）；dev 9/9 满（1246/1269/1326/850/1218/1282→已交回/1320/1154/1301）+ p6 buffer 已结束；`origin/integration`=`ed26f6fe68`（1282 落）、`develop`=`538e21dc31`、主检出干净在 develop 落后 0；fsh-dev `17fb5f28a` 已并（`notLanded 0`）。
+- 1282：落 `ed26f6fe68`（p1 `593d2de89f`、p2 `603c87a139`、builds 0、no compile、moved 9227→9227）、卡关、解绑 lane-loop-delivery（会话 `8dd95a96` 请决策者结束）。
+- 1246：第二笔 **`28632ab42c`** 在枝 `lane/C-1216-1246-one-builder`（树净），run `7508-…` 10:31:34 构建中；1218 `-Changed` run `26688-…` 10:30:19 plan 中；1326 run `46656-…` 10:32:50 starting；1154 run `45816-…` 10:32:43；1301 run `15316-…` 10:32:33；850 读 c1（D-1231-90）中。
+- 排 10:50 检查（堆/850 读数/1246 第二笔/1218 `-Changed`/1326 交回）。
+
+## 2026-12-31T10:45+08:00 补 2 条到 9 条上限：1256（p6-audit）、1314（exec-unify）；堆 25.4（81%）
+- 10:42 提醒：dev 7/14（1218/1282 交回后）、堆 25.4/31.4（81%）、空槽 7。按 D-1231-88「最多 9 条 dev、≥26 不再加」补 2 条到 9：**lane-p6-audit→C-1216-1256**（count-mode 树，新枝 `lane/C-1216-1256-label-block-body`）、**lane-exec-unify→C-1216-1314**（prl-each 树，新枝 `lane/C-1216-1314-agree-with-fvm`）；均起自 `ed26f6fe68`。**4 个原空位逻辑不变（≤9 条，不追到 14）**。
+- architecture 第 4 条暂无就绪卡：1297 要安静宿主（现负载 30、不可定论）、1316 等 1326 的 stack 首笔落、1317 在 1316 后、1286 停着等决策者答复；tools 线 `cards.toml` 0 张开卡（所以「tools 该有 1 条」无卡可派）。等 1326 首笔落 → 1326 落定即派 1316。
+- 在跑 9 条：1246/1269/1326/850/1320/1154/1301/1256/1314 + 1218 编译批（merge-seat-1）+ 席位待命。
+
+## 2026-12-31T10:50+08:00 D-1231-91：architecture 先 3 条；tools 暂不开卡
+- 决策者：architecture 先 3 条，1326 首笔合入就派 1316；**tools 线现在不开卡**（堆只容 9 条时名额先给编译器的活；恢复 14 条后他把工具侧待办放进任务池再补）；1256、1314 接得对。
+
+## 2026-12-31T10:50+08:00 文档批前留存清理：internal 85017→84668
+- 检查 `check-internal-size`：85017 lines **超帽 17**（1201 早先清到 84942，后续条目涨上来）→ 按 `internal/README.md`「留存」清理：① `internal/reports/2026-12-30-promotion-reds-cards.tsv`（153 行；423 已发布、发布时已读卡表）复制到 `D:\Projects\Camel-Archive\internal\reports\` 后删；② `2026-12-29-daily-all-935fe06ca0-{compare-vs-12-27.txt,reds.tsv,record.json}`（186 行；12-29 旧日，archive 已有同件、record 以树内版覆盖）归档后删。清后 **84668**（297 文件），余 332 行。
+- 文档批（histories 6 文件）随即合并推到 `90a0e58d6f` 上。
