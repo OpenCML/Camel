@@ -77,6 +77,11 @@ case = "../../../cases/trans/nested/confusion.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["confusion x=1.0 d=1.0"]
+known_fail = ["nvm", "fvm", "jit", "prl"]
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that closes over a moving capture is left to the run-time operator, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through `first_with_as_param`)"
+known_fail_reason = "the program refuses at the `grad(...)` call in the case's `outer` in user code (exit 1), with `READING_REFUSAL` for `jvp` cause `callee`: `transforms: jvp cannot differentiate through a function value that closes over a value being differentiated (the function inside grad(...) captures a value that is being differentiated here, and the lift has no place for the capture's direction: differentiating grad(...) again would answer a derivative that ignores that the capture moves)`. It no longer prints a number: the lift copies `first_with_as_param` of the moving-capture closure for the run-time operator, which reads the captured values and drops their directions, so the outer gradient would print a number that ignores the capture."
+known_fail_ends_when = { prints = "confusion x=1.0 d=1.0" }
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 1.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.confusion_two_captures"
@@ -86,10 +91,10 @@ case = "../../../cases/trans/nested/confusion_two_captures.cml"
 backends = ["nvm", "fvm"]
 expect_stdout_contains = ["confusion_two_captures x=1.0 d=10.0"]
 known_fail = ["nvm", "fvm"]
-known_fail_owner = "lane-defects (the lift now lifts both moving captures `p` and `q`; the split of the outer lift refuses at `jvp_of_outer__first_with_as_param` with cause `residual`; fix in `src/stdlib/transforms/split.cpp`)"
-known_fail_reason = "the lift no longer refuses: `vjp(h)` reaches the split of the outer lift, and that split refuses before any number is printed -- `READING_REFUSAL {\"transform\":\"split\",\"function\":\"jvp_of_outer__first_with_as_param\",\"cause\":\"residual\"}` -- the forward half of the outer lift does not compute a value the cut carries, so `split_transpose(jvp(h))` answers `transforms: split has no rule for this function` at the `grad` call in `src/stdlib/vjp.cml` (line 192). The two moving captures (`p = x + 1`, `q = 2 * x`) are no longer the refusal; the wall is now the split's residual selection."
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that closes over a moving capture is left to the run-time operator, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through `first_with_as_param`)"
+known_fail_reason = "the program refuses at the `grad(...)` call in the case's `outer` in user code (exit 1), with `READING_REFUSAL` for `jvp` cause `callee`: `transforms: jvp cannot differentiate through a function value that closes over a value being differentiated (the function inside grad(...) captures a value that is being differentiated here, and the lift has no place for the capture's direction: differentiating grad(...) again would answer a derivative that ignores that the capture moves)`. It no longer prints a number: the lift copies `first_with_as_param` of the moving-capture closure for the run-time operator, which reads the captured values and drops their directions, so the outer gradient would print a number that ignores the capture."
 known_fail_ends_when = { prints = "confusion_two_captures x=1.0 d=10.0" }
-known_fail_note = "criterion ④ with two captures. The expected answer is 10 (`d/dx (x+1)(3x+1)` at x=1); a lift that drops `q`'s direction answers 4 and one that drops `p`'s answers 6. Run 20261230_170824_6104_uab9 (build a716c52610) prints nothing on nvm and fvm: stderr carries the split `READING_REFUSAL` and the `transforms: split has no rule for this function` error at `stdlib/vjp.cml:192:19`."
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 10.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.nest_quartic_forward"
@@ -163,10 +168,10 @@ case = "../../../cases/trans/nested/zero_argument_linear_half.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["zero_arg_linear_half d=2.0"]
 known_fail = ["nvm", "fvm", "jit", "prl"]
-known_fail_owner = "lane-reds-448 (the flatten now lifts the capture; the remaining wall is the cut's second half, whose direction port is not read; fix in src/stdlib/transforms/split.cpp)"
-known_fail_reason = "the outer gradient prints 1.0 instead of 2.0: the inner cut's linear half now has the shape `(float) => float` (the moving capture's direction), but the cut's second half (graph 613) builds its body as three residual-closure calls applied to a constant float 1.0 instead of through its direction port, so the linear half is a constant map and its transpose (graph 688) answers a constant, dropping the computed cotangent; the outer backward half's `mul_tangent(x, v, seed, pullback(seed))` gets the constant cotangent and the reading is the inner derivative `d/dy (y * x) = x = 1` alone. `nested.confusion` answers its right 1.0 only because there `d(value)/dx = 0` (the inner answer is the constant 1), so it is not evidence that this shape is right."
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that closes over a moving capture is left to the run-time operator, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through `first_with_as_param`)"
+known_fail_reason = "the program refuses at the `grad(...)` call in the case's `outer` in user code (exit 1), with `READING_REFUSAL` for `jvp` cause `callee`: `transforms: jvp cannot differentiate through a function value that closes over a value being differentiated (the function inside grad(...) captures a value that is being differentiated here, and the lift has no place for the capture's direction: differentiating grad(...) again would answer a derivative that ignores that the capture moves)`. It no longer prints a number: the lift copies `first_with_as_param` of the moving-capture closure for the run-time operator, which reads the captured values and drops their directions, so the outer gradient would print a number that ignores the capture."
 known_fail_ends_when = { prints = "zero_arg_linear_half d=2.0" }
-known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is how the cut's second half carries the direction, not in the case."
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.grad_capture_v1"
@@ -176,10 +181,10 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["grad_capture_v1 x=1.0 d=2.0"]
 known_fail = ["nvm", "fvm", "jit", "prl"]
-known_fail_owner = "lane-reds-448 (the flatten now lifts the inner closure's moving captures; the remaining wall is the cut's second half, whose direction port is not read; fix in src/stdlib/transforms/split.cpp)"
-known_fail_reason = "the outer gradient prints v instead of v + x * dv/dx: the inner closure's moving capture x is lifted and the inner cut's linear half now takes the direction `(float) => float`, but the cut's second half (graph 613) builds its body as three residual-closure calls applied to a constant float 1.0 instead of through its direction port, so the linear half is a constant map and its transpose (graph 688) answers a constant, dropping the computed cotangent; the outer backward half's `mul_tangent(x, v, seed, pullback(seed))` gets a constant cotangent, and the reading is the inner derivative alone (1.0) where the hand-derived value is 2.0."
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that closes over a moving capture is left to the run-time operator, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through `first_with_as_param`)"
+known_fail_reason = "the program refuses at the `grad(...)` call in the case's `outer` in user code (exit 1), with `READING_REFUSAL` for `jvp` cause `callee`: `transforms: jvp cannot differentiate through a function value that closes over a value being differentiated (the function inside grad(...) captures a value that is being differentiated here, and the lift has no place for the capture's direction: differentiating grad(...) again would answer a derivative that ignores that the capture moves)`. It no longer prints a number: the lift copies `first_with_as_param` of the moving-capture closure for the run-time operator, which reads the captured values and drops their directions, so the outer gradient would print a number that ignores the capture."
 known_fail_ends_when = { prints = "grad_capture_v1 x=1.0 d=2.0" }
-known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is how the cut's second half carries the direction, not in the case."
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.grad_capture_v2"
@@ -189,10 +194,10 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["grad_capture_v2 x=1.0 d=3.0"]
 known_fail = ["nvm", "fvm", "jit", "prl"]
-known_fail_owner = "lane-reds-448 (the flatten now lifts the inner closure's moving captures; the remaining wall is the cut's second half, whose direction port is not read; fix in src/stdlib/transforms/split.cpp)"
-known_fail_reason = "the outer gradient prints v instead of v + x * dv/dx: the inner closure's moving capture x is lifted and the inner cut's linear half now takes the direction `(float) => float`, but the cut's second half (graph 613) builds its body as three residual-closure calls applied to a constant float 1.0 instead of through its direction port, so the linear half is a constant map and its transpose (graph 688) answers a constant, dropping the computed cotangent; the outer backward half's `mul_tangent(x, v, seed, pullback(seed))` gets a constant cotangent, and the reading is the inner derivative alone (2.0) where the hand-derived value is 3.0."
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that closes over a moving capture is left to the run-time operator, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through `first_with_as_param`)"
+known_fail_reason = "the program refuses at the `grad(...)` call in the case's `outer` in user code (exit 1), with `READING_REFUSAL` for `jvp` cause `callee`: `transforms: jvp cannot differentiate through a function value that closes over a value being differentiated (the function inside grad(...) captures a value that is being differentiated here, and the lift has no place for the capture's direction: differentiating grad(...) again would answer a derivative that ignores that the capture moves)`. It no longer prints a number: the lift copies `first_with_as_param` of the moving-capture closure for the run-time operator, which reads the captured values and drops their directions, so the outer gradient would print a number that ignores the capture."
 known_fail_ends_when = { prints = "grad_capture_v2 x=1.0 d=3.0" }
-known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 3.0. The wall is how the cut's second half carries the direction, not in the case."
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 3.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.grad_capture_v3"
@@ -202,10 +207,10 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["grad_capture_v3 x=1.0 d=4.0"]
 known_fail = ["nvm", "fvm", "jit", "prl"]
-known_fail_owner = "lane-reds-448 (the flatten now lifts the inner closure's moving captures; the remaining wall is the cut's second half, whose direction port is not read; fix in src/stdlib/transforms/split.cpp)"
-known_fail_reason = "the outer gradient prints v instead of v + x * dv/dx: the inner closure's moving capture x is lifted and the inner cut's linear half now takes the direction `(float) => float`, but the cut's second half (graph 613) builds its body as three residual-closure calls applied to a constant float 1.0 instead of through its direction port, so the linear half is a constant map and its transpose (graph 688) answers a constant, dropping the computed cotangent; the outer backward half's `mul_tangent(x, v, seed, pullback(seed))` gets a constant cotangent, and the reading is the inner derivative alone (2.0) where the hand-derived value is 4.0."
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that closes over a moving capture is left to the run-time operator, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through `first_with_as_param`)"
+known_fail_reason = "the program refuses at the `grad(...)` call in the case's `outer` in user code (exit 1), with `READING_REFUSAL` for `jvp` cause `callee`: `transforms: jvp cannot differentiate through a function value that closes over a value being differentiated (the function inside grad(...) captures a value that is being differentiated here, and the lift has no place for the capture's direction: differentiating grad(...) again would answer a derivative that ignores that the capture moves)`. It no longer prints a number: the lift copies `first_with_as_param` of the moving-capture closure for the run-time operator, which reads the captured values and drops their directions, so the outer gradient would print a number that ignores the capture."
 known_fail_ends_when = { prints = "grad_capture_v3 x=1.0 d=4.0" }
-known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 4.0. The wall is how the cut's second half carries the direction, not in the case."
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 4.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.grad_capture_v4"
@@ -215,10 +220,10 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["grad_capture_v4 x=1.0 d=2.0"]
 known_fail = ["nvm", "fvm", "jit", "prl"]
-known_fail_owner = "lane-reds-448 (the flatten now lifts the inner closure's moving captures; the remaining wall is the cut's second half, whose direction port is not read; fix in src/stdlib/transforms/split.cpp)"
-known_fail_reason = "the outer gradient prints v instead of v + x * dv/dx: the inner closure's moving capture x is lifted and the inner cut's linear half now takes the direction `(float) => float`, but the cut's second half (graph 613) builds its body as three residual-closure calls applied to a constant float 1.0 instead of through its direction port, so the linear half is a constant map and its transpose (graph 688) answers a constant, dropping the computed cotangent; the outer backward half's `mul_tangent(x, v, seed, pullback(seed))` gets a constant cotangent, and the reading is the inner derivative alone (1.0) where the hand-derived value is 2.0."
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that closes over a moving capture is left to the run-time operator, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through `first_with_as_param`)"
+known_fail_reason = "the program refuses at the `grad(...)` call in the case's `outer` in user code (exit 1), with `READING_REFUSAL` for `jvp` cause `callee`: `transforms: jvp cannot differentiate through a function value that closes over a value being differentiated (the function inside grad(...) captures a value that is being differentiated here, and the lift has no place for the capture's direction: differentiating grad(...) again would answer a derivative that ignores that the capture moves)`. It no longer prints a number: the lift copies `first_with_as_param` of the moving-capture closure for the run-time operator, which reads the captured values and drops their directions, so the outer gradient would print a number that ignores the capture."
 known_fail_ends_when = { prints = "grad_capture_v4 x=1.0 d=2.0" }
-known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is how the cut's second half carries the direction, not in the case."
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.grad_capture_v5"
@@ -228,10 +233,10 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["grad_capture_v5 x=1.0 d=3.0"]
 known_fail = ["nvm", "fvm", "jit", "prl"]
-known_fail_owner = "lane-reds-448 (the flatten now lifts the inner closure's moving captures; the remaining wall is the cut's second half, whose direction port is not read; fix in src/stdlib/transforms/split.cpp)"
-known_fail_reason = "the outer gradient prints v instead of v + x * dv/dx: the inner closure's moving capture x is lifted and the inner cut's linear half now takes the direction `(float) => float`, but the cut's second half (graph 613) builds its body as three residual-closure calls applied to a constant float 1.0 instead of through its direction port, so the linear half is a constant map and its transpose (graph 688) answers a constant, dropping the computed cotangent; the outer backward half's `mul_tangent(x, v, seed, pullback(seed))` gets a constant cotangent, and the reading is the inner derivative alone (2.0) where the hand-derived value is 3.0."
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that closes over a moving capture is left to the run-time operator, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through `first_with_as_param`)"
+known_fail_reason = "the program refuses at the `grad(...)` call in the case's `outer` in user code (exit 1), with `READING_REFUSAL` for `jvp` cause `callee`: `transforms: jvp cannot differentiate through a function value that closes over a value being differentiated (the function inside grad(...) captures a value that is being differentiated here, and the lift has no place for the capture's direction: differentiating grad(...) again would answer a derivative that ignores that the capture moves)`. It no longer prints a number: the lift copies `first_with_as_param` of the moving-capture closure for the run-time operator, which reads the captured values and drops their directions, so the outer gradient would print a number that ignores the capture."
 known_fail_ends_when = { prints = "grad_capture_v5 x=1.0 d=3.0" }
-known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 3.0. The wall is how the cut's second half carries the direction, not in the case."
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 3.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.grad_capture_v6"
@@ -241,10 +246,10 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["grad_capture_v6 x=1.0 d=2.0"]
 known_fail = ["nvm", "fvm", "jit", "prl"]
-known_fail_owner = "lane-reds-448 (the flatten now lifts the inner closure's moving captures; the remaining wall is the cut's second half, whose direction port is not read; fix in src/stdlib/transforms/split.cpp)"
-known_fail_reason = "the outer gradient prints v instead of v + x * dv/dx: the inner closure's moving capture x is lifted and the inner cut's linear half now takes the direction `(float) => float`, but the cut's second half (graph 613) builds its body as three residual-closure calls applied to a constant float 1.0 instead of through its direction port, so the linear half is a constant map and its transpose (graph 688) answers a constant, dropping the computed cotangent; the outer backward half's `mul_tangent(x, v, seed, pullback(seed))` gets a constant cotangent, and the reading is the inner derivative alone (1.0) where the hand-derived value is 2.0."
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that closes over a moving capture is left to the run-time operator, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through `first_with_as_param`)"
+known_fail_reason = "the program refuses at the `grad(...)` call in the case's `outer` in user code (exit 1), with `READING_REFUSAL` for `jvp` cause `callee`: `transforms: jvp cannot differentiate through a function value that closes over a value being differentiated (the function inside grad(...) captures a value that is being differentiated here, and the lift has no place for the capture's direction: differentiating grad(...) again would answer a derivative that ignores that the capture moves)`. It no longer prints a number: the lift copies `first_with_as_param` of the moving-capture closure for the run-time operator, which reads the captured values and drops their directions, so the outer gradient would print a number that ignores the capture."
 known_fail_ends_when = { prints = "grad_capture_v6 x=1.0 d=2.0" }
-known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is how the cut's second half carries the direction, not in the case."
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.grad_capture_v7"
@@ -254,10 +259,10 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["grad_capture_v7 x=1.0 d=2.0"]
 known_fail = ["nvm", "fvm", "jit", "prl"]
-known_fail_owner = "lane-reds-448 (the flatten now lifts the inner closure's moving captures; the remaining wall is the cut's second half, whose direction port is not read; fix in src/stdlib/transforms/split.cpp)"
-known_fail_reason = "the outer gradient prints v instead of v + x * dv/dx: the inner closure's moving capture x is lifted and the inner cut's linear half now takes the direction `(float) => float`, but the cut's second half (graph 613) builds its body as three residual-closure calls applied to a constant float 1.0 instead of through its direction port, so the linear half is a constant map and its transpose (graph 688) answers a constant, dropping the computed cotangent; the outer backward half's `mul_tangent(x, v, seed, pullback(seed))` gets a constant cotangent, and the reading is the inner derivative alone (1.0) where the hand-derived value is 2.0."
+known_fail_owner = "lane-defects (the lift refuses by name where it would drop a moving capture's direction: a function value that closes over a moving capture is left to the run-time operator, which reads the captured values and drops their directions; the reading arrives once the lift carries the closure's directions through `first_with_as_param`)"
+known_fail_reason = "the program refuses at the `grad(...)` call in the case's `outer` in user code (exit 1), with `READING_REFUSAL` for `jvp` cause `callee`: `transforms: jvp cannot differentiate through a function value that closes over a value being differentiated (the function inside grad(...) captures a value that is being differentiated here, and the lift has no place for the capture's direction: differentiating grad(...) again would answer a derivative that ignores that the capture moves)`. It no longer prints a number: the lift copies `first_with_as_param` of the moving-capture closure for the run-time operator, which reads the captured values and drops their directions, so the outer gradient would print a number that ignores the capture."
 known_fail_ends_when = { prints = "grad_capture_v7 x=1.0 d=2.0" }
-known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is how the cut's second half carries the direction, not in the case."
+known_fail_note = "The marker states the reading that ends it: the case is marked red until it prints the hand-derived 2.0. The wall is the lift carrying the closure's directions, not the case; the expected reading is unchanged."
 
 [[tests]]
 name = "nested.range_param_tangent_slot"

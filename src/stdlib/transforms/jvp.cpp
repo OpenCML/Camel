@@ -7120,6 +7120,24 @@ std::optional<bool> JvpLift::liftOper(
         }
     }
     const auto *body = nodeBodyOrNull<camel::runtime::GCOperBody>(function, ref);
+    // A transform this lift asks for a function value answers its refusal by name in the same
+    // record the outer lift answers. Carry it up as this lift's refusal: a fallback to the
+    // run-time operator would hand on a value the nested transform refused to build, and the
+    // program would print a number its refusal said would not be answered. A nested build that
+    // answered nothing without a record (a shape the lift does not have) is still a fallback.
+    const auto carryNestedRefusal = [&](const WalkStop &stop) -> bool {
+        if (stop.construct.empty() && stop.why.empty() && stop.sentence.empty() &&
+            stop.uri.empty()) {
+            return false;
+        }
+        refusal.stop = stop;
+        os << "REINTERP jvp function=" << name << " skip=" << refusalCauseName(RefusalCause::Callee)
+           << '\n';
+        noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+        discardBranches();
+        fail(refusal);
+        return true;
+    };
     // The operators whose lifts read the code of the function they are handed are one table, both
     // directions (`lifted_operator.h`): a node is one of them by the id the operator table gave
     // it, not by URI text, and a node that names no operator carries `kNoOper`, which is in none.
@@ -7227,6 +7245,9 @@ std::optional<bool> JvpLift::liftOper(
                             os);
                         if (split.forward == nullptr || split.backward == nullptr ||
                             !split.program) {
+                            if (carryNestedRefusal(split.stop)) {
+                                return false;
+                            }
                             return false;
                         }
                         rt::ProgramHold forwardProgram = stageSplitPullback(*context, split);
@@ -7264,6 +7285,10 @@ std::optional<bool> JvpLift::liftOper(
                             root.getAs<::Function>()->releaseCount();
                             return built;
                         }();
+                        if (liftedForward.graph == nullptr &&
+                            carryNestedRefusal(liftedForward.stop)) {
+                            return false;
+                        }
                         if (liftedForward.graph == nullptr ||
                             liftedForward.graph->funcType() == nullptr ||
                             !liftedForward.graph->funcType()->equals(answered.type)) {
@@ -7333,6 +7358,10 @@ std::optional<bool> JvpLift::liftOper(
                                                 root.getAs<::Function>()->releaseCount();
                                                 return built;
                                             }();
+                                            if (sourceLift.graph == nullptr &&
+                                                carryNestedRefusal(sourceLift.stop)) {
+                                                return false;
+                                            }
                                             if (sourceLift.graph != nullptr) {
                                                 emitted = emitForwardBind(
                                                     sourceLift.graph,
@@ -7428,6 +7457,10 @@ std::optional<bool> JvpLift::liftOper(
                                         sourceLift =
                                             buildJvpGraph(context, g, os, state.family, false, 0);
                                     }
+                                    if (sourceLift.graph == nullptr &&
+                                        carryNestedRefusal(sourceLift.stop)) {
+                                        return std::optional<bool>(false);
+                                    }
                                     if (sourceLift.graph != nullptr) {
                                         emitted = emitForwardBind(
                                             sourceLift.graph,
@@ -7469,6 +7502,10 @@ std::optional<bool> JvpLift::liftOper(
                                                     root.getAs<::Function>()->releaseCount();
                                                     return built;
                                                 }();
+                                                if (sourceLift.graph == nullptr &&
+                                                    carryNestedRefusal(sourceLift.stop)) {
+                                                    return std::optional<bool>(false);
+                                                }
                                                 if (sourceLift.graph != nullptr) {
                                                     emitted = emitForwardBind(
                                                         sourceLift.graph,
@@ -7557,6 +7594,55 @@ std::optional<bool> JvpLift::liftOper(
                     const auto bound = rt::bindOf(function, g);
                     return bound.has_value() && !bound->captures.empty();
                 }();
+                // A transform whose function value closes over a value that has a direction in
+                // this lift, and that the lift leaves to the run-time operator, loses that
+                // direction: the run-time operator reads the captured values, not their
+                // directions. The program would go on to print a derivative that ignores the
+                // capture. Refuse by name at the transform; a capture whose direction is zero
+                // here (a constant, a value the lift does not move) loses nothing and the
+                // run-time operator still answers it.
+                const auto movingCapturesOf = [&](gc_node_ref_t value) {
+                    gc_node_ref_t inner = value;
+                    for (int depth = 0; depth < 2; ++depth) {
+                        const auto *const gb = function.nodeBodyAs<rt::GCOperBody>(inner);
+                        if (gb == nullptr ||
+                            gb->oper !=
+                                camel::transforms::primalOperator(
+                                    camel::transforms::LiftedOperatorKind::FirstWithAsParam)) {
+                            break;
+                        }
+                        const auto args = function.normInputsOf(inner);
+                        if (args.size() != 1) {
+                            break;
+                        }
+                        inner = args.front();
+                    }
+                    std::vector<gc_node_ref_t> moving;
+                    if (const auto bound = rt::bindOf(function, inner); bound.has_value()) {
+                        for (gc_node_ref_t member : bound->captures) {
+                            if (member < mayMove.size() && mayMove[member]) {
+                                moving.push_back(member);
+                            }
+                        }
+                    }
+                    return moving;
+                };
+                if (const auto moving = movingCapturesOf(operands.front()); !moving.empty()) {
+                    refusal.stop.origin = static_cast<camel::source::origin_id_t>(
+                        function.nodeOrigin(operands.front()));
+                    refusal.stop.construct =
+                        "a function value that closes over a value being differentiated";
+                    refusal.stop.why =
+                        "the function inside `grad(...)` captures a value that is being "
+                        "differentiated here, and the lift has no place for the capture's "
+                        "direction: differentiating `grad(...)` again would answer a derivative "
+                        "that ignores that the capture moves";
+                    os << "REINTERP jvp function=" << name
+                       << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+                    noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+                    discardBranches();
+                    return std::optional<bool>(fail(refusal));
+                }
                 if (!closureOperand && liftPair.has_value() &&
                     liftPair->kind == camel::transforms::LiftedOperatorKind::SplitTranspose &&
                     answered.type != nullptr && !answered.pair) {
