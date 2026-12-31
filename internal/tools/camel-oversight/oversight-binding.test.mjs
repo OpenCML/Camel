@@ -87,7 +87,7 @@ const bind = (table, agent, slot, lane) => applyEntry(table, { kind: 'bind', at:
 // ---- the lanes-below rule -------------------------------------------------------------------
 const rule = RULES.find((r) => r.id === 'lanes-below')
 const waiting = { memo: { front: { waiting: ['C-1-1'] } } }
-const verdict = (devRunning, bufferRunning, lines = waiting) => {
+const verdict = (devRunning, bufferRunning, lines = waiting, memory = undefined) => {
     const table = new Map()
     const members = []
     for (let i = 0; i < devRunning; i += 1) {
@@ -97,13 +97,15 @@ const verdict = (devRunning, bufferRunning, lines = waiting) => {
     for (let i = 0; i < bufferRunning; i += 1) members.push(child(`b${i}`))
     const placed = classify(members, table)
     const lanes = { running: members.length, total: members.length, slots: placed.slots, lanes: placed.members }
-    return rule.check({ m: {}, lanes, lines, limits: DEFAULT_LIMITS })
+    return rule.check({ m: {}, lanes, lines, limits: DEFAULT_LIMITS, memory })
 }
 check('the limit is fourteen development slots and the old names are gone', DEFAULT_LIMITS.devSlots === 14 && !('minLanes' in DEFAULT_LIMITS) && !('maxLanes' in DEFAULT_LIMITS))
 check('13 dev slots running with buffer children: fires', verdict(13, 4) !== null)
 check('14 dev slots running: does not fire', verdict(14, 0) === null)
 check('14 dev slots running with buffer children: does not fire', verdict(14, 3) === null)
 check('buffer children do not make up for empty dev slots', verdict(3, 9) !== null)
+check('a heap near its limit: no lane is asked for', verdict(3, 0, waiting, { heapUsed: 84, heapLimit: 100 }) === null)
+check('a heap with room: lanes are asked for', verdict(3, 0, waiting, { heapUsed: 75, heapLimit: 100 }) !== null)
 {
     const v = verdict(13, 4)
     check('the text names the dev count and that the buffer is not counted', v && v.text.includes('13/14') && v.text.includes('缓冲') && v.text.includes('不计入'), v && v.text)
