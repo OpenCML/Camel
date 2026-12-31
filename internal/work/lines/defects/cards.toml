@@ -27,7 +27,7 @@ done = "同例四后端按序打印 1 2；内联不再报 effect node；标签�
 
 [[card]]
 id = "C-1216-1269"
-do = "1225 余步：动捕获 lifted 闭包链结果绑成 BIND(code_dirs over (captures,directions))（jvp lift，1177 路，1196 同处）+ split 源闭包按 (values,directions) 对半；四后端 d=2、快层 NEW 0；落地时一并拆掉 1321 的抬升处拒与 8 例登记（grad_capture_v1..v7+confusion）并改回数值。"
+do = "1225 余步：动捕获 lifted 闭包链结果绑成 BIND(code_dirs over (captures,directions))（jvp lift，1177/1196 同处）+ split 源闭包按 (values,directions) 对半；四后端 d=2、快层 NEW 0；落地拆 1321 拒与 8 例登记（grad_capture_v1..v7+confusion）并改回数值。"
 done = "四后端 d=2/逐行一致；新建/改动用例与规则 29（含 1225 交回列出的 28+4 待改）；-Changed 对届时表 NEW 0；规则 30；树净/底/尖/merge-tree；落地时拆 1321 拒与 8 例登记。从 fecc22864d 或 T 起。"
 
 [[card]]
@@ -92,5 +92,5 @@ done = "仍红→根因+修好；转绿→读数+关闭理由。"
 
 [[card]]
 id = "C-1216-1321"
-do = "抬升接函数值的算子（first_with_as_param 类）：其函数值捕获了在本次抬升有非零方向的值、抬升后闭包却没带→在抬升处按名拒（transform=jvp+用户代码位置，人话句）；jvp 吞拒 5→1 处上抛；grad_capture_v1..v7 与 nested.confusion 同拒并登记至 1269；-Changed 里原答对今被拒只 nested.confusion→单独合+起晋级，多出先停。"
+do = "抬升接函数值的算子（first_with_as_param 类）：其函数值捕获了本次抬升有非零方向的值、闭包却没带→在抬升处按名拒（transform=jvp+用户代码位置，人话句）；jvp 吞拒 5→1 处上抛；grad_capture_v1..v7+confusion 同拒登记至 1269；-Changed 原答对今被拒只 nested.confusion→单独合+起晋级，多出先停。"
 done = "8 例按名拒 exit 1 且句指用户代码；常数/零方向捕获照算；-Changed 原答对今被拒名单只 nested.confusion；规则 29/30；树净/底/尖/merge-tree。"
