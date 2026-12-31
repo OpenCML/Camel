@@ -6408,6 +6408,31 @@ bool Builder::adoptCatalogueImports(
     return prepareCatalogueImports(module, record) && noteCatalogueImports(module, record);
 }
 
+std::vector<compile_graph_ptr_t> Builder::declaredFunctionGraphsOf(const ModuleUnit &unit) {
+    std::vector<compile_graph_ptr_t> graphs;
+    for (const auto &declaration : unit.declarations) {
+        if (declaration != nullptr && declaration->graph != nullptr &&
+            camel::runtime::isValid(declaration->graph->graphId())) {
+            graphs.push_back(declaration->graph);
+        }
+    }
+    std::sort(
+        graphs.begin(),
+        graphs.end(),
+        [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
+            return graphNumber(a->graphId()) < graphNumber(b->graphId());
+        });
+    graphs.erase(
+        std::unique(
+            graphs.begin(),
+            graphs.end(),
+            [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
+                return graphNumber(a->graphId()) == graphNumber(b->graphId());
+            }),
+        graphs.end());
+    return graphs;
+}
+
 bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     if (program_ == nullptr || context_ == nullptr || unit.module == nullptr) {
         return false;
@@ -6527,42 +6552,19 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     if (!ambientPrelude) {
         camel::compile::cache::UnitInterface settled;
         std::string detail;
-        if (!camel::compile::cache::unitInterfaceFromExports(
-                *unit.module,
+        if (!settledInterfaceFacts(
+                unit,
                 context_ != nullptr ? context_->moduleIdentity(*unit.module) : unit.module->name(),
-                exports(),
                 declared,
                 settled,
                 detail)) {
             return false;
         }
-        settled.templates    = templateInterfaceFacts(unit);
-        settled.declarations = declarationInterfaceFacts(unit, true);
         // A unit whose declared graphs the record carries no body for (the ambient prelude): the
         // settled interface holds the function facts of those graphs, read from the declared graphs
         // as the writer read them from the built ones.
         if (!declared.empty()) {
-            std::vector<compile_graph_ptr_t> declaredGraphs;
-            for (const auto &declaration : unit.declarations) {
-                if (declaration != nullptr && declaration->graph != nullptr &&
-                    camel::runtime::isValid(declaration->graph->graphId())) {
-                    declaredGraphs.push_back(declaration->graph);
-                }
-            }
-            std::sort(
-                declaredGraphs.begin(),
-                declaredGraphs.end(),
-                [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
-                    return graphNumber(a->graphId()) < graphNumber(b->graphId());
-                });
-            declaredGraphs.erase(
-                std::unique(
-                    declaredGraphs.begin(),
-                    declaredGraphs.end(),
-                    [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
-                        return graphNumber(a->graphId()) == graphNumber(b->graphId());
-                    }),
-                declaredGraphs.end());
+            const std::vector<compile_graph_ptr_t> declaredGraphs = declaredFunctionGraphsOf(unit);
             if (declaredGraphs.size() != declared.size()) {
                 return false;
             }
@@ -7119,27 +7121,7 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
     const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
     // The arrangement fact each declared function's body gives its callers is known here, even
     // when the unit itself is not one the cache can carry: its bodies have all been built by now.
-    std::vector<compile_graph_ptr_t> declaredGraphs;
-    for (const auto &declaration : unit.declarations) {
-        if (declaration != nullptr && declaration->graph != nullptr &&
-            camel::runtime::isValid(declaration->graph->graphId())) {
-            declaredGraphs.push_back(declaration->graph);
-        }
-    }
-    std::sort(
-        declaredGraphs.begin(),
-        declaredGraphs.end(),
-        [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
-            return graphNumber(a->graphId()) < graphNumber(b->graphId());
-        });
-    declaredGraphs.erase(
-        std::unique(
-            declaredGraphs.begin(),
-            declaredGraphs.end(),
-            [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
-                return graphNumber(a->graphId()) == graphNumber(b->graphId());
-            }),
-        declaredGraphs.end());
+    const std::vector<compile_graph_ptr_t> declaredGraphs = declaredFunctionGraphsOf(unit);
     std::vector<camel::compile::cache::UnitGraphEffect> arrangementFacts;
     arrangementFacts.reserve(declaredGraphs.size());
     for (std::size_t i = 0; i < declaredGraphs.size(); ++i) {
@@ -7152,15 +7134,12 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
     info.arrangementReady       = true;
     camel::compile::cache::UnitInterface iface;
     std::string detail;
-    if (camel::compile::cache::unitInterfaceFromExports(
-            *unit.module,
+    if (settledInterfaceFacts(
+            unit,
             context_->moduleIdentity(*unit.module),
-            exports(),
             declared,
             iface,
             detail)) {
-        iface.templates    = templateInterfaceFacts(unit);
-        iface.declarations = declarationInterfaceFacts(unit, true);
         const camel::compile::cache::UnitInterfaceEncoding encoded =
             camel::compile::cache::encodeUnitInterface(iface);
         if (encoded.encoded) {

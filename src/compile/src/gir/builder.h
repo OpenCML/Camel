@@ -762,6 +762,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
     void restoreCachedCaptures(DraftGraphBuilder *callee);
     /// The graph ids of the unit's declarations that are function graphs, sorted by id.
     std::vector<camel::runtime::GraphId> declaredFunctionGraphs(const ModuleUnit &unit) const;
+    /// The declared function graphs of `unit`: the graphs its declarations carry, in graph-number
+    /// order, each graph once. The writer reads the facts the functions settle to from them and
+    /// the reader checks the record's facts of those same graphs against them.
+    static std::vector<compile_graph_ptr_t> declaredFunctionGraphsOf(const ModuleUnit &unit);
     /// The graphs the unit owns under the root, sorted by id.
     std::vector<const DraftGraphBuilder *> ownedGraphs(const ModuleUnit &unit) const;
     /// Checks the constants of the unit's output where the unit hands it over: every constant in
@@ -858,6 +862,17 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// after the bodies are built (`inferredInterfaceFacts`).
     camel::compile::cache::UnitDeclarations
     declarationInterfaceFacts(const ModuleUnit &unit, bool settled);
+    /// The interface the unit's declarations settle to, without the facts its function bodies
+    /// settle to: the entries its exports give, the templates its exported generics state and the
+    /// declaration catalogue with the inferred facts the declarations state. The writer records
+    /// this interface -- as it stands for a declaration-only record, with the function facts added
+    /// afterwards (`functionInterfaceFacts`) for a body record -- and the reader checks a record's
+    /// declared interface against the same facts, so both assemble it here. False with `detail`
+    /// when the exports do not read as an interface.
+    bool settledInterfaceFacts(
+        const ModuleUnit &unit, const std::string &moduleIdentity,
+        const std::vector<camel::runtime::GraphId> &declared,
+        camel::compile::cache::UnitInterface &iface, std::string &detail);
     /// Compares the facts the unit's operator and pass rows state with the declarations the unit's
     /// name table and construction tree hold, item by item: the URI, the signature's entry in the
     /// unit's type table (and whether the entry needs the unit's declarations to read: `sigctx`),

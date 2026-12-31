@@ -1452,6 +1452,26 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
     return facts;
 }
 
+bool Builder::settledInterfaceFacts(
+    const ModuleUnit &unit, const std::string &moduleIdentity,
+    const std::vector<camel::runtime::GraphId> &declared,
+    camel::compile::cache::UnitInterface &iface, std::string &detail) {
+    if (!camel::compile::cache::unitInterfaceFromExports(
+            *unit.module,
+            moduleIdentity,
+            exports(),
+            declared,
+            iface,
+            detail)) {
+        return false;
+    }
+    // The templates and the declaration catalogue are the facts the declarations alone state; the
+    // facts the function bodies settle to are added after (`functionInterfaceFacts`).
+    iface.templates    = templateInterfaceFacts(unit);
+    iface.declarations = declarationInterfaceFacts(unit, true);
+    return true;
+}
+
 void Builder::functionInterfaceFacts(
     const ModuleUnit &unit, const std::vector<camel::compile::cache::UnitGraphEffect> &effects,
     const std::vector<compile_graph_ptr_t> &declaredGraphs,
