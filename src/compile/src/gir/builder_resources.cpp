@@ -14,6 +14,7 @@
 
 #include "builder.h"
 #include "builder_helpers.h"
+#include "camel/core/resource_semantics.h"
 
 #include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/operator_names.h"

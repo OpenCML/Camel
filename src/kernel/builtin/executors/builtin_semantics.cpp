@@ -32,6 +32,7 @@
  */
 
 #include "builtin.h"
+#include "camel/core/resource_semantics.h"
 
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"

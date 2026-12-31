@@ -7,6 +7,7 @@
  */
 
 #include "resource_views.h"
+#include "camel/core/resource_semantics.h"
 
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/draft.h"

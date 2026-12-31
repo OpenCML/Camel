@@ -14,6 +14,7 @@
 #include "builder_helpers.h"
 #include "builder_support.h"
 #include "camel/core/context/context.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/core/trace.h"
 #include <format>
 

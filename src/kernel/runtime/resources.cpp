@@ -15,6 +15,7 @@
  */
 
 #include "camel/runtime/resources.h"
+#include "camel/core/resource_semantics.h"
 
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics/messages/runtime.h"

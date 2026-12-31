@@ -5,6 +5,7 @@
 #include "camel/core/context/context.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_semantics.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/core/symbol.h"
 #include "camel/core/tags.h"
 #include "camel/graph/graph_view.h"

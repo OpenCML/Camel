@@ -10,6 +10,7 @@
  */
 
 #include "index_eval_test.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/core/rtdata/axis.h"
 #include "camel/utils/int_div.h"
 

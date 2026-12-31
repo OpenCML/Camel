@@ -11,6 +11,7 @@
  */
 
 #include "operators.h"
+#include "camel/core/resource_semantics.h"
 
 #include "camel/builtin/operators/io.h"
 

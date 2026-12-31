@@ -15,6 +15,7 @@
  */
 
 #include "camel/passes/test/commit_checks.h"
+#include "camel/core/resource_semantics.h"
 
 #include "../std/cxx/opt/generic/rewrite.h"
 #include "camel/core/ref.h"

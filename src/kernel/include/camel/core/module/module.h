@@ -23,7 +23,7 @@
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator.h"
 #include "camel/core/operator_semantics.h"
-#include "camel/core/resource_semantics.h"
+#include "camel/core/resource_types.h"
 #include "camel/core/tag_param_type.h"
 
 namespace camel::core::module {

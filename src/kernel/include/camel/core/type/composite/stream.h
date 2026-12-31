@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "camel/core/resource_semantics.h"
+#include "camel/core/resource_types.h"
 #include "camel/core/type/composite/composite.h"
 
 namespace camel::core::type {

@@ -7,6 +7,7 @@
 
 #include "catalog.h"
 #include "binary_ops.h"
+#include "camel/core/resource_semantics.h"
 #include "registry.h"
 
 #include "../type.h"

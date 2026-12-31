@@ -8,6 +8,7 @@
  */
 
 #include "module.h"
+#include "camel/core/resource_semantics.h"
 
 #include "../tensor/tensor.h"
 #include "../tensor/type.h"

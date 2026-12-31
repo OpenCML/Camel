@@ -10,6 +10,7 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "camel/core/resource_semantics.h"
 
 #include "src/compile/src/typecheck/instantiation.h"
 #include "typecheck/generic_function_value.h"

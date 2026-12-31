@@ -52,7 +52,7 @@
 #include "camel/compile/literal.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/ref.h"
-#include "camel/core/resource_semantics.h"
+#include "camel/core/resource_types.h"
 #include "camel/core/tag_param_type.h"
 
 namespace camel::core::module {

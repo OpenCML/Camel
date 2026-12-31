@@ -5,6 +5,7 @@
 // each-family node and nowhere else -- and the lock manager.
 
 #include "camel/core/context/context.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/passes/test/atomic.h"
 
 #include "camel/core/mm.h"

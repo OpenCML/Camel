@@ -35,7 +35,7 @@
 
 #include "camel/compile/cache/unit_body.h"
 #include "camel/core/error/diagnostics.h"
-#include "camel/core/resource_semantics.h"
+#include "camel/core/resource_types.h"
 
 #include <cstdint>
 #include <memory>
