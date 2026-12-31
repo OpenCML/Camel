@@ -424,59 +424,13 @@ export func saturate::<F>(f: F) => F! when is_function::<F>() {
 /// A call to a non-recursive function value is replaced by the same call written `static`: the
 /// expander splices its body at the call site. This is the `unfold` rule of graph-editing design
 /// 2.11; the metric orders the small copies first and charges the growth budget by the callee's
-/// nodes. `unfold_k` is the same rule for a call with `k` arguments: a pattern names one argument
-/// list, so inlining every direct call needs one rule for each arity it expands (zero and one
-/// through sixteen here; a call with more arguments is left as written).
-rule unfold_0::<R>(h: () => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h() => static h()
-}
-rule unfold::<P, R>(x: P, h: (p: P) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(x) => static h(x)
-}
-rule unfold_2::<A, B, R>(x: A, y: B, h: (a: A, b: B) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(x, y) => static h(x, y)
-}
-rule unfold_3::<A, B, C, R>(x: A, y: B, z: C, h: (a: A, b: B, c: C) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(x, y, z) => static h(x, y, z)
-}
-rule unfold_4::<A, B, C, D, R>(x: A, y: B, z: C, w: D, h: (a: A, b: B, c: C, d: D) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(x, y, z, w) => static h(x, y, z, w)
-}
-rule unfold_5::<A, B, C, D, E, R>(a0: A, a1: B, a2: C, a3: D, a4: E, h: (p0: A, p1: B, p2: C, p3: D, p4: E) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(a0, a1, a2, a3, a4) => static h(a0, a1, a2, a3, a4)
-}
-rule unfold_6::<A, B, C, D, E, F, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(a0, a1, a2, a3, a4, a5) => static h(a0, a1, a2, a3, a4, a5)
-}
-rule unfold_7::<A, B, C, D, E, F, G, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(a0, a1, a2, a3, a4, a5, a6) => static h(a0, a1, a2, a3, a4, a5, a6)
-}
-rule unfold_8::<A, B, C, D, E, F, G, H, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(a0, a1, a2, a3, a4, a5, a6, a7) => static h(a0, a1, a2, a3, a4, a5, a6, a7)
-}
-rule unfold_9::<A, B, C, D, E, F, G, H, I, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(a0, a1, a2, a3, a4, a5, a6, a7, a8) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8)
-}
-rule unfold_10::<A, B, C, D, E, F, G, H, I, J, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, a9: J, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I, p9: J) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9)
-}
-rule unfold_11::<A, B, C, D, E, F, G, H, I, J, K, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, a9: J, a10: K, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I, p9: J, p10: K) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10)
-}
-rule unfold_12::<A, B, C, D, E, F, G, H, I, J, K, L, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, a9: J, a10: K, a11: L, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I, p9: J, p10: K, p11: L) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11)
-}
-rule unfold_13::<A, B, C, D, E, F, G, H, I, J, K, L, M, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, a9: J, a10: K, a11: L, a12: M, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I, p9: J, p10: K, p11: L, p12: M) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12)
-}
-rule unfold_14::<A, B, C, D, E, F, G, H, I, J, K, L, M, N, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, a9: J, a10: K, a11: L, a12: M, a13: N, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I, p9: J, p10: K, p11: L, p12: M, p13: N) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13)
-}
-rule unfold_15::<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, a9: J, a10: K, a11: L, a12: M, a13: N, a14: O, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I, p9: J, p10: K, p11: L, p12: M, p13: N, p14: O) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14)
-}
-rule unfold_16::<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, a8: I, a9: J, a10: K, a11: L, a12: M, a13: N, a14: O, a15: P, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H, p8: I, p9: J, p10: K, p11: L, p12: M, p13: N, p14: O, p15: P) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
-    h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15) => static h(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15)
+/// nodes. One rule matches a call of any number of arguments: the arguments are a pack (`...xs`,
+/// graph.cn.md 3.1), which matches the run of the call's operands in the order they are written,
+/// and the pack's type fixes how many there are when the rule's instance is made (`rules.cn.md`
+/// section 2): zero and one argument, the fixed items before and after the run, and a call with
+/// more arguments than any list of parameters could write.
+rule unfold::<...P, R>(...xs: ...P, h: (...P) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(...xs) => static h(...xs)
 }
 
 /// Calls are expanded at their call sites, round after round, until nothing is left or the growth
@@ -490,48 +444,12 @@ with </// Nodes a run may copy: one pool for the whole run, each expansion payin
 /// nodes (`size`); 0 expands nothing at all.
 growth_budget: int = 4096>
 export func inline::<F>(f: F) => F! when is_function::<F>() {
-    return f->rewrite_rules<[unfold_0, unfold, unfold_2, unfold_3, unfold_4, unfold_5, unfold_6, unfold_7, unfold_8, unfold_9, unfold_10, unfold_11, unfold_12, unfold_13, unfold_14, unfold_15, unfold_16],
-        score: func (m: Match<[unfold_0, unfold, unfold_2, unfold_3, unfold_4, unfold_5, unfold_6, unfold_7, unfold_8, unfold_9, unfold_10, unfold_11, unfold_12, unfold_13, unfold_14, unfold_15, unfold_16]>) => int {
-            match m {
-                case unfold_0(u) => 0 - size(u.h)
-                case unfold(u) => 0 - size(u.h)
-                case unfold_2(u) => 0 - size(u.h)
-                case unfold_3(u) => 0 - size(u.h)
-                case unfold_4(u) => 0 - size(u.h)
-                case unfold_5(u) => 0 - size(u.h)
-                case unfold_6(u) => 0 - size(u.h)
-                case unfold_7(u) => 0 - size(u.h)
-                case unfold_8(u) => 0 - size(u.h)
-                case unfold_9(u) => 0 - size(u.h)
-                case unfold_10(u) => 0 - size(u.h)
-                case unfold_11(u) => 0 - size(u.h)
-                case unfold_12(u) => 0 - size(u.h)
-                case unfold_13(u) => 0 - size(u.h)
-                case unfold_14(u) => 0 - size(u.h)
-                case unfold_15(u) => 0 - size(u.h)
-                case unfold_16(u) => 0 - size(u.h)
-            }
+    return f->rewrite_rules<[unfold],
+        score: func (m: Match<unfold>) => int {
+            0 - size(m.h)
         },
-        charge: func (m: Match<[unfold_0, unfold, unfold_2, unfold_3, unfold_4, unfold_5, unfold_6, unfold_7, unfold_8, unfold_9, unfold_10, unfold_11, unfold_12, unfold_13, unfold_14, unfold_15, unfold_16]>) => int {
-            match m {
-                case unfold_0(u) => size(u.h)
-                case unfold(u) => size(u.h)
-                case unfold_2(u) => size(u.h)
-                case unfold_3(u) => size(u.h)
-                case unfold_4(u) => size(u.h)
-                case unfold_5(u) => size(u.h)
-                case unfold_6(u) => size(u.h)
-                case unfold_7(u) => size(u.h)
-                case unfold_8(u) => size(u.h)
-                case unfold_9(u) => size(u.h)
-                case unfold_10(u) => size(u.h)
-                case unfold_11(u) => size(u.h)
-                case unfold_12(u) => size(u.h)
-                case unfold_13(u) => size(u.h)
-                case unfold_14(u) => size(u.h)
-                case unfold_15(u) => size(u.h)
-                case unfold_16(u) => size(u.h)
-            }
+        charge: func (m: Match<unfold>) => int {
+            size(m.h)
         },
         budget: growth_budget>
 }

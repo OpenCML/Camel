@@ -642,6 +642,7 @@ Rule compileDirection(
     rule.twoWay = source.bidirectional;
     rule.generic     = source.generic;
     rule.constParams = source.constParams;
+    rule.paramPorts  = source.paramPorts;
     if (const auto *functionType = pattern.funcType(); functionType != nullptr) {
         for (Type *type : functionType->normTypesSpan()) {
             rule.paramTypes.push_back(type);
@@ -779,7 +780,12 @@ std::vector<Rule> compileRule(camel::core::context::Context &context, const Rule
         for (size_t i = 0; i < own; ++i) {
             consts += source.constParams.size() > i && source.constParams[i] != 0 ? 1 : 0;
         }
-        if (source.whenNodesStart != own || source.whenArity != own + consts) {
+        // The condition takes one parameter per rule parameter -- a pack parameter as the array of
+        // the nodes its run matched, `Node[]` -- and then one hidden node parameter per `const`
+        // parameter. The sides may take more ports than the rule has parameters, one per member of
+        // a pack; `paramPorts` says how the ports group into the parameters.
+        const size_t whenOwn = source.paramPorts.empty() ? own : source.paramPorts.size();
+        if (source.whenNodesStart != whenOwn || source.whenArity != whenOwn + consts) {
             throw RuleCompileError(
                 std::format(
                     "Rule '{}': its condition takes {} parameters, its sides {} ({} of them "

@@ -310,6 +310,9 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // condition are all functions of them and read them by name, and the value the rule is
     // written as is a function of them too.
     const auto withParams = context->get<cst::AngledParams>();
+    // The rule's parameter table, read once: the match shape, the pack checks and the sides the
+    // declaration becomes all read the same written parameters.
+    const auto paired = params ? params->get<cst::PairedParams>() : cst::PairedParams();
     // The rule's applicability condition is part of its signature, so it is written between the
     // parameters and the body (`rule add_zero::<T>(x: T) when is_integer::<T>() { … }`, design
     // principles 6.4). A trailing `when` is a syntax error and is
@@ -321,9 +324,19 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // (`rule sub_self::<T>(x: T) { ... }`): every function the rule becomes is generic over
     // them, so the sides bind and instantiate like an ordinary generic function.
     std::vector<std::string> typeParams;
+    // What each type parameter was declared as: a name and whether it was written as a pack
+    // (`...P`). The sides' signatures keep the pack, because a pack parameter's type (`...P`)
+    // expands to one parameter per member of the pack when the instance is made; a list of names
+    // alone would lose that and leave `...P` as a pack nothing ranges over.
+    std::vector<TypeParam> typeParamDecls;
+    std::vector<std::string> packTypeParams;
     if (const auto declared = context->get<cst::TypeParams>()) {
         for (const auto ident : declared->all<cst::IdentDef>()) {
             typeParams.emplace_back(ident->text());
+            typeParamDecls.emplace_back(ident->text(), ident->writtenAsPack());
+            if (ident->writtenAsPack()) {
+                packTypeParams.emplace_back(ident->text());
+            }
         }
     }
     // An action rule is not a pattern the engine builds both ways and not a template it
@@ -338,6 +351,65 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
             diags_->of(SemanticDiag::RuleActionUnsupported)
                 .at(extractTokenRangeFromContext(context))
                 .commit(name, what);
+        }
+    }
+    // ---- pack parameters ---------------------------------------------------------------------
+    // A rule's argument table may write one pack parameter (`...xs: ...P`): a run of zero or more
+    // arguments whose member types are the members of the pack type parameter `P` (graph.cn.md
+    // 3.1, rules.cn.md section 2). How long that run is, is a length of the instance's type tuple,
+    // known when the instance is made -- before any matching -- so the declaration has to name a
+    // pack type parameter its head declares. The run expands into that many ordinary parameters
+    // on the rule's sides below; here the declaration is checked and refused where a pack it
+    // writes could not have a length.
+    //
+    // The rest spelling (`...xs`) is the parameter table's rest form and the pack's type is what
+    // makes the parameter a pack: `...xs: ...P`. `...xs` with another type (or none) has no
+    // length any instance could give it, and a pack type that names no pack type parameter the
+    // head declares is refused by name.
+    const auto packTypeNameOf = [&](const cst::KeyParamPair &pair) -> std::string {
+        const auto written = pair->type();
+        if (!written || !written.is(NK::PackType)) {
+            return {};
+        }
+        const auto inner = written.type();
+        if (!inner || !inner.is(NK::RefType)) {
+            return {};
+        }
+        // A type's name is the RefType node's own tokens: a type reference is not an IdentRef.
+        const std::string writtenName(inner.text());
+        return std::find(packTypeParams.begin(), packTypeParams.end(), writtenName) !=
+                       packTypeParams.end()
+                   ? writtenName
+                   : std::string();
+    };
+    const auto isPackParam = [&](const cst::KeyParamPair &pair) {
+        const auto written = pair->type();
+        if (written && written.is(NK::PackType)) {
+            return true;
+        }
+        return pair->has(TK::Ellipsis) || pair->has(TK::DotDot);
+    };
+    if (paired) {
+        uint32_t packParams = 0;
+        for (const auto pair : paired->all<cst::KeyParamPair>()) {
+            if (!isPackParam(pair)) {
+                continue;
+            }
+            ++packParams;
+            const auto ident = pair->get<cst::IdentDef>();
+            const std::string written(ident ? ident->text() : std::string("..."));
+            const auto at = rangeOf(pair->firstToken(), pair->lastToken());
+            if (diags_ != nullptr && pair->has(TK::KwConst)) {
+                diags_->of(SemanticDiag::RuleConstPackParam).at(at).commit(written, name);
+            }
+            if (diags_ != nullptr && packTypeNameOf(pair).empty()) {
+                diags_->of(SemanticDiag::RulePackTypeNotParameter).at(at).commit(written, name);
+            }
+            if (diags_ != nullptr && packParams == 2) {
+                // One report at the second pack: the table has no one place to split two runs,
+                // and the first pack is where the writer starts reading.
+                diags_->of(SemanticDiag::RulePackCount).at(at).commit(name);
+            }
         }
     }
     {
@@ -355,37 +427,39 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
                               ? diags_->moduleIdentity()
                               : (diags_ ? diags_->moduleName() : std::string());
         shape.generic   = !typeParams.empty();
-        if (params) {
-            const auto paired = params->get<cst::PairedParams>();
-            if (paired) {
-                for (const auto pair : paired->all<cst::KeyParamPair>()) {
-                    camel::parse::ast::RuleMatchField field;
-                    const auto ident = pair->get<cst::IdentDef>();
-                    field.name       = ident ? std::string(ident->text()) : std::string("__pack");
-                    node_ptr_t typeNode;
-                    if (pair->type()) {
-                        typeNode = any2node(visitType(pair->type()));
-                    }
-                    const bool isFunction =
-                        typeNode != nullptr && typeNode->type() == AST::LoadType::Type &&
-                        typeNode->loadAs<AST::TypeLoad>()->typeType() == AST::TypeType::Func;
-                    field.kind = pair->has(TK::KwConst) ? camel::parse::ast::RuleFieldKind::Const
-                                 : isFunction           ? camel::parse::ast::RuleFieldKind::Function
-                                                        : camel::parse::ast::RuleFieldKind::Value;
-                    if (!shape.generic && field.kind != camel::parse::ast::RuleFieldKind::Value) {
-                        field.type = typeNode;
-                    }
-                    shape.fields.push_back(std::move(field));
+        if (paired) {
+            for (const auto pair : paired->all<cst::KeyParamPair>()) {
+                camel::parse::ast::RuleMatchField field;
+                const auto ident = pair->get<cst::IdentDef>();
+                field.name       = ident ? std::string(ident->text()) : std::string("__pack");
+                node_ptr_t typeNode;
+                if (pair->type()) {
+                    typeNode = any2node(visitType(pair->type()));
                 }
+                const bool isFunction =
+                    typeNode != nullptr && typeNode->type() == AST::LoadType::Type &&
+                    typeNode->loadAs<AST::TypeLoad>()->typeType() == AST::TypeType::Func;
+                // A pack field is read as the array of the handles the run's members were matched
+                // to (`Node[]`, graph.cn.md 3.1): what the field holds is one per member, not one
+                // handle. Read before `const`: a `const` written on a pack is refused above, and
+                // the field still has the pack's shape.
+                field.kind = isPackParam(pair)        ? camel::parse::ast::RuleFieldKind::Pack
+                             : pair->has(TK::KwConst) ? camel::parse::ast::RuleFieldKind::Const
+                             : isFunction             ? camel::parse::ast::RuleFieldKind::Function
+                                                      : camel::parse::ast::RuleFieldKind::Value;
+                if (!shape.generic && field.kind != camel::parse::ast::RuleFieldKind::Value) {
+                    field.type = typeNode;
+                }
+                shape.fields.push_back(std::move(field));
             }
         }
         camel::parse::ast::registerRuleMatchShape(name, ref.toString(), std::move(shape));
     }
     int64_t consts = 0;
-    if (const auto paired = params ? params->get<cst::PairedParams>() : cst::PairedParams()) {
+    if (paired) {
         int bit = 0;
         for (const auto pair : paired->all<cst::KeyParamPair>()) {
-            if (pair->has(TK::KwConst)) {
+            if (pair->has(TK::KwConst) && !isPackParam(pair)) {
                 consts |= int64_t{1} << bit;
             }
             ++bit;
@@ -401,10 +475,11 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // node to read -- which is the state the engine's own guards report as an internal error at
     // every match. `consts` is what the rule value carries (`__rule`), and it is read here the
     // same way, so the check covers exactly the parameters the engine treats as constant.
-    if (params) {
-        const auto paired = params->get<cst::PairedParams>();
+    if (paired) {
         for (const auto pair : paired->all<cst::KeyParamPair>()) {
-            if (!pair->has(TK::KwConst)) {
+            if (!pair->has(TK::KwConst) || isPackParam(pair)) {
+                // A pack parameter is one run of operands, not one constant to match; the
+                // declaration refuses that above, and no second report is asked for here.
                 continue;
             }
             const auto ident = pair->get<cst::IdentDef>();
@@ -564,13 +639,14 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         return list;
     };
 
-    // The type parameters the rule writes *anywhere* -- its left side, its right side, its
-    // condition. A rule's head is written once, but the sides are three declarations of the
-    // compiler's making, so a name the user writes on the right is absent from the left: the
-    // unused-parameter check reads one declaration's own signature, and `rule
+    // The type parameters the rule writes *anywhere* -- its parameter list, its left side, its
+    // right side, its condition. A rule's head is written once, but the sides are three
+    // declarations of the compiler's making, so a name the user writes on the right is absent from
+    // the left: the unused-parameter check reads one declaration's own signature, and `rule
     // mul_tensor_t::<T, X, W>(x: X, w: W) { mul_tensor(x, w) => (ct: T[...]) => … }` names `T`
-    // only in the right side's cotangent. What the rule uses is the union, read here from the
-    // rule's own tokens, and carried to every side.
+    // only in the right side's cotangent. A pack type parameter may be written only in the rule's
+    // own parameters (`...xs: ...P`), which no side's signature repeats. What the rule uses is the
+    // union, read here from the rule's own tokens, and carried to every side.
     std::vector<std::string> writtenAcrossTheRule;
     {
         const syn::TokenBuffer &tokens = context.tree()->tokens();
@@ -589,8 +665,8 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
             return false;
         };
         for (const std::string &name : typeParams) {
-            if (writesName(sides[0], name) || writesName(sides[1], name) ||
-                writesName(when, name)) {
+            if (writesName(params, name) || writesName(sides[0], name) ||
+                writesName(sides[1], name) || writesName(when, name)) {
                 writtenAcrossTheRule.push_back(name);
             }
         }
@@ -641,7 +717,6 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
             }
         }
     }
-    const auto paired          = params ? params->get<cst::PairedParams>() : cst::PairedParams();
     const auto constValueParam = [](cst::KeyParamPair pair) {
         return static_cast<bool>(pair->has(TK::KwConst)) && static_cast<bool>(pair->type());
     };
@@ -744,6 +819,96 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         *applied << head << arguments;
         return applied;
     };
+    // A pack parameter as the condition reads it: the array of the nodes its run matched
+    // (`Node[]`, graph.cn.md 3.1). The condition's own parameters are the rule's parameters -- the
+    // pack one as that array -- and the runtime hands the run of node handles to it as one array
+    // value; the sides, which match one port per member, expand the pack into its members instead.
+    const auto packNodeParamType = [&](const std::string &, cst::KeyParamPair at) -> node_ptr_t {
+        node_ptr_t node = createNodeAs<RefTypeLoad>(Reference("Node"));
+        setNodeTokenRangeByContext(node, at);
+        node_ptr_t array = createNodeAs<ArrayTypeLoad>(std::vector<DimGroup>(1));
+        setNodeTokenRangeByContext(array, at);
+        *array << node;
+        return array;
+    };
+    // The rule's own parameters as its sides take them: a pack parameter written `...xs: ...P` is
+    // the sides' named expand parameter `xs: ...P`. A rule side is matched one port per operand,
+    // so the pack's type expands, when the instance is made, into one ordinary parameter per
+    // member of `P` in the place it was written (`graph.cn.md` 3.1, `rules.cn.md` section 2); the
+    // body's name `xs` is the tuple of those parameters. A rest parameter that names no pack type
+    // was refused above; it is written as an ordinary `Node` parameter as well, so the
+    // declaration is read on and reported once.
+    // The declared pack type parameter a written parameter's type is (`...P`), read from the
+    // tree the parse builder made: empty when the parameter is not written as a pack of one of the
+    // rule's pack type parameters. The declaration's own check above reported those; the sides
+    // write them as an ordinary `Node` parameter so the declaration is read on and reported once.
+    const auto astPackTypeParam = [&](const node_ptr_t &pair) -> std::string {
+        if (pair == nullptr || pair->empty() || pair->at(0) == nullptr ||
+            pair->at(0)->type() != AST::LoadType::Type) {
+            return {};
+        }
+        const auto writtenType = pair->at(0)->loadAs<AST::TypeLoad>();
+        if (writtenType == nullptr || writtenType->typeType() != AST::TypeType::Expr) {
+            return {};
+        }
+        const auto expand = std::dynamic_pointer_cast<AST::TypeExprLoad>(writtenType);
+        if (expand == nullptr || expand->op() != AST::TypeOp::Pack || pair->at(0)->empty()) {
+            return {};
+        }
+        const node_ptr_t inner = pair->at(0)->at(0);
+        if (inner == nullptr || inner->type() != AST::LoadType::Type) {
+            return {};
+        }
+        const auto writtenInner = inner->loadAs<AST::TypeLoad>();
+        if (writtenInner == nullptr) {
+            return {};
+        }
+        const auto ref = std::dynamic_pointer_cast<AST::RefTypeLoad>(writtenInner);
+        if (ref == nullptr) {
+            return {};
+        }
+        const std::string writtenName = ref->ref().toString();
+        return std::find(packTypeParams.begin(), packTypeParams.end(), writtenName) !=
+                       packTypeParams.end()
+                   ? writtenName
+                   : std::string();
+    };
+    const auto packExpandedOwnParams = [&]() -> node_ptr_t {
+        node_ptr_t list = createNodeAs<RepeatedLoad>("NamedPair");
+        setNodeTokenRangeByContext(list, context);
+        if (!params) {
+            return list;
+        }
+        const node_ptr_t written = any2node(visitParentParams(params));
+        for (size_t i = 0; i < written->size(); ++i) {
+            const node_ptr_t pair          = written->at(i);
+            const auto named               = pair->loadAs<NamedPairLoad>();
+            const std::string packTypeName = astPackTypeParam(pair);
+            // A pack is the parameter table's rest form (`...xs: ...P`) or a parameter of a pack
+            // type (`const xs: ...P`, refused above): both are a run of arguments on the sides and
+            // become that many ordinary parameters when the instance is made.
+            if (!named->isRest() && packTypeName.empty()) {
+                *list << pair;
+                continue;
+            }
+            node_ptr_t expanded =
+                createNodeAs<NamedPairLoad>(named->getRef(), named->isVar(), false, false, false);
+            expanded->load()->setTokenRange(pair->load()->tokenRange());
+            expanded->load()->setOrigin(pair->load()->origin());
+            if (!packTypeName.empty() && !pair->empty()) {
+                *expanded << pair->at(0);
+            } else {
+                node_ptr_t node = createNodeAs<RefTypeLoad>(Reference("Node"));
+                setNodeTokenRangeByContext(node, context);
+                *expanded << node;
+            }
+            node_ptr_t noDefault = createNodeAs<OptionalLoad>("DataExpr");
+            setNodeTokenRangeByContext(noDefault, context);
+            *expanded << noDefault;
+            *list << expanded;
+        }
+        return list;
+    };
     const auto actionParams = [&]() -> node_ptr_t {
         node_ptr_t list = createNodeAs<RepeatedLoad>("NamedPair");
         setNodeTokenRangeByContext(list, context);
@@ -785,15 +950,14 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         const Reference sideRef = qualifyRef(Reference(name + suffix));
         node_ptr_t funcTypeNode = createNodeAs<FuncTypeLoad>();
         setNodeTokenRangeByContext(funcTypeNode, context);
-        unwrapNodeAs<FuncTypeLoad>(funcTypeNode)->setTypeParamNames(typeParams);
+        unwrapNodeAs<FuncTypeLoad>(funcTypeNode)->setTypeParams(typeParamDecls);
         unwrapNodeAs<FuncTypeLoad>(funcTypeNode)
             ->setTypeParamsWrittenElsewhere(writtenAcrossTheRule);
         *funcTypeNode << createNodeAs<RepeatedLoad>("NamedPair");
         if (action) {
             *funcTypeNode << actionParams();
         } else {
-            node_ptr_t ownParams = params ? any2node(visitParentParams(params))
-                                          : createNodeAs<RepeatedLoad>("NamedPair");
+            node_ptr_t ownParams = packExpandedOwnParams();
             *funcTypeNode << (boundRhs ? constasParamsWith(ownParams) : constasParams(ownParams));
         }
         node_ptr_t typeOptNode = createNodeAs<OptionalLoad>("Type");
@@ -905,7 +1069,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         std::vector<std::pair<std::string, syn::Node>> whenNodeTypes;
         if (params) {
             for (const auto pair : paired->all<cst::KeyParamPair>()) {
-                if (constValueParam(pair)) {
+                if (constValueParam(pair) && !isPackParam(pair)) {
                     whenNodeNames.emplace_back(
                         std::string(pair->get<cst::IdentDef>()->text()) + "__node");
                     whenNodeTypes.emplace_back(whenNodeNames.back(), pair->type());
@@ -925,7 +1089,9 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
                     false);
                 setNodeTokenRangeByContext(named, pair);
                 node_ptr_t paramType;
-                if (constValueParam(pair)) {
+                if (const std::string packName = packTypeNameOf(pair); !packName.empty()) {
+                    paramType = packNodeParamType(packName, pair);
+                } else if (constValueParam(pair)) {
                     paramType = any2node(visitType(pair->type()));
                 } else {
                     paramType = nodeParamType(pair);
@@ -956,7 +1122,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         }
         node_ptr_t whenType = createNodeAs<FuncTypeLoad>();
         setNodeTokenRangeByContext(whenType, when);
-        unwrapNodeAs<FuncTypeLoad>(whenType)->setTypeParamNames(typeParams);
+        unwrapNodeAs<FuncTypeLoad>(whenType)->setTypeParams(typeParamDecls);
         // The condition is a function of the rule's `with` parameters as the sides are, so it
         // reads them by name (`when m % tile == 0`) and they are `constas` parameters of it too.
         *whenType << createNodeAs<RepeatedLoad>("NamedPair");

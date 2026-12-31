@@ -672,7 +672,7 @@ bfee6b5e91c4421a ok src/stdlib/laws.cml
 15a4448e01c39487 ok src/stdlib/math.cml
 97cb1cd8a8a11ad5 ok src/stdlib/nn.cml
 33ce68736a858bca ok src/stdlib/onnx.cml
-a2b5abc0a78f96cb ok src/stdlib/opt.cml
+99e3244db2bc786d ok src/stdlib/opt.cml
 58dd13cda6121505 ok src/stdlib/optim.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
 249d7d14563bbd5d ok src/stdlib/prelude.cml
@@ -5148,6 +5148,9 @@ db514888d12570b3 ok test/cases/modules/rules/err_requires_on_func.cml
 83e1fdb193a25cf6 ok test/cases/modules/rules/err_rule_generic_two_way.cml
 f4d3f928fef5d9db no test/cases/modules/rules/err_rule_in_body.cml
 0d78ae2db29e6b61 ok test/cases/modules/rules/err_rule_maker_lhs.cml
+71e57f8589a52eb5 ok test/cases/modules/rules/err_rule_pack_commutative.cml
+c083b1470a635a28 no test/cases/modules/rules/err_rule_pack_const.cml
+de39e91aece75dcb no test/cases/modules/rules/err_rule_pack_two.cml
 7ea19745ece33df6 ok test/cases/modules/rules/err_rule_rhs_closure_let_prints.cml
 0cde8eb0f32622ac ok test/cases/modules/rules/err_rule_rhs_closure_prints.cml
 40c8b9747f3a0d1c ok test/cases/modules/rules/err_rule_rhs_static_access_range.cml
@@ -5222,6 +5225,8 @@ b9a93bfb1ef08b52 ok test/cases/modules/rules/requires_nd.cml
 de957aab625aafeb ok test/cases/modules/rules/requires_nd_target.cml
 7e448a1bfdfb8414 ok test/cases/modules/rules/requires_target.cml
 26ab0a5e4eda8453 ok test/cases/modules/rules/rule_both_heads.cml
+20e4fa7b0057d85c ok test/cases/modules/rules/rule_pack_fixed_law.cml
+0dc311231baf3833 ok test/cases/modules/rules/rule_pack_fixed_target.cml
 862c932f9490a84d ok test/cases/modules/rules/rule_rhs_closure.cml
 21d27df4cca9499a ok test/cases/modules/rules/rule_rhs_fail.cml
 b0cd0a3cfad4810b ok test/cases/modules/rules/rule_rhs_static_access.cml
@@ -5915,10 +5920,11 @@ f2163aabbcb3e345 ok test/cases/opt/camel_inline/instance_declares_the_effect_the
 43979444ab4157df ok test/cases/opt/camel_inline/instance_signature_holds_template_and_call.cml
 00cc3b04b92646ea ok test/cases/opt/camel_inline/mixed_call_sites.cml
 3269418556c614f8 ok test/cases/opt/camel_inline/mutual_recursion.cml
-c0c5e78bbc17bfb2 ok test/cases/opt/camel_inline/nine_args.cml
+040f40768a2f2c9c ok test/cases/opt/camel_inline/nine_args.cml
 d19866ef55fd87d8 ok test/cases/opt/camel_inline/order_edge.cml
 f265b714fd326ae5 ok test/cases/opt/camel_inline/ordered_call_sites.cml
 8117da9e59a3ce26 ok test/cases/opt/camel_inline/self_recursion.cml
+f351bf5a12413124 ok test/cases/opt/camel_inline/twenty_args.cml
 c04ae1905256101b ok test/cases/opt/camel_inline/two_level_call.cml
 5c666d5cf5c990de ok test/cases/opt/camel_inline/zero_arg.cml
 7fa27892f3fc057c ok test/cases/opt/camel_optimize/optimize.cml

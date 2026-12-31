@@ -1,6 +1,6 @@
 /**
- * A callee with nine parameters: the first arity past eight, where a rule per argument list ends
- * unless the ninth is written. The call binds all nine, and the answer is their sum.
+ * A callee with nine parameters: the first arity past eight, where a rule per argument list used
+ * to end. The call binds all nine, and the answer is their sum.
  */
 
 func sum9(a0: int, a1: int, a2: int, a3: int, a4: int, a5: int, a6: int, a7: int, a8: int) => int {

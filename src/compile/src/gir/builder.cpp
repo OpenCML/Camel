@@ -1949,8 +1949,15 @@ void Builder::buildFuncBody(
         bool outer;
         ~RuleRightSideRestore() { flag = outer; }
     } ruleRightSideRestore{buildingRuleRightSide_, outerRuleRightSide};
+    const bool outerRuleSide = buildingRuleSide_;
+    struct RuleSideRestore {
+        bool &flag;
+        bool outer;
+        ~RuleSideRestore() { flag = outer; }
+    } ruleSideRestore{buildingRuleSide_, outerRuleSide};
     buildingRuleRightSide_ =
         ruleSide == GCT::RuleSide::Right || (name.empty() && outerRuleRightSide);
+    buildingRuleSide_ = ruleSide != GCT::RuleSide::None || (name.empty() && outerRuleSide);
     // A rule's right side that is built where its declaration stands -- one whose head declares no
     // type or `with` parameters and whose `static loop` reads none of the matched values -- is not
     // an instance of anything: a `static` step that cannot be done in it voids this application
@@ -2231,29 +2238,34 @@ void Builder::buildFuncBody(
         // (`func pad(...ys) = add3(1.0, ...ys)`, called as `pad()`) answers -- one construct with
         // two answers, and only the lambda's a refusal. The base value of the empty tuple is a
         // `Norm` input all the same, so the node is one the scheduler accepts.
-        if (name.empty()) {
-            if (const GCT::TypedTree::TypedNode *record = typedRecordOf(gct);
-                record != nullptr && record->lambda.has_value()) {
-                for (const auto &pack : record->lambda->packs) {
-                    if (pack.name.empty() || !graphNamesValue(gct->at(1), pack.name)) {
-                        continue;
-                    }
-                    const auto ports =
-                        pack.inWith ? graph->view().withPorts() : graph->view().normPorts();
-                    std::vector<Type *> parts;
-                    std::vector<node_handle_t> members;
-                    for (size_t i = 0; i < pack.members.size() && pack.first + i < ports.size();
-                         ++i) {
-                        members.push_back(graph->view().ref(ports[pack.first + i]));
-                        parts.push_back(pack.members[i]);
-                    }
-                    node_handle_t tuple = fillStaticValues(
-                        TupleType::create(parts),
-                        members,
-                        gct,
-                        pack.inWith ? "gir.lambda.with.pack" : "gir.lambda.rest.tuple");
-                    insertNode(pack.name, tuple);
+        // An instance of a generic function or a rule side whose signature expanded a pack
+        // parameter (`...P`) reads the name the same way: the type checker recorded the pack and
+        // its members with the instance; a pack the body names is the tuple of the parameters it
+        // expanded into. A rule's condition takes its pack as the array of the nodes of the run
+        // (`Node[]`), not as an expanded parameter, so it is not one of these.
+        if (const GCT::TypedTree::TypedNode *record = typedRecordOf(gct);
+            record != nullptr &&
+            (name.empty() ? record->lambda.has_value() : !record->packs.empty())) {
+            const auto &packs = name.empty() ? record->lambda->packs : record->packs;
+            for (const auto &pack : packs) {
+                if (pack.name.empty() || !graphNamesValue(gct->at(1), pack.name)) {
+                    continue;
                 }
+                const auto ports =
+                    pack.inWith ? graph->view().withPorts() : graph->view().normPorts();
+                std::vector<Type *> parts;
+                std::vector<node_handle_t> members;
+                for (size_t i = 0; i < pack.members.size() && pack.first + i < ports.size(); ++i) {
+                    members.push_back(graph->view().ref(ports[pack.first + i]));
+                    parts.push_back(pack.members[i]);
+                }
+                node_handle_t tuple = fillStaticValues(
+                    TupleType::create(parts),
+                    members,
+                    gct,
+                    name.empty() ? (pack.inWith ? "gir.lambda.with.pack" : "gir.lambda.rest.tuple")
+                                 : "gir.instance.pack");
+                insertNode(pack.name, tuple);
             }
         }
         bodyStates_[graph.get()] = BodyState::Open;

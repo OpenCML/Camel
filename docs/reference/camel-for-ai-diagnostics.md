@@ -62,7 +62,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 280
+**Semantic — errors** (`SemanticDiag`) — 284
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -344,6 +344,10 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `FunctionInUsesWritable` | The function parameter '{0}' is named in a resource clause with 'var'. |
 | `RuleActionAnswerNotNode` | The action block of the rule '{0}' answers a value of type '{1}', where a block of an action rule must answer a node: the writing the matched value becomes. |
 | `RuleNotTopLevel` | A rule is declared at the top level of a module, not inside a block. |
+| `RulePackCount` | The rule '{0}' writes more than one pack parameter: a run of arguments has no second place it could start. |
+| `RulePackTypeNotParameter` | The parameter '{0}' of the rule '{1}' is written as a pack, but its type is not a pack type parameter the rule declares. |
+| `RuleConstPackParam` | The `const` parameter '{0}' of the rule '{1}' is written as a pack. |
+| `RulePackOnCommutativeOperator` | The rule '{0}' declares a pack parameter on the operator '{1}', which is commutative. |
 
 **Semantic — warnings** (`SemanticDiag`) — 18
 
