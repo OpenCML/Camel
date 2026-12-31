@@ -17,7 +17,7 @@
 
 - `size(e)`：一段代码有多少节点。
 - `footprint(e)`、`commute(a, b)`：访问哪些资源、读还是写；两段的足迹是否不冲突。实参是体变量时问的是那一整块代码：`commute(e, e)` 问它的两个不同轮次，一轮里自己新建的引用不算两轮共享。
-- `pure(e)`、`may_fault(e)`、`arrangeable(e)`：有没有写；会不会出故障（原则 3.6）；是否可自由安排（原则 3.4）。
+- `pure(e)`、`may_fault(e)`、`terminates(e)`、`arrangeable(e)`：有没有写；会不会出故障（原则 3.6）；是否已知终止；是否可自由安排（原则 3.4）。
 - `recursive(h)`、`calls(h)`、`same_const(h, i)`：会不会经调用回到自己；被调用的处数；第 `i` 个形参在各调用处是否同一个常量（程序级事实，第 4 节）。
 - `foldable(op)`、`commutative(op)`、`associative(op)`、`identity::<T>(op)`、`elementwise(op)`：算子记录上的性质（原则 8.8）。
 - `tagged::<t>(x)`、`tag_arg::<t>(x)`：所在的函数声明或代码块贴了标签 `t`；标签的实参（原则 9.2"区域上的事实累积"）。

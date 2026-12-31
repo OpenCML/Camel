@@ -22,7 +22,7 @@
 
 下面是标准库里的循环规则（节选），都写成规则加体变量。区间两端都写时留空格（原则 6.1）。
 
-**改成无序**：各轮互不冲突、并且各轮不写或不会故障且已知终止的有序推导式改成 `each`。条件里的"不写"、"不会故障"由 `pure(e)`、`may_fault(e)` 与终止事实回答（`docs/design/graph-editing/facts.cn.md` 第 3 节）；下面的示意代码只写出交换这一半。
+**改成无序**：各轮互不冲突、并且各轮不写或不会故障且已知终止的有序推导式改成 `each`。规则只写交换这一个条件；写与故障、终止的先后由引擎在匹配处统一查（`docs/design/graph-editing/rule-effects.cn.md` 第 4 节），把一轮的写移到另一轮可能的故障之前时，这一次不施加。
 
 <!-- camel-snippet: fragment: the unorder rule; commute(e, e) asks whether two rounds of e can be exchanged -->
 
