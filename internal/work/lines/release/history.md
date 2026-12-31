@@ -1545,3 +1545,21 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - **做法（决策者令，记 release 线，不占车道）**：DSH 堆 **≥85%**（约 27 GB 上下）→ 先令全部车道把手上一小步提交到本枝后**停手**，并**结束已交回、不再复用的会话**；隔 ~5 分钟复读：回落（如 27.5→25.7 GB，回收约 1.8 GB）就按序放回（一次 1 条、约 2 分钟一条，先放紧要的）；停了仍不降 → 请负责人找空当**重启 DSH**（堆上限不调小）。放回后堆又到 **≥27**（86%）→ 再减到 5 条（留最紧要的），空槽不补；**≥28**（89%）→ 停手+请重启。改插件提醒文字归决策者。
 - 10:00 报点后读数：09:47 26.7→09:52 25.7→约 09:58 又 27.0（8 条干活时在 25.7↔27.0 起伏）；**D-1231-83**：减到 5 条（留 1326/1324/1269/850/1246），1320/1154/1301/1282/1218 做完手上一步提交后停；4 个空位重启前不补。
 - 其余 D-1231-83：S5 等 1246 第二笔合入后开、1235 跟在 S5 后（现在都不开卡）；**423 不按钟点**：1324 或 1246 第二笔合入且尖上有编译器改动就起，11:15 前无新编译器改动不起；850「`loop … do` 无语法入口」交回须附参考页行号，参考页若写可以即编译器缺口另报、不得当不存在删掉。
+
+## 2026-12-31T10:14+08:00 堆 27.0→22.7/31.4（72%）：原因未定（D-1231-89 更正）
+- 10:12 面板：DSH JS 堆 **22.7/31.4 GB（72%）**（09:55 决策者读到 27.0；09:58 WS 25.59；10:06 WS 25.46）；10:17 面板 24.5（78%，1218/1282 于 10:16:56/57 起之后回升 1.8 GB）。**我未发过任何关闭/结束会话请求（也没有这个工具），09:58–10:04 的停手是各车道自己结束回合；没有会话被结束**（1218 10:16 仍能唤醒、1324 会话 2f6bdfe2 10:17 仍在跑）。因此「结束已交回会话能放内存」无依据：**原因未定**（GC/波动可能），不写进做法（D-1231-89）。记本页、不另开卡（按 D-1231-83 第 2 条）。
+- 当时据 D-1231-86「堆低于 26 再放」放 1218；1282 等下一次心跳确认 <26 稳住再放（D-1231-82）；空着的 4 个位置按 D-1231-83 仍留空。D-1231-86/G-1231-88 的「≥26 不加、≥27 减回 5」仍以实测堆为准。
+
+## 2026-12-31T10:17+08:00 D-1231-88：不重启；放行次序与堆规则；交回合入后随手结束会话
+- 决策者答：不重启；1282、1320、1154、1301 隔两分钟依次放，1326/1269/850/1246/1218 继续，**最多 9 条开发车道**；堆 ≥26 不再加，≥27 减回 5 条；4 个空位留到 14:00 再看。**以后每条车道交回并合入后，会话随手结束，别攒到堆高才清**（这次降 3 GB 说明占地方的是它们）。
+- 已放 1282（10:16）；排 10:18:40/10:20:40/10:22:40 三个检查点，各先读堆，<26 才依次放 1320→1154→1301。850：c1 无论旧路崩不崩都要修（旧路也崩先报崩点与哪个槽；同因仍在 850、确属别处才另开卡）；d1/f1 归 850 走端口。插件「催补空位」「记进一条卡」两句由决策者改。
+
+## 2026-12-31T10:20+08:00 423 发布：no new red（基准 420，层 all）；develop=`538e21dc31`；记录落 `48137c2859`
+- job `20261231-020556-538e21dc`、钉 `538e21dc31`、10:05:56 起；compile 10:08:53 过（98 s）；**verdict=`no new red`**；`comparedWith=2026-12-31-promotion-420-reds.tsv`，`baselineNote=baseline is promotion 420: promotion 422 read fvm, which does not cover this reading's back ends (all)`（**层 `all`，422 表只读 fvm，故对 420 表**）；`newReds=[]`、`newCrashes=[]`；10:18:44 tag `promotion/423` 推到 `538e21dc31`（`the next promotion counts from it`）；publish-records 10:18:54 推 record 枝 `48137c2859` 到 integration（纯记录批）。
+- 读数：`origin/integration`=`48137c2859`（`9a0ac7b364` 之后）；**`origin/develop`=`538e21dc31`**（`d0978ea746` 之后）；tag `promotion/423`=`538e21dc31`；423 首读含 1246 第一笔（compile 改动）+ 1324，`no new red`。daily-all 按规则（每天第一次晋级发布后）由负责方起，未见自动任务时视为待办。
+- 在跑：dev 1246/1269/1326/850/1218/1282/1320（1324 会话解绑、待结束）+ 席位 1（空闲待命）；p6 buffer。
+
+## 2026-12-31T10:21+08:00 423 判词全文与记录（merge-seat-1 报）
+- time 10:05:56.404→10:19:10.279（13m13.9s）；phase done；`publishError` 无；`expected / actual`：`[records] 2026-12-31-promotion-423: 10949 cases, 36 red, 0 new, 0 new crash, 0/0 re-run timeouts green`；`[gpu] 0 red, 0 new against promotion 420`；`[number] … develop's tags 422, reports of the measured tip 422, other jobs 422`；`[card] … 140 statement(s) / 139 spent`；`cards_at_publish={read_at:538e21dc3173, known_by_card:[], unowned:[]}`；`[unread] … 2 red copies of the baseline were not read here`；**`[known] 52 case(s) taken in as known`**（grad_capture 7×4 + guard 6×4）；`[done] no new red`；missing_cases 无。
+- 基准：`comparison.against=2026-12-31-promotion-420-reds.tsv`（423 读 all，422 只读 fvm 不覆盖）；对 420：new 0/crash 0/vanished 0/unread 2/unattributed []/turned_red_with_card []、red_table_rows 36；对 422 表：40 行→12 行差异 = 6 条 nvm 红行由 `unread … stays a red` 复原为 `exit expected exit 0, got exit 1`（`loop_gradient.for_while/struct_weight/two_states/two_tangent_states.nvm`、`modules.autodiff_library_reverse autodiff.two_loops.nvm`、`transforms open_shape_loop_round_counts.nvm`）。
+- 落点：develop=`538e21dc3173`；tag `promotion/423`=`538e21dc31`；record 枝 `record/promotion-423-538e21dc3173`=`d5595d5eb23e`（records `f4a21777be`、durations `d5595d5eb2`，父 `f4a21777be`）；records 落 integration：merge `48137c2859d7`（parents `9a0ac7b36478` + `f4a21777bef0`）；`retention: dropped promotion 420 (2 kept)`；**daily-all started**；layer/checks：`tree exit 1 (transfer 14.3 s, build 51.9 s, plan 612.7 s, total 696 s)`、checks `1 run, 0 failed (335 s)`、gpu-plans exit 0、`[plans] 556`。seat 待命。
