@@ -7400,23 +7400,54 @@ std::optional<bool> JvpLift::liftOper(
                         ++copiedKinds;
                         return true;
                     };
-                    // The lifted value of a function value bound over moving captures is a `Bind`
-                    // over `(captures, directions)`; those are exactly the values the lift of the
-                    // code's forward split closes over. Read them from the lifted binding instead
-                    // of re-deriving the layout here.
+                    // The captures the lifted code of a bound function value closes over, as the
+                    // lift of that code declares them: each capture's lifted value (`liftedValueOf`
+                    // for a function capture) and its direction (`liftedCaptureLayoutOf`). This is
+                    // the layout the forward split halves and the BIND the lift writes must close
+                    // over, so it is the layout the operand's **code** has. The `with` inputs of
+                    // the lifted value are not that layout when the value is a flattened bind
+                    // (`liftBind`, `flattenedBindOf`): a capture that is a function value the body
+                    // computed is flattened there to the moving slots that closure closes over (the
+                    // lifted code of the flatten rebuilds the function value from those slots), and
+                    // those slots are fewer and of other types than the captures of the code being
+                    // split. Binding the forward over the flattened slots handed it a closure whose
+                    // types the forward does not declare (`guard_capture_closure`: floats bound
+                    // where the lifted forward's closure holds `(function, ())`).
                     const auto liftedCaptureNodesOf =
                         [&](gc_node_ref_t ref) -> std::vector<gc_node_ref_t> {
-                        const rt::GCNode *sourceNode = nodeOf(function, ref);
-                        if (sourceNode == nullptr || sourceNode->dataType() == nullptr) {
+                        const auto bound = rt::bindOf(function, ref);
+                        if (!bound.has_value() || bound->captures.empty()) {
                             return {};
                         }
-                        const gc_node_ref_t lifted =
-                            liftedValueOf(ref, const_cast<Type *>(sourceNode->dataType()));
-                        if (lifted == rt::kInvalidNodeRef) {
-                            return {};
+                        std::vector<gc_node_ref_t> values;
+                        values.reserve(bound->captures.size());
+                        for (const gc_node_ref_t member : bound->captures) {
+                            if (member >= function.nodeCount() || !copied[member]) {
+                                return {};
+                            }
+                            gc_node_ref_t captured = valueOf[member] != rt::kInvalidNodeRef
+                                                         ? valueOf[member]
+                                                         : copyOf[member];
+                            const rt::GCNode *face = nodeOf(function, member);
+                            if (face != nullptr && face->dataType() != nullptr &&
+                                face->dataType()->code() == TypeCode::Function) {
+                                const gc_node_ref_t lifted =
+                                    liftedValueOf(member, const_cast<Type *>(face->dataType()));
+                                if (lifted != rt::kInvalidNodeRef) {
+                                    captured = lifted;
+                                }
+                            }
+                            values.push_back(captured);
                         }
-                        const auto with = transaction.edit().withInputsOf(lifted);
-                        return std::vector<gc_node_ref_t>(with.begin(), with.end());
+                        const auto directionOf = [&](size_t at) -> gc_node_ref_t {
+                            const gc_node_ref_t member = bound->captures[at];
+                            const rt::GCNode *face     = nodeOf(function, member);
+                            return captureDirectionOf(
+                                member,
+                                face != nullptr ? const_cast<Type *>(face->dataType()) : nullptr);
+                        };
+                        const auto nodes = liftedClosureCaptureNodesOf(values, true, directionOf);
+                        return nodes.has_value() ? *nodes : std::vector<gc_node_ref_t>{};
                     };
                     // A transform applied to a function value: the value carrying the transform's
                     // argument, with `first_with_as_param` unwrapped where it wraps the binding.
