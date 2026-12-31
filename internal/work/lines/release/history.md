@@ -1690,3 +1690,6 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - fsh-dev 快车道已落 `b4050dfc12`（c9d92d312c，DM 补的 6.6 句）。
 - 429：seat-1 按默认起（钉 e9cd3c7c23a，promote 自己比读数）。
 - 批十一（seat-2）等 1283/1337/1216/1284 换底重读（01e557730c 代码底）；1280 换底 -Changed 中；1341 待；1269 修待。
+
+## 2026-12-31T19:06+08:00 批十一候选 +1347 单元2（2885fbb1e6，待补 -Changed）
+- 1347 单元2 `2885fbb1e6`（基 1fe9，25 文件 +296/−219，build-only 绿，merge-tree vs 01e557730c rc=0）；-Changed 由车道在 01e557730c/e9cd 补跑后转 seat-2。净行 +78 未抵平（留 ④/A）。
