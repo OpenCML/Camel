@@ -5363,20 +5363,9 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     // graph is not a function the program has: left a subgraph, it would be part of the program as
     // a graph nothing calls -- encoded with the rest, walked by any pass that walks the closure,
     // and compiled by a backend that compiles what the closure holds.
-    // A template declared at the top level keeps the graph it was declared in. In the program that
-    // declared it that graph is the program's root; in a program the module was not declared by
-    // (the module came from the entry program or from an earlier program of its own) the root is
-    // the one this program made now: an instance built at the top level belongs under this root,
-    // not under the root the program that declared the template made.
-    const auto parentGraphOfTemplate = [&](const compile_graph_ptr_t &owner) {
-        if (owner != nullptr && owner->outerGraph() == nullptr && owner->name() == "__root__") {
-            const compile_graph_ptr_t &root = rootGraph();
-            if (root != nullptr && root != owner) {
-                return root;
-            }
-        }
-        return owner;
-    };
+    // A template declared at the top level keeps the graph it was declared in: that graph is its
+    // unit's top graph, which belongs to no program and outlives every build. An instance built at
+    // the top level is nested in the asking unit's top graph, whichever program (or run) asked.
     const auto markFailed = [&] {
         if (checkOnly) {
             // Check graphs are detached and their failure belongs to the check's own memo; the
@@ -5405,10 +5394,10 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                 tmpl->instances[instanceIndex].failureWhy = speculative()->reason();
             }
         }
-        if (graph && tmpl->ownerGraph) {
+        if (graph && graph->outerGraph() != nullptr) {
             // The instance stays in `tmpl->instances` as the memo of the attempt, so the graph
             // object itself is kept; only the place in its outer graph's subgraphs goes.
-            parentGraphOfTemplate(tmpl->ownerGraph)->eraseSubGraph(graph);
+            graph->outerGraph()->eraseSubGraph(graph);
         }
         if (foreign) {
             diags_->locateByOriginFrom(diagsBefore);
@@ -5418,7 +5407,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     try {
         BuildState saved(*this, *tmpl, chainName, call->origin());
         AttrScope attrs(currentAttrs_, tmpl->attrs);
-        currGraph_      = parentGraphOfTemplate(tmpl->ownerGraph);
+        currGraph_      = tmpl->ownerGraph;
         module_         = tmpl->module;
         namespacePath_  = tmpl->namespacePath;
         usingFrames_    = tmpl->usingFrames;
@@ -5483,11 +5472,16 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         }
         const auto graphId          = context_->graphIds().allocate();
         const bool topLevelInstance = !checkOnly && atTopLevel();
-        // An instance of a top-level generic function is nested in the graph the top-level value is
-        // built in (the unit's top graph), not the program root: leaving the instance's scope comes
-        // back to that graph, and the splice rehomes the instance's graph to the root with the rest
-        // of the unit's top subgraphs.
-        const compile_graph_ptr_t instanceOuter = checkOnly ? nullptr : currGraph_;
+        // An instance of a top-level generic function is a top-level graph of the unit that asked
+        // for it: it hangs from that unit's top graph, and belongs to the unit whoever declared
+        // the template. An instance of a generic template written inside a body hangs from the
+        // body's graph, like every other function of the body. A check graph is detached.
+        const compile_graph_ptr_t instanceOuter =
+            checkOnly
+                ? nullptr
+                : (topLevelInstance ? (currentUnit() != nullptr ? ensureUnitTopGraph(*currentUnit())
+                                                                : tmpl->ownerGraph)
+                                    : tmpl->ownerGraph);
         const auto instancePortOrigins = parameterPortOrigins(context_, tmpl->func);
         graph                          = tmpl->name.empty() ? createCompileGraph(
                                                                   draftOwners(),
@@ -5539,15 +5533,11 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             }
         }
         if (topLevelInstance) {
-            // The instance of a top-level generic function belongs to the unit that asked for it:
-            // what the instance is made of is the template's body, but which unit's output carries
-            // it is answered by who needed it. Where the template was declared is a fact of the
-            // source, not of the graph -- and it is what the program keeps its graphs by, so it is
-            // recorded beside the owner.
-            program_->rootSubGraphOwners_[graph.get()] = currentUnit();
-            const auto declarer                        = program_->units_.find(tmpl->module.get());
-            program_->rootSubGraphDeclarers_[graph.get()] =
-                declarer != program_->units_.end() ? declarer->second.get() : currentUnit();
+            // The instance of a top-level generic function is a top-level graph of the unit that
+            // asked for it (it hangs from that unit's top graph): what the instance is made of is
+            // the template's body, and the file its nodes are written in is the template's
+            // (`tableModule`), but which unit's output carries it is answered by the unit that
+            // hangs from it.
             program_->genericInstanceGraphs_.insert(graph.get());
             if (!tmpl->name.empty()) {
                 ProgramState::GenericInstanceRecord record;

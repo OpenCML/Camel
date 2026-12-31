@@ -859,21 +859,20 @@ void freezeSlotTypes(camel::runtime::GraphTransaction &transaction) {
 } // namespace
 
 std::vector<compile_graph_ptr_t>
-Builder::rootSubgraphsInProgram(const ProgramAssembly &assembly) const {
-    std::vector<compile_graph_ptr_t> graphs;
-    if (program_ == nullptr || assembly.root == nullptr) {
-        return graphs;
+Builder::programTopSubgraphs(const ProgramAssembly &assembly) const {
+    // The program's top-level graphs are the root's own child list, which the splice fills with
+    // the graphs that make up this program's top level (in unit order); the root owns the list,
+    // no graph in it hangs from the root. A unit's top-level graphs stay the unit's: their outer
+    // graph is the unit's top graph.
+    if (assembly.root == nullptr) {
+        return {};
     }
+    std::vector<compile_graph_ptr_t> graphs;
+    graphs.reserve(assembly.root->subGraphs().size());
     for (const compile_graph_ptr_t &graph : assembly.root->subGraphs()) {
-        if (graph == nullptr) {
-            continue;
+        if (graph != nullptr) {
+            graphs.push_back(graph);
         }
-        const auto owner = program_->rootSubGraphOwners_.find(graph.get());
-        if (owner != program_->rootSubGraphOwners_.end() && owner->second != nullptr &&
-            !isProgramUnit(owner->second, assembly)) {
-            continue;
-        }
-        graphs.push_back(graph);
     }
     return graphs;
 }
@@ -1029,9 +1028,13 @@ std::vector<const DraftGraphBuilder *> Builder::ownedGraphs(const ModuleUnit &un
     if (program_ == nullptr) {
         return graphs;
     }
-    for (const auto &ownership : program_->rootSubGraphOwners_) {
-        if (ownership.first != nullptr && ownership.second == &unit) {
-            graphs.push_back(ownership.first);
+    // A unit's top-level graphs are the graphs hanging from its own top graph: the ownership is
+    // the outer link, and a graph hangs from the top graph of the unit that asked for it.
+    if (unit.topGraph != nullptr) {
+        for (const compile_graph_ptr_t &graph : unit.topGraph->subGraphs()) {
+            if (graph != nullptr) {
+                graphs.push_back(graph.get());
+            }
         }
     }
     std::sort(
@@ -1040,6 +1043,7 @@ std::vector<const DraftGraphBuilder *> Builder::ownedGraphs(const ModuleUnit &un
         [](const DraftGraphBuilder *a, const DraftGraphBuilder *b) {
             return graphNumber(a->graphId()) < graphNumber(b->graphId());
         });
+    graphs.erase(std::unique(graphs.begin(), graphs.end()), graphs.end());
     return graphs;
 }
 

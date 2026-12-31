@@ -1196,24 +1196,24 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             // capture could hold (it was captured as a port of type void, and the call of
             // it then failed with "Function of type 'void' cannot be called").
             rejectNameWithoutValue(node, name, gct);
-            // A value can only be captured from a graph that encloses this one (the root
-            // graph for a value of a module's top level). A rest function expanded at a call
-            // in another module is built in that caller's graph, so a name that is a value of
-            // the function's own module has no path to it: say so instead of asserting.
+            // A value can only be captured from a graph that encloses this one. A rest function
+            // expanded at a call in another module is built in that caller's graph, so a name that
+            // is a value of the function's own module has no path to it unless it is a value of
+            // the module's top level: a top-level value is captured through the unit's top graph
+            // and the program root's copy of it, whichever unit's graph names it. Say so instead
+            // of asserting.
             bool enclosed = false;
             for (compile_graph_ptr_t outer = currGraph_; outer != nullptr && !enclosed;
                  outer                     = outer->outerGraph()) {
                 enclosed = outer.get() == nodeGraphOf(node);
             }
             if (!enclosed && isTopLevelGraph(nodeGraphOf(node))) {
-                for (compile_graph_ptr_t outer = currGraph_; outer != nullptr && !enclosed;
-                     outer                     = outer->outerGraph()) {
-                    enclosed = outer.get() == programAssembly().root.get();
-                }
-                // A default is evaluated in the program's detached defaults graph: a top-level
+                // The node is a value of a unit's top level or of the root: the capture port the
+                // walk makes resolves through the top graphs to the root's copy at the splice. A
+                // default is evaluated in the program's detached defaults graph: a top-level
                 // value it names is read there through a capture port of that graph, as a
                 // declaration check's body reads one.
-                enclosed = enclosed || currGraph_ == program_->defaultsGraph_;
+                enclosed = true;
             }
             if (!enclosed) {
                 diags_->of(SemanticDiag::RestFunctionNeedsExpansion)

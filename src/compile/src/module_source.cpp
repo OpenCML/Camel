@@ -564,7 +564,6 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // the entry program's.
         auto assembly = std::make_shared<camel::compile::gir::Builder::ProgramAssembly>();
         camel::compile::gir::Builder::ProgramAssemblyScope activeAssembly(builder, *assembly);
-        camel::compile::gir::Builder::ProgramClosureScope programClosure(builder, &module);
         // The module and its imports are declared into the context's builder, the one builder
         // every program of the context is built by: what another program already declared and
         // built is reused (a unit is built once), and the module's names, its graphs and its rule
@@ -907,14 +906,14 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // function values are left for after the tables exist: their tables are the tables of the
         // graphs that hold their graphs, and the tables are built from the graphs the program
         // holds, a cache hit's loaded bodies included.
-        // The entry module's declarations are the root graph's subgraph list; another module's
-        // declarations are rooted by that module's table, and an instance another module's row
-        // names is held only while a holder reaches it.
+        // The entry module's declarations are the program's top-level graphs, which the root's
+        // child list names; another module's declarations are rooted by that module's table, and
+        // an instance another module's row names is held only while a holder reaches it.
         const std::string rootModule = module.context()->moduleIdentity(module);
-        // The entry program's root list is the closure's: another program's declarations laid on
-        // the same root after this program's build are not reached by its encode.
+        // The program's top-level graphs are its own: the root belongs to this program, and the
+        // list the splice filled names no graph of another program.
         const std::vector<camel::compile::gir::graph_ptr_t> rootSubGraphs =
-            builder.rootSubgraphsInProgram(assembly);
+            builder.programTopSubgraphs(assembly);
         auto deferred = camel::compile::gir::encodeToRuntimeProgramDeferringFunctionValues(
             root,
             program,

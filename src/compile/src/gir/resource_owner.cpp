@@ -291,16 +291,18 @@ runtime::ResourceOwner Builder::resourceOwner() {
         if (builder == nullptr) {
             return std::nullopt;
         }
-        const auto owned = program_->rootSubGraphOwners_.find(builder);
-        if (owned == program_->rootSubGraphOwners_.end() || owned->second == nullptr) {
+        // The unit that owns the graph: the one whose top graph encloses its outer chain. A graph
+        // the chain leads to a root belongs to no unit of this program, a check graph included.
+        const ModuleUnit *owned = ownerUnitOfGraph(builder);
+        if (owned == nullptr) {
             return std::nullopt;
         }
         const ModuleUnit *here = currentUnit();
-        if (here == nullptr || here == owned->second) {
+        if (here == nullptr || here == owned) {
             return std::nullopt;
         }
         const auto &groups     = effects().unitGroupOf_;
-        const auto calleeGroup = groups.find(owned->second);
+        const auto calleeGroup = groups.find(owned);
         const auto hereGroup   = groups.find(here);
         if (calleeGroup == groups.end() || hereGroup == groups.end() ||
             calleeGroup->second == hereGroup->second) {

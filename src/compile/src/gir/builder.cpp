@@ -58,6 +58,26 @@ Builder::Builder(
     : context_(camel::core::context::Context::handleOf(context)),
       draftOwners_(&ensureDraftOwners(*context_)), draftOwnersScope_(*draftOwners_),
       programStorage_(std::make_unique<ProgramState>(&exports)), program_(programStorage_.get()) {}
+Builder::ProgramAssemblyScope::ProgramAssemblyScope(Builder &builder, ProgramAssembly &assembly)
+    : builder_(builder), assembly_(&assembly), outer_(builder.assembly_) {
+    builder_.assembly_ = &assembly;
+}
+
+Builder::ProgramAssemblyScope::~ProgramAssemblyScope() {
+    builder_.assembly_ = outer_;
+    // The unit builders of the builder's program answered this program while the scope ran.
+    // They answer what the surrounding scope says when it returns -- normally or by an exception
+    // -- and no reader outside a scope reaches a program through a builder.
+    if (builder_.program_ == nullptr) {
+        return;
+    }
+    for (auto &entry : builder_.program_->unitBuilders_) {
+        if (entry.second != nullptr && entry.second->assembly_ == assembly_) {
+            entry.second->assembly_ = outer_ != assembly_ ? outer_ : nullptr;
+        }
+    }
+}
+
 camel::compile::cache::UnitCacheImages &Builder::unitCacheImages() {
     std::shared_ptr<void> &slot = context_->unitCacheImages();
     if (!slot) {
@@ -99,161 +119,15 @@ Builder::ProgramAssembly &Builder::declarationAssembly() {
 }
 
 node_handle_t Builder::canonicalTopNode(node_handle_t node) const {
-    if (node == nullptr || program_ == nullptr) {
+    if (node == nullptr || assembly_ == nullptr || assembly_->root == nullptr) {
         return node;
     }
-    const auto copy         = program_->rootTopNodes_.find(node);
-    const node_handle_t top = copy != program_->rootTopNodes_.end() ? copy->second : node;
-    if (!program_->topNodeRoots_.contains(top)) {
-        return top;
-    }
-    // A value of a unit's top level has one node in the unit's own top graph and a copy in the
-    // root of every program that made one. A reader of the program being built (or run) is
-    // answered with this program's copy when the root has made it yet; before the splice it is
-    // still the unit's own node, which the splice maps. A node of another program's root is read
-    // back as the unit's node first, so a table a former program filled never names a node of
-    // this program's build by the wrong root.
-    const compile_graph_ptr_t &root = assembly_ != nullptr ? assembly_->root : nullptr;
-    if (root != nullptr && nodeGraphOf(top) != root.get()) {
-        for (const auto &[rootNode, unitNode] : program_->rootTopNodes_) {
-            if (unitNode == top && nodeGraphOf(rootNode) == root.get()) {
-                return rootNode;
-            }
-        }
-    }
-    return top;
-}
-
-void Builder::attachSharedGraphsToRoot(const std::unordered_set<const ModuleUnit *> *programUnits) {
-    if (program_ == nullptr || assembly_ == nullptr || assembly_->root == nullptr) {
-        return;
-    }
-    const compile_graph_ptr_t &root = assembly_->root;
-    // A builder that was left standing in the root of another program (the entry program's while
-    // a build, or a run's rule, took the unit's builder) builds in this program's root now: a
-    // graph it makes beside the builder (a rule side, an instance) must hang from this root, not
-    // from the root the previous program left it standing in.
-    if (currGraph_ == nullptr || (currGraph_ != root && currGraph_->outerGraph() == nullptr &&
-                                  currGraph_->name() == "__root__")) {
-        currGraph_ = root;
-    }
-    // Only the units of the program being built hang their graphs under its root: a module only
-    // another program imported keeps its graphs under that program's root. A build passes its
-    // entry's closure; a scope inside an assembled program reads the assembly's units; a scope
-    // during the declaration of a program of its own reads the closure of the module being
-    // declared.
-    std::unordered_set<const ModuleUnit *> closure;
-    const std::unordered_set<const ModuleUnit *> *allowedUnits = programUnits;
-    if (allowedUnits == nullptr && !assembly_->units.empty()) {
-        allowedUnits = &assembly_->unitSet;
-    } else if (allowedUnits == nullptr && program_->programClosureRoot_ != nullptr) {
-        std::vector<ModuleUnit *> pending;
-        const auto include = [&](const camel::core::module::Module *module) {
-            if (module == nullptr) {
-                return;
-            }
-            if (auto found = program_->units_.find(module);
-                found != program_->units_.end() && found->second != nullptr) {
-                pending.push_back(found->second.get());
-            }
-        };
-        include(program_->programClosureRoot_);
-        if (pending.empty()) {
-            for (const camel::core::module::Module *dependency :
-                 program_->programClosureRoot_->dependencyModules()) {
-                include(dependency);
-            }
-        }
-        if (context_ != nullptr && context_->preludeModule() != nullptr) {
-            include(context_->preludeModule().get());
-        }
-        while (!pending.empty()) {
-            ModuleUnit *unit = pending.back();
-            pending.pop_back();
-            if (!closure.insert(unit).second) {
-                continue;
-            }
-            for (const camel::core::module::Module *dependency :
-                 unit->module->dependencyModules()) {
-                include(dependency);
-            }
-        }
-        allowedUnits = &closure;
-    }
-    if (programUnits != nullptr) {
-        for (const ModuleUnit *unit : *programUnits) {
-            if (unit != nullptr && unit->topGraph != nullptr && unit->topGraph != root) {
-                unit->topGraph->setOuterGraph(root);
-            }
-        }
-    } else if (!assembly_->units.empty()) {
-        for (ModuleUnit *unit : assembly_->units) {
-            if (unit != nullptr && unit->topGraph != nullptr && unit->topGraph != root) {
-                unit->topGraph->setOuterGraph(root);
-            }
-        }
-    } else if (allowedUnits != nullptr) {
-        for (const ModuleUnit *unit : *allowedUnits) {
-            if (unit != nullptr && unit->topGraph != nullptr && unit->topGraph != root) {
-                unit->topGraph->setOuterGraph(root);
-            }
-        }
-    } else {
-        for (const auto &entry : program_->units_) {
-            ModuleUnit *unit = entry.second.get();
-            if (unit != nullptr && unit->topGraph != nullptr && unit->topGraph != root) {
-                unit->topGraph->setOuterGraph(root);
-            }
-        }
-    }
-    for (const auto &[graph, owner] : program_->rootSubGraphOwners_) {
-        if (graph == nullptr || graph == root.get()) {
-            continue;
-        }
-        if (allowedUnits != nullptr && (owner == nullptr || !allowedUnits->contains(owner))) {
-            continue;
-        }
-        // A top-level graph of a unit is a direct subgraph of the program's root: the root being
-        // built owns the list, so it is taken out of the list of the root that owned it last and
-        // put in this one. The encoder reads the root's list as the program's top-level graphs;
-        // a graph left in the old list while hanging from this root would be encoded with the
-        // other program's root.
-        compile_graph_ptr_t shared;
-        for (const compile_graph_ptr_t &sub : root->subGraphs()) {
-            if (sub.get() == graph) {
-                shared = sub;
-                break;
-            }
-        }
-        const compile_graph_ptr_t old = graph->outerGraph();
-        if (shared == nullptr && old != nullptr) {
-            for (const compile_graph_ptr_t &sub : old->subGraphs()) {
-                if (sub.get() == graph) {
-                    shared = sub;
-                    break;
-                }
-            }
-        }
-        if (shared == nullptr) {
-            graph->setOuterGraph(root);
-            continue;
-        }
-        if (old != nullptr && old != root) {
-            old->eraseSubGraph(shared);
-        }
-        root->addSubGraph(shared);
-        graph->setOuterGraph(root);
-    }
-}
-
-Builder::ProgramClosureScope::ProgramClosureScope(
-    Builder &builder, const camel::core::module::Module *module)
-    : builder_(builder), outer_(builder.program_->programClosureRoot_) {
-    builder_.program_->programClosureRoot_ = module;
-}
-
-Builder::ProgramClosureScope::~ProgramClosureScope() {
-    builder_.program_->programClosureRoot_ = outer_;
+    // A value of a unit's top level is one node in the unit's own top graph, and the program's
+    // root holds a copy of it. The tables a unit shares (its names, its captures, the cache's
+    // rows) name the unit's own node; a handle the current root holds is read back as the unit's
+    // node. No table ever names a root's copy, so no other program's root is met here.
+    const auto copy = assembly_->rootTopNodes.find(node);
+    return copy != assembly_->rootTopNodes.end() ? copy->second : node;
 }
 
 Builder::ProgramAssembly &Builder::entryAssembly() {
@@ -281,7 +155,7 @@ bool Builder::isTopLevelGraph(const DraftGraphBuilder *graph) const {
     if (graph == nullptr) {
         return false;
     }
-    if (graph == programAssembly().root.get()) {
+    if (assembly_ != nullptr && graph == assembly_->root.get()) {
         return true;
     }
     return camel::runtime::toValue(graph->graphId()) >= kUnitTopGraphIdBase;
@@ -304,13 +178,12 @@ compile_graph_ptr_t Builder::ensureUnitTopGraph(ModuleUnit &unit) {
         {},
         false);
     noteGraphCreator(graph.get());
-    // The top graph is enclosed by the program root without being one of its subgraphs: what it
-    // holds becomes root nodes at the splice, and nothing of it is a graph of the program.
-    graph->setOuterGraph(programAssembly().root);
+    // The unit's top graph is the outermost graph of the unit's own graphs and belongs to no
+    // program: it has no outer graph, and every program splices a copy of its nodes into its own
+    // root. Its subgraphs (the unit's functions and its instances) hang from it for good.
     unit.topGraph                = graph;
     unit.topGraphInfo.present    = true;
     unit.topGraphInfo.topGraphId = camel::runtime::toValue(id);
-    unit.topGraphInfo.nodeMap.clear();
     return unit.topGraph;
 }
 
@@ -322,6 +195,17 @@ void Builder::buildEntryCall(
     // builder: the program's assembly (`ProgramAssembly::entryFunction`) says what it is.
     const bool isLibraryEntry      = entryFunction != nullptr;
     const std::string entryName    = isLibraryEntry ? *entryFunction : std::string("main");
+    // The entry call and the function value it calls are the root's: the entry function's value is
+    // a node of the root, not of the unit's top graph the builder otherwise stands in.
+    struct BuildInRoot {
+        Builder &builder;
+        compile_graph_ptr_t outer;
+        BuildInRoot(Builder &self, const compile_graph_ptr_t &root)
+            : builder(self), outer(self.currGraph_) {
+            builder.currGraph_ = root;
+        }
+        ~BuildInRoot() { builder.currGraph_ = outer; }
+    } inRoot(*this, programAssembly().root);
     compile_graph_ptr_t entryGraph = nullptr;
     if (!isLibraryEntry) {
         if (auto decoratedMain = decoratedGraphAt(entryName)) {
@@ -572,10 +456,9 @@ compile_graph_ptr_t Builder::enterScope(
     // never be reused here (staticAccessCache_).
     staticAccessCache_.clear();
     std::string scopeName = name;
-    const bool topLevel             = atTopLevel();
-    // The graph a scope is nested in is the one being built: the program root when the top level
-    // is the root, the unit's top graph when the top level is a unit top graph. The splice
-    // (`spliceUnitTopGraphs`) rehomes the top graph's subgraphs to the root.
+    // The graph a scope is nested in is the one being built: the unit's top graph at a unit's top
+    // level, a body graph inside a body. A top-level function is a subgraph of its unit's top
+    // graph, and only the unit's top graph reaches the root, as copies of its nodes.
     const compile_graph_ptr_t outer = currGraph_;
     if (name.empty()) {
         currGraph_ = createCompileGraph(
@@ -587,9 +470,6 @@ compile_graph_ptr_t Builder::enterScope(
             "",
             parameterOrigins);
         noteGraphCreator(currGraph_.get());
-        if (topLevel) {
-            program_->rootSubGraphOwners_[currGraph_.get()] = currentUnit();
-        }
     } else {
         // The functions of one name declared in one block are overloads, one graph each. A
         // graph is found again (the forward declaration of a module-level function, then its
@@ -616,9 +496,6 @@ compile_graph_ptr_t Builder::enterScope(
                 parameterOrigins);
             noteGraphCreator(found.get());
             insertGraph(name, found);
-            if (topLevel) {
-                program_->rootSubGraphOwners_[found.get()] = currentUnit();
-            }
         }
         currGraph_ = found;
         // Each overload has its own scope: they may name their parameters alike.
