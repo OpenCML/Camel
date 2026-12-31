@@ -94,3 +94,8 @@ done = "仍红→根因+修好；转绿→读数+关闭理由。"
 id = "C-1216-1321"
 do = "抬升接函数值的算子（first_with_as_param 类）：其函数值捕获了本次抬升有非零方向的值、闭包却没带→在抬升处按名拒（transform=jvp+用户代码位置，人话句）；jvp 吞拒 5→1 处上抛；grad_capture_v1..v7+confusion 同拒登记至 1269；-Changed 原答对今被拒只 nested.confusion→单独合+起晋级，多出先停。"
 done = "8 例按名拒 exit 1 且句指用户代码；常数/零方向捕获照算；-Changed 原答对今被拒名单只 nested.confusion；规则 29/30；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1322"
+do = "delivering stateTuple 且 body 结果是 if/分支时 plan_refs 报 make into full slot（p_h1 at 23；运行时正确；旧 install 同样）：merge 处 arm 段先 Move(arm→home) 后 round-end Make(home)。查 plan 行生成/检查器期望，同形例过检。"
+done = "同形例 plan_refs 过检且运行时不变（(xx,1) 等）；规则 29/30；树净/底/尖/merge-tree。"

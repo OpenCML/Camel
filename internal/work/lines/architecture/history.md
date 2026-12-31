@@ -386,3 +386,9 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - 1315（lane/C-1216-1315-vmap-array-sum@`0498026c1e`）交回，进 68k（seat-2 预检 rc=0）；1316（lane-stream-s3-fuse，树 efcount-base）从届时尖起枝；只读结论：swap_rounds_rows 按行秩 permute、元组行批次与 RowsOf<tuple> 表示冲突、数组 fill 需走图 lift 并补装配。
 
 ## 2026-12-31T07:44+08:00 关卡 C-1216-1315（8a68b5202e）：落 68k（8a68b5202ea1，批合并 08467cf6d650，build 127.0 s；merged 1、skipped 0；到达 955c37aa09）；vmap.cml 加 array:sum_f 等 4 键+4 私有 sum_*；-Changed 6650/6619/18/13、NEW 0 vs 417/419；慢例 8/8；rulesets 99/49/0/50；规则 29 keys 191→195/金标 209→213；规则 30 只加新键。
+
+## 2026-12-31T08:50+08:00 1254 交回（vmap 行轮两层 EACH）
+- 枝 lane/C-1216-1254-vmap-each-shapes，pin `0aab107050`（单笔，WIP `d87be5a179` 整理合入；13 文件：`vmap.cpp` +约500、`reinterp_walk.cpp` +42、plan 4 负→4 正、`library.cn.md` §4、4 新例/4 删例、`ast_hashes.txt` −4/+4）；底/合并基 `11eec5cd2d`；树净；对 `07aa8356fe` merge-tree clean `687a5d263f`；只与 `0498026c1e` 共 `ast_hashes.txt` 不同行。
+- 读数：run8 `20261231_083844_46576_9kf1`（`-NoBuild -UpdateAstHashes -Plan vmap_loop_to_each -Backends all`）**38/38**（array/array_keep/struct/struct_keep × 四后端；`array 2x3 maxdiff 0.0 first 3.0 -6.0`、`array keep 2x3 maxdiff 0.0 first 4.0 -7.0`、`struct 2x3 maxdiff 0.0 first 3.0 -3.0`、`struct keep 2x3 maxdiff 0.0 first 4.0 2.0`）；run9 `20261231_084037_19216_07`/`..._ko07`（`-Changed -ChangedBase 11eec5cd2d`，fvm，32 plans，861 started）1512/847/7/651，`[NEW] 0`（对 418 与 421 均 0；7 红全旧：loop_gradient×4、transpose_loop_condition_reads_state、open_shape_loop_round_counts.fvm、loop_grad_zero_rounds）。
+- 规则 29/30：旧拒绝 construct+why 配对在 HEAD 为 0、旧 4 负例 git-D；arr/struct 轮走同一条两层 EACH 路径（`prepareRowEach`/`liftRowEach`/`rowPlainCopy` 无按形状分支）；成员结果类型改按答案类型一处（`flatRowsOfNested` 保留，按类型形状、在 walk 末尾一处）。
+- 已交 merge-seat-2 起编译批（D-1231-69 回交即成批合）；卡 1254 待落点关。
