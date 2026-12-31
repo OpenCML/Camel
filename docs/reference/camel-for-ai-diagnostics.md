@@ -62,7 +62,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 279
+**Semantic — errors** (`SemanticDiag`) — 280
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -137,6 +137,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `LoopStateWithoutType` | The first value of the loop state '{0}' does not give it a type ('{1}'). |
 | `LoopConditionNotBool` | The condition after 'while' has type '{0}'; a condition is a 'bool'. |
 | `LoopNameRepeated` | The name '{0}' is declared twice in this loop head. |
+| `LoopStreamCarriedState` | This loop hands out a stream and carries the 'var' '{0}' into its state; its body gives a value that is not the new value of that state. |
 | `LoopSequenceNotIterable` | 'for' takes the elements of an array, a string, a map, a tensor, a stream, or a value of a named type that says how to walk it; '{0}' has type '{1}'. |
 | `DuplicateEnumVariant` | The variant '{0}' is declared twice in enum '{1}'. |
 | `DuplicateEnumField` | The field '{0}' is declared twice in variant '{1}' of enum '{2}'. |
