@@ -66,3 +66,8 @@ after = ["C-1216-1210"]
 id = "C-1216-1305"
 do = "5 条 make into full slot（state_in_place_block 四形 + fold_view）：就地改状态环，下一 state 由旧 state 派生或原地增长，行仍把 make 写到还满的 state 槽。给出正确行序（读旧/派生/写新/移槽），或统一为有名字的 refusal。"
 done = "5 条清零或统一 refusal（5 图都报它、uncovered 单列）；-Check plan-slots 无新 BAD；其余环行逐字不变。"
+
+[[card]]
+id = "C-1216-1328"
+do = "1218 余步：makeBoundFunction 改「先填闭包、后写结果槽」——填时不分配、不需先挂根；删 rootSlot 形参与说明，由调用者写槽；用例：循环状态为函数（let fs = loop f = (x: int) => x for i in 0..3 do (x: int) => f(x) + 1，末次调 (10)=13）与两状态互捕获一例，四后端；改前用现成构建先跑。"
+done = "两例四后端出正确值（13 等）；改前用含 1218 的构建复现撞槽；rootSlot 形参与说明删除、填时不分配不挂根；规则 29/30；-Changed 对 423 表 NEW 0；树净/底/尖/merge-tree；编译批先落（424 前）。"
