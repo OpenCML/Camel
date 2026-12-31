@@ -3268,3 +3268,7 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 - 结论：T 的 builder 近似（1340 余留；1356 短修 44e154 不够）在运行期重写缓存后让 `tiles::gpu(0)` const-eval 失效；**D-159 共用判断 / 1354 第一步（lane-graph-fuse 枝上未提交的 builder_resources.cpp）修好它**。
 - 处置：**不开新卡**；431 报新慢红时把 gpu.tiles nofallback ×12 归“T stdlib 运行期缓存重写后 tag 失效（1340 余留；1354 第一步/D-159 修）”，不写 gpu 例外表；**1354 第一步尽快交回**（已告 lane-graph-fuse；交回加复现：T 安装 + 运行期重写 `__cmc__` 后 placement/supported exit 1，修后安装 exit 0）；seat-1 把证据发 lane-graph-fuse 核（已同意）。默认 431 等 1354 第一步（~30–45 分钟），落不了再按慢层红不进晋级红表照起并归因。
 - daily-all（钉 T，20:32:37 起，host run `20261231_203237_32368_72en`，16 jobs，slot 3）：20:49 快照 1634 pass / 65 fail、29 个 fail 计划目录；在跑长测 `mm.gc_pacing/gc_pacing.churn_prl`；pass 1 至多 30 分钟 → 点名 pass 2 + 11 条 profile → 落表/record（seat-1 看住）。其余新慢红候选：benchmark_gradients_vs_torch（C-682 旧）、grad_effects_kept.macro.simplify（1361 在办）、trans.source_spelling/every_generator_writes_source_the_parser_reads（14 读数、3 豁免、1 fail；无主，seat-1 归因，仍无主则 431 后开卡）。
+
+## 2026-12-31T21:07+08:00 归因更正：修 T 运行期缓存重写 tag 失效的是 1354 第一步的「删 callTakesHandleByType、按被调者声明」半笔（非 D-159 三处共用判断）
+- lane-graph-fuse 核过 20:14 F 构建的 `changes.patch`：只有删 `callTakesHandleByType`/`sync` 那半，没有三处共用判断；第一步在 T 上已编过（Release build exit 0；opt.analysis fast 5/5，GIR 探针 `op_text→ports_of [ORDER]`、`ports_of→PICK [SYNC]` 已消）。与 D-162“共用函数第二笔不做”一致。
+- 431 报新慢红时 gpu.tiles nofallback ×12 归“1340 余留；1354 第一步（删 callTakesHandleByType、按被调者声明）修”（不再写 D-159 三处共用）；已告 seat-1 更正。它正补回归例＋四后端/全 10 条/guards/缓存复现（T 安装+运行期写 `__cmc__` → placement/supported 红、修后绿），到手即交回、马上排批。
