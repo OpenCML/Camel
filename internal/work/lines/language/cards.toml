@@ -16,14 +16,9 @@ done = "半页先交（过决策者）；就地规则与具名规则改写结果
 after = ["C-1216-1089", "C-1216-1120"]
 
 [[card]]
-id = "C-1216-1154"
-do = "P142：读依赖它之前对同一资源的每一次写（不再只连最近一次）；orderEffectsOnOneResource 改记「还读得到的写」列表、读对其中每个冲突写连同步边；同一引用值上 overwriting 写（set）清掉该引用值直接写同一区域的写，同类型引用与臂/循环体里的写不清；写与写仍顺序边；原子更新算读；核内联/克隆/草稿改接后同步前驱不丢；「被盖住」只用一处判断、与死存储消除共用。"
-done = "四条用例四后端同：两次追加前一次故障读也故障；set 坏值再 set 1 get 得 1；盖住的写在 if 臂里 get 故障；同类型两引用 set(r1,坏值);set(r2,1);get(r1) 故障；报同步边总数前后与编译耗时变化；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1156"
-do = "P145 exit 声明为写每一个资源：uses 收 *（=每一个资源、既读又写，走「没声明资源的原生算子」那条路，不另造一种；无子句的原生算子与 uses var * 同值）；process.cml 的 exit 改 uses var *、module.cpp 登记随改；建图/调度/后端不得出现 exit 名字，按名处理先后的删掉。"
-done = "println a; exit(0); println b 不写 sync、四后端只打印 a、退出码 0；写文件再 exit 文件内容在；if 臂里 exit 前打印在、后不在；调用 exit 的函数传 uses only 只许 fs 的形参被拒；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+do = "P145 exit 声明为写每一个资源：uses 收 *（=每一个资源、既读又写，走「没声明资源的原生算子」那条路，不另造一种；无子句的原生算子=uses [*, var *]（12-29 裁定））；process.cml 的 exit 改 uses var *、module.cpp 登记随改；建图/调度/后端不得出现 exit 名字，按名处理先后的删掉。"
+done = "println a; exit(0); println b 不写 sync、四后端只打印 a、退出码 0；写文件再 exit 文件内容在；if 臂里 exit 前打印在、后不在；调用 exit 的函数传 uses only 只许 fs 的形参被拒；uses * 只读全资源读写顺序例 old new（四后端）；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
 id = "C-1216-1216"
@@ -41,11 +36,11 @@ do = "慢层老红 S4：ONNX 导出拒绝 7 条（export_array_fold、ort_librar
 done = "7 条转绿或按规格点名拒绝（规则 29 单列）；-Changed NEW 0；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1330"
-do = "块尾赋值按规格无值（statements.cn.md:68,185）：检查器在产出块类型处认赋值为 void（函数体、分支臂、循环体、lambda、sync 块同一规则）；`=> int` 末尾赋值用现有“返回类型不符”诊断并加提示“在末尾再写一次这个名字”。标准库/用例靠旧行为的同改，旧期望逐条列；先报旧用法处数；1329 后同车道做。"
-done = "块尾赋值→void 且函数体/分支臂/循环体/lambda/sync 块一致、四后端；诊断带“在末尾再写一次这个名字”；标准库与用例改写、旧期望逐条列；-Changed 对 423 表 NEW 0；规则 29/30；树净/底/尖/merge-tree；不推。"
-
-[[card]]
 id = "C-1216-1337"
 do = "P175：规则包形参，把 opt.cml 17 条 unfold 并成 1 条。按 fsh-dev 的 rules.cn.md 第 2 节、graph.cn.md 3.1、calls.cn.md 第 2 节：个数在类型元组建实例时已知，两边 ...xs 当场摊开；Match 包字段 Node[]；定义处拒绝两张包、可交换算子写包、const 写包。"
 done = "现有内联计划输出不变；>16 实参也内联；17 条 unfold 合 1（score、charge 各剩一臂）；零/一/二十实参各内联一次、固定项一例、三条拒绝；报 std::opt 建规则集编译毫秒；graph.cn.md 的 check-doc-snippets 登记等 tagged::<noinline> 解析后删；-Changed 对 426 表 NEW 0；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-1340"
+do = "续 1154 资源读写两处：①被调/分支/循环/绑定的写不得盖/被盖（overwrites 只看 direct、调用节点也按 direct）；②未声明/星形写与未知写进同一 writes 名单，读同步、不只 lastUnnamed；两最小用例四后端，先在 0c485 复现再改；核 callSyncInputs/carryWaitEdge/droppedWaitEdges 三处疑似。"
+done = "两处修、两最小用例四后端先复现；三处疑似逐条结论；规则 29 单列（如改期望/说明）；-Changed 对 427 表 NEW 0；树净/底/尖/merge-tree。"
