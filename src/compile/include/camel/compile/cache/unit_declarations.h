@@ -59,6 +59,14 @@
  * written type text is not a field: a reader renders a value parameter's type from the table entry.
  * A declaration whose facts cannot be stated stays a plain row and is read from its source span.
  *
+ * A row states the relations its declaration stands in: the names its text writes, split by what
+ * the text does with them (`deps`: the names of the unit's declared rows the text names, a
+ * declaration's, an operator's or a pass's; `calls`: the operator names the text calls; `kernels`:
+ * the kernel names its `#impl` tags write), and the rule declaration whose value or generated side
+ * it is (`rule`, with `side` one of `lhs`, `rhs`, `when` on a generated side). The reader takes
+ * the pending rows a lookup reads from these stated relations and the rows' spans and kinds; it
+ * never scans a row's text for them.
+ *
  * A plain declaration's text hash is taken over its tokens in order, each followed by a newline:
  * the comments and the white space between them are no part of it (units.cn.md 4.2: positions and
  * comments are not part of the interface fingerprint). A template (a generic function) and a rule
@@ -75,11 +83,13 @@
  * is its type (or its whole text when it is a compile-time constant a caller folds in), while the
  * text a reader parses is always the whole declaration.
  *
- * The row's span and its parsed text's hash are carried by the interface but are no part of the
- * fingerprint (they are grouped with the parser's other inputs, the namespace and the `using`
- * bindings). The fingerprint counts a row's `names`, `kind`, `forms`, `hash` and `load`, the facts
- * its row states (a native declaration's type facts, a tag's or resource's declaration facts), and
- * every inferred fact.
+ * The row's span, its parsed text's hash and the relations it states (`deps`, `calls`, `kernels`,
+ * `rule`, `side`) are carried by the interface but are no part of the fingerprint (they are
+ * grouped with the parser's other inputs, the namespace and the `using` bindings). The relations
+ * say which pending rows one lookup reads together; they are not a fact the unit declares. The
+ * fingerprint counts a row's `names`, `kind`, `forms`, `hash` and `load`, the facts its row states
+ * (a native declaration's type facts, a tag's or resource's declaration facts), and every inferred
+ * fact.
  *
  * The inferred facts (`inferred`) are what a declaration does not write and a consumer reads:
  * the result type a body inferred, the effect summary, the arrangement fact, the top-level values a
@@ -121,7 +131,11 @@ inline constexpr std::string_view kDeclarationsMagic = "CAMELCMD";
 /// signature, a function's signature, a type's structure, a value's type and constant -- and the
 /// read side holds the rows a declaration model cannot state in the pending store, reading the
 /// group of a name at its first lookup; a record written before it is read from the unit's source.
-inline constexpr std::uint32_t kDeclarationsVersion = 9;
+/// Version 10: a row states the relations of its declaration -- the names its text writes
+/// (`deps`, `calls`, `kernels`) and the rule declaration it is part of, with its side (`rule`,
+/// `side`) -- so the read side closes a lookup's pending rows on stated relations instead of
+/// scanning their text; a record written before it is read from the unit's source.
+inline constexpr std::uint32_t kDeclarationsVersion = 10;
 
 /// The declaration facts of one unit.
 struct UnitDeclarations {

@@ -1964,6 +1964,13 @@ const preludeRows = (dir) => {
         facts: rows.filter(isFact).length,
         operators: rows.filter((row) => isFact(row) && / kind=operator /.test(row)).length,
         add: rows.filter((row) => row.startsWith('__add__ kind=operator') && isFact(row)).length,
+        deps: rows.filter((row) => / deps=/.test(row)).length,
+        compactArray: rows.find((row) => row.startsWith('is_compact_array kind=generic ')) ?? '',
+        namingCompact: rows.filter(
+            (row) =>
+                !row.startsWith('is_compact_array ') &&
+                / deps=[^ ]*is_compact_array/.test(row)
+        ).length,
     }
 }
 // The pending rows the prelude's declaration reads itself: the names its fact rows and pending
@@ -1980,6 +1987,19 @@ check(
     `exit ${factEmptyCold.status}, rows ${JSON.stringify(factRows)}, stderr ${JSON.stringify(factEmptyCold.stderr).slice(-600)}`
 )
 const factEmptyWarm = runIn(factEmptyDir, ['--time-phases'])
+// A pending row states the names its text writes that are rows of the same unit: the generic
+// `is_compact_array` states its own name, and the operator rows whose condition asks for it state
+// it beside their own names. The `is_numeric` and `is_same` it calls are declarations of the
+// imported `types` module, not rows of this unit, so no row names them. The first lookup of a
+// held name reads the group from the row's `deps` fields without scanning any declaration text.
+check(
+    'prelude facts: the rows state the declaration names their text writes, so pending lookups read relations from the rows',
+    factRows !== null &&
+        factRows.deps > 0 &&
+        factRows.compactArray.includes(' deps=is_compact_array') &&
+        factRows.namingCompact > 0,
+    `deps ${factRows?.deps}, naming ${factRows?.namingCompact}, compact ${JSON.stringify(factRows?.compactArray)}`
+)
 check(
     'prelude facts: a program calling no operator declares the prelude from its rows and decodes the operator facts its rules name',
     factRows !== null &&

@@ -115,6 +115,28 @@ function describeRules(record) {
     return `${record.unit} -> ${record.rules.map((r) => `${r.name}@${r.module}/${r.head}`).join(', ') || 'no rule'}`
 }
 
+/**
+ * The declaration rows a container's record carries, as the run wrote them: the declared
+ * interface's declarations section, each row one length-prefixed text without its `decl names=`
+ * prefix (the same read the pending-row checks use).
+ */
+function rowsOfContainer(dir, fileName) {
+    const bytes = parseRecord(readContainer(fs.readFileSync(path.join(dir, fileName))).record)
+        .declaredInterface
+    const at = bytes.indexOf('CAMELCMD')
+    if (at < 0) return null
+    const count = bytes.readUInt32LE(at + 8 + 4)
+    const rows = []
+    let pos = at + 8 + 4 + 4
+    for (let i = 0; i < count; i += 1) {
+        const length = bytes.readUInt32LE(pos)
+        pos += 4
+        rows.push(bytes.subarray(pos, pos + length).toString('latin1').replace(/^decl names=/, ''))
+        pos += length
+    }
+    return rows
+}
+
 // `--cache-root-only` keeps every container under the scratch cache, so the cache directory is the
 // whole cache the run can read.
 const cold = run(['--cache-root-only', '--cache-dir', cacheDir, '--time-phases'])
@@ -162,6 +184,44 @@ check(
         recordB.rules[0].head === 'fb_own' &&
         recordB.rules[0].module === recordB.unit,
     coldRecords.map(describeRules).join('; ')
+)
+
+// The rows state the rule a declaration belongs to and the side a generated row is: the rule row
+// and the side rows its declaration generated say `rule=<name>`, and each side row says which
+// side it is (`lhs`, `rhs`, `when`). The pending lookup reads a rule declaration whole from these
+// fields and its shared span, without scanning any row's text.
+const coldLibRows = coldRecords.map((record) => ({
+    unit: record.unit,
+    rows: rowsOfContainer(cacheDir, record.file),
+}))
+const ruleRowsOf = (lib, base) => {
+    const rows = coldLibRows.find((one) => one.unit.endsWith(`/${lib}/lib.cml`))?.rows ?? null
+    if (rows === null) return null
+    const at = (name) => rows.find((row) => row.startsWith(`${name} `)) ?? ''
+    return {
+        rule: at(base),
+        lhs: at(`${base}__lhs`),
+        rhs: at(`${base}__rhs`),
+    }
+}
+const rowsA = ruleRowsOf('a', 'probe_rule_a')
+const rowsB = ruleRowsOf('b', 'probe_rule_b')
+check(
+    'cold: each `lib` record states its rule and its generated sides in its declaration rows',
+    rowsA !== null &&
+        rowsB !== null &&
+        [
+            [rowsA, 'probe_rule_a'],
+            [rowsB, 'probe_rule_b'],
+        ].every(
+            ([rows, base]) =>
+                rows.rule.includes(` rule=${base}`) &&
+                rows.lhs.includes(` rule=${base}`) &&
+                rows.lhs.includes(' side=lhs') &&
+                rows.rhs.includes(` rule=${base}`) &&
+                rows.rhs.includes(' side=rhs')
+        ),
+    JSON.stringify({ a: rowsA, b: rowsB })
 )
 
 // `-v` lets the compiler report a cache entry it refused and recompiled from source. A clean

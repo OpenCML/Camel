@@ -34,8 +34,9 @@
  *
  * The interface is part of a unit's own bytes, not a cache key. The fingerprint is not the hash of
  * these bytes: it is the hash of the projection `interfaceFingerprintText` writes, which leaves out
- * what the interface carries but does not count (a declaration's position, its namespace and
- * `using` bindings, and the hash of the text a reader parses). No cache key reads these bytes.
+ * what the interface carries but does not count (a declaration's position, its namespace,
+ * `using` bindings, the relations its row states and the hash of the text a reader parses). No
+ * cache key reads these bytes.
  */
 #pragma once
 
@@ -140,8 +141,9 @@ bool decodeUnitInterface(std::string_view bytes, UnitInterface &iface, std::stri
 /// signature), the templates (module, name, overload, signature and digest) and the declaration
 /// facts' fingerprint fields, each fact length-prefixed and in canonical order. The catalogue rows
 /// enter with their names, kind, export forms, fingerprint text hash and load flag only: the
-/// position, the namespace, the `using` bindings and the parsed text's hash are no part of the
-/// fingerprint. The inferred facts enter whole.
+/// position, the namespace, the `using` bindings, the parsed text's hash and the relations a row
+/// states (`deps`, `calls`, `kernels`, `rule`, `side`) are no part of the fingerprint. The
+/// inferred facts enter whole.
 std::string interfaceFingerprintText(const UnitInterface &iface);
 
 /// The interface's fingerprint: `sha256:` and the hash of `interfaceFingerprintText`.

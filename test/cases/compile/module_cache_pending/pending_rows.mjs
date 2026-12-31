@@ -144,6 +144,15 @@ function rowsOfUnit(dir, unit) {
     return rows
 }
 
+/** The declaration facts' format version the record of `unit` carries, or null when it wrote none. */
+function declarationsVersionOfUnit(dir, unit) {
+    const file = path.join(dir, '__cmc__', `${unit}.cmc`)
+    if (!fs.existsSync(file)) return null
+    const bytes = parseRecord(readContainer(fs.readFileSync(file)).record).declaredInterface
+    const at = bytes.indexOf('CAMELCMD')
+    return at < 0 ? null : bytes.readUInt32LE(at + 8)
+}
+
 // A module a writer of Camel writes: a type with a parameter and two generic functions. Its
 // declaration rows state no facts -- a type with parameters and a generic function are read from
 // their text -- so the record declares the module without them and a lookup reads them.
@@ -191,6 +200,29 @@ check(
     `exit ${cold.status}, parse ${coldParse}, gct ${coldGct}, phases ${JSON.stringify(
         reportOf(cold.stderr)?.phases?.filter((row) => row.detail === 'shapes')
     )}`
+)
+// The rows state their relations: the format is the one that writes them and the group reads
+// them from these fields instead of scanning each row's text. `first` names `Pair` in its
+// declaration, so its row states `Pair` beside its own name; a row whose text names no other
+// declaration states none of its own.
+const declarationsVersion = cold.status === 0 ? declarationsVersionOfUnit(dir, 'shapes') : null
+const depsOf = (row) => {
+    const found = / deps=([^ ]+)/.exec(row)
+    return found === null ? [] : found[1].split(',')
+}
+const firstRow = rows === null ? null : rows.find((row) => row.startsWith('first kind=generic '))
+const pairRow = rows === null ? null : rows.find((row) => row.startsWith('Pair kind=type '))
+check(
+    'a cold run writes the version that states its rows\' relations and each row\'s names',
+    cold.status === 0 &&
+        declarationsVersion === 10 &&
+        firstRow !== null &&
+        pairRow !== null &&
+        depsOf(firstRow).includes('Pair') &&
+        depsOf(firstRow).includes('first') &&
+        depsOf(pairRow).join(',') === 'Pair' &&
+        rows.every((row) => !/ (rule|side|calls|kernels)=/.test(row)),
+    `version ${declarationsVersion}, first ${JSON.stringify(firstRow)}, pair ${JSON.stringify(pairRow)}`
 )
 
 const warm = runIn(dir, ['-vv', '--time-phases'])
