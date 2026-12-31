@@ -297,10 +297,16 @@ FunctionType *transposeSignature(
         }
         withParams.emplace_back(withType, false);
     }
+    // The transformed function declares the source function's resources (transforms skeleton 6.3;
+    // standard library reference 14.1): its body is the source's body with the roles swapped, and
+    // the effects run as the source's do. A transposed function built from the split's backward
+    // half declares what that half declares -- `pure` when the forward half holds the skeleton --
+    // so a pullback closure a caller holds is judged by the accesses it really has.
     return FunctionType::create(
-        withParams,
-        params,
-        camel::core::type::TupleType::create(cotangentsOfParticipants));
+               withParams,
+               params,
+               camel::core::type::TupleType::create(cotangentsOfParticipants))
+        ->withResources(function->resources());
 }
 
 /// A loop whose body let a cotangent escape carries that cotangent as a state of its own.
