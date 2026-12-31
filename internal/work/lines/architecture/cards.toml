@@ -18,3 +18,8 @@ done = "安静宿主复测数字与结论（比值/ms 带枝底与负载）；�
 id = "C-1216-1317"
 do = "1273 余段③：loop_to_each 认多个收集数组（jvp 后成对数组+多台带）与反向归约循环；grad_vmap_f_loop/vmap_grad_f_loop 两例各出正确值——在①②后做。"
 done = "两带循环例各出正确值（四后端）；1273 慢例 vmap_grad_f/grad_vmap_f 仍绿；规则 29/30；-Changed NEW 0；树净。"
+
+[[card]]
+id = "C-1216-1338"
+do = "P170：条件判定的重复枚举两对并成一份。① ConditionProblem::Kind 与 WhenOutcome（builder_call.cpp:3025-3053 switch 逐项翻译）；② OracleAnswer 与 ConditionAnswer。检查器写、建图器读，switch 删掉。"
+done = "两对枚举各并一份；检查器写、建图器读；switch 及旧枚举删净；三态/诊断/输出不变；现有 when/typecheck 用例全绿；规则 29/30；-Changed 对 426 表 NEW 0；树净/底/尖/merge-tree。"
