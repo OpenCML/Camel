@@ -1263,3 +1263,6 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-31T18:46+08:00 lane-kernel-tidy 转 1348；1339 addArm 改动存 patch 待归位
 - D-151 ③ addArm 改动已按采纳方案写完（checker 定位规则 + recordJoinType 传位置 + walkTaggedPick plain 取 unify + walkExit 补记 return 值类型；builder.h/builder_control.cpp 签名加 joinFromRecord、addArm 读记录去 joinTypes、真 pick 调用点传 true，guard/peel/negate 不传），**未提交、未验证**；存 `D:\Temp\C-1216-1339-addarm-record-wip.patch`（4 文件 +181/−51），树还原干净，枝 `lane/C-1216-1339-addarm-record`@e119a924bc 保留；带该 patch 的 unwrap 读数 run 28748-20261231183730 在排队/构建，结果出来后报。
 - 按 D-153 lane-kernel-tidy 转 1348（1279 根因修）；1339 addArm 待其 1348 交回后回来做，或 lane-fmt 四修交回后接（打 patch、自验、按 D-151 ③ 交回）。
+
+## 2026-12-31T18:49+08:00 1339 addArm 排队读数（带 WIP 补丁）编译+unwrap 9/9 fvm 绿
+- run 28748-20261231183730（unwrap.plan，带 4 文件 +181/−51 WIP 补丁，release）：编译通过、9/9 fvm PASS、0 红、check-doc-links 过；未跑四后端/其他计划——只作 addArm 编译+take_layers 证据。WIP 仍在 D:\Temp\C-1216-1339-addarm-record-wip.patch，枝 lane/C-1216-1339-addarm-record@e119a924bc 未动。待 1348 交回后回来做，或 lane-fmt 四修完接。

@@ -3149,3 +3149,7 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 
 ## 2026-12-31T18:47+08:00 16 底红核对：只剩 1343（8 条）
 - 1337 的 B 读数（decorators+effects_syntax+unwrap，四后端）：222/214/8，8 红全 1343（callback.captured_handle_through_the_optimizer 与 callback.two_references_write_one_object_opt ×4，期望 “1 5”/“3” 实得 “1 1”/“1”）；**1342 blocks×4、1344 unwrap×4 已 PASS**（unwrap 38 条全 PASS）→ 428 的 16 底红只剩 1343 这 8 条等待批十。
+
+## 2026-12-31T18:49+08:00 1348 接手：lane-kernel-tidy 已绑 1348，在 8ed49c 记录路径三刀定位
+- lane-kernel-tidy 已绑 dev/C-1216-1348/lane/C-1216-1348-generic-call-fix（基于 6cf46accc6，含 1279 五笔）；收齐 lane-grad-slow 证据（根因锁 8ed49c3c31 记录路径；recordedBindingsUsed=false 时 B16 全绿）；正在三刀定位 recordedBindings/recordedBody/recordedType 并修。
+- 交回枝注意：批十先 revert 1279（c299b885dd），交回须以批十落点 T 为基：`git revert c299b885dd` 重放五笔 + 修复（否则合并基=6cf46a，五笔不重放）；已告知。
