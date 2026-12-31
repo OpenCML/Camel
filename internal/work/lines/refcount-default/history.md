@@ -1207,3 +1207,20 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-31T09:56+08:00 1218 派 lane-graph-fuse
 - 1218（refcount-default 第二位置，D-1231-82）：构造小对象不再另造临时数组（`shaped_operators.cpp#runConstruction`、`fvm/bytecode_semantics.h` 构造；`small-values-plan.cn.md` 段 0）；done：`alloc_small`/`spectral_norm`/`binary_trees` 每次构造堆分配次数减一、四后端不变、`-Changed` NEW 0。树 free-recorded（无本卡提交，从 `ae04ab8efa` 新开）。
+
+## 2026-12-31T09:59+08:00 850 第 5 条：`loop … do` 参考页自相矛盾（不是 parser 缺口）
+- 参考页 `docs/reference/repetition.cn.md:53` 正文：「**头上至少写 `for`、`while` 之一**」；同页 `:17` 文法行 `'loop' loopState (',' loopState)* loopFor? loopWhile? loopIf? 'do' blockExpr` 却全可选；`src/compile/include/camel/compile/gct/node.h:335` 注释跟随 `:17` 写成可选；parser `parser_expr.cpp:1836-1838` 注释/行为按「有状态必须 for 或 while」（`:1851-1853` `if` 不代替它们，`:1862-1863` `while` 单独也拒）。实测：`loop for x in xs do println(x)` 过；`loop i = 0 do i + 1`、`loop a = 0, b = 1 do (a+1,b+2)` 报 `SyntaxDiag::UnexpectedToken: Unexpected 'do'; expected 'for', 'while' or 'if'`；prelude 无状态头裸 `do` 写法（`:1439-1440` 带 while/for）。
+- 已报决策者（问句+默认）：**默认文档侧**——改 `repetition.cn.md:17-18` 文法与 `node.h:335` 注释对齐 `:53`/parser，parser 不动、`loop-deliver-plain-state` 删除保留；若按 `:17` 接受则另开卡恢复无 cond 行。交回时单列「参考页/注释与实现差」。
+
+## 2026-12-31T10:02+08:00 1218 只读核（停手；未动文件）
+- 树 `D:\Projects\Camel-wt\free-recorded`，枝 `lane/C-1216-1218-construction-scratch`，HEAD `ae04ab8efa`（枝指针由 `2a603d9e8a` 前移，无本卡提交）；porcelain 空；未起构建/测试。
+- 落点（`refcount-default/small-values-plan.cn.md:5-7` 原文）：**nvm** 走 `src/stdlib/std/exec/shaped_operators.cpp#runConstruction`（111-159；`std::vector<slot_t> values` 124/reserve 127 ＋ `std::vector<gc_slot_idx_t> placed` 125，仅 with 参数或 >256 时用；nvm `nodevm.cpp:1012`、macro eval 也走）；**fvm/jit** 走 `src/stdlib/std/fvm/bytecode_semantics.h#constructOf`（现路径在 `std/std/fvm/`；157-184，`fillValues` 177-181；空参数路另 `captured` 162-166；`gotovm.cpp:1490/1504`、`jit/runtime/trampoline.cpp:450`）。写入口 `src/kernel/core/rtdata/fill.cpp:23#writeRuntimeFillSlots`（span 槽+span 值；免临时数组要单值写入口——旧脏装有 `writeRuntimeFillSlot(Object*, Type*, int32_t, slot_t)` 形，但未提交已丢）。同形未点名：`struct.cpp:1725#__fill_value__`（两 vector，`builtin.cpp:653 {"op/fill"}`）、`generic.cpp:1563`（折叠期，编译期）——是否算「一带」待定，默认只算卡面点名的两条构造路。
+- **口径：现成两条都量不到这个临时 vector**——`std::profile` allocation 行只数 Camel 分配器（`docs/cli.md` 明说 `new`/`std::vector` buffer 不可见）；`--gc kind=count`＋`std::profile gc_stats=1` 是 count space requestedBytes（`gc_debug.cpp:56-64`/`gen.cpp:1432-1461`），`spaces` 只印 graph/perm/meta（`mm.cpp:380-399`）。要「每次构造堆分配次数减一」须 host 堆计数（`operator new` 计数 / LD_PRELOAD / MEMPERF 构建；构建机只有 strace，无 valgrind/heaptrack）；早先脏树上试过 allocprobe（`test/tools/allocprobe` + `zz_alloc_probe.plan.toml`）但**未提交已丢**；旧脏装 `~/retained/free-recorded-2144178042/latest`（2a603d9e8a+dirty 4）是残迹，树/历史/host buildtree 都无那 4 文件。故三例基线数**停手令下未起构建、未报价**，等放行/重启 + 量具定了再做。
+- 已报决策者（测量口径问题+默认：只算两条构造路、先补 host 堆计数量具）。
+
+## 2026-12-31T10:03+08:00 D-1231-85 更正 D-1231-84 第 2 条
+- `program.cn.md:179-181` 本来就对（180 行是「有状态、只有 while」），**不改**；`repetition.cn.md:17-18` 与 `node.h:335` 注释照 `program.cn.md` 三行写（repetition 用 `blockExpr`；node.h 注释同三形，下文措辞改「至少其一」）；其余不变。已转 850（若已动 `program.cn.md` 撤那一 hunk）。
+
+## 2026-12-31T10:05+08:00 D-1231-86 1218 判据改为「代码里没有临时数组」
+- 不做量具、不补探针（`writeRuntimeFillSlots` 收「取第 i 个值」的模板取值函数、非 `std::function`，从帧直读写入目标；两条构造路+空参数闭包路共用；`makeBoundFunction` 收取值函数或帧加下标表；nvm 的 `placed` 去掉，槽号由 `constructionSlotAt` 逐个取；`struct.cpp` 的 `__fill_value__` 若也调它则签名一致、不留新旧两版；`generic.cpp` 折叠期不动）。
+- 判据：① 三条路无 `std::vector`、无 `new`（>256 成员也一样）；② 计数的成员加减次数与改前同（现有 count 模式用例核）；③ `-Changed` 无新红；④ 速度并进换表之后那次工作站读数，不单独测。卡面 `do`/`done` 与 `small-values-plan.cn.md` 段 0 已同步；**先停着，重启后或堆低于 26 再放**（放行时把这段和本卡发给 lane-graph-fuse；它已解绑）。

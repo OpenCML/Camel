@@ -2910,3 +2910,10 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 
 ## 2026-12-31T10:02+08:00 D-1231-83：减到 5 条；423 不按钟点；850 语法条要参考页行号
 - 减到 5 条（留 1326/1324/1269/850/1246），其余做完手上一步提交后停；4 个空位重启前不补。S5 等 1246 第二笔合入再开、1235 跟 S5 后。**423 不按钟点**：1324 或 1246 第二笔合入、尖上有编译器改动时起；11:15 前无新编译器改动不起。850「`loop … do` 无语法入口」交回须附参考页行号；参考页若写着可以那样写，就是编译器缺口，另报、不能当不存在删掉。
+
+## 2026-12-31T10:00+08:00 1324 交回（D-1231-79 第 4 形两小例；起编译批）
+- 树：`lane/C-1216-1324-guard-wrapping`，底 `1d2783a7a3`，尖 `54da1b37b4`（6 笔），porcelain 空；merge-tree 对 `5b0221f576` = `4fc36a2be6`（干净）；guards 0 / doc-links 0 / process-traces 0。
+- 内容：`src/stdlib/transforms/jvp.cpp` 一处（`liftOper` 的 `liftsCode` 拒绝块：`closureNodeOf` 追 `first_with_as_param` 与 transform wrapper 调用到 Bind，可见捕获查 `mayMove`，不可见（Port/分支臂/元组成员/裸 wrapper）看函数值自身 `mayMove`、不默认「没有」；body 读取 `nodeBodyAs`→`nodeBodyOrNull`；位置＝闭包 Bind→operand→ref；与 1321(B) 同一 if/helper/拒绝发射，两句：1321 原「closes over」+ 新「may depend on」，split 方向捕获归 1269）；6 例 `test/cases/trans/nested/guard_*.cml` + `nested.plan.toml` 6 条（期望 2.0/2.0/2.0/3.0/2.0/2.0 写死；`known_fail` 四后端 + `ends_when={prints=…}` + owner lane-defects + reason 含拒句与位置 + note）+ `ast_hashes.txt` +6 行。
+- 修前（保留 1321 装，fvm）：1 静默错（`guard_vjp x=1.0 d=1.0`）、2 SIGABRT（`nodeBodyAs<GCOperBody>` Port 无 body）、3/6 非按名（`transforms.cml:25:20`）、4/5 1321 按名拒（`:9:21`）。修后：6 例全 exit 1 + 按名 `READING_REFUSAL`（位置 8:13 / 6:8 / 8:13 / 9:21 / 9:21 / 9:21），四后端全 XFAIL；`nested.plan -Tier all -Backends nvm,fvm,jit,prl`：`total 106, pass 44, fail 0, known 62` exit 0，PASS 名单与 1321 那次逐一相同；`-Changed` 默认 fast（`-ChangedBase 1d2783a7a3`）：`total 1527, pass 843, fail 7, skip 664, known 13`，`[NEW] 0 new red(s) against promotion 421`，7 红全在 421 表且 421↔422 红表 0 差异；AST `-UpdateAstHashes -AstOnly` 6 added/0 removed。
+- 规则 29：无旧期望/说明改动（只新增 6 条，依据 D-1231-79 + 手推数在 desc 中）；规则 30：一处（1321 的 `movingCapturesOf` 旧路变一处引用，见交回）。
+- 已起 **merge-seat-1 编译批**（1 条）；按 D-1231-83 第 4 条，落点成立即起 **423**。**1269 落地时删 10 条旧 known_fail + 6 条 guard known_fail、两句拒一并去掉，6 例应算出 2.0/2.0/2.0/3.0/2.0/2.0**；位置口径：未读闭包句钉操作数（参数/if/成员/闭包）用户代码处，不是 grad 调用行。
