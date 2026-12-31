@@ -3,8 +3,10 @@
 
 #include "overload_resolver.h"
 
+#include "../name_resolver.h"
 #include "body_reader.h"
 #include "candidate_source.h"
+#include "checker_helpers.h"
 #include "condition_oracle.h"
 #include "const_eval.h"
 #include "const_oracle.h"
@@ -17,13 +19,17 @@
 #include "camel/compile/gct/literal_entering.h"
 #include "camel/compile/gct/tree.h"
 #include "camel/compile/gct/types.h"
+#include "camel/compile/gct/value_type_functions.h"
 #include "camel/compile/template.h"
+#include "camel/core/context/context.h"
 #include "camel/core/data/composite/composite.h"
 #include "camel/core/data/primary.h"
+#include "camel/core/mm.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/resource_semantics.h"
+#include "camel/core/rtdata.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
@@ -34,13 +40,13 @@
 #include "camel/core/type/resolver.h"
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
+#include "camel/parse/ast/rule_match.h"
 #include "camel/utils/phase_timer.h"
 
 #include <algorithm>
 #include <bit>
-#include <cstdio>
-#include <cstdlib>
 #include <format>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -175,6 +181,13 @@ const camel::compile::gct::Node *explicitTypeWrittenAt(const UseSite &site, size
 
 using camel::compile::name::Declaration;
 using camel::compile::name::ModuleNames;
+using camel::core::data::ArrayData;
+using camel::core::data::BoolData;
+using camel::core::data::DoubleData;
+using camel::core::data::FloatData;
+using camel::core::data::IntData;
+using camel::core::data::LongData;
+using camel::core::type::ArrayType;
 using camel::core::type::bindTypeVars;
 using camel::core::type::containsTypeVar;
 using camel::core::type::findTypeBinding;
@@ -183,10 +196,13 @@ using camel::core::type::isUntypedArrayType;
 using camel::core::type::StaticFuncTypeResolver;
 using camel::core::type::substituteFunctionType;
 using camel::core::type::substituteTypeVars;
+using camel::core::type::TupleType;
 using camel::core::type::Type;
 using camel::core::type::type_bindings_t;
 using camel::core::type::type_vec_t;
+using camel::core::type::TypeCallType;
 using camel::core::type::TypeCode;
+using camel::core::type::TypeValue;
 using camel::core::type::unifyTypeVars;
 
 bool isConcrete(Type *type) {
@@ -3628,6 +3644,859 @@ bool typeStageStated(Type *type) {
     return camel::core::type::containsGraphHandle(type);
 }
 
+/// The argument's type as the graph reads it: a function value whose declaration wrote no
+/// resource clause carries the clause its own body reaches (`BodyReader`, the reading the
+/// function-value fit and a rule side already use). The graph builder measures the same body,
+/// so the resolver's answer for the call reads the value with the resources the graph will have.
+Type *graphArgumentType(const ArgView &arg, const ResolveEnv &env) {
+    if (arg.type == nullptr) {
+        return nullptr;
+    }
+    Type *type = arg.type;
+    // An argument that is itself a call reaches the enclosing graph with the result its own
+    // record's graph signature states, not with the checker's fit when that fit left a shape open
+    // and the call's rule states it (`zeros::<f32>(shape(x)) + x`). The builder builds the inner
+    // call first and sees its graph type; the enclosing signature is the one that graph reads.
+    if (arg.node != nullptr) {
+        const gct::Node *call = arg.node;
+        for (int step = 0; step < 3 && call != nullptr; ++step) {
+            if (call->type() != gct::NodeKind::NREF && call->type() != gct::NodeKind::CAST) {
+                break;
+            }
+            call = call->size() == 1 ? call->at(0) : nullptr;
+        }
+        if (call != nullptr && call->type() == gct::NodeKind::LINK) {
+            if (env.recordOf != nullptr) {
+                if (const gct::TypedTree::TypedNode *record = env.recordOf(env.recordContext, call);
+                    record != nullptr) {
+                    const FunctionType *graph = record->selected.graphSignature;
+                    if (graph != nullptr && graph->exitType() != nullptr) {
+                        type = graph->exitType();
+                    }
+                }
+            }
+        }
+    }
+    const auto *function = camel::core::type::asFunctionType(type);
+    if (function == nullptr ||
+        function->resources().mode != camel::core::sem::ResourceSignature::Mode::Generic ||
+        arg.node == nullptr) {
+        return type;
+    }
+    const gct::Node *body = bodyFunctionOf(env.tree, arg.node, env.recordOf, env.recordContext);
+    if (body == nullptr) {
+        return type;
+    }
+    BodyReader reader(env.tree, env.recordOf, env.recordContext);
+    if (!reader.read(body) || !reader.complete() || reader.writes()) {
+        return type;
+    }
+    if (FunctionType *closed =
+            checker_helpers::functionTypeWithResources(function, reader.reached());
+        closed != nullptr) {
+        return closed;
+    }
+    return type;
+}
+
+/// The record the checker wrote for a node, when this resolution runs inside its walk.
+const gct::TypedTree::TypedNode *typedRecordOfNode(const ResolveEnv &env, const gct::Node *node) {
+    return env.recordOf != nullptr && node != nullptr ? env.recordOf(env.recordContext, node)
+                                                      : nullptr;
+}
+
+camel::core::type::StaticArg
+foldedStaticOfNode(const gct::Node *node, const ResolveEnv &env, int depth);
+
+/// A constant element of an array written in place, in the slot form an operator's type folder
+/// reads. The constant elements are the literal's own; a hole is the element its computed
+/// expression gives, and that expression's own folded value is read the way the builder reads it.
+camel::core::type::StaticArg
+arrayStaticsOfNode(const gct::Node *node, Type *arrayType, const ResolveEnv &env, int depth) {
+    camel::core::type::StaticArg result;
+    if (node == nullptr || depth > 8) {
+        return result;
+    }
+    if (node->type() == gct::NodeKind::NREF || node->type() == gct::NodeKind::CAST) {
+        return node->size() == 1 ? arrayStaticsOfNode(node->at(0), arrayType, env, depth + 1)
+                                 : result;
+    }
+    const gct::Node *literalNode = nullptr;
+    if (node->type() == gct::NodeKind::DATA) {
+        literalNode = node;
+    } else if (node->type() == gct::NodeKind::EXEC) {
+        for (size_t i = 0; i < node->size(); ++i) {
+            const gct::Node *child = node->at(i);
+            if (child != nullptr && child->type() == gct::NodeKind::DATA &&
+                child->data() != nullptr && child->data()->type() != nullptr &&
+                child->data()->type()->code() == TypeCode::Array) {
+                literalNode = child;
+                break;
+            }
+        }
+    }
+    if (literalNode == nullptr || literalNode->data() == nullptr ||
+        literalNode->data()->type() == nullptr ||
+        literalNode->data()->type()->code() != TypeCode::Array) {
+        return result;
+    }
+    const auto array = std::dynamic_pointer_cast<ArrayData>(literalNode->data());
+    if (array == nullptr) {
+        return result;
+    }
+    Type *elemType = arrayType != nullptr && arrayType->code() == TypeCode::Array
+                         ? static_cast<ArrayType *>(arrayType)->elemType()
+                         : static_cast<ArrayType *>(literalNode->data()->type())->elemType();
+    std::vector<std::optional<slot_t>> elements(array->raw().size());
+    for (size_t i = 0; i < elements.size(); ++i) {
+        const auto &element = array->raw()[i];
+        if (element == nullptr || element->type() != elemType) {
+            continue;
+        }
+        if (auto l = std::dynamic_pointer_cast<LongData>(element)) {
+            elements[i] = camel::core::rtdata::toSlot(l->data());
+        } else if (auto n = std::dynamic_pointer_cast<IntData>(element)) {
+            elements[i] = camel::core::rtdata::toSlot(n->data());
+        } else if (auto d = std::dynamic_pointer_cast<DoubleData>(element)) {
+            elements[i] = camel::core::rtdata::toSlot(d->data());
+        } else if (auto f = std::dynamic_pointer_cast<FloatData>(element)) {
+            elements[i] = camel::core::rtdata::toSlot(f->data());
+        } else if (auto b = std::dynamic_pointer_cast<BoolData>(element)) {
+            elements[i] = camel::core::rtdata::toSlot(b->data());
+        }
+    }
+    const std::vector<size_t> holes = array->holes();
+    if (!holes.empty() && node->type() == gct::NodeKind::EXEC) {
+        const std::vector<std::string> refs = array->refs();
+        std::vector<const gct::Node *> written;
+        for (size_t i = 0; i < node->size(); ++i) {
+            const gct::Node *child = node->at(i);
+            if (child == nullptr || child == literalNode ||
+                (child->type() == gct::NodeKind::DATA && child->data() != nullptr &&
+                 child->data()->type() != nullptr &&
+                 child->data()->type()->code() == TypeCode::Array)) {
+                continue;
+            }
+            written.push_back(child);
+        }
+        for (size_t h = 0; h < holes.size() && holes[h] < elements.size(); ++h) {
+            const gct::Node *expr = nullptr;
+            if (h < refs.size()) {
+                for (const gct::Node *child : written) {
+                    if (child->type() == gct::NodeKind::NREF && child->name() == refs[h]) {
+                        expr = child;
+                        break;
+                    }
+                }
+            }
+            if (expr == nullptr && h < written.size()) {
+                expr = written[h];
+            }
+            if (expr == nullptr) {
+                continue;
+            }
+            const camel::core::type::StaticArg folded = foldedStaticOfNode(expr, env, depth + 1);
+            const gct::TypedTree::TypedNode *record   = typedRecordOfNode(env, expr);
+            Type *exprType                            = record != nullptr ? record->type : nullptr;
+            if (folded.value.has_value() && exprType == elemType) {
+                elements[holes[h]] = *folded.value;
+            }
+        }
+    }
+    result.elements = std::move(elements);
+    return result;
+}
+
+/// What the compiler knows about one argument when the checker asks an operator's declaration
+/// resolver: the literal's own constants, plus the result of an operator whose type folder folds
+/// its arguments (a shape, an extent) and the constant elements of an array written in place.
+/// The graph builder sends the same facts (`callStaticsFor`); the checker reads them here so the
+/// recorded graph signature is the one the builder's own ask would have given.
+camel::core::type::StaticArg augmentedStaticArg(const ArgView &arg, const ResolveEnv &env) {
+    camel::core::type::StaticArg statics = staticArgOf(arg.value, arg.type);
+    if (arg.node == nullptr) {
+        return statics;
+    }
+    if (arg.node->type() == gct::NodeKind::LINK) {
+        const camel::core::type::StaticArg folded = foldedStaticOfNode(arg.node, env, 0);
+        if (folded.value.has_value()) {
+            statics.value = folded.value;
+        }
+    }
+    if (arg.node->type() == gct::NodeKind::EXEC || arg.node->type() == gct::NodeKind::DATA) {
+        camel::core::type::StaticArg array = arrayStaticsOfNode(arg.node, arg.type, env, 0);
+        if (array.elements.has_value()) {
+            statics.elements = std::move(array.elements);
+        }
+    }
+    return statics;
+}
+
+/// The type a call argument was built with, read from the record the checker wrote, or the
+/// selected signature's parameter when the record states none (a literal element has its DATA
+/// value's own type).
+Type *callArgumentType(
+    const ResolveEnv &env, const gct::Node *node, const camel::core::type::FunctionType *signature,
+    size_t index, bool with) {
+    if (const gct::TypedTree::TypedNode *record = typedRecordOfNode(env, node);
+        record != nullptr && record->type != nullptr) {
+        return record->type;
+    }
+    if (node != nullptr && node->type() == gct::NodeKind::DATA && node->data() != nullptr) {
+        return node->data()->type();
+    }
+    if (signature != nullptr) {
+        const size_t count = with ? signature->withTypesCount() : signature->normTypesCount();
+        if (index < count) {
+            return with ? signature->withTypeAt(index) : signature->normTypeAt(index);
+        }
+    }
+    return nullptr;
+}
+
+/// The type folder of a call the checker recorded: the call's operator URI and the signature it
+/// reads (the graph signature when the checker asked one, otherwise the selected or open-native
+/// signature), together with the constants the fold reads.
+camel::core::type::StaticArg
+foldedStaticOfNode(const gct::Node *node, const ResolveEnv &env, int depth) {
+    camel::core::type::StaticArg result;
+    if (node == nullptr || depth > 8) {
+        return result;
+    }
+    if (node->type() == gct::NodeKind::NREF || node->type() == gct::NodeKind::CAST) {
+        return node->size() == 1 ? foldedStaticOfNode(node->at(0), env, depth + 1) : result;
+    }
+    if (node->type() != gct::NodeKind::LINK || node->size() == 0) {
+        return result;
+    }
+    const gct::Node *callee   = node->at(0);
+    const gct::Node *withNode = nullptr;
+    if (callee != nullptr) {
+        if (callee->type() == gct::NodeKind::WITH) {
+            withNode = callee;
+        } else if (
+            callee->type() == gct::NodeKind::TAPP && callee->size() > 0 &&
+            callee->at(0) != nullptr && callee->at(0)->type() == gct::NodeKind::WITH) {
+            withNode = callee->at(0);
+        }
+    }
+    const gct::TypedTree::TypedNode *record = typedRecordOfNode(env, node);
+    std::string uri;
+    const camel::core::type::FunctionType *signature = nullptr;
+    if (record != nullptr) {
+        uri       = record->selected.resolvedOperator.uri;
+        signature = record->selected.graphSignature != nullptr ? record->selected.graphSignature
+                                                               : record->selected.signature;
+        if (signature == nullptr) {
+            signature = record->selected.resolvedOperator.graphSignature != nullptr
+                            ? record->selected.resolvedOperator.graphSignature
+                            : record->selected.resolvedOperator.funcType;
+        }
+        if (uri.empty()) {
+            uri = record->selected.nativeUri;
+        }
+        if (uri.empty() && record->resolution != nullptr &&
+            record->resolution->openNative.has_value()) {
+            uri       = record->resolution->openNative->uri;
+            signature = record->resolution->openNative->signature;
+        }
+    }
+    if (uri.empty()) {
+        // A computed element the checker read through its temporary name (`[dim<1>(x)]`): the
+        // call node the array keeps carries no record of its own, so its operator is read from the
+        // name and ordinary count it was written with, as the name's call form states them.
+        const gct::Node *head = callee;
+        for (int step = 0; step < 4 && head != nullptr; ++step) {
+            if (head->type() != gct::NodeKind::WITH && head->type() != gct::NodeKind::TAPP) {
+                break;
+            }
+            head = head->size() > 0 ? head->at(0) : nullptr;
+        }
+        if (head != nullptr && head->type() == gct::NodeKind::DREF) {
+            const size_t normCount = node->size() - 1;
+            if (const auto found =
+                    camel::core::OperatorTable::instance().uriOfCallForm(head->name(), normCount);
+                found.has_value()) {
+                uri = *found;
+            } else if (const size_t sep = head->name().rfind("::"); sep != std::string::npos) {
+                if (const auto found = camel::core::OperatorTable::instance().uriOfCallForm(
+                        head->name().substr(sep + 2),
+                        normCount);
+                    found.has_value()) {
+                    uri = *found;
+                }
+            }
+        }
+    }
+    if (uri.empty()) {
+        return result;
+    }
+    const auto *folder = camel::core::OperatorTable::instance().typeFolder(uri);
+    if (folder == nullptr) {
+        return result;
+    }
+    const size_t normCount = node->size() - 1;
+    const size_t withCount = withNode != nullptr && withNode->size() > 0 ? withNode->size() - 1 : 0;
+    if (signature != nullptr &&
+        (signature->normTypesCount() != normCount || signature->withTypesCount() != withCount)) {
+        signature = nullptr;
+    }
+    type_vec_t foldTypes;
+    type_vec_t normTypes;
+    foldTypes.reserve(normCount);
+    for (size_t i = 0; i < normCount; ++i) {
+        const gct::Node *child = node->at(i + 1);
+        Type *type             = callArgumentType(env, child, signature, i, false);
+        if (type == nullptr || child == nullptr) {
+            return result;
+        }
+        normTypes.push_back(type);
+    }
+    type_vec_t withTypes;
+    withTypes.reserve(withCount);
+    for (size_t w = 0; w < withCount; ++w) {
+        const gct::Node *child = withNode->at(w + 1);
+        Type *type             = callArgumentType(env, child, signature, w, true);
+        if (type == nullptr || child == nullptr) {
+            return result;
+        }
+        withTypes.push_back(type);
+    }
+    type_vec_t foldWithTypes = withTypes;
+    foldTypes                = normTypes;
+    camel::core::joinKernelArguments(uri, foldTypes, foldWithTypes);
+    if (!foldWithTypes.empty()) {
+        return result;
+    }
+    std::vector<camel::core::type::StaticArg> statics;
+    statics.reserve(normCount + withCount);
+    for (size_t i = 0; i < normCount; ++i) {
+        const gct::Node *child = node->at(i + 1);
+        statics.push_back(staticArgOf(ConstValue{}, normTypes[i]));
+        if (child->type() == gct::NodeKind::DATA) {
+            ConstValue value;
+            value.known    = true;
+            value.value    = child->data();
+            statics.back() = staticArgOf(value, normTypes[i]);
+        } else if (child->type() == gct::NodeKind::LINK) {
+            const camel::core::type::StaticArg folded = foldedStaticOfNode(child, env, 1);
+            if (folded.value.has_value()) {
+                statics.back().value = folded.value;
+            }
+        } else if (child->type() == gct::NodeKind::EXEC || child->type() == gct::NodeKind::DATA) {
+            const camel::core::type::StaticArg folded =
+                arrayStaticsOfNode(child, normTypes[i], env, 1);
+            if (folded.elements.has_value()) {
+                statics.back().elements = folded.elements;
+            }
+        }
+    }
+    for (size_t w = 0; w < withCount; ++w) {
+        const gct::Node *child = withNode->at(w + 1);
+        statics.push_back(staticArgOf(ConstValue{}, withTypes[w]));
+        if (child->type() == gct::NodeKind::DATA) {
+            ConstValue value;
+            value.known    = true;
+            value.value    = child->data();
+            statics.back() = staticArgOf(value, withTypes[w]);
+        } else if (child->type() == gct::NodeKind::LINK) {
+            const camel::core::type::StaticArg folded = foldedStaticOfNode(child, env, 1);
+            if (folded.value.has_value()) {
+                statics.back().value = folded.value;
+            }
+        }
+    }
+    std::optional<slot_t> value;
+    try {
+        value = (*folder)(foldTypes, statics, camel::core::mm::autoSpace());
+    } catch (const std::exception &) {
+        value = std::nullopt;
+    }
+    if (value.has_value()) {
+        result.value = *value;
+    }
+    return result;
+}
+
+bool ruleSetShapesOfData(
+    const camel::core::data::data_ptr_t &data, const camel::core::module::Module *module,
+    std::vector<const camel::parse::ast::RuleMatchShape *> &shapes) {
+    if (data == nullptr || data->type() == nullptr || data->type()->code() != TypeCode::Array) {
+        return false;
+    }
+    const auto array = std::dynamic_pointer_cast<ArrayData>(data);
+    if (array == nullptr) {
+        return false;
+    }
+    const std::vector<std::string> refs = array->refs();
+    if (refs.empty() || refs.size() != array->raw().size()) {
+        return false;
+    }
+    std::vector<const camel::parse::ast::RuleMatchShape *> resolved;
+    resolved.reserve(refs.size());
+    for (const std::string &name : refs) {
+        const auto *shape = module != nullptr ? ruleShapeInScope(*module, name) : nullptr;
+        if (shape == nullptr) {
+            return false;
+        }
+        resolved.push_back(shape);
+    }
+    shapes.insert(shapes.end(), resolved.begin(), resolved.end());
+    return true;
+}
+
+/// The rule names a `with` value gives when it is known at compile time: a literal rule name or
+/// literal array, or the constant an argument carries. The graph builder reads the same forms
+/// (`Builder::compileTimeRuleSetOf`) to resolve a declaration's `Match<rules>` types.
+bool ruleSetShapesOfExpr(
+    const gct::Node *expr, const ResolveEnv &env,
+    std::vector<const camel::parse::ast::RuleMatchShape *> &shapes, int depth) {
+    if (expr == nullptr || depth > 8) {
+        return false;
+    }
+    if (expr->type() == gct::NodeKind::NREF || expr->type() == gct::NodeKind::CAST) {
+        return expr->size() == 1 && ruleSetShapesOfExpr(expr->at(0), env, shapes, depth + 1);
+    }
+    if (expr->type() == gct::NodeKind::DATA) {
+        return ruleSetShapesOfData(expr->data(), env.user, shapes);
+    }
+    if (expr->type() == gct::NodeKind::DREF) {
+        const auto *shape =
+            env.user != nullptr ? ruleShapeInScope(*env.user, expr->name()) : nullptr;
+        if (shape == nullptr) {
+            return false;
+        }
+        shapes.push_back(shape);
+        return true;
+    }
+    if (expr->type() == gct::NodeKind::EXEC) {
+        bool sawArray       = false;
+        const size_t before = shapes.size();
+        for (size_t i = 0; i < expr->size(); ++i) {
+            const gct::Node *child = expr->at(i);
+            if (child == nullptr) {
+                return false;
+            }
+            if (child->type() == gct::NodeKind::DATA && child->data() != nullptr &&
+                child->data()->type() != nullptr &&
+                child->data()->type()->code() == TypeCode::Array) {
+                sawArray = true;
+                continue;
+            }
+            if (child->type() == gct::NodeKind::DREF) {
+                const auto *shape =
+                    env.user != nullptr ? ruleShapeInScope(*env.user, child->name()) : nullptr;
+                if (shape == nullptr) {
+                    return false;
+                }
+                shapes.push_back(shape);
+                continue;
+            }
+            if (child->type() == gct::NodeKind::EXEC || child->type() == gct::NodeKind::NREF ||
+                child->type() == gct::NodeKind::CAST) {
+                if (!ruleSetShapesOfExpr(child, env, shapes, depth + 1)) {
+                    return false;
+                }
+                continue;
+            }
+            return false;
+        }
+        return sawArray && shapes.size() > before;
+    }
+    if (expr->type() == gct::NodeKind::LINK) {
+        if (expr->size() != 3 || expr->at(0) == nullptr ||
+            expr->at(0)->type() != gct::NodeKind::DREF) {
+            return false;
+        }
+        const std::string &callee = expr->at(0)->name();
+        const bool concat =
+            callee == "concat" ||
+            (callee.size() >= 8 && callee.compare(callee.size() - 8, 8, "::concat") == 0);
+        if (!concat) {
+            return false;
+        }
+        std::vector<const camel::parse::ast::RuleMatchShape *> left;
+        std::vector<const camel::parse::ast::RuleMatchShape *> right;
+        if (!ruleSetShapesOfExpr(expr->at(1), env, left, depth + 1) ||
+            !ruleSetShapesOfExpr(expr->at(2), env, right, depth + 1)) {
+            return false;
+        }
+        shapes.insert(shapes.end(), left.begin(), left.end());
+        shapes.insert(shapes.end(), right.begin(), right.end());
+        return true;
+    }
+    return false;
+}
+
+/// Whether a type still carries a `Match<rules>` whose rule set the call did not settle. The
+/// checker resolves the rule set of a call whose graph-visible result is such a record, so the
+/// recorded result type is the list of matches the runtime reads.
+bool hasDeferredMatch(Type *type, int depth = 0) {
+    if (type == nullptr || depth > 16) {
+        return false;
+    }
+    switch (type->code()) {
+    case TypeCode::Array:
+        return hasDeferredMatch(static_cast<ArrayType *>(type)->elemType(), depth + 1);
+    case TypeCode::Tuple: {
+        const auto *tuple = static_cast<const TupleType *>(type);
+        for (Type *member : tuple->types()) {
+            if (hasDeferredMatch(member, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case TypeCode::Function: {
+        const auto *function = static_cast<const FunctionType *>(type);
+        for (Type *member : function->withTypesSpan()) {
+            if (hasDeferredMatch(member, depth + 1)) {
+                return true;
+            }
+        }
+        for (Type *member : function->normTypesSpan()) {
+            if (hasDeferredMatch(member, depth + 1)) {
+                return true;
+            }
+        }
+        return function->hasExitType() && hasDeferredMatch(function->exitType(), depth + 1);
+    }
+    default:
+        break;
+    }
+    if (type->code() == TypeCallType::typeCode()) {
+        const auto *call = static_cast<const TypeCallType *>(type);
+        for (const TypeValue &value : call->valuesSpan()) {
+            if (value.isParam()) {
+                return true;
+            }
+        }
+        for (Type *argument : call->paramsSpan()) {
+            if (hasDeferredMatch(argument, depth + 1)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// The selected signature with the rule sets its `with` arguments write filled in. A rule set is
+/// a compile-time value only for the forms the builder can read; a `Match` record must exist for
+/// it (it is built when the module writes `Match<rule>` or `Match<[rule, ...]>`).
+FunctionType *
+applyRuleSetValues(FunctionType *signature, const UseSite &site, const ResolveEnv &env) {
+    if (signature == nullptr || !hasDeferredMatch(signature->exitType())) {
+        return signature;
+    }
+    std::map<std::string, TypeValue> values;
+    for (size_t i = 0; i < site.withArgs.size() && i < signature->withTypesCount(); ++i) {
+        const ArgView &arg = site.withArgs[i];
+        std::string name;
+        if (arg.name.has_value()) {
+            name = *arg.name;
+        } else if (signature->hasArgNames()) {
+            name = std::string(signature->argNameAt(i));
+        }
+        if (name.empty()) {
+            continue;
+        }
+        std::vector<const camel::parse::ast::RuleMatchShape *> shapes;
+        bool known = false;
+        if (arg.value.value != nullptr && ruleSetShapesOfData(arg.value.value, env.user, shapes)) {
+            known = true;
+        }
+        if (!known) {
+            shapes.clear();
+            known = ruleSetShapesOfExpr(arg.node, env, shapes, 0);
+        }
+        if (!known || shapes.empty()) {
+            continue;
+        }
+        std::vector<std::string> ruleNames;
+        std::vector<std::string> ruleElements;
+        for (const auto *shape : shapes) {
+            ruleNames.push_back(shape->name);
+            ruleElements.push_back(gct::ruleSetNameOf(*shape));
+        }
+        std::string display;
+        if (ruleNames.size() == 1) {
+            display = ruleNames.front();
+        } else {
+            display = "[";
+            for (size_t at = 0; at < ruleNames.size(); ++at) {
+                display += (at == 0 ? "" : ", ") + ruleNames[at];
+            }
+            display += "]";
+        }
+        const TypeValue value = gct::ruleSetValue(ruleElements, ruleElements.size() == 1, display);
+        if (gct::findMatchType(value) == nullptr) {
+            continue;
+        }
+        values[name] = value;
+    }
+    if (values.empty()) {
+        return signature;
+    }
+    FunctionType *result = signature;
+    for (size_t i = 0; i < signature->withTypesCount(); ++i) {
+        Type *next = camel::core::type::substituteTypeValues(signature->withTypeAt(i), values);
+        if (next != signature->withTypeAt(i)) {
+            result = result->withWithTypeAt(i, next);
+        }
+    }
+    for (size_t i = 0; i < signature->normTypesCount(); ++i) {
+        Type *next = camel::core::type::substituteTypeValues(signature->normTypeAt(i), values);
+        if (next != signature->normTypeAt(i)) {
+            result = result->withNormTypeAt(i, next);
+        }
+    }
+    if (signature->hasExitType()) {
+        Type *next = camel::core::type::substituteTypeValues(signature->exitType(), values);
+        if (next != signature->exitType()) {
+            result = result->withExitType(next);
+        }
+    }
+    return result;
+}
+
+/// The signature the graph reads for a selected operator rule: the declaration resolver's answer
+/// asked with the call's own instance, the constants of the positions that enter read in the
+/// entered type. The checker asks it once for a recorded call; the graph builder reads the recorded
+/// answer. A form this helper does not hold, or a call the declaration completes with defaults or
+/// a dependent signature, records the selected signature instead.
+FunctionType *graphSignatureForSelectedRule(
+    const UseSite &site, const Candidate &candidate, const Fit &fit,
+    FunctionType *selectedSignature, const ResolveEnv &env) {
+    if (selectedSignature == nullptr || candidate.form != Candidate::Form::OperatorRule ||
+        candidate.nativeRule == nullptr || !fit.defaultFills.empty()) {
+        return nullptr;
+    }
+    const auto *resolver =
+        static_cast<const camel::core::type::FuncTypeResolver *>(candidate.nativeRule);
+    if (selectedSignature->withTypesCount() != site.withArgs.size() ||
+        selectedSignature->normTypesCount() != site.normArgs.size()) {
+        return nullptr;
+    }
+    type_vec_t askWith;
+    type_vec_t askNorm;
+    askWith.reserve(site.withArgs.size());
+    askNorm.reserve(site.normArgs.size());
+    for (const ArgView &arg : site.normArgs) {
+        if (arg.type == nullptr) {
+            return nullptr;
+        }
+        askNorm.push_back(graphArgumentType(arg, env));
+    }
+    for (const ArgView &arg : site.withArgs) {
+        if (arg.type == nullptr) {
+            return nullptr;
+        }
+        askWith.push_back(graphArgumentType(arg, env));
+    }
+    std::vector<camel::core::type::StaticArg> askStatics;
+    askStatics.reserve(site.normArgs.size() + site.withArgs.size());
+    for (const ArgView &arg : site.normArgs) {
+        askStatics.push_back(augmentedStaticArg(arg, env));
+    }
+    for (const ArgView &arg : site.withArgs) {
+        askStatics.push_back(augmentedStaticArg(arg, env));
+    }
+    for (size_t n = 0; n < askNorm.size(); ++n) {
+        Type *entered = selectedSignature->normTypeAt(n);
+        if (entered == nullptr || entered->assignableFrom(askNorm[n])) {
+            continue;
+        }
+        if (n < askStatics.size()) {
+            askStatics[n] = gct::enteredStaticArg(askStatics[n], askNorm[n], entered);
+        }
+        askNorm[n] = entered;
+    }
+    for (size_t w = 0; w < askWith.size(); ++w) {
+        Type *entered = selectedSignature->withTypeAt(w);
+        if (entered == nullptr || entered->assignableFrom(askWith[w])) {
+            continue;
+        }
+        const size_t at = site.normArgs.size() + w;
+        if (at < askStatics.size()) {
+            askStatics[at] = gct::enteredStaticArg(askStatics[at], askWith[w], entered);
+        }
+        askWith[w] = entered;
+    }
+    type_vec_t explicitTypes;
+    explicitTypes.reserve(site.explicitTypes.types.size());
+    for (Type *written : site.explicitTypes.types) {
+        if (written == nullptr) {
+            return nullptr;
+        }
+        explicitTypes.push_back(written);
+    }
+    const auto result =
+        resolver->resolveForCall(explicitTypes, site.expected, askWith, askNorm, askStatics);
+    return result.has_value() ? applyRuleSetValues(*result, site, env) : nullptr;
+}
+
+/// The signature a selected native generic declaration answers with: the checker's selected
+/// signature, except for an argument its declaration resolver reads as a value position and does
+/// not accept there (a stream, or a generic function value standing at a bindable type variable).
+/// Such a call records no graph signature, and the graph builder reports it from the rule group's
+/// own rejection.
+FunctionType *graphSignatureForNativeGeneric(
+    const UseSite &site, const Candidate &candidate, const Fit &fit,
+    FunctionType *selectedSignature, const ResolveEnv &env) {
+    if (selectedSignature == nullptr || candidate.form != Candidate::Form::NativeGeneric ||
+        candidate.signature == nullptr || !fit.defaultFills.empty()) {
+        return selectedSignature;
+    }
+    type_vec_t askWith;
+    type_vec_t askNorm;
+    askWith.reserve(site.withArgs.size());
+    askNorm.reserve(site.normArgs.size());
+    for (const ArgView &arg : site.normArgs) {
+        if (arg.type == nullptr) {
+            return selectedSignature;
+        }
+        askNorm.push_back(graphArgumentType(arg, env));
+    }
+    for (const ArgView &arg : site.withArgs) {
+        if (arg.type == nullptr) {
+            return selectedSignature;
+        }
+        askWith.push_back(graphArgumentType(arg, env));
+    }
+    // A generic function value leaves the bindable type variables it stands at unbound, as the
+    // declaration resolver reads them: the call is not one its resolver answers.
+    const auto genericFunctionValue = [](Type *actual) {
+        const auto *functionType =
+            dynamic_cast<const camel::core::type::TypeFunctionType *>(actual);
+        return functionType != nullptr && functionType->functionValue();
+    };
+    const auto leavesBindableUnbound = [&](Type *declared, Type *actual) {
+        if (declared == nullptr || actual == nullptr || !genericFunctionValue(actual)) {
+            return false;
+        }
+        std::vector<std::string> declaredVars;
+        camel::core::type::collectTypeVars(declared, declaredVars);
+        return std::any_of(declaredVars.begin(), declaredVars.end(), [&](const std::string &name) {
+            return std::find(fit.typeNames.begin(), fit.typeNames.end(), name) !=
+                   fit.typeNames.end();
+        });
+    };
+    for (size_t n = 0; n < askNorm.size(); ++n) {
+        const size_t declaredAt =
+            selectedSignature->hasRest() && selectedSignature->normTypesCount() > 0
+                ? std::min(n, selectedSignature->normTypesCount() - 1)
+                : n;
+        if (declaredAt >= selectedSignature->normTypesCount() ||
+            leavesBindableUnbound(candidate.signature->normTypeAt(declaredAt), askNorm[n])) {
+            return nullptr;
+        }
+    }
+    for (size_t w = 0; w < askWith.size(); ++w) {
+        const size_t declaredAt =
+            selectedSignature->hasWithRest() && selectedSignature->withTypesCount() > 0
+                ? std::min(w, selectedSignature->withTypesCount() - 1)
+                : w;
+        if (declaredAt >= selectedSignature->withTypesCount() ||
+            leavesBindableUnbound(candidate.signature->withTypeAt(declaredAt), askWith[w])) {
+            return nullptr;
+        }
+    }
+    const auto streamWhereAValueIsRead = [&](const type_vec_t &actuals, bool with) {
+        const size_t count =
+            with ? candidate.signature->withTypesCount() : candidate.signature->normTypesCount();
+        for (size_t i = 0; i < actuals.size() && i < count; ++i) {
+            Type *position =
+                with ? candidate.signature->withTypeAt(i) : candidate.signature->normTypeAt(i);
+            if (camel::core::type::streamInValuePosition(
+                    camel::core::type::valueTypeOf(actuals[i]),
+                    position) != nullptr) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (streamWhereAValueIsRead(askWith, true) || streamWhereAValueIsRead(askNorm, false)) {
+        return nullptr;
+    }
+    // A native declaration whose arguments carry a static the declaration's result reads (a shape,
+    // an extent, a literal array of extents) is asked with those constants, as the builder asks
+    // its own rule: the result of `zeros::<f32>(shape(x))` states the extents `x` states. A call
+    // with no such constant keeps the signature the checker's fit already states; one the rule's
+    // resolver does not answer keeps it too, so the graph builder still reports the rule's own
+    // refusal rather than the checker's answer turning into a missing call.
+    std::vector<camel::core::type::StaticArg> askStatics;
+    askStatics.reserve(site.normArgs.size() + site.withArgs.size());
+    bool hasStatic = false;
+    for (const ArgView &arg : site.normArgs) {
+        askStatics.push_back(augmentedStaticArg(arg, env));
+        hasStatic = hasStatic || askStatics.back().value.has_value() ||
+                    askStatics.back().elements.has_value();
+    }
+    for (const ArgView &arg : site.withArgs) {
+        askStatics.push_back(augmentedStaticArg(arg, env));
+        hasStatic = hasStatic || askStatics.back().value.has_value() ||
+                    askStatics.back().elements.has_value();
+    }
+    if (!hasStatic) {
+        return applyRuleSetValues(selectedSignature, site, env);
+    }
+    const camel::core::type::FuncTypeResolver *resolver = nullptr;
+    if (candidate.nativeRule != nullptr) {
+        resolver = static_cast<const camel::core::type::FuncTypeResolver *>(candidate.nativeRule);
+    } else if (
+        !candidate.nativeUri.empty() && env.user != nullptr && env.user->context() != nullptr) {
+        // A selected native generic declaration names its rule by URI; its resolver is the one
+        // the context registered under it (the candidate source carries no rule entity for a
+        // declaration read from the name layer).
+        if (const auto shared = env.user->context()->resolverOf(candidate.nativeUri);
+            shared != nullptr) {
+            resolver = shared.get();
+        }
+    }
+    if (resolver == nullptr) {
+        return applyRuleSetValues(selectedSignature, site, env);
+    }
+    if (selectedSignature->withTypesCount() != site.withArgs.size() ||
+        selectedSignature->normTypesCount() != site.normArgs.size()) {
+        return applyRuleSetValues(selectedSignature, site, env);
+    }
+    for (size_t n = 0; n < askNorm.size(); ++n) {
+        Type *entered = selectedSignature->normTypeAt(n);
+        if (entered == nullptr || entered->assignableFrom(askNorm[n])) {
+            continue;
+        }
+        if (n < askStatics.size()) {
+            askStatics[n] = gct::enteredStaticArg(askStatics[n], askNorm[n], entered);
+        }
+        askNorm[n] = entered;
+    }
+    for (size_t w = 0; w < askWith.size(); ++w) {
+        Type *entered = selectedSignature->withTypeAt(w);
+        if (entered == nullptr || entered->assignableFrom(askWith[w])) {
+            continue;
+        }
+        const size_t at = site.normArgs.size() + w;
+        if (at < askStatics.size()) {
+            askStatics[at] = gct::enteredStaticArg(askStatics[at], askWith[w], entered);
+        }
+        askWith[w] = entered;
+    }
+    type_vec_t explicitTypes;
+    explicitTypes.reserve(site.explicitTypes.types.size());
+    for (Type *written : site.explicitTypes.types) {
+        if (written == nullptr) {
+            return applyRuleSetValues(selectedSignature, site, env);
+        }
+        explicitTypes.push_back(written);
+    }
+    const auto result =
+        resolver->resolveForCall(explicitTypes, site.expected, askWith, askNorm, askStatics);
+    if (result.has_value()) {
+        return applyRuleSetValues(*result, site, env);
+    }
+    return applyRuleSetValues(selectedSignature, site, env);
+}
+
 Resolution resolveStage(
     const UseSite &site, const ResolveEnv &env, int stage,
     const std::vector<Candidate> *prepared = nullptr, const BindingPlan *plan = nullptr,
@@ -4273,7 +5142,30 @@ Resolution resolveStage(
             }
         }
         resolution.selectedSignature = selectedSignature;
-        resolution.filledDefaults    = fit.defaultFills;
+        // Every selected call records the signature the graph reads: the declaration resolver's
+        // answer for a selected operator rule or native generic declaration (asked once here), the
+        // selected signature for the other forms. The graph builder reads this record and asks no
+        // resolver.
+        resolution.graphSignature = selectedSignature;
+        if (candidate.form == Candidate::Form::OperatorRule) {
+            if (FunctionType *graph = graphSignatureForSelectedRule(
+                    effectiveSite,
+                    candidate,
+                    fit,
+                    selectedSignature,
+                    env);
+                graph != nullptr) {
+                resolution.graphSignature = graph;
+            }
+        } else if (candidate.form == Candidate::Form::NativeGeneric) {
+            resolution.graphSignature = graphSignatureForNativeGeneric(
+                effectiveSite,
+                candidate,
+                fit,
+                selectedSignature,
+                env);
+        }
+        resolution.filledDefaults = fit.defaultFills;
         // A call that reaches an operator group by its name (`print`, `slice`, `len`) records the
         // same group identity as an operator written as one: the graph builder's group path and
         // the shared evaluator read the selected rule through it. The site kind stays Call.
@@ -4286,6 +5178,7 @@ Resolution resolveStage(
                                      ? candidate.operGroup->operAt(candidate.ruleIndex)
                                      : camel::core::kNoOper;
             identity.funcType           = resolution.selectedSignature;
+            identity.graphSignature     = resolution.graphSignature;
             identity.ruleEntity         = candidate.nativeRule;
             identity.declaration        = candidate.declaration;
             identity.native             = candidate.form == Candidate::Form::OperatorRule;
@@ -4351,6 +5244,72 @@ Resolution resolveStage(
     if (resolution.selected >= 0) {
         resolution.argumentExpectations =
             fits[static_cast<size_t>(resolution.selected)].argumentExpectations;
+        // The selected declaration's parameter types, with the instance's type variables solved,
+        // are the positions each argument is wanted in. The fit captures a position while it is
+        // still binding and therefore leaves an argument whose parameter mentions a variable that
+        // a later argument solves without one; the selected instance states it. A value with a
+        // more precise type of its own keeps that type: the cell says what the position wants and
+        // the builder converts only where the argument's own type does not stand in it.
+        const FunctionType *instance = resolution.selectedSignature;
+        if (instance != nullptr) {
+            const auto recordPositions =
+                [&](const std::vector<ArgView> &args, bool with, size_t fixed, size_t nameBase) {
+                    for (size_t index = 0; index < args.size(); ++index) {
+                        const ArgView &arg = args[index];
+                        // A default the declaration completed is the parameter's own value and
+                        // takes no position: the call did not write it there.
+                        if (arg.fromDefault) {
+                            resolution.argumentExpectations[arg.node] = nullptr;
+                            continue;
+                        }
+                        size_t slot        = index;
+                        if (arg.name.has_value()) {
+                            if (!instance->hasArgNames()) {
+                                continue;
+                            }
+                            bool found = false;
+                            for (size_t p = 0; p < fixed; ++p) {
+                                if (std::string(instance->argNameAt(nameBase + p)) == *arg.name) {
+                                    slot  = p;
+                                    found = true;
+                                    break;
+                                }
+                            }
+                            if (!found) {
+                                continue;
+                            }
+                        } else if (index >= fixed) {
+                            // A pack argument after the fixed parameters takes no position.
+                            resolution.argumentExpectations[arg.node] = nullptr;
+                            continue;
+                        }
+                        Type *position =
+                            with ? instance->withTypeAt(slot) : instance->normTypeAt(slot);
+                        const auto stated = resolution.argumentExpectations.find(arg.node);
+                        // A written literal whose position was open when the call read it keeps
+                        // its own default type: the instance can only restate the type that
+                        // literal itself gave, and a position restating it would let the literal
+                        // grow past the type it defaults to (`9223372036854775808` as an int).
+                        // The fit's own cell is the position the call stated at that read.
+                        if ((stated == resolution.argumentExpectations.end() ||
+                             stated->second == nullptr) &&
+                            arg.literalData && arg.type != nullptr && position != nullptr &&
+                            isConcrete(arg.type) && position == arg.type) {
+                            resolution.argumentExpectations[arg.node] = nullptr;
+                            continue;
+                        }
+                        resolution.argumentExpectations[arg.node] =
+                            position != nullptr && isConcrete(position) ? position : nullptr;
+                    }
+                };
+            const size_t fixedWith = instance->hasWithRest() && instance->withTypesCount() > 0
+                                         ? instance->withTypesCount() - 1
+                                         : instance->withTypesCount();
+            const size_t fixedNorm = instance->normTypesCount() - (instance->hasRest() ? 1 : 0) -
+                                     instance->normConstasCount();
+            recordPositions(effectiveSite.withArgs, true, fixedWith, 0);
+            recordPositions(effectiveSite.normArgs, false, fixedNorm, instance->withTypesCount());
+        }
     } else if (
         resolution.status == Resolution::Status::Undecided && !resolution.undecided.empty()) {
         // Every candidate still open is built for this call. An argument keeps a position only

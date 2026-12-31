@@ -2123,6 +2123,17 @@ struct TypeChecker::Impl {
             arg.missing = true;
             return arg;
         }
+        // An operand block around a literal (`[sh[0], ks[0], oh, ow]`) hands on the value at
+        // its end, and that value carries the literal's elements: the block has no type or
+        // constant of its own, while the array it computes has both its type and the positions
+        // its computed elements leave open.
+        gct::node_ptr_t literalSource = child;
+        if (child->type() == gct::NodeKind::EXEC && child->operands()) {
+            while (literalSource != nullptr && literalSource->type() == gct::NodeKind::EXEC &&
+                   literalSource->operands() && literalSource->size() > 0) {
+                literalSource = literalSource->back();
+            }
+        }
         arg.type = recordedTypeOf(child);
         if (arg.type != nullptr) {
             // A call whose declaration leaves its exit open states no result type of its own:
@@ -2159,17 +2170,10 @@ struct TypeChecker::Impl {
                 arg.type = cast;
             }
         }
-        if (arg.type == nullptr && child->type() == gct::NodeKind::EXEC && child->operands()) {
+        if (arg.type == nullptr && literalSource != child && literalSource != nullptr) {
             // An operand block (`[i]` with a computed element) hands on its last child, and the
             // block itself records no type: the value node is where the type the call matches is.
-            gct::node_ptr_t value = child;
-            while (value != nullptr && value->type() == gct::NodeKind::EXEC && value->operands() &&
-                   value->size() > 0) {
-                value = value->back();
-            }
-            if (value != nullptr) {
-                arg.type = recordedTypeOf(value);
-            }
+            arg.type = recordedTypeOf(literalSource);
         }
         if (arg.type == nullptr && child->type() == gct::NodeKind::LINK) {
             // A call the declaration's position fixes (blockArgumentPositions) records no type
@@ -2187,9 +2191,16 @@ struct TypeChecker::Impl {
         }
         arg.left = child->type() == gct::NodeKind::SPRD;
         ConstValue value;
-        if (literalConstant(child, value)) {
-            arg.literalData = true;
-            arg.value       = value;
+        if (literalConstant(literalSource, value)) {
+            if (literalSource == child) {
+                arg.literalData = true;
+                arg.value       = value;
+            } else if (value.value != nullptr && value.value->type()->code() == TypeCode::Array) {
+                // A literal with computed elements is not a constant, but its array value says
+                // which positions are written constants and which the expression fills: the
+                // rule's inference reads the length and the constant positions as statics.
+                arg.value.value = value.value;
+            }
         } else if (auto forwarded = forwardedConstantOf(child); forwarded.has_value()) {
             // A `constas` parameter the body passes on by name: the value the instance key or the
             // call gave it, with no DATA node of its own. The name is not a value binding of the
@@ -2434,8 +2445,11 @@ struct TypeChecker::Impl {
             if (kind == UseSiteKind::Operator || site.operatorSite) {
                 selected.resolvedOperator = resolution.resolvedOperator;
             }
-            selected.signature = resolution.selectedSignature;
-            selected.nativeUri = candidate->nativeUri;
+            selected.signature             = resolution.selectedSignature;
+            selected.graphSignature        = resolution.graphSignature;
+            selected.graphSignatureRefused = candidate->form == Candidate::Form::NativeGeneric &&
+                                             resolution.graphSignature == nullptr;
+            selected.nativeUri             = candidate->nativeUri;
             recordSelected(node, selected);
             recordPending(node, resolution.pending);
         } else if (resolution.pending) {
@@ -6538,6 +6552,7 @@ struct TypeChecker::Impl {
                     walk(
                         written,
                         Place{placeType, place.atFunctionBody, place.declaredExit, false});
+                    recordArgumentExpectation(written, placeType);
                     recordType(node, rootType);
                     return true;
                 }
@@ -6558,6 +6573,7 @@ struct TypeChecker::Impl {
             }
             recordExpected(written, held);
             walk(written, Place{held, place.atFunctionBody, place.declaredExit, false});
+            recordArgumentExpectation(written, held);
             Type *writtenType = recordedTypeOf(written);
             if (writtenType != nullptr && isConcrete(writtenType) && held->equals(writtenType)) {
                 recordType(node, held);
@@ -6739,6 +6755,7 @@ struct TypeChecker::Impl {
         site.normArgs.push_back(argumentView(written, std::nullopt));
         const Resolution resolution = resolveSite(site);
         recordResolution(node, site, resolution);
+        recordArgumentPositions(node, nullptr, site, resolution);
         if (rootType != nullptr) {
             recordType(node, rootType);
         }
@@ -6796,6 +6813,23 @@ struct TypeChecker::Impl {
                         root.name,
                         captureValueType(written),
                         originOfValue(written));
+                }
+            }
+        }
+        if (node->assignmentForm() == gct::AssignmentForm::Plain ||
+            node->assignmentForm() == gct::AssignmentForm::Compound) {
+            // A write's target and written value are the two arguments of the store call the
+            // builder makes when the write is not a rebinding. Each records its position after
+            // the write is walked: the target takes none, the value the place it is written to
+            // when the write stated one, and neither is left absent.
+            for (const gct::node_ptr_t &argument : {target, written}) {
+                if (argument == nullptr) {
+                    continue;
+                }
+                const gct::TypedTree::TypedNode *record = findRecord(argument);
+                if (record == nullptr || record->argumentExpected ==
+                                             gct::TypedTree::TypedNode::ArgumentExpected::Absent) {
+                    recordArgumentExpectation(argument, nullptr);
                 }
             }
         }
@@ -7552,17 +7586,13 @@ struct TypeChecker::Impl {
     void recordArgumentPositions(
         const gct::node_ptr_t &call, const gct::node_ptr_t *withNode, const UseSite &site,
         const Resolution &resolution) {
-        if (call == nullptr) {
-            return;
-        }
-        // The position a call records for each written argument is the fit's own record. It is
-        // written before the older position readers below so they cannot put a selected
-        // signature's instantiated parameter in its place; an argument the fit did not read is
-        // still a call argument and records none rather than leaving an older position in force.
-        // A default the call completed is recorded too, at none, because its declaration leaves
-        // it to the call rather than to a written position.
-        const bool recordedByFit =
-            !resolution.candidates.empty() && !resolution.argumentExpectations.empty();
+        // Every argument a source call or a `with` application writes records its position, even
+        // when the fit states none: the record is the only place the graph builder reads an
+        // argument's position from, so a written argument must not be left absent. The fit's
+        // own record is written before the position readers below; an argument the fit did not
+        // read records none rather than leaving a selected signature's instantiated parameter in
+        // force. A default the call completed is recorded too, at none, because its declaration
+        // leaves it to the call rather than to a written position.
         const auto recordCell = [&](const gct::node_ptr_t &argument) {
             if (argument == nullptr) {
                 return;
@@ -7580,25 +7610,29 @@ struct TypeChecker::Impl {
                 recordCell(owner->at(i));
             }
         };
-        if (recordedByFit) {
-            if (withNode != nullptr && *withNode != nullptr) {
-                recordCells(*withNode);
-            }
-            recordCells(call);
-            for (const auto &[node, expected] : resolution.argumentExpectations) {
-                if (node != nullptr) {
-                    recordArgumentExpectation(node, expected);
-                }
+        if (withNode != nullptr && *withNode != nullptr) {
+            recordCells(*withNode);
+        }
+        recordCells(call);
+        for (const auto &[node, expected] : resolution.argumentExpectations) {
+            if (node != nullptr) {
+                recordArgumentExpectation(node, expected);
             }
         }
-        // The candidates the position must hold for: the one chosen, the one declaration a
-        // refused call fills its positions from, or every candidate the choice still waits on
-        // (a `when` condition the checker leaves to the builder). A call the position refused
-        // because a function-typed argument cannot be filled (`apply(both, 5)`) keeps its
-        // arguments' function-typed positions so the record states the defaults a declaration
-        // fills or the parameter it leaves without a value.
-        const ArgumentPositionSource source = argumentPositionSource(site, resolution);
-        const bool chosen                   = source.chosen;
+        if (call == nullptr) {
+            return;
+        }
+        // The position an argument's own record states, when the checker recorded one. A call's
+        // fit wrote every one of its arguments' records before this point; a value call's records
+        // come from the callee's function type below. No reader here derives a position from a
+        // selected signature.
+        const auto positionOf = [&](const gct::node_ptr_t &argument) -> Type * {
+            const gct::TypedTree::TypedNode *record = findRecord(argument);
+            return record != nullptr && record->argumentExpected ==
+                                            gct::TypedTree::TypedNode::ArgumentExpected::Stated
+                       ? record->expected
+                       : nullptr;
+        };
         // The function type a call through a value states: the callee's own walk, or the binding
         // its name reads. A call through a value or a computed function (a field, a call's
         // result) has no declaration under the written name to choose from.
@@ -7621,8 +7655,34 @@ struct TypeChecker::Impl {
             }
             return calleeType;
         };
+        const bool callSite = site.kind == UseSiteKind::Call;
+        const bool chosen   = resolution.status == Resolution::Status::Selected;
+        const bool refused =
+            !chosen && resolution.status == Resolution::Status::NoMatch && callSite;
+        const bool fillOnly  = refused && resolution.candidates.size() == 1;
+        const bool valueFill = refused && resolution.candidates.empty();
+        bool valueStated     = valueFill;
+        bool fillingOnly     = fillOnly || valueFill;
+        if (!chosen && !fillOnly && !valueFill &&
+            resolution.status == Resolution::Status::Undecided &&
+            (callSite || site.kind == UseSiteKind::Operator)) {
+            bool holders = false;
+            if (!resolution.undecided.empty()) {
+                for (const std::size_t index : resolution.undecided) {
+                    if (index < resolution.candidates.size()) {
+                        holders = true;
+                        break;
+                    }
+                }
+            } else {
+                holders = !resolution.candidates.empty();
+            }
+            if (!holders) {
+                valueStated = true;
+            }
+        }
         const camel::core::type::FunctionType *valueHead = nullptr;
-        if (source.valueStated) {
+        if (valueStated) {
             // A call through a value (`let ap = apply; ap(both, 5)`): the value's function type
             // states its parameters, read from the callee's walk or the binding the callee name
             // reads. A call through a computed function (a field, a call's result) is the same.
@@ -7631,29 +7691,69 @@ struct TypeChecker::Impl {
                 return;
             }
         }
-        const bool fillingOnly = source.fillsOnly;
-        const bool valueCall   = source.valueStated && !fillingOnly;
-        if (source.holders.empty() && valueHead == nullptr) {
-            return;
+        const bool valueCall = valueStated && !fillingOnly;
+        // A call through a value states its arguments' positions in the callee's own function
+        // type: the same record an ordinary call's fit writes, so every argument has one source.
+        // A refused call with one declaration states the positions that declaration's own fill or
+        // refusal reads, exactly as a value call does from its function type.
+        const camel::core::type::FunctionType *fillHead = nullptr;
+        if (fillOnly && !resolution.candidates.empty()) {
+            fillHead = resolution.positionSignature(resolution.candidates.front());
         }
-        const bool strict                           = chosen || fillingOnly;
-        const camel::core::type::FunctionType *head = valueHead;
-        if (head == nullptr) {
-            head = argumentPositionHead(source.holders, resolution, chosen, strict);
-            if (head == nullptr) {
+        const auto writeCells = [&](const camel::core::type::FunctionType *head,
+                                    const gct::node_ptr_t &owner,
+                                    bool with) {
+            if (head == nullptr || owner == nullptr) {
                 return;
             }
+            const auto *names = tree.argumentNamesOf(owner);
+            for (size_t i = 1; i < owner->size(); ++i) {
+                const gct::node_ptr_t &argument = owner->at(i);
+                size_t slot                     = i - 1;
+                if (names != nullptr && slot < names->size() && (*names)[slot].has_value() &&
+                    !(*names)[slot]->empty()) {
+                    const auto named = namedArgumentSlot(*head, *(*names)[slot], with);
+                    if (!named.has_value()) {
+                        continue;
+                    }
+                    slot = *named;
+                }
+                const size_t positionCount = with ? head->withTypesCount() : head->normTypesCount();
+                if (slot >= positionCount) {
+                    continue;
+                }
+                Type *position = with ? head->withTypeAt(slot) : head->normTypeAt(slot);
+                if (position == nullptr || camel::core::type::containsTypeVar(position)) {
+                    continue;
+                }
+                if (!resolution.argumentExpectations.contains(argument)) {
+                    recordArgumentExpectation(argument, position);
+                }
+            }
+        };
+        if (valueHead != nullptr) {
+            if (withNode != nullptr && *withNode != nullptr) {
+                writeCells(valueHead, *withNode, true);
+            }
+            writeCells(valueHead, call, false);
+        } else if (fillHead != nullptr) {
+            if (withNode != nullptr && *withNode != nullptr) {
+                writeCells(fillHead, *withNode, true);
+            }
+            writeCells(fillHead, call, false);
         }
-        const auto record = [&](const gct::node_ptr_t &argument, size_t slot, bool with) {
+        // The remaining reader is the function position a declaration name stands at: the fit's
+        // fill or refusal of a function-typed argument is recorded from the same position cell,
+        // never from a signature the builder would resolve beside it.
+        const auto record = [&](const gct::node_ptr_t &argument) {
             if (argument == nullptr || argument->type() == gct::NodeKind::FUNC) {
                 return;
             }
-            Type *position =
-                agreedArgumentPosition(source.holders, head, resolution, chosen, with, slot);
-            // A call through a value or a computed function: a literal's slots are read at the
-            // position the callee states, and a declaration name at a function-typed position
-            // keeps the fit's fill or refusal, as a call written with a name does.
+            Type *position = positionOf(argument);
             if (valueCall) {
+                // A call through a value or a computed function: a literal's slots are read at the
+                // position the callee states, and a declaration name at a function-typed position
+                // keeps the fit's fill or refusal, as a call written with a name does.
                 if (position == nullptr) {
                     return;
                 }
@@ -7681,57 +7781,54 @@ struct TypeChecker::Impl {
             }
             if (findRecord(argument) != nullptr) {
                 recordValueArgumentPosition(argument, position, fillingOnly);
-                return;
             }
-            if (fillingOnly) {
-                return;
-            }
-            recordExpected(argument, position);
-            recordLiteralPosition(argument, position);
-            // A name argument the walk had no type for (`map<trim>`, `map<is_even>`): the selected
-            // signature states the position, so the function the name stands for there is named
-            // once, as a name of a written function type is.
-            resolveValueNameAt(argument, position);
         };
-        const auto writtenBy = [&](const std::vector<std::optional<std::string>> *names,
-                                   size_t written,
-                                   bool with,
-                                   size_t &slot) -> bool {
-            if (names == nullptr || written >= names->size() || !(*names)[written].has_value() ||
-                (*names)[written]->empty()) {
-                return true;
-            }
-            if (!chosen && valueHead == nullptr) {
-                // A named argument names a slot by a signature's parameter names; a choice that
-                // still waits on a later stage has no one signature to read them from.
-                return false;
-            }
-            const std::optional<size_t> named = namedArgumentSlot(*head, *(*names)[written], with);
-            if (!named.has_value()) {
-                return false;
-            }
-            slot = *named;
-            return true;
-        };
-        const auto write = [&](const gct::node_ptr_t &owner, bool with) {
-            if (owner == nullptr) {
-                return;
-            }
-            const size_t count = with ? head->withTypesCount() : head->normTypesCount();
-            const auto *names  = tree.argumentNamesOf(owner);
-            for (size_t i = 1; i < owner->size(); ++i) {
-                const size_t written = i - 1;
-                size_t slot          = written;
-                if (!writtenBy(names, written, with, slot) || slot >= count) {
+        // A `with` argument whose declaration position was still a type variable when the fit
+        // checked it takes the selected signature's instantiated parameter only when that position
+        // is function-typed: a function name there names the function of that type. Another form
+        // states its own position (a shape expression, a rule set, a value the operator reads as
+        // it stands) and the call gives it none beyond the one it writes.
+        if (chosen && withNode != nullptr && *withNode != nullptr &&
+            resolution.selectedSignature != nullptr) {
+            const FunctionType &head = *resolution.selectedSignature;
+            // A `with` pack states no position for each of its arguments: `with <...args>` takes
+            // each one at the type the expression has, and `with <..args: T>` states T for the
+            // pack itself, not a position for expression forms the call must see through.
+            const size_t fixedWith = head.withTypesCount() - (head.hasWithRest() ? 1 : 0);
+            const auto *names      = tree.argumentNamesOf(*withNode);
+            for (size_t i = 1; i < (*withNode)->size(); ++i) {
+                const gct::node_ptr_t &argument = (*withNode)->at(i);
+                if (argument == nullptr || argument->type() == gct::NodeKind::SPRD ||
+                    positionOf(argument) != nullptr) {
                     continue;
                 }
-                record(owner->at(i), slot, with);
+                size_t slot = i - 1;
+                if (names != nullptr && slot < names->size() && (*names)[slot].has_value() &&
+                    !(*names)[slot]->empty()) {
+                    const auto named = namedArgumentSlot(head, *(*names)[slot], true);
+                    if (!named.has_value()) {
+                        continue;
+                    }
+                    slot = *named;
+                }
+                if (slot >= fixedWith) {
+                    continue;
+                }
+                Type *position = head.withTypeAt(slot);
+                if (position != nullptr && isConcrete(position) &&
+                    camel::core::type::asFunctionType(position) != nullptr) {
+                    recordArgumentExpectation(argument, position);
+                }
             }
-        };
-        if (withNode != nullptr && *withNode != nullptr) {
-            write(*withNode, true);
         }
-        write(call, false);
+        if (withNode != nullptr && *withNode != nullptr) {
+            for (size_t i = 1; i < (*withNode)->size(); ++i) {
+                record((*withNode)->at(i));
+            }
+        }
+        for (size_t i = 1; i < call->size(); ++i) {
+            record(call->at(i));
+        }
     }
 
     /// Whether `node` is a block's value (an edit or a view block): one call of the block's own
@@ -8489,6 +8586,7 @@ struct TypeChecker::Impl {
             }
         }
         recordResolution(node, site, resolution);
+        recordArgumentPositions(node, nullptr, site, resolution);
         requestInstanceAtUse(site, resolution);
         return true;
     }
@@ -8957,6 +9055,7 @@ struct TypeChecker::Impl {
         }
         const Resolution resolution = resolveSite(site);
         recordResolution(node, site, resolution);
+        recordArgumentPositions(nullptr, &node, site, resolution);
         requestInstanceAtUse(site, resolution);
         // A `with` application read as a value (`let g = f<w>`, an element of a container of
         // generic function values) is the template's value: the resolution leaves the partial
