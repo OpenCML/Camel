@@ -109,3 +109,23 @@ done = "归因明确（改期望写依据或修代码）；点名计划四后端
 id = "C-1216-1362"
 do = "底 flake：compositions.hessian_of_a_quadratic.prl 干净 T 6 次 1 次 SIGABRT rc=134，graph_encode.cpp(606) difference.empty()（__g_950__ node 2 callee draft kind=0 frozen kind=2）；1269 支那次绿；非新增红、信号性崩溃，查根因修或定级。"
 done = "复现与归因（哪条路径/是否非确定）；修到干净 T 上连跑不崩或按规格裁定；四后端/点名；guards/AST/traces；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1366"
+do = "1216 余留（D-1231-184 二）：effect_walk_detail.h of() 遇空图返空摘要（=无效应、无故障、必终止），draft.cpp calleeGraphOf 多处返空正好走它→规则条件 movable 一类误放行；解析不到改按未知：有外部效应、可能故障、可能不终止；单节点那条路同改；补一例：草稿调解析不到的函数，条件查询应为假。"
+done = "两路（空图 of() 与单节点）未解析被调者按未知摘要；新例（草稿调解析不到的函数→条件查询假）四后端绿；1216 原点名计划绿；-Changed 对届时表 NEW 0；规则 29/30/guards/AST/traces/树净/底尖/merge-tree；431 起跑前交。"
+
+[[card]]
+id = "C-1216-1368"
+do = "1269 收拢（D-1231-184 三）：净增 1400 行里四份剥 first_with_as_param、约五份「建函数、提升、释放」、两处各自判捕获会不会动——各收成一处；读 jvp 已写下的标签，不从类型形状反推。排 1361 后同一车道。"
+done = "三处各一处、旧路删净；读 jvp 记录标签（不从类型形状反推）；点名计划四后端绿；-Changed 对届时表 NEW 0；规则 29/30/guards/AST/traces/树净/底尖/merge-tree；本枝净行数为负（对 1269 落点）。"
+
+[[card]]
+id = "C-1216-1365"
+do = "转 C++ 的流类型局部值（D-1231-177）：narrow_argmax 旧红——array::find_index 的 while-only 循环交出流，std::cpp 按名拒流类型值；只取末项时应按既有融合规则变成普通循环+末态变量再翻译；真逃出仍按名拒。先查 std::cpp 前是否已跑融合，没跑就接上，不在翻译器里另写展开。"
+done = "narrow_argmax 绿；一条流逃出函数的反例仍被拒；-Changed 对届时表 NEW 0；规则 29/30；四后端/点名计划绿；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1369"
+do = "1269 三例 known_fail 理由改对（D-1231-184 一）：现拒点是 lift_split_transpose 的「函数值运行期选码」（jvp has no forward transform for this function…）；改 nested.plan.toml 三例 known_fail_owner/known_fail_reason，期望与 known_fail 不动。"
+done = "三例 known_fail_owner/known_fail_reason 与现拒点逐字相符（seat-2 12 跑原句，md5 10fb8fa8…）；期望与 known_fail 未动（仍按名拒）；只动 nested.plan.toml；随 1366 合入；树净/底尖/merge-tree。"
