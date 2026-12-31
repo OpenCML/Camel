@@ -1,0 +1,202 @@
+# tree: tree 9da9f85ca2, named | 2026-12-31 20:32 (+0800) | host tangshan88 | -Jobs 16 | tier slow | wall_ms 2537366 | run 20261231_203237_32368_72en+20261231_210920_20468_rqap | build release
+# approved by: D-1216-30
+# two-pass reading, merged from 2 runs on tree 9da9f85ca2: first pass the whole slow layer; second pass names the cases the 30-minute cap left
+# run 1 20261231_203237_32368_72en: 2026-12-31T12:32:33.270Z..2026-12-31T13:09:15.131Z, wall 2201.9 s, jobs 16, 2042 case(s) (pass 1908, fail 102, skip 22, capped 10)
+# run 2 20261231_210920_20468_rqap: 2026-12-31T13:09:15.232Z..2026-12-31T13:26:10.128Z, wall 1014.9 s, jobs 16, 12 case(s) (pass 3, fail 9, skip 0, capped 0)
+# unrun after the second pass: 0 cases
+# 111 failed in this layer; class: exit 70, assertion 38, timeout 3
+# family: gpu.tiles 32, modules.onnx 11, gpu.range_metadata 7, gpu.transformer 6, para.exec_pred 4, gpu.tiles_shapes 3, modules.onnx_loop_collect 3, opt.inline_use 3, compile.diag_catalog 2, examples 2, gpu.tiles_transfer 2, linear.loops 2, modules.autodiff 2, modules.graph_facts 2, modules.stdlib_registry 2, opt.algebra 2, smoke.core 2, tools.lsp 2, trans.cml 2, compile.diag_fixes 1, compile.entry_args 1, consistency.limits 1, exemplars 1, gpu.c2 1, gpu.tiles_gelu 1, gpu.tiles_layer_norm 1, gpu.tiles_softmax 1, linear.jit_framed 1, mm.capacity 1, mm.graph_space 1, modules.import_audit 1, modules.tiles 1, opt.fold_warning 1, opt.progen 1, trans.cpp 1, trans.jgir 1, trans.port_fill_metadata 1, trans.source_spelling 1, transforms 1
+# (no card table: rows are unowned until a card is opened per family)
+# plan	test	class	evidence	family	tier
+compile.diag_catalog	catalog.coverage_zero	exit	expected exit 0, got exit 1	compile.diag_catalog	slow
+compile.diag_catalog	catalog.pinned_coverage	exit	expected exit 0, got exit 1	compile.diag_catalog	slow
+compile.diag_fixes	fixes_apply	exit	expected exit 0, got exit 1	compile.diag_fixes	slow
+compile.entry_args	entry_args.struct_directory_and_result	exit	expected exit 0, got exit 1	compile.entry_args	slow
+consistency.limits	limit.largest.value.no_crash.prl	assertion	verification exited 1	consistency.limits	slow
+examples	examples.case_study.drop_print.fvm	timeout	expected exit 0, got timeout after 120000 ms	examples	slow
+examples	examples.case_study.train.fvm	timeout	expected exit 0, got timeout after 60000 ms	examples	slow
+exemplars	05_effect_order	exit	expected exit 0, got exit 1	exemplars	slow
+gpu.c2	c2_training_cpu_cuda	exit	expected exit 0, got exit 1	gpu.c2	slow
+gpu.range_metadata	array_computation_for_print_still_refused	assertion	stderr does not contain 'GpuScopeUnsupported'	gpu.range_metadata	slow
+gpu.range_metadata	device_scalar_format_prints	exit	expected exit 0, got exit 1	gpu.range_metadata	slow
+gpu.range_metadata	ordinary_value_guard_requires_a_device_implementation	assertion	stderr does not contain 'GpuScopeUnsupported'	gpu.range_metadata	slow
+gpu.range_metadata	range_depends_on_payload	assertion	stderr does not contain 'GpuScopeUnsupported'	gpu.range_metadata	slow
+gpu.range_metadata	range_used_only_for_plan	exit	expected exit 0, got exit 1	gpu.range_metadata	slow
+gpu.range_metadata	rank_guard_fault_at_source	assertion	stderr does not contain 'RuntimeDiag::InvalidArgument'	gpu.range_metadata	slow
+gpu.range_metadata	rank_selects_a_device_region	exit	expected exit 0, got exit 1	gpu.range_metadata	slow
+gpu.tiles	checked_extents_and_typed_fill	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	empty_axis_mean_preserves_earlier_gather_fault	assertion	stderr does not contain 'RuntimeDiag::IndexOutOfRange'	gpu.tiles	slow
+gpu.tiles	empty_axis_mean_with_empty_output_faults_when_waited	assertion	stderr does not contain 'RuntimeDiag::InvalidArgument'	gpu.tiles	slow
+gpu.tiles	empty_axis_mean_with_nonempty_output	assertion	stderr does not contain 'RuntimeDiag::InvalidArgument'	gpu.tiles	slow
+gpu.tiles	gpu_scope.sgd_tree	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	gpu_scope.static_aggregate_arguments	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	grad_expand.a_function_the_run_chooses_is_refused	assertion	stderr does not contain 'GpuScopeUnsupported'	gpu.tiles	slow
+gpu.tiles	grad_expand.expanded_values_are_identical	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	grad_expand.missing_prerequisite_is_named	assertion	output does not contain '`#on(tiles::gpu(0))` scope 'step''	gpu.tiles	slow
+gpu.tiles	grad_expand.runtime_operator_values	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	grad_expand.runtime_operator_values	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	grad_expand.scope_sees_the_derived_graph	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	nofallback.branch_arms_are_segments	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	nofallback.branch_scope_returns_what_the_host_returns	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	nofallback.branch_segment_is_written_in_the_arm	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	nofallback.cpu_escape_is_visible_in_the_source	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	nofallback.loop_is_a_segment	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	nofallback.one_diagnostic_lists_every_refused_operator	assertion	output does not contain '`#on(tiles::gpu(0))` scope 'step''	gpu.tiles	slow
+gpu.tiles	nofallback.operator_without_a_program_is_a_compile_error	assertion	output does not contain '`#on(tiles::gpu(0))` scope 'step''	gpu.tiles	slow
+gpu.tiles	nofallback.run_time_shape_is_refused_not_host_ran	assertion	output does not contain '`#on(tiles::gpu(0))` scope 'product/tiles.region/'	gpu.tiles	slow
+gpu.tiles	nofallback.shape_generic_call_still_retries	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	nofallback.shape_without_a_program_is_a_compile_error	assertion	output does not contain '`#on(tiles::gpu(0))` scope 'product''	gpu.tiles	slow
+gpu.tiles	nofallback.supported_runs_on_device	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	refuse_wrong_extents_for_add_stated	assertion	stderr does not contain 'RuntimeDiag::DimensionMismatch'	gpu.tiles	slow
+gpu.tiles	refuse_wrong_extents_for_matmul_stated	assertion	stderr does not contain 'RuntimeDiag::DimensionMismatch'	gpu.tiles	slow
+gpu.tiles	refuse_wrong_extents_for_sum_stated	assertion	stderr does not contain 'RuntimeDiag::DimensionMismatch'	gpu.tiles	slow
+gpu.tiles	selected_branch_reports_empty_axis_mean	assertion	stderr does not contain 'RuntimeDiag::InvalidArgument'	gpu.tiles	slow
+gpu.tiles	take_wait_only_reports_fault	assertion	output does not contain 'RuntimeDiag::IndexOutOfRange'	gpu.tiles	slow
+gpu.tiles	take_wait_only_valid_continues	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	terminal_collection_leaf	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	terminal_collection_state	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles	untaken_axis_mean_and_nonempty_axis_with_empty_output	exit	expected exit 0, got exit 1	gpu.tiles	slow
+gpu.tiles_gelu	gelu_operators	exit	expected exit 0, got exit 1	gpu.tiles_gelu	slow
+gpu.tiles_layer_norm	layer_norm_operators	exit	expected exit 0, got exit 1	gpu.tiles_layer_norm	slow
+gpu.tiles_shapes	mapped_static_attributes_specialize_open_rank_on_cuda	exit	expected exit 0, got exit 1	gpu.tiles_shapes	slow
+gpu.tiles_shapes	preferred_region_leaves_a_data_bound_on_the_host	exit	expected exit 0, got exit 1	gpu.tiles_shapes	slow
+gpu.tiles_shapes	preferred_region_preserves_host_data_bound_fault	assertion	stderr does not contain 'SliceOutOfRange'	gpu.tiles_shapes	slow
+gpu.tiles_softmax	softmax_operators	exit	expected exit 0, got exit 1	gpu.tiles_softmax	slow
+gpu.tiles_transfer	private_pullback_host_observation	exit	expected exit 0, got exit 1	gpu.tiles_transfer	slow
+gpu.tiles_transfer	untaken_branch_and_uncalled_capture	exit	expected exit 0, got exit 1	gpu.tiles_transfer	slow
+gpu.transformer	nested_closure_placement	exit	expected exit 0, got exit 1	gpu.transformer	slow
+gpu.transformer	reshape_shape_metadata	exit	expected exit 0, got exit 1	gpu.transformer	slow
+gpu.transformer	shape_index_out_of_range	assertion	stderr does not contain 'RuntimeDiag::IndexOutOfRange'	gpu.transformer	slow
+gpu.transformer	shape_index_sqrt	exit	expected exit 0, got exit 1	gpu.transformer	slow
+gpu.transformer	shape_metadata_list	exit	expected exit 0, got exit 1	gpu.transformer	slow
+gpu.transformer	shape_metadata_list_division_by_zero	assertion	stderr does not contain 'RuntimeDiag::DivisionByZero'	gpu.transformer	slow
+linear.jit_framed	framed.operators.compiled	assertion	output does not contain 'compiled & cached graph 'twice' as framed code'	linear.jit_framed	slow
+linear.loops	loops.onnx_exported	exit	expected exit 0, got exit 1	linear.loops	slow
+linear.loops	loops.onnx_exported_prl	exit	expected exit 0, got exit 1	linear.loops	slow
+mm.capacity	capacity.fold_clone_limit	exit	expected exit 1, got exit 0	mm.capacity	slow
+mm.graph_space	graph_space.library_gradients_do_not_pile_up	assertion	verification exited 1	mm.graph_space	slow
+modules.autodiff	benchmark_gradients_vs_torch	exit	expected exit 0, got exit 1	modules.autodiff	slow
+modules.autodiff	grad_effects_kept.macro.simplify	assertion	expect_stdout_exact differs: first difference at offset 91 (expected 250 chars, got 206 chars): expected "...4526\\nloss\\nhelper\\nhelper: done\\nloss: helper returned\\n[1.7692266, 1.7808359, 1.777…	modules.autodiff	slow
+modules.graph_facts	rewrite_macro_simplify	assertion	stdout does not contain 'FACTS gone 271'	modules.graph_facts	slow
+modules.graph_facts	rewrite_opt	assertion	stdout does not contain 'FACTS gone 271'	modules.graph_facts	slow
+modules.import_audit	import.audit	assertion	stdout does not contain 'import.audit modules=33 a=0 b=2 c=31'	modules.import_audit	slow
+modules.onnx	capability_vs_torch	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	export_gated_gru_step	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	export_loop_cond	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	export_loop_for	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_array_fold	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_core_slice	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_if	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_map	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_map_dynamic	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_gated_gru_step	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	pass_export_bytes_same	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx_loop_collect	loop_collect_forward_main.ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	slow
+modules.onnx_loop_collect	loop_collect_ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	slow
+modules.onnx_loop_collect	loop_collect_while_ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	slow
+modules.stdlib_registry	registry.declaration_load_failure_is_an_error	exit	expected exit 0, got exit 1	modules.stdlib_registry	slow
+modules.stdlib_registry	registry.docs_complete	exit	expected exit 0, got exit 1	modules.stdlib_registry	slow
+modules.tiles	gpu_scope.placement_with_a_device	assertion	output does not contain 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"'	modules.tiles	slow
+opt.algebra	integrated.graph.false	assertion	verification exited 1	opt.algebra	slow
+opt.algebra	integrated.graph.true	assertion	verification exited 1	opt.algebra	slow
+opt.fold_warning	constant_fault_reached.json	assertion	verification exited 1	opt.fold_warning	slow
+opt.inline_use	inline_keeps_stdout.drop.nvm	assertion	stdout does not contain 'INLINE_USE_DROP erased=2'	opt.inline_use	slow
+opt.inline_use	inline_keeps_stdout.inline.nvm	assertion	stdout does not contain 'INLINE_USE kinds=1 console (write)=3'	opt.inline_use	slow
+opt.inline_use	inline_keeps_stdout.twice_inline.nvm	assertion	stdout does not contain 'INLINE_USE kinds=1 console (write)=5'	opt.inline_use	slow
+opt.progen	progen_fixed	exit	expected exit 0, got exit 1	opt.progen	slow
+para.exec_pred	fault.predecessors	assertion	verification exited 1	para.exec_pred	slow
+para.exec_pred	loop.nvm	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	para.exec_pred	slow
+para.exec_pred	loop.prl	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	para.exec_pred	slow
+para.exec_pred	loop.prl_fanout_all	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	para.exec_pred	slow
+smoke.core	gir.gir_snapshot	assertion	snapshot differs from golden	smoke.core	slow
+smoke.core	gir.rgir_snapshot	assertion	edge count mismatch: actual=39, expected=38	smoke.core	slow
+tools.lsp	lsp.editing	exit	expected exit 0, got exit 1	tools.lsp	slow
+tools.lsp	lsp.navigation	exit	expected exit 0, got exit 1	tools.lsp	slow
+trans.cml	print_and_recompile	exit	expected exit 0, got exit 1	trans.cml	slow
+trans.cml	print_then_run_agrees_with_the_origin	exit	expected exit 0, got exit 1	trans.cml	slow
+trans.cpp	every_fault_program_says_what_fvm_says	exit	expected exit 0, got exit 1	trans.cpp	slow
+trans.jgir	gir_formats_and_json	exit	expected exit 0, got exit 1	trans.jgir	slow
+trans.port_fill_metadata	port_names_and_fill_types	exit	expected exit 0, got exit 1	trans.port_fill_metadata	slow
+trans.source_spelling	every_generator_writes_source_the_parser_reads	exit	expected exit 0, got exit 1	trans.source_spelling	slow
+transforms	transforms.with_grad_case_study.fvm	timeout	expected exit 0, got timeout after 60000 ms	transforms	slow
+
+# new since 2026-12-30-daily-all-84e3abcefc-reds.tsv: 59 of 111
+# new	gpu.c2	c2_training_cpu_cuda	exit	expected exit 0, got exit 1	gpu.c2	-
+# new	gpu.range_metadata	array_computation_for_print_still_refused	assertion	stderr does not contain 'GpuScopeUnsupported'	gpu.range_metadata	-
+# new	gpu.range_metadata	device_scalar_format_prints	exit	expected exit 0, got exit 1	gpu.range_metadata	-
+# new	gpu.range_metadata	ordinary_value_guard_requires_a_device_implementation	assertion	stderr does not contain 'GpuScopeUnsupported'	gpu.range_metadata	-
+# new	gpu.range_metadata	range_depends_on_payload	assertion	stderr does not contain 'GpuScopeUnsupported'	gpu.range_metadata	-
+# new	gpu.range_metadata	range_used_only_for_plan	exit	expected exit 0, got exit 1	gpu.range_metadata	-
+# new	gpu.range_metadata	rank_guard_fault_at_source	assertion	stderr does not contain 'RuntimeDiag::InvalidArgument'	gpu.range_metadata	-
+# new	gpu.range_metadata	rank_selects_a_device_region	exit	expected exit 0, got exit 1	gpu.range_metadata	-
+# new	gpu.tiles	checked_extents_and_typed_fill	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	empty_axis_mean_preserves_earlier_gather_fault	assertion	stderr does not contain 'RuntimeDiag::IndexOutOfRange'	gpu.tiles	-
+# new	gpu.tiles	empty_axis_mean_with_empty_output_faults_when_waited	assertion	stderr does not contain 'RuntimeDiag::InvalidArgument'	gpu.tiles	-
+# new	gpu.tiles	empty_axis_mean_with_nonempty_output	assertion	stderr does not contain 'RuntimeDiag::InvalidArgument'	gpu.tiles	-
+# new	gpu.tiles	gpu_scope.sgd_tree	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	gpu_scope.static_aggregate_arguments	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	grad_expand.a_function_the_run_chooses_is_refused	assertion	stderr does not contain 'GpuScopeUnsupported'	gpu.tiles	-
+# new	gpu.tiles	grad_expand.expanded_values_are_identical	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	grad_expand.missing_prerequisite_is_named	assertion	output does not contain '`#on(tiles::gpu(0))` scope 'step''	gpu.tiles	-
+# new	gpu.tiles	grad_expand.runtime_operator_values	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	grad_expand.runtime_operator_values	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	grad_expand.scope_sees_the_derived_graph	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	nofallback.branch_arms_are_segments	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	nofallback.branch_scope_returns_what_the_host_returns	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	nofallback.branch_segment_is_written_in_the_arm	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	nofallback.cpu_escape_is_visible_in_the_source	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	nofallback.loop_is_a_segment	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	nofallback.one_diagnostic_lists_every_refused_operator	assertion	output does not contain '`#on(tiles::gpu(0))` scope 'step''	gpu.tiles	-
+# new	gpu.tiles	nofallback.operator_without_a_program_is_a_compile_error	assertion	output does not contain '`#on(tiles::gpu(0))` scope 'step''	gpu.tiles	-
+# new	gpu.tiles	nofallback.run_time_shape_is_refused_not_host_ran	assertion	output does not contain '`#on(tiles::gpu(0))` scope 'product/tiles.region/'	gpu.tiles	-
+# new	gpu.tiles	nofallback.shape_generic_call_still_retries	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	nofallback.shape_without_a_program_is_a_compile_error	assertion	output does not contain '`#on(tiles::gpu(0))` scope 'product''	gpu.tiles	-
+# new	gpu.tiles	nofallback.supported_runs_on_device	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	refuse_wrong_extents_for_add_stated	assertion	stderr does not contain 'RuntimeDiag::DimensionMismatch'	gpu.tiles	-
+# new	gpu.tiles	refuse_wrong_extents_for_matmul_stated	assertion	stderr does not contain 'RuntimeDiag::DimensionMismatch'	gpu.tiles	-
+# new	gpu.tiles	refuse_wrong_extents_for_sum_stated	assertion	stderr does not contain 'RuntimeDiag::DimensionMismatch'	gpu.tiles	-
+# new	gpu.tiles	selected_branch_reports_empty_axis_mean	assertion	stderr does not contain 'RuntimeDiag::InvalidArgument'	gpu.tiles	-
+# new	gpu.tiles	take_wait_only_reports_fault	assertion	output does not contain 'RuntimeDiag::IndexOutOfRange'	gpu.tiles	-
+# new	gpu.tiles	take_wait_only_valid_continues	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	terminal_collection_leaf	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	terminal_collection_state	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles	untaken_axis_mean_and_nonempty_axis_with_empty_output	exit	expected exit 0, got exit 1	gpu.tiles	-
+# new	gpu.tiles_gelu	gelu_operators	exit	expected exit 0, got exit 1	gpu.tiles_gelu	-
+# new	gpu.tiles_layer_norm	layer_norm_operators	exit	expected exit 0, got exit 1	gpu.tiles_layer_norm	-
+# new	gpu.tiles_shapes	mapped_static_attributes_specialize_open_rank_on_cuda	exit	expected exit 0, got exit 1	gpu.tiles_shapes	-
+# new	gpu.tiles_shapes	preferred_region_leaves_a_data_bound_on_the_host	exit	expected exit 0, got exit 1	gpu.tiles_shapes	-
+# new	gpu.tiles_shapes	preferred_region_preserves_host_data_bound_fault	assertion	stderr does not contain 'SliceOutOfRange'	gpu.tiles_shapes	-
+# new	gpu.tiles_softmax	softmax_operators	exit	expected exit 0, got exit 1	gpu.tiles_softmax	-
+# new	gpu.tiles_transfer	private_pullback_host_observation	exit	expected exit 0, got exit 1	gpu.tiles_transfer	-
+# new	gpu.tiles_transfer	untaken_branch_and_uncalled_capture	exit	expected exit 0, got exit 1	gpu.tiles_transfer	-
+# new	gpu.transformer	nested_closure_placement	exit	expected exit 0, got exit 1	gpu.transformer	-
+# new	gpu.transformer	reshape_shape_metadata	exit	expected exit 0, got exit 1	gpu.transformer	-
+# new	gpu.transformer	shape_index_out_of_range	assertion	stderr does not contain 'RuntimeDiag::IndexOutOfRange'	gpu.transformer	-
+# new	gpu.transformer	shape_index_sqrt	exit	expected exit 0, got exit 1	gpu.transformer	-
+# new	gpu.transformer	shape_metadata_list	exit	expected exit 0, got exit 1	gpu.transformer	-
+# new	gpu.transformer	shape_metadata_list_division_by_zero	assertion	stderr does not contain 'RuntimeDiag::DivisionByZero'	gpu.transformer	-
+# new	modules.autodiff	benchmark_gradients_vs_torch	exit	expected exit 0, got exit 1	modules.autodiff	-
+# new	modules.autodiff	grad_effects_kept.macro.simplify	assertion	expect_stdout_exact differs: first difference at offset 91 (expected 250 chars, got 206 chars): expected "...4526\\nloss\\nhelper\\nhelper: done\\nloss: helper returned\\n[1.7692266, 1.7808359, 1.777…	modules.autodiff	-
+# new	modules.onnx	export_gated_gru_step	exit	expected exit 0, got exit 1	modules.onnx	-
+# new	modules.onnx	ort_gated_gru_step	exit	expected exit 0, got exit 1	modules.onnx	-
+# new	trans.source_spelling	every_generator_writes_source_the_parser_reads	exit	expected exit 0, got exit 1	trans.source_spelling	-
+# turned green since 2026-12-30-daily-all-84e3abcefc-reds.tsv: 6
+# turned-green	consistency.runner	runner.backend_matrix
+# turned-green	exemplars	08_structured_control_flow
+# turned-green	gpu.tiles_transfer	tree_expansion_autodiff_and_device_update
+# turned-green	modules.stdlib_registry	registry.parameter_types_match
+# turned-green	modules.stdlib_registry	registry.result_types_match
+# turned-green	trans.cpp	agree_with_fvm
+
+# profile follow-up: 11 named case(s), run 20261231_212612_22328_1rjh, build profile, pass 10, fail 1, skip 0, capped 0
+# profile	pass	gpu.tiles	scope.one_compilation_for_two_calls
+# profile	pass	gpu.tiles	where_broadcast_and_shape_fill
+# profile	pass	gpu.tiles_transfer	recursive_resident_input
+# profile	pass	gpu.tiles_transfer	returned_closure_shares_demanded_upload
+# profile	pass	gpu.tiles_transfer	nested_closure_shares_demanded_upload
+# profile	pass	gpu.c2	incremental_batch_and_loss
+# profile	pass	gpu.profile	readonly_scalar_cache
+# profile	pass	gpu.profile	type_only_parameter_upload
+# profile	pass	gpu.profile	forward_input_exports
+# profile	fail	gpu.hotspot	rodinia_hotspot_recurrence	exit
+# profile	pass	gpu.host_scalar_conversion	implicit_host_cast_and_required_device_cast
