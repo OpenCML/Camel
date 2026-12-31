@@ -909,3 +909,13 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-31T10:50+08:00 文档批前留存清理：internal 85017→84668
 - 检查 `check-internal-size`：85017 lines **超帽 17**（1201 早先清到 84942，后续条目涨上来）→ 按 `internal/README.md`「留存」清理：① `internal/reports/2026-12-30-promotion-reds-cards.tsv`（153 行；423 已发布、发布时已读卡表）复制到 `D:\Projects\Camel-Archive\internal\reports\` 后删；② `2026-12-29-daily-all-935fe06ca0-{compare-vs-12-27.txt,reds.tsv,record.json}`（186 行；12-29 旧日，archive 已有同件、record 以树内版覆盖）归档后删。清后 **84668**（297 文件），余 332 行。
 - 文档批（histories 6 文件）随即合并推到 `90a0e58d6f` 上。
+
+## 2026-12-31T10:50+08:00 1218 落 `90a0e58d6f`；文档批推 `e23ee690ea3`；1269 请裁
+- 1218：M=`90a0e58d6f`（p1 `ed26f6fe68`、p2 `d583676dba`、builds 1 24.8 s、MERGE_EXIT=0、moved 9227→9227、guards 0/0、traces 0）；卡关（55 open/782 closed）、解绑 `33ca92cd` 请决策者结束会话。详见 refcount-default history。
+- **文档批**：一次自己失误记下来——`docs` 树在 `tmp-docspush` 上提交（1d0090888d）后又 `checkout -B tmp-docspush origin/integration` 把提交顶掉（`git reflog` 找回、未丢）；改为按既有配方 `docsmerge=1d0090888d → tmp-docspush=origin/integration → merge --no-ff → check（lines 55 open/782 closed、内部 84676/85000、traces 0）→ push`：`90a0e58d6f..e23ee690ea3`。docs 树现停 `docsmerge` 于 `e23ee690ea3` 干净。教训：提交在 `docsmerge` 上做，`tmp-docspush` 只在推时从 origin/integration 重建。
+- 1269：请裁 → 分两段（code-known 三例先落；余三形开 **C-1216-1327**「追值到码」），已令 lane-kernel-tidy 照裁做；决策者可推翻默认。
+
+## 2026-12-31T10:52+08:00 10:47 读数与绑定修正（1314→af1ded8c）
+- 10:47（02:47 UTC）：堆 **25.4/31.4（81%）**（<26、<83%）；dev **9/9**（1246/1269/1326/850/1320/1154/1301/1256/1314）；宿主 load 29.13/32/35.45，5 个 run 在跑：`agree-red` 1320 `tmp-1320-nbase4`（run 29408 10:46:36 building 65 s）、`compile-path-s3` 1301（run 13160 10:47:00 building）、`prl-each` 1314（run 26796 10:47:25 plan）、`refcount-base` 1326（run 35820 10:47:36 starting）、`fn-values-r2` 1154（run 19100 10:47:38 starting）；主检出干净在 develop 落后 0；`origin/integration`=`e23ee690ea3`（docs 批）、`develop`=`538e21dc31`。
+- **绑定修正**：`lane-exec-unify` 的会话 id 是 **`af1ded8c`**，其旧行还挂在已撤的 1254 上（所以按名 bind 出的是 stale 行、`defects 在做` 少算一条）→ 用会话 id 重绑 **1314**（worktree prl-each），row 到位。
+- **frontend-dedup 1/2 的原因**：1154 是 language 线（不在 frontend-dedup）；frontend-dedup 只有 1301；另两张 1235 等 one-builder S5（未开卡）、1279 等 1301 落定 → **没有就绪卡**，等 1301 落定再补 1279（或 S5 开卡后补 1235）。9/9 已满，不再加。
