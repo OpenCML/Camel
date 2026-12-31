@@ -10885,7 +10885,13 @@ The rule '{0}' writes more than one pack parameter: a run of arguments has no se
 A rule's argument table takes at most one pack parameter (`...xs: ...P`), with fixed parameters before and after it to say where the run begins and ends (`graph.cn.md` 3.1). Two packs leave the split between their runs open, so combine them into one pack or write a rule for one run.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/modules/rules/err_rule_pack_two.cml`, run as `camel test/cases/modules/rules/err_rule_pack_two.cml`)
+
+```camel
+rule two_runs::<...P, ...Q, R>(...xs: ...P, ...ys: ...Q, h: (...P) => R) when len(xs) == len(ys) {
+    h(...xs) => static h(...xs)
+}
+```
 
 ### RulePackTypeNotParameter
 
@@ -10929,7 +10935,13 @@ The `const` parameter '{0}' of the rule '{1}' is written as a pack.
 A `const` parameter matches one constant value, and the rule's condition and right side read it as that value; a pack parameter matches a run of nodes and reads them as one tuple. A pack cannot be constant: write the parameter without `const`, or make it an ordinary `const` parameter of a value type.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/modules/rules/err_rule_pack_const.cml`, run as `camel test/cases/modules/rules/err_rule_pack_const.cml`)
+
+```camel
+rule const_run::<...P, R>(const xs: ...P, h: (...P) => R) {
+    h(...xs) => static h(...xs)
+}
+```
 
 ### RulePackOnCommutativeOperator
 
@@ -10951,7 +10963,13 @@ The rule '{0}' declares a pack parameter on the operator '{1}', which is commuta
 The operands of a commutative operator are matched as a multiset, with no order to read a run of them against (`graph.cn.md` 3.1, `rules.cn.md` section 2). A pack's fixed arguments before and after it, and the tuple the condition and right side read, need the order the arguments are written in; a rule for a commutative operator writes its operands as fixed parameters. To match a run of a call's arguments, write the rule on a call head (`h(...xs)`) instead.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/modules/rules/err_rule_pack_commutative.cml`, run as `camel test/cases/modules/rules/err_rule_pack_commutative.cml`)
+
+```camel
+rule add_with_pack::<...P>(x: int, y: int, ...xs: ...P) when len(xs) == 0 {
+    x + y => x
+}
+```
 
 ### ExitInUnusedBranch
 
