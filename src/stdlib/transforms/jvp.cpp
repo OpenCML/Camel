@@ -7600,11 +7600,16 @@ std::optional<bool> JvpLift::liftOper(
                 // directions. The program would go on to print a derivative that ignores the
                 // capture. Refuse by name at the transform; a capture whose direction is zero
                 // here (a constant, a value the lift does not move) loses nothing and the
-                // run-time operator still answers it.
-                const auto movingCapturesOf = [&](gc_node_ref_t value) {
+                // run-time operator still answers it. Where the lift cannot read the function
+                // value's closure at all (a port, a branch arm, a tuple member, a transform of
+                // the closure), the value's own `mayMove` says whether it may depend on a value
+                // that moves: a value that may depend on one is refused rather than assumed to
+                // capture nothing.
+                const auto capturesOf = [&](gc_node_ref_t value, bool &known) {
                     gc_node_ref_t inner = value;
                     for (int depth = 0; depth < 2; ++depth) {
-                        const auto *const gb = function.nodeBodyAs<rt::GCOperBody>(inner);
+                        const auto *const gb =
+                            nodeBodyOrNull<camel::runtime::GCOperBody>(function, inner);
                         if (gb == nullptr ||
                             gb->oper !=
                                 camel::transforms::primalOperator(
@@ -7619,6 +7624,7 @@ std::optional<bool> JvpLift::liftOper(
                     }
                     std::vector<gc_node_ref_t> moving;
                     if (const auto bound = rt::bindOf(function, inner); bound.has_value()) {
+                        known = true;
                         for (gc_node_ref_t member : bound->captures) {
                             if (member < mayMove.size() && mayMove[member]) {
                                 moving.push_back(member);
@@ -7627,16 +7633,36 @@ std::optional<bool> JvpLift::liftOper(
                     }
                     return moving;
                 };
-                if (const auto moving = movingCapturesOf(operands.front()); !moving.empty()) {
-                    refusal.stop.origin = static_cast<camel::source::origin_id_t>(
+                bool capturesKnown = false;
+                const std::vector<gc_node_ref_t> moving =
+                    capturesOf(operands.front(), capturesKnown);
+                const bool valueMayMove =
+                    operands.front() < mayMove.size() && mayMove[operands.front()];
+                if (!moving.empty() || (!capturesKnown && valueMayMove)) {
+                    camel::source::origin_id_t origin = static_cast<camel::source::origin_id_t>(
                         function.nodeOrigin(operands.front()));
-                    refusal.stop.construct =
-                        "a function value that closes over a value being differentiated";
-                    refusal.stop.why =
-                        "the function inside `grad(...)` captures a value that is being "
-                        "differentiated here, and the lift has no place for the capture's "
-                        "direction: differentiating `grad(...)` again would answer a derivative "
-                        "that ignores that the capture moves";
+                    if (origin == camel::source::kInvalidOriginId) {
+                        origin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+                    }
+                    refusal.stop.origin = origin;
+                    if (!moving.empty()) {
+                        refusal.stop.construct =
+                            "a function value that closes over a value being differentiated";
+                        refusal.stop.why =
+                            "the function inside `grad(...)` captures a value that is being "
+                            "differentiated here, and the lift has no place for the capture's "
+                            "direction: differentiating `grad(...)` again would answer a "
+                            "derivative that ignores that the capture moves";
+                    } else {
+                        refusal.stop.construct =
+                            "a function value that may depend on a value being differentiated";
+                        refusal.stop.why =
+                            "the lift cannot read the function value handed to the transform "
+                            "here, so a value it captures from the differentiation cannot be "
+                            "ruled out: differentiating again could answer a derivative that "
+                            "ignores that the captured value moves; pass the value as an "
+                            "argument instead of capturing it";
+                    }
                     os << "REINTERP jvp function=" << name
                        << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
                     noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
