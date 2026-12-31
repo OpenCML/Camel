@@ -143,19 +143,30 @@ EffectSummary nodeEffects(camel::facts::Store &facts, const GCGraph &graph, gc_n
 /// round; any other node is itself. A region is not an anchor a fact can name, so the answer is
 /// kept at the node that owns it and the region question is the same reading asked of the nodes
 /// the region holds (`footprintOfRegion`). It is always answered, empty when the code touches
-/// nothing: the negative answer is the fact's.
+/// nothing: the negative answer is the fact's. The reading goes through the shared view, so a
+/// draft node and a published one get the same answer; the store their graph belongs to decides
+/// when that answer is dropped.
 RegionFootprint
-footprintOfNode(camel::facts::Store &facts, const GCGraph &graph, gc_node_ref_t node);
+footprintOfNode(camel::facts::Store &facts, const camel::graph::Graph &graph, gc_node_ref_t node);
 
 /// Whether two copies of the node's code commute -- the rounds of a repetition, the accesses of any
 /// other node: the `core.commute` fact. It is `footprintsCommute` over the node's own footprint
 /// read once, so a reader and `footprintOfNode` cannot disagree about what the node does.
-bool nodeCommutesWithItself(camel::facts::Store &facts, const GCGraph &graph, gc_node_ref_t node);
+bool nodeCommutesWithItself(
+    camel::facts::Store &facts, const camel::graph::Graph &graph, gc_node_ref_t node);
+
+/// Whether the code of `a` commutes with the code of `b`: the two node footprints (each the fact
+/// `footprintOfNode` reads, so a node's own code is read once), judged by `footprintsCommute`.
+/// `a == b` is `nodeCommutesWithItself` -- the rounds of the same code. The pair is not a fact of
+/// its own; what can be stale is either footprint, and both are the store's.
+bool nodesCommute(
+    camel::facts::Store &facts, const camel::graph::Graph &graph, gc_node_ref_t a, gc_node_ref_t b);
 
 /// Whether running the node is known to end: the `core.terminates` fact, the negation of the one
 /// flag of `core.nodeEffects` (`mayNotTerminate`: a `while` may not end, a `for` over a stream may
 /// not end, a call through a value may run for ever, and a loop's rounds are its regions').
-bool nodeTerminates(camel::facts::Store &facts, const GCGraph &graph, gc_node_ref_t node);
+bool nodeTerminates(
+    camel::facts::Store &facts, const camel::graph::Graph &graph, gc_node_ref_t node);
 
 /// What running one node of `graph` does to the resources it reaches: the `core.resources` fact
 /// (camel/runtime/resources.h, `resourcesOf`). Absent means the node touches no resource at all --

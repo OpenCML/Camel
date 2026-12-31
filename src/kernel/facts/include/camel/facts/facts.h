@@ -1145,7 +1145,7 @@ GraphAccess frozenGraphs(
 /**
  * The access a store reads a *draft* through -- the graph an editing session is building or
  * editing (`GraphDraft`, camel/runtime/draft.h), which is the other representation a `graph::Graph`
- * names (`camel/graph/graph.h`). It differs from `frozenGraphs` in the one place the two
+ * names (`camel/graph/graph.h`). It differs from `frozenGraphs` in the places the two
  * representations differ for a fact:
  *
  *   - `identity` is the draft's `GraphId` and `version` its revision (`runtime::graphIdentity`,
@@ -1155,13 +1155,14 @@ GraphAccess frozenGraphs(
  *     hook above -- the same identity line every version of a graph lives on). A store that
  *     answered 0 here would keep an answer about a graph that has changed, which is the one failure
  *     a stamp exists to prevent.
- *   - `callee` is empty. A draft names its callee by `GraphId` (`GraphDraft::calleeIdOf`), but the
- *     graph that number names is held by a `Program` and a draft being built has none -- the
- * program answers "no program holds it" for a draft (`Program::calleeOf`), and a draft that decoded
- * a graph still does not make the draft itself the program's. So a computation that walks across a
- * call reports that it cannot, rather than answering that the call reaches nothing
- *     (`core.arrangeable` declines for a `Call` and a `Func` for the same reason, and not only this
- *     one).
+ *   - `callee` and `functionTarget` resolve through the draft's `Program` when the store is the one
+ *     `storeHolding` makes (`draftGraphsFor`): a draft FUNC/BIND node's callee is
+ *     `GraphDraft::calleeGraphOf`, a frozen graph reached next is resolved by
+ *     `Program::calleeOf`/`functionValueTarget`, and a call that resolves to the draft's own
+ *     `GraphId` answers the draft being edited rather than the frozen version the program last
+ *     held. The program-less `draftGraphs()` below leaves these hooks empty: a computation over a
+ *     store made with it reports that it cannot resolve a call, rather than guessing
+ *     (`core.arrangeable` declines for a `Call` and a `Func` the same way).
  *   - the slots are the same writes frozenGraphs makes, and they land nowhere: a draft keeps none
  *     (`camel/runtime/fact_slots.h`). The store is therefore the only place a fact about a draft
  *     lives, which is why a reader must ask it and cannot keep its own copy.

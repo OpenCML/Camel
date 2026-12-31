@@ -1,0 +1,23 @@
+/**
+ * The target of `commute_rules`: `pure_sub` computes its two operands without a resource access,
+ * so they commute and the rule applies; `noisy_sub` computes both operands by calls that print to
+ * the console, so their footprints meet on that write and the rule does not apply. The pass reaches
+ * the end in both cases.
+ */
+func noisy(x: int) => int sync {
+    println(x)
+    return x
+}
+
+func pure_sub(x: int, y: int) => int {
+    return x - y
+}
+
+func noisy_sub(x: int, y: int) => int sync {
+    return noisy(x) - noisy(y)
+}
+
+func main() sync {
+    println(pure_sub(10, 3))
+    println(noisy_sub(10, 3))
+}

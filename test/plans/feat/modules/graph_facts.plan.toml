@@ -203,12 +203,22 @@ for (const [label, dims] of [['published', published], ['draft', draft]]) {
 """
 
 [[tests]]
-name = "draft_effects_refused"
-desc = "`effects` on a draft is refused rather than answered about the graph the draft was opened from. effectwalk walks a published GCGraph and a draft is not one, so before the refusal existed the query resolved the draft's GraphId in the program and printed the effect summary of the graph *before* the edits -- exit 0, no diagnostic, a silently wrong answer. The published query in the same case still answers (`true` for a function that prints)."
-case = "../../../cases/modules/graph_facts/draft_effects_refused.cml"
+name = "draft_four_facts"
+desc = "The four kernels answer a draft and the graph it was opened from with the same algorithm: the graph's `effects`, and each node's `footprint`, `commute(n, n)` and `terminates`. The subject has a `while` (may not end), a `for` and a comprehension (end), and two calls that print (the footprint writes the console), so the four answers are not all the same. `commute(a, b)` is also asked of the two different printing calls and reads false on both sides. The published and draft lines must agree at every node and at the pair."
+case = "../../../cases/modules/graph_facts/draft_four_facts.cml"
 args = ["${case}"]
-# The refusal ends the edit block, whose value is the error carrying the reason: the program prints it.
-expect_stdout_contains = ["published effects external", "true", "draft effects external", "refused:", "the effects of a draft are not computed: a draft has no published graph to walk"]
+verify_script = """
+const { after } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/tools/facts/verify/facts.mjs`).href)
+const lines = input.normalized.stdout.split('\n')
+for (const query of ['effects', 'node facts', 'pair']) {
+  const published = after(assert, lines, `published ${query}`)
+  const draft = after(assert, lines, `draft ${query}`)
+  assert(published === draft, `${query}: published ${published} vs draft ${draft}`)
+}
+assert(after(assert, lines, 'published node facts') !== '[]', 'the subject has no nodes')
+assert(after(assert, lines, 'published pair') === '[false, false]',
+  `the two printing calls must not commute: ${after(assert, lines, 'published pair')}`)
+"""
 
 # A pin, not a red->green: a fact recorded on a graph no commit changed was already found after a
 # further commit on the tree before the `Anchor` change, measured with a probe run of `test::facts`

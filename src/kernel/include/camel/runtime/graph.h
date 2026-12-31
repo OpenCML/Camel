@@ -101,6 +101,7 @@ struct FactSlotTable;
 struct FrameLayout;
 enum GCGraphFlag : uint8_t;
 class GCGraphManager;
+class GraphDraft;
 struct GCGraphRef;
 enum GCGraphRefRole : uint8_t;
 struct GCStaticFunctionAnswer;
@@ -223,6 +224,31 @@ const camel::graph::GraphView *graphViewOf(const camel::graph::Graph &graph);
 /// here rather than in a reader's own file so that the two representations are told apart at one
 /// place and no reader needs either type.
 bool graphIsDraft(const camel::graph::Graph &graph);
+
+/// The draft `graph` is, or nullptr for a frozen graph. `graphIsDraft` answers whether for a reader
+/// that needs only the answer; a reader that has to ask the draft for its program or its callee
+/// (the fact layer's access, `facts::storeHolding`) takes this instead and still includes neither
+/// representation.
+const GraphDraft *draftGraphOf(const camel::graph::Graph &graph);
+
+/// The program a draft was opened on; nullptr for a frozen graph or a draft with no program. The
+/// draft's direct callee and function value are resolved through it, as a frozen graph's are.
+const Program *programOfDraft(const camel::graph::Graph &graph);
+
+/// The graph a direct call of `node` names, for a fact about a draft (`GraphAccess::callee`).
+/// `graph` may be the draft being edited or a frozen graph its call chain reaches; `program`
+/// supplies the frozen graphs a draft's callee chain reaches, and `editing` is the draft the store
+/// belongs to, so a call that resolves to the draft's own graph id answers the draft and not the
+/// frozen version the program last held. nullptr when it names no graph.
+const camel::graph::Graph *calleeForFact(
+    const Program *program, const GraphDraft *editing, const camel::graph::Graph &graph,
+    gc_node_ref_t node);
+
+/// The function value a FUNC/BIND node of a draft names, resolved the same way as `calleeForFact`
+/// (`GraphAccess::functionTarget`). nullptr when it names no graph.
+const camel::graph::Graph *functionTargetForFact(
+    const Program *program, const GraphDraft *editing, const camel::graph::Graph &graph,
+    gc_node_ref_t node);
 
 /// The identity a graph has on its version line, for a reader that holds a graph and not its owner
 /// (`facts::GraphAccess::identity`, camel/facts/facts.h): `GCGraph::id` for a frozen graph and
