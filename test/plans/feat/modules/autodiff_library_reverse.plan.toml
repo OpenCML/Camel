@@ -629,7 +629,7 @@ timeout_ms = 20000
 name = "autodiff.two_loops"
 desc = "A function that runs two loops one after the other, the second over the array the first builds, under the library against the engine and hand arithmetic: xs = [w, 2w, .., n*w] and the sum of x*x over it give 56.0 at w = 2 for n = 3 (28w) and 120.0 for n = 4 (60w), in both legs."
 case = "../../../cases/modules/autodiff/library_two_loops.cml"
-backends = ["nvm", "fvm"]
+backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["two_loops n3 engine=56.0 library=56.0", "two_loops n4 engine=120.0 library=120.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

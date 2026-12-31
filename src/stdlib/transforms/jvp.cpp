@@ -2886,7 +2886,14 @@ struct JvpLift {
             if (shape.pair) {
                 Type *valueType   = nullptr;
                 Type *tangentType = nullptr;
-                if (info.terminalType != nullptr &&
+                // The record's terminal is one lifted state per loop state: a loop with one state
+                // keeps that state's pair, so its two members are the reader's value and tangent.
+                // A loop with several states keeps the tuple of their pairs -- for states that all
+                // pair, the same type as the pair of the state tuple lifted as a whole, but the
+                // other reading (state 0's pair where the whole value goes, state 1's pair where
+                // its tangent goes). Only the one-state record is read by its two members; with
+                // more states, each state's own pair is read out by `pairOfAggregateMembers`.
+                if (info.stateCount == 1 && info.terminalType != nullptr &&
                     (info.terminalType == shape.type || shape.type->equals(info.terminalType))) {
                     const auto *pair            = static_cast<const TupleType *>(shape.type);
                     valueType                   = const_cast<Type *>(pair->typeAt(0));

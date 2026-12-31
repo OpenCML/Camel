@@ -442,6 +442,34 @@ bool readLoopStates(
     return true;
 }
 
+/// Whether the graph was lifted from a source that calls itself. The tail-recursion rewrite of such
+/// a function is a loop (`tail_loop.h`) and the lift cuts that loop; its round calls the function
+/// value the recursion walks (the graph's parameter), and the recursion's linear half is not the
+/// cut's to carry.
+bool liftedFromRecursion(const rt::GCGraph &function, const rt::Program *program) {
+    if (program == nullptr || !rt::isValid(function.lineage())) {
+        return false;
+    }
+    const rt::GCGraph *source = program->graph(function.lineage());
+    if (source == nullptr) {
+        return false;
+    }
+    for (const gc_node_ref_t ref : source->view().nodes()) {
+        if (source->view().kindOf(ref) != camel::graph::NodeKind::Func) {
+            continue;
+        }
+        if (source->calleeGraphOf(ref) == source) {
+            return true;
+        }
+        if (const camel::core::SymId name = source->calleeNameOf(ref);
+            name != camel::core::kEmptySym &&
+            program->calleeOfName(program->rootTable(), name) == source) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// Reads the loop the exit is, or says at the node why this loop is not the shape the cut handles.
 /// Every refusal here names what is missing rather than saying "not supported": a loop that is
 /// lifted but not cut is a reading of its own (`skip=loop ... why=`), and the next cell of the cut
@@ -685,6 +713,7 @@ bool readLoopCut(
             tangentOutside,
             tangentReaderWithLoops);
     }
+    cut.tangentOutside = tangentOutside;
     std::unordered_set<gc_node_ref_t> roundValues; // the element and the state values
     if (cut.elementPaired) {
         roundValues.insert(cut.elementValue);
@@ -809,6 +838,34 @@ bool readLoopCut(
         }
     }
     cut.tape = std::move(tape);
+    // A call of the round whose answer is the pair (value, tangent) and whose tangent the round's
+    // tangent side reads: the backward round reads that tangent as the call of the call's own
+    // linear half, `lin`. The forward round's tape carries the call's copy, which answers
+    // `(result, lin)`, so the two halves agree on one field -- the call is taped like any other
+    // value the forward round computes, and its linear half is `member 1` of that field.
+    //
+    // The loop a tail recursion was rewritten into (`tail_loop.h`) is not cut through the call of
+    // the function value the recursion walks: that value is the graph's own parameter, the round
+    // has no linear half of it to carry, and the second half refuses the call (`a linear half`) as
+    // it does in the source. The lift's value half answers for the loop's values, not for the
+    // recursion's linear half.
+    const bool recursionLoop = liftedFromRecursion(*function, program);
+    for (gc_node_ref_t ref : tangentInside) {
+        if (recursionLoop) {
+            break;
+        }
+        const gc_node_ref_t call = pairTangentReadOf(*function, program, ref);
+        if (call == rt::kInvalidNodeRef ||
+            std::find(cut.tape.begin(), cut.tape.end(), call) == cut.tape.end()) {
+            continue;
+        }
+        if (!callAnswerIsPairForm(calleeTypeOfCall(*function, program, call))) {
+            continue;
+        }
+        if (Type *lin = linearHalfTypeOf(*function, program, call); lin != nullptr) {
+            cut.linearCalls[call] = lin;
+        }
+    }
     // The inner loops' tapes ride as the fields this loop's tape carries for them, after the
     // values of the round. Position decides which field a backward round reads, so this order is
     // the one the tape type and both loops are built from.
@@ -1263,6 +1320,19 @@ loopTapeOf(const rt::GCGraph *function, const LoopCut &cut, std::ostream &os) {
     const auto memberTypeOf = [&](gc_node_ref_t ref) -> Type * {
         if (const auto enumAt = cut.branchEnum.find(ref); enumAt != cut.branchEnum.end()) {
             return enumAt->second;
+        }
+        // A call whose linear half the backward round calls: the forward round tapes the call's
+        // copy, which answers `(result, lin)`, not the source call's `(result, tangent)` pair.
+        if (const auto linearAt = cut.linearCalls.find(ref); linearAt != cut.linearCalls.end()) {
+            const rt::GCNode *call = function->node(ref);
+            if (call != nullptr && call->dataType() != nullptr &&
+                call->dataType()->code() == TypeCode::Tuple) {
+                const auto *pair = tt::as_ptr<TupleType>(const_cast<Type *>(call->dataType()));
+                if (pair->size() == 2 && pair->typeAt(0) != nullptr) {
+                    return TupleType::create(
+                        std::vector<Type *>{const_cast<Type *>(pair->typeAt(0)), linearAt->second});
+                }
+            }
         }
         // An inner loop's field is its tape array, not the type of its cell.
         for (const std::shared_ptr<InnerLoopCut> &inner : cut.innerLoops) {
@@ -2191,6 +2261,33 @@ bool LoopSubCut::buildBackward(
             continue;
         }
         const auto enumAt = cut.branchEnum.find(member);
+        const auto linearAt = cut.linearCalls.find(member);
+        if (linearAt != cut.linearCalls.end() && enumAt == cut.branchEnum.end()) {
+            // The call's copy `(result, lin)` rides in the tape: member 1 is the linear half,
+            // which the backward round calls on the round's tangents wherever the round's tangent
+            // side reads the call's tangent.
+            const auto *elementPair =
+                tapeElementType != nullptr && tapeElementType->code() == TypeCode::Tuple
+                    ? tt::as_ptr<TupleType>(const_cast<Type *>(tapeElementType))
+                    : nullptr;
+            Type *pairType   = elementPair != nullptr && i < elementPair->size()
+                                   ? const_cast<Type *>(elementPair->typeAt(i))
+                                   : nullptr;
+            const auto *pair = pairType != nullptr && pairType->code() == TypeCode::Tuple
+                                   ? tt::as_ptr<TupleType>(const_cast<Type *>(pairType))
+                                   : nullptr;
+            if (pair != nullptr && pair->size() == 2 && pair->typeAt(1) != nullptr) {
+                const gc_node_ref_t pairPart =
+                    draft.addMemberReadNode(pairType, static_cast<uint32_t>(i));
+                draft.setNormInputs(pairPart, std::span<const gc_node_ref_t>(&tapeElement, 1));
+                const gc_node_ref_t lin =
+                    draft.addMemberReadNode(const_cast<Type *>(pair->typeAt(1)), 1);
+                draft.setNormInputs(lin, std::span<const gc_node_ref_t>(&pairPart, 1));
+                backward.seed(member, lin);
+                backward.linearFields.insert(member);
+                continue;
+            }
+        }
         Type *type =
             enumAt != cut.branchEnum.end() ? enumAt->second : function->node(member)->dataType();
         const gc_node_ref_t part = draft.addMemberReadNode(type, static_cast<uint32_t>(i));
