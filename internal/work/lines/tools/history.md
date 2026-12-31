@@ -809,3 +809,7 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-31T08:16+08:00 1318 第三笔交回（D-1231-60 三处）与 D-1231-62 两处
 - `288a38aebd`（第 3 笔，2 文件 +226/−106；底 `11eec5cd2d`；树净；对 `c8aa46f20d5d` merge-tree `8289301607` rc=0）：删目录后包永不删；.partial 先写再 mv、flock 判活写者；	ar --compare 逐字节 + 条目数闸；旧清单三项/解包/四项全删；构建槽仍在本 run 时不打包；自检 cleanup 213/0、fetch 81、clean-readings 43、host-slots 21/0、host-slots.test 6/0。答复「何时跑、占不占名额」：run 收尾/低盘守卫/半日清理三处，均不占构建/测试槽（残留槽情形已闸），只占本车道 checkout 锁；首次 20–25 min；策略 apply:false 未动。
 - D-1231-62 再改两处（改完只贴收尾段与删目录几行，当轮批）：①先写带 packed=1 的 .size 再 .partial→最终名；删目录先整改名同级 .removing-<run> 再 rm；收尾只做「清 .removing-*（有标记包）」+「有标记包旁完整目录改名再删」；无标记包旁有目录两样不动只报名字；计量/存档判断/读取不认 .removing-*。②每次调用 2 分钟额度，过了不再开始压下一个、报还剩几个；策略 apply 不改、不挪每日清理。自检改/补三例。
+
+## 2026-12-31T08:00+08:00 1318 第 5 笔（纯整理）与快车道起批
+- 第 5 笔 `042b6339e52a`（父 `5c57693684`；底 `11eec5cd2d`；树净；对 `6917e291db` merge-tree `5ffbca991e` rc=0）：把收尾 A/B 与打包后「取锁/改名/删/写两处日志」收成一个函数三处调用，行为不变；自检 cleanup 230/0、fetch 82/0、clean-readings 43/0、host-slots 21/0、host-slots.test 6/0。D-1231-64 批合（C 留）；已向 merge-seat-2 起「1318 快车道」（合前宿主 `-NoBuild` 最小无 plan run → 快车道推 → 推后 `camel-run.sh install`）。合后第一次真压（输出行：压了几个/前后/还剩几个）与已压读数取回核对等堆回落后由 lane-prl-each 做；卡关删宿主 `/home/zjwei/camel-work/.tmp/C-1216-1318/`。
+- 同时：1246 第一笔（`ed6727b94a`，去 Context 槽改显式传参、29 处调用点、21 文件 +566/−404）12 计划+4 检查读数出（252/216/3/33；3 红全是既有 `runtime.block_body` 行；checks 4/0；只差 `-Changed`）；1301 到 `28df654561`（trans/cpp 67/0/3、linear/loops 71/0、`loops.grad_struct_array_name_types` PASS）；1254 修法在树待验证；1320 第一笔 `0133f90248` + 基线 896 TU；1316 设计/探针落 notes。
