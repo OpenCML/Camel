@@ -7,18 +7,22 @@
 // round (`a`, `b`), and a derivative that read the wrong round's member, or swapped the two
 // cotangents, is wrong at m = 2 and m = 3. The function is read at 0, 1, 2 and 3 rounds at
 // x = 0.4 (the products stay below 10, so the central difference is accurate to 1e-6). The loop's
-// final state is read with `->last` (`docs/reference/repetition.cn.md:36`).
+// value is the states after its rounds and holds no state for a round it did not run, so the
+// final state is read with `->last_or` and the state the loop starts from
+// (`docs/reference/repetition.cn.md:36`): at m = 0 the loop ran no round and the reader answers
+// `(1, x, 2.0 * x)`, so `a + b` is 3x with derivative 3.0 (`->last` on that empty stream would be
+// `last`'s `IndexOutOfRange` fault, `src/stdlib/prelude.cml`).
 import { with_grad } from autodiff
 import { grad } from vjp
 
 with <x: float>
 func f(m: int) => float {
-    let (i, a, b) = (loop i = 1, a = x, b = 2.0 * x while i <= m do (i + 1, a * b, b + a))->last
+    let (i, a, b) = (loop i = 1, a = x, b = 2.0 * x while i <= m do (i + 1, a * b, b + a))->last_or<(1, x, 2.0 * x)>
     return a + b
 }
 
 func f_plain(x: float, m: int) => float {
-    let (i, a, b) = (loop i = 1, a = x, b = 2.0 * x while i <= m do (i + 1, a * b, b + a))->last
+    let (i, a, b) = (loop i = 1, a = x, b = 2.0 * x while i <= m do (i + 1, a * b, b + a))->last_or<(1, x, 2.0 * x)>
     return a + b
 }
 
