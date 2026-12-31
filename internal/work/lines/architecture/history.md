@@ -539,3 +539,10 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - 1246（lane-nvm-residual）：点名读数 4320/4294/18（6 在 426 表 + 12 底红 1342/1343），本体绿；负对照后交回；交回发 seat-1。
 - 1317（lane-stream-s3-fuse）：新尖 1d5caba0c2（改写提交，读数/交回待核）；两例 known_fail 归 1341；交回发 seat-1。
 - 1341（1317 余量/两例）：卡在 architecture；1317 卡仍开；架构 3/4（D-130 第 4 位不占）；1297 不派；1331 等 850。D-142：交回发 seat-1。
+
+## 2026-12-31T17:58+08:00 **1317 §6 交回（loop_to_each 多 place 收集）；两例 known_fail 归 1341、1317 留 open**
+- 1317 §6 交回（lane-stream-s3-fuse，树 `stream-s3-fuse`，枝 `lane/C-1216-1317-loop-to-each-collectors` @`5c11d6f350`，底 `4a503444db`；merge-tree 对 `65818f32aa` rc=0；树净，未推未并）：`loop_to_each` 多 place 收集循环（活读者判读、状态元组按成员拆通道、每通道一 EACH、未读历史/带丢、读者重接）；新 `vmap_loop_to_each_pair.cml`（`vmap(jvp(f))`，`rows 3x3 3x3`/`maxdiff 0.0 0.0`）四后端绿（run `20261231_170141_15256_vtxg`，14 条、pass 49 fail 0、backendsCovered=4）；`vmap_loop_to_each` 旧 13 例仍绿。
+- 卡上两例**未绿、1317 留 open**：`grad_vmap_f_loop` 的 loop #23 已改写成 2 EACH，下一停点 `jvp_of_array::sum`/`array:elements`；`vmap_grad_f_loop` 停在 fold 正向循环 #69（标量状态+活 tape）。两例按 `known_fail`（四后端）点名、owner 写 "rules and vmap remainder (…)"（卡号 1341 写进新增行被 process-traces 拒，首试被拒已改；1341 卡 do/done 已列两例）；四后端确认 run `20261231_172724_15412_utn4`：total 16 pass 8 fail 0 known 8；nvm 确认 `tqzo` known 2。
+- rules 试做证据（已撤，不在枝）：jvp `array:sum_f` 规则键 `sum_f` 需局部函数包 array 的 `sum` 才登记；登记后 `rule_templates.cpp:300` 断言 `Runtime graph 'array::sum64<f32>' ... prelude.cml fold env entry` → jvp 正向规则写不了 `#impl` 内核函数；vmap 还需 `tensor:shape`/`sum_stated`/`full` 三律；`transpose.cml#sum_stated_t`、`jvp_sum_stated` 已有。
+- `-Changed` run `20261231_171432_7292_jg08`：1445/1388/5/52，`[NEW] 0` 对 427；5 红全在 427 表（loop_gradient.struct_weight nvm/fvm、open_shape_loop_round_counts nvm/fvm、transpose_loop_condition_reads_state）；AST +1（6745）、ast-hashes 0；commit trace 0、树 traces report-only exit 1（全树基线外）；guards 0/0、gate-static 0、plan-fields 0、doc-links 0；规则 29 无既有期望改动；规则 30 `src/compile` 未动；D-135 无删项。
+- 排 merge-seat-1 编译批；**1317 卡保持 open**（done 的两带循环例未绿），1341 接两例；1341 路线与决策者定，设计级不派。
