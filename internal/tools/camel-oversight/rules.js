@@ -45,6 +45,9 @@ const nameSome = (ids) => `${ids.slice(0, 12).join('、')}${ids.length > 12 ? ' 
 // The share of the host's heap limit in use, or null when the host did not say.
 const heapShare = (memory) =>
     memory && memory.heapLimit > 0 && typeof memory.heapUsed === 'number' ? memory.heapUsed / memory.heapLimit : null
+// From this share on no lane is added: each running session's history grows in the same heap, and
+// the pause at the higher threshold costs every lane its place.
+const NO_NEW_LANES_SHARE = 0.83
 const heapLine = (memory, share) => {
     const gb = (n) => (n / 2 ** 30).toFixed(1)
     const top = (memory.sessions || []).map((one) => `${String(one.id).slice(-8)}（${one.events} 个事件）`).join('、')
@@ -139,9 +142,10 @@ export const RULES = [
         // half-hour silence let a whole lane-load drain away between reminders.
         hold: 2,
         cooldown: 10,
-        check: ({ m, lanes, lines, limits }) => {
+        check: ({ m, lanes, lines, limits, memory }) => {
             const work = waitingWork(lines)
             if (!readable(lanes) || !lanes.slots || !work) return null
+            if ((heapShare(memory) ?? 0) >= NO_NEW_LANES_SHARE) return null
             const dev = lanes.slots.dev
             if (dev.running >= limits.devSlots) return null
             const b = readable(m.branches) && m.branches
@@ -672,7 +676,7 @@ export const RULES = [
             if (share === null || share < 0.7 || share >= 0.85) return null
             return {
                 key: 'rising',
-                text: `${heapLine(memory, share)}到顶整个 DSH 连同所有会话一起崩。结束已经交回、不再复用的会话，看下一次心跳这个数回不回落：回落就说明结束会话能放内存，记进一条卡；不回落就 oversight_tell 决策者，由负责人找空当重启 DSH。`,
+                text: `${heapLine(memory, share)}到顶整个 DSH 连同所有会话一起崩。结束已经交回、不再复用的会话，内存要等它们结束才放；到 ${Math.round(NO_NEW_LANES_SHARE * 100)}% 不再加车道。下一次心跳不回落就 oversight_tell 决策者。`,
             }
         },
     },
@@ -687,7 +691,7 @@ export const RULES = [
             if (share === null || share < 0.85) return null
             return {
                 key: 'high',
-                text: `${heapLine(memory, share)}快到顶了：全部车道做完手上这一步就提交到自己的枝上，停约 10 分钟等回收，降到八成以下再隔两分钟放一条；停了还不降，就请负责人重启 DSH（堆上限照旧，不要调小）。`,
+                text: `${heapLine(memory, share)}快到顶了：先结束已经交回、不再复用的会话；全部车道做完手上这一步就提交到自己的枝上，停约 10 分钟等回收，降到八成以下再隔两分钟放一条；停了还不降，就请负责人重启 DSH（堆上限照旧，不要调小）。`,
             }
         },
     },
