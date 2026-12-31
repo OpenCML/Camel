@@ -1337,3 +1337,8 @@ odeBlockedByFaultFrom 改每次调用带 visited 的迭代遍历（保持 marked
 
 ## 2026-12-30T08:47+08:00 批 45 落 529c62948bbd；908 关
 - 908（`lane/C-1216-908-fold-overload-match` @ `575afed50bb9`，base `eb37d71f905b`，合 88c1d0e88534）随批 45 落 `529c62948bbd`（`is-ancestor 88c1d0e88534` rc=0）；moved-entries：added 1 `compile.overload_guard/overload_guard.range_fold_zero_length_initial`、removed 0、moved 0；树净。卡 C-1216-908 关。
+
+## 2026-12-31T17:50+08:00 **D-140 新规：相对当前 develop 新出现的红不入卡表（不论有无卡）；卡表只登记 develop 上本有红**
+- 44f539184de 为 16 条 0c485 底新红写的认领行（4 例 16 行：blocks→1342、callback→1343、unwrap→1344）整文件撤：撤表单笔 `92b57081a6`，落 `9ad20156fe`；不写 `# blocks` 行；16 条由 428（钉 `65818f32aa`，不带 `--publish`）作为新红列全；修完起 429 发布。
+- 16 条均自 0c485 起、427 表无、无 1279 的 0c485 确认 run 38124 恰 16；归属：1342 原 1330 车道（改用例）、1343 1340 车道（最急、同笔先于两处）、1344 1339 车道（先 9bf）。1279 批读数 6527/6490/25（9 表内 + 16 底红）；1338 4a503 读数 21=16 底红+5 旧已知、NEW 0。
+- 427 表无这 16；428 的 new 列表=16 + 任何其它新红；D-139 三张卡优先于别的构建。

@@ -533,3 +533,9 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - 1246（lane-nvm-residual）：D-125 #4 名册归 `ProgramAssembly`（`mutable unordered_map<const UnitModule*, UnitManifest> manifests`，随 program 消失）；`serial`/`manifestProgram`/`nextProgramSerial_`/`UnitManifest::filled` 删（0 命中）；读方 `unitManifests`/`programManifest`（→`buildEnvTables`/`environment*`/`reportProgramManifest`），填方 `fillUnitManifests`/`linkUnitBodies`/`unitManifests`；单位无名册。`7cac76dbb5` 上 fix3 7/7 PASS、RUN_EXIT=0、`[SUMMARY] total: 28, pass: 7, fail: 0, skip: 21`。D-126：35 文件 → `--changed` 10985/551 plans > 整快层 6946 → 不跑 `-Changed`，改点名 fast 3059/slow 156，跑完交回；427 不含它，`NEW` 留给落点后下一趟。
 - 1317（lane-stream-s3-fuse）：新用例 2 例 + compositions 计划落枝 `e16c5acedf`（基 849f2ce174），四后端 8/8 红，代码未动；阻塞：vmap 拒 loop #23（状态对+扫描历史槽，需 loop_to_each 多通道）、#69 是 jvp 内联 array:sum 的 fold 正向循环（需 rulesets/jvp/transpose 给 sum 写规则）；继续做，红-first 不交回。
 - 架构仍 3/4（1246、1317、1338）；1297 不派；1331 等 850 落点（车道/线安排待裁）。
+
+## 2026-12-31T17:50+08:00 **1338 4a503/65818；1246 读数；1317 换底；1341；架构仍 3/4**
+- 1338（lane-p6-audit）：4a503 run 19016：6452/6419/21/12，21=16 底红（1342/1343/1344）+5 旧已知（transpose_loop_condition_reads_state、open_shape_loop_round_counts.{nvm,fvm}、camel_inline.fs_copies_order、gpu_scope.placement_without_a_device）；1338 NEW 0；AST 6757/0、gate-static 13/13、traces 1（既有）、doc-links 0；换底 65818（尖 3c73a23188）重读 6452 中；交回发 seat-1（抄 seat-2）。
+- 1246（lane-nvm-residual）：点名读数 4320/4294/18（6 在 426 表 + 12 底红 1342/1343），本体绿；负对照后交回；交回发 seat-1。
+- 1317（lane-stream-s3-fuse）：新尖 1d5caba0c2（改写提交，读数/交回待核）；两例 known_fail 归 1341；交回发 seat-1。
+- 1341（1317 余量/两例）：卡在 architecture；1317 卡仍开；架构 3/4（D-130 第 4 位不占）；1297 不派；1331 等 850。D-142：交回发 seat-1。

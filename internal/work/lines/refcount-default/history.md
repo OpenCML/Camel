@@ -1382,3 +1382,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-31T15:30+08:00 **C-1216-1332 派车道**（lane-refcount-c1b；树 `free-recorded`，枝 `lane/C-1216-1332-c1b-count-leak` @ `f54972a273`；task-12）：只修 c1b count leak=6，不修 1335、不动 850 树。
 - c1b 探针/命令由 lane-reds-448 交接：`/home/zjwei/camel-work/.tmp/850-exec/p850d423/inv_c1b.cml`（`func main() sync { let c = loop a = [0], b = [1] for y in [1, 2] do (a + [y], b + [y]); println(c->collect) }`）；850 release 安装 `/home/zjwei/retained/prl-584b-809059250/latest`；`CAMEL_HOME=$home; $home/bin/camel --gc kind=count --gc-check counts inv_c1b.cml std::nvm`（四后端同）；实测 rc=134 premature=0 leak=6（2 Tuple + 4 ArrayData），默认 rc=0；423 base 同 6。
 - 判据按 **426 表**（卡面写 424 是旧表）；修到 c1b count 模 leak=0、四后端正确、不新增红。
+## 2026-12-31T17:50+08:00 **850 B 进展；空槽 1283（1332 等 850）；1334/1335；P183 不接；D-142**
+- 850 B（lane-reds-448）：D-118 断言不升级；8 文件、无 checker 侧推断副本（D-135 同笔删建图器那份）、31a5 构建；k=1/k=2/c1b debug 各跑一次报 mismatch；输出/速度/拒绝报告/g+r 用例/c1b AST 行；未交回；D-142 合并不等 428，交回发 seat-1（抄 seat-2）；1333 等 850 落点，1331 等 850。
+- 空槽 lane-refcount-c1b 派 1283（D-138；task-28）：树 free-recorded 现枝 1332 @`f54972a273` 留着，切 `lane/C-1216-1283-onnx-export` 从 44f5（现尖 65818f 换底）；1332 仍等 850；1334/1335 挂此线；P183（链位由节点记着）池中等 1340 落地、决策者放行，不接。

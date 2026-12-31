@@ -894,3 +894,6 @@
 
 ## 2026-12-31T16:07+08:00 **D-1231-127：派 1265→1291**：1336 关、tools 线暂停，空出的开发槽现在给 module-cache；lane-tools-cleanup 在 `agree-red` 从 `15579c037b` 起 `lane/C-1216-1265-cache-records`，先 1265 三笔（先①），1265 交回并落点后接 1291（另枝，不混枝）；1291 是 1265 发现“坏 sig 记录 decline 后源编译改写、回写仍用旧类型索引”的后续。分支只本地提交不推。
 ## 2026-12-31T16:12+08:00 **1265① 恢复旧枝；③ 判 (a)**：旧枝 `lane/C-1216-1265-cache-tail` @ `1ed414f6b4`（基 78c3d，02:23，未合，无 worktree）判为 1265①（`a record that cannot state its facts is a miss`）；四处缺口在现尖 15579c 仍在；现尖适配三处，五文件取入，测试三文件与旧枝 patch-id 一致；提交 `b64f419bbc`（+315/−48，树净）。③ 判 **(a)**：`finishUnitCache`（写）与 `readDeclarationRecord`（读时复核）的 settled 接口/声明事实组装（`templateInterfaceFacts` + `declarationInterfaceFacts(unit,true)` + 声明图 `functionInterfaceFacts`）抽一份共用 helper；装体器 pair 已由 1220（`dc2b082df7`→`loadUnitBodies`）并掉；tag-only (b) 先不动，若确认同属“事实声明”两处再报。②（行间依赖/规则侧别、版本+1、文字扫描函数 0）开做；① 等构建槽读数。
+
+## 2026-12-31T17:50+08:00 **1265 进行：③b 残余与基线；final run 49112；旧 cache-tail 枝；1291 随后**
+- 1265（lane-tools-cleanup）：旧枝 `lane/C-1216-1265-cache-tail` @`1ed414f6b4` 已判 1265①（不再用，交回后删本地）；③b 残余与基线：0c485 基底安装 `/home/zjwei/retained/merge-seat-2-2708786034/latest` vs final（measure1128，5 程序/5 中位）；final run 49112；1265 交回并落点后接 1291（另枝不混）；D-142 合并不等 428，交回发 seat-1（抄 seat-2）。

@@ -3082,3 +3082,11 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 
 ## 2026-12-31T15:50+08:00 **1281 派 lane-grad-slow**（D-1231-121；task-15）：树 `fold-split`，现有枝 `lane/C-1216-1281-append-grad-last` @ `c89995c43e`（1 笔，落后现尖）；换底 `61b5711348`；先判旧笔留/重做；1281 交回待落点后接 1280，不混枝；与 1269 同碰求导变换，换底以先落为准。
 ## 2026-12-31T17:04+08:00 关卡 C-1216-1281（760e45f073）：第五批 760e45（p2 2d9d30112d85）落点；1509 1434 过/9 红/66 known/2 超时、NEW 0（红全 426/427）；compile.rulesets 99/99 + benchmarks.smoke 39/39；3 文件 +97/−18；.nvm 慢超时已知红；卡 done。
+
+## 2026-12-31T17:50+08:00 **16 条底红归属与三卡（D-139/140）；428 钉 65818f 不发布；1284 修实现（D-141）；1340/1343 车道形状**
+- 16 条 0c485 底新红（4 例×4 后端，427 表无；无 1279 的 `38124` 恰 16）：**1342** blocks 4→原 1330 车道（1330 对、用例过时：赋值无值、以赋值结尾块是 void；same_var 写成 `(var v:int)=>void` 收、同类型交回、确认 v 仍 +10、不动检查器；task-29）；**1343** callback 8（`captured_handle_through_the_optimizer` 1 5 得 1 1；`two_references_write_one_object_opt` 3 得 1）→1340 车道（最急、与 1340 同笔、排在 1340 两处之前；先 6ac6067717 与 0c485ffa81 两安装各跑定哪次合入；仅 std::opt；逐遍找读与 f 写间丢边；修在丢边处、不许去 overwriting；task-30）；**1344** unwrap 4→1339 车道（task-31；先 9bf 跑）。三卡 face 已按 D-139 改写。
+- **D-140**：相对当前 develop 新出现的红不入卡表，卡表只登记 develop 上本有红；44f5 的 16 行整文件撤（`92b57081a6`），落尖 `9ad20156fe`；428 钉 `65818f32aa`、**不带 `--publish`**、只为列全新红（job `20261231-092035-65818f32`）；修完起 429 发布。已向 1154/1330 车道问交回前 `-Changed` 是否选中 effects_syntax/unwrap/blocks。
+- **D-141（1284）**：不裁用例、就在 1284 修实现；根因 `with_grad`（及同处造签名的 grad/vjp/jvp）派生函数与反向闭包缺资源子句→`any unknown`→section_train 的 train_loop$spec0 处 PassEffectBeyondType；在造签名那一处写源函数资源（反向闭包只列真正访问的、重跑正向才有的写不算），不在提交检查放宽、不逐派生函数补；pullback 与 jvp 两边超过一处停下报形状；判据原用例整份绿 + 新最小例（源函数 `uses var console`→with_grad 签名含它）四后端一致。我此前默认裁用例已撤回，1345 卡/任务已删折进 1284。
+- **1340**：原 state 形状不复现；新形状（`resource r overwriting`；`faulting_write()` uses `[var r,var console]` 内 `println(100/zero)`；`bump(false)` 推断签名带 r overwriting 写；`read_r()` 读 r）现尖输出 `before\nr\n`（应只 `before`）；② star-write 用例红 4/4；改 `call_write_is_not_covered.cml` 录 AST、跑 `compile.read_dependency` 后修 `builder_resources.cpp`；`resources.cn.md` §7 同枝加 D-136 句。
+- **D-142**：428 钉死，余下合并不等；merge-seat-1 空着照常编；1338、1317 交回哪条编哪条；修 16 条三笔优先；1343+1340 同笔交回发 seat-1（抄 seat-2）。
+- 1280 三形状根因（jvp 终端 tuple vs pair、两循环分支 enum、fold 循环线性半）在 lane-grad-slow；1269 D-137 在 lane-exec-unify。
