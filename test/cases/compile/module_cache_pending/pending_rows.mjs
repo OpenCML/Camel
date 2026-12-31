@@ -87,6 +87,39 @@ function phaseRowsOf(stderr, name, detail) {
     return (report.phases ?? []).filter((row) => row.name === name && row.detail === detail)
 }
 
+/** Makes `file` unreadable to this process, or returns null when the runner does not deny it. */
+function denyRead(file) {
+    if (process.platform === 'win32') {
+        const who = spawnSync('whoami', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' })
+        const fields = who.status === 0 ? who.stdout.trim().split(',') : []
+        const sid = (fields[fields.length - 1] ?? '').replace(/"/g, '').trim()
+        const account = /^S-\d-\d+(-\d+)+$/.test(sid)
+            ? `*${sid}`
+            : `${process.env.USERDOMAIN}\\${process.env.USERNAME}`
+        if (spawnSync('icacls', [file, '/deny', `${account}:(R)`], { encoding: 'utf8' }).status !== 0) {
+            return null
+        }
+        const undo = () => spawnSync('icacls', [file, '/remove:d', account], { encoding: 'utf8' })
+        try {
+            fs.readFileSync(file)
+            undo()
+            return null
+        } catch {
+            return undo
+        }
+    }
+    const mode = fs.statSync(file).mode
+    fs.chmodSync(file, 0o000)
+    const undo = () => fs.chmodSync(file, mode)
+    try {
+        fs.readFileSync(file)
+        undo()
+        return null
+    } catch {
+        return undo
+    }
+}
+
 /** The declaration rows the record of `unit` carries, or null when it wrote none. */
 function rowsOfUnit(dir, unit) {
     const file = path.join(dir, '__cmc__', `${unit}.cmc`)
@@ -109,6 +142,15 @@ function rowsOfUnit(dir, unit) {
         pos += length
     }
     return rows
+}
+
+/** The declaration facts' format version the record of `unit` carries, or null when it wrote none. */
+function declarationsVersionOfUnit(dir, unit) {
+    const file = path.join(dir, '__cmc__', `${unit}.cmc`)
+    if (!fs.existsSync(file)) return null
+    const bytes = parseRecord(readContainer(fs.readFileSync(file)).record).declaredInterface
+    const at = bytes.indexOf('CAMELCMD')
+    return at < 0 ? null : bytes.readUInt32LE(at + 8)
 }
 
 // A module a writer of Camel writes: a type with a parameter and two generic functions. Its
@@ -159,6 +201,29 @@ check(
         reportOf(cold.stderr)?.phases?.filter((row) => row.detail === 'shapes')
     )}`
 )
+// The rows state their relations: the format is the one that writes them and the group reads
+// them from these fields instead of scanning each row's text. `first` names `Pair` in its
+// declaration, so its row states `Pair` beside its own name; a row whose text names no other
+// declaration states none of its own.
+const declarationsVersion = cold.status === 0 ? declarationsVersionOfUnit(dir, 'shapes') : null
+const depsOf = (row) => {
+    const found = / deps=([^ ]+)/.exec(row)
+    return found === null ? [] : found[1].split(',')
+}
+const firstRow = rows === null ? null : rows.find((row) => row.startsWith('first kind=generic '))
+const pairRow = rows === null ? null : rows.find((row) => row.startsWith('Pair kind=type '))
+check(
+    'a cold run writes the version that states its rows\' relations and each row\'s names',
+    cold.status === 0 &&
+        declarationsVersion === 10 &&
+        firstRow !== null &&
+        pairRow !== null &&
+        depsOf(firstRow).includes('Pair') &&
+        depsOf(firstRow).includes('first') &&
+        depsOf(pairRow).join(',') === 'Pair' &&
+        rows.every((row) => !/ (rule|side|calls|kernels)=/.test(row)),
+    `version ${declarationsVersion}, first ${JSON.stringify(firstRow)}, pair ${JSON.stringify(pairRow)}`
+)
 
 const warm = runIn(dir, ['-vv', '--time-phases'])
 const pendingRows = (phaseRowsOf(warm.stderr, 'cache.pending', 'shapes') ?? []).length
@@ -200,6 +265,38 @@ check(
     recordAfterWarm !== null && JSON.stringify(recordAfterWarm) === JSON.stringify(rows),
     `cold ${JSON.stringify(rows)}, warm ${JSON.stringify(recordAfterWarm)}`
 )
+
+// The pending rows' source unreadable: the file still stands with the size and time the record
+// was keyed under, so the record is still read as a hit; the names its rows leave to the source
+// cannot be read back. The lookup of `Pair` is answered from the declaration the record gave,
+// which holds no such name: the read is a miss of the pending stage, counted and logged, and the
+// lookup fails.
+const shapesFile = path.join(dir, 'shapes.cml')
+const undoRead = denyRead(shapesFile)
+if (undoRead !== null) {
+    const gone = runIn(dir, ['-vv', '--time-phases'])
+    undoRead()
+    const goneCounters = reportOf(gone.stderr)?.counters ?? {}
+    const gonePicked = String(gone.stderr)
+        .split('\n')
+        .filter((line) => !line.startsWith('{"schema"') && /shapes|Pair|keeps|error\[|decls=/.test(line))
+        .slice(-14)
+        .join(' | ')
+        .slice(0, 900)
+    check(
+        'a pending read whose source is unreadable is a miss: the miss is counted, the reason logged, and the lookup has no declaration to answer it',
+        gone.status !== 0 &&
+            gone.stdout === '' &&
+            (goneCounters['cache.miss.pending.source-context'] ?? 0) >= 1 &&
+            String(gone.stderr).includes("keeps its record's declaration") &&
+            String(gone.stderr).includes("the pending rows read for 'Pair' do not read back") &&
+            String(gone.stderr).includes("the unit's source file cannot be read") &&
+            String(gone.stderr).includes("Module 'shapes' is declared from the 0 fact row(s)") &&
+            String(gone.stderr).includes("error[SemanticDiag::UnresolvedTypeReference]: Unresolved type reference: 'Pair'") &&
+            JSON.stringify(rowsOfUnit(dir, 'shapes')) === JSON.stringify(rows),
+        `exit ${gone.status}, stdout ${JSON.stringify(gone.stdout)}, counters ${JSON.stringify(Object.fromEntries(Object.entries(goneCounters).filter(([key]) => key.startsWith('cache.'))))}, rows same ${JSON.stringify(rowsOfUnit(dir, 'shapes')) === JSON.stringify(rows)}, lines ${JSON.stringify(gonePicked)}`
+    )
+}
 
 // A program of its own that declares the library again from its tree: the pass library program
 // of `std::opt` builds `rules` and its imports (the standard library's `types` among them, which

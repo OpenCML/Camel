@@ -444,6 +444,95 @@ bool Builder::writesParameterDefault(const camel::compile::gct::Tree::ParameterD
     return anyDefault(defaults->with) || anyDefault(defaults->norm);
 }
 
+namespace {
+
+/// Whether a declaration's text names `what` as a word: the characters around an occurrence are
+/// not identifier characters a name is written with. A qualified use (`m::what`) and a generic
+/// application (`what::<T>`) both name it, so a `:` beside the occurrence is not an identifier
+/// character.
+bool declarationTextNames(const std::string &text, const std::string &what) {
+    if (what.empty()) {
+        return false;
+    }
+    const auto identifier = [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+               c == '_';
+    };
+    for (std::size_t at = text.find(what); at != std::string::npos; at = text.find(what, at + 1)) {
+        const bool leftOk       = at == 0 || !identifier(text[at - 1]);
+        const std::size_t after = at + what.size();
+        const bool rightOk      = after >= text.size() || !identifier(text[after]);
+        if (leftOk && rightOk) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Whether a declaration's text calls `what`: the name stands as a word and the next thing
+/// written is the application (`what(...)`, `what::<T>(...)`), not a type or a value beside it. A
+/// declaration's text calls an operator out of its overload set this way; `int` in `(x: int)` is
+/// the built-in type a signature writes, not a call of the conversion rule.
+bool declarationTextCallsName(const std::string &text, const std::string &what) {
+    if (what.empty()) {
+        return false;
+    }
+    const auto identifier = [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+               c == '_';
+    };
+    for (std::size_t at = text.find(what); at != std::string::npos; at = text.find(what, at + 1)) {
+        const bool leftOk       = at == 0 || !identifier(text[at - 1]);
+        const std::size_t after = at + what.size();
+        const bool rightOk      = after >= text.size() || !identifier(text[after]);
+        if (!leftOk || !rightOk) {
+            continue;
+        }
+        std::size_t next = after;
+        while (next < text.size() && (text[next] == ' ' || text[next] == '\t' ||
+                                      text[next] == '\n' || text[next] == '\r')) {
+            ++next;
+        }
+        if (next < text.size() && (text[next] == '(' || text[next] == ':')) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The names a declaration's text writes as `#impl(name)`: the kernels its body is built by
+/// (units.cn.md 4.1). A kernel is an operator row (`native func ... from`), which the declaration
+/// names it holds do not cover, so a lookup reads it by this tag.
+std::vector<std::string> declarationImplKernelNames(const std::string &text) {
+    std::vector<std::string> names;
+    const auto blank = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
+    for (std::size_t at = text.find("#impl("); at != std::string::npos;
+         at             = text.find("#impl(", at + 1)) {
+        const std::size_t open  = at + 6;
+        const std::size_t close = text.find(')', open);
+        if (close == std::string::npos) {
+            break;
+        }
+        std::size_t from = open;
+        std::size_t to   = close;
+        while (from < to && blank(text[from])) {
+            ++from;
+        }
+        while (to > from && blank(text[to - 1])) {
+            --to;
+        }
+        if (to > from) {
+            std::string name = text.substr(from, to - from);
+            if (std::find(names.begin(), names.end(), name) == names.end()) {
+                names.push_back(std::move(name));
+            }
+        }
+    }
+    return names;
+}
+
+} // namespace
+
 camel::compile::cache::UnitDeclarations
 Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
     camel::compile::cache::UnitDeclarations facts;
@@ -451,6 +540,20 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         context_ == nullptr) {
         return facts;
     }
+    // The rows the writer writes, with the text each states and the names it holds, so the
+    // relations a row stands in are written with the row: the names its text writes (the
+    // declarations it names, the operators it calls, the kernels its `#impl` tags name) and the
+    // rule declaration whose value or generated side it is. A reader takes the pending rows a
+    // lookup reads from these stated relations, not from the text.
+    struct WrittenRow {
+        std::string row;
+        std::string text;
+        std::string kind;
+        std::vector<std::string> names;
+        std::size_t start = 0;
+        std::size_t end   = 0;
+    };
+    std::vector<WrittenRow> writtenRows;
     // A unit declared from its record's catalogue keeps the rows the record states as its
     // declaration surface: they are the declarations themselves, and a unit declared from its
     // record's facts has no declaration text its tree could be read from. The interface the
@@ -1114,7 +1217,7 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
                           " ns=" + (ns.empty() ? std::string("-") : ns) +
                           " using=" + (usings.empty() ? std::string("-") : usings) +
                           " load=" + (load ? "1" : "0") + factFields;
-        facts.rows.push_back(std::move(row));
+        writtenRows.push_back({std::move(row), text, kind, rowNames, span.start, span.end});
     }
 
     // The tag and resource declarations of the module: each lowers to no node, so its row comes
@@ -1213,17 +1316,108 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
             auxFacts = " mods=" + (mods.empty() ? std::string("-") : mods) +
                        " members=" + listOrDash(declared.resourceMembers);
         }
-        facts.rows.push_back(
-            "decl names=" + declared.name + " kind=" + kindWord + " forms=" + rowForm +
-            " span=" + std::to_string(span.start) + ":" + std::to_string(span.end) +
-            " hash=" + textHash + " text=" + textHash +
-            " ns=" + (ns.empty() ? std::string("-") : ns) + " using=- load=0" + auxFacts);
+        writtenRows.push_back(
+            {"decl names=" + declared.name + " kind=" + kindWord + " forms=" + rowForm +
+                 " span=" + std::to_string(span.start) + ":" + std::to_string(span.end) +
+                 " hash=" + textHash + " text=" + textHash +
+                 " ns=" + (ns.empty() ? std::string("-") : ns) + " using=- load=0" + auxFacts,
+             text,
+             kindWord,
+             {declared.name},
+             span.start,
+             span.end});
     };
     for (const camel::compile::gct::DeclaredAux &tag : unit.tree->tagDeclarations()) {
         addAuxRow(tag, "tag");
     }
     for (const camel::compile::gct::DeclaredAux &resource : unit.tree->resourceDeclarations()) {
         addAuxRow(resource, "resource");
+    }
+    // The relations the rows stand in. A declaration's row states the names its text writes: the
+    // declarations it names (`deps`), the operators it calls (`calls`) and the kernels its `#impl`
+    // tags write (`kernels`). A rule's value row and the side rows its declaration generates state
+    // the rule they belong to (`rule`), and a side row the side it is (`side`). A reader takes the
+    // pending rows a lookup reads from these stated facts: the names are read once, when the
+    // group's text is parsed, and never scanned for relations again.
+    {
+        // The names a row's text can stand in a relation with: every name a written row holds.
+        // The reader narrows a `deps` entry to the declarations a pending lookup can read and
+        // reads a row that names a name its group holds with it; a name held by an operator or a
+        // pass row is in both, while a call of an operator is a `calls` entry.
+        std::unordered_set<std::string> declaredNames;
+        std::unordered_set<std::string> callableNames;
+        for (const WrittenRow &row : writtenRows) {
+            for (const std::string &name : row.names) {
+                declaredNames.insert(name);
+                if (row.kind == "operator") {
+                    callableNames.insert(name);
+                }
+            }
+        }
+        std::vector<std::string> ruleOf(writtenRows.size());
+        std::vector<std::string> sideOf(writtenRows.size());
+        for (std::size_t r = 0; r < writtenRows.size(); ++r) {
+            const WrittenRow &row = writtenRows[r];
+            for (const std::string &held : row.names) {
+                for (const char *side : {"lhs", "rhs", "when"}) {
+                    const std::string sideName = held + "__" + side;
+                    for (std::size_t s = 0; s < writtenRows.size(); ++s) {
+                        const WrittenRow &candidate = writtenRows[s];
+                        if (s == r ||
+                            (candidate.kind != "function" && candidate.kind != "generic")) {
+                            continue;
+                        }
+                        if (candidate.names.size() != 1 || candidate.names.front() != sideName) {
+                            continue;
+                        }
+                        if (row.start > candidate.start || row.end < candidate.end) {
+                            continue;
+                        }
+                        if (ruleOf[r].empty()) {
+                            ruleOf[r] = held;
+                        }
+                        ruleOf[s] = held;
+                        sideOf[s] = side;
+                    }
+                }
+            }
+        }
+        for (std::size_t r = 0; r < writtenRows.size(); ++r) {
+            WrittenRow &row = writtenRows[r];
+            std::vector<std::string> deps;
+            std::vector<std::string> calls;
+            for (const std::string &name : declaredNames) {
+                if (declarationTextNames(row.text, name)) {
+                    deps.push_back(name);
+                }
+            }
+            for (const std::string &name : callableNames) {
+                if (declarationTextCallsName(row.text, name)) {
+                    calls.push_back(name);
+                }
+            }
+            std::vector<std::string> kernels = declarationImplKernelNames(row.text);
+            std::sort(deps.begin(), deps.end());
+            std::sort(calls.begin(), calls.end());
+            std::sort(kernels.begin(), kernels.end());
+            kernels.erase(std::unique(kernels.begin(), kernels.end()), kernels.end());
+            if (!deps.empty()) {
+                row.row += " deps=" + joinLines(deps, ",");
+            }
+            if (!calls.empty()) {
+                row.row += " calls=" + joinLines(calls, ",");
+            }
+            if (!kernels.empty()) {
+                row.row += " kernels=" + joinLines(kernels, ",");
+            }
+            if (!ruleOf[r].empty()) {
+                row.row += " rule=" + ruleOf[r];
+                if (!sideOf[r].empty()) {
+                    row.row += " side=" + sideOf[r];
+                }
+            }
+            facts.rows.push_back(std::move(row.row));
+        }
     }
     // The rows a cache read made facts of: the record's rows for them are the unit's declaration
     // surface too, though nothing of their text was parsed, so the interface the unit states
@@ -1256,6 +1450,26 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         }
     }
     return facts;
+}
+
+bool Builder::settledInterfaceFacts(
+    const ModuleUnit &unit, const std::string &moduleIdentity,
+    const std::vector<camel::runtime::GraphId> &declared,
+    camel::compile::cache::UnitInterface &iface, std::string &detail) {
+    if (!camel::compile::cache::unitInterfaceFromExports(
+            *unit.module,
+            moduleIdentity,
+            exports(),
+            declared,
+            iface,
+            detail)) {
+        return false;
+    }
+    // The templates and the declaration catalogue are the facts the declarations alone state; the
+    // facts the function bodies settle to are added after (`functionInterfaceFacts`).
+    iface.templates    = templateInterfaceFacts(unit);
+    iface.declarations = declarationInterfaceFacts(unit, true);
+    return true;
 }
 
 void Builder::functionInterfaceFacts(

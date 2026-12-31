@@ -214,6 +214,59 @@ function replaceRowField(text, rowName, field, value) {
     return text.slice(0, one.at) + `${field}=${value}` + text.slice(one.at + from.length)
 }
 
+/**
+ * Put the description another type-table entry of the unit body holds into the entry a row's
+ * numeric field names: the row text and the interface's fingerprint stay as the run wrote them,
+ * and only the type the entry describes differs. The body is rebuilt with the entry's own length
+ * and the container header's payload count follows it.
+ */
+function replaceBodyTypeEntry(file, targetRow, targetField, sourceRow, sourceField) {
+    const bytes = fs.readFileSync(file)
+    const container = readContainer(bytes)
+    const rowsText = parseRecord(container.record).declaredInterface.toString('latin1')
+    const target = Number(rowField(rowsText, targetRow, targetField).value)
+    const source = Number(rowField(rowsText, sourceRow, sourceField).value)
+    const body = container.body
+    // The body is a length-prefixed magic, then its version, segment count and graph count, the
+    // unit's name, the interface, and the type table.
+    const magicAt = body.indexOf('CAMELCMB')
+    if (magicAt < 0) {
+        throw new Error(
+            `the container body is not a unit body (${JSON.stringify(body.toString('latin1', 0, 16))}, ${body.length} bytes, header ${JSON.stringify(container.fields)})`
+        )
+    }
+    let at = magicAt + 8 + 4 + 4 + 4
+    for (let field = 0; field < 2; field += 1) {
+        at += 4 + body.readUInt32LE(at)
+    }
+    const tableAt = at
+    const count = body.readUInt32LE(at)
+    at += 4
+    if (target < 1 || target > count || source < 1 || source > count) {
+        throw new Error(
+            `the body's type table (${count} entries) has no entry ${target} or ${source}`
+        )
+    }
+    const entries = []
+    for (let i = 0; i < count; i += 1) {
+        const length = body.readUInt32LE(at)
+        entries.push(Buffer.from(body.subarray(at, at + 4 + length)))
+        at += 4 + length
+    }
+    entries[target - 1] = entries[source - 1]
+    const rebuilt = Buffer.concat([body.subarray(0, tableAt + 4), ...entries, body.subarray(at)])
+    const header = bytes
+        .subarray(0, container.recordStart - 2)
+        .toString('latin1')
+        .split('\n')
+        .map((line) => (line.startsWith('payload ') ? `payload ${rebuilt.length}` : line))
+        .join('\n')
+    fs.writeFileSync(
+        file,
+        Buffer.concat([Buffer.from(`${header}\n\n`, 'latin1'), container.record, rebuilt])
+    )
+}
+
 const redDir = path.join(work, 'declined')
 writeFiles(redDir, { lib: LIB, main: MAIN })
 const redCold = runIn(redDir, ['--time-phases'])
@@ -252,6 +305,56 @@ check(
         : `patch ${patchProblem}`
 )
 
+// A fact function row whose signature entry in the unit's type table is not a function type names
+// no closed signature the interface entry could be checked against: the record is no hit, the
+// facts are declined with that reason, and the unit is declared and compiled from its source.
+const missingSigDir = path.join(work, 'missing-signature')
+writeFiles(missingSigDir, { lib: LIB, main: MAIN })
+const missingSigCold = runIn(missingSigDir, ['--time-phases'])
+const missingSigRows = missingSigCold.status === 0 ? rowsOfUnit(missingSigDir, 'lib') : null
+let missingSigPatched = false
+let missingSigProblem = ''
+if (missingSigRows !== null) {
+    try {
+        replaceBodyTypeEntry(
+            path.join(missingSigDir, '__cmc__', 'lib.cmc'),
+            'scale',
+            'sig',
+            'factor',
+            'type'
+        )
+        missingSigPatched = true
+    } catch (error) {
+        missingSigProblem = String(error)
+    }
+}
+const missingSigWarm = missingSigPatched ? runIn(missingSigDir, ['-vv', '--time-phases']) : null
+check(
+    'a fact function row whose signature entry is not a function type is refused and the source is compiled',
+    missingSigCold.status === 0 &&
+        missingSigPatched &&
+        missingSigWarm !== null &&
+        missingSigWarm.status === 0 &&
+        missingSigWarm.stdout === '42\n' &&
+        String(missingSigWarm.stderr).includes(
+            "Module 'lib' is not declared from the facts in its record: the signature of the function 'twice' is not a closed function type."
+        ) &&
+        (reportOf(missingSigWarm.stderr)?.counters?.['cache.miss.facts.declined'] ?? 0) >= 1 &&
+        (phaseRowsOf(missingSigWarm.stderr, 'parse', 'lib') ?? []).length > 0 &&
+        (phaseRowsOf(missingSigWarm.stderr, 'gct', 'lib') ?? []).length > 0,
+    missingSigWarm === null
+        ? `cold ${missingSigCold.status}, patch ${missingSigProblem}, not run`
+        : (() => {
+              const text = String(missingSigWarm.stderr)
+              const at = text.indexOf('not declared from the facts')
+              const counters = Object.fromEntries(
+                  Object.entries(reportOf(missingSigWarm.stderr)?.counters ?? {}).filter(
+                      ([key]) => key.startsWith('cache.')
+                  )
+              )
+              return `cold ${missingSigCold.status}, patch ${missingSigProblem}, exit ${missingSigWarm.status}, stdout ${JSON.stringify(missingSigWarm.stdout)}, log ${JSON.stringify(at < 0 ? '' : text.slice(Math.max(0, at - 90), at + 220))}, counters ${JSON.stringify(counters)}, report ${JSON.stringify(reportOf(missingSigWarm.stderr)?.phases?.filter((row) => row.detail === 'lib' || row.detail.startsWith('lib ')))}`
+          })()
+)
 // The fallback answers from the unit's source when the record does not answer and the source is
 // broken: the errors the run reports are the source's own, not the record's.
 const brokenDir = path.join(work, 'broken')

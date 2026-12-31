@@ -415,6 +415,39 @@ function withBadTypeEntry(text) {
     return text.slice(0, firstEntryAt + 4) + '\x00' + text.slice(firstEntryAt + 5)
 }
 
+/** The container a real run wrote, with its body's interface magic changed to one it never writes. */
+function withBadBodyInterface(text) {
+    const start = text.indexOf('CAMELCMB')
+    if (start < 0) throw new Error('the container has no unit body')
+    let at = start + 20
+    const nameLength = readU32At(text, at)
+    at += 4 + nameLength
+    const interfaceLength = readU32At(text, at)
+    if (interfaceLength < 1) throw new Error('the unit body carries no interface to change')
+    return text.slice(0, at + 4) + '\x00' + text.slice(at + 5)
+}
+
+/**
+ * The container a real run wrote, with the last bytes of its body cut away and its payload count
+ * following: every field the body counts is no longer all there is to read.
+ */
+function withCutBody(text) {
+    const start = text.indexOf('CAMELCMB')
+    if (start < 0) throw new Error('the container has no unit body')
+    const bodyLength = text.length - start
+    if (bodyLength < 64) throw new Error('the container body is too short to cut')
+    const kept = bodyLength - 12
+    const cut = text.slice(0, start + kept)
+    const headerEnd = cut.indexOf('\n\n')
+    if (headerEnd < 0) throw new Error('the container has no header end')
+    const header = cut
+        .slice(0, headerEnd)
+        .split('\n')
+        .map((line) => (line.startsWith('payload ') ? `payload ${kept}` : line))
+        .join('\n')
+    return header + cut.slice(headerEnd)
+}
+
 /** Where a unit body's operator table sits: its count word, the count, and the end of its entries. */
 function operatorTableOf(text) {
     const start = text.indexOf('CAMELCMB')
@@ -1065,6 +1098,36 @@ check(
             (row) => row.name === 'cache.keymismatch' && row.detail.includes('type table entry')
         ),
     `exit ${badTypeEntry.status}, stdout ${JSON.stringify(badTypeEntry.stdout)}, rows ${describe(cacheRows(badTypeEntry.stderr))}, stderr ${JSON.stringify(badTypeEntry.stderr.slice(-400))}`
+)
+
+putCache(withBadBodyInterface(real))
+const badBodyInterface = run(['--time-phases'])
+check(
+    'a body interface that does not decode is a miss and the source is compiled instead',
+    badBodyInterface.status === 0 &&
+        badBodyInterface.stdout === EXPECTED_STDOUT &&
+        !badBodyInterface.stderr.includes('internal error') &&
+        cacheRows(badBodyInterface.stderr).some(
+            (row) =>
+                row.name === 'cache.unreadable' &&
+                row.detail.includes('interface is not one this format writes')
+        ),
+    `exit ${badBodyInterface.status}, stdout ${JSON.stringify(badBodyInterface.stdout)}, rows ${describe(cacheRows(badBodyInterface.stderr))}, stderr ${JSON.stringify(badBodyInterface.stderr.slice(-400))}`
+)
+
+putCache(withCutBody(real))
+const cutBody = run(['--time-phases'])
+check(
+    'a body whose last bytes are missing is a miss and the source is compiled instead',
+    cutBody.status === 0 &&
+        cutBody.stdout === EXPECTED_STDOUT &&
+        !cutBody.stderr.includes('internal error') &&
+        cacheRows(cutBody.stderr).some(
+            (row) =>
+                row.name === 'cache.unreadable' &&
+                row.detail.includes("the unit's body is not one this format writes")
+        ),
+    `exit ${cutBody.status}, stdout ${JSON.stringify(cutBody.stdout)}, rows ${describe(cacheRows(cutBody.stderr))}, stderr ${JSON.stringify(cutBody.stderr.slice(-400))}`
 )
 
 // --- a cached body that cannot be loaded: the trial refusal falls back to a cold compile --------

@@ -1749,6 +1749,16 @@ struct CatalogueRow {
     std::size_t implSigIndex = 0;
     std::string implModule;
     bool implRun = false;
+    // The relations the row states: the names its declaration text writes -- the declarations it
+    // names (`deps`), the operators it calls (`calls`) and the kernels its `#impl` tags write
+    // (`kernels`) -- and the rule declaration it is part of (`rule`), with the side it is when its
+    // declaration generated it (`side`, one of `lhs`, `rhs`, `when`). A pending lookup closes its
+    // rows on these facts; the text is not scanned for relations.
+    std::vector<std::string> deps;
+    std::vector<std::string> calls;
+    std::vector<std::string> kernels;
+    std::string rule;
+    std::string side;
 
     /// The export form the row states for `name`, or "none" when it states none.
     std::string formOf(const std::string &name) const {
@@ -1900,6 +1910,42 @@ bool parseCatalogueRow(const std::string &line, CatalogueRow &row) {
         return false;
     }
     row.load = fields["load"] == "1";
+    // The relations the row states. A row written without them states none of its declaration
+    // text's names and belongs to no rule declaration; the relations are never taken from the
+    // text itself.
+    const auto readRelation = [&](const char *key, std::vector<std::string> &items) -> bool {
+        const auto at = fields.find(key);
+        if (at == fields.end()) {
+            return true;
+        }
+        if (at->second.empty() || at->second == "-") {
+            return false;
+        }
+        items = splitCatalogueField(at->second, ',');
+        for (const std::string &item : items) {
+            if (item.empty()) {
+                return false;
+            }
+        }
+        return !items.empty();
+    };
+    if (!readRelation("deps", row.deps) || !readRelation("calls", row.calls) ||
+        !readRelation("kernels", row.kernels)) {
+        return false;
+    }
+    if (const auto at = fields.find("rule"); at != fields.end()) {
+        if (at->second.empty()) {
+            return false;
+        }
+        row.rule = at->second;
+    }
+    if (const auto at = fields.find("side"); at != fields.end()) {
+        if (row.rule.empty() ||
+            (at->second != "lhs" && at->second != "rhs" && at->second != "when")) {
+            return false;
+        }
+        row.side = at->second;
+    }
     // The type facts of a native declaration's row, as the writer records them: each field is
     // optional, and the four operator facts together mark a row a claimed prelude operator can be
     // declared from without parsing it.
@@ -2399,37 +2445,12 @@ bool parseCatalogueSlices(
         std::size_t readBegin = 0;
         std::size_t readEnd   = 0;
     };
-    // A rule's generated sides (`<rule>__lhs`, `<rule>__rhs` and `<rule>__when`) stand in the
-    // source inside the rule's own declaration: the rule row is the declaration they are read
-    // from. A slice of their own would parse the rule again or a `when` fragment alone, so they
-    // get none; the rule's parse declares them. Otherwise a span written once is one declaration,
-    // and the first row at it is the one parsed.
-    const auto sideOfRule = [&](const std::size_t index) {
-        const CatalogueRow &row = rows[index];
-        for (const std::string &name : row.namesList) {
-            const auto cut = name.rfind("__");
-            if (cut == std::string::npos) {
-                continue;
-            }
-            const std::string suffix = name.substr(cut);
-            if (suffix != "__lhs" && suffix != "__rhs" && suffix != "__when") {
-                continue;
-            }
-            const std::string base = name.substr(0, cut);
-            for (const std::size_t other : rowOrder) {
-                const CatalogueRow &rule = rows[other];
-                if (other == index || rule.start > row.start || rule.end < row.end) {
-                    continue;
-                }
-                for (const std::string &held : rule.namesList) {
-                    if (held == base) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    };
+    // A rule's generated sides (`<rule>__lhs`, `<rule>__rhs` and `<rule>__when`) state the rule
+    // they belong to and the side they are (`rule`, `side`). They stand in the source inside the
+    // rule's own declaration and are declared by its parse: a slice of their own would parse the
+    // rule again or a `when` fragment alone, so they get none. Otherwise a span written once is
+    // one declaration, and the first row at it is the one parsed.
+    const auto sideOfRule = [&](const std::size_t index) { return !rows[index].side.empty(); };
     std::set<std::pair<std::size_t, std::size_t>> writtenSpans;
     std::vector<Slice> sliceList;
     std::vector<std::shared_ptr<const std::string>> sliceTexts;
@@ -2665,46 +2686,66 @@ bool Builder::takeContextUnitBodyHit(ModuleUnit &unit) {
     if (bodyDeclared == 0 || bodyDeclared != declaredDrafts.size()) {
         return false;
     }
+    // A hit states the facts the body's graphs and interface were written from: a body whose
+    // interface does not decode, whose captures do not trial-load, or whose record cannot state
+    // the facts of the declarations this program made is no hit, and the unit is declared and
+    // built from its tree or its source instead.
+    camel::compile::cache::UnitInterface iface;
+    std::string ifaceDetail;
+    if (!camel::compile::cache::decodeUnitInterface(hit.body.interfaceBytes, iface, ifaceDetail)) {
+        return false;
+    }
+    if (declared.empty() || declaredDrafts.front() == nullptr || rootGraph() == nullptr) {
+        return false;
+    }
+    std::vector<std::vector<std::string>> captures;
+    {
+        std::string why;
+        if (!trialLoadCachedBody(
+                hit.body,
+                declared.front(),
+                rootGraph()->graphId(),
+                captures,
+                why)) {
+            return false;
+        }
+    }
+    // The trial reads captures for every graph the body carries; the instance graphs of the second
+    // segment take theirs where the encode binds the instance, at the number the instance table
+    // gives it, and this build hands back the captures of the unit's declared graphs only.
+    captures.resize(declaredDrafts.size());
+    // The effects the record settled for the declared graphs are applied to this program's
+    // declarations as the context's program applies them to its own: the body the encode loads
+    // is the one they were settled for.
+    camel::compile::cache::UnitRecord record;
+    record.effects = hit.effects;
+    std::vector<PreparedGraphEffect> prepared;
+    std::string effectWhy;
+    if (!prepareCachedGraphEffects(identity, iface, record, declaredDrafts, prepared, effectWhy)) {
+        return false;
+    }
     auto &info                  = program_->cacheUnits_[&unit];
     info.hit                    = true;
     info.body                   = hit.body;
+    info.takenCaptures          = std::move(captures);
     info.effects                = hit.effects;
     info.graphShape             = true;
     info.effectsReady           = true;
     info.arrangementReady       = true;
     info.arrangementFingerprint = arrangementFingerprintOf(info.effects);
     info.interfaceBytes         = hit.body.interfaceBytes;
-    // The effects the record settled for the declared graphs are applied to this program's
-    // declarations as the context's program applies them to its own: the body the encode loads
-    // is the one they were settled for.
-    camel::compile::cache::UnitInterface iface;
-    std::string ifaceDetail;
-    if (camel::compile::cache::decodeUnitInterface(info.interfaceBytes, iface, ifaceDetail)) {
-        info.interfaceFingerprint = camel::compile::cache::interfaceFingerprintOf(iface);
-        info.interfaceReady       = true;
-        camel::compile::cache::UnitRecord record;
-        record.effects = info.effects;
-        std::vector<PreparedGraphEffect> prepared;
-        std::string effectWhy;
-        if (prepareCachedGraphEffects(
-                identity,
-                iface,
-                record,
-                declaredDrafts,
-                prepared,
-                effectWhy)) {
-            for (PreparedGraphEffect &effect : prepared) {
-                effect.graph->setResources(effect.resources);
-                if (effect.setExit) {
-                    effect.graph->setExitType(effect.exitType);
-                }
-                effects().freelyArrangedGraphs_[effect.graph] = effect.freelyArranged;
-                // The context's program settled where each callee's result comes from and what
-                // it allocates before its bodies were built; a caller here reads the same facts
-                // from the body it takes, before any of its own bodies are built.
-                effects().bodyFactsGraphs_[effect.graph] = effect.bodyFacts;
-            }
+    info.interfaceFingerprint   = camel::compile::cache::interfaceFingerprintOf(iface);
+    info.interfaceReady         = true;
+    for (PreparedGraphEffect &effect : prepared) {
+        effect.graph->setResources(effect.resources);
+        if (effect.setExit) {
+            effect.graph->setExitType(effect.exitType);
         }
+        effects().freelyArrangedGraphs_[effect.graph] = effect.freelyArranged;
+        // The context's program settled where each callee's result comes from and what it
+        // allocates before its bodies were built; a caller here reads the same facts from the
+        // body it takes, before any of its own bodies are built.
+        effects().bodyFactsGraphs_[effect.graph] = effect.bodyFacts;
     }
     // The unit's function declarations are placeholders: their bodies are the body this
     // program loads when it is encoded, at the numbers the declarations hold. A caller that
@@ -2742,23 +2783,15 @@ bool Builder::buildUnitWithTakenBody(ModuleUnit &unit) {
         }
         declaredDrafts.push_back(match);
     }
-    // The capture names the body records for its declared graphs, read from the body alone:
-    // the context's program read the record, and this program takes the names from the body it
-    // already has, without asking the cache again.
-    std::vector<std::vector<std::string>> bodyCaptures;
-    if (!declared.empty() && declaredDrafts.front() != nullptr &&
-        programAssembly().root != nullptr) {
-        std::string why;
-        if (!trialLoadCachedBody(
-                found->second.body,
-                declared.front(),
-                programAssembly().root->graphId(),
-                bodyCaptures,
-                why)) {
-            bodyCaptures.clear();
-        }
+    // The capture names the body records for its declared graphs were read by the trial that
+    // accepted the body for this program's declarations: a body whose captures no longer match
+    // the graphs is no hit and the unit is built from its tree or source.
+    const std::vector<std::vector<std::string>> &bodyCaptures = found->second.takenCaptures;
+    if (bodyCaptures.size() != declaredDrafts.size()) {
+        program_->cacheUnits_.erase(&unit);
+        return false;
     }
-    for (std::size_t i = 0; i < declaredDrafts.size() && i < bodyCaptures.size(); ++i) {
+    for (std::size_t i = 0; i < declaredDrafts.size(); ++i) {
         DraftGraphBuilder *const graph = const_cast<DraftGraphBuilder *>(declaredDrafts[i]);
         if (graph == nullptr || bodyCaptures[i].empty() || !capturedValues_[graph].empty()) {
             continue;
@@ -3661,9 +3694,8 @@ struct PendingUnits {
         /// The rows read from the unit's text so far.
         std::size_t parsedRows = 0;
         /// The unit's source text, read once the first group is asked for: the group of a name is
-        /// the rows holding it, the rows sharing a rule's span with one of them, the rows whose
-        /// text names a name the group holds, and the rows holding a name one of the group's
-        /// declarations names.
+        /// the rows holding it and the rows its stated relations (`deps`, `calls`, `kernels`,
+        /// `rule`) and shared spans add, as `cataloguePendingGroup` reads them.
         std::shared_ptr<const std::string> source;
         bool built    = false;
         bool building = false;
@@ -3671,102 +3703,20 @@ struct PendingUnits {
     std::unordered_map<const camel::core::module::Module *, Unit> units;
 };
 
-/// Whether `text` names `what` as a word: the characters around an occurrence are not identifier
-/// a name is written with. A qualified use (`m::what`) and a generic application (`what::<T>`)
-/// both name it, so a `:` beside the occurrence is not an identifier character.
-bool catalogueTextNames(const std::string &text, const std::string &what) {
-    if (what.empty()) {
-        return false;
-    }
-    const auto identifier = [](char c) {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-               c == '_';
-    };
-    for (std::size_t at = text.find(what); at != std::string::npos; at = text.find(what, at + 1)) {
-        const bool leftOk       = at == 0 || !identifier(text[at - 1]);
-        const std::size_t after = at + what.size();
-        const bool rightOk      = after >= text.size() || !identifier(text[after]);
-        if (leftOk && rightOk) {
-            return true;
-        }
-    }
-    return false;
-}
-
-/// Whether `text` calls `what`: the name stands as a word and the next thing written is the
-/// application (`what(...)`, `what::<T>(...)`), not a type or a value beside it. A declaration's
-/// text calls an operator out of its overload set this way; `int` in `(x: int)` is the built-in
-/// type a signature writes, not a call of the conversion rule.
-bool catalogueTextCallsName(const std::string &text, const std::string &what) {
-    if (what.empty()) {
-        return false;
-    }
-    const auto identifier = [](char c) {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-               c == '_';
-    };
-    for (std::size_t at = text.find(what); at != std::string::npos; at = text.find(what, at + 1)) {
-        const bool leftOk       = at == 0 || !identifier(text[at - 1]);
-        const std::size_t after = at + what.size();
-        const bool rightOk      = after >= text.size() || !identifier(text[after]);
-        if (!leftOk || !rightOk) {
-            continue;
-        }
-        std::size_t next = after;
-        while (next < text.size() && (text[next] == ' ' || text[next] == '\t' ||
-                                      text[next] == '\n' || text[next] == '\r')) {
-            ++next;
-        }
-        if (next < text.size() && (text[next] == '(' || text[next] == ':')) {
-            return true;
-        }
-    }
-    return false;
-}
-
-/// The names a declaration's text writes as `#impl(name)`: the kernels its body is built by. A
-/// kernel is an operator row (`native func ... from`), which the declaration names it holds do not
-/// cover, so the lookup reads it by this tag.
-std::vector<std::string> catalogueImplKernelNames(const std::string &text) {
-    std::vector<std::string> names;
-    const auto blank = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
-    for (std::size_t at = text.find("#impl("); at != std::string::npos;
-         at             = text.find("#impl(", at + 1)) {
-        const std::size_t open  = at + 6;
-        const std::size_t close = text.find(')', open);
-        if (close == std::string::npos) {
-            break;
-        }
-        std::size_t from = open;
-        std::size_t to   = close;
-        while (from < to && blank(text[from])) {
-            ++from;
-        }
-        while (to > from && blank(text[to - 1])) {
-            --to;
-        }
-        if (to > from) {
-            std::string name = text.substr(from, to - from);
-            if (std::find(names.begin(), names.end(), name) == names.end()) {
-                names.push_back(std::move(name));
-            }
-        }
-    }
-    return names;
-}
-
 /// The rows of the pending store a lookup of `name` reads, in the store's order: the unread rows
-/// that hold the name, the unread rows whose text names a name those rows hold, the unread rows
-/// standing at the same span as one of them (a rule's value and the side functions the front end
-/// generated for it share the rule's span and are declared by the one read), the unread rows
-/// holding a kernel the group's `#impl` tags name, the unread rows holding a name one of the
-/// group's declarations names, and the unread rows holding an operator the group's text calls
-/// (a generic function's body is read with its declaration, so the call it writes needs the
-/// rule, while a type written beside a name is not a call of that name's rule). The group is
-/// closed under the relations, so a row is declared with everything its declaration names and no
-/// lookup reads a row twice.
-std::vector<std::size_t> cataloguePendingGroup(
-    const PendingUnits::Unit &pending, const std::string &source, const std::string &name) {
+/// that hold the name; the unread rows holding a name one of them states its text names (`deps`);
+/// the unread rows standing at the same span as one of them (a rule's value and the side functions
+/// the front end generated for it share the rule's span and are declared by the one read); the
+/// unread rows of a rule declaration one of them belongs to (`rule`); the unread rows holding a
+/// kernel the group's `#impl` tags name (`kernels`); the unread rows holding an operator whose
+/// name the group's text states it calls (`calls`); and the unread rows whose stated names
+/// (`deps`) include a name the group's rows hold. The relations are the facts the rows state;
+/// the text is not scanned for them. A generic function's body is read with its declaration, so
+/// the call it writes needs the rule, while a type written beside a name is not a call of that
+/// name's rule. The group is closed under the relations, so a row is declared with everything its
+/// declaration names and no lookup reads a row twice.
+std::vector<std::size_t>
+cataloguePendingGroup(const PendingUnits::Unit &pending, const std::string &name) {
     const std::size_t count = pending.rows.size();
     std::vector<bool> inGroup(count, false);
     std::vector<std::size_t> group;
@@ -3838,38 +3788,6 @@ std::vector<std::size_t> cataloguePendingGroup(
             }
         }
     }
-    // The rule declarations of the unit: a rule row (the row that holds the rule's name) and the
-    // side rows its declaration generates (`<rule>__lhs`, `<rule>__rhs`, `<rule>__when`) lie inside
-    // the rule row's span. A read that holds any row of a rule declaration reads the whole
-    // declaration: a side row has no text of its own, the rule's parse declares it, so a side read
-    // alone would find no declaration text at all.
-    struct RuleSpan {
-        std::size_t start;
-        std::size_t end;
-    };
-    std::vector<RuleSpan> ruleSpans;
-    for (std::size_t r = 0; r < count; ++r) {
-        const CatalogueRow &row = pending.rows[r];
-        bool isRule             = false;
-        for (const std::string &heldName : row.namesList) {
-            for (const char *suffix : {"__lhs", "__rhs", "__when"}) {
-                const std::string sideName = heldName + suffix;
-                for (std::size_t s = 0; s < count && !isRule; ++s) {
-                    const CatalogueRow &side = pending.rows[s];
-                    if (side.kind != "function" && side.kind != "generic") {
-                        continue;
-                    }
-                    if (side.namesList.size() == 1 && side.namesList.front() == sideName &&
-                        row.start <= side.start && row.end >= side.end) {
-                        isRule = true;
-                    }
-                }
-            }
-        }
-        if (isRule) {
-            ruleSpans.push_back({row.start, row.end});
-        }
-    }
     bool changed = true;
     while (changed) {
         changed = false;
@@ -3886,114 +3804,29 @@ std::vector<std::size_t> cataloguePendingGroup(
                 changed = true;
             }
         }
-        // A rule's generated side (`<rule>__lhs`, `<rule>__rhs`, `<rule>__when`) is declared by the
-        // rule's own text: a lookup holding a side's name reads the rule with it.
+        // A rule declaration is read whole: the rule row and the side rows its declaration
+        // generates state the rule they belong to (`rule`), and a side row the side it is.
         for (std::size_t i = 0; i < groupSize; ++i) {
             const CatalogueRow &row = pending.rows[group[i]];
-            for (const std::string &heldName : row.namesList) {
-                const std::size_t cut = heldName.rfind("__");
-                if (cut == std::string::npos) {
+            if (row.rule.empty()) {
+                continue;
+            }
+            for (std::size_t r = 0; r < count; ++r) {
+                if (inGroup[r] || pending.read[r] || pending.rows[r].rule != row.rule) {
                     continue;
                 }
-                const std::string suffix = heldName.substr(cut);
-                if (suffix != "__lhs" && suffix != "__rhs" && suffix != "__when") {
-                    continue;
-                }
-                const std::string base = heldName.substr(0, cut);
-                for (std::size_t r = 0; r < count; ++r) {
-                    if (inGroup[r] || pending.read[r]) {
-                        continue;
-                    }
-                    const std::vector<std::string> &names = pending.rows[r].namesList;
-                    if (std::find(names.begin(), names.end(), base) != names.end()) {
-                        add(r);
-                        changed = true;
-                    }
-                }
+                add(r);
+                changed = true;
             }
         }
-        // A rule declaration is read whole: the rule row and every side row inside its span are
-        // declared by one parse of the rule's text, so a read holding any row of the declaration
-        // holds all of them.
+        // A row states the declarations its text names (`deps`): a type function's alias, the
+        // types a signature writes, the predicate of a condition, the rules a value's initializer
+        // lists, the names a generic function's body calls. A declaration read here does not ask
+        // the pending store, which is building, so those rows are declared by the same read.
         for (std::size_t i = 0; i < groupSize; ++i) {
             const CatalogueRow &row = pending.rows[group[i]];
-            for (const RuleSpan &rule : ruleSpans) {
-                if (rule.start > row.start || rule.end < row.end) {
-                    continue;
-                }
-                for (std::size_t r = 0; r < count; ++r) {
-                    if (inGroup[r] || pending.read[r] || pending.rows[r].start < rule.start ||
-                        pending.rows[r].end > rule.end) {
-                        continue;
-                    }
-                    add(r);
-                    changed = true;
-                }
-            }
-        }
-        // A row whose text names a name the group holds is declared by the same read: a generic
-        // a rule's body calls, a type a signature names.
-        std::vector<std::string> held;
-        for (const std::size_t r : group) {
-            for (const std::string &heldName : pending.rows[r].namesList) {
-                if (pending.names.contains(heldName)) {
-                    held.push_back(heldName);
-                }
-            }
-        }
-        for (std::size_t r = 0; r < count; ++r) {
-            if (held.empty() || inGroup[r] || pending.read[r]) {
-                continue;
-            }
-            const CatalogueRow &row = pending.rows[r];
-            if (row.start > row.end || row.end > source.size()) {
-                continue;
-            }
-            const std::string text = source.substr(row.start, row.end - row.start);
-            for (const std::string &heldName : held) {
-                if (catalogueTextNames(text, heldName)) {
-                    add(r);
-                    changed = true;
-                    break;
-                }
-            }
-        }
-        // A rule's `#impl` tag names the kernel its body is built by: the kernel is an operator
-        // row of the module (`native func ... from`), which `declarationNames` leaves out, and the
-        // body the declaration builds resolves it while the declaration is read.
-        for (std::size_t i = 0; i < groupSize; ++i) {
-            const CatalogueRow &row = pending.rows[group[i]];
-            if (row.start > row.end || row.end > source.size()) {
-                continue;
-            }
-            const std::string text = source.substr(row.start, row.end - row.start);
-            for (const std::string &kernelName : catalogueImplKernelNames(text)) {
-                for (std::size_t r = 0; r < count; ++r) {
-                    if (inGroup[r] || pending.read[r]) {
-                        continue;
-                    }
-                    const std::vector<std::string> &names = pending.rows[r].namesList;
-                    if (std::find(names.begin(), names.end(), kernelName) != names.end()) {
-                        add(r);
-                        changed = true;
-                    }
-                }
-            }
-        }
-        // The declaration a row writes names the declarations it stands on: a type function's
-        // alias, the types a signature writes, the predicate of a condition, the rules a value's
-        // initializer lists, and the names a generic function's body calls: a condition evaluates
-        // the body of the predicate it calls while the declaration is read, not when the function
-        // is built. A declaration read here does not ask the pending store, which is building, so
-        // those rows are declared by the same read.
-        for (std::size_t i = 0; i < groupSize; ++i) {
-            const CatalogueRow &row = pending.rows[group[i]];
-            if (row.start > row.end || row.end > source.size()) {
-                continue;
-            }
-            const std::string text = source.substr(row.start, row.end - row.start);
-            for (const std::string &declaredName : declarationNames) {
-                if (!catalogueTextNames(text, declaredName)) {
+            for (const std::string &declaredName : row.deps) {
+                if (!declarationNames.contains(declaredName)) {
                     continue;
                 }
                 for (std::size_t r = 0; r < count; ++r) {
@@ -4007,11 +3840,38 @@ std::vector<std::size_t> cataloguePendingGroup(
                     }
                 }
             }
-            // An operator the same text calls is declared by this read too: its row holds the rule
-            // the call resolves to, and the call made while the declaration is read does not ask
-            // the pending store (it is building).
-            for (const std::string &calledName : callableOperatorNames) {
-                if (!catalogueTextCallsName(text, calledName)) {
+        }
+        // A row whose stated names (`deps`) name a name the group holds is declared by the same
+        // read: it names a declaration the group's rows hold, so it is read with them.
+        std::unordered_set<std::string> heldNames;
+        for (std::size_t i = 0; i < groupSize; ++i) {
+            for (const std::string &held : pending.rows[group[i]].namesList) {
+                if (pending.names.contains(held)) {
+                    heldNames.insert(held);
+                }
+            }
+        }
+        if (!heldNames.empty()) {
+            for (std::size_t r = 0; r < count; ++r) {
+                if (inGroup[r] || pending.read[r]) {
+                    continue;
+                }
+                for (const std::string &declaredName : pending.rows[r].deps) {
+                    if (heldNames.contains(declaredName)) {
+                        add(r);
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+        }
+        // The operators the group's rows state they call (`calls`) are declared by this read too:
+        // a row holds the rule the call resolves to, and the call made while the declaration is
+        // read does not ask the pending store (it is building).
+        for (std::size_t i = 0; i < groupSize; ++i) {
+            const CatalogueRow &row = pending.rows[group[i]];
+            for (const std::string &calledName : row.calls) {
+                if (!callableOperatorNames.contains(calledName)) {
                     continue;
                 }
                 for (std::size_t r = 0; r < count; ++r) {
@@ -4020,6 +3880,24 @@ std::vector<std::size_t> cataloguePendingGroup(
                     }
                     const std::vector<std::string> &names = pending.rows[r].namesList;
                     if (std::find(names.begin(), names.end(), calledName) != names.end()) {
+                        add(r);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        // A rule's `#impl` tag names the kernel its body is built by (`kernels`): the kernel is an
+        // operator row of the module (`native func ... from`), which `declarationNames` leaves
+        // out, and the body the declaration builds resolves it while the declaration is read.
+        for (std::size_t i = 0; i < groupSize; ++i) {
+            const CatalogueRow &row = pending.rows[group[i]];
+            for (const std::string &kernelName : row.kernels) {
+                for (std::size_t r = 0; r < count; ++r) {
+                    if (inGroup[r] || pending.read[r]) {
+                        continue;
+                    }
+                    const std::vector<std::string> &names = pending.rows[r].namesList;
+                    if (std::find(names.begin(), names.end(), kernelName) != names.end()) {
                         add(r);
                         changed = true;
                     }
@@ -4116,12 +3994,24 @@ void Builder::ensurePending(const camel::core::module::Module &module, const std
         return;
     }
     // The unit's source, read once when its first group is asked for: the spans of the pending
-    // rows are offsets into it, and the group of a name is closed by the names the rows' text
-    // writes.
+    // rows are offsets into it, and a group without the text its rows name is no read at all:
+    // the miss is counted and the record's declarations stand.
+    auto sourceUnavailable = [&](const char *detail) {
+        pending.built = true;
+        noteCacheMiss("pending", "source-context");
+        CAMEL_LOG_INFO_S(
+            "Module",
+            "Module '{}' keeps its record's declaration: the pending rows read for '{}' do not "
+            "read back ({}).",
+            module.name(),
+            name,
+            detail);
+    };
     if (pending.source == nullptr) {
         const auto user =
             std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(unit.module);
         if (user == nullptr || user->diagnostics() == nullptr || unit.module->path().empty()) {
+            sourceUnavailable("source-context: the unit has no source context or module path");
             return;
         }
         std::string text;
@@ -4131,6 +4021,7 @@ void Builder::ensurePending(const camel::core::module::Module &module, const std
         } else {
             std::ifstream input(camel::utils::pathFromUtf8(unit.module->path()), std::ios::binary);
             if (!input.good()) {
+                sourceUnavailable("source-context: the unit's source file cannot be read");
                 return;
             }
             text.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
@@ -4139,7 +4030,7 @@ void Builder::ensurePending(const camel::core::module::Module &module, const std
     }
     // The rows the lookup reads: the group of the name, in the store's order (the rows stand in
     // the source's order). A name whose rows were all read with another group reads nothing.
-    const std::vector<std::size_t> group = cataloguePendingGroup(pending, *pending.source, name);
+    const std::vector<std::size_t> group = cataloguePendingGroup(pending, name);
     if (group.empty()) {
         pending.readGroups.insert(name);
         return;
@@ -5752,6 +5643,13 @@ bool Builder::declareUnitFromCatalogueFacts(
                     }
                 }
             }
+            // A row that states its function facts states the signature too: a fact row whose
+            // signature does not read back leaves the interface entry unchecked, which is no hit.
+            if (!listed[i].text && signature.empty()) {
+                return decline(
+                    "the function row '" + name + "' states no readable signature",
+                    "signature");
+            }
             expected.push_back({name, signature, static_cast<std::uint32_t>(i)});
         }
         const std::string moduleKey = context_->moduleIdentity(*module);
@@ -6510,6 +6408,31 @@ bool Builder::adoptCatalogueImports(
     return prepareCatalogueImports(module, record) && noteCatalogueImports(module, record);
 }
 
+std::vector<compile_graph_ptr_t> Builder::declaredFunctionGraphsOf(const ModuleUnit &unit) {
+    std::vector<compile_graph_ptr_t> graphs;
+    for (const auto &declaration : unit.declarations) {
+        if (declaration != nullptr && declaration->graph != nullptr &&
+            camel::runtime::isValid(declaration->graph->graphId())) {
+            graphs.push_back(declaration->graph);
+        }
+    }
+    std::sort(
+        graphs.begin(),
+        graphs.end(),
+        [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
+            return graphNumber(a->graphId()) < graphNumber(b->graphId());
+        });
+    graphs.erase(
+        std::unique(
+            graphs.begin(),
+            graphs.end(),
+            [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
+                return graphNumber(a->graphId()) == graphNumber(b->graphId());
+            }),
+        graphs.end());
+    return graphs;
+}
+
 bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     if (program_ == nullptr || context_ == nullptr || unit.module == nullptr) {
         return false;
@@ -6629,42 +6552,19 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     if (!ambientPrelude) {
         camel::compile::cache::UnitInterface settled;
         std::string detail;
-        if (!camel::compile::cache::unitInterfaceFromExports(
-                *unit.module,
+        if (!settledInterfaceFacts(
+                unit,
                 context_ != nullptr ? context_->moduleIdentity(*unit.module) : unit.module->name(),
-                exports(),
                 declared,
                 settled,
                 detail)) {
             return false;
         }
-        settled.templates    = templateInterfaceFacts(unit);
-        settled.declarations = declarationInterfaceFacts(unit, true);
         // A unit whose declared graphs the record carries no body for (the ambient prelude): the
         // settled interface holds the function facts of those graphs, read from the declared graphs
         // as the writer read them from the built ones.
         if (!declared.empty()) {
-            std::vector<compile_graph_ptr_t> declaredGraphs;
-            for (const auto &declaration : unit.declarations) {
-                if (declaration != nullptr && declaration->graph != nullptr &&
-                    camel::runtime::isValid(declaration->graph->graphId())) {
-                    declaredGraphs.push_back(declaration->graph);
-                }
-            }
-            std::sort(
-                declaredGraphs.begin(),
-                declaredGraphs.end(),
-                [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
-                    return graphNumber(a->graphId()) < graphNumber(b->graphId());
-                });
-            declaredGraphs.erase(
-                std::unique(
-                    declaredGraphs.begin(),
-                    declaredGraphs.end(),
-                    [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
-                        return graphNumber(a->graphId()) == graphNumber(b->graphId());
-                    }),
-                declaredGraphs.end());
+            const std::vector<compile_graph_ptr_t> declaredGraphs = declaredFunctionGraphsOf(unit);
             if (declaredGraphs.size() != declared.size()) {
                 return false;
             }
@@ -7221,27 +7121,7 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
     const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
     // The arrangement fact each declared function's body gives its callers is known here, even
     // when the unit itself is not one the cache can carry: its bodies have all been built by now.
-    std::vector<compile_graph_ptr_t> declaredGraphs;
-    for (const auto &declaration : unit.declarations) {
-        if (declaration != nullptr && declaration->graph != nullptr &&
-            camel::runtime::isValid(declaration->graph->graphId())) {
-            declaredGraphs.push_back(declaration->graph);
-        }
-    }
-    std::sort(
-        declaredGraphs.begin(),
-        declaredGraphs.end(),
-        [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
-            return graphNumber(a->graphId()) < graphNumber(b->graphId());
-        });
-    declaredGraphs.erase(
-        std::unique(
-            declaredGraphs.begin(),
-            declaredGraphs.end(),
-            [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
-                return graphNumber(a->graphId()) == graphNumber(b->graphId());
-            }),
-        declaredGraphs.end());
+    const std::vector<compile_graph_ptr_t> declaredGraphs = declaredFunctionGraphsOf(unit);
     std::vector<camel::compile::cache::UnitGraphEffect> arrangementFacts;
     arrangementFacts.reserve(declaredGraphs.size());
     for (std::size_t i = 0; i < declaredGraphs.size(); ++i) {
@@ -7254,15 +7134,12 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
     info.arrangementReady       = true;
     camel::compile::cache::UnitInterface iface;
     std::string detail;
-    if (camel::compile::cache::unitInterfaceFromExports(
-            *unit.module,
+    if (settledInterfaceFacts(
+            unit,
             context_->moduleIdentity(*unit.module),
-            exports(),
             declared,
             iface,
             detail)) {
-        iface.templates    = templateInterfaceFacts(unit);
-        iface.declarations = declarationInterfaceFacts(unit, true);
         const camel::compile::cache::UnitInterfaceEncoding encoded =
             camel::compile::cache::encodeUnitInterface(iface);
         if (encoded.encoded) {
