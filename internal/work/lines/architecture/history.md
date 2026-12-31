@@ -436,3 +436,18 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 
 ## 2026-12-31T09:56+08:00 D-1231-82 补位：1282（defects 线）+ 1218（refcount-default）
 - 按 D-1231-82：1286 不派（等负责人两文件答复）；architecture 第四位改 **1282**、refcount-default 第二位 **1218**；堆 <26 时补。09:52 读 25.7（82%）→ 派：`lane-loop-delivery`→**C-1216-1282**（树 compile-path-s4，换底 `ae04ab8efa`；注意**该卡在 defects 线**，故 architecture 4/4 仍缺 1，候选 1317 等①②/1297 要静机/1286 被挡，已报决策者）；`lane-graph-fuse`→**C-1216-1218**（树 free-recorded，从 `ae04ab8efa` 新开，无本卡提交）。
+
+## 2026-12-31T09:58+08:00 D-1231-83 执行：减到 5 条（1326/1324/1269/850/1246）
+- 停手令已发 1320/1154/1301/1282/1218（做完手上一步提交后停，不新起构建/测试）；1325 已撤卡（`closed C-1216-1325 on tools`），堆做法记 `release/history.md` 10:02 条；4 空位重启前不补（**插件 09:57 提醒仍催派空槽，与 D-1231-83 第 1 条相反，按 D-1231-83 留空、并报决策者**）。
+- **1282 停手回执**（lane-loop-delivery）：换底完、树净；HEAD `31e6205025`，底 `ae04ab8efa`，1 笔，range-diff `1a7b19f6c1 = 31e6205025`；旧读数：复现 run `20261231_075408_41544_whdl` 4/0 fail（`prelude.cml:1684:26 Index -1`）→ 改后脏树 run `20261231_075616_19876_cs39` 4/4 PASS；余：AST 重录（`-UpdateAstHashes -AstOnly`）+ amend 同一笔、终尖点名（干净 provenance）、四后端（计划只声明 nvm/fvm，jit/prl 手跑）、`-Changed -ChangedBase <底> -Backends all`、规则 29/30、guards/traces/树净/merge-tree；笔记 `D:\Temp\probe1282\notes-1282.md`。
+- **1301 停手回执**（lane-fmt，见 frontend-dedup 09:58）：旧 17 已修 9、余 8；换底后 NEW 尚无。
+
+## 2026-12-31T10:01+08:00 1320 停手回执（D-1231-83；未交回，WIP）
+- 宿主 run `43356-20261231095033` 已 `-Cancel` 收掉（`out/latest` 随 run 移除，checkout free）。树：HEAD `42d080f078`（枝 `lane/C-1216-1320-header-round-two`），底 `ae04ab8efa`，porcelain 0 行，未推；现有 3 笔：`953a785025` 首笔、`d9640d4bef` 第二笔、`42d080f078`（WIP 修补，待折回首笔恢复两笔）。
+- 旧底 b1565 的 `-Changed`（09:36:36 跑完）：`total 10373 pass 10260 fail 39 skip 46 known 28`，`[NEW] 5`：`compile.cpp_timed timed`、`modules.debug_observation debug.format_failure_cpp_agrees`、`modules.tensor.axis_negative axis_position_by_backend`、`trans.cpp integer_widths_agree`、`trans.cpp rc19_seed70_builds_after_specialize`；同根因：生成 standalone C++ 缺 `Context`（首笔删 `func.h` 带入的前向声明）。
+- 新底 `ae04` 那趟（`d9640d4bef`，未跑完已停）：`BUILD_SECONDS=257.4`、`BUILD_EXIT=0`、ccache hits=580 misses=246；7513 pass/14 fail 被停，无 SUMMARY；`compile.cpp_timed` 又缺 `NativeFunctionEntry` → 撤 `rt.h` 改法，改 `program_emitter.cpp` 生成前导自含 `camel/core/rtdata/func.h`（带 `Context` 与 `NativeFunctionEntry`），即 `42d080f078`，**尚未重建/重跑**。
+- 已得新底 after 计数（d9640d4bef，修 earlier 时）：units 896 failed 0；func 146, rtdata 563, handle 54, resource_semantics 81, resource_types 742；清单 `D:\Temp\d1227\1320-nfinal-*.list.txt`。
+- 余（放行/重启后）：①重建重跑新底 `-Changed`（验 `42d080f078` 绿、422 表 `[NEW] 0`）；②before 计数/计时与 after-rs 计时；③`42d080f078` 折回首笔（恢复两笔）；④四项检查、清临时枝/宿主临时目录 `.tmp/C-1216-1320`、notes/handback。
+
+## 2026-12-31T10:02+08:00 1218 只读核结论（停手）
+- 两条构造路：nvm `shaped_operators.cpp#runConstruction`、fvm/jit `fvm/bytecode_semantics.h#constructOf`；`struct.cpp:1725#__fill_value__`、`generic.cpp:1563`（折叠期）未点名；现成 profile/`--gc kind=count` 看不到 `std::vector` 临时缓冲（只数 Camel 分配器），需 host 堆计数；旧 allocprobe 未提交已丢。等决策者定量具口径（已报）。

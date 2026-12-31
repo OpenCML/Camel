@@ -57,11 +57,6 @@ do = "计数模式 `stdlib/hot.cml:64` `Profile.executed` 空数组而 `names` �
 done = "该四行 count 转绿；默认层不变红；基/尖两装 count 对照；-Changed 对 402 表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1218"
-do = "构造小对象时不再另造临时数组：shaped_operators.cpp#runConstruction 一带与 fvm/bytecode_semantics.h 的构造直接写进新对象或用帧上定长缓冲（small-values-plan.cn.md 段 0）。"
-done = "alloc_small、spectral_norm、binary_trees 每次构造堆分配次数减一；四后端输出不变；-Changed NEW 0；树净/枝底/尖。"
-
-[[card]]
 id = "C-1216-1234"
 do = "count 模式 view/edit 闭包捕获泄漏（1210 余数）：case_fuse_primitive 余 3 Tuple、case_draft_facts 余 2 Tuple+1 ArraySlots；最小例 edit 块 1 Tuple、view+nodes 1 ArraySlots。修到 leak=0。"
 done = "两例及最小例 count leak=0（Tuple/ArraySlots 归零）；-Changed NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
@@ -71,3 +66,8 @@ after = ["C-1216-1210"]
 id = "C-1216-1305"
 do = "5 条 make into full slot（state_in_place_block 四形 + fold_view）：就地改状态环，下一 state 由旧 state 派生或原地增长，行仍把 make 写到还满的 state 槽。给出正确行序（读旧/派生/写新/移槽），或统一为有名字的 refusal。"
 done = "5 条清零或统一 refusal（5 图都报它、uncovered 单列）；-Check plan-slots 无新 BAD；其余环行逐字不变。"
+
+[[card]]
+id = "C-1216-1218"
+do = "构造无临时数组：writeRuntimeFillSlots 收「第 i 个值」模板取值函数（非 std::function），帧直读写入；两条构造路+闭包路共用；makeBoundFunction 收取值函数或帧下标表；nvm 去 placed，槽号 constructionSlotAt 逐个取；struct.cpp 的 __fill_value__ 若调它签名一致；generic.cpp 不动。"
+done = "两条构造路+闭包路无 std::vector、无 new（>256 成员同）；计数的成员加减次数与改前同（现有 count 模式用例核）；四后端输出不变；-Changed 无新红；签名新旧两版不留；树净/枝底/尖。"

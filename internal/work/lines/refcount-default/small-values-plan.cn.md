@@ -3,8 +3,8 @@
 规格：docs/design/values/small-values.cn.md。每段独立合入，行数是估计。
 
 ## 段 0 构造时不再另造临时数组（不等任何前置）
-`src/stdlib/std/exec/shaped_operators.cpp#runConstruction` 一带与 `src/stdlib/std/fvm/bytecode_semantics.h` 的构造，每次用一个临时 `std::vector` 装字段，多一次堆分配。直接写进新对象，或用帧上的定长缓冲。
-判据：alloc_small、spectral_norm、binary_trees 每次构造的堆分配次数减一；输出不变。
+`src/stdlib/std/exec/shaped_operators.cpp#runConstruction`、`src/stdlib/std/fvm/bytecode_semantics.h` 的构造与空参数闭包路每次用一个临时 `std::vector` 装字段，多一次堆分配。做法（决策者定）：`writeRuntimeFillSlots` 收「取第 i 个值」的模板取值函数（不用 `std::function`），从帧里直读、写进目标，两条构造路与闭包路共用；`makeBoundFunction` 收取值函数或帧加下标表；nvm 路的 `placed` 去掉，槽号由 `constructionSlotAt` 逐个取，不先收成表；`struct.cpp` 的 `__fill_value__` 若也调它，改签名时顺手一致、不留新旧两个版本；`generic.cpp` 折叠期那处不动。
+判据：这三条路上没有 `std::vector`、没有 `new`（超过 256 个成员也一样）；计数的成员加减次数与改前相同（用现有 count 模式用例核）；`-Changed` 无新红；输出不变。速度并进换表之后那次工作站读数，不单独测。不做量具、不补探针。
 
 ## 段 1 拆开：结构体状态与局部构造（等新槽表换好，C-1216-850）
 把 `planStateComponents` 从元组扩到结构体；局部构造只被读字段的同样拆。走新槽表的 `Unpack` 与 `elidedAt`，不在旧行上再写一遍。

@@ -1167,3 +1167,14 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 
 ## 2026-12-31T10:00+08:00 报点（02:00 UTC）
 - 1301：`dea4568e54c`（extent 8/17 修、conv2d/pipeline 绿），余 4 plan（grad pure、pipe/generic_values unrecorded 路径）复测→整理→换底 `ae04ab8efa`→`-Changed` 报 NEW；1279 等 1301 落定；1235 等 one-builder S5（未开卡）。
+
+## 2026-12-31T09:58+08:00 1301 停手（D-1231-83）
+- HEAD `34816363857d8c7bd54e033b1215c22b60e0bed0`（枝 `lane/C-1216-1301-delete-old-readers` 3 笔 a87→dea→348）、base `6756115f81`、dirty 0；未 fetch/未换底/未推。本笔 `Measure function resources in recorded call signatures`（`BodyReader` 闭合函数实参资源子句；只留已验证改动，with 实参改动与调试已撤）。
+- 旧底最后读数（`run 20261231_095150_38880_9yi3`，4 计划）：`total 254, pass 154, fail 4, skip 96`，fail = `stream.value_position`、`err_operator_no_hint.nvm`、`overloads_to_operators.fvm`、`pipe.call_forms.fvm`；**旧 17 条去向：已修 9（extent 8 条 + `grad` 缺 `pure`），尚余 8 条本枝新红**（`stream.value_position`、`err_operator_no_hint.nvm`、`overloads_to_operators` 四后端、`pipe.call_forms` fvm/nvm）。`grad` 图上签名已带 `pure`（type_packs 不再红）。
+- 余：①`overloads_to_operators`（with 实参函数名位置）；②`stream.value_position` 与 `println(id)`（NativeGeneric 仍吃检查器已绑定签名）；③`pipe.call_forms` 输出 `[\uFFFD]`；④换底 `ae04ab8efa`+`-Changed` 报换底后 NEW 与旧 17 逐条去向；⑤ trace-check/handback；1279 等 1301 落定，不提前动。
+
+## 2026-12-31T10:02+08:00 1154 停手回执（D-1231-83；未交回）
+- HEAD `003603ae2f`（`fix(kernel, opt): carry a closed chain's waits and hand its followers over`），底 `6e279c412a`，dirty=0（探针改动已撤），枝 `lane/C-1216-1154-read-dependency` 5 笔 ahead；未起新构建/测试、未换底/未整理/未推。
+- 读数（09:51–09:57 本机 fn-values-r2 树）：**S2 = 提交 2+3 态**（4 src dirty，`-AllowDirty` 点名）run `20261231_095251_42704_p347` → `custom_rule.simplified.nvm` PASS、`defun.effect_place_after_inline_plain.opt` PASS，`total 2, pass 2, fail 0`；**S3 = HEAD 仅 `draft_inline.cpp` 退回 3cc**（1 dirty）run `20261231_095337_46268_fdt6` → 同 2/2 PASS。⇒ 余 2 红**由提交 4 `f708305383` 的 `draft_inline.cpp` 改动（H1 callWaiters/bodyExits、H2 提前 redirect、H3 skip callWaiters、H4 末尾 redirect）引入**，非提交 2/3、非 `draft.cpp` redirects/ORDPRED。12-plan 现内容（`20261231_093702_17416_pcak`）：1351/1348/3 fail = 那 2 条 + `loop_grad_zero_rounds`（420 表内已知）；B effects_kept 8、C 13 全绿。
+- 根因证据（只读 dump 探针已撤，日志 `D:\Temp\fn-values-r2-1154-dump{1,2}.log`）：custom_rule `__root__` 环 `34←31←28←37←34`，N28 内联 body 里的 `clip$spec9` 调用 place 被设成 caller 区 r1 的 splice 值 gate N37；defun `main` 错误对 (3,21)， println 语句失去 place/order（`sync=[]`）。
+- 放行后按序：① 提交 4 内 H2/H3/H4 三探针定位 → 最小修（设计判断则按 D-1231-41 报根因+两案）；② A/D 6 条旧底 `6e27` 归属（`git checkout 6e279c412a -- src` 21 dirty + 5 plan `-AllowDirty` 点名）；③ ast 行规则 29 已备（新增 case 记录，不改期望）；④ 整理 1–2 笔——**Lead 定：标题改 Conventional（本地未推枝，合并中间态允许改写/压笔）**；⑤ 换底 `ae04ab8efa`（届时应含 1324 等）→ 全量 `-Changed` 对 422 表 → 四后端 → 规则 29/30 → 树净/底/尖/merge-tree → 交回。
