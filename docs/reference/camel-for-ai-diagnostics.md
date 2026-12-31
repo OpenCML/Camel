@@ -62,7 +62,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 278
+**Semantic — errors** (`SemanticDiag`) — 279
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -188,6 +188,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `EnumVariantNameNotConstant` | The key '{0}' of an 'E::[...]' variant is not known when the function is compiled. |
 | `StaticFieldNameInDimension` | The name '{0}' is a field name in this 'static for', not a number: a dimension expression may write the round's number only when the walk is over a tuple or a constant sequence. |
 | `StaticLoopSequenceNotKnown` | The sequence of a 'static loop' must be known when the function is compiled: '{0}' is not. |
+| `TooManyStaticRounds` | A loop evaluated ahead of time needs {0} rounds, more than the limit of {1} rounds ('{2}'). |
 | `StaticHeadNameCount` | The head of this loop names {0} things; '{1}' gives {2} for each round. |
 | `RestParameterNotLast` | The rest parameter '..{0}' must be the last parameter. |
 | `RestParameterTypeNotSupported` | The rest parameter '..{0}' cannot write a type. |

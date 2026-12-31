@@ -10817,7 +10817,17 @@ A loop evaluated ahead of time needs {0} rounds, more than the limit of {1} roun
 A 'static' call, a 'static for'/'static loop' and the known part of a 'static' expansion are computed while the graph is built, and their loops are unrolled where they stand. One limit and one default cover both 'std::macro' and build-time evaluation: set it with '--max-static-rounds <n>' (default 1000000, 1 to 2^40). A loop a build-time position must evaluate past the limit is a compile-time error; a known computation in a 'static' expansion that goes over it is left for run time.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/compile/static_expansion/static_loop_round_limit.cml`, run as `camel test/cases/compile/static_expansion/static_loop_round_limit.cml`)
+
+```camel
+func sum_range() => int {
+    return (static loop acc = 0 for i in 0..10000000000 do acc + i)->last_or<0>
+}
+
+func main() sync {
+    println(sum_range())
+}
+```
 
 ### ExitInUnusedBranch
 
