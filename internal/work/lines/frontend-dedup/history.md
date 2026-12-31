@@ -1245,3 +1245,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - D-142：428 钉死不发布，余下合并不等它；merge-seat-1 空着照常编，1338、1317 交回哪条编哪条，修 16 条三笔（1343+1340、1342、1344）一交回插最前；交回发 seat-1（抄 seat-2）。
 
 ## 2026-12-31T17:26+08:00 关卡 C-1216-1279（65818f32aa）：第六批 1279 落 65818f32aa；6527/6490/25（9 表内+16 底红）；4 文件 +415/−156；NEW 0；AST/traces/guards/merge-tree 齐；卡关
+
+## 2026-12-31T17:58+08:00 **1339 ①② 读数；1339 四修三件落；1339 ④ 口径**
+- 1339 ①②（lane-kernel-tidy）：枝尖 3a1f68a432a，31 点名目标四后端 run `20261231_172217_18144_xn0r`：6527/6490/25/12；25=9 表内+16 底红（1342 blocks×4、1343 callback×8、1344 unwrap×4）→ 对 426/427 NEW 0；provenance tip 3a1f68a；split build 48.7 s/test 615.1 s；sha256 da77bf6a8ace；证据 fetched/xn0r/reds.txt；交回页 D:\Temp\c1339-handback1.md。
+- 1344 归因：9bf（1301 批）三计划 222/222 四后端绿（run `20261231_173540_49144_9ynn`）→ 非 1301；1330 单独 ee2033109e 在跑；静态指 1330 setArmResult/coerceArmExit（null 臂 Void × int?! → int?!? → maybe(3)!=int??）；拟在 builder_control.cpp 同 1339 枝第二笔修（详见 defects history）。
+- 1339 四修（lane-fmt）：三件已落 `0d4992357b`（检查器记录/删建图器副本/合位置循环；shape_inference、rulesets、overloads、generics、function_values、with、surface、operators 等 16 计划 0 red），正在起 `-Changed` 四后端；④ stdlib 冷编三数：历史无 1301 前/后 52 单位冷编数，已给口径（前=15579c、后=0c485/9bf、本卡后=1339 枝，同机交替，52 单位冷编 CPU 中位；wall 一并报），数出来随交回，不单开枝。

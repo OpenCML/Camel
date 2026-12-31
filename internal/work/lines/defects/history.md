@@ -3090,3 +3090,10 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 - **1340**：原 state 形状不复现；新形状（`resource r overwriting`；`faulting_write()` uses `[var r,var console]` 内 `println(100/zero)`；`bump(false)` 推断签名带 r overwriting 写；`read_r()` 读 r）现尖输出 `before\nr\n`（应只 `before`）；② star-write 用例红 4/4；改 `call_write_is_not_covered.cml` 录 AST、跑 `compile.read_dependency` 后修 `builder_resources.cpp`；`resources.cn.md` §7 同枝加 D-136 句。
 - **D-142**：428 钉死，余下合并不等；merge-seat-1 空着照常编；1338、1317 交回哪条编哪条；修 16 条三笔优先；1343+1340 同笔交回发 seat-1（抄 seat-2）。
 - 1280 三形状根因（jvp 终端 tuple vs pair、两循环分支 enum、fold 循环线性半）在 lane-grad-slow；1269 D-137 在 lane-exec-unify。
+
+## 2026-12-31T17:58+08:00 **1342 交回；1344 9bf 绿、因指 1330；1284 按 D-141 查形状**
+- 1342 交回（lane-rule-engine-b；枝 `lane/C-1216-1342-blocks-void` @`6b5a30689a`，基 0c485，2 文件；树净，merge-tree 对 65818f rc=0）：`-Changed -Backends all` run `20261231_173513_47496_a9hx`（基 0c485，选 decorators+parse/frontend）=150/150/0，blocks.nvm/fvm/jit/prl + blocks.trees 全 PASS，`[NEW] 0` 对 427；ast-hashes exit 0；provenance tip/sha/dirty 齐。规则 29：`blocks.cml` same_var 旧 `(var v:int)=>int`→新 `(var v:int)=>void`（收/交回），期望不变（15 15），依据 statements.cn.md §3.1 L68+§6 L185；不动检查器。已发 seat-1（抄 seat-2）；排第八批最前（与 1343+1340、1344）。
+- 1343 归因更新（lane-graph-fuse）：1154 的 -Changed 三计划**选中、开跑、没出红**（run q7vh：effects_syntax 148/148、unwrap 36/36、decorators 38/38；26 红全旧表）；1154 枝尖 8/8 绿、15579c 绿、0c 红 → 引入只在 1301(6ac) 或 1330/交互；6ac 安装不在搜索路径，已同意在 6ac overlay 上 `-Build` 一次点名两例 8 条做 A/B；1343 仍最急、先逐遍定位丢边、修在丢边处、不许去掉 overwriting；1340 补丁存 D:\Temp\c1216-1340-code-wip.patch。
+- 1344 归因（lane-kernel-tidy）：9bf（1301 批）三计划 222/222 四后端绿（run `20261231_173540_49144_9ynn`）→ 非 1301；`ee2033109e`（1330 单独）在跑；静态指 1330 `setArmResult`/`coerceArmExit`：`if n > 5 then null else n` 在 `int?!` 位，null 臂成 Void，`joinTypes(Void,int?!)=int?!?`，`maybe(3)!`=`int??`；拟在 `builder_control.cpp` 同 1339 枝第二笔修（等 1330 单独确认；已让 1330 车道 1284 别碰该文件）。
+- 1284（lane-rule-engine-b）：裁用例那笔已 reset 回 0c485（未推未交）；按 D-141 查 `gradientSignature` 的 sourceClause/pureClause 为什么 jgir 派生图 `__g_745__/__g_751__` 无子句、`step/train_loop` 推成 any unknown；查清形状即报；不裁用例、修在造签名处。
+- 1154 车道 -Changed 三计划答复：选中、开跑、没出红；1330 车道答复：选中且开跑，取消前已出 12 红未在交回报（选择器没错，漏在取消读数未交回）。

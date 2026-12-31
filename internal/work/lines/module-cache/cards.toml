@@ -21,8 +21,8 @@ done = "三笔交回（先①一笔）；文字扫描函数 0；module_cache 各
 
 [[card]]
 id = "C-1216-1291"
-do = "坏 sig 记录 decline 后由源编译改写，回写行仍用旧类型索引而 body 类型表已新 → 下一跑仍 decline 再重编（1265 发现，疑既有问题）。核成因（源编译后重写记录/类型表索引对齐），修或按既有缺陷归因。"
-done = "成因原文或对照读数；修后坏记录→未命中+原因+源回退三条用例过且下一跑命中；或按规格/既有问题记账；-Changed NEW 0；树净/底/尖。"
+do = "1291 坏记录永不命中（1265 发现）：坏 body 类型表 sig → facts 每跑 decline、源重编；takeContextUnitBodyHit 只验接口字节/指纹、不验声明行 sig 项对 body 类型表 → 接受坏 body hit、finishUnitCache 早退不重写，坏表留盘。修：接受 body 前用 facts 同套行校验核对 rows 对 hit.body.typeTable；不一致即不命中→源编译→写一致记录→下跑命中。"
+done = "成因原文；修后坏记录→未命中+原因+源回退，随后再跑命中（cache.hit、0 decline、0 parse/gct lib）；-Changed NEW 0（16 底红剔除）；规则 29/30；树净/底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1346"
