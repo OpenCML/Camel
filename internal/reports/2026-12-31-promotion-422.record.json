@@ -1,7 +1,7 @@
 {
   "kind": "promotion",
-  "promotion": 421,
-  "tip": "6917e291dbde1f82bb876cc0955cf8ecf0e9ba06",
+  "promotion": 422,
+  "tip": "d0978ea74668a8f98038d8a4b243766fed7819c2",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
@@ -586,10 +586,10 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 556,
-    "hash": "da9b38dd296df41d2a5abe7acd557a60e1761a2b7735014eded4dc3f5635d514"
+    "hash": "99a320b72825e0ba1c1fc5490f85bff4182201f48fbc0725f45253b5bc903ab1"
   },
   "jobs": 16,
-  "measured_at": "2026-12-30T23:56:36.842Z",
+  "measured_at": "2026-12-31T01:38:02.914Z",
   "readings": {
     "total": 6908,
     "pass": 6814,
@@ -610,7 +610,7 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-31-promotion-420-reds.tsv",
+    "against": "2026-12-31-promotion-421-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -630,12 +630,12 @@
       "opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable",
       "transforms open_shape_loop_round_counts.nvm"
     ],
-    "unread_note": "baseline read all, this reading read fvm; 8 red copies of the baseline were not read here and are not in the comparison",
+    "unread_note": "baseline read fvm, this reading read fvm; 8 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-31-promotion-421-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-31-promotion-422-reds.tsv"
   },
   "gpu": {
     "read": true,
@@ -643,7 +643,7 @@
     "not_run": [],
     "total": 212,
     "skipped": 58,
-    "against": 420,
+    "against": 421,
     "new_reds": [],
     "no_longer_red": []
   },
@@ -659,21 +659,21 @@
   "compile": {
     "config": "Release",
     "exit": 0,
-    "seconds": 158
+    "seconds": 147
   },
-  "red_table": "internal/reports/2026-12-31-promotion-421-reds.tsv",
+  "red_table": "internal/reports/2026-12-31-promotion-422-reds.tsv",
   "red_table_rows": 30,
-  "durations_file": "internal/reports/2026-12-31-promotion-421-durations.tsv",
-  "durations_on": "record/promotion-421-6917e291dbde",
-  "next_promotion_compares_against": "internal/reports/2026-12-31-promotion-421-reds.tsv",
-  "cards_read_at": "6917e291dbde1f82bb876cc0955cf8ecf0e9ba06",
+  "durations_file": "internal/reports/2026-12-31-promotion-422-durations.tsv",
+  "durations_on": "record/promotion-422-d0978ea74668",
+  "next_promotion_compares_against": "internal/reports/2026-12-31-promotion-422-reds.tsv",
+  "cards_read_at": "d0978ea74668a8f98038d8a4b243766fed7819c2",
   "cards_at_publish": {
-    "read_at": "6917e291dbde1f82bb876cc0955cf8ecf0e9ba06",
+    "read_at": "d0978ea74668a8f98038d8a4b243766fed7819c2",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "22787cddeed6a240d6529f5c922e1ac3a32f48ff",
-  "pushed_develop_sha": "6917e291dbde1f82bb876cc0955cf8ecf0e9ba06",
+  "develop_before": "6917e291dbde1f82bb876cc0955cf8ecf0e9ba06",
+  "pushed_develop_sha": "d0978ea74668a8f98038d8a4b243766fed7819c2",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
