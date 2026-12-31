@@ -3192,3 +3192,8 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 - 决策者：1356 先修同意、不回退；它就是 1354 要除的病——建图器按自己判断写等待边、运行侧 readsWaitOnWrite 又按资源重推，两边对“说不清资源的写”答得不同，等待边被当成第二条链。短修只对齐判断：说不清资源的调用（按类型拿句柄那种）两侧读**同一个函数**答“是不是对每个资源的写”，不各写一份；`coarseReadsWaitOnWrite` 草稿路一并核；**不放宽提交检查**。
 - **新判据**：凡动 builder_resources、draft、draft_inline、resources 的，交回须“标准库全部模块编一遍零失败”。现成命令：`node scripts/collect-out.js build`（构建末步；`npm run build` 也跑它）；成功印 `Pre-generated N standard-library cache file(s) beside out/<tag>/stdlib`，失败只 warn `[collect-out] the standard-library cache was not pre-generated: N module(s) did not compile (…)` 且 exit 0；合并前检查=扫构建日志无这句 warn（merge-seat-2 在 batch10.log 里靠它发现）。`compile.module_cache_stdlib_imports` 计划不挡（无记录模块三跑一致即过）。
 - 1356 交回→单枝批先合→430；之后 lane-graph-fuse 补 1156 uses * 例，**然后 1354 马上做**（贴了“这条判断整个不需要”）。1357 先别二分：现尖点名跑 6 例（nest_square/cube/named/lambda/hessian/quartic）；绿→并 1348 销卡；还红→先看 1356 族再查批九。429 已自然收场（new red 210、0 新崩溃、未发布）；整套新红表在 reports\2026-12-31-promotion-429-reds.tsv，全名 D:\Temp\merge-seat-1\promotion-429-newreds.txt。已转 lane-graph-fuse / lane-exec-unify / merge-seat-2。
+
+## 2026-12-31T19:36+08:00 D-1231-160：GPU 94 红不按负载、不进例外；430 起前确认标准库编不过模块数=0
+- 429 两点：①`compile.effects_syntax callback.write_through_parameter_opt` ×4 并入 1356——同意。②**GPU 94 红先不按机器负载算、一条都不进例外表**（427/428 这层零红，负载高是常态；stdlib 51 模块编不过，GPU 计划同样要用）：merge-seat-1 从 429 现有日志逐条取第一行报错归类报数、不重跑；标准库那条的归 1356；真显存不足/超时单列条数；430 的 GPU 层再看。
+- **430**：照默认——1356 单枝落点一到就起，不等批十二、1269、1355；**起之前确认构建日志里标准库编不过的模块数=0**（`[collect-out] … N module(s) did not compile` 不出现 / `Pre-generated N …` 在），不是 0 就别起。
+- frontend-dedup 常驻线暂一条可以，1348 落地后回去。D-159 仍有效（1356 短修范围、标准库全编零失败判据、1357 先现尖点名 6 例）。已转 merge-seat-1 / merge-seat-2。
