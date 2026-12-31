@@ -1,0 +1,21 @@
+/**
+ * An inlined body writes two references and reads nothing between the writes: the two writes stand
+ * on different resources, so neither orders the other. The reads written after the call read each
+ * resource once and wait on the write that made it; inlining the call must carry each read's wait
+ * to the body's write -- every write the body ends in, not only the last one of them.
+ */
+
+import state
+
+func write_two(first: int&, second: int&, v: int) => int sync {
+    state::set(first, v)
+    state::set(second, v + 1)
+    return v
+}
+
+func main() sync {
+    let first = state::ref(0)
+    let second = state::ref(0)
+    let written = write_two(first, second, 7)
+    println(written, state::get(first), state::get(second))
+}

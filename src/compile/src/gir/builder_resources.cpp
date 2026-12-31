@@ -59,6 +59,11 @@ struct ResourceKey {
     std::string key;
     sem::AccessMode mode = sem::AccessMode::ReadModifyWrite;
     sem::ResourceModifiers modifiers;
+    // The reference value the access goes through (resources.cn.md 7: "对同一个引用值"): the
+    // parameter or capture port, or the node that made the handle; unset for an ambient resource
+    // and for a parameter the key already pins. Two accesses cover one another only through one
+    // value: two same-typed references are one key here (they may be one box) but two values.
+    std::optional<draft_node_ref_t> root;
 };
 
 struct ResourceKeys {
@@ -72,13 +77,43 @@ struct ResourceKeys {
     std::optional<sem::AccessMode> anyResource;
 };
 
+// One write on one resource in one block, with what the write said about itself and where it was
+// written. `covered` is not a fact about the write alone: a later write through the same reference
+// value, itself directly written in this block, overwrites it with `overwriting`
+// (`overwrites` below), and from then on no read reads it.
+struct WriteAccess {
+    draft_node_ref_t node = 0;
+    sem::AccessMode mode  = sem::AccessMode::Read;
+    sem::ResourceModifiers modifiers;
+    std::optional<draft_node_ref_t> root;
+    // Written directly in this block, not a region an owner node stands for in it: only a write
+    // written here can cover or be covered (resources.cn.md 7: "两次写与读须直接写在同一个区域
+    // 里").
+    bool direct = false;
+    // A later write covers this one: it is not read by a read after that write.
+    bool covered = false;
+};
+
+// Whether `later` covers `earlier` (resources.cn.md 7, reference: evaluation 6.9): the later
+// write's declared law is `overwriting`, both writes are written directly in the block, and both
+// go through one reference value -- two same-typed references are not one. The one answer: the
+// ordering asks it for each write a read would wait on, and the dead-store elimination the
+// document names as the reason for the rule asks the same question of the write it would remove.
+bool overwrites(const WriteAccess &earlier, const WriteAccess &later) {
+    return later.direct && later.modifiers.overwriting && earlier.direct &&
+           earlier.root == later.root;
+}
+
 // What the positions of a `sync` block's chain would ask -- one statement follows the other -- is
 // not repeated here: this only says which effects touch one resource, and the chain keeps its own
 // statement order. An effect whose reach cannot be placed is ordered against everything, the way
 // an undeclared operator is read as touching "全局" (design principles 3.3).
-ResourceKeys resourceKeysOf(const camel::core::sem::ResourceSignature &reach) {
+ResourceKeys resourceKeysOf(
+    const camel::core::sem::ResourceSignature &reach,
+    const std::vector<sem::ResourceModifiers> &paramModifiers) {
     ResourceKeys out;
-    for (const auto &use : reach.params) {
+    for (size_t at = 0; at < reach.params.size(); ++at) {
+        const auto &use = reach.params[at];
         // One key names one resource, the same `(index, class, name)` this file's `uniteReach` and
         // `addParamUse` keep the identity of: a `var` parameter carries the cell it names and the
         // handle that cell holds as two entries (`sem::ResourceSignature::ParamUse`), and they are
@@ -88,7 +123,8 @@ ResourceKeys resourceKeysOf(const camel::core::sem::ResourceSignature &reach) {
         // The mode is not part of the key (read and write of one resource are one key), but the
         // walk needs it to tell a read after a write from a write after a read or a write after a
         // write: the first is a sync edge, the other two order edges (evaluation 6.9). The
-        // modifiers stay off the key for the same reason.
+        // modifiers stay off the key for the same reason; they are carried beside it: the key
+        // already pins the parameter, so it is one reference value and needs no root.
         out.keys.push_back(
             ResourceKey{
                 .key = std::format(
@@ -96,10 +132,13 @@ ResourceKeys resourceKeysOf(const camel::core::sem::ResourceSignature &reach) {
                     static_cast<int>(use.index),
                     static_cast<int>(use.cls),
                     use.name),
-                .mode      = use.mode,
-                .modifiers = {}});
+                .mode = use.mode,
+                .modifiers =
+                    at < paramModifiers.size() ? paramModifiers[at] : sem::ResourceModifiers{}});
     }
     for (const auto &use : reach.ambient) {
+        // An ambient resource is one state with one name; the accesses name the resource itself,
+        // so they are one reference value (unset).
         out.keys.push_back(
             ResourceKey{
                 .key       = std::format("a{}", use.name),
@@ -122,13 +161,15 @@ struct OpenAccess {
     sem::ResourceModifiers modifiers;
 };
 
-// The accesses still free to run in either order on each resource of one block, the latest write
-// of each resource the reads must wait on, and the last effect whose resources could not be named
-// (it stands for all of them). The write is kept apart because the open list drops an access once
-// a later read is ordered after it, while every later read of the resource still waits on it.
+// The accesses still free to run in either order on each resource of one block, every write on each
+// resource in writing order, and the last effect whose resources could not be named (it stands for
+// all of them). The open list drops an access once a later access is ordered after it; a read waits
+// on every write before it that it conflicts with and that no later write covered, so the writes
+// are kept in their own list, the covered ones included (a region's write, stood for by its owner
+// in the block around it, still reaches a read written in that block).
 struct BlockEffectOrder {
     std::map<std::string, std::vector<OpenAccess>> open;
-    std::map<std::string, OpenAccess> lastWrite;
+    std::map<std::string, std::vector<WriteAccess>> writes;
     draft_node_ref_t lastUnnamed = 0;
     /// Whether `lastUnnamed` wrote: an effect that may write anything (`any` or `*`) is a write the
     /// later accesses wait on, while a `*` read only has to stay before the writes after it.
@@ -232,7 +273,8 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
     const auto record = [&](uint32_t blockRegion,
                             draft_node_ref_t stands,
                             const ResourceKeys &named,
-                            bool orderedAtItsRegion) {
+                            bool orderedAtItsRegion,
+                            bool direct) {
         BlockEffectOrder &block = blocks[blockRegion];
         // Each predecessor also says whether the pair wants a sync edge: a read after the write
         // it consumes is ordered by a sync edge, not by an order edge (evaluation 6.9). An order
@@ -259,15 +301,24 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             named.anyResource.has_value() && *named.anyResource != sem::AccessMode::Write;
         if (starReads) {
             // A `*` read reads every resource: it waits (sync) on every write before it, whichever
-            // resource the write named, and on an effect that may have written anything. An earlier
+            // resource the write named, and on an effect that may have written anything (a `*` is
+            // every resource, and a read depends on every earlier write it reads; resources.cn.md
+            // 7, evaluation 6.9). A write a later write covered through the same reference value
+            // is one the read does not see, as for a named read (`covered && direct`). An earlier
             // read needs no edge: a read commutes with a read.
-            for (const auto &entry : block.lastWrite) {
-                if (sem::accessesConflict(
-                        entry.second.modifiers,
-                        entry.second.mode,
-                        sem::ResourceModifiers{},
-                        sem::AccessMode::Read)) {
-                    addBefore(entry.second.node, true);
+            for (const auto &entry : block.writes) {
+                for (const WriteAccess &write : entry.second) {
+                    if (!sem::accessesConflict(
+                            write.modifiers,
+                            write.mode,
+                            sem::ResourceModifiers{},
+                            sem::AccessMode::Read)) {
+                        continue;
+                    }
+                    if (write.covered && direct) {
+                        continue;
+                    }
+                    addBefore(write.node, true);
                 }
             }
             if (block.lastUnnamed != 0 && block.lastUnnamedWrites) {
@@ -289,81 +340,111 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             }
         } else {
             for (const ResourceKey &key : named.keys) {
-                if (key.mode != sem::AccessMode::Read) {
+                // Every read waits on the writes before it on the resource: every one it conflicts
+                // with and that no later write covered (resources.cn.md 7). The read happens only
+                // when each write it reads has completed, so its state is the whole of them and
+                // no record is missing; each write is a sync predecessor of its own (evaluation
+                // 6.9). A write only keeps its place after the writes and the reads before it, by
+                // an order edge. The pair rule is asked once (`sem::accessesConflict`): two calls
+                // on one `unordered` resource keep no written order, and an access that merely
+                // reads and writes its own state does not consume the version another call left.
+                const bool readsResource  = key.mode != sem::AccessMode::Write;
+                const bool writesResource = key.mode != sem::AccessMode::Read;
+                if (writesResource) {
                     // A `*` read before it read every resource this write writes: the write keeps
                     // its place after it.
                     for (const draft_node_ref_t read : block.anyReads) {
                         addBefore(read);
                     }
                 }
-                const auto found = block.open.find(key.key);
+                const auto writes = block.writes.find(key.key);
+                auto found        = block.open.find(key.key);
+                if (readsResource) {
+                    if (writes != block.writes.end()) {
+                        for (const WriteAccess &write : writes->second) {
+                            if (!sem::accessesConflict(
+                                    write.modifiers,
+                                    write.mode,
+                                    key.modifiers,
+                                    key.mode)) {
+                                continue;
+                            }
+                            // A write the read does not see -- written directly in the block and
+                            // covered by a later write through the same reference value, itself
+                            // written directly in the block -- is not a predecessor: the writes
+                            // that cover it carry its place to the read. A read that only stands
+                            // for a region's effect (the owner node of an arm or a loop part in
+                            // this block) has no such exception (resources.cn.md 7: the two
+                            // writes and the read must be written directly in one region), so it
+                            // still waits on the covered write.
+                            if (write.covered && direct) {
+                                continue;
+                            }
+                            addBefore(write.node, true);
+                        }
+                    }
+                }
+                if (writesResource) {
+                    // A write after a write, and a write after a read: an order edge from every
+                    // earlier access it conflicts with that still stands in the open list (the
+                    // newest of each unordered group). A read-modify-write or an atomic update
+                    // also reads the resource: the sync edge to the writes before it was added
+                    // above, and the order edge here is the same pair, not a second one.
+                    if (found != block.open.end()) {
+                        for (const OpenAccess &previous : found->second) {
+                            if (sem::accessesConflict(
+                                    previous.modifiers,
+                                    previous.mode,
+                                    key.modifiers,
+                                    key.mode)) {
+                                addBefore(previous.node);
+                            }
+                        }
+                    }
+                    WriteAccess made{
+                        .node      = stands,
+                        .mode      = key.mode,
+                        .modifiers = key.modifiers,
+                        .root      = key.root,
+                        .direct    = direct};
+                    auto &kept = block.writes[key.key];
+                    for (WriteAccess &write : kept) {
+                        if (overwrites(write, made)) {
+                            write.covered = true;
+                        }
+                    }
+                    kept.push_back(made);
+                }
+                // The accesses that stay unordered stand for the resource now, together with this
+                // one: an edge to the newest alone would let the older ones run after something
+                // that must follow all of them. A write follows the reads it conflicts with, so
+                // those leave the open list; a read keeps its place there for the writes after it
+                // and waits on the writes before it above.
                 if (found == block.open.end()) {
                     // The first effect on this resource in the block: it has nothing to be ordered
-                    // after, and it is the access that stands for the resource until something that
-                    // must follow it is written. Leaving it out would let the next effect on the
-                    // resource find no predecessor and take no edge to it.
+                    // after, and it is the access that stands for the resource until something
+                    // that must follow it is written. Leaving it out would let the next effect on
+                    // the resource find no predecessor and take no edge to it.
                     block.open.emplace(
                         key.key,
                         std::vector<OpenAccess>{OpenAccess{
                             .node      = stands,
                             .mode      = key.mode,
                             .modifiers = key.modifiers}});
-                    if (key.mode != sem::AccessMode::Read) {
-                        block.lastWrite[key.key] = OpenAccess{
-                            .node      = stands,
-                            .mode      = key.mode,
-                            .modifiers = key.modifiers};
+                } else {
+                    std::vector<OpenAccess> keep;
+                    for (const OpenAccess &previous : found->second) {
+                        if (!sem::accessesConflict(
+                                previous.modifiers,
+                                previous.mode,
+                                key.modifiers,
+                                key.mode)) {
+                            keep.push_back(previous);
+                        }
                     }
-                    continue;
-                }
-                // Every read waits on the latest write, even when a read already followed that
-                // write and took its place in the open list. The wait is sync so the write's fault
-                // keeps the read from running (evaluation 6.9); a write only keeps its place and
-                // updates the latest write the next read waits on. A pair the resource declares
-                // may stand in either order does not wait: two calls on one `unordered` resource
-                // keep no written order, and an access that merely reads and writes its own state
-                // does not consume the version another call left (the pair rule is the same one
-                // the open list asks just below).
-                const bool readsResource = key.mode != sem::AccessMode::Write;
-                if (readsResource) {
-                    const auto lastWrite = block.lastWrite.find(key.key);
-                    if (lastWrite != block.lastWrite.end() && sem::accessesConflict(
-                                                                  lastWrite->second.modifiers,
-                                                                  lastWrite->second.mode,
-                                                                  key.modifiers,
-                                                                  key.mode)) {
-                        addBefore(lastWrite->second.node, true);
-                    }
-                }
-                std::vector<OpenAccess> keep;
-                for (const OpenAccess &previous : found->second) {
-                    // An edge joins the two unless the resource declares they may be ordered either
-                    // way: the pair rule, asked once (`sem::accessesConflict`), so the two
-                    // statements cannot be read in an order that leaves the pair free.
-                    if (!sem::accessesConflict(
-                            previous.modifiers,
-                            previous.mode,
-                            key.modifiers,
-                            key.mode)) {
-                        keep.push_back(previous);
-                        continue;
-                    }
-                    // Read after write: the read consumes the version that write left, so the
-                    // pair is joined by a sync edge (evaluation 6.9). A write after a read or a
-                    // write after a write only has to keep its place: an order edge.
-                    const bool readAfterWrite = key.mode != sem::AccessMode::Write &&
-                                                previous.mode != sem::AccessMode::Read;
-                    addBefore(previous.node, readAfterWrite);
-                }
-                // The accesses that stay unordered stand for the resource now, together with this
-                // one: an edge to the newest alone would let the older ones run after something
-                // that must follow all of them.
-                keep.push_back(
-                    OpenAccess{.node = stands, .mode = key.mode, .modifiers = key.modifiers});
-                found->second = std::move(keep);
-                if (key.mode != sem::AccessMode::Read) {
-                    block.lastWrite[key.key] =
-                        OpenAccess{.node = stands, .mode = key.mode, .modifiers = key.modifiers};
+                    keep.push_back(
+                        OpenAccess{.node = stands, .mode = key.mode, .modifiers = key.modifiers});
+                    found->second = std::move(keep);
                 }
             }
             addBefore(block.lastUnnamed);
@@ -410,13 +491,10 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                 continue;
             }
             if (predecessor.sync) {
-                // A read that already has a sync predecessor is ordered by the chain or by the
-                // wait that gave it that place; its read edge to the write is then either the
-                // same edge or already implied by a sync path. A non-gate statement can have
-                // only one sync predecessor, so the chain's edge is not replaced.
-                if (!draft.syncInputsOf(nodeIdOf(target)).empty()) {
-                    continue;
-                }
+                // A read waits on each write it reads, each by its own sync edge (resources.cn.md
+                // 7, evaluation 6.9): the chain's edge to the previous statement stays beside them
+                // -- the statement order is not a second reading of the waits, and the read runs
+                // only when every write before it completed.
                 linkNodes(LinkType::Sync, source, target);
                 continue;
             }
@@ -471,13 +549,13 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             if (callTakesHandleByType) {
                 return true;
             }
-            std::vector<std::string> keys;
-            const auto reach = nodeReachOf(graph, id, &keys);
+            NodeOrdering callOrdering;
+            const auto reach = nodeReachOf(graph, id, &callOrdering);
             if (!reach.has_value()) {
                 return false;
             }
             return std::ranges::any_of(
-                       keys,
+                       callOrdering.keys,
                        [](const std::string &key) { return key.starts_with("H"); }) ||
                    std::ranges::find(reach->anyOf, sem::ResourceClass::Handle) !=
                        reach->anyOf.end();
@@ -493,14 +571,13 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         if ((!isEffectNode(graph, node) && !declaresAccesses) || !takesAnOrder(node)) {
             continue;
         }
-        std::vector<std::string> valueKeys;
-        std::vector<sem::AccessMode> valueModes;
-        const auto reach = nodeReachOf(graph, id, &valueKeys, &valueModes);
+        NodeOrdering ordering;
+        const auto reach = nodeReachOf(graph, id, &ordering);
         ResourceKeys named;
         if (reach.has_value()) {
-            named = resourceKeysOf(*reach);
-            for (size_t at = 0; at < valueKeys.size(); ++at) {
-                std::string &key = valueKeys[at];
+            named = resourceKeysOf(*reach, ordering.paramModifiers);
+            for (size_t at = 0; at < ordering.keys.size(); ++at) {
+                std::string &key = ordering.keys[at];
                 if (key.empty()) {
                     // A handle access the walk cannot pin to one box reaches any resource of its
                     // class, the way an undeclared operator does (design principles 3.3).
@@ -511,27 +588,43 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                 // orders the pair. The access itself is still a read or a write (design
                 // principles 3.3), so the key carries the mode the walk recorded: a read has to
                 // follow the write before it by a sync edge, and a write has to follow the read
-                // before it by an order edge (reference: evaluation 6.9).
-                const auto mode =
-                    at < valueModes.size() ? valueModes[at] : sem::AccessMode::ReadModifyWrite;
-                named.keys.push_back(ResourceKey{.key = std::move(key), .mode = mode});
+                // before it by an order edge (reference: evaluation 6.9). The law the access was
+                // written with and the reference value it went through travel beside the key:
+                // only a write of one reference value covers an earlier write of it.
+                const auto mode = at < ordering.modes.size() ? ordering.modes[at]
+                                                             : sem::AccessMode::ReadModifyWrite;
+                named.keys.push_back(
+                    ResourceKey{
+                        .key       = std::move(key),
+                        .mode      = mode,
+                        .modifiers = at < ordering.modifiers.size() ? ordering.modifiers[at]
+                                                                    : sem::ResourceModifiers{},
+                        .root = at < ordering.roots.size() ? ordering.roots[at] : std::nullopt});
             }
-            // One key per resource, however many of a node's accesses name it. A declaration's
-            // record stays the one that answers for the order; two accesses of one node on the same
-            // key with different modes -- a call that reads and writes two same-typed handle
-            // parameters of one box -- take the wider mode, the same rule the effect checker uses
-            // when it merges two uses of one resource.
+            // One key per resource and reference value, however many of a node's accesses name
+            // it: a declaration's record stays the one that answers for the order; two accesses
+            // of one node on the same key and the same value with different modes take the wider
+            // mode and the union of the laws, the same rule the effect checker uses when it
+            // merges two uses of one resource. Two same-typed references are two values (the key
+            // is one because they may be one box) and stay two entries: only an access through
+            // one value covers an earlier write through it.
             std::stable_sort(
                 named.keys.begin(),
                 named.keys.end(),
                 [](const ResourceKey &left, const ResourceKey &right) {
-                    return left.key < right.key;
+                    if (left.key != right.key) {
+                        return left.key < right.key;
+                    }
+                    return left.root < right.root;
                 });
             std::vector<ResourceKey> merged;
             merged.reserve(named.keys.size());
             for (ResourceKey &key : named.keys) {
-                if (!merged.empty() && merged.back().key == key.key) {
+                if (!merged.empty() && merged.back().key == key.key &&
+                    merged.back().root == key.root) {
                     merged.back().mode = sem::uniteAccess(merged.back().mode, key.mode);
+                    merged.back().modifiers =
+                        sem::uniteModifiers(merged.back().modifiers, key.modifiers);
                     continue;
                 }
                 merged.push_back(std::move(key));
@@ -551,7 +644,7 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         // here, and then on the node owning each region it lies in, in the block that region sits
         // in (the same two depths `runtime::orderIncomplete` pairs).
         uint32_t block = runtime::controlRegionOf(draft, id);
-        record(block, id, named, false);
+        record(block, id, named, false, true);
         for (size_t steps = 0; block != 0 && steps <= draft.regionCount(); ++steps) {
             const auto &region = draft.region(block);
             if (region.owner == 0) {
@@ -561,7 +654,7 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             if (outer == block) {
                 break;
             }
-            record(outer, region.owner, named, true);
+            record(outer, region.owner, named, true, false);
             block = outer;
         }
     }
@@ -588,7 +681,6 @@ std::vector<camel::source::origin_id_t> Builder::unpromisedEffectOrigins(
         const auto reach = nodeReachOf(
             graph.get(),
             id,
-            nullptr,
             nullptr,
             std::nullopt,
             /*withoutOpenCallback=*/true,

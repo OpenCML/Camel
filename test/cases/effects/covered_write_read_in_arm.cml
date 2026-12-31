@@ -1,0 +1,24 @@
+/**
+ * A read written inside a branch arm does not enjoy the covered-write exception (resources.cn.md
+ * 7: the two writes and the read must be written directly in one region). The body writes
+ * `counter` twice and the second `set` covers the first; the arm's read is written in the arm's
+ * block, not in the block around the arm, so it still waits on the covered write. That write
+ * computes a fault, so the arm does not run and its read does not print; the run faults.
+ */
+
+import state
+
+func read_in_arm(flag: bool) {
+    let counter = state::ref(0)
+    let zero = 0
+    state::set(counter, 100 / zero)
+    state::set(counter, 1)
+    if flag then {
+        println(state::get(counter))
+    }
+}
+
+func main() {
+    println('before')
+    read_in_arm(true)
+}

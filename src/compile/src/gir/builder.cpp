@@ -2158,8 +2158,13 @@ void Builder::buildFuncBody(
         }
         node_handle_t bodyResult = visitBodyNode(gct->at(1));
         // A body whose value was dropped declares none, so there is no declared type to hold its
-        // nothing against: the origin is left out for it (see `setBodyResult`).
-        setBodyResult(graph, dropped ? nullptr : bodyResult, dropped ? 0 : gct->at(1)->origin());
+        // nothing against: the origin is left out for it (see `setBodyResult`). The body's block
+        // type is the checker's record: a tail assignment gives none, and the body gives none.
+        setBodyResult(
+            graph,
+            dropped ? nullptr : bodyResult,
+            dropped ? 0 : gct->at(1)->origin(),
+            dropped ? nullptr : typedTypeOf(gct->at(1)));
         // The captures the body made are complete now: a name it bound and never read is no
         // capture of the closure (design principles 3.5).
         pruneUnusedCaptures(graph);

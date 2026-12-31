@@ -11606,14 +11606,18 @@ struct TypeChecker::Impl {
             }
         }
         // The block's value type: `void` when nothing takes its value, otherwise the type its
-        // last value statement records (a name, a call or a `return` has none yet).
+        // last value statement records (a name, a call or a `return` has none yet). An assignment
+        // is a statement and has no value (design principles 3.5; statements 4): a block that ends
+        // in one gives nothing, the rule for every block -- a function body, an arm, a loop body,
+        // a lambda, a `sync` block.
         Type *blockType = nullptr;
         if (valueDropped || (tailExpected != nullptr && takesNoValue(tailExpected)) ||
             (place.expected != nullptr && takesNoValue(place.expected))) {
             blockType = Type::Void();
         } else {
             if (const gct::node_ptr_t tail = blockTailStatement(node); tail != nullptr) {
-                blockType = recordedValueTypeOf(tail);
+                blockType = tail->type() == gct::NodeKind::ASSIGN ? Type::Void()
+                                                                  : recordedValueTypeOf(tail);
             }
         }
         if (blockType != nullptr) {

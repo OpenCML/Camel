@@ -942,13 +942,15 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     const auto cell = [](AccessMode mode) {
         return operandAccess(ResourceClass::Variable, 0, mode);
     };
-    // The assignments: `=` stores its second operand into the cell. What a store gives is the
-    // version of the variable -- the cell itself (design principles 2.1: a write produces this
-    // version's cell, and the value it wrote is its second operand, where a position that wants
-    // the value takes it) -- so the result names operand 0, the cell, and never the value written
-    // or an object that value holds. The cell is the resource: two writes of one variable are one
-    // resource and two variables are two (design principles 3.3 and 3.5), which is what lets a
-    // read of one variable be told from a read of another.
+    // The assignments: `=` stores its second operand into the cell. What a store gives at the graph
+    // level is the version of the variable -- the cell itself (design principles 2.1: a write
+    // produces this version's cell, and the value it wrote is its second operand) -- so the result
+    // names operand 0, the cell, and never the value written or an object that value holds. A
+    // write is a statement with no value in the program (design principles 3.5; statements 4):
+    // this result is the version the write is ordered by, not a value a position takes. The cell
+    // is the resource: two writes of one variable are one resource and two variables are two
+    // (design principles 3.3 and 3.5), which is what lets a read of one variable be told from a
+    // read of another.
     const auto cellResult = [] {
         return ResultAlias{.kind = ResultAlias::Kind::Same, .operand = 0};
     };

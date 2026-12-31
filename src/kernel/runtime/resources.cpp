@@ -26,15 +26,18 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/facts/chain_place.h"
 #include "camel/graph/graph.h"
 #include "camel/graph/graph_view.h"
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/draft.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/reachable.h"
+#include "graph/node_kind_table.h"
 #include "resource_resolution.h"
 
 #include <algorithm>
@@ -2347,6 +2350,230 @@ bool footprintsCommute(
 bool nodeCommutesWithItself(const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t node) {
     const RegionFootprint footprint = footprintOfNode(owner, graph, node);
     return footprintsCommute(owner, graph, footprint, footprint);
+}
+
+bool readsWaitOnWrite(const NodeResources &earlier, const NodeResources &later) {
+    bool waits = false;
+    for (const NodeAccess &done : earlier.accesses) {
+        // Only a write leaves a state a later node can wait on: a read leaves nothing to wait on.
+        if (done.mode == sem::AccessMode::Read) {
+            continue;
+        }
+        // A write of every resource -- a `*` write, or an access of unknown class that may reach
+        // anything -- is a write of each resource: a later read waits on it whichever resource it
+        // names (resources.cn.md 7: `*` is every resource).
+        const bool writesEverything = done.anyValue;
+        for (const NodeAccess &access : later.accesses) {
+            // A later write that does not read the resource is the chain's next statement writing
+            // it, not a read waiting on this write (the pair keeps its order edge). A
+            // read-modify-write or an atomic update reads the state it replaces, so it waits as a
+            // read does. A node that reads one resource and writes another waits on the read's
+            // write all the same: that pair is a sync edge beside the chain link, and the write
+            // pair beside it is not this question.
+            if (access.mode == sem::AccessMode::Write) {
+                continue;
+            }
+            // A read of every resource -- a `*` read, or an access of unknown class that may reach
+            // anything -- reads each resource: it waits on every write before it, which is what a
+            // read does for the resource it reads, and a `*` read reads them all.
+            if (!writesEverything && !access.anyValue) {
+                if (done.resource.cls != access.resource.cls ||
+                    !(done.resource == access.resource)) {
+                    continue;
+                }
+                // An ambient resource is its name alone; any other resource is the value that names
+                // it. A handle is read as the box its declaration names: two values of one
+                // reference type may name one box, so a write through one and a read through the
+                // other are a conflict the body ordered (evaluation 6.8, 6.9: "说不清按可能相同"),
+                // and the edge between them is the read's wait. The reference value decides only
+                // what covers what
+                // (`overwriting`, resources.cn.md 7), which is the builder's question and none of a
+                // sync edge's: an edge a body made already came from that reading.
+                if (done.resource.cls != sem::ResourceClass::Ambient &&
+                    done.resource.cls != sem::ResourceClass::Handle && done.value != access.value) {
+                    continue;
+                }
+            }
+            waits = true;
+        }
+    }
+    return waits;
+}
+
+namespace {
+
+/// The accesses a node stands for in the block it sits in: its own, and, for a node that owns
+/// regions, those of the nodes that sit in them, and of the regions those nodes own, on down. A
+/// region's effects are represented in the block the region sits in by its owner
+/// (docs/design/evaluation/resources.cn.md 7), which is where the builder records a read's wait
+/// from that block's writes; this is the standing `orderStandsOf` walks for the order pairs: a
+/// node stands on its region's owner in the region around it, and on that owner's owner in the
+/// block around that, on down.
+NodeResources standingResourcesOf(
+    const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t node) {
+    const camel::graph::GraphView &view = graph.view();
+    if (!view.contains(node) || view.regionsOwnedBy(node).empty()) {
+        return resourcesOf(owner, graph, node);
+    }
+    NodeResources out;
+    out.accesses = resourcesOf(owner, graph, node).accesses;
+    for (uint32_t region = 0; region < view.regionCount(); ++region) {
+        // The regions whose chain of enclosing regions holds one owned by `node` are the ones
+        // whose nodes stand on it: a region's effects are its owner's in the block around it.
+        bool stands = false;
+        uint32_t at = region;
+        for (uint32_t steps = 0; steps <= view.regionCount(); ++steps) {
+            const camel::graph::RegionRecord one = view.region(at);
+            if (one.owner == node) {
+                stands = true;
+                break;
+            }
+            if (one.parent == camel::graph::kNoRegion || one.parent == at) {
+                break;
+            }
+            at = one.parent;
+        }
+        if (!stands) {
+            continue;
+        }
+        for (camel::graph::NodeRef inner : view.regionNodes(region)) {
+            if (inner == node) {
+                continue;
+            }
+            for (const NodeAccess &access : resourcesOf(owner, graph, inner).accesses) {
+                out.accesses.push_back(access);
+            }
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+/// The regions' answer to whether a sync edge is an inlined body's wait on the statement before the
+/// call (`draft.h` writes what it is): the splice writes that wait for every node the body's own
+/// sync waits do not carry to the statement before the call (`addSpliceOrderEdges`), so a fault in
+/// that statement still stops the body's effects; the body's other effects follow the body's own
+/// chain, so the edge is beside the block's chain and not a link of it, as a read's wait is. One
+/// implementation, `camel::facts::inlinedBodyWait`: the checker, the branch fold,
+/// `readsWaitOnWrite` and the chain's place reading ask that one, so what it starts at is not read
+/// twice.
+bool inlinedEffectWait(const camel::graph::Graph &graph, gc_node_ref_t pred, gc_node_ref_t user) {
+    return camel::facts::inlinedBodyWait(graph.view(), pred, user);
+}
+
+namespace {
+
+/// What one node of a front-end draft may read and write, judged from the operator table alone: the
+/// draft has no program yet and the callers of a direct call cannot be followed. A node the table
+/// cannot place may read and write anything.
+struct CoarseAccesses {
+    std::vector<std::pair<sem::ResourceClass, std::string>> reads;
+    std::vector<std::pair<sem::ResourceClass, std::string>> writes;
+    bool anyRead  = false;
+    bool anyWrite = false;
+};
+
+CoarseAccesses coarseAccessesOf(const GraphDraft &draft, gc_node_ref_t id) {
+    CoarseAccesses out;
+    if (camel::graph::storedKindOf(draft.view().kindOf(id)) != GCNodeKind::Oper) {
+        // A call, a branch, a loop, a gate: what it runs is not in the table here.
+        out.anyRead = out.anyWrite = true;
+        return out;
+    }
+    const camel::core::OperId oper = draft.view().operatorOf(id);
+    const auto *semantics          = camel::core::OperatorTable::instance().semantics(oper);
+    if (oper == camel::core::kNoOper || semantics == nullptr || !semantics->resources ||
+        !semantics->resources->functionSlots.empty() ||
+        (semantics->resources->externalEffect && semantics->resources->accesses.empty())) {
+        out.anyRead = out.anyWrite = true;
+        return out;
+    }
+    for (const sem::ResourceAccess &access : semantics->resources->accesses) {
+        if (access.resource.cls == sem::ResourceClass::Unknown) {
+            out.anyRead = out.anyWrite = true;
+            return out;
+        }
+        if (sem::writes(access.mode)) {
+            out.writes.emplace_back(access.resource.cls, access.resource.name);
+        }
+        if (access.mode != sem::AccessMode::Write) {
+            out.reads.emplace_back(access.resource.cls, access.resource.name);
+        }
+    }
+    return out;
+}
+
+/// The conservative answer for a draft with no program: a node that may write and a node that may
+/// read are taken to wait, which only lets an edge through; the commit's check reads the graph
+/// through its program and answers there.
+bool coarseReadsWaitOnWrite(const GraphDraft &draft, gc_node_ref_t pred, gc_node_ref_t user) {
+    const CoarseAccesses earlier = coarseAccessesOf(draft, pred);
+    const CoarseAccesses later   = coarseAccessesOf(draft, user);
+    if (!later.anyRead && later.reads.empty()) {
+        return false; // the later node writes only: the next statement, not a read
+    }
+    if (earlier.anyWrite && (later.anyRead || !later.reads.empty())) {
+        return true;
+    }
+    if (later.anyRead && (earlier.anyWrite || !earlier.writes.empty())) {
+        return true;
+    }
+    for (const auto &[writtenClass, writtenName] : earlier.writes) {
+        for (const auto &[readClass, readName] : later.reads) {
+            if (writtenClass == readClass && writtenName == readName) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+SyncWaitKind syncWaitOf(
+    const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t earlier,
+    gc_node_ref_t later) {
+    // An effect of an inlined body waiting on the statement written before the call is a wait
+    // beside the chain: the regions say so, and no resource of the two names it.
+    if (inlinedEffectWait(graph, earlier, later)) {
+        return SyncWaitKind::InlinedBody;
+    }
+    const camel::graph::GraphView &view = graph.view();
+    const bool readOnWrite =
+        view.regionsOwnedBy(earlier).empty() && view.regionsOwnedBy(later).empty()
+            ? readsWaitOnWrite(resourcesOf(owner, graph, earlier), resourcesOf(owner, graph, later))
+            : readsWaitOnWrite(
+                  standingResourcesOf(owner, graph, earlier),
+                  standingResourcesOf(owner, graph, later));
+    return readOnWrite ? SyncWaitKind::ReadOnWrite : SyncWaitKind::None;
+}
+
+bool readsWaitOnWrite(
+    const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t earlier,
+    gc_node_ref_t later) {
+    return syncWaitOf(owner, graph, earlier, later) != SyncWaitKind::None;
+}
+
+SyncWaitKind syncWaitOf(const GraphDraft &draft, gc_node_ref_t pred, gc_node_ref_t user) {
+    if (!draft.alive(pred) || !draft.alive(user) || pred == user) {
+        return SyncWaitKind::None;
+    }
+    if (const Program *program = draft.program(); program != nullptr) {
+        const ResourceOwner owner = frozenResourceOwner(*program);
+        return syncWaitOf(owner, draft, pred, user);
+    }
+    // A draft the front end is still building: the operator table's records are the reading, and
+    // the inlined body's wait is the regions', which the draft already has.
+    if (inlinedEffectWait(draft, pred, user)) {
+        return SyncWaitKind::InlinedBody;
+    }
+    return coarseReadsWaitOnWrite(draft, pred, user) ? SyncWaitKind::ReadOnWrite
+                                                     : SyncWaitKind::None;
+}
+
+bool readsWaitOnWrite(const GraphDraft &draft, gc_node_ref_t pred, gc_node_ref_t user) {
+    return syncWaitOf(draft, pred, user) != SyncWaitKind::None;
 }
 
 bool dependsOn(const GCGraph &graph, gc_node_ref_t later, gc_node_ref_t earlier) {

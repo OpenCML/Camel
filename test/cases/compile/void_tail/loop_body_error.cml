@@ -1,0 +1,9 @@
+/// A loop body that ends in an assignment gives no value: the assignment is a statement with
+/// no value (design principles 3.5; statements 4), so the loop is `void` even though it writes
+/// an outer `var`; `last` is refused at compile time rather than answered from the carried state.
+func main() sync {
+    var n = 0
+    let xs = loop for i in 0 .. 3 do { n = n + 1 }
+    let el = xs->last
+    println(el, n)
+}
