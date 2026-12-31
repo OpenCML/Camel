@@ -2511,6 +2511,7 @@ b2714a10766aeca2 ok test/cases/compile/stream/delivering_loop_not_run.cml
 b43301604286fd1e ok test/cases/compile/stream/each_filter_keeps_nothing.cml
 2e91e4d33d03a1ae ok test/cases/compile/stream/each_filter_over_a_stream.cml
 99612e76378f441f ok test/cases/compile/stream/each_paired_stream_space.cml
+86aeec32a5c8c7f3 ok test/cases/compile/stream/empty_array_last.cml
 59c957f73e85a1f1 ok test/cases/compile/stream/ending_rounds.cml
 729e2f32bcd5ea68 ok test/cases/compile/stream/ending_rounds_join.cml
 0f803e679ae660a0 ok test/cases/compile/stream/err_last_of_an_empty_stream.cml
@@ -2538,6 +2539,12 @@ a36c532953447c03 ok test/cases/compile/stream/loop_filter_jit.cml
 a3a215db79659324 ok test/cases/compile/stream/loop_paired_stream_space.cml
 61125711837abc1e ok test/cases/compile/stream/loop_state_consumes.cml
 e7f50b8cfbac3b7a ok test/cases/compile/stream/loop_value_stateless.cml
+2ce12d4e67f1ca19 ok test/cases/compile/stream/loop_value_stateless_outer_var_error.cml
+f112128abb4df6b0 ok test/cases/compile/stream/loop_value_stateless_outer_var_more.cml
+9bb4f16b5962d0b6 ok test/cases/compile/stream/loop_value_stateless_outer_var_stream.cml
+00aa0057bdc35803 ok test/cases/compile/stream/loop_value_stateless_outer_var_used_value.cml
+a0412d47af103289 ok test/cases/compile/stream/loop_value_stateless_outer_var_value.cml
+59a237b7f6c10847 ok test/cases/compile/stream/loop_value_stateless_outer_var_void.cml
 5ee6a15fd53c1645 ok test/cases/compile/stream/loop_value_states.cml
 054d0444ff67b8ae ok test/cases/compile/stream/loop_value_stream.cml
 fcd72f667bbfe996 ok test/cases/compile/stream/map_three_owners.cml

@@ -1,0 +1,10 @@
+// The body has a value and the outer `var` is a carried state: the loop's value is the body's
+// values [1, 2, 3], and the carried state's final value is read after the loop.
+func main() sync {
+    var n = 0
+    let xs = loop for i in 0 .. 3 do { n = n + 1; n }
+    let el = xs->last
+    println(el)
+    println(xs->len)
+    println(n)
+}

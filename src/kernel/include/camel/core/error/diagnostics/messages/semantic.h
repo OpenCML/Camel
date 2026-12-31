@@ -133,6 +133,7 @@ enum class SemanticDiag : uint32_t {
     LoopStateWithoutType    = 0x000122,
     LoopConditionNotBool    = 0x000123,
     LoopNameRepeated        = 0x000124,
+    LoopStreamCarriedState  = 0x000257,
     LoopSequenceNotIterable = 0x000120,
     // Design principles log 2.13: the nominal enum, 0x130 and up.
     DuplicateEnumVariant   = 0x000130,

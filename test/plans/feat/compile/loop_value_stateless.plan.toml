@@ -23,3 +23,136 @@ name = "loop_value_stateless"
 desc = "The same readings on the JIT back end. The entry needs a build with the native JIT (`have-native-jit.mjs`) and is skipped without one."
 backends = ["jit"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+
+[[tests]]
+name = "loop_value_stateless.outer_var_used_value"
+desc = "The minimal body-value form: the loop writes an outer `var` and gives the `var`'s new value, so its value is the body's values [1, 2, 3] and `last`, `len` and the final `var` read after the loop answer 3. / The same reading on the fast VM. / The same reading on the parallel back end."
+case = "../../../cases/compile/stream/loop_value_stateless_outer_var_used_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
+expect_stdout_exact = "3\n3\n3\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+
+[[tests]]
+name = "loop_value_stateless.outer_var_used_value.jit"
+desc = "The same minimal form on the JIT back end. The entry needs a build with the native JIT (`have-native-jit.mjs`) and is skipped without one."
+case = "../../../cases/compile/stream/loop_value_stateless_outer_var_used_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["jit"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_stdout_exact = "3\n3\n3\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+
+[[tests]]
+name = "loop_value_stateless.outer_var_value"
+desc = "A loop with no state in its head that writes an outer `var` hands out the body's values: the body value `n` after the increment gives a range's [1, 2, 3] and an array's [4, 5, 6], and `last`, `len` and the final `var` read after the loop. / The same reading on the fast VM. / The same reading on the parallel back end."
+case = "../../../cases/compile/stream/loop_value_stateless_outer_var_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
+expect_stdout_exact = "[1, 2, 3]\n3\n3\n3\n[4, 5, 6]\n6\n3\n6\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+
+[[tests]]
+name = "loop_value_stateless.outer_var_value.jit"
+desc = "The same readings on the JIT back end. The entry needs a build with the native JIT (`have-native-jit.mjs`) and is skipped without one."
+case = "../../../cases/compile/stream/loop_value_stateless_outer_var_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["jit"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_stdout_exact = "[1, 2, 3]\n3\n3\n3\n[4, 5, 6]\n6\n3\n6\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+
+[[tests]]
+name = "loop_value_stateless.outer_var_more"
+desc = "Two outer `var`s are carried as the pair (a, b) while the positions are the body value `a`: the range gives [1, 2, 3], a is 3 and b is 106; a function that returns the loop reads the same values. / The same readings on the fast VM. / The same readings on the parallel back end."
+case = "../../../cases/compile/stream/loop_value_stateless_outer_var_more.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
+expect_stdout_exact = "[1, 2, 3]\n3\n106\n[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+
+[[tests]]
+name = "loop_value_stateless.outer_var_more.jit"
+desc = "The same readings on the JIT back end. The entry needs a build with the native JIT (`have-native-jit.mjs`) and is skipped without one."
+case = "../../../cases/compile/stream/loop_value_stateless_outer_var_more.cml"
+args = ["${case}", "${backend}"]
+backends = ["jit"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_stdout_exact = "[1, 2, 3]\n3\n106\n[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+
+[[tests]]
+name = "loop_value_stateless.outer_var_stream"
+desc = "A stream loop with no declared state and an outer `var`: the body value equals the var's new value, so the stream hands out 1, 2, 3 and `last` reads 3. A `for` stream loop with a `while` condition stops at two rounds and collects [1, 2]. / The same readings on the fast VM. / The same readings on the parallel back end."
+case = "../../../cases/compile/stream/loop_value_stateless_outer_var_stream.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
+expect_stdout_exact = "3\n3\n[1, 2]\n2\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+
+[[tests]]
+name = "loop_value_stateless.outer_var_stream.jit"
+desc = "The same readings on the JIT back end. The entry needs a build with the native JIT (`have-native-jit.mjs`) and is skipped without one."
+case = "../../../cases/compile/stream/loop_value_stateless_outer_var_stream.cml"
+args = ["${case}", "${backend}"]
+backends = ["jit"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_stdout_exact = "3\n3\n[1, 2]\n2\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+
+[[tests]]
+name = "loop_value_stateless.outer_var_stream_refused"
+desc = "A stream loop with no declared state that writes an outer `var` cannot hand out a body value other than the var's new value: `n * 10` is refused by `SemanticDiag::LoopStreamCarriedState`, whose help names the repairs: write the state in the loop head, or collect the loop into an array first."
+kind = "negative"
+case = "../../../cases/compile/stream/loop_value_stateless_outer_var_error.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_stdout_exact = ""
+expect_diagnostic_name = "SemanticDiag::LoopStreamCarriedState"
+expect_diagnostic_line = 9
+expect_output_contains = ["carries the 'var' 'n' into its state"]
+expect_output_not_contains = ["UnknownInternalError"]
+
+[[tests]]
+name = "loop_value_stateless.outer_var_void"
+desc = "A body that ends with `println` gives no value: the loop is void even though its body writes an outer `var`, so `->last` is refused with `NoMatchingFunction` rather than answered from the carried state."
+kind = "negative"
+case = "../../../cases/compile/stream/loop_value_stateless_outer_var_void.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_stdout_exact = ""
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_line = 10
+expect_output_contains = ["No matching function found for argument types: <> (void)."]
+expect_output_not_contains = ["UnknownInternalError"]
+
+[[tests]]
+name = "loop_value_stateless.empty_array_last"
+desc = "The control beside the loop forms: `last` of an ordinary empty array is the named runtime fault IndexOutOfRange, and the statement after it does not run. / The same reading on the fast VM. / The same reading on the parallel back end."
+kind = "negative"
+case = "../../../cases/compile/stream/empty_array_last.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
+expect_exit = 1
+expect_stdout_exact = ""
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_code = "0x04000002"
+expect_diagnostic_line = 8
+expect_output_contains = ["Index -1 is out of range for an array of length 0."]
+expect_output_not_contains = ["not reached"]
+
+[[tests]]
+name = "loop_value_stateless.empty_array_last.jit"
+desc = "The same control on the JIT back end. The entry needs a build with the native JIT (`have-native-jit.mjs`) and is skipped without one."
+kind = "negative"
+case = "../../../cases/compile/stream/empty_array_last.cml"
+args = ["${case}", "${backend}"]
+backends = ["jit"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 1
+expect_stdout_exact = ""
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_code = "0x04000002"
+expect_diagnostic_line = 8
+expect_output_contains = ["Index -1 is out of range for an array of length 0."]
+expect_output_not_contains = ["not reached"]

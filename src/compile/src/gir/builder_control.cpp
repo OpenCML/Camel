@@ -4977,6 +4977,23 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 }
             });
     }
+    // What a head of no state hands out is what its body gives, one position a round
+    // (docs/reference/repetition.cn.md 2.1). Read it here, while it still exists: the carried
+    // state machinery below replaces the body's value with the carried state tuple the loop's
+    // plan hands on. A head that declares a state is not read this way -- its body's value is
+    // the next state.
+    Type *noStateBodyType          = nullptr;
+    node_handle_t noStateBodyValue = nullptr;
+    if (declaredStates == 0 && !spreadBody) {
+        noStateBodyValue = bodyPart->value;
+        noStateBodyType  = bodyPart->exitType();
+    }
+    // A stream loop with no state in its head hands out its body's value a round. Where the body
+    // also writes a `var` of the enclosing scope, that `var` is carried as the loop's state, and
+    // the runtime's round value is that state: the body's value is handed out correctly only when
+    // it is the state's new value itself (`{ n = n + 1; n }`). The test is the one the graph
+    // shows -- the same node -- and not a guess about equal values (`n + 0` is another node).
+    bool bodyValueIsCarriedState = false;
     // The next state the body hands on: the declared states' next values followed by the value
     // each carried `var` was written with this round (design principles 3.5). A `var` the body did
     // not write this round -- its write is the write of a block of its own, or the name was
@@ -5044,6 +5061,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             if (const auto written = loopStateWrites_.find(carried[j].port);
                 written != loopStateWrites_.end()) {
                 next = written->second;
+            }
+            if (declaredStates == 0 && carried.size() == 1 && noStateBodyValue != nullptr &&
+                next == noStateBodyValue) {
+                bodyValueIsCarriedState = true;
             }
             components[declaredStates + j] = next;
         }
@@ -5114,19 +5135,32 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         bodyDraft.setRegionResult(bodyPart->region, nodeIdOf(result));
         stateType = nextType;
     }
-    // What a head of no state hands out is what its body gives, one position a round
-    // (docs/reference/repetition.cn.md 2.1): read the body's value here, while it still
-    // exists, because the state machinery below otherwise replaces it with the empty tuple the
-    // head carries. A body whose value is void gives no position.
-    Type *noStateBodyType          = nullptr;
-    node_handle_t noStateBodyValue = nullptr;
-    if (stateCount == 0 && !spreadBody) {
-        noStateBodyValue = bodyPart->value;
-        noStateBodyType  = bodyPart->exitType();
-    }
-    const bool noStateDelivers = stateTypes.empty() && noStateBodyValue != nullptr &&
+    // A body whose value is void gives no position; the carried states do not make it one.
+    const bool noStateDelivers = declaredStates == 0 && noStateBodyValue != nullptr &&
                                  noStateBodyType != nullptr &&
                                  noStateBodyType->code() != camel::core::type::TypeCode::Void;
+    const bool expectedArray =
+        expectedValueType_ != nullptr && expectedValueType_->code() == TypeCode::Array;
+    // A loop whose value nothing takes keeps the carried states as its value: a value nobody reads
+    // has no shape to answer, and the ordinary graph of an outer `var` a loop grows by append has
+    // no collecting slot (test/cases/compile/var/append_collection_*). Where the value is read, a
+    // head of no state hands out the body's value (repetition 2.1), collected below.
+    const bool loopValueUnused = branchTakesNoValue(gct);
+    const bool collectNoStateValue =
+        noStateDelivers && !(declaredStates == 0 && !carried.empty() && loopValueUnused);
+    const bool deliversStream = (loopFacts != nullptr && loopFacts->stream) ||
+                                (loopFacts != nullptr && streamSpace && !expectedArray &&
+                                 (declaredStates > 0 || noStateDelivers));
+    if (noStateDelivers && deliversStream && !carried.empty() && !bodyValueIsCarriedState) {
+        // A stream loop's positions are the states it hands out each round (repetition 2.1). A
+        // head of no state hands out the body's value, but a carried `var` makes the round's value
+        // the carried state; a different body value has no place in the stream. Refuse it by
+        // name rather than hand the state out as the body value.
+        diags_->of(SemanticDiag::LoopStreamCarriedState)
+            .atOrigin(gct->loopBody()->origin())
+            .commit(carried.front().name);
+        throw BuildAbortException();
+    }
     // The body gives the next state: of the state's type, or a value that enters it (an
     // `int` where the state is an `int?`, design principles 3.7).
     //
@@ -5550,12 +5584,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // exist until they are asked for; that is not the delivery. The type stage states the delivery
     // in `LoopFacts`; where its walk could not give the space a type (the empty entry of a generic
     // body read through a computed function value), the builder's own sequence type is the same
-    // answer, short only of an array position, which collects the space's positions.
-    const bool expectedArray =
-        expectedValueType_ != nullptr && expectedValueType_->code() == TypeCode::Array;
-    const bool deliversStream = (loopFacts != nullptr && loopFacts->stream) ||
-                                (loopFacts != nullptr && streamSpace && !expectedArray &&
-                                 (declaredStates > 0 || noStateDelivers));
+    // answer, short only of an array position, which collects the space's positions. The delivery
+    // and the expected-array question were answered above, where the stream's carried state is
+    // refused when its round value cannot be the body's value.
     // The type stage's answer includes the position's expected type (repetition 5): under an
     // expected stream a counted loop hands its rounds out one at a time, so a round runs as the
     // consumer asks for its position and a round's fault ends the stream at that position; under
@@ -5591,19 +5622,19 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     const size_t sequenceStates =
         splitApplied ? stateTypes.size() : (sequenceDelivery ? declaredStates : 0);
     std::vector<bool> sequenceCollected;
-    const std::vector<Type *> collected = deliversStream
-                                              ? std::vector<Type *>()
-                                              : collectLoopAppends(
-                                                    bodyPart,
-                                                    camel::core::loopHasIterable(gct->loopKind()),
-                                                    gct->loopBody(),
-                                                    stateTypes,
-                                                    emptyInitial,
-                                                    sequenceStates,
-                                                    splitApplied ? &splitRoot : nullptr,
-                                                    &sequenceCollected,
-                                                    noStateDelivers ? noStateBodyType : nullptr,
-                                                    noStateDelivers ? noStateBodyValue : nullptr);
+    const std::vector<Type *> collected =
+        deliversStream ? std::vector<Type *>()
+                       : collectLoopAppends(
+                             bodyPart,
+                             camel::core::loopHasIterable(gct->loopKind()),
+                             gct->loopBody(),
+                             stateTypes,
+                             emptyInitial,
+                             sequenceStates,
+                             splitApplied ? &splitRoot : nullptr,
+                             &sequenceCollected,
+                             collectNoStateValue ? noStateBodyType : nullptr,
+                             collectNoStateValue ? noStateBodyValue : nullptr);
     // The collection slot the value is delivered from: the one the collection marked. A loop of
     // several declared states marks one slot, the array of the tuples the rounds hand on; a state
     // the body grows by `append` keeps the slot of the state it grows, which is not the program's
@@ -5637,8 +5668,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // The positions are the states the head declares (docs/reference/repetition.cn.md, "the
         // state after each round"): a `var` the body writes is carried as the loop's state so its
         // final value reaches the name after the loop, but it is not a position the stream hands
-        // out. A head of no state hands out what its body gives; one that carries a state and
-        // declares none has that state as the round's value.
+        // out. A head of no state hands out what its body gives; where it carries a `var` and
+        // declares none, that is the carried state itself, and only a body value that is that
+        // state's new value can be handed out (the form refused above, LoopStreamCarriedState).
         Type *positionType = noStateBodyType;
         if (declaredStates == 1) {
             positionType = stateTypes.front();
@@ -5649,8 +5681,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                                      std::vector<Type *>(
                                          stateTypes.begin(),
                                          stateTypes.begin() + declaredStates)));
-        } else if (!stateTypes.empty()) {
-            positionType = stateType;
         }
         loopValueType      = camel::core::type::StreamType::create(
             positionType,
@@ -5748,7 +5778,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // (attachVisibleLoopSequence).
         const std::vector<Type *> visible =
             splitApplied ? std::vector<Type *>{splitRoot.type}
-            : stateTypes.empty()
+            : declaredStates == 0
                 ? std::vector<Type *>{noStateBodyType}
                 : std::vector<Type *>(stateTypes.begin(), stateTypes.begin() + declaredStates);
         loopValue = attachVisibleLoopSequence(
@@ -5789,7 +5819,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             stateTypes,
             declaredStates,
             0,
-            stateTypes.size() > 1,
+            stateTypes.size() > 1 || !collected.empty(),
             gct);
     } else if (!carried.empty()) {
         handCarriedStatesOut(
@@ -6690,6 +6720,14 @@ std::vector<Type *> Builder::collectLoopAppends(
         }
         collected.push_back(rowType);
         values.push_back(row);
+        sequence.push_back(true);
+    }
+    if (noStateType != nullptr && noStateValue != nullptr) {
+        // A head that declares no state hands out its body's value even when the body writes outer
+        // `var`s: those are carried as the loop's state, and the repetition's positions are the
+        // body's value alone (docs/reference/repetition.cn.md 2.1).
+        collected.push_back(noStateType);
+        values.push_back(noStateValue);
         sequence.push_back(true);
     }
     if (collected.empty()) {
