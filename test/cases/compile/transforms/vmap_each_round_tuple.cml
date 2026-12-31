@@ -1,0 +1,36 @@
+import { max, numel, shape } from array
+import { abs } from math
+import rulesets.vmap
+import { vmap } from transforms
+
+// A user-written `each` whose round's result is a tuple under `vmap`: a tuple has no row of its own
+// either (its lift is its members' batches), so the repetition is lifted as two of them -- the rows
+// of the batch outside, the source's rounds inside -- and the round's values are read row by row, as
+// the source wrote them. The rows are stacked into one block: the batched value is
+// `(f32, f32)[?, ?]`, shape `[rows, rounds]` of the tuple, and equals the row-wise `map` of the same
+// function.
+func f(x: f32) => (f32, f32)[] {
+    let es: f32[] = [1.0, 2.0, 3.0]
+    return each for e in es do (x * 2.0 + e, x * 3.0 - e)
+}
+
+func main() sync {
+    let xs: f32[2] = [1.0, -1.0]
+    let b: (f32, f32)[?, ?] = vmap(f)(xs)
+    let l: (f32, f32)[][] = xs->map<func (y: f32) => (f32, f32)[] { f(y) }>
+    let d0: f32[] = [max([abs(b[i][k].0 - l[i][k].0) for k in 0..3]) for i in 0..2]
+    let d1: f32[] = [max([abs(b[i][k].1 - l[i][k].1) for k in 0..3]) for i in 0..2]
+    let d: f32[] = [max(d0), max(d1)]
+    println(`tuple ${len(b)}x${len(b[0])} maxdiff ${max(d)} first ${b[0][0].0} ${b[1][2].1}`)
+    // the block is one flat array of the round's tuples: shape [rows, rounds], one slot per row
+    let bshape: int[] = shape(b)
+    let bnumel: int = numel(b)
+    println(`flat ${bshape} ${bnumel}`)
+    // a batch of no rows stacks to no rows: the block's extents are both zero
+    let zs: f32[0] = []
+    let zb: (f32, f32)[?, ?] = vmap(f)(zs)
+    let zshape: int[] = shape(zb)
+    let zn: int = numel(zb)
+    let zlen: int = len(zb)
+    println(`zero ${zshape} ${zn} ${zlen}`)
+}

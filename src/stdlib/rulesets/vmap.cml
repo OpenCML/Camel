@@ -475,12 +475,15 @@ func index_into::<T>(x: T[], i: int) => T {
 }
 
 /// One element per row: row `j` of the batch contributes `xs[j][i[j]]`, and the results are the batch
-/// `Lift<T>`. Cost is one strided read per row -- `len(xs)` of them, no copy of any row.
+/// `Lift<T>`. The rows the map collects are stacked into the block (`stack`): an element that is an
+/// array is flattened into the block's dimensions, so the answer is `Lift<T>` rather than a nested
+/// array, and rows of different shapes are an error naming the row. Cost is one strided read per
+/// row -- `len(xs)` of them, no copy of any row -- and the block's own copy of the rows' elements.
 /// @example idx_batch::<f32>([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as f32[2, 3], [2, 1])    // [3.0, 5.0]
 func idx_batch::<T>(xs: Lift<T[]>, i: int[]) => Lift<T> {
     return range(0, len(xs), 1)->map<func (j: int) => T {
         xs[j][at::<int>(i, j)]
-    }>
+    }>->stack
 }
 
 /// `x[i]` on a row, batched: the same element, one row at a time. The right side names `idx_batch`
@@ -1022,6 +1025,26 @@ export rule vmap_rule_swap_rounds_rows::<T>(rounds: RowsOf<T>[], rows: int) {
     swap_rounds_rows_rule(rounds, rows) => func (brounds: RowsOf<T>[], brows: int) {
         swap_rounds_rows::<T>(brounds, brows)
     }
+}
+
+/// The rows a row-wise `each` collected, stacked into one block: each row is the value the
+/// source's repetition gives it -- an array of its rounds, a struct or a tuple -- and `stack`
+/// flattens the row's own arrays into the block's dimensions (`StackOf`), so the block is the flat
+/// rows-of the source's value (`RowsOf`). Rows of different shapes are an error naming the row.
+func stack_rows::<T>(rows: T[]) => RowsOf<T> {
+    return stack(rows)
+}
+
+/// The carrier of `stack_rows`: its left side is the helper it names and its right side names the
+/// helper itself.
+func stack_rows_rule::<T>(rows: T[]) => RowsOf<T> {
+    return stack_rows::<T>(rows)
+}
+
+/// The rule the transform asks the family for to reach `stack_rows` at a row's type: neither side
+/// of it is a node a body answers to.
+export rule vmap_rule_stack_rows::<T>(rows: T[]) {
+    stack_rows_rule(rows) => func (brows: T[]) { stack_rows::<T>(brows) }
 }
 
 /// `len(xs)` batched: the length of each row's array. Every row has one array of the length its

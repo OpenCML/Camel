@@ -1,0 +1,52 @@
+import { max, numel, shape } from array
+import { abs } from math
+import rulesets.vmap
+import { vmap } from transforms
+
+// A user-written `each` with a condition, whose round's result is a struct under `vmap`: the rounds
+// the condition keeps are the same for every row, and the rows' rounds are read row by row as the
+// source wrote them. The rows are stacked into one block: the batched value is `Pair[?, ?]`, shape
+// `[rows, kept rounds]` of the struct, and equals the row-wise `map` of the same function.
+type Pair = { a: f32, b: f32 }
+
+func f(x: f32) => Pair[] {
+    let es: f32[] = [1.0, 2.0, 3.0, 4.0]
+    return each for e in es if e > 1.5 do { a: x * 2.0 + e, b: x * 3.0 }
+}
+
+// One row's value of the block, read as the source's repetition gives it: the first kept round's
+// struct.
+func h(r: Pair[]) => Pair {
+    return r[0]
+}
+
+func main() sync {
+    let xs: f32[2] = [1.0, -1.0]
+    let b: Pair[?, ?] = vmap(f)(xs)
+    let l: Pair[][] = xs->map<func (y: f32) => Pair[] { f(y) }>
+    let da: f32[] = [max([abs(b[i][k].a - l[i][k].a) for k in 0..3]) for i in 0..2]
+    let db: f32[] = [max([abs(b[i][k].b - l[i][k].b) for k in 0..3]) for i in 0..2]
+    let ma: f32 = max(da)
+    let mb: f32 = max(db)
+    let md: f32[] = [ma, mb]
+    println(`struct keep ${len(b)}x${len(b[0])} maxdiff ${max(md)} first ${b[0][0].a} ${b[1][2].a}`)
+    // the block is one flat array of the round's structs: shape [rows, rounds], one slot per row
+    let bshape: int[] = shape(b)
+    let bnumel: int = numel(b)
+    println(`flat ${bshape} ${bnumel}`)
+    // the block's rows are the batch's rows: a second `vmap` over the block reads one row of each
+    let c: Pair[?] = vmap(h)(b)
+    let ca: f32[] = [abs(c[i].a - b[i][0].a) for i in 0..2]
+    let cb: f32[] = [abs(c[i].b - b[i][0].b) for i in 0..2]
+    let cma: f32 = max(ca)
+    let cmb: f32 = max(cb)
+    let cmd: f32[] = [cma, cmb]
+    println(`h ${shape(c)} maxdiff ${max(cmd)} first ${c[0].a} ${c[1].b}`)
+    // a batch of no rows stacks to no rows: the block's extents are both zero
+    let zs: f32[0] = []
+    let zb: Pair[?, ?] = vmap(f)(zs)
+    let zshape: int[] = shape(zb)
+    let zn: int = numel(zb)
+    let zlen: int = len(zb)
+    println(`zero ${zshape} ${zn} ${zlen}`)
+}
