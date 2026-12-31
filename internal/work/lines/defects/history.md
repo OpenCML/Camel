@@ -3115,3 +3115,13 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 - 原例 `camel_inline.fs_copies_order` 仍红（exit 1 `PassEffectBeyondType`: main 的 train_loop$spec0 体 write unknown）：`cross_entropy->opt::cse->with_grad` 链上 `opt::cse` 的 F 被实例化成 open（`<m:Net>(...)=>float`），于是 `vjp::with_grad<<...>=>float>` 是 open 特化；直接 `with_grad(cross_entropy)` 得 pure（`__g_751__` pure，`__g_745__` 无子句）。探针 un5m：v_ge/v_plain/v_cse 端口 pure、v_wg_direct pure、v_wg_cse=(ge->opt::cse)->with_grad open。**缺口在 generic 函数名作值传给非宏泛型算子 `opt::cse` 时 F 的 clause 取声明 open 而非图推断 pure（`opt::cse` 的 F 推断/特化），不在 with_grad/grad/vjp/jvp 造签名处，也不在 pullback.cpp。**
 - 默认：继续在 1284 上修这条（通用修，不按派生/调用点特判、不碰 pullback.cpp、不放宽检查）；两处改动先提交在该枝、探针移出树；若再遇到需要改通用函数值架构或新形状，再停手报。待决策者裁。
 - camel-remote 报 `git ls-remote origin failed`（GitHub 偶发不可达），staging/origin 比对待重试；本地 origin/integration 仍在。
+
+## 2026-12-31T18:12+08:00 **1279 旧枝判为被取代并删（插件“合并跟不上 14.9h”）**
+- 插件报 `lane/C-1216-1279-generic-call-records` 末笔等 14.9h（上限 12）。查：-1 尖 `94fbed8f9d`“Withdraw the record-read generic calls after the open-result mismatch”（03:18）**不是** integration 祖先；-2 尖 `4bb004b6dd`“Give a lambda build its own signature from the record” 是 `origin/integration` 祖先（随 65818f32aa 第六批落）。**四问判**：-1 的撤回笔是死路，已被 -2 的新路取代；无可合、无人在等；-2 已合。**删本地 -1 枝**（`git branch -D`，保留 -2 枝与已合 sha；无工作树占用）。1279 卡已关。
+
+## 2026-12-31T18:17+08:00 关卡 C-1216-1344（e119a924bc）：addArm 修正随批九落 e119a924bc：unwrap×4 红清；1339 仍开（①②已落、四修 lane-fmt 另枝）；D-151 ③ addArm 收尾改读检查器记录/joinTypes 少一处记 1339 落点后做
+
+## 2026-12-31T18:18+08:00 **批九落 `e119a924bc`**
+- `e119a924bc`（18:16:01，父 `0cb4b8f5f0`+`5d783a1861b4`）：1339+1344@`a3e16b4554`、1347 单元1@`b30d756048`（1216 未进）。**1344 已关**（defects，lines.mjs）；**1339 仍开**（①②已落；四修 lane-fmt 另枝 `0d4992357b` 换底 e119a924bc；D-151 ③ addArm 收尾记 1339、落点后做，lane-kernel-tidy 接、先对 lane-fmt 文件面）；**1347 仍开**（单元 1 落；单元 2 从 e119a924bc 起，按“谁常改”拆）。
+- **D-151**：①凡改 autodiff/transforms/rulesets 的枝交回点名 feat/transforms 整目录+feat/modules 全部 autodiff 计划+compositions 四后端；②文档推集成不作废在编批（不为此停重起，只 exit 3 停）；④1343 captured_handle 先查 void 函数出口“被用到”边，根在 setBodyResult 给欠写区接出口 GATE、不在 DCE 加例外（两例分别修）；⑦lane-exec-unify 1269 落点后接 1327；⑧名额下限 fsh-dev `856d756032`（arch 2、refcount 1），快车道合后放行删 view。
+- 批十最前 revert `760e45f073`（整笔：代码+计划行），seat-1 从 e119a924bc 起；B 组四计划全绿即编、仍红立报；1348 枝继续修、修好整个重交。
