@@ -544,8 +544,7 @@ bool waitsHoldItsLastReads(const camel::runtime::GraphTransaction &transaction, 
                                         !camel::runtime::isChainStatement(draft, source))) {
             return false;
         }
-        const auto waits = draft.syncInputsOf(id);
-        if (std::ranges::find(waits, source) == waits.end()) {
+        if (!draft.waitsDirectlyFor(id, source)) {
             return false;
         }
         for (gc_node_ref_t user : draft.syncUsersOf(id)) {
@@ -714,7 +713,7 @@ void replaceNode(
             // written after an effect is ordered after it), and the place the handover gives is
             // only the node's own. The chain that closes over the node would leave the order edge
             // behind (`eraseNode`), and with it the write it ordered.
-            for (gc_node_ref_t pred : draft.orderInputsOf(id)) {
+            for (gc_node_ref_t pred : draft.orderedAfterOf(id)) {
                 if (pred == id || pred == lastRead.back() || !draft.alive(pred)) {
                     continue;
                 }
