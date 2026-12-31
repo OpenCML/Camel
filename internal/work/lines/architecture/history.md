@@ -458,3 +458,10 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 
 ## 2026-12-31T10:14+08:00 D-1231-87：1246 两例新用例+更正一句
 - 两例新用例照默认：同一 context 先跑入口程序，再 `Session.call` 普通函数一例、泛型函数一例；泛型例再用另一类型调一次，最后回头重跑入口程序结果不变。**钉的是「建图器只有一个、每个程序各有自己的 ProgramAssembly」**，不是「每个程序一个建图器」（`one-builder.cn.md`/D-1231-80：`heldAssembly_` 与「为一程序另造建图器」都删）。已转 1246，用例 desc/注释/交回/docs 三页按此改，写反的改掉并单列。
+
+## 2026-12-31T11:06+08:00 暂停令回执（1246）：HEAD `c3345dd555`；trip7 total 254/pass 139/fail 82/skip 33；残红根因与方向
+- lane-nvm-residual：树净、无 run 在跑、已停手。枝 `lane/C-1216-1246-one-builder` @ **`c3345dd555`**（底仍 `ae04ab8efa`；**第二笔即最后一笔**，相对上版 amend 只多 +1 句文档 `frontend.cn.md`：「声明、建图与编码各由一个作用域对象…；规则实例的实例化与编码把入口程序的 ProgramAssembly 设为当前」；代码与 trip7 读数同）。
+- trip7（run `20261231_104858_30252_f6xa`，tip `4d9118bfc7` 与现尖代码同）：构建成功；**total 254 / pass 139 / fail 82 / skip 33**（上轮 215 红，降了）；库与前奏能编过。**82 残红两类根因已定位**：① `RestFunctionNeedsExpansion`（`rules.cml:399` `algebra` 在 opt 自己的程序里展开）：单位是共享的，但单位顶层图/函数的 `outerGraph` 停在「第一次给它建根的程序」(entry root)，之后在另一个程序（opt::fold 等 own root）里建函数体时，`resolveDRefNode` 沿 outer 链只走到旧根、找不到当前 `programAssembly().root`。同类：运行时规则实例（`python_programs.ordinary` 唯一 guard，builder.cpp(90)）：scope 是 entry assembly，但共享单位图挂在上一 own 程序根下。② 解决方向（未改）：程序作用域生效时把共享的单位顶层图与顶层函数图的 outer **改挂到当前 `ProgramAssembly.root`**（并让 splice/encode 的根子图清单跟当前根走）；候选「enclosure 按单位是否在本程序闭包判」不行——`captureInto` 的 root guard 仍要求链到当前根，前者是根本。下游：opt.camel_passes 35、opt.camel_optimize 16、modules.rules_libraries 10、opt.camel_inline 6、opt.pass_params 5、python 4、block_body 3、pass_as_value 2、graph_pass_function 1。放行后从「共享图 outer 重挂当前根」接着改，再 amend + trip8。
+
+## 2026-12-31T11:18+08:00 1320 暂停期间已折 2 笔：HEAD `0858706ea3`（`4d57f10f46` + `0858706ea3`，树同 `92cad7dba4`，原 4 笔备份 `tmp-1320-prefold`）
+- lane-moved-witness：树净；`tmp-1320-nbase4` 留 `09b580490c`；`-Changed -ChangedBase 48137c2859`（423 表）`[NEW] 0`、before 计数（func 587/rtdata 563/handle 54/resource_semantics 742/resource_types 0/units 896 failed 0）已取；放行后只补 after 计数/计时与四检查，不再起其它。
