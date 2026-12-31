@@ -14,6 +14,7 @@
 #include "transpose/walk.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/type/text.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"

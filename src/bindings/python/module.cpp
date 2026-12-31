@@ -84,6 +84,7 @@
 #include "camel/core/rtdata.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/foreign.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tagged.h"

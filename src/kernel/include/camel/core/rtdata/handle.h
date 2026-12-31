@@ -16,6 +16,7 @@
 class String;
 class Function;
 class Struct;
+struct NativeFunctionTarget;
 
 namespace camel::core::rtdata {
 
@@ -28,12 +29,10 @@ struct ForeignResourceDescriptor;
 } // namespace camel::core::rtdata
 
 namespace camel::runtime {
+class GCGraph;
 class Program;
 enum class GraphId : uint32_t;
 } // namespace camel::runtime
-
-// The callable handle and the generated slot-interface entry share the Function target's ABI.
-#include "camel/core/rtdata/func.h"
 
 namespace camel::rt {
 

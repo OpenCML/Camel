@@ -9,11 +9,13 @@
  * under `camel/standalone/` until they move into the kernel.
  *
  * The facade only gathers the kernel headers and forwards the heap names the standard library
- * still owns, so a generated program can write `rt::` for both.
+ * still owns, so a generated program can write `rt::` for both. The function value header is
+ * part of the facade because a generated function entry names its context and native entry.
  */
 
 #pragma once
 
+#include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/handle.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
