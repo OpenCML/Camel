@@ -913,7 +913,7 @@ plan while the expansion still knows it. A copy whose two identity fields pointe
 plans was how a sweep's cost got charged to the plan it copied from.
 
 `isRunnerOutput(path)` in the same module is also the answer to *which* trees a run writes, for
-everything that walks the checkout (`test/tools/check-no-algo.mjs`, `scripts/check-doc-links.mjs`,
+everything that walks the checkout (`test/tools/check-doc-pass-forms.mjs`, `scripts/check-doc-links.mjs`,
 `scripts/headers.mjs --root`, `scripts/clean.js`). A guard that hard-codes `test/results` is one more
 place a new tree has to be remembered, and the cost of remembering late is measured: the doc-form
 guard spent 41.4 s in a bare walk of a 6.8 M-entry log tree against 0.42 s in a checkout that had run

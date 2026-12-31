@@ -36,14 +36,6 @@ import { BASEDIR, isBuildInput, pinnedFootprint, sourceFingerprint } from './com
 import { testCaseSourcesCompiledIntoInstall } from './lib/build-info-test-sources.mjs'
 import { parseOptions } from './lib/args.mjs'
 import { tempDir } from './lib/temp-dir.mjs'
-import { tempDirExitProbe } from './lib/temp-dir-probe.mjs'
-
-if (process.argv.includes('--self-test')) {
-    const probe = tempDirExitProbe({ fail: 'throw' })
-    const ok = probe.status === 1 && probe.removed
-    console.log(`check-build-stamp self-test: a failing child removes its temporary directory: ${ok}`)
-    process.exit(ok ? 0 : 1)
-}
 
 // This check takes no options: it writes its own small tree and states the properties there. A
 // word a caller adds is refused rather than ignored, so a run that thinks it chose a scope learns

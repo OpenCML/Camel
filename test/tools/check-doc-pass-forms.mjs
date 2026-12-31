@@ -103,7 +103,7 @@
  *
  *   * The walk skips the trees a run writes into, and asks the one definition of which trees
  *     those are: `isRunnerOutput` (`test/tools/runner-output.mjs`), the module that sits beside
- *     the runner's retention bound and answers the same question for `check-no-algo.mjs`,
+ *     the runner's retention bound and answers the same question for
  *     `scripts/check-doc-links.mjs`, `scripts/headers.mjs --root` and `scripts/clean.js`. A guard
  *     that hard-codes `test/results` is one more place the next tree has to be remembered.
  *   * What a run directory holds is the run's own record and nothing of the checkout: `run.json`

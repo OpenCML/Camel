@@ -193,19 +193,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from './lib/child-process.mjs'
 import { tempDir } from './lib/temp-dir.mjs'
-import { tempDirExitProbe } from './lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
 import { takeCamel } from '../test/tools/camel-arg.mjs'
 import { resolveChangedBase, describeChangedBase } from './lib/changed-base.mjs'
 import { AST_HANDOVER, inAstScope } from './lib/reading-scope.mjs'
 
 const NAME = 'check-ast-hashes'
-if (process.argv.includes('--self-test')) {
-    const probe = tempDirExitProbe({ fail: 'throw' })
-    const ok = probe.status === 1 && probe.removed
-    console.log(`${NAME} self-test: a failing child removes its temporary directory: ${ok}`)
-    process.exit(ok ? 0 : 1)
-}
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const GOLDEN = 'test/plans/feat/parse/golden/ast_hashes.txt'
 const PROBES = 'test/tools/parsecheck/probes.py'

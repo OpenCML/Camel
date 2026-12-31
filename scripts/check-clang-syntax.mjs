@@ -47,16 +47,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { tempDir } from './lib/temp-dir.mjs'
-import { tempDirExitProbe } from './lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
 import { resolveChangedBase } from './lib/changed-base.mjs'
-
-if (process.argv.includes('--self-test')) {
-    const probe = tempDirExitProbe({ fail: 'throw' })
-    const ok = probe.status === 1 && probe.removed
-    console.log(`clang-syntax self-test: a failing child removes its temporary directory: ${ok}`)
-    process.exit(ok ? 0 : 1)
-}
 
 // The image CI's clang 19 comes from; --image overrides it.
 const DEFAULT_IMAGE = 'silkeh/clang:19'

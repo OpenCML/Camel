@@ -280,115 +280,14 @@ expect_stdout_contains = [" checks passed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
-# The check tools that work in a scratch directory state the temporary-directory contract through
-# their own `--self-test`: a failing child removes the directory it created. `check-doc-links`,
-# `conflict-markers` and `check-plan-debt` keep their fuller self-tests (the first two already have
-# entries in `docs_links.plan.toml`) and run this probe inside them.
+# The judgement of `check-plan-debt` on fixtures it writes. That a temporary directory is removed when
+# a tool fails is one property of `scripts/lib/temp-dir.mjs`, read once by `selfchecks.lib_temp_dir`.
 [[tests]]
-name = "selfchecks.tool_temp_dir_anon_check"
+name = "selfchecks.plan_debt"
 tier = "fast"
-desc = "`internal/tools/anon/check.mjs --self-test`: a failing child removes the temporary directory it created."
-case = "../../../../internal/tools/anon/check.mjs"
-args = ["${case}", "--self-test"]
-expect_exit = 0
-expect_stdout_contains = ["a failing child removes its temporary directory: true"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 120000
-
-[[tests]]
-name = "selfchecks.tool_temp_dir_arrangeable"
-tier = "fast"
-desc = "`scripts/check-arrangeable.mjs --self-test`: a failing child removes the temporary directory it created."
-case = "../../../../scripts/check-arrangeable.mjs"
-args = ["${case}", "--self-test"]
-expect_exit = 0
-expect_stdout_contains = ["a failing child removes its temporary directory: true"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 120000
-
-[[tests]]
-name = "selfchecks.tool_temp_dir_ast_hashes"
-tier = "fast"
-desc = "`scripts/check-ast-hashes.mjs --self-test`: a failing child removes the temporary directory it created."
-case = "../../../../scripts/check-ast-hashes.mjs"
-args = ["${case}", "--self-test"]
-expect_exit = 0
-expect_stdout_contains = ["a failing child removes its temporary directory: true"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 120000
-
-[[tests]]
-name = "selfchecks.tool_temp_dir_build_stamp"
-tier = "fast"
-desc = "`scripts/check-build-stamp.mjs --self-test`: a failing child removes the temporary directory it created."
-case = "../../../../scripts/check-build-stamp.mjs"
-args = ["${case}", "--self-test"]
-expect_exit = 0
-expect_stdout_contains = ["a failing child removes its temporary directory: true"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 120000
-
-[[tests]]
-name = "selfchecks.tool_temp_dir_capture_order"
-tier = "fast"
-desc = "`scripts/check-capture-order.mjs --self-test`: a failing child removes the temporary directory it created."
-case = "../../../../scripts/check-capture-order.mjs"
-args = ["${case}", "--self-test"]
-expect_exit = 0
-expect_stdout_contains = ["a failing child removes its temporary directory: true"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 120000
-
-[[tests]]
-name = "selfchecks.tool_temp_dir_clang_syntax"
-tier = "fast"
-desc = "`scripts/check-clang-syntax.mjs --self-test`: a failing child removes the temporary directory it created."
-case = "../../../../scripts/check-clang-syntax.mjs"
-args = ["${case}", "--self-test"]
-expect_exit = 0
-expect_stdout_contains = ["a failing child removes its temporary directory: true"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 120000
-
-[[tests]]
-name = "selfchecks.tool_temp_dir_doc_snippets"
-tier = "fast"
-desc = "`scripts/check-doc-snippets.mjs --self-test`: a failing child removes the temporary directory it created."
-case = "../../../../scripts/check-doc-snippets.mjs"
-args = ["${case}", "--self-test"]
-expect_exit = 0
-expect_stdout_contains = ["a failing child removes its temporary directory: true"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 120000
-
-[[tests]]
-name = "selfchecks.tool_temp_dir_generated"
-tier = "fast"
-desc = "`scripts/check-generated.mjs --self-test`: a failing child removes the temporary directory it created."
-case = "../../../../scripts/check-generated.mjs"
-args = ["${case}", "--self-test"]
-expect_exit = 0
-expect_stdout_contains = ["a failing child removes its temporary directory: true"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 120000
-
-[[tests]]
-name = "selfchecks.tool_temp_dir_plan_debt"
-tier = "fast"
-desc = "`scripts/check-plan-debt.mjs --selftest`: the judgement's own fixtures still pass, and a failing child removes the temporary directory it created."
+desc = "`scripts/check-plan-debt.mjs --selftest`: the judgement's own fixtures still pass."
 case = "../../../../scripts/check-plan-debt.mjs"
 args = ["${case}", "--selftest"]
-expect_exit = 0
-expect_stdout_contains = ["a failing child removes its temporary directory: true"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 120000
-
-[[tests]]
-name = "selfchecks.tool_temp_dir_plan_refs"
-tier = "fast"
-desc = "`scripts/check-plan-refs.mjs --self-test`: a failing child removes the temporary directory it created."
-case = "../../../../scripts/check-plan-refs.mjs"
-args = ["${case}", "--self-test"]
 expect_exit = 0
 expect_stdout_contains = ["a failing child removes its temporary directory: true"]
 normalizers = ["normalize_newlines"]
@@ -1343,6 +1242,15 @@ expect_exit = 0
 expect_stdout_contains = ["oversight-gates: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.oversight_new_reds"
+tier = "slow"
+desc = "`oversight-new-reds.test.mjs`: the reminders of new reds read the promotion's own judgment and the daily whole-layer record, over a scratch remote with a reader clone, and leave out the reds a card owns."
+case = "../../../../test/tools/oversight-new-reds.test.mjs"
+expect_exit = 0
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
 
 [[tests]]
 name = "selfchecks.oversight_lines"

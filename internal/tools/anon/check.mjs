@@ -28,15 +28,7 @@ import { spawnSync } from '../../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { tempDir } from '../../../scripts/lib/temp-dir.mjs'
-import { tempDirExitProbe } from '../../../scripts/lib/temp-dir-probe.mjs'
 import { BUILD_PATH_PATTERNS, IDENTITY_TOKENS, LABEL_PATTERNS, SCRUB_PATTERNS } from './anon.mjs'
-
-if (process.argv.includes('--self-test')) {
-    const probe = tempDirExitProbe({ fail: 'throw' })
-    const ok = probe.status === 1 && probe.removed
-    console.log(`anon check self-test: a failing child removes its temporary directory: ${ok}`)
-    process.exit(ok ? 0 : 1)
-}
 
 // The generator's own table, one entry per word it replaces: a hit here is a word that should
 // have been replaced and was not. The label families are checked the same way, because a code

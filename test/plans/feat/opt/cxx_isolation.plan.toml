@@ -334,7 +334,6 @@ compare_to = "cxx_isolation.algebra_display.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "cxx_isolation.default_pipeline.by_default_name"
-tier = "slow"
 desc = "The default pipeline run by the program's own name (`std::opt`) prints a canonical document of the whole graph set with no operation over constants left: a canonical, non-empty document of five graphs."
 case = "../../../cases/opt/cxx_isolation/subject.cml"
 args = ["${case}", "std::opt", "std::jgir canonical=true", "std::nop"]
