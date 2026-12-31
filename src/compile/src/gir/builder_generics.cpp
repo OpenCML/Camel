@@ -3715,8 +3715,8 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     // the checker's fit bound them from the arguments, the expected position and the literals, and
     // checked the instance's body at them. The binding plan below is kept for a call whose record
     // states no bindings, a call whose selected instance has no checked copy (a resource-generic
-    // template, a form the checker leaves the builder to check), a round the record has no answer
-    // for, and a call whose arguments would give a variable a different resource clause.
+    // template, a form the checker leaves the builder to check), and a round the record has no
+    // answer for.
     const GCT::TypedTree::TypedNode *const callTyped =
         call != nullptr ? typedRecordOf(call) : nullptr;
     const GCT::TypedTree::ResolutionRecord *const recorded =
@@ -3831,14 +3831,13 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                 break;
             }
         }
-        // The record's bindings are checked against the arguments' own resource sets before the
-        // instance is made from them. A call whose value arguments would join a variable to a
-        // different resource clause, or would record a resource conflict, is not built from the
-        // record: the binding plan below settles the variable and records the conflict, as it
-        // did before. The probe only reads; a conflict it records for a call the binding plan
-        // then settles is dropped here and recorded again by that plan.
-        type_bindings_t probe        = bindings;
-        const size_t conflictsBefore = effects().resourceConflicts().size();
+        // The arguments are still unified against the positions so two values that write different
+        // resources are recorded and reported by this build: the record names the selected
+        // declaration and its instance, and the conflict between the two values is this build's
+        // report. The unification starts as the binding plan does and writes only a scratch copy:
+        // the bindings the instance is built from stay the record's, and a conflict it records is
+        // kept for the report.
+        type_bindings_t probe = explicitTypes;
         for (size_t i = 0; i < withCount + normCount; ++i) {
             if (!waiting[i] && !literalArgument(i)) {
                 unifyTypeVars(patternAt(i), bindingActualAt(i), probe);
@@ -3850,22 +3849,6 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                 substituteExtentValues(signature->exitType(), extents),
                 expectedResult,
                 probe);
-        }
-        bool holds = probe.size() == bindings.size();
-        for (const auto &[name, type] : bindings) {
-            Type *settled = findTypeBinding(probe, name);
-            if (settled == nullptr || !settled->equals(type)) {
-                holds = false;
-                break;
-            }
-        }
-        const bool conflict = effects().resourceConflicts().size() > conflictsBefore;
-        if (!holds || conflict) {
-            if (conflict) {
-                effects().resourceConflicts().resize(conflictsBefore);
-            }
-            recordedBindingsUsed = false;
-            bindings             = explicitTypes;
         }
     }
     if (!recordedBindingsUsed) {
@@ -4266,6 +4249,14 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                 typeAt(i)       = wanted;
                 continue;
             }
+        }
+        // The record's binding states the resources the checker measured for the variable; an
+        // argument whose type is the same in every part but its resources is the pair the resource
+        // conflict report judges, not the argument's fit. The unification above recorded that
+        // conflict with the two values, so the argument stands as its own type here.
+        if (recordedBindingsUsed && actualAt(i) != nullptr &&
+            typeEqualsIgnoringResources(wanted, actualAt(i))) {
+            continue;
         }
         std::string note;
         // The record fit against the checker's bindings may ask for the receiver with its tag
@@ -5731,22 +5722,28 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         std::string bodyKey;
         if (recordedInstance != nullptr && !recordedInstance->key.empty()) {
             bodyKey = recordedInstance->key;
-        } else {
-            bodyKey = instanceKeyOf(tmpl, bindings, &constas);
-            if (recordedCopy != nullptr) {
-                // A round's copy: the record keeps one key, for the last round it walked, and the
-                // copy is in the instance table under the key that round made it with.
-                const GCT::Tree *copyTree = GCT::Tree::of(recordedCopy);
-                if (camel::compile::typecheck::GenericsState *state = existingGenerics();
-                    state != nullptr && copyTree != nullptr) {
-                    if (const auto *entry =
-                            state->table.findByBody(copyTree, copyTree->idOf(recordedCopy));
-                        entry != nullptr && entry->bodyTree == copyTree &&
-                        entry->body == recordedCopy) {
-                        bodyKey = entry->key.text;
-                    }
+        } else if (recordedCopy != nullptr) {
+            // A round's copy: the record keeps one key, for the last round it walked, and the
+            // copy is in the instance table under the key that round made it with. The key the
+            // record names for the round is read from the table, not computed again.
+            const GCT::Tree *copyTree = GCT::Tree::of(recordedCopy);
+            if (camel::compile::typecheck::GenericsState *state = existingGenerics();
+                state != nullptr && copyTree != nullptr) {
+                if (const auto *entry =
+                        state->table.findByBody(copyTree, copyTree->idOf(recordedCopy));
+                    entry != nullptr && entry->bodyTree == copyTree &&
+                    entry->body == recordedCopy) {
+                    bodyKey = entry->key.text;
                 }
             }
+            if (bodyKey.empty()) {
+                // The record names a copy the instance table does not hold: no key to read, so
+                // the call is built the way one without a checked copy is.
+                recordedCopy = nullptr;
+            }
+        }
+        if (bodyKey.empty()) {
+            bodyKey = instanceKeyOf(tmpl, bindings, &constas);
         }
         // The declaration's own check graph is built from the declaration's body node; a helper
         // instance uses the checked copy the checker made for its key and reads through its record.
