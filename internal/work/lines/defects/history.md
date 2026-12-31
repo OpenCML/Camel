@@ -3097,3 +3097,15 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 - 1344 归因（lane-kernel-tidy）：9bf（1301 批）三计划 222/222 四后端绿（run `20261231_173540_49144_9ynn`）→ 非 1301；`ee2033109e`（1330 单独）在跑；静态指 1330 `setArmResult`/`coerceArmExit`：`if n > 5 then null else n` 在 `int?!` 位，null 臂成 Void，`joinTypes(Void,int?!)=int?!?`，`maybe(3)!`=`int??`；拟在 `builder_control.cpp` 同 1339 枝第二笔修（等 1330 单独确认；已让 1330 车道 1284 别碰该文件）。
 - 1284（lane-rule-engine-b）：裁用例那笔已 reset 回 0c485（未推未交）；按 D-141 查 `gradientSignature` 的 sourceClause/pureClause 为什么 jgir 派生图 `__g_745__/__g_751__` 无子句、`step/train_loop` 推成 any unknown；查清形状即报；不裁用例、修在造签名处。
 - 1154 车道 -Changed 三计划答复：选中、开跑、没出红；1330 车道答复：选中且开跑，取消前已出 12 红未在交回报（选择器没错，漏在取消读数未交回）。
+
+## 2026-12-31T17:52+08:00 **428 B 组归因 1281；开卡 1348（16 新红+4 crash）；1265 关**
+- 428 的 B 组 16 新红+4 crash（`jvp_closure_call.tuple_closure_pair_same_signature` 4 后端 SIGABRT）：归 **1281（760e）**。证据（merge-seat-2）：`4bb004b6dd..65818f32aa` 唯一代码变动 = 1281 的 `src/stdlib/autodiff/pullback.cpp` +2 plan 行（builder_generics 8 行只是缩进）；16 红全是二阶/嵌套梯度+闭包（grad_of_grad_quartic、refuses_nested_grad、jvp closure SIGABRT、lifted_member_call d2=0.0）；1279 非因（其 4bb0 run 25 行 = 9 表内+16 底红，无这些）；1281 交回读数 138 例 compile/rulesets+smoke，未跑 `-Changed`/未覆盖 autodiff 计划（映射本会选中 feat/transforms 全部 16 红计划，选测缺口漏网，非映射缺）。修复车道建议 `-Changed` 或点 `feat/transforms`+`feat/modules/autodiff_library_reverse`。
+- 开 defect 卡 **C-1216-1348**（do 198/done 150）：1281 带进 16 新红+4 crash；修或按裁撤（撤则新枝 revert 760e + 读数）；不得砍用例/放宽期望。已向决策者请求二次确认打断 lane-grad-slow（现做 1280）改修；10 分钟无回复按默认开工。
+- **1265 已关**（landing `ee06987ae4`，result “落第七批（1317 同批）；1265 记录补丁在，见 history”）；1346 顺 1291 车道（lane-tools-cleanup 已从 1035e55152 起 `lane/C-1216-1291-cache-read-verdict`，按 D-146 单点读入校验；1346 另枝顺后）。428 未 publish、不落记录枝、不落 daily-all；429 编号不受影响（仍比 427）。
+
+## 2026-12-31T17:55+08:00 **1269 交回（D-137 补笔）：guard_capture_closure 恢复具名拒绝**
+- lane-exec-unify：枝 `lane/C-1216-1269-nested-capture-tangent` @ `4d327a3e7e`（基 9bf191c9e7，6 笔），树 wait-fallback 干净；交回页 `D:\Temp\c1269\handback-137.md`；已发 seat-1（抄 seat-2）。
+- 只补一处：JvpLift::run 两处捕获循环遇已抬升闭包经现有拒绝通道当场拒（cause callee），liftOper 遇 carried refusal 停；保留捕获名；carried stop 借调用者闭包源位置与 g；`nested.guard_capture_closure` 的 known_fail 改成期望这条拒绝（owner 仍 lane/c-1216-1327 未完）；`guard_vjp_pullback` 未动。
+- 读数：run tl49（release，四后端）nested 106 total/86 pass/0 fail/20 xfail/0 crash/0 timeout，reds 0；guard_capture_closure 四后端 exit 1、`cml:9:21` jvp/callee 具名拒绝、函数 `split_of_jvp_closure_of___g_701____first_with_as_param_forward`、捕获 g；9bf1 主线同例即此拒绝；a056bac30c 曾退步为运行期 PassInternalError，现恢复同位。D-145：无取消/未跑完；透明：最早 fix1 该例 known_fail 下 SIGSEGV（计 xfail 未显红），fix2 起具名拒绝；检查全绿（guards/traces/ast-hashes/doc-links/reading_refusal/merge-tree）；未改检查器；未重跑 1291。
+
+## 2026-12-31T18:00+08:00 关卡 C-1216-1342（4677865482）：落第八批（6b5a30689a）；blocks void 用例修

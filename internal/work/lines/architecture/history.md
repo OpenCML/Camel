@@ -564,3 +564,12 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 ## 2026-12-31T17:53+08:00 **D-147：1341 路线（vmap 带状态循环）已回执并派 lane-p6-audit**
 - 决策者：1341 路线 = vmap 认带状态的循环（library.cn.md §4）；不做：不给 array:sum_f 写正向规则，不放开 rule_templates 对 #impl 的断言（skeleton.cn.md §2：有函数体函数不进规则集，变换进函数体）。先一步：从 1317 枝取回 `grad_vmap_f_loop`、`vmap_grad_f_loop` 两例源程序，在现尖跑、报各断在哪一句（子代理归因来自记录、未复现）。① shape/sum_stated/full 三条批量规则用 .cml（参照 vmap.cml reshape：shape 答一行形状；sum_stated 每行求和留批维；full 形状各行不同按名报错、值带批逐行广播），各一最小例可先单独合；② 条件不随行变的 LOOP 直接提升（状态带批，轮数/条件/遍历序列照旧，体同规则、仍一 LOOP；序列带批按轮取各行同一位置列；多收集槽同规则各自提升；交换前两维与 EACH 共用代码）；③ 条件随行/体有效应点名拒；④ 两例绿后看 vmap.cml ~714 的 array:sum_f 规则：按规格不该在，删后结果不变就删、明显变慢报数。判据：两例四后端与逐行一致；补零轮、两状态各一例；EACH 老例输出不变；②要改 loop_to_each 就停下说清（不该是必经之路）。
 - 派工：空出的 **lane-p6-audit** 接 1341（bind dev/C-1216-1341；枝 `lane/C-1216-1341-vmap-stateful-loops` 起自第七批 1317+1265 落点，先只读预备）；卡 1341 do/done 已按 D-147 改；line.next 更新（1347→1341）；已回执 D-147、报决策者。
+
+## 2026-12-31T17:57+08:00 **1347 单元 1 交回（b30d756048；rebase 到 1035e55152）**
+- lane-stream-s3-fuse：枝 `lane/C-1216-1347-header-includes-2` 尖 **`b30d756048`**、基 `1035e55152`、1 笔 16 文件 +16/−15、树净；交回页 `D:\Temp\c1128\handback1347_unit1.md`；已发 seat-1 排批九。
+- 冲突 1 处 `loop_to_each.cpp`（1317 改过）：保 1317 内容 + 本单元 `context.h` include；diff 复核只多/只换该行（一度误删 `mm.h`/`operator_semantics.h` 已修回 amend）；rebase 后 build-only run `20261231_175228_4792_9c25` exit 0、rebase 前 `7p0f` exit 0；guards 0 above baseline、trace 无、merge-tree rc=0（tree `04fc3fc5`）、无计划改动未跑计划；D-145 三趟失败 build 单列（2941/d8ex/m9um，编译红无计划红、已修）；**单元净行数 +1**（`loop_to_each.cpp` 自补 include），卡级“净行数不涨”留后续单元抵平。
+- 单元 2 等批九落点后另起枝：context.h/program.h 接口面拆分设计 + draft.h/resources.h 句柄小样编译复核；②graph.h 等 850；③避 1339 四处；④公开包含目录/layer-includes。
+
+## 2026-12-31T18:00+08:00 关卡 C-1216-1246（4677865482）：落第八批（379d18892c）；一个建图器收尾
+
+## 2026-12-31T18:00+08:00 关卡 C-1216-1338（4677865482）：落第八批（3c73a23188）；P170 条件枚举并一份
