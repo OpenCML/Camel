@@ -6017,8 +6017,8 @@ readings_unit_record() {
 }
 
 # Read a pack's record only when the pack carries the mark this change writes: the third column
-# `packed=1` in `<run>.tar.gz.size`. A pack without it is an old whole-run pack (C-1216-785); nothing
-# is written beside it, its record (if any) is not trusted, and its size and age are measured now.
+# `packed=1` in `<run>.tar.gz.size`. A pack without it is an old whole-run pack; nothing is written
+# beside it, its record (if any) is not trusted, and its size and age are measured now.
 readings_pack_record() {
     local unit="$1" sc size newest mark rest
     sc="$unit.size"
@@ -6157,8 +6157,8 @@ readings_finish_pack() {
 # within the last day are never packed, and a cap does not pack while this run still holds its build
 # slot: the first pack of a large archive takes many minutes and must not be done with a slot in hand.
 #
-# OLD PACKS AND LEGACY KEEP COPIES ARE READ-ONLY HERE. An old whole-run pack (C-1216-785) has no
-# `packed=1` record: the cap measures it with `du -sk` now and writes nothing beside it, and
+# OLD PACKS AND LEGACY KEEP COPIES ARE READ-ONLY HERE. An old whole-run pack has no `packed=1`
+# record: the cap measures it with `du -sk` now and writes nothing beside it, and
 # `reclaim_readings` never removes it (only a marked pack, unreferenced and past the retention, goes).
 # A legacy `<run>.keep` copy is counted (its record if it has one, else measured now) and is never
 # written, trimmed, packed or removed; its files keep the future "young" time they were given.
@@ -6178,9 +6178,8 @@ readings_cap() {
     [ -n "$logroot" ] || logroot="$(dirname "$root")/.records"
     mkdir -p "$logroot"
     # Housekeeping before the cap is measured. A pack's mark is written before its final name appears,
-    # so a final `<run>.tar.gz` always carries `packed=1` evidence unless it is an old whole-run pack
-    # (C-1216-785, which kept no directory beside it). What a cap that died, or a failed removal, can
-    # leave behind:
+    # so a final `<run>.tar.gz` always carries `packed=1` evidence unless it is an old whole-run pack,
+    # which kept no directory beside it. What a cap that died, or a failed removal, can leave behind:
     #   A. `.removing-<run>`: a directory the cap renamed away from `<run>` before removing it, so no
     #      reader ever sees a half-removed reading. Against a marked pack, remove it now and log the
     #      pack as done. Without a marked pack (missing, or no `packed=1`) it is left and named.
@@ -6591,9 +6590,9 @@ reclaim_readings() {
     # is a unit too, but only a pack this
     # change made (its record carries `packed=1`): the reading of a run packed whole by the cap, judged
     # by the run name its base carries and by the last write the pack's record preserved. An old
-    # whole-run pack (C-1216-785, no `packed=1`) is read-only here: never judged, never removed, and
-    # nothing is written beside it -- its size, name and date are for the decision-maker to list, not
-    # for this pass to take. A `.keep` directory is a legacy kept-file copy: left alone here, never
+    # whole-run pack (no `packed=1`) is read-only here: never judged, never removed, and nothing is
+    # written beside it -- its size, name and date are for listing only, not for this pass to take.
+    # A `.keep` directory is a legacy kept-file copy: left alone here, never
     # judged -- its name is not a run id, so the map cannot speak for it, and its sidecar time was
     # written so the cap keeps it.
     while IFS=$'\t' read -r depth unit; do
