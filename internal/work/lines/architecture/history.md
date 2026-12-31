@@ -596,3 +596,18 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 ## 2026-12-31T18:40+08:00 关 1317；1352 的清单步骤派 lane-fact-query（只读）并行
 - 关 C-1216-1317（落点 ade197056c6，loop_to_each 多收集数组落 integration；两例 grad_vmap_f_loop/vmap_grad_f_loop 按 148dda 移 1341 续修）——已在 integration 枝却开着的卡清掉。
 - D-149 第一件的“先交清单”由 lane-fact-query 先做（只读，绑定 dev/`lane/C-1216-1352-delete-view`/C-1216-1352）：逐处核 stdlib opt.cml/graph.cml/rewrite.cml、测试、parser/AST/检查器/建图器/格式化器/关键字表的 view 用途与去向，列“现行写法接不住的”先报决策者；用 lane-nvm-residual 的 prep（D:\Temp\view-retire\prep.md + 133/27/::<F> 数据）；不动代码；删 view 的动手排在 1351（lane-nvm-residual 的 1246 收尾）与决策者裁清单之后；1353 差额清单同后。
+
+## 2026-12-31T19:04+08:00 D-1231-155：链位由节点记着 → 开 C-1216-1354（architecture，排队等 D-136 等待边落地）
+- 决策者：链位由节点记着，删掉靠猜的推断；等 D-1231-136 那几处等待边修好落地后放行（改同一批文件）。规格 docs/design/graph-model/model.cn.md 5.2 最后一条。
+- ①节点加「链上的前一条」字段，同步边表不动；不另加等待标志（等待=同步前驱里不是链位的那些+按资源仍要等的链位）。每个写同步边的地方由写的人说清是不是链位（草稿写入口分「接在链上/加一条等待」，去掉整表写入）；建图器、规则施加、内联体首语句、GATE 占位边当场知道；region_roots.cpp 295–302 那处混在一起的要分开；draft_construct.cpp 对同一对节点去重保留链位。②克隆/融合/重建/解码原样搬运字段；进节点散列、规范形式；图块版本升一次。③删 chainPlaceOf（draft.cpp 584–689）、chainPredsOf（rules.cpp 479–518）的推断，以及各处自写的「接手链位的后继」过滤，合成草稿上一个动作。④执行计划与各后端不读它。
+- 判据：源码净减；提交检查加「链位在同步前驱里且至多一个」换掉现有计数检查；内联后折叠那几例 + read_dependency、edges 计划全绿；至少补一例「一条边既是链位又是等待，删掉前一条后等待跟着重算」。
+- 开卡 **C-1216-1354**（do 180 字/done 113 字）；architecture next 更新为「…1354 链位（等 136 落）」。门：D-136 等待边修复——能对上 1342/1343/1344/1340（批九/批十已落）；已请决策者确认是否另有未落卡。现 architecture 四枝俱在跑（1341/1347/1351/1352 清单），空槽即派 1354。
+
+## 2026-12-31T19:06+08:00 1347 单元2 交回（ProgramGraphHold 薄伴头）入批十一；待补 -Changed
+- lane-stream-s3-fuse：枝 `lane/C-1216-1347-program-graph-hold` @ `2885fbb1e6`（基 1fe9609b58，1 笔 25 文件 +296/−219、净 +77，树净未推）；伴头 `camel/runtime/program_graph_hold.h`（133 行）`ProgramGraphHold{Program*}` + friend；13 方法 + closureProgramFor 迁入；状态/ctor/copy/GC/updateRefs/queryable_/setContext/热路径内联与 Program::bind、查表留 Program；44 调用点、17 直接包含者；program.h 直接包含者 172→172；旧成员调用 0（5 处注释留给 850/②/避 transforms）。build-only `20261231_185437_44724_yzbr` exit 0；D-145 失败/未跑完：…_98r9（句柄小样未跑计划）、…_kvvv（build1 const this/kOwn）、…_fr7u（build2 rtdata 未限定）；guards 0、traces 干净；merge-tree vs 01e557730c rc=0（树 2c848a29dd）、e119/6cf46a 也 0。规则 29：无期望改动，3 处说明改名（adopt_chain.plan.toml:16 / retype.cpp / envtable main.cpp 注释，非放宽，D-151 ⑥）；规则 30：src/compile 仅 graph_encode.cpp 1 行调用语法+1 include，协议只在一处；D-151 ① 四项 N/A。
+- **缺口如实报**：①句柄小样（draft.h 27/resources.h 14 候选换 fwd 头）首红且唯一确认红 `atomic_region.cpp`（incomplete GraphDraft），ninja -k 1 停首错 → 真句柄数未量出、不编数；严格静态筛仅 8 候选过（4 头+4 tiles cpp）；已裁：下一步逐头静态消费分析+失败驱动构建，不改构建工具（-k 0 属元层）。②净行数 +77（卡级 +78）未抵平，留 ④/A 清点，不删文档凑数。③缺 -Changed（规则 16）：已让车道在 01e557730c/e9cd 补跑。
+- 入批十一（seat-2 已抄）；下一步 A ProgramEnvTables + context.h runtime facts；② 等 850；③ 避 1339；④ layer-includes 零 + 净行/包含目录账。
+
+## 2026-12-31T19:08+08:00 D-1231-156：429 起（同意不等 1269）；1343/1340 阅过无问题；1354 放行 → graph-fuse 先 1156 后 1354
+- 决策者：429 现在起，同意，不等 1269；钉的 e9cd3c7c23 核过，没有登记新红的表。1343 与 1340 代码读过，照规格，没有问题。lane-graph-fuse 先把 1156 的 `uses *` 例补完交回，再接刚放行的「链位由节点记着」（它就是这批文件的作者）。
+- 1354 放行（D-155 的门随 1343/1340 落地而开）；lane-graph-fuse 改绑 1156（枝 lane/C-1216-1156-uses-star，树 fn-values-r2），1156 交回后即接 1354（枝名以 1354 起；规格 docs/design/graph-model/model.cn.md 5.2 最后一条）；1192 转 lane-refcount-c1b。
