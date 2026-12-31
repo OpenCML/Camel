@@ -1,0 +1,10 @@
+// A rank-two array is not a rank-one array of rows: `stack` is declared for a rows type `A` whose
+// shape has rank one (`is_same::<ShapeOf<A>, int[1]>()`), so a flat `int[2, 2]` has no candidate
+// and the call is refused where it is written.
+import { stack } from array
+
+func main() sync {
+    let flat: int[2, 2] = [[1, 2], [3, 4]]
+    let s = flat->stack
+    println(s)
+}

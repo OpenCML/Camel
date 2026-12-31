@@ -235,10 +235,18 @@ timeout_ms = 30000
 # the same function on both sides is `match`, and one dimension changed on the declaration's side is
 # a `mismatch` that names the dimension -- a verdict that says "different" and not where is half an
 # answer, and the half that gets read as "no idea, skip it".
+#
+# A third shape the library writes is a guarded case over a type function applied to a binder
+# (`stdlib/types.cml#StackOf`: `case Row[...Dims] when is_same::<A, Row[0]>() => ZeroRows<Row>`). The
+# guard is part of the promise and is compared with the guard, and the compiler prints the case's
+# result expanded (`match type Row { ... }`), so a case result written as a type function is read
+# through its definition and compared case by case. The probes measure both: the guarded pair is one
+# promise, and a changed guard, a guard on one side only and a changed nested case are differences
+# at the guard and at the nested case and dimension.
 [[tests]]
 name = "registry.match_type_signatures_read"
 tier = "slow"
-desc = "A declaration whose result is a `match type` (a type function on the argument's shape, the case list written over several lines) is read: `case X[...Dims] => bf16[...Dims]` on both sides is the same promise, the library's own name for a type function (`FirstOf<P>`) is read through its definition, a dimension changed in the declaration's result, a different element type, a dimension changed in its pattern, and a case the operator does not state are each reported as a difference that names the case and the place inside it."
+desc = "A declaration whose result is a `match type` (a type function on the argument's shape, the case list written over several lines) is read: `case X[...Dims] => bf16[...Dims]` on both sides is the same promise, the library's own name for a type function (`FirstOf<P>`) is read through its definition, a dimension changed in the declaration's result, a different element type, a dimension changed in its pattern, and a case the operator does not state are each reported as a difference that names the case and the place inside it. A guarded case pattern (`case Row[...Dims] when is_same::<A, Row[0]>()`) is read with its guard, and a case result that is a type function applied to the binder the pattern bound (`ZeroRows<Row>`, which the compiler prints expanded as `match type Row { ... }`) is read through its definition case by case: the guarded, expanded pair is one promise, while a changed guard, a guard on one side only, and a changed nested case are differences at the guard and at the nested case and dimension."
 tool = "node"
 args = ["${case}", "--verify-match-type", "test/cases/modules/stdlib/match_type_probes.decl", "test/cases/modules/stdlib/match_type_probes.json"]
 expect_stdout_contains = ["the type-function reader answers as the probes say"]
@@ -256,6 +264,18 @@ assert(/^MATCH-TYPE 2 match: first_of -- /m.test(stdout),
 // adds an unknown extent before the argument's, and the reading has to say which dimension that is.
 const named = /^MATCH-TYPE 3 mismatch: bf16_one_more_dimension -- case 1: the result's dimension 1 is `\?`, and the operator's is `\.\.\.Dims`$/m.exec(stdout)
 assert(named !== null, "a dimension changed in the declaration's result is not reported at that dimension")
+// The library's stack type function writes the guarded pattern and the expanded result: the guard is
+// compared with the guard, and a case result that is a type function applied to the binder the
+// pattern bound is expanded on both sides and compared case by case. Both readings are pinned, the
+// pair as one promise and the changed guard and changed nested case as differences at their place.
+assert(/^MATCH-TYPE 7 match: stack_of -- the declaration's type function and the operator's are the same 2 case\(s\)$/m.test(stdout),
+    'a guarded pattern and an expanded type-function result are not read as the same promise')
+assert(/^MATCH-TYPE 8 mismatch: stack_of -- case 1: the guard is `when is_same::<A, Row\[0\]>\(\)`, and the operator's is `when is_same::<A, Row\[1\]>\(\)`$/m.test(stdout),
+    'a changed case guard is not reported at the guard')
+assert(/^MATCH-TYPE 9 mismatch: stack_of -- case 1: the guard is `when is_same::<A, Row\[0\]>\(\)`, and the operator's is `\(none\)`$/m.test(stdout),
+    'a guard on one side only is not reported at the guard')
+assert(/^MATCH-TYPE 10 mismatch: stack_of -- case 1: the result: case 1: the result's dimension 1 is `0`, and the operator's is `\?`$/m.test(stdout),
+    'a difference inside an expanded type-function result is not reported at its case and dimension')
 const expected = /the type-function reader answers as the probes say: ([0-9]+) probe\(s\), ([0-9]+) as expected/.exec(stdout)
 assert(expected !== null, 'the run did not say how many probes it answered')
 assert(Number(expected[1]) >= 6, `only ${expected[1]} probe(s) were read`)

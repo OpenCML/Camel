@@ -1,0 +1,66 @@
+// `stack` under the three transforms: jvp differentiates the rows and stacks the tangents,
+// transpose splits the cotangent along its first dimension back into the rows, and vmap stacks
+// each row of the batch and then stacks the answers along the batch axis. A stack computes
+// nothing, so its jvp is the stack of the rows' tangents, its transpose is the rows the cotangent
+// splits into, and its vmap is one stack per batch row.
+import rulesets.jvp
+import rulesets.transpose
+import rulesets.vmap
+import { stack, shape, numel } from array
+import { jvp, transpose, vmap } from transforms
+import { vjp } from vjp
+
+func stacked(rs: (f32[2])[?]) => f32[?, 2] {
+    return rs->stack
+}
+
+func stacked3(rs: (f32[2])[3]) => f32[?, 2] {
+    return rs->stack
+}
+
+func stacked0(rs: (f32[2])[0]) => f32[0, 2] {
+    return rs->stack
+}
+
+func main() sync {
+    let rows: (f32[2])[?] = [[f32(1.0), f32(2.0)], [f32(3.0), f32(4.0)]]
+    let drows: (f32[2])[?] = [[f32(0.5), f32(0.25)], [f32(1.0), f32(-1.0)]]
+
+    // jvp: the tangent rows are stacked the same way
+    let (jv, jd) = jvp(stacked)(rows, drows)
+    println("jvp ", shape(jv), " ", jv, " ", shape(jd), " ", jd)
+
+    // jvp of rows whose count the type states
+    let r3: (f32[2])[3] = [rows[0], rows[1], rows[0]]
+    let d3: (f32[2])[3] = [drows[0], drows[1], drows[0]]
+    let (jv3, jd3) = jvp(stacked3)(r3, d3)
+    println("jvp3 ", shape(jv3), " ", jv3, " ", shape(jd3), " ", jd3)
+
+    // jvp of no rows
+    let ez: (f32[2])[0] = []
+    let (jz, jzd) = jvp(stacked)(ez, ez)
+    println("jvp0 ", shape(jz), " ", shape(jzd), " ", jz, " ", jzd)
+
+    // transpose: the cotangent splits along its first dimension back into the rows
+    let ct: f32[?, 2] = [[f32(1.0), f32(2.0)], [f32(3.0), f32(4.0)], [f32(1.0), f32(2.0)]] as f32[3, 2]
+    let t3 = transpose(stacked3)(ct)
+    let b3 = t3.0
+    println("tr3 ", shape(b3), " ", numel(b3), " ", b3, " ", b3[0] == rows[0], " ", b3[1] == rows[1], " ", b3[2] == rows[0])
+
+    // transpose of no rows
+    let zc: f32[0, 2] = ez->stack
+    let t0 = transpose(stacked0)(zc)
+    let b0 = t0.0
+    println("tr0 ", shape(b0), " ", b0, " ", numel(b0))
+
+    // vjp of rows with an open count: the pullback reads the rows count from the residual
+    let (vv, pullback) = vjp(stacked)(rows)
+    let rback = pullback(ct)
+    let b2 = rback.0
+    println("vjp ", vv, " ", shape(b2), " ", b2, " ", b2[1] == rows[1])
+
+    // vmap: each row of the batch is stacked, then the answers are stacked along the batch axis
+    let batch: (f32[2])[?, ?] = [rows, drows]->stack
+    let out = vmap(stacked)(batch)
+    println("vmap ", shape(out), " ", out, " ", out[1, 0, 1], " ", shape(out[1]))
+}

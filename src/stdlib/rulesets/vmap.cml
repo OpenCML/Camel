@@ -49,7 +49,7 @@
  * `node scripts/stdlib-reference.mjs --write`.
  */
 
-import { flatten } from array
+import { flatten, stack } from array
 import { add, add_stated, argmax, argmin, concat, dim, div_stated, divide, matmul, max, mean, min, mul_stated, multiply, numel, permute, reshape, shape, subtract, subtract_stated, sum, transpose, unsqueeze, where } from tensor
 
 // `tensor` is imported for its operators, not its names. A rule is written as the primitive's own
@@ -58,7 +58,7 @@ import { add, add_stated, argmax, argmin, concat, dim, div_stated, divide, matmu
 // the rule's left side does not build. The product's rule at the bottom of this file is the one
 // that needs it.
 import tensor
-import { is_float, is_numeric, is_same, lift, RowsOf } from types
+import { is_float, is_numeric, is_same, lift, RowsOf, StackOf } from types
 import { calls_its_callee, ruleset } from rewrite
 
 /// A value of type `T` with its batch in front: the type a batched function takes for one value.
@@ -1034,3 +1034,28 @@ func vmap_len::<T>(xs: T[][]) => int[] {
 
 /// `len(x)` batched: one length per row.
 export rule vmap_rule_len::<T>(x: T[]) { len(x) => func (bx: Lift<T[]>) { vmap_len(bx) } }
+
+/// The rows of the rows of `T`: the batch a `vmap` of a stack sees when it adds its axis in front
+/// of the answer's. A row of `T`'s rows has `T`'s dimensions, so one dimension more than `T` has
+/// is the batch's. The batch's axis is added to the rows' and therefore lands in front of the
+/// answer's, not inside it: `BatchesOf<f32[2]>` is `f32[?, ?, 2]`.
+type BatchesOf<T> = match type T {
+    case E[...Dims] => E[?, ?, ...Dims]
+    case E[...] => E[?, ?, ...]
+    case _ => T[?, ?]
+}
+
+/// `stack(rows)` batched: each row of the batch is stacked on its own, and the answers are
+/// stacked along the batch's own axis in front. The rows are the elements of a rank-one array, so
+/// a row of the batch is a rank-one array of them and its stack is the row's own stack: the batch
+/// axis lands in front of the rows' and the answer's dimensions.
+func vmap_stack::<T>(brows: RowsOf<T[]>) => BatchesOf<T> {
+    return range(0, len(brows), 1)->map<func (b: int) {
+        stack(brows[b])
+    }>->stack
+}
+
+/// `stack(rows)` batched: one stack per row of the batch, and the batch's axis in front.
+export rule vmap_rule_stack::<T>(rows: T[]) { stack(rows) => func (brows: Lift<T[]>) {
+    vmap_stack::<T>(brows)
+} }

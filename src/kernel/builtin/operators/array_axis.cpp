@@ -45,7 +45,9 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <format>
+#include <optional>
 #include <source_location>
 #include <span>
 #include <string>
@@ -62,6 +64,19 @@ namespace {
 
 [[noreturn]] void refuse(const char *where, const std::string &message) {
     throwRuntimeFault(RuntimeDiag::InvalidArgument, where, message);
+}
+
+/// A shape as the errors of `stack` name a row: `[2, 3]`.
+std::string shapeText(std::span<const int64_t> shape) {
+    std::string text = "[";
+    for (size_t i = 0; i < shape.size(); ++i) {
+        if (i != 0) {
+            text += ", ";
+        }
+        text += std::to_string(shape[i]);
+    }
+    text += "]";
+    return text;
 }
 
 /// An array viewed as [outer, extent, inner] around one axis.
@@ -317,6 +332,113 @@ slot_t __array_elements__(ArgsView &, ArgsView &norm, Context &) {
     }
     const std::array<int64_t, 1> extents{static_cast<int64_t>(input->numel())};
     return toSlot(Array::view(input, extents, 0));
+}
+
+/// `array:stack`: the rows of a rank-one array as the one array whose first dimension is the
+/// rows. The row type is the element type of the rows type: a row is an array for an array
+/// element type and a value otherwise.
+///
+/// A scalar row is already the array the stack answers -- the elements of `rows` are the array's
+/// elements -- so the operand is handed back with a reference of its own. An array row is one
+/// element of a slots array: the rows' shapes must agree, each row's elements are the answer's in
+/// order, and a row that differs is a fault naming it and the first row. Each element enters the
+/// answer by the storage its type has: a reference element takes one more count, and a pure-data
+/// element is copied as its bytes. When the rows type states no row, the rows type says what the
+/// answer's shape is: one zero for the rows and the extents it states, with a zero for an extent
+/// it leaves unknown (`stack` of a `T[][0]` has shape `[0, 0]`).
+slot_t __array_stack__(ArgsView &, ArgsView &norm, Context &) {
+    const auto *rowsType   = asArrayType(norm.type(0));
+    const auto *resultType = dynamic_cast<const ArrayType *>(norm.resultType());
+    if (rowsType == nullptr || resultType == nullptr || resultType->elemType() == nullptr) {
+        refuse("array.stack", "the operand and the answer are arrays with a stated element type");
+    }
+    Array *rows              = norm.hostArray(0);
+    const ArrayType *rowType = asArrayType(rowsType->elemType());
+    if (rowType == nullptr) {
+        const slot_t answer = toSlot(rows);
+        retainReturnedValue(answer);
+        return answer;
+    }
+    const uint64_t count = rows->numel();
+    std::vector<int64_t> rowShape;
+    if (count == 0) {
+        for (const ExtentForm &extent : rowType->extents()) {
+            rowShape.push_back(extent.evaluate({}).value_or(0));
+        }
+    } else {
+        const Array *first = fromSlot<Array *>(rows->getSlot(0));
+        if (first == nullptr) {
+            refuse("array.stack", "row 0 is not an array");
+        }
+        rowShape = first->shapeVector();
+        for (uint64_t i = 1; i < count; ++i) {
+            const Array *row = fromSlot<Array *>(rows->getSlot(i));
+            if (row == nullptr) {
+                refuse("array.stack", std::format("row {} is not an array", i));
+            }
+            bool same = row->rank() == rowShape.size();
+            for (size_t d = 0; same && d < rowShape.size(); ++d) {
+                same = row->shapeSpan()[d] == rowShape[d];
+            }
+            if (!same) {
+                refuse(
+                    "array.stack",
+                    std::format(
+                        "the rows of a stack are all the same shape: row {} has shape {} and row 0 "
+                        "has shape {}",
+                        i,
+                        shapeText(row->shapeSpan()),
+                        shapeText(rowShape)));
+            }
+        }
+    }
+    uint64_t rowNumel = 1;
+    for (int64_t extent : rowShape) {
+        rowNumel *= static_cast<uint64_t>(extent);
+    }
+    std::vector<int64_t> answerShape;
+    answerShape.reserve(rowShape.size() + 1);
+    answerShape.push_back(static_cast<int64_t>(count));
+    answerShape.insert(answerShape.end(), rowShape.begin(), rowShape.end());
+    Array *answer = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        resultType,
+        answerShape);
+    rows                    = norm.hostArray(0);
+    const uint64_t rowBytes = rowNumel * answer->elementSize();
+    for (uint64_t i = 0; i < count; ++i) {
+        const Array *row = fromSlot<Array *>(rows->getSlot(i));
+        if (row == nullptr) {
+            refuse("array.stack", std::format("row {} is not an array", i));
+        }
+        const bool copiesBytes = answer->isCompact() && row->isCompact() &&
+                                 row->byteSize() == rowBytes &&
+                                 (row->elemType() == answer->elemType() ||
+                                  ((row->elemType() == nullptr || answer->elemType() == nullptr) &&
+                                   row->elemTypeCode() == answer->elemTypeCode() &&
+                                   row->elementSize() == answer->elementSize()));
+        if (copiesBytes) {
+            if (rowBytes != 0) {
+                std::memcpy(
+                    answer->rawData() + i * rowBytes,
+                    row->rawData(),
+                    static_cast<size_t>(rowBytes));
+            }
+            continue;
+        }
+        if (!answer->isSlots() || !row->isSlots()) {
+            refuse(
+                "array.stack",
+                std::format(
+                    "row {} does not store its elements the way the answer stores them",
+                    i));
+        }
+        for (uint64_t j = 0; j < rowNumel; ++j) {
+            answer->setSlot(i * rowNumel + j, row->getSlot(j), resultType);
+        }
+    }
+    return toSlot(answer);
 }
 
 /// `array:to_bytes`: the elements as little-endian bytes in row-major order, the array's own

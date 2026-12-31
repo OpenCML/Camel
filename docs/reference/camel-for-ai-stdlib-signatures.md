@@ -769,7 +769,7 @@ is_plain: () => bool
 lift: (x: T) => RowsOf<T>
 ```
 
-**`array`** — import { ... } from array — 39 name(s)
+**`array`** — import { ... } from array — 40 name(s)
 
 ```text
 reverse: (xs: T[]) => T[]
@@ -779,6 +779,7 @@ chunks: <n: int> (xs: T[]) => T[][]
 enumerate: (xs: T[]) => (int, T)[]
 flatten: (xss: T[][]) => T[]
 flatten: (xs: T[...]) => T[] when !is_array::<T>()
+stack: (rows: A) => StackOf<A> pure when is_array::<A>() && is_same::<ShapeOf<A>, int[1]>()
 unique: (xs: T[]) => T[]
 find_index: <pred: (x: T) => bool> (xs: T[]) => int?
 find: <pred: (x: T) => bool> (xs: T[]) => T?

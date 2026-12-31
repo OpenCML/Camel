@@ -6760,10 +6760,10 @@ of one row, which every rule broadcasts over the batch it meets.
 ## `array`: arrays, sorting and higher-order functions
 
 Functions on arrays, written in Camel on the built-in operators (`map`, `filter`, `fold`,
-`zip`, `len`, the subscript) and on two native atoms: `argsort`, and the flat view of an array
-of any rank. Every function returns a new value; none changes its argument. The functions of
-one dimension take `T[]`; the reductions take `T[...]` and reduce every element, in row-major
-order.
+`zip`, `len`, the subscript) and on three native atoms: `argsort`, the flat view of an array of
+any rank, and `stack`, the rows of an array taken as one array. Every function returns a new
+value; none changes its argument. The functions of one dimension take `T[]`; the reductions take
+`T[...]` and reduce every element, in row-major order.
 
 - The array is the ordinary argument; what configures the function (a count, a value, a
   function) is in angle brackets, so calls chain: `xs->filter<keep>->sort_by<key>->take<3>`.
@@ -6855,6 +6855,28 @@ The elements of an array of any rank, in row-major order, as an array of one dim
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `([[1, 2], [3, 4]] as int[2, 2])->flatten` gives `[1, 2, 3, 4]`
+
+#### `stack`
+
+```camel
+stack: (rows: A) => StackOf<A> pure when is_array::<A>() && is_same::<ShapeOf<A>, int[1]>()
+```
+
+The inverse of `flatten` when the rows are arrays: the rows as the one array whose first
+dimension is the rows, each row's elements following the previous row's. The rows must all have
+the same shape, whatever their element is -- a row of numbers stacks to a rank higher by one,
+and a row of `T[2]` to `T[?, 2]`; a stack whose rows differ is a fault that names the row that
+differs from the first. Every row is copied by the element's own storage: a count of a
+reference element is one more, and a row of pure data is copied as its bytes.
+
+A stack of no rows states its rows' dimensions from the rows type: `rows: T[][0]` stacks to
+`T[0, ?]`, shape `[0, 0]`, because the count is zero and each row extent the type does not
+state is no length at all. A rows type that states its count is kept in the answer; any other
+rows type answers `T[?, ?]` (`StackOf`).
+
+- A native operator of this module: an opaque node, pure.
+- Example: `[[1, 2], [3, 4]]->stack` gives `[[1, 2], [3, 4]]`
+- Example: `([[1, 2], [3, 4]]->stack)->shape` gives `[2, 2]`
 
 #### `unique`
 

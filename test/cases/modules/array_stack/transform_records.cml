@@ -1,0 +1,68 @@
+// `stack` of struct and tuple rows under the three transforms. A struct row's tangent is the row
+// of its members' tangents and a tuple row's tangent is the tuple of member tangents, so jvp
+// stacks the tangent rows; transpose splits the cotangent into the struct or tuple rows; vmap
+// stacks each row of the batch and then the answers along the batch axis. Rows whose members are
+// all floats are the ones with a tangent space: a struct or tuple with an integer member has none
+// and is not differentiated.
+import rulesets.jvp
+import rulesets.transpose
+import rulesets.vmap
+import { stack, shape } from array
+import { jvp, transpose, vmap } from transforms
+
+type Pair = { a: f32, b: f32 }
+
+func pairRows(rs: Pair[][]) => Pair[?, ?] {
+    return rs->stack
+}
+
+func pairRows3(rs: (Pair[])[3]) => Pair[?, ?] {
+    return rs->stack
+}
+
+func tupleRows(rs: (f32, f32)[][]) => (f32, f32)[?, ?] {
+    return rs->stack
+}
+
+func tupleRows3(rs: ((f32, f32)[])[3]) => (f32, f32)[?, ?] {
+    return rs->stack
+}
+
+func main() sync {
+    let p00: Pair = { a: 1.0, b: 2.0 }
+    let p01: Pair = { a: 3.0, b: 4.0 }
+    let p10: Pair = { a: 5.0, b: 6.0 }
+    let p11: Pair = { a: 7.0, b: 8.0 }
+    let prows: Pair[][] = [[p00, p01], [p10, p11]]
+
+    // jvp: a struct row's tangent is the row of its members' tangents
+    let (pv, pd) = jvp(pairRows)(prows, prows)
+    println("jvp pair ", shape(pv), " ", pv, " ", shape(pd), " ", pd)
+
+    // transpose: the cotangent splits into the struct rows
+    let pct: Pair[?, ?] = [[p00, p01], [p10, p11], [p00, p01]] as Pair[3, 2]
+    let pt = transpose(pairRows3)(pct)
+    let pback = pt.0
+    println("tr pair ", shape(pback), " ", pback, " ", pback[0] == prows[0], " ", pback[1] == prows[1], " ", pback[2] == prows[0])
+
+    // vmap: each row of the batch is stacked, then the answers are stacked along the batch axis
+    let pbatch: (Pair[])[?, ?] = [prows, prows]->stack
+    let pout = vmap(pairRows)(pbatch)
+    println("vmap pair ", shape(pout), " ", pout, " ", pout[1, 0, 1], " ", pout[1, 0, 1] == p01)
+
+    // tuple rows: a tuple row's tangent is the row of its members' tangents
+    let trows: (f32, f32)[][] = [[(f32(1.0), f32(2.0)), (f32(3.0), f32(4.0))], [(f32(5.0), f32(6.0)), (f32(7.0), f32(8.0))]]
+    let (tv, td) = jvp(tupleRows)(trows, trows)
+    println("jvp tup ", shape(tv), " ", tv, " ", shape(td), " ", td)
+
+    // transpose: the cotangent splits into the tuple rows
+    let tct: (f32, f32)[?, ?] = [[(f32(1.0), f32(2.0)), (f32(3.0), f32(4.0))], [(f32(5.0), f32(6.0)), (f32(7.0), f32(8.0))], [(f32(1.0), f32(2.0)), (f32(3.0), f32(4.0))]] as (f32, f32)[3, 2]
+    let tt = transpose(tupleRows3)(tct)
+    let tback = tt.0
+    println("tr tup ", shape(tback), " ", tback, " ", tback[0] == trows[0], " ", tback[1] == trows[1])
+
+    // vmap over tuple rows: each row of the batch is stacked, then the answers along the batch axis
+    let tbatch = [trows, trows]->stack
+    let tout = vmap(tupleRows)(tbatch)
+    println("vmap tup ", shape(tout), " ", tout, " ", tout[1][0] == trows[0])
+}

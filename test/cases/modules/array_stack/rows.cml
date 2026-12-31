@@ -1,0 +1,65 @@
+// `stack(rows)`: the rows of a rank-one array copied into one array in row order, the inverse of
+// `flatten` for arrays of rows. A row of scalars is the array itself, and a row of an array is
+// copied element by element, keeping each element's own storage and giving a counted element (a
+// string) one more reference. `StackOf<A>` names the answer's type: the row's dimensions with one
+// in front, and a rows count the type states written in front of the extents.
+import { stack, shape, numel } from array
+import { is_same, StackOf } from types
+
+type Tag = { label: string, n: int }
+
+func rowsOfStrings() => string[?, ?] {
+    let rows: string[][] = [['ab', 'cd'], ['ef', 'gh']]
+    return rows->stack
+}
+
+func rowsOfTags() => Tag[?, ?] {
+    let row0: Tag[] = [{ label: 'x', n: 1 }, { label: 'y', n: 2 }]
+    let row1: Tag[] = [{ label: 'z', n: 3 }, { label: 'w', n: 4 }]
+    let rows: Tag[][] = [row0, row1]
+    return rows->stack
+}
+
+func main() sync {
+    println("types ", is_same::<StackOf<int[][]>, int[?, ?]>(), " ", is_same::<StackOf<(f32[2])[?]>, f32[?, 2]>(), " ", is_same::<StackOf<(f32[2])[0]>, f32[0, 2]>(), " ", is_same::<StackOf<Tag[][0]>, Tag[0, ?]>(), " ", is_same::<StackOf<Tag[][]>, Tag[?, ?]>())
+
+    // scalar rows: the array itself
+    let flat = [1, 2, 3]->stack
+    let flatGone: int[?] = [1, 2, 3]
+    println("scalar ", flat, " ", shape(flat), " ", numel(flat), " ", flat == flatGone)
+    let words: string[] = ['ab', 'cd']
+    let wordStack = words->stack
+    println("scalar str ", wordStack, " ", wordStack == words)
+
+    // numeric rows: the same kernel as any other element
+    let nums = [[1, 2], [3, 4]]->stack
+    let numsFlat: int[?, ?] = [[1, 2], [3, 4]] as int[2, 2]
+    println("int ", shape(nums), " ", numel(nums), " ", nums[0, 1], " ", nums[1, 0], " ", nums[0], " ", nums[1])
+    println("int eq ", nums == numsFlat, " ", nums)
+
+    // array rows: the row's dimensions follow the first
+    let arows: (f32[2])[?] = [[f32(1.0), f32(2.0)], [f32(3.0), f32(4.0)]]
+    let ab = arows->stack
+    let abFlat: f32[?, 2] = [[f32(1.0), f32(2.0)], [f32(3.0), f32(4.0)]] as f32[2, 2]
+    println("arr ", shape(ab), " ", numel(ab), " ", ab[0, 1], " ", ab[1, 0], " ", ab[0], " ", ab, " ", ab == abFlat)
+
+    // no rows: the first dimension is zero and the row's own extents stay
+    let ez: int[0] = []
+    let ezs = ez->stack
+    let ztag: Tag[][0] = []
+    let ztags = ztag->stack
+    let ztagOpen: Tag[][] = []
+    let ztagOpens = ztagOpen->stack
+    let zarr: (f32[2])[0] = []
+    let zarrs = zarr->stack
+    println("zero scalar ", shape(ezs), " ", numel(ezs), " ", ezs)
+    println("zero tag ", shape(ztags), " ", numel(ztags), " ", ztags, " ", shape(ztagOpens), " ", ztagOpens)
+    println("zero arr ", shape(zarrs), " ", numel(zarrs), " ", zarrs)
+
+    // the answer outlives the rows it was built from: the strings it holds are counted references
+    let built = rowsOfStrings()
+    println("life str ", built, " ", built[1, 1], " ", shape(built), " ", built == rowsOfStrings())
+    let tags = rowsOfTags()
+    let first: Tag = tags[1, 0]
+    println("life tag ", shape(tags), " ", tags, " ", first.label, " ", first.n)
+}

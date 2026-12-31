@@ -1,0 +1,29 @@
+// The answer of `stack` owns its counted elements: the strings and the string-bearing structs it
+// holds each keep one reference, so the answer read after the rows were dropped stays valid when
+// the collector moves and collects. Run under `--gc-stress` and `--gc-check verify=both`.
+import { stack, shape } from array
+
+type Tag = { label: string, n: int }
+
+func stringRows() => string[?, ?] {
+    let rows: string[][] = [['ab', 'cd'], ['ef', 'gh']]
+    return rows->stack
+}
+
+func tagRows() => Tag[?, ?] {
+    let row0: Tag[] = [{ label: 'x', n: 1 }, { label: 'y', n: 2 }]
+    let row1: Tag[] = [{ label: 'z', n: 3 }, { label: 'w', n: 4 }]
+    let rows: Tag[][] = [row0, row1]
+    return rows->stack
+}
+
+func main() sync {
+    let s = stringRows()
+    let t = tagRows()
+    // more collections between the answers and their reads
+    let keep = stringRows()
+    let keepTag = tagRows()
+    println("str ", s, " ", s[1, 1], " ", s == keep, " ", shape(s))
+    let first: Tag = t[1, 0]
+    println("tag ", t, " ", first.label, " ", first.n, " ", t == keepTag, " ", shape(t))
+}
