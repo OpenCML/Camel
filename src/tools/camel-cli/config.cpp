@@ -396,7 +396,7 @@ int maxThreads     = -1; // -1 means use the maximum number of threads
 
 string maxRecursionDepthOpt = ""; // raw --max-recursion-depth
 string maxMacroDepthOpt     = ""; // raw --max-macro-depth
-string maxMacroRoundsOpt    = ""; // raw --max-macro-rounds
+string maxStaticRoundsOpt   = ""; // raw --max-static-rounds
 string commitCheck          = ""; // --commit-check tiered|all ("" = not given)
 string gcSpec = ""; // raw --gc (kind=...,large_threshold_kb=...,large_budget_mb=...,graph_mb=...)
 string spacesSpec =
@@ -421,7 +421,7 @@ string tensorIsaOpt        = ""; // raw --tensor-isa (native|generic)
 string profileModeOpt      = ""; // raw --profile-mode (normal|full)
 size_t maxRecursionDepth   = 0;  // 0: not given on the command line
 size_t maxMacroDepth       = 0;
-size_t maxMacroRounds      = 0;
+size_t maxStaticRounds     = 0;
 } // namespace Run
 
 namespace Check {
@@ -799,9 +799,9 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
              "scheduler)",
          (option("--max-macro-depth") & value("calls", maxMacroDepthOpt)) %
              "limit on nested calls while std::macro evaluates a call (default: 64)",
-         (option("--max-macro-rounds") & value("rounds", maxMacroRoundsOpt)) %
-             "limit on the rounds one loop may run while std::macro evaluates it (default: "
-             "1000000)",
+         (option("--max-static-rounds") & value("rounds", maxStaticRoundsOpt)) %
+             "limit on the rounds one loop may run while it is evaluated ahead of time, for "
+             "std::macro and the build-time evaluator alike (default: 1000000)",
          (option("--commit-check") & value("tiered|all", commitCheck)) %
              "which graphs a commit checks: tiered (default) asks the graphs the commit "
              "re-encoded, "
@@ -1305,9 +1305,9 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
                 camel::execute::kMaxMacroDepthOption,
                 Run::maxMacroDepth) ||
             !readRoundLimit(
-                Run::maxMacroRoundsOpt,
-                camel::execute::kMaxMacroRoundsOption,
-                Run::maxMacroRounds)) {
+                Run::maxStaticRoundsOpt,
+                camel::execute::kMaxStaticRoundsOption,
+                Run::maxStaticRounds)) {
             std::exit(1);
         }
 

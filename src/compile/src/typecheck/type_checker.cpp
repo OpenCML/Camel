@@ -79,6 +79,7 @@
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
 #include "camel/execute/fault_isolation.h"
+#include "camel/execute/limits.h"
 #include "camel/utils/phase_timer.h"
 #include "camel/utils/type.h"
 #include "candidate_source.h"
@@ -6394,6 +6395,7 @@ struct TypeChecker::Impl {
                         break;
                     case camel::compile::const_eval::EvalProblem::TypeNotConcrete:
                     case camel::compile::const_eval::EvalProblem::Construct:
+                    case camel::compile::const_eval::EvalProblem::TooManyRounds:
                         foldRefusal = FoldRefusal::NotEvaluable;
                         break;
                     }
@@ -12264,9 +12266,15 @@ struct TypeChecker::Impl {
     /// A static fold: its state's initial values, its walked shape and its body in each round.
     /// The body is in a state scope and a round scope of its own, with the round's value and
     /// field type bound under the names the head wrote.
+    size_t staticRoundLimit() const {
+        return camel::execute::staticRoundLimit(module.context().get());
+    }
+
     /// The compile-time sequence a static head's operand writes out, read under the checker's own
     /// names and values. Its rounds are the sequence's compile-time elements; a call or a name the
-    /// checker's view does not hold gives none.
+    /// checker's view does not hold gives none. A sequence past the static rounds limit is also
+    /// none for the checker: the loop is checked as one any-round, and the builder reports the
+    /// limit where the loop must be evaluated.
     std::optional<camel::compile::const_eval::StaticSequence>
     foldedSequenceOf(const gct::node_ptr_t &operand) {
         if (operand == nullptr) {
@@ -12281,7 +12289,12 @@ struct TypeChecker::Impl {
         scope.view   = view;
         try {
             CheckerSequenceScope adapter(this, &scope);
-            return camel::compile::const_eval::staticLoopSequenceOf(operand, adapter);
+            std::optional<camel::compile::const_eval::StaticSequence> sequence =
+                camel::compile::const_eval::staticLoopSequenceOf(operand, adapter);
+            if (sequence.has_value() && sequence->rounds() > staticRoundLimit()) {
+                return std::nullopt;
+            }
+            return sequence;
         } catch (const camel::compile::const_eval::EvalFailure &) {
             return std::nullopt;
         }
@@ -12298,18 +12311,26 @@ struct TypeChecker::Impl {
         }
         if (operandType->code() == TypeCode::Tuple &&
             camel::core::type::tree::isInternal(operandType)) {
-            return camel::core::type::tree::arity(operandType);
+            const auto count = camel::core::type::tree::arity(operandType);
+            if (!count.has_value() || *count > staticRoundLimit()) {
+                return std::nullopt;
+            }
+            return count;
         }
         if (operandType->code() == TypeCode::Array) {
             const auto *arrayType = static_cast<const camel::core::type::ArrayType *>(operandType);
             if (!arrayType->anyRank() && !arrayType->extents().empty() &&
                 arrayType->extents()[0].isConstant()) {
-                return static_cast<size_t>(arrayType->extents()[0].constant());
+                const size_t count = static_cast<size_t>(arrayType->extents()[0].constant());
+                if (count > staticRoundLimit()) {
+                    return std::nullopt;
+                }
+                return count;
             }
             const std::optional<camel::compile::const_eval::StaticSequence> sequence =
                 foldedSequenceOf(operand);
             if (sequence.has_value() && !sequence->byElements()) {
-                return sequence->values.size();
+                return sequence->rounds();
             }
         }
         return std::nullopt;
@@ -12351,19 +12372,22 @@ struct TypeChecker::Impl {
         bool sequenceRoundsKnown = false;
         bool indexRoundsKnown    = false;
         Type *fieldSubject       = nullptr;
-        std::vector<camel::core::data::data_ptr_t> sequenceValues;
+        std::optional<camel::compile::const_eval::StaticSequence> knownSequence;
         if (byFields) {
             Type *subject = operand != nullptr && operand->type() == gct::NodeKind::TYPE
                                 ? resolveTypeOf(operand->dataType(), operand)
                                 : nullptr;
             fieldSubject  = subject;
             if (subject != nullptr) {
-                if (const auto count = loops::staticMemberCount(subject); count.has_value()) {
+                if (const auto count = loops::staticMemberCount(subject);
+                    count.has_value() && *count <= staticRoundLimit()) {
                     fieldRoundsKnown = true;
                     for (size_t i = 0; i < *count; ++i) {
                         fieldTypes.push_back(loops::staticMemberType(subject, i));
                     }
                 } else {
+                    // An unknown subject or a count past the static rounds limit is walked as one
+                    // any-round here; the builder reports the limit at the loop.
                     fieldTypes.push_back(nullptr);
                 }
             } else {
@@ -12401,11 +12425,12 @@ struct TypeChecker::Impl {
                         foldedSequenceOf(operand);
                     sequence.has_value() && !sequence->byElements()) {
                     sequenceRoundsKnown = true;
-                    sequenceValues      = sequence->values;
-                    for (const camel::core::data::data_ptr_t &value : sequenceValues) {
+                    knownSequence       = sequence;
+                    for (size_t i = 0; i < knownSequence->rounds(); ++i) {
+                        const camel::core::data::data_ptr_t value = knownSequence->valueAt(i);
                         Type *type = value != nullptr && value->type() != nullptr
                                          ? value->type()
-                                         : sequence->elementType;
+                                         : knownSequence->elementType;
                         roundTypes.push_back(type);
                     }
                 }
@@ -12512,6 +12537,10 @@ struct TypeChecker::Impl {
             }
         } else {
             for (size_t i = 0; i < roundTypes.size(); ++i) {
+                const camel::core::data::data_ptr_t roundValue =
+                    knownSequence.has_value() && i < knownSequence->rounds()
+                        ? knownSequence->valueAt(i)
+                        : nullptr;
                 walkRound(
                     roundTypes[i],
                     nullptr,
@@ -12519,7 +12548,7 @@ struct TypeChecker::Impl {
                                         : gct::TypedTree::TypeOfRound::kAnyRound,
                     nullptr,
                     std::nullopt,
-                    i < sequenceValues.size() ? sequenceValues[i] : nullptr);
+                    roundValue);
             }
         }
         // A static fold's facts: its declared states and its round types, in round order. A

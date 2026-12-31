@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-390 diagnostics: 364 errors, 26 warnings. 15 carry a machine-applicable edit, 375 say why they carry none.
+391 diagnostics: 365 errors, 26 warnings. 15 carry a machine-applicable edit, 376 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -330,6 +330,7 @@ prints one entry.
 | `0x03000253` | [SemanticDiag::RuleActionAnswerNotNode](#ruleactionanswernotnode) | Error | no |
 | `0x03000254` | [SemanticDiag::StaticError](#staticerror) | Error | no |
 | `0x03000255` | [SemanticDiag::RuleNotTopLevel](#rulenottoplevel) | Error | no |
+| `0x03000256` | [SemanticDiag::TooManyStaticRounds](#toomanystaticrounds) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10795,6 +10796,28 @@ func main() {
     #requires(reassociate) rule r(x: int) { x + 0 => x }
 }
 ```
+
+### TooManyStaticRounds
+
+`0x03000256` · Error · `SemanticDiag::TooManyStaticRounds`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+A loop evaluated ahead of time needs {0} rounds, more than the limit of {1} rounds ('{2}').
+```
+
+**Help**
+
+```text
+A 'static' call, a 'static for'/'static loop' and the known part of a 'static' expansion are computed while the graph is built, and their loops are unrolled where they stand. One limit and one default cover both 'std::macro' and build-time evaluation: set it with '--max-static-rounds <n>' (default 1000000, 1 to 2^40). A loop a build-time position must evaluate past the limit is a compile-time error; a known computation in a 'static' expansion that goes over it is left for run time.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### ExitInUnusedBranch
 

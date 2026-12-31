@@ -2375,6 +2375,7 @@ f5be1c11e882fbb0 ok test/cases/compile/static_expansion/static_call_effectful.cm
 1dc517b679c7e3ee ok test/cases/compile/static_expansion/static_call_reads_constant.cml
 1da4aeb116289700 ok test/cases/compile/static_expansion/static_call_recursion.cml
 7e2d4c2cf5d7d06e ok test/cases/compile/static_expansion/static_call_result_kind.cml
+b49953f16d80d192 ok test/cases/compile/static_expansion/static_call_round_limit.cml
 ca90c92c80354ecb ok test/cases/compile/static_expansion/static_call_settled.cml
 7d24ec620b731e6d ok test/cases/compile/static_expansion/static_call_unknown_division.cml
 1b41368fe76d14c4 ok test/cases/compile/static_expansion/static_call_unknown_value.cml
@@ -2383,6 +2384,8 @@ ca90c92c80354ecb ok test/cases/compile/static_expansion/static_call_settled.cml
 c318da662c6a6a96 ok test/cases/compile/static_expansion/static_error_chain.cml
 46d822e521e9c20b ok test/cases/compile/static_expansion/static_error_message.cml
 0eb1352aa4d8b788 ok test/cases/compile/static_expansion/static_error_unselected.cml
+46baf96c196985d9 ok test/cases/compile/static_expansion/static_expansion_known_call_folds.cml
+fdcf8411610a0144 ok test/cases/compile/static_expansion/static_expansion_known_call_round_limit.cml
 329f13ec7f55a505 ok test/cases/compile/static_expansion/static_for_enum.cml
 95284376942fb490 ok test/cases/compile/static_expansion/static_for_indices_array_extent.cml
 5afaf720aefff0db ok test/cases/compile/static_expansion/static_for_indices_function_value.cml
@@ -2408,6 +2411,7 @@ d36c7154f3a903d9 ok test/cases/compile/static_expansion/static_loop_name_repeate
 daaba8819a7d53af ok test/cases/compile/static_expansion/static_loop_rest_function_value_sequence.cml
 0ad6a012dd77e4ef ok test/cases/compile/static_expansion/static_loop_rest_indices_constant.cml
 6799c1c88576f6ce ok test/cases/compile/static_expansion/static_loop_rest_top_function_value_sequence.cml
+feea1cc72bf37856 ok test/cases/compile/static_expansion/static_loop_round_limit.cml
 652f534b4f28779f ok test/cases/compile/static_expansion/static_loop_sequence.cml
 3caa7265a46d9cf6 ok test/cases/compile/static_expansion/static_loop_sequence_custom_range.cml
 a46dd0896d612b2b ok test/cases/compile/static_expansion/static_loop_sequence_forms.cml
@@ -6567,7 +6571,7 @@ b403b269efb11d64 ok test/cases/trans/macro/library_instance_dropped.cml
 200af51105784dd5 ok test/cases/trans/macro/ordinary_function_graph.cml
 77df2ef0bf8313f1 ok test/cases/trans/macro/pipeline.cml
 7dacc9f5ecac7a42 ok test/cases/trans/macro/recursive_captures.cml
-42ad258cefca8a7b ok test/cases/trans/macro/round_budget.cml
+5015c252e2772b17 ok test/cases/trans/macro/round_budget.cml
 ea215a20290e20a0 ok test/cases/trans/macro/runtime_argument_stays_a_call.cml
 88bfb74a2802073d ok test/cases/trans/macro/runtime_boundary.cml
 7d2b82190a430d69 ok test/cases/trans/macro/static_object_access.cml

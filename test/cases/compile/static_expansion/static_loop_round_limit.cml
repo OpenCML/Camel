@@ -1,0 +1,13 @@
+/**
+ * A `static loop` walks its sequence while the graph is built. A range with more rounds than the
+ * static rounds limit is not materialized and not walked: the build reports the rounds it needs,
+ * the limit in effect and the option that sets it, instead of failing on memory.
+ */
+
+func sum_range() => int {
+    return (static loop acc = 0 for i in 0..10000000000 do acc + i)->last_or<0>
+}
+
+func main() sync {
+    println(sum_range())
+}

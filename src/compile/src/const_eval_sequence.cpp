@@ -15,27 +15,70 @@
 
 namespace camel::compile::const_eval {
 
-/// The rounds a range names: `from, from + step, ...`, below `to` for a positive step and above
-/// it for a negative one, `to` itself never a round. A step that would take the next value out
-/// of the integer values ends the walk at the last value it holds. A step of zero names no
-/// round; each reader refuses it before it walks, and no round is the answer here.
-std::vector<int64_t> rangeRoundValues(int64_t from, int64_t to, int64_t step) {
-    std::vector<int64_t> rounds;
-    if (step == 0) {
-        return rounds;
+RangeRounds::RangeRounds(int64_t from, int64_t to, int64_t step)
+    : from_(from), to_(to), step_(step) {
+    if (step > 0 && from < to) {
+        const uint64_t distance  = static_cast<uint64_t>(to) - static_cast<uint64_t>(from);
+        const uint64_t magnitude = static_cast<uint64_t>(step);
+        count_                   = static_cast<size_t>((distance - 1) / magnitude + 1);
+    } else if (step < 0 && from > to) {
+        const uint64_t distance  = static_cast<uint64_t>(from) - static_cast<uint64_t>(to);
+        const uint64_t magnitude = static_cast<uint64_t>(-(step + 1)) + 1;
+        count_                   = static_cast<size_t>((distance - 1) / magnitude + 1);
     }
-    for (int64_t value = from; step > 0 ? value < to : value > to;) {
-        rounds.push_back(value);
-        if (step > 0) {
-            if (value > std::numeric_limits<int64_t>::max() - step) {
-                break;
-            }
-        } else if (value < std::numeric_limits<int64_t>::min() - step) {
-            break;
+}
+
+RangeRounds::Iterator RangeRounds::begin() const { return Iterator(from_, step_, count_); }
+
+RangeRounds::Iterator RangeRounds::end() const { return Iterator(0, 0, 0); }
+
+int64_t RangeRounds::at(size_t index) const {
+    if (index >= count_) {
+        return to_;
+    }
+    const uint64_t offset = static_cast<uint64_t>(index);
+    if (step_ > 0) {
+        return static_cast<int64_t>(
+            static_cast<uint64_t>(from_) + offset * static_cast<uint64_t>(step_));
+    }
+    const uint64_t magnitude = static_cast<uint64_t>(-(step_ + 1)) + 1;
+    return static_cast<int64_t>(static_cast<uint64_t>(from_) - offset * magnitude);
+}
+
+RangeRounds::Iterator &RangeRounds::Iterator::operator++() {
+    if (remaining_ == 0) {
+        return *this;
+    }
+    if (remaining_ == 1) {
+        remaining_ = 0;
+        return *this;
+    }
+    if (step_ > 0) {
+        if (value_ > std::numeric_limits<int64_t>::max() - step_) {
+            remaining_ = 0;
+            return *this;
         }
-        value += step;
+        value_ += step_;
+    } else if (step_ < 0) {
+        if (value_ < std::numeric_limits<int64_t>::min() - step_) {
+            remaining_ = 0;
+            return *this;
+        }
+        value_ += step_;
     }
-    return rounds;
+    --remaining_;
+    return *this;
+}
+
+RangeRounds rangeRoundValues(int64_t from, int64_t to, int64_t step) {
+    return RangeRounds(from, to, step);
+}
+
+data_ptr_t StaticSequence::valueAt(size_t index) const {
+    if (range.has_value()) {
+        return tt::as_shared<Data>(std::make_shared<PrimaryData<int64_t>>(range->at(index)));
+    }
+    return index < values.size() ? values[index] : nullptr;
 }
 
 bool isIntervalExpr(const GCT::node_ptr_t &expr) {
@@ -131,15 +174,13 @@ staticLoopSequenceOf(const GCT::node_ptr_t &subject, StaticSequenceScope &scope)
     };
     // The rounds `from, from + step, ...` up to but not including `to`: below `to` for a positive
     // step, above it for a negative one. `rangeRoundValues` is the one walk a range's rounds have
-    // (the repetition an evaluated body writes reads it too); nothing of the sequence is built
-    // here, the rounds are values.
+    // (the repetition an evaluated body writes reads it too); the sequence holds that walk, not
+    // the rounds, so a range with ten billion rounds costs a count and each round is boxed when a
+    // loop asks for it.
     const auto walkIntegers = [](int64_t from, int64_t to, int64_t step) {
         StaticSequence sequence;
         sequence.elementType = Type::Int();
-        for (const int64_t value : rangeRoundValues(from, to, step)) {
-            sequence.values.push_back(
-                tt::as_shared<Data>(std::make_shared<PrimaryData<int64_t>>(value)));
-        }
+        sequence.range       = rangeRoundValues(from, to, step);
         return sequence;
     };
     // The constant interval `a..b`: read exactly as the `..` operator reads it everywhere else
@@ -234,29 +275,5 @@ staticLoopSequenceOf(const GCT::node_ptr_t &subject, StaticSequenceScope &scope)
     return std::nullopt;
 }
 
-std::optional<std::vector<int64_t>>
-staticLoopIntSequenceOf(const GCT::node_ptr_t &subject, StaticSequenceScope &scope) {
-    const std::optional<StaticSequence> sequence = staticLoopSequenceOf(subject, scope);
-    if (!sequence.has_value() || sequence->byElements()) {
-        return std::nullopt;
-    }
-    std::vector<int64_t> values;
-    values.reserve(sequence->values.size());
-    for (const data_ptr_t &value : sequence->values) {
-        if (value == nullptr || value->type() == nullptr) {
-            return std::nullopt;
-        }
-        if (auto number = std::dynamic_pointer_cast<PrimaryData<int64_t>>(value)) {
-            values.push_back(number->data());
-            continue;
-        }
-        if (auto number = std::dynamic_pointer_cast<PrimaryData<int32_t>>(value)) {
-            values.push_back(static_cast<int64_t>(number->data()));
-            continue;
-        }
-        return std::nullopt;
-    }
-    return values;
-}
 
 } // namespace camel::compile::const_eval

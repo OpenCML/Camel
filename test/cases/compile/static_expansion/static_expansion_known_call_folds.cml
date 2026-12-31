@@ -1,0 +1,22 @@
+/**
+ * The same shape with a range the build can walk: an ordinary call in the body of a `static` call
+ * whose own argument is not known is a known computation, so its `each` over four rounds is
+ * computed while the graph is built and the graph holds the length 4, not the call.
+ */
+
+func doubled(n: int) => int[] {
+    return (each for x in 0..n do x * 2) as int[]
+}
+
+func outer(a: int) => int {
+    let xs = doubled(4)
+    return len(xs) + a
+}
+
+func at_runtime(a: int) => int {
+    return static outer(a)
+}
+
+func main() sync {
+    println(at_runtime(1))
+}

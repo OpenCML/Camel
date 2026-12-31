@@ -87,11 +87,12 @@ extern std::string cacheDir;
 extern bool cacheRootOnly;
 extern bool semanticOnly;
 extern int maxThreads;
-/// --max-recursion-depth / --max-macro-depth: the limits given on the command line, 0 when the
-/// option is absent (camel/execute/limits.h; the environment variables are read there).
+/// --max-recursion-depth / --max-macro-depth / --max-static-rounds: the limits given on the
+/// command line, 0 when the option is absent (camel/execute/limits.h; the environment variables
+/// are read there).
 extern size_t maxRecursionDepth;
 extern size_t maxMacroDepth;
-extern size_t maxMacroRounds; // --max-macro-rounds
+extern size_t maxStaticRounds; // --max-static-rounds
 /// --commit-check tiered|all: which graphs a commit checks ("" = not given, which is tiered).
 /// `all` asks every graph of the published program every question of a commit.
 extern std::string commitCheck;

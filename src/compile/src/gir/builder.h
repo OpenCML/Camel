@@ -2578,9 +2578,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// the language refuses on their own -- the deleted two-argument `range(a, b)` and a `range`
     /// step of zero -- are reported here instead, where they are written.
     std::optional<const_eval::StaticSequence> staticLoopSequenceOf(const GCT::node_ptr_t &subject);
-    /// The same sequence where every round is an `int` value: what the build-time evaluator
-    /// reads, which has no room for a type or for another element type.
-    std::optional<std::vector<int64_t>> staticLoopIntSequenceOf(const GCT::node_ptr_t &subject);
     class SequenceReadScope;
     /// The value of `expression` when the build-time evaluator works it out, else nothing: the
     /// evaluation the folding entry points use, with a refusal answered as "no value" rather than
@@ -3976,6 +3973,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
         TooDeep,
         ResultNotConstantKind,
         NotEvaluable,
+        TooManyRounds,
     };
     struct FoldedCall {
         FoldRefusal refusal = FoldRefusal::NotAProgramCall;
@@ -3983,6 +3981,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
         /// The call as written (`first_field`), for a diagnostic.
         std::string call;
         std::string reason;
+        /// Set when refusal is TooManyRounds: the rounds the loop needs and the limit in effect.
+        size_t rounds = 0;
+        size_t limit  = 0;
     };
     /// How a failure of the one evaluator is told to the caller of a fold: a call whose body
     /// reads a name the build does not know is, in a fold that reads names in the declaring

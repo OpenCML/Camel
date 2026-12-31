@@ -531,7 +531,7 @@ int runCommand(int argc, char *argv[]) {
                 .maxRecursionDepth = Run::maxRecursionDepth,
                 .maxMacroDepth     = Run::maxMacroDepth,
                 .requireEntry      = !analyseOnly,
-                .maxMacroRounds    = Run::maxMacroRounds,
+                .maxStaticRounds   = Run::maxStaticRounds,
                 .commitChecksAll   = Run::commitCheck == "all",
             },
             compileDiagsConfig);

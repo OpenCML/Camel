@@ -54,7 +54,7 @@
 - 交付：`delivers`（值类型是流）时走法只写出配方，轮次由消费者执行；`handsOutARun` 时一轮的值留在 `roundValueSlot`、不收集，由活动逐个交出；`terminalRecord` 表示值是 `(终值, 已交出的轮数)`。
 - `EACH` 去掉状态、加汇合方式：`Position`、`Keep`（条件成立的轮按原序保留）、`Arrived`（按完成顺序保留）；带 `if` 的有一条只为测试"还有没有下一轮"的守卫记录。
 
-事件是 `loop_frame.h` 里的 `loopBegin`、`loopTest`、`loopFilter`、`loopEnd`；离开时（轮数 -1）收紧收集数组、写回按分量保存的状态、执行 `applyRefEntriesForLoopExit`。收集数组是循环跨轮保留的唯一的值，写进它耗尽内存时报在循环上。逐节点后端在每个位置调 `stepLoops`；字节码用 `LBEG`、`LTST`、`LEND`；`std::jit` 经 `jitHelperLoop*` 辅助函数执行同样的函数；宏求值器在 `roundDone` 里按 `--max-macro-rounds` 数轮。
+事件是 `loop_frame.h` 里的 `loopBegin`、`loopTest`、`loopFilter`、`loopEnd`；离开时（轮数 -1）收紧收集数组、写回按分量保存的状态、执行 `applyRefEntriesForLoopExit`。收集数组是循环跨轮保留的唯一的值，写进它耗尽内存时报在循环上。逐节点后端在每个位置调 `stepLoops`；字节码用 `LBEG`、`LTST`、`LEND`；`std::jit` 经 `jitHelperLoop*` 辅助函数执行同样的函数；宏求值器在 `roundDone` 里按 `--max-static-rounds` 数轮。
 
 **故障与放弃**：循环自己的输入没有值时，`Begin` 把整段标成没有值、不开始任何一轮；条件、过滤或体的结果没有值时，轮数写 -1、`LOOP` 标成没有值（条件区域里别处记录的故障也算，`loopConditionFaulted`）。运行因故障向外展开时走不到离开分支，故障路径在释放帧之前调 `releaseWithOpenLoops`（或 `giveBackOpenLoopsOfEveryFrame`），补做 `applyRefEntriesOfOpenLoops`；先归还后还帧的次序不能拆开。
 

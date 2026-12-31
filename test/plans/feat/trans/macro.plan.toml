@@ -317,9 +317,9 @@ timeout_ms = 10000
 
 [[tests]]
 name = "round_budget.error"
-desc = "A loop evaluated ahead of time runs at most --max-macro-rounds rounds: with --max-macro-rounds 3 the evaluation fails as a run-time fault of std::macro at the call (12:13), naming the limit."
+desc = "A loop evaluated ahead of time runs at most --max-static-rounds rounds: with --max-static-rounds 3 the evaluation fails as a run-time fault of std::macro at the call (12:13), naming the limit."
 case = "../../../cases/trans/macro/round_budget.cml"
-args = ["--max-macro-rounds", "3", "${case}", "std::macro", "std::nvm"]
+args = ["--max-static-rounds", "3", "${case}", "std::macro", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::MacroEvaluationFailed"
 expect_diagnostic_line = 11
@@ -330,7 +330,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "round_budget.default"
-desc = "With the default macro-round limit the same loop finishes ahead of time and the program prints 500500."
+desc = "With the default static rounds limit the same loop finishes ahead of time and the program prints 500500."
 case = "../../../cases/trans/macro/round_budget.cml"
 args = ["${case}", "std::macro", "std::nvm"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

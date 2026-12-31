@@ -44,6 +44,7 @@
 #include "camel/core/type/tree.h"
 #include "camel/core/type/typevar.h"
 #include "camel/execute/executor.h"
+#include "camel/execute/limits.h"
 #include "const_eval.h"
 #include "core/module/entity_internal.h"
 #include "gct/const_value.h"
@@ -1268,6 +1269,8 @@ Builder::FoldRefusal Builder::refusalOf(const EvalFailure &failure, bool lexical
     case EvalProblem::TypeNotConcrete:
     case EvalProblem::Construct:
         return FoldRefusal::NotEvaluable;
+    case EvalProblem::TooManyRounds:
+        return FoldRefusal::TooManyRounds;
     }
     return FoldRefusal::NotEvaluable;
 }
@@ -1421,6 +1424,8 @@ Builder::FoldedCall Builder::foldConstantCall(
         result.refusal = refusalOf(failure, lexicalScope);
         result.call    = failure.call.empty() ? name : failure.call;
         result.reason  = failure.why;
+        result.rounds  = failure.rounds;
+        result.limit   = failure.limit;
         return result;
     }
     if (result.data == nullptr) {
@@ -1497,6 +1502,7 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
     case FoldRefusal::ResultNotConstantKind:
     case FoldRefusal::TooDeep:
     case FoldRefusal::NotEvaluable:
+    case FoldRefusal::TooManyRounds:
         if (buildingRuleRightSide()) {
             // A rule's right side is settled where the rule is applied: the engine has the
             // values the match gave, and a `static` step of a pattern is not a step of the
@@ -1556,6 +1562,13 @@ node_handle_t Builder::foldKnownCallInStaticExpansion(const GCT::node_ptr_t &cal
             }
             reportFoldRefusal(reported, expansion);
         }
+        return nullptr;
+    }
+    if (folded.refusal == FoldRefusal::TooManyRounds) {
+        // The known computation is beyond the one static rounds limit. This position may leave it
+        // for run time -- the expansion's known part is not a step the build must do -- so it is
+        // left as code without a diagnostic (design principles 9.8); a must-evaluate position
+        // reports the limit through reportFoldRefusal.
         return nullptr;
     }
     // An argument the build does not know, an effect the call keeps, a value that is not a
@@ -1688,6 +1701,11 @@ Builder::reportFoldRefusal(const FoldedCall &folded, const GCT::node_ptr_t &orig
         diags_->of(SemanticDiag::FoldCallNotEvaluable)
             .atOrigin(at)
             .commit(folded.call, folded.reason);
+        break;
+    case FoldRefusal::TooManyRounds:
+        diags_->of(SemanticDiag::TooManyStaticRounds)
+            .atOrigin(at)
+            .commit(folded.rounds, folded.limit, camel::execute::kMaxStaticRoundsOption);
         break;
     case FoldRefusal::None:
     case FoldRefusal::NotAProgramCall:

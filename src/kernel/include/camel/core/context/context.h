@@ -85,8 +85,10 @@ struct EntryConfig {
     // environment variables and the defaults.
     size_t maxRecursionDepth = 0;
     size_t maxMacroDepth     = 0;
-    // Limit on the rounds of one loop under std::macro (`--max-macro-rounds`); 0: not given.
-    size_t maxMacroRounds = 0;
+    // Limit on the rounds one loop may run while it is evaluated ahead of time, for `std::macro`
+    // and the build-time evaluator alike (`--max-static-rounds`); 0: not given. One option and one
+    // default for both paths (camel/execute/limits.h).
+    size_t maxStaticRounds = 0;
 
     // `--commit-check all`: every commit asks every graph of the program it produces all the
     // questions of a commit, not only the graphs it re-encoded and the tier of the edit kind.
@@ -424,7 +426,7 @@ class Context : public std::enable_shared_from_this<Context> {
     size_t threadLimit() const;
     size_t maxRecursionDepth() const { return entryConfig_.maxRecursionDepth; }
     size_t maxMacroDepth() const { return entryConfig_.maxMacroDepth; }
-    size_t maxMacroRounds() const { return entryConfig_.maxMacroRounds; }
+    size_t maxStaticRounds() const { return entryConfig_.maxStaticRounds; }
     /// Whether a commit asks every graph of the program every question (`--commit-check all`).
     bool commitChecksAll() const { return entryConfig_.commitChecksAll; }
     error::DiagsConfig diagConfig() const { return diagConfig_; }

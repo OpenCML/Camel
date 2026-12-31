@@ -32,6 +32,7 @@
 #include "camel/core/type/text.h"
 #include "camel/core/type/tree.h"
 #include "camel/core/type/typecall.h"
+#include "camel/execute/limits.h"
 #include "camel/parse/ast/type_case_words.h"
 #include "camel/utils/scope.h"
 
@@ -1124,6 +1125,24 @@ node_handle_t Builder::visitStaticForNode(
         }
         roundCount = *count;
     }
+    const size_t roundLimit = camel::execute::staticRoundLimit(context_.get());
+    if (roundCount > roundLimit) {
+        // The same one limit as a static loop: a `static for` or a comprehension generator must
+        // run its rounds here, so a count past the limit is a compile-time diagnostic naming the
+        // rounds, the limit and the option; a rule's right side keeps its own refusal.
+        if (ruleRhsStaticRefusal_) {
+            const std::string message =
+                camel::core::error::DiagnosticBuilder::of(SemanticDiag::TooManyStaticRounds)
+                    .commit(roundCount, roundLimit, camel::execute::kMaxStaticRoundsOption)
+                    .message;
+            LEAVE("SFOR");
+            return staticRefusalNode(gct, message);
+        }
+        diags_->of(SemanticDiag::TooManyStaticRounds)
+            .atOrigin(gct->origin())
+            .commit(roundCount, roundLimit, camel::execute::kMaxStaticRoundsOption);
+        throw BuildAbortException();
+    }
     node_handle_t lastEffect{};
     if (shape != nullptr) {
         *shape = subject;
@@ -1307,12 +1326,6 @@ class Builder::SequenceReadScope final : public const_eval::StaticSequenceScope 
 std::optional<StaticSequence> Builder::staticLoopSequenceOf(const GCT::node_ptr_t &subject) {
     SequenceReadScope scope(*this);
     return const_eval::staticLoopSequenceOf(subject, scope);
-}
-
-std::optional<std::vector<int64_t>>
-Builder::staticLoopIntSequenceOf(const GCT::node_ptr_t &subject) {
-    SequenceReadScope scope(*this);
-    return const_eval::staticLoopIntSequenceOf(subject, scope);
 }
 
 node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
@@ -1569,6 +1582,25 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
         }
         count = *members;
     }
+    const size_t roundLimit = camel::execute::staticRoundLimit(context_.get());
+    if (count > roundLimit) {
+        // A loop the build must run past the one limit both std::macro and build-time evaluation
+        // share. The rounds are not walked and no per-round value is made; the message names the
+        // rounds, the limit and the option. A rule's right side is left as its own refusal, since
+        // it is built once per application (design principles 9.8).
+        if (ruleRhsStaticRefusal_) {
+            const std::string message =
+                camel::core::error::DiagnosticBuilder::of(SemanticDiag::TooManyStaticRounds)
+                    .commit(count, roundLimit, camel::execute::kMaxStaticRoundsOption)
+                    .message;
+            LEAVE("SLOOP");
+            return staticRefusalNode(gct, message);
+        }
+        diags_->of(SemanticDiag::TooManyStaticRounds)
+            .atOrigin(gct->origin())
+            .commit(count, roundLimit, camel::execute::kMaxStaticRoundsOption);
+        throw BuildAbortException();
+    }
     // As in visitStaticForNode: the round's bindings on the open instance last while the round
     // does.
     struct RoundBindingScope {
@@ -1587,11 +1619,12 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
         // block scope), so it needs no compile-time binding here.
         std::string entryName;
         node_handle_t indexNode{};
+        data_ptr_t sequenceElement;
         if (bySequence && !written->byElements()) {
-            const data_ptr_t elementValue = written->values[i];
-            entryName                     = sequenceElementName(elementValue);
-            indexNode                     = currGraph_->addStaticDataNode(elementValue);
-            rememberConstant(indexNode, elementValue);
+            sequenceElement = written->valueAt(i);
+            entryName       = sequenceElementName(sequenceElement);
+            indexNode       = currGraph_->addStaticDataNode(sequenceElement);
+            rememberConstant(indexNode, sequenceElement);
             registerNodeOrigin(context_, indexNode, body, "gir.static.index");
         } else if (byIndices) {
             entryName = subject->code() == TypeCode::Array ? std::to_string(i)
@@ -1617,8 +1650,8 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
             // element is a number of its own.
             const bool stringRound =
                 (byFields && subject != nullptr && subject->code() != TypeCode::Tuple) ||
-                (bySequence && !written->byElements() && i < written->values.size() &&
-                 std::dynamic_pointer_cast<StringData>(written->values[i]) != nullptr);
+                (bySequence && !written->byElements() &&
+                 std::dynamic_pointer_cast<StringData>(sequenceElement) != nullptr);
             recordStaticBinding(valueName, stringRound ? ("'" + entryName + "'") : entryName);
         }
         if (bindsRoundType && tagsName != "_") {
@@ -2011,6 +2044,11 @@ std::optional<data_ptr_t> Builder::compileTimeKeyData(const GCT::node_ptr_t &key
                 break;
             case camel::compile::const_eval::EvalProblem::TooDeep:
                 folded.refusal = FoldRefusal::TooDeep;
+                break;
+            case camel::compile::const_eval::EvalProblem::TooManyRounds:
+                folded.refusal = FoldRefusal::TooManyRounds;
+                folded.rounds  = failure.rounds;
+                folded.limit   = failure.limit;
                 break;
             case camel::compile::const_eval::EvalProblem::ResultNotConstantKind:
                 folded.refusal = FoldRefusal::ResultNotConstantKind;
