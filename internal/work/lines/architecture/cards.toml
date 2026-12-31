@@ -23,8 +23,3 @@ done = "两形状例正确；1254 平值修复随 1316 回来（类型平、值�
 id = "C-1216-1317"
 do = "1273 余段③：loop_to_each 认多个收集数组（jvp 后成对数组+多台带）与反向归约循环；grad_vmap_f_loop/vmap_grad_f_loop 两例各出正确值——在①②后做。"
 done = "两带循环例各出正确值（四后端）；1273 慢例 vmap_grad_f/grad_vmap_f 仍绿；规则 29/30；-Changed NEW 0；树净。"
-
-[[card]]
-id = "C-1216-1326"
-do = "array 加泛型 `stack(rows: T[][]) => T[?, ?]`（各行同形否则报错指行；零行 `[0, ?]`；元素按自身存法、计数加份；数值同走）：四后端一核。jvp=切向同 stack；转置=拆首维；vmap=整体多一维；结构体/元组切向逐成员。非数值二维：下标/整行/shape/numel/打印/相等 用例；stdlib-core array 加行；单笔先合。"
-done = "stack 四后端一致；非数值二维数组 下标/shape/numel/打印/相等 用例齐；jvp/transpose/vmap 与结构体/元组切向用例齐；规则 29/30；-Changed 默认 fast NEW 0；树净/底/尖/merge-tree；单独一笔先合（1316 随后用它）。"

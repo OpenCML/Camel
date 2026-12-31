@@ -68,6 +68,6 @@ do = "5 条 make into full slot（state_in_place_block 四形 + fold_view）：�
 done = "5 条清零或统一 refusal（5 图都报它、uncovered 单列）；-Check plan-slots 无新 BAD；其余环行逐字不变。"
 
 [[card]]
-id = "C-1216-1328"
-do = "1218 余步：makeBoundFunction 改「先填闭包、后写结果槽」——填时不分配、不需先挂根；删 rootSlot 形参与说明，由调用者写槽；用例：循环状态为函数（let fs = loop f = (x: int) => x for i in 0..3 do (x: int) => f(x) + 1，末次调 (10)=13）与两状态互捕获一例，四后端；改前用现成构建先跑。"
-done = "两例四后端出正确值（13 等）；改前用含 1218 的构建复现撞槽；rootSlot 形参与说明删除、填时不分配不挂根；规则 29/30；-Changed 对 423 表 NEW 0；树净/底/尖/merge-tree；编译批先落（424 前）。"
+id = "C-1216-1332"
+do = "850 c1b 探针在 `--gc-check counts` 下 exit leak=6（Tuple×2、ArrayData 等）；423 base 同 6（既有，与同字守卫/prefill 无关，已核）；定位哪条路径多持一份并归位；切默认（C-463 后）之前必须修完。"
+done = "c1b `--gc-check counts` premature=leak=0；四后端输出正确；不新增红；-Changed 对 424 表 NEW 0；规则 29/30；树净/底/尖/merge-tree。"
