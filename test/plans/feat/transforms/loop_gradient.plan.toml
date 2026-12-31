@@ -34,6 +34,8 @@ expect_output_not_contains = ["agrees=false"]
 name = "loop_gradient.for_while"
 desc = "`loop s = x for e in [1.0, 2.0, 3.0, 4.0] while s < 50.0 do s * e + x` at four weights that stop it after 0, 1, 3 and 4 rounds -- the first three by the condition, the last by the end of the array -- so both ways a round count is decided are read. The cut's forward half keeps the source's form (`for ... while`, over the same array) and the backward half walks the tape, whatever ended the rounds."
 case = "../../../cases/compile/transforms/loop_for_while_gradient.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_output_contains = ["loop_for_while rounds=0 library=1.0 library_agrees=true", "loop_for_while rounds=1 library=2.0 library_agrees=true", "loop_for_while rounds=3 library=16.0 library_agrees=true", "loop_for_while rounds=4 library=65.0 library_agrees=true"]
 expect_output_not_contains = ["agrees=false"]
 

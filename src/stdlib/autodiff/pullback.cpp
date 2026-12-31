@@ -2597,8 +2597,10 @@ struct ReverseLoop {
     /// the loop is rewritten: the seed adds the run's last round to a state's gradient only where a
     /// reader reads it, so a run nobody read -- or one only the round count read -- contributes
     /// nothing, and the last of a run of no rounds is never taken for a reader the loop does not
-    /// have. The forward rewrite refuses a loop whose run is read there and whose record says
-    /// nothing about what it holds.
+    /// have. The reader's presence is not enough for the read: the seed is guarded by the run's
+    /// length, so a reader the loop has but no round reaches its last place contributes the zero
+    /// tangent of the state. The forward rewrite refuses a loop whose run is read there and whose
+    /// record says nothing about what it holds.
     bool runReadAtLast = false;
     /// The element type of the run's collection, and how many leading states it covers: the run
     /// of a stream-delivered loop holds the declared states the sequence hands out (the carried
@@ -2750,6 +2752,20 @@ addZeroTangent(rt::GraphTransaction &transaction, Type *primal, gc_node_ref_t pr
     }
     const std::array<gc_node_ref_t, 1> input{primalValue};
     return addOper(transaction, tangentNodeType(primal), space->zerosLikeUri, input);
+}
+
+/// Whether `addZeroTangent` reads the primal value of `primal` to make its zero: a scalar whose
+/// tangent space states a constant (or a discrete scalar, whose zero is its own kind's) reads
+/// nothing, and everything else does -- a tensor's or an array's zero is an operator over the
+/// value's shape and length, and an aggregate's zero is read member by member from the value.
+/// Asked before a closure is built, to know whether the initial state has to be captured for the
+/// zero a seed falls back to where a run has no round.
+bool zeroTangentNeedsValue(Type *primal) {
+    if (isAggregate(primal)) {
+        return true;
+    }
+    return !camel::core::zeroTangentConstantOf(primal).has_value() &&
+           !camel::core::discreteZeroSlot(primal).has_value();
 }
 
 /// `lhs + rhs` of the tangents of `primal`, element-wise for an aggregate (a state or a captured
@@ -2989,6 +3005,22 @@ void buildReverseClosure(
         iterablePort = addPort(transaction, loop.iterableType);
         draft.appendClosureNode(iterablePort);
     }
+    // The run's seed adds the state's part of the run's last round to the state's own place, and
+    // where the run has no round there is no last place to read: the seed from the run is then the
+    // zero tangent of the state, and the closure reads that zero off the initial state where the
+    // zero's operator needs a value (a tensor's shape, an array's length). The captures are the
+    // ones the seed names, in state order; a state whose zero is a constant is not captured.
+    std::vector<gc_node_ref_t> seedStatePorts(loop.stateTypes.size(), kInvalidNodeRef);
+    if (loop.runPart != kNoSlot && loop.runReadAtLast) {
+        for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
+            if (loop.stateSlot[j] == kNoSlot || !loop.run.matched[j] ||
+                !zeroTangentNeedsValue(loop.stateTypes[j])) {
+                continue;
+            }
+            seedStatePorts[j] = addPort(transaction, loop.stateTypes[j]);
+            draft.appendClosureNode(seedStatePorts[j]);
+        }
+    }
     ASSERT(
         captures.size() == draft.closureNodes().size(),
         "autodiff: reverse loop capture count mismatch.");
@@ -3022,9 +3054,11 @@ void buildReverseClosure(
     // state after each round: the program reads the run, not the states' own places of the value
     // tuple, so the last round's state is the last place of the run. `last`'s adjoint is a write
     // of one place (design principles 12.1), so the reduction is a read of the run's cotangent at
-    // its last place -- `tangent/last_arr`, the tangent-space half of `append`'s reverse, which
-    // reads one element of a cotangent array and faults where the array has none. A sum or a mean
-    // here would send one round's gradient to every round.
+    // its last place -- `tangent/last_arr`, the tangent-space half of `append`'s reverse. A sum or
+    // a mean here would send one round's gradient to every round. The read is guarded by the run
+    // having a place: a loop that made no round has no last round to seed from, so the run
+    // contributes the zero tangent of the state and the reverse loop (which runs no round) hands
+    // that zero on.
     //
     // The state's own place in the value tuple's tangent and the run's last place are two outputs
     // of the same value: a reader of the state's place writes the first, a reader of the last
@@ -3053,12 +3087,12 @@ void buildReverseClosure(
             runElement = tt::as_ptr<ArrayType>(runTangent)->elemType();
         }
     }
-    gc_node_ref_t runSeed = kInvalidNodeRef;
-    Type *runSeedType     = nullptr;
+    gc_node_ref_t runCotangent = kInvalidNodeRef;
+    gc_node_ref_t runEmpty     = kInvalidNodeRef;
+    Type *runSeedType          = nullptr;
     if (loop.runPart != kNoSlot && loop.runReadAtLast) {
         // Only a reader of the run's last round writes a cotangent at its last place: a run no
-        // reader read, or one only the round count read, contributes nothing to the seed, and
-        // the last of a run of no rounds is not there to read.
+        // reader read, or one only the round count read, contributes nothing to the seed.
         GUARD(
             loop.run.holds,
             "autodiff: a loop's run was recorded without holding its states; the reverse pass "
@@ -3068,9 +3102,19 @@ void buildReverseClosure(
             runSeedType != nullptr,
             "autodiff: a loop's run element has no tangent; the reverse pass cannot seed the "
             "states from the last round.");
-        const gc_node_ref_t run = addAccs(transaction, runTangent, dy, loop.runPart);
-        const std::array<gc_node_ref_t, 1> places{run};
-        runSeed = addOper(transaction, runSeedType, camel::core::uri::TangentLastArr, places);
+        runCotangent = addAccs(transaction, runTangent, dy, loop.runPart);
+        // A reader of the run's last round is in the graph even where the loop makes no round:
+        // `last_or` reads `last` in the arm it takes only for a run that has one, and a `last` of
+        // a run of no rounds is not taken. The run's last place is read only where the run has
+        // one; the seed from the run is then the zero tangent of the state, and the reverse loop
+        // (which runs no round) hands that zero on. The run's cotangent has one place per round --
+        // the reader writes a place of an array as long as the run -- so its length says whether
+        // there is a last round to read.
+        const std::array<gc_node_ref_t, 1> lenInput{runCotangent};
+        const gc_node_ref_t rounds =
+            addOper(transaction, Type::Int64(), camel::core::uri::StructLenArr, lenInput);
+        const std::array<gc_node_ref_t, 2> absent{rounds, addLoopInt(transaction, 0)};
+        runEmpty = addOper(transaction, Type::Bool(), camel::core::uri::EqualsInt64, absent);
     }
     std::vector<gc_node_ref_t> initial{firstRound};
     for (size_t j = 0; j < loop.stateTypes.size(); ++j) {
@@ -3084,21 +3128,38 @@ void buildReverseClosure(
             (dyIsTheStateValue && loop.stateTypes.size() == 1)
                 ? dy
                 : addAccs(transaction, stateType, dy, loop.statePart[j]);
-        if (runSeed == kInvalidNodeRef || !loop.run.matched[j]) {
+        if (runCotangent == kInvalidNodeRef || !loop.run.matched[j]) {
             initial.push_back(fromPlace);
             continue;
         }
         // The state's part of the run's last element, along the path the builder's record gave:
         // a part the record keeps whole counts as one place in the run element's tangent, a
         // discrete member none. The state's own place and the run's last place are two outputs
-        // of the same value, so the seed is their sum: neither one stands for the other.
-        gc_node_ref_t fromRun = runSeed;
-        Type *current         = runSeedType;
+        // of the same value, so the seed is their sum: neither one stands for the other. Where
+        // the run has no round there is no last place, and the run's contribution is the zero of
+        // the state's tangent: the branch reads the last place only for a run that has one.
+        rt::BranchScope<decltype(draft)> seedBranch(draft);
+        const uint32_t seedOuter    = draft.insertRegion();
+        const uint32_t emptySeedArm = seedBranch.addArm(seedOuter);
+        draft.setInsertRegion(emptySeedArm);
+        const gc_node_ref_t absentSeed =
+            addZeroTangent(transaction, loop.stateTypes[j], seedStatePorts[j]);
+        draft.setInsertRegion(seedOuter);
+        seedBranch.setArmResult(emptySeedArm, absentSeed);
+        const uint32_t lastSeedArm = seedBranch.addArm(seedOuter);
+        draft.setInsertRegion(lastSeedArm);
+        const std::array<gc_node_ref_t, 1> places{runCotangent};
+        gc_node_ref_t fromRun =
+            addOper(transaction, runSeedType, camel::core::uri::TangentLastArr, places);
+        Type *current = runSeedType;
         for (const size_t step : loop.run.paths[j]) {
             fromRun = addField(transaction, current, fromRun, step);
             current = aggregateElement(current, step);
         }
-        initial.push_back(addTangentSum(transaction, loop.stateTypes[j], fromPlace, fromRun));
+        draft.setInsertRegion(seedOuter);
+        seedBranch.setArmResult(lastSeedArm, fromRun);
+        const gc_node_ref_t seed = seedBranch.finishBranch(stateType, runEmpty);
+        initial.push_back(addTangentSum(transaction, loop.stateTypes[j], fromPlace, seed));
     }
     for (size_t c = 0; c < loop.captureTypes.size(); ++c) {
         if (loop.captureSlot[c] == kNoSlot) {
@@ -4269,6 +4330,20 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     // array standing for a stream's positions).
     if (carryArray) {
         captures.push_back(iterableCapture);
+    }
+    // The initial states whose zero the run's seed falls back to where the run has no round: the
+    // seed reads the state's zero off that value where the zero's operator needs one (a tensor's
+    // shape, an array's length), so those states are captured here, in state order -- the same
+    // order the reverse closure reads them in. The zero of a scalar is a constant and is not
+    // captured.
+    if (reverse.runPart != kNoSlot && reverse.runReadAtLast) {
+        for (size_t j = 0; j < k; ++j) {
+            if (reverse.stateSlot[j] == kNoSlot || !reverse.run.matched[j] ||
+                !zeroTangentNeedsValue(reverse.stateTypes[j])) {
+                continue;
+            }
+            captures.push_back(inputs[m + j]);
+        }
     }
     auto closure = rt::GraphTransaction::open(closureKey);
     buildReverseClosure(*closure, reverse, captures);
