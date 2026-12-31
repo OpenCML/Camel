@@ -811,6 +811,9 @@ export function caseLedgerProblems() {
             }
         }
         for (const file of [...reached.keys()]) {
+            // `camel check-module x.cml` opens the interface baseline beside it, `x.cml.interface.tsv`.
+            const baseline = `${file}.interface.tsv`
+            if (caseSet.has(baseline) && !reached.has(baseline)) mark(baseline, `${file} is checked against it`)
             if (file.endsWith('.cml')) continue
             const stem = stemOf(file)
             if (caseSet.has(stem) && !reached.has(stem)) {

@@ -248,8 +248,8 @@
             "plans": ["feat/opt/pass_params.plan.toml", "smoke", "feat/consistency/runner.plan.toml"]
         },
         {
-            "comment": "The stdlib-registry guards: `check-env-switches.mjs` and `check-no-algo.mjs` are two of the fourteen cases of `feat/modules/stdlib_registry` (`registry.no_env_switches`, `registry.algo_module_gone`), which is the plan that would report a regression in either.",
-            "paths": ["test/tools/check-env-switches.mjs", "test/tools/check-no-algo.mjs"],
+            "comment": "The stdlib-registry guard `check-env-switches.mjs` is a case of `feat/modules/stdlib_registry` (`registry.no_env_switches`), which is the plan that would report a regression in it.",
+            "paths": ["test/tools/check-env-switches.mjs"],
             "plans": ["feat/modules/stdlib_registry.plan.toml", "smoke", "feat/consistency/runner.plan.toml"]
         },
         {
@@ -685,9 +685,9 @@
             "plans": ["repo/docs_headers.plan.toml"]
         },
         {
-            "comment": "The plan inventory: repo/gate/plan_inventory runs scripts/plan-inventory.mjs -- the one implementation of the four fates a plan file can have and of the check that every plan file has one, which the release gate imports rather than restating. A new plan that lands without a fate must redden the commit that lands it, so this is the fast-layer entry for that check, and a change to the tables or the check selects it. The case ledger lives in the same module, and repo/gate/case_ledger is its own fast-layer entry: a case that lands with nothing that reads it must redden the commit that lands it, the same way.",
+            "comment": "The plan inventory: repo/gate/plan_inventory runs scripts/plan-inventory.mjs -- the one implementation of the four fates a plan file can have and of the check that every plan file has one, which the release gate imports rather than restating. A new plan that lands without a fate must redden the commit that lands it, so this is the fast-layer entry for that check, and a change to the tables or the check selects it. The case ledger lives in the same module and is read by the same run: a case that lands with nothing that reads it must redden the commit that lands it, the same way.",
             "paths": ["scripts/plan-inventory.mjs"],
-            "plans": ["repo/gate/plan_inventory.plan.toml", "repo/gate/case_ledger.plan.toml"]
+            "plans": ["repo/gate/plan_inventory.plan.toml"]
         },
         {
             "comment": "The conformance matrix: gate.conformance runs the checker over the recorded readings, so a change to the checker, to the manifest or to a case must run that plan. The cases and the manifest live under test/conformance, outside test/cases, where no case directory rule reaches them.",

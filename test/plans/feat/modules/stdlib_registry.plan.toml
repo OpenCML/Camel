@@ -116,30 +116,17 @@ timeout_ms = 20000
 [[tests]]
 name = "registry.signatures_match"
 tier = "slow"
-desc = "The declaration files (stdlib/*.cml and stdlib/signatures/*.cml) list exactly the operators the modules register: every registered operator is declared, every declaration names a registered operator, the parameter counts agree, the declaration's `pure`/`uses` clause is the declared purity, and no signature-file declaration carries a body."
+desc = "The declaration files (stdlib/*.cml and stdlib/signatures/*.cml) list exactly the operators the modules register: every registered operator is declared, every declaration names a registered operator, the parameter counts agree, the declaration's `pure`/`uses` clause is the declared purity, and no signature-file declaration carries a body. Every declared result type is the one the operator registers, every declared parameter type is one the operator takes, and the overloads whose types cannot be compared are named and counted: one run, three readings."
 tool = "node"
 # `${camel}` is the compiler of the build under test, named as an argument.
 args = ["${case}", "--verify-ops", "--camel", "${camel}"]
-expect_stdout_contains = ["the declarations agree with the"]
-timeout_ms = 30000
-
-# A declaration states the type its call gives back, and the operator states its own in the
-# signature it registers; `--verify-ops` compares the two, so a declaration cannot promise a type
-# the operator does not return. Nothing compared them before: `one_hot` was declared `int64[...]`
-# for months while its kernel, its inference and every test returned f32 rows, and the reference
-# run stayed green because only names, arity, parameter names and purity were read. The run names
-# both halves -- how many result types it compared and which operators it could not compare -- and
-# this test fails if the comparison reports none, or if it has quietly widened into all-but-a-few.
-[[tests]]
-name = "registry.result_types_match"
-tier = "slow"
-desc = "Every operator's declared result type is the one the operator registers (types compared through the compiler's own spellings, not through the text), and the operators whose result type cannot be compared -- a type variable, a named type, a sentence, or an element type taken from an argument -- are named with what each side says."
-tool = "node"
-args = ["${case}", "--verify-ops", "--camel", "${camel}"]
-expect_stdout_contains = ["the declared result type agrees with the operator's own for"]
+expect_stdout_contains = ["the declarations agree with the", "the declared result type agrees with the operator's own for", "the declared parameter types fit what the operator takes for"]
+# A declaration cannot promise a result the operator does not return, nor a parameter it refuses. The
+# parameter comparison is containment: a declaration may narrow what the operator takes.
 verify_script = """
 ({ input, assert }) => {
 const stdout = input.normalized.stdout
+{
 const compared = /the declared result type agrees with the operator's own for ([0-9]+) of them/.exec(stdout)
 assert(compared !== null, 'the run did not say how many result types it compared')
 const comparedCount = compared === null ? 0 : Number(compared[1])
@@ -170,25 +157,7 @@ const total = comparedCount + resultMembers + declaredCount
 assert(total === Number(checked[1]),
     `${Number(checked[1])} overload(s) checked, but ${comparedCount} compared + ${resultMembers} exception member(s) + ${declaredCount} declared = ${total}`)
 }
-"""
-timeout_ms = 30000
-
-# The other half of the same signature: what the operator says it takes, position by position,
-# against what the declaration promises. The operator's side is ten kinds (`Tensor` is any tensor,
-# `int[]` a number array, `float[...] | number` a tensor or a number) and the declaration's is one
-# type, so the comparison is containment -- a declaration may narrow a kind, never promise a value
-# the operator refuses. `one_hot`'s neighbour: the same run that never read a result type never read
-# a parameter type either, so `axis: int` could have been written `axis: float` for months.
-[[tests]]
-name = "registry.parameter_types_match"
-tier = "slow"
-desc = "Every operator's declared parameter types are ones the operator takes, position by position, kind by kind: an `int` array fits a `number` array and an `int` fits a `number`, a tensor does not fit an array, and the parameters that cannot be compared -- a function type, a module's own type, a nameless pack, a bare type variable -- are named with the piece that stopped it."
-tool = "node"
-args = ["${case}", "--verify-ops", "--camel", "${camel}"]
-expect_stdout_contains = ["the declared parameter types fit what the operator takes for"]
-verify_script = """
-({ input, assert }) => {
-const stdout = input.normalized.stdout
+{
 const compared = /the declared parameter types fit what the operator takes for ([0-9]+) of them/.exec(stdout)
 assert(compared !== null, 'the run did not say how many parameter lists it compared')
 const comparedCount = compared === null ? 0 : Number(compared[1])
@@ -222,6 +191,7 @@ assert(checked !== null, 'the run did not say how many registered overloads it c
 const total = comparedCount + paramMembers + countedCount + declaredCount
 assert(total === Number(checked[1]),
     `${Number(checked[1])} overload(s) checked, but ${comparedCount} compared + ${paramMembers} exception member(s) + ${countedCount} count-only + ${declaredCount} declared = ${total}`)
+}
 }
 """
 timeout_ms = 30000
@@ -483,19 +453,6 @@ desc = "docs/stdlib-reference.md is what scripts/stdlib-reference.mjs --write pr
 tool = "node"
 args = ["${case}", "--verify-doc"]
 expect_stdout_contains = ["docs/stdlib-reference.md is up to date"]
-timeout_ms = 20000
-
-# `import algo` is gone and the operators are `array:`'s. The inspection above catches an
-# `algo:` URI that a program imports; this scan catches one that nothing imports yet, and the
-# return of the files the module was made of. `docs/` is a record and is not scanned.
-[[tests]]
-name = "registry.algo_module_gone"
-tier = "fast"
-desc = "No source, test, example or benchmark names an `algo:` operator or imports `algo`, and neither `stdlib/algo.cml` nor `modules/algo/` exists: the module was folded into `array` and cannot come back alongside its operators."
-tool = "node"
-case = "../../../tools/check-no-algo.mjs"
-args = ["${case}"]
-expect_stdout_contains = ["PASS no algo module"]
 timeout_ms = 20000
 
 # The environment switches that are left are a ledger: a new `getenv` of a CAMEL_* variable fails

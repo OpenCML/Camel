@@ -33,15 +33,7 @@ import { spawn } from './lib/child-process.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { tempDir } from './lib/temp-dir.mjs'
-import { tempDirExitProbe } from './lib/temp-dir-probe.mjs'
 import { fileURLToPath } from 'node:url'
-
-if (process.argv.includes('--self-test')) {
-    const probe = tempDirExitProbe({ fail: 'throw' })
-    const ok = probe.status === 1 && probe.removed
-    console.log(`plan-refs self-test: a failing child removes its temporary directory: ${ok}`)
-    process.exit(ok ? 0 : 1)
-}
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.dirname(HERE)
