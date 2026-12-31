@@ -676,7 +676,7 @@ export const RULES = [
             if (share === null || share < 0.7 || share >= 0.85) return null
             return {
                 key: 'rising',
-                text: `${heapLine(memory, share)}到顶整个 DSH 连同所有会话一起崩。结束已经交回、不再复用的会话，内存要等它们结束才放；到 ${Math.round(NO_NEW_LANES_SHARE * 100)}% 不再加车道。下一次心跳不回落就 oversight_tell 决策者。`,
+                text: `${heapLine(memory, share)}到顶整个 DSH 连同所有会话一起崩。到 ${Math.round(NO_NEW_LANES_SHARE * 100)}% 不再加车道。下一次心跳不回落就 oversight_tell 决策者。`,
             }
         },
     },
@@ -691,7 +691,7 @@ export const RULES = [
             if (share === null || share < 0.85) return null
             return {
                 key: 'high',
-                text: `${heapLine(memory, share)}快到顶了：先结束已经交回、不再复用的会话；全部车道做完手上这一步就提交到自己的枝上，停约 10 分钟等回收，降到八成以下再隔两分钟放一条；停了还不降，就请负责人重启 DSH（堆上限照旧，不要调小）。`,
+                text: `${heapLine(memory, share)}快到顶了：全部车道做完手上这一步就提交到自己的枝上，停约 10 分钟等回收，降到八成以下再隔两分钟放一条；停了还不降，就请负责人重启 DSH（堆上限照旧，不要调小）。`,
             }
         },
     },
