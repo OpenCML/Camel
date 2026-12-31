@@ -155,7 +155,10 @@ FunctionType *firstWithAsParamOperatorSignature(FunctionType *function) {
     FunctionTypeFactory factory;
     factory.addNormArg("f", function, false);
     factory.setExitType(reinterpreted);
-    return factory.build();
+    // The operator value is the callee of the call of the function it answers, and a call is judged
+    // by the clause its callee states: the operator states the function's own, the same clause the
+    // reinterpreted signature carries.
+    return factory.build()->withResources(function->resources());
 }
 
 /// `first_with_as_param`: one function in, the same function with its first `with` parameter moved
@@ -257,6 +260,11 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         auto &draft       = transaction.edit();
         draft.setFuncType(reinterpreted);
         const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphIntoDraft(transaction, source);
+        // A copy of a function keeps the names of the variables it captures: a later lift of this
+        // copy names a capture it refuses by that name (`guard_capture_closure`: `g`), and the
+        // clone itself carries only the nodes (port numbers). The closure ports are the source's,
+        // in the source's order, so the names are the source's capture table.
+        draft.setCaptureNames(source->captureNames());
         // The reinterpretation: the first declared `with` port is registered as the first ordinary
         // port, and the `with` ports after it keep the order they had. A draft node is reclassified
         // by registering it in one list only -- `appendNormPort` refuses a node that is already a

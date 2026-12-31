@@ -89,11 +89,90 @@ SplitHalves splitHalvesOf(camel::core::type::FunctionType *function);
 /// The halves when the residuals are known -- which they are as soon as the *graph* is in hand,
 /// because which values cross the cut is a property of the body (`residualsOf`). `split` builds its
 /// halves with this one, so `lin` captures the values the graph names: none for the identity graph,
-/// five for `f(x, y) = x*x*y`. `splitHalvesOf(function)` is the same call with no graph, i.e. an empty
-/// closure -- the shape the operator resolver checks the call site against, since a signature has
-/// nothing to name.
+/// five for `f(x, y) = x*x*y`. `splitHalvesOf(function)` is the same call with no graph, i.e. an
+/// empty closure -- the shape the operator resolver checks the call site against, since a signature
+/// has nothing to name.
+///
+/// `captureDirections` are the directions of a moved closure's captures the cut has to hand the
+/// backward half wherever it goes. There are two cuts, and they place them differently:
+///
+/// * **external** (`directionsInClosure`, the cut `split`/`split_transpose` makes of the bound
+/// lifted
+///   value it was handed): `lin` is a value the call site already holds, so its captures -- the
+///   residuals **and** the directions -- are "now" and close `lin`; they come after the residuals
+///   in its closure, and the forward half carries the directions as capture ports beside the
+///   values.
+/// * **internal** (the cut of a code that is itself being cut, i.e. a callee whose caller is being
+/// cut
+///   too): the directions are later inputs of *the caller's* differentiation. `lin` does not cross
+///   the cut as a value carrying them: its closure stays the residuals, and the backward half takes
+///   the directions as extra **parameters** after the tangents -- the caller's backward half
+///   supplies them (its own tangent of the captured value), and transposing the call hands the
+///   direction's cotangent back to that value. The forward half closes over the captures' values
+///   alone.
+///
+/// The public type of `split`/`vjp` names neither: `lin`'s closure is not in a function type, and
+/// the internal backward's extra parameters are the caller's wiring, not a signature a caller
+/// writes.
 SplitHalves splitHalvesWith(
-    camel::core::type::FunctionType *function, camel::core::type::Type *residuals);
+    camel::core::type::FunctionType *function, camel::core::type::Type *residuals,
+    const std::vector<camel::core::type::Type *> &captureDirections = {},
+    bool directionsInClosure                                        = true);
+
+/// The directions a cut of `function` carries, as the two layers place them.
+struct CutDirections {
+    /// The types appended to the backward half: its closure for an external cut, its parameters
+    /// (after the tangents) for an internal one.
+    std::vector<camel::core::type::Type *> types;
+    /// The source closure nodes the types are the directions of, aligned with `types`.
+    std::vector<camel::runtime::gc_node_ref_t> nodes;
+    /// The forward half's capture ports for the directions: the same nodes for an external cut
+    /// (`addCapturePorts` declares them), empty for an internal one (the forward half never reads
+    /// one: they are later inputs).
+    std::vector<camel::runtime::gc_node_ref_t> forwardNodes;
+    /// True for the external cut (`types` close `lin`), false for an internal one (`types` are the
+    /// backward half's extra parameters after the tangents).
+    bool inClosure = false;
+};
+/// The directions of `function`'s moved closure as `externalCut` places them (see
+/// `splitHalvesWith`). A cut whose closure is not a `(values, directions)` pair carries none: the
+/// directions are then no later input this cut knows.
+CutDirections cutDirectionsOf(const camel::runtime::GCGraph &function, bool externalCut);
+
+/// Whether the cut being built is the **external** one. `buildSplitGraph` pushes its layer when it
+/// starts and pops it when it answers, so the helpers of a build (`addCapturePorts`, a branch or a
+/// loop cut built inside it) read the layer of the cut they belong to; a callee cut made inside a
+/// build pushes its own layer (internal), and the outer layer is live again once it pops.
+std::vector<bool> &splitCutExternalStack();
+inline bool splitCutIsExternal() {
+    return !splitCutExternalStack().empty() && splitCutExternalStack().back();
+}
+
+/// What an input of a cut function is when the source has it only **after** the cut: the tangent
+/// half of an ordinary parameter, or the direction half of a moved closure's captures. This is the
+/// one rule every half asks (`addCapturePorts`, `makeCopy`, `copyPairCall`): the forward half takes
+/// the values the source has now, and everything named here belongs to the later half -- the
+/// tangents `lin` takes as its parameters and the directions, which an external cut's `lin` closes
+/// over beside the residuals and an internal cut's backward half takes as parameters after the
+/// tangents. A forward half that reads one of these is refused by name at the read; no
+/// port is added for it.
+enum class LaterInput {
+    None,
+    ParameterTangent,
+    CaptureDirection,
+};
+/// `at` receives the parameter index or the capture index of the answer, when the caller asks for
+/// the name of the later input in a refusal.
+LaterInput laterInputOf(
+    const camel::runtime::GCGraph &function, camel::runtime::gc_node_ref_t ref,
+    size_t *at = nullptr);
+/// The closure nodes the forward half of an **internal** cut of `function` closes over: the
+/// captures that are not later inputs, in the source's order (`addCapturePorts` declares one port
+/// per entry). A closure laid out as `(values, directions)` by a lift is halved here, and a closure
+/// of any other layout stays whole; a regrouped closure code (`closureCodeAsParams`), whose closure
+/// is the directions alone, closes the forward half over nothing. An external cut closes over every
+/// capture (`addCapturePorts`): the directions are bound there already.
+std::vector<size_t> forwardClosureIndexesOf(const camel::runtime::GCGraph &function);
 
 /// One residual: a value the forward half computes and the backward half reads, so that the cut
 /// between the two graphs carries it instead of recomputing it. A `with` port the backward half reads
@@ -161,24 +240,40 @@ std::vector<Residual> residualsOf(
 /// value in the closure's prefix, in parameter order, and the transposition finds it there.
 bool typeNeedsAShapeWitness(const camel::core::type::Type *type);
 
-/// Whether this graph answers the pair (value, tangent) that `split` cuts -- **by its content**, not by
-/// any record of where it came from. Two questions, both of them, because either one alone names a
-/// different class of functions:
+/// Whether this graph answers the pair (value, tangent) that `split` cuts -- **by its content**,
+/// not by any record of where it came from. Two questions, both of them, because either one alone
+/// names a different class of functions:
 ///
 ///  - the **signature** says the parameters come in two halves of equal length and the exit is a
 ///    two-member tuple (`splitHalvesWith`: an even, non-zero parameter count and a `Tuple` of two);
-///  - the **graph** says the exit is that pair -- a two-member `Fill` of the tuple kind, a loop whose
+///  - the **graph** says the exit is that pair -- a two-member `Fill` of the tuple kind, a loop
+///  whose
 ///    value is the pair, or the `Join` a branch answers with (`exitShapeOf`).
 ///
-/// A hand-written graph of that content is the same function as a lifted one and is answered the same
-/// way: the rule a caller applies to a callee must be a function of the
-/// callee's content, or two graphs that compute the same thing are transformed differently because of
-/// where one of them was written down. `why` says which of the two questions failed.
+/// A lifted callee whose exit is a **call's result** is the one exception to the graph question: by
+/// its signature its exit is the pair, and the member read and the tangent read of a lifted answer
+/// take the pair from the call's result, but the call's own cut cannot take its halves from that
+/// exit and its forward half does not answer it -- the walk of callee cuts must not demand that
+/// cut, and the call is copied as the call it is, not as the callee's forward half.
+/// `acceptLiftedCallExit` says which question is asked: true (the default) where it is whether the
+/// call's answer is a pair its readers read a member of, false where it is whether this call is a
+/// pair call of the cut -- whether the callee's cut is one to demand
+/// (`pairCalleesOnValueChainFrom`), whether the call is copied as the callee's forward half, and
+/// which arguments are the value ones. A caller that made the second question lenient would demand
+/// a cut that cannot be built or read the value half's answer as a half it is not.
 ///
-/// What this function does **not** answer is whether the cut can be built: a graph may answer the pair
-/// and still hold a construct the cut refuses. That is `buildSplitGraph`'s answer, and a caller that
-/// reads this one must hand the refusal on by name rather than fall back to another rule.
-bool answersAPair(const camel::runtime::GCGraph *callee, std::string *why = nullptr);
+/// A hand-written graph of that content is the same function as a lifted one and is answered the
+/// same way: the rule a caller applies to a callee must be a function of the callee's content, or
+/// two graphs that compute the same thing are transformed differently because of where one of them
+/// was written down. `why` says which of the two questions failed.
+///
+/// What this function does **not** answer is whether the cut can be built: a graph may answer the
+/// pair and still hold a construct the cut refuses. That is `buildSplitGraph`'s answer, and a
+/// caller that reads this one must hand the refusal on by name rather than fall back to another
+/// rule.
+bool answersAPair(
+    const camel::runtime::GCGraph *callee, std::string *why = nullptr,
+    bool acceptLiftedCallExit = true);
 
 /// `lin`: `backwardId`'s graph as a function value closed over `residuals` -- a BIND of that graph
 /// whose context inputs are the values in the closure's order. The one writer of that shape: the
@@ -239,9 +334,17 @@ stageSplitPullback(camel::core::context::Context &context, const SplitGraph &bui
 /// changed. `origin` is the function value whose closure holds the graphs the build reads and names
 /// them through; a caller that holds only a program and a graph hands null and the builder reads
 /// the closure of the value the graph would be.
+/// The cut of `function`'s graph. `externalCut` says which cut this is: `true` for the
+/// cut `split`/`split_transpose` makes of the bound lifted value it was handed (the forward half
+/// may carry the directions of a moved closure's captures, and `lin` closes over them), `false` for
+/// a cut of a code that is itself being cut (a callee cut of a caller's cut, or a cut the transpose
+/// walk makes of a callee): there the directions are later inputs of the outer cut, the forward
+/// half carries the captures' values alone, and the backward half takes the directions as
+/// parameters after the tangents.
 SplitGraph buildSplitGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *origin,
-    const camel::runtime::Program *program, camel::runtime::GCGraph *function, std::ostream &os);
+    const camel::runtime::Program *program, camel::runtime::GCGraph *function, std::ostream &os,
+    bool externalCut = false);
 /// Builds the two graphs of `split(f)` for the function value `function`: its graph is split and
 /// its Program and table are the base the result is made over.
 SplitGraph buildSplitGraph(

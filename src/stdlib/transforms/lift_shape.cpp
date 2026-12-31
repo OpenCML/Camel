@@ -704,7 +704,10 @@ FunctionType *liftedOperatorType(FunctionType *function) {
     camel::core::type::FunctionTypeFactory factory;
     factory.addNormArg("f", function, false);
     factory.setExitType(lifted);
-    return factory.build();
+    // The operator value is the callee of the call of the lifted function it answers, and a call is
+    // judged by the clause its callee states: the operator states the lifted function's own, the
+    // same clause the lifted signature carries (`buildLiftSignature`).
+    return factory.build()->withResources(function->resources());
 }
 
 LiftedSource liftedSourceOf(const Function &lifted, camel::core::context::Context &ctx) {

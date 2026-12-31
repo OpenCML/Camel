@@ -270,7 +270,21 @@ callValueSignatureOf(const camel::graph::GraphView &view, gc_node_ref_t ref) {
     if (with.empty()) {
         return nullptr;
     }
-    return liftedSignatureOf(view.typeOf(with.front()));
+    const camel::core::type::Type *callee = view.typeOf(with.front());
+    // An operator node's type is the operator's own, whose parameters are the operands the node
+    // already holds; the value the node produces is the **exit** of that type, and a call of the
+    // node runs that answer (`split(v)(y)`, `jvp(v)(x, dx)`, `lift_transpose(v)(ct, ct_t)`). The
+    // call's arguments line up with the answer's parameters, not the operator's, so the callable
+    // signature is the exit -- the operator's parameters were consumed where the node was made.
+    if (view.kindOf(with.front()) == camel::graph::NodeKind::Oper && callee != nullptr &&
+        callee->code() == camel::core::type::TypeCode::Function) {
+        const auto *operatorType = tt::as_ptr<FunctionType>(const_cast<Type *>(callee));
+        if (operatorType != nullptr && operatorType->exitType() != nullptr &&
+            operatorType->exitType()->code() == camel::core::type::TypeCode::Function) {
+            callee = operatorType->exitType();
+        }
+    }
+    return liftedSignatureOf(callee);
 }
 
 /// The **value** ports of a lifted signature, read from the type by the law the lift is written
@@ -336,7 +350,10 @@ FunctionType *splitOperatorType(FunctionType *function) {
     camel::core::type::FunctionTypeFactory factory;
     factory.addNormArg("f", function, false);
     factory.setExitType(const_cast<Type *>(halves.pair));
-    return factory.build();
+    // The operator value is the callee of the call of the half it answers, and a call is judged by
+    // the clause its callee states: the operator states the lifted function's own, the same clause
+    // its halves carry (`splitHalvesWith`) and the one `transposeOperatorType` states.
+    return factory.build()->withResources(function->resources());
 }
 
 /// Which parameter a lifted port belongs to, and whether it is that parameter's tangent. A port
@@ -1006,6 +1023,16 @@ ExitHalves exitHalvesOf(
     }
     for (gc_node_ref_t member : members) {
         const Type *madeType = graph.view().typeOf(member);
+        if (madeType != nullptr && madeType->code() == TypeCode::Tuple &&
+            tt::as_ptr<TupleType>(const_cast<Type *>(madeType))->size() == 0) {
+            // A member with no user gradient: `Lift<()>` is `()` and not a pair. The forward half
+            // answers the empty value as it stands, and the backward half keeps the `()` place in
+            // its cotangent (`splitHalvesWith` types the same way).
+            halves.forward.push_back(ungated(&graph, member));
+            halves.functionOf.push_back(ExitHalves::kNoFunction);
+            halves.tangent.push_back(ungated(&graph, member));
+            continue;
+        }
         const LiftedMember read =
             liftedMemberOf(madeType != nullptr ? const_cast<Type *>(madeType) : nullptr);
         if (read.forward == nullptr) {
@@ -1210,13 +1237,60 @@ bool liftedMemberCallSiteOf(
     // The lifted code is the function value the call goes through: its signature is the member's
     // own type, which is what says the code and the member are the same function.
     const rt::GCNode *calleeFace = graph.node(callee);
-    if (captures % 2 != 0) {
+    if (captures % 2 != 0 || calleeFace == nullptr || calleeFace->dataType() == nullptr ||
+        site.code->funcType() == nullptr) {
         return false;
     }
-    const bool equal = calleeFace != nullptr && calleeFace->dataType() != nullptr &&
-                       site.code->funcType() != nullptr &&
-                       site.code->funcType()->equals(const_cast<Type *>(calleeFace->dataType()));
-    return equal;
+    if (site.code->funcType()->equals(const_cast<Type *>(calleeFace->dataType()))) {
+        return true;
+    }
+    // The source body reads the member with its **public** lifted signature; an internal cut's
+    // lifted code also answers the moved captures' direction cotangents, because its linear half
+    // takes those directions after the tangents. The code is still the function the
+    // member names when both take the same value arguments and the code's value answer is the
+    // member's with the direction answers appended.
+    const FunctionType *memberType =
+        tt::as_ptr<FunctionType>(const_cast<Type *>(calleeFace->dataType()));
+    const FunctionType *codeType = site.code->funcType();
+    if (memberType == nullptr || !isLiftedCalleeType(memberType) || !isLiftedCalleeType(codeType)) {
+        return false;
+    }
+    const std::vector<size_t> memberValues = valuePortsOf(memberType);
+    if (memberValues.empty() || memberValues != valuePortsOf(codeType)) {
+        return false;
+    }
+    Type *const memberExit = memberType->exitType();
+    Type *const codeExit   = codeType->exitType();
+    if (memberExit == nullptr || codeExit == nullptr || memberExit->code() != TypeCode::Tuple ||
+        codeExit->code() != TypeCode::Tuple) {
+        return false;
+    }
+    const TupleType *memberTuple = tt::as_ptr<TupleType>(memberExit);
+    const TupleType *codeTuple   = tt::as_ptr<TupleType>(codeExit);
+    if (memberTuple->size() != 2 || codeTuple->size() != 2) {
+        return false;
+    }
+    // Member 0 of a lifted exit is the value answer; members that hold functions lift by component
+    // and stay equal here, so only the value answer is compared.
+    Type *const memberValue = memberTuple->typeAt(0);
+    Type *const codeValue   = codeTuple->typeAt(0);
+    if (memberValue->equals(codeValue)) {
+        return true;
+    }
+    if (memberValue->code() != TypeCode::Tuple || codeValue->code() != TypeCode::Tuple) {
+        return false;
+    }
+    const TupleType *publicValue   = tt::as_ptr<TupleType>(memberValue);
+    const TupleType *internalValue = tt::as_ptr<TupleType>(codeValue);
+    if (internalValue->size() < publicValue->size()) {
+        return false;
+    }
+    for (size_t i = 0; i < publicValue->size(); ++i) {
+        if (!publicValue->typeAt(i)->equals(internalValue->typeAt(i))) {
+            return false;
+        }
+    }
+    return true;
 }
 
 bool memberCallCaptures(
@@ -1723,20 +1797,22 @@ bool answersAPairByValueAt(const camel::graph::GraphView &graph, gc_node_ref_t r
 /// (`answersAPairByValueAt`). This is the one thing the cut needs to know about a callee, and it is
 /// a question about **content**, not about where the graph came from: a call to such a callee is
 /// answered, on the value half, by `split`'s forward half of that callee.
-bool answersAPairAt(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref) {
+bool answersAPairAt(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref,
+    bool acceptLiftedCallExit) {
     if (ref >= graph.nodeCount() || graph.node(ref) == nullptr) {
         return false;
     }
     if (graph.node(ref)->kind == rt::GCNodeKind::Call) {
         if (closureCallShapeOf(graph.view(), ref).has_value()) {
-            return answersAPair(calleeGraphOf(graph, program, ref));
+            return answersAPair(calleeGraphOf(graph, program, ref), nullptr, acceptLiftedCallExit);
         }
         return answersAPairByValueAt(graph.view(), ref);
     }
     if (graph.node(ref)->kind != rt::GCNodeKind::Func) {
         return false;
     }
-    return answersAPair(calleeGraphOf(graph, program, ref));
+    return answersAPair(calleeGraphOf(graph, program, ref), nullptr, acceptLiftedCallExit);
 }
 
 /// The type of the linear half of a call to a function that answers the pair: the callee's own
@@ -1751,6 +1827,18 @@ Type *linearHalfTypeOf(const rt::GCGraph &graph, const rt::Program *program, gc_
     return linearOf != nullptr
                ? splitHalvesWith(const_cast<FunctionType *>(linearOf), nullptr).backward
                : nullptr;
+}
+
+/// The type a call's linear half answers: the tangent its backward half computes. A **nested**
+/// cut's answer holds the moved captures' directions after the values its source reads,
+/// so the source's tangent read is declared with the public lift's type (a scalar
+/// lift's is `(float,)`) while the linear half the cut carries answers the internal pair's tangent
+/// (`(float, float)`). A call to the linear half is typed with the answer of the function
+/// `linearHalfTypeOf` names, not with the source read's declaration.
+Type *linearAnswerTypeOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t call) {
+    Type *linear         = linearHalfTypeOf(graph, program, call);
+    const auto *function = linear != nullptr ? tt::as_ptr<FunctionType>(linear) : nullptr;
+    return function != nullptr ? function->exitType() : nullptr;
 }
 
 /// The tangent arguments a call passes: the second half of its **ordinary** arguments, the halves
@@ -1777,8 +1865,15 @@ tangentArgumentsOf(const rt::GCGraph &graph, const rt::Program *program, gc_node
     const size_t ordinary                = all.size() > withCount ? all.size() - withCount : 0;
     size_t half                          = ordinary / 2;
     const auto *callee                   = calleeGraphOf(graph, program, ref);
-    const FunctionType *calleeType =
-        callee != nullptr ? callee->funcType() : callValueSignatureOf(graph.view(), ref);
+    // A call through a **value** hands its arguments by the value's own lifted signature: the
+    // signature is what says which of them are values and which tangents. The code the value names
+    // (when the cut can read it) is a different thing -- a member call's code has the captures the
+    // value closes over as leading parameters, so halving its parameter list would take a capture
+    // for a tangent. A call to a named graph has no value signature and reads its callee's type.
+    const FunctionType *valueSignature = callValueSignatureOf(graph.view(), ref);
+    const FunctionType *calleeType     = valueSignature != nullptr
+                                             ? valueSignature
+                                             : (callee != nullptr ? callee->funcType() : nullptr);
     if (isLiftedCalleeType(calleeType)) {
         const auto layout = liftedCallLayoutOf(calleeType, ordinary);
         if (!layout.has_value()) {
@@ -3543,7 +3638,13 @@ std::vector<rt::GCGraph *> pairCalleesOnValueChainFrom(
         const gc_node_ref_t ref = stack.back();
         stack.pop_back();
         std::vector<gc_node_ref_t> inputs;
-        if (answersAPairAt(graph, program, ref)) {
+        // Only a callee whose own cut can be built is one whose cut this cut demands: a lifted
+        // callee whose exit is a call's result answers the pair by its signature, but a cut takes
+        // its two halves from an exit that is the pair itself, so demanding that cut refuses the
+        // caller outright. Where the call is to such a callee and its cut is not demanded, the
+        // caller's halves handle the call as they handle any call of a lifted function whose code
+        // the cut cannot read here.
+        if (answersAPairAt(graph, program, ref, /*acceptLiftedCallExit=*/false)) {
             const auto *callee = calleeGraphOf(graph, program, ref);
             if (callee != nullptr) {
                 callees.push_back(const_cast<rt::GCGraph *>(callee));
@@ -3665,10 +3766,12 @@ std::optional<SplitGraph> collectCalleeCuts(
                 return refusal;
             }
             CutMember member;
-            member.forwardId = nested.forward->id();
-            member.answer    = nested.forward->funcType() != nullptr
-                                   ? nested.forward->funcType()->exitType()
-                                   : nullptr;
+            member.forwardId       = nested.forward->id();
+            member.forwardType     = nested.forward->funcType();
+            member.forwardClosures = nested.forward->closureNodes().size();
+            member.answer          = nested.forward->funcType() != nullptr
+                                         ? nested.forward->funcType()->exitType()
+                                         : nullptr;
             if (member.answer == nullptr) {
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Callee) << " (the forward "
@@ -3687,7 +3790,9 @@ std::optional<SplitGraph> collectCalleeCuts(
 
 SplitHalves splitHalvesOf(FunctionType *function) { return splitHalvesWith(function, nullptr); }
 
-SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
+SplitHalves splitHalvesWith(
+    FunctionType *function, Type *residuals, const std::vector<Type *> &captureDirections,
+    bool directionsInClosure) {
     SplitHalves halves;
     if (function == nullptr) {
         halves.why = "there is no function to split";
@@ -3700,7 +3805,11 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
     // weight, which is what design principles 12.1's `vjp = transpose(split(jvp(f)))` needs, can
     // only be cut if `split` takes such a function.
     const size_t count = function->normTypesCount();
-    if (count == 0 || count % 2 != 0) {
+    // A lifted closure with no parameter of its own still has lift work when its captures move:
+    // its closure is what the lift work is on, and the graph build passes the residuals here (a
+    // signature alone cannot tell). The shape from types alone -- the operator resolver -- keeps
+    // the old refusal for a nullary function.
+    if (count % 2 != 0 || (count == 0 && residuals == nullptr)) {
         halves.why = "`split` takes a lifted function, whose parameters are the value of every "
                      "parameter and then the tangent of every one, so they come in two halves of "
                      "equal length";
@@ -3825,6 +3934,18 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
         forwardMembers.reserve(lifted->size());
         tangentMembers.reserve(lifted->size());
         for (size_t index = 0; index < lifted->size(); ++index) {
+            const Type *memberType = lifted->typeAt(index);
+            if (memberType != nullptr && memberType->code() == TypeCode::Tuple &&
+                tt::as_ptr<TupleType>(const_cast<Type *>(memberType))->size() == 0) {
+                // A member the user's gradient has no place for: `Lift<()>` is `()` and not a
+                // pair (`liftTangentOf`). The forward half answers the empty value as it stands,
+                // and the backward half keeps the `()` place in its cotangent -- the place a `()`
+                // parameter keeps in `Vjp<F>`'s answer -- so the transposed half answers one slot
+                // per member the way it answers one per parameter.
+                forwardMembers.push_back(const_cast<Type *>(memberType));
+                tangentMembers.push_back(const_cast<Type *>(memberType));
+                continue;
+            }
             const LiftedMember member = liftedMemberOf(const_cast<Type *>(lifted->typeAt(index)));
             if (member.forward == nullptr) {
                 halves.why = "`split` takes a lifted function whose result lifts by component, and "
@@ -3904,14 +4025,25 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
     // residuals are the backward half's capture ports). A caller with no graph (the operator
     // resolver, which sees types only) names none, and then the closure is empty: a signature has
     // no reading to name, and the count a reading states comes from the graph
-    // (`residuals=`).
+    // (`residuals=`). An external cut's `lin` also closes over the directions of a moved closure's
+    // captures, after the residuals: they are values the call already holds.
     TupleType *closure = nullptr;
-    if (residuals == nullptr) {
-        closure = TupleType::create(std::vector<Type *>{});
-    } else if (residuals->code() == TypeCode::Tuple) {
-        closure = tt::as_ptr<TupleType>(residuals);
-    } else {
-        closure = TupleType::create(std::vector<Type *>{residuals});
+    {
+        std::vector<Type *> members;
+        if (residuals != nullptr) {
+            if (residuals->code() == TypeCode::Tuple) {
+                const auto *tuple = tt::as_ptr<TupleType>(residuals);
+                for (size_t i = 0; i < tuple->size(); ++i) {
+                    members.push_back(tuple->typeAt(i));
+                }
+            } else {
+                members.push_back(residuals);
+            }
+        }
+        if (directionsInClosure) {
+            members.insert(members.end(), captureDirections.begin(), captureDirections.end());
+        }
+        closure = TupleType::create(std::move(members));
     }
 
     param_vec_t forwardParams;
@@ -3964,6 +4096,15 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
             // pullback answer one member fewer than it declares: `grad_array_with_int.fvm` read
             // `(float[],)` where the declaration said `(float[], ())`.
             tangentParams.emplace_back(TupleType::create(std::vector<Type *>{}), false);
+        }
+    }
+    // An internal cut's backward half takes the directions of a moved closure's captures as extra
+    // parameters after the tangents: the caller's backward half supplies them -- its
+    // own tangent of the captured value -- and transposing the call hands the direction's cotangent
+    // back to that value. They are not in `lin`'s closure, and the forward half never reads one.
+    if (!directionsInClosure) {
+        for (Type *direction : captureDirections) {
+            tangentParams.emplace_back(direction, false);
         }
     }
 
@@ -4545,7 +4686,9 @@ std::vector<gc_node_ref_t> armOutsideOf(
             tangentSide && call != rt::kInvalidNodeRef) {
             inputs = tangentArgumentsOf(*function, program, call);
         } else {
-            const bool forwardOfAPairCall = !tangentSide && answersAPairAt(*function, program, ref);
+            const bool forwardOfAPairCall =
+                !tangentSide &&
+                answersAPairAt(*function, program, ref, /*acceptLiftedCallExit=*/false);
             inputs = forwardOfAPairCall ? pairCallValueInputsOf(*function, program, ref)
                                         : dataInputsOf(function->view(), ref);
         }
@@ -5680,7 +5823,7 @@ ExitShape exitShapeOf(const rt::GCGraph *function, gc_node_ref_t exit, LoopCut &
     return ExitShape::Loop;
 }
 
-bool answersAPair(const rt::GCGraph *callee, std::string *why) {
+bool answersAPair(const rt::GCGraph *callee, std::string *why, bool acceptLiftedCallExit) {
     const auto fail = [why](std::string reason) {
         if (why != nullptr) {
             *why = std::move(reason);
@@ -5704,7 +5847,15 @@ bool answersAPair(const rt::GCGraph *callee, std::string *why) {
     // question, so this asks it rather than restating its conditions.
     LoopCut cut;
     const gc_node_ref_t exit = ungated(callee, callee->exitNodeRef());
-    if (exitShapeOf(callee, exit, cut) == ExitShape::NotAPair) {
+    // A lifted callee whose exit is a call's result answers the pair by its signature, and the
+    // member read and tangent read of a lifted answer take the pair from the call's result. Its
+    // own cut, however, cannot be built -- the cut takes its two halves from an exit that is the
+    // pair itself -- and its forward half does not answer the pair. `acceptLiftedCallExit` is true
+    // for the readers that read a member of the answer, and false where the question is the
+    // cut's: whether this call is a pair call of the cut (`pairCalleesOnValueChainFrom`, the copy
+    // of the call, the slicing of its inputs).
+    if (exitShapeOf(callee, exit, cut) == ExitShape::NotAPair &&
+        !(acceptLiftedCallExit && callee->funcType()->isInstanceOfTypeFunction("Jvp"))) {
         return fail(
             "its exit is not the pair (value, tangent): it is neither a two-member tuple fill, "
             "nor a loop whose value is the pair, nor the Join a branch answers with");
@@ -5797,6 +5948,197 @@ bool addWithPorts(Half &half, const camel::graph::GraphView &view) {
 /// of the graph the cut reads, and the captures the lifted code reads are the inlined graph's
 /// closure ports -- the layer's, or the lifts of its function captures (`transforms:jvp`) the
 /// inlined body makes for itself.
+/// Whether a function type is a lifted signature: either the nominal `Jvp<F>` a source `jvp(f)`
+/// has, or the lifted form a closure layer builds (`liftSignature`), whose parameters are the
+/// values and their user tangents and whose exit is the lifted pair. A nullary lifted closure --
+/// one whose only moving values are its captures -- has no parameter pair to read; its lifted exit
+/// and its `(values, directions)` closure are what name it.
+bool liftedSignatureShapeOf(const FunctionType *type) {
+    if (type == nullptr || !type->hasExitType()) {
+        return false;
+    }
+    if (isLiftedCalleeType(type)) {
+        return true;
+    }
+    const Type *exit = type->exitType();
+    if (exit == nullptr || exit->code() != TypeCode::Tuple) {
+        return false;
+    }
+    const auto *pair = tt::as_ptr<TupleType>(const_cast<Type *>(exit));
+    if (pair == nullptr || pair->size() != 2 || pair->typeAt(0) == nullptr ||
+        pair->typeAt(1) == nullptr) {
+        return false;
+    }
+    if (liftTangentOf(const_cast<Type *>(pair->typeAt(0))) != pair->typeAt(1)) {
+        return false;
+    }
+    const size_t count = type->normTypesCount();
+    if (count == 0) {
+        return true;
+    }
+    if (count % 2 != 0) {
+        return false;
+    }
+    for (size_t i = 0; i < count / 2; ++i) {
+        if (type->normTypeAt(i) == nullptr ||
+            liftTangentOf(const_cast<Type *>(type->normTypeAt(i))) !=
+                type->normTypeAt(count / 2 + i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// The direction types of a lifted closure laid out as `(values, directions)`, in that order, or
+/// empty when the closure is not that layout. The second half is paired with the first by the
+/// parameter law (`lift.h#liftTangentOf`): this is the closure a lift makes when the captures move,
+/// and the one the forward half of its cut must halve into the values it closes over and the
+/// directions its backward half takes. A closure whose halves are not that pair (an ordinary set of
+/// captures a hand-written graph closed over) is left whole on the forward half.
+std::vector<Type *> pairedCaptureDirectionsOf(const rt::GCGraph *function) {
+    std::vector<Type *> directions;
+    if (function == nullptr || !liftedSignatureShapeOf(function->funcType())) {
+        return directions;
+    }
+    // A nominal lifted type says by its label whether the captures move. When they do not, its
+    // closure is an ordinary set of captured values (two floats, say) and halving would take the
+    // second for a direction and leave the forward body reading a port it never declared. A plain
+    // lifted layer that carries no label is the nullary closure layer, whose only moving values
+    // are its captures.
+    if (isLiftedCalleeType(function->funcType())) {
+        const auto &moving = function->funcType()->nominalValueArguments();
+        if (moving.empty() || !moving.front().isInt() ||
+            (moving.front().number & kCapturesMoveLabel) == 0) {
+            return directions;
+        }
+    } else if (function->funcType()->normTypesCount() != 0) {
+        return directions;
+    }
+    const std::span<const gc_node_ref_t> captures = function->closureNodes();
+    if (captures.empty() || captures.size() % 2 != 0) {
+        return directions;
+    }
+    const size_t half = captures.size() / 2;
+    for (size_t i = 0; i < half; ++i) {
+        const rt::GCNode *valueNode     = function->node(captures[i]);
+        const rt::GCNode *directionNode = function->node(captures[half + i]);
+        Type *valueType                 = valueNode != nullptr ? valueNode->dataType() : nullptr;
+        Type *directionType = directionNode != nullptr ? directionNode->dataType() : nullptr;
+        Type *expected      = valueType != nullptr ? liftTangentOf(valueType) : nullptr;
+        if (valueType == nullptr || directionType == nullptr || expected == nullptr ||
+            !directionType->equals(expected)) {
+            directions.clear();
+            return directions;
+        }
+        directions.push_back(directionType);
+    }
+    return directions;
+}
+
+LaterInput laterInputOf(const rt::GCGraph &function, gc_node_ref_t ref, size_t *at) {
+    if (ref == rt::kInvalidNodeRef || function.node(ref) == nullptr) {
+        return LaterInput::None;
+    }
+    const std::span<const gc_node_ref_t> captures = function.closureNodes();
+    const std::vector<Type *> directions          = pairedCaptureDirectionsOf(&function);
+    size_t captureAt                              = captures.size();
+    for (size_t i = 0; i < captures.size(); ++i) {
+        if (captures[i] == ref) {
+            captureAt = i;
+            break;
+        }
+    }
+    // A moved closure's direction half: the second half of the paired `(values, directions)`
+    // layout. A regrouped closure code (`closureCodeAsParams`) closes over directions alone, and
+    // its captures are ordinary tangent ports; either way the node is a closure node and one the
+    // forward half cannot take.
+    if (captureAt < captures.size() && !directions.empty() && captureAt >= captures.size() / 2) {
+        if (at != nullptr) {
+            *at = captureAt - captures.size() / 2;
+        }
+        return LaterInput::CaptureDirection;
+    }
+    const std::span<const gc_node_ref_t> ports = function.normPorts();
+    const size_t half                          = ports.size() / 2;
+    for (size_t i = half; i < ports.size(); ++i) {
+        if (ports[i] != ref) {
+            continue;
+        }
+        if (captureAt < captures.size()) {
+            if (at != nullptr) {
+                *at = captureAt;
+            }
+            return LaterInput::CaptureDirection;
+        }
+        if (at != nullptr) {
+            *at = i - half;
+        }
+        return LaterInput::ParameterTangent;
+    }
+    return LaterInput::None;
+}
+
+std::vector<size_t> forwardClosureIndexesOf(const rt::GCGraph &function) {
+    std::vector<size_t> carried;
+    const std::span<const gc_node_ref_t> captures = function.closureNodes();
+    for (size_t at = 0; at < captures.size(); ++at) {
+        if (laterInputOf(function, captures[at]) == LaterInput::None) {
+            carried.push_back(at);
+        }
+    }
+    return carried;
+}
+
+std::vector<bool> &splitCutExternalStack() {
+    static thread_local std::vector<bool> stack;
+    return stack;
+}
+
+CutDirections cutDirectionsOf(const rt::GCGraph &function, bool externalCut) {
+    CutDirections directions;
+    directions.inClosure                          = externalCut;
+    const std::span<const gc_node_ref_t> captures = function.closureNodes();
+    if (captures.empty()) {
+        return directions;
+    }
+    if (externalCut) {
+        // The external cut of a value whose closure a lift laid out as `(values, directions)`:
+        // every direction closes `lin` after the residuals, and the forward half carries it as a
+        // capture port beside the values. Any other closure carries no directions this cut knows.
+        const std::vector<Type *> paired = pairedCaptureDirectionsOf(&function);
+        if (paired.empty()) {
+            return directions;
+        }
+        const size_t values = captures.size() / 2;
+        for (size_t at = 0; at < paired.size(); ++at) {
+            const gc_node_ref_t node = captures[values + at];
+            directions.types.push_back(paired[at]);
+            directions.nodes.push_back(node);
+            directions.forwardNodes.push_back(node);
+        }
+        return directions;
+    }
+    // The internal cut: the direction of a moved closure's capture is a later input of the cut
+    // that is being made: the backward half takes it as a parameter after the
+    // tangents, and the caller's backward half supplies it. A direction that is already one of
+    // this function's norm tangent ports is the tangent of that capture and needs no extra
+    // parameter -- it is already there. `forwardNodes` stays empty: the forward half reads none.
+    const std::span<const gc_node_ref_t> ports = function.normPorts();
+    for (gc_node_ref_t capture : captures) {
+        if (laterInputOf(function, capture) != LaterInput::CaptureDirection) {
+            continue;
+        }
+        if (std::find(ports.begin(), ports.end(), capture) != ports.end()) {
+            continue;
+        }
+        const rt::GCNode *node = function.node(capture);
+        directions.types.push_back(
+            node != nullptr ? const_cast<Type *>(node->dataType()) : nullptr);
+        directions.nodes.push_back(capture);
+    }
+    return directions;
+}
+
 bool addCapturePorts(Half &half, const rt::GCGraph *function) {
     if (function == nullptr) {
         return true;
@@ -5805,11 +6147,25 @@ bool addCapturePorts(Half &half, const rt::GCGraph *function) {
     if (captures.empty()) {
         return true;
     }
-    // A capture's type is on the source's port node, and the half declares one port of that type
-    // per capture, in the same order: the ports are the closure the half carries
-    // (`GraphDraft::closureType`), and the operator that hands the half out reads the same list
-    // (`splitKernel`, `function->tupleType()`).
-    for (gc_node_ref_t original : captures) {
+    // An **internal** cut's forward half closes over the captures' **values**: a closure laid out
+    // by a move is `(values, directions)`, and the direction half is an input the source has only
+    // after the cut (`laterInputOf`), so it takes no port here. A closure of any other layout stays
+    // whole. An **external** cut closes over every capture: the directions are values the call
+    // already holds, and the forward half hands them to `lin` as closure ports like the residuals
+    // A capture's type is on the source's port node, and the half declares one port of
+    // that type per capture it closes over, in the same order: the ports are the closure the half
+    // carries (`GraphDraft::closureType`), and the operator that hands the half out reads the same
+    // list (`splitKernel`, `forwardClosureIndexesOf`).
+    const std::vector<size_t> carried =
+        splitCutIsExternal() ? std::vector<size_t>{} : forwardClosureIndexesOf(*function);
+    const std::span<const camel::core::SymId> sourceNames = function->captureNames();
+    std::vector<camel::core::SymId> names;
+    for (size_t at = 0; at < captures.size(); ++at) {
+        if (!splitCutIsExternal() &&
+            std::find(carried.begin(), carried.end(), at) == carried.end()) {
+            continue;
+        }
+        gc_node_ref_t original = captures[at];
         const rt::GCNode *node = function->node(original);
         Type *captureType      = node != nullptr ? node->dataType() : nullptr;
         if (captureType == nullptr) {
@@ -5819,6 +6175,16 @@ bool addCapturePorts(Half &half, const rt::GCGraph *function) {
             half.draft.addPortNode(captureType, half.draft.allocateRuntimeSlot(captureType));
         half.draft.appendClosureNode(port);
         half.capturePortOf[original] = port;
+        if (at < sourceNames.size()) {
+            names.push_back(sourceNames[at]);
+        }
+    }
+    // A half's closure ports stand for the source's captures in the same order, and they keep the
+    // names the source gave them: a later lift that refuses one of them names it by that name
+    // (`guard_capture_closure`: `g`), not by its port number. An internal cut that left a capture
+    // out keeps the table in step with the ports it did carry.
+    if (!names.empty()) {
+        half.draft.setCaptureNames(names);
     }
     return true;
 }
@@ -5949,8 +6315,109 @@ const rt::GCGraph *buildClosureCodeAsParams(ClosureScope &scope, const rt::GCGra
         for (size_t i = 0; i < own->withTypesCount(); ++i) {
             withs.emplace_back(own->withTypeAt(i), false);
         }
-        draft.setFuncType(
-            FunctionType::create(withs, params, own->exitType())->withResources(own->resources()));
+        // The regrouped signature is still a lifted one: its parameter list is the source
+        // function's values (its own values and the captured values), then their tangents (and the
+        // captures' directions). Building it as a plain function type would drop that fact, and a
+        // later cut would read the lifted exit as an un-lifted one and see the value half depending
+        // on a tangent. Rebuild the application the regrouped signature's own values and source
+        // exit name, so a reader of the type still finds `Lift<R>`'s source behind it.
+        FunctionType *const grouped =
+            FunctionType::create(withs, params, own->exitType())->withResources(own->resources());
+        FunctionType *signature = grouped;
+        Type *sourceExit        = nullptr;
+        bool namedLift          = false;
+        if (const auto layout = liftedCallLayoutOf(own, own->normTypesCount());
+            layout.has_value() && layout->valuesFunction != nullptr &&
+            layout->valuesFunction->hasExitType()) {
+            sourceExit = const_cast<Type *>(layout->valuesFunction->exitType());
+            namedLift  = true;
+        } else if (own->hasExitType() && own->exitType()->code() == TypeCode::Tuple) {
+            const auto *pair = tt::as_ptr<TupleType>(const_cast<Type *>(own->exitType()));
+            if (pair != nullptr && pair->size() == 2 && pair->typeAt(0) != nullptr &&
+                pair->typeAt(1) != nullptr &&
+                liftTangentOf(const_cast<Type *>(pair->typeAt(0))) == pair->typeAt(1)) {
+                sourceExit = const_cast<Type *>(pair->typeAt(0));
+            }
+        }
+        if (sourceExit != nullptr) {
+            const size_t valueCount = half + captures;
+            if (valueCount * 2 == params.size()) {
+                // The signature `liftSignature` rebuilds is the lift of a **source-world**
+                // function, so every value it is handed must be the type the source held, not the
+                // lifted self that already stands in the value place. `own`'s own places undo their
+                // lift through the label (`sourceValueTypeAt`), and a function-typed capture is the
+                // lifted self of a function the lift law names: hand back that source function, or
+                // the rebuild would lift the capture a second time (`Lift<Lift<F>>`) while the port
+                // it cloned from the lifted closure still carries `Lift<F>`.
+                const auto sourceWorldTypeOf =
+                    [](camel::core::type::Type *type) -> camel::core::type::Type * {
+                    if (type == nullptr || type->code() != TypeCode::Function) {
+                        return type;
+                    }
+                    auto *const function = tt::as_ptr<FunctionType>(type);
+                    const auto layout    = liftedCallLayoutOf(function, function->normTypesCount());
+                    if (!layout.has_value() || layout->tangentFunction ||
+                        layout->valuesFunction == nullptr ||
+                        layout->valuesFunction->code() != TypeCode::Function) {
+                        return type;
+                    }
+                    camel::core::type::Type *const lifted =
+                        liftedValueTypeOf(const_cast<FunctionType *>(layout->valuesFunction));
+                    if (lifted == nullptr || lifted == layout->valuesFunction ||
+                        !lifted->equals(type)) {
+                        return type;
+                    }
+                    return const_cast<FunctionType *>(layout->valuesFunction);
+                };
+                camel::core::type::param_vec_t sourceParams;
+                sourceParams.reserve(valueCount);
+                for (size_t i = 0; i < half; ++i) {
+                    camel::core::type::Type *const sourceType = sourceValueTypeAt(own, i);
+                    sourceParams.emplace_back(
+                        sourceType != nullptr ? sourceType : params[i].first,
+                        false);
+                }
+                for (size_t j = 0; j < captures; ++j) {
+                    sourceParams.emplace_back(sourceWorldTypeOf(params[half + j].first), false);
+                }
+                FunctionType *const sourceFunction =
+                    FunctionType::create(withs, sourceParams, sourceExit)
+                        ->withResources(own->resources());
+                const auto &label       = own->nominalValueArguments();
+                const bool capturesMove = namedLift
+                                              ? (!label.empty() && label.front().isInt() &&
+                                                 (label.front().number & kCapturesMoveLabel) != 0)
+                                              : captures != 0;
+                FunctionType *const rebuilt =
+                    liftSignature(sourceFunction, capturesMove ? kMovingCaptures : 0U);
+                const auto paramMatches = [&](const FunctionType *candidate) -> bool {
+                    if (candidate == nullptr || candidate->normTypesCount() != params.size()) {
+                        return false;
+                    }
+                    for (size_t i = 0; i < params.size(); ++i) {
+                        camel::core::type::Type *const place = candidate->normTypeAt(i);
+                        if (place == nullptr || params[i].first == nullptr ||
+                            !place->equals(params[i].first)) {
+                            return false;
+                        }
+                    }
+                    return true;
+                };
+                if (paramMatches(rebuilt) && rebuilt->exitType() != nullptr &&
+                    rebuilt->exitType()->equals(own->exitType())) {
+                    signature = rebuilt;
+                } else if (namedLift) {
+                    throw std::logic_error(
+                        std::format(
+                            "closure code '{}': the regrouped signature is not the lift of its own "
+                            "source values (rebuilt '{}', ports demand '{}')",
+                            source.name(),
+                            rebuilt != nullptr ? rebuilt->toString() : std::string("<none>"),
+                            grouped->toString()));
+                }
+            }
+        }
+        draft.setFuncType(signature);
         for (size_t i = 0; i < half; ++i) {
             draft.appendNormPort(cloned.normPorts[i]);
         }
@@ -5966,6 +6433,11 @@ const rt::GCGraph *buildClosureCodeAsParams(ClosureScope &scope, const rt::GCGra
         for (const gc_node_ref_t port : cloned.withPorts) {
             draft.appendWithPort(port);
         }
+        // The code closes over nothing: the captures entered as parameters, and the direction half
+        // of each capture is its tangent parameter. This cut is **internal** --
+        // a callee the caller is being cut against -- so its forward half carries the captures'
+        // values alone and its backward half takes the directions as parameters after the tangents;
+        // nothing of the closure crosses the cut as a direction bound into `lin`.
         if (cloned.entryNode != rt::kInvalidNodeRef) {
             draft.setEntryNode(cloned.entryNode);
         }
@@ -6007,10 +6479,17 @@ const rt::GCGraph *closureCodeAsParams(const rt::Program *program, GraphId code)
 
 SplitGraph buildSplitGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *origin,
-    const rt::Program *program, rt::GCGraph *function, std::ostream &os) {
+    const rt::Program *program, rt::GCGraph *function, std::ostream &os, bool externalCut) {
     if (program == nullptr || function == nullptr) {
         return SplitGraph{};
     }
+    // The cut's layer is live for the whole build: the helpers of this cut (`addCapturePorts`, a
+    // branch or a loop cut built inside it) read it, and a callee cut made from here pushes its
+    // own (internal) layer, which this one is live again after.
+    struct CutLayerGuard {
+        explicit CutLayerGuard(bool external) { splitCutExternalStack().push_back(external); }
+        ~CutLayerGuard() { splitCutExternalStack().pop_back(); }
+    } cutLayer(externalCut);
     // A lifted layer is cut as the layer inlined down to the lifted graph it calls: the cut then
     // reads one graph -- the layer's own signature and closure, over the lifted code's body -- and
     // every half rule is the rule the cut applies to any other graph. Nothing in the cut reads the
@@ -6084,6 +6563,32 @@ SplitGraph buildSplitGraph(
     std::string residualWhy;
     std::vector<Residual> graphResiduals =
         residualsOfWithContext(*function, program, context.get(), &residualWhy);
+    // An input that only comes later is not a residual (`laterInputOf`): the tangent half of a
+    // parameter and the direction half of a moved closure's captures belong to the backward half,
+    // which has the tangents as its own parameters and reads a direction where its ports place it.
+    // The forward half neither computes them nor carries them across the cut, so a residual list
+    // that still named one would ask the forward half for a value it never had.
+    //
+    // The directions of a moved closure are placed by the cut's layer: an external
+    // cut's `lin` closes over them after the residuals and the forward half carries them as capture
+    // ports; an internal cut's backward half takes them as parameters after the tangents, from the
+    // caller's backward half. Either way they are not residuals.
+    const CutDirections directions = cutDirectionsOf(*function, externalCut);
+    if (!directions.inClosure) {
+        for (size_t at = 0; at < directions.types.size(); ++at) {
+            if (directions.types[at] == nullptr) {
+                os << "REINTERP split function=" << function->name()
+                   << " skip=" << refusalCauseName(RefusalCause::Residual)
+                   << " (the direction of capture " << at
+                   << " has no type, so the backward half cannot take it)\n";
+                noteRefusal(RefusalReading("split", function->name(), RefusalCause::Residual));
+                return SplitGraph{};
+            }
+        }
+    }
+    std::erase_if(graphResiduals, [&](const Residual &residual) {
+        return laterInputOf(*function, residual.node) != LaterInput::None;
+    });
     if (!residualWhy.empty()) {
         // The walk could not answer, and said why: a call after the cut whose callee's type does
         // not state the seam. The cut stops here by name rather than reading an empty list as "no
@@ -6111,7 +6616,11 @@ SplitGraph buildSplitGraph(
     // is the value of is its identity, and a reader that had to count places after the residuals
     // was counting a layout two sides had to agree on.
     Type *residualsType      = TupleType::create(residualTypes);
-    SplitHalves halves       = splitHalvesWith(function->funcType(), residualsType);
+    SplitHalves halves       = splitHalvesWith(
+        function->funcType(),
+        residualsType,
+        directions.types,
+        directions.inClosure);
     if (halves.forward == nullptr || halves.backward == nullptr) {
         os << "REINTERP split function=" << function->name()
            << " skip=" << refusalCauseName(RefusalCause::Signature) << " (" << halves.why << ")\n";
@@ -6424,7 +6933,11 @@ SplitGraph buildSplitGraph(
             residualTypes.push_back(one.type);
         }
         residualsType = TupleType::create(residualTypes);
-        halves        = splitHalvesWith(function->funcType(), residualsType);
+        halves        = splitHalvesWith(
+            function->funcType(),
+            residualsType,
+            directions.types,
+            directions.inClosure);
         if (halves.forward == nullptr || halves.backward == nullptr) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Signature) << " (" << halves.why
@@ -6821,6 +7334,23 @@ SplitGraph buildSplitGraph(
             }
             residualMembers.push_back(value);
         }
+        // An **external** cut's `lin` closes over the directions of a moved closure's captures
+        // after the residuals: the forward half holds them as capture ports
+        // (`addCapturePorts` closes the forward half over every capture), and the backward half
+        // reads the same nodes at the same closure places. An internal cut's forward half carries
+        // no direction (`forwardNodes` is empty): its backward half takes them as parameters from
+        // the caller's backward half.
+        for (gc_node_ref_t direction : directions.forwardNodes) {
+            const auto captured = forward.capturePortOf.find(direction);
+            if (captured == forward.capturePortOf.end()) {
+                os << "REINTERP split function=" << function->name()
+                   << " skip=" << refusalCauseName(RefusalCause::Residual)
+                   << " (the forward half has no port for a direction of its closure)\n";
+                noteRefusal(RefusalReading("split", function->name(), RefusalCause::Residual));
+                return built;
+            }
+            residualMembers.push_back(captured->second);
+        }
         // `lin`: the backward graph closed over those values, built here because here is where they
         // exist. Its closure layout is the one this build read from the backward graph, so the
         // collector scans it by exactly the type the graph states.
@@ -6951,6 +7481,21 @@ SplitGraph buildSplitGraph(
             draft.appendNormPort(port);
             backward.portOf[i] = port;
         }
+        // The directions of a moved closure's captures, as the layer places them: an
+        // external cut closes the backward half over them after the residuals; an internal cut's
+        // backward half takes them as parameters after the tangents. Either way a read of the
+        // capture in the backward code is that port (`capturePortOf`), and the forward half reaches
+        // it only for the external cut.
+        for (size_t at = 0; at < directions.types.size(); ++at) {
+            Type *type               = directions.types[at];
+            const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+            if (directions.inClosure) {
+                draft.appendClosureNode(port);
+            } else {
+                draft.appendNormPort(port);
+            }
+            backward.capturePortOf[directions.nodes[at]] = port;
+        }
         // The loops' backward halves run before the answer's tangent: each reads its tape from the
         // closure and seeds the tangent projections the tangent chain above it uses.
         if (!buildOuterLoopsBackward(outerLoops, loopTapeAt, draft, backward, built, function)) {
@@ -7077,8 +7622,11 @@ SplitGraph buildSplitGraph(
         function,
         context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
     // A lifted layer is cut with the layer inlined down to the lifted graph it calls; the internal
-    // build reads the layer by its structure (`layerToInline`) and does the splice.
-    return buildSplitGraph(context, function, closure.program(), function->graph(), os);
+    // build reads the layer by its structure (`layerToInline`) and does the splice. This is the
+    // **external** cut: `split`/`split_transpose` of a bound lifted value, whose
+    // forward half may carry the directions of a moved closure's captures and whose `lin` closes
+    // over them.
+    return buildSplitGraph(context, function, closure.program(), function->graph(), os, true);
 }
 
 } // namespace camel::transforms

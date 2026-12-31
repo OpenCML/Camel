@@ -73,7 +73,9 @@ FunctionType *splitOperatorSignature(FunctionType *function, bool reverse) {
     if (!forward)
         return nullptr;
     factory.setExitType(forward);
-    return factory.build();
+    // The operator value is the callee of the call of the half it answers, and a call is judged by
+    // the clause its callee states: the operator states the lifted function's own.
+    return factory.build()->withResources(function->resources());
 }
 
 /// split: a lifted function in, its forward half out. `f`'s every parameter is `Lift<T> = (T, Tangent)`
@@ -156,11 +158,16 @@ template <bool Reverse> slot_t splitKernel(ArgsView &with, ArgsView &norm, Conte
     if (forwardGraph == nullptr) {
         forwardGraph = built.forward;
     }
+    // The external cut's forward half closes over every capture of the lifted value: the values and
+    // the directions of a moved closure's captures alike -- both are values the call already holds,
+    // and the directions close `lin` beside the residuals. The value it hands out
+    // carries the source's closure tuple whole.
+    const camel::core::type::TupleType *closureType = function->tupleType();
     // The forward half keeps the module names of the value it was made from, in the environment-
     // table set of the program its graph was built in.
     auto *forwardFunction = ::Function::create(
         forwardGraph,
-        function->tupleType(),
+        closureType,
         mm::autoSpace(),
         closureTableFor(
             forwardProgram,
@@ -168,8 +175,7 @@ template <bool Reverse> slot_t splitKernel(ArgsView &with, ArgsView &norm, Conte
             "the forward split value has no module table in the program it was made in"));
     if (::Tuple *closure = function->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
-            forwardFunction->tuple()->set<slot_t>(
-                i, closure->get<slot_t>(i), function->tupleType());
+            forwardFunction->tuple()->set<slot_t>(i, closure->get<slot_t>(i), closureType);
         }
     }
     // The answer is the forward half alone: `fwd(x)` is `(y, lin)`, and `lin` is built inside that

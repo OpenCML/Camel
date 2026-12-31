@@ -299,8 +299,16 @@ calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_
 bool answersAPairByValueAt(const camel::graph::GraphView &graph, gc_node_ref_t ref);
 
 /// Whether `ref` is a call to a function that answers a pair -- by the value it passes or by the
-/// callee it names.
-bool answersAPairAt(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
+/// callee it names. `acceptLiftedCallExit` (true by default) is the readers' question: a lifted
+/// callee whose exit is a call's result answers a pair by its signature, and the member and tangent
+/// reads of a lifted answer read the pair off the call. Pass false for the cut's question --
+/// whether the call is a pair call of the cut: the walk of callee cuts
+/// (`pairCalleesOnValueChainFrom`), the copy of the call, the slicing of its inputs -- because such
+/// a callee has no pair-shaped exit for its own cut and its forward half does not answer it
+/// (`answersAPair`).
+bool answersAPairAt(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref,
+    bool acceptLiftedCallExit = true);
 
 /// Whether the call `ref` names a lifted callee whose answer lifts **by component** (the source
 /// result holds a function, so `Lift<R>` is a tuple of lifted members and not the pair
@@ -315,6 +323,11 @@ bool callAnswerLiftsByComponent(
 /// passes, minus the `()` slots.
 std::vector<gc_node_ref_t>
 tangentArgumentsOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
+
+/// The type a call's linear half answers: the tangent its backward half computes, which a nested
+/// cut's answer gives as the internal pair's second member (`(float, float)` where the source's
+/// tangent read is declared `(float,)`).
+Type *linearAnswerTypeOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t call);
 
 /// The call whose pair's **tangent** component `ref` reads, when `ref` is that read.
 gc_node_ref_t
@@ -335,6 +348,8 @@ componentTangentReadOf(const rt::GCGraph &graph, const rt::Program *program, gc_
 struct CutMember {
     GraphId forwardId = rt::kInvalidGraphId;
     Type *answer      = nullptr;
+    FunctionType *forwardType = nullptr;
+    size_t forwardClosures    = 0;
 };
 
 struct InnerLoopCut;
@@ -694,7 +709,9 @@ struct Half {
             }
             return call != rt::kInvalidNodeRef ? tangentArgumentsOf(*source, program, call) : all;
         }
-        if (!answersAPairAt(*source, program, ref)) {
+        // The cut's question, not the readers': a lifted callee whose exit is a call's result is
+        // copied as the call it is, so this half needs all of its inputs.
+        if (!answersAPairAt(*source, program, ref, /*acceptLiftedCallExit=*/false)) {
             return all;
         }
         // Which half of the call's list this half takes is the **callee's signature's** answer, and
@@ -733,6 +750,15 @@ struct Half {
         // is a call the runtime refuses by name (for example `FUNC node 2 passing 0
         // arguments and 1 'with' arguments to 'weighted', which takes 1 and 1`).
         for (gc_node_ref_t input : callCarriesOf(*source, ref)) {
+            // A call through a function member of a lifted answer whose lifted code the cut can
+            // read is copied as the cut of that code with the call's values and the member bind's
+            // captures (`copyMemberPairCall`); the member read the call names is its callee, not a
+            // value the copy reads. Leaving it out lets the read stay a dead node of the source.
+            if (LiftedMemberCallSite memberSite;
+                memberCallSiteOf(*source, program, ref, memberSite) && memberSite.code != nullptr &&
+                input == source->withInputsOf(ref).front()) {
+                continue;
+            }
             values.push_back(input);
         }
         return values;
@@ -910,6 +936,19 @@ struct Half {
             std::span<const gc_node_ref_t>(placed.data() + normCount, withCount));
     }
 
+    /// Whether the cut of the callee the call at `ref` names is in `calleeCuts`: a pair call of
+    /// the cut is written as `split`'s forward half of its callee, and the walk of callee cuts
+    /// makes that cut only for a callee whose exit is the pair itself. A lifted callee whose exit
+    /// is a call's result answers a pair by its signature but its cut is not made, so its call is
+    /// the call it is (`pairCallCutInHand` is false).
+    bool pairCallCutInHand(gc_node_ref_t ref) const {
+        if (calleeCuts == nullptr) {
+            return false;
+        }
+        const auto *callee = calleeOf(ref);
+        return callee != nullptr && calleeCuts->find(callee->id()) != calleeCuts->end();
+    }
+
     /// The call at `ref`, which answers the pair, as the value half writes it: a call of `split`'s
     /// forward half of the callee, at the values the caller passes.
     bool
@@ -942,6 +981,128 @@ struct Half {
         }
         // A call hands on its callee value alone: the copy answers what the callee's forward half
         // answers, and nothing of what the callee writes to its captures.
+        if (nested.forwardClosures > 0) {
+            // The forward half is a closure: it closes over the captures' **values** only
+            // (`addCapturePorts`), which are the first half of the bind's captures -- the same
+            // half `closureCallShapeOf` halves off. The directions are later inputs, bound on the
+            // backward half's side; the value half's Bind carries none of them.
+            const auto shape = closureCallShapeOf(source->view(), ref);
+            // Where the call hands over the captures of the callee's code: a call through a value
+            // names them on the bind it carries as its callee; a direct call of the code hands them
+            // over as the trailing context arguments (`callPortCount`: the `with` arguments, then
+            // the captures). Both are the call's own record of the binding; the reader asks the
+            // record, not the shape of the callee.
+            const bool directCall = !shape.has_value() && node != nullptr &&
+                                    node->kind == rt::GCNodeKind::Func && calleeGraph != nullptr;
+            std::vector<gc_node_ref_t> held;
+            if (shape.has_value()) {
+                for (gc_node_ref_t capture : source->withInputsOf(shape->bind)) {
+                    held.push_back(capture);
+                }
+            } else if (directCall) {
+                const std::span<const gc_node_ref_t> with = source->withInputsOf(ref);
+                const size_t closureArgs                  = calleeGraph->closureNodes().size();
+                const size_t withArgs                     = calleeGraph->withPorts().size();
+                if (with.size() != withArgs + closureArgs) {
+                    return refuseAt(
+                        refusal,
+                        source->view(),
+                        ref,
+                        "a call to a function that answers the pair",
+                        "the forward half of that callee closes over captures, and this call does "
+                        "not hand them over as the trailing context arguments of its callee's "
+                        "code");
+                }
+                held.assign(with.begin() + static_cast<std::ptrdiff_t>(withArgs), with.end());
+            } else {
+                return refuseAt(
+                    refusal,
+                    source->view(),
+                    ref,
+                    "a call to a function that answers the pair",
+                    "the forward half of that callee closes over captures, and this call does not "
+                    "name the bind that holds them");
+            }
+            // The forward half closes over the callee's captures that are not later inputs of the
+            // cut (`addCapturePorts`): the call hands over one actual per closure port, in the
+            // code's own order, and the forward half's closure ports are those in that order.
+            std::vector<gc_node_ref_t> captures;
+            {
+                const std::span<const gc_node_ref_t> closurePorts =
+                    calleeGraph != nullptr ? calleeGraph->closureNodes()
+                                           : std::span<const gc_node_ref_t>{};
+                for (size_t at = 0; at < closurePorts.size(); ++at) {
+                    if (laterInputOf(*calleeGraph, closurePorts[at]) == LaterInput::None) {
+                        captures.push_back(at < held.size() ? held[at] : rt::kInvalidNodeRef);
+                    }
+                }
+            }
+            if (captures.size() != nested.forwardClosures ||
+                std::find(captures.begin(), captures.end(), rt::kInvalidNodeRef) !=
+                    captures.end()) {
+                return refuseAt(
+                    refusal,
+                    source->view(),
+                    ref,
+                    "a call to a function that answers the pair",
+                    "the forward half of that callee closes over captures the call does not hand "
+                    "over as its closure arguments");
+            }
+            for (gc_node_ref_t capture : captures) {
+                if (!copyHalf(capture, refusal)) {
+                    return false;
+                }
+                if (capture >= copyOf.size() || copyOf[capture] == rt::kInvalidNodeRef) {
+                    return refuseAt(
+                        refusal,
+                        source->view(),
+                        ref,
+                        "a call to a function that answers the pair",
+                        "a capture of the forward half has no copy in the value half");
+                }
+            }
+            std::vector<gc_node_ref_t> madeCaptures;
+            madeCaptures.reserve(captures.size());
+            for (gc_node_ref_t capture : captures) {
+                madeCaptures.push_back(copyOf[capture]);
+            }
+            if (nested.forwardType == nullptr) {
+                return refuseAt(
+                    refusal,
+                    source->view(),
+                    ref,
+                    "a call to a function that answers the pair",
+                    "the forward half of that callee declares no function type for the bind of its "
+                    "captures");
+            }
+            const gc_node_ref_t bound = draft.addBindNode(
+                nested.forwardId,
+                nested.forwardType,
+                madeCaptures,
+                draft.allocateRuntimeSlot(nested.forwardType));
+            draft.addDependency(nested.forwardId);
+            const gc_node_ref_t made = draft.addCallNode(nested.answer);
+            const size_t withCount   = callCarriesOf(*source, ref).size();
+            const size_t normCount   = inputs.size() > withCount ? inputs.size() - withCount : 0;
+            if (normCount > 0) {
+                draft.setNormInputs(made, std::span<const gc_node_ref_t>(inputs.data(), normCount));
+            }
+            std::vector<gc_node_ref_t> withInputs;
+            withInputs.push_back(bound);
+            // The captures now travel on the bind; only the code's own `with` arguments stay on the
+            // call. A direct call's data list ends with the captures among its context arguments,
+            // and those are the ones the bind holds.
+            const size_t carried = inputs.size() > normCount
+                                       ? inputs.size() - normCount - (directCall ? held.size() : 0)
+                                       : 0;
+            withInputs.insert(
+                withInputs.end(),
+                inputs.begin() + static_cast<std::ptrdiff_t>(normCount),
+                inputs.begin() + static_cast<std::ptrdiff_t>(normCount + carried));
+            draft.setWithInputs(made, withInputs);
+            copyOf[ref] = made;
+            return true;
+        }
         const gc_node_ref_t made = draft.addFuncNode(
             nested.forwardId,
             nested.answer,
@@ -1054,6 +1215,27 @@ struct Half {
                 0,
                 draft.allocateRuntimeSlot(node->dataType()));
             draft.addDependency(callee->id());
+            break;
+        }
+        case rt::GCNodeKind::Call: {
+            // The lifted body computed the capture by applying a value -- an operator, or a
+            // function the graph names -- at its arguments: make the same application from the
+            // copies this half holds of the callee (the call's first context input) and the
+            // arguments. A capture a lifted body computes can be such a call: the residual the
+            // lifted forward half hands its backward member (the split's answer, a value the
+            // forward computed and the backward half was closed over) is one, and without it the
+            // backward half's closure cannot be bound on this side.
+            if (contextInputs.empty()) {
+                why = "the lifted body computes a capture by a call that names no callee";
+                return true;
+            }
+            const auto *callBody = site.lifted->nodeBodyAs<rt::GCCallBody>(capture);
+            made = callBody != nullptr ? draft.addCallNode(node->dataType(), *callBody)
+                                       : draft.addCallNode(node->dataType());
+            if (made == rt::kInvalidNodeRef) {
+                why = "the lifted body computes a capture by a call the cut cannot add";
+                return true;
+            }
             break;
         }
         default:
@@ -1202,6 +1384,20 @@ struct Half {
                 }
                 placed.push_back(madeCapture);
             }
+        }
+        // The forward half's closure is what its cut declared (`addCapturePorts`, asked of the
+        // captures that are not later inputs). The member's code is cut as `closureCodeAsParams`,
+        // whose closure is the captures' directions -- later inputs -- so the forward half closes
+        // over nothing and the value half binds nothing. A forward half that did close over
+        // captures would be a shape this call cannot bind: refused by name.
+        const size_t forwardClosures = params != nullptr ? nested.forwardClosures : 0;
+        if (forwardClosures > 0) {
+            return refuseAt(
+                refusal,
+                source->view(),
+                ref,
+                "a call through a function member of a lifted answer",
+                "the forward half of the member's cut closes over captures the call cannot bind");
         }
         const gc_node_ref_t made = draft.addFuncNode(
             nested.forwardId,
@@ -1421,6 +1617,13 @@ struct Half {
                 return true;
             }
             const auto at = portIndex.find(ref);
+            if (!tangent) {
+                const auto captured = capturePortOf.find(ref);
+                if (captured != capturePortOf.end()) {
+                    copyOf[ref] = captured->second;
+                    return true;
+                }
+            }
             if (at == portIndex.end()) {
                 // A value the body captured from where it was written: the half declared a port
                 // for it out of the source's closure (`addCapturePorts`), and the read is that
@@ -1429,6 +1632,31 @@ struct Half {
                 if (captured != capturePortOf.end()) {
                     copyOf[ref] = captured->second;
                     return true;
+                }
+                // A direction of a moved closure's captures that is no tangent port of this
+                // function (a capture the lift computed): a later input (`laterInputOf`), so the
+                // forward half declared no port for it and takes none now. Refused by name.
+                size_t laterAt = 0;
+                if (!tangent &&
+                    laterInputOf(*source, ref, &laterAt) == LaterInput::CaptureDirection) {
+                    return refuseAt(
+                        refusal,
+                        source->view(),
+                        ref,
+                        "a capture's direction",
+                        "the value half reads the direction of capture " + std::to_string(laterAt) +
+                            ", which only the backward half takes");
+                }
+                if (tangent &&
+                    laterInputOf(*source, ref, &laterAt) == LaterInput::CaptureDirection) {
+                    return refuseAt(
+                        refusal,
+                        source->view(),
+                        ref,
+                        "a capture's direction",
+                        "the backward half reads the direction of capture " +
+                            std::to_string(laterAt) +
+                            ", and it is not one of the values the cut carries");
                 }
 
                 return refuseAt(
@@ -1447,10 +1675,22 @@ struct Half {
                 return true;
             }
             // A parameter is a pair and this half takes the other component. The forward half does
-            // not take tangents. A value the backward half needs is a residual -- a parameter's
-            // value is one like any other -- and `makeCopy` takes those out of the tuple before it
-            // gets here, so a parameter port that reaches this point is one the cut does not carry.
+            // not take tangents or a capture's direction: both are later inputs (`laterInputOf`),
+            // the second half of the signature or of the closure's capture layout. A value the
+            // backward half needs is a residual -- a parameter's value is one like any other -- and
+            // `makeCopy` takes those out of the tuple before it gets here, so a parameter port
+            // that reaches this point is one the cut does not carry.
             if (!tangent) {
+                size_t laterAt = 0;
+                if (laterInputOf(*source, ref, &laterAt) == LaterInput::CaptureDirection) {
+                    return refuseAt(
+                        refusal,
+                        source->view(),
+                        ref,
+                        "a capture's direction",
+                        "the value half reads the direction of capture " + std::to_string(laterAt) +
+                            ", which only the backward half takes");
+                }
                 const auto [parameter, isTangent] = parameterOfPort(source->funcType(), index);
                 // The value half reads a port of the second half of the signature it was built
                 // from. That half is the parameter law's tangents -- and, in a closure code's
@@ -1617,7 +1857,13 @@ struct Half {
             // code with the captures as parameters, so it is cut like the call of any callee that
             // answers the pair (`calleeGraphOf` reads the code with its captures regrouped).
             if (closureCallShapeOf(source->view(), ref).has_value()) {
-                if (tangent || !answersAPairAt(*source, program, ref)) {
+                // A closure call is the callee's cut: its code answers the pair by its content, or
+                // -- for a lifted code whose exit is a call's result -- by its signature, where the
+                // cut is in hand. A code whose cut the walk did not make is refused here, as any
+                // closure call whose code does not answer the pair is.
+                if (tangent || !answersAPairAt(*source, program, ref) ||
+                    (!answersAPairAt(*source, program, ref, /*acceptLiftedCallExit=*/false) &&
+                     !pairCallCutInHand(ref))) {
                     return refuseAt(
                         refusal,
                         source->view(),
@@ -1779,7 +2025,14 @@ struct Half {
             if (inlineCallees && source->withInputsOf(ref).empty() && inlineCall(ref, inputs)) {
                 return true;
             }
-            if (answersAPairAt(*source, program, ref) && !tangent) {
+            // A call of a callee whose cut is in hand -- the pair by its content, or a lifted
+            // callee whose exit is a call's result and whose cut the walk made -- is the callee's
+            // forward half on the value half. A lifted callee whose exit is a call's result and
+            // whose cut is not in hand answers a pair by its signature only: the call is copied as
+            // the call it is below, and the value half reads the first component of its answer.
+            if (!tangent && answersAPairAt(*source, program, ref) &&
+                (answersAPairAt(*source, program, ref, /*acceptLiftedCallExit=*/false) ||
+                 pairCallCutInHand(ref))) {
                 return copyPairCall(ref, inputs, refusal);
             }
             // A call is copied as the same call: its callee and its arguments. What says which
@@ -1847,7 +2100,7 @@ struct Half {
             // the same-place member of the copy's **first** component: place 1 of the source answer
             // is the lifted function (the linear half lifted), not the copy's own `lin`.
             if (!tangent && read->kind == rt::MemberKind::TupleIndex && !reads.empty() &&
-                answersAPairAt(*source, program, read->value) &&
+                answersAPairAt(*source, program, read->value, /*acceptLiftedCallExit=*/true) &&
                 callAnswerLiftsByComponent(*source, program, read->value)) {
                 const gc_node_ref_t callCopy            = inputs.front();
                 const rt::DraftNode *const callCopyNode = draft.node(callCopy);
@@ -1936,7 +2189,11 @@ struct Half {
                     liftedMemberOf(const_cast<Type *>(memberNode->dataType())).value) {
                     const std::optional<MemberRead> inner = memberReadOf(*source, member);
                     if (inner.has_value() && inner->kind == rt::MemberKind::TupleIndex &&
-                        answersAPairAt(*source, program, inner->value) &&
+                        answersAPairAt(
+                            *source,
+                            program,
+                            inner->value,
+                            /*acceptLiftedCallExit=*/true) &&
                         callAnswerLiftsByComponent(*source, program, inner->value)) {
                         copyOf[ref] = inputs.front();
                         return true;
@@ -2084,7 +2341,9 @@ struct Half {
                         placedInputs.push_back(madeDirection);
                     }
                 }
-                const gc_node_ref_t made = draft.addCallNode(node->dataType());
+                Type *linearAnswer = linearAnswerTypeOf(*source, program, call);
+                const gc_node_ref_t made =
+                    draft.addCallNode(linearAnswer != nullptr ? linearAnswer : node->dataType());
                 if (!placedInputs.empty()) {
                     draft.setNormInputs(
                         made,
@@ -2137,7 +2396,7 @@ struct Half {
             // (backward half) at once; a cut that wrote it into one half would read a pair where
             // the call answers `(float, fn)`.
             if (!tangent && read->kind == rt::MemberKind::TupleIndex && !inputs.empty() &&
-                answersAPairAt(*source, program, read->value)) {
+                answersAPairAt(*source, program, read->value, /*acceptLiftedCallExit=*/true)) {
                 const Type *copied = draft.node(inputs.front())->header.dataType;
                 if (copied != nullptr && copied->code() == TypeCode::Tuple &&
                     read->place < static_cast<const TupleType *>(copied)->size() &&
@@ -2145,19 +2404,43 @@ struct Half {
                     !static_cast<const TupleType *>(copied)
                          ->typeAt(read->place)
                          ->equals(const_cast<Type *>(readType))) {
-                    return refuseAt(
-                        refusal,
-                        source->view(),
-                        ref,
-                        "a read of a call whose answer holds a lifted function beside its pair",
-                        "the function's closure captures values that carry directions, so it is "
-                        "built from residuals and from directions together, and the cut has no "
-                        "half "
-                        "that holds it: the forward half would answer `" +
-                            static_cast<const TupleType *>(copied)
-                                ->typeAt(read->place)
-                                ->toString() +
-                            "` where the source reads `" + readType->toString() + "`");
+                    // An internal cut's answer carries the moved captures' direction cotangents
+                    // after the answers the source reads. The read follows the
+                    // value the call answers, so its copy is typed the member the cut answers; the
+                    // source reads that address the leading members still land on the same values.
+                    const Type *memberType =
+                        static_cast<const TupleType *>(copied)->typeAt(read->place);
+                    const TupleType *declared =
+                        readType != nullptr && readType->code() == TypeCode::Tuple
+                            ? tt::as_ptr<TupleType>(readType)
+                            : nullptr;
+                    const TupleType *answered =
+                        memberType->code() == TypeCode::Tuple
+                            ? tt::as_ptr<TupleType>(const_cast<Type *>(memberType))
+                            : nullptr;
+                    bool followsValue = declared != nullptr && answered != nullptr &&
+                                        answered->size() >= declared->size();
+                    for (size_t i = 0; followsValue && i < declared->size(); ++i) {
+                        followsValue = declared->typeAt(i)->equals(answered->typeAt(i));
+                    }
+                    if (followsValue) {
+                        readType = const_cast<Type *>(memberType);
+                    } else {
+                        return refuseAt(
+                            refusal,
+                            source->view(),
+                            ref,
+                            "a read of a call whose answer holds a lifted function beside its pair",
+                            "the function's closure captures values that carry directions, so it "
+                            "is "
+                            "built from residuals and from directions together, and the cut has no "
+                            "half "
+                            "that holds it: the forward half would answer `" +
+                                static_cast<const TupleType *>(copied)
+                                    ->typeAt(read->place)
+                                    ->toString() +
+                                "` where the source reads `" + readType->toString() + "`");
+                    }
                 }
             }
             const gc_node_ref_t made = read->kind == rt::MemberKind::StructKey
