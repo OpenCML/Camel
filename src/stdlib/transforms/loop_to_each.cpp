@@ -603,8 +603,9 @@ bool judgeLoop(
 /// cannot write.
 bool rewriteLoop(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
-    const rt::GCGraph &source, rt::GraphDraft &draft, const rt::DraftGraphCloneResult &cloned,
-    const LoopPlan &plan, std::string &why) {
+    const rt::GCGraph &source, rt::GraphTransaction &transaction,
+    const rt::DraftGraphCloneResult &cloned, const LoopPlan &plan, std::string &why) {
+    auto &draft      = transaction.edit();
     const auto &view = source.view();
     const auto c     = [&](gc_node_ref_t x) -> gc_node_ref_t {
         return x < cloned.sourceToCloned.size() ? cloned.sourceToCloned[x] : rt::kInvalidNodeRef;
@@ -1074,7 +1075,7 @@ LoopToEach loopToEachOf(
     draft.setDeclarationFacts(function.declarationFacts());
     for (const LoopPlan &plan : plans) {
         std::string why;
-        if (!rewriteLoop(context, program, function, draft, cloned, plan, why)) {
+        if (!rewriteLoop(context, program, function, transaction, cloned, plan, why)) {
             // A loop the copy cannot write keeps its LOOP and is refused by name.
             made.refusedLoop = plan.loop;
             made.construct   = "a loop whose rounds cannot be written as a repetition";

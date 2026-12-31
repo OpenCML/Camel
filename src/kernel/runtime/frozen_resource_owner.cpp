@@ -12,7 +12,6 @@
 #include "camel/core/type/base.h"
 #include "camel/graph/graph.h"
 #include "camel/graph/graph_view.h"
-#include "camel/runtime/draft.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_walk.h"
 #include "camel/runtime/program.h"
@@ -22,19 +21,28 @@ namespace camel::runtime {
 
 ResourceOwner makeFrozenResourceOwner(const Program &program) {
     ResourceOwner owner;
-    owner.callee = [&program](
-                       const camel::graph::Graph &graph,
-                       gc_node_ref_t node) -> const camel::graph::Graph * {
-        if (const auto *draft = dynamic_cast<const GraphDraft *>(&graph)) {
-            return draft->calleeGraphOf(node);
+    // The callee this owner answers for a node of `graph`: the view reads the graph's own store (a
+    // draft resolves its callee through the program it was decoded from, a frozen graph names the
+    // version its reference table holds), and the program answers what the view leaves to an
+    // owner -- a by-name reference, an entry of the table the program keeps for the graph.
+    const auto calleeOf = [&program](
+                              const camel::graph::Graph &graph,
+                              gc_node_ref_t ref) -> const camel::graph::Graph * {
+        const camel::graph::Graph *callee = graph.view().calleeGraphOf(ref);
+        // A frozen graph's reference table names its callee whether or not this program holds that
+        // version; the owner hands out a frozen graph's callee only for a graph the program holds
+        // (`Program::holds`, the rule `Program::calleeOf` states). A draft is no graph the program
+        // holds either, and its callee is its own.
+        if (callee != nullptr && !program.holds(graph) && !graphIsDraft(graph)) {
+            callee = nullptr;
         }
-        const GCGraph *frozen = dynamic_cast<const GCGraph *>(&graph);
-        if (frozen == nullptr) {
-            return nullptr;
-        }
-        return program.calleeOf(program.enclosingTable(frozen), *frozen, node);
+        // A frozen graph's by-name reference is the program's to resolve on the graph handle; a
+        // draft is no graph the program holds, so that answer is null for it.
+        return callee != nullptr ? callee
+                                 : program.calleeOf(program.enclosingTable(graph), graph, ref);
     };
-    owner.functionTarget = [&program](
+    owner.callee         = calleeOf;
+    owner.functionTarget = [&program, calleeOf](
                                const camel::graph::Graph &graph,
                                gc_node_ref_t node) -> const camel::graph::Graph * {
         const camel::graph::GraphView &view = graph.view();
@@ -43,14 +51,7 @@ ResourceOwner makeFrozenResourceOwner(const Program &program) {
             return nullptr;
         }
         if (view.kindOf(value) == camel::graph::NodeKind::Bind) {
-            if (const auto *draft = dynamic_cast<const GraphDraft *>(&graph)) {
-                return draft->calleeGraphOf(value);
-            }
-            const GCGraph *frozen = dynamic_cast<const GCGraph *>(&graph);
-            if (frozen == nullptr) {
-                return nullptr;
-            }
-            return program.calleeOf(program.enclosingTable(frozen), *frozen, value);
+            return calleeOf(graph, value);
         }
         if (const ::Function *fn = resource_detail::staticFunctionOf(graph, value)) {
             return fn->graph();

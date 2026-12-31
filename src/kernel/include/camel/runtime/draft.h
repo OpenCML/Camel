@@ -297,9 +297,7 @@ uint64_t nextDraftEpoch();
 /// Whether the region a chain place is handed to survives the rewrite that hands it over -- the one
 /// fact `handChainPlaceTo` cannot read off the draft, because it is about the graph the rewrite is
 /// making rather than the graph it is holding. It is a parameter type and not a member of
-/// `GraphDraft` so that a caller stating it does not name the type: the direct-connection ledger
-/// (test/cases/runtime/graph_draft_ledger) counts who names `GraphDraft` outside the transaction,
-/// and a caller that passes a value is not one of them.
+/// `GraphDraft` so that a caller stating it does not name the type.
 ///
 /// The judgement is not read off the graph, it is declared by the caller: the graph has no quantity
 /// that separates the two cases. The draft does hold the region and its owner, so the tempting

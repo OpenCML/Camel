@@ -498,6 +498,14 @@ CalleeRef FrozenGraphAdapter::calleeOf(NodeRef ref) const {
     return callee;
 }
 
+const Graph *FrozenGraphAdapter::calleeGraphOf(NodeRef ref) const {
+    // A frozen graph names a callee by value from the version its reference table holds; it has
+    // no table to turn a by-name reference into a graph -- that table is the program's
+    // (`CalleeRef` above). A by-name reference, and a node that names no callee, answer nullptr,
+    // and a reader that holds the program asks `Program::calleeOf` for the name.
+    return graph_.calleeGraphOf(static_cast<camel::runtime::gc_node_ref_t>(ref));
+}
+
 camel::core::OperId FrozenGraphAdapter::operatorOf(NodeRef ref) const {
     const GCNode *node = graph_.node(static_cast<camel::runtime::gc_node_ref_t>(ref));
     // `kNoOper` for a kind that names no operator record: every non-OPER node, and the four kinds

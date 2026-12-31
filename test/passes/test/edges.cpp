@@ -1269,11 +1269,12 @@ const Function *EdgesChainCallsTestPass::apply(const camel::runtime::Program *pr
         return port != nullptr ? port->dataType() : nullptr;
     };
     // A call node the commit accepts passes one argument for each parameter the callee declares.
-    const auto linkArgument = [](GraphDraft &draft, camel::core::type::Type *argumentType,
-                                 gc_node_ref_t call) {
+    const auto linkArgument = [](GraphTransaction &transaction,
+                                 camel::core::type::Type *argumentType, gc_node_ref_t call) {
         if (argumentType == nullptr) {
             return;
         }
+        auto &draft                   = transaction.edit();
         const gc_node_ref_t argument = draft.materializeStaticValue(
             camel::core::rtdata::toSlot<int64_t>(7),
             argumentType);
@@ -1299,7 +1300,7 @@ const Function *EdgesChainCallsTestPass::apply(const camel::runtime::Program *pr
                 continue;
             }
             const gc_node_ref_t call = draft.addFuncNode(callee, answerTypeOf(program, callee));
-            linkArgument(draft, argumentTypeOf(program, callee), call);
+            linkArgument(transaction, argumentTypeOf(program, callee), call);
             added.push_back(call);
         }
         try {
@@ -1348,7 +1349,7 @@ const Function *EdgesChainCallsTestPass::apply(const camel::runtime::Program *pr
             auto &draft       = transaction.edit();
             const gc_node_ref_t call =
                 draft.addFuncNode(callee, answerTypeOf(committed, callee));
-            linkArgument(draft, argumentTypeOf(committed, callee), call);
+            linkArgument(transaction, argumentTypeOf(committed, callee), call);
             const gc_node_ref_t anchor = anchorNode(transaction);
             const bool wrote = callWaits ? draft.setSyncPredecessor(call, anchor)
                                          : draft.setSyncPredecessor(anchor, call);

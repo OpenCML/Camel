@@ -129,8 +129,7 @@ inline void recordCycleDroppedSession() {
 /**
  * Reads an editable draft for `findInputCycle`: a draft keeps all five edge kinds as runs of refs,
  * so the adaptor is only a switch over the kind. Template over the draft so that it names no type
- * it does not have to: the ledger of direct connections to the editable graph
- * (test/cases/runtime/graph_draft_ledger) may only fall.
+ * it does not have to.
  */
 template <class Draft>
 class DraftCycleEdges {

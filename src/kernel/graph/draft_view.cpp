@@ -588,6 +588,18 @@ CalleeRef DraftGraphAdapter::calleeOf(NodeRef ref) const {
     return callee;
 }
 
+const Graph *DraftGraphAdapter::calleeGraphOf(NodeRef ref) const {
+    // The draft names its callees itself: by name through the program it was decoded from (the
+    // table the held graph reads its names in, else the module's declared table), by value
+    // through that program's graphs (`GraphDraft::calleeGraphOf`). The adapter's resolver is not
+    // asked: this is the graph's own answer, and a reader holding a draft has the draft's program.
+    const GraphDraft &draft = *graph_;
+    if (!contains(ref)) {
+        return nullptr;
+    }
+    return draft.calleeGraphOf(sourceOf(ref));
+}
+
 camel::core::OperId DraftGraphAdapter::operatorOf(NodeRef ref) const {
     const GraphDraft &draft     = *graph_;
     const DraftNodeHeader *head = draft.header(sourceOf(ref));

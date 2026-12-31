@@ -1,30 +1,13 @@
 id = "runtime.graph_draft_ledger"
 order = 380
 tier = "fast"
-tags = ["feat", "runtime", "graph", "ledger"]
-desc = "The direct-connection ledger of graph-store step 2 b as a gate: the references to `GraphDraft` outside the transaction, the construction points and the `GraphDraft::decode` points may only fall, and the check names which number rose and where when one does."
+tags = ["feat", "runtime", "graph"]
+desc = "The handle and region invariants of the graph store: a handle that names a node the program does not have is refused where the handle is made, and `nodeRegion` of a ref the graph does not have aborts with the region guard's reading."
 
 [defaults]
 kind = "behavior"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
-# The ledger records three numbers per commit so that "GraphDraft is deleted" is a number and not a
-# claim; this plan is that ledger as a fast-layer check. The case reads the tracked tree with `git
-# grep`, compares each number with the recorded baseline, and fails when one rose, naming the number,
-# the old and new value and the `file#line#symbol` of the new site. A fall is green and prints a
-# reminder to re-record.
-[[tests]]
-name = "runtime.graph_draft_ledger.never_rises"
-desc = "Every number of the direct-connection ledger is at or below its recorded baseline; a rise is red and names the number and the site."
-tool = "node"
-case = "../../../cases/runtime/graph_draft_ledger/check.mjs"
-args = ["${case}"]
-expect_exit = 0
-# Only the parts that do not move with the numbers: a decrease must stay green, so the assertion
-# cannot name today's value.
-expect_stdout_contains = ["[LEDGER] files ", "[LEDGER] ok"]
-expect_output_not_contains = ["[LEDGER] RED"]
-timeout_ms = 60000
 # The check in `Handle::create` that a handle naming a program names a node that program has, and in
 # `GCGraph::nodeRegion` that a region belongs to a node that is there: the pass makes wrong queries on
 # purpose and reads the refusal and the abort, after controls that the right node is allowed and

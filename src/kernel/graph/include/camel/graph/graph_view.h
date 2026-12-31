@@ -586,6 +586,17 @@ class GraphView {
     /// reader decodes to reach it -- and `GraphId`, which labels a graph for a debugger and does
     /// not say how a call refers to one. See `CalleeRef`.
     virtual CalleeRef calleeOf(NodeRef ref) const = 0;
+    /// The graph a call or Bind node's callee is, as far as the graph itself names it. Both
+    /// representations answer a by-value reference: the draft through the program it was decoded
+    /// from (`GraphDraft::calleeGraphOf`), the frozen graph from the version its reference table
+    /// holds (`GCGraph::calleeGraphOf`). A draft also resolves a by-name reference through its
+    /// own program's tables; a frozen graph stores only the name, and the table that turns a name
+    /// into a graph is the program's (`CalleeRef` above, `Program::calleeOf`), so a reader that
+    /// holds a frozen graph and its program asks this and, when it answers nullptr, asks the
+    /// program's table. Unlike `calleeOf`, BIND nodes are answered too -- a Bind's target graph is
+    /// a callee as well (`ResourceOwner::callee`, resources.h). nullptr when the node names no
+    /// callee, when the graph resolves none, or for a frozen graph whose callee is by name.
+    virtual const Graph *calleeGraphOf(NodeRef ref) const = 0;
     /// The operator an OPER node names, `kNoOper` for another kind. Replaces `operUriOf` and the
     /// `GCOperBody` payload; the URI, the traits and the implementation are read from
     /// `camel/core/operator_table.h`, where they are stored once per operator.

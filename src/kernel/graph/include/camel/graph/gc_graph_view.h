@@ -155,6 +155,7 @@ class FrozenGraphAdapter final : public GraphView {
     bool isBranchValue(NodeRef ref) const override;
 
     CalleeRef calleeOf(NodeRef ref) const override;
+    const Graph *calleeGraphOf(NodeRef ref) const override;
     camel::core::OperId operatorOf(NodeRef ref) const override;
     camel::ops::OperShape shapeOf(NodeRef ref) const override;
     LoopForm loopFormOf(NodeRef ref) const override;

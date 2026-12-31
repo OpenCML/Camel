@@ -1650,17 +1650,17 @@ struct MetricField {
     slot_t raw    = NullSlot;
 };
 
-/// The id of the graph `program` resolves a by-name callee `name` of the draft's graph to: the
-/// draft's graph when the program holds it (its table is derived from the set), else the table the
+/// The id of the graph `program` resolves a by-name callee `name` of the graph `graphId` to: the
+/// graph itself when the program holds it (its table is derived from the set), else the table the
 /// key's module declares, which the program holds for every module it loads. A name no table holds
 /// answers an invalid id.
 camel::runtime::GraphId resolvedCalleeId(
-    const camel::runtime::Program *program, const camel::runtime::GraphDraft &draft,
+    const camel::runtime::Program *program, camel::runtime::GraphId graphId,
     camel::core::SymId name) {
     if (program == nullptr || name == camel::core::kEmptySym) {
         return camel::runtime::kInvalidGraphId;
     }
-    const camel::runtime::GCGraph *held = program->graph(draft.id());
+    const camel::runtime::GCGraph *held = program->graph(graphId);
     const camel::runtime::GCGraph *target =
         held != nullptr ? program->calleeOfName(program->enclosingTable(held), name) : nullptr;
     if (target == nullptr) {
@@ -1725,7 +1725,7 @@ MetricMatchArg matchValueOf(
                                   header->kind == camel::runtime::GCNodeKind::Bind)) {
             const camel::core::SymId name = draft.calleeNameOf(node);
             if (name != camel::core::kEmptySym) {
-                callee = resolvedCalleeId(program, draft, name);
+                callee = resolvedCalleeId(program, draft.id(), name);
             } else {
                 callee = draft.calleeIdOf(node);
             }
@@ -1882,7 +1882,7 @@ MetricMatchArg matchValueOf(
                                           header->kind == camel::runtime::GCNodeKind::Bind)) {
                     const camel::core::SymId name = draft.calleeNameOf(bound);
                     if (name != camel::core::kEmptySym) {
-                        callee = resolvedCalleeId(program, draft, name);
+                        callee = resolvedCalleeId(program, draft.id(), name);
                     } else {
                         callee = draft.calleeIdOf(bound);
                     }

@@ -138,8 +138,7 @@ runtime::ResourceOwner Builder::resourceOwner() {
     runtime::ResourceOwner owner;
 
     const auto builderOf = [this](const graph::Graph &graph) -> DraftGraphBuilder * {
-        const auto *draft = dynamic_cast<const runtime::GraphDraft *>(&graph);
-        return draft != nullptr ? draftOwners().find(draft) : nullptr;
+        return draftOwners().find(graph);
     };
     const auto nodeRefOf = [this](const node_handle_t &handle) -> runtime::GraphNodeRef {
         DraftGraphBuilder *builder = DraftGraphBuilder::fromRef(handle, draftOwners());

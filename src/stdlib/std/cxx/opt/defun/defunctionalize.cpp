@@ -450,10 +450,8 @@ bool referencesRewrittenFunction(
     return false;
 }
 
-// The draft's own type is not named here: the editable graph is going away, and the ledger that
-// counts the places still wired straight to it may only fall (`test/cases/runtime/
-// graph_draft_ledger`). Every helper below reads the draft it is handed, whatever the session
-// hands out.
+// The draft's own type is not named here: the editable graph is going away. Every helper below
+// reads the draft it is handed, whatever the session hands out.
 /// The node a draft holds for a node of the frozen graph the session decoded it from.
 template <class Draft> gc_node_ref_t draftIdOf(const Draft &draft, gc_node_ref_t sourceRef) {
     return draft.draftIdOfSourceRef(sourceRef);

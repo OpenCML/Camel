@@ -69,6 +69,10 @@ class DraftOwners {
     /// The builder that owns the live draft at this address; null when none is registered. The
     /// caller holds the draft, so the address names this draft.
     DraftGraphBuilder *find(const runtime::GraphDraft *draft) const;
+    /// The builder whose draft `graph` is, or null when `graph` is a frozen graph or names no
+    /// registered draft. The caller holds only the graph handle; which of the two representations
+    /// it is is decided here, where the registry keeps its keys.
+    DraftGraphBuilder *find(const camel::graph::Graph &graph) const;
 
   private:
     struct State;
