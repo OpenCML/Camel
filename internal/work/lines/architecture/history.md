@@ -451,3 +451,10 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 
 ## 2026-12-31T10:02+08:00 1218 只读核结论（停手）
 - 两条构造路：nvm `shaped_operators.cpp#runConstruction`、fvm/jit `fvm/bytecode_semantics.h#constructOf`；`struct.cpp:1725#__fill_value__`、`generic.cpp:1563`（折叠期）未点名；现成 profile/`--gc kind=count` 看不到 `std::vector` 临时缓冲（只数 Camel 分配器），需 host 堆计数；旧 allocprobe 未提交已丢。等决策者定量具口径（已报）。
+
+## 2026-12-31T10:12+08:00 1246 第二笔提交 `4ac992b7e3`（基 ae04ab8efa）；问「python binding 2 new cases」
+- lane-nvm-residual：第二笔已提交 `4ac992b7e3`（基 `ae04ab8efa`，未推；含 D-1231-80 四项 + docs 三页：`frontend.cn.md:109/115`、`modules-units.cn.md:39/68`、`design/modules/units.cn.md:146`）；第一趟 12 计划+4 检查（tier all）在构建机排队。
+- 它问交回清单「python binding 2 new cases」何指（只留四字：新加两例 or `python_binding.session`/`python_generic.session` 两例读数）。已问决策者（问句+默认）：**默认加两例新用例**——同一 context 先编入口程序再 `Session.call`，普通函数/泛型函数各一例，钉「每程序一建图器」经 Python binding 也成立；已让 1246 按默认并行做，决策者另指则改。待 423 判词/落点后 1246 换底到新尖再交回。
+
+## 2026-12-31T10:14+08:00 D-1231-87：1246 两例新用例+更正一句
+- 两例新用例照默认：同一 context 先跑入口程序，再 `Session.call` 普通函数一例、泛型函数一例；泛型例再用另一类型调一次，最后回头重跑入口程序结果不变。**钉的是「建图器只有一个、每个程序各有自己的 ProgramAssembly」**，不是「每个程序一个建图器」（`one-builder.cn.md`/D-1231-80：`heldAssembly_` 与「为一程序另造建图器」都删）。已转 1246，用例 desc/注释/交回/docs 三页按此改，写反的改掉并单列。

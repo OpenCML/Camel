@@ -857,3 +857,37 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-31T10:10+08:00 内树撞行帽（85001/85000）→ 按留存清 12-29 认领表
 - pre-push 拒：`check-internal-lines: 85001 lines under internal/ OVER THE CAP 85000 by 1`（文件 298/300）；按 `internal/README.md`「留存」：认领卡表只留当日一份、往日份拷进 `Camel-Archive/internal/reports/` 再删。已拷 `2026-12-29-promotion-reds-cards.tsv`（134 行）进归档并删；该表 6 条独有认领（C-1216-1158 的 `opt.screens`/`modules.nn`/`modules.tensor.shape_inference`）不在 422 红表里、12-30 表未列，删之无损。12-30 表暂留（423 在读）。清后 ≈ 84867 行。
+
+## 2026-12-31T10:14+08:00 堆 22.7（72%）；放 1218、p6 复核；850 阶段④ 中途
+- 面板 10:12：堆 22.7/31.4（72%），停手+结束已交回会话回落 ~3 GB；4 车道+席位 1 在跑；`origin/integration`=`9a0ac7b364`。按 D-1231-86 放 1218（lane-graph-fuse，绑 dev），p6 复核以 buffer 位起（只读，不占 dev 位）；1282 等下一次心跳确认 <26 稳住再放。空位 4 个仍留空（D-1231-83）。
+- 850 阶段④：修 `e17784af4f`（filter 漏条件 SIGSEGV）；新 SIGSEGV c1（counted k=2 delivering hasCond）归 850 修；d1/f1（k>1 plain delivering）归 850 阶段④、等 p6 P5/P8 结论；P1–P8 转 p6。
+
+## 2026-12-31T10:17+08:00 D-1231-88 执行：放 1282；10:18/10:20/10:22 依次放 1320/1154/1301
+- 绑 lane-loop-delivery→1282（compile-path-s4）；排三个检查（每次先读堆、<26 才放）；规则：最多 9 条开发车道、≥26 不加、≥27 减回 5、空位 4 个留 14:00。
+- 1269 进度：split 侧通，transpose 侧连修 3 层（`tangentArgumentsOf` 用 `callValueSignatureOf`、`linearHalfTypeOf(...)->exitType()`、深层 staged 同错位）。423 measure 中；850 阶段④ 待 p6。
+
+## 2026-12-31T10:20+08:00 423 发布 no new red；解绑 1324 会话；放 1320
+- 423：`no new red`、对 420 表（层 all、422 只读 fvm）、tag `promotion/423`=`538e21dc31`、develop=`538e21dc31`、record 枝落 `48137c2859`（integration 尖）。10:17 面板堆 **24.5/31.4（78%）**。
+- 解绑 `2f6bdfe2`（1324 车道，已合入 `538e21dc31`、卡已关；会话仍活，待决策者/负责人结束）；放 1320（lane-moved-witness→agree-red `42d080f078`），换底到 `48137c2859`、`-Changed` 对 423 表。10:20:40 检查点放 1154、10:22:40 放 1301（各先读堆）。
+
+## 2026-12-31T10:23+08:00 D-1231-89 更正：堆降 3 GB 原因未定；插件提醒改动下次 DSH 重启生效
+- 我**没有**发过关闭/结束会话请求（无此工具）：09:58–10:04 停手是各车道自己结束回合，**没有会话被结束**（1218 10:16 仍能唤醒；1324 会话 2f6bdfe2 10:17 仍在跑）；10:12 的 22.7 与停手/结束会话无法建立因果，10:17 又回到 24.5 → **原因未定**，不写进做法（上一条 tools 记录里「停手+结束已交回会话回落 ~3 GB」作废，见 release history 更正）。
+- 决策者：两端都没有结束会话的工具（coord.sh/插件只能派话、绑定、解绑）；1324 会话 2f6bdfe2 先解绑留着，下一张求导或缺陷类卡就给它接，不另开新会话。插件提醒已改（堆 ≥83% 起不催补空位、「记进一条卡」删），**下次 DSH 重启时生效，不为它重启**；当前提醒仍按旧文字、按 D-1231-88 执行。
+
+## 2026-12-31T10:25+08:00 堆 24.5（78%，10:17 读数）→ 放 1154
+- 放 lane-frontend-typing→C-1216-1154（fn-values-r2，`003603ae2f`，基 `6e279c412a`）：换底到 `48137c2859`（含 1324/423 记录）；H2/H3/H4 探针最小修（设计判断按 D-1231-41 报决策者）、A/D 6 条旧底归因、AST 规则 29、整理 1–2 笔、`-Changed` 对 423 表、四后端、规则 29/30。
+- 下个检查点 10:22:40（1301）：先读堆，<26 才放；之后 dev 达 9 条（1246/1269/1326/850/1218/1282/1320/1154/1301）。
+
+## 2026-12-31T10:23+08:00 放 1301；dev 达 9 条上限
+- 堆：最近插件读数 24.5/31.4（78%）@10:17；10:22:50 进程 WS 25.5（<26）。放 lane-fmt→C-1216-1301（compile-path-s3，`3481636385`，基 `6756115f81`）：换底到 `48137c2859`，余 8 条续做，`-Changed` 对 423 表，四后端，规则 29/30。
+- 现 dev 9 条（1246/1269/1326/850/1218/1282/1320/1154/1301）+ 席位 1 待命 + p6 buffer；**4 空位仍留到 14:00**；堆 ≥26 不再加、≥27 减回 5 条（D-1231-88）。排 10:28 堆/交回检查。
+
+## 2026-12-31T10:30+08:00 堆 25.8（82%）@10:22；9/9 开发位满；主检出 ff 到 develop=538e21dc31；fsh-dev 快车道合
+- 10:22 读数：堆 **25.8/31.4（82%）**（24.5@10:17 → 25.8，3 条新车道起来后）；<26、未到 27；dev 9 条满（1246/1269/1326/850/1218/1282/1320/1154/1301）+ 席位空闲 + p6 buffer；空位 4 个留 14:00。≥26 不加（已无位）、≥27 减回 5 条照 D-1231-88。
+- 主检出 `D:\Projects\Camel` dirty 0、在 develop、落后 22 → `merge --ff-only origin/develop` 到 `538e21dc31`（干净）。
+- **fsh-dev** 1 笔（`4de394f50`，插件提醒文字）→ 交 merge-seat-1 走快车道（不编译、不跑计划），落点判据 `ls-remote` 尖 == 合并提交 sha、第二父 == `4de394f50`；不起晋级。
+- daily-all-new-red 提醒的 8 条 12-30 新慢红：已有卡（exemplars/08、gpu.tiles_transfer、modules.stdlib_registry×2、smoke.core gir/rgir、trans.cpp/agree_with_fvm 等，早先已开），非新事。
+
+## 2026-12-31T10:31+08:00 fsh-dev 已由决策者侧并完（10:22/10:26），尖 `3cb14ce5a9`
+- merge-seat-1 核：`origin/integration`=`3cb14ce5a96f`（`Merge fsh-dev into integration`，p1 `30ff71d6b5`、p2 `17fb5f28ab`）；`30ff71d6b5` = p1 `48137c2859` + p2 `4de394f50f`；fsh-dev 又长出 `bd5d5454ba`（`oversight: the memory reminders claim only what was measured`）并入 `3cb14ce5a9`；全部 `internal/tools/camel-oversight/`、无编译输入；`is-ancestor origin/fsh-dev origin/integration` rc=0、`integration..fsh-dev=0`、`fsh-dev..integration=2`（这两笔并合），merge-base `17fb5f28ab`。seat 未跑 merge-batch、未起晋级、树净待命。**无待合**。
+- 以后派快车道前先 `git ls-remote`/`is-ancestor` 看是不是已被并（这次 10:28 派时人家 10:22/10:26 已并完）。
