@@ -25,11 +25,6 @@ do = "1273 余段③：loop_to_each 认多个收集数组（jvp 后成对数组+
 done = "两带循环例各出正确值（四后端）；1273 慢例 vmap_grad_f/grad_vmap_f 仍绿；规则 29/30；-Changed NEW 0；树净。"
 
 [[card]]
-id = "C-1216-1320"
-do = "头文件第二轮（两笔同枝，详见派工与 history）：① core/rtdata.h 去 rtdata/func.h 并按需自加/前向声明（handle.h:36 能断则断）；② resource_semantics.h 拆出 resource_types.h，十处 include 改指。"
-done = "只挪声明与包含、语义不变；报两头影响单位数（func.h 593→约220–290、函数侧 744→约90）与两处改函数后的增量编译实测；头文件层次检查 0；-Changed 对 418 表 NEW 0；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1326"
 do = "array 加泛型 `stack(rows: T[][]) => T[?, ?]`（各行同形否则报错指行；零行 `[0, ?]`；元素按自身存法、计数加份；数值同走）：四后端一核。jvp=切向同 stack；转置=拆首维；vmap=整体多一维；结构体/元组切向逐成员。非数值二维：下标/整行/shape/numel/打印/相等 用例；stdlib-core array 加行；单笔先合。"
 done = "stack 四后端一致；非数值二维数组 下标/shape/numel/打印/相等 用例齐；jvp/transpose/vmap 与结构体/元组切向用例齐；规则 29/30；-Changed 默认 fast NEW 0；树净/底/尖/merge-tree；单独一笔先合（1316 随后用它）。"

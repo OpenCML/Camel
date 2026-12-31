@@ -465,3 +465,15 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 
 ## 2026-12-31T11:18+08:00 1320 暂停期间已折 2 笔：HEAD `0858706ea3`（`4d57f10f46` + `0858706ea3`，树同 `92cad7dba4`，原 4 笔备份 `tmp-1320-prefold`）
 - lane-moved-witness：树净；`tmp-1320-nbase4` 留 `09b580490c`；`-Changed -ChangedBase 48137c2859`（423 表）`[NEW] 0`、before 计数（func 587/rtdata 563/handle 54/resource_semantics 742/resource_types 0/units 896 failed 0）已取；放行后只补 after 计数/计时与四检查，不再起其它。
+
+## 2026-12-31T11:30+08:00 1320 交回（HEAD `0858706ea3`，2 笔；`-Changed` 对 423 `[NEW] 0`；after 计数与 clean 计时）；已排合并位 1 单枝编译批
+- lane-moved-witness：树净、未推；枝 `lane/C-1216-1320-header-round-two` @ **`0858706ea3`**（`4d57f10f46`+`0858706ea3`，树同 `92cad7dba4`；基 `48137c2859`）；`origin/integration` 现 `ab88c22b85`，merge-tree 干净 `cc48b00a89`；临时枝全删、宿主 `/tmp/1320-*` 与 `.tmp/C-1216-1320` 已清；未碰 internal/work、program.h、inline accessors、program_emitter。
+- `-Changed`（run `20261231_104736_17244_74jn`，423 表）：**`[NEW] 0`**；total 10397/pass 10265/fail 34/skip 46/skipped by build 39/known failures 52；四检查 4 run/0 failed/1 report-only（process-traces 报告项）。
+- **after 计数**：units 896 failed 0；**func 149、rtdata 563、handle 54、resource_semantics 81、resource_types 742**。**before**：func 587、rtdata 563、handle 54、resource_semantics 742、resource_types 0（实测与先前预期 593→220–290、744→~90 不同；after func=146+3 个 `camel/rt.h` 用户）。**clean after 计时**：`BUILD_SECONDS=227.2`，hits 608/misses 218；func `sum_s 1430.5/151 objects/span 212.2`；resource_semantics `865.6/83/205.8`。**before clean 旧底**（同 fanout 587/742）：func `4992.1/628/595.4`、rs `5046.1/639/595.4`；新底 before 为 cache-warm（build 333.5 s，hits 582/misses 244）；**新底 clean before 在堆暂停时中止、未重跑**（交回已如实写）。
+- **排批**：交 merge-seat-1 单枝编译批（落点判据：integration 尖 == 该批合并提交 sha 且第二父 == 0858706ea3；只编译不跑测试）；落定后关 1320 卡（--commit 落点）、解绑 83b8e0dd。
+
+## 2026-12-31T11:20+08:00 关卡 C-1216-1320（559236fcc3）：落 559236fcc3（单枝编译批，61 文件，builds 1/203.3 s，merge-tree b10a127834 无冲突）；-Changed 对 423 表 NEW 0（total 10397/known 52）；after 计数 func 149/rtdata 563/handle 54/resource_semantics 81/resource_types 742，clean after 227.2 s；四检查 0 failed；树净。
+
+## 2026-12-31T11:38+08:00 1320 落 `559236fcc3`（单枝编译批）；关 1320 卡、解绑 83b8e0dd
+- merge-seat-1：**M = `559236fcc3467b8f90ade227b8da334ba960c719`**；`ls-remote origin integration` == M ✓；`cat-file -p M`：tree `b10a12783483cb7325ff5ba9a705bb41d0917b32`（= 预核 merge-tree）、p1 `976591b9aa`（= 现尖）、p2 `0858706ea3`（= 枝尖）✓；`559236fcc3 976591b9aa 0858706ea3`。`MERGE_EXIT=0`（11:14:05→11:19:57）；merged 1/skipped 0；**builds 1, 203.3 s**（真编译：steps=922、compile 492.8 s 合计、link 5.0 s；旧底预核 merge-tree b10a127834）；total 351.1 s；pushed yes（`976591b9aa6..559236fcc34`）。
+- 读数：61/61 文件进构建（src/kernel 27、src/stdlib 19、src/compile 8、test/passes 6 自测、src/bindings 1；无 test/cases、无计划）；`-Wmissing-braces` 2 警告（literal.cpp:1229/1271，exit 0）；generated-file step skipped；guards 0/0；traces 3 commits/2 read/0 traces；moved 9227→9227（0/0/0）；`reading none`（不跑计划）；未起晋级；seat 树净。卡 1320 已关（--commit 559236fcc3），解绑 lane-moved-witness（83b8e0dd）。
