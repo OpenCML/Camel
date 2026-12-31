@@ -21,11 +21,6 @@ do = "P145 exit 声明为写每一个资源：uses 收 *（=每一个资源、�
 done = "println a; exit(0); println b 不写 sync、四后端只打印 a、退出码 0；写文件再 exit 文件内容在；if 臂里 exit 前打印在、后不在；调用 exit 的函数传 uses only 只许 fs 的形参被拒；uses * 只读全资源读写顺序例 old new；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1216"
-do = "0.3.0 规则引擎面第一段（D-1231-123）：规则 when 里能问事实。facts.cpp 的 effects/footprint/commute/terminates 遇草稿句柄抛 InvalidArgument；规则条件拿的是草稿句柄；commute 只许同一节点。"
-done = "带 when commute 的规则能交换处施加、不能交换处不施加且遍不失败；问两个不同节点；四内核草稿与发布后同处答案相同；最少用例；规则 29/30、-Changed 对 426 表 NEW 0、树净。"
-
-[[card]]
 id = "C-1216-1274"
 do = "09_streams:84 示例 find 于开区间期望 8；实跑 prelude.cml:1456 RangeWithoutEnd（open range has no rounds）。判 find 对开区间该惰性/流式（修实现）还是示例/文档错（改文档+期望，规则 29）；按裁定落地，用例 streams_find 随之转绿。"
 done = "裁定依据（设计原则/streams 设计页）写明；实现或文档+期望按裁定统一；streams_find 用例绿；-Changed NEW 0；树净/底/尖。"
