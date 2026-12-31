@@ -231,7 +231,7 @@ void Builder::EffectAnalysis::numberBodyPorts(
 
 void Builder::EffectAnalysis::addParamUse(
     BodyReach &walk, size_t index, sem::ResourceClass cls, const std::string &name,
-    sem::AccessMode mode) {
+    sem::AccessMode mode, const sem::ResourceModifiers &modifiers) {
     if (index > 0xFF) {
         // A signature numbers its parameters in one byte, so a use through the 256th parameter has
         // no way to be written down. Dropping it would measure the body as reaching less than it
@@ -251,6 +251,10 @@ void Builder::EffectAnalysis::addParamUse(
                 .cls   = cls,
                 .name  = name,
                 .mode  = mode});
+        // A signature keeps no law; the ordering reads the law of the access beside it, in step
+        // with `out.params` (resources.cn.md 7: `overwriting` is a law of the write, not a word
+        // of the promise a caller sees).
+        walk.paramModifiers.push_back(modifiers);
         return;
     }
     // One parameter can carry more than one resource: the value handed to it is one place, and a
@@ -259,6 +263,8 @@ void Builder::EffectAnalysis::addParamUse(
     // same resource are one use, and the wider mode is the promise; a use of another class or
     // another resource is another entry, which the signature numbers by the same parameter.
     found->mode = sem::uniteAccess(found->mode, mode);
+    const size_t at         = static_cast<size_t>(found - out.params.begin());
+    walk.paramModifiers[at] = sem::uniteModifiers(walk.paramModifiers[at], modifiers);
 }
 
 std::optional<std::string> Builder::EffectAnalysis::moduleVariableOf(
@@ -363,7 +369,8 @@ std::optional<sem::ResultAlias> Builder::EffectAnalysis::resultAliasOf(
 }
 
 void Builder::EffectAnalysis::addDraftUseThroughHandles(
-    BodyReach &walk, const runtime::GraphTransaction &transaction, sem::AccessMode mode) {
+    BodyReach &walk, const runtime::GraphTransaction &transaction, sem::AccessMode mode,
+    const sem::ResourceModifiers &modifiers) {
     // A handle taken from a draft is an access to the draft (`draftKeyOf`), and a body that
     // edits through a handle it computed from one of its parameters (`nodes(g)[i]` of a `g` it was
     // handed) edits the draft that parameter came from. The use is written on the parameters that
@@ -375,14 +382,20 @@ void Builder::EffectAnalysis::addDraftUseThroughHandles(
             continue;
         }
         if (containsGraphHandle(valueTypeOf(nodeTypeOf(draft.ref(port))))) {
-            addParamUse(walk, index, sem::ResourceClass::Handle, kDraftResourceName, mode);
+            addParamUse(
+                walk,
+                index,
+                sem::ResourceClass::Handle,
+                kDraftResourceName,
+                mode,
+                modifiers);
         }
     }
 }
 
 void Builder::EffectAnalysis::noteValueTouch(
     BodyReach &walk, sem::ResourceClass cls, const std::string &name, sem::AccessMode mode,
-    draft_node_ref_t value) {
+    draft_node_ref_t value, const sem::ResourceModifiers &modifiers) {
     // Only a resource that is a value with an identity can be locked by that value: a handle and
     // a foreign resource. A variable or an object is a cell of the frame, and an ambient resource
     // is noted where its name is added (addAmbientUse).
@@ -391,16 +404,18 @@ void Builder::EffectAnalysis::noteValueTouch(
     }
     walk.touches.push_back(
         BodyReach::Touch{
-            .cls   = cls,
-            .name  = name,
-            .mode  = mode,
-            .value = value,
-            .node  = walk.current});
+            .cls       = cls,
+            .name      = name,
+            .mode      = mode,
+            .modifiers = modifiers,
+            .value     = value,
+            .node      = walk.current});
 }
 
 void Builder::EffectAnalysis::handleAccessKey(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-    draft_node_ref_t value, std::string_view resourceName, camel::core::sem::AccessMode mode) {
+    draft_node_ref_t value, std::string_view resourceName, camel::core::sem::AccessMode mode,
+    const sem::ResourceModifiers &modifiers) {
     // A handle access names a value, not a parameter of this body
     // (docs/design/evaluation/resources.cn.md 1): the key is the container that value belongs to,
     // read off it (handleKeyOf), and it is read before any port test, because a handle this body
@@ -411,13 +426,18 @@ void Builder::EffectAnalysis::handleAccessKey(
     //
     // a handle taken from a draft is an access to the draft, not to its value, so the
     // draft's one key stands here instead of the handle's (draftKeyOf). `erase(n)` inside a
-    // callback and `commit(d)` beside it then name one resource and are ordered by it.
+    // callback and `commit(d)` beside it then name one resource and are ordered by it. The draft
+    // is one resource in the body, and the access goes through no reference value of this body.
     std::string key;
-    const bool keyed = resourceName == kDraftResourceName
-                           ? draftKeyOf(walk, graph, transaction, value, key)
-                           : handleKeyOf(walk, graph, transaction, value, key);
+    draft_node_ref_t root  = 0;
+    const bool draftAccess = resourceName == kDraftResourceName;
+    const bool keyed       = draftAccess ? draftKeyOf(walk, graph, transaction, value, key)
+                                         : handleKeyOf(walk, graph, transaction, value, key, &root);
     walk.valueKeys.push_back(keyed ? std::move(key) : std::string());
     walk.valueModes.push_back(mode);
+    walk.valueModifiers.push_back(modifiers);
+    walk.valueRoots.push_back(
+        keyed && !draftAccess ? std::optional<draft_node_ref_t>(root) : std::nullopt);
 }
 
 bool Builder::EffectAnalysis::placeOfHandedBack(
@@ -598,21 +618,37 @@ void Builder::EffectAnalysis::recordNodeResources(
             operand = place;
         }
         if (access.resource.cls == sem::ResourceClass::Handle) {
-            handleAccessKey(walk, graph, transaction, operand, access.resource.name, access.mode);
+            handleAccessKey(
+                walk,
+                graph,
+                transaction,
+                operand,
+                access.resource.name,
+                access.mode,
+                access.modifiers);
         }
         if (access.resource.cls == sem::ResourceClass::Variable &&
             !walk.captured.contains(operand)) {
             std::string key;
-            const bool keyed = handleKeyOf(walk, graph, transaction, operand, key);
+            draft_node_ref_t root = 0;
+            const bool keyed      = handleKeyOf(walk, graph, transaction, operand, key, &root);
             walk.valueKeys.push_back(keyed ? std::move(key) : std::string());
             walk.valueModes.push_back(access.mode);
+            walk.valueModifiers.push_back(access.modifiers);
+            walk.valueRoots.push_back(keyed ? std::optional<draft_node_ref_t>(root) : std::nullopt);
             return;
         }
-        noteValueTouch(walk, access.resource.cls, access.resource.name, access.mode, operand);
+        noteValueTouch(
+            walk,
+            access.resource.cls,
+            access.resource.name,
+            access.mode,
+            operand,
+            access.modifiers);
         if (walk.captured.contains(operand)) {
             if (const auto variable = moduleVariableOf(transaction, operand);
                 variable.has_value()) {
-                addAmbientUse(walk, *variable, access.mode);
+                addAmbientUse(walk, *variable, access.mode, access.modifiers);
                 return;
             }
             if (const auto position = walk.capturePositions.find(operand);
@@ -629,11 +665,17 @@ void Builder::EffectAnalysis::recordNodeResources(
         if (port == walk.ports.end()) {
             if (access.resource.cls == sem::ResourceClass::Handle &&
                 access.resource.name == kDraftResourceName) {
-                addDraftUseThroughHandles(walk, transaction, access.mode);
+                addDraftUseThroughHandles(walk, transaction, access.mode, access.modifiers);
             }
             return;
         }
-        addParamUse(walk, port->second, access.resource.cls, access.resource.name, access.mode);
+        addParamUse(
+            walk,
+            port->second,
+            access.resource.cls,
+            access.resource.name,
+            access.mode,
+            access.modifiers);
     };
     for (const std::string &what : read.unknown) {
         walk.unknown.push_back({.node = id, .what = what});
@@ -699,8 +741,7 @@ void Builder::EffectAnalysis::recordNodeResources(
 }
 
 std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::nodeReachOf(
-    DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only,
-    std::vector<std::string> *valueKeys, std::vector<camel::core::sem::AccessMode> *valueModes,
+    DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only, NodeOrdering *ordering,
     std::optional<draft_node_ref_t> regionOwner, bool withoutOpenCallback,
     const runtime::ResourceOwner *ownerOverride) {
     // A single node, or the nodes of the regions `regionOwner` owns: the runtime's per-node
@@ -751,24 +792,42 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::node
     if (walk.unplaceable) {
         return std::nullopt; // see addParamUse: nothing here is measured, rather than too little
     }
-    if (valueKeys != nullptr) {
-        // The resources this walk named by value (docs/design/evaluation/resources.cn.md 1). They
-        // are not part of the signature -- a signature names its resources by parameter -- and only
-        // the ordering of the effects on one resource reads them.
-        *valueKeys = std::move(walk.valueKeys);
-    }
-    if (valueModes != nullptr) {
-        *valueModes = std::move(walk.valueModes);
-    }
-    std::sort(walk.reach.params.begin(), walk.reach.params.end(), [](const auto &a, const auto &b) {
-        if (a.index != b.index) {
-            return a.index < b.index;
+    // The resources this walk named by value (docs/design/evaluation/resources.cn.md 1) and the
+    // laws and reference values their accesses came with are not part of the signature -- a
+    // signature names its resources by parameter and keeps no law -- and only the ordering of the
+    // effects on one resource reads them. The law of each parameter is sorted with it below, so
+    // the two lists stay in step.
+    {
+        std::vector<std::pair<ResourceSignature::ParamUse, sem::ResourceModifiers>> laws;
+        laws.reserve(walk.reach.params.size());
+        for (size_t at = 0; at < walk.reach.params.size(); ++at) {
+            laws.emplace_back(
+                walk.reach.params[at],
+                at < walk.paramModifiers.size() ? walk.paramModifiers[at]
+                                                : sem::ResourceModifiers{});
         }
-        if (a.cls != b.cls) {
-            return static_cast<int>(a.cls) < static_cast<int>(b.cls);
+        std::sort(laws.begin(), laws.end(), [](const auto &left, const auto &right) {
+            if (left.first.index != right.first.index) {
+                return left.first.index < right.first.index;
+            }
+            if (left.first.cls != right.first.cls) {
+                return static_cast<int>(left.first.cls) < static_cast<int>(right.first.cls);
+            }
+            return left.first.name < right.first.name;
+        });
+        for (size_t at = 0; at < laws.size(); ++at) {
+            walk.reach.params[at]   = laws[at].first;
+            walk.paramModifiers[at] = laws[at].second;
         }
-        return a.name < b.name;
-    });
+        walk.paramModifiers.resize(laws.size());
+    }
+    if (ordering != nullptr) {
+        ordering->keys           = std::move(walk.valueKeys);
+        ordering->modes          = std::move(walk.valueModes);
+        ordering->modifiers      = std::move(walk.valueModifiers);
+        ordering->roots          = std::move(walk.valueRoots);
+        ordering->paramModifiers = std::move(walk.paramModifiers);
+    }
     std::sort(
         walk.reach.ambient.begin(),
         walk.reach.ambient.end(),
@@ -876,7 +935,7 @@ bool Builder::EffectAnalysis::settleRepetitionStreamNode(
     if (kind == runtime::GCNodeKind::Join) {
         // A JOIN runs both segments. Measuring it after the producers inside its segments settled
         // reads the receiver's pull and the function's answer together.
-        const auto measured = nodeReachOf(graph.get(), std::nullopt, nullptr, nullptr, id);
+        const auto measured = nodeReachOf(graph.get(), std::nullopt, nullptr, id);
         if (!measured || measured->mode != sem::ResourceSignature::Mode::Concrete ||
             !measured->params.empty() || !measured->captures.empty()) {
             return false;
@@ -907,7 +966,7 @@ bool Builder::EffectAnalysis::settleRepetitionStreamNode(
                 hasStreamSpace = true;
             }
         }
-        const auto measured = nodeReachOf(graph.get(), std::nullopt, nullptr, nullptr, id);
+        const auto measured = nodeReachOf(graph.get(), std::nullopt, nullptr, id);
         if (!measured || measured->mode != sem::ResourceSignature::Mode::Concrete ||
             !measured->params.empty() || !measured->captures.empty()) {
             return false;
@@ -982,8 +1041,7 @@ void Builder::EffectAnalysis::resolveOpenReturnStream(const compile_graph_ptr_t 
             // stream.
             const bool outer           = measuredThroughOpenCallee_;
             measuredThroughOpenCallee_ = false;
-            const auto measured =
-                nodeReachOf(graph.get(), nodeIdOf(node), nullptr, nullptr, nodeIdOf(node));
+            const auto measured = nodeReachOf(graph.get(), nodeIdOf(node), nullptr, nodeIdOf(node));
             const bool throughOpenCallee = measuredThroughOpenCallee_;
             measuredThroughOpenCallee_   = outer;
             if (throughOpenCallee || !measured.has_value() || !measured->params.empty() ||
@@ -1959,12 +2017,11 @@ bool Builder::writesForRegionOf(DraftGraphBuilder *graph, node_handle_t node) co
 }
 
 std::optional<camel::core::sem::ResourceSignature> Builder::nodeReachOf(
-    DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only,
-    std::vector<std::string> *valueKeys, std::vector<camel::core::sem::AccessMode> *valueModes,
+    DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only, NodeOrdering *ordering,
     std::optional<draft_node_ref_t> regionOwner, bool withoutOpenCallback,
     const runtime::ResourceOwner *owner) const {
     return program_->effects_.withHost(*this)
-        .nodeReachOf(graph, only, valueKeys, valueModes, regionOwner, withoutOpenCallback, owner);
+        .nodeReachOf(graph, only, ordering, regionOwner, withoutOpenCallback, owner);
 }
 
 void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {

@@ -1,0 +1,25 @@
+/**
+ * Two same-typed references are not one reference value (resources.cn.md 7, evaluation 6.9): a
+ * write through one covers an earlier write only through the same value, `set` being an
+ * `overwriting` write. `first` and `second` are two `int&` parameters, so the body cannot tell
+ * them apart as resources -- both are the handle type's one key -- but they are two reference
+ * values. The `set` on `second` covers nothing the `set` on `first` wrote; that first write
+ * computes a fault, and the read of `first` waits on it, so the run faults at the first write and
+ * prints nothing after `before`.
+ */
+
+import state
+
+func write_two(first: int&, second: int&) => int {
+    let zero = 0
+    state::set(first, 100 / zero)
+    state::set(second, 1)
+    return state::get(first)
+}
+
+func main() {
+    let a = state::ref(0)
+    let b = state::ref(0)
+    println('before')
+    println(write_two(a, b))
+}

@@ -697,7 +697,9 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
         if (pred == kInvalidNodeRef || !draft.alive(pred)) {
             return;
         }
-        draft.setSyncInputs(user, {});
+        // Only the user's place in the chain changes; the waits it has on the writes it reads
+        // stay beside it (resources.cn.md 7).
+        draft.setChainInputs(user, {});
         (void)draft.appendChainStatement(user, pred);
     };
     gc_node_ref_t armChainHead = kInvalidNodeRef;
@@ -1156,7 +1158,9 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
         // that gate waits for what the branch waited for. Clearing the branch's wait first would
         // leave the gate -- and the statement before the branch with it -- followed by nothing.
         if (camel::runtime::isChainStatement(draft, armTail)) {
-            draft.setSyncInputs(join, {});
+            // Only the branch's place in the chain is given up; the waits it has on writes it
+            // reads stay beside it (resources.cn.md 7).
+            draft.setChainInputs(join, {});
         }
         draft.handChainPlaceTo(join, armTail, camel::runtime::PlaceHandover::DissolvedIntoIdsBlock);
     }
@@ -1246,7 +1250,9 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
             const gc_node_ref_t heir = spliceHeir(&slot);
             if (heir != kInvalidNodeRef && armChainTail != kInvalidNodeRef &&
                 draft.alive(armChainTail) && draft.alive(heir)) {
-                draft.setSyncInputs(heir, {});
+                // The heir's waits on writes it reads stay beside its new place (resources.cn.md
+                // 7).
+                draft.setChainInputs(heir, {});
                 (void)draft.appendChainStatement(heir, armChainTail);
                 chainTo(armChainHead, slot);
             } else {

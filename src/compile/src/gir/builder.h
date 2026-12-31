@@ -4495,6 +4495,23 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // and neither is a call, a branch or a loop: what a *statement* runs is asked by
     // the region's roots (camel/runtime/region_roots.h), and an edge would run it instead.
     bool writesForRegionOf(DraftGraphBuilder *graph, node_handle_t node) const;
+    // What one node's ordering keys came with: the resource a value access names
+    // (`docs/design/evaluation/resources.cn.md` 1), the mode and the law the declaration wrote for
+    // it (6.3), and the reference value it went through. A signature names resources by parameter
+    // and carries no law, so the ordering reads these beside the reach: the keys, the law of each
+    // key's access, the reference value of each key's access, and the law of each parameter the
+    // reach names (in step with `reach.params`).
+    struct NodeOrdering {
+        std::vector<std::string> keys;
+        std::vector<camel::core::sem::AccessMode> modes;
+        std::vector<camel::core::sem::ResourceModifiers> modifiers;
+        // The reference value the access went through: the parameter or capture port, or the node
+        // that made the handle; unset for an ambient resource and for a parameter the key already
+        // names (one parameter is one reference value). Two accesses cover one another only
+        // through one value (resources.cn.md 7: two same-typed references are not one).
+        std::vector<std::optional<draft_node_ref_t>> roots;
+        std::vector<camel::core::sem::ResourceModifiers> paramModifiers;
+    };
     // One body's measurement as it is being walked: what it has been found to reach so far, which
     // parameter each of its ports is (the numbering a call uses), and whether a use was found that
     // the numbering cannot name at all. A body with such a use is recorded as reaching anything
@@ -4525,6 +4542,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::vector<std::string> valueKeys;
         /// The access each key was named by, in step with `valueKeys`.
         std::vector<camel::core::sem::AccessMode> valueModes;
+        /// The law of each key's access (6.3), in step with `valueKeys`: what a write covers
+        /// (`overwriting`) is read from here.
+        std::vector<camel::core::sem::ResourceModifiers> valueModifiers;
+        /// The reference value each key's access went through, in step with `valueKeys`.
+        std::vector<std::optional<draft_node_ref_t>> valueRoots;
+        /// The law of each parameter the reach names, in step with `reach.params`.
+        std::vector<camel::core::sem::ResourceModifiers> paramModifiers;
         bool unplaceable = false;
         // A call this walk measured whose callee has an open callback parameter: the callee's
         // unknown classes were replaced by the argument's resources, so this body's reach depends
@@ -4558,9 +4582,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // builder whose build is asking.
     std::optional<camel::core::sem::ResourceSignature> nodeReachOf(
         DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only = std::nullopt,
-        std::vector<std::string> *valueKeys                   = nullptr,
-        std::vector<camel::core::sem::AccessMode> *valueModes = nullptr,
-        std::optional<draft_node_ref_t> regionOwner           = std::nullopt,
+        NodeOrdering *ordering                      = nullptr,
+        std::optional<draft_node_ref_t> regionOwner = std::nullopt,
         bool withoutOpenCallback = false, const runtime::ResourceOwner *owner = nullptr) const;
     void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
     // A return position whose type leaves a resource open takes it from the value the body
@@ -6304,17 +6327,20 @@ class Builder : public std::enable_shared_from_this<Builder> {
         /// A write of the draft through a handle the body computed (see the definition).
         void addDraftUseThroughHandles(
             BodyReach &walk, const camel::runtime::GraphTransaction &transaction,
-            camel::core::sem::AccessMode mode);
+            camel::core::sem::AccessMode mode,
+            const camel::core::sem::ResourceModifiers &modifiers);
         void addParamUse(
             BodyReach &walk, size_t index, camel::core::sem::ResourceClass cls,
-            const std::string &name, camel::core::sem::AccessMode mode);
+            const std::string &name, camel::core::sem::AccessMode mode,
+            const camel::core::sem::ResourceModifiers &modifiers);
         void addAmbientUse(
             BodyReach &walk, const std::string &name, camel::core::sem::AccessMode mode,
             const camel::core::sem::ResourceModifiers &modifiers = {});
         // Records one access of a node to a resource named by a value (`BodyReach::touches`).
         void noteValueTouch(
             BodyReach &walk, camel::core::sem::ResourceClass cls, const std::string &name,
-            camel::core::sem::AccessMode mode, draft_node_ref_t value);
+            camel::core::sem::AccessMode mode, draft_node_ref_t value,
+            const camel::core::sem::ResourceModifiers &modifiers);
         /// Reads one node's resolved resources from the runtime walker into this body's reach:
         /// places each access on a parameter, a capture or a value key, and keeps the result-side
         /// facts the declaration check, atomic-block check and ordering read.
@@ -6353,7 +6379,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
         void handleAccessKey(
             BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
             draft_node_ref_t value, std::string_view resourceName,
-            camel::core::sem::AccessMode mode = camel::core::sem::AccessMode::ReadModifyWrite);
+            camel::core::sem::AccessMode mode,
+            const camel::core::sem::ResourceModifiers &modifiers);
         // How a node's result relates to its operands' resources, read from the operator or the
         // callee the node names -- the reading handleKeyOf needs to see through a value handed
         // back.
@@ -6368,13 +6395,14 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // `regionOwner`, the operations a repetition runs belong to the repetition's reach while
         // its own node says only what pulling its iterable reaches. With `withoutOpenCallback`, the
         // classes and external flag an open callback contributed are left out of the answer: the
-        // declaration comparison and its origin search read that part. A whole body is read by
-        // `runtime::footprintOf`.
+        // declaration comparison and its origin search read that part. With `ordering`, the
+        // resources the walk named by value and the laws and reference values they came with: the
+        // ordering of one resource's effects reads what a signature does not name. A whole body is
+        // read by `runtime::footprintOf`.
         std::optional<camel::core::sem::ResourceSignature> nodeReachOf(
             DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only = std::nullopt,
-            std::vector<std::string> *valueKeys                   = nullptr,
-            std::vector<camel::core::sem::AccessMode> *valueModes = nullptr,
-            std::optional<draft_node_ref_t> regionOwner           = std::nullopt,
+            NodeOrdering *ordering                      = nullptr,
+            std::optional<draft_node_ref_t> regionOwner = std::nullopt,
             bool withoutOpenCallback = false, const runtime::ResourceOwner *owner = nullptr);
         // A function or generic instance whose exit type is an open stream
         // (docs/reference/streams.cn.md 4): its resource variable is resolved from the value it

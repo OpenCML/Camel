@@ -557,23 +557,45 @@ const Function *EdgesSyncGateManyTestPass::apply(const camel::runtime::Program *
         return passResultFunction(program);
     }
     const GraphId rootId = program->root()->id();
-    RuntimeGraphDraftSession session(context_, program);
-    auto &transaction = session.edit(program->root());
-    auto &draft       = transaction.edit();
-    // A statement of a chain follows one other statement: two predecessors are refused when written.
-    const gc_node_ref_t first  = chainAnchorNode(transaction);
-    const gc_node_ref_t second = chainAnchorNode(transaction);
-    const gc_node_ref_t third  = chainAnchorNode(transaction);
-    const gc_node_ref_t both[2] = {first, second};
-    bool statementRefused       = false;
-    try {
-        draft.setSyncInputs(third, both);
-    } catch (const std::logic_error &) {
-        statementRefused = true;
+    // A statement of a chain follows one other statement: a second predecessor is a fork of the
+    // chain, which the commit refuses (model 5.3). The draft takes the edges it is given -- a draft
+    // is written node by node, and what is written may not be readable yet (resources.cn.md 7) --
+    // so the refusal is read at the commit. The program still holds the graph it had before the
+    // edit, and the commit below is tried on that graph alone.
+    {
+        RuntimeGraphDraftSession session(context_, program);
+        auto &transaction           = session.edit(program->root());
+        auto &draft                 = transaction.edit();
+        const gc_node_ref_t first   = chainAnchorNode(transaction);
+        const gc_node_ref_t second  = chainAnchorNode(transaction);
+        const gc_node_ref_t third   = chainAnchorNode(transaction);
+        const gc_node_ref_t both[2] = {first, second};
+        bool statementRefused       = false;
+        try {
+            draft.setSyncInputs(third, both);
+        } catch (const std::logic_error &) {
+            statementRefused = true;
+        }
+        os << "SYNCMANY statement_two_preds_refused=" << (statementRefused ? 1 : 0) << "\n";
+        os << "SYNCMANY statement_two_preds_taken="
+           << draft.view().predecessors(third, camel::graph::EdgeKind::Sync).size() << "\n";
+        try {
+            (void)session.commit();
+            os << "SYNCMANY fork_accepted\n";
+        } catch (const std::exception &error) {
+            os << "EDGES refused: " << error.what() << "\n";
+        }
     }
+    // The chain with one edge on `third` commits, and a GATE that ends its chain is where a block
+    // or a region hands its value on, and it waits for both.
+    RuntimeGraphDraftSession session(context_, program);
+    auto &transaction           = session.edit(program->root());
+    auto &draft                 = transaction.edit();
+    const gc_node_ref_t first   = chainAnchorNode(transaction);
+    const gc_node_ref_t second  = chainAnchorNode(transaction);
+    const gc_node_ref_t third   = chainAnchorNode(transaction);
+    const gc_node_ref_t both[2] = {first, second};
     draft.setSyncPredecessor(third, second);
-    os << "SYNCMANY statement_two_preds_refused=" << (statementRefused ? 1 : 0) << "\n";
-    // A GATE that ends its chain is where a block hands its value on, and it waits for both.
     const gc_node_ref_t value = draft.materializeStaticValue(
         camel::core::rtdata::toSlot(2.0f), camel::core::type::Type::Float32());
     const gc_node_ref_t gate = draft.addGateNode(camel::core::type::Type::Float32());

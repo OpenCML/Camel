@@ -1,0 +1,72 @@
+id = "compile.read_dependency"
+order = 1021
+tier = "fast"
+tags = ["feat", "compile", "effects", "resources", "sync"]
+desc = "A read waits on every earlier write it reads and on no write a later write covered (docs/design/evaluation/resources.cn.md 7, reference evaluation 6.9): two appends both reach the read, a read waits on every write and not only on the latest one, a covered `set` does not reach it, a write inside a branch arm is not covered by the write after the branch, a read inside an arm or a loop body keeps waiting on the covered write, and two same-typed references are two reference values. Each case runs on the four back ends."
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+kind = "behavior"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+
+[[tests]]
+name = "read_dependency.every_append_waits"
+desc = "Two `fs::append_bytes` writes on one file in a plain body: the content of the first append computes a fault, so that write does not execute, while the second append does not depend on it and executes (write and write are joined by an order edge). The read after them waits on both writes, so the first write's fault reaches it: the read is not taken and nothing after `before` is printed."
+case = "../../../cases/effects/read_waits_on_every_write.cml"
+expect_exit = 1
+expect_stdout_exact = "before\n"
+expect_output_contains = ["Attempted division by zero"]
+
+[[tests]]
+name = "read_dependency.every_write_not_just_latest"
+desc = "`console` is written twice in a plain body: the first `println`'s argument is a fault, so that write does not execute, while the later `println` does not depend on it and executes (write and write are joined by an order edge). The read `has_input` after them waits on both writes, not only on the latest one, so the first write's fault reaches it: the read is not taken and the line showing its answer is not printed."
+case = "../../../cases/effects/every_write_not_just_latest.cml"
+expect_exit = 1
+expect_stdout_exact = "before\nend\n"
+expect_output_contains = ["Attempted division by zero"]
+expect_output_not_contains = ["available="]
+
+[[tests]]
+name = "read_dependency.covered_write_not_read"
+desc = "A `set` that computes a fault is covered by a second `set` written directly after it in the same plain block through the same reference value; the read after both waits on the second write only and prints 1. The covered write is still an effect the body owes, so its fault reaches the body's value and the run still faults."
+case = "../../../cases/effects/covered_write_is_not_read.cml"
+expect_exit = 1
+expect_stdout_exact = "before\n1\n"
+expect_output_contains = ["Attempted division by zero"]
+
+[[tests]]
+name = "read_dependency.arm_write_not_covered"
+desc = "A `set` written in a branch arm stands in the block around it only as the branch node that owns the arm's region: it is not written directly in that block, so the `set` after the branch covers nothing it wrote. The read after the branch waits on the arm's write and its fault reaches it."
+case = "../../../cases/effects/arm_write_is_not_covered.cml"
+expect_exit = 1
+expect_stdout_exact = "before\n"
+expect_output_contains = ["Attempted division by zero"]
+
+[[tests]]
+name = "read_dependency.covered_write_read_in_arm"
+desc = "A read written inside a branch arm is written in the arm's block, not in the block around it, so it does not enjoy the covered-write exception: it still waits on the covered write, whose value is a fault, and the arm does not run."
+case = "../../../cases/effects/covered_write_read_in_arm.cml"
+expect_exit = 1
+expect_stdout_exact = "before\n"
+expect_output_contains = ["Attempted division by zero"]
+
+[[tests]]
+name = "read_dependency.covered_write_read_in_loop"
+desc = "A read written inside a loop body is written in the loop's block, not in the block around it, so it does not enjoy the covered-write exception: it still waits on the covered write, whose value is a fault, and the body does not run; the `println` after the loop still runs."
+case = "../../../cases/effects/covered_write_read_in_loop.cml"
+expect_exit = 1
+expect_stdout_exact = "before\nafter\n"
+expect_stdout_contains = ["before\nafter\n"]
+expect_output_contains = ["Attempted division by zero"]
+
+[[tests]]
+name = "read_dependency.two_references_not_one"
+desc = "Two same-typed references are two reference values: `first` and `second` are two `int&` parameters, one resource key and two values, so the `set` on `second` covers nothing the `set` on `first` wrote. The first write computes a fault, and the read of `first` waits on it: the run faults and prints nothing after `before`."
+case = "../../../cases/effects/two_references_write_do_not_cover.cml"
+expect_exit = 1
+expect_stdout_exact = "before\n"
+expect_output_contains = ["Attempted division by zero"]

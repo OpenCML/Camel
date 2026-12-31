@@ -1,0 +1,22 @@
+/**
+ * A read written inside a loop body does not enjoy the covered-write exception (resources.cn.md 7:
+ * the two writes and the read must be written directly in one region). The body writes `counter`
+ * twice and the second `set` covers the first; the body's read is written in the loop's block, not
+ * in the block around the loop, so it still waits on the covered write. That write computes a
+ * fault, so the body does not run and the read does not print; the `println` after the loop still
+ * runs (it follows the loop by an order edge on `console`), and the run faults.
+ */
+
+import state
+
+func main() {
+    let counter = state::ref(0)
+    let zero = 0
+    println('before')
+    state::set(counter, 100 / zero)
+    state::set(counter, 1)
+    loop for x in [0] do {
+        println(state::get(counter))
+    }
+    println('after')
+}
