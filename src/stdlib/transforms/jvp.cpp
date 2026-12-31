@@ -7605,42 +7605,62 @@ std::optional<bool> JvpLift::liftOper(
                 // the closure), the value's own `mayMove` says whether it may depend on a value
                 // that moves: a value that may depend on one is refused rather than assumed to
                 // capture nothing.
-                const auto capturesOf = [&](gc_node_ref_t value, bool &known) {
+                const auto closureNodeOf = [&](gc_node_ref_t value, bool &known) {
                     gc_node_ref_t inner = value;
-                    for (int depth = 0; depth < 2; ++depth) {
+                    for (int depth = 0; depth < 3; ++depth) {
                         const auto *const gb =
                             nodeBodyOrNull<camel::runtime::GCOperBody>(function, inner);
-                        if (gb == nullptr ||
-                            gb->oper !=
+                        if (gb != nullptr) {
+                            if (gb->oper ==
                                 camel::transforms::primalOperator(
                                     camel::transforms::LiftedOperatorKind::FirstWithAsParam)) {
-                            break;
+                                const auto args = function.normInputsOf(inner);
+                                if (args.size() != 1) {
+                                    break;
+                                }
+                                inner = args.front();
+                                continue;
+                            }
+                            const rt::GCGraph *const wrapper = calleeCodeAt(inner);
+                            if (wrapper == nullptr || !liftLeavesTransformWrapper(*wrapper)) {
+                                break;
+                            }
+                            const auto args = function.normInputsOf(inner);
+                            if (args.empty()) {
+                                break;
+                            }
+                            inner = args.front();
+                            continue;
                         }
-                        const auto args = function.normInputsOf(inner);
-                        if (args.size() != 1) {
-                            break;
-                        }
-                        inner = args.front();
+                        break;
                     }
-                    std::vector<gc_node_ref_t> moving;
                     if (const auto bound = rt::bindOf(function, inner); bound.has_value()) {
                         known = true;
+                        return inner;
+                    }
+                    return rt::kInvalidNodeRef;
+                };
+                bool capturesKnown              = false;
+                const gc_node_ref_t closureNode = closureNodeOf(operands.front(), capturesKnown);
+                std::vector<gc_node_ref_t> moving;
+                if (closureNode != rt::kInvalidNodeRef) {
+                    if (const auto bound = rt::bindOf(function, closureNode); bound.has_value()) {
                         for (gc_node_ref_t member : bound->captures) {
                             if (member < mayMove.size() && mayMove[member]) {
                                 moving.push_back(member);
                             }
                         }
                     }
-                    return moving;
-                };
-                bool capturesKnown = false;
-                const std::vector<gc_node_ref_t> moving =
-                    capturesOf(operands.front(), capturesKnown);
+                }
                 const bool valueMayMove =
                     operands.front() < mayMove.size() && mayMove[operands.front()];
                 if (!moving.empty() || (!capturesKnown && valueMayMove)) {
-                    camel::source::origin_id_t origin = static_cast<camel::source::origin_id_t>(
-                        function.nodeOrigin(operands.front()));
+                    camel::source::origin_id_t origin =
+                        closureNode != rt::kInvalidNodeRef
+                            ? static_cast<camel::source::origin_id_t>(
+                                  function.nodeOrigin(closureNode))
+                            : static_cast<camel::source::origin_id_t>(
+                                  function.nodeOrigin(operands.front()));
                     if (origin == camel::source::kInvalidOriginId) {
                         origin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
                     }
