@@ -3146,3 +3146,6 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 ## 2026-12-31T18:43+08:00 事实更正：11af 含 1279；tuple 账待 A/B；1343+1340 已单笔
 - seat-2 验 `git merge-base --is-ancestor 65818f32aa 11af01b85a` = rc=0 → **11af 含 1279**；我先前“11af 早于 1279、没有 B16”的说错，作废。4677865 原样 18 红说明 11af 代码上 B16 全红（含 tuple×4）。故 `1269@11af` 的 tuple×4 PASS 要么是 1269 枝改动修绿、要么 SIGABRT flaky；以 lane-exec-unify 的完整 4 计划 A/B（干净 e119 vs 1269@e119 fa52404fb1）为准，同时判 grad_vmap_f（在 1269 内修）与 tuple×4（1269 修绿则记功、B16 崩溃账分开；flaky 记读数）。B16 根因/崩溃账仍按 D-153 归 1279。
 - 批十组件到位：revert 枝 `598f985d2f`（基 6cf46a，+156/−415）+ 1343/1340 单笔 `1452be738c`（基 6cf46a）。revert 提交信息含探针句“This branch is a probe and is not to land.”，已让 seat-1 落前本地重写（枝未推）。
+
+## 2026-12-31T18:47+08:00 16 底红核对：只剩 1343（8 条）
+- 1337 的 B 读数（decorators+effects_syntax+unwrap，四后端）：222/214/8，8 红全 1343（callback.captured_handle_through_the_optimizer 与 callback.two_references_write_one_object_opt ×4，期望 “1 5”/“3” 实得 “1 1”/“1”）；**1342 blocks×4、1344 unwrap×4 已 PASS**（unwrap 38 条全 PASS）→ 428 的 16 底红只剩 1343 这 8 条等待批十。
