@@ -1378,3 +1378,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **裁**：在 850 里修（第 1 条“写进结果槽”反例），记进交回、加进 `call_result.h` 例；**卡 C-1216-1335 挂 refcount-default，落地关**：do“try 边界装箱（wrapExitResult/makeOkAt）在途返回字：计数多 1 份（count leak=1、rc=134；zz_tryarr4）且 Tuple::createAt 分配时字无槽指着（违 D-1231-107 第 2 条）；850 一并修，落地关。” done“try 边界装箱 count 模 leak=0；字过分配点有根（在途断言过）；用例入测；对 425 表 NEW 0；规则 29/30；树净/底/尖/merge-tree。”。**修法要同时满足第 1、2 条**：不能只在 makeOkAt 后还把在途那份还掉（那只补计数）；要让字在分配点有根/在槽里（先建空箱再取字并按“接过这份引用”写成员；或先留在原槽/暂根再取；或分配挪到 takeSlot 前）；最小可行、不动 makeOkAt 算子契约；若改调用约定/跨层设计则停报（行、方案、代价），不硬改。
 - **第 3 条**：LimitStop 候选排除（`requireRecursionRoom` 拒在调用前；被调 LimitStop 走 `call` catch 返回 NullSlot，nodevm.cpp:1248/1274 收到 NullSlot）；“返回后紧接着出错”用例改用装箱分配失败（MemoryExhausted）或实际可达失败点构造，列 takeSlot→写入间失败点当证据。
 - 构建：当前 release 构建跑完留作装箱修前读数（若来得及）；装箱修新提交后再构建读交回，不两趟全量重读；debug 三跑（k=1/k=2/c1b）照做。
+
+## 2026-12-31T15:30+08:00 **C-1216-1332 派车道**（lane-refcount-c1b；树 `free-recorded`，枝 `lane/C-1216-1332-c1b-count-leak` @ `f54972a273`；task-12）：只修 c1b count leak=6，不修 1335、不动 850 树。
+- c1b 探针/命令由 lane-reds-448 交接：`/home/zjwei/camel-work/.tmp/850-exec/p850d423/inv_c1b.cml`（`func main() sync { let c = loop a = [0], b = [1] for y in [1, 2] do (a + [y], b + [y]); println(c->collect) }`）；850 release 安装 `/home/zjwei/retained/prl-584b-809059250/latest`；`CAMEL_HOME=$home; $home/bin/camel --gc kind=count --gc-check counts inv_c1b.cml std::nvm`（四后端同）；实测 rc=134 premature=0 leak=6（2 Tuple + 4 ArrayData），默认 rc=0；423 base 同 6。
+- 判据按 **426 表**（卡面写 424 是旧表）；修到 c1b count 模 leak=0、四后端正确、不新增红。
