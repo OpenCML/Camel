@@ -3236,3 +3236,5 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 - **1269**（lane-exec-unify）：批十干净安装 01e557730c（1279 已撤）上 `jvp_closure_call.tuple_closure_pair_same_signature` 四后端 PASS（4.0|6.0|4.0|6.0）、`compositions.grad_vmap_f` 四后端 PASS（2.0|4.0|6.0）→ 交回口径改为：e119/428 上 1269 修绿；新尖上底（1348 撤 1279）也绿、1269 保持绿（不再是唯一修复）。等 T 重跑 -Changed + D-151① 点名（51d7c81bcb 7 笔重放）。
 - **daily-all 12-30（84e3abcefc）8 条新慢层红已有卡**：1310 exemplars/08_structured_control_flow、1311 gpu.tiles_transfer/tree_expansion_autodiff_and_device_update、1312 modules.stdlib_registry 两例、1313 smoke.core gir 两例、1349/1350 trans.cpp/agree_with_fvm 与 consistency.runner/runner.backend_matrix——不另开，按“慢红排后”待排。
 - 绑定：lane-pack-params 改回 1337（1353 交回；面板 stray 清）；lane-tools-cleanup 的 1291 绑定随子代理 ecfc585b 结束而失效，已让其 T 后动手前自绑；dev 槽 13/14，空的那个就是 1291 待 T。
+
+## 2026-12-31T20:05+08:00 关卡 C-1216-1356（9da9f85ca2）：批十一落 9da9f85ca2：44e154+570aef；37/37+effects_syntax×4；D-161新例(edit_write_then_read)四后端18/18；-Changed NEW 0；collect-out编不过=0

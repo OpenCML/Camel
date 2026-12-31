@@ -109,8 +109,3 @@ done = "B16 全绿（四计划四后端；two_loops×2 仍 427 旧红）；neste
 id = "C-1216-1355"
 do = "泛型 helper 类型参数在第二位（如 fill_rows::<T>(shape:int[], value:T[])）时 T 实例化错落 f16：库内四律（float/f32/bf16/f16 调用者同模块共用一个 helper）中；普通代码同形态（同模块四种类型四函数共用+换书写顺序）也要验；最小例复现后修，或按规格拒并写明。"
 done = "最小例按规格绿/拒；规则与四后端行为正确；规则 29/30、guards/AST/traces、树净/底/尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1356"
-do = "1340 余留：e9cd 上 stdlib 51 模块 collect-out 失败（rounds_by sync edge second predecessor；fold_sequence_reader sync chain forks at node 5）；疑 record() 把 take-handle 调用进 * 写、readsWaitOnWrite 不认；旧表无。修到全过。"
-done = "collect-out 全过（编不过=0）；37/37+effects_syntax×4 绿；D-161 编辑块先写后读新例四后端绿；-Changed NEW 0；期望不变；规则 29/30、guards/AST/traces、树净/底/尖/merge-tree。"
