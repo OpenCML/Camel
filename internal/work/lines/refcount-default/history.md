@@ -1390,3 +1390,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 1340（资源读写两处）随批十 `01e557730c` 落（d52ddad3ac 同笔与 1343），1340 卡已关；lane-graph-fuse 枝已合、树回 fn-values-r2。
 - 850 B 由 lane-reds-448 换底重读中；1331 明说等 850 落地（现在动会撞 850 交接改动）；1333/1332 等 850；1334/1335 挂线。
 - 空槽给 **C-1216-1192**（计数模式 stdlib/hot.cml:64 Profile.executed 空数组而 names 有项 → hot_profile_file/hot_only_example 四行 nvm/fvm count 红；值所有权族）：已绑 lane-graph-fuse（枝 lane/C-1216-1192-count-mode-hot-profile，树 fn-values-r2，基 e9cd/01e5577）；收尾=该四行 count 绿、默认层不红、基/尖两装 count 对照、-Changed 对当前红表 NEW 0、29/30、guards/AST/traces、树净/底/尖/merge-tree；交 seat-2 备批十一/十二。1305/1234 排后。
+
+## 2026-12-31T19:08+08:00 1192 转 lane-refcount-c1b（graph-fuse 按 D-156 先 1156 再 1354）
+- D-1231-156：lane-graph-fuse 先补 1156 的 uses * 例交回，再接 1354；1192 改绑 lane-refcount-c1b（树 free-recorded；1283 枝不动）。c1b 做 1192：计数模式 stdlib/hot.cml:64 Profile.executed 空数组而 names 有项 → hot_profile_file/hot_only_example 四行（nvm/fvm）count 红；收尾照卡；850 落点一到 1332 优先（先报 1192 做到哪）。

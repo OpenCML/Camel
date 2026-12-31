@@ -680,3 +680,6 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - 入批十一（seat-2 备）；-Changed 6841/6950 整层归 427 判据保留说明。
 
 ## 2026-12-31T18:53+08:00 关卡 C-1216-1340（01e557730c）：批十 01e557730c 落（d52ddad3ac 同笔）：资源读写两处（builder_resources.cpp 81 行）+ 两最小用例，四后端绿；未改 overwriting 声明
+
+## 2026-12-31T19:08+08:00 1156 的 uses * 例由 lane-graph-fuse 补完交回（D-156）
+- 1156（P145 exit 声明为写每一个资源；uses 收 *）剩「uses * 只读全资源读写顺序例 old new」一项：按 D-1231-156 由 lane-graph-fuse（这批文件的作者）先补完交回（枝 lane/C-1216-1156-uses-star，树 fn-values-r2，基 e9cd），再做 1354。
