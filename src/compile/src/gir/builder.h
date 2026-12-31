@@ -2486,6 +2486,12 @@ class Builder : public std::enable_shared_from_this<Builder> {
         camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
         /// The first node the draft had room for when the arm began.
         draft_node_ref_t firstNode = 0;
+        /// The block whose `visitBodyNode` call builds this arm's body.
+        const GCT::Node *bodyNode = nullptr;
+        /// The checked type of that block, when the checking stage recorded one: the arm's value is
+        /// the block's value, so `void` there wins over the type of the node the last statement
+        /// built.
+        camel::core::type::Type *recordedBlockType = nullptr;
         /// What the JOIN takes from the arm: its value, behind a GATE that waits for the
         /// arm's statements when it has any.
         node_handle_t output{};
@@ -5282,8 +5288,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// that is not a `GATE`, and a `GATE` with no input, is itself (design principles 3.4).
     node_handle_t behindSyncGate(node_handle_t value);
     /// Gives the arm `arm` the value `result` (the last expression of its body) unless a
-    /// `return` has given one.
-    void setArmResult(ArmBuild &arm, node_handle_t result);
+    /// `return` has given one. `recordedType` is the checked type of the body's block when the
+    /// checking stage recorded one; it is the block's value, so `void` there wins over the type of
+    /// the node the last statement built (an assignment has no value).
+    void setArmResult(ArmBuild &arm, node_handle_t result, Type *recordedType = nullptr);
     /// The arm enters the form `target` at its end (the `CAST` is part of the arm).
     void coerceArmExit(const arm_ptr_t &arm, Type *target, const GCT::node_ptr_t &origin);
     /// Gives arm `arm` the tuple its JOIN carries when the branch carries several declarations: the
@@ -6211,9 +6219,12 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // Makes `result` the result of `graph` when its body set none with `return`. `bodyOrigin`
     // locates the body: a body that gives nothing is judged against the graph's declared type
     // there (SemanticDiag::BodyGivesNoValue); 0 leaves that judgement out (a body whose value was
-    // dropped on purpose, which declares none).
-    void
-    setBodyResult(const compile_graph_ptr_t &graph, node_handle_t result, uint64_t bodyOrigin = 0);
+    // dropped on purpose, which declares none). `recordedType` is the checked type of the body's
+    // block when it recorded one; the block's value is that record, so `void` there is a body that
+    // gives no value even when the node its last statement built has a type.
+    void setBodyResult(
+        const compile_graph_ptr_t &graph, node_handle_t result, uint64_t bodyOrigin = 0,
+        Type *recordedType = nullptr);
     /// Reports SemanticDiag::ArgumentNeedsConversion (and aborts) when the arguments of `call`
     /// fit exactly one of `candidates` but for types that leave open what a parameter fixes,
     /// i.e. when writing `as` at those arguments makes the call compile. Returns otherwise.

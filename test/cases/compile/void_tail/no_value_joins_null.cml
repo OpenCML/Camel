@@ -1,0 +1,21 @@
+/// A block that ends in an assignment gives no value, so where a nullable position takes it the
+/// value is null while the write still runs: a plain arm, a `sync` arm, a `match` arm and a loop
+/// body all join as the no-value arm does. The write is read after each one.
+func main() sync {
+    var x = 0
+    let a: int? = if true then { x = 1 } else null
+    println(a ?? -1, x)
+    let b: int? = if false then { x = 2 } else null
+    println(b ?? -1, x)
+    let m: int? = match 1 {
+        case 1 => { x = 7 }
+        case _ => null
+    }
+    println(m ?? -1, x)
+    let d: int? = if true then sync { x = 4 } else null
+    println(d ?? -1, x)
+    let e: int? = if false then sync { x = 5 } else null
+    println(e ?? -1, x)
+    let v: int? = loop for i in 0 .. 3 do { x = i }
+    println(v ?? -1, x)
+}

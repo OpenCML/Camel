@@ -855,10 +855,9 @@ std::optional<node_handle_t> Builder::foldStaticLoopLastOr(const GCT::node_ptr_t
 node_handle_t
 Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::AssignmentForm> store) {
     // A call. `store` says this call is the store a write makes: the two arguments are the cell
-    // and the value, and the result is the cell's new state. Whether a value of this call may be
-    // dropped, and which type an argument is expected to have, is asked of that.
+    // and the value. A write is a statement and gives no value of the program; which type an
+    // argument is expected to have is asked of the store form.
     const bool isAssignment = store == GCT::AssignmentForm::Plain;
-    const bool isWritten    = store.has_value() && *store != GCT::AssignmentForm::Rebuilt;
     // Only the immediate callee of a call, or the target of a `with` binding, reads an explicit
     // type application (`typeApplicationCall_` / `typeApplicationWith_`); an enclosing
     // application's context does not reach the arguments of a call or any other node built under
@@ -5272,16 +5271,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             setNodeStaticCall(targetNode, true);
         }
     }
-    // What an assignment gives where a value is wanted is the value it wrote: the write's second
-    // operand, one data edge (design principles 2.1: the value
-    // and the version are two, and the write itself gives the version -- the cell it writes
-    // into). Written as a statement, or where the position wants no value at all (the last
-    // statement of a `: void` body), the write stands for it: the write is what the statement
-    // does.
-    // Whether this call is the store a write makes (`isWritten`): the plain write, the rebinding to
-    // an in-place operator's result, and a compound one -- but not the whole variable's rebuild a
-    // path write makes, which reads the variable it writes and gives no value of its own here.
-    const bool assignment = isWritten;
     // Whether a value is wanted here: the statement's value is not dropped (`unusedStatement`),
     // and the position is not a `void` one (a body declared `: void` takes its last statement's
     // value in no position -- `visitExecNode` builds it and drops it). A position that declares no
@@ -5290,27 +5279,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // passed it; `expectedValueType_` is nil for the whole of a call (`callScope`).
     const bool valueWanted =
         !unusedStatement && !(expectedResult != nullptr && isVoidGraphExitType(expectedResult));
-    if (assignment && valueWanted && normInputs.size() == 2) {
-        // What the position takes is the value the write wrote -- the write's second operand, one
-        // data edge, no read of the cell and no new anchor. The write is an effect of its own and
-        // the value is not it, and nothing else in the graph depends on the write here, so the
-        // value is handed on behind a gate whose other input is the write: that is what makes the
-        // write run where the write's version has no reader of its own.
-        node_handle_t value = normInputs[1].node;
-        node_handle_t gate  = currGraph_->addGateNode(nodeTypeOf(value));
-        linkNodes(LinkType::Norm, value, gate);
-        // The write is what the gate waits on. In a `sync` block that wait is a chain link
-        // (docs/design/graph-model/model.cn.md 5.3). Outside one there is no chain to be a link of,
-        // and the control edge the kind still gives is what makes the write run where the value it
-        // wrote has no reader of its own.
-        if (synced_) {
-            writeSyncLink(lastSyncedNode_, gate);
-        } else {
-            writeOrderLink(targetNode, gate);
-        }
-        LEAVE("LINK");
-        return gate;
-    }
     LEAVE("LINK");
     if (packedCall && callReturnsValue && valueWanted) {
         // The value the position takes is the call's return value, the first part of what the

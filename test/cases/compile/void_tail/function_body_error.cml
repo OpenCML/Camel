@@ -1,0 +1,7 @@
+/// A function that declares a value and ends in an assignment: an assignment is a statement
+/// with no value (design principles 3.5; statements 4), so the body gives nothing. The report
+/// names the body and the declaration, and its help says to write the name again at the end.
+func main() => int {
+    var n = 0
+    n = n + 1
+}

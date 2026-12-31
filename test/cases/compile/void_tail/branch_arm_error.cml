@@ -1,0 +1,8 @@
+/// Both arms of a value branch end in an assignment: an assignment is a statement with no
+/// value (design principles 3.5; statements 4), so the arms give `void` and the branch cannot
+/// enter an `int` position.
+func main() sync {
+    var n = 0
+    let x: int = if true then { n = n + 1 } else { n = n + 2 }
+    println(x)
+}
