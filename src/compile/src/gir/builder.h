@@ -6993,6 +6993,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
             /// record a hit reads before it applies them to the declarations.
             std::vector<camel::compile::cache::UnitGraphEffect> effects;
             camel::compile::cache::UnitBody body;
+            /// What each graph of the body captures, read by the trial that accepted the body at
+            /// the unit's declaration: a build of a program of its own hands these names to the
+            /// graphs the body loads into it.
+            std::vector<std::vector<std::string>> takenCaptures;
             /// What stopped the writer from recording the unit, in its words: the export
             /// interface the unit's bodies leave (the interface a hit replays), the interface its
             /// declarations had before the bodies, and the recorded bodies' signatures and

@@ -2665,46 +2665,66 @@ bool Builder::takeContextUnitBodyHit(ModuleUnit &unit) {
     if (bodyDeclared == 0 || bodyDeclared != declaredDrafts.size()) {
         return false;
     }
+    // A hit states the facts the body's graphs and interface were written from: a body whose
+    // interface does not decode, whose captures do not trial-load, or whose record cannot state
+    // the facts of the declarations this program made is no hit, and the unit is declared and
+    // built from its tree or its source instead.
+    camel::compile::cache::UnitInterface iface;
+    std::string ifaceDetail;
+    if (!camel::compile::cache::decodeUnitInterface(hit.body.interfaceBytes, iface, ifaceDetail)) {
+        return false;
+    }
+    if (declared.empty() || declaredDrafts.front() == nullptr || rootGraph() == nullptr) {
+        return false;
+    }
+    std::vector<std::vector<std::string>> captures;
+    {
+        std::string why;
+        if (!trialLoadCachedBody(
+                hit.body,
+                declared.front(),
+                rootGraph()->graphId(),
+                captures,
+                why)) {
+            return false;
+        }
+    }
+    // The trial reads captures for every graph the body carries; the instance graphs of the second
+    // segment take theirs where the encode binds the instance, at the number the instance table
+    // gives it, and this build hands back the captures of the unit's declared graphs only.
+    captures.resize(declaredDrafts.size());
+    // The effects the record settled for the declared graphs are applied to this program's
+    // declarations as the context's program applies them to its own: the body the encode loads
+    // is the one they were settled for.
+    camel::compile::cache::UnitRecord record;
+    record.effects = hit.effects;
+    std::vector<PreparedGraphEffect> prepared;
+    std::string effectWhy;
+    if (!prepareCachedGraphEffects(identity, iface, record, declaredDrafts, prepared, effectWhy)) {
+        return false;
+    }
     auto &info                  = program_->cacheUnits_[&unit];
     info.hit                    = true;
     info.body                   = hit.body;
+    info.takenCaptures          = std::move(captures);
     info.effects                = hit.effects;
     info.graphShape             = true;
     info.effectsReady           = true;
     info.arrangementReady       = true;
     info.arrangementFingerprint = arrangementFingerprintOf(info.effects);
     info.interfaceBytes         = hit.body.interfaceBytes;
-    // The effects the record settled for the declared graphs are applied to this program's
-    // declarations as the context's program applies them to its own: the body the encode loads
-    // is the one they were settled for.
-    camel::compile::cache::UnitInterface iface;
-    std::string ifaceDetail;
-    if (camel::compile::cache::decodeUnitInterface(info.interfaceBytes, iface, ifaceDetail)) {
-        info.interfaceFingerprint = camel::compile::cache::interfaceFingerprintOf(iface);
-        info.interfaceReady       = true;
-        camel::compile::cache::UnitRecord record;
-        record.effects = info.effects;
-        std::vector<PreparedGraphEffect> prepared;
-        std::string effectWhy;
-        if (prepareCachedGraphEffects(
-                identity,
-                iface,
-                record,
-                declaredDrafts,
-                prepared,
-                effectWhy)) {
-            for (PreparedGraphEffect &effect : prepared) {
-                effect.graph->setResources(effect.resources);
-                if (effect.setExit) {
-                    effect.graph->setExitType(effect.exitType);
-                }
-                effects().freelyArrangedGraphs_[effect.graph] = effect.freelyArranged;
-                // The context's program settled where each callee's result comes from and what
-                // it allocates before its bodies were built; a caller here reads the same facts
-                // from the body it takes, before any of its own bodies are built.
-                effects().bodyFactsGraphs_[effect.graph] = effect.bodyFacts;
-            }
+    info.interfaceFingerprint   = camel::compile::cache::interfaceFingerprintOf(iface);
+    info.interfaceReady         = true;
+    for (PreparedGraphEffect &effect : prepared) {
+        effect.graph->setResources(effect.resources);
+        if (effect.setExit) {
+            effect.graph->setExitType(effect.exitType);
         }
+        effects().freelyArrangedGraphs_[effect.graph] = effect.freelyArranged;
+        // The context's program settled where each callee's result comes from and what it
+        // allocates before its bodies were built; a caller here reads the same facts from the
+        // body it takes, before any of its own bodies are built.
+        effects().bodyFactsGraphs_[effect.graph] = effect.bodyFacts;
     }
     // The unit's function declarations are placeholders: their bodies are the body this
     // program loads when it is encoded, at the numbers the declarations hold. A caller that
@@ -2742,23 +2762,15 @@ bool Builder::buildUnitWithTakenBody(ModuleUnit &unit) {
         }
         declaredDrafts.push_back(match);
     }
-    // The capture names the body records for its declared graphs, read from the body alone:
-    // the context's program read the record, and this program takes the names from the body it
-    // already has, without asking the cache again.
-    std::vector<std::vector<std::string>> bodyCaptures;
-    if (!declared.empty() && declaredDrafts.front() != nullptr &&
-        programAssembly().root != nullptr) {
-        std::string why;
-        if (!trialLoadCachedBody(
-                found->second.body,
-                declared.front(),
-                programAssembly().root->graphId(),
-                bodyCaptures,
-                why)) {
-            bodyCaptures.clear();
-        }
+    // The capture names the body records for its declared graphs were read by the trial that
+    // accepted the body for this program's declarations: a body whose captures no longer match
+    // the graphs is no hit and the unit is built from its tree or source.
+    const std::vector<std::vector<std::string>> &bodyCaptures = found->second.takenCaptures;
+    if (bodyCaptures.size() != declaredDrafts.size()) {
+        program_->cacheUnits_.erase(&unit);
+        return false;
     }
-    for (std::size_t i = 0; i < declaredDrafts.size() && i < bodyCaptures.size(); ++i) {
+    for (std::size_t i = 0; i < declaredDrafts.size(); ++i) {
         DraftGraphBuilder *const graph = const_cast<DraftGraphBuilder *>(declaredDrafts[i]);
         if (graph == nullptr || bodyCaptures[i].empty() || !capturedValues_[graph].empty()) {
             continue;
@@ -4116,12 +4128,24 @@ void Builder::ensurePending(const camel::core::module::Module &module, const std
         return;
     }
     // The unit's source, read once when its first group is asked for: the spans of the pending
-    // rows are offsets into it, and the group of a name is closed by the names the rows' text
-    // writes.
+    // rows are offsets into it, and a group without the text its rows name is no read at all:
+    // the miss is counted and the record's declarations stand.
+    auto sourceUnavailable = [&](const char *detail) {
+        pending.built = true;
+        noteCacheMiss("pending", "source-context");
+        CAMEL_LOG_INFO_S(
+            "Module",
+            "Module '{}' keeps its record's declaration: the pending rows read for '{}' do not "
+            "read back ({}).",
+            module.name(),
+            name,
+            detail);
+    };
     if (pending.source == nullptr) {
         const auto user =
             std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(unit.module);
         if (user == nullptr || user->diagnostics() == nullptr || unit.module->path().empty()) {
+            sourceUnavailable("source-context: the unit has no source context or module path");
             return;
         }
         std::string text;
@@ -4131,6 +4155,7 @@ void Builder::ensurePending(const camel::core::module::Module &module, const std
         } else {
             std::ifstream input(camel::utils::pathFromUtf8(unit.module->path()), std::ios::binary);
             if (!input.good()) {
+                sourceUnavailable("source-context: the unit's source file cannot be read");
                 return;
             }
             text.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
@@ -5751,6 +5776,13 @@ bool Builder::declareUnitFromCatalogueFacts(
                         }
                     }
                 }
+            }
+            // A row that states its function facts states the signature too: a fact row whose
+            // signature does not read back leaves the interface entry unchecked, which is no hit.
+            if (!listed[i].text && signature.empty()) {
+                return decline(
+                    "the function row '" + name + "' states no readable signature",
+                    "signature");
             }
             expected.push_back({name, signature, static_cast<std::uint32_t>(i)});
         }
