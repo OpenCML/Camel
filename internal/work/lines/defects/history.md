@@ -3137,3 +3137,36 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 - 1348 改名改主：泛型调用读记录（1279 五笔）弄错嵌套求导与闭包调用，归 1279 原车道 lane-kernel-tidy；修好后 1279 五笔连修复整笔重交，交回前按 151 ① 点名求导全部计划。lane-grad-slow 二分做到出错那笔就停、证据交 lane-kernel-tidy，然后回 1280。方向（决策者读码）：4bb004b6dd 给 lambda 构建另抄一份签名；四条崩溃都在“元组里两个同签名闭包”，先看两个闭包是否拿同一份实例或同一份就地改写的类型。
 - 1343 根因（lane-graph-fuse 查图+inline 调试；D-151 ④ 的 setBodyResult 假设被推翻）：0c 初图 captured/two_ref 的 `__g_57__` 尾写都有 EXIT 边（`N04=state:set -> O02 [EXIT]`），不是 setBodyResult 缺出口 GATE；内联 f 时 bodyHasChain=false、callHasChainPlace=true，body 写是 14，但 result.valueExit=17(DATA) 被 callDropsBodyValue 换成 void 常量、anchor=18(GATE) 链在常量上，读只跟常量走、真写只剩 ORDER → 丢边处在 `draft_inline.cpp` 的 `spliceChainAnchor`（callDropsBodyValue 时链位应接 `result.ctrlExit` 不是 valueExit）。两例同一根因；0c tip c1ce93efd0 四后端 8/8 PASS（run 20261231_182940_47776_k3ck）。未改 setBodyResult/DCE，未去掉 overwriting。
 - grad_vmap_f×4：428 表无、428 在 65818 绿；1269@a056 绿、1269@11af 红；干净 4677865 的 4 计划 fast run 绿 → 决策者裁：按落点二分（1265、1317、批八、批九之一）只点名那一份；查出哪笔前不起 429。A/B（干净 e119 vs 1269@e119）在跑。
+
+## 2026-12-31T18:40+08:00 B16 二分收敛到 1279 第一笔 8ed49c3c31；tuple/grad_vmap_f 口径校正
+- lane-grad-slow 同一 4 计划四后端 190 cases 逐名同 18 红（B16+two_loops×2）：4bb004b6dd（0c485+五笔1279）红；7a54ed0891（前四笔）红；7c8e03afef（前三笔）红；**8ed49c3c31（0c485+仅第一笔）红**（run 20261231_182848_49856_gmyu）→ **根在 1279 第一笔**“builder 改用 checker 记录的 generic 调用实例 bindings/type/body”（只改 builder.h+builder_generics.cpp）；a6a16cc2c8/7c8e03afef/7a54ed0891/4bb004b6dd 四笔非因，4bb004 的 lambda 各建签名无责。
+- 按 D-153：lane-grad-slow 在 8ed49c 停（单点开关 recordedBindingsUsed=false + GIR 对比结果一并交），证据发 lane-kernel-tidy，回 1280；lane-kernel-tidy 暂停 1339 addArm、接 1348（改名：泛型调用读记录弄错嵌套求导与闭包调用），修好后 1279 五笔连修复整笔重交。
+- 口径校正：clean e119 的 4 计划 18 红=B16 逐名（含 `jvp_closure_call.tuple_closure_pair_same_signature`×4）+two_loops×2（seat-1 revert-1281 枝）→ **tuple×4 在 e119 仍红，1269@11af PASS 是因为 11af 早于 1279（65818），不是 1269 修的**；clean e119 的 4 计划 18 红里**没有 grad_vmap_f**（428@65818 也绿，1281 不在因；1216 -Changed 选区未选 compositions/jvp/lifted，缺席不算证据）→ **grad_vmap_f×4 归 1269 枝自身**，A/B 补证后在 1269 内修、不另开卡；查出前 429 不起。
+
+## 2026-12-31T18:43+08:00 事实更正：11af 含 1279；tuple 账待 A/B；1343+1340 已单笔
+- seat-2 验 `git merge-base --is-ancestor 65818f32aa 11af01b85a` = rc=0 → **11af 含 1279**；我先前“11af 早于 1279、没有 B16”的说错，作废。4677865 原样 18 红说明 11af 代码上 B16 全红（含 tuple×4）。故 `1269@11af` 的 tuple×4 PASS 要么是 1269 枝改动修绿、要么 SIGABRT flaky；以 lane-exec-unify 的完整 4 计划 A/B（干净 e119 vs 1269@e119 fa52404fb1）为准，同时判 grad_vmap_f（在 1269 内修）与 tuple×4（1269 修绿则记功、B16 崩溃账分开；flaky 记读数）。B16 根因/崩溃账仍按 D-153 归 1279。
+- 批十组件到位：revert 枝 `598f985d2f`（基 6cf46a，+156/−415）+ 1343/1340 单笔 `1452be738c`（基 6cf46a）。revert 提交信息含探针句“This branch is a probe and is not to land.”，已让 seat-1 落前本地重写（枝未推）。
+
+## 2026-12-31T18:47+08:00 16 底红核对：只剩 1343（8 条）
+- 1337 的 B 读数（decorators+effects_syntax+unwrap，四后端）：222/214/8，8 红全 1343（callback.captured_handle_through_the_optimizer 与 callback.two_references_write_one_object_opt ×4，期望 “1 5”/“3” 实得 “1 1”/“1”）；**1342 blocks×4、1344 unwrap×4 已 PASS**（unwrap 38 条全 PASS）→ 428 的 16 底红只剩 1343 这 8 条等待批十。
+
+## 2026-12-31T18:49+08:00 1348 接手：lane-kernel-tidy 已绑 1348，在 8ed49c 记录路径三刀定位
+- lane-kernel-tidy 已绑 dev/C-1216-1348/lane/C-1216-1348-generic-call-fix（基于 6cf46accc6，含 1279 五笔）；收齐 lane-grad-slow 证据（根因锁 8ed49c3c31 记录路径；recordedBindingsUsed=false 时 B16 全绿）；正在三刀定位 recordedBindings/recordedBody/recordedType 并修。
+- 交回枝注意：批十先 revert 1279（c299b885dd），交回须以批十落点 T 为基：`git revert c299b885dd` 重放五笔 + 修复（否则合并基=6cf46a，五笔不重放）；已告知。
+
+## 2026-12-31T18:47+08:00 revert 1279 读数：B16 16 条四后端全绿，two_loops×2 仍旧红；批十起编
+- revert-1279 枝四计划四后端（run 20261231_183548_48756_43km）：190/188/2；B16 全 PASS（逐名）；两红=autodiff.two_loops.{nvm,fvm}（427 旧红，1280 的）；BUILD_EXIT=0。→ B16 归 1279 的归因与修复路径定案；批十=c299b885dd+d52ddad3ac，1343 两例待批十读数确认。
+
+## 2026-12-31T18:52+08:00 1284 第三形状：派生函数类型 open（非 recordedType/fillOpenResources 单处）；停等裁
+- lane-rule-engine-b：交回 #1 `lane/C-1216-1284-opt-inline-order`@`9d8d5ffb5a`（基 e119a，2 笔；-Changed run 20261231_183138_18716_rzrg 1300/1231/17/52/4，NEW=12 全 1279/1348 底红；点名集 run 20261231_184424_15248_npst 896/824/20/52/4 = 底 16+two_loops 2+struct_weight 2；原例 `camel_inline.fs_copies_order` 仍红 PassEffectBeyondType node 361 of main）已交 seat-1/2，入批十一候选（卡仍开，第三形状未完）。注：交回信里 -Changed run id 曾笔误，正确 20261231_183138_18716_rzrg。
+- 第三形状（不是“opt::cse F 取声明 open”）：探测 `probe_value_clause.cml` 中 F 检查阶段已纯（`ge :: <m: float[3]> (x) => float pure`、`opt::cse<...pure>`、`with_grad<...pure>` 均纯），但**派生函数类型本身 open**：g3 返回 `ValueAndGradient<F>` open、g3n1 `first_with_as_param` open、g3n4 `split_transpose` 的 forward 自己无子句；`Jvp<F>/FirstWithAsParam<F>/ValueAndGradient<F>/Vjp<F>` 在 types.cml 258-305 open 声明。原因链：split 的 forward 由 `splitOperatorSignature` 从参数类型 `Jvp<F>` 算（`liftSignature` 给且 open）；`graphArgumentType` 对 LINK 实参只读 record 的 graphSignature exit type（open 函数型，`bodyFunctionOf(LINK)`=nullptr）；闭包图签名取检查期 recorded 的 open 闭包类型 → builder 的 recordedType/fillOpenResources 在已发布值处找不到实值子句可填（cse/with_grad label 已纯，闭包图仍 open）。原例同形：step_cost PICK 与 step 端口 open `<__pack_0_0: Net> (...)=>(float,Net)` → 推断 uses any unknown → fs_copies_order 红。
+- 已请决策者裁（D-150 说修在 recordedType/fillOpenResources 单入口，现证据表明不够）：A 在“由 F 派生函数类型”唯一入口（类型函数应用/泛型替换/adoptCallbackClauses）让派生函数类型 open 子句取 F 的资源；B liftSignature+types.cml 展开显式带资源（动“声明 open”契约）；或点名现成入口。我的默认：入口单一则 A。lane 先备 probe/最小例与新枝（从 e119），等裁再动类型层。
+
+## 2026-12-31T18:53+08:00 D-1231-154：1284 第三形状走 B（写明关系），不走 A；已转 lane
+- 决策者：A 不成立（Pullback<F> 也由 F 派生但不访问 F 资源；给派生都填 F 资源会填错且把关系藏在规则里）。走 B：类型里引用类型参数，`uses F` = 函数类型 F 的资源，与已有 `uses 形参名` 同一条规则（6.6 已补，随 fsh-dev 推）。① types.cml：Gradient/ValueAndGradient/Vjp/GradientAndAux 写 `uses F`；ValueAndGradientAndAux 经别名自然得到；Pullback 写 `pure`；F 子句开放时 `uses F` 仍开放（现有 is_same 例子不变）。② 原生类型函数 Jvp/FirstWithAsParam 等在算类型处（liftSignature 与同类）抄 F 子句；split/transpose 按前两处已定的办。③ 检查器在解析 `uses` 形参名的同一处认 `uses F`（类型参数代入后是函数类型取子句，不是函数类型按名拒；与别的位置一起替换）；不新开入口、不在 with_grad/opt::cse 特判。④ “声明保持开放当契约”不再用。判据：原例绿；最小例两（纯 F 派生仍纯；写 console 的 F 派生带 console 而 pullback pure）+ 一例类型参数不是函数时报错。#1 照常进批十一。
+
+## 2026-12-31T18:53+08:00 关卡 C-1216-1343（01e557730c）：批十 01e557730c 落（d52ddad3ac 单笔）：inline spliceChainAnchor 在 callDropsBodyValue 时链位接 result.ctrlExit；两例四后端 8/8 绿；未动 setBodyResult/DCE/overwriting
+
+## 2026-12-31T18:53+08:00 批十落 01e557730c：1343/1340 关，B16 随 revert 1279 清
+- 批十（`01e557730c`，merge 16bcb36721+c299b885dd revert 1279 与 d52ddad3ac 1343/1340）：1343（callback captured_handle/two_ref×4+4）与 1340（资源写两处）落；两卡已关。A16（callback×8）清；B16（16 条）随 revert 1279 撤（1348 修后五笔重放+修复）。
+- 1280（lane-grad-slow）在“撤 1279+1281 在底”上 3 行 12 条四后端全绿（含 two_loops×2、struct_weight×2、open_shape 引擎零轮红消；run 20261231_185044_17868_e5x1；阳性对照）；枝 7c20198890 基 c299b885dd，等批十落点换底重取 -Changed。

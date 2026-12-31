@@ -667,3 +667,16 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - 开卡：language C-1216-1352（删 view：先交清单，接不住的先报决策者、不自加写法；.cml view 块 0、四后端同绿、净行数为负）、C-1216-1353（对现行规格交图编辑差额清单再分段）。lane-nvm-residual 先做 1351（D-152），再做 1352/1353。
 - 只读预备（lane-nvm-residual）：160 个含 view 块用例中 133 个 view-only、27 个 edit/view 混合；view-only 大头 modules/rules/*（借 view 读图）、compile/edit_view* 约 20；graph.cml 已有 name/size/recursive/sequence_use/effects 的 ::<F> 事实读法，但 nodes(g)/graphs(g)/inputs(n) 等要 Graph 句柄的读法没有 ::<F> 形式（view d = f { } 是“把函数当 Graph 读”的唯一入口，graph_function/reads.cml、graph_facts.cml 这样用）→ 三类去向须在清单里定：改 ::<F> 事实函数、移到 edit/规则、纯测 view 语义/报错的删或改拒绝。
 - 1283/1337/1216 交回读数底旧：车道换底到 e119a924bc（代码尖）/1fe9 重读，批十一再入（D-151/D-153）。
+
+## 2026-12-31T18:48+08:00 1283 换底重读绿（dcbe331c54）；入批十一
+- 1283 rebase 87e47fc8d8 → `dcbe331c54`（基 1fe9609b58d，range-diff 1:=1:，树净；现尖 6cf46a 只多 internal 记录）；merge-tree vs 1fe9 rc=0（树 c469a418）。
+- 新底读数：onnx_loop_collect -Tier all 10/10（run 20261231_184120_23008_ypim，含 while_ort/forward_main.ort）；onnx 点名 slow 7/7（run 20261231_184159_40680_86j9）；-Changed 2970/1370/3/1597 NEW 0（3 红均 427 TSV：block_scheduler.the_block_answers_through_a_scheduler、block_identity.a_body_names_its_content、onnx.export_each_if；unwrap 新底已绿；选 103 计划非整层）；AST 2/2（run 20261231_184240_17152_ovw2）、ast-hashes 两行不变（d6e0a2ec36ce2291 for_while_collect、47ec9212291ceff7 ort_while_collect）；guards 0（internal 84396 行/294 文件；operator URI 143 at baseline）、doc-links exit 0、traces 1 commit/1 read/0 unread；规则 29/30 同前次、无新增期望改动。旧底 87e47fc8 读数作废。
+- 入批十一（seat-2 备）；1332 仍等 850；P183 未接。
+
+## 2026-12-31T18:47+08:00 1337 换底重读绿（c7ad5922b5）；入批十一；16 底红只剩 1343
+- 1337 rebase 54145a534b → `c7ad5922b543751a284ca5e9a677bb15bcff1372`（基 1fe9，range-diff 1:=1:，树净；1fe9..HEAD 33 文件 +1047/−221 只本题文件）；merge-tree vs 6cf46a rc=0；旧底读数作废。
+- 新底读数 A（run 20261231_183217_34324_8trf）：点名 3 计划 fast 186/168/0/18（jit,nvm,prl skip）exit 0、reds 0；checks 4/4；camel_inline 16/16 + 4 条 rules.pack_* + ast_record_changed PASS；AST 6767 0 stale；provenance c7ad5922b5 clean。
+- B（run 20261231_184244_21664_rlsq，decorators+effects_syntax+unwrap，-Backends all）：222/214/8，8 红全 1343（callback 两例×四后端）；**1342 blocks×4、1344 unwrap×4 已 PASS**（unwrap 38 条全 PASS）→ 16 底红只剩 1343 8 条。guards 0/0/0/0（internal 84396 行）、traces 0、links 54、grammar/catalog 绿、diff-check rc=0；无 cancelled/未跑完 run。
+- 入批十一（seat-2 备）；-Changed 6841/6950 整层归 427 判据保留说明。
+
+## 2026-12-31T18:53+08:00 关卡 C-1216-1340（01e557730c）：批十 01e557730c 落（d52ddad3ac 同笔）：资源读写两处（builder_resources.cpp 81 行）+ 两最小用例，四后端绿；未改 overwriting 声明

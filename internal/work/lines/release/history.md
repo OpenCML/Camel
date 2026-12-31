@@ -1650,3 +1650,37 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 ## 2026-12-31T18:40+08:00 批十＝revert 1279 整笔 + 1343（D-1231-153）
 - 批十（seat-1）：最前放 revert 枝，把 65818f32aa 整笔 `git revert -m 1`（1279 五笔一起）在现尖 `1fe9609b58d`（或 67047）上起枝；编译 + 点名 4 计划四后端（B16 全绿、two_loops×2 旧红）→ 即编；**1343 交回就一起编**；若 1339 ①②/1344 依赖编不过报缺的名字。seat-2 备批十一：1339 四修+addArm（kernel-tidy 转去 1348 后 addArm 暂缓）、850、1269、1216、1284、1341、1347 单元2、1337、1283（换底重读后）等。
 - revert-1281 枝（01378fab）作废备查；远端 lane 枝已删。18:03 取消那趟白编 1 次（63 s build/158 s 墙）账记排批人。
+
+## 2026-12-31T18:40+08:00 文档批 6cf46accc6 落；批十/十一就位
+- 文档批 6cf46accc6（纯 internal/work+card：18:30/18:40 记录、1351/1352/1353 开卡、1348 改名、线 next）已推；internal 84460 行/294 文件。
+- 批十（seat-1）= revert 1279（65818f32aa 整笔，在最新尖起枝；编译+4 计划四后端 B16 绿、two_loops×2 旧红→即编）+1343（lane-graph-fuse 换底新尖+1340 后交回，交回即一起编）；若 1339 ①②/1344 依赖编不过报缺 name。批十一（seat-2）备：1216@3ec33a437b（e119 读数齐）、1284@9d8d5ffb5a、1339 四修（lane-fmt）、1337@c7ad5922b5、1283@dcbe331c54、1341、1347 单元2、850、1269（grad_vmap_f 修）等。
+
+## 2026-12-31T18:43+08:00 批十就绪：revert 598f985d2f（改信息后）+ 1343/1340 1452be738c
+- revert 枝 `lane/C-1216-1348-revert-1279` 尖 `598f985d2f`（基 6cf46accc6，`git revert -m 1 65818f32aa`，4 文件 +156/−415）；读数 run `20261231_183548_48756_43km` 排队。提交信息里的探针句已转 seat-1 本地重写（未推，可改写；无 trace）。
+- 1343/1340：`lane/C-1216-1340-resource-writes` 尖 `1452be738c`（单笔含 1343+1340，基 6cf46accc6）；批十=这两枝，seat-1 编；若 revert 后 1339①②/1344 依赖编不过报缺的 name。
+- 批十一（seat-2）备：1216@3ec33a437b、1284@9d8d5ffb5a、1337@c7ad5922b5、1283@dcbe331c54、1341、1347 单元2、1339 四修、850、1269（grad_vmap_f 修）。
+
+## 2026-12-31T18:47+08:00 批十用 1343/1340 新尖 d52ddad3ac（1452be738c 作废）
+- seat-2 预检：revert-1279 `598f985d2f` merge-tree rc=0（树 b80ccf8bf987）、traces 1/0；1343+1340 枝尖 18:42 重写为 **`d52ddad3ac`**（基 6cf46accc6，单笔，9 files +147/−43，比 1452be738c 多改 draft.h/draft.cpp），merge-tree rc=0（树 3cf55735620e）、traces 1/0。**批十用 d52ddad3ac**，已告 seat-1/2；1452be738c 作废。
+
+## 2026-12-31T18:48+08:00 批十一候选 +1283（dcbe331c54 新底绿）
+- 1283@`dcbe331c54`（基 1fe9；树净）：onnx_loop_collect 10/10、onnx slow 7/7、-Changed 2970/1370/3/1597 NEW 0、AST 2/2、guards 0、doc-links/traces 齐；已转 seat-2 入批十一候选。
+
+## 2026-12-31T18:46+08:00 revert-1279 枝 amend 为 c299b885dd；批十读数在跑
+- seat-1 把探针提交信息 amend 掉：revert 枝新尖 **`c299b885dd`**（基 6cf46a，diff 不变 4 文件 +156/−415，trace 1 笔 0 trace，树净）；正文“整笔撤 65818；等回归修好五笔一并重放”。
+- 1343+1340 `d52ddad3ac` 复核：单笔基 6cf46a、9 文件 +147/−43（draft.h 7、draft.cpp 10、draft_inline.cpp 10、builder_resources.cpp 81、两新例+计划+AST+docs）、fn-values-r2 树净、merge-tree vs 6cf46a rc=0 树 3cf55735620e。
+- revert 四计划读数：build 完、tests 在跑（autodiff_library_reverse 前几条 PASS）；出来即编批十（c299b885dd + d52ddad3ac）。1283 交回（dcbe331c54 新底绿）归批十一。
+
+## 2026-12-31T18:47+08:00 revert-1279 四计划读数达标 → 批十起编
+- run `20261231_183548_48756_43km`（release，树 1fe9+revert；build 137 s、test 52 s）：**BUILD_EXIT=0**（1339①②/1344 无缺名）；**[SUMMARY] total 190 / pass 188 / fail 2**，两红=**`autodiff.two_loops.{nvm,fvm}`**（427 旧红）；**B16 16 条全 PASS**（grad_of_grad_quartic、tuple_closure_pair_same_signature×4、lifted_member_call 6 含 hessian、refuses_nested_grad×4，四后端）；checks：ast-hashes 0、doc-links 0、gate-static 0；process-traces report-only 红（1083 条既有树文本/0 commit message，历史既有，不决断）；provenance tip 91d58ffe16（amend 前同树）。
+- 条件满足 → seat-1 **即起批十**：`c299b885dd`（revert 1279，最前）+ `d52ddad3ac`（1343+1340）。等落点与读数。
+
+## 2026-12-31T18:52+08:00 批十在编；1284 #1/2 入批十一候选
+- 批十（revert c299b885dd + 1343/1340 d52ddad3ac）18:50 起 build 中（seat 6cf46a 干净）。
+- 1284 #1/2 `9d8d5ffb5a`（基 e119a，2 笔）：-Changed 1300/1231/17/52/4，NEW=12 全为 1279/1348 底红；点名集 896/824/20/52/4；原例 fs_copies_order 仍红（第三形状待裁，卡开）；入批十一候选。
+
+## 2026-12-31T18:53+08:00 批十落 01e557730c（revert 1279 + 1343/1340）；1343/1340 关
+- integration 尖 **`01e557730c`**（merge parents `16bcb36721` + `d52ddad3ac`；16bcb36721=merge revert 枝 c299b885dd）；c299b885dd/d52ddad3ac/16bcb36721 均在链上；编译批过、已推。
+- 关 C-1216-1343（defects：inline spliceChainAnchor 链位接 ctrlExit，两例四后端 8/8；未动 setBodyResult/DCE/overwriting）与 C-1216-1340（language：资源读写两处 + 两最小用例；未改 overwriting 声明）——均以 01e557730c。
+- 批十清账：A16=1343×4+two_ref×4 清（1342/1344 批九已清）；B16=1279 五笔随 revert 撤（1348 归 1279 车道修，修好五笔重放+修复）；grad_vmap_f 1269 枝自身修；429 待 grad_vmap_f 清。
+- 另：DM 推了 fsh-dev（856d7560325..c9d92d312cb，含 6.6 资源子句句与参照），按快车道由合并位落，未动代码；批十一备 1337/1283/1216/1284/1339 四修/850/1269/1341/1347 单元2/1280/1291 等。
