@@ -1184,3 +1184,8 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-31T08:20+08:00 68k 落 1315（`8a68b5202ea1`，批合并 `08467cf6d650`）；1315 卡关
 - 1315（lane/C-1216-1315-vmap-array-sum@`0498026c1e`，底 `06386414d6`，2 笔，6 文件）：build 127.0 s、regen 119.0 s；首推 `08467cf6d650` 被拒，并入新到 `955c37aa09f9`（关 1273/开 1321 卡/记 1269/850/1318）后重推成功；**落 `8a68b5202ea1`**（parent `955c37aa09f9` + 批合并 `08467cf6d650`；1315 尖 `0498026c1e` anc rc=0）；merged 1、skipped 0；moved-entries 9220→9221（+1 例）；**1315 卡关**。
 - 下一步：68l 等 1269/1321/1246 第一笔/1301/1320/1254/1279/1154/850 交回；1318 第五笔（D-1231-62）等决策者；1218/1316 在跑。
+
+## 2026-12-31T09:31+08:00 D-1231-73/74/76；850 阶段②③ 落片；1323 不做
+- 850：阶段② `ce3b3751f9`（三数 0 行种 / 删手写 1 处 11 行 / 剩 6；旧路 `bindLoopState(Home,k==1)`→`loopStateComponent(loop,frame,0)`；新拒 `loop-deliver-plain-state`）；阶段③片1 `f450f1f063`（containerSlotOf components moment=stateSlot、delivering components 去掉 round copy/exit move 改 exit Drop、loopEnd 值元组写全成员；p_d1 `(xx, 2)`、p_h2 rows 33 passed yes）；片2 `48e237bbd2`（k==1 普通值 delivering Word 行；收窄 `loop-deliver-plain-state` 到只剩 k>1 全 plain 元组；pc9 33 plan 全 `passed yes`/`reason none`，f2/f3/collection 原拒现身行走；p_j1b rows 44、p_j1c rows 7；三数 0/0/6）。
+- D-1231-73/74 状态字规则（普遍；每分量一格槽住端口槽；k>1 全 plain 元组不许每轮 Make 重建；收集侧同样改；交回前 `loop-deliver-plain-state`=0、拒绝种类只减；验收全 plain 元组 count-mode 两档分配不随轮数涨）；D-1231-76：1323 非缺陷（repetition.cn.md:55 if 不成立那轮不交值不改状态→`a` 永 1→无穷循环，四后端超时对）；p_k2 用例改写 `loop a=0,b=1 for i in 0..6 while a<4 if i%2==0 do (a+1,b+2)`（nvm `k2 [(1, 3), (2, 5), (3, 7)]`），D-1231-73「合法程序卡死」作废。
+- 下一步：850 第 2 条（k>1 全 plain 元组端口槽只搬字→删拒绝）→第 3 条收集侧→阶段④-⑦；交回前整理 1–2 笔。

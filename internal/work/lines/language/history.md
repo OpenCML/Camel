@@ -571,3 +571,6 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 
 ## 2026-12-31T05:34+08:00 C-1216-1154 交回（D-1231-41(3)，05:30 停手；C/B 未消、不合、不登记已知红）
 - 枝 `lane/C-1216-1154-read-dependency`@ WIP `3cc4a2c0c7`（相对 `2e25bf4213` 4 文件：`chain_place.cpp` 判官收口 +13、`draft.cpp` `appendWait` 只写 ReadOnWrite、`resources.cpp` −31 转调 facts、`engine.cpp` 收回 123 行与 `6e279c412a` 逐字同）；`draft_inline.cpp` 整回 07ad → 23→39 红 → **本枝拼接承重、不能整段回退**；11 plan×4 后端 535 条 = **511 / 23 / 1 SKIP**；32 NEW 剩 20（A `budget_bound` 2、B `fold_keeps_recursion_arm_effect` 4、C 13、D 3）+`fs_copies_order` 表内已知红；**C 根因**：手换位/擦除时 ReadOnWrite 读者的等待未改指（`takeStatementPlace` :2332 / `handChainPlaceTo` :2159 排除读者、`eraseNode` :2461 只带被删节点自己的等待、`closeChainOver` 承诺的改指无代码；07ad 基线 `setSyncInputs(user,{place.exit})`），最小修法已写明未做；冲突段 `draft_inline.cpp` `resolvePlaceForks` 2583-2680 / `spliceChainAnchor` 2191 / bodyTail 3419 / placeUsers 3647；三选项交决策者（默认保枝 `3cc4a2c0c7`、下窗口改 C 组、rebase 后对 416 表重算）。
+
+## 2026-12-31T09:31+08:00 1154 进展
+- B 例 `fold_keeps_recursion_arm_effect.opt` 红根因 `draft.cpp` `closeChainOver` 丢不可比前驱；修法（appendWait 余者）已批；枝 `f708305383` 有改动；C 组（239）→其余 B→`-Changed` fast 对 421→换底 `4d898316cd`。
