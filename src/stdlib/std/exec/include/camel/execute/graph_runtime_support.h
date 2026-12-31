@@ -289,13 +289,13 @@ const BindTarget *internBindTarget(const BindTarget &target);
 
 /// The function value of `target` with the captures read from `frame` at `valueSlots` in its
 /// closure, capture k in closure slot k. The captures are read as the closure is filled, so the
-/// caller keeps no array of them. When `rootSlot` names a slot, the function is put there first, so
-/// the function and the closure it holds stay reachable while the closure is filled; `rootSlot` 0
-/// names no slot.
+/// caller keeps no array of them. The function is returned filled and is not written into any slot
+/// here: filling stores and retains only, so it allocates nothing and reaches no collection point,
+/// and the caller writes the result slot after this returns. A capture whose source is the result
+/// slot therefore still reads the value from before the bind.
 Function *makeBoundFunction(
     const BindTarget &target, camel::core::context::Frame &frame,
-    std::span<const camel::runtime::gc_data_idx_t> valueSlots,
-    camel::runtime::gc_data_idx_t rootSlot = 0);
+    std::span<const camel::runtime::gc_data_idx_t> valueSlots);
 
 void fillFrameForDirectInvoke(
     camel::core::context::Frame *from, camel::core::context::Frame *dest,

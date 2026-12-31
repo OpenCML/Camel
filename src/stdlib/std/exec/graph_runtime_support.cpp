@@ -1725,8 +1725,7 @@ const BindTarget *internBindTarget(const BindTarget &target) {
 
 Function *makeBoundFunction(
     const BindTarget &target, camel::core::context::Frame &frame,
-    std::span<const camel::runtime::gc_data_idx_t> valueSlots,
-    camel::runtime::gc_data_idx_t rootSlot) {
+    std::span<const camel::runtime::gc_data_idx_t> valueSlots) {
     auto *targetGraph = target.program != nullptr ? target.program->graph(target.graph) : nullptr;
     const camel::runtime::EnvTable *table =
         target.program != nullptr && targetGraph != nullptr
@@ -1738,15 +1737,15 @@ Function *makeBoundFunction(
         camel::core::mm::autoSpace(),
         table);
     GUARD(function != nullptr, "a bind's function value is null.");
-    if (rootSlot != 0) {
-        frame.set(rootSlot, camel::core::rtdata::toSlot(function));
-    }
     if (!valueSlots.empty()) {
         Tuple *closure = function->tuple();
         GUARD(closure != nullptr, "a bind's closure storage is null.");
         const auto *tupleType = function->tupleType();
         // The captures are read from the frame as they are written: the closure is the target and
-        // the writer a construction uses fills it, so neither gathers an array of captures.
+        // the writer a construction uses fills it, so neither gathers an array of captures. Filling
+        // stores and retains only, so no collection point falls between reading a capture and the
+        // caller writing the result slot: a result slot that is also a capture's source still
+        // reads the value from before the bind.
         camel::core::rtdata::writeRuntimeFillSlots(
             closure,
             tupleType,

@@ -1,0 +1,10 @@
+// A loop whose state is a function: each round builds a new closure that captures the previous
+// round's function. The sequence is x+1, x+2, x+3, so the last function called with 10 gives 13.
+// A bind fills its closure before the caller writes the result slot, so a capture that names the
+// loop state reads the function from before the bind.
+
+func main() sync {
+    let fs = loop f = func (x: int) => int { x } for i in 0 .. 3 do func (x: int) => int { f(x) + 1 }
+    let g = fs->last
+    println(g(10))
+}

@@ -1,0 +1,11 @@
+// Two loop states that are functions capturing each other: each round's new f captures the
+// previous g and its new g captures the previous f. Starting from the identity, after three rounds
+// f3(x) = 2x+3 and g3(x) = 4x+2, so the last tuple called with 10 gives 23 and 42.
+
+func main() sync {
+    let states = loop f = func (x: int) => int { x }, g = func (x: int) => int { x } for i in 0 .. 3 do (func (x: int) => int { g(x) + 1 }, func (x: int) => int { f(x) * 2 })
+    let last = states->last
+    let f = last.0
+    let g = last.1
+    println(f(10), g(10))
+}
