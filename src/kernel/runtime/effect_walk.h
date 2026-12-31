@@ -35,10 +35,10 @@ EffectSummary ofNode(const Program &program, const GCGraph *graph, gc_node_ref_t
 /// the same summary without the walk owning the program. The definitions are in
 /// `effect_walk_detail.h`, so a fact kind that computes a summary brings its reader; `effects.cpp`
 /// instantiates the program's own reader for the three entries above.
-template <class Reader> EffectSummary ofGraph(Reader reader, const GCGraph *graph);
+template <class Reader> EffectSummary ofGraph(Reader reader, const typename Reader::Graph *graph);
 template <class Reader>
-EffectSummary ofRegion(Reader reader, const GCGraph *graph, uint32_t region);
+EffectSummary ofRegion(Reader reader, const typename Reader::Graph *graph, uint32_t region);
 template <class Reader>
-EffectSummary ofNode(Reader reader, const GCGraph *graph, gc_node_ref_t ref);
+EffectSummary ofNode(Reader reader, const typename Reader::Graph *graph, gc_node_ref_t ref);
 
 } // namespace camel::runtime::effectwalk

@@ -25,6 +25,8 @@
 #include "camel/graph/graph_view.h"
 #include "camel/graph/oper_shape.h"
 
+#include "graph/node_kind_table.h"
+
 #include <optional>
 #include <span>
 #include <unordered_map>
@@ -86,9 +88,9 @@ inline bool declaresExternalAccess(
     return core::sem::declaresOutside(*facts->resources);
 }
 
-inline OperandClause functionSlotClause(const GCGraph &graph, gc_node_ref_t ref) {
+inline OperandClause functionSlotClause(const camel::graph::Graph &graph, gc_node_ref_t ref) {
     const auto &table       = camel::core::OperatorTable::instance();
-    const core::OperId oper = graph.nodeBodyAs<GCOperBody>(ref)->oper;
+    const core::OperId oper = graph.view().operatorOf(ref);
     const auto *facts       = table.semantics(oper);
     if (facts == nullptr || !facts->resources || facts->resources->functionSlots.empty()) {
         return OperandClause{};
@@ -108,7 +110,7 @@ inline OperandClause functionSlotClause(const GCGraph &graph, gc_node_ref_t ref)
 
 /// The same reading for a call through a function value: the callee is `with` input 0, and its
 /// clause is what the call reaches.
-inline OperandClause callClause(const GCGraph &graph, gc_node_ref_t ref) {
+inline OperandClause callClause(const camel::graph::Graph &graph, gc_node_ref_t ref) {
     return clauseReach(clauseOfCall(graph, ref).clause);
 }
 
@@ -116,20 +118,21 @@ inline OperandClause callClause(const GCGraph &graph, gc_node_ref_t ref) {
 /// (`runtime::nodeMayFault`), asked at the node so a conversion's pair of types is read the way
 /// `core.arrangeable`'s fault term reads it. A caller with no node asks the declaration's half
 /// (`!traits || traits->mayFault`), never a narrower answer.
-inline bool nodeMayFaultAt(const GCGraph &graph, gc_node_ref_t ref, camel::core::OperId oper) {
-    const GCNode *node = graph.node(ref);
-    if (node == nullptr) {
+inline bool
+nodeMayFaultAt(const camel::graph::Graph &graph, gc_node_ref_t ref, camel::core::OperId oper) {
+    const camel::graph::GraphView &view              = graph.view();
+    const std::optional<camel::graph::NodeKind> kind = view.kindOfNode(ref);
+    if (!kind) {
         return true;
     }
     const camel::core::type::Type *source = nullptr;
     if (shapeOfOperator(oper) == camel::ops::OperShape::Conversion) {
-        const auto inputs = graph.normInputsOf(ref);
+        const auto inputs = view.inputs(ref, camel::graph::PortGroup::Normal);
         if (inputs.size() == 1) {
-            const GCNode *input = graph.node(inputs[0]);
-            source              = input != nullptr ? input->dataType() : nullptr;
+            source = view.typeOf(inputs[0]);
         }
     }
-    return nodeMayFault(node->kind, oper, node->dataType(), source);
+    return nodeMayFault(camel::graph::storedKindOf(*kind), oper, view.typeOf(ref), source);
 }
 
 /// The one reading of an operator's effect, over whatever answers what it needs of the node: which
@@ -174,7 +177,7 @@ EffectSummary effectSummaryOfOperatorT(
 /// The reader of the reading above when the caller has no program: the operand clause is the
 /// operator table's and the node's, and nothing else is asked.
 struct NodeOperandReader {
-    using Graph = GCGraph;
+    using Graph = camel::graph::Graph;
     using Node  = gc_node_ref_t;
     OperandClause operandClause(const Graph *graph, gc_node_ref_t ref) const {
         return functionSlotClause(*graph, ref);
@@ -352,12 +355,12 @@ namespace camel::runtime::effectwalk {
 /// The three entry points over whatever walks a graph in place of the program: the walk asks its
 /// reader every question it has about a graph, and a reader that answers through `GraphAccess`
 /// computes the same summary without the walk owning the program.
-template <class Reader> EffectSummary ofGraph(Reader reader, const GCGraph *graph) {
+template <class Reader> EffectSummary ofGraph(Reader reader, const typename Reader::Graph *graph) {
     return detail::EffectWalkT<Reader>{std::move(reader)}.of(graph);
 }
 
 template <class Reader>
-EffectSummary ofRegion(Reader reader, const GCGraph *graph, uint32_t region) {
+EffectSummary ofRegion(Reader reader, const typename Reader::Graph *graph, uint32_t region) {
     if (graph == nullptr || region == 0) {
         return {};
     }
@@ -370,7 +373,7 @@ EffectSummary ofRegion(Reader reader, const GCGraph *graph, uint32_t region) {
 /// the summary of the nodes a round runs. `ofNode` asks this for the loop's own running; the
 /// graph's and a region's summary read the very same nodes in their one walk instead.
 template <class Reader>
-EffectSummary ofLoopRegions(Reader reader, const GCGraph *graph, gc_node_ref_t ref) {
+EffectSummary ofLoopRegions(Reader reader, const typename Reader::Graph *graph, gc_node_ref_t ref) {
     EffectSummary summary;
     for (const uint32_t region : reader.loopRegionsOf(graph, ref)) {
         if (region != 0) {
@@ -381,7 +384,7 @@ EffectSummary ofLoopRegions(Reader reader, const GCGraph *graph, gc_node_ref_t r
 }
 
 template <class Reader>
-EffectSummary ofNode(Reader reader, const GCGraph *graph, gc_node_ref_t ref) {
+EffectSummary ofNode(Reader reader, const typename Reader::Graph *graph, gc_node_ref_t ref) {
     EffectSummary summary;
     if (graph == nullptr || !reader.hasNode(graph, ref)) {
         return summary;

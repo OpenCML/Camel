@@ -52,6 +52,7 @@
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_graph_hold.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/region_roots.h"
@@ -1609,7 +1610,7 @@ slot_t graphOfKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     const camel::runtime::Program *program = owner;
     if (function->envTable() != nullptr) {
         closure = camel::runtime::ProgramHold(ctx, ctx.reserveProgram());
-        closure->holdClosureOf(*function);
+        camel::runtime::ProgramGraphHold(*closure).holdClosureOf(*function);
         closure->setContext(ctx.handle());
         program = closure.get();
     }

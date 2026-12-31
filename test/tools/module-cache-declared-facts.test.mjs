@@ -79,6 +79,47 @@ function phaseRowsOf(stderr, name, detail) {
     return (report.phases ?? []).filter((row) => row.name === name && row.detail === detail)
 }
 
+/** The `cache.*` rows the report holds for one unit, or null when there is no report. */
+function cacheRowsOf(stderr, unit) {
+    const report = reportOf(stderr)
+    if (report === null) return null
+    return (report.phases ?? []).filter(
+        (row) =>
+            row.name.startsWith('cache.') &&
+            (row.detail === unit || row.detail.startsWith(`${unit} `))
+    )
+}
+
+/** Whether a run refused `unit`'s record: no hit row, and a miss or key-mismatch row for it. */
+function refusedRun(stderr, unit) {
+    const rows = cacheRowsOf(stderr, unit)
+    return (
+        rows !== null &&
+        !rows.some((row) => row.name === 'cache.hit') &&
+        rows.some(
+            (row) =>
+                row.name === 'cache.miss' ||
+                row.name.startsWith('cache.miss.') ||
+                row.name === 'cache.keymismatch'
+        )
+    )
+}
+
+/** Whether a run took `unit` from its record only: its hit, no miss, no source row for it. */
+function healedRun(stderr, unit) {
+    const rows = cacheRowsOf(stderr, unit)
+    return (
+        rows !== null &&
+        rows.some((row) => row.name === 'cache.hit') &&
+        !rows.some((row) => row.name.startsWith('cache.miss')) &&
+        !rows.some((row) => row.name === 'cache.keymismatch') &&
+        (phaseRowsOf(stderr, 'parse', unit) ?? []).length === 0 &&
+        (phaseRowsOf(stderr, 'gct', unit) ?? []).length === 0 &&
+        (reportOf(stderr)?.counters?.['cache.miss.facts.declined'] ?? 0) === 0 &&
+        (reportOf(stderr)?.counters?.['cache.miss.facts.record'] ?? 0) === 0
+    )
+}
+
 /** The declaration rows the record of `unit` carries, or null when it wrote none. */
 function rowsOfUnit(dir, unit) {
     const file = path.join(dir, '__cmc__', `${unit}.cmc`)
@@ -304,6 +345,24 @@ check(
         ? `stderr tail ${JSON.stringify(String(redWarm.stderr).slice(-1200))}`
         : `patch ${patchProblem}`
 )
+// The bad record is no record for the body read either: the run that declined its facts also
+// misses its body, compiles the unit from its source and writes the record again, so the run
+// after it takes the unit from the record with no decline.
+const redAgain = patched ? runIn(redDir, ['--time-phases']) : null
+check(
+    'a record whose row does not match its declared interface misses both reads once and the next run is a hit',
+    patched &&
+        redWarm !== null &&
+        redAgain !== null &&
+        redAgain.status === 0 &&
+        redAgain.stdout === '42\n' &&
+        Array.isArray(cacheRowsOf(redWarm.stderr, 'lib')) &&
+        refusedRun(redWarm.stderr, 'lib') &&
+        healedRun(redAgain.stderr, 'lib'),
+    patched && redAgain !== null
+        ? `warm rows ${JSON.stringify(cacheRowsOf(redWarm === null ? '' : redWarm.stderr, 'lib'))}, again exit ${redAgain.status}, rows ${JSON.stringify(cacheRowsOf(redAgain.stderr, 'lib'))}, parse ${JSON.stringify(phaseRowsOf(redAgain.stderr, 'parse', 'lib'))}, counters ${JSON.stringify(reportOf(redAgain.stderr)?.counters)}`
+        : `patch ${patchProblem}`
+)
 
 // A fact function row whose signature entry in the unit's type table is not a function type names
 // no closed signature the interface entry could be checked against: the record is no hit, the
@@ -339,7 +398,7 @@ check(
         String(missingSigWarm.stderr).includes(
             "Module 'lib' is not declared from the facts in its record: the signature of the function 'twice' is not a closed function type."
         ) &&
-        (reportOf(missingSigWarm.stderr)?.counters?.['cache.miss.facts.declined'] ?? 0) >= 1 &&
+        (reportOf(missingSigWarm.stderr)?.counters?.['cache.miss.facts.record'] ?? 0) >= 1 &&
         (phaseRowsOf(missingSigWarm.stderr, 'parse', 'lib') ?? []).length > 0 &&
         (phaseRowsOf(missingSigWarm.stderr, 'gct', 'lib') ?? []).length > 0,
     missingSigWarm === null
@@ -354,6 +413,85 @@ check(
               )
               return `cold ${missingSigCold.status}, patch ${missingSigProblem}, exit ${missingSigWarm.status}, stdout ${JSON.stringify(missingSigWarm.stdout)}, log ${JSON.stringify(at < 0 ? '' : text.slice(Math.max(0, at - 90), at + 220))}, counters ${JSON.stringify(counters)}, report ${JSON.stringify(reportOf(missingSigWarm.stderr)?.phases?.filter((row) => row.detail === 'lib' || row.detail.startsWith('lib ')))}`
           })()
+)
+// The body read misses the same record on the same reason, and the run that missed both writes
+// the record again: the run after it takes the unit from the facts with no parse and no gct row.
+const missingSigAgain = missingSigPatched ? runIn(missingSigDir, ['--time-phases']) : null
+check(
+    'the bad signature entry misses the body read too, once, and the record the source wrote is a hit',
+    missingSigPatched &&
+        missingSigWarm !== null &&
+        missingSigAgain !== null &&
+        missingSigAgain.status === 0 &&
+        missingSigAgain.stdout === '42\n' &&
+        Array.isArray(cacheRowsOf(missingSigWarm.stderr, 'lib')) &&
+        cacheRowsOf(missingSigWarm.stderr, 'lib').some(
+            (row) =>
+                (row.name === 'cache.miss' || row.name === 'cache.keymismatch') &&
+                row.detail.includes("signature of the function 'twice'")
+        ) &&
+        healedRun(missingSigAgain.stderr, 'lib'),
+    missingSigWarm === null || missingSigAgain === null
+        ? `warm ${missingSigWarm === null ? 'not run' : `exit ${missingSigWarm.status}`}, again not run`
+        : `warm rows ${JSON.stringify(cacheRowsOf(missingSigWarm.stderr, 'lib'))}, again exit ${missingSigAgain.status}, rows ${JSON.stringify(cacheRowsOf(missingSigAgain.stderr, 'lib'))}, parse ${JSON.stringify(phaseRowsOf(missingSigAgain.stderr, 'parse', 'lib'))}, counters ${JSON.stringify(reportOf(missingSigAgain.stderr)?.counters)}`
+)
+
+// Another part of the record corrupted: the type-table entry a value row names is put to the
+// entry a function's signature names, so the constant and the declared type disagree while the
+// row text and the fingerprints stay as the run wrote them. The record is no hit for either
+// read, the facts read names the value's constant, the unit compiles from its source, and the
+// run after the rewrite is a hit.
+const valueTypeDir = path.join(work, 'value-type')
+writeFiles(valueTypeDir, { lib: LIB, main: MAIN })
+const valueTypeCold = runIn(valueTypeDir, ['--time-phases'])
+const valueTypeRows = valueTypeCold.status === 0 ? rowsOfUnit(valueTypeDir, 'lib') : null
+let valueTypePatched = false
+let valueTypeProblem = ''
+if (valueTypeRows !== null) {
+    try {
+        replaceBodyTypeEntry(
+            path.join(valueTypeDir, '__cmc__', 'lib.cmc'),
+            'factor',
+            'type',
+            'twice',
+            'sig'
+        )
+        valueTypePatched = true
+    } catch (error) {
+        valueTypeProblem = String(error)
+    }
+}
+const valueTypeWarm = valueTypePatched
+    ? runIn(valueTypeDir, ['-vv', '--time-phases'])
+    : null
+const valueTypeAgain = valueTypePatched
+    ? runIn(valueTypeDir, ['--time-phases'])
+    : null
+check(
+    'a value row whose type entry is not its constant type is refused by both reads, once, and the rewritten record is a hit',
+    valueTypeCold.status === 0 &&
+        valueTypePatched &&
+        valueTypeWarm !== null &&
+        valueTypeAgain !== null &&
+        valueTypeWarm.status === 0 &&
+        valueTypeWarm.stdout === '42\n' &&
+        String(valueTypeWarm.stderr).includes(
+            "Module 'lib' is not declared from the facts in its record: the constant of the value 'factor' is not of the type the row states."
+        ) &&
+        Array.isArray(cacheRowsOf(valueTypeWarm.stderr, 'lib')) &&
+        cacheRowsOf(valueTypeWarm.stderr, 'lib').some(
+            (row) =>
+                (row.name === 'cache.miss' || row.name === 'cache.keymismatch') &&
+                row.detail.includes("constant of the value 'factor'")
+        ) &&
+        (reportOf(valueTypeWarm.stderr)?.counters?.['cache.miss.facts.record'] ?? 0) >= 1 &&
+        (phaseRowsOf(valueTypeWarm.stderr, 'parse', 'lib') ?? []).length > 0 &&
+        valueTypeAgain.status === 0 &&
+        valueTypeAgain.stdout === '42\n' &&
+        healedRun(valueTypeAgain.stderr, 'lib'),
+    valueTypeWarm === null || valueTypeAgain === null
+        ? `cold ${valueTypeCold.status}, patch ${valueTypeProblem}, not run`
+        : `cold ${valueTypeCold.status}, patch ${valueTypeProblem}, warm exit ${valueTypeWarm.status}, stdout ${JSON.stringify(valueTypeWarm.stdout)}, rows ${JSON.stringify(cacheRowsOf(valueTypeWarm.stderr, 'lib'))}, again exit ${valueTypeAgain.status}, rows ${JSON.stringify(cacheRowsOf(valueTypeAgain.stderr, 'lib'))}, counters ${JSON.stringify(reportOf(valueTypeAgain.stderr)?.counters)}, stderr tail ${JSON.stringify(String(valueTypeWarm.stderr).slice(-900))}`
 )
 // The fallback answers from the unit's source when the record does not answer and the source is
 // broken: the errors the run reports are the source's own, not the record's.

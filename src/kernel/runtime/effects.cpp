@@ -39,12 +39,13 @@ EffectSummary ofRegion(const Program &program, const GCGraph *graph, uint32_t re
 
 } // namespace effectwalk
 
-EffectSummary
-effectSummaryOfOperator(camel::core::OperId oper, const GCGraph *graph, gc_node_ref_t ref) {
+EffectSummary effectSummaryOfOperator(
+    camel::core::OperId oper, const camel::graph::Graph *graph, gc_node_ref_t ref) {
     // The same reading the walk asks through its reader (design principles 3.3): the operator
     // table's half and, when the declaration takes its accesses from a function operand, that
-    // operand's clause. This signature is what `graph.is_pure` asks, so it is unchanged; it brings
-    // the reader that has no program because the reading needs none.
+    // operand's clause. It reads a graph through the shared view, so a draft and a published
+    // graph get the same answer; it brings the reader that has no program because the reading
+    // needs none.
     return effectwalk::detail::effectSummaryOfOperatorT(
         oper,
         effectwalk::detail::NodeOperandReader{},

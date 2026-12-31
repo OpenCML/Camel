@@ -89,11 +89,6 @@ bool ruleCallsArgumentAt(const resolver_ptr_t &resolver, bool with, size_t index
     return parameter == nullptr || parameter->code() == TypeCode::Function;
 }
 
-const camel::parse::ast::RuleMatchShape *
-ruleShapeOfName(const camel::core::module::Module *module, const std::string &name) {
-    return module != nullptr ? camel::compile::ruleShapeInScope(*module, name) : nullptr;
-}
-
 /// Whether `type` still contains a `Match<rules>` whose rule set the call did not settle. A
 /// default `null` stays an untyped `void` value: it is no value of the deferred record, and
 /// turning it into the unsettled parameter would put an unresolved type into a runtime slot.
@@ -140,101 +135,6 @@ bool containsDeferredMatch(const Type *type, int depth = 0) {
     return false;
 }
 
-/*
- * The rule names a with argument written as a literal rule set carries. The GCT reads a rule name
- * in value position as a reference, so `[a, b]` arrives as the array data whose elements are the
- * references `a` and `b` (in that order); a name the program computes, a variable or any other
- * shape answers no static value. The value layer learns the call-time value from this literal and
- * resolves the declaration's deferred types (`Match<rules>`) before the arguments are matched.
- */
-bool ruleSetNamesOfData(
-    const data_ptr_t &data, const camel::core::module::Module *module,
-    std::vector<const camel::parse::ast::RuleMatchShape *> &shapes) {
-    if (data == nullptr || data->type() == nullptr || data->type()->code() != TypeCode::Array) {
-        return false;
-    }
-    const auto array = std::dynamic_pointer_cast<ArrayData>(data);
-    if (array == nullptr) {
-        return false;
-    }
-    const std::vector<std::string> refs = array->refs();
-    if (refs.empty() || refs.size() != array->raw().size()) {
-        return false;
-    }
-    std::vector<const camel::parse::ast::RuleMatchShape *> resolved;
-    resolved.reserve(refs.size());
-    for (const std::string &name : refs) {
-        const auto *shape = ruleShapeOfName(module, name);
-        if (shape == nullptr) {
-            return false;
-        }
-        resolved.push_back(shape);
-    }
-    shapes.insert(shapes.end(), resolved.begin(), resolved.end());
-    return true;
-}
-
-bool literalRuleSetOf(
-    const GCT::node_ptr_t &expr, const camel::core::module::Module *module,
-    std::vector<const camel::parse::ast::RuleMatchShape *> &shapes) {
-    if (expr == nullptr) {
-        return false;
-    }
-    // An array value holds its computed elements as names bound to their expressions and may put
-    // a written conversion around one; both say nothing about the value and are read through.
-    if (expr->type() == GCT::NodeKind::NREF || expr->type() == GCT::NodeKind::CAST) {
-        return expr->size() == 1 && literalRuleSetOf(expr->at(0), module, shapes);
-    }
-    // A literal array of rule names is one DATA value: an `ArrayData` whose unresolved elements are
-    // the references the GCT made for the names, in the order written. `refs()` answers those names
-    // (not their display text); the hole count must cover the whole array, so a computed or
-    // non-reference element makes the literal something other than a rule set this call gives.
-    if (expr->type() == GCT::NodeKind::DATA) {
-        return ruleSetNamesOfData(expr->data(), module, shapes);
-    }
-    if (expr->type() == GCT::NodeKind::DREF) {
-        const auto *shape = ruleShapeOfName(module, expr->name());
-        if (shape == nullptr) {
-            return false;
-        }
-        shapes.push_back(shape);
-        return true;
-    }
-    if (expr->type() != GCT::NodeKind::EXEC) {
-        return false;
-    }
-    bool sawArray       = false;
-    const size_t before = shapes.size();
-    for (size_t i = 0; i < expr->size(); ++i) {
-        const GCT::node_ptr_t child = expr->at(i);
-        if (child == nullptr) {
-            return false;
-        }
-        if (child->type() == GCT::NodeKind::DATA && child->data() != nullptr &&
-            child->data()->type() != nullptr && child->data()->type()->code() == TypeCode::Array) {
-            sawArray = true;
-            continue;
-        }
-        if (child->type() == GCT::NodeKind::DREF) {
-            const auto *shape = ruleShapeOfName(module, child->name());
-            if (shape == nullptr) {
-                return false;
-            }
-            shapes.push_back(shape);
-            continue;
-        }
-        if (child->type() == GCT::NodeKind::EXEC || child->type() == GCT::NodeKind::NREF ||
-            child->type() == GCT::NodeKind::CAST) {
-            if (!literalRuleSetOf(child, module, shapes)) {
-                return false;
-            }
-            continue;
-        }
-        return false;
-    }
-    return sawArray && shapes.size() > before;
-}
-
 } // namespace
 
 void Builder::reportInternalError(const GCT::node_ptr_t &origin, const std::string &message) {
@@ -242,62 +142,6 @@ void Builder::reportInternalError(const GCT::node_ptr_t &origin, const std::stri
         .atOrigin(origin != nullptr ? origin->origin() : camel::source::kInvalidOriginId)
         .commit(message);
     throw BuildAbortException();
-}
-
-/*
- * The rule names a call's `with` value gives when it is known at compile time. A literal rule set
- * (`[a, b]`, `a`) is read as written; a top-level constant array of rules is its constant value;
- * and `concat` of two such values is their concatenation. Every operand must be a full rule name:
- * the rule set selects the `Match<rules>` record the call's types are made with, so a value only
- * the program can compute has no answer here. A name is read in the scope of the module whose
- * code the call is in: a rule it declares, or a rule one of its imports binds the name to. That
- * is the builder's module: the unit's own at its top level, and the module declaring a template
- * for the body of its instance, whichever unit asked for the instance.
- */
-bool Builder::compileTimeRuleSetOf(
-    const GCT::node_ptr_t &expr, std::vector<const camel::parse::ast::RuleMatchShape *> &shapes,
-    int depth) {
-    if (expr == nullptr || depth > 8) {
-        return false;
-    }
-    const camel::core::module::Module *ruleScope = module_.get();
-    switch (expr->type()) {
-    case GCT::NodeKind::NREF:
-    case GCT::NodeKind::CAST:
-        return expr->size() == 1 && compileTimeRuleSetOf(expr->at(0), shapes, depth + 1);
-    case GCT::NodeKind::DREF:
-        if (literalRuleSetOf(expr, ruleScope, shapes)) {
-            return true;
-        }
-        if (data_ptr_t data = tagTopLevelConstant(expr->name()); data != nullptr) {
-            return ruleSetNamesOfData(data, ruleScope, shapes);
-        }
-        return false;
-    case GCT::NodeKind::LINK: {
-        if (expr->size() != 3 || expr->at(0) == nullptr ||
-            expr->at(0)->type() != GCT::NodeKind::DREF) {
-            return false;
-        }
-        const std::string &callee = expr->at(0)->name();
-        const bool concat =
-            callee == "concat" ||
-            (callee.size() >= 8 && callee.compare(callee.size() - 8, 8, "::concat") == 0);
-        if (!concat) {
-            return false;
-        }
-        std::vector<const camel::parse::ast::RuleMatchShape *> left;
-        std::vector<const camel::parse::ast::RuleMatchShape *> right;
-        if (!compileTimeRuleSetOf(expr->at(1), left, depth + 1) ||
-            !compileTimeRuleSetOf(expr->at(2), right, depth + 1)) {
-            return false;
-        }
-        shapes.insert(shapes.end(), left.begin(), left.end());
-        shapes.insert(shapes.end(), right.begin(), right.end());
-        return true;
-    }
-    default:
-        return literalRuleSetOf(expr, ruleScope, shapes);
-    }
 }
 
 // Whether an interval is written with an end left out: the `..` link of `a..b`, `a..`, `..b` or
@@ -334,30 +178,15 @@ FunctionType *Builder::resolveDependentSignature(
         if (name.empty()) {
             continue;
         }
-        std::vector<const camel::parse::ast::RuleMatchShape *> ruleShapes;
-        if (!compileTimeRuleSetOf(writtenWith[i].expr, ruleShapes)) {
+        // The checker read the written rule set once -- a literal, a top-level constant or its
+        // `concat` -- and recorded the value on the argument. The builder reads that answer; it
+        // does not read the expression, so a `concat` spelling or a computed name cannot be
+        // mistaken for another operator.
+        const GCT::TypedTree::TypedNode *record = typedRecordOf(writtenWith[i].expr);
+        if (record == nullptr || !record->ruleSetValue.has_value()) {
             continue;
         }
-        std::vector<std::string> ruleNames;
-        std::vector<std::string> ruleElements;
-        ruleNames.reserve(ruleShapes.size());
-        ruleElements.reserve(ruleShapes.size());
-        for (const camel::parse::ast::RuleMatchShape *shape : ruleShapes) {
-            ruleNames.push_back(shape->name);
-            ruleElements.push_back(camel::compile::gct::ruleSetNameOf(*shape));
-        }
-        std::string display;
-        if (ruleNames.size() == 1) {
-            display = ruleNames.front();
-        } else {
-            display = "[";
-            for (size_t at = 0; at < ruleNames.size(); ++at) {
-                display += (at == 0 ? "" : ", ") + ruleNames[at];
-            }
-            display += "]";
-        }
-        const TypeValue value =
-            camel::compile::gct::ruleSetValue(ruleElements, ruleElements.size() == 1, display);
+        const TypeValue value = *record->ruleSetValue;
         // A set the program writes as a type somewhere has its record built already; one it only
         // hands to a call whose metrics never read it needs no type yet.
         Type *matchType = camel::compile::gct::findMatchType(value);
@@ -439,19 +268,6 @@ FunctionType *Builder::resolveDependentCallSignature(
     return signature;
 }
 
-std::vector<camel::core::type::StaticArg> Builder::callStaticsFor(
-    const std::vector<Argument> &withInputs, const std::vector<Argument> &normInputs) const {
-    std::vector<camel::core::type::StaticArg> statics;
-    statics.reserve(normInputs.size() + withInputs.size());
-    for (const Argument &input : normInputs) {
-        statics.push_back(staticArgOf(input.node));
-    }
-    for (const Argument &input : withInputs) {
-        statics.push_back(staticArgOf(input.node));
-    }
-    return statics;
-}
-
 camel::core::type::type_vec_t Builder::takeExplicitTypesOf(node_handle_t target) {
     camel::core::type::type_vec_t taken;
     if (auto typed = explicitOperatorTypes_.find(target); typed != explicitOperatorTypes_.end()) {
@@ -511,7 +327,24 @@ Builder::CallResolutionInputs Builder::takeCallResolutionInputs(
     node_handle_t target, const std::vector<Argument> &withInputs,
     const std::vector<Argument> &normInputs) {
     CallResolutionInputs inputs;
-    inputs.statics       = callStaticsFor(withInputs, normInputs);
+    // The checker folded each written argument once and recorded the value on the argument. The
+    // builder reads that record; it folds nothing of its own. An argument the checker did not
+    // write (a compiler-made input) keeps its built-node reading.
+    const auto readStatics = [&](const std::vector<Argument> &written) {
+        for (const Argument &input : written) {
+            const GCT::TypedTree::TypedNode *record =
+                input.expr != nullptr ? typedRecordOf(input.expr) : nullptr;
+            if (record != nullptr) {
+                inputs.statics.push_back(
+                    record->staticArg.value_or(camel::core::type::StaticArg{}));
+            } else {
+                inputs.statics.push_back(staticArgOf(input.node));
+            }
+        }
+    };
+    inputs.statics.reserve(withInputs.size() + normInputs.size());
+    readStatics(normInputs);
+    readStatics(withInputs);
     inputs.explicitTypes = takeExplicitTypesOf(target);
     if (blockCommitTargets_.contains(target)) {
         // The call an edit block's lowering makes to hand its draft over (the construction mark,
@@ -4600,33 +4433,23 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             registerNodeOrigin(context_, targetNode, gct->at(0), "gir.link.oper");
             targetFuncType = targetOperator->funcType();
             // A result that the argument types fix (the shape of a tensor whose type carries
-            // it) is a constant for the operators it is passed to, as a literal would be.
-            // The arguments in kernel order (joinKernelArguments), the statics aligned with them.
-            type_vec_t foldTypes     = normInputTypes;
-            type_vec_t foldWithTypes = withInputTypes;
-            camel::core::joinKernelArguments(targetOperator->uri(), foldTypes, foldWithTypes);
-            if (const auto *folder =
-                    camel::core::OperatorTable::instance().typeFolder(targetOperator->uri());
-                folder != nullptr && foldWithTypes.empty()) {
-                Type *resultType = targetFuncType->exitType();
-                std::optional<slot_t> value;
-                try {
-                    value = (*folder)(
-                        foldTypes,
-                        resolutionInputs.statics,
-                        camel::core::mm::autoSpace());
-                } catch (const std::exception &) {
-                    value = std::nullopt;
-                }
-                if (value && resultType != nullptr) {
-                    if (isGCTraced(resultType->code()) && *value != NullSlot) {
+            // it) is a constant for the operators it is passed to, as a literal would be. The
+            // checker folded it once and recorded the value on the call; the builder keeps it as
+            // the node's folded value and does not run the folder again.
+            const GCT::TypedTree::TypedNode *typed = typedRecordOf(gct);
+            if (typed != nullptr && typed->staticArg.has_value() &&
+                typed->staticArg->value.has_value()) {
+                Type *resultType = targetFuncType != nullptr ? targetFuncType->exitType() : nullptr;
+                const slot_t value = *typed->staticArg->value;
+                if (resultType != nullptr) {
+                    if (isGCTraced(resultType->code()) && value != NullSlot) {
                         typeFoldedRoots_.emplace_back(
                             camel::core::mm::autoSpace(),
-                            camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(*value),
+                            camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value),
                             resultType,
                             "gir.build.typefold");
                     }
-                    typeFoldedValues_[targetNode] = *value;
+                    typeFoldedValues_[targetNode] = value;
                 }
             }
         } else if (std::holds_alternative<graph_ptr_t>(drefTarget)) {

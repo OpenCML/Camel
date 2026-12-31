@@ -428,42 +428,32 @@ struct PreparedGraphEffect {
 /// type of that mangle already in this process's table (the body's type was interned by the build
 /// that wrote it; a type whose body inferred it is rebuilt here by `withExitType`).
 bool prepareCachedGraphEffects(
-    const std::string &moduleKey, const camel::compile::cache::UnitInterface &iface,
     const camel::compile::cache::UnitRecord &record,
     const std::vector<const DraftGraphBuilder *> &graphs,
     std::vector<PreparedGraphEffect> &prepared, std::string &why) {
     using camel::compile::cache::UnitGraphEffect;
-    using camel::core::sem::ResourceSignature;
     prepared.clear();
-    std::vector<const UnitGraphEffect *> byId(graphs.size(), nullptr);
-    for (const UnitGraphEffect &effect : record.effects) {
-        if (effect.localId >= graphs.size()) {
-            why = "the record carries an effect for graph " + std::to_string(effect.localId) +
-                  ", which the unit does not declare";
-            return false;
-        }
-        if (byId[effect.localId] != nullptr) {
-            why = "the record carries two effects for graph " + std::to_string(effect.localId);
-            return false;
-        }
-        byId[effect.localId] = &effect;
+    // The record's verdict judged its effects against its function rows and its interface against
+    // its effects. This read applies them: it rebuilds the resources, the result and the
+    // allocation each graph's effect names and the signature its body froze, and a rebuild the
+    // program's types cannot reproduce is no hit.
+    if (record.effects.size() != graphs.size()) {
+        why = "the record carries " + std::to_string(record.effects.size()) + " effect(s) for " +
+              std::to_string(graphs.size()) + " declared graph(s)";
+        return false;
     }
     for (std::size_t i = 0; i < graphs.size(); ++i) {
-        const UnitGraphEffect *effect = byId[i];
-        if (effect == nullptr) {
-            why = "the record carries no effect for graph " + std::to_string(i);
-            return false;
-        }
+        const UnitGraphEffect &effect = record.effects[i];
         if (graphs[i] == nullptr || graphs[i]->funcType() == nullptr) {
             why = "graph " + std::to_string(i) + " has no declared function type";
             return false;
         }
         PreparedGraphEffect entry;
         entry.graph          = const_cast<DraftGraphBuilder *>(graphs[i]);
-        entry.freelyArranged = effect->freelyArranged;
+        entry.freelyArranged = effect.freelyArranged;
         std::string detail;
         if (!camel::compile::cache::decodeUnitResources(
-                effect->resources,
+                effect.resources,
                 entry.resources,
                 detail)) {
             why = "the effect of graph " + std::to_string(i) + " cannot be read: " + detail;
@@ -472,18 +462,10 @@ bool prepareCachedGraphEffects(
         const camel::core::type::FunctionType *base = graphs[i]->funcType();
         camel::core::type::FunctionType *candidate  = base->withResources(entry.resources);
         // Where the graph's return value comes from and what it allocates (docs/design/evaluation/
-        // resources.cn.md 6), recorded by the body's build. A body graph has only two legitimate
-        // states without a body here: a hit, whose record names every fact below, and a native
-        // function, which a record never stands for. A record that does not name where the
-        // result comes from is not a hit: the body is compiled from its source, where the graph
-        // has one, rather than a caller reading the absence as fresh.
-        if (effect->result.empty()) {
-            why =
-                "the record does not say where graph " + std::to_string(i) + "'s result comes from";
-            return false;
-        }
+        // resources.cn.md 6), recorded by the body's build. The record's verdict judged the facts
+        // it states; this read rebuilds them for the program's graphs.
         if (!camel::compile::cache::decodeUnitGraphResult(
-                effect->result,
+                effect.result,
                 entry.bodyFacts.result,
                 detail)) {
             why = "the result of graph " + std::to_string(i) + " cannot be read: " + detail;
@@ -496,12 +478,8 @@ bool prepareCachedGraphEffects(
                   std::to_string(entry.bodyFacts.result.operand) + ", which it does not have";
             return false;
         }
-        if (effect->allocates.empty()) {
-            why = "the record does not say what graph " + std::to_string(i) + " allocates";
-            return false;
-        }
         if (!camel::compile::cache::decodeUnitGraphAllocates(
-                effect->allocates,
+                effect.allocates,
                 entry.bodyFacts.allocates,
                 detail)) {
             why = "the allocation of graph " + std::to_string(i) + " cannot be read: " + detail;
@@ -510,22 +488,18 @@ bool prepareCachedGraphEffects(
         // Whether the graph, or a function a direct call of it names, holds an atomic region: the
         // `do atomic` block of a caller refuses the nested call by this fact, and a hit has to
         // refuse it where the cold compile does.
-        entry.bodyFacts.reachesAtomic = effect->reachesAtomic;
-        if (effect->exitTypeChanged) {
-            if (effect->exitType.empty()) {
-                why = "the effect of graph " + std::to_string(i) + " removes an exit type";
-                return false;
-            }
+        entry.bodyFacts.reachesAtomic = effect.reachesAtomic;
+        if (effect.exitTypeChanged) {
             camel::core::type::TypeTable &types = camel::core::type::TypeTable::instance();
             const std::uint32_t typeCount       = types.size();
             for (std::uint32_t id = 1; id < typeCount; ++id) {
                 camel::core::type::Type *candidateExit =
                     types.get(static_cast<camel::core::type::TypeId>(id));
-                if (candidateExit == nullptr || candidateExit->mangle() != effect->exitType) {
+                if (candidateExit == nullptr || candidateExit->mangle() != effect.exitType) {
                     continue;
                 }
                 camel::core::type::FunctionType *withExit = candidate->withExitType(candidateExit);
-                if (withExit->closed()->toString() == effect->signature) {
+                if (withExit->closed()->toString() == effect.signature) {
                     entry.setExit  = true;
                     entry.exitType = candidateExit;
                     break;
@@ -536,28 +510,12 @@ bool prepareCachedGraphEffects(
                       " is not one this program can rebuild";
                 return false;
             }
-        } else if (candidate->closed()->toString() != effect->signature) {
+        } else if (candidate->closed()->toString() != effect.signature) {
             why = "the effect of graph " + std::to_string(i) +
                   " does not make the signature its body wrote";
             return false;
         }
         prepared.push_back(std::move(entry));
-    }
-    for (const camel::compile::cache::UnitInterfaceEntry &entry : iface.entries) {
-        if (entry.module != moduleKey) {
-            why = "the cached interface names module '" + entry.module + "'";
-            return false;
-        }
-        if (entry.localId >= graphs.size() || byId[entry.localId] == nullptr) {
-            why = "the cached interface names graph " + std::to_string(entry.localId) +
-                  ", which the unit does not declare";
-            return false;
-        }
-        if (byId[entry.localId]->signature != entry.signature) {
-            why = "the cached interface's signature for '" + entry.name +
-                  "' is not the one its body wrote";
-            return false;
-        }
     }
     return true;
 }
@@ -2361,6 +2319,38 @@ bool catalogueAuxRowStatesFacts(const CatalogueRow &row) {
     return false;
 }
 
+/// Whether a row states none of the facts a declaration row carries beyond its text: the row is
+/// then a plain row whose declaration is parsed from its span. Shared by the record's facts read
+/// and its verdict, so both read a row the same way.
+bool plainFacts(const CatalogueRow &row) {
+    return !row.hasStruct && !row.hasEnum && !row.hasNative && !row.hasAlias && !row.hasValue &&
+           !row.hasType && !row.hasFields && !row.hasVariants && !row.hasInit && !row.hasData &&
+           !row.declaredType;
+}
+
+/// Whether a row states its declaration as facts the facts read declares: a function row states
+/// its closed signature and, when it has a kernel, that kernel, and nothing the facts do not
+/// carry. A unit whose body the record answers declares its functions from those facts when every
+/// function row states them; a rule's side function, a function under a condition and a function
+/// with a default are rows that state none, and the unit reads every one of its functions from
+/// the rows instead (units.cn.md 6). The ambient prelude is the unit whose functions are built
+/// where they are called: none of its function rows is a declaration the record states, and a
+/// record that carries no body maps no function graph to them.
+bool functionRowStatesFacts(const CatalogueRow &row, std::size_t typeTableSize) {
+    if (row.kind != "function") {
+        return true;
+    }
+    if (row.namesList.size() != 1) {
+        return false;
+    }
+    const std::string form = row.formOf(row.namesList.front());
+    return (form == "functions" || form == "none") && !row.hasWhen && !row.hasWhenRoot &&
+           !row.hasSigContext && !row.hasDefaults && !row.hasOn && !row.hasParams &&
+           !row.hasTypeParams && !row.hasFparams && !row.hasAliases && !row.hasMods &&
+           !row.hasMembers && row.hasSig && row.sigIndex != 0 && row.sigIndex <= typeTableSize &&
+           !row.hasUri && !row.hasArity && !row.hasWith && plainFacts(row);
+}
+
 /// One declaration slice a unit's source is parsed for: the row it stands for and the span of the
 /// declaration in the source.
 struct CatalogueSlice {
@@ -2722,7 +2712,7 @@ bool Builder::takeContextUnitBodyHit(ModuleUnit &unit) {
     record.effects = hit.effects;
     std::vector<PreparedGraphEffect> prepared;
     std::string effectWhy;
-    if (!prepareCachedGraphEffects(identity, iface, record, declaredDrafts, prepared, effectWhy)) {
+    if (!prepareCachedGraphEffects(record, declaredDrafts, prepared, effectWhy)) {
         return false;
     }
     auto &info                  = program_->cacheUnits_[&unit];
@@ -4197,6 +4187,10 @@ bool Builder::declareUnitBeforeParse(
         return false;
     }
     const camel::compile::cache::UnitRecord &record = reading.record;
+    // The record's one verdict: the rows, the type table, the fingerprints and the body the
+    // record carries are judged here, once, when the record is first taken in. The facts read and
+    // the body read both read this verdict and nothing else asks those questions again.
+    const std::string &problem = recordVerdict(*module, reading);
     // A module whose declarations are no more than its tags (or nothing at all): a record whose
     // catalogue is empty, whose imports reach no unit, and whose body holds no graph. Its
     // declaration is the empty one plus the tags the record's rows declare, and no source is
@@ -4216,11 +4210,19 @@ bool Builder::declareUnitBeforeParse(
             declarationCheck,
             clearCheck);
     }
+    if (!problem.empty()) {
+        noteCacheMiss("tags", "record");
+        noteCacheDecline(*module, "facts");
+        CAMEL_LOG_INFO_S(
+            "Module",
+            "Module '{}' is not declared from its record: the tag-only record: {}.",
+            module->name(),
+            problem);
+        return false;
+    }
     camel::compile::cache::UnitInterface declared;
     std::string why;
-    if (!camel::compile::cache::decodeUnitInterface(record.declaredInterface, declared, why) ||
-        camel::compile::cache::interfaceFingerprintOf(declared) !=
-            record.declaredInterfaceFingerprint) {
+    if (!camel::compile::cache::decodeUnitInterface(record.declaredInterface, declared, why)) {
         noteCacheMiss("tags", "interface");
         noteCacheDecline(*module, "facts");
         CAMEL_LOG_INFO_S(
@@ -4228,7 +4230,7 @@ bool Builder::declareUnitBeforeParse(
             "Module '{}' is not declared from its record: the tag-only record's declared "
             "interface does not read back: {}.",
             module->name(),
-            why.empty() ? std::string("the fingerprint or the bytes do not agree") : why);
+            why);
         return false;
     }
     if (!declared.entries.empty() || !declared.templates.empty() ||
@@ -4401,6 +4403,16 @@ bool enumShapeOfFactWord(char word, camel::core::type::VariantShape &shape) {
     }
 }
 
+/// Whether a type entry that does not read back is one this build cannot judge yet: a type
+/// another module declares is named by a stable description or a native type that module's own
+/// code registers, and the record is read in before the unit's imports are loaded. The facts
+/// read, which takes the unit once its imports are in, reads and judges such an entry with its
+/// table; a record read-in leaves it to that read rather than calling the record bad.
+bool undecidableTypeDetail(const std::string &detail) {
+    return detail.find("has no stable description registered") != std::string::npos ||
+           detail.find("is not registered in this program") != std::string::npos;
+}
+
 } // namespace
 
 bool Builder::ProgramState::catalogueOperatorDefaults(
@@ -4471,6 +4483,685 @@ bool Builder::ProgramState::catalogueOperatorDefaults(
     return true;
 }
 
+const std::string &Builder::recordVerdict(
+    const camel::core::module::Module &module,
+    const camel::compile::cache::UnitCacheReading &reading) {
+    static const std::string none;
+    if (program_ == nullptr) {
+        return none;
+    }
+    auto &verdicts = program_->recordVerdicts_;
+    if (const auto found = verdicts.find(&module); found != verdicts.end()) {
+        return found->second;
+    }
+    return verdicts.emplace(&module, recordProblem(module, reading)).first->second;
+}
+
+std::string Builder::recordProblem(
+    const camel::core::module::Module &module,
+    const camel::compile::cache::UnitCacheReading &reading) {
+    using namespace camel::compile::cache;
+    if (program_ == nullptr || context_ == nullptr || !reading.recordPresent) {
+        return {};
+    }
+    const UnitRecord &record                  = reading.record;
+    const std::vector<std::string> &typeTable = reading.body.typeTable;
+    const std::size_t typeCount               = typeTable.size();
+    // The imports key the header states is the one the record's closure rows give: a container
+    // whose header names another imports key is not a record whose declarations a build may take
+    // before its imports are known.
+    {
+        std::vector<ImportClosureRow> stored;
+        for (const std::string &line : record.importUnits) {
+            ImportClosureRow row;
+            if (!parseCatalogueClosureRow(
+                    line,
+                    row.name,
+                    row.path,
+                    row.interfaceKey,
+                    row.arrangementKey)) {
+                return "the record's imports closure does not read back";
+            }
+            stored.push_back(std::move(row));
+        }
+        std::sort(
+            stored.begin(),
+            stored.end(),
+            [](const ImportClosureRow &left, const ImportClosureRow &right) {
+                if (left.name != right.name) {
+                    return left.name < right.name;
+                }
+                if (left.interfaceKey != right.interfaceKey) {
+                    return left.interfaceKey < right.interfaceKey;
+                }
+                return left.arrangementKey < right.arrangementKey;
+            });
+        std::string text;
+        for (const ImportClosureRow &row : stored) {
+            text += std::to_string(row.name.size());
+            text += ':';
+            text += row.name;
+            text += std::to_string(row.interfaceKey.size());
+            text += ':';
+            text += row.interfaceKey;
+            text += std::to_string(row.arrangementKey.size());
+            text += ':';
+            text += row.arrangementKey;
+            text += ';';
+        }
+        if (reading.importsKey != "imports:sha256:" + camel::utils::sha256Hex(text)) {
+            return "the record's imports key is not the one its imports closure rows give";
+        }
+    }
+    // The import statements the record states: the facts read binds them, and a line that does
+    // not parse is no statement a read takes.
+    for (const std::string &line : record.imports) {
+        CatalogueImport import;
+        if (!parseCatalogueImport(line, import)) {
+            return "the record's import statements do not read back";
+        }
+    }
+    const std::string moduleKey     = context_->moduleIdentity(module);
+    const std::string localIdentity = camel::core::type::moduleIdentityText(&module);
+    const bool preludeUnit =
+        context_->preludeModule() != nullptr && context_->preludeModule().get() == &module;
+    if (record.unit != moduleKey) {
+        return "the record names unit '" + record.unit + "' and the unit is '" + moduleKey + "'";
+    }
+    if (reading.bodyPresent && reading.body.unit != record.unit) {
+        return "the body names unit '" + reading.body.unit + "' and the record names '" +
+               record.unit + "'";
+    }
+    // The record's rows: a row that does not read back is no row. The declared interface carries
+    // them and its fingerprint names it; the body interface is the interface the record's body
+    // was written with.
+    UnitInterface declared;
+    std::vector<CatalogueRow> rows;
+    const bool hasDeclarationFacts = !record.declaredInterface.empty();
+    if (hasDeclarationFacts) {
+        std::string detail;
+        if (!decodeUnitInterface(record.declaredInterface, declared, detail)) {
+            return "the record's declared interface cannot be read: " + detail;
+        }
+        if (interfaceFingerprintOf(declared) != record.declaredInterfaceFingerprint) {
+            return "the record's declared interface is not the interface its fingerprint names";
+        }
+        rows.reserve(declared.declarations.rows.size());
+        for (const std::string &line : declared.declarations.rows) {
+            CatalogueRow row;
+            if (!parseCatalogueRow(line, row)) {
+                return "a declaration row of the record does not read back: " +
+                       line.substr(0, std::min<std::size_t>(line.size(), 160));
+            }
+            rows.push_back(std::move(row));
+        }
+    }
+    // The types the record's own type rows declare. The unit's types have no declaration when its
+    // record is read, so a row that names one of them is read against a stand-in declaration that
+    // carries its name and parameter count alone; a type of another unit is read by the types this
+    // program declares already.
+    std::unordered_set<std::string> localTypeNames;
+    for (const CatalogueRow &row : rows) {
+        // Every row of kind type declares a name of this unit, whether the row states its
+        // structure, names an alias or keeps its declaration in the unit's text: the type a
+        // value or a field names may be any of them, and a name of the unit that is an alias or
+        // is still its text reads back as the stand-in here and is resolved by the facts read.
+        if (row.kind == "type" || row.declaredType) {
+            for (const std::string &name : row.namesList) {
+                localTypeNames.insert(name);
+            }
+        }
+    }
+    std::unordered_map<std::string, const ModuleUnit *> unitsByIdentity;
+    for (ModuleUnit *unit : program_->unitOrder_) {
+        if (unit != nullptr && unit->module != nullptr) {
+            unitsByIdentity.emplace(
+                camel::core::type::moduleIdentityText(unit->module.get()),
+                unit);
+        }
+    }
+    auto &standIns = program_->recordStandIns_;
+    camel::core::type::StableTypeContext tableTypes;
+    tableTypes.named = [this, &localTypeNames, &unitsByIdentity, &standIns, localIdentity](
+                           bool isEnum,
+                           std::string_view identity,
+                           std::string_view name,
+                           std::span<camel::core::type::Type *const>
+                               args,
+                           std::string &detail) -> camel::core::type::Type * {
+        const std::string typeName(name);
+        const std::string moduleIdentity(identity);
+        if (moduleIdentity != localIdentity) {
+            const auto foundUnit = unitsByIdentity.find(moduleIdentity);
+            if (foundUnit != unitsByIdentity.end()) {
+                camel::core::type::Type *declaredType = nullptr;
+                const Reference reference(typeName);
+                const ModuleUnit *unit = foundUnit->second;
+                if (const auto found = unit->typeDecls.find(reference);
+                    found != unit->typeDecls.end()) {
+                    declaredType = found->second;
+                } else if (const auto exported = unit->module->getExportedType(reference)) {
+                    declaredType = *exported;
+                }
+                if (declaredType == nullptr) {
+                    detail = std::format("module '{}' declares no type '{}'", identity, name);
+                    return nullptr;
+                }
+                if (isEnum) {
+                    camel::core::type::EnumType *enumType =
+                        camel::core::type::asEnumType(declaredType);
+                    if (enumType == nullptr || enumType->decl() == nullptr ||
+                        enumType->decl()->params().size() != args.size() ||
+                        (enumType->decl()->generic() && args.empty())) {
+                        detail = std::format(
+                            "'{}::{}' is not an enum of this description",
+                            identity,
+                            name);
+                        return nullptr;
+                    }
+                    return camel::core::type::EnumType::get(enumType->decl(), args);
+                }
+                if (declaredType->code() != camel::core::type::TypeCode::Struct) {
+                    detail =
+                        std::format("'{}::{}' is not a struct of this description", identity, name);
+                    return nullptr;
+                }
+                auto *structType = static_cast<camel::core::type::StructType *>(declaredType);
+                if (structType->decl() == nullptr ||
+                    structType->decl()->params().size() != args.size() ||
+                    (structType->decl()->generic() && args.empty())) {
+                    detail =
+                        std::format("'{}::{}' is not a struct of this description", identity, name);
+                    return nullptr;
+                }
+                return camel::core::type::StructType::get(structType->decl(), args);
+            }
+            // A unit the program has not loaded yet: the record is first read in before the
+            // unit's imports are loaded, and the description names a type of another unit by its
+            // module's identity and name alone. The stand-in below reads back as that type; the
+            // facts read resolves the name against the unit once its imports are in.
+        } else if (!localTypeNames.contains(typeName)) {
+            detail = std::format("the unit declares no type '{}'", name);
+            return nullptr;
+        }
+        // One stand-in per kind, identity, name and parameter count: the record's rows read a
+        // type the record names the same way every time, and the stand-in carries only its name
+        // and arguments.
+        const std::string key = std::string(isEnum ? "e:" : "s:") + moduleIdentity + ":" +
+                                typeName + ":" + std::to_string(args.size());
+        auto found            = standIns.find(key);
+        if (found == standIns.end()) {
+            if (isEnum) {
+                auto *decl = camel::core::type::EnumDecl::create(
+                    typeName,
+                    std::vector<std::string>(args.size()),
+                    nullptr);
+                found = standIns.emplace(key, decl).first;
+            } else {
+                auto *decl = camel::core::type::StructDecl::create(
+                    typeName,
+                    std::vector<std::string>(args.size()),
+                    nullptr);
+                decl->define({});
+                found = standIns.emplace(key, decl).first;
+            }
+        }
+        if (isEnum) {
+            auto *decl = static_cast<camel::core::type::EnumDecl *>(found->second);
+            if (decl->generic() && args.empty()) {
+                detail = std::format(
+                    "enum '{}::{}' is generic and the description names its "
+                    "prototype, not an instance",
+                    identity,
+                    name);
+                return nullptr;
+            }
+            return camel::core::type::EnumType::get(decl, args);
+        }
+        auto *decl = static_cast<camel::core::type::StructDecl *>(found->second);
+        if (decl->generic() && args.empty()) {
+            detail = std::format(
+                "struct '{}::{}' is generic and the description names its "
+                "prototype, not an instance",
+                identity,
+                name);
+            return nullptr;
+        }
+        return camel::core::type::StructType::get(decl, args);
+    };
+    const auto decodeEntry = [&](std::size_t index,
+                                 const camel::core::type::StableTypeContext *context,
+                                 camel::core::type::Type *&out,
+                                 std::string &detail) -> bool {
+        out = nullptr;
+        if (index == 0 || index > typeCount) {
+            detail = "the entry is not one of the record's type table";
+            return false;
+        }
+        if (!camel::core::type::decodeStableType(typeTable[index - 1], out, detail, context) ||
+            out == nullptr) {
+            detail = "type table entry " + std::to_string(index) + ": " + detail;
+            out    = nullptr;
+            return false;
+        }
+        return true;
+    };
+    // Whether the record's function rows state their facts: the facts read declares a unit's
+    // functions from their rows when every function row states them; otherwise every function
+    // row is read from its own text and the table entries a signature names are not read at all.
+    bool functionsFromFacts = record.hasBody && !preludeUnit;
+    if (functionsFromFacts) {
+        for (const CatalogueRow &row : rows) {
+            if (!functionRowStatesFacts(row, typeCount)) {
+                functionsFromFacts = false;
+                break;
+            }
+        }
+    }
+    // The row's signature entry. A fact function row's signature is the closed function type its
+    // interface entry must repeat; an operator or pass row's is a function type, read with the
+    // declarations the unit states when the row names them (`sigctx`) and with no table otherwise;
+    // a kernel row's signature and its kernel's are read with no table at all (units.cn.md 4.1).
+    std::vector<camel::core::type::FunctionType *> rowFunction(rows.size(), nullptr);
+    // The rows are judged in the order the source wrote them, the order the facts read declares
+    // them in, so a broken row is reported by the name the source gives it first.
+    std::vector<std::size_t> rowOrder(rows.size());
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        rowOrder[i] = i;
+    }
+    std::stable_sort(rowOrder.begin(), rowOrder.end(), [&](std::size_t left, std::size_t right) {
+        return rows[left].start < rows[right].start;
+    });
+    for (const std::size_t i : rowOrder) {
+        const CatalogueRow &row = rows[i];
+        const std::string name  = row.namesList.empty() ? std::string("?") : row.namesList.front();
+        if (row.hasSig && row.kind == "function") {
+            if (!functionsFromFacts) {
+                continue;
+            }
+            camel::core::type::Type *type = nullptr;
+            std::string detail;
+            const camel::core::type::StableTypeContext *context =
+                row.hasImpl ? nullptr : &tableTypes;
+            if (!decodeEntry(row.sigIndex, context, type, detail)) {
+                if (undecidableTypeDetail(detail)) {
+                    // A type of a module this build has not loaded yet is named by a stable
+                    // description that module's own code registers: the record is read in before
+                    // the unit's imports are loaded. The facts read, which takes the unit once its
+                    // imports are in, reads and judges this row with its table.
+                    continue;
+                }
+                return "the signature of the function '" + name + "' does not read back: " + detail;
+            }
+            camel::core::type::FunctionType *closed = camel::core::type::asFunctionType(type);
+            if (closed == nullptr || !closed->hasExitType() ||
+                camel::core::type::containsTypeVar(closed)) {
+                return "the signature of the function '" + name + "' is not a closed function type";
+            }
+            if (row.hasImpl) {
+                camel::core::type::Type *kernelType = nullptr;
+                if (row.implSigIndex == 0 ||
+                    !decodeEntry(row.implSigIndex, nullptr, kernelType, detail) ||
+                    camel::core::type::asFunctionType(kernelType) == nullptr ||
+                    !sameImplSignature(closed, camel::core::type::asFunctionType(kernelType))) {
+                    return "the kernel signature of the function '" + name +
+                           "' is not its signature";
+                }
+                if (row.implModule != localIdentity) {
+                    return "the function '" + name + "' states a kernel another module declares";
+                }
+            }
+            rowFunction[i] = closed;
+        } else if (row.hasSig && row.kind == "operator") {
+            camel::core::type::Type *type = nullptr;
+            std::string detail;
+            const camel::core::type::StableTypeContext *context =
+                row.hasSigContext ? &tableTypes : nullptr;
+            if (!decodeEntry(row.sigIndex, context, type, detail)) {
+                if (undecidableTypeDetail(detail)) {
+                    continue;
+                }
+                return "the signature of the operator '" + name + "' does not read back: " + detail;
+            }
+            if (camel::core::type::asFunctionType(type) == nullptr) {
+                return "the signature of the operator '" + name + "' is not a function type";
+            }
+        } else if (row.hasSig && row.kind == "pass") {
+            camel::core::type::Type *type = nullptr;
+            std::string detail;
+            if (!decodeEntry(row.sigIndex, &tableTypes, type, detail)) {
+                if (undecidableTypeDetail(detail)) {
+                    continue;
+                }
+                return "the signature of the pass '" + name + "' does not read back: " + detail;
+            }
+            if (camel::core::type::asFunctionType(type) == nullptr) {
+                return "the signature of the pass '" + name + "' is not a function type";
+            }
+        } else if (row.hasSig) {
+            return "the row '" + name + "' kind " + row.kind + " states a signature it cannot have";
+        }
+        // The type entries the row's other facts name: a value's type and constant, a type's
+        // fields, an enum's variant fields, an alias's type, a tag's or resource's parameter types.
+        if (row.kind == "value" && row.hasValue && row.hasType) {
+            camel::core::type::Type *valueType = nullptr;
+            std::string detail;
+            if (!decodeEntry(row.typeIndex, &tableTypes, valueType, detail)) {
+                if (!undecidableTypeDetail(detail)) {
+                    return "the type of the value '" + name + "' does not read back: " + detail;
+                }
+                valueType = nullptr;
+            }
+            // A scalar constant's type is stated by its word: a constant of another type than its
+            // row states is no value fact. An aggregate constant names its fields' types, which the
+            // facts read reads with the declarations the unit states.
+            if (valueType != nullptr && row.hasData && !row.dataFact.empty() &&
+                row.dataFact[0] != 'V') {
+                const camel::core::data::data_ptr_t data = scalarDataOfFact(row.dataFact);
+                if (data == nullptr || data->type() == nullptr ||
+                    data->type()->toString() != valueType->toString()) {
+                    return "the constant of the value '" + name +
+                           "' is not of the type the row states";
+                }
+            }
+        }
+        if (row.kind == "type" && row.hasAlias && row.hasType) {
+            camel::core::type::Type *aliasType = nullptr;
+            std::string detail;
+            if (!decodeEntry(row.typeIndex, &tableTypes, aliasType, detail) &&
+                !undecidableTypeDetail(detail)) {
+                return "the type of the alias '" + name + "' does not read back: " + detail;
+            }
+        }
+        if (row.kind == "type" && row.hasStruct) {
+            for (const auto &[fieldName, fieldIndex] : row.structFields) {
+                camel::core::type::Type *fieldType = nullptr;
+                std::string detail;
+                if (!decodeEntry(fieldIndex, &tableTypes, fieldType, detail) &&
+                    !undecidableTypeDetail(detail)) {
+                    return "a field type of the struct '" + name +
+                           "' does not read back: " + detail;
+                }
+            }
+        }
+        if (row.kind == "type" && row.hasEnum) {
+            for (const std::string &item : splitCatalogueField(row.variantsText, ';')) {
+                const std::size_t nameAt = item.find(':');
+                if (nameAt == std::string::npos || nameAt == 0 || nameAt + 1 >= item.size()) {
+                    continue; // a shape the facts read declines; its text is the record's own
+                }
+                camel::core::type::VariantShape shape;
+                if (!enumShapeOfFactWord(item[nameAt + 1], shape)) {
+                    continue;
+                }
+                const std::string rest = item.substr(nameAt + 1);
+                if (rest.size() <= 1 || rest[1] != ':' || rest.size() == 2) {
+                    continue;
+                }
+                for (const std::string &field : splitCatalogueField(rest.substr(2), ',')) {
+                    std::string indexText = field;
+                    if (shape == camel::core::type::VariantShape::Struct) {
+                        const std::size_t equal = field.find('=');
+                        if (equal == std::string::npos || equal == 0 || equal + 1 >= field.size()) {
+                            continue;
+                        }
+                        indexText = field.substr(equal + 1);
+                    }
+                    if (indexText.empty() ||
+                        indexText.find_first_not_of("0123456789") != std::string::npos) {
+                        continue;
+                    }
+                    std::size_t fieldIndex = 0;
+                    try {
+                        fieldIndex = std::stoull(indexText);
+                    } catch (const std::exception &) {
+                        return "a field type index of the enum type '" + name + "' is out of range";
+                    }
+                    camel::core::type::Type *fieldType = nullptr;
+                    std::string detail;
+                    if (!decodeEntry(fieldIndex, &tableTypes, fieldType, detail) &&
+                        !undecidableTypeDetail(detail)) {
+                        return "a field type of the enum '" + name +
+                               "' does not read back: " + detail;
+                    }
+                }
+            }
+        }
+        if ((row.kind == "tag" || row.kind == "resource") && catalogueAuxRowStatesFacts(row)) {
+            for (const AuxParamFact &param : row.params) {
+                if (param.kind == camel::core::tag::ParamTypeKind::Value) {
+                    camel::core::type::Type *paramType = nullptr;
+                    std::string detail;
+                    if (!param.hasTypeIndex) {
+                        return "the value type of parameter '" + param.name + "' of " + row.kind +
+                               " '" + name + "' does not read back";
+                    }
+                    if (!decodeEntry(param.typeIndex, &tableTypes, paramType, detail) &&
+                        !undecidableTypeDetail(detail)) {
+                        return "the value type of parameter '" + param.name + "' of " + row.kind +
+                               " '" + name + "' does not read back: " + detail;
+                    }
+                } else if (param.hasTypeIndex) {
+                    return "parameter '" + param.name + "' of " + row.kind + " '" + name +
+                           "' states a value type for another kind";
+                }
+            }
+        }
+    }
+    // A kernel fact names a rule of a body-less declaration of the unit: the record's operator
+    // rows state the rule a direct call runs. A rule whose condition narrows it states no fixed
+    // signature (a kernel that never runs), and its row states no rule fact either: a function
+    // whose kernel is not its executor calls its body, so no rule is needed for it. Every kernel
+    // row that is the executor names a rule the record's operator rows state.
+    if (functionsFromFacts) {
+        for (const CatalogueRow &row : rows) {
+            if (!row.hasImpl || !row.implRun) {
+                continue;
+            }
+            bool declaredRule = false;
+            for (const CatalogueRow &rule : rows) {
+                if (rule.kind != "operator" || !rule.hasUri || rule.uri != row.implUri ||
+                    !rule.hasSig || rule.sigIndex != row.implSigIndex) {
+                    continue;
+                }
+                declaredRule = true;
+                break;
+            }
+            if (!declaredRule) {
+                return "row '" + row.namesList.front() +
+                       "' states a kernel fact that the unit's declared rules do not give";
+            }
+        }
+    }
+    // The entries the record's declared interface states are the exported function rows, on the
+    // numbers the rows give the declared graphs. A row that leaves its signature to its text
+    // names no signature here: the entry is the record's, and the text read for it is the text
+    // the record's interface was written from.
+    if (hasDeclarationFacts) {
+        struct ExpectedEntry {
+            std::string name;
+            std::string signature;
+            std::uint32_t localId = 0;
+        };
+        std::vector<std::size_t> listed;
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            if (rows[i].kind == "function") {
+                listed.push_back(i);
+            }
+        }
+        std::sort(listed.begin(), listed.end(), [&](std::size_t left, std::size_t right) {
+            return rows[left].start < rows[right].start;
+        });
+        std::vector<ExpectedEntry> expected;
+        expected.reserve(listed.size());
+        for (std::size_t i = 0; i < listed.size(); ++i) {
+            const CatalogueRow &row = rows[listed[i]];
+            const std::string name =
+                row.namesList.empty() ? std::string("?") : row.namesList.front();
+            if (!row.exported(name)) {
+                continue;
+            }
+            std::string signature;
+            if (rowFunction[listed[i]] != nullptr) {
+                if (auto *open =
+                        camel::core::type::OpenFunctionType::copyOf(rowFunction[listed[i]]);
+                    open != nullptr) {
+                    signature = open->toString();
+                }
+            }
+            expected.push_back({name, signature, static_cast<std::uint32_t>(i)});
+        }
+        std::sort(
+            expected.begin(),
+            expected.end(),
+            [](const ExpectedEntry &left, const ExpectedEntry &right) {
+                if (left.name != right.name) {
+                    return left.name < right.name;
+                }
+                return left.signature < right.signature;
+            });
+        std::vector<UnitInterfaceEntry> have = declared.entries;
+        std::sort(
+            have.begin(),
+            have.end(),
+            [](const UnitInterfaceEntry &left, const UnitInterfaceEntry &right) {
+                if (left.module != right.module) {
+                    return left.module < right.module;
+                }
+                if (left.name != right.name) {
+                    return left.name < right.name;
+                }
+                return left.signature < right.signature;
+            });
+        if (have.size() != expected.size()) {
+            return "the record states " + std::to_string(have.size()) +
+                   " interface entr(ies) and its exported function rows give " +
+                   std::to_string(expected.size());
+        }
+        for (std::size_t i = 0; i < have.size(); ++i) {
+            const UnitInterfaceEntry &one = have[i];
+            if (one.module != moduleKey || one.name != expected[i].name ||
+                (!expected[i].signature.empty() && one.signature != expected[i].signature) ||
+                one.localId != expected[i].localId) {
+                return "the record's interface entry '" + one.name +
+                       "' is not the one its rows state";
+            }
+        }
+    }
+    // The graphs, effects and body interface the record carries map one for one to the function
+    // rows it states: a record that carries no body states none of them, and a record that carries
+    // a body states its declared function graphs and the instances of its generics in two
+    // segments, with an effect summary for every declared graph.
+    std::size_t functionRows = 0;
+    for (const CatalogueRow &row : rows) {
+        if (row.kind == "function") {
+            ++functionRows;
+        }
+    }
+    if (!record.hasBody) {
+        if (record.functionGraphs != 0 || !reading.body.graphs.empty()) {
+            return "the record carries no body and states function graphs";
+        }
+        if (reading.bodyPresent && reading.body.segmentCount != 0) {
+            return "the record carries no body and its container holds graphs";
+        }
+        return {};
+    }
+    if (!reading.bodyPresent) {
+        return "the record states a body the container does not carry";
+    }
+    if (record.functionGraphs != functionRows) {
+        return "the record states " + std::to_string(record.functionGraphs) +
+               " function graph(s) for " + std::to_string(functionRows) + " function row(s)";
+    }
+    if (record.effects.size() != functionRows) {
+        return "the record states " + std::to_string(record.effects.size()) +
+               " effect summary(ies) for " + std::to_string(functionRows) + " function row(s)";
+    }
+    std::size_t declaredGraphs = 0;
+    std::size_t instances      = 0;
+    for (const UnitBodyGraph &graph : reading.body.graphs) {
+        if (graph.segment == 0) {
+            if (instances != 0 || graph.localId != declaredGraphs) {
+                return "the body's graphs are not its declared function graphs and its generic "
+                       "instances in two segments";
+            }
+            ++declaredGraphs;
+        } else if (graph.segment == 1) {
+            if (graph.localId != instances) {
+                return "the body's graphs are not its declared function graphs and its generic "
+                       "instances in two segments";
+            }
+            ++instances;
+        } else {
+            return "the body's graphs are not its declared function graphs and its generic "
+                   "instances in two segments";
+        }
+    }
+    const std::uint32_t bodySegments =
+        reading.body.graphs.empty() ? 0u : (instances == 0 ? 1u : 2u);
+    if (reading.body.segmentCount != bodySegments) {
+        return "the body's graphs are not its declared function graphs and its generic "
+               "instances in two segments";
+    }
+    if (declaredGraphs != functionRows) {
+        return "the body holds " + std::to_string(declaredGraphs) + " declared graph(s) for " +
+               std::to_string(functionRows) + " function row(s)";
+    }
+    for (std::size_t i = 0; i < record.effects.size(); ++i) {
+        const UnitGraphEffect &effect = record.effects[i];
+        if (effect.localId != i) {
+            return "the record's effect summary " + std::to_string(i) + " is not graph " +
+                   std::to_string(i) + "'s";
+        }
+        std::string detail;
+        camel::core::sem::ResultAlias result;
+        std::optional<camel::core::sem::Resource> allocates;
+        camel::core::sem::ResourceSignature resources;
+        if (effect.result.empty() || !decodeUnitGraphResult(effect.result, result, detail)) {
+            return "the record does not say where graph " + std::to_string(i) +
+                   "'s result comes from";
+        }
+        if (effect.allocates.empty() ||
+            !decodeUnitGraphAllocates(effect.allocates, allocates, detail)) {
+            return "the record does not say what graph " + std::to_string(i) + " allocates";
+        }
+        if (!decodeUnitResources(effect.resources, resources, detail)) {
+            return "the effect of graph " + std::to_string(i) + " cannot be read: " + detail;
+        }
+        if (effect.exitTypeChanged && effect.exitType.empty()) {
+            return "the effect of graph " + std::to_string(i) + " removes an exit type";
+        }
+    }
+    // The body's interface names the graphs its effects carry, with the signatures the effects
+    // closed to, and its fingerprint names it.
+    UnitInterface bodyInterface;
+    {
+        std::string detail;
+        if (!decodeUnitInterface(reading.body.interfaceBytes, bodyInterface, detail)) {
+            return "the record's body interface cannot be read: " + detail;
+        }
+        if (interfaceFingerprintOf(bodyInterface) != record.interfaceFingerprint) {
+            return "the record's interface fingerprint is not its body interface's";
+        }
+        for (const UnitInterfaceEntry &entry : bodyInterface.entries) {
+            if (entry.module != moduleKey) {
+                return "the body's interface names module '" + entry.module + "'";
+            }
+            if (entry.localId >= record.effects.size()) {
+                return "the body's interface names graph " + std::to_string(entry.localId) +
+                       ", which its effects do not carry";
+            }
+            if (record.effects[entry.localId].signature != entry.signature) {
+                return "graph " + std::to_string(entry.localId) + " is exported as '" +
+                       entry.signature + "' and its effect closed it as '" +
+                       record.effects[entry.localId].signature + "'";
+            }
+        }
+    }
+    return {};
+}
+
 bool Builder::declareUnitFromCatalogueFacts(
     const camel::core::module::module_ptr_t &module,
     const camel::compile::cache::UnitCacheReading &reading,
@@ -4516,10 +5207,15 @@ bool Builder::declareUnitFromCatalogueFacts(
     if (!record.warnings.empty()) {
         return decline("the record carries warnings", "warnings");
     }
+    // The record's one verdict (see `recordProblem`): the rows, the type table and the fingerprints
+    // were judged when the record was first read in, and a record that failed it is no record this
+    // read takes, whether its rows would have read back or not.
+    if (const std::string &problem = recordVerdict(*module, reading); !problem.empty()) {
+        return decline(problem, "record");
+    }
     UnitInterface declared;
     std::string why;
-    if (!decodeUnitInterface(record.declaredInterface, declared, why) ||
-        interfaceFingerprintOf(declared) != record.declaredInterfaceFingerprint) {
+    if (!decodeUnitInterface(record.declaredInterface, declared, why)) {
         return decline("the record's declared interface does not read back: " + why, "interface");
     }
     if (declared.declarations.rows.empty()) {
@@ -4536,41 +5232,13 @@ bool Builder::declareUnitFromCatalogueFacts(
     // read leaves pending are not in `rows`, so the two lists' positions differ.
     std::vector<std::size_t> keptRowIndex;
     keptRowIndex.reserve(rows.capacity());
-    const auto plainFacts = [](const CatalogueRow &row) {
-        return !row.hasStruct && !row.hasEnum && !row.hasNative && !row.hasAlias && !row.hasValue &&
-               !row.hasType && !row.hasFields && !row.hasVariants && !row.hasInit && !row.hasData &&
-               !row.declaredType;
-    };
-    const bool preludeUnit = context_ != nullptr && context_->preludeModule() != nullptr &&
-                             context_->preludeModule().get() == module.get();
-    // Whether the record's function rows state their facts: a bodied function whose row states
-    // its closed signature and, when it has a kernel, that kernel. A unit whose body the record
-    // answers declares its functions from those facts when every function row states them; a
-    // rule's side function, a function under a condition and a function with a default are rows
-    // that state none, and the unit reads every one of its functions from the rows instead
-    // (units.cn.md 6). The ambient prelude is the unit whose functions are built where they are
-    // called: none of its function rows is a declaration the record states, and a record that
-    // carries no body maps no function graph to them.
-    const auto functionRowStatesFacts = [&](const CatalogueRow &row) {
-        if (row.kind != "function") {
-            return true;
-        }
-        if (row.namesList.size() != 1) {
-            return false;
-        }
-        const std::string form = row.formOf(row.namesList.front());
-        return (form == "functions" || form == "none") && !row.hasWhen && !row.hasWhenRoot &&
-               !row.hasSigContext && !row.hasDefaults && !row.hasOn && !row.hasParams &&
-               !row.hasTypeParams && !row.hasFparams && !row.hasAliases && !row.hasMods &&
-               !row.hasMembers && row.hasSig && row.sigIndex != 0 &&
-               row.sigIndex <= typeTable.size() && !row.hasUri && !row.hasArity && !row.hasWith &&
-               plainFacts(row);
-    };
+    const bool preludeUnit  = context_ != nullptr && context_->preludeModule() != nullptr &&
+                              context_->preludeModule().get() == module.get();
     bool functionsFromFacts = record.hasBody && !preludeUnit;
     if (functionsFromFacts) {
         for (const std::string &line : declared.declarations.rows) {
             CatalogueRow row;
-            if (!parseCatalogueRow(line, row) || !functionRowStatesFacts(row)) {
+            if (!parseCatalogueRow(line, row) || !functionRowStatesFacts(row, typeTable.size())) {
                 functionsFromFacts = false;
                 break;
             }
@@ -4677,54 +5345,19 @@ bool Builder::declareUnitFromCatalogueFacts(
                 holdPending(row, "pending-function-body");
                 continue;
             }
-            if (!row.hasSig || row.sigIndex == 0 || row.sigIndex > typeTable.size() || row.hasUri ||
-                row.hasArity || row.hasWith || !plainFacts(row)) {
+            if (!row.hasSig || row.hasUri || row.hasArity || row.hasWith || !plainFacts(row)) {
                 ++functionRows;
                 holdPending(row, "pending-function-body");
                 continue;
             }
             if (row.hasImpl) {
-                // The kernel a non-generic function runs (units.cn.md 4.1): the rule the row
-                // names must be a rule of a body-less declaration of the unit with the signature
-                // the function has, and the module it names must be this one -- a kernel is
-                // private to the module that declares it (design principles 8.8).
+                // The kernel's name and the fixed signature it runs were judged with the record's
+                // verdict; a row here states a kernel of the record's own unit.
                 if (row.implName.find(' ') != std::string::npos ||
                     row.implUri.find('*') != std::string::npos ||
                     row.implUri.find(' ') != std::string::npos ||
                     row.implModule.find(' ') != std::string::npos) {
                     return decline(where + " states a kernel name it does not write", "row");
-                }
-                camel::core::type::Type *functionType = nullptr;
-                camel::core::type::Type *kernelType   = nullptr;
-                std::string detail;
-                if (!camel::core::type::decodeStableType(
-                        typeTable[row.sigIndex - 1],
-                        functionType,
-                        detail,
-                        nullptr) ||
-                    camel::core::type::asFunctionType(functionType) == nullptr) {
-                    return decline(
-                        where + " states a signature the function cannot be given",
-                        "row");
-                }
-                if (row.implSigIndex == 0 || row.implSigIndex > typeTable.size()) {
-                    return decline(where + " states no complete kernel fact", "row");
-                }
-                if (!camel::core::type::decodeStableType(
-                        typeTable[row.implSigIndex - 1],
-                        kernelType,
-                        detail,
-                        nullptr) ||
-                    camel::core::type::asFunctionType(kernelType) == nullptr ||
-                    !sameImplSignature(
-                        camel::core::type::asFunctionType(functionType),
-                        camel::core::type::asFunctionType(kernelType))) {
-                    return decline(
-                        where + " states a kernel signature the function cannot have",
-                        "row");
-                }
-                if (row.implModule != camel::core::type::moduleIdentityText(module.get())) {
-                    return decline(where + " states a kernel another module declares", "row");
                 }
             }
             ++functionRows;
@@ -4847,29 +5480,8 @@ bool Builder::declareUnitFromCatalogueFacts(
             return decline("the unit declares generic templates", "templates");
         }
     }
-    // A kernel fact names a rule of a body-less declaration of the unit: the record's operator
-    // rows state that rule, so a row whose kernel they do not name is not one this read can
-    // declare the function's call from.
-    for (const CatalogueRow &row : rows) {
-        if (!row.hasImpl) {
-            continue;
-        }
-        bool declaredRule = false;
-        for (const CatalogueRow &rule : rows) {
-            if (rule.kind != "operator" || !rule.hasUri || rule.uri != row.implUri ||
-                !rule.hasSig || rule.sigIndex != row.implSigIndex) {
-                continue;
-            }
-            declaredRule = true;
-            break;
-        }
-        if (!declaredRule) {
-            return decline(
-                "row '" + row.namesList.front() +
-                    "' states a kernel fact that the unit's declared rules do not give",
-                "row");
-        }
-    }
+    // The kernel facts of the function rows were judged with the record's verdict: a kernel row
+    // names a rule the record's operator rows state.
     if (functionRows == 0 && !hasPendingRows) {
         // A unit that declares only tags or resources has no declaration the row facts state as a
         // signature, a value or an operator: its rows are the tags and resources themselves, and
@@ -4883,120 +5495,11 @@ bool Builder::declareUnitFromCatalogueFacts(
             return decline("the unit declares no function", "no-function");
         }
     }
-    // A record that carries a body maps its declared graphs one for one to the functions the
-    // unit declares, in the declaration order the body was written in. A record that carries no
-    // body (a declaration-only record) states no graph the build maps: its function rows are
-    // declarations read from their text, and a body a read needs is built from them.
-    if (record.hasBody) {
-        if (record.functionGraphs != functionRows) {
-            return decline(
-                "the record states " + std::to_string(record.functionGraphs) +
-                    " function graph(s) for " + std::to_string(functionRows) + " function row(s)",
-                "graph-count");
-        }
-        if (record.effects.size() != functionRows) {
-            return decline(
-                "the record states " + std::to_string(record.effects.size()) +
-                    " effect summary(ies) for " + std::to_string(functionRows) + " function row(s)",
-                "effects-count");
-        }
-        // A body graph has two legitimate states without a body here: a hit, whose record names
-        // where its result comes from and what it allocates (resources.cn.md 6), and a native
-        // function, which a record never stands for. A record that leaves either fact out is not
-        // a hit of the unit's body. Its declarations are read from facts without its source, and
-        // a body read that refused the record would leave the unit no declaration text to build
-        // its bodies from, so a record that leaves a body fact out is not used for the
-        // declarations either: the unit is declared from its source and its body read declines
-        // the record on the same ground.
-        for (std::size_t i = 0; i < record.effects.size(); ++i) {
-            const UnitGraphEffect &effect = record.effects[i];
-            std::string detail;
-            camel::core::sem::ResultAlias result;
-            std::optional<camel::core::sem::Resource> allocates;
-            if (effect.result.empty() || !decodeUnitGraphResult(effect.result, result, detail)) {
-                return decline(
-                    "the record does not say where graph " + std::to_string(i) +
-                        "'s result comes from",
-                    "effect-result");
-            }
-            if (effect.allocates.empty() ||
-                !decodeUnitGraphAllocates(effect.allocates, allocates, detail)) {
-                return decline(
-                    "the record does not say what graph " + std::to_string(i) + " allocates",
-                    "effect-allocates");
-            }
-        }
-        // The body's first segment is its declared function graphs, one for every function row
-        // the record states; the generic instance graphs beside them are the second segment and
-        // are not function rows. A body whose declared segment does not hold one graph for every
-        // function row is a record this read misses.
-        std::size_t bodyFunctionGraphs = 0;
-        for (const auto &graph : reading.body.graphs) {
-            if (graph.segment == 0) {
-                ++bodyFunctionGraphs;
-            }
-        }
-        if (bodyFunctionGraphs != functionRows) {
-            return decline(
-                "the record's body carries " + std::to_string(bodyFunctionGraphs) +
-                    " declared graph(s) for " + std::to_string(functionRows) + " function row(s)",
-                "body-count");
-        }
-    } else if (record.functionGraphs != 0 || !reading.body.graphs.empty()) {
-        return decline("the record carries no body and states function graphs", "graph-count");
-    }
+    // The graph, effect and body counts and the body's segment shape were judged with the
+    // record's verdict; a record here carries the body it states and the effects its function
+    // rows map to.
     if (!prepareCatalogueImports(module, record)) {
         return decline("the record's imports are not the closure the program holds", "imports");
-    }
-    // The imports key the header states is the one the record's closure rows give: a container
-    // whose header names another imports key is not a record whose declarations a build may take
-    // before its imports are known, and its unit is declared from its source.
-    {
-        std::vector<ImportClosureRow> stored;
-        for (const std::string &line : record.importUnits) {
-            ImportClosureRow row;
-            if (!parseCatalogueClosureRow(
-                    line,
-                    row.name,
-                    row.path,
-                    row.interfaceKey,
-                    row.arrangementKey)) {
-                return decline(
-                    "the record's imports closure does not read back",
-                    "imports-closure");
-            }
-            stored.push_back(std::move(row));
-        }
-        std::sort(
-            stored.begin(),
-            stored.end(),
-            [](const ImportClosureRow &left, const ImportClosureRow &right) {
-                if (left.name != right.name) {
-                    return left.name < right.name;
-                }
-                if (left.interfaceKey != right.interfaceKey) {
-                    return left.interfaceKey < right.interfaceKey;
-                }
-                return left.arrangementKey < right.arrangementKey;
-            });
-        std::string text;
-        for (const ImportClosureRow &row : stored) {
-            text += std::to_string(row.name.size());
-            text += ':';
-            text += row.name;
-            text += std::to_string(row.interfaceKey.size());
-            text += ':';
-            text += row.interfaceKey;
-            text += std::to_string(row.arrangementKey.size());
-            text += ':';
-            text += row.arrangementKey;
-            text += ';';
-        }
-        if (reading.importsKey != "imports:sha256:" + camel::utils::sha256Hex(text)) {
-            return decline(
-                "the record's imports key is not the one its imports closure rows give",
-                "imports-key");
-        }
     }
     // No `gct` row is opened: the tree is assembled from the record's facts, so nothing of the
     // unit is parsed from its source or built from a parse tree.
@@ -5474,10 +5977,10 @@ bool Builder::declareUnitFromCatalogueFacts(
                 return decline("the signature of the function '" + name + "' does not read back");
             }
             auto *closed = camel::core::type::asFunctionType(closedType);
-            if (closed == nullptr || !closed->hasExitType() ||
-                camel::core::type::containsTypeVar(closed)) {
-                return decline(
-                    "the signature of the function '" + name + "' is not a closed function type");
+            // The row's signature is a closed function type: the record's verdict settled that
+            // when it read the row's type entry.
+            if (closed == nullptr) {
+                return decline("the signature of the function '" + name + "' does not read back");
             }
             auto *open = camel::core::type::OpenFunctionType::copyOf(closed);
             if (open == nullptr) {
@@ -5519,7 +6022,12 @@ bool Builder::declareUnitFromCatalogueFacts(
                 } else {
                     data = scalarDataOfFact(row.dataFact);
                 }
-                if (data == nullptr || data->type() == nullptr ||
+                if (data == nullptr || data->type() == nullptr) {
+                    return decline("the constant of the value '" + name + "' does not read back");
+                }
+                // A scalar constant's type is part of the record's verdict; an aggregate
+                // constant's fields are read here, where the types the record names are declared.
+                if (!row.dataFact.empty() && row.dataFact[0] == 'V' &&
                     data->type()->toString() != valueType->toString()) {
                     return decline(
                         "the constant of the value '" + name +
@@ -5540,114 +6048,6 @@ bool Builder::declareUnitFromCatalogueFacts(
             // its form there.
             if (row.exported(name)) {
                 addExport(name);
-            }
-        }
-    }
-    // The entries the record states are the exports of the functions that are exported, on the
-    // numbers the declarations give their graphs: a record whose entries are not these is one
-    // this read cannot reproduce, and the unit is declared from its source.
-    {
-        struct ExpectedEntry {
-            std::string name;
-            /// The signature the row states; empty when the row leaves its signature to its text.
-            std::string signature;
-            std::uint32_t localId;
-        };
-        // The record's declared interface names every exported function graph it declares: the
-        // function rows it states facts for and the function rows it leaves to their text alike,
-        // in the order the rows stand in the source, which is the order the body's declared graphs
-        // are placed in. A row that leaves its signature to its text names no signature here: the
-        // entry is the record's, and the text read for it is the text the record's interface was
-        // written from.
-        struct ListedFunction {
-            std::size_t start;
-            bool text;
-            std::size_t index;
-        };
-        std::vector<ListedFunction> listed;
-        for (std::size_t i = 0; i < rows.size(); ++i) {
-            if (rows[i].kind == "function") {
-                listed.push_back({rows[i].start, false, i});
-            }
-        }
-        for (std::size_t i = 0; i < pendingRows.size(); ++i) {
-            if (pendingRows[i].kind == "function") {
-                listed.push_back({pendingRows[i].start, true, i});
-            }
-        }
-        std::sort(
-            listed.begin(),
-            listed.end(),
-            [](const ListedFunction &a, const ListedFunction &b) { return a.start < b.start; });
-        std::vector<ExpectedEntry> expected;
-        for (std::size_t i = 0; i < listed.size(); ++i) {
-            const CatalogueRow &row =
-                listed[i].text ? pendingRows[listed[i].index] : rows[listed[i].index];
-            const std::string &name = row.namesList.front();
-            if (!row.exported(name)) {
-                continue;
-            }
-            std::string signature;
-            if (row.hasSig && row.sigIndex != 0 && row.sigIndex <= typeTable.size()) {
-                camel::core::type::Type *closedType = nullptr;
-                if (typeOfEntry(row.sigIndex, closedType)) {
-                    auto *closed = camel::core::type::asFunctionType(closedType);
-                    if (closed != nullptr && closed->hasExitType() &&
-                        !camel::core::type::containsTypeVar(closed)) {
-                        if (auto *open = camel::core::type::OpenFunctionType::copyOf(closed);
-                            open != nullptr) {
-                            signature = open->toString();
-                        }
-                    }
-                }
-            }
-            // A row that states its function facts states the signature too: a fact row whose
-            // signature does not read back leaves the interface entry unchecked, which is no hit.
-            if (!listed[i].text && signature.empty()) {
-                return decline(
-                    "the function row '" + name + "' states no readable signature",
-                    "signature");
-            }
-            expected.push_back({name, signature, static_cast<std::uint32_t>(i)});
-        }
-        const std::string moduleKey = context_->moduleIdentity(*module);
-        std::sort(
-            expected.begin(),
-            expected.end(),
-            [](const ExpectedEntry &a, const ExpectedEntry &b) {
-                if (a.name != b.name) {
-                    return a.name < b.name;
-                }
-                return a.signature < b.signature;
-            });
-        std::vector<UnitInterfaceEntry> have = declared.entries;
-        std::sort(
-            have.begin(),
-            have.end(),
-            [](const UnitInterfaceEntry &a, const UnitInterfaceEntry &b) {
-                if (a.module != b.module) {
-                    return a.module < b.module;
-                }
-                if (a.name != b.name) {
-                    return a.name < b.name;
-                }
-                return a.signature < b.signature;
-            });
-        if (have.size() != expected.size()) {
-            return decline(
-                "the record states " + std::to_string(have.size()) +
-                    " interface entr(ies) and the exported function rows give " +
-                    std::to_string(expected.size()),
-                "entries");
-        }
-        for (std::size_t i = 0; i < have.size(); ++i) {
-            const UnitInterfaceEntry &one = have[i];
-            if (one.module != moduleKey || one.name != expected[i].name ||
-                (!expected[i].signature.empty() && one.signature != expected[i].signature) ||
-                one.localId != expected[i].localId) {
-                return decline(
-                    "the record's interface entry '" + one.name + "' is not the one the rows state",
-                    "entry");
             }
         }
     }
@@ -6435,6 +6835,11 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
         return false;
     }
     const camel::compile::cache::UnitRecord &record = reading.record;
+    // The record's one verdict: a record that failed it answers no declaration read either, and
+    // the unit is declared from its source and its body read misses the record on the same ground.
+    if (const std::string &problem = recordVerdict(*unit.module, reading); !problem.empty()) {
+        return false;
+    }
     // The rules the module declares were filed with its declarations, and the record carries
     // them by identity: a record that lists a rule the module does not declare as it describes
     // it, or lacks one it declares, is no answer for the declarations. Nothing is taken and the
@@ -6739,33 +7144,28 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
     }
     bool accepted           = reading.outcome == camel::compile::cache::UnitCacheOutcome::Hit;
     std::string why;
-    // The body's declared graphs are segment 0 and the graphs of the unit's generic instances are
-    // segment 1. Only the declared graphs are the unit's declarations; the instance graphs are
-    // placed on the numbers the instance table gives their instances, so the body's declared
-    // graphs have to be exactly the unit's declared function graphs.
-    std::size_t bodyDeclared  = 0;
-    std::size_t bodyInstances = 0;
-    bool bodySegmented        = true;
-    for (std::size_t i = 0; i < reading.body.graphs.size(); ++i) {
-        const auto &graph = reading.body.graphs[i];
-        if (graph.segment == 0) {
-            bodySegmented = bodySegmented && bodyInstances == 0 && graph.localId == bodyDeclared;
-            ++bodyDeclared;
-        } else if (graph.segment == 1) {
-            bodySegmented = bodySegmented && graph.localId == bodyInstances;
-            ++bodyInstances;
-        } else {
-            bodySegmented = false;
+    // The record's one verdict: the declaration read took it when it read the record in, and a
+    // record that failed it is no record this read takes either. The miss names the reason the
+    // verdict gave; the unit is compiled from its source and the writer replaces the entry.
+    if (reading.recordPresent) {
+        const std::string &problem = recordVerdict(*unit.module, reading);
+        if (!problem.empty()) {
+            accepted        = false;
+            why             = problem;
+            reading.outcome = camel::compile::cache::UnitCacheOutcome::KeyMismatch;
+            reading.detail  = problem;
         }
     }
-    const std::uint32_t bodySegments =
-        reading.body.graphs.empty() ? 0u : (bodyInstances == 0 ? 1u : 2u);
-    // A body that does not hold one declared graph for every function row the record states is a
-    // record this read misses: an earlier writer counted the generic instances of the unit in the
-    // function graphs, and a body written before every function row was declared holds fewer
-    // graphs than the rows it states. The miss below compiles the unit from its text; a record
-    // whose body is not its declared graphs and instances in two segments is a miss for the same
-    // reason.
+    // The body's declared graphs are segment 0 and the graphs of the unit's generic instances are
+    // segment 1. Only the declared graphs are the unit's declarations, and the record's verdict
+    // judged the segments against the function rows it states; the program's own declared graphs
+    // are the rows' declarations, and the body must hold one for each of them.
+    std::size_t bodyDeclared = 0;
+    for (const auto &graph : reading.body.graphs) {
+        if (graph.segment == 0) {
+            ++bodyDeclared;
+        }
+    }
     // The capture names each body graph recorded, filled by the trial load: a hit needs them to
     // restore the values its callers hand the cached function graphs.
     std::vector<std::vector<std::string>> bodyCaptures;
@@ -6774,16 +7174,9 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
             why = "the container carries no record and body";
         } else if (reading.body.unit != context_->moduleIdentity(*unit.module)) {
             why = "the body names unit '" + reading.body.unit + "'";
-        } else if (!bodySegmented || reading.body.segmentCount != bodySegments) {
-            why = "the body's graphs are not its declared function graphs and its generic "
-                  "instances in two segments";
         } else if (bodyDeclared != declared.size()) {
             why = "the body holds " + std::to_string(bodyDeclared) +
                   " declared graph(s) and the unit declares " + std::to_string(declared.size());
-        } else if (bodyDeclared != reading.record.functionGraphs) {
-            why = "the body holds " + std::to_string(bodyDeclared) +
-                  " declared graph(s) and the record states " +
-                  std::to_string(reading.record.functionGraphs) + " function graph(s)";
         } else if (
             const std::string ruleWhy = ruleRecordDetail(unit, reading.record); !ruleWhy.empty()) {
             // The rules the record carries, read against the rules the module declares in this
@@ -6804,18 +7197,7 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
         } else if (context_->sourceContext() == nullptr) {
             why = "the cached body's source origins need the program's source context";
         } else {
-            camel::compile::cache::UnitInterface cachedIface;
-            std::string ifaceDetail;
-            if (!camel::compile::cache::decodeUnitInterface(
-                    reading.body.interfaceBytes,
-                    cachedIface,
-                    ifaceDetail)) {
-                why = "the body's interface cannot be read: " + ifaceDetail;
-            } else if (
-                reading.record.interfaceFingerprint !=
-                camel::compile::cache::interfaceFingerprintOf(cachedIface)) {
-                why = "the record's interface fingerprint is not its interface's";
-            } else {
+            {
                 // The body is tried into the context's reserved program with the same loader
                 // the hit will later use, at the numbers the unit's declarations already
                 // have. A body that cannot be loaded is not a hit: the unit compiles from
@@ -6940,8 +7322,6 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                 }
                 std::vector<PreparedGraphEffect> prepared;
                 if (why.empty() && !prepareCachedGraphEffects(
-                                       context_->moduleIdentity(*unit.module),
-                                       cachedIface,
                                        reading.record,
                                        declaredDrafts,
                                        prepared,

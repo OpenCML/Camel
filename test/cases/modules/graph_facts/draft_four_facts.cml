@@ -1,0 +1,72 @@
+/**
+ * The four fact kernels answer a draft and the graph it was opened from with the same algorithm:
+ * `effects` of the graph, and `footprint`, `commute(n, n)` and `terminates` of each node. The
+ * subject has a `while` (it may not end), a `for` and a comprehension (they end), and two calls
+ * that print (their footprint writes the console), so the four answers are not all the same value.
+ *
+ * `commute(a, b)` is also asked of two different nodes -- the two calls that print -- and answers
+ * false on both sides, because the two footprints meet on the console write they both carry. The
+ * plan compares the published and draft lines; they must be equal at every node and at the pair.
+ */
+import { Node, Graph, nodes, nodes_before_edits, callee, name, effects, footprint, commute, terminates } from graph
+
+func noisy(x: int) => int sync {
+    println(x)
+    return x
+}
+
+func subject(xs: int[], n: int) => int sync {
+    let a = noisy(1)
+    let b = noisy(2)
+    let p = [x * 2 for x in xs]
+    let q = loop i = 0 while i < n do i + 1
+    let r = loop i = 0 for x in xs do i + x
+    return a + b + len(p)
+}
+
+func noisyNodes(g: Graph) => Node[] spelling {
+    return nodes(g)->filter<func (n: Node) => bool {
+        match callee(n) {
+            case null => false
+            case c => name(c) == 'noisy'
+        }
+    }>
+}
+
+// The four node kernels in one array: footprint's three fields, two rounds of the node, and
+// whether running it is known to end.
+func nodeFacts(n: Node) => bool[] {
+    let f = footprint(n)
+    return [f.writes, f.unknown, f.external, commute(n, n), terminates(n)]
+}
+
+func effectsOf(g: Graph) => bool[] {
+    let e = effects(g)
+    return [e.external, e.writes_variables, e.may_fault, e.may_not_terminate]
+}
+
+func main() spelling sync {
+    view published = subject {
+        let pn = nodes(published)
+        let pnoisy = noisyNodes(published)
+        println('published effects')
+        println(effectsOf(published))
+        println('published node facts')
+        println(pn->map<func (n: Node) => bool[] { nodeFacts(n) }>)
+        println('published pair')
+        println([commute(pnoisy[0], pnoisy[1]), commute(pnoisy[1], pnoisy[0])])
+        let _ = edit draft from subject {
+            // `nodes` of a draft is the draft's place order; the published graph's order is the
+            // canonical one. `nodes_before_edits` is that canonical order answered with the draft's
+            // nodes, so the same node is compared at the same index on the two sides.
+            let dn = nodes_before_edits(draft)
+            let dnoisy = noisyNodes(draft)
+            println('draft effects')
+            println(effectsOf(draft))
+            println('draft node facts')
+            println(dn->map<func (n: Node) => bool[] { nodeFacts(n) }>)
+            println('draft pair')
+            println([commute(dnoisy[0], dnoisy[1]), commute(dnoisy[1], dnoisy[0])])
+        }
+    }
+}

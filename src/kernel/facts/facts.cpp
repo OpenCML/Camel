@@ -677,7 +677,30 @@ GraphAccess frozenGraphs(
     };
 }
 
-GraphAccess draftGraphs() {
+GraphAccess
+draftGraphsFor(const runtime::Program *program, const runtime::GraphDraft *editing = nullptr) {
+    // A draft's direct callee and function value resolve through the program it was opened on,
+    // and a frozen graph the walk reaches through that program resolves through the same program;
+    // a call that lands on the draft's own graph id answers the draft being edited, not the frozen
+    // version the program last held. The runtime helpers own these two representation-specific
+    // reads (`camel/runtime/graph.h`), so this file includes neither representation and a draft's
+    // store follows a call chain the way the published graph's store does.
+    const auto callee = [program,
+                         editing](const graph::Graph &graph, NodeId node) -> const graph::Graph * {
+        return runtime::calleeForFact(
+            program,
+            editing,
+            graph,
+            static_cast<runtime::gc_node_ref_t>(node));
+    };
+    const auto functionTarget =
+        [program, editing](const graph::Graph &graph, NodeId node) -> const graph::Graph * {
+        return runtime::functionTargetForFact(
+            program,
+            editing,
+            graph,
+            static_cast<runtime::gc_node_ref_t>(node));
+    };
     return GraphAccess{
         // The owner's view; a bound block is refused here as it is for a frozen graph.
         .view = [](const graph::Graph &graph) { return runtime::graphViewOf(graph); },
@@ -690,18 +713,22 @@ GraphAccess draftGraphs() {
         // The draft's revision: a fact about a draft must be dropped when an edit makes what it
         // read different, and a constant would keep it forever (facts.h).
         .version = [](const graph::Graph &graph) { return runtime::graphRevision(graph); },
-        // Empty, and not for want of a resolver: a draft's callee is a `GraphId` whose graph is
-        // held by a `Program`, and no program holds a draft (`Program::calleeOf`).
-        .callee  = {},
-        .setSlot = [](const graph::Graph &graph,
-                      KindId kind,
-                      const void *value) { runtime::setFactSlotOf(graph, kind, value); },
+        // The callee and the function value a draft node names are its program's graphs, when the
+        // program holds them; a draft has no `Program` of its own to hand the facts layer, so the
+        // draft answers from the one it was opened from.
+        .callee         = callee,
+        .functionTarget = functionTarget,
+        .setSlot        = [](const graph::Graph &graph,
+                             KindId kind,
+                             const void *value) { runtime::setFactSlotOf(graph, kind, value); },
         .setNodeSlot =
             [](const graph::Graph &graph, KindId kind, NodeId node, const void *value) {
                 runtime::setNodeFactSlotOf(graph, kind, node, value);
             },
     };
 }
+
+GraphAccess draftGraphs() { return draftGraphsFor(nullptr); }
 
 void holdGraph(Store &store, const graph::Graph &graph, std::uint64_t identity) {
     // The store's own record of the line: which versions of a graph are alive is what decides
@@ -740,7 +767,9 @@ Store *storeHolding(const graph::Graph &graph) {
         // (`program.cpp`, `holdGraph`) and its answers belong to the session it is being built in
         // (docs/internals/facts.cn.md 2), so the framework keeps them itself and drops them with
         // the draft (`forgetGraph`, told from `~GraphDraft`).
-        const std::shared_ptr<Store> made = Store::create(draftGraphs(), /*persistent=*/false);
+        const std::shared_ptr<Store> made = Store::create(
+            draftGraphsFor(runtime::programOfDraft(graph), runtime::draftGraphOf(graph)),
+            /*persistent=*/false);
         made->noteGraph(graph, runtime::toValue(runtime::graphIdentity(graph)));
         holds.stores[&graph].push_back(made);
         holds.made.emplace(&graph, made);

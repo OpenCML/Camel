@@ -1803,14 +1803,14 @@ sem::ResultAlias Resolver::resultOf(const camel::graph::Graph &graph, gc_node_re
 
 /// Whether two accesses' regions may overlap (only meaningful for one resource).
 bool regionsOverlap(
-    const GCGraph &graph, gc_node_ref_t a, const NodeAccess &x, gc_node_ref_t b,
+    const camel::graph::Graph &graph, gc_node_ref_t a, const NodeAccess &x, gc_node_ref_t b,
     const NodeAccess &y) {
     const auto boundsAt = [&](gc_node_ref_t node,
                               const NodeAccess &access) -> std::optional<RegionBounds> {
         if (access.region.kind != sem::ResourceRegion::Kind::Mapped) {
             return std::nullopt;
         }
-        const auto instance = instanceOf(graph, node);
+        const auto instance = instanceOf(graph.view(), node);
         return instance ? regionBounds(*instance, access.region) : std::nullopt;
     };
     return regionsMayOverlap(boundsAt(a, x), boundsAt(b, y));
@@ -2133,8 +2133,8 @@ namespace {
 /// round makes its own), so they do not meet; an access to a shared resource (a port, a captured
 /// value, a carried state) meets the same access of another round.
 bool accessesMeet(
-    const Resolver &resolver, const GCGraph &graph, gc_node_ref_t xNode, const NodeAccess &x,
-    bool xLocal, gc_node_ref_t yNode, const NodeAccess &y, bool yLocal) {
+    const Resolver &resolver, const camel::graph::Graph &graph, gc_node_ref_t xNode,
+    const NodeAccess &x, bool xLocal, gc_node_ref_t yNode, const NodeAccess &y, bool yLocal) {
     if (xLocal && yLocal) {
         return false;
     }
@@ -2211,25 +2211,29 @@ namespace {
 /// The nodes `graph` holds inside any of `regions`, with everything in the regions under them: a
 /// node belongs to a region when that region is on the chain from its innermost region to the body.
 std::vector<gc_node_ref_t>
-nodesOfRegions(const GCGraph &graph, std::span<const camel::graph::RegionId> regions) {
+nodesOfRegions(const camel::graph::Graph &graph, std::span<const camel::graph::RegionId> regions) {
     std::vector<gc_node_ref_t> nodes;
     if (regions.empty()) {
         return nodes;
     }
-    for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
-        if (graph.node(ref) == nullptr) {
+    const camel::graph::GraphView &view = graph.view();
+    for (gc_node_ref_t ref = 0; ref < view.nodeSlotCount(); ++ref) {
+        if (!view.contains(ref)) {
             continue;
         }
-        for (uint32_t r = graph.nodeRegion(ref); r != 0 && r != camel::graph::kNoRegion;) {
+        for (uint32_t r = view.regionOf(ref); r != 0 && r != camel::graph::kNoRegion;) {
             if (std::find(regions.begin(), regions.end(), r) != regions.end()) {
                 nodes.push_back(ref);
                 break;
             }
-            const camel::runtime::GCRegion *part = graph.region(r);
-            if (part == nullptr) {
+            if (r >= view.regionCount()) {
                 break;
             }
-            r = part->parent;
+            const uint32_t parent = view.region(r).parent;
+            if (parent == camel::graph::kNoRegion) {
+                break;
+            }
+            r = parent;
         }
     }
     return nodes;
@@ -2237,12 +2241,13 @@ nodesOfRegions(const GCGraph &graph, std::span<const camel::graph::RegionId> reg
 
 } // namespace
 
-std::vector<gc_node_ref_t> regionNodes(const GCGraph &graph, camel::graph::RegionId region) {
+std::vector<gc_node_ref_t>
+regionNodes(const camel::graph::Graph &graph, camel::graph::RegionId region) {
     const camel::graph::RegionId one[] = {region};
     return nodesOfRegions(graph, std::span<const camel::graph::RegionId>(one, 1));
 }
 
-std::vector<gc_node_ref_t> roundNodes(const GCGraph &graph, gc_node_ref_t roundOwner) {
+std::vector<gc_node_ref_t> roundNodes(const camel::graph::Graph &graph, gc_node_ref_t roundOwner) {
     const std::vector<camel::graph::RegionId> owned = graph.view().regionsOwnedBy(roundOwner);
     return nodesOfRegions(graph, owned);
 }
@@ -2250,7 +2255,8 @@ std::vector<gc_node_ref_t> roundNodes(const GCGraph &graph, gc_node_ref_t roundO
 /// The footprint of a set of nodes: each node's accesses through the resolver, with the accesses
 /// that name the set's own fresh values marked local. One node repeated in `nodes` is counted once.
 RegionFootprint footprintOfNodes(
-    const ResourceOwner &owner, const GCGraph &graph, std::span<const gc_node_ref_t> nodes) {
+    const ResourceOwner &owner, const camel::graph::Graph &graph,
+    std::span<const gc_node_ref_t> nodes) {
     Resolver resolver(owner, [&owner](const camel::graph::Graph *callee) {
         return footprintOf(owner, *callee);
     });
@@ -2258,7 +2264,7 @@ RegionFootprint footprintOfNodes(
     std::vector<gc_node_ref_t> seen;
     seen.reserve(nodes.size());
     for (const gc_node_ref_t ref : nodes) {
-        if (ref == kInvalidNodeRef || !graph.containsNodeRef(ref) || graph.node(ref) == nullptr) {
+        if (ref == kInvalidNodeRef || !graph.view().contains(ref)) {
             continue;
         }
         if (std::find(seen.begin(), seen.end(), ref) != seen.end()) {
@@ -2294,18 +2300,18 @@ RegionFootprint footprintOfNodes(
     return footprint;
 }
 
-RegionFootprint
-footprintOfRegion(const ResourceOwner &owner, const GCGraph &graph, camel::graph::RegionId region) {
+RegionFootprint footprintOfRegion(
+    const ResourceOwner &owner, const camel::graph::Graph &graph, camel::graph::RegionId region) {
     const std::vector<gc_node_ref_t> nodes = regionNodes(graph, region);
     return footprintOfNodes(owner, graph, nodes);
 }
 
 RegionFootprint
-footprintOfNode(const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t node) {
-    const GCNode *record =
-        node != kInvalidNodeRef && graph.containsNodeRef(node) ? graph.node(node) : nullptr;
-    if (record != nullptr &&
-        (record->kind == GCNodeKind::Loop || record->kind == GCNodeKind::Each)) {
+footprintOfNode(const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t node) {
+    const camel::graph::GraphView &view = graph.view();
+    const std::optional<camel::graph::NodeKind> kind =
+        node != kInvalidNodeRef ? view.kindOfNode(node) : std::nullopt;
+    if (kind && (*kind == camel::graph::NodeKind::Loop || *kind == camel::graph::NodeKind::Each)) {
         const std::vector<gc_node_ref_t> nodes = roundNodes(graph, node);
         return footprintOfNodes(owner, graph, nodes);
     }
@@ -2314,7 +2320,7 @@ footprintOfNode(const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t 
 }
 
 bool footprintsCommute(
-    const ResourceOwner &owner, const GCGraph &graph, const RegionFootprint &a,
+    const ResourceOwner &owner, const camel::graph::Graph &graph, const RegionFootprint &a,
     const RegionFootprint &b) {
     if (a.unknown || b.unknown) {
         return false;
@@ -2347,7 +2353,8 @@ bool footprintsCommute(
     return true;
 }
 
-bool nodeCommutesWithItself(const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t node) {
+bool nodeCommutesWithItself(
+    const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t node) {
     const RegionFootprint footprint = footprintOfNode(owner, graph, node);
     return footprintsCommute(owner, graph, footprint, footprint);
 }

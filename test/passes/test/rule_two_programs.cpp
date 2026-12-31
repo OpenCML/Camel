@@ -32,6 +32,7 @@
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_graph_hold.h"
 
 #include <cstdint>
 #include <format>
@@ -141,7 +142,7 @@ const Function *RuleTwoProgramsTestPass::apply(const Program *program, std::ostr
             graph->recordMadeByPass();
         }
     }
-    second->recordMadeCommit();
+    camel::runtime::ProgramGraphHold(*second).recordMadeCommit();
     context_->pinRuntimeProgram(second);
     // The two programs are this pass's reservations: settle them so that the second, the one the
     // pass hands on, is the reservation the pipeline keeps and the first can be released below.

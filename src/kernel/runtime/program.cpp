@@ -24,6 +24,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_manager.h"
 #include "camel/runtime/graph_refs.h"
+#include "camel/runtime/program_graph_hold.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "closure_programs.h"
@@ -253,15 +254,15 @@ void Program::updateRefs(
     }
 }
 
-void Program::pinHolder() const {
-    if (manager_ != nullptr) {
-        manager_->pin(this);
+void ProgramGraphHold::pinHolder() const {
+    if (program_->manager_ != nullptr) {
+        program_->manager_->pin(program_);
     }
 }
 
-void Program::unpinHolder() const {
-    if (manager_ != nullptr) {
-        manager_->unpin(this);
+void ProgramGraphHold::unpinHolder() const {
+    if (program_->manager_ != nullptr) {
+        program_->manager_->unpin(program_);
     }
 }
 
@@ -343,7 +344,7 @@ void GCGraphManager::freeProgram(Program *program) {
     mm::graphSpace().free(program, sizeof(Program));
 }
 
-void Program::holdClosureOf(const Function &function) {
+void ProgramGraphHold::holdClosureOf(const Function &function) {
     GCGraph *root = function.graph();
     if (root == nullptr) {
         return;
@@ -376,7 +377,7 @@ void Program::holdClosureOf(const Function &function) {
             "carries.",
             root->name(),
             rootTable->moduleKey()));
-    setEnvTables(tables, mappedRoot);
+    program_->setEnvTables(tables, mappedRoot);
     for (const auto &[version, home] : reachable) {
         (void)home;
         if (version == nullptr) {
@@ -386,16 +387,16 @@ void Program::holdClosureOf(const Function &function) {
         // version it runs, and Program::calleeOf answers only for the graph the closure holds
         // under that id. An older version a whole-table entry mentions under the same id must not
         // replace the first one the walk reached from the function value.
-        if (version != root && graph(version->id()) != nullptr) {
+        if (version != root && program_->graph(version->id()) != nullptr) {
             continue;
         }
-        bind(version->id(), version);
+        program_->bind(version->id(), version);
     }
     // The root's version wins under its own id: a whole-table closure can reach an older version
     // of the root's graph through a table entry (a function a commit made keeps the id of the
     // function it was opened on), and a reader of this closure must see the value's own graph.
-    bind(root->id(), root);
-    setRoot(root);
+    program_->bind(root->id(), root);
+    program_->setRoot(root);
 }
 
 void Program::adoptEnvironmentTables(const Program &other) {
@@ -554,7 +555,7 @@ const Program *closureProgramFor(camel::core::context::Context &context, Functio
     }
     Program *closure = context.reserveClosureProgram();
     ProgramHold hold(context, closure);
-    closure->holdClosureOf(*functionRoot.getAs<Function>());
+    ProgramGraphHold(*closure).holdClosureOf(*functionRoot.getAs<Function>());
     // The closure program is finished and read-only, and it is not committed: a fact about one
     // of its graphs still resolves in it (facts-only visibility, not `programOf`).
     context.noteFactsRuntimeProgram(closure);
@@ -573,12 +574,12 @@ const Program *makeProgram(
         // load that made it; the satellite shares those immutable tables, as a working copy does.
         program->adoptEnvironmentTables(*base);
     }
-    program->makeSatellite();
+    ProgramGraphHold(*program).makeSatellite();
     // The program is of this context, and says so: a draft's rewrite types its nodes through the
     // rules of the context that holds them.
     program->setContext(context.handle());
     for (auto *graph : graphs) {
-        program->bindOwn(graph->id(), graph);
+        ProgramGraphHold(*program).bindOwn(graph->id(), graph);
     }
     if (!graphs.empty()) {
         program->setRoot(graphs.front());
@@ -658,7 +659,7 @@ void GCGraphManager::noteGraph(GCGraph *graph, GraphId id) {
     }
 }
 
-void Program::abandonConstruction() {
+void ProgramGraphHold::abandonConstruction() {
     // Every graph the program held was built and is already in the manager's books, so the table
     // is all there is to give up: nothing reaches the graphs through the program from here on,
     // and the collector frees the ones nothing else holds. The encoder's own unbound memory was
@@ -666,12 +667,14 @@ void Program::abandonConstruction() {
     // of an unpublished program, so it is not in the manager's query list and no reader of
     // `programOf` can see the table it clears; the collector traces the program with the mutators
     // stopped, so no manager lock is needed here.
-    GUARD(!queryable_, "A published program is read-only; its construction cannot be abandoned.");
-    byId_.clear();
-    own_.clear();
-    count_ = 0;
-    root_  = nullptr;
-    ++version_;
+    GUARD(
+        !program_->queryable_,
+        "A published program is read-only; its construction cannot be abandoned.");
+    program_->byId_.clear();
+    program_->own_.clear();
+    program_->count_ = 0;
+    program_->root_  = nullptr;
+    ++program_->version_;
 }
 
 void GCGraphManager::noteUnbound(GCGraph *graph) {
@@ -1855,17 +1858,17 @@ std::vector<GCGraph *> Program::reachableFrom(std::span<GCGraph *> roots, bool f
     return graphs;
 }
 
-std::vector<GCGraph *> Program::heldGraphs(GCGraph *root) const {
+std::vector<GCGraph *> ProgramGraphHold::heldGraphs(GCGraph *root) const {
     if (root == nullptr) {
         return {};
     }
     const std::span<GCGraph *> roots(&root, 1);
-    return reachableFrom(roots);
+    return program_->reachableFrom(roots);
 }
 
-std::vector<GCGraph *> Program::keptGraphs() const {
-    std::vector<GCGraph *> roots = holders();
-    return reachableFrom(roots);
+std::vector<GCGraph *> ProgramGraphHold::keptGraphs() const {
+    std::vector<GCGraph *> roots = program_->holders();
+    return program_->reachableFrom(roots);
 }
 
 std::vector<GCGraph *> Program::graphs() const {
@@ -1900,52 +1903,52 @@ bool Program::owns(GraphId id) const {
     return index < own_.size() && own_[index] != 0;
 }
 
-void Program::bindOwn(GraphId id, GCGraph *graph) {
-    satellite_ = true;
-    bind(id, graph);
-    markOwn(id, kOwnAddedHere);
+void ProgramGraphHold::bindOwn(GraphId id, GCGraph *graph) {
+    program_->satellite_ = true;
+    program_->bind(id, graph);
+    program_->markOwn(id, Program::kOwnAddedHere);
     if (graph != nullptr) {
         graph->recordMadeByPass();
     }
 }
 
-void Program::bindTaken(GraphId id, GCGraph *graph, bool made) {
-    bind(id, graph);
-    if (satellite_) {
-        markOwn(id, kOwnTakenIn);
+void ProgramGraphHold::bindTaken(GraphId id, GCGraph *graph, bool made) {
+    program_->bind(id, graph);
+    if (program_->satellite_) {
+        program_->markOwn(id, Program::kOwnTakenIn);
     }
     if (made && graph != nullptr) {
         graph->recordMadeByPass();
     }
 }
 
-void Program::bindTakenIfMissing(GCGraph *graph, bool made) {
-    if (graph == nullptr || holdsId(graph->id())) {
+void ProgramGraphHold::bindTakenIfMissing(GCGraph *graph, bool made) {
+    if (graph == nullptr || program_->holdsId(graph->id())) {
         return;
     }
     bindTaken(graph->id(), graph, made);
 }
 
-GCGraph *Program::bindIfMissing(GCGraph *graph, bool *bound) {
+GCGraph *ProgramGraphHold::bindIfMissing(GCGraph *graph, bool *bound) {
     if (bound != nullptr) {
         *bound = false;
     }
     if (graph == nullptr) {
         return nullptr;
     }
-    if (GCGraph *held = this->graph(graph->id())) {
+    if (GCGraph *held = program_->graph(graph->id())) {
         return held;
     }
-    bind(graph->id(), graph);
+    program_->bind(graph->id(), graph);
     if (bound != nullptr) {
         *bound = true;
     }
     return graph;
 }
 
-void Program::makeSatellite() {
-    GUARD(!queryable_, "A published program is read-only; it cannot become a satellite.");
-    satellite_ = true;
+void ProgramGraphHold::makeSatellite() {
+    GUARD(!program_->queryable_, "A published program is read-only; it cannot become a satellite.");
+    program_->satellite_ = true;
 }
 
 void Program::bind(GraphId id, GCGraph *graph) {
@@ -1982,9 +1985,13 @@ void Program::setRoot(GCGraph *root) {
     root_ = root;
 }
 
-void Program::recordMadeCommit() {
-    GUARD(!queryable_, "A published program is read-only; its made record cannot be set.");
-    madeRecorded_ = true;
+bool ProgramGraphHold::hasMadeRecord() const { return program_->madeRecorded_; }
+
+void ProgramGraphHold::recordMadeCommit() {
+    GUARD(
+        !program_->queryable_,
+        "A published program is read-only; its made record cannot be set.");
+    program_->madeRecorded_ = true;
 }
 
 void Program::setContext(const std::shared_ptr<camel::core::context::Context> &context) {
@@ -2026,13 +2033,13 @@ namespace camel::core::rtdata {
 
 void pinHeldProgram(const camel::runtime::Program *program) noexcept {
     if (program != nullptr) {
-        program->pinHolder();
+        camel::runtime::ProgramGraphHold(*program).pinHolder();
     }
 }
 
 void unpinHeldProgram(const camel::runtime::Program *program) noexcept {
     if (program != nullptr) {
-        program->unpinHolder();
+        camel::runtime::ProgramGraphHold(*program).unpinHolder();
     }
 }
 

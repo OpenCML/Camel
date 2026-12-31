@@ -32,6 +32,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_limits.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_graph_hold.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
@@ -1501,9 +1502,10 @@ ProgramEffects collectEffects(camel::facts::Store &facts, const camel::runtime::
     // env (read), fs (rmw), after nothing" for resources no pass had touched.
     //
     // The walk is `Program::reachableFrom`, the one a commit asks what the program keeps with
-    // (`Program::keptGraphs`); the root set is the difference and nothing else. A declaration the
-    // module declares is a root there and not here, so a function nothing calls is kept by the
-    // program and has no effect in it -- which is the point of two root sets over one walk.
+    // (`ProgramGraphHold::keptGraphs`); the root set is the difference and nothing else. A
+    // declaration the module declares is a root there and not here, so a function nothing calls is
+    // kept by the program and has no effect in it -- which is the point of two root sets over one
+    // walk.
     GCGraph *entry = program.root();
     const std::span<GCGraph *> roots(&entry, entry == nullptr ? 0 : 1);
     for (GCGraph *graph : program.reachableFrom(roots)) {
@@ -2237,11 +2239,12 @@ std::string effectContainmentText(
 /// caller that holds the graph and the table, when a reference names a graph only the program the
 /// pass runs in holds).
 ///
-/// `made` is the graph's own record (`GCGraph::madeByPass`, set by `Program::bindOwn`,
-/// `Program::bindTaken(..., made)` and a session's note for a graph it encoded itself), and the
-/// produced program's `hasMadeRecord` says a commit produced it and was in a position to know: it
-/// is never the difference of the two tables -- `produced - given` as the definition of `made`
-/// would make this check true by construction. When the produced program carries no record at all
+/// `made` is the graph's own record (`GCGraph::madeByPass`, set by `ProgramGraphHold::bindOwn`,
+/// `ProgramGraphHold::bindTaken(..., made)` and a session's note for a graph it encoded itself),
+/// and the produced program's `hasMadeRecord` says a commit produced it and was in a position to
+/// know: it is never the difference of the two tables -- `produced - given` as the definition of
+/// `made` would make this check true by construction. When the produced program carries no record
+/// at all
 /// -- no commit of that kind made it -- the check must not fall back to the difference: it says the
 /// commit recorded nothing it made and refuses on that reading.
 ///
@@ -2281,7 +2284,7 @@ std::string introducedGraphsViolation(
         }
         // `made` is consulted only when the program says a commit recorded it; a program with no
         // record is not read as one that made nothing -- that is the blindness reported below.
-        if (produced.hasMadeRecord() && graph->madeByPass()) {
+        if (camel::runtime::ProgramGraphHold(produced).hasMadeRecord() && graph->madeByPass()) {
             continue;
         }
         introduced.push_back(graph);
@@ -2291,7 +2294,7 @@ std::string introducedGraphsViolation(
     }
     constexpr size_t kNamesShown = 4;
     std::string text =
-        produced.hasMadeRecord()
+        camel::runtime::ProgramGraphHold(produced).hasMadeRecord()
             ? std::format(
                   "the program the pass hands back holds {} graph(s) it was not given, and a pass "
                   "may only hand back the graphs it was given and the ones its own edits made",
@@ -2898,7 +2901,7 @@ PassRunResult applyRegisteredPass(
     // Reserving the closure program is a safepoint: read the value through its root again
     // before it is the subject of the closure, and again after the closure has been built.
     base = baseRoot->getAs<Function>();
-    closureHold->get()->holdClosureOf(*base);
+    camel::runtime::ProgramGraphHold(*closureHold->get()).holdClosureOf(*base);
     // The pass runs on this closure, and the values its passes make over it are this program's
     // subjects: the closure carries a table set of its own (holdClosureOf) and is readable to the
     // facts lookup while the pass runs, so a pass that asks which program a value belongs to is
@@ -2944,10 +2947,10 @@ bool checkPassBoundary(
     // The selected boundary check reads the closure of each function value, so a value that lives
     // in another program than the running one is checked on its own graph and tables.
     camel::runtime::ProgramHold beforeClosure(*ctx, ctx->reserveProgram());
-    beforeClosure->holdClosureOf(before);
+    camel::runtime::ProgramGraphHold(*beforeClosure).holdClosureOf(before);
     beforeClosure->setContext(ctx->handle());
     camel::runtime::ProgramHold afterClosure(*ctx, ctx->reserveProgram());
-    afterClosure->holdClosureOf(after);
+    camel::runtime::ProgramGraphHold(*afterClosure).holdClosureOf(after);
     afterClosure->setContext(ctx->handle());
     return checkPassBoundary(ctx, spec, *beforeClosure, *afterClosure);
 }
@@ -3354,7 +3357,8 @@ PassApplyResult applyPassesDetailed(
                         if (owner != nullptr && graph != nullptr && graph != owner->root()) {
                             nextHold.emplace(*ctx, ctx->reserveProgram());
                             nextFunction = next.function();
-                            nextHold->get()->holdClosureOf(*nextFunction);
+                            camel::runtime::ProgramGraphHold(*nextHold->get())
+                                .holdClosureOf(*nextFunction);
                             // The next pass runs on this closure: its subjects are values of this
                             // program, so the closure owns its tables and is registered for the
                             // facts lookup for the length of that step.

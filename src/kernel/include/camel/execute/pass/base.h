@@ -340,9 +340,10 @@ PassRunResult applyRegisteredPass(
     const camel::core::context::context_ptr_t &ctx, std::ostream &os, GraphIRPass *caller = nullptr,
     const camel::runtime::GCGraph *entry = nullptr);
 /// The same applied to the function value a pass call names: its graph is the execution entry
-/// and its closure (`Program::holdClosureOf`) is the program base the pass is given. The answer is
-/// the function value the pass produced: a rewrite of the named function graph keeps the call's
-/// closure, while another function graph or a value with captures of its own answers with its own.
+/// and its closure (`ProgramGraphHold::holdClosureOf`) is the program base the pass is given. The
+/// answer is the function value the pass produced: a rewrite of the named function graph keeps the
+/// call's closure, while another function graph or a value with captures of its own answers with
+/// its own.
 PassRunResult applyRegisteredPass(
     const Function *function, const std::string &spec,
     const camel::core::context::context_ptr_t &ctx, std::ostream &os,
@@ -366,8 +367,8 @@ bool checkPassBoundary(
     const camel::runtime::Program &before, const camel::runtime::Program &after);
 
 /// The boundary check for a caller that holds the two function values: the closure of each value
-/// (its graph and tables, `Program::holdClosureOf`) is what the effects are read from, not the
-/// program the value happens to live in.
+/// (its graph and tables, `ProgramGraphHold::holdClosureOf`) is what the effects are read from, not
+/// the program the value happens to live in.
 bool checkPassBoundary(
     const camel::core::context::context_ptr_t &ctx, const std::string &spec, const Function &before,
     const Function &after);

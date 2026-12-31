@@ -36,6 +36,7 @@
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/operator_instance.h"
+#include "camel/runtime/program_graph_hold.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/terminal_readers.h"
 #include "src/stdlib/tensor/attrs.h"
@@ -600,7 +601,7 @@ class Compiler {
         : facts(store), context_(context), runtimeOwner_(graphs) {
         if (function != nullptr && function->graph() != nullptr && context != nullptr) {
             runtimeClosure_ = camel::runtime::ProgramHold(*context, context->reserveProgram());
-            runtimeClosure_->holdClosureOf(*function);
+            camel::runtime::ProgramGraphHold(*runtimeClosure_).holdClosureOf(*function);
             runtimeClosure_->setContext(context->handle());
             runtimeOwner_ = rt::frozenResourceOwner(*runtimeClosure_);
         }

@@ -19,6 +19,8 @@
 #include "node_order.h"
 #include "operand_direction.h"
 
+#include "camel/core/operator.h"
+#include "first_with_as_param_operator.h"
 #include "law_readings.h"
 #include "lifted_operator.h"
 #include "named_refusals.h"
@@ -82,6 +84,35 @@ using camel::runtime::gc_node_ref_t;
 using camel::runtime::GraphId;
 
 namespace {
+
+/// The construct a jvp lift refuses when a capture of the closure it lifts is itself a lifted
+/// closure (`RefusalCause::Callee`). The site that writes it and the nesting that carries the
+/// refusal up (`carryNestedRefusal`) name it from here, so the carried stop still knows which
+/// refusal it is when the lift borrows the place of the node that handed the function in.
+constexpr std::string_view kLiftedClosureCaptureConstruct =
+    "a capture whose value is itself a lifted closure";
+
+/// One ordinary operand and nothing else, for running a primal operator kernel on the code a
+/// lift reads at construction (`first_with_as_param`): the kernel takes that function as its one
+/// ordinary argument and no `with` argument.
+class SplitOneOperandView final : public ArgsView {
+  public:
+    SplitOneOperandView(slot_t operand, camel::core::type::Type *operandType)
+        : operand_(operand), type_(operandType) {
+        setResultType(operandType);
+    }
+    size_t size() const override { return 1; }
+    slot_t slot(size_t index) const override { return operand_; }
+    void setSlot(size_t index, slot_t value) override { operand_ = value; }
+    camel::core::type::TypeCode code(size_t index) const override {
+        return type_ != nullptr ? type_->code() : camel::core::type::TypeCode::Function;
+    }
+    camel::core::type::Type *type(size_t index) const override { return type_; }
+
+  private:
+    slot_t operand_;
+    camel::core::type::Type *type_;
+};
 
 /// Specializes the calls of `function` that pass a known function value, and lifts the copy it
 /// made (`buildJvpGraph` for the top-level function, `liftedCalleeFor` for a callee's body whose
@@ -847,6 +878,10 @@ camel::runtime::GraphId buildClosureLayer(
             closurePorts.push_back(port);
         }
     }
+    // The closure ports keep the source's capture names: this layer is the closure the lifted
+    // value carries, and a later lift that refuses one of its captures names it by the name its
+    // source had (`guard_capture_closure`: `g`), not by its port number.
+    draft.setCaptureNames(function.captureNames());
     // What `member` is bound over: the closure layout its lift declares -- the lifted captures the
     // layer lifted, or, in the lifted form, the lifted closure's own layout.
     std::vector<gc_node_ref_t> bound;
@@ -7131,6 +7166,126 @@ std::optional<bool> JvpLift::liftOper(
             return false;
         }
         refusal.stop = stop;
+        // A nested lift writes its refusal against a code graph (a cut's half, a closure's
+        // code) that carries no source place of its own. The place the reader knows is the node
+        // that handed the function to the transform (`guard_capture_closure`: the closure inside
+        // `grad(...)`), so the refusal takes that place when the nested stop has none -- and only
+        // for the stop this lift writes itself (the captured lifted closure), because other
+        // carried stops are raised by their own transform and keep their own sentence.
+        if (refusal.stop.construct == kLiftedClosureCaptureConstruct) {
+            // The closure the caller hands the transform: the operand of the node the transform
+            // sits on, followed down through `first_with_as_param` and the transform wrappers to
+            // the `Bind` that names its code (`guard_capture_closure`: `f`, closed over `g`).
+            const auto closureOperand = [&]() -> gc_node_ref_t {
+                const auto operands = function.normInputsOf(ref);
+                if (operands.empty()) {
+                    return rt::kInvalidNodeRef;
+                }
+                gc_node_ref_t inner = operands.front();
+                for (int depth = 0; depth < 3; ++depth) {
+                    const auto *const gb =
+                        nodeBodyOrNull<camel::runtime::GCOperBody>(function, inner);
+                    if (gb == nullptr) {
+                        break;
+                    }
+                    if (gb->oper == camel::transforms::primalOperator(
+                                        camel::transforms::LiftedOperatorKind::FirstWithAsParam)) {
+                        const auto args = function.normInputsOf(inner);
+                        if (args.size() != 1) {
+                            break;
+                        }
+                        inner = args.front();
+                        continue;
+                    }
+                    const rt::GCGraph *const wrapper = calleeCodeAt(inner);
+                    if (wrapper == nullptr || !liftLeavesTransformWrapper(*wrapper)) {
+                        break;
+                    }
+                    const auto args = function.normInputsOf(inner);
+                    if (args.empty()) {
+                        break;
+                    }
+                    inner = args.front();
+                }
+                return rt::bindOf(function, inner).has_value() ? inner : rt::kInvalidNodeRef;
+            };
+            const gc_node_ref_t closure = closureOperand();
+            if (refusal.stop.origin == camel::source::kInvalidOriginId) {
+                // The reader's place is the closure the caller wrote (the `func` inside
+                // `grad(...)`), not the node the transform sits on: when the transform is the
+                // library's `grad` body, its nodes carry the library's place (`vjp.cml`), and
+                // `first_with_as_param` wraps the closure in a node of its own. The operand's own
+                // place, then the node's, are the fallbacks.
+                camel::source::origin_id_t origin =
+                    closure != rt::kInvalidNodeRef
+                        ? static_cast<camel::source::origin_id_t>(function.nodeOrigin(closure))
+                        : camel::source::kInvalidOriginId;
+                if (origin == camel::source::kInvalidOriginId) {
+                    for (const gc_node_ref_t operand : function.normInputsOf(ref)) {
+                        if (operand < function.nodeCount()) {
+                            const camel::source::origin_id_t at =
+                                static_cast<camel::source::origin_id_t>(
+                                    function.nodeOrigin(operand));
+                            if (at != camel::source::kInvalidOriginId) {
+                                origin = at;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (origin == camel::source::kInvalidOriginId) {
+                    origin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+                }
+                if (origin != camel::source::kInvalidOriginId) {
+                    refusal.stop.origin = origin;
+                }
+            }
+            // The nested lift refused a capture of a code graph the transform built (a cut's half),
+            // whose capture ports carry no source names: its `why` names the capture by its place
+            // in the closure (`#0`). The closure's code (the graph the `Bind` names) has the
+            // compiler's capture table -- the names the caller wrote, in the order the closure
+            // carries them -- so those names replace the places; the `Bind`'s capture nodes are
+            // the fallback when the code's table is empty.
+            if (closure != rt::kInvalidNodeRef) {
+                const auto bound              = rt::bindOf(function, closure);
+                const rt::GCGraph *const code = bound.has_value() && state.program() != nullptr
+                                                    ? state.program()->graph(bound->target)
+                                                    : nullptr;
+                std::vector<std::string> names;
+                bool named = false;
+                if (code != nullptr && !code->captureNames().empty()) {
+                    names.reserve(code->captureNames().size());
+                    for (const camel::core::SymId name : code->captureNames()) {
+                        names.emplace_back(camel::core::symbolText(name));
+                    }
+                    named = !names.empty();
+                    for (const std::string &name : names) {
+                        named = named && !name.empty();
+                    }
+                }
+                if (!named && bound.has_value() && !bound->captures.empty()) {
+                    names.clear();
+                    named = true;
+                    for (const gc_node_ref_t capture : bound->captures) {
+                        const std::string_view text = function.nodeName(capture);
+                        names.emplace_back(text);
+                        named = named && !text.empty();
+                    }
+                }
+                if (named) {
+                    for (size_t at = 0; at < names.size(); ++at) {
+                        const std::string place = std::format("`#{}`", at);
+                        for (size_t pos = refusal.stop.why.find(place); pos != std::string::npos;
+                             pos        = refusal.stop.why.find(place, pos + 1)) {
+                            refusal.stop.why.replace(
+                                pos,
+                                place.size(),
+                                std::format("`{}`", names[at]));
+                        }
+                    }
+                }
+            }
+        }
         os << "REINTERP jvp function=" << name << " skip=" << refusalCauseName(RefusalCause::Callee)
            << '\n';
         noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
@@ -7209,7 +7364,8 @@ std::optional<bool> JvpLift::liftOper(
                 // and lifted here, and its answer is the BIND of that lifted forward code over the
                 // captures and directions the lifted operand carries. Only an operand whose code
                 // exists solely at run time is left to the operator kernel.
-                if (answered.type != nullptr && !answered.pair) {
+                if (answered.type != nullptr && !answered.pair &&
+                    liftPair->kind == camel::transforms::LiftedOperatorKind::SplitTranspose) {
                     const auto programGraph =
                         [&](rt::GraphId id, const rt::Program *&owner) -> const rt::GCGraph * {
                         const auto inProgram =
@@ -7232,17 +7388,38 @@ std::optional<bool> JvpLift::liftOper(
                         return nullptr;
                     };
                     const auto emitForwardBind = [&](const rt::GCGraph *sourceCode,
-                                                     const rt::Program *sourceProgram) -> bool {
-                        if (sourceCode == nullptr || sourceProgram == nullptr ||
-                            !sourceCode->view().ports(camel::graph::PortGroup::Capture).empty()) {
+                                                     const rt::Program *sourceProgram,
+                                                     std::span<const gc_node_ref_t>
+                                                         captureNodes) -> bool {
+                        if (sourceCode == nullptr || sourceProgram == nullptr) {
                             return false;
                         }
+                        const auto sourceCaptures =
+                            sourceCode->view().ports(camel::graph::PortGroup::Capture);
+                        // The source code is lifted: its closure is `(values, directions)` and is
+                        // what a forward split halves. The BIND the lift makes closes the lifted
+                        // forward over the same captures and directions.
+                        if (sourceCaptures.empty() != captureNodes.empty() ||
+                            captureNodes.size() != sourceCaptures.size() ||
+                            sourceCaptures.size() % 2 != 0) {
+                            return false;
+                        }
+                        // The lift makes a forward bind of an already-bound lifted code that the
+                        // lifted graph (itself cut by the caller's differentiation) executes: this
+                        // is the **internal** cut. The forward half closes over the
+                        // captures' values alone; the backward half takes the directions as
+                        // parameters after the tangents, and the caller's backward half supplies
+                        // them. The forward half of the *lift* (the Bind below) still closes over
+                        // the whole lifted layout `(values, directions)`, because that is the
+                        // layout the lift of a moving closure has.
                         SplitGraph split = buildSplitGraph(
                             context,
                             nullptr,
                             sourceProgram,
                             const_cast<rt::GCGraph *>(sourceCode),
-                            os);
+                            os,
+                            false);
+                        const size_t forwardCaptures = forwardClosureIndexesOf(*sourceCode).size();
                         if (split.forward == nullptr || split.backward == nullptr ||
                             !split.program) {
                             if (carryNestedRefusal(split.stop)) {
@@ -7259,16 +7436,29 @@ std::optional<bool> JvpLift::liftOper(
                             forward = split.forward;
                         }
                         if (forward == nullptr ||
-                            !forward->view().ports(camel::graph::PortGroup::Capture).empty()) {
+                            forward->view().ports(camel::graph::PortGroup::Capture).size() !=
+                                forwardCaptures) {
                             return false;
                         }
-                        auto *empty = camel::core::type::TupleType::create(
-                            std::vector<camel::core::type::Type *>{});
+                        const camel::core::type::TupleType *forwardClosure =
+                            forward->closureTupleType();
+                        if (forwardClosure == nullptr ||
+                            forwardClosure->size() != forwardCaptures) {
+                            return false;
+                        }
                         ::Function *forwardValue = ::Function::create(
                             forward,
-                            empty,
+                            forwardClosure,
                             mm::autoSpace(),
                             forwardProgram->enclosingTable(forward));
+                        // The caller's lifted binding closes the forward over the captures **and
+                        // their directions** (`liftedCaptureLayoutOf`), so the forward is lifted
+                        // with its captures moving whenever the closure this cut's forward
+                        // carries is the values alone -- the internal cut makes
+                        // for a callee the caller is being cut against. An external cut's
+                        // forward already carries the directions beside the values and is lifted
+                        // with its captures standing still (`pairedCaptureDirectionsOf`).
+                        const bool movingForward = captureNodes.size() != forwardClosure->size();
                         const JvpGraph liftedForward = [&]() {
                             mm::RootHandle root(
                                 mm::autoSpace(),
@@ -7280,7 +7470,7 @@ std::optional<bool> JvpLift::liftOper(
                                 root.getAs<::Function>(),
                                 os,
                                 state.family,
-                                false,
+                                movingForward,
                                 0);
                             root.getAs<::Function>()->releaseCount();
                             return built;
@@ -7290,9 +7480,12 @@ std::optional<bool> JvpLift::liftOper(
                             return false;
                         }
                         if (liftedForward.graph == nullptr ||
-                            liftedForward.graph->funcType() == nullptr ||
-                            !liftedForward.graph->funcType()->equals(answered.type)) {
+                            liftedForward.graph->funcType() == nullptr) {
                             return false;
+                        }
+                        Type *madeType = answered.type;
+                        if (!liftedForward.graph->funcType()->equals(answered.type)) {
+                            madeType = const_cast<FunctionType *>(liftedForward.graph->funcType());
                         }
                         group.adopt(*split.program);
                         for (const rt::ProgramHold &nested : split.nestedPrograms) {
@@ -7300,11 +7493,37 @@ std::optional<bool> JvpLift::liftOper(
                         }
                         group.adopt(*forwardProgram);
                         group.adopt(*liftedForward.program);
+                        // A lift of a closure with moving captures answers a layer whose exit calls
+                        // the lifted member through a bind of the captures and their directions.
+                        // The BIND this lift writes already closes over that layout, so bind the
+                        // member itself and leave no layer for a later cut to read as a call's
+                        // answer.
+                        const rt::GCGraph *bindTarget = liftedForward.graph;
+                        const rt::Program *bindOwner  = liftedForward.program.get();
+                        if (const gc_node_ref_t exit = liftedForward.graph->exitNodeRef();
+                            exit < liftedForward.graph->nodeCount()) {
+                            if (liftedForward.graph->node(exit) != nullptr &&
+                                liftedForward.graph->node(exit)->kind == rt::GCNodeKind::Call) {
+                                const auto with = liftedForward.graph->withInputsOf(exit);
+                                if (!with.empty()) {
+                                    if (const auto bound =
+                                            rt::bindOf(*liftedForward.graph, with.front());
+                                        bound.has_value() && bindOwner != nullptr) {
+                                        if (const rt::GCGraph *member =
+                                                bindOwner->graph(bound->target);
+                                            member != nullptr &&
+                                            member->closureNodes().size() == captureNodes.size()) {
+                                            bindTarget = member;
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         const gc_node_ref_t made = transaction.edit().addBindNode(
-                            liftedForward.graph->id(),
-                            answered.type,
-                            std::span<const gc_node_ref_t>{});
-                        transaction.edit().addDependency(liftedForward.graph->id());
+                            bindTarget->id(),
+                            madeType,
+                            captureNodes);
+                        transaction.edit().addDependency(bindTarget->id());
                         liftedSelves.insert(made);
                         copyOf[ref]  = made;
                         valueOf[ref] = made;
@@ -7312,13 +7531,222 @@ std::optional<bool> JvpLift::liftOper(
                         ++copiedKinds;
                         return true;
                     };
+                    // The captures the lifted code of a bound function value closes over, as the
+                    // lift of that code declares them: each capture's lifted value (`liftedValueOf`
+                    // for a function capture) and its direction (`liftedCaptureLayoutOf`). This is
+                    // the layout the forward split halves and the BIND the lift writes must close
+                    // over, so it is the layout the operand's **code** has. The `with` inputs of
+                    // the lifted value are not that layout when the value is a flattened bind
+                    // (`liftBind`, `flattenedBindOf`): a capture that is a function value the body
+                    // computed is flattened there to the moving slots that closure closes over (the
+                    // lifted code of the flatten rebuilds the function value from those slots), and
+                    // those slots are fewer and of other types than the captures of the code being
+                    // split. Binding the forward over the flattened slots handed it a closure whose
+                    // types the forward does not declare (`guard_capture_closure`: floats bound
+                    // where the lifted forward's closure holds `(function, ())`).
+                    const auto liftedCaptureNodesOf =
+                        [&](gc_node_ref_t ref) -> std::vector<gc_node_ref_t> {
+                        const auto bound = rt::bindOf(function, ref);
+                        if (!bound.has_value() || bound->captures.empty()) {
+                            return {};
+                        }
+                        std::vector<gc_node_ref_t> values;
+                        values.reserve(bound->captures.size());
+                        for (const gc_node_ref_t member : bound->captures) {
+                            if (member >= function.nodeCount() || !copied[member]) {
+                                return {};
+                            }
+                            gc_node_ref_t captured = valueOf[member] != rt::kInvalidNodeRef
+                                                         ? valueOf[member]
+                                                         : copyOf[member];
+                            const rt::GCNode *face = nodeOf(function, member);
+                            if (face != nullptr && face->dataType() != nullptr &&
+                                face->dataType()->code() == TypeCode::Function) {
+                                const gc_node_ref_t lifted =
+                                    liftedValueOf(member, const_cast<Type *>(face->dataType()));
+                                if (lifted != rt::kInvalidNodeRef) {
+                                    captured = lifted;
+                                }
+                            }
+                            values.push_back(captured);
+                        }
+                        const auto directionOf = [&](size_t at) -> gc_node_ref_t {
+                            const gc_node_ref_t member = bound->captures[at];
+                            const rt::GCNode *face     = nodeOf(function, member);
+                            return captureDirectionOf(
+                                member,
+                                face != nullptr ? const_cast<Type *>(face->dataType()) : nullptr);
+                        };
+                        const auto nodes = liftedClosureCaptureNodesOf(values, true, directionOf);
+                        return nodes.has_value() ? *nodes : std::vector<gc_node_ref_t>{};
+                    };
+                    // A transform applied to a function value: the value carrying the transform's
+                    // argument, with `first_with_as_param` unwrapped where it wraps the binding.
+                    const auto appliedFunctionNode = [&](gc_node_ref_t g) -> gc_node_ref_t {
+                        if (const auto *wrapper = function.nodeBodyAs<rt::GCOperBody>(g);
+                            wrapper != nullptr &&
+                            wrapper->uri() == "transforms:first_with_as_param") {
+                            const auto inner = function.normInputsOf(g);
+                            if (inner.size() == 1) {
+                                return inner.front();
+                            }
+                        }
+                        return g;
+                    };
+                    const auto appliedFunctionBinding =
+                        [&](gc_node_ref_t g) -> std::optional<rt::BindPayload> {
+                        return rt::bindOf(function, appliedFunctionNode(g));
+                    };
+                    // The forward split reads lifted code. A source closure's code is lifted here
+                    // over its moving captures first; code that already is lifted (a `BIND` over
+                    // captures and directions) is split as it stands. In both cases the BIND the
+                    // lift makes closes the lifted forward over the operand's captures and
+                    // directions.
+                    const auto liftAndBindSource =
+                        [&](const rt::GCGraph *gCode,
+                            const rt::Program *gOwner,
+                            const std::vector<gc_node_ref_t> &captureNodes) -> bool {
+                        if (gCode == nullptr || gOwner == nullptr) {
+                            return false;
+                        }
+                        const auto gCaptures =
+                            gCode->view().ports(camel::graph::PortGroup::Capture);
+                        if (captureNodes.empty()) {
+                            return gCaptures.empty() &&
+                                   emitForwardBind(gCode, gOwner, std::span<const gc_node_ref_t>{});
+                        }
+                        if (captureNodes.size() == gCaptures.size()) {
+                            return emitForwardBind(gCode, gOwner, captureNodes);
+                        }
+                        if (gCaptures.empty() || captureNodes.size() != gCaptures.size() * 2 ||
+                            gCode->closureTupleType() == nullptr) {
+                            return false;
+                        }
+                        ::Function *gValue = ::Function::create(
+                            const_cast<rt::GCGraph *>(gCode),
+                            gCode->closureTupleType(),
+                            mm::autoSpace(),
+                            gOwner->enclosingTable(gCode));
+                        const JvpGraph sourceLift = [&]() {
+                            mm::RootHandle root(
+                                mm::autoSpace(),
+                                gValue,
+                                gValue->graph()->funcType(),
+                                "transforms.jvp.split_source_closure");
+                            JvpGraph built = buildJvpGraph(
+                                context,
+                                root.getAs<::Function>(),
+                                os,
+                                state.family,
+                                true,
+                                0);
+                            root.getAs<::Function>()->releaseCount();
+                            return built;
+                        }();
+                        if (sourceLift.graph == nullptr && carryNestedRefusal(sourceLift.stop)) {
+                            return false;
+                        }
+                        if (sourceLift.graph == nullptr) {
+                            return false;
+                        }
+                        return emitForwardBind(
+                            sourceLift.graph,
+                            sourceLift.program.get(),
+                            captureNodes);
+                    };
+                    // The source chain `jvp(first_with_as_param(g))`: the parameter promotion is a
+                    // run-time operator whose code the lift reads; make the promoted code here,
+                    // lift it with the captures moving, and split that lifted code's forward half
+                    // so the BIND closes over `(captures, directions)`.
+                    const auto splitFirstWithAsParamLift =
+                        [&](const rt::GCGraph *gCode,
+                            const rt::Program *gOwner,
+                            const std::vector<gc_node_ref_t> &captureNodes) -> bool {
+                        if (gCode == nullptr || gOwner == nullptr) {
+                            return false;
+                        }
+                        const auto gCaptures =
+                            gCode->view().ports(camel::graph::PortGroup::Capture);
+                        const camel::core::type::TupleType *closureType = gCode->closureTupleType();
+                        if (gCaptures.empty() || captureNodes.size() != gCaptures.size() * 2 ||
+                            closureType == nullptr || closureType->size() != gCaptures.size()) {
+                            return false;
+                        }
+                        const operator_t primal =
+                            firstWithAsParamOperatorKernels().at("first_with_as_param");
+                        ::Function *original = ::Function::create(
+                            const_cast<rt::GCGraph *>(gCode),
+                            closureType,
+                            mm::autoSpace(),
+                            gOwner->enclosingTable(gCode));
+                        for (size_t i = 0; i < gCaptures.size(); ++i) {
+                            original->tuple()->set<slot_t>(i, 0, closureType);
+                        }
+                        ::Function *applied = nullptr;
+                        {
+                            mm::RootHandle root(
+                                mm::autoSpace(),
+                                original,
+                                original->graph()->funcType(),
+                                "transforms.jvp.split_first_with_as_param");
+                            SplitOneOperandView view(
+                                camel::core::rtdata::toSlot<::Function *>(root.getAs<::Function>()),
+                                original->graph()->funcType());
+                            applied = camel::core::rtdata::fromSlot<::Function *>(
+                                primal(view, view, *context));
+                            root.getAs<::Function>()->releaseCount();
+                        }
+                        if (applied == nullptr || applied->graph() == nullptr) {
+                            return false;
+                        }
+                        JvpGraph lifted;
+                        {
+                            mm::RootHandle root(
+                                mm::autoSpace(),
+                                applied,
+                                applied->graph()->funcType(),
+                                "transforms.jvp.split_first_with_as_param");
+                            lifted = buildJvpGraph(
+                                context,
+                                root.getAs<::Function>(),
+                                os,
+                                state.family,
+                                true,
+                                0);
+                            root.getAs<::Function>()->releaseCount();
+                        }
+                        if (lifted.graph == nullptr && carryNestedRefusal(lifted.stop)) {
+                            return false;
+                        }
+                        if (lifted.graph == nullptr) {
+                            return false;
+                        }
+                        return emitForwardBind(lifted.graph, lifted.program.get(), captureNodes);
+                    };
                     bool emitted = false;
+                    // A nested build that refused by name (`carryNestedRefusal`) recorded its stop
+                    // on this lift. That stop ends the lift: the walk must not fall through to
+                    // another emission or to the run-time operator, which would answer the value
+                    // the refusal said it does not answer (`guard_capture_closure`: the lift
+                    // refused the captured lifted closure and the operator left in place crashed at
+                    // run time). A nested build that answered nothing without a record is still a
+                    // fallback, as before.
+                    const auto refusedNested = [&]() {
+                        return !refusal.stop.construct.empty() || !refusal.stop.why.empty() ||
+                               !refusal.stop.sentence.empty() || !refusal.stop.uri.empty();
+                    };
                     if (operandFace->kind == rt::GCNodeKind::Bind) {
-                        if (const auto bound = rt::bindOf(function, operands.front());
-                            bound && bound->captures.empty()) {
+                        if (const auto bound = rt::bindOf(function, operands.front()); bound) {
                             const rt::Program *owner = nullptr;
                             if (const rt::GCGraph *code = programGraph(bound->target, owner)) {
-                                emitted = emitForwardBind(code, owner);
+                                const std::vector<gc_node_ref_t> captureNodes =
+                                    bound->captures.empty()
+                                        ? std::vector<gc_node_ref_t>{}
+                                        : liftedCaptureNodesOf(operands.front());
+                                emitted = liftAndBindSource(code, owner, captureNodes);
+                                if (!emitted && refusedNested()) {
+                                    return std::optional<bool>(fail(refusal));
+                                }
                             }
                         }
                     } else if (operandFace->kind == rt::GCNodeKind::Oper) {
@@ -7327,45 +7755,60 @@ std::optional<bool> JvpLift::liftOper(
                         if (sourceBody != nullptr && sourceBody->uri() == "transforms:jvp") {
                             const auto args = function.normInputsOf(operands.front());
                             if (args.size() == 1) {
-                                if (const auto gBound = rt::bindOf(function, args.front());
-                                    gBound && gBound->captures.empty()) {
+                                if (const auto gBound = appliedFunctionBinding(args.front());
+                                    gBound) {
                                     const rt::Program *gOwner = nullptr;
                                     if (const rt::GCGraph *gCode =
                                             programGraph(gBound->target, gOwner)) {
-                                        if (gCode->view()
-                                                .ports(camel::graph::PortGroup::Capture)
-                                                .empty()) {
-                                            auto *empty = camel::core::type::TupleType::create(
-                                                std::vector<camel::core::type::Type *>{});
-                                            ::Function *gValue = ::Function::create(
-                                                const_cast<rt::GCGraph *>(gCode),
-                                                empty,
-                                                mm::autoSpace(),
-                                                gOwner->enclosingTable(gCode));
-                                            const JvpGraph sourceLift = [&]() {
-                                                mm::RootHandle root(
+                                        if (gBound->captures.empty()) {
+                                            if (gCode->view()
+                                                    .ports(camel::graph::PortGroup::Capture)
+                                                    .empty()) {
+                                                auto *empty = camel::core::type::TupleType::create(
+                                                    std::vector<camel::core::type::Type *>{});
+                                                ::Function *gValue = ::Function::create(
+                                                    const_cast<rt::GCGraph *>(gCode),
+                                                    empty,
                                                     mm::autoSpace(),
-                                                    gValue,
-                                                    gValue->graph()->funcType(),
-                                                    "transforms.jvp.split_source");
-                                                JvpGraph built = buildJvpGraph(
-                                                    context,
-                                                    root.getAs<::Function>(),
-                                                    os,
-                                                    state.family,
-                                                    false,
-                                                    0);
-                                                root.getAs<::Function>()->releaseCount();
-                                                return built;
-                                            }();
-                                            if (sourceLift.graph == nullptr &&
-                                                carryNestedRefusal(sourceLift.stop)) {
-                                                return false;
+                                                    gOwner->enclosingTable(gCode));
+                                                const JvpGraph sourceLift = [&]() {
+                                                    mm::RootHandle root(
+                                                        mm::autoSpace(),
+                                                        gValue,
+                                                        gValue->graph()->funcType(),
+                                                        "transforms.jvp.split_source");
+                                                    JvpGraph built = buildJvpGraph(
+                                                        context,
+                                                        root.getAs<::Function>(),
+                                                        os,
+                                                        state.family,
+                                                        false,
+                                                        0);
+                                                    root.getAs<::Function>()->releaseCount();
+                                                    return built;
+                                                }();
+                                                if (sourceLift.graph == nullptr &&
+                                                    carryNestedRefusal(sourceLift.stop)) {
+                                                    return false;
+                                                }
+                                                if (sourceLift.graph != nullptr) {
+                                                    emitted = emitForwardBind(
+                                                        sourceLift.graph,
+                                                        sourceLift.program.get(),
+                                                        std::span<const gc_node_ref_t>{});
+                                                    if (!emitted && refusedNested()) {
+                                                        return std::optional<bool>(fail(refusal));
+                                                    }
+                                                }
                                             }
-                                            if (sourceLift.graph != nullptr) {
-                                                emitted = emitForwardBind(
-                                                    sourceLift.graph,
-                                                    sourceLift.program.get());
+                                        } else {
+                                            const std::vector<gc_node_ref_t> captureNodes =
+                                                liftedCaptureNodesOf(
+                                                    appliedFunctionNode(args.front()));
+                                            emitted =
+                                                liftAndBindSource(gCode, gOwner, captureNodes);
+                                            if (!emitted && refusedNested()) {
+                                                return std::optional<bool>(fail(refusal));
                                             }
                                         }
                                     }
@@ -7464,14 +7907,18 @@ std::optional<bool> JvpLift::liftOper(
                                     if (sourceLift.graph != nullptr) {
                                         emitted = emitForwardBind(
                                             sourceLift.graph,
-                                            sourceLift.program.get());
+                                            sourceLift.program.get(),
+                                            std::span<const gc_node_ref_t>{});
+                                        if (!emitted && refusedNested()) {
+                                            return std::optional<bool>(fail(refusal));
+                                        }
                                     }
                                 }
                                 if (!emitted) {
                                     // A lambda the body binds, closing over no value: the bind's
                                     // target graph is its code, and a Function value over it is the
                                     // value the call hands on.
-                                    if (const auto gBound = rt::bindOf(function, args.front());
+                                    if (const auto gBound = appliedFunctionBinding(args.front());
                                         gBound && gBound->captures.empty()) {
                                         const rt::Program *gOwner = nullptr;
                                         if (const rt::GCGraph *gCode =
@@ -7509,8 +7956,50 @@ std::optional<bool> JvpLift::liftOper(
                                                 if (sourceLift.graph != nullptr) {
                                                     emitted = emitForwardBind(
                                                         sourceLift.graph,
-                                                        sourceLift.program.get());
+                                                        sourceLift.program.get(),
+                                                        std::span<const gc_node_ref_t>{});
+                                                    if (!emitted && refusedNested()) {
+                                                        return std::optional<bool>(fail(refusal));
+                                                    }
                                                 }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (!emitted) {
+                                    // A function value the body binds over moving captures (through
+                                    // `first_with_as_param` or as it stands): the forward split of
+                                    // its code is lifted with those captures moving, and the BIND
+                                    // closes over the lifted binding's `(captures, directions)`.
+                                    // Binding the forward over the captures alone would leave the
+                                    // directions out and the cut would see only the zero it can
+                                    // write, not the values flowing through the closure.
+                                    if (const auto gBound = appliedFunctionBinding(args.front());
+                                        gBound && !gBound->captures.empty()) {
+                                        const rt::Program *gOwner = nullptr;
+                                        if (const rt::GCGraph *gCode =
+                                                programGraph(gBound->target, gOwner)) {
+                                            const std::vector<gc_node_ref_t> captureNodes =
+                                                liftedCaptureNodesOf(
+                                                    appliedFunctionNode(args.front()));
+                                            const bool firstAsParam = [&]() {
+                                                const auto *wrapper =
+                                                    function.nodeBodyAs<rt::GCOperBody>(
+                                                        args.front());
+                                                return wrapper != nullptr &&
+                                                       wrapper->uri() ==
+                                                           "transforms:first_with_as_param";
+                                            }();
+                                            emitted = firstAsParam ? splitFirstWithAsParamLift(
+                                                                         gCode,
+                                                                         gOwner,
+                                                                         captureNodes)
+                                                                   : liftAndBindSource(
+                                                                         gCode,
+                                                                         gOwner,
+                                                                         captureNodes);
+                                            if (!emitted && refusedNested()) {
+                                                return std::optional<bool>(fail(refusal));
                                             }
                                         }
                                     }
@@ -7551,7 +8040,11 @@ std::optional<bool> JvpLift::liftOper(
                                 }
                             }
                             if (code != nullptr && owner != nullptr) {
-                                emitted = emitForwardBind(code, owner);
+                                emitted =
+                                    emitForwardBind(code, owner, std::span<const gc_node_ref_t>{});
+                                if (!emitted && refusedNested()) {
+                                    return std::optional<bool>(fail(refusal));
+                                }
                             }
                         }
                     }
@@ -7594,101 +8087,6 @@ std::optional<bool> JvpLift::liftOper(
                     const auto bound = rt::bindOf(function, g);
                     return bound.has_value() && !bound->captures.empty();
                 }();
-                // A transform whose function value closes over a value that has a direction in
-                // this lift, and that the lift leaves to the run-time operator, loses that
-                // direction: the run-time operator reads the captured values, not their
-                // directions. The program would go on to print a derivative that ignores the
-                // capture. Refuse by name at the transform; a capture whose direction is zero
-                // here (a constant, a value the lift does not move) loses nothing and the
-                // run-time operator still answers it. Where the lift cannot read the function
-                // value's closure at all (a port, a branch arm, a tuple member, a transform of
-                // the closure), the value's own `mayMove` says whether it may depend on a value
-                // that moves: a value that may depend on one is refused rather than assumed to
-                // capture nothing.
-                const auto closureNodeOf = [&](gc_node_ref_t value, bool &known) {
-                    gc_node_ref_t inner = value;
-                    for (int depth = 0; depth < 3; ++depth) {
-                        const auto *const gb =
-                            nodeBodyOrNull<camel::runtime::GCOperBody>(function, inner);
-                        if (gb != nullptr) {
-                            if (gb->oper ==
-                                camel::transforms::primalOperator(
-                                    camel::transforms::LiftedOperatorKind::FirstWithAsParam)) {
-                                const auto args = function.normInputsOf(inner);
-                                if (args.size() != 1) {
-                                    break;
-                                }
-                                inner = args.front();
-                                continue;
-                            }
-                            const rt::GCGraph *const wrapper = calleeCodeAt(inner);
-                            if (wrapper == nullptr || !liftLeavesTransformWrapper(*wrapper)) {
-                                break;
-                            }
-                            const auto args = function.normInputsOf(inner);
-                            if (args.empty()) {
-                                break;
-                            }
-                            inner = args.front();
-                            continue;
-                        }
-                        break;
-                    }
-                    if (const auto bound = rt::bindOf(function, inner); bound.has_value()) {
-                        known = true;
-                        return inner;
-                    }
-                    return rt::kInvalidNodeRef;
-                };
-                bool capturesKnown              = false;
-                const gc_node_ref_t closureNode = closureNodeOf(operands.front(), capturesKnown);
-                std::vector<gc_node_ref_t> moving;
-                if (closureNode != rt::kInvalidNodeRef) {
-                    if (const auto bound = rt::bindOf(function, closureNode); bound.has_value()) {
-                        for (gc_node_ref_t member : bound->captures) {
-                            if (member < mayMove.size() && mayMove[member]) {
-                                moving.push_back(member);
-                            }
-                        }
-                    }
-                }
-                const bool valueMayMove =
-                    operands.front() < mayMove.size() && mayMove[operands.front()];
-                if (!moving.empty() || (!capturesKnown && valueMayMove)) {
-                    camel::source::origin_id_t origin =
-                        closureNode != rt::kInvalidNodeRef
-                            ? static_cast<camel::source::origin_id_t>(
-                                  function.nodeOrigin(closureNode))
-                            : static_cast<camel::source::origin_id_t>(
-                                  function.nodeOrigin(operands.front()));
-                    if (origin == camel::source::kInvalidOriginId) {
-                        origin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
-                    }
-                    refusal.stop.origin = origin;
-                    if (!moving.empty()) {
-                        refusal.stop.construct =
-                            "a function value that closes over a value being differentiated";
-                        refusal.stop.why =
-                            "the function inside `grad(...)` captures a value that is being "
-                            "differentiated here, and the lift has no place for the capture's "
-                            "direction: differentiating `grad(...)` again would answer a "
-                            "derivative that ignores that the capture moves";
-                    } else {
-                        refusal.stop.construct =
-                            "a function value that may depend on a value being differentiated";
-                        refusal.stop.why =
-                            "the lift cannot read the function value handed to the transform "
-                            "here, so a value it captures from the differentiation cannot be "
-                            "ruled out: differentiating again could answer a derivative that "
-                            "ignores that the captured value moves; pass the value as an "
-                            "argument instead of capturing it";
-                    }
-                    os << "REINTERP jvp function=" << name
-                       << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
-                    noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
-                    discardBranches();
-                    return std::optional<bool>(fail(refusal));
-                }
                 if (!closureOperand && liftPair.has_value() &&
                     liftPair->kind == camel::transforms::LiftedOperatorKind::SplitTranspose &&
                     answered.type != nullptr && !answered.pair) {
@@ -8304,6 +8702,53 @@ bool JvpLift::run() {
             }
         }
     }
+    // A capture whose own type already is a lifted closure (`Jvp`, `JvpTangent`): lifting the
+    // capture would lift that closure one level further, and the lift has no value for a closure
+    // lifted twice -- its caller only ever holds the closure lifted once (`guard_capture_closure`:
+    // the lift of a cut's forward half closes over `jvp(g)`, and `liftedCaptureTypeOf` made the
+    // closure port `jvp(jvp(g))` for a bind that can hand it only `jvp(g)`). Refuse by name where
+    // the capture is read, saying which function and which capture, instead of building a port
+    // one lift level above every value the caller can bind to it.
+    const auto refuseLiftedClosureCapture = [&](gc_node_ref_t capture,
+                                                std::string_view captureName) -> bool {
+        const rt::GCNode *face              = nodeOf(function, capture);
+        const camel::core::type::Type *type = face != nullptr ? face->dataType() : nullptr;
+        camel::source::origin_id_t origin =
+            static_cast<camel::source::origin_id_t>(function.nodeOrigin(capture));
+        if (origin == camel::source::kInvalidOriginId && function.nodeCount() > 0) {
+            origin = static_cast<camel::source::origin_id_t>(
+                function.nodeOrigin(function.nodeCount() - 1));
+        }
+        refusal.stop.origin    = origin;
+        refusal.stop.construct = std::string(kLiftedClosureCaptureConstruct);
+        refusal.stop.why       = std::format(
+            "the function `{}` captures `{}`, whose value is already a lifted closure ({}): "
+            "lifting that capture would lift the closure one level further, and the lift has no "
+            "value for a closure lifted twice; pass the function as an argument instead of "
+            "capturing it",
+            name,
+            captureName,
+            type != nullptr ? type->toString() : std::string("?"));
+        os << "REINTERP jvp function=" << name << " skip=" << refusalCauseName(RefusalCause::Callee)
+           << '\n';
+        noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+        discardBranches();
+        return true;
+    };
+    const auto captureNameOf = [&](gc_node_ref_t capture, size_t index) -> std::string {
+        const std::span<const camel::core::SymId> names = function.captureNames();
+        if (index < names.size()) {
+            const std::string_view text = camel::core::symbolText(names[index]);
+            if (!text.empty()) {
+                return std::string(text);
+            }
+        }
+        const std::string_view node = function.nodeName(capture);
+        if (!node.empty()) {
+            return std::string(node);
+        }
+        return std::format("#{}", index);
+    };
     {
         for (size_t i = 0; i < withCount && i < originalWith.size(); ++i) {
             camel::core::type::Type *withType = function.funcType()->withTypeAt(i);
@@ -8333,6 +8778,13 @@ bool JvpLift::run() {
                 continue;
             }
             const camel::core::type::Type *const sourceCaptureType = captureType;
+            if (captureType->code() == TypeCode::Function &&
+                isLiftedCalleeType(tt::as_ptr<FunctionType>(captureType)) &&
+                refuseLiftedClosureCapture(
+                    originalWith[i],
+                    captureNameOf(originalWith[i], i - withCount))) {
+                return false;
+            }
             captureType              = liftedCaptureTypeOf(captureType);
             const gc_node_ref_t port = transaction.edit().addPortNode(
                 captureType,
@@ -8543,6 +8995,11 @@ bool JvpLift::run() {
                 // lifted closure the lift closes it over (`liftedValueTypeOf`, the closure layout
                 // `liftedCaptureLayoutOf` declares), a capture of any other type its own value.
                 const camel::core::type::Type *const sourceCaptureType = captureType;
+                if (captureType->code() == TypeCode::Function &&
+                    isLiftedCalleeType(tt::as_ptr<FunctionType>(captureType)) &&
+                    refuseLiftedClosureCapture(original, captureNameOf(original, at))) {
+                    return false;
+                }
                 const camel::core::type::Type *const liftedType =
                     layout != nullptr ? layout->typeAt(at) : liftedCaptureTypeOf(captureType);
                 if (liftedType == nullptr) {
@@ -8557,6 +9014,14 @@ bool JvpLift::run() {
                     liftedSelves.insert(port);
                 }
                 capturePortOf[original] = port;
+            }
+            // The captures keep the names the source graph gave them: the closure ports are the
+            // capture table a later split copies (`half.draft.setCaptureNames(source's)`) and a
+            // refusal on a capture reads (`guard_capture_closure`: `g`). A lift that dropped the
+            // names left the next lift able to say only `#0` for the capture it refused.
+            if (!captures.empty() && originalWith.size() <= withCount &&
+                function.captureNames().size() <= captures.size()) {
+                transaction.edit().setCaptureNames(function.captureNames());
             }
             // The captures that move: **every** capture gets a direction port after the captured
             // values, in the same order, so the lifted closure tuple is `(captures...,

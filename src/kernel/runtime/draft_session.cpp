@@ -16,6 +16,7 @@
 #include "camel/runtime/graph_ref_check.h"
 #include "camel/runtime/graph_refs.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_graph_hold.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "runtime/graph_build.h"
@@ -1537,7 +1538,7 @@ RuntimeGraphDraftSession::RuntimeGraphDraftSession(
     ASSERT(context_ != nullptr, "Runtime graph draft session requires a valid context.");
     ASSERT(runtimeRoot_ != nullptr, "Runtime graph draft session requires a runtime root graph.");
     program_ = ProgramHold(*context_, context_->reserveProgram());
-    program_->holdClosureOf(function);
+    camel::runtime::ProgramGraphHold(*program_).holdClosureOf(function);
     program_->setContext(context_->handle());
     work_  = ProgramHold(*context_, context_->reserveProgram());
     *work_ = *program_;
@@ -1590,7 +1591,7 @@ void RuntimeGraphDraftSession::adoptClosure(GCGraph *graph, const EnvTable *tabl
         if (reached == nullptr) {
             continue;
         }
-        work_->bindTakenIfMissing(reached);
+        camel::runtime::ProgramGraphHold(*work_).bindTakenIfMissing(reached);
     }
 }
 
@@ -1606,7 +1607,7 @@ void RuntimeGraphDraftSession::adoptGraph(GCGraph *graph, const GCGraph *base) c
     // Taken in, not inherited: the session made it for this program after the commit that
     // made the base, so a program that adopts this one's work table has to receive it too --
     // a group that inlines through such a session calls these graphs.
-    work_->bindTakenIfMissing(graph);
+    camel::runtime::ProgramGraphHold(*work_).bindTakenIfMissing(graph);
     // A specialization or lifted graph reads its names in the table of the graph it was made from;
     // a graph made with no base reads them in the table of the graph the session is rooted at.
     // Both are derived from the work program's tables (`enclosingTable`): a graph a transform made
@@ -1905,7 +1906,7 @@ size_t RuntimeGraphDraftSession::typeSpecializationCount(GraphId root) {
         // made, and from here on each one this session makes is added (`noteTypeSpecialization`).
         typeSpecializationCountsReady_ = true;
         std::unordered_set<const GCGraph *> counted;
-        for (const GCGraph *graph : program_->keptGraphs()) {
+        for (const GCGraph *graph : camel::runtime::ProgramGraphHold(*program_).keptGraphs()) {
             if (counted.insert(graph).second && isValid(graph->typeSpecializationRoot())) {
                 ++typeSpecializationCounts_[graph->typeSpecializationRoot()];
             }
@@ -2075,14 +2076,14 @@ RuntimeGraphDraftSession::collectCommitClosure(bool withDrafts, size_t *rewritte
         // A commit delivers what the program's holders carry beside the walk: a declaration the
         // walk no longer reaches (a rewrite inlined the last call to it) is still the program's,
         // with the version the program holds, and the commit delivers it. So the commit's walk
-        // goes on from what the program keeps (`Program::keptGraphs`, the same list the carry
-        // below holds): the callees those graphs name -- a specialization a carried graph calls,
-        // a nested declaration it holds -- are delivered beside them and get a new version when
-        // the callee did. They are the carry's, not the rewrite's, so they stand after the
+        // goes on from what the program keeps (`ProgramGraphHold::keptGraphs`, the same list the
+        // carry below holds): the callees those graphs name -- a specialization a carried graph
+        // calls, a nested declaration it holds -- are delivered beside them and get a new version
+        // when the callee did. They are the carry's, not the rewrite's, so they stand after the
         // rewritten prefix: a graph the program holds is not retracted by a commit that did not
         // rewrite it. A graph the root does not reach and nothing kept names is not made
         // reachable by this: the roots are the kept graphs, not every graph the table holds.
-        for (GCGraph *kept : program_->keptGraphs()) {
+        for (GCGraph *kept : camel::runtime::ProgramGraphHold(*program_).keptGraphs()) {
             GCGraph *held = work_->graph(kept->id());
             reach(kept->id(), held != nullptr ? held : kept);
         }
@@ -2246,7 +2247,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
     CommitEncoding encoding;
     Program *committed = bindCommittedTable(closure, encoding);
 
-    // What the program kept before this commit: `Program::keptGraphs`, the one walk
+    // What the program kept before this commit: `ProgramGraphHold::keptGraphs`, the one walk
     // (`Program::reachableFrom`) with the one root set -- the entry and the program's declarations,
     // `Program::holders` (a body an `#impl` names, a graph a static entry table names, the graph of
     // a specialization). A declaration is a root: the module declares the function, so its graph is
@@ -2278,7 +2279,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
         // judges it ( the pass declares the widened type at
         // the commit). A staged run delivers nothing and makes no revision: the program of this
         // session is still the one it was opened over, and only the encode's copies are new.
-        committed->recordMadeCommit();
+        camel::runtime::ProgramGraphHold(*committed).recordMadeCommit();
         staged_.reset();
         staged_ = ProgramHold(*context_, committed);
         return staged_.get();
@@ -2327,7 +2328,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
             }
         }
     }
-    committed->recordMadeCommit();
+    camel::runtime::ProgramGraphHold(*committed).recordMadeCommit();
     resetAfterCommit(committed, encoding);
     // The commit's program is now the session's program and has its tables and root in place; no
     // writer follows. Publish it once, so a reader of a graph as a value answers this commit
@@ -2365,7 +2366,7 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectClosureAndCarried(size_t
             carried.insert(toValue(graph->id()));
         }
         for (GCGraph *holder : program_->holders()) {
-            for (GCGraph *graph : program_->heldGraphs(holder)) {
+            for (GCGraph *graph : camel::runtime::ProgramGraphHold(*program_).heldGraphs(holder)) {
                 if (carried.insert(toValue(graph->id())).second) {
                     closure.push_back(graph);
                 }
@@ -2451,7 +2452,7 @@ Program *RuntimeGraphDraftSession::bindCommittedTable(
     const std::vector<GCGraph *> &closure, CommitEncoding &encoding) {
     Program *committed = context_->reserveProgram();
     for (auto *graph : closure) {
-        committed->bindIfMissing(graph);
+        camel::runtime::ProgramGraphHold(*committed).bindIfMissing(graph);
     }
     // The program this commit produces carries the specializations the session made (and the ones
     // it found in the program it started from), so the next session over it finds them again.
@@ -2462,7 +2463,7 @@ Program *RuntimeGraphDraftSession::bindCommittedTable(
     // holds the ids its graphs name and no other.
     for (GCGraph *graph : work_->graphs()) {
         bool bound = false;
-        committed->bindIfMissing(graph, &bound);
+        camel::runtime::ProgramGraphHold(*committed).bindIfMissing(graph, &bound);
         if (bound) {
             encoding.tableBound.push_back(toValue(graph->id()));
         }
@@ -2473,7 +2474,7 @@ Program *RuntimeGraphDraftSession::bindCommittedTable(
 
 std::unordered_set<uint32_t> RuntimeGraphDraftSession::keptGraphIds(const Program *program) const {
     std::unordered_set<uint32_t> ids;
-    for (const auto *graph : program->keptGraphs()) {
+    for (const auto *graph : camel::runtime::ProgramGraphHold(*program).keptGraphs()) {
         ids.insert(toValue(graph->id()));
     }
     return ids;
@@ -3054,7 +3055,7 @@ std::unordered_set<uint32_t> RuntimeGraphDraftSession::bindDeclarations(
     // and a rewrite is not a deletion.
     std::vector<GCGraph *> keptRoots;
     for (GCGraph *root : base->holders()) {
-        if (GCGraph *held = committed->bindIfMissing(root)) {
+        if (GCGraph *held = camel::runtime::ProgramGraphHold(*committed).bindIfMissing(root)) {
             keptRoots.push_back(held);
         }
     }
@@ -3542,16 +3543,16 @@ GraphDraftGroup::GraphDraftGroup(
     // for a graph it holds. It shares the load's immutable tables, exactly as a working copy
     // does, so those names resolve while the transform runs.
     program_->adoptEnvironmentTables(*base);
-    program_->makeSatellite();
+    camel::runtime::ProgramGraphHold(*program_).makeSatellite();
     // A copy does not carry that a commit recorded made graphs (`Program::operator=`), but a group
     // is made over the program an earlier transform of the same pass handed on -- the cut of a
     // lifted function, the transpose of a cut -- and the graphs that transform made (a rule's
     // instance among them) are still the pass's own edits one step later: the record is carried on,
     // and the graphs themselves keep the made flag they carry.
-    if (base->hasMadeRecord()) {
+    if (camel::runtime::ProgramGraphHold(*base).hasMadeRecord()) {
         for (const GCGraph *graph : base->graphs()) {
             if (graph != nullptr && graph->madeByPass()) {
-                program_->recordMadeCommit();
+                camel::runtime::ProgramGraphHold(*program_).recordMadeCommit();
                 break;
             }
         }
@@ -3565,7 +3566,7 @@ GraphDraftGroup::GraphDraftGroup(
     ASSERT(base != nullptr, "Graph draft group requires the function value it is made over.");
     ProgramHold ownerHold(*context_, owner);
     program_ = ProgramHold(*context_, context_->reserveProgram());
-    program_->holdClosureOf(*base);
+    camel::runtime::ProgramGraphHold(*program_).holdClosureOf(*base);
     program_->setContext(context_->handle());
     // A group is made over the function value an earlier transform of the same pass handed on --
     // the cut of a lifted function, the transpose of a cut -- and the graphs a commit made carry
@@ -3575,7 +3576,7 @@ GraphDraftGroup::GraphDraftGroup(
     // copied the record off the base program.
     for (GCGraph *graph : collectReachableGraphs(*base, ownerHold.get())) {
         if (graph != nullptr && graph->madeByPass()) {
-            program_->recordMadeCommit();
+            camel::runtime::ProgramGraphHold(*program_).recordMadeCommit();
             break;
         }
     }
@@ -3635,7 +3636,7 @@ void GraphDraftGroup::adopt(const Program &program) {
     // pass boundary does not read them as graphs the pass was handed.
     for (GCGraph *graph : program.graphs()) {
         if (program.owns(graph->id())) {
-            program_->bindTakenIfMissing(graph, true);
+            camel::runtime::ProgramGraphHold(*program_).bindTakenIfMissing(graph, true);
         }
     }
 }
@@ -3750,7 +3751,7 @@ void GraphDraftGroup::encode() {
     // never in a table borrowed from a callee, and that table is the group program's root table
     // (`enclosingTable`); no per-graph record is kept.
     for (GraphId id : order_) {
-        program_->bindOwn(id, member(id).encoded);
+        camel::runtime::ProgramGraphHold(*program_).bindOwn(id, member(id).encoded);
     }
     if (!order_.empty()) {
         program_->setRoot(member(order_.front()).encoded);

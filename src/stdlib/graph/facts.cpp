@@ -7,16 +7,13 @@
  * (`camel/facts/facts.h`, `camel/facts/core_kinds.h`), so a fact asked for twice is computed once
  * and dropped when a rewrite changes what it read.
  *
- * A fact about a *draft* is the exception, and it is why every operator here starts at `viewOf`
- * (resolve.h) and not at the store. The store's anchor names a published graph, and a draft is not
- * one, so a fact asked about a draft node is answered by the draft at the operator that asks, and
- * not kept: a cache of a draft's facts would need a second answer to "when is this stale", which is
- * the one thing this module must not have two of. A published graph and a published node keep going
- * to the store exactly as before.
- *
- * `effects` is the one query with no draft answer at all: `effectwalk` walks a published GCGraph
- * (camel/runtime/effect_walk.h), so it is refused on a draft rather than answered about the graph
- * the draft was opened from (see effectsKernel).
+ * A fact about a *draft* is answered by the draft's own fact store: `storeHolding` makes that store
+ * on the first ask and drops it with the draft, and an edit changes the draft's version, so the
+ * store's own stamps decide when an answer is stale. The four graph/node facts -- `effects`,
+ * `footprint`, `commute`, `terminates` -- use that store and walk the shared `graph::GraphView`, so
+ * the published graph and the draft get one algorithm; no query here keeps a cache of its own. The
+ * shape, permission and value-range queries still stay at the operator, which reads what the draft
+ * itself keeps (its node type, its permission column, its source mapping).
  */
 
 #include "facts.h"
@@ -54,8 +51,8 @@ namespace mm   = camel::core::mm;
 namespace err  = camel::core::error;
 namespace fact = camel::runtime::fact;
 
-/// The anchor of a published graph or node: what the store is keyed on. A draft has none (the
-/// file comment), so a caller reaches this only once `viewOf` said the handle names no draft.
+/// The anchor of a published graph or node: what the store is keyed on. A draft has none, so a
+/// caller reaches this only once `viewOf` said the handle names no draft (the file comment).
 Anchor publishedAnchor(const Handle *handle, const char *site, bool node) {
     const camel::runtime::GCGraph &graph = graphOf(handle, site);
     if (node && (!graph.containsNodeRef(handle->index()) ||
@@ -67,14 +64,39 @@ Anchor publishedAnchor(const Handle *handle, const char *site, bool node) {
         node ? static_cast<camel::facts::NodeId>(handle->index()) : camel::facts::kWholeGraph};
 }
 
+/// The graph a handle names, either representation: a draft is the graph its transaction is
+/// editing, and a published handle is the frozen graph. The four readers take this graph, never
+/// its published version, so a draft is read where it is and the same algorithm answers both.
+const camel::graph::Graph &graphOfHandle(const Handle *handle, const char *site) {
+    if (handle->transaction() != nullptr) {
+        return handle->transaction()->graph();
+    }
+    return graphOf(handle, site);
+}
+
+/// The store the graph's answers belong to: the context's for a published graph, and the draft's
+/// own store, made on the first ask and dropped with the draft, for a draft. The fact layer
+/// (`camel/facts/facts.h`, `storeHolding`) decides which one that is, so there is no second place
+/// here that learns when a fact goes stale.
+camel::facts::Store &factsStoreOf(const camel::graph::Graph &graph, Context &ctx) {
+    if (camel::facts::Store *held = camel::facts::storeHolding(graph)) {
+        return *held;
+    }
+    // A published graph no store holds answers from the context's store, as it always has; a
+    // draft that reaches this point was not created through the fact layer's draft support.
+    return ctx.factsStore();
+}
+
 /// What running the graph once does besides computing its value: an effect outside the
 /// program's variables, a write to a variable, a possible fault, a possible non-termination.
-slot_t effectsOfGraph(const camel::runtime::GCGraph &graph, Context &ctx) {
+slot_t effectsOfGraph(const camel::graph::Graph &graph, Context &ctx) {
     const camel::facts::Anchor anchor{&graph, camel::facts::kWholeGraph};
     const auto summary =
-        ctx.factsStore().obtain<EffectSummary>(camel::facts::effectsKind(), anchor);
+        factsStoreOf(graph, ctx).obtain<EffectSummary>(camel::facts::effectsKind(), anchor);
     if (!summary) {
-        err::throwRuntimeFault(err::RuntimeDiag::InvalidArgument, "graph.effects", "no summary");
+        // No answer is "unknown": the condition that asked it does not apply and the pass goes
+        // on (`when`, module.cpp). A query outside a condition reports the same absence.
+        throw err::FactQueryNoValue("the graph has no effect summary");
     }
     StructType *type = effectsType();
     ::Struct *out    = ::Struct::create(type->size(), mm::autoSpace());
@@ -90,35 +112,17 @@ slot_t effectsKernel(ArgsView &, ArgsView &norm, Context &ctx) {
         return effectsOfGraph(graphOfFunction(norm.get<::Function *>(0), "graph.effects"), ctx);
     }
     const Handle *handle = norm.get<Handle *>(0);
-    // A draft's effects are refused rather than answered. `effectwalk` walks a published GCGraph
-    // and a draft is not one, and resolving the handle the old way would take the draft's GraphId
-    // to the program it was opened on: the summary printed would be the one of the graph *before*
-    // the edits, with no diagnostic and exit 0 -- a silently wrong answer, which is worse than a
-    // refusal. A walk that reads the draft is a change of its own, not smaller than this one.
-    if (handle->transaction() != nullptr) {
-        err::throwRuntimeFault(
-            err::RuntimeDiag::InvalidArgument,
-            "graph.effects",
-            "the effects of a draft are not computed: a draft has no published graph to walk");
-    }
-    return effectsOfGraph(graphOf(handle, "graph.effects"), ctx);
+    return effectsOfGraph(graphOfHandle(handle, "graph.effects"), ctx);
 }
 
-/// What the code the node stands for does to resources: the `core.footprint` fact of the published
-/// graph the handle names. A draft is refused, as `effects` refuses one: the footprint is kept at a
-/// published node, and a draft's answer would be the one of the graph before the edits.
+/// What the code the node stands for does to resources: the `core.footprint` fact of the graph the
+/// handle names. A draft answers from the draft's own store; the reading is the one algorithm.
 slot_t footprintKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     const Handle *handle = norm.get<Handle *>(0);
-    const NodeView node  = viewOf(handle, "graph.footprint");
-    if (node.isDraft()) {
-        err::throwRuntimeFault(
-            err::RuntimeDiag::InvalidArgument,
-            "graph.footprint",
-            "the footprint of a draft is not computed: a draft has no published graph to read");
-    }
-    const camel::runtime::GCGraph &graph = graphOf(handle, "graph.footprint");
+    viewOf(handle, "graph.footprint");
+    const camel::graph::Graph &graph = graphOfHandle(handle, "graph.footprint");
     const camel::runtime::RegionFootprint footprint =
-        camel::runtime::fact::footprintOfNode(ctx.factsStore(), graph, handle->index());
+        camel::runtime::fact::footprintOfNode(factsStoreOf(graph, ctx), graph, handle->index());
     StructType *type = footprintType();
     ::Struct *out    = ::Struct::create(type->size(), mm::autoSpace());
     out->set<bool>(0, footprint.writes, type);
@@ -127,48 +131,33 @@ slot_t footprintKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     return toSlot(out);
 }
 
-/// Whether two copies of the node's code commute: the `core.commute` fact of the published graph.
-/// The two handles must name the same node of one graph -- the rounds of a loop are the question
-/// the fact answers; two different nodes are two pieces of code, a region question with no answer
-/// at a node.
+/// Whether two pieces of code commute. The two handles name nodes of one graph: the same node asks
+/// whether two rounds of its code commute, two different nodes whether their two footprints do
+/// (`nodesCommute`, the one `footprintsCommute`). A graph other than the one the other handle names
+/// has no answer -- the condition does not apply.
 slot_t commuteKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     const Handle *a  = norm.get<Handle *>(0);
     const Handle *b  = norm.get<Handle *>(1);
-    const NodeView x = viewOf(a, "graph.commute");
-    const NodeView y = viewOf(b, "graph.commute");
-    if (x.isDraft() || y.isDraft()) {
-        err::throwRuntimeFault(
-            err::RuntimeDiag::InvalidArgument,
-            "graph.commute",
-            "the commutation of a draft is not computed: a draft has no published graph to read");
-    }
-    const camel::runtime::GCGraph &ga = graphOf(a, "graph.commute");
-    const camel::runtime::GCGraph &gb = graphOf(b, "graph.commute");
-    if (&ga != &gb || a->index() != b->index()) {
-        err::throwRuntimeFault(
-            err::RuntimeDiag::InvalidArgument,
-            "graph.commute",
-            "commute is asked of one node and itself: whether two different pieces of code commute "
-            "is a question about two regions, and a fact at a node answers only what that node's "
-            "own code does");
+    viewOf(a, "graph.commute");
+    viewOf(b, "graph.commute");
+    const camel::graph::Graph &ga = graphOfHandle(a, "graph.commute");
+    const camel::graph::Graph &gb = graphOfHandle(b, "graph.commute");
+    if (&ga != &gb) {
+        throw err::FactQueryNoValue(
+            "commute asks about two nodes of one graph: the two handles name different graphs");
     }
     return toSlot<Bool>(
-        camel::runtime::fact::nodeCommutesWithItself(ctx.factsStore(), ga, a->index()));
+        camel::runtime::fact::nodesCommute(factsStoreOf(ga, ctx), ga, a->index(), b->index()));
 }
 
-/// Whether running the node is known to end: the `core.terminates` fact of the published graph.
+/// Whether running the node is known to end: the `core.terminates` fact of the graph the handle
+/// names, from the published graph's store or the draft's.
 slot_t terminatesKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     const Handle *handle = norm.get<Handle *>(0);
-    const NodeView node  = viewOf(handle, "graph.terminates");
-    if (node.isDraft()) {
-        err::throwRuntimeFault(
-            err::RuntimeDiag::InvalidArgument,
-            "graph.terminates",
-            "the termination of a draft is not computed: a draft has no published graph to read");
-    }
-    const camel::runtime::GCGraph &graph = graphOf(handle, "graph.terminates");
+    viewOf(handle, "graph.terminates");
+    const camel::graph::Graph &graph = graphOfHandle(handle, "graph.terminates");
     return toSlot<Bool>(
-        camel::runtime::fact::nodeTerminates(ctx.factsStore(), graph, handle->index()));
+        camel::runtime::fact::nodeTerminates(factsStoreOf(graph, ctx), graph, handle->index()));
 }
 
 /// The tensor shape of the node's value as text (`f32[2, 3]`), null when its value is no tensor.

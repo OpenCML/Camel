@@ -13,7 +13,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 # A program's graph table carries the programs it stood on, not only the graphs it adds: a graph a
-# program adopted, or a session encoded for it, is owned like one it adds (`Program::bindTaken`), so
+# program adopted, or a session encoded for it, is owned like one it adds (`ProgramGraphHold::bindTaken`), so
 # a chain of cuts resolves at run time. The chain is f=2x, g=2x^2, g2=2x^3, g3=2x^4; the value half
 # of `split(jvp(g3))` calls the forward half of the cut below it, which is the graph the table lost.
 [[tests]]

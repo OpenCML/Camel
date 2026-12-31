@@ -579,29 +579,33 @@ struct RegionFootprint {
 };
 
 /// The nodes `region` holds: every node whose innermost region is `region`, and every node of a
-/// region it owns under them, transitively.
-std::vector<gc_node_ref_t> regionNodes(const GCGraph &graph, camel::graph::RegionId region);
+/// region it owns under them, transitively. Both a published graph and a draft answer through the
+/// shared view.
+std::vector<gc_node_ref_t>
+regionNodes(const camel::graph::Graph &graph, camel::graph::RegionId region);
 /// The nodes the regions `roundOwner` owns hold, with everything under them: the nodes one round of
 /// the repetition runs. Empty for a node that owns no region.
-std::vector<gc_node_ref_t> roundNodes(const GCGraph &graph, gc_node_ref_t roundOwner);
+std::vector<gc_node_ref_t> roundNodes(const camel::graph::Graph &graph, gc_node_ref_t roundOwner);
 /// The footprint of a set of nodes of `graph`. A node repeated in `nodes` is counted once.
 RegionFootprint footprintOfNodes(
-    const ResourceOwner &owner, const GCGraph &graph, std::span<const gc_node_ref_t> nodes);
+    const ResourceOwner &owner, const camel::graph::Graph &graph,
+    std::span<const gc_node_ref_t> nodes);
 /// The footprint of a region: the special case of `footprintOfNodes` over `regionNodes`.
-RegionFootprint
-footprintOfRegion(const ResourceOwner &owner, const GCGraph &graph, camel::graph::RegionId region);
+RegionFootprint footprintOfRegion(
+    const ResourceOwner &owner, const camel::graph::Graph &graph, camel::graph::RegionId region);
 /// The footprint of the code a node stands for: a LOOP or an EACH is the nodes of the regions it
 /// owns (its round); any other node is itself. What `commute(e, e)` asks about, twice.
 RegionFootprint
-footprintOfNode(const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t node);
+footprintOfNode(const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t node);
 /// Whether two footprints commute: no access of one meets an access of the other with which it
 /// conflicts (`sem::accessesConflict`). `false` when either cannot be told (`unknown`).
 bool footprintsCommute(
-    const ResourceOwner &owner, const GCGraph &graph, const RegionFootprint &a,
+    const ResourceOwner &owner, const camel::graph::Graph &graph, const RegionFootprint &a,
     const RegionFootprint &b);
 /// Whether two copies of the node's code commute: the rounds of a repetition, the accesses of any
 /// other node. One reading of the node's footprint, judged against itself.
-bool nodeCommutesWithItself(const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t node);
+bool nodeCommutesWithItself(
+    const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t node);
 
 /// Computation dependence: `later` uses the value of `earlier`, directly or not, through Norm
 /// and With edges only.

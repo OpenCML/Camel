@@ -614,9 +614,16 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
             std::vector<runtime::gc_slot_idx_t> fillSlots(holeSlots.begin(), holeSlots.end());
             node_handle_t srcNode = currGraph_->addStaticDataNode(literalData, filledType);
             node                  = fillNodeOf(srcNode, filledType, refNodes, fillSlots);
-            // An array written in place with some elements computed: the constant elements
-            // stay known to the operators the array is passed to (StaticArg::elements).
-            if (auto array = std::dynamic_pointer_cast<ArrayData>(literalData);
+            // An array written in place with some elements computed: the checker recorded its
+            // constant elements, computed ones included, and the builder reads that answer. Only
+            // an array the checker did not write here (a compiler-made input) is read from its
+            // built nodes.
+            const GCT::TypedTree::TypedNode *typedArray = typedRecordOf(gct);
+            if (typedArray != nullptr && typedArray->staticArg.has_value() &&
+                typedArray->staticArg->elements.has_value()) {
+                arrayElementStatics_[node] = *typedArray->staticArg->elements;
+            } else if (
+                auto array = std::dynamic_pointer_cast<ArrayData>(literalData);
                 array && filledType->code() == TypeCode::Array) {
                 Type *elemType = tt::as_ptr<ArrayType>(filledType)->elemType();
                 std::vector<std::optional<slot_t>> elements(array->raw().size());
