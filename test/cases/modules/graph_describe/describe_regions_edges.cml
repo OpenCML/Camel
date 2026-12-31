@@ -1,0 +1,46 @@
+// Regions name the node whose arm or condition they are, a call through a function value carries
+// the value in `with_inputs`, and two writes to the console carry a waits and an order edge. All are
+// indices in the same graph's arrays. The graph is described, not run, so the prints do not fire.
+import { describe, GraphFact, GraphFacts, NodeFact, RegionFact, Effects } from graph
+
+func use(h: (y: int) => int, x: int) => int sync {
+    println('use')
+    println('use')
+    return h(x)
+}
+
+func f(x: int) => int sync {
+    var c = x
+    c += 1
+    let a = c + 1
+    let h = func (y: int) => int { return y + x }
+    if a > 0 then {
+        c += 1
+        return use(h, a) + c
+    } else {
+        c += 2
+        return use(h, a) * c
+    }
+}
+
+func show_nodes(g: GraphFact, gi: int) sync {
+    loop for i in 0 .. len(g.nodes) do {
+        let n: NodeFact = g.nodes[i]
+        let e: Effects = n.effects
+        println(`N ${gi} ${i} | ${n.kind} | ${n.op ?? '-'} | ${n.value_type} | ${n.region} | ${n.value ?? '-'} | ${n.inputs} | ${n.with_inputs} | ${n.waits} | ${n.order} | ${n.callee ?? -1} | ${e.external} | ${e.writes_variables} | ${e.may_fault} | ${e.may_not_terminate} | ${n.movable} | ${n.may_fault} | ${n.tags}`)
+    }
+}
+
+func main() sync {
+    let facts: GraphFacts = describe(f)
+    println(`GRAPHS ${len(facts.graphs)}`)
+    loop for gi in 0 .. len(facts.graphs) do {
+        let g: GraphFact = facts.graphs[gi]
+        println(`G ${gi} params=${g.params} exit=${g.exit ?? -1} regions=${len(g.regions)} nodes=${len(g.nodes)}`)
+        loop for r in 0 .. len(g.regions) do {
+            let region: RegionFact = g.regions[r]
+            println(`R ${gi} ${r} ${region.owner ?? -1} ${region.role}`)
+        }
+        show_nodes(g, gi)
+    }
+}

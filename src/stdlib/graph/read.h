@@ -11,6 +11,10 @@
 #include <utility>
 #include <vector>
 
+namespace camel::core::type {
+class StructType;
+}
+
 namespace camel::graphmod {
 
 class Handle;
@@ -33,6 +37,11 @@ uint32_t nodeCanonicalNumber(const Handle *handle);
 
 /// The nodes of one graph in canonical order, as `nodes` gives them: the same walk, same numbering.
 std::vector<uint32_t> canonicalNodeRefs(const Handle *handle);
+
+/// The type of one node record `describe` gives: a structural type whose fields are `kind`, `op`,
+/// `value_type`, `region`, `value`, `inputs`, `with_inputs`, `waits`, `order`, `callee`, `effects`,
+/// `movable`, `may_fault` and `tags`. The module exports it under this name.
+camel::core::type::StructType *nodeFactType();
 
 /// The kernels of the operators that read a Program. Every one is pure and every signature is a
 /// declaration of `stdlib/graph.cml` (`constant` per sample type).

@@ -8,6 +8,7 @@
 
 #include "read.h"
 #include "camel/facts/arrangeable.h"
+#include "facts.h"
 
 #include "camel/passes/opt/constant_bytes.h"
 
@@ -54,7 +55,9 @@
 #include <mutex>
 #include <optional>
 #include <span>
+#include <sstream>
 #include <stdexcept>
+#include <unordered_map>
 #include <unordered_set>
 
 using namespace camel::core::context;
@@ -1845,6 +1848,408 @@ slot_t showKernel(ArgsView &, ArgsView &norm, Context &) {
     return stringSlot(text);
 }
 
+// ---- whole graphs as plain data ----
+
+StructType *decodeRegionFactType() {
+    static StructType *type = [] {
+        StructTypeFactory factory;
+        factory.add("owner", TupleType::nullable(Type::Int64()));
+        factory.add("role", Type::String());
+        return factory.build();
+    }();
+    return type;
+}
+
+StructType *decodeNodeFactType() {
+    static StructType *type = [] {
+        StructTypeFactory factory;
+        factory.add("kind", nodeKindType());
+        factory.add("op", TupleType::nullable(Type::String()));
+        factory.add("value_type", Type::String());
+        factory.add("region", Type::Int64());
+        factory.add("value", TupleType::nullable(Type::String()));
+        factory.add("inputs", ArrayType::create(Type::Int64()));
+        factory.add("with_inputs", ArrayType::create(Type::Int64()));
+        factory.add("waits", ArrayType::create(Type::Int64()));
+        factory.add("order", ArrayType::create(Type::Int64()));
+        factory.add("callee", TupleType::nullable(Type::Int64()));
+        factory.add("effects", effectsType());
+        factory.add("movable", Type::Bool());
+        factory.add("may_fault", Type::Bool());
+        factory.add("tags", ArrayType::create(Type::String()));
+        return factory.build();
+    }();
+    return type;
+}
+
+StructType *decodeGraphFactType() {
+    static StructType *type = [] {
+        StructTypeFactory factory;
+        factory.add("params", ArrayType::create(Type::Int64()));
+        factory.add("exit", TupleType::nullable(Type::Int64()));
+        factory.add("regions", ArrayType::create(decodeRegionFactType()));
+        factory.add("nodes", ArrayType::create(decodeNodeFactType()));
+        return factory.build();
+    }();
+    return type;
+}
+
+StructType *decodeGraphFactsType() {
+    static StructType *type = [] {
+        StructTypeFactory factory;
+        factory.add("tags", ArrayType::create(Type::String()));
+        factory.add("graphs", ArrayType::create(decodeGraphFactType()));
+        return factory.build();
+    }();
+    return type;
+}
+
+slot_t intArraySlot(const std::vector<int64_t> &values) {
+    static ArrayType *arrayType = ArrayType::create(Type::Int64());
+    Array *array                = Array::create(mm::autoSpace(), arrayType, values.size());
+    for (size_t i = 0; i < values.size(); ++i) {
+        array->set<Int64>(i, static_cast<Int64>(values[i]), arrayType);
+    }
+    return toSlot(array);
+}
+
+void putIntArray(Struct *out, size_t field, StructType *type, const std::vector<int64_t> &values) {
+    const slot_t array = intArraySlot(values);
+    out->set<slot_t>(field, array, type);
+    fromSlot<Array *>(array)->releaseCount();
+}
+
+void putStringArray(
+    Struct *out, size_t field, StructType *type, const std::vector<std::string> &values) {
+    const slot_t array = stringArraySlot(values);
+    out->set<slot_t>(field, array, type);
+    fromSlot<Array *>(array)->releaseCount();
+}
+
+void putString(Struct *out, size_t field, StructType *type, const std::string &value) {
+    String *text = String::from(value, mm::autoSpace());
+    out->set<slot_t>(field, toSlot(text), type);
+    text->releaseCount();
+}
+
+void putOptionalInt(Struct *out, size_t field, StructType *type, std::optional<int64_t> value) {
+    if (!value) {
+        out->set<slot_t>(field, NullSlot, type);
+        return;
+    }
+    const auto *nullable = static_cast<const TupleType *>(type->typeAt(field));
+    const slot_t box     = makeSomeAt(
+        std::source_location::current(),
+        toSlot<Int64>(static_cast<Int64>(*value)),
+        nullable);
+    out->set<slot_t>(field, box, type);
+    fromSlot<::Tuple *>(box)->releaseCount();
+}
+
+void putOptionalString(
+    Struct *out, size_t field, StructType *type, const std::optional<std::string> &value) {
+    if (!value) {
+        out->set<slot_t>(field, NullSlot, type);
+        return;
+    }
+    const auto *nullable = static_cast<const TupleType *>(type->typeAt(field));
+    String *text         = String::from(*value, mm::autoSpace());
+    const slot_t box     = makeSomeAt(std::source_location::current(), toSlot(text), nullable);
+    text->releaseCount();
+    out->set<slot_t>(field, box, type);
+    fromSlot<::Tuple *>(box)->releaseCount();
+}
+
+void putNodeKind(Struct *out, size_t field, StructType *type, GCNodeKind kind) {
+    const auto tag = nodeKindTag(kind);
+    if (!tag) {
+        out->set<slot_t>(field, NullSlot, type);
+        return;
+    }
+    Variant *variant = Variant::create(*tag, 0, mm::autoSpace());
+    out->set<slot_t>(field, toSlot(variant), type);
+    variant->releaseCount();
+}
+
+void putEffects(
+    Struct *out, size_t field, StructType *type, const camel::runtime::EffectSummary &summary) {
+    StructType *effects = effectsType();
+    ::Struct *record    = ::Struct::create(effects->size(), mm::autoSpace());
+    record->set<bool>(0, summary.external, effects);
+    record->set<bool>(1, summary.writesVariables, effects);
+    record->set<bool>(2, summary.mayFault, effects);
+    record->set<bool>(3, summary.mayNotTerminate, effects);
+    out->set<slot_t>(field, toSlot(record), type);
+    record->releaseCount();
+}
+
+std::vector<int64_t> nodeIndices(
+    std::span<const gc_node_ref_t> refs, const std::unordered_map<uint32_t, int64_t> &indices) {
+    std::vector<int64_t> answer;
+    answer.reserve(refs.size());
+    for (const gc_node_ref_t ref : refs) {
+        const auto found = indices.find(static_cast<uint32_t>(ref));
+        if (found != indices.end()) {
+            answer.push_back(found->second);
+        }
+    }
+    return answer;
+}
+
+std::vector<std::string> declarationTagsOf(const GCGraph &graph) {
+    std::vector<std::string> names;
+    for (const attr::Attr &entry : attr::entries(graph.declarationFacts())) {
+        if (const auto decl = tagOf(entry); decl != nullptr) {
+            names.push_back(decl->ident);
+        } else {
+            names.push_back(std::string(attr::keyName(entry.key)));
+        }
+    }
+    return names;
+}
+
+std::vector<std::string> nodeTagsOf(const GCGraph &graph, gc_node_ref_t ref) {
+    std::vector<std::string> tags;
+    const auto facts = camel::core::tag::factsOf(graph, ref);
+    for (const camel::core::attr::Attr &entry : camel::core::attr::entries(facts.tags)) {
+        tags.push_back(camel::core::attr::text(camel::core::attr::single(entry.key, entry.value)));
+    }
+    return tags;
+}
+
+/// The graph of a function and every graph its calls reach, as records. The walk is the
+/// function-value used closure: the root and the graphs its calls and function values reach, not
+/// every graph a module table names. Every node is read once: its kind, type, operator, edges,
+/// region, callee, value and facts all come from that one record. The answer holds no handle, so
+/// nothing in it names an identity.
+::Struct *describeGraph(
+    const ::Function *function, const Program *program, const GCGraph &graph,
+    const std::unordered_map<const GCGraph *, int64_t> &graphIndices, Context &ctx) {
+    StructType *graphType  = decodeGraphFactType();
+    StructType *nodeType   = decodeNodeFactType();
+    StructType *regionType = decodeRegionFactType();
+    ::Struct *out          = ::Struct::create(graphType->size(), mm::autoSpace());
+
+    Handle *handle = Handle::create(
+        HandleKind::Graph,
+        function,
+        program,
+        graph.id(),
+        0,
+        nullptr,
+        mm::autoSpace());
+    const std::vector<uint32_t> refs = canonicalNodeRefs(handle);
+    handle->releaseCount();
+    std::unordered_map<uint32_t, int64_t> indexOf;
+    indexOf.reserve(refs.size());
+    for (size_t i = 0; i < refs.size(); ++i) {
+        indexOf.emplace(refs[i], static_cast<int64_t>(i));
+    }
+
+    std::vector<int64_t> params;
+    for (const gc_node_ref_t ref : graph.normPorts()) {
+        const auto found = indexOf.find(static_cast<uint32_t>(ref));
+        if (found != indexOf.end()) {
+            params.push_back(found->second);
+        }
+    }
+    putIntArray(out, 0, graphType, params);
+
+    std::optional<int64_t> exitIndex;
+    if (const auto *functionType = graph.funcType(); functionType != nullptr) {
+        const Type *yield        = functionType->exitType();
+        const gc_node_ref_t exit = graph.exitNodeRef();
+        if (yield != nullptr && yield->code() != TypeCode::Void && exit != kInvalidNodeRef) {
+            const auto found = indexOf.find(static_cast<uint32_t>(exit));
+            if (found != indexOf.end()) {
+                exitIndex = found->second;
+            }
+        }
+    }
+    putOptionalInt(out, 1, graphType, exitIndex);
+
+    // Regions are ordered by their ids (0 is the body); a graph with no region table still has its
+    // body, which is the one default record.
+    std::vector<std::pair<std::optional<int64_t>, std::string>> regions;
+    if (graph.regionCount() == 0) {
+        regions.emplace_back(std::nullopt, std::string("Root"));
+    } else {
+        for (uint32_t id = 0; id < graph.regionCount(); ++id) {
+            const GCRegion *region = graph.region(id);
+            if (region == nullptr) {
+                regions.emplace_back(std::nullopt, std::string("Root"));
+                continue;
+            }
+            std::optional<int64_t> owner;
+            if (region->owner != kInvalidNodeRef) {
+                const auto found = indexOf.find(static_cast<uint32_t>(region->owner));
+                if (found != indexOf.end()) {
+                    owner = found->second;
+                }
+            }
+            const auto tag   = regionKindTag(region->kind);
+            const char *name = tag ? regionKindName(*tag) : "Root";
+            regions.emplace_back(owner, std::string(name != nullptr ? name : "Root"));
+        }
+    }
+    ArrayType *regionArrayType = ArrayType::create(regionType);
+    Array *regionArray         = Array::create(mm::autoSpace(), regionArrayType, regions.size());
+    for (size_t i = 0; i < regions.size(); ++i) {
+        ::Struct *record = ::Struct::create(regionType->size(), mm::autoSpace());
+        putOptionalInt(record, 0, regionType, regions[i].first);
+        putString(record, 1, regionType, regions[i].second);
+        regionArray->set<slot_t>(i, toSlot(record), regionArrayType);
+        record->releaseCount();
+    }
+    out->set<slot_t>(2, toSlot(regionArray), graphType);
+    regionArray->releaseCount();
+
+    ArrayType *nodeArrayType = ArrayType::create(nodeType);
+    Array *nodeArray         = Array::create(mm::autoSpace(), nodeArrayType, refs.size());
+    for (size_t i = 0; i < refs.size(); ++i) {
+        const gc_node_ref_t ref = refs[i];
+        const GCNode *node      = graph.node(ref);
+        ::Struct *fact          = ::Struct::create(nodeType->size(), mm::autoSpace());
+        putNodeKind(fact, 0, nodeType, node->kind);
+
+        std::optional<std::string> operatorName;
+        if (node->kind == GCNodeKind::Oper && node->hasPayload()) {
+            const GCOperBody *body = graph.nodeBodyAs<GCOperBody>(ref);
+            operatorName           = std::string(OperatorTable::instance().uri(body->oper));
+        }
+        putOptionalString(fact, 1, nodeType, operatorName);
+
+        const Type *nodeTypeValue = node->dataType();
+        putString(
+            fact,
+            2,
+            nodeType,
+            nodeTypeValue != nullptr ? nodeTypeValue->toString() : std::string());
+
+        uint32_t region = graph.nodeRegion(ref);
+        if (region >= regions.size()) {
+            region = 0;
+        }
+        fact->set<Int64>(3, static_cast<Int64>(region), nodeType);
+
+        std::optional<std::string> value;
+        if (nodeTypeValue != nullptr && constantType(nodeTypeValue) &&
+            node->kind == GCNodeKind::Data && node->dataIndex < 0 &&
+            graph.normInputsOf(ref).empty() && graph.withInputsOf(ref).empty()) {
+            const auto index = static_cast<size_t>(-static_cast<int64_t>(node->dataIndex));
+            if (index < graph.staticSlots().size()) {
+                std::ostringstream text;
+                camel::core::rtdata::printValue(
+                    text,
+                    graph.staticSlots()[index],
+                    const_cast<Type *>(nodeTypeValue));
+                value = text.str();
+            }
+        }
+        putOptionalString(fact, 4, nodeType, value);
+
+        putIntArray(fact, 5, nodeType, nodeIndices(graph.normInputsOf(ref), indexOf));
+        putIntArray(fact, 6, nodeType, nodeIndices(graph.withInputsOf(ref), indexOf));
+        putIntArray(
+            fact,
+            7,
+            nodeType,
+            nodeIndices(graph.view().predecessors(ref, camel::graph::EdgeKind::Sync), indexOf));
+        putIntArray(
+            fact,
+            8,
+            nodeType,
+            nodeIndices(graph.view().predecessors(ref, camel::graph::EdgeKind::Order), indexOf));
+
+        std::optional<int64_t> callee;
+        if (node->kind == GCNodeKind::Call || node->kind == GCNodeKind::Func) {
+            const GCGraph *called =
+                node->kind == GCNodeKind::Call
+                    ? calledGraphOf(*program, graph, ref)
+                    : program->calleeOf(program->enclosingTable(graph), graph, ref);
+            if (called != nullptr) {
+                const auto found = graphIndices.find(called);
+                if (found != graphIndices.end()) {
+                    callee = found->second;
+                }
+            }
+        }
+        putOptionalInt(fact, 9, nodeType, callee);
+
+        putEffects(
+            fact,
+            10,
+            nodeType,
+            camel::runtime::fact::nodeEffects(ctx.factsStore(), graph, ref));
+        fact->set<bool>(11, camel::facts::nodeIsFreelyArrangeable(graph, ref), nodeType);
+        fact->set<bool>(12, nodeMayFault(graph, ref), nodeType);
+        putStringArray(fact, 13, nodeType, nodeTagsOf(graph, ref));
+
+        nodeArray->set<slot_t>(i, toSlot(fact), nodeArrayType);
+        fact->releaseCount();
+    }
+    out->set<slot_t>(3, toSlot(nodeArray), graphType);
+    nodeArray->releaseCount();
+    return out;
+}
+
+slot_t describeKernel(ArgsView &, ArgsView &norm, Context &ctx) {
+    const auto *function   = norm.get<::Function *>(0);
+    const GCGraph &root    = graphOfFunction(function, "graph.describe");
+    const Program *program = ctx.programOfRuntimeGraphForFacts(root, function->envTable());
+    if (program == nullptr) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.describe",
+            "the function value is not a graph of a program");
+    }
+    std::vector<GCGraph *> graphs = camel::runtime::collectUsedGraphs(*function, program);
+    if (graphs.empty() || graphs.front() != &root) {
+        graphs.erase(std::remove(graphs.begin(), graphs.end(), &root), graphs.end());
+        graphs.insert(graphs.begin(), const_cast<GCGraph *>(&root));
+    }
+    std::unordered_map<const GCGraph *, int64_t> graphIndices;
+    graphIndices.reserve(graphs.size());
+    for (size_t i = 0; i < graphs.size(); ++i) {
+        graphIndices.emplace(graphs[i], static_cast<int64_t>(i));
+    }
+
+    StructType *factsType = decodeGraphFactsType();
+    ::Struct *facts       = ::Struct::create(factsType->size(), mm::autoSpace());
+    putStringArray(facts, 0, factsType, declarationTagsOf(root));
+
+    ArrayType *graphArrayType = ArrayType::create(decodeGraphFactType());
+    Array *graphArray         = Array::create(mm::autoSpace(), graphArrayType, graphs.size());
+    for (size_t i = 0; i < graphs.size(); ++i) {
+        ::Struct *graph = describeGraph(function, program, *graphs[i], graphIndices, ctx);
+        graphArray->set<slot_t>(i, toSlot(graph), graphArrayType);
+        graph->releaseCount();
+    }
+    facts->set<slot_t>(1, toSlot(graphArray), factsType);
+    graphArray->releaseCount();
+    return toSlot(facts);
+}
+
+slot_t sameKernel(ArgsView &, ArgsView &norm, Context &ctx) {
+    const auto *a = norm.get<::Function *>(0);
+    const auto *b = norm.get<::Function *>(1);
+    if (a == nullptr || b == nullptr || a->graph() == nullptr || b->graph() == nullptr) {
+        return toSlot<Bool>(false);
+    }
+    if (a->graph() != b->graph()) {
+        return toSlot<Bool>(false);
+    }
+    if (a == b) {
+        return toSlot<Bool>(true);
+    }
+    const Program *leftOwner  = ctx.programOfRuntimeGraphForFacts(*a->graph(), a->envTable());
+    const Program *rightOwner = ctx.programOfRuntimeGraphForFacts(*b->graph(), b->envTable());
+    if (leftOwner != nullptr || rightOwner != nullptr) {
+        return toSlot<Bool>(leftOwner != nullptr && leftOwner == rightOwner);
+    }
+    return toSlot<Bool>(a->envTable() == b->envTable());
+}
+
 // ---- the tables ----
 
 // Every read but `constant`: its signature is in stdlib/graph.cml, so the table carries the
@@ -1859,6 +2264,8 @@ const std::vector<ReadOp> &readOps() {
         {"name", nameKernel},
         {"size", functionSizeKernel},
         {"recursive", recursiveKernel},
+        {"describe", describeKernel},
+        {"same", sameKernel},
         {"sequence_use", sequenceUseKernel},
         {"subscript_form", subscriptFormKernel},
         {"nodes", nodesKernel},
@@ -1913,6 +2320,8 @@ const std::vector<ReadOp> &readOps() {
 }
 
 } // namespace
+
+StructType *nodeFactType() { return decodeNodeFactType(); }
 
 uint32_t nodeCanonicalNumber(const Handle *handle) {
     if (handle->transaction() != nullptr) {
