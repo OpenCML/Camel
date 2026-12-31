@@ -22,6 +22,7 @@
 #include "camel/runtime/region_roots.h"
 
 #include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/fill.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
@@ -1723,8 +1724,9 @@ const BindTarget *internBindTarget(const BindTarget &target) {
 }
 
 Function *makeBoundFunction(
-    const BindTarget &target, std::span<const slot_t> values,
-    camel::core::context::Frame *rootFrame, camel::runtime::gc_data_idx_t rootSlot) {
+    const BindTarget &target, camel::core::context::Frame &frame,
+    std::span<const camel::runtime::gc_data_idx_t> valueSlots,
+    camel::runtime::gc_data_idx_t rootSlot) {
     auto *targetGraph = target.program != nullptr ? target.program->graph(target.graph) : nullptr;
     const camel::runtime::EnvTable *table =
         target.program != nullptr && targetGraph != nullptr
@@ -1736,17 +1738,21 @@ Function *makeBoundFunction(
         camel::core::mm::autoSpace(),
         table);
     GUARD(function != nullptr, "a bind's function value is null.");
-    if (rootFrame != nullptr && rootSlot != 0) {
-        rootFrame->set(rootSlot, camel::core::rtdata::toSlot(function));
+    if (rootSlot != 0) {
+        frame.set(rootSlot, camel::core::rtdata::toSlot(function));
     }
-    if (!values.empty()) {
+    if (!valueSlots.empty()) {
         Tuple *closure = function->tuple();
         GUARD(closure != nullptr, "a bind's closure storage is null.");
         const auto *tupleType = function->tupleType();
-        for (size_t k = 0; k < values.size(); ++k) {
-            CAMEL_ASSERT_NOT_VIEW(values[k], tupleType->typeAt(k), "a closure capture");
-            closure->set<slot_t>(k, values[k], tupleType);
-        }
+        // The captures are read from the frame as they are written: the closure is the target and
+        // the writer a construction uses fills it, so neither gathers an array of captures.
+        camel::core::rtdata::writeRuntimeFillSlots(
+            closure,
+            tupleType,
+            valueSlots.size(),
+            [](size_t k) { return k; },
+            [&frame, valueSlots](size_t k) { return frame.get<slot_t>(valueSlots[k]); });
     }
     return function;
 }

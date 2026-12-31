@@ -159,27 +159,28 @@ inline slot_t constructOf(camel::core::context::Frame &frame, const Bytecode &bc
     if (nargs.empty()) {
         const auto *bindTarget =
             *reinterpret_cast<const camel::execute::BindTarget *const *>(bc.extra2());
-        std::vector<slot_t> captured;
-        captured.reserve(bc.withCnt());
-        for (const data_idx_t arg : bc.wargs()) {
-            captured.push_back(frame.get<slot_t>(arg));
-        }
         return camel::core::rtdata::toSlot(
-            camel::execute::makeBoundFunction(*bindTarget, captured, &frame, bc.result));
+            camel::execute::makeBoundFunction(*bindTarget, frame, bc.wargs(), bc.result));
     }
     Type *type = bc.extra()->pType;
     auto *fillSlots =
         *reinterpret_cast<const std::vector<camel::runtime::gc_slot_idx_t> *const *>(bc.extra2());
+    const data_arr_t args = bc.wargs();
+    GUARD(
+        fillSlots->size() == args.size(),
+        "Runtime construction slot mapping must match the number of with-input values.");
     Object *source = frame.get<Object *>(nargs[0]);
     GUARD(source != nullptr, "CONSTRUCT source object is null.");
     Object *target = source->clone(camel::core::mm::autoSpace(), type, false);
     GUARD(target != nullptr, "CONSTRUCT target data is null.");
-    std::vector<slot_t> fillValues;
-    fillValues.reserve(bc.withCnt());
-    for (const data_idx_t arg : bc.wargs()) {
-        fillValues.push_back(frame.get<slot_t>(arg));
-    }
-    camel::core::rtdata::writeRuntimeFillSlots(target, type, *fillSlots, fillValues);
+    // The plan's slot table stays where it was read from; the values come from the frame as they
+    // are written, so the construction gathers no array of its own.
+    camel::core::rtdata::writeRuntimeFillSlots(
+        target,
+        type,
+        args.size(),
+        [fillSlots](size_t k) { return (*fillSlots)[k]; },
+        [&frame, args](size_t k) { return frame.get<slot_t>(args[k]); });
     return reinterpret_cast<slot_t>(target);
 }
 

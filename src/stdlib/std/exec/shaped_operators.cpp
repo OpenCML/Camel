@@ -30,10 +30,7 @@
 #include "camel/runtime/program.h"
 #include "camel/utils/assert.h"
 
-#include <array>
-#include <numeric>
 #include <source_location>
-#include <span>
 
 namespace camel::execute {
 
@@ -43,7 +40,6 @@ using camel::core::context::Frame;
 using camel::core::rtdata::Object;
 using camel::runtime::gc_data_idx_t;
 using camel::runtime::gc_node_ref_t;
-using camel::runtime::gc_slot_idx_t;
 using camel::runtime::GCGraph;
 using camel::runtime::GCNode;
 
@@ -121,39 +117,25 @@ slot_t runConstruction(
     GUARD(templateValue != nullptr, "a construction's template value is null.");
     Object *made = templateValue->clone(camel::core::mm::autoSpace(), type, false);
     GUARD(made != nullptr, "a construction's target value is null.");
-    std::vector<slot_t> values;
-    std::vector<gc_slot_idx_t> placed; // owns the slot list only when it is not a table already
-    std::span<const gc_slot_idx_t> slots;
-    values.reserve(inputs.size() - 1);
-    for (size_t i = 1; i < inputs.size(); ++i) {
-        values.push_back(frame.get<slot_t>(slotOf(graph, inputs[i])));
+    const size_t fieldCount = inputs.size() - 1;
+    if (!node.withInputs().empty()) {
+        GUARD(node.withInputs().size() == fieldCount, "a construction names a slot per value.");
     }
-    if (node.withInputs().empty()) {
-        // The values fill components 0 .. n-1: a prefix of the identity table, so the common
-        // construction allocates nothing for its slot list.
-        static const std::array<gc_slot_idx_t, 256> identity = [] {
-            std::array<gc_slot_idx_t, 256> table{};
-            std::iota(table.begin(), table.end(), gc_slot_idx_t{0});
-            return table;
-        }();
-        if (values.size() <= identity.size()) {
-            slots = std::span<const gc_slot_idx_t>(identity.data(), values.size());
-        } else {
-            placed.resize(values.size());
-            std::iota(placed.begin(), placed.end(), gc_slot_idx_t{0});
-            slots = placed;
-        }
-    } else {
-        GUARD(node.withInputs().size() == values.size(), "a construction names a slot per value.");
-        placed.resize(values.size());
-        for (size_t i = 0; i < values.size(); ++i) {
-            const auto slot = camel::runtime::constructionSlotAt(graph, node.ref, i);
+    // Each value is read from the frame as it is written into the target, and each component is
+    // asked of the construction at that same step: neither the values nor the slots are gathered
+    // into an array first.
+    camel::core::rtdata::writeRuntimeFillSlots(
+        made,
+        type,
+        fieldCount,
+        [&graph, &node](size_t k) {
+            const auto slot = camel::runtime::constructionSlotAt(graph, node.ref, k);
             GUARD(slot.has_value(), "a construction's slot is not a constant.");
-            placed[i] = *slot;
-        }
-        slots = placed;
-    }
-    camel::core::rtdata::writeRuntimeFillSlots(made, type, slots, values);
+            return *slot;
+        },
+        [&graph, &frame, &inputs](size_t k) {
+            return frame.get<slot_t>(slotOf(graph, inputs[k + 1]));
+        });
     frame.set(node.node->dataIndex, made);
     return camel::core::rtdata::toSlot(made);
 }
