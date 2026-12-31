@@ -48,3 +48,13 @@ export func bf16_extra_case::<A>(x: A) => match type A {
 // declaration writes one and compared against what that name answers: a name is read through its
 // definition, because the definition is the form the compiler prints for the operator.
 export func first_of::<P>(p: P) => FirstOf<P> from 'std:op/first_of'
+
+// The shape the library writes for a stack of rows (`stdlib/types.cml#StackOf`): the first case
+// carries a `when` guard over the rows type, and both cases answer a type function applied to the
+// binder the pattern bound (`ZeroRows<Row>`, `RowsOf<Row>`), which the compiler prints expanded
+// (`match type Row { ... }`). The guarded pattern, its guard and the expanded result are read as
+// the one promise they are; a changed guard and a changed nested case are read as differences.
+export func stack_of::<A>(rows: A) => match type A {
+    case Row[...Dims] when is_same::<A, Row[0]>() => ZeroRows<Row>
+    case Row[...Dims] => RowsOf<Row>
+} from 'std:op/stack_of'

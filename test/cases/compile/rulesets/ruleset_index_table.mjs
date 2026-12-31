@@ -8,6 +8,12 @@
 // `--record` writes the table back, so it can be re-recorded without the plan runner. A plain run
 // compares only; recording and checking are never the same run, because a run that writes its own
 // expectation cannot also be the reading that it matched.
+//
+// A rule whose left side is written as a call (`stack(rows)`) is filed under the operator's URI and
+// under the word written with, so one call-head rule adds two rows to a family (`array:stack/1` and
+// `stack/1`, the double filing `tensor:sum_axis/1` and `sum_axis/1` already have). That is the
+// filing's own rule (`src/compile/src/gir/program.cpp#fileRuleHeads`), so the rows a change adds
+// are counted one call-head rule at a time, not one row at a time.
 import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'

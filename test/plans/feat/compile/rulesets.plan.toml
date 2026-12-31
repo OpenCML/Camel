@@ -549,7 +549,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "ruleset_index_table_is_the_whole_index"
-desc = "The whole `rulesets.vmap` table, compared as text with the table recorded for it: a row added, dropped or reordered is red here, which is the half of the pair that the plan report cannot show on its own -- a long stdout is elided as `omitted N line(s) above`. The table is recorded whole in `golden/rulesets/vmap_index_table.txt`; the entry asserts the checker's verdict."
+desc = "The whole `rulesets.vmap` table, compared as text with the table recorded for it: a row added, dropped or reordered is red here, which is the half of the pair that the plan report cannot show on its own -- a long stdout is elided as `omitted N line(s) above`. The table is recorded whole in `golden/rulesets/vmap_index_table.txt`; the entry asserts the checker's verdict. A rule written with a call as its left side is filed under the operator's URI and under the word written with (`array:stack/1` and `stack/1`, as `tensor:sum_axis/1` and `sum_axis/1` already are), so the stack rule adds two rows to this table and two heads to its family; every other row stands where it stood."
 tool = "node"
 case = "../../../cases/compile/rulesets/ruleset_index_table.mjs"
 args = ["${case}", "--camel", "${camel}"]

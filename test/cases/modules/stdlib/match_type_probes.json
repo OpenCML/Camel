@@ -38,5 +38,32 @@
         "operator": "match type A { case X[...Dims] => bf16[...Dims]; case X[...] => bf16[...] }",
         "expect": "mismatch",
         "says": ["states 3 case(s) and the operator 2"]
+    },
+    {
+        "why": "a guarded case pattern and a case result written as a type function applied to the binder the pattern bound: the compiler prints the operator's side with the inner function expanded (`match type Row { ... }`), and the guarded case, its guard and the expanded result are the same promise",
+        "declaration": "stack_of",
+        "operator": "match type A { case Row[...Dims] when is_same::<A, Row[0]>() => match type Row { case E[...Dims] => E[0, ...Dims]; case E[...] => E[0, ...]; case _ => Row[0]; }; case Row[...Dims] => match type Row { case E[...Dims] => E[?, ...Dims]; case E[...] => E[?, ...]; case _ => Row[?]; }; }",
+        "expect": "match"
+    },
+    {
+        "why": "the guard on the first case changed: the declaration takes the empty rows only, the operator takes the rows of one, so the reading has to name the guard as the place that differs",
+        "declaration": "stack_of",
+        "operator": "match type A { case Row[...Dims] when is_same::<A, Row[1]>() => match type Row { case E[...Dims] => E[0, ...Dims]; case E[...] => E[0, ...]; case _ => Row[0]; }; case Row[...Dims] => match type Row { case E[...Dims] => E[?, ...Dims]; case E[...] => E[?, ...]; case _ => Row[?]; }; }",
+        "expect": "mismatch",
+        "says": ["case 1", "the guard", "Row[0]", "Row[1]"]
+    },
+    {
+        "why": "a guard on the declaration's first case and none on the operator's: a case about the empty rows and a case about every array are not the same promise",
+        "declaration": "stack_of",
+        "operator": "match type A { case Row[...Dims] => match type Row { case E[...Dims] => E[0, ...Dims]; case E[...] => E[0, ...]; case _ => Row[0]; }; case Row[...Dims] => match type Row { case E[...Dims] => E[?, ...Dims]; case E[...] => E[?, ...]; case _ => Row[?]; }; }",
+        "expect": "mismatch",
+        "says": ["case 1", "the guard", "(none)"]
+    },
+    {
+        "why": "the expanded type function of the first case's result differs at one dimension: the declaration's zero rows keep the row's extents with a zero in front, the operator's answer puts an unknown extent there, so the reading has to name the outer case, the result, the inner case and the dimension",
+        "declaration": "stack_of",
+        "operator": "match type A { case Row[...Dims] when is_same::<A, Row[0]>() => match type Row { case E[...Dims] => E[?, ...Dims]; case E[...] => E[0, ...]; case _ => Row[0]; }; case Row[...Dims] => match type Row { case E[...Dims] => E[?, ...Dims]; case E[...] => E[?, ...]; case _ => Row[?]; }; }",
+        "expect": "mismatch",
+        "says": ["case 1", "the result:", "case 1", "result's dimension 1", "`0`", "`?`"]
     }
 ]

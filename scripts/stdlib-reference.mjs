@@ -3185,16 +3185,16 @@ function matchTypeExpansion(text) {
 // applies when the library defines that name as a type function. null when the text is a name this
 // reader has no definition for, or a type function applied to a subject the type layer would have
 // evaluated: neither is a form this comparison reads, and both stay with the exception classes.
-function matchTypeForm(text) {
+function matchTypeForm(text, options = {}) {
     const source = withoutConditions(text)
     const expansion = matchTypeExpansion(source)
     if (expansion !== null) {
-        const inner = matchTypeForm(expansion.body)
+        const inner = matchTypeForm(expansion.body, options)
         return inner === null ? null : { ...inner, suffix: expansion.suffix }
     }
     const direct = parseMatchType(source)
     if (direct !== null) return { ...direct, suffix: '' }
-    const applied = applyTypeFunction(source)
+    const applied = applyTypeFunction(source, options)
     if (applied === null) return null
     const evaluated = parseMatchType(applied)
     return evaluated === null ? null : { ...evaluated, suffix: '' }
@@ -3202,8 +3202,11 @@ function matchTypeForm(text) {
 
 // `Name<arguments>` with `Name` a type function, instantiated as the definition writes it. The
 // subject is the parameter the body matches on; a call still written on a type variable is the
-// form a registered signature prints, and the only one this reader compares.
-function applyTypeFunction(text) {
+// form a registered signature prints, and the only one this reader compares. `binder` also accepts a
+// name a case pattern bound (`Row` in `ZeroRows<Row>`): the compiler prints that answer with the
+// binder as its subject (`match type Row { ... }`), so a case result written as the call is read
+// through its definition, exactly as the printed form is.
+function applyTypeFunction(text, { binder = false } = {}) {
     const source = (text || '').trim()
     const found = /^([A-Z]\w*)\s*</.exec(source)
     if (found === null) return null
@@ -3219,10 +3222,105 @@ function applyTypeFunction(text) {
     if (bodyOpen < 0) return null
     const subject = known.body.slice('match type'.length, bodyOpen).trim()
     const given = values.get(subject)
-    if (given === undefined || !/^[A-Z]$/.test(given)) return null
+    if (given === undefined || !(binder ? /^[A-Z]\w*$/ : /^[A-Z]$/).test(given)) return null
     let body = known.body
     for (const [name, value] of values) body = body.replace(new RegExp(`\\b${name}\\b`, 'g'), value)
     return body
+}
+
+// A case's pattern as the reader compares it: its type, and the `when` condition written after it.
+// The condition is part of the promise (`case Row[...Dims] when is_same::<A, Row[0]>()` is about the
+// empty rows only), so two patterns whose conditions differ are a difference at the guard, and a
+// condition on one side with none on the other is a difference too.
+function compareMatchPatterns(declared, operator) {
+    const mine = splitConditions(declared)
+    const theirs = splitConditions(operator)
+    const pattern = compareMatchPieces(mine.text, theirs.text, 'pattern')
+    if (pattern.same !== true) return pattern
+    const left = mine.conditions.replace(/\s+/g, ' ').trim()
+    const right = theirs.conditions.replace(/\s+/g, ' ').trim()
+    if (left === right) return { same: true }
+    return {
+        same: false,
+        at: 'the guard',
+        mine: left === '' ? '(none)' : left,
+        theirs: right === '' ? '(none)' : right,
+    }
+}
+
+// One case's result against the other side's. A result that is a type function applied to a name
+// (`ZeroRows<Row>`, `RowsOf<Row>`) expands on both sides and is compared as the type function it is,
+// case by case: the compiler prints the operator's side expanded, and one level of expansion against
+// two is not a difference.
+function compareMatchResults(declared, operator, place) {
+    const mine = matchTypeForm(declared, { binder: true })
+    const theirs = matchTypeForm(operator, { binder: true })
+    if (mine !== null && theirs !== null) return matchTypeReading(mine, theirs, `${place}the result: `)
+    return compareMatchPieces(declared, operator, 'result')
+}
+
+// Whether two `match type` forms are the same function, case by case: the subject, each case's
+// pattern with its guard, and each case's result (a nested type function included). `place` says
+// where in the case list the reading is, so a difference inside a nested case names both the case
+// and the place inside it.
+function matchTypeReading(mine, theirs, place = '') {
+    if (mine.suffix !== theirs.suffix) {
+        return {
+            same: false,
+            why: `${place}the declaration's container \`${mine.suffix}\` and the operator's \`${theirs.suffix}\` differ`,
+        }
+    }
+    const subject = compareMatchPieces(mine.subject, theirs.subject, 'subject')
+    if (subject.same !== true) {
+        return {
+            same: false,
+            why: `${place}the declaration matches on \`${mine.subject}\` and the operator on \`${theirs.subject}\``,
+        }
+    }
+    const shared = Math.min(mine.cases.length, theirs.cases.length)
+    for (let i = 0; i < shared; i++) {
+        const a = mine.cases[i]
+        const b = theirs.cases[i]
+        const here = `${place}case ${i + 1}: `
+        const pattern = compareMatchPatterns(a.pattern, b.pattern)
+        if (pattern.same === null) {
+            return {
+                same: false,
+                why: `${here}the declaration's pattern \`${a.pattern}\` is not a type this checker reads`,
+            }
+        }
+        if (pattern.same === false) {
+            return {
+                same: false,
+                why: `${here}${pattern.at} is \`${pattern.mine}\`, and the operator's is \`${pattern.theirs}\``,
+            }
+        }
+        const result = compareMatchResults(a.result, b.result, here)
+        if (result.same === null) {
+            return {
+                same: false,
+                why: `${here}the declaration's result \`${a.result}\` is not a type this checker reads`,
+            }
+        }
+        if (result.same === false) {
+            return {
+                same: false,
+                why:
+                    result.why ??
+                    `${here}${result.at} is \`${result.mine}\`, and the operator's is \`${result.theirs}\``,
+            }
+        }
+    }
+    if (mine.cases.length !== theirs.cases.length && !mine.elided && !theirs.elided) {
+        return {
+            same: false,
+            why: `${place}the declaration states ${mine.cases.length} case(s) and the operator ${theirs.cases.length}`,
+        }
+    }
+    return {
+        same: true,
+        why: `${place}the declaration's type function and the operator's are the same ${shared} case(s)`,
+    }
 }
 
 // Whether a declaration's result and the registered result are the same type function: an answer
@@ -3233,60 +3331,7 @@ function matchTypeVerdict(declaredText, operatorText) {
     const mine = matchTypeForm(declaredText)
     const theirs = matchTypeForm(operatorText)
     if (mine === null || theirs === null) return null
-    if (mine.suffix !== theirs.suffix) {
-        return {
-            same: false,
-            why: `the declaration's container \`${mine.suffix}\` and the operator's \`${theirs.suffix}\` differ`,
-        }
-    }
-    const subject = compareMatchPieces(mine.subject, theirs.subject, 'subject')
-    if (subject.same !== true) {
-        return {
-            same: false,
-            why: `the declaration matches on \`${mine.subject}\` and the operator on \`${theirs.subject}\``,
-        }
-    }
-    const shared = Math.min(mine.cases.length, theirs.cases.length)
-    for (let i = 0; i < shared; i++) {
-        const a = mine.cases[i]
-        const b = theirs.cases[i]
-        const pattern = compareMatchPieces(a.pattern, b.pattern, 'pattern')
-        if (pattern.same === null) {
-            return {
-                same: false,
-                why: `case ${i + 1}: the declaration's pattern \`${a.pattern}\` is not a type this checker reads`,
-            }
-        }
-        if (pattern.same === false) {
-            return {
-                same: false,
-                why: `case ${i + 1}: ${pattern.at} is \`${pattern.mine}\`, and the operator's is \`${pattern.theirs}\``,
-            }
-        }
-        const result = compareMatchPieces(a.result, b.result, 'result')
-        if (result.same === null) {
-            return {
-                same: false,
-                why: `case ${i + 1}: the declaration's result \`${a.result}\` is not a type this checker reads`,
-            }
-        }
-        if (result.same === false) {
-            return {
-                same: false,
-                why: `case ${i + 1}: ${result.at} is \`${result.mine}\`, and the operator's is \`${result.theirs}\``,
-            }
-        }
-    }
-    if (mine.cases.length !== theirs.cases.length && !mine.elided && !theirs.elided) {
-        return {
-            same: false,
-            why: `the declaration states ${mine.cases.length} case(s) and the operator ${theirs.cases.length}`,
-        }
-    }
-    return {
-        same: true,
-        why: `the declaration's type function and the operator's are the same ${shared} case(s)`,
-    }
+    return matchTypeReading(mine, theirs)
 }
 
 // What a registered parameter says it takes (`src/stdlib/tensor/ops/op_def.cpp`, `kindText`). These
