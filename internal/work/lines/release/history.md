@@ -1726,3 +1726,10 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 ## 2026-12-31T20:58+08:00 批十二第一趟 20:41 被 guard 拒（1352 笔一 check-edge-kind-layer 0→2）；20:50 重起 6 条
 - 第一趟（20:41，seat-2，基 9a31304a87，5 条=1347u2/1269/1339/1352p1/1192）：**被 guard 闸拒**，exit 2、pushed=False、builds=0（未编译、2.9 分钟止）；`check-edge-kind-layer` 合并树 `0214b88afc` 上 0→2：`src/stdlib/graph/read.cpp:2153 syncInputsOf`、`:2154 orderInputsOf` “read outside the semantic layer”；基 9a31304a87 为 0 → **1352 笔一引入**（lane 交回“pre-existing 2 above baseline”是误读）；账记 1352 笔一。
 - **20:50 重起批十二**（基 `e821beaceab`，6 条）：1347 单元2 `c9bdee1bf0`、1269 `98db452d88`、1339 四修 `0de88c21f9`、1192 `c72b0820a2`、1216 `6a08a5d67a`、1291 `76165dd724`；**1352 笔一剔除待修**；1347 单元3 A（`5d693e7712`）与单元2 在 `graph_encode.cpp`/`program.h`/`draft_session.cpp` 真冲突（同卡两单元）→ 批十三；1280×1269（split_internal.h）→ 批十三。批十三候选：1280、1283、1337、1284#1、1347A、1348（+1355）、1351、850、1341、1352 笔一修后。
+
+## 2026-12-31T21:02+08:00 主检出 ff 到 develop；常驻线归位（1348→frontend-dedup、lane-fmt→1235/S5、1362→tools-cleanup）；文档快车道 c0871dba7ed；daily-all 发现 T 运行期缓存重写挂 tag
+- 主检出 `D:\Projects\Camel`（纯净在 develop、原 `15579c037b`）`--ff-only` 到 **`9da9f85ca2`**（落后 129 笔）。
+- **常驻线 frontend-dedup 停着 0/2（已 2 小时 9 分；停着会让别线派工被拒）已解**：**1348 改归 frontend-dedup**（1279 是去重线的卡、1348 是其回归修）；**lane-fmt 改绑 1235**（先做前置 one-builder S5；**1363 撤、S5 并入 1235 同枝**；原定 nvm-residual，因去重线停着拒别线派工且 lane-fmt 正空出）；**1362 留 defects 移交 lane-tools-cleanup**（规则 31 常驻线不接缺陷）；1361 在 lane-exec-unify；kernel-tidy 留 1348（+1355 修）。
+- 文档快车道落 **`c0871dba7ed`**（`e821beaceab` + internal/work 14 文件 +38/−16；moved 0；钩子过）：1348 移线、1363 撤、1361/1362/1351/1291/1283/1216 记录与三线 next。
+- **daily-all 发现**：T 构建在慢层重出 `TagArgumentNotConstant`（gpu.tiles nofallback ×12）＝ T 的 stdlib 运行期缓存重写后 tag const-eval 失效（1340 余留；D-159/1354 第一步修）；详见 defects；431 归因不开卡；1354 第一步在催。pass 1 到 30 分钟上限→pass 2 + 11 profile→落表。
+- 1283 `75c230f1df`、1216 `6a08a5d67a`、1291 `76165dd724`、1347A `5d693e7712` → 批十三；批十二（20:50 重起 6 条）在编。
