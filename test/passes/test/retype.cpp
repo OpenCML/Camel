@@ -17,6 +17,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_graph_hold.h"
 #include "camel/runtime/retype.h"
 #include "camel/graph/graph_view.h"
 
@@ -162,13 +163,13 @@ const Function *RetypeTrivialTestPass::apply(const Program *program, std::ostrea
     // Everything this pass says about "before" is read now: after a commit the program it was
     // handed is no longer the one the context holds, and the versions it was holding are the
     // commit's to release (settle), not this pass's to keep. "Before" is the graphs the program
-    // keeps (`Program::keptGraphs`): its entry and its declarations and what they reach, which is
+    // keeps (`ProgramGraphHold::keptGraphs`): its entry and its declarations and what they reach, which is
     // what a commit hands on. A program built from source also names its units' declared function
     // graphs in its table (`unitGraphsToEncode`, src/compile/gir/builder_cache.cpp); nothing in
     // the entry or a declaration reaches those entries, a commit does not hand them on, and the
     // rebuild is measured over the graphs the program keeps, not over every table entry its build
     // named.
-    const std::vector<GCGraph *> kept = program->keptGraphs();
+    const std::vector<GCGraph *> kept = camel::runtime::ProgramGraphHold(*program).keptGraphs();
     const auto before                 = shapesOf(kept);
     const size_t graphsBefore         = before.size();
     const size_t f64Before            = countNodesTyped(kept, floatId);
@@ -215,7 +216,7 @@ const Function *RetypeTrivialTestPass::apply(const Program *program, std::ostrea
 
     // (3) The assertions the plan locks in: the same graphs, the same node counts, the same edge
     // counts -- the graphs the program keeps, before the rebuild against what the commit hands on.
-    const std::vector<GCGraph *> keptNow = next->keptGraphs();
+    const std::vector<GCGraph *> keptNow = camel::runtime::ProgramGraphHold(*next).keptGraphs();
     bool topologySame = keptNow.size() == graphsBefore;
     size_t nodesNow = 0, edgesNow = 0;
     for (const auto *graph : keptNow) {
@@ -323,7 +324,7 @@ const Function *RetypeEnumTestPass::apply(const Program *program, std::ostream &
 
     const auto *sourceRoot       = program->root();
     const GraphShape sourceShape = shapeOf(*sourceRoot);
-    const size_t pairBefore      = countNodesTyped(program->keptGraphs(), pairId);
+    const size_t pairBefore      = countNodesTyped(camel::runtime::ProgramGraphHold(*program).keptGraphs(), pairId);
 
     RuntimeGraphDraftSession session(context_, program);
     ProgramRetypeReport report;
@@ -333,12 +334,12 @@ const Function *RetypeEnumTestPass::apply(const Program *program, std::ostream &
         return passResultFunction(program);
     }
 
-    const size_t pairAfter = countNodesTyped(next->keptGraphs(), pairId);
+    const size_t pairAfter = countNodesTyped(camel::runtime::ProgramGraphHold(*next).keptGraphs(), pairId);
     bool pairLeft          = false;
     for (const auto *graph : next->graphs()) {
         pairLeft = pairLeft || graphMentions(*graph, pairId, /*includeStatics=*/false);
     }
-    const size_t enumNodes = countNodesTyped(next->keptGraphs(), boxed->typeId());
+    const size_t enumNodes = countNodesTyped(camel::runtime::ProgramGraphHold(*next).keptGraphs(), boxed->typeId());
 
     // The branch: the result of every arm has the type the branch has. This is the disagreement
     // the background names -- two arms and the branch built for two types -- and the reason the swap

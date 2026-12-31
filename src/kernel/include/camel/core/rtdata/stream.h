@@ -231,9 +231,9 @@ class Stream : public rtdata::Object {
     virtual void
     updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
     /// Gives back the explicit root the stream took on the program its recipe names
-    /// (`Program::unpinHolder`). The collector calls this once for a swept stream and a release
-    /// that reaches zero once for the last holder; the flag `finalizeOnce` keeps the two from
-    /// giving the same root back twice.
+    /// (`ProgramGraphHold::unpinHolder`). The collector calls this once for a swept stream and a
+    /// release that reaches zero once for the last holder; the flag `finalizeOnce` keeps the two
+    /// from giving the same root back twice.
     void finalize() noexcept override;
     void releaseReferences(rtdata::ReleaseQueue *queue) noexcept override;
 
@@ -253,12 +253,11 @@ class Stream : public rtdata::Object {
     const type::Type *elemType_     = nullptr;
     size_t count_                   = 0;
     // `Region`: the recipe. The stream pins the program its recipe names as an explicit root when
-    // it is made (`Program::pinHolder`) and traces it in `updateRefs`: in count mode the root is
-    // what keeps the program alive, and under the collector the slot names it. The captures are
-    // traced too.
-    // program-holder-exempt: heap-self-tracking -- Stream is a heap object, and its updateRefs
-    // relocates the recipe's program and writes the slot back (stream.cpp); the stream pins that
-    // program as an explicit root when it is made and lets go in `finalize`.
+    // it is made (`ProgramGraphHold::pinHolder`) and traces it in `updateRefs`: in count mode the
+    // root is what keeps the program alive, and under the collector the slot names it. The captures
+    // are traced too. program-holder-exempt: heap-self-tracking -- Stream is a heap object, and its
+    // updateRefs relocates the recipe's program and writes the slot back (stream.cpp); the stream
+    // pins that program as an explicit root when it is made and lets go in `finalize`.
     const camel::runtime::Program *program_ = nullptr;
     camel::runtime::GraphId graphId_        = {};
     uint32_t construct_                 = 0;

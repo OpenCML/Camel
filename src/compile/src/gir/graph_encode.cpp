@@ -37,6 +37,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_refs.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_graph_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
 #include "graph/consistency.h"
@@ -647,7 +648,7 @@ class EncodeSession {
     /// built ones destructed, blocks not yet constructed only freed.
     void abandon() noexcept {
         if (boundCount_ > 0) {
-            program_.abandonConstruction();
+            camel::runtime::ProgramGraphHold(program_).abandonConstruction();
         }
         for (size_t i = boundCount_; i < prepared_.size(); ++i) {
             PreparedGraph &prepared = prepared_[i];

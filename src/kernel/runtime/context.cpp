@@ -45,6 +45,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_manager.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_graph_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/env.h"
 #include "camel/utils/log.h"

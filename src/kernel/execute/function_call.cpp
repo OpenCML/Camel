@@ -9,6 +9,7 @@
 #include "camel/core/rtdata/func.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_graph_hold.h"
 #include <string>
 #include <utility>
 namespace camel::execute {

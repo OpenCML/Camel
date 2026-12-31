@@ -19,7 +19,8 @@ namespace camel::core::rtdata {
 ///
 /// They are declared in the core layer because a core value (`Stream`) holds a program, and the
 /// core layer does not include the runtime header that defines `Program`; the definitions are the
-/// runtime's (`program.cpp`), beside `Program::pinHolder` and `Program::unpinHolder`.
+/// runtime's (`program.cpp`), beside `ProgramGraphHold::pinHolder` and
+/// `ProgramGraphHold::unpinHolder`.
 ///
 /// `program` is nullable: a holder with no program pins nothing, lets nothing go, and traces a
 /// slot that names nothing. `traceHeldProgram` answers a program the graph space does not

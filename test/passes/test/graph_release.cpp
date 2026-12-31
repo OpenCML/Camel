@@ -22,6 +22,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_graph_hold.h"
 
 using camel::passes::test::anchorNode;
 using camel::passes::test::blankNode;
@@ -80,7 +81,7 @@ const Function *GraphReleaseTestPass::apply(const camel::runtime::Program *progr
         const Program *first = session.commit();
         const GCGraph *copy  = nullptr;
         size_t madeCount     = 0;
-        if (first != nullptr && first->hasMadeRecord()) {
+        if (first != nullptr && camel::runtime::ProgramGraphHold(*first).hasMadeRecord()) {
             for (const GCGraph *graph : first->graphs()) {
                 if (graph != nullptr && graph->madeByPass()) {
                     copy = graph;
@@ -97,7 +98,7 @@ const Function *GraphReleaseTestPass::apply(const camel::runtime::Program *progr
         bool kept = false;
         if (copy != nullptr && namesCopy) {
             const Program *second = session.commit();
-            if (second != nullptr && second->hasMadeRecord()) {
+            if (second != nullptr && camel::runtime::ProgramGraphHold(*second).hasMadeRecord()) {
                 for (const GCGraph *graph : second->graphs()) {
                     if (graph == copy && graph->madeByPass()) {
                         kept = true;
