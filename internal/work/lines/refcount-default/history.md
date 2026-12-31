@@ -1393,3 +1393,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-31T19:08+08:00 1192 转 lane-refcount-c1b（graph-fuse 按 D-156 先 1156 再 1354）
 - D-1231-156：lane-graph-fuse 先补 1156 的 uses * 例交回，再接 1354；1192 改绑 lane-refcount-c1b（树 free-recorded；1283 枝不动）。c1b 做 1192：计数模式 stdlib/hot.cml:64 Profile.executed 空数组而 names 有项 → hot_profile_file/hot_only_example 四行（nvm/fvm）count 红；收尾照卡；850 落点一到 1332 优先（先报 1192 做到哪）。
+
+## 2026-12-31T20:08+08:00 D-1231-166：新卡 C-1216-1358（无类型 Struct 释放不归还引用）；接 758 后，排 c1b 的 1192 之后
+- 决策者派：1168 顺带看到、没修的一处——`rewrite::run` 造的 8 字段结果 Struct 没有类型，而 `Struct::releaseReferences` 在 `type_` 为空时什么都不做，字段持有的引用不会归还、固定漏掉。做：产出处给类型（或产出时就用已有的带类型构造）；让“没有类型的 Struct 被释放”在 Debug 构建里报错、查还有没有别处。判据：点名一个走到 `rewrite::run` 的计划，计数检查 leak=0；Debug 断言不触发；guards/AST/traces；树净/底/尖/merge-tree。口径：按各线次序排、不停下在做的活，有车道空出来再接；同一条线接在 758 之后做（758 已落 60da1eb448）。
+- 已开卡 C-1216-1358（refcount-default 线，do 139 字）；已告 lane-refcount-c1b：等 T 把 1192 重读交回后起 1358，1358 在其后；refcount-default next 更新。

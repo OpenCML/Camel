@@ -81,3 +81,8 @@ done = "n7 collect 退出 count 模 leak=0；计数与追踪一致；对 425 表
 id = "C-1216-1335"
 do = "try 边界装箱（wrapExitResult/makeOkAt）在途返回字：计数多 1 份（count leak=1、rc=134；zz_tryarr4）且 Tuple::createAt 分配时字无槽指着（违 D-1231-107 第 2 条）；850 一并修，落地关。"
 done = "try 边界装箱 count 模 leak=0；字过分配点有根（在途断言过）；用例入测；对 425 表 NEW 0；规则 29/30；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1358"
+do = "1168 顺带见：rewrite::run 造的 8 字段结果 Struct 无类型，Struct::releaseReferences 在 type_ 空时什么都不做，字段引用不归还、固定漏掉。产出处给类型（或改用已有带类型构造）；Debug 构建里「无类型 Struct 被释放」报错，查还有无别处。接 758 后（本线）。"
+done = "点名一个走到 rewrite::run 的计划，计数检查 leak=0；Debug 断言不触发；guards/AST/traces；树净/底/尖/merge-tree。"
