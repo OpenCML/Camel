@@ -3429,11 +3429,22 @@ class Builder : public std::enable_shared_from_this<Builder> {
     node_handle_t expandTreeCall(
         const oper_group_ptr_t &ops, const std::vector<Argument> &with,
         const std::vector<Argument> &norm, const GCT::node_ptr_t &call);
+    /// The instance the checker selected for a call, when it made the instance's copy: the key
+    /// the copy is checked and kept under, the concrete type the copy was checked at and the copy
+    /// itself. A call the checker left to the builder, or an instance it checked without a copy,
+    /// has no entry here: its instance is the builder's, from the bindings the call's record
+    /// states or from the binding plan when the record states none.
+    struct RecordedInstance {
+        std::string key;                 ///< the checker's key for the copy
+        FunctionType *type    = nullptr; ///< the concrete type the copy was checked at
+        const GCT::Node *body = nullptr; ///< the checked copy of the body
+    };
     compile_graph_ptr_t instantiateGeneric(
         const generic_template_ptr_t &tmpl, const camel::core::type::type_bindings_t &bindings,
         const camel::core::type::ExtentValues &extents, const ConstasValues &constas,
         const GCT::node_ptr_t &call,
-        const std::vector<GenericValueParameter> *genericValueParameters = nullptr);
+        const std::vector<GenericValueParameter> *genericValueParameters = nullptr,
+        const RecordedInstance *recordedInstance                         = nullptr);
     /// The type and `constas` argument texts of one instance, in the program manifest's order.
     /// The instance key and the manifest row's argument lists are built from this one helper.
     struct InstanceArguments {
@@ -6087,6 +6098,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
     const GCT::TypedTree::TypedNode *typedRecordOf(const GCT::node_ptr_t &gct) const;
     camel::core::type::Type *typedTypeOf(const GCT::node_ptr_t &gct) const;
     camel::core::type::Type *typedExpectedOf(const GCT::node_ptr_t &gct) const;
+    /// The type a record states, read at the value its position has published: a function type
+    /// the record wrote no clause for takes the clause the published type carries at that
+    /// position (`fillOpenResources`), which is what the old binding path reads from the actual
+    /// argument's type. A position still open stays open -- a resource variable, which is legal.
+    /// The one place a record's type is read (`Builder::recordedType`).
+    camel::core::type::Type *
+    recordedType(camel::core::type::Type *recorded, const camel::core::type::Type *publishedValue);
     /// The position a call recorded for this argument, or nullptr when the call records none (or
     /// no call recorded this node). A call argument is built at this position and at no other.
     camel::core::type::Type *typedArgumentExpectedOf(const GCT::node_ptr_t &gct) const;
