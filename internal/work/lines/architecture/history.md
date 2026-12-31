@@ -614,3 +614,7 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 
 ## 2026-12-31T19:32+08:00 1347 单元2 -Changed 旧底作废（187 NEW 全 1356 族）；支尖 1ea343290c；A 在办
 - lane-stream-s3-fuse：枝 rebase 到 e9cd3c7c23（代码同 01e5577），新尖 1ea343290c（含 pre-push headers 修正：program_graph_hold.h SPDX 后补空行；headers 24 文件全过，hook-count 0）。-Changed e9cd run 20261231_190910_35108_ohn6：481 plan 文件/10179 fast 条目，211 红、187 new vs 427（modules 114、opt 41、compile 39、runtime 5、transforms 5、gpu 3、其余各 1）；[LIBRARY] analysis/hot/opt 不编译、edge invariant = 1356 形态，非本单元改动面——判读数作废、不改代码；merge-tree vs 01e5577/e9cd rc=0 保留。等 1356 落点在新尖重跑 -Changed 再报选区/NEW；其间做 A ProgramEnvTables（只动 env-table 簇 + program.cpp/8 调用文件，避 1339 四处与 850 graph.h 面）。
+
+## 2026-12-31T19:58+08:00 1354 第一步并入 D-161 ②：删 callTakesHandleByType（effect-facts 第 1 节）
+- 1354 卡 do 改为：①删 callTakesHandleByType：调用访问取被调者声明读写，容器内句柄记图句柄类任一个，仅无声明才读写一切，删 1356 区分；②节点加「链上前一条」；同步边写入口分接链/加等待（各处）；克隆融合重建解码搬运、进散列/规范形、图块版本升一次；删 chainPlaceOf/chainPredsOf 推断与后继过滤；执行计划/后端不读。done 加：analysis/opt 的 op_text、ports_of 无读等读的边；编辑块先写后读一例四后端仍对；标准库全编零失败。
+- 次序：1356 交回→单枝批→430→1156 uses * 例→1354（②第一步；做完删 1356 的 sync=false 区分）。规格：design/evaluation/effect-facts.cn.md 第 1 节（说不清只到那一类为止，读写按被调者声明）。
