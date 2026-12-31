@@ -24,6 +24,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_manager.h"
 #include "camel/runtime/graph_refs.h"
+#include "camel/runtime/program_env_tables.h"
 #include "camel/runtime/program_graph_hold.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
@@ -185,16 +186,16 @@ std::vector<GCGraph *> Program::holders() const {
     return holders;
 }
 
-void Program::setEnvTables(const EnvTableSet *tables, const EnvTable *rootTable) {
+void ProgramEnvTables::setEnvTables(const EnvTableSet *tables, const EnvTable *rootTable) {
     // A definition library is finished and published before the entry program's tables exist;
     // its one table is attached when they do. Every other write to a published program is
     // refused, and a second table cannot replace the first.
-    const EnvTableSet *current = envTables();
+    const EnvTableSet *current = program_->envTables();
     GUARD(
-        !queryable_ || current == nullptr || current == tables,
+        !program_->queryable_ || current == nullptr || current == tables,
         "A published program's table can be attached once; it cannot be replaced.");
     GUARD(
-        manager_ != nullptr || tables == nullptr,
+        program_->manager_ != nullptr || tables == nullptr,
         "A program attaches its environment tables through the graph manager.");
     if (tables != nullptr) {
         // A table set belongs to one program: the manager records the program that attaches
@@ -202,8 +203,9 @@ void Program::setEnvTables(const EnvTableSet *tables, const EnvTable *rootTable)
         // names builds a set of its own (`copyEnvTableSet`). Attaching one set to a second
         // program is an internal error.
         GUARD(
-            manager_ == nullptr || manager_->envTableSetOwner(tables) == nullptr ||
-                manager_->envTableSetOwner(tables) == this,
+            program_->manager_ == nullptr ||
+                program_->manager_->envTableSetOwner(tables) == nullptr ||
+                program_->manager_->envTableSetOwner(tables) == program_,
             "An environment table set belongs to one program; it cannot be attached to a "
             "second one.");
         GUARD(
@@ -214,14 +216,14 @@ void Program::setEnvTables(const EnvTableSet *tables, const EnvTable *rootTable)
     // attach is finished when it is published, and that is the moment the bindings its
     // readers answer from move (`GCGraphManager::publishLocked`). A program already readable
     // attaches a table once (`attachModuleTable`): its graphs' names resolve now.
-    if (current != tables && queryable_) {
+    if (current != tables && program_->queryable_) {
         noteEnvironmentTablesChanged();
     }
-    if (manager_ != nullptr) {
+    if (program_->manager_ != nullptr) {
         if (tables != nullptr) {
-            manager_->noteEnvTableSet(tables, rootTable, this);
+            program_->manager_->noteEnvTableSet(tables, rootTable, program_);
         } else {
-            manager_->forgetEnvTableAttachment(this);
+            program_->manager_->forgetEnvTableAttachment(program_);
         }
     }
 }
@@ -377,7 +379,7 @@ void ProgramGraphHold::holdClosureOf(const Function &function) {
             "carries.",
             root->name(),
             rootTable->moduleKey()));
-    program_->setEnvTables(tables, mappedRoot);
+    camel::runtime::ProgramEnvTables(*program_).setEnvTables(tables, mappedRoot);
     for (const auto &[version, home] : reachable) {
         (void)home;
         if (version == nullptr) {
@@ -399,12 +401,12 @@ void ProgramGraphHold::holdClosureOf(const Function &function) {
     program_->setRoot(root);
 }
 
-void Program::adoptEnvironmentTables(const Program &other) {
-    GUARD(!queryable_, "A published program is read-only; its tables cannot be adopted.");
+void ProgramEnvTables::adoptEnvironmentTables(const Program &other) {
+    GUARD(!program_->queryable_, "A published program is read-only; its tables cannot be adopted.");
     const EnvTableSet *otherTables = other.envTables();
     if (otherTables == nullptr) {
-        if (manager_ != nullptr) {
-            manager_->forgetEnvTableAttachment(this);
+        if (program_->manager_ != nullptr) {
+            program_->manager_->forgetEnvTableAttachment(program_);
         }
         return;
     }
@@ -572,7 +574,7 @@ const Program *makeProgram(
         // The satellite holds the base program's graphs and is the program a reader gets back for
         // them. A graph with its direct call written by name resolves it through the tables of the
         // load that made it; the satellite shares those immutable tables, as a working copy does.
-        program->adoptEnvironmentTables(*base);
+        ProgramEnvTables(*program).adoptEnvironmentTables(*base);
     }
     ProgramGraphHold(*program).makeSatellite();
     // The program is of this context, and says so: a draft's rewrite types its nodes through the
@@ -608,7 +610,7 @@ bool valueBelongsToProgram(const Program &program, const Function &value) {
     // program does not hold and keeps belonging to the program its graph was made in, even while
     // this program adopts a graph of the same identity.
     const bool programHasVersion = named.graph != nullptr && program.graph(named.id) != nullptr;
-    const Program *owner         = program.environmentTableOwner(table);
+    const Program *owner         = ProgramEnvTables(program).environmentTableOwner(table);
     const bool own = table != nullptr ? (owner != nullptr ? owner == &program : programHasVersion)
                                       : programHasVersion;
     return own;
@@ -720,11 +722,11 @@ const Program *GCGraphManager::programForFacts(
     if (valueTable != nullptr) {
         // Two program versions can hold the same graph value. The table the value carries says
         // which table set it was made in, and a table set is attached to one program
-        // (`Program::setEnvTables`); the manager records the program that attached it, and that is
-        // the program the value was made in -- a closure program for the values made over it, the
-        // program a pass runs on while the pass runs -- while a newer program that copied the
-        // tables is only another holder of the graph. An owner that is a facts-visible program and
-        // holds the graph answers; otherwise the graph-only answer below stands. A table can
+        // (`ProgramEnvTables::setEnvTables`); the manager records the program that attached it, and
+        // that is the program the value was made in -- a closure program for the values made over
+        // it, the program a pass runs on while the pass runs -- while a newer program that copied
+        // the tables is only another holder of the graph. An owner that is a facts-visible program
+        // and holds the graph answers; otherwise the graph-only answer below stands. A table can
         // outlive the program that attached it (a value is no longer a root of its program), so
         // the owner is asked only while the space still holds it: a freed program's fields are no
         // answer.
@@ -1207,8 +1209,8 @@ const Program *GCGraphManager::programOfEnvTable(const EnvTable *table) const {
     return owner != envTableOwners_.end() ? owner->second : nullptr;
 }
 
-const Program *Program::environmentTableOwner(const EnvTable *table) const {
-    return manager_ != nullptr ? manager_->programOfEnvTable(table) : nullptr;
+const Program *ProgramEnvTables::environmentTableOwner(const EnvTable *table) const {
+    return program_->manager_ != nullptr ? program_->manager_->programOfEnvTable(table) : nullptr;
 }
 
 std::vector<GCGraphManager::ExternalRoot> GCGraphManager::collectExternalValueRoots() const {
@@ -2003,9 +2005,13 @@ const EnvTableSet *Program::envTables() const {
     return manager_ != nullptr ? manager_->envTableSetOf(this) : nullptr;
 }
 
-void Program::recordGraphTableModule(GraphId graph, std::string module) {
+const std::unordered_map<GraphId, std::string> &ProgramEnvTables::graphTableModules() const {
+    return program_->graphTableModules_;
+}
+
+void ProgramEnvTables::recordGraphTableModule(GraphId graph, std::string module) {
     if (!module.empty()) {
-        graphTableModules_[graph] = std::move(module);
+        program_->graphTableModules_[graph] = std::move(module);
     }
 }
 

@@ -30,6 +30,7 @@
 #include "camel/runtime/graph_hash.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_env_tables.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/assert.h"
 #include "core/module/entity_internal.h"
@@ -204,7 +205,7 @@ void attachModuleTable(
                 "the definition program's environment tables could not be rebuilt");
         }
         const camel::runtime::EnvTable *ownTable = own->table(moduleKey);
-        target.setEnvTables(own, ownTable);
+        camel::runtime::ProgramEnvTables(target).setEnvTables(own, ownTable);
         // The program's static function values were deferred until the set is attached
         // (`materializeDeferredFunctionValues`), so each is made over the table this program
         // derives for its graph: no value names another program's table and none is rebound.

@@ -19,6 +19,7 @@
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_env_tables.h"
 #include "camel/facts/facts.h"
 #include "src/stdlib/tensor/ops/support.h"
 #include "src/stdlib/tensor/tensor.h"
@@ -73,7 +74,7 @@ const camel::runtime::EnvTable *tableForTestGraph(
         throw std::runtime_error("a test graph's table could not be made");
     }
     const auto *table = set->all().front();
-    program->setEnvTables(set, table);
+    camel::runtime::ProgramEnvTables(*program).setEnvTables(set, table);
     return table;
 }
 
