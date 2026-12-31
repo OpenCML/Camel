@@ -677,10 +677,12 @@ bool writesSomething(const ResourceSignature &signature) {
         return true;
     }
     // A class the walk could not name, or a cell of the function's own making that outlives the
-    // call because a closure holding it was handed out: nothing here proves a read, so it is read
-    // the way an undeclared operator is.
-    if (!signature.anyOf.empty()) {
-        return true;
+    // call because a closure holding it was handed out: a read of any one of the class is still a
+    // read; only a write is a write (effect-facts.cn.md 1: the class top carries its access).
+    for (const AnyUse &use : signature.anyOf) {
+        if (writes(use.mode)) {
+            return true;
+        }
     }
     // `*` is every resource: `uses *` reads every one and writes none, `uses var *` writes every
     // one, and both listed is a read-modify-write. What the caller may count on is the write: a
@@ -850,9 +852,11 @@ bool covers(const ResourceSignature &target, const ResourceSignature &source) {
                                             t.name == use.name && coversMode(t.mode, use.mode);
                                  }) ||
                              (use.cls != ResourceClass::Variable && starCovers(use.mode));
-        const bool any = std::any_of(target.anyOf.begin(), target.anyOf.end(), [&](auto cls) {
-            return cls == use.cls || cls == ResourceClass::Unknown;
-        });
+        const bool any =
+            std::any_of(target.anyOf.begin(), target.anyOf.end(), [&](const AnyUse &t) {
+                return (t.cls == use.cls || t.cls == ResourceClass::Unknown) &&
+                       coversMode(t.mode, use.mode);
+            });
         if (!covered && !any) {
             return false;
         }
@@ -875,11 +879,16 @@ bool covers(const ResourceSignature &target, const ResourceSignature &source) {
             return false;
         }
     }
-    for (ResourceClass cls : source.anyOf) {
-        // A class the call may touch without naming a value is read the widest way: only a `*`
-        // that writes every resource leaves it in.
-        if (std::find(target.anyOf.begin(), target.anyOf.end(), cls) == target.anyOf.end() &&
-            !starCovers(AccessMode::ReadModifyWrite)) {
+    for (const AnyUse &use : source.anyOf) {
+        // A class the call may touch without naming a value: the target covers it with an entry of
+        // that class (or of Unknown), carrying the access the source makes; `*` covers it the way
+        // it covers a named access of the same mode.
+        const bool covered =
+            std::any_of(target.anyOf.begin(), target.anyOf.end(), [&](const AnyUse &t) {
+                return (t.cls == use.cls || t.cls == ResourceClass::Unknown) &&
+                       coversMode(t.mode, use.mode);
+            });
+        if (!covered && !starCovers(use.mode)) {
             return false;
         }
     }
@@ -935,9 +944,19 @@ ResourceSignature both(const ResourceSignature &left, const ResourceSignature &r
     united.captures.erase(
         std::unique(united.captures.begin(), united.captures.end()),
         united.captures.end());
-    united.anyOf.insert(united.anyOf.end(), right.anyOf.begin(), right.anyOf.end());
-    std::sort(united.anyOf.begin(), united.anyOf.end());
-    united.anyOf.erase(std::unique(united.anyOf.begin(), united.anyOf.end()), united.anyOf.end());
+    for (const AnyUse &use : right.anyOf) {
+        auto found = std::find_if(united.anyOf.begin(), united.anyOf.end(), [&](const AnyUse &own) {
+            return own.cls == use.cls;
+        });
+        if (found == united.anyOf.end()) {
+            united.anyOf.push_back(use);
+        } else {
+            found->mode = uniteAccess(found->mode, use.mode);
+        }
+    }
+    std::sort(united.anyOf.begin(), united.anyOf.end(), [](const AnyUse &a, const AnyUse &b) {
+        return static_cast<uint8_t>(a.cls) < static_cast<uint8_t>(b.cls);
+    });
     // `*` is one entry in each half: the call writes every resource when either half says so, and
     // the wider of the two modes is the one both allow.
     if (left.anyResource.has_value() || right.anyResource.has_value()) {
@@ -1047,9 +1066,10 @@ bool writesForTheRegion(const ResourceSignature &signature) {
             return true;
         }
     }
-    for (ResourceClass cls : signature.anyOf) {
-        // A resource the walk could not name: read conservatively, as an undeclared operator is.
-        if (reachesOutside(cls)) {
+    for (const AnyUse &use : signature.anyOf) {
+        // A write through a class the walk could not name, to a class outside the program: it is
+        // a write the region owes. A read of any one of the class leaves nothing to wait on.
+        if (writes(use.mode) && reachesOutside(use.cls)) {
             return true;
         }
     }
@@ -1250,8 +1270,8 @@ std::string toString(const ResourceSignature &signature, const SignatureText &te
     if (signature.anyResource.has_value()) {
         addMode(*signature.anyResource, "*");
     }
-    for (ResourceClass cls : signature.anyOf) {
-        add(false, std::format("any {}", resourceClassName(cls)));
+    for (const AnyUse &use : signature.anyOf) {
+        addMode(use.mode, std::format("any {}", resourceClassName(use.cls)));
     }
     if (text.external && signature.external) {
         add(false, "external");

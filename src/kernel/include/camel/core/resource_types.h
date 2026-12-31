@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -95,6 +96,17 @@ enum class AccessMode : uint8_t { Read, Write, ReadModifyWrite, AtomicUpdate };
 
 /// True for Write, ReadModifyWrite and AtomicUpdate.
 inline bool writes(AccessMode mode) { return mode != AccessMode::Read; }
+
+/// An access to any one resource of a class, with the access the declaration or the reading gave
+/// it (effect-facts.cn.md 1: "说不出" is the top element of a class, "any one of this class").
+/// The class says which resources it may be; the mode says whether it reads or writes them. A
+/// class of Unknown is the top of every class: it is the reading of what names no resource at all.
+struct AnyUse {
+    ResourceClass cls = ResourceClass::Unknown;
+    AccessMode mode   = AccessMode::ReadModifyWrite;
+
+    bool operator==(const AnyUse &) const = default;
+};
 
 /// The modifiers a resource declaration writes (design principles 3.3, "资源修饰词说明写满足哪些
 /// 等式"; the framework is docs/design/evaluation/resources.cn.md). They say which of the four
@@ -312,8 +324,9 @@ struct ResourceSignature {
     std::vector<uint8_t> captures;
     /// Sorted by name; at most one use per ambient resource.
     std::vector<AmbientUse> ambient;
-    /// Classes the call may touch without naming a value (`anyValue`).
-    std::vector<ResourceClass> anyOf;
+    /// Classes the call may touch without naming a value (`anyValue`), with the access each
+    /// carries. One entry per class; two accesses to one class unite their modes.
+    std::vector<AnyUse> anyOf;
     /// The clause wrote `*`: every resource, with this access. `uses *` reads every resource,
     /// `uses var *` writes every one, and a function that does both lists both entries, which
     /// unites to the read-modify-write. The reading is the one an operator that declares nothing

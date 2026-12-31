@@ -502,9 +502,9 @@ void Builder::reportResourceViolation(
             }
         }
         if (resource.empty()) {
-            for (sem::ResourceClass cls : measured.anyOf) {
-                if (!sem::onlyAllowsAccess(promised, false, cls, {})) {
-                    resource = std::format("any {}", sem::resourceClassName(cls));
+            for (const sem::AnyUse &use : measured.anyOf) {
+                if (!sem::onlyAllowsAccess(promised, sem::writes(use.mode), use.cls, {})) {
+                    resource = std::format("any {}", sem::resourceClassName(use.cls));
                     break;
                 }
             }
@@ -565,7 +565,10 @@ void Builder::reportResourceViolation(
         std::any_of(
             promised.anyOf.begin(),
             promised.anyOf.end(),
-            [](auto cls) { return cls == sem::ResourceClass::Unknown; }) ||
+            [](const sem::AnyUse &use) {
+                return use.cls == sem::ResourceClass::Unknown &&
+                       sem::coversAccess(use.mode, sem::AccessMode::ReadModifyWrite);
+            }) ||
         (promised.anyResource.has_value() &&
          sem::coversAccess(*promised.anyResource, sem::AccessMode::ReadModifyWrite));
     for (const auto &use : measured.ambient) {
@@ -593,11 +596,25 @@ void Builder::reportResourceViolation(
             unnamed.push_back("a variable it captured from the function around it");
         }
     }
-    for (sem::ResourceClass cls : measured.anyOf) {
-        if (!anyPromised) {
+    for (const sem::AnyUse &use : measured.anyOf) {
+        if (purePromise && !sem::writes(use.mode)) {
+            continue;
+        }
+        const bool covered = anyPromised ||
+                             (promised.anyResource.has_value() &&
+                              sem::coversAccess(*promised.anyResource, use.mode)) ||
+                             std::any_of(
+                                 promised.anyOf.begin(),
+                                 promised.anyOf.end(),
+                                 [&](const sem::AnyUse &promisedUse) {
+                                     return (promisedUse.cls == use.cls ||
+                                             promisedUse.cls == sem::ResourceClass::Unknown) &&
+                                            sem::coversAccess(promisedUse.mode, use.mode);
+                                 });
+        if (!covered) {
             // A class the clause has no name for, or a cell of this function's own making that
             // outlives the call because a closure holding it was handed out.
-            unnamed.push_back(std::format("any {}", sem::resourceClassName(cls)));
+            unnamed.push_back(std::format("any {}", sem::resourceClassName(use.cls)));
         }
     }
     if (measured.anyResource.has_value() &&
@@ -1562,8 +1579,9 @@ bool actionWritesOutsideDraft(const sem::ResourceSignature &signature) {
             return true;
         }
     }
-    for (ResourceClass cls : signature.anyOf) {
-        if (cls == ResourceClass::Handle || sem::reachesOutside(cls)) {
+    for (const sem::AnyUse &use : signature.anyOf) {
+        if (sem::writes(use.mode) &&
+            (use.cls == ResourceClass::Handle || sem::reachesOutside(use.cls))) {
             return true;
         }
     }

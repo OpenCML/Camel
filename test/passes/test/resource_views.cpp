@@ -42,8 +42,8 @@ std::string answerText(std::vector<std::string> parts) {
     return out.empty() ? "none" : out;
 }
 
-std::string anyPart(ResourceClass cls) {
-    return std::format("rmw {} (any)", resourceClassName(cls));
+std::string anyPart(const AnyUse &use) {
+    return std::format("{} {} (any)", accessModeName(use.mode), resourceClassName(use.cls));
 }
 
 /// One access, written the way the runtime writes its own: the resource it names, the binding it
@@ -71,8 +71,8 @@ std::string runtimeAnswer(const rt::GraphFootprint &footprint) {
         }
         parts.push_back(sem::toString(access));
     }
-    for (ResourceClass cls : footprint.anyOf) {
-        parts.push_back(anyPart(cls));
+    for (const AnyUse &use : footprint.anyOf) {
+        parts.push_back(anyPart(use));
     }
     if (footprint.external) {
         parts.push_back("external");

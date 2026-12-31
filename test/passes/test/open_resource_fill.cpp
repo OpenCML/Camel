@@ -72,7 +72,7 @@ sem::ResourceSignature pureClause() {
 sem::ResourceSignature handleClause() {
     sem::ResourceSignature clause;
     clause.mode = sem::ResourceSignature::Mode::Concrete;
-    clause.anyOf = {sem::ResourceClass::Handle};
+    clause.anyOf = {{sem::ResourceClass::Handle, sem::AccessMode::ReadModifyWrite}};
     return clause;
 }
 
@@ -83,10 +83,10 @@ sem::ResourceSignature hostGlobal() {
     sem::ResourceSignature clause;
     clause.mode  = sem::ResourceSignature::Mode::Concrete;
     clause.anyOf = {
-        sem::ResourceClass::Object,
-        sem::ResourceClass::Foreign,
-        sem::ResourceClass::Ambient,
-        sem::ResourceClass::Handle};
+        {sem::ResourceClass::Object, sem::AccessMode::ReadModifyWrite},
+        {sem::ResourceClass::Foreign, sem::AccessMode::ReadModifyWrite},
+        {sem::ResourceClass::Ambient, sem::AccessMode::ReadModifyWrite},
+        {sem::ResourceClass::Handle, sem::AccessMode::ReadModifyWrite}};
     clause.external = true;
     return clause;
 }

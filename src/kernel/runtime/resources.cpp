@@ -211,8 +211,8 @@ void readFunctionArgument(
         }
         sink.parameterUse(use);
     }
-    for (const ResourceClass cls : signature.anyOf) {
-        sink.anyOf(cls);
+    for (const sem::AnyUse &use : signature.anyOf) {
+        sink.anyOf(use);
     }
     if (signature.anyResource.has_value()) {
         sink.anyResource(*signature.anyResource);
@@ -356,8 +356,9 @@ void addFunctionArgumentAccesses(
             r.accesses.push_back(
                 NodeAccess{.resource = {.cls = use.cls}, .mode = use.mode, .anyValue = true});
         }
-        void anyOf(ResourceClass cls) override {
-            r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
+        void anyOf(const sem::AnyUse &use) override {
+            r.accesses.push_back(
+                NodeAccess{.resource = {.cls = use.cls}, .mode = use.mode, .anyValue = true});
         }
         void anyResource(sem::AccessMode mode) override {
             r.accesses.push_back(
@@ -433,24 +434,27 @@ void addAccess(GraphFootprint &fp, sem::ResourceAccess access) {
     fp.accesses.push_back(std::move(access));
 }
 
-void addAny(GraphFootprint &fp, ResourceClass cls) {
-    if (std::find(fp.anyOf.begin(), fp.anyOf.end(), cls) == fp.anyOf.end()) {
-        fp.anyOf.push_back(cls);
+void addAnyTo(std::vector<sem::AnyUse> &uses, const sem::AnyUse &use) {
+    auto found = std::find_if(uses.begin(), uses.end(), [&](const sem::AnyUse &own) {
+        return own.cls == use.cls;
+    });
+    if (found == uses.end()) {
+        uses.push_back(use);
+    } else {
+        found->mode = sem::uniteAccess(found->mode, use.mode);
     }
 }
 
-void addOwnAny(GraphFootprint &fp, ResourceClass cls) {
-    addAny(fp, cls);
-    if (std::find(fp.ownAnyOf.begin(), fp.ownAnyOf.end(), cls) == fp.ownAnyOf.end()) {
-        fp.ownAnyOf.push_back(cls);
-    }
+void addAny(GraphFootprint &fp, const sem::AnyUse &use) { addAnyTo(fp.anyOf, use); }
+
+void addOwnAny(GraphFootprint &fp, const sem::AnyUse &use) {
+    addAny(fp, use);
+    addAnyTo(fp.ownAnyOf, use);
 }
 
-void addOpenAny(GraphFootprint &fp, ResourceClass cls) {
-    addAny(fp, cls);
-    if (std::find(fp.openAnyOf.begin(), fp.openAnyOf.end(), cls) == fp.openAnyOf.end()) {
-        fp.openAnyOf.push_back(cls);
-    }
+void addOpenAny(GraphFootprint &fp, const sem::AnyUse &use) {
+    addAny(fp, use);
+    addAnyTo(fp.openAnyOf, use);
 }
 
 /// Everything in `from` added to `into`; true when `into` grew.
@@ -459,21 +463,20 @@ bool merge(GraphFootprint &into, const GraphFootprint &from) {
     for (const sem::ResourceAccess &access : from.accesses) {
         addAccess(into, access);
     }
-    for (ResourceClass cls : from.anyOf) {
-        if (std::find(from.openAnyOf.begin(), from.openAnyOf.end(), cls) != from.openAnyOf.end()) {
-            addOpenAny(into, cls);
+    for (const sem::AnyUse &use : from.anyOf) {
+        const bool open =
+            std::any_of(from.openAnyOf.begin(), from.openAnyOf.end(), [&](const sem::AnyUse &own) {
+                return own.cls == use.cls;
+            });
+        if (open) {
+            addOpenAny(into, use);
         } else {
-            addAny(into, cls);
+            addAny(into, use);
         }
     }
-    for (ResourceClass cls : from.ownAnyOf) {
-        addOwnAny(into, cls);
+    for (const sem::AnyUse &use : from.ownAnyOf) {
+        addOwnAny(into, use);
     }
-    into.openAnyOf.insert(into.openAnyOf.end(), from.openAnyOf.begin(), from.openAnyOf.end());
-    std::sort(into.openAnyOf.begin(), into.openAnyOf.end());
-    into.openAnyOf.erase(
-        std::unique(into.openAnyOf.begin(), into.openAnyOf.end()),
-        into.openAnyOf.end());
     if (from.anyResource.has_value()) {
         into.anyResource = into.anyResource.has_value()
                                ? sem::uniteAccess(*into.anyResource, *from.anyResource)
@@ -676,9 +679,9 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
             }
             if (access.anyValue) {
                 if (access.open || (r.unknownAll && r.unknownOpen)) {
-                    addOpenAny(fp, access.resource.cls);
+                    addOpenAny(fp, {access.resource.cls, access.mode});
                 } else {
-                    addOwnAny(fp, access.resource.cls);
+                    addOwnAny(fp, {access.resource.cls, access.mode});
                 }
                 continue;
             }
@@ -699,7 +702,7 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
                 // literal, a result) is the graph's own, and only a `var` parameter is the
                 // caller's.
                 if (access.resource.cls != ResourceClass::Variable) {
-                    addOwnAny(fp, access.resource.cls);
+                    addOwnAny(fp, {access.resource.cls, access.mode});
                 }
                 continue;
             }
@@ -714,7 +717,7 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
                 // is an access of no nameable resource, not a capture whose number might match one
                 // a clause wrote, so it is read as unknown of its class -- the reading a declared
                 // clause can only cover through `any`.
-                addOwnAny(fp, access.resource.cls);
+                addOwnAny(fp, {access.resource.cls, access.mode});
                 continue;
             }
             sem::ResourceBinding binding;
@@ -798,10 +801,17 @@ Resolver::fromFootprint(const GraphFootprint &fp, size_t normCount, Bind &&bind)
         }
         r.accesses.push_back(a);
     }
-    for (ResourceClass cls : fp.anyOf) {
+    for (const sem::AnyUse &use : fp.anyOf) {
         const bool open =
-            std::find(fp.openAnyOf.begin(), fp.openAnyOf.end(), cls) != fp.openAnyOf.end();
-        r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true, .open = open});
+            std::any_of(fp.openAnyOf.begin(), fp.openAnyOf.end(), [&](const sem::AnyUse &own) {
+                return own.cls == use.cls;
+            });
+        r.accesses.push_back(
+            NodeAccess{
+                .resource = {.cls = use.cls},
+                .mode     = use.mode,
+                .anyValue = true,
+                .open     = open});
     }
     if (fp.anyResource.has_value()) {
         // The call reaches every resource with the access the body's signature promises: the
@@ -1222,14 +1232,15 @@ NodeResources Resolver::fromFunctionSlots(
                         .modifiers = access.modifiers});
                 r.declared = false;
             }
-            for (ResourceClass cls : measured.anyOf) {
-                const bool open =
-                    std::find(measured.openAnyOf.begin(), measured.openAnyOf.end(), cls) !=
-                    measured.openAnyOf.end();
+            for (const sem::AnyUse &use : measured.anyOf) {
+                const bool open = std::any_of(
+                    measured.openAnyOf.begin(),
+                    measured.openAnyOf.end(),
+                    [&](const sem::AnyUse &own) { return own.cls == use.cls; });
                 r.accesses.push_back(
                     NodeAccess{
-                        .resource = {.cls = cls},
-                        .mode     = AccessMode::ReadModifyWrite,
+                        .resource = {.cls = use.cls},
+                        .mode     = use.mode,
                         .anyValue = true,
                         .open     = open});
                 r.declared = false;
@@ -1290,8 +1301,9 @@ NodeResources Resolver::fromFunctionSlots(
                     .modifiers = use.modifiers,
                 });
         }
-        for (ResourceClass cls : signature.anyOf) {
-            r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
+        for (const sem::AnyUse &use : signature.anyOf) {
+            r.accesses.push_back(
+                NodeAccess{.resource = {.cls = use.cls}, .mode = use.mode, .anyValue = true});
         }
         for ([[maybe_unused]] uint8_t capture : signature.captures) {
             r.accesses.push_back(NodeAccess{.resource = {}, .anyValue = true});
@@ -1465,8 +1477,9 @@ NodeResources Resolver::fromSignature(
                 .modifiers = use.modifiers,
             });
     }
-    for (ResourceClass cls : signature.anyOf) {
-        r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
+    for (const sem::AnyUse &use : signature.anyOf) {
+        r.accesses.push_back(
+            NodeAccess{.resource = {.cls = use.cls}, .mode = use.mode, .anyValue = true});
     }
     if (signature.anyResource.has_value()) {
         // `*`: every resource, with the access the clause wrote. It is no resource a name or an
@@ -1576,8 +1589,12 @@ NodeResources Resolver::fromSignature(
                             .modifiers = use.modifiers,
                         });
                 }
-                for (ResourceClass cls : captured.anyOf) {
-                    r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
+                for (const sem::AnyUse &use : captured.anyOf) {
+                    r.accesses.push_back(
+                        NodeAccess{
+                            .resource = {.cls = use.cls},
+                            .mode     = use.mode,
+                            .anyValue = true});
                 }
             }
             // What that function captured is no value this graph holds, and its type does not say
@@ -1643,8 +1660,9 @@ NodeResources Resolver::streamConsumer(const camel::graph::Graph &graph, gc_node
                         .modifiers = use.modifiers,
                     });
             }
-            for (ResourceClass cls : sig.anyOf) {
-                r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
+            for (const sem::AnyUse &use : sig.anyOf) {
+                r.accesses.push_back(
+                    NodeAccess{.resource = {.cls = use.cls}, .mode = use.mode, .anyValue = true});
             }
             r.external = r.external || sig.external;
             r.spelling = r.spelling || sig.spelling;
@@ -2366,10 +2384,12 @@ bool readsWaitOnWrite(const NodeResources &earlier, const NodeResources &later) 
         if (done.mode == sem::AccessMode::Read) {
             continue;
         }
-        // A write of every resource -- a `*` write, or an access of unknown class that may reach
-        // anything -- is a write of each resource: a later read waits on it whichever resource it
-        // names (resources.cn.md 7: `*` is every resource).
-        const bool writesEverything = done.anyValue;
+        // The class top is every resource: `*` (`global`), and a class the reading could not name
+        // at all (`Unknown`). A class-any access of any other class is only "any one of this
+        // class": it writes that class and no other (effect-facts.cn.md 1).
+        const bool doneAny =
+            done.anyValue || done.global || done.resource.cls == ResourceClass::Unknown;
+        const bool writesEverything = done.global || done.resource.cls == ResourceClass::Unknown;
         for (const NodeAccess &access : later.accesses) {
             // A later write that does not read the resource is the chain's next statement writing
             // it, not a read waiting on this write (the pair keeps its order edge). A
@@ -2380,25 +2400,34 @@ bool readsWaitOnWrite(const NodeResources &earlier, const NodeResources &later) 
             if (access.mode == sem::AccessMode::Write) {
                 continue;
             }
-            // A read of every resource -- a `*` read, or an access of unknown class that may reach
-            // anything -- reads each resource: it waits on every write before it, which is what a
-            // read does for the resource it reads, and a `*` read reads them all.
-            if (!writesEverything && !access.anyValue) {
-                if (done.resource.cls != access.resource.cls ||
-                    !(done.resource == access.resource)) {
+            const bool readsEverything =
+                access.global || access.resource.cls == ResourceClass::Unknown;
+            const bool accessAny =
+                access.anyValue || access.global || access.resource.cls == ResourceClass::Unknown;
+            if (!writesEverything && !readsEverything) {
+                // A read of any one class waits on a write of that class; a write of any one class
+                // reaches a read of that class; two named resources must be the same one (and for
+                // a cell or object, the same value).
+                if (done.resource.cls != access.resource.cls) {
                     continue;
                 }
-                // An ambient resource is its name alone; any other resource is the value that names
-                // it. A handle is read as the box its declaration names: two values of one
-                // reference type may name one box, so a write through one and a read through the
-                // other are a conflict the body ordered (evaluation 6.8, 6.9: "说不清按可能相同"),
-                // and the edge between them is the read's wait. The reference value decides only
-                // what covers what
-                // (`overwriting`, resources.cn.md 7), which is the builder's question and none of a
-                // sync edge's: an edge a body made already came from that reading.
-                if (done.resource.cls != sem::ResourceClass::Ambient &&
-                    done.resource.cls != sem::ResourceClass::Handle && done.value != access.value) {
-                    continue;
+                if (!doneAny && !accessAny) {
+                    if (!(done.resource == access.resource)) {
+                        continue;
+                    }
+                    // An ambient resource is its name alone; any other resource is the value that
+                    // names it. A handle is read as the box its declaration names: two values of
+                    // one reference type may name one box, so a write through one and a read
+                    // through the other are a conflict the body ordered (evaluation 6.8, 6.9:
+                    // "说不清按可能相同"), and the edge between them is the read's wait. The
+                    // reference value decides only what covers what (`overwriting`,
+                    // resources.cn.md 7), which is the builder's question and none of a sync
+                    // edge's: an edge a body made already came from that reading.
+                    if (done.resource.cls != sem::ResourceClass::Ambient &&
+                        done.resource.cls != sem::ResourceClass::Handle &&
+                        done.value != access.value) {
+                        continue;
+                    }
                 }
             }
             waits = true;
@@ -2661,8 +2690,12 @@ std::string toString(const GraphFootprint &fp) {
     for (const sem::ResourceAccess &access : fp.accesses) {
         part(sem::toString(access));
     }
-    for (ResourceClass cls : fp.anyOf) {
-        part(std::format("rmw {} (any)", sem::resourceClassName(cls)));
+    for (const sem::AnyUse &use : fp.anyOf) {
+        part(
+            std::format(
+                "{} {} (any)",
+                sem::accessModeName(use.mode),
+                sem::resourceClassName(use.cls)));
     }
     if (fp.anyResource.has_value()) {
         part(std::string(sem::writes(*fp.anyResource) ? "write" : "read") + " * (any resource)");
@@ -2810,8 +2843,8 @@ BeyondCoverage beyondCoverage(
     // The classes the footprint cannot name, counted one by one: a count that grows is how a
     // checker that stops looking is made to say so, and the unknown one now also refuses.
     if (report != nullptr) {
-        for (ResourceClass cls : footprint.anyOf) {
-            switch (cls) {
+        for (const sem::AnyUse &use : footprint.anyOf) {
+            switch (use.cls) {
             case ResourceClass::Unknown:
                 ++report->anyUnknown;
                 break;
@@ -2830,15 +2863,15 @@ BeyondCoverage beyondCoverage(
             }
         }
     }
-    for (ResourceClass cls : footprint.anyOf) {
-        if (cls != ResourceClass::Unknown) {
+    for (const sem::AnyUse &use : footprint.anyOf) {
+        if (use.cls != ResourceClass::Unknown) {
             continue; // a class the analysis can name is the reading design 3.3 keeps conservative
         }
         GraphFootprint single;
-        single.anyOf.push_back(cls);
+        single.anyOf.push_back(use);
         if (!sem::covers(declared, signatureOfFootprint(single, withCount))) {
             answer.unnamed = true;
-            beyond.push_back(std::format("any {}", sem::resourceClassName(cls)));
+            beyond.push_back(std::format("any {}", sem::resourceClassName(use.cls)));
         }
     }
     for (const sem::ResourceAccess &access : footprint.accesses) {
@@ -3162,9 +3195,15 @@ widened(const sem::ResourceSignature &declared, const sem::ResourceSignature &bo
         }
     }
     std::sort(wider.captures.begin(), wider.captures.end());
-    for (ResourceClass cls : body.anyOf) {
-        if (std::find(wider.anyOf.begin(), wider.anyOf.end(), cls) == wider.anyOf.end()) {
-            wider.anyOf.push_back(cls);
+    for (const sem::AnyUse &use : body.anyOf) {
+        auto found =
+            std::find_if(wider.anyOf.begin(), wider.anyOf.end(), [&](const sem::AnyUse &own) {
+                return own.cls == use.cls;
+            });
+        if (found == wider.anyOf.end()) {
+            wider.anyOf.push_back(use);
+        } else {
+            found->mode = sem::uniteAccess(found->mode, use.mode);
         }
     }
     if (body.anyResource.has_value()) {

@@ -4580,6 +4580,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     struct NodeOrdering {
         std::vector<std::string> keys;
         std::vector<camel::core::sem::AccessMode> modes;
+        std::vector<camel::core::sem::ResourceClass> classes;
         std::vector<camel::core::sem::ResourceModifiers> modifiers;
         // The reference value the access went through: the parameter or capture port, or the node
         // that made the handle; unset for an ambient resource and for a parameter the key already
@@ -4618,6 +4619,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::vector<std::string> valueKeys;
         /// The access each key was named by, in step with `valueKeys`.
         std::vector<camel::core::sem::AccessMode> valueModes;
+        /// The class of each key's resource, in step with `valueKeys`; a key the walk cannot pin
+        /// to one value is an "any one of this class" access.
+        std::vector<camel::core::sem::ResourceClass> valueClasses;
         /// The law of each key's access (6.3), in step with `valueKeys`: what a write covers
         /// (`overwriting`) is read from here.
         std::vector<camel::core::sem::ResourceModifiers> valueModifiers;
