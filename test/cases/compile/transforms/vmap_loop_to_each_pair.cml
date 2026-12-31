@@ -1,0 +1,28 @@
+import { max, sum } from array
+import rulesets.vmap
+import { vmap, jvp } from transforms
+
+// A function that walks one space and collects its rounds, read through `jvp`: the loop's state is
+// the pair (value, tangent) -- two arrays grown by two appends per round -- and its value carries
+// the histories of both. `vmap` lifts the loop as one EACH per collected array over the batch's
+// rows: the pair of blocks is the row-wise `jvp` of the same function. For `f(x) = [x*x for i in
+// 0..3]` a row's value is `[x*x, x*x, x*x]` and its tangent `[2*x*dx, 2*x*dx, 2*x*dx]`.
+func f(x: f32) => f32[] {
+    return [x * x for i in 0..3]
+}
+
+func main() sync {
+    let xs: f32[3] = [1.0, 2.0, 3.0]
+    let dxs: f32[3] = [2.0, 1.0, 0.5]
+    let pairs = vmap(jvp(f))(xs, dxs)
+    let ys = pairs.0
+    let dys = pairs.1
+    let dv: f32[] = [
+        (sum(ys[i]) - 3.0 * xs[i] * xs[i]) * (sum(ys[i]) - 3.0 * xs[i] * xs[i]) for i in 0..3
+    ]
+    let dt: f32[] = [
+        (sum(dys[i]) - 6.0 * xs[i] * dxs[i]) * (sum(dys[i]) - 6.0 * xs[i] * dxs[i]) for i in 0..3
+    ]
+    println(`rows ${len(ys)}x${len(ys[0])} ${len(dys)}x${len(dys[0])}`)
+    println(`maxdiff ${max(dv)} ${max(dt)}`)
+}
