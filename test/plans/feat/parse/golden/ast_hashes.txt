@@ -707,7 +707,7 @@ a34852f7da3cfc1f ok src/stdlib/types.cml
 74a591d5f46d5a9d ok src/stdlib/rulesets/probe_batch.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
 2461e6bfafddc636 ok src/stdlib/rulesets/transpose.cml
-e3330a6172a77cd5 ok src/stdlib/rulesets/vmap.cml
+039096e9aa44e2ad ok src/stdlib/rulesets/vmap.cml
 6557f0a131d92a16 ok src/stdlib/std/cxx/autodiff.cml
 957eee9814bdc397 no src/stdlib/tensor/signatures/tensor.cml
 14ba3e4643ad8497 ok src/stdlib/tiles/signatures/tiles.cml
@@ -3089,6 +3089,12 @@ b6fd69c6abe5c988 ok test/cases/compile/transforms/vmap_calls_a_function.cml
 8c7b54314a75c8eb ok test/cases/compile/transforms/vmap_capture_is_a_constant.cml
 6cee560b6806703c ok test/cases/compile/transforms/vmap_closure_over_a_batch.cml
 68d9037d7ca38277 ok test/cases/compile/transforms/vmap_conversion_is_an_element.cml
+856e8a0c713ae503 ok test/cases/compile/transforms/vmap_each_round_array.cml
+20d50fce3fbb7956 ok test/cases/compile/transforms/vmap_each_round_array_keep.cml
+d4fbab11881509f5 ok test/cases/compile/transforms/vmap_each_round_struct.cml
+ac56c459bb32cd3c ok test/cases/compile/transforms/vmap_each_round_struct_keep.cml
+ba2d36782ae5fb7f ok test/cases/compile/transforms/vmap_each_round_tuple.cml
+94ad42ec811531ad ok test/cases/compile/transforms/vmap_each_round_tuple_keep.cml
 573c02675c76c26b ok test/cases/compile/transforms/vmap_each_source.cml
 34826848f5bcec70 ok test/cases/compile/transforms/vmap_elementwise.cml
 30aaaa5c18ff28e5 ok test/cases/compile/transforms/vmap_function_value.cml
@@ -3105,12 +3111,7 @@ f2ff18f719eee750 ok test/cases/compile/transforms/vmap_refuse_loop_branch.cml
 e810063313749b64 ok test/cases/compile/transforms/vmap_refuse_loop_condition.cml
 a84f5543314b3d86 ok test/cases/compile/transforms/vmap_refuse_loop_effect.cml
 1ea8313ab6e1822d ok test/cases/compile/transforms/vmap_refuse_loop_space.cml
-dd4d79aee3279cc4 ok test/cases/compile/transforms/vmap_refuse_round_array.cml
-20d2df097c81d14f ok test/cases/compile/transforms/vmap_refuse_round_array_keep.cml
 dc4007983d90edd0 ok test/cases/compile/transforms/vmap_refuse_round_function.cml
-da235821f0cb1f79 ok test/cases/compile/transforms/vmap_refuse_round_struct.cml
-e976845b3575259b ok test/cases/compile/transforms/vmap_refuse_round_struct_keep.cml
-7ba9027cf03ee2cf ok test/cases/compile/transforms/vmap_refuse_round_tuple.cml
 27b8283ca9dc5a75 ok test/cases/compile/transforms/vmap_rewritten_order.cml
 2e27f460b27889d2 ok test/cases/compile/transforms/vmap_row_reductions.cml
 b2a472d34d305600 ok test/cases/compile/transforms/vmap_rule_outer_variable.cml
