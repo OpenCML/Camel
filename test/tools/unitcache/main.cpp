@@ -68,6 +68,7 @@
 #include "camel/compile/cache/unit_link.h"
 #include "camel/compile/cache/unit_origins.h"
 #include "camel/compile/gir/static_function.h"
+#include "camel/compile/module_source.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
@@ -341,7 +342,8 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     }
     check(true, "the unit's source compiles");
 
-    const camel::runtime::Program *source = context->entryProgram();
+    const camel::runtime::Program *source =
+        context->entryProgram(camel::compile::entryProgramAssembly(context));
     const std::vector<camel::runtime::GCGraph *> sourceGraphs = source->graphs();
     for (const camel::runtime::GCGraph *graph : sourceGraphs) {
         std::cout << "source graph " << graph->name() << " (id "
@@ -753,7 +755,8 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
         targetDiagnostics->dump(std::cerr, false);
         return;
     }
-    const camel::runtime::Program *target = targetContext->entryProgram();
+    const camel::runtime::Program *target =
+        targetContext->entryProgram(camel::compile::entryProgramAssembly(targetContext));
     check(
         target != nullptr && target->root() != nullptr,
         "the link target has an entry graph to own the unit's graphs");
@@ -1225,7 +1228,8 @@ void checkFunctionConstants(const std::filesystem::path &root) {
     }
     check(true, "the function-value fixture compiles");
 
-    const camel::runtime::Program *source = context->entryProgram();
+    const camel::runtime::Program *source =
+        context->entryProgram(camel::compile::entryProgramAssembly(context));
     auto findGraph = [&](std::string_view suffix) -> camel::runtime::GCGraph * {
         camel::runtime::GCGraph *found = nullptr;
         for (camel::runtime::GCGraph *graph : source->graphs()) {
@@ -1662,7 +1666,8 @@ void checkExportSurface(const std::filesystem::path &root) {
     const std::string unitKey = context->moduleIdentity(*libModule);
 
     std::vector<camel::runtime::GCGraph *> pickGraphs;
-    for (camel::runtime::GCGraph *graph : context->entryProgram()->graphs()) {
+    for (camel::runtime::GCGraph *graph :
+         context->entryProgram(camel::compile::entryProgramAssembly(context))->graphs()) {
         if (graph->name().find("pick") != std::string::npos) {
             pickGraphs.push_back(graph);
         }
@@ -1764,9 +1769,11 @@ ContextCompile compileEntry(
     sourceFile.close();
     compileForLoad(entry, CompileStage::Done);
     result.loaded = entry->loaded();
-    if (result.loaded && context->entryProgram() != nullptr) {
+    if (result.loaded &&
+        context->entryProgram(camel::compile::entryProgramAssembly(context)) != nullptr) {
         result.program = true;
-        result.graphs  = context->entryProgram()->graphs().size();
+        result.graphs =
+            context->entryProgram(camel::compile::entryProgramAssembly(context))->graphs().size();
     } else if (!result.loaded) {
         std::ostringstream text;
         if (entry->diagnostics() != nullptr) {

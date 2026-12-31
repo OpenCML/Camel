@@ -438,13 +438,16 @@ class Context : public std::enable_shared_from_this<Context> {
     /// The program the entry module's load made (camel/runtime/program.h): the front end encodes
     /// the main module's graphs into it the first time it is asked for. It is the starting value
     /// of a pipeline and is never replaced: a rewrite or a pass that follows returns a program of
-    /// its own and nothing publishes it here.
-    const camel::runtime::Program *entryProgram();
+    /// its own and nothing publishes it here. `programAssembly` is the assembly of that program
+    /// (the compiler's `Builder::ProgramAssembly`; opaque here), which its encode reads as a
+    /// parameter: the units the program holds, its root and its entry.
+    const camel::runtime::Program *entryProgram(const std::shared_ptr<void> &programAssembly);
     /// The entry program when the context has one already, without loading it: null while the
     /// entry module is still being compiled, and in a context that never loads one.
     const camel::runtime::Program *entryProgramIfLoaded() const;
-    /// Encodes the main module's graphs into the program `entryProgram` hands out.
-    const camel::runtime::Program *loadEntryProgram();
+    /// Encodes the main module's graphs into the program `entryProgram` hands out, with the
+    /// assembly of that program (`programAssembly` as for `entryProgram`).
+    const camel::runtime::Program *loadEntryProgram(const std::shared_ptr<void> &programAssembly);
     /// A new, empty Program owned by the context, for whoever builds one.
     camel::runtime::Program *reserveProgram();
     /// A new, empty Program for the closure of one function value: not rooted by the context or

@@ -13,6 +13,7 @@
 
 #include "timeit.h"
 
+#include "camel/compile/module_source.h"
 #include "camel/compile/windows_parser_guard.h"
 #include "nlohmann/json.hpp"
 
@@ -542,7 +543,8 @@ int runTimeitMode(std::ostream &os, bool useJsonFormat, std::ostream *diagnostic
                     runtimeDiagnostics);
                 return 1;
             };
-            const camel::runtime::Program *program = invocation->ctx->entryProgram();
+            const camel::runtime::Program *program = invocation->ctx->entryProgram(
+                camel::compile::entryProgramAssembly(invocation->ctx));
             // The loaded program is held for the iteration: the context holds none.
             camel::runtime::ProgramHold loadedHold(*invocation->ctx, program);
             try {

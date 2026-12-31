@@ -1200,7 +1200,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             if (!enclosed && isTopLevelGraph(nodeGraphOf(node))) {
                 for (compile_graph_ptr_t outer = currGraph_; outer != nullptr && !enclosed;
                      outer                     = outer->outerGraph()) {
-                    enclosed = outer.get() == program_->rootGraph_.get();
+                    enclosed = outer.get() == programAssembly().root.get();
                 }
                 // A default is evaluated in the program's detached defaults graph: a top-level
                 // value it names is read there through a capture port of that graph, as a

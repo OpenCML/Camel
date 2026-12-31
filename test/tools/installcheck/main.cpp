@@ -65,6 +65,7 @@
  * built. A host that is shipped would need the name to be a public entry instead.
  */
 
+#include "camel/compile/module_source.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/module/dynamic.h"
@@ -477,7 +478,8 @@ int useCompilerOnly(const std::string &programPath) {
             prelude->diagnostics()->dump(std::cout, /*json=*/false);
         }
         std::cout << "prelude: " << (preludeCompiled ? "compiled" : "missing") << "\n";
-        const camel::runtime::Program *program = context->entryProgram();
+        const camel::runtime::Program *program =
+            context->entryProgram(camel::compile::entryProgramAssembly(context));
         std::cout << "program: "
                   << (program != nullptr && program->root() != nullptr ? "encoded" : "absent")
                   << "\n";
@@ -517,7 +519,8 @@ int applyCamelPassWithoutExecutor(
             module->diagnostics()->dump(std::cout, /*json=*/false);
             return 1;
         }
-        const camel::runtime::Program *program = context->entryProgram();
+        const camel::runtime::Program *program =
+            context->entryProgram(camel::compile::entryProgramAssembly(context));
         std::cout << "program: "
                   << (program != nullptr && program->root() != nullptr ? "encoded" : "absent")
                   << "\n";

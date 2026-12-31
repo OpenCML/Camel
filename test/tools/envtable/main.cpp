@@ -21,6 +21,7 @@
  */
 
 #include "camel/compile/cache/unit_cache.h"
+#include "camel/compile/module_source.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/mm.h"
@@ -1020,7 +1021,7 @@ bool compileOnce(
         return false;
     }
     check(true, "the fixture compiles and loads");
-    const Program *program = context->entryProgram();
+    const Program *program = context->entryProgram(camel::compile::entryProgramAssembly(context));
     if (program == nullptr) {
         check(false, "the load produced an entry program");
         return false;

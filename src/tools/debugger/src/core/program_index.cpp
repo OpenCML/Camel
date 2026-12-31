@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "program_index.h"
+#include "camel/compile/module_source.h"
 #include "camel/core/context/context.h"
 #include "camel/core/operator_table.h"
 #include "camel/execute/node_step.h"
@@ -1160,7 +1161,8 @@ graphOf(const camel::core::context::context_ptr_t &ctx, const camel::graph::Grap
     if (ctx == nullptr || view == nullptr) {
         return nullptr;
     }
-    if (const camel::runtime::Program *program = ctx->entryProgram()) {
+    if (const camel::runtime::Program *program =
+            ctx->entryProgram(camel::compile::entryProgramAssembly(ctx))) {
         for (GraphHandle graph : program->graphs()) {
             if (graph != nullptr && &graph->view() == view) {
                 return graph;
