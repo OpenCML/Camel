@@ -36,11 +36,6 @@ do = "慢层老红 S1：split 拒绝 6 条（loop_gradient.struct_weight、autod
 done = "6 条转绿（规则 29 单列）；四后端一致；-Changed NEW 0；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1281"
-do = "慢层老红 S2：append 数组梯度无末元素 3 条（loop_gradient.for_while nvm/fvm、loop_grad_zero_rounds）：`gradient of an appended array has no last element`；按规格给梯度或点名拒绝；四后端一致。"
-done = "3 条转绿或按规格点名拒绝（规则 29 单列）；四后端一致；-Changed NEW 0；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1284"
 do = "慢层老红 S5：opt.camel_inline_order_edge :: camel_inline.fs_copies_order（opt 效应自检，首红 165/12-09）：查该例 fs 访问顺序/自检口径与实现谁错，按规格修或改名；四后端一致。"
 done = "该例绿或按规格改名（规则 29 单列）；四后端一致；-Changed NEW 0；树净/底/尖/merge-tree。"
@@ -94,3 +89,18 @@ done = "流迭代 + 外层 var 的体值任意（n*10→[10,20,30]、last=30、n
 id = "C-1216-1333"
 do = "阶段⑤：Make 变真动作，行表建循环槽壳；收集/状态槽按各自声明类型建；refused 计划归零后删手写 loop 路径；引用计数切默认前必须完成。"
 done = "Make 建壳、行表独立建槽、refused 计划 0、手写路径删；四后端；对 425 表 NEW 0；规则 29/30；树净/底/尖/merge-tree；不推。"
+
+[[card]]
+id = "C-1216-1342"
+do = "0c485 底新增红 ×4：blocks.{nvm,fvm,jit,prl}——检查器 same_var 不能接 (var v:int)=>void；三份 case/plan 15579c..0c485 未改、427 时绿；疑 1330 块尾赋值→void 后 case 未改或 1330 改错。定位来源，按规格修或按规则 29 改 case/说明；四后端。"
+done = "定位来源提交；按规格修或按规则 29 改说明（单列）；四后端；-Changed 对 427/NEXT 表 NEW 0；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1344"
+do = "0c485 底新增红 ×4：unwrap.take_layers.*——int?!? vs int?! 诊断/类型；三份 case/plan 15579c..0c485 未改、427 时绿；疑 1301/1330/1154；定位来源提交并修；四后端。"
+done = "定位来源提交；按规格修或按规则 29 改说明（单列）；四后端；-Changed 对 427/NEXT 表 NEW 0；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1343"
+do = "0c485 底新增红 ×8：callback.captured_handle_through_the_optimizer.* / callback.two_references_write_one_object_opt.*——opt 期望 1 5 得 1 1；三份 case/plan 15579c..0c485 未改、427 时绿；疑 1154/1301/1330；定位来源并修；四后端。"
+done = "定位来源提交；按规格修或按规则 29 改说明（单列）；四后端；-Changed 对 427/NEXT 表 NEW 0；树净/底/尖/merge-tree。"
