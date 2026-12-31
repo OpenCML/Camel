@@ -94,8 +94,3 @@ done = "仍红→根因+修好；转绿→读数+关闭理由。"
 id = "C-1216-1322"
 do = "delivering stateTuple 且 body 结果是 if/分支时 plan_refs 报 make into full slot（p_h1 at 23；运行时正确；旧 install 同样）：merge 处 arm 段先 Move(arm→home) 后 round-end Make(home)。查 plan 行生成/检查器期望，同形例过检。"
 done = "同形例 plan_refs 过检且运行时不变（(xx,1) 等）；规则 29/30；树净/底/尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1324"
-do = "1321 的拦截只认直接 Bind（至多剥两层 first_with_as_param），函数值绕弯（vjp(g)、h(g)=grad(g)、if 两臂、捕获 p=x*x 或另一个捕获 x 的函数、元组成员取出）仍漏过、静默答错导数。用含 1321 的现成构建测 5 例应得/实得；答错处修在落到运行期算子之前一处：看得到捕获查方向，看不到来源而可能依赖被求导值(mayMove)就拒；答对的不变拒。"
-done = "5 例逐例有应得/实得读数；答错的在运行期算子前一处修好、答对的不变拒；四后端一致；规则 29/30；-Changed 默认 fast 新红 0；5 例同时交 1269 当验收（1269 落地后都算出正确数）。"
