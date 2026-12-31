@@ -3358,15 +3358,24 @@ void planValueUses(
                     }
                     return; // a constant was never a use row of its own
                 }
-                const std::vector<gc_node_ref_t> *values = nullptr;
-                if (!further[pred].empty()) {
-                    values = &further[pred];
-                } else if (!incomingCarried[pred].empty()) {
-                    values = &incomingCarried[pred];
-                } else if (!carried[pred].empty()) {
-                    values = &carried[pred];
-                }
-                if (values == nullptr) {
+                // A branch can carry a captured value and a value this graph makes behind one
+                // argument. The call reads whichever arm is taken, and the uses of the call in
+                // `usesAt` are the union of all three carrier tables. The handoff must be that
+                // same union: taking only the first non-empty table would hand off the captured
+                // alternative and give the produced arm's reference back at the call, leaving the
+                // argument the callee actually reads without a reference of its own.
+                std::vector<gc_node_ref_t> values;
+                const auto appendValues = [&](const std::vector<gc_node_ref_t> &from) {
+                    for (const gc_node_ref_t value : from) {
+                        if (std::find(values.begin(), values.end(), value) == values.end()) {
+                            values.push_back(value);
+                        }
+                    }
+                };
+                appendValues(further[pred]);
+                appendValues(incomingCarried[pred]);
+                appendValues(carried[pred]);
+                if (values.empty()) {
                     const gc_node_ref_t statePort = statePortBehind(statePortBehind, pred);
                     if (statePort != kInvalidNodeRef) {
                         if (valueIsCounted(graph.view(), statePort)) {
@@ -3388,7 +3397,7 @@ void planValueUses(
                             pred));
                     return;
                 }
-                for (const gc_node_ref_t value : *values) {
+                for (const gc_node_ref_t value : values) {
                     if (value >= nodeCount || !valueIsCounted(graph.view(), value)) {
                         continue;
                     }
