@@ -854,3 +854,6 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-31T10:07+08:00 1324 落点+423 起；堆 25.46（81%）
 - `origin/integration`=`538e21dc31`（1324 编译批 1 条落）；`origin/develop`=`d0978ea746`；**423** `20261231-020556-538e21dc` 钉 `538e21dc31`、基准 422、层 all、known 预期 52；起于 D-1231-83 第 4 条（1324 合入+尖上有编译器改动）。
 - 10:06 进程 WS 25.46/31.4（81%），4 车道+席位 1 在跑；空位仍留空。
+
+## 2026-12-31T10:10+08:00 内树撞行帽（85001/85000）→ 按留存清 12-29 认领表
+- pre-push 拒：`check-internal-lines: 85001 lines under internal/ OVER THE CAP 85000 by 1`（文件 298/300）；按 `internal/README.md`「留存」：认领卡表只留当日一份、往日份拷进 `Camel-Archive/internal/reports/` 再删。已拷 `2026-12-29-promotion-reds-cards.tsv`（134 行）进归档并删；该表 6 条独有认领（C-1216-1158 的 `opt.screens`/`modules.nn`/`modules.tensor.shape_inference`）不在 422 红表里、12-30 表未列，删之无损。12-30 表暂留（423 在读）。清后 ≈ 84867 行。
