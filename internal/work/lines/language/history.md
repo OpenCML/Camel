@@ -736,3 +736,7 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - lane-pack-params：新枝 `lane/C-1216-1353-edit-layer` @ **`f6a6bc0450`**（底 `9da9f85ca2`，本地提交，树净）。已落并验证：G15（rewrite/saturate/extract 去 `uses graph`）、G6 `replace_input`、G5 `equate`、G8 `writings/same`（走 saturate 的 DraftWritings 表、无另存）；G14 前半未动。新例 3 个；`graph_edits` 15/15 通过（run `20261231_210111_44536_6jtt`，tip f6a6bc0450）。
 - **一处行为改动（G5 必需）**：commit 时由草稿 writings 推出 Tabled 状态（`draft_session.cpp runCommit`），否则 edit 块里 equate 产生的多写法在提交检查被判 “values have several writings, which this state does not allow”。已要求交回单列：哪个函数、依据规格/设计、是否复用发布方的同一处判断（规则 30 一处）、规则 29 是否无期望改动。
 - 下一步：G7（`d.exit`/`d.ports` 读写 + 块头 `=>` 类型写入发布图）、G14 例子与开关删除、然后 1337 换底。**第一笔可先交回（部分，卡保持开）入批十三**；已告它先交、带 graph_edits run/枝底尖/guards/AST/traces/-Changed 对 427 NEW 0/树净/merge-tree。
+
+## 2026-12-31T21:08+08:00 1352 笔一 guard 已修 @244a7938a3（waits/order 改走语义层 `predecessors(EdgeKind)`；guards 0 above baseline）；等 -Changed 回执 → 批十三
+- lane-fact-query：`read.cpp` 的 `waits`/`order` 不再调 `syncInputsOf`/`orderInputsOf`，改用既有语义层入口 `graph.view().predecessors(ref, EdgeKind::Sync/Order)`（同文件其它边读数一贯如此）；本地 guards：`check-edge-kind-layer: 0 ... baseline 0`、`0 guard(s) above the baseline`。amend 进笔一并换底：现尖 **`244a7938a37070c15a1f015114cf342320354de4`**，基 `c0871dba7ed`（= 130 记录尖，代码同 T）；本地 AST `frontend.ast_record_changed` PASS，traces 0。
+- 在跑 `-Changed -Backends all`（对 430 表）；跑完回执。笔二未叠（旧尖临时枝/槽已释放删除）；笔二在笔一落点后从新尖起。**1352 笔一（修正后）入批十三**。
