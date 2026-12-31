@@ -4536,6 +4536,61 @@ void Builder::settleGenericOperatorArguments(
     const auto settleOverloaded = [&](Argument &arg, Type *&type) {
         Type *saved        = type;
         const auto &target = nodeGraphOf(arg.node)->drefTarget(arg.node);
+        // The checker chose the function this name stands for in the position it is written
+        // (`apply(to_upper, s)`, `map<trim>`, `on_int(twice, 21)`): the record names the
+        // declaration or the rule with the signature the graph reads, and the operator is not
+        // asked which candidates it takes. The trial below answers only where the record names
+        // no function of this name.
+        if (const GCT::TypedTree::TypedNode *typed = typedRecordOf(arg.expr);
+            typed != nullptr && typed->resolution != nullptr &&
+            typed->resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected) {
+            const GCT::TypedTree::ResolutionRecord &record = *typed->resolution;
+            if (std::holds_alternative<graph_vec_ptr_t>(target)) {
+                if (auto all = asCompileGraphVec(target)) {
+                    for (const auto &g : *all) {
+                        if (decoratedOf_.contains(g.get()) ||
+                            g->funcType() != record.selectedSourceSignature) {
+                            continue;
+                        }
+                        node_handle_t value = createFuncDataNode(g, true, false);
+                        if (value == nullptr) {
+                            continue;
+                        }
+                        if (!record.filledDefaults.empty()) {
+                            // The position states a type shorter than the declaration's: the
+                            // trailing parameters it leaves out are filled from the written
+                            // defaults, and the value passes them (expressions 6.1).
+                            value = filledValue(
+                                arg.node,
+                                value,
+                                g->funcType(),
+                                defaultsOfDeclaration(g.get(), g->funcType()),
+                                record.filledDefaults,
+                                arg.expr);
+                            if (value == nullptr) {
+                                continue;
+                            }
+                        }
+                        arg.node = value;
+                        type     = valueTypeOf(nodeTypeOf(arg.node));
+                        return;
+                    }
+                }
+                return;
+            }
+            const auto &group                                = std::get<oper_group_ptr_t>(target);
+            const GCT::TypedTree::ResolvedOperator &selected = typed->selected.resolvedOperator;
+            if (selected.graphSignature != nullptr && !selected.uri.empty()) {
+                if (const auto rule = resolveSelectedOperatorRule(group, arg.expr, selected)) {
+                    if (compile_graph_ptr_t chosen = operatorValueGraphOf(*rule, arg.expr)) {
+                        arg.node = createFuncDataNode(chosen, true, false);
+                        type     = valueTypeOf(nodeTypeOf(arg.node));
+                        return;
+                    }
+                }
+                return;
+            }
+        }
         std::vector<compile_graph_ptr_t> graphs;
         std::vector<oper_idx_ptr_t> operators;
         const auto accepts = [&](FunctionType *candidate) {
@@ -4606,8 +4661,27 @@ void Builder::settleGenericOperatorArguments(
             return;
         }
         const generic_template_ptr_t tmpl = genericDrefs_.find(arg.node)->second.one();
-        FunctionType *signature           = tmpl->funcType;
-        const size_t params               = signature->normTypesCount();
+        // The checker chose the instance this generic name stands for in the position it is
+        // written (`on_int(abs, -3)`, `map<abs>`): the record's bindings instantiate the
+        // declaration, and the types of the other arguments do not suggest candidates again.
+        // A record that names the declaration without an instance leaves the trial below with
+        // its own answer, as `genericValueFor` reads it.
+        if (const GCT::TypedTree::TypedNode *typed = typedRecordOf(arg.expr);
+            typed != nullptr && typed->resolution != nullptr &&
+            typed->resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
+            typed->selected.kind == GCT::TypedTree::SelectedDecl::Kind::Template) {
+            if (node_handle_t value = genericValueFor(arg.node, nullptr, arg.expr)) {
+                // The operator's answer is the last word on whether the instance is a value
+                // here: the instance stays the name's value when the operator refuses it, as
+                // the trial keeps the first instance the operator refused, so the operator
+                // reports the type it does not take.
+                arg.node = value;
+                type     = valueTypeOf(nodeTypeOf(arg.node));
+                return;
+            }
+        }
+        FunctionType *signature = tmpl->funcType;
+        const size_t params     = signature->normTypesCount();
         std::vector<std::string> names;
         GCT::collectTypeVarsWithoutPlaceholders(signature, names);
         std::string tried;

@@ -2132,6 +2132,26 @@ node_handle_t Builder::buildBranch(
             // is an `int?`, `if c then v else failed` a `T!`. The arm that is not of the
             // joined type gets the CAST at its exit once the type is known (below).
             Type *unified = joinTypes(joinType, exitType);
+            // An arm that gives no value (`void`: a write, a call of a function that returns
+            // nothing, or the literal `null`) gives the null of the branch's position. Where the
+            // branch stands at a value-taking position `P` and the null enters `P` (`T?`, and
+            // `T?!`, whose null is the successful fallible holding null), the other arm's value
+            // already stands at `P`, and the branch is `P` itself: joining with `void` gives
+            // `P?` (design principles 4.1), which for `T?!` would be `T?!?`, a type the position
+            // does not take. `if n > 5 then null else n` at `int?!` is `int?!`; `maybe(3)!` then
+            // strips `!` and gives `int?`, with no `?` added by the join. A branch that stands at
+            // no position keeps the join with `void`, `T?`.
+            if (unified != nullptr &&
+                (joinType->code() == TypeCode::Void || exitType->code() == TypeCode::Void)) {
+                Type *none  = joinType->code() == TypeCode::Void ? joinType : exitType;
+                Type *value = joinType->code() == TypeCode::Void ? exitType : joinType;
+                if (value->code() != TypeCode::Void && expectedValueType_ != nullptr &&
+                    expectedValueType_->code() != TypeCode::Void &&
+                    entersImplicitly(expectedValueType_, value) &&
+                    entersImplicitly(expectedValueType_, none)) {
+                    unified = expectedValueType_;
+                }
+            }
             if (unified != nullptr && unified != joinType) {
                 joinType = unified;
                 setNodeType(joinNode, joinType);
