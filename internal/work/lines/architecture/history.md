@@ -523,3 +523,5 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 ## 2026-12-31T15:32+08:00 关卡 C-1216-1316（849f2ce174）：1316 合入首批单枝编译批 849f2ce174（基 f54972a273；p2 4e987e40f6；build 22.8 s；18 文件 +849/−156）；vmap 6 例四后端 24/24 PASS，-Changed 对 426 表 NEW 0，32 红全在表；AST 6742/0 stale、guards 0 above、traces 0；1317 由同车道接
 
 ## 2026-12-31T15:42+08:00 **1316 落点与 1317 派工**（D-1231-121）：1316 合入首批单枝编译批 `849f2ce174`（基 `f54972a273`、p2 `4e987e40f6`，build 22.8 s，18 文件 +849/−156）；卡关。1317 由同车道 lane-stream-s3-fuse 接（树 `refcount-base`，枝 `lane/C-1216-1317-loop-to-each-collectors` 从 `849f2ce174` 起，task-14；自绑已确认）：1273 余段③，多收集数组与反向归约循环；先复现 `grad_vmap_f_loop`/`vmap_grad_f_loop` 两例。
+
+## 2026-12-31T15:58+08:00 **D-1231-124/125：1297 不派，空位给 P170；开 C-1216-1338**（architecture）：1297 要安静宿主、构建机上不做性能复测，空位不给它；先空出的架构位给 P170（条件结果两份枚举并成一份，小），850 落地后再给 C-1216-1331。P170 是两对枚举一起并：`ConditionProblem::Kind`（typed_tree.h）与 `WhenOutcome`（builder_types.h，`builder_call.cpp:3025-3053` switch 逐项翻译）；`OracleAnswer`（condition_oracle.h）与 `ConditionAnswer`（overload_resolver.cpp）。检查器写、建图器读，switch 删掉。现尖 `0921f13652`，开发槽 14/14 满；卡 C-1216-1338 已开（task-18 等空位），卡面进 integration 后再绑。`line.next` 已记。
