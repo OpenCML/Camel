@@ -81,11 +81,6 @@ do = "daily-all 12-30（84e3abcefc）新慢层红：smoke.core 的 gir.gir_snaps
 done = "仍红→根因+修好；转绿→读数+关闭理由。"
 
 [[card]]
-id = "C-1216-1314"
-do = "daily-all 12-30（84e3abcefc）新慢层红：trans.cpp/agree_with_fvm exit 1（原表无）。先在届时尖慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
-done = "仍红→根因+修好；转绿→读数+关闭理由。"
-
-[[card]]
 id = "C-1216-1322"
 do = "delivering stateTuple 且 body 结果是 if/分支时 plan_refs 报 make into full slot（p_h1 at 23；运行时正确；旧 install 同样）：merge 处 arm 段先 Move(arm→home) 后 round-end Make(home)。查 plan 行生成/检查器期望，同形例过检。"
 done = "同形例 plan_refs 过检且运行时不变（(xx,1) 等）；规则 29/30；树净/底/尖/merge-tree。"
@@ -94,3 +89,8 @@ done = "同形例 plan_refs 过检且运行时不变（(xx,1) 等）；规则 29
 id = "C-1216-1327"
 do = "1269 余步：lift 追值到码——g 作 helper 参数、if 两臂合流、元组成员取出三形，调用处看得到代码时算出导数值（2.0/2.0/2.0）；摘三例 guard known_fail（4 后端）；代码真不可知仍按名拒。"
 done = "grad_helper/branch_arms/tuple_member 四后端算出 2.0；三例 known_fail 摘除；不可知仍按名拒；规则 29/30；-Changed 对届时表 NEW 0；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1329"
+do = "空数组取 last 崩：普通空数组与 void 元素空数组各一最小例，四后端；应为按名的运行期报错（照现有「空数组取最后一项」说法）。先报 423 上普通空数组是否也崩；若崩，排在 1256 前做。"
+done = "两最小例四后端均为按名运行期报错、不崩；423 对照读数写明（崩/不崩，原文）；-Changed 对 423 表 NEW 0；规则 29/30；树净/底/尖/merge-tree；不推。"
