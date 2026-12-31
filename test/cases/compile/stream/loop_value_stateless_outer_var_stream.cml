@@ -1,0 +1,19 @@
+/**
+ * A stream loop with no state in its head hands out its body's value each round. Where the body
+ * writes an outer `var`, the carried state is the loop's round value; when the body's value is
+ * that var's new value the stream hands out those values, so the stream's last is 3 and the
+ * carried var ends at 3. A `for` stream loop with a `while` condition reads the same way:
+ * collecting its positions gives the body's values [1, 2], while the carried var ends at 2.
+ */
+
+func main() sync {
+    var n = 0
+    let xs = loop for x in stream([1, 2, 3]) do { n = n + 1; n }
+    println(xs->last)
+    println(n)
+
+    var m = 0
+    let ws = loop for x in stream([10, 20, 30]) while m < 2 do { m = m + 1; m }
+    println(ws->collect)
+    println(m)
+}

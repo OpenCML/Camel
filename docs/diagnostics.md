@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-391 diagnostics: 365 errors, 26 warnings. 15 carry a machine-applicable edit, 376 say why they carry none.
+392 diagnostics: 366 errors, 26 warnings. 15 carry a machine-applicable edit, 377 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -331,6 +331,7 @@ prints one entry.
 | `0x03000254` | [SemanticDiag::StaticError](#staticerror) | Error | no |
 | `0x03000255` | [SemanticDiag::RuleNotTopLevel](#rulenottoplevel) | Error | no |
 | `0x03000256` | [SemanticDiag::TooManyStaticRounds](#toomanystaticrounds) | Error | no |
+| `0x03000257` | [SemanticDiag::LoopStreamCarriedState](#loopstreamcarriedstate) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10826,6 +10827,37 @@ func sum_range() => int {
 
 func main() sync {
     println(sum_range())
+}
+```
+
+### LoopStreamCarriedState
+
+`0x03000257` · Error · `SemanticDiag::LoopStreamCarriedState`
+
+**Fix**
+
+None: choice: the state is written in the head or the loop is collected, and which the writer intends
+
+**Message**
+
+```text
+This loop hands out a stream and carries the 'var' '{0}' into its state; its body gives a value that is not the new value of that state.
+```
+
+**Help**
+
+```text
+A loop with no state in its head hands out what its body gives each round, while a 'var' the body writes travels as the loop's state. A body value that is not that state's new value cannot be handed out: write the state in the loop head (the body's value is then the next state, and the stream hands it out), or collect the loop into an array first. Where the body's value is the new value of the carried 'var' itself, the loop already hands it out.
+```
+
+**Example** (`test/cases/compile/stream/loop_value_stateless_outer_var_error.cml`, run as `camel --diag-format short test/cases/compile/stream/loop_value_stateless_outer_var_error.cml`)
+
+```camel
+func main() {
+    var n = 0
+    let xs = loop for x in stream([1, 2, 3]) do { n = n + 1; n * 10 }
+    println(xs->last)
+    println(n)
 }
 ```
 

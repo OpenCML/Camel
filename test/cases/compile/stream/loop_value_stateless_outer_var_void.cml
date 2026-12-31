@@ -1,0 +1,12 @@
+/**
+ * A body that gives no value gives no position: `println` is its last statement, so the loop
+ * hands out void even though the body writes a carried `var`, and `->last` is refused where it is
+ * written rather than run on the carried state.
+ */
+
+func main() {
+    var n = 0
+    let xs = loop for i in 0 .. 3 do { n = n + 1; println(n) }
+    println(xs->last)
+    println(n)
+}

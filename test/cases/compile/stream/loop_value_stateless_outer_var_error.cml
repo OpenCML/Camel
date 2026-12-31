@@ -1,0 +1,12 @@
+/**
+ * A stream loop with no state in its head that writes an outer `var` hands out the carried state
+ * each round. Its body value here is `n * 10`, which is not the new value of the carried `var`
+ * `n`: the loop cannot hand out both, so it is refused where it is written.
+ */
+
+func main() {
+    var n = 0
+    let xs = loop for x in stream([1, 2, 3]) do { n = n + 1; n * 10 }
+    println(xs->last)
+    println(n)
+}

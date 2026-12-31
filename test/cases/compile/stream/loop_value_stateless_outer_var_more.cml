@@ -1,0 +1,20 @@
+/**
+ * The loop's value is the body's values where the body writes two outer `var`s as well: the
+ * carried state is the pair (a, b) and the positions are the body's value `a`. A function that
+ * returns the loop keeps the same reading.
+ */
+
+func counted(m: int) => int[] {
+    var k = 0
+    return loop for i in 0 .. m do { k = k + 1; k }
+}
+
+func main() sync {
+    var a = 0
+    var b = 100
+    let zs = loop for i in 0 .. 3 do { a = a + 1; b = b + 2; a }
+    println(zs)
+    println(a)
+    println(b)
+    println(counted(3))
+}

@@ -598,6 +598,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::LoopStreamCarriedState,
+            {
+                "LoopStreamCarriedState",
+                "This loop hands out a stream and carries the 'var' '{0}' into its state; its body gives a value that is not the new value of that state.",
+                "A loop with no state in its head hands out what its body gives each round, while a 'var' the body writes travels as the loop's state. A body value that is not that state's new value cannot be handed out: write the state in the loop head (the body's value is then the next state, and the stream hands it out), or collect the loop into an array first. Where the body's value is the new value of the carried 'var' itself, the loop already hands it out.",
+            },
+        },
+        {
             SemanticDiag::LoopSequenceNotIterable,
             {
                 "LoopSequenceNotIterable",

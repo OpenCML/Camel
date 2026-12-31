@@ -1,0 +1,10 @@
+/**
+ * The control beside the loop forms: `last` of an ordinary empty array is the named runtime
+ * fault IndexOutOfRange, not a crash, and the statements after it do not run.
+ */
+
+func main() sync {
+    let xs: int[] = []
+    println(xs->last)
+    println('not reached')
+}
