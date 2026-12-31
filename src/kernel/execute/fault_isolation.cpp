@@ -4,8 +4,12 @@
 #include "camel/execute/fault_isolation.h"
 
 #include "camel/core/mm.h"
+#include "camel/core/mm/root_handle.h"
+#include "camel/core/rtdata/foreign.h"
+#include "camel/core/rtdata/slot_contract.h"
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/tagged.h"
+#include "camel/core/rtdata/view.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
@@ -14,7 +18,9 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/type.h"
 
+#include <cstdint>
 #include <format>
+#include <memory>
 #include <string>
 
 namespace camel::execute {
@@ -26,6 +32,39 @@ namespace {
 bool isFallibleResult(const Type *type) {
     return type != nullptr && type->code() == TypeCode::Tuple &&
            static_cast<const TupleType *>(type)->isFallible();
+}
+
+/// The counted value a boundary's exit word carries, or null when the word carries no reference.
+///
+/// The exit takes its word out of the callee's slot together with the reference that slot held
+/// (`call_result.h`): a value of a traced type, in its own word and not a view. That reference is
+/// the only hold the word has while it is in flight -- the slot it came from is empty -- so the
+/// word has to stand under a root from the moment the box's making can allocate. A view is not a
+/// value and carries no reference; a word of an untraced type has
+/// none to carry.
+core::rtdata::Object *carriedReference(slot_t value, const Type *valueType) {
+    if (value == NullSlot || value == DeadSlot || valueType == nullptr ||
+        !valueType->isGCTraced()) {
+        return nullptr;
+    }
+    if (core::rtdata::contentOfSlot(value).form != core::rtdata::SlotContent::Form::Object) {
+        return nullptr;
+    }
+    if (core::rtdata::isViewPointer(reinterpret_cast<void *>(static_cast<uintptr_t>(value)))) {
+        return nullptr;
+    }
+    return core::rtdata::fromSlot<core::rtdata::Object *>(value);
+}
+
+/// Gives back the reference the exit's word carried, the way a leaving frame gives back the
+/// slot's (`Frame::releaseHeldCounts`, `call_result.h`). Now that the box holds the value, the
+/// word's own reference is one hold too many; the box's is the one the caller gets. In the marking
+/// modes this drops the count the checker reads and the collector still owns the lifetime; in
+/// count mode it releases at zero, as it would for any slot's reference.
+void giveBackCarriedReference(core::rtdata::Object *carried) noexcept {
+    if (carried != nullptr) {
+        camel::core::rtdata::giveBackTracedCount(carried);
+    }
 }
 
 /// The element type a boundary gives a stream whose elements are `elem`: the fallible form,
@@ -106,6 +145,12 @@ slot_t wrapExitResult(slot_t value, const Type *valueType) {
     GUARD(
         valueType != nullptr,
         "A fault-isolation boundary handed on a value whose exit node names no type.");
+    // Boxing is an allocation, and the value in flight is a word the callee's exit took out of its
+    // slot with the reference that slot held (`call_result.h`). The word has no slot of its own
+    // until the box holds it, so a temporary root stands in for the slot it left while the box is
+    // made (`RootHandle`); the box's own retain is the one the caller gets, and the word's
+    // reference is given back -- also when making the box fails, so a failure never leaves the
+    // reference behind. The checked build asserts the word is rooted at the box.
     if (auto *streamType = asStreamType(const_cast<Type *>(valueType))) {
         auto *recipe =
             dynamic_cast<::Stream *>(core::rtdata::fromSlot<core::rtdata::Object *>(value));
@@ -113,19 +158,62 @@ slot_t wrapExitResult(slot_t value, const Type *valueType) {
             recipe != nullptr,
             "A fault-isolation boundary over a stream handed on a value that is not a stream "
             "recipe.");
+        core::rtdata::Object *const carried = carriedReference(value, valueType);
+        std::unique_ptr<core::mm::RootHandle> root;
+        if (carried != nullptr) {
+            root = std::make_unique<core::mm::RootHandle>(
+                core::mm::autoSpace(),
+                carried,
+                valueType,
+                "fault-isolation recipe");
+        }
         Type *elem       = streamType->elemType();
         const bool boxes = !isFallibleResult(elem);
         Type *targetElem = boxes ? TupleType::fallible(elem) : elem;
-        return core::rtdata::toSlot(
-            Stream::createTry(recipe, targetElem, boxes, camel::core::mm::autoSpace()));
+        ASSERT(
+            carried == nullptr || (root != nullptr && root->get() == carried),
+            "A fault-isolation boundary roots the recipe whose reference it carries while the "
+            "boundary's stream is made.");
+        ::Stream *made = nullptr;
+        try {
+            made = Stream::createTry(recipe, targetElem, boxes, core::mm::autoSpace());
+        } catch (...) {
+            giveBackCarriedReference(carried);
+            throw;
+        }
+        // `createTry` retains the recipe as the new stream's child: the word's own reference is
+        // given back, the new stream's hold is the one that keeps it.
+        giveBackCarriedReference(carried);
+        return core::rtdata::toSlot(made);
     }
     if (isFallibleResult(valueType)) {
         return value;
     }
-    return core::rtdata::makeOkAt(
-        std::source_location::current(),
-        value,
-        TupleType::fallible(const_cast<Type *>(valueType)));
+    core::rtdata::Object *const carried = carriedReference(value, valueType);
+    std::unique_ptr<core::mm::RootHandle> root;
+    if (carried != nullptr) {
+        root = std::make_unique<core::mm::RootHandle>(
+            core::mm::autoSpace(),
+            carried,
+            valueType,
+            "fault-isolation value");
+    }
+    const TupleType *fallibleType = TupleType::fallible(const_cast<Type *>(valueType));
+    ASSERT(
+        carried == nullptr || (root != nullptr && root->get() == carried),
+        "A fault-isolation boundary roots the value whose reference it carries while the "
+        "boundary's box is made.");
+    slot_t boxed = NullSlot;
+    try {
+        boxed = core::rtdata::makeOkAt(std::source_location::current(), value, fallibleType);
+    } catch (...) {
+        giveBackCarriedReference(carried);
+        throw;
+    }
+    // `makeOkAt` retains the value in the box (`Tuple::set`): the word's own reference is given
+    // back, the box's hold is the one that keeps it.
+    giveBackCarriedReference(carried);
+    return boxed;
 }
 
 slot_t faultToExitError(const core::error::Diagnostic &fault) {
