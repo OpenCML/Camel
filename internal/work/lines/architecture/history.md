@@ -611,3 +611,6 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 ## 2026-12-31T19:08+08:00 D-1231-156：429 起（同意不等 1269）；1343/1340 阅过无问题；1354 放行 → graph-fuse 先 1156 后 1354
 - 决策者：429 现在起，同意，不等 1269；钉的 e9cd3c7c23 核过，没有登记新红的表。1343 与 1340 代码读过，照规格，没有问题。lane-graph-fuse 先把 1156 的 `uses *` 例补完交回，再接刚放行的「链位由节点记着」（它就是这批文件的作者）。
 - 1354 放行（D-155 的门随 1343/1340 落地而开）；lane-graph-fuse 改绑 1156（枝 lane/C-1216-1156-uses-star，树 fn-values-r2），1156 交回后即接 1354（枝名以 1354 起；规格 docs/design/graph-model/model.cn.md 5.2 最后一条）；1192 转 lane-refcount-c1b。
+
+## 2026-12-31T19:32+08:00 1347 单元2 -Changed 旧底作废（187 NEW 全 1356 族）；支尖 1ea343290c；A 在办
+- lane-stream-s3-fuse：枝 rebase 到 e9cd3c7c23（代码同 01e5577），新尖 1ea343290c（含 pre-push headers 修正：program_graph_hold.h SPDX 后补空行；headers 24 文件全过，hook-count 0）。-Changed e9cd run 20261231_190910_35108_ohn6：481 plan 文件/10179 fast 条目，211 红、187 new vs 427（modules 114、opt 41、compile 39、runtime 5、transforms 5、gpu 3、其余各 1）；[LIBRARY] analysis/hot/opt 不编译、edge invariant = 1356 形态，非本单元改动面——判读数作废、不改代码；merge-tree vs 01e5577/e9cd rc=0 保留。等 1356 落点在新尖重跑 -Changed 再报选区/NEW；其间做 A ProgramEnvTables（只动 env-table 簇 + program.cpp/8 调用文件，避 1339 四处与 850 graph.h 面）。
