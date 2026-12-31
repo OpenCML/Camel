@@ -694,4 +694,4 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - 1352 笔一：lane-fact-query 已换到 `lane/C-1216-1352-delete-view` 基 03c81f4920（tidy-775；dev/1352 绑定回正）；先做乙+describe+same、单测四后端；1356 库红在读数里注明不算笔一。
 
 ## 2026-12-31T20:22+08:00 旧 52 单位口径更正：para 已删，现 51（46 flat + 5 rulesets）；lane-fmt ④ 按 51
-- internal/reports/2026-12-25-module-cache-readings.cn.md:10 写“63→53 单位、probe_batch 不参与（分母 52）”，统计时 para 在；c9733715dc2 删 para 后现 52=46 flat+6 rulesets，排除 probe_batch=51。已在该页加 2026-12-31 注；defects history:92 的 53 单位名单含 para（历史原文不改）。lane-fmt ④ 冷编译按 51 报并在交回点名这两处；其两修提交 11a838b9e6（0d4992357b 上，8 文件 +532/−543 净 −11），constas/match 点跑 0 红（run 20261231_193443_30792_glih），换底等 T。
+- internal/reports/2026-12-25-module-cache-readings.cn.md:10 写“标准库单位 53 个，rulesets.probe_batch 不参与（分母 52）”，统计时 para 在；c9733715dc2 删 para 后现 52=46 flat+6 rulesets，排除 probe_batch=51。已在该页加 2026-12-31 注；defects history:92 的 53 单位名单含 para（历史原文不改）。lane-fmt ④ 冷编译按 51 报并在交回点名这两处；其两修提交 11a838b9e6（0d4992357b 上，8 文件 +532/−543 净 −11），constas/match 点跑 0 红（run 20261231_193443_30792_glih），换底等 T。
