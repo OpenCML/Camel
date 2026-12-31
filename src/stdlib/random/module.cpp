@@ -5,6 +5,7 @@
 #include "camel/core/context/context.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/operator_traits.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/core/type.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/resolver.h"

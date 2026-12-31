@@ -45,7 +45,7 @@
 #include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/index_semantics.h"
 #include "camel/core/operator_table.h"
-#include "camel/core/resource_semantics.h"
+#include "camel/core/resource_types.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"

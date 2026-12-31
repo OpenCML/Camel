@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/core/module/introspect.h"
+#include "camel/core/resource_semantics.h"
 
 #include "camel/core/operator_table.h"
 #include "camel/core/operator_traits.h"

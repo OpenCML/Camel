@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "builder.h"
+#include "camel/core/resource_semantics.h"
 
 #include "builder_support.h"
 #include "camel/compile/gir/draft_graph_builder.h"

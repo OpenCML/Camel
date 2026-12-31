@@ -10,6 +10,7 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/core/rtdata/bytes.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"

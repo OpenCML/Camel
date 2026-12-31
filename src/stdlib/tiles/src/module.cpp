@@ -8,6 +8,7 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/gen.h"
 #include "camel/core/module/builtin.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/string.h"

@@ -17,6 +17,7 @@
 #include "camel/core/context/context.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/operator_traits.h"
+#include "camel/core/resource_semantics.h"
 #include "executor.h"
 #include "registrations.gen.h"
 

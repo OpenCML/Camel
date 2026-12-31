@@ -8,6 +8,7 @@
 #include "camel/core/mm/gen.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/source/manager.h"

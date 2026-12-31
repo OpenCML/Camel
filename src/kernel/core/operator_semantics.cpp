@@ -9,6 +9,7 @@
 
 #include "camel/core/operator_semantics.h"
 #include "camel/core/operator_names.h"
+#include "camel/core/resource_semantics.h"
 
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"

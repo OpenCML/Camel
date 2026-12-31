@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/core/type/members.h"
+#include "camel/core/resource_semantics.h"
 
 #include "camel/core/type/collection.h"
 #include "camel/core/type/composite/array.h"

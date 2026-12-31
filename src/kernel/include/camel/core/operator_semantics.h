@@ -48,7 +48,7 @@
 #pragma once
 
 #include "camel/core/index_semantics.h"
-#include "camel/core/resource_semantics.h"
+#include "camel/core/resource_types.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/base.h"
 

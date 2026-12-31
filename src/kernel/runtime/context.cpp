@@ -31,6 +31,7 @@
 #include "camel/core/module/introspect.h"
 #include "camel/core/module/source_loader.h"
 #include "camel/core/module/userdef.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/symbol.h"
 #include "camel/core/tags.h"

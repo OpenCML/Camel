@@ -6,6 +6,7 @@
  */
 
 #include "const_eval_call.h"
+#include "camel/core/resource_semantics.h"
 
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/operator_table.h"

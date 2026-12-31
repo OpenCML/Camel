@@ -6,6 +6,7 @@
  */
 
 #include "camel/runtime/operator_instance.h"
+#include "camel/core/resource_semantics.h"
 
 #include "camel/runtime/draft.h"
 #include "camel/runtime/reachable.h"

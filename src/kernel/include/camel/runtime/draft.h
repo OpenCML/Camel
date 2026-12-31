@@ -28,7 +28,7 @@
 #include "camel/core/context/frame.h"
 #include "camel/core/oper_shape.h"
 #include "camel/core/operator.h"
-#include "camel/core/resource_semantics.h"
+#include "camel/core/resource_types.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_flags.h"
 #include "camel/runtime/graph_refs.h"

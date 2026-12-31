@@ -31,7 +31,7 @@
 #pragma once
 
 #include "camel/core/func.h"
-#include "camel/core/resource_semantics.h"
+#include "camel/core/resource_types.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/composite/composite.h"
 #include "camel/core/type/typevalue.h"

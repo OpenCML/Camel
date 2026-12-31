@@ -24,6 +24,7 @@
  */
 
 #include "camel/facts/core_kinds.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/facts/registration.h"
 
 #include "camel/core/rtdata/base.h"

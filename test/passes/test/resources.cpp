@@ -6,6 +6,7 @@
  */
 
 #include "resources.h"
+#include "camel/core/resource_semantics.h"
 
 #include "camel/core/operator_table.h"
 #include "camel/core/type/base.h"

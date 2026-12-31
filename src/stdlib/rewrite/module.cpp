@@ -16,6 +16,7 @@
  * `__fact`) have no callable Camel name, so they stay exported from here.
  */
 
+#include "camel/core/resource_semantics.h"
 #include "camel/core/rtdata/axis.h"
 #include "camel/core/type/native.h"
 #include "checkreport.h"

@@ -15,6 +15,7 @@
  */
 
 #include "camel/passes/test/commit_checks.h"
+#include "camel/core/resource_semantics.h"
 
 #include "../std/cxx/opt/generic/rewrite.h"
 #include "camel/core/ref.h"
@@ -24,6 +25,7 @@
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/execute/pass/base.h"
 #include "camel/execute/pass/registration.h"

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/core/type/composite/stream.h"
+#include "camel/core/resource_semantics.h"
 
 #include "camel/core/mm.h"
 #include "camel/core/type/composite/func.h"

@@ -32,6 +32,7 @@
 #include "camel/core/context/frame.h"
 #include "camel/core/rtdata.h"
 #include "camel/core/rtdata/foreign.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/execute/fault_inputs.h"
 #include "camel/profile/build_mode.h"
 #include "camel/profile/counters.h"
