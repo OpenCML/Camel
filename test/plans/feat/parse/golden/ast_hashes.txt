@@ -1286,7 +1286,9 @@ fe49156bdbd1177e ok test/cases/compile/function_values/called_value_is_not_a_fun
 cde7ca1ce4ab4d69 ok test/cases/compile/function_values/let_named_function.cml
 3758fd769c5a2f25 ok test/cases/compile/function_values/literal_operator_name.cml
 e5859a630cd3d2e0 ok test/cases/compile/function_values/literal_unknown_name.cml
+d1768c8d7723fe41 ok test/cases/compile/function_values/loop_state_function_captures_previous.cml
 ccd949ec30fff781 ok test/cases/compile/function_values/map_callback_not_same_type.cml
+4b35a435ed441ec7 ok test/cases/compile/function_values/mutual_capture_two_states.cml
 599518415a05d6d4 ok test/cases/compile/function_values/nested_function_value.cml
 feadd2b8446e99bc ok test/cases/compile/function_values/operator_name_has_a_graph.cml
 03de179e0edd4aa9 ok test/cases/compile/function_values/partial_application_span.cml

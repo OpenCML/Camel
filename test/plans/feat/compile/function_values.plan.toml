@@ -221,3 +221,19 @@ case = "../../../cases/compile/function_values/operator_name_has_a_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_stdout_contains = ["label=\"std:struct/len_str\", type=\"OPER\"", "type=\"CALL\", value_type=\"void\""]
 timeout_ms = 20000
+
+[[tests]]
+name = "function_values.loop_state_function_captures_previous"
+desc = "The loop state is a function: each round's closure captures the previous round's function, the rounds give x+1, x+2, x+3 and the last function called with 10 gives 13. The bind fills its closure before the caller writes the result slot, so the capture reads the function from before the round; in the current layouts the result slot is not a capture's source, so this case and the next pass on the tree before the change too."
+case = "../../../cases/compile/function_values/loop_state_function_captures_previous.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_exact = "13\n"
+
+[[tests]]
+name = "function_values.mutual_capture_two_states"
+desc = "Two function states capture each other: each round's new f captures the previous g and its new g captures the previous f. After three rounds f3(10) is 23 and g3(10) is 42; the captures are read before the round's results are written."
+case = "../../../cases/compile/function_values/mutual_capture_two_states.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_exact = "23 42\n"

@@ -159,8 +159,10 @@ inline slot_t constructOf(camel::core::context::Frame &frame, const Bytecode &bc
     if (nargs.empty()) {
         const auto *bindTarget =
             *reinterpret_cast<const camel::execute::BindTarget *const *>(bc.extra2());
+        // The caller writes `bc.result` after this returns (gotovm, the JIT helper), so the
+        // captures are read from the frame before the result slot holds the new function.
         return camel::core::rtdata::toSlot(
-            camel::execute::makeBoundFunction(*bindTarget, frame, bc.wargs(), bc.result));
+            camel::execute::makeBoundFunction(*bindTarget, frame, bc.wargs()));
     }
     Type *type = bc.extra()->pType;
     auto *fillSlots =
