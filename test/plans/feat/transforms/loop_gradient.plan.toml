@@ -130,6 +130,8 @@ expect_output_contains = ["(12.0, 0)"]
 name = "loop_gradient.struct_weight"
 desc = "A loop that reads a struct weight in every round (`s * m.w + t` and `t + m.v`, two states with a tangent each, rounds decided by `s < limit`): the cotangent of `m` is a struct, the sum over the rounds of what each round sends to each member. The library's gradient is the engine's and a central difference's, member by member."
 case = "../../../cases/compile/transforms/loop_struct_weight_gradient.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_output_contains = ["fd_agrees=true true", "library_agrees=true true"]
 expect_output_not_contains = ["agrees=false"]
 
