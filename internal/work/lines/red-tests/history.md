@@ -1346,3 +1346,6 @@ odeBlockedByFaultFrom 改每次调用带 visited 的迭代遍历（保持 marked
 ## 2026-12-31T17:45+08:00 **D-1231-145 规矩：取消/未跑完的运行，已出的红也要在交回里单列**
 - 决策者定：运行被取消或没跑完（`-Cancel`、超时截断、中途停），**已经出来的红也要在交回里单列**，写明“未跑完”（红名/读数、停在哪一步）；合并位编批前看到“有取消的运行、没列已出的红”就退回；只靠交回文字，不加检查工具。已写入 `internal/work/README.md` 并发各车道与两个合并位；已回执 D-145。1330 车道的答复（选中且开跑、取消前已出 12 条红未在交回里报）被确认选测没问题，问题只在取消后未单列已出红。
 - D-145 另：P184 头文件牵连第二段归空出的 lane-stream-s3-fuse（卡 C-1216-1347，已起枝 `lane/C-1216-1347-header-includes-2`）；1346 等 1265 落点后随 1291 车道顺做；1341 由决策者子代理摸底、路线定了再派。
+
+## 2026-12-31T17:44+08:00 **428 verdict: new red and new crash（32 新红=16 归属+16 新增；4 新 crash）**
+- job `20261231-092035-65818f32`，钉 `65818f32aa`，无 `--publish`；11082/60/32/4；gpu 0；known 52；1/1 timeout 绿。A 16=1342/1343/1344；B 16=`compositions.grad_of_grad_quartic`(2)、`jvp_closure_call.tuple_closure_pair_same_signature`(4，同时 4 crash)、`lifted_member_call`(6)、`modules.autodiff_library_reverse autodiff.refuses_nested_grad`(4)。D-140：新红不进表；428 不发布；429 不能起；B+crash 待决策者定卡。

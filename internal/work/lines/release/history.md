@@ -1627,3 +1627,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - 427（job `20261231-080254-15579c03`，钉 `15579c037b`，28m05s，verdict no new red；records 落 `228659686ecf`）；427 的每日整树 daily-all **not due**（12-30 记录 17.4h<20h）；427 不含 1301/1330/1154/1281/1279。
 - 第五批 1281 落 `760e45`（p2 `2d9d30112d85`）；第六批 1279 落 `65818f32aa`（p1 `9ad20156fe` 撤表后尖、p2 `6bc6c1056f`）；428 钉 `65818f32aa`、**不带 `--publish`**、job `20261231-092035-65818f32`，只为列全新红（16 条 1342/1343/1344）；修完 16 条起 429 发布；D-140：相对 develop 新红不入卡表（卡表只登记 develop 上本有红），44f5 的 16 行撤（9ad2015）。
 - 12-30 整树 daily-all 的 8 条慢红仍待下一趟 daily-all 后按家族开卡/核（427 的 not due）；428 不发布故无 daily-all。D-142：余下合并不等 428；seat-1 空着编 1338/1317、16 条三笔优先。
+
+## 2026-12-31T17:44+08:00 **428 verdict: new red and new crash（32 新红 + 4 新 crash；未发布）**
+- job `20261231-092035-65818f32`，钉 `65818f32aa`，未 `--publish`；phase done 21m28s；**11082 cases / 60 red / 32 new / 4 new crash**；gpu 0 新；known 52；1/1 timeout 重跑绿；记录 `2026-12-31-promotion-428-reds.tsv`。
+- 32 新红：**A 已归属 16** = 1342 blocks×4、1343 callback×8、1344 unwrap×4；**B 另 16** = `compositions.grad_of_grad_quartic` fvm/nvm（2）、`jvp_closure_call.tuple_closure_pair_same_signature` fvm/jit/nvm/prl（4，**同时 4 new crash**）、`lifted_member_call` 6（hessian_of_a_quadratic、nest_cube、nest_quartic、nest_square、nested_grad_min、nested_grad_through_a_binding）、`modules.autodiff_library_reverse autodiff.refuses_nested_grad` fvm/jit/nvm/prl（4）。
+- 428 未发布（D-140：新红不进表、不发布）；429 不能起（32 新红 + 4 新 crash）；无 daily-all。B 组+crash 待决策者定卡/归属；候选 1281(760e)/1279(65818f)/1330-1154(0c485)。
