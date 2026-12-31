@@ -549,7 +549,7 @@ class EdgeChecker {
     /// graph reading, so a call inside it has the same gap. The compiled program is checked again
     /// once the tables are attached (`validateRuntimeGraphCalls`, after `buildEnvTables`), where
     /// every call resolves; until then what a wait is is not judged here (the tolerance
-    /// `checkSyncChainForks` takes of a by-name call).
+    /// `checkSyncChainForks` takes of every node that may read resources).
     bool readingsComplete() const { return program_.envTables() != nullptr; }
 
     /// Whether a node of this kind can have accesses of its own or of the regions it owns, which
@@ -744,23 +744,16 @@ class EdgeChecker {
                     continue; // a block value, a read or an inlined effect waits but continues no
                               // chain
                 }
-                // A direct call's callee is a by-name reference. The encoder checks the structure
-                // before the program's environment table is attached, so a call there has no
-                // footprint to read: its wait on a write and its chain place look alike, and its
-                // resources are empty rather than read-only. The compiled program is checked again
-                // once the table is attached (`validateRuntimeGraphCalls`, after `builder_env`),
-                // where the call resolves; a call that cannot be followed here is not counted as
-                // one of the statements that follow `pred`.
-                if (user->kind == GCNodeKind::Func && program_.envTables() == nullptr) {
-                    continue;
-                }
-                // The same tolerance for the predecessor: a by-name call that writes a resource a
-                // later statement reads has an edge to that reader which is only the reader's
-                // wait, and before the tables are attached the call reads as touching nothing, so
-                // the wait looks like a second statement following the call. What the call
-                // touches is read again once the tables are attached.
-                if ((pred->kind == GCNodeKind::Func || pred->kind == GCNodeKind::Call) &&
-                    program_.envTables() == nullptr) {
+                // Before the program's environment tables are attached, what a node reads is not
+                // known: a by-name call has no footprint yet, and a node that owns regions has no
+                // accesses through them yet (`mayReadResources` is what an incomplete reading is
+                // missing). Its wait on a write and its chain place then look alike, so an edge to
+                // or from such a node is not counted as a second statement following the other
+                // until the tables are attached (`readingsComplete`): the program is checked
+                // again after `builder_env` (`validateRuntimeGraphCalls`), where the call and the
+                // region resolve. An edge whose ends touch no resource is judged here.
+                if (!readingsComplete() &&
+                    (mayReadResources(user->kind) || mayReadResources(pred->kind))) {
                     continue;
                 }
                 if (controlBlockOf(edgeUser) != controlBlockOf(edgePred)) {
