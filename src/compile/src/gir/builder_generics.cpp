@@ -3806,6 +3806,12 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         const TypeCode code = expr->data()->type()->code();
         return code != TypeCode::Ref && code != TypeCode::Void;
     };
+    // A binding the fill below rewrites takes a clause the checker's copy of the instance was not
+    // checked at: the copy's nodes, and every node the builder makes from their types, still name
+    // the open clause the record states. The instance is then the builder's own, built at the
+    // bindings the fill writes (the record still states the bindings; only the checked copy is
+    // requested at them), while an unfilled record still builds the copy the checker made.
+    bool recordedBindingsFilled = false;
     if (recordedBindingsUsed) {
         bindings = *recordedBindings;
         // A function type the record states without a clause takes the clause the argument's
@@ -3828,7 +3834,9 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                 if (published == nullptr) {
                     continue;
                 }
-                entry.second = recordedType(entry.second, published);
+                Type *filled           = recordedType(entry.second, published);
+                recordedBindingsFilled = recordedBindingsFilled || filled != entry.second;
+                entry.second           = filled;
                 break;
             }
         }
@@ -4389,12 +4397,41 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     for (auto &entry : valueBindings) {
         bindings.push_back(std::move(entry));
     }
-    // The instance the record names, when the checker made its copy: its key, its concrete type
-    // and its checked body are the checker's, and the builder builds that copy instead of
-    // computing its own key and asking the checker for another. A round's answer states the copy
-    // alone; the record's key and type stand for the last round walked.
+    // The instance the record names, when the checker made its copy at the bindings this call
+    // builds: its key, its concrete type and its checked body are the checker's, and the builder
+    // builds that copy instead of computing its own key and asking the checker for another. A
+    // round's answer states the copy alone; the record's key and type stand for the last round
+    // walked. A binding the fill rewrote no longer binds the instance the copy was made at; the
+    // same holds where the record's bindings come from a later walk of the site than the copy
+    // does: the record's `bindings` are the last resolution's, while its key, type and copy were
+    // written by the walk that requested the instance (the checker walks a body again with the
+    // types the builder published). The copy answers this call only when the concrete type its
+    // own signature gives is the type these bindings make; otherwise the builder computes the
+    // key and the type from the bindings and asks the checker for the copy at them.
     RecordedInstance recordedInstance;
-    const bool hasRecordedInstance = recordedBindingsUsed && recordedBody != nullptr;
+    bool hasRecordedInstance =
+        recordedBindingsUsed && recordedBody != nullptr && !recordedBindingsFilled;
+    if (hasRecordedInstance && recordedRound == nullptr) {
+        FunctionType *concrete = instantiateFunctionType(tmpl->funcType, bindings, &extents);
+        if (concrete != nullptr && !genericValueParameters.empty()) {
+            std::vector<std::pair<std::string, Type *>> overrides;
+            overrides.reserve(genericValueParameters.size());
+            for (const GenericValueParameter &parameter : genericValueParameters) {
+                overrides.emplace_back(parameter.name, parameter.parameterType);
+            }
+            concrete = withConcreteGenericValueParameters(concrete, overrides);
+        }
+        const FunctionType *recordedInstanceType =
+            recorded->instanceType != nullptr ? tt::as_ptr<FunctionType>(recorded->instanceType)
+                                              : nullptr;
+        // The checker records the instance's signature without the resource clauses a
+        // function-type binding carries: the pure clause of the binding is not part of the type
+        // the instance's declaration gives. What the bindings make has to agree with the
+        // recorded instance in its types alone.
+        hasRecordedInstance =
+            concrete != nullptr && recordedInstanceType != nullptr &&
+            camel::core::type::typeEqualsIgnoringResources(recordedInstanceType, concrete);
+    }
     if (hasRecordedInstance) {
         recordedInstance.body = recordedBody;
         if (recordedRound == nullptr) {
