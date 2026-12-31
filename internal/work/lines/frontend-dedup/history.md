@@ -1269,3 +1269,12 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 
 ## 2026-12-31T20:22+08:00 D-1231-169：新卡 C-1216-1360（条件结果两份枚举并一份）；排本车道现活之后、不急
 - 决策者派：[frontend-dedup] `ConditionProblem::Kind`（typed_tree.h）是 `WhenOutcome`（builder_types.h）的抄本，`builder_call.cpp` 用一个 switch 逐项翻译。并成一个枚举：检查器写、建图器读，switch 删掉。口径：按各线次序排、不停在做的活；1209 交回后同一条车道接着做，不急——**1209 已停损（12-30 19:55 并入 1235）**，故本卡排在 lane-fmt 现活（1339 → 1235/481/482）之后；已开卡 C-1216-1360（do 112 字）并告 lane-fmt。
+
+## 2026-12-31T20:35+08:00 关卡 C-1216-1360（3c73a23188）：已随 P170/1338 落 3c73a23188：WhenOutcome 唯一声明移进 typed_tree.h，ConditionProblem::Kind/ConditionAnswer 删，builder_call 翻译 switch 删（21 处改 OracleAnswer）
+
+## 2026-12-31T20:40+08:00 1339 四修交回 @0de88c21f9（-Changed NEW 0；四后端 127/127 原两红转绿）；1360 关（P170 已落）
+- lane-fmt：T 上换底，尖 **`0de88c21f9`**（`4ad7626777`+`0de88c21f9`，range-diff 两笔 `=`，8 文件 +532/−543 合 −11；树净、未推）；当前 integration 55c2d6bf4c（仅 docs/internal），merge-tree `a7d44ebb4ac0` exit 0。
+- 四项：① checker `ruleSetShapesOfExpr` 唯一、`ruleSetValue` 进记录、builder `resolveDependentSignature` 读记录；`compileTimeRuleSetOf`/`ruleSetNamesOfData`/`literalRuleSetOf` 同笔删；concat 按记录选中算子身份。② 实参 `staticArg` 逐参记录、builder 读；删 `callStaticsFor`、去 `uriOfCallForm` 猜测；`arrayStaticsOfNode` 填 constas/常量洞、计算元素有记录。③ 两段图签名循环并为 `graphSignatureForSelectedCall`。④ 折叠值进 call/实参/数组记录，嵌套不逐层重算；余留仅编译器造输入读已建节点/字面（报备，非 checker 推断副本）；`resolveDependentSignature` 无记录即 continue。
+- 读数：`-Changed -Backends all` run `20261231_200556_44484_qtfg`，对 427 `[NEW] 0`（10 后端；6464/6447/5/12；5 红全 427：transforms×3、opt×1、tiles×1；无 1356 族红）；四后端 constas,match run `20261231_202257_44456_ga88` 127/127/0，原两红转绿（`constas_with_any_position.*`、`match.generic_variable_rule_set_metric_passed_is_refused.*`）；图/诊断逐例、AST/traces/guards、doc-links 齐；规则 29 无 `.cml`/期望/说明改动；规则 30 旧路同笔删。④ 51 单位 6 轮（不含 probe_batch；旧页 52 分母已更正）：终枝高负载（load1m 中位 62.68）CPU 7306.6/7328.8/8038.1 ms、墙钟 14560.4/14930.1/17823.0；换底前安静 6 轮（11a838，load 19.93）CPU 6503.3/6575.3/6634.8、墙钟 6555.1/6620.6/6712.6；安静下 current vs after +0.9%（无可分辨变化/无冷编收益）；高负载 +9.7%，同窗 load 62.52/32 comparable=false。安装/结果留宿主 `~/camel-work/.tmp/C-1216-1339/`。
+- addArm 半按 D-153 未入本枝（1348 仍在跑，等指令）；task-22 四修按卡关。**入批十二**。
+- **C-1216-1360 关（commit 3c73a23188）**：D-169 派的“ConditionProblem::Kind 与 WhenOutcome 并一份”已由 P170 随 1338 落（批八）；同物重复，不再派；本线仍一条车道。
