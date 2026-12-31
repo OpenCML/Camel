@@ -6,7 +6,9 @@ import fs from 'node:fs'
 
 const WANT = {
     'compositions.grad_vmap_f': [2, 4, 6],
+    'compositions.grad_vmap_f_loop': [6, 12, 18],
     'compositions.vmap_grad_f': [2, 4, 6],
+    'compositions.vmap_grad_f_loop': [6, 12, 18],
     'compositions.jvp_vjp_f': [1, 2, 3],
     'compositions.grad_vjp_g_linear': [2, 2, 2, 2],
 }

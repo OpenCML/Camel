@@ -3102,6 +3102,7 @@ ba2d36782ae5fb7f ok test/cases/compile/transforms/vmap_each_round_tuple.cml
 9bc64c39be1e1639 ok test/cases/compile/transforms/vmap_loop_count_from_row.cml
 d6ab12138438a889 ok test/cases/compile/transforms/vmap_loop_to_each_collect.cml
 c96576c4d34f572d ok test/cases/compile/transforms/vmap_loop_to_each_keep.cml
+d789aab07a4307e1 ok test/cases/compile/transforms/vmap_loop_to_each_pair.cml
 25b8fba918c621b1 ok test/cases/compile/transforms/vmap_loop_to_each_zero.cml
 903eb99b1c8c3f29 ok test/cases/compile/transforms/vmap_matmul.cml
 0c72ad31074fdeec ok test/cases/compile/transforms/vmap_n2_batch_vs_loop.cml
@@ -6459,6 +6460,7 @@ add4bd87b3a4781d ok test/cases/trans/compositions/grad_vjp_g_linear.cml
 14ba04a7eb1fc737 ok test/cases/trans/compositions/grad_vjp_g_runtime_choice.cml
 c529d085403c7e4f ok test/cases/trans/compositions/grad_vjp_g_runtime_if.cml
 9882fb107f754f3d ok test/cases/trans/compositions/grad_vmap_f.cml
+30aeab61b9fc098d ok test/cases/trans/compositions/grad_vmap_f_loop.cml
 b1765e2213a31308 ok test/cases/trans/compositions/hessian_of_a_quadratic.cml
 4be1da55b584714d ok test/cases/trans/compositions/hessian_with_an_int_with.cml
 0e5447acd293add6 ok test/cases/trans/compositions/jvp_recursive_self_pass.cml
@@ -6469,6 +6471,7 @@ b4ae013e36b77c0d ok test/cases/trans/compositions/pullback_of_a_sum_of_squares.c
 0f50590c76f37dbd ok test/cases/trans/compositions/pullback_read_at_a_cotangent.cml
 5ade8562ba8803c9 ok test/cases/trans/compositions/vjp_single.cml
 841c965699381121 ok test/cases/trans/compositions/vmap_grad_f.cml
+6d21833dd5ed9fb4 ok test/cases/trans/compositions/vmap_grad_f_loop.cml
 49858989770fa285 ok test/cases/trans/cpp/abs_smallest_int.cml
 822833dee3105bdc ok test/cases/trans/cpp/arg_axis_rank.cml
 a359d888499691ed ok test/cases/trans/cpp/array_compare.cml

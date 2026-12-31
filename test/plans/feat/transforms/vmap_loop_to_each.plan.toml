@@ -82,6 +82,12 @@ case = "../../../cases/compile/transforms/vmap_loop_to_each_zero.cml"
 expect_stdout_contains = ["rows 4x0", "lens [0, 0, 0, 0]"]
 
 [[tests]]
+name = "vmap_loop_to_each.pair"
+desc = "A collecting loop read through `jvp` carries a pair of arrays as its state (the value and its tangent) beside the histories of both: `vmap` splits the pair into one EACH per array, drops the unread histories, and lifts on the batch's rows. Both blocks are `3x3` and equal the row-wise `jvp` of the same function (`maxdiff 0.0`), on all four backends."
+case = "../../../cases/compile/transforms/vmap_loop_to_each_pair.cml"
+expect_stdout_contains = ["rows 3x3 3x3", "maxdiff 0.0 0.0"]
+
+[[tests]]
 name = "vmap_each_source.plain_and_kept"
 desc = "A user-written `each` under `vmap` takes the same path as the rewrite's: the plain repetition and the one whose condition reads the element are both `[4, 3]` and equal the row-wise `map` of the same function (`maxdiff 0.0`), on all four backends."
 case = "../../../cases/compile/transforms/vmap_each_source.cml"

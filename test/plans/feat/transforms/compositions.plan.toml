@@ -26,6 +26,20 @@ backends_agree = ["exit_code", "stdout_normalized"]
 verify_script_path = "./verify/gradient_values.mjs"
 
 [[tests]]
+name = "compositions.grad_vmap_f_loop"
+tier = "slow"
+desc = "grad(vmap(f)) with a collecting loop inside f, f(x) = sum([x*x for i in 0..3]), at x = [1, 2, 3]: f(x) = 3*x*x, so the gradient of sum_j f(x_j) is [6, 12, 18]."
+case = "../../../cases/trans/compositions/grad_vmap_f_loop.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+verify_script_path = "./verify/gradient_values.mjs"
+known_fail = ["nvm", "fvm", "jit", "prl"]
+known_fail_owner = "rules and vmap remainder (the array-sum derivative, the stated-extent laws `vmap` needs, and the reduction loop with its tape)"
+known_fail_reason = "`loop_to_each` now lifts the collecting loop inside `jvp_of_f` (a pair of arrays as the state), but `sum(ys)` over an array is the `array:sum_f` kernel, which has no forward rule: its tangent is still the lifted `#impl` fold, so `jvp_of_f` calls the helper `jvp_of_array::sum<f32>`. `vmap` refuses that call by name (no rule for `array:elements`, then for the helper), and `split`'s forward half refuses the fold's reduction loop, whose state is a scalar beside a tape that reads it (`the state the loop carries is not an array or a tuple of arrays`). A jvp rule for `array:sum_f` cannot be filed the way the `vmap` array rules are: the rule instance's loaded body `array::sum64<f32>` names a prelude `fold` closure in its environment table and cannot be published (`rule_templates.cpp`, the function values of the instance's loaded bodies). Even then `vmap` would need laws for `tensor:shape`, `tensor:sum_stated` and `tensor:full` beside the jvp/transpose rules that follow `sum_stated`."
+known_fail_ends_when = { prints = "6.0" }
+known_fail_note = "the expected gradient is 6, 12, 18; the current tree refuses by name before a back end is chosen, with a non-zero exit and empty stdout."
+
+[[tests]]
 name = "compositions.vmap_grad_f"
 tier = "slow"
 desc = "vmap(grad(f)) with the same f and the same batch: [2, 4, 6] again, bit for bit the same as grad(vmap(f)) -- swapping the two axes must not change the answer."
@@ -33,6 +47,20 @@ case = "../../../cases/trans/compositions/vmap_grad_f.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 verify_script_path = "./verify/gradient_values.mjs"
+
+[[tests]]
+name = "compositions.vmap_grad_f_loop"
+tier = "slow"
+desc = "vmap(grad(f)) with the same collecting loop and the same batch: [6, 12, 18] again, bit for bit the same as grad(vmap(f)) with the loop."
+case = "../../../cases/trans/compositions/vmap_grad_f_loop.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+verify_script_path = "./verify/gradient_values.mjs"
+known_fail = ["nvm", "fvm", "jit", "prl"]
+known_fail_owner = "rules and vmap remainder (the array-sum derivative, the stated-extent laws `vmap` needs, and the reduction loop with its tape)"
+known_fail_reason = "The loop that collects `w*w` is lifted by `loop_to_each`, but the forward half of `grad(f)` (`split_of_jvp_of_f__first_with_as_param_forward`) still contains the forward loop of `array:sum`'s `#impl` fold: its state is a scalar (`float` `s`) beside the tape that reads `s` every round, so `loop_to_each` refuses it by name (`the state the loop carries is not an array or a tuple of arrays`). The fold is there because `array:sum_f` has no jvp rule; filing one is a rules-line change (the rule instance's loaded body `array::sum64<f32>` cannot be published, and `vmap` would then need the stated-extent laws)."
+known_fail_ends_when = { prints = "6.0" }
+known_fail_note = "the expected gradient is 6, 12, 18; the current tree refuses by name before a back end is chosen, with a non-zero exit and empty stdout."
 
 [[tests]]
 name = "compositions.jvp_vjp_f"
