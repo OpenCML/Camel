@@ -1,0 +1,45 @@
+// `describe` hands back reachable graphs as plain records and arrays: nodes name each other by
+// index in the same graph, a call names its callee by index in `graphs`, and no value is an
+// identity. The records are passed to another function as ordinary data.
+import { describe, GraphFact, GraphFacts, NodeFact, RegionFact, Effects } from graph
+import std
+
+func helper(x: int) => int {
+    return x + 1
+}
+
+#std::noinline
+func f(x: int) => int {
+    return helper(x) * 2
+}
+
+func node_total(facts: GraphFacts) => int {
+    var total = 0
+    loop for i in 0 .. len(facts.graphs) do {
+        total += len(facts.graphs[i].nodes)
+    }
+    return total
+}
+
+func print_graph(g: GraphFact, gi: int) sync {
+    println(`G ${gi} params=${g.params} exit=${g.exit ?? -1} regions=${len(g.regions)} nodes=${len(g.nodes)}`)
+    loop for r in 0 .. len(g.regions) do {
+        let region: RegionFact = g.regions[r]
+        println(`R ${gi} ${r} ${region.owner ?? -1} ${region.role}`)
+    }
+    loop for i in 0 .. len(g.nodes) do {
+        let n: NodeFact = g.nodes[i]
+        let e: Effects = n.effects
+        println(`N ${gi} ${i} | ${n.kind} | ${n.op ?? '-'} | ${n.value_type} | ${n.region} | ${n.value ?? '-'} | ${n.inputs} | ${n.with_inputs} | ${n.waits} | ${n.order} | ${n.callee ?? -1} | ${e.external} | ${e.writes_variables} | ${e.may_fault} | ${e.may_not_terminate} | ${n.movable} | ${n.may_fault} | ${n.tags}`)
+    }
+}
+
+func main() sync {
+    let facts: GraphFacts = describe(f)
+    println(`TAGS ${facts.tags}`)
+    println(`GRAPHS ${len(facts.graphs)}`)
+    loop for gi in 0 .. len(facts.graphs) do {
+        print_graph(facts.graphs[gi], gi)
+    }
+    println(`NODES ${node_total(facts)}`)
+}

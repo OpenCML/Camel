@@ -1,0 +1,30 @@
+// An edit block that makes no edit hands back the function it was given: no check, no recompile
+// and no new graph version. `same` reads the graph identity natively, without a view block.
+import { same, nodes, inputs, op, op_name, replace, Node } from graph
+
+func f(x: int) => int {
+    return (x + 0) * 2
+}
+
+func g(x: int) => int {
+    return (x + 0) * 2 + 1
+}
+
+func is_add(n: Node) => bool {
+    return match op(n) {
+        case null => false
+        case o => op_name(o) == 'std:op/add_l'
+    }
+}
+
+func main() sync {
+    let untouched = (edit d from f { }) !! f
+    let read_only = (edit d from f { let n = len(nodes(d)) }) !! f
+    let changed = (edit d from f {
+        let adds = nodes(d)->filter<is_add>
+        replace(adds[0], inputs(adds[0])[0])
+    }) !! f
+    println(same(untouched, f), same(read_only, f))
+    println(same(changed, f), same(f, g))
+    println(same(f, f))
+}

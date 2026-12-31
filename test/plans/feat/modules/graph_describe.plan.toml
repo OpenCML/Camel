@@ -1,0 +1,183 @@
+id = "modules.graph_describe"
+order = 931
+tier = "fast"
+tags = ["feat", "modules", "graph", "facts"]
+desc = "The data reads outside a block: an edit that changes nothing hands back its function (`same`), and `describe` hands reachable graphs to plain data, node facts referring to one another by index. `same` replaces the view-based `same_function`; `describe` is the one traversal from which whole-graph analyses read nodes, regions, edges, callees and per-node facts."
+
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+expect_exit = 0
+
+[[tests]]
+name = "no_op_edit_returns_original"
+desc = "An `edit` block with an empty body, or one that only reads the draft, is the function it was given: `same` is true and no graph version is made. An edit that replaces a node is a different graph, and two declarations with equal-looking bodies are different functions. `same` reads graph identity directly, without a view block, on all four back ends."
+case = "../../../cases/modules/graph_describe/no_op_edit_returns_original.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_exact = "true true\nfalse false\ntrue\n"
+
+[[tests]]
+name = "describe_reachable"
+desc = "`describe(f)` returns plain `GraphFacts`: the function's own graph at index 0 and its reachable callee after it, each graph with parameter and exit node indices, regions with their owner node and role, and one node record per node in canonical order with kind, operator, value type, region, scalar value, edge indices (`inputs`, `with_inputs`, `waits`, `order`), callee graph index, per-node effects, movability, fault bit and tags. Every index is inside the array it names; the call to `helper` names graph 1; the record is passed to another function as ordinary data. The function's declaration tags are carried at the top. The same reading is taken on all four back ends."
+case = "../../../cases/modules/graph_describe/describe_reachable.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stdout.split('\n').map((line) => line.trim()).filter((line) => line !== '')
+  const parseList = (text) => {
+    const m = /^\[(.*)\]$/.exec(text)
+    assert(m, `not an array: ${text}`)
+    return m[1].trim() === '' ? [] : m[1].split(',').map((part) => part.trim())
+  }
+  const parseNums = (text) => parseList(text).map(Number)
+  const tagsLine = lines.find((line) => line.startsWith('TAGS '))
+  assert(tagsLine, 'no TAGS line')
+  const tags = parseList(tagsLine.slice(5))
+  assert(tags.length === 1 && tags[0].includes('noinline'), `function tags: ${JSON.stringify(tags)}`)
+  assert(lines.includes('GRAPHS 2'), 'the reachable set is f and helper')
+
+  const graphs = []
+  const nodes = []
+  for (const line of lines) {
+    let m
+    if ((m = /^G (\d+) params=(\[.*?\]) exit=(-?\d+) regions=(\d+) nodes=(\d+)$/.exec(line))) {
+      graphs.push({ index: Number(m[1]), params: parseNums(m[2]), exit: Number(m[3]), regions: [], nodes: [] })
+    } else if ((m = /^R (\d+) (\d+) (-?\d+) (.+)$/.exec(line))) {
+      const g = graphs[Number(m[1])]
+      assert(g && g.index === Number(m[1]), `R line before its graph: ${line}`)
+      g.regions[Number(m[2])] = { owner: Number(m[3]), role: m[4] }
+    } else if ((m = /^N (\d+) (\d+) \| (.*)$/.exec(line))) {
+      const g = graphs[Number(m[1])]
+      assert(g, `N line before its graph: ${line}`)
+      const f = m[3].split(' | ')
+      assert(f.length === 17, `node ${m[1]}/${m[2]} has ${f.length} fields: ${line}`)
+      const node = {
+        graph: Number(m[1]), index: Number(m[2]), kind: f[0], op: f[1], type: f[2], region: Number(f[3]),
+        value: f[4], inputs: parseNums(f[5]), withInputs: parseNums(f[6]), waits: parseNums(f[7]),
+        order: parseNums(f[8]), callee: Number(f[9]), external: f[10], writesVariables: f[11],
+        effectsMayFault: f[12], mayNotTerminate: f[13], movable: f[14], mayFault: f[15],
+        tags: parseList(f[16]),
+      }
+      g.nodes[node.index] = node
+      nodes.push(node)
+    }
+  }
+  assert(graphs.length === 2, `graphs: ${graphs.length}`)
+  for (const g of graphs) {
+    assert(g.index >= 0 && g.index < graphs.length, `graph index ${g.index}`)
+    assert(g.params.length > 0, `graph ${g.index} has no parameter`)
+    assert(Array.isArray(g.regions) && g.regions.length > 0, `graph ${g.index} has no regions`)
+    assert(g.nodes.length > 0, `graph ${g.index} has no nodes`)
+    assert(g.exit === -1 || (g.exit >= 0 && g.exit < g.nodes.length), `graph ${g.index} exit ${g.exit}`)
+    for (const p of g.params) assert(Number.isInteger(p) && p >= 0 && p < g.nodes.length, `graph ${g.index} param ${p}`)
+    for (let r = 0; r < g.regions.length; r++) {
+      const region = g.regions[r]
+      assert(region, `graph ${g.index} region ${r} missing`)
+      assert(region.owner === -1 || (region.owner >= 0 && region.owner < g.nodes.length), `region ${r} owner ${region.owner}`)
+      assert(region.role.length > 0, `region ${r} role empty`)
+    }
+    for (const n of g.nodes) {
+      assert(n, `graph ${g.index} node missing`)
+      assert(n.graph === g.index, `node graph ${n.graph}`)
+      assert(n.kind.length > 0 && n.type.length > 0, `node ${g.index}/${n.index} kind/type empty`)
+      assert(n.region >= 0 && n.region < g.regions.length, `node ${g.index}/${n.index} region ${n.region}`)
+      assert(n.callee === -1 || (n.callee >= 0 && n.callee < graphs.length), `node ${g.index}/${n.index} callee ${n.callee}`)
+      for (const [name, list] of [['inputs', n.inputs], ['with_inputs', n.withInputs], ['waits', n.waits], ['order', n.order]]) {
+        for (const ref of list) assert(Number.isInteger(ref) && ref >= 0 && ref < g.nodes.length, `node ${g.index}/${n.index} ${name} ${ref}`)
+      }
+      for (const bit of [n.external, n.writesVariables, n.effectsMayFault, n.mayNotTerminate, n.movable, n.mayFault]) {
+        assert(bit === 'true' || bit === 'false', `not a bool: ${bit}`)
+      }
+      assert(Array.isArray(n.tags), `node tags not an array`)
+    }
+  }
+  const own = graphs[0]
+  const helper = graphs[1]
+  assert(own.nodes.some((n) => n.callee === 1), 'the own graph has no call naming graph 1')
+  assert(helper.nodes.every((n) => n.callee === -1), 'helper calls another graph')
+  assert(nodes.some((n) => n.value !== '-'), 'no scalar value was read')
+  const nodesLine = lines.find((line) => line.startsWith('NODES '))
+  assert(nodesLine, 'no NODES line')
+  assert(Number(nodesLine.slice(6)) === nodes.length, `node total ${nodesLine} vs ${nodes.length}`)
+}
+"""
+
+[[tests]]
+name = "describe_regions_edges"
+desc = "A branch's arm and condition regions name their owner nodes by index, a call through a function value carries the value in `with_inputs`, and two writes to the console carry a waits and an order edge; all index the same graph's arrays as the rest of `describe`. Every edge and region index stays inside its graph, callee indices stay inside `graphs`, and the with-inputs, waits and order edges are non-empty somewhere in the reachable set. All four back ends."
+case = "../../../cases/modules/graph_describe/describe_regions_edges.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stdout.split('\n').map((line) => line.trim()).filter((line) => line !== '')
+  const parseList = (text) => {
+    const m = /^\[(.*)\]$/.exec(text)
+    assert(m, `not an array: ${text}`)
+    return m[1].trim() === '' ? [] : m[1].split(',').map((part) => part.trim())
+  }
+  const parseNums = (text) => parseList(text).map(Number)
+  const graphs = []
+  const nodes = []
+  for (const line of lines) {
+    let m
+    if ((m = /^G (\d+) params=(\[.*?\]) exit=(-?\d+) regions=(\d+) nodes=(\d+)$/.exec(line))) {
+      graphs.push({ index: Number(m[1]), params: parseNums(m[2]), exit: Number(m[3]), regions: [], nodes: [] })
+    } else if ((m = /^R (\d+) (\d+) (-?\d+) (.+)$/.exec(line))) {
+      const g = graphs[Number(m[1])]
+      assert(g && g.index === Number(m[1]), `R line before its graph: ${line}`)
+      g.regions[Number(m[2])] = { owner: Number(m[3]), role: m[4] }
+    } else if ((m = /^N (\d+) (\d+) \| (.*)$/.exec(line))) {
+      const g = graphs[Number(m[1])]
+      assert(g, `N line before its graph: ${line}`)
+      const f = m[3].split(' | ')
+      assert(f.length === 17, `node ${m[1]}/${m[2]} has ${f.length} fields: ${line}`)
+      const node = {
+        graph: Number(m[1]), index: Number(m[2]), kind: f[0], op: f[1], type: f[2], region: Number(f[3]),
+        value: f[4], inputs: parseNums(f[5]), withInputs: parseNums(f[6]), waits: parseNums(f[7]),
+        order: parseNums(f[8]), callee: Number(f[9]), external: f[10], writesVariables: f[11],
+        effectsMayFault: f[12], mayNotTerminate: f[13], movable: f[14], mayFault: f[15],
+        tags: parseList(f[16]),
+      }
+      g.nodes[node.index] = node
+      nodes.push(node)
+    }
+  }
+  assert(graphs.length >= 2, `graphs: ${graphs.length}`)
+  let ownedRegions = 0
+  for (const g of graphs) {
+    assert(g.params.length > 0, `graph ${g.index} has no parameter`)
+    assert(g.regions.length > 0 && g.nodes.length > 0, `graph ${g.index} has no regions or nodes`)
+    for (const p of g.params) assert(Number.isInteger(p) && p >= 0 && p < g.nodes.length, `graph ${g.index} param ${p}`)
+    assert(g.exit === -1 || (g.exit >= 0 && g.exit < g.nodes.length), `graph ${g.index} exit ${g.exit}`)
+    for (const region of g.regions) {
+      assert(region, `graph ${g.index} has a missing region`)
+      assert(region.role.length > 0, `graph ${g.index} has an empty region role`)
+      if (region.owner !== -1) {
+        assert(region.owner >= 0 && region.owner < g.nodes.length, `graph ${g.index} region owner ${region.owner}`)
+        ownedRegions++
+      }
+    }
+    for (const n of g.nodes) {
+      assert(n, `graph ${g.index} has a missing node`)
+      assert(n.graph === g.index, `node graph ${n.graph}`)
+      assert(n.kind.length > 0 && n.type.length > 0, `node ${g.index}/${n.index} kind/type empty`)
+      assert(n.region >= 0 && n.region < g.regions.length, `node ${g.index}/${n.index} region ${n.region}`)
+      assert(n.callee === -1 || (n.callee >= 0 && n.callee < graphs.length), `node ${g.index}/${n.index} callee ${n.callee}`)
+      for (const [name, list] of [['inputs', n.inputs], ['with_inputs', n.withInputs], ['waits', n.waits], ['order', n.order]]) {
+        for (const ref of list) assert(Number.isInteger(ref) && ref >= 0 && ref < g.nodes.length, `node ${g.index}/${n.index} ${name} ${ref}`)
+      }
+      for (const bit of [n.external, n.writesVariables, n.effectsMayFault, n.mayNotTerminate, n.movable, n.mayFault]) {
+        assert(bit === 'true' || bit === 'false', `not a bool: ${bit}`)
+      }
+      assert(Array.isArray(n.tags), `node tags not an array`)
+    }
+  }
+  assert(ownedRegions > 0, 'the branch has no region with an owner node')
+  assert(nodes.some((n) => n.withInputs.length > 0), 'no call carries a with-input')
+  assert(nodes.some((n) => n.order.length > 0 || n.waits.length > 0), 'no node carries an order or waits edge')
+}
+"""
