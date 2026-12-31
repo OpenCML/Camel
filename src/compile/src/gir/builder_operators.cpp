@@ -1142,38 +1142,58 @@ node_handle_t Builder::overloadValueFor(
         const auto typed = explicitOperatorTypes_.find(node);
         const type_vec_t explicitTypes =
             typed == explicitOperatorTypes_.end() ? type_vec_t{} : typed->second;
-        const std::vector<StaticArg> statics(normTypes.size());
-        for (size_t i = 0; i < ops->resolvers().size(); ++i) {
-            const std::string &uri = ops->resolvers()[i].first;
-            const type::resolver_ptr_t &resolver = ops->resolvers()[i].second;
-            auto type = resolver->resolveForCall(
-                explicitTypes,
-                expected->exitType(),
-                withTypes,
-                normTypes,
-                statics);
-            if (!type || !(*type)->hasExitType() ||
-                !(*type)->exitType()->equals(expected->exitType())) {
-                continue;
+        // The checker chose the rule this name stands for in the position it is written
+        // (`apply(to_upper, s)`, `fold<max, 0>`): the record names the rule by group identity
+        // and URI with the signature the graph reads, and the rules are not asked again. A
+        // record that names no rule of the group (a position with no function type, a
+        // compiler-made value, a condition the checker left open) keeps the trial below.
+        bool recordNamesRule = false;
+        if (const GCT::TypedTree::TypedNode *valueTyped = typedRecordOf(origin);
+            valueTyped != nullptr && valueTyped->resolution != nullptr &&
+            valueTyped->resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected) {
+            const GCT::TypedTree::ResolvedOperator &selected =
+                valueTyped->selected.resolvedOperator;
+            if (selected.graphSignature != nullptr && !selected.uri.empty()) {
+                recordNamesRule = true;
+                if (const auto rule = resolveSelectedOperatorRule(ops, origin, selected)) {
+                    chosen = *rule;
+                }
             }
-            // The rule is one of the call's overloads only where its own `when` says so
-            // (design principles 6.4): a rule whose condition is false for these arguments
-            // cannot be the one the value means, so it is not a second candidate and the
-            // writing order of two declarations never decides (the same question
-            // the resolver answers for a call).
-            if (ruleVerdictForCall(
-                    resolver,
-                    ops->name(),
+        }
+        if (!recordNamesRule) {
+            const std::vector<StaticArg> statics(normTypes.size());
+            for (size_t i = 0; i < ops->resolvers().size(); ++i) {
+                const std::string &uri               = ops->resolvers()[i].first;
+                const type::resolver_ptr_t &resolver = ops->resolvers()[i].second;
+                auto type                            = resolver->resolveForCall(
+                    explicitTypes,
+                    expected->exitType(),
                     withTypes,
                     normTypes,
-                    nullptr,
-                    explicitTypes) != RuleVerdict::Applies) {
-                continue;
+                    statics);
+                if (!type || !(*type)->hasExitType() ||
+                    !(*type)->exitType()->equals(expected->exitType())) {
+                    continue;
+                }
+                // The rule is one of the call's overloads only where its own `when` says so
+                // (design principles 6.4): a rule whose condition is false for these arguments
+                // cannot be the one the value means, so it is not a second candidate and the
+                // writing order of two declarations never decides (the same question
+                // the resolver answers for a call).
+                if (ruleVerdictForCall(
+                        resolver,
+                        ops->name(),
+                        withTypes,
+                        normTypes,
+                        nullptr,
+                        explicitTypes) != RuleVerdict::Applies) {
+                    continue;
+                }
+                if (chosen) {
+                    return nullptr;
+                }
+                chosen = std::make_shared<OperatorIndex>(ops->name(), *type, uri, ops->operAt(i));
             }
-            if (chosen) {
-                return nullptr;
-            }
-            chosen = std::make_shared<OperatorIndex>(ops->name(), *type, uri, ops->operAt(i));
         }
         if (chosen) {
             explicitOperatorTypes_.erase(node);
