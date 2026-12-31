@@ -86,9 +86,9 @@ struct WriteAccess {
     sem::AccessMode mode  = sem::AccessMode::Read;
     sem::ResourceModifiers modifiers;
     std::optional<draft_node_ref_t> root;
-    // Written directly in this block, not a region an owner node stands for in it: only a write
-    // written here can cover or be covered (resources.cn.md 7: "两次写与读须直接写在同一个区域
-    // 里").
+    // An operator node's own write in this block, not a call, a branch, a loop, a binding or an
+    // owner node standing for a region: only an operator's own write can cover or be covered
+    // (resources.cn.md 7).
     bool direct = false;
     // A later write covers this one: it is not read by a read after that write.
     bool covered = false;
@@ -162,18 +162,19 @@ struct OpenAccess {
 };
 
 // The accesses still free to run in either order on each resource of one block, every write on each
-// resource in writing order, and the last effect whose resources could not be named (it stands for
-// all of them). The open list drops an access once a later access is ordered after it; a read waits
-// on every write before it that it conflicts with and that no later write covered, so the writes
-// are kept in their own list, the covered ones included (a region's write, stood for by its owner
-// in the block around it, still reaches a read written in that block).
+// resource in writing order, and the accesses that read every resource. The open list drops an
+// access once a later access is ordered after it; a read waits on every write before it that it
+// conflicts with and that no later write covered, so the writes are kept in their own list, the
+// covered ones included (a region's write, stood for by its owner in the block around it, still
+// reaches a read written in that block). A write of every resource (an unnamed effect or `*`) is
+// kept in the same list under `kAnyResourceKey`: a later read of any resource finds every earlier
+// write to every resource in one place, and a later write of every resource finds every earlier
+// one there, not only the last.
+inline constexpr char kAnyResourceKey[] = "*";
+
 struct BlockEffectOrder {
     std::map<std::string, std::vector<OpenAccess>> open;
     std::map<std::string, std::vector<WriteAccess>> writes;
-    draft_node_ref_t lastUnnamed = 0;
-    /// Whether `lastUnnamed` wrote: an effect that may write anything (`any` or `*`) is a write the
-    /// later accesses wait on, while a `*` read only has to stay before the writes after it.
-    bool lastUnnamedWrites = false;
     /// The accesses that read every resource (`uses *`): a later write of any resource keeps its
     /// place after them, whichever resource it names (design principles 3.3: a read before a write
     /// keeps the order).
@@ -301,11 +302,11 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             named.anyResource.has_value() && *named.anyResource != sem::AccessMode::Write;
         if (starReads) {
             // A `*` read reads every resource: it waits (sync) on every write before it, whichever
-            // resource the write named, and on an effect that may have written anything (a `*` is
-            // every resource, and a read depends on every earlier write it reads; resources.cn.md
-            // 7, evaluation 6.9). A write a later write covered through the same reference value
-            // is one the read does not see, as for a named read (`covered && direct`). An earlier
-            // read needs no edge: a read commutes with a read.
+            // resource the write named or whether it wrote every resource (a read depends on every
+            // earlier write it reads; resources.cn.md 7, evaluation 6.9). A write a later write
+            // covered through the same reference value is one the read does not see, as for a named
+            // read (`covered && direct`). An earlier read needs no edge: a read commutes with a
+            // read.
             for (const auto &entry : block.writes) {
                 for (const WriteAccess &write : entry.second) {
                     if (!sem::accessesConflict(
@@ -321,9 +322,6 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                     addBefore(write.node, true);
                 }
             }
-            if (block.lastUnnamed != 0 && block.lastUnnamedWrites) {
-                addBefore(block.lastUnnamed, true);
-            }
         }
         if (named.unnamed || starWrites) {
             // Everything written before it in the block is before it, whatever it touched.
@@ -332,7 +330,12 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                     addBefore(access.node);
                 }
             }
-            addBefore(block.lastUnnamed);
+            const auto anyWrites = block.writes.find(kAnyResourceKey);
+            if (anyWrites != block.writes.end()) {
+                for (const WriteAccess &write : anyWrites->second) {
+                    addBefore(write.node);
+                }
+            }
             // A `*` read before it read every resource this write writes: the write keeps its
             // place after it.
             for (const draft_node_ref_t read : block.anyReads) {
@@ -383,6 +386,14 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                             addBefore(write.node, true);
                         }
                     }
+                    // A write of every resource is a write of this one: the read waits on every
+                    // such write before it as well.
+                    const auto anyWrites = block.writes.find(kAnyResourceKey);
+                    if (anyWrites != block.writes.end()) {
+                        for (const WriteAccess &write : anyWrites->second) {
+                            addBefore(write.node, true);
+                        }
+                    }
                 }
                 if (writesResource) {
                     // A write after a write, and a write after a read: an order edge from every
@@ -399,6 +410,14 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                                     key.mode)) {
                                 addBefore(previous.node);
                             }
+                        }
+                    }
+                    // A write of every resource is a write of this one: this write keeps its place
+                    // after every such write before it.
+                    const auto anyWrites = block.writes.find(kAnyResourceKey);
+                    if (anyWrites != block.writes.end()) {
+                        for (const WriteAccess &write : anyWrites->second) {
+                            addBefore(write.node);
                         }
                     }
                     WriteAccess made{
@@ -447,7 +466,6 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                     found->second = std::move(keep);
                 }
             }
-            addBefore(block.lastUnnamed);
         }
         const node_handle_t target = draft.ref(stands);
         for (const Predecessor &predecessor : before) {
@@ -507,10 +525,17 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         }
         if (named.unnamed || starWrites) {
             // What it was ordered after is ordered after this one now: keeping both would say
-            // the same thing twice, and this node stands for every resource.
+            // the same thing twice, and this node stands for every resource. It is a write in every
+            // resource's list; a later read of any resource finds it, and a later write of every
+            // resource is ordered after it, as every earlier one is.
             block.open.clear();
-            block.lastUnnamed       = stands;
-            block.lastUnnamedWrites = true;
+            block.writes[kAnyResourceKey].push_back(
+                WriteAccess{
+                    .node = stands,
+                    .mode = named.unnamed ? sem::AccessMode::ReadModifyWrite : *named.anyResource,
+                    .modifiers = {},
+                    .root      = std::nullopt,
+                    .direct    = direct});
         } else if (starReads) {
             // `*` reads every resource: a write written after it keeps its place after it.
             block.anyReads.push_back(stands);
@@ -644,7 +669,11 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         // here, and then on the node owning each region it lies in, in the block that region sits
         // in (the same two depths `runtime::orderIncomplete` pairs).
         uint32_t block = runtime::controlRegionOf(draft, id);
-        record(block, id, named, false, true);
+        // Only an operator node's own access is written directly in its block: a call, a branch, a
+        // loop, a binding or any other owner node stands for what it reaches elsewhere, and cannot
+        // cover or be covered (resources.cn.md 7).
+        const bool direct = nodeKindOf(node) == runtime::GCNodeKind::Oper;
+        record(block, id, named, false, direct);
         for (size_t steps = 0; block != 0 && steps <= draft.regionCount(); ++steps) {
             const auto &region = draft.region(block);
             if (region.owner == 0) {

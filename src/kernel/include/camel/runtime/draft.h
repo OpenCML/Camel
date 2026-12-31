@@ -1354,12 +1354,8 @@ class GraphDraft : public camel::graph::Graph {
     /// region's owner in the block around it (`decidingRegionOf`, `decidingOwnerOf`, the reading
     /// the front end writes region effects with). `syncWaitOf` is the one judge of whether the
     /// pair is a wait at all; a pair that is none, or still of different blocks after the owners
-    /// are put in their place, writes no edge and is counted in `droppedWaitEdges` (a caller that
-    /// made a structure the owners cannot bridge reports it rather than losing the order).
+    /// are put in their place, writes no edge.
     bool carryWaitEdge(gc_node_ref_t earlier, gc_node_ref_t later);
-    /// How many waits `carryWaitEdge` had to drop: zero in a graph whose callers kept the region
-    /// structure a wait can be written in.
-    size_t droppedWaitEdges() const { return droppedWaitEdges_; }
     /// Makes `predecessor` the statement written before `id` in the same `sync` block; refuses a
     /// self edge. A node has at most one: the block is a chain.
     bool setSyncPredecessor(gc_node_ref_t id, gc_node_ref_t predecessor);
@@ -1845,7 +1841,6 @@ class GraphDraft : public camel::graph::Graph {
     bool moduleRoot_        = false; // see isModuleRoot()
     const GCGraph *base_    = nullptr;
     uint64_t mutations_     = 0;
-    size_t droppedWaitEdges_ = 0;
     uint64_t *refsEpoch_    = nullptr;
     /// This draft's identity (epoch()). Minted when the draft is made, before any node of it
     /// exists, and never changed: it is what a DraftNodeRef keeps so that the draft cannot be

@@ -3492,10 +3492,18 @@ DraftInlineResult inlineCallableInDraft(
         bodyExits.push_back(id);
     }
     if (callHasChainPlace && !bodyHasChain) {
+        // A call declared `void` drops the value its body gives, and the value it hands on is then
+        // an empty constant (`callDropsBodyValue`); what the call stands for in its block's chain
+        // is the body's completion. Anchoring the call's place on the dropped constant left the
+        // body's write ordered beside the chain instead of on it, so a reader after the call
+        // followed the constant and did not wait for the write. The completion takes the place.
+        const gc_node_ref_t anchorValue = callDropsBodyValue && result.ctrlExit != kInvalidNodeRef
+                                              ? result.ctrlExit
+                                              : result.valueExit;
         const gc_node_ref_t chainAnchor = spliceChainAnchor(
             transaction,
             slotsBefore,
-            result.valueExit,
+            anchorValue,
             draft.nodeRegion(funcNodeId),
             callValueType);
         // The anchor may be the bridge gate the splice wrote: it waits for what the call waited for
