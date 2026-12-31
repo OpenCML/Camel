@@ -2334,6 +2334,7 @@ struct TypeChecker::Impl {
             env.conditions = static_cast<ConditionOracle *>(&literalConditionOracle);
             resolution     = resolveOverload(site, env);
         }
+        fillCallFacts(site, env, resolution);
         return resolution;
     }
 
@@ -2390,6 +2391,61 @@ struct TypeChecker::Impl {
         }
         report.overloads += "\n";
         noMatchingReports_.emplace(node, std::move(report));
+    }
+
+    /// Write the constants the checker folded for one call and its arguments. The graph builder
+    /// reads them from these records instead of folding the written expressions again; a call in
+    /// the private overlay publishes them to its tree as the builder reads the tree's record.
+    void recordCallFacts(
+        const gct::node_ptr_t &node, const UseSite &site, const Resolution &resolution) {
+        const auto hasValue = [](const camel::core::type::StaticArg &arg) {
+            return arg.value.has_value() || arg.elements.has_value();
+        };
+        const auto publish = [&](const gct::node_ptr_t &at) {
+            if (overlayDepth_ <= 0 || at == nullptr) {
+                return;
+            }
+            gct::Tree *factTree = gct::Tree::of(at);
+            if (factTree == nullptr || factTree->idOf(at) == gct::Tree::kInvalidNodeId) {
+                return;
+            }
+            gct::TypedTree::TypedNode &published = factTree->typed().entry(factTree->idOf(at));
+            if (gct::TypedTree::TypedNode *record = writableRecord(at); record != nullptr) {
+                published.staticArg    = record->staticArg;
+                published.ruleSetValue = record->ruleSetValue;
+            }
+        };
+        if (resolution.staticArg.has_value() && hasValue(*resolution.staticArg)) {
+            if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
+                record->staticArg = resolution.staticArg;
+                publish(node);
+            }
+        }
+        const auto recordArguments = [&](const std::vector<ArgView> &args,
+                                         const std::vector<camel::core::type::StaticArg> &statics) {
+            for (size_t i = 0; i < args.size() && i < statics.size(); ++i) {
+                if (!hasValue(statics[i])) {
+                    continue;
+                }
+                if (gct::TypedTree::TypedNode *record = writableRecord(args[i].node);
+                    record != nullptr) {
+                    record->staticArg = statics[i];
+                    publish(args[i].node);
+                }
+            }
+        };
+        recordArguments(site.normArgs, resolution.normStatics);
+        recordArguments(site.withArgs, resolution.withStatics);
+        for (size_t i = 0; i < site.withArgs.size() && i < resolution.withRuleSets.size(); ++i) {
+            if (!resolution.withRuleSets[i].has_value()) {
+                continue;
+            }
+            if (gct::TypedTree::TypedNode *record = writableRecord(site.withArgs[i].node);
+                record != nullptr) {
+                record->ruleSetValue = *resolution.withRuleSets[i];
+                publish(site.withArgs[i].node);
+            }
+        }
     }
 
     void recordResolution(
@@ -2657,6 +2713,7 @@ struct TypeChecker::Impl {
             resolution.selectedCandidate() != nullptr) {
             operatorIdentities_[node] = resolution.resolvedOperator;
         }
+        recordCallFacts(node, site, resolution);
     }
 
     /// A rest/with-rest call selected by the resolver: one call expansion is one instance -- the

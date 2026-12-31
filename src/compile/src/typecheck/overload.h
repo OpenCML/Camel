@@ -304,6 +304,19 @@ struct Resolution {
     /// the fit did not read. The checker copies each present value into the argument's own
     /// record, which is the only position an enclosing call's argument is built at.
     std::map<gct::Node *, camel::core::type::Type *> argumentExpectations;
+    /// What the checker folded each argument's value to, aligned with `normArgs` and `withArgs`.
+    /// The checker writes these into the arguments' own records; the graph builder reads them
+    /// there instead of folding the written expressions again.
+    std::vector<camel::core::type::StaticArg> normStatics;
+    std::vector<camel::core::type::StaticArg> withStatics;
+    /// The rule set each `with` argument names, aligned with `withArgs`: the value the selected
+    /// declaration's `Match<rules>` types take, recorded on the argument so the builder reads the
+    /// answer instead of resolving the written rule set.
+    std::vector<std::optional<camel::core::type::TypeValue>> withRuleSets;
+    /// The constant the selected call itself folds to, when its operator folder fixes one. The
+    /// checker writes it into the call's record; a nested call used as an argument then reads the
+    /// value from its own record.
+    std::optional<camel::core::type::StaticArg> staticArg;
     /// The signature a candidate's arguments stand at for this use, with the fit's type bindings
     /// applied: the selected candidate's instantiated signature (`selectedSignature`), a
     /// candidate the choice still waits on with the signature the fit settled for it

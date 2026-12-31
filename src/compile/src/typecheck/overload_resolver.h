@@ -140,4 +140,9 @@ bool typeStageStated(camel::core::type::Type *type);
 /// Resolve one use site against its first name row and candidate source.
 Resolution resolveOverload(const UseSite &site, const ResolveEnv &env);
 
+/// Carry the constant facts the checker reads at a use site into its resolution: each argument's
+/// folded value and rule set, and the value the selected call folds to. The type checker writes
+/// them into the records the graph builder reads; nothing here writes the tree.
+void fillCallFacts(const UseSite &site, const ResolveEnv &env, Resolution &resolution);
+
 } // namespace camel::compile::typecheck

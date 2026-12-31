@@ -29,6 +29,8 @@
 #include "camel/compile/gct/tree.h"
 #include "camel/core/data/base.h"
 #include "camel/core/oper_id.h"
+#include "camel/core/type/resolver.h"
+#include "camel/core/type/typevalue.h"
 #include "camel/core/type/typevar.h"
 
 class OperatorGroup;
@@ -457,6 +459,16 @@ class TypedTree {
         bool pending = false;
         /// What the resolver decided at a use site; null where no use site was resolved there.
         std::shared_ptr<ResolutionRecord> resolution;
+        /// The compile-time value the checker folded this expression to, when it is a constant
+        /// the operator folder or the written array fixes. A call's value is the one its own
+        /// arguments fold to; an array's elements are the constants it wrote, with each computed
+        /// element's folded value standing in its slot. The graph builder reads this and folds
+        /// nothing a second time; an argument that is a call reads that call's record.
+        std::optional<camel::core::type::StaticArg> staticArg;
+        /// The rule set the written `with` argument names, computed once by the checker's reader.
+        /// The graph builder substitutes this value for a declaration's `Match<rules>` type
+        /// instead of reading the expression and its `concat` calls again.
+        std::optional<camel::core::type::TypeValue> ruleSetValue;
         /// Repetition and narrowing facts; empty where the node has none of that kind.
         std::optional<LoopFacts> loop;
         std::optional<EachFacts> each;
