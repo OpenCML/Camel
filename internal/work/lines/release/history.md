@@ -1674,3 +1674,7 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 ## 2026-12-31T18:47+08:00 revert-1279 四计划读数达标 → 批十起编
 - run `20261231_183548_48756_43km`（release，树 1fe9+revert；build 137 s、test 52 s）：**BUILD_EXIT=0**（1339①②/1344 无缺名）；**[SUMMARY] total 190 / pass 188 / fail 2**，两红=**`autodiff.two_loops.{nvm,fvm}`**（427 旧红）；**B16 16 条全 PASS**（grad_of_grad_quartic、tuple_closure_pair_same_signature×4、lifted_member_call 6 含 hessian、refuses_nested_grad×4，四后端）；checks：ast-hashes 0、doc-links 0、gate-static 0；process-traces report-only 红（1083 条既有树文本/0 commit message，历史既有，不决断）；provenance tip 91d58ffe16（amend 前同树）。
 - 条件满足 → seat-1 **即起批十**：`c299b885dd`（revert 1279，最前）+ `d52ddad3ac`（1343+1340）。等落点与读数。
+
+## 2026-12-31T18:52+08:00 批十在编；1284 #1/2 入批十一候选
+- 批十（revert c299b885dd + 1343/1340 d52ddad3ac）18:50 起 build 中（seat 6cf46a 干净）。
+- 1284 #1/2 `9d8d5ffb5a`（基 e119a，2 笔）：-Changed 1300/1231/17/52/4，NEW=12 全为 1279/1348 底红；点名集 896/824/20/52/4；原例 fs_copies_order 仍红（第三形状待裁，卡开）；入批十一候选。
