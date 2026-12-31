@@ -295,8 +295,8 @@ const PENDING_ALL = [
     },
     {
         file: 'docs/reference/graph.cn.md',
-        key: '5526cbb86c617d06',
-        reason: '`describe`, which gives a function\'s graphs as plain data, is not in the `graph` module yet; the fence also reads an `f` from the text around it',
+        key: 'e89d235a96a3964b',
+        reason: 'a page fragment, not a program: `f` and the imports of the `graph` module are in the text around the fence',
     },
     {
         file: 'docs/reference/graph.cn.md',
