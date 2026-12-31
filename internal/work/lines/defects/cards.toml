@@ -124,3 +124,8 @@ done = "三处各一处、旧路删净；读 jvp 记录标签（不从类型形�
 id = "C-1216-1365"
 do = "转 C++ 的流类型局部值（D-1231-177）：narrow_argmax 旧红——array::find_index 的 while-only 循环交出流，std::cpp 按名拒流类型值；只取末项时应按既有融合规则变成普通循环+末态变量再翻译；真逃出仍按名拒。先查 std::cpp 前是否已跑融合，没跑就接上，不在翻译器里另写展开。"
 done = "narrow_argmax 绿；一条流逃出函数的反例仍被拒；-Changed 对届时表 NEW 0；规则 29/30；四后端/点名计划绿；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1369"
+do = "1269 三例 known_fail 理由改对（D-1231-184 一）：现拒点是 lift_split_transpose 的「函数值运行期选码」（jvp has no forward transform for this function…）；改 nested.plan.toml 三例 known_fail_owner/known_fail_reason，期望与 known_fail 不动。"
+done = "三例 known_fail_owner/known_fail_reason 与现拒点逐字相符（seat-2 12 跑原句，md5 10fb8fa8…）；期望与 known_fail 未动（仍按名拒）；只动 nested.plan.toml；随 1366 合入；树净/底尖/merge-tree。"
