@@ -252,6 +252,19 @@ struct ProgramReader {
     }
 };
 
+/// What a graph or node the walk cannot read answers: not an empty summary (which would say no
+/// effect, no fault and known to end), but the conservative one -- an unknown graph may reach
+/// outside the program, write state, fault and run for ever. An absent graph is not a graph with
+/// nothing in it.
+inline EffectSummary unknownSummary() {
+    EffectSummary out;
+    out.external        = true;
+    out.writesVariables = true;
+    out.mayFault        = true;
+    out.mayNotTerminate = true;
+    return out;
+}
+
 /// The walk, over whatever answers those questions. Nothing here reaches a graph except through
 /// `reader`, which is why the same walk is one statement whether it runs over the program or over a
 /// read of it.
@@ -262,7 +275,9 @@ template <class Reader> struct EffectWalkT {
 
     EffectSummary of(const typename Reader::Graph *graph) {
         if (graph == nullptr) {
-            return {};
+            // A callee the walk cannot resolve is unknown, not a graph with no nodes: its effects
+            // are what the walk cannot see, so it answers the conservative summary.
+            return unknownSummary();
         }
         if (auto it = done.find(graph); it != done.end()) {
             return it->second;
@@ -361,7 +376,10 @@ template <class Reader> EffectSummary ofGraph(Reader reader, const typename Read
 
 template <class Reader>
 EffectSummary ofRegion(Reader reader, const typename Reader::Graph *graph, uint32_t region) {
-    if (graph == nullptr || region == 0) {
+    if (graph == nullptr) {
+        return detail::unknownSummary();
+    }
+    if (region == 0) {
         return {};
     }
     detail::EffectWalkT<Reader> walk{std::move(reader)};
@@ -387,7 +405,9 @@ template <class Reader>
 EffectSummary ofNode(Reader reader, const typename Reader::Graph *graph, gc_node_ref_t ref) {
     EffectSummary summary;
     if (graph == nullptr || !reader.hasNode(graph, ref)) {
-        return summary;
+        // A missing graph or node is unknown, not an empty effect: the caller cannot conclude
+        // from this answer that the node is pure, cannot fault or ends.
+        return detail::unknownSummary();
     }
     switch (kindFactsOf(reader.nodeKind(graph, ref)).effect) {
     case EffectContribution::Operator:

@@ -22,12 +22,14 @@
 
 namespace camel::runtime::effectwalk {
 
-/// The effects of running `graph`, a graph of `program`, once (nullptr: none).
+/// The effects of running `graph`, a graph of `program`, once. A graph the walk cannot resolve
+/// (`nullptr`) is unknown, not empty: it answers the conservative summary.
 EffectSummary ofGraph(const Program &program, const GCGraph *graph);
 /// The effects of running the nodes of `region` of `graph` (a LoopCond or LoopBody region, the
-/// regions inside it included) once.
+/// regions inside it included) once. A missing graph is unknown; region 0 has no nodes.
 EffectSummary ofRegion(const Program &program, const GCGraph *graph, uint32_t region);
-/// The effects of running one node of `graph` of `program` once.
+/// The effects of running one node of `graph` of `program` once. A missing graph or node is
+/// unknown.
 EffectSummary ofNode(const Program &program, const GCGraph *graph, gc_node_ref_t ref);
 
 /// The same three over whatever walks a graph in place of the program: the walk asks its reader
