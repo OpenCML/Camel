@@ -171,7 +171,9 @@ bool captureTypesOf(
 /// Registers the clone's graph-level facts the plain clone leaves to the caller (the plain clone
 /// copies the nodes, the references and the regions, and not the entry, exit or flags).
 void finishCopy(
-    rt::GraphDraft &draft, const rt::GCGraph *source, const rt::DraftGraphCloneResult &cloned) {
+    rt::GraphTransaction &transaction, const rt::GCGraph *source,
+    const rt::DraftGraphCloneResult &cloned) {
+    auto &draft = transaction.edit();
     if (cloned.entryNode != rt::kInvalidNodeRef) {
         draft.setEntryNode(cloned.entryNode);
     }
@@ -243,7 +245,7 @@ const ClosureExpansion *expandedClosureCode(
         for (const gc_node_ref_t port : withPorts) {
             draft.appendWithPort(port);
         }
-        finishCopy(draft, code, cloned);
+        finishCopy(transaction, code, cloned);
     }
     group->encode();
     // The group keeps the graph alive for the cache's lifetime; the walk transposes a graph and
@@ -369,7 +371,7 @@ const ClosureExpansion *expandedCalleeOverBind(
             }
             draft.appendWithPort(withPorts[i]);
         }
-        finishCopy(draft, callee, cloned);
+        finishCopy(transaction, callee, cloned);
         draft.eraseNode(bound);
     }
     group->encode();

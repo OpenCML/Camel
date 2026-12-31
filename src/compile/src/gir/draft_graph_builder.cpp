@@ -109,6 +109,13 @@ DraftGraphBuilder *DraftOwners::find(const runtime::GraphDraft *draft) const {
     return it->second.builder;
 }
 
+DraftGraphBuilder *DraftOwners::find(const camel::graph::Graph &graph) const {
+    // A frozen graph has no builder: the registry holds drafts only. The cast is the test the
+    // graph interface leaves to the owner of the two representations.
+    const auto *draft = dynamic_cast<const runtime::GraphDraft *>(&graph);
+    return draft != nullptr ? find(draft) : nullptr;
+}
+
 DraftOwnersScope::DraftOwnersScope(DraftOwners &owners) : previous_(activeDraftOwners) {
     activeDraftOwners = &owners;
 }

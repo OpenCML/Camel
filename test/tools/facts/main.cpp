@@ -142,6 +142,9 @@ class ThreeNodeView final : public g::GraphView {
     bool isBranchValue(g::NodeRef) const override { return false; }
 
     g::CalleeRef calleeOf(g::NodeRef) const override { return {}; }
+    // None of the three nodes is a call or a Bind, so this view names no callee graph either: the
+    // same empty answer its `calleeOf` gives.
+    const g::Graph *calleeGraphOf(g::NodeRef) const override { return nullptr; }
     camel::core::OperId operatorOf(g::NodeRef ref) const override {
         return ref == 2 ? camel::core::OperId(7) : camel::core::kNoOper;
     }

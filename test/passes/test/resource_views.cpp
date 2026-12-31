@@ -10,8 +10,8 @@
 #include "camel/core/resource_semantics.h"
 
 #include "camel/execute/pass/registration.h"
-#include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
@@ -90,8 +90,10 @@ const Function *ResourceViewsTestPass::apply(const camel::runtime::Program *prog
     const rt::ResourceOwner frozenOwner = rt::frozenResourceOwner(*program);
     for (const auto *graph : graphs) {
         const rt::GraphFootprint frozen = rt::footprintOf(frozenOwner, *graph);
-        const std::unique_ptr<rt::GraphDraft> draft = rt::GraphDraft::decode(*program, graph);
-        const rt::GraphFootprint draftView         = rt::footprintOf(frozenOwner, *draft);
+        // The public decode: the transaction owns the draft the frozen version is decoded into,
+        // and the reading is taken of the draft as it stands.
+        const auto transaction                     = rt::GraphTransaction::decode(*program, graph);
+        const rt::GraphFootprint draftView         = rt::footprintOf(frozenOwner, transaction->graph());
         const std::string frozenText               = runtimeAnswer(frozen);
         const std::string draftText                = runtimeAnswer(draftView);
         const bool same = frozenText == draftText && frozen.result == draftView.result &&

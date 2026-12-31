@@ -65,11 +65,13 @@ gc_node_ref_t addInt(GraphTransaction &transaction, int64_t value) {
 /// the predecessor. A chain statement has one place; the following statements and the gates that
 /// waited on the place get the new statement as their wait instead.
 void insertStatementAfter(
-    camel::runtime::GraphDraft &draft, gc_node_ref_t statement, gc_node_ref_t predecessor) {
+    camel::runtime::GraphTransaction &transaction, gc_node_ref_t statement,
+    gc_node_ref_t predecessor) {
     // The new statement takes the predecessor's place, and the predecessor is put back before it:
     // what followed the predecessor follows the new statement instead, and a gate that waited on
     // several statements keeps its other waits. Reading the chain back would be an edge-kind
     // query outside the semantic layer; the handover is the draft's own chain operation.
+    auto &draft = transaction.edit();
     draft.handChainPlaceTo(predecessor, statement);
     const gc_node_ref_t waits[1] = {predecessor};
     draft.setSyncInputs(statement, waits);
@@ -79,7 +81,8 @@ void insertStatementAfter(
 /// collects are printed after the program's own print of the loop's sequence, so shapes can check
 /// both tape contents as well as the sequence; a loop the program does not print adds no print.
 gc_node_ref_t printUserOf(
-    const camel::runtime::GraphDraft &draft, gc_node_ref_t value, unsigned depth = 3) {
+    const camel::runtime::GraphTransaction &transaction, gc_node_ref_t value, unsigned depth = 3) {
+    const auto &draft = transaction.graph();
     for (gc_node_ref_t user : draft.normUsersOf(value)) {
         const camel::runtime::DraftNode *node = draft.node(user);
         if (node == nullptr) {
@@ -93,7 +96,7 @@ gc_node_ref_t printUserOf(
             }
         }
         if (node->header.kind == camel::runtime::GCNodeKind::Gate && depth > 0) {
-            const gc_node_ref_t printed = printUserOf(draft, user, depth - 1);
+            const gc_node_ref_t printed = printUserOf(transaction, user, depth - 1);
             if (printed != kInvalidNodeRef) {
                 return printed;
             }
@@ -264,7 +267,7 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner) {
         // program's output can check both. A loop the program does not print adds no new output.
         gc_node_ref_t sequencePrint = kInvalidNodeRef;
         for (gc_node_ref_t user : ownerDraft.normUsersOf(draftId)) {
-            sequencePrint = printUserOf(ownerDraft, user);
+            sequencePrint = printUserOf(transaction, user);
             if (sequencePrint != kInvalidNodeRef) {
                 break;
             }
@@ -279,7 +282,7 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner) {
                 std::array<gc_node_ref_t, 1> input{tape};
                 const gc_node_ref_t print =
                     addOper(transaction, Type::Void(), camel::core::uri::Println, input);
-                insertStatementAfter(body, print, predecessor);
+                insertStatementAfter(transaction, print, predecessor);
                 predecessor = print;
             }
         }

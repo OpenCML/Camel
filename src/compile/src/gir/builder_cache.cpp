@@ -857,7 +857,8 @@ namespace {
 /// type table holds. Only a slot whose recorded type is an open, decided function is closed, and a
 /// list is set only when one of its slots changed, so a graph whose slots are already closed keeps
 /// the layout it has.
-void freezeSlotTypes(camel::runtime::GraphDraft &draft) {
+void freezeSlotTypes(camel::runtime::GraphTransaction &transaction) {
+    auto &draft = transaction.edit();
     auto closed = [](camel::core::type::Type *type) -> camel::core::type::Type * {
         if (type == nullptr || type->code() != camel::core::type::TypeCode::Function) {
             return type;
@@ -1202,7 +1203,7 @@ void Builder::freezeStoredTypes() {
             if (graph == nullptr || !seen.insert(graph).second) {
                 continue;
             }
-            freezeSlotTypes(const_cast<DraftGraphBuilder *>(graph)->edit());
+            freezeSlotTypes(const_cast<DraftGraphBuilder *>(graph)->transaction());
             for (const auto &sub : graph->subGraphs()) {
                 if (sub != nullptr) {
                     pending.push_back(sub.get());
