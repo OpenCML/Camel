@@ -240,4 +240,4 @@
 
 行帽实测：`internal/` 85007/85000（含本批待落的缓存项与批十三记录；integration 尖 84989/85000，只余 11 行）——daily-all 的 12-31 记录+红表（1432 行，旧对 12-30 的 363 行同批替掉）与 431 记录都落不下。按「留存」与守卫判词（已结线的 history 全文归档到归档仓库、树里留指针；`internal/work/lines/function-value`、`test-tidy` 先例），把九条线的 `history.md` 里 2026-12-30 前的条目**正文**复制到 `D:\Projects\Camel-Archive\internal\work\lines\<线>\history.md`（每份 sha256 写在各自指针行里），树里只留一行指针 + 归档部分各 `关卡`/`不做` 标题行（`lines` 由它们识别已关的卡；删了标题行 `lines check` 会报 `after` 指向不存在的卡）+ 12-30 起的条目。九条：defects、release、red-tests、refcount-default、frontend-dedup、tools、module-cache、language、architecture；`prl`（327 行，无 12-30 条目）与其余小文件未动。`lines.mjs report` 前后逐行相同（交回/没人做计数不变），`lines check` exit 0（12 线 66 open 723 closed）。没动的：`internal/reports/` 全部（12-31 待落、旧 12-30 对）、`cards.toml`、被 history 或现行页引用的旧报告与旧工作页。
 
-**数**：`internal/` 从 85007 行降到 77208 行（含本节与三张新卡）；cap 300 文件 / 85000 行。
+**数**：`internal/` 从 85007 行降到 77224 行（含本节与五张新卡）；cap 300 文件 / 85000 行。

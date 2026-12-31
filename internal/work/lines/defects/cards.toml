@@ -134,3 +134,13 @@ done = "三例 known_fail_owner/known_fail_reason 与现拒点逐字相符（sea
 id = "C-1216-1373"
 do = "1280 后续（D-1231-191 二）：split_loop_cut.cpp:449 liftedFromRecursion 不看 lineage，改看本处（被调是否本图函数形参、有无线性半）；补自递归函数里普通循环调可导函数的例；split.cpp:5100 与 :4922 同一判断合一，线性半空一律拒。并入 1368 同批。"
 done = "按本处判断、lineage 路删净；新例四后端绿；两处判断合一且线性半空一律拒；-Changed NEW 0；规则 29/30/guards/AST/traces；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1374"
+do = "慢层新红（12-31 daily-all 新 59 之一，430 表无、无卡）：modules.onnx export_gated_gru_step 与 ort_gated_gru_step。核自哪笔起、归因导出器还是 runtime；修或按规格改期望并单列。"
+done = "归因写明（首红提交）；两例绿或按规格改期望单列；-Changed NEW 0；规则 29/30；四后端/点名计划绿；guards/AST/traces；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1375"
+do = "慢层新红（12-31 daily-all 新 59 之一，430 表无、无卡）：trans.source_spelling std::cml linear。核自哪笔起、归因（检查器/建图器/移植）还是期望；修或按规格改期望并单列。"
+done = "归因写明（首红提交）；例绿或按规格改期望单列；-Changed NEW 0；规则 29/30；四后端/点名计划绿；guards/AST/traces；树净/底/尖/merge-tree。"
