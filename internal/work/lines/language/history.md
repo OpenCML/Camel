@@ -578,3 +578,6 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-31T09:45+08:00 1154 p2 读数与判
 - 1154（lane-frontend-typing，枝 `lane/C-1216-1154-read-dependency` @ `003603ae2f`，5 笔待整理）：本步 closeChainOver 前驱 appendWait、redirectWaitsOver 只跟随者不改 sync、清调试、ast_hashes 补 `inline_writes_two_resources.cml` 1 行；p2（run `093702_17416_pcak`，12 计划 1351：1348/3/0）红 = `custom_rule.simplified.nvm`（cycle 34←31←28←37←34）+ `defun.effect_place_after_inline_plain.opt`（println 3 与 node 21 无序）+ `loop_grad_zero_rounds`（表内旧红）；B/C/faults/generic/screens 等全绿；A/D 归属探针未跑成（base checkout dirty 23 文件未 `-AllowDirty`）。
 - 判（09:39）：不带着新红交回；余 2 红在提交 2–4 间二分修掉（涉设计判断就停报）；A/D 在旧底 `6e27` 逐例判归属（本枝引入则修）；ast_hashes 行按规则 29 单列并证明旧底即缺；修完整理 1–2 笔、换底、全量 `-Changed` 对 421/422。
+
+## 2026-12-31T10:00+08:00 报点（02:00 UTC）
+- 1154：p2 余 2 红在提交 2–4 间二分修；A/D 归属探针改 `-AllowDirty` 重跑；`ast_hashes` 行按规则 29 单列旧底证据；完事整理 1–2 笔 + 换底 `ae04ab8efa` + 全量 `-Changed`。
