@@ -1797,20 +1797,22 @@ bool answersAPairByValueAt(const camel::graph::GraphView &graph, gc_node_ref_t r
 /// (`answersAPairByValueAt`). This is the one thing the cut needs to know about a callee, and it is
 /// a question about **content**, not about where the graph came from: a call to such a callee is
 /// answered, on the value half, by `split`'s forward half of that callee.
-bool answersAPairAt(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref) {
+bool answersAPairAt(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref,
+    bool acceptLiftedCallExit) {
     if (ref >= graph.nodeCount() || graph.node(ref) == nullptr) {
         return false;
     }
     if (graph.node(ref)->kind == rt::GCNodeKind::Call) {
         if (closureCallShapeOf(graph.view(), ref).has_value()) {
-            return answersAPair(calleeGraphOf(graph, program, ref));
+            return answersAPair(calleeGraphOf(graph, program, ref), nullptr, acceptLiftedCallExit);
         }
         return answersAPairByValueAt(graph.view(), ref);
     }
     if (graph.node(ref)->kind != rt::GCNodeKind::Func) {
         return false;
     }
-    return answersAPair(calleeGraphOf(graph, program, ref));
+    return answersAPair(calleeGraphOf(graph, program, ref), nullptr, acceptLiftedCallExit);
 }
 
 /// The type of the linear half of a call to a function that answers the pair: the callee's own
@@ -3636,7 +3638,13 @@ std::vector<rt::GCGraph *> pairCalleesOnValueChainFrom(
         const gc_node_ref_t ref = stack.back();
         stack.pop_back();
         std::vector<gc_node_ref_t> inputs;
-        if (answersAPairAt(graph, program, ref)) {
+        // Only a callee whose own cut can be built is one whose cut this cut demands: a lifted
+        // callee whose exit is a call's result answers the pair by its signature, but a cut takes
+        // its two halves from an exit that is the pair itself, so demanding that cut refuses the
+        // caller outright. Where the call is to such a callee and its cut is not demanded, the
+        // caller's halves handle the call as they handle any call of a lifted function whose code
+        // the cut cannot read here.
+        if (answersAPairAt(graph, program, ref, /*acceptLiftedCallExit=*/false)) {
             const auto *callee = calleeGraphOf(graph, program, ref);
             if (callee != nullptr) {
                 callees.push_back(const_cast<rt::GCGraph *>(callee));
@@ -4678,7 +4686,9 @@ std::vector<gc_node_ref_t> armOutsideOf(
             tangentSide && call != rt::kInvalidNodeRef) {
             inputs = tangentArgumentsOf(*function, program, call);
         } else {
-            const bool forwardOfAPairCall = !tangentSide && answersAPairAt(*function, program, ref);
+            const bool forwardOfAPairCall =
+                !tangentSide &&
+                answersAPairAt(*function, program, ref, /*acceptLiftedCallExit=*/false);
             inputs = forwardOfAPairCall ? pairCallValueInputsOf(*function, program, ref)
                                         : dataInputsOf(function->view(), ref);
         }
@@ -5813,7 +5823,7 @@ ExitShape exitShapeOf(const rt::GCGraph *function, gc_node_ref_t exit, LoopCut &
     return ExitShape::Loop;
 }
 
-bool answersAPair(const rt::GCGraph *callee, std::string *why) {
+bool answersAPair(const rt::GCGraph *callee, std::string *why, bool acceptLiftedCallExit) {
     const auto fail = [why](std::string reason) {
         if (why != nullptr) {
             *why = std::move(reason);
@@ -5837,8 +5847,15 @@ bool answersAPair(const rt::GCGraph *callee, std::string *why) {
     // question, so this asks it rather than restating its conditions.
     LoopCut cut;
     const gc_node_ref_t exit = ungated(callee, callee->exitNodeRef());
+    // A lifted callee whose exit is a call's result answers the pair by its signature, and the
+    // member read and tangent read of a lifted answer take the pair from the call's result. Its
+    // own cut, however, cannot be built -- the cut takes its two halves from an exit that is the
+    // pair itself -- and its forward half does not answer the pair. `acceptLiftedCallExit` is true
+    // for the readers that read a member of the answer, and false where the question is the
+    // cut's: whether this call is a pair call of the cut (`pairCalleesOnValueChainFrom`, the copy
+    // of the call, the slicing of its inputs).
     if (exitShapeOf(callee, exit, cut) == ExitShape::NotAPair &&
-        !callee->funcType()->isInstanceOfTypeFunction("Jvp")) {
+        !(acceptLiftedCallExit && callee->funcType()->isInstanceOfTypeFunction("Jvp"))) {
         return fail(
             "its exit is not the pair (value, tangent): it is neither a two-member tuple fill, "
             "nor a loop whose value is the pair, nor the Join a branch answers with");

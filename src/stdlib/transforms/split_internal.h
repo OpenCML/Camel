@@ -299,8 +299,16 @@ calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_
 bool answersAPairByValueAt(const camel::graph::GraphView &graph, gc_node_ref_t ref);
 
 /// Whether `ref` is a call to a function that answers a pair -- by the value it passes or by the
-/// callee it names.
-bool answersAPairAt(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
+/// callee it names. `acceptLiftedCallExit` (true by default) is the readers' question: a lifted
+/// callee whose exit is a call's result answers a pair by its signature, and the member and tangent
+/// reads of a lifted answer read the pair off the call. Pass false for the cut's question --
+/// whether the call is a pair call of the cut: the walk of callee cuts
+/// (`pairCalleesOnValueChainFrom`), the copy of the call, the slicing of its inputs -- because such
+/// a callee has no pair-shaped exit for its own cut and its forward half does not answer it
+/// (`answersAPair`).
+bool answersAPairAt(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref,
+    bool acceptLiftedCallExit = true);
 
 /// Whether the call `ref` names a lifted callee whose answer lifts **by component** (the source
 /// result holds a function, so `Lift<R>` is a tuple of lifted members and not the pair
@@ -701,7 +709,9 @@ struct Half {
             }
             return call != rt::kInvalidNodeRef ? tangentArgumentsOf(*source, program, call) : all;
         }
-        if (!answersAPairAt(*source, program, ref)) {
+        // The cut's question, not the readers': a lifted callee whose exit is a call's result is
+        // copied as the call it is, so this half needs all of its inputs.
+        if (!answersAPairAt(*source, program, ref, /*acceptLiftedCallExit=*/false)) {
             return all;
         }
         // Which half of the call's list this half takes is the **callee's signature's** answer, and
@@ -924,6 +934,19 @@ struct Half {
         draft.setWithInputs(
             made,
             std::span<const gc_node_ref_t>(placed.data() + normCount, withCount));
+    }
+
+    /// Whether the cut of the callee the call at `ref` names is in `calleeCuts`: a pair call of
+    /// the cut is written as `split`'s forward half of its callee, and the walk of callee cuts
+    /// makes that cut only for a callee whose exit is the pair itself. A lifted callee whose exit
+    /// is a call's result answers a pair by its signature but its cut is not made, so its call is
+    /// the call it is (`pairCallCutInHand` is false).
+    bool pairCallCutInHand(gc_node_ref_t ref) const {
+        if (calleeCuts == nullptr) {
+            return false;
+        }
+        const auto *callee = calleeOf(ref);
+        return callee != nullptr && calleeCuts->find(callee->id()) != calleeCuts->end();
     }
 
     /// The call at `ref`, which answers the pair, as the value half writes it: a call of `split`'s
@@ -1834,7 +1857,13 @@ struct Half {
             // code with the captures as parameters, so it is cut like the call of any callee that
             // answers the pair (`calleeGraphOf` reads the code with its captures regrouped).
             if (closureCallShapeOf(source->view(), ref).has_value()) {
-                if (tangent || !answersAPairAt(*source, program, ref)) {
+                // A closure call is the callee's cut: its code answers the pair by its content, or
+                // -- for a lifted code whose exit is a call's result -- by its signature, where the
+                // cut is in hand. A code whose cut the walk did not make is refused here, as any
+                // closure call whose code does not answer the pair is.
+                if (tangent || !answersAPairAt(*source, program, ref) ||
+                    (!answersAPairAt(*source, program, ref, /*acceptLiftedCallExit=*/false) &&
+                     !pairCallCutInHand(ref))) {
                     return refuseAt(
                         refusal,
                         source->view(),
@@ -1996,7 +2025,14 @@ struct Half {
             if (inlineCallees && source->withInputsOf(ref).empty() && inlineCall(ref, inputs)) {
                 return true;
             }
-            if (answersAPairAt(*source, program, ref) && !tangent) {
+            // A call of a callee whose cut is in hand -- the pair by its content, or a lifted
+            // callee whose exit is a call's result and whose cut the walk made -- is the callee's
+            // forward half on the value half. A lifted callee whose exit is a call's result and
+            // whose cut is not in hand answers a pair by its signature only: the call is copied as
+            // the call it is below, and the value half reads the first component of its answer.
+            if (!tangent && answersAPairAt(*source, program, ref) &&
+                (answersAPairAt(*source, program, ref, /*acceptLiftedCallExit=*/false) ||
+                 pairCallCutInHand(ref))) {
                 return copyPairCall(ref, inputs, refusal);
             }
             // A call is copied as the same call: its callee and its arguments. What says which
@@ -2064,7 +2100,7 @@ struct Half {
             // the same-place member of the copy's **first** component: place 1 of the source answer
             // is the lifted function (the linear half lifted), not the copy's own `lin`.
             if (!tangent && read->kind == rt::MemberKind::TupleIndex && !reads.empty() &&
-                answersAPairAt(*source, program, read->value) &&
+                answersAPairAt(*source, program, read->value, /*acceptLiftedCallExit=*/true) &&
                 callAnswerLiftsByComponent(*source, program, read->value)) {
                 const gc_node_ref_t callCopy            = inputs.front();
                 const rt::DraftNode *const callCopyNode = draft.node(callCopy);
@@ -2153,7 +2189,11 @@ struct Half {
                     liftedMemberOf(const_cast<Type *>(memberNode->dataType())).value) {
                     const std::optional<MemberRead> inner = memberReadOf(*source, member);
                     if (inner.has_value() && inner->kind == rt::MemberKind::TupleIndex &&
-                        answersAPairAt(*source, program, inner->value) &&
+                        answersAPairAt(
+                            *source,
+                            program,
+                            inner->value,
+                            /*acceptLiftedCallExit=*/true) &&
                         callAnswerLiftsByComponent(*source, program, inner->value)) {
                         copyOf[ref] = inputs.front();
                         return true;
@@ -2356,7 +2396,7 @@ struct Half {
             // (backward half) at once; a cut that wrote it into one half would read a pair where
             // the call answers `(float, fn)`.
             if (!tangent && read->kind == rt::MemberKind::TupleIndex && !inputs.empty() &&
-                answersAPairAt(*source, program, read->value)) {
+                answersAPairAt(*source, program, read->value, /*acceptLiftedCallExit=*/true)) {
                 const Type *copied = draft.node(inputs.front())->header.dataType;
                 if (copied != nullptr && copied->code() == TypeCode::Tuple &&
                     read->place < static_cast<const TupleType *>(copied)->size() &&

@@ -240,24 +240,40 @@ std::vector<Residual> residualsOf(
 /// value in the closure's prefix, in parameter order, and the transposition finds it there.
 bool typeNeedsAShapeWitness(const camel::core::type::Type *type);
 
-/// Whether this graph answers the pair (value, tangent) that `split` cuts -- **by its content**, not by
-/// any record of where it came from. Two questions, both of them, because either one alone names a
-/// different class of functions:
+/// Whether this graph answers the pair (value, tangent) that `split` cuts -- **by its content**,
+/// not by any record of where it came from. Two questions, both of them, because either one alone
+/// names a different class of functions:
 ///
 ///  - the **signature** says the parameters come in two halves of equal length and the exit is a
 ///    two-member tuple (`splitHalvesWith`: an even, non-zero parameter count and a `Tuple` of two);
-///  - the **graph** says the exit is that pair -- a two-member `Fill` of the tuple kind, a loop whose
+///  - the **graph** says the exit is that pair -- a two-member `Fill` of the tuple kind, a loop
+///  whose
 ///    value is the pair, or the `Join` a branch answers with (`exitShapeOf`).
 ///
-/// A hand-written graph of that content is the same function as a lifted one and is answered the same
-/// way: the rule a caller applies to a callee must be a function of the
-/// callee's content, or two graphs that compute the same thing are transformed differently because of
-/// where one of them was written down. `why` says which of the two questions failed.
+/// A lifted callee whose exit is a **call's result** is the one exception to the graph question: by
+/// its signature its exit is the pair, and the member read and the tangent read of a lifted answer
+/// take the pair from the call's result, but the call's own cut cannot take its halves from that
+/// exit and its forward half does not answer it -- the walk of callee cuts must not demand that
+/// cut, and the call is copied as the call it is, not as the callee's forward half.
+/// `acceptLiftedCallExit` says which question is asked: true (the default) where it is whether the
+/// call's answer is a pair its readers read a member of, false where it is whether this call is a
+/// pair call of the cut -- whether the callee's cut is one to demand
+/// (`pairCalleesOnValueChainFrom`), whether the call is copied as the callee's forward half, and
+/// which arguments are the value ones. A caller that made the second question lenient would demand
+/// a cut that cannot be built or read the value half's answer as a half it is not.
 ///
-/// What this function does **not** answer is whether the cut can be built: a graph may answer the pair
-/// and still hold a construct the cut refuses. That is `buildSplitGraph`'s answer, and a caller that
-/// reads this one must hand the refusal on by name rather than fall back to another rule.
-bool answersAPair(const camel::runtime::GCGraph *callee, std::string *why = nullptr);
+/// A hand-written graph of that content is the same function as a lifted one and is answered the
+/// same way: the rule a caller applies to a callee must be a function of the callee's content, or
+/// two graphs that compute the same thing are transformed differently because of where one of them
+/// was written down. `why` says which of the two questions failed.
+///
+/// What this function does **not** answer is whether the cut can be built: a graph may answer the
+/// pair and still hold a construct the cut refuses. That is `buildSplitGraph`'s answer, and a
+/// caller that reads this one must hand the refusal on by name rather than fall back to another
+/// rule.
+bool answersAPair(
+    const camel::runtime::GCGraph *callee, std::string *why = nullptr,
+    bool acceptLiftedCallExit = true);
 
 /// `lin`: `backwardId`'s graph as a function value closed over `residuals` -- a BIND of that graph
 /// whose context inputs are the values in the closure's order. The one writer of that shape: the
