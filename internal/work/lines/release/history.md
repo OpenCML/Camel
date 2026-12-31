@@ -1678,3 +1678,9 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 ## 2026-12-31T18:52+08:00 批十在编；1284 #1/2 入批十一候选
 - 批十（revert c299b885dd + 1343/1340 d52ddad3ac）18:50 起 build 中（seat 6cf46a 干净）。
 - 1284 #1/2 `9d8d5ffb5a`（基 e119a，2 笔）：-Changed 1300/1231/17/52/4，NEW=12 全为 1279/1348 底红；点名集 896/824/20/52/4；原例 fs_copies_order 仍红（第三形状待裁，卡开）；入批十一候选。
+
+## 2026-12-31T18:53+08:00 批十落 01e557730c（revert 1279 + 1343/1340）；1343/1340 关
+- integration 尖 **`01e557730c`**（merge parents `16bcb36721` + `d52ddad3ac`；16bcb36721=merge revert 枝 c299b885dd）；c299b885dd/d52ddad3ac/16bcb36721 均在链上；编译批过、已推。
+- 关 C-1216-1343（defects：inline spliceChainAnchor 链位接 ctrlExit，两例四后端 8/8；未动 setBodyResult/DCE/overwriting）与 C-1216-1340（language：资源读写两处 + 两最小用例；未改 overwriting 声明）——均以 01e557730c。
+- 批十清账：A16=1343×4+two_ref×4 清（1342/1344 批九已清）；B16=1279 五笔随 revert 撤（1348 归 1279 车道修，修好五笔重放+修复）；grad_vmap_f 1269 枝自身修；429 待 grad_vmap_f 清。
+- 另：DM 推了 fsh-dev（856d7560325..c9d92d312cb，含 6.6 资源子句句与参照），按快车道由合并位落，未动代码；批十一备 1337/1283/1216/1284/1339 四修/850/1269/1341/1347 单元2/1280/1291 等。

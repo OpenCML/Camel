@@ -678,3 +678,5 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - 新底读数 A（run 20261231_183217_34324_8trf）：点名 3 计划 fast 186/168/0/18（jit,nvm,prl skip）exit 0、reds 0；checks 4/4；camel_inline 16/16 + 4 条 rules.pack_* + ast_record_changed PASS；AST 6767 0 stale；provenance c7ad5922b5 clean。
 - B（run 20261231_184244_21664_rlsq，decorators+effects_syntax+unwrap，-Backends all）：222/214/8，8 红全 1343（callback 两例×四后端）；**1342 blocks×4、1344 unwrap×4 已 PASS**（unwrap 38 条全 PASS）→ 16 底红只剩 1343 8 条。guards 0/0/0/0（internal 84396 行）、traces 0、links 54、grammar/catalog 绿、diff-check rc=0；无 cancelled/未跑完 run。
 - 入批十一（seat-2 备）；-Changed 6841/6950 整层归 427 判据保留说明。
+
+## 2026-12-31T18:53+08:00 关卡 C-1216-1340（01e557730c）：批十 01e557730c 落（d52ddad3ac 同笔）：资源读写两处（builder_resources.cpp 81 行）+ 两最小用例，四后端绿；未改 overwriting 声明

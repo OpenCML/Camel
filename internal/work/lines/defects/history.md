@@ -3164,3 +3164,9 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 
 ## 2026-12-31T18:53+08:00 D-1231-154：1284 第三形状走 B（写明关系），不走 A；已转 lane
 - 决策者：A 不成立（Pullback<F> 也由 F 派生但不访问 F 资源；给派生都填 F 资源会填错且把关系藏在规则里）。走 B：类型里引用类型参数，`uses F` = 函数类型 F 的资源，与已有 `uses 形参名` 同一条规则（6.6 已补，随 fsh-dev 推）。① types.cml：Gradient/ValueAndGradient/Vjp/GradientAndAux 写 `uses F`；ValueAndGradientAndAux 经别名自然得到；Pullback 写 `pure`；F 子句开放时 `uses F` 仍开放（现有 is_same 例子不变）。② 原生类型函数 Jvp/FirstWithAsParam 等在算类型处（liftSignature 与同类）抄 F 子句；split/transpose 按前两处已定的办。③ 检查器在解析 `uses` 形参名的同一处认 `uses F`（类型参数代入后是函数类型取子句，不是函数类型按名拒；与别的位置一起替换）；不新开入口、不在 with_grad/opt::cse 特判。④ “声明保持开放当契约”不再用。判据：原例绿；最小例两（纯 F 派生仍纯；写 console 的 F 派生带 console 而 pullback pure）+ 一例类型参数不是函数时报错。#1 照常进批十一。
+
+## 2026-12-31T18:53+08:00 关卡 C-1216-1343（01e557730c）：批十 01e557730c 落（d52ddad3ac 单笔）：inline spliceChainAnchor 在 callDropsBodyValue 时链位接 result.ctrlExit；两例四后端 8/8 绿；未动 setBodyResult/DCE/overwriting
+
+## 2026-12-31T18:53+08:00 批十落 01e557730c：1343/1340 关，B16 随 revert 1279 清
+- 批十（`01e557730c`，merge 16bcb36721+c299b885dd revert 1279 与 d52ddad3ac 1343/1340）：1343（callback captured_handle/two_ref×4+4）与 1340（资源写两处）落；两卡已关。A16（callback×8）清；B16（16 条）随 revert 1279 撤（1348 修后五笔重放+修复）。
+- 1280（lane-grad-slow）在“撤 1279+1281 在底”上 3 行 12 条四后端全绿（含 two_loops×2、struct_weight×2、open_shape 引擎零轮红消；run 20261231_185044_17868_e5x1；阳性对照）；枝 7c20198890 基 c299b885dd，等批十落点换底重取 -Changed。
