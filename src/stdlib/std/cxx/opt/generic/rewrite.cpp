@@ -256,8 +256,8 @@ orderedSources(const camel::runtime::GraphTransaction &transaction, gc_node_ref_
 /// branch's.
 ///
 /// It asks through the transaction, the way `orderedSources` does, and names no draft type: the
-/// draft is on its way out (graph-store step 2 b's direct-connection ledger), and every question
-/// here reaches it through `transaction.graph()` rather than by adding a new connection to it.
+/// draft is on its way out, and every question here reaches it through `transaction.graph()` rather
+/// than by naming it.
 bool isObservedRun(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id) {
     const auto &draft  = transaction.graph();
     const auto *header = draft.header(id);

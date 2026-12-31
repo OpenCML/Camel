@@ -2665,8 +2665,7 @@ struct Half {
 /// list.
 ///
 /// The draft is a template parameter for the reason the branch helpers give: this file builds
-/// through what the transaction hands it, and a parameter written as the type is one more of the
-/// direct connections `runtime.graph_draft_ledger` counts, which may only fall.
+/// through what the transaction hands it, and a parameter written as the type would name it.
 template <typename Draft>
 void addResidualCaptures(Draft &draft, const std::vector<Residual> &residuals, Half &backward) {
     backward.closurePorts.reserve(residuals.size());

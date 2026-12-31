@@ -248,9 +248,8 @@ std::optional<camel::core::RuleMatch> chooseRuleOfUri(
 }
 
 // The lifting of a constant is a lambda beside the draft it writes through, not a free function:
-// naming the draft's type in a signature would be one more transaction-external reference to it,
-// and the ledger of direct connections to the graph store only lets those numbers fall
-// (test/cases/runtime/graph_draft_ledger). The draft is written the same either way.
+// naming the draft's type in a signature would be one more transaction-external reference to it.
+// The draft is written the same either way.
 
 /// The name a graph is filed under, without its module qualifier and its type arguments: the leaf a
 /// declaration writes. `rulesets.vmap::vmap_mul<float>` answers `vmap_mul`.

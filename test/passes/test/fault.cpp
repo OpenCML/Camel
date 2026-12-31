@@ -217,9 +217,7 @@ namespace {
 /// `std::cxx::devirtualize` can rewrite, which is what makes the retarget below a case about that
 /// pass.
 ///
-/// The draft is a template parameter rather than a named type: a signature that names the type is a
-/// new direct connection to it, which the ledger of graph-store step 2 b counts
-/// (test/plans/feat/runtime/graph_draft_ledger, baseline.json), and this pass needs a draft, not an
+/// The draft is a template parameter rather than a named type: this pass needs a draft, not an
 /// address of one.
 template <typename Draft>
 ::Function *staticCalleeOf(const Draft &draft, camel::runtime::gc_node_ref_t ref) {
