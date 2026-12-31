@@ -3929,6 +3929,9 @@ ab487744cd74f1fe ok test/cases/effects/function_value_clause/order_slot_type_use
 af23a8c6b9c9b1ac ok test/cases/effects/function_value_clause/slot_type_carries_clause.cml
 aadeb52187eb8a06 ok test/cases/effects/function_value_clause/slot_type_uses_f.cml
 280020394568d673 ok test/cases/effects/function_value_clause/stored_resource_callback.cml
+5125e27491c50b36 ok test/cases/effects/mutual_import_effects/a.cml
+396a598ad3fed3cf ok test/cases/effects/mutual_import_effects/b.cml
+b6b986efd24adb74 ok test/cases/effects/mutual_import_effects/main.cml
 d23381ba67bbc3b8 ok test/cases/effects/open_resource_members/alias_field_callback.cml
 2944fc6af69f7757 ok test/cases/effects/open_resource_members/array_callback.cml
 094358f521f7b357 ok test/cases/effects/open_resource_members/array_join_callback.cml

@@ -1,0 +1,7 @@
+// The other side of the cycle: `pong` prints and calls `ping` back in the first module.
+import a
+
+export func pong(n: int) => int sync {
+    println(n)
+    return if n <= 0 then 0 else a::ping(n - 1)
+}

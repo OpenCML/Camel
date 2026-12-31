@@ -74,6 +74,25 @@ case = "../../../cases/effects/inferred_observed_is_pure.cml"
 expect_stdout_exact = "1\n1\n2\n3\n"
 
 [[tests]]
+name = "inference.mutual_import_effects"
+desc = "Two modules import each other and a function of each writes the console only through the other: the footprint of each names the console reach across the import cycle, and the caller reads it there."
+case = "../../../cases/effects/mutual_import_effects/main.cml"
+args = ["${case}", "test::resources"]
+verify_script = """
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const kept = out.split('\n').filter((l) => l.startsWith('RESOURCES footprint'))
+  const expected = [
+    'RESOURCES footprint __root__ write ambient console; result fresh; external',
+    'RESOURCES footprint a::ping write ambient console; result fresh; external',
+    'RESOURCES footprint b::pong write ambient console; result fresh; external',
+    'RESOURCES footprint main write ambient console; result fresh; external',
+  ].join('\n')
+  assert(kept.join('\n') === expected, 'the readings are not the recorded ones:\n' + kept.join('\n'))
+}
+"""
+
+[[tests]]
 name = "inference.clause_modifiers_differ_is_reported"
 desc = "The control for the positive case: two functions that both wrote their clause, naming different resources (`r_unordered` against `r_idempotent`), are two types that differ in their resources alone, and `same::<T>` reports them. The device the positive case relies on is therefore asked and does report a resource-clause difference."
 kind = "negative"
