@@ -3153,3 +3153,6 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 ## 2026-12-31T18:49+08:00 1348 接手：lane-kernel-tidy 已绑 1348，在 8ed49c 记录路径三刀定位
 - lane-kernel-tidy 已绑 dev/C-1216-1348/lane/C-1216-1348-generic-call-fix（基于 6cf46accc6，含 1279 五笔）；收齐 lane-grad-slow 证据（根因锁 8ed49c3c31 记录路径；recordedBindingsUsed=false 时 B16 全绿）；正在三刀定位 recordedBindings/recordedBody/recordedType 并修。
 - 交回枝注意：批十先 revert 1279（c299b885dd），交回须以批十落点 T 为基：`git revert c299b885dd` 重放五笔 + 修复（否则合并基=6cf46a，五笔不重放）；已告知。
+
+## 2026-12-31T18:47+08:00 revert 1279 读数：B16 16 条四后端全绿，two_loops×2 仍旧红；批十起编
+- revert-1279 枝四计划四后端（run 20261231_183548_48756_43km）：190/188/2；B16 全 PASS（逐名）；两红=autodiff.two_loops.{nvm,fvm}（427 旧红，1280 的）；BUILD_EXIT=0。→ B16 归 1279 的归因与修复路径定案；批十=c299b885dd+d52ddad3ac，1343 两例待批十读数确认。

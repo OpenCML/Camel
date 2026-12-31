@@ -1670,3 +1670,7 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - seat-1 把探针提交信息 amend 掉：revert 枝新尖 **`c299b885dd`**（基 6cf46a，diff 不变 4 文件 +156/−415，trace 1 笔 0 trace，树净）；正文“整笔撤 65818；等回归修好五笔一并重放”。
 - 1343+1340 `d52ddad3ac` 复核：单笔基 6cf46a、9 文件 +147/−43（draft.h 7、draft.cpp 10、draft_inline.cpp 10、builder_resources.cpp 81、两新例+计划+AST+docs）、fn-values-r2 树净、merge-tree vs 6cf46a rc=0 树 3cf55735620e。
 - revert 四计划读数：build 完、tests 在跑（autodiff_library_reverse 前几条 PASS）；出来即编批十（c299b885dd + d52ddad3ac）。1283 交回（dcbe331c54 新底绿）归批十一。
+
+## 2026-12-31T18:47+08:00 revert-1279 四计划读数达标 → 批十起编
+- run `20261231_183548_48756_43km`（release，树 1fe9+revert；build 137 s、test 52 s）：**BUILD_EXIT=0**（1339①②/1344 无缺名）；**[SUMMARY] total 190 / pass 188 / fail 2**，两红=**`autodiff.two_loops.{nvm,fvm}`**（427 旧红）；**B16 16 条全 PASS**（grad_of_grad_quartic、tuple_closure_pair_same_signature×4、lifted_member_call 6 含 hessian、refuses_nested_grad×4，四后端）；checks：ast-hashes 0、doc-links 0、gate-static 0；process-traces report-only 红（1083 条既有树文本/0 commit message，历史既有，不决断）；provenance tip 91d58ffe16（amend 前同树）。
+- 条件满足 → seat-1 **即起批十**：`c299b885dd`（revert 1279，最前）+ `d52ddad3ac`（1343+1340）。等落点与读数。
