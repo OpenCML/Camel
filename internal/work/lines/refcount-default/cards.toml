@@ -52,11 +52,6 @@ done = "两笔依次；MarkSweep/collectorMode/--gc-mode 在 src/test/tools 为 
 after = ["C-1216-727", "C-1216-757", "C-1216-758", "C-1216-759", "C-1216-760", "C-1216-761", "C-1216-762", "C-1216-763", "C-1216-768", "C-1216-772"]
 
 [[card]]
-id = "C-1216-1192"
-do = "计数模式 `stdlib/hot.cml:64` `Profile.executed` 空数组而 `names` 有项 → `hot_profile_file`/`hot_only_example` 四行（nvm/fvm）count 红：基上已有、默认层正确（`Index 1 is out of range for an array of length 0`）；值所有权族。"
-done = "该四行 count 转绿；默认层不变红；基/尖两装 count 对照；-Changed 对 402 表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1234"
 do = "count 模式 view/edit 闭包捕获泄漏（1210 余数）：case_fuse_primitive 余 3 Tuple、case_draft_facts 余 2 Tuple+1 ArraySlots；最小例 edit 块 1 Tuple、view+nodes 1 ArraySlots。修到 leak=0。"
 done = "两例及最小例 count leak=0（Tuple/ArraySlots 归零）；-Changed NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"

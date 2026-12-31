@@ -1281,3 +1281,5 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 
 ## 2026-12-31T21:05+08:00 常驻线归位：1348 改归本线；lane-fmt 改绑 1235（先 S5，1363 撤并入）；1362 移交 tools-cleanup
 - 提醒读数：常驻线 frontend-dedup 该 2 条、只有 0 条已 2 小时 9 分（lane-fmt 1339 交回后接 1362、kernel-tidy 在 1348 但 1348 记在 defects；且该线停着会让别的线派工被拒）。**纠书**：**C-1216-1348 从 defects 移入本线**（1279 是去重线的卡，1348 是 1279 五笔的回归修、原车道修）→ kernel-tidy 算本线 1 条；**lane-fmt 改绑 C-1216-1235**（本线，from `9a31304a87`/届时尖起 `lane/C-1216-1235-…`）→ 本线 2 条。**1363（one-builder S5）撤**：S5 并入 1235 同枝先做（1235 卡面已写前置 S5）；S5 第一笔按交回规矩交回，卡 1235 保持开；S5 落点后做 1235 那半。**1362 移交 lane-tools-cleanup**（留 defects；它原 idle 待命，按规则 31 常驻线不接缺陷）；lane-fmt 已做的复现线索一句留它。1339 在批十二；1360 关。
+
+## 2026-12-31T21:11+08:00 关卡 C-1216-1339（ee1ceb1f9e）：随批十二落 T12（ee1ceb1f9e）；四修、addArm 半留待 1348

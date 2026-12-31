@@ -1401,3 +1401,5 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-31T20:16+08:00 D-1231-167：新卡 C-1216-1359（宏求值调算子没有计数范围）；经 786 同一入口；排 786 后、不并进它
 - 决策者派：来自 C-1216-786 的盘点——`macro/eval.cpp` 的 `NodePolicy::onShaped` 直接调 `runShapedOperator`，外面没有 `ReturnedValueFrameScope`，而宏的帧池记为自持计数。**先写例**：编译期求值里从元组、结构体、枚举读成员并多次使用、打开计数核对，看有没有提前归零。**走得到**就让它经 C-1216-786 的同一个入口（`retainForFrame`/`ReturnedValueFrameScope` 单入口），不另写一份；**走不到**就写明为什么、关卡。排 C-1216-786 之后，不并进它（786 已关，批 85 `3b0ccf6f1d`：ACCS/CAST 快路与 JIT 元素读补 ReturnedValueFrameScope、retainForFrame 单入口）。
 - 口径：按各线次序排、不停下在做的活，有车道空出来再接。已开卡 C-1216-1359（do 152 字）；已告 c1b：队列 1192 → 1358 → 1359；refcount-default next 更新。430 已起（seat-1）：job 20261231-120634-9da9f85c，钉 T=9da9f85ca2，--publish；pre430 两道闸在 T 构建产物上通过；build record 在；等 verdict。
+
+## 2026-12-31T21:11+08:00 关卡 C-1216-1192（ee1ceb1f9e）：随批十二落 T12（ee1ceb1f9e）；-Changed 对 430 NEW 0；3 红均 430 既有

@@ -639,3 +639,6 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - **1347 单元3 A（env-tables）T 上重读交回**：枝 `lane/C-1216-1347-env-tables` 尖 **`5d693e7712`**（T 上 1 笔，14 文件 +146/−90 净 +56；rebase 无冲突；树净未推）；merge-tree vs T rc=0 树 `990253b004221afa06d101c18b94eebd4ce16109`；guards 0、traces 净；**-Changed run `20261231_202644_14284_y8l8`**：464 plans / 9986 entries，**24 红全 427 旧红、NEW 0**（transforms 3、opt.camel_inline_order_edge 1、modules.tiles 1、graph_read_facts 1、onnx 3、index_semantics 1、onnx_loop_collect 5、graph_inline 1、autodiff_library_reverse 2、block_scheduler 1、block_identity 1、inline_cycle 1、block_body 3）；exit 1 因旧红。→ 批十三候选（批十二正编不插）。C（context-runtime-facts）rebase T→-Changed 在做。
 
 ## 2026-12-31T20:55+08:00 不做 C-1216-1363：S5 并入 1235 同枝先做：1235 卡面已写前置 one-builder S5（单位=调用图 SCC）；lane-fmt 绑 1235 起，S5 第一笔交回，1363 撤
+
+## 2026-12-31T21:15+08:00 1347 单元2 随批十二落 T12（`082d00f25a`）；A 换底 T12 解五处重叠；C 在做
+- 批十二（T12 `ee1ceb1f9e`）合 **1347 单元2**（`082d00f25adf`；program graph hold）；1347 卡保持开（A/C）。**A `5d693e7712`** 对 T12 merge-tree rc=1，撞 `graph_encode.cpp`/`program.h`/`draft_session.cpp`/`program.cpp`/`shared_table.cpp`（与 u2 落地的重叠）→ lane-stream-s3-fuse 换底 T12、取 u2 版本 + A 的 hunk、重跑读数后重交回（批十三）；**C**（context runtime facts）在做。批十三预检：1283 `75c230f1df` 净；1354 第一步在补读数；1341 在办；1351 在办。

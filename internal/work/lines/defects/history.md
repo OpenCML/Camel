@@ -3272,3 +3272,11 @@ ot due，上一趟 12-30 23:07 量，<20 h；约 19:07 才 due）；12-30 读数
 ## 2026-12-31T21:07+08:00 归因更正：修 T 运行期缓存重写 tag 失效的是 1354 第一步的「删 callTakesHandleByType、按被调者声明」半笔（非 D-159 三处共用判断）
 - lane-graph-fuse 核过 20:14 F 构建的 `changes.patch`：只有删 `callTakesHandleByType`/`sync` 那半，没有三处共用判断；第一步在 T 上已编过（Release build exit 0；opt.analysis fast 5/5，GIR 探针 `op_text→ports_of [ORDER]`、`ports_of→PICK [SYNC]` 已消）。与 D-162“共用函数第二笔不做”一致。
 - 431 报新慢红时 gpu.tiles nofallback ×12 归“1340 余留；1354 第一步（删 callTakesHandleByType、按被调者声明）修”（不再写 D-159 三处共用）；已告 seat-1 更正。它正补回归例＋四后端/全 10 条/guards/缓存复现（T 安装+运行期写 `__cmc__` → placement/supported 红、修后绿），到手即交回、马上排批。
+
+## 2026-12-31T21:11+08:00 关卡 C-1216-1269（ee1ceb1f9e）：随批十二落 T12（ee1ceb1f9e）；10 文件 +1672/−305；嵌套捕获切向
+
+## 2026-12-31T21:15+08:00 1284#1 换底 T 后 -Changed 出 7 NEW（派生子句抄窄）；裁默认 (a) 收窄并验 console 最小例；#1 暂缓批十三
+- lane-rule-engine-b：1284 #1 新尖 `613b16fab6`（基 55c2、range-diff 两笔 `=`、树净），-Changed run `20261231_205608_2856_70vn`（-Backends all）：total 1300、1236 pass、12 fail = 5 基红（loop_gradient.struct_weight.nvm/fvm、transforms transpose_loop_condition_reads_state、open_shape_loop_round_counts.nvm/fvm）+ **7 NEW**：`compositions.grad_of_grad_quartic.nvm/fvm`、`jvp_closure_call.tuple_closure_pair_same_signature.nvm/fvm/jit/prl`、`lifted_member_call.hessian_of_a_quadratic`。基 55c2 单跑 `grad_of_grad_quartic`(nvm) 绿 → #1 引入。错文一族：`a commit was asked to edit already reached past the type its own signature declares … in a graph whose type declares nothing, makes an access no clause can name (write unknown): the function value it runs publishes no resource clause`。
+- 定位：#1 在造签名处把源子句抄给 transpose/grad/vjp 派生类型 → 闭包类型由泛型变 `pure`；派生体里调用的是**无子句的泛型函数值（lifted 闭包）** → 提交检查拒（基上泛型放行）。即“抄来的具体子句比派生体实际效果窄”。
+- 裁（默认，已报 DM 请裁，推翻即改）：先试 (a) 撤/收窄“派生正向类型抄源子句”（反向 pure/真访问留），以 **7 NEW 归零且 console 最小例（源函数 uses var console→with_grad 签名含它）与 fs_copies_order 仍绿**为准；成立→按 (a) 交回、单列与 1284 卡面 done 的差异；不成立→停下报形状等 DM 裁 (b) 给 lift/泛型函数值补类型子句或改卡。**1284#1 暂不进批十三**。
+- B（pullback pure，`02a87743e1` 基 55c2 仅 B 一笔）：console `.prl` 仍崩，已定位 `REINTERP jvp function=noisy skip=rule uri=std:op/mul_d reason=the pattern has no operator for this type`（jvp_mul 在 T=float 实例化失败→BuildAbortException→PassInternalError；基 55c2 同形探针绿 → B 引入）；继续查，与 #1 分开。

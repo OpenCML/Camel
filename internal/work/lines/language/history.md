@@ -740,3 +740,10 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-31T21:08+08:00 1352 笔一 guard 已修 @244a7938a3（waits/order 改走语义层 `predecessors(EdgeKind)`；guards 0 above baseline）；等 -Changed 回执 → 批十三
 - lane-fact-query：`read.cpp` 的 `waits`/`order` 不再调 `syncInputsOf`/`orderInputsOf`，改用既有语义层入口 `graph.view().predecessors(ref, EdgeKind::Sync/Order)`（同文件其它边读数一贯如此）；本地 guards：`check-edge-kind-layer: 0 ... baseline 0`、`0 guard(s) above the baseline`。amend 进笔一并换底：现尖 **`244a7938a37070c15a1f015114cf342320354de4`**，基 `c0871dba7ed`（= 130 记录尖，代码同 T）；本地 AST `frontend.ast_record_changed` PASS，traces 0。
 - 在跑 `-Changed -Backends all`（对 430 表）；跑完回执。笔二未叠（旧尖临时枝/槽已释放删除）；笔二在笔一落点后从新尖起。**1352 笔一（修正后）入批十三**。
+
+## 2026-12-31T21:11+08:00 关卡 C-1216-1216（ee1ceb1f9e）：随批十二落 T12（ee1ceb1f9e）；+modules.rules/rules.when_commute、draft_effects_refused→draft_four_facts 改名
+
+## 2026-12-31T21:15+08:00 批十二落 T12：1216、1269 关；1216 新增/改名随落点在册；1352 笔一须在 T12 重录 ast_hashes
+- 批十二（T12 `ee1ceb1f9e`）落 1216（`443a5f526a`，原 `6a08a5d67a`）与 1269（`fbf04ca59a`，原 `98db452d88`）→ 两卡关。**用例册 moved 9273→9274**：+1 `modules.rules/rules.when_commute`（1216 新例）、1 改名 `draft_effects_refused→draft_four_facts`（1216）。
+- **1352 笔一修 `244a7938a3`** 对 T12 merge-tree 只撞 `test/plans/feat/parse/golden/ast_hashes.txt` → lane-fact-query 换底 T12 重录 AST 行（`-Generate` 由宿主/按快照流程）后再交回；guards 已 0（`predecessors(EdgeKind)`）。
+- 1353 第一笔 `f6a6bc0450`（G15/G6/G5/G8、graph_edits 15/15）等交回；1337 未换底（已催，在 1353 后）。
