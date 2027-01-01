@@ -910,6 +910,44 @@ check(
         : `cold ${operatorCase.cold.status}, patch ${operatorCase.problem}, warm exit ${operatorCase.warm.status}, stdout ${JSON.stringify(operatorCase.warm.stdout)}, rows ${JSON.stringify(cacheRowsOf(operatorCase.warm.stderr, 'graph'))}, counters ${JSON.stringify(reportOf(operatorCase.warm.stderr)?.counters)}, log ${JSON.stringify(String(operatorCase.warm.stderr).slice(-1100))}, again exit ${operatorCase.again.status}, rows ${JSON.stringify(cacheRowsOf(operatorCase.again.stderr, 'graph'))}, parse ${JSON.stringify(phaseRowsOf(operatorCase.again.stderr, 'parse', 'graph'))}, counters ${JSON.stringify(reportOf(operatorCase.again.stderr)?.counters)}`
 )
 
+// A function exported as an operator (`export func operator +`): its declaration row states its
+// facts as an ordinary function's, and its export names the operator group the declaration belongs
+// to. The record reads back: the warm run declares the type, the operator and the maker from the
+// record's facts, opens no row of the unit and names no bad record.
+const OPERATOR_FUNCTION_LIB = `export type P = { n: int }
+
+export func operator +(x: P, y: P) => P {
+    return { n: x.n + y.n }
+}
+
+export func mk(n: int) => P {
+    return { n: n }
+}
+`
+const OPERATOR_FUNCTION_MAIN = `import { mk } from lib
+
+func main() sync {
+    let p = mk(1) + mk(2)
+    println(p.n)
+}
+`
+const operatorFunctionDir = path.join(work, 'operator-function')
+writeFiles(operatorFunctionDir, { lib: OPERATOR_FUNCTION_LIB, main: OPERATOR_FUNCTION_MAIN })
+const operatorFunctionCold = runIn(operatorFunctionDir, ['--time-phases'])
+const operatorFunctionWarm = runIn(operatorFunctionDir, ['-vv', '--time-phases'])
+check(
+    'a function exported as an operator is declared from its record facts: the warm run parses none of its rows and names no bad record',
+    operatorFunctionCold.status === 0 &&
+        operatorFunctionCold.stdout === '3\n' &&
+        operatorFunctionWarm.status === 0 &&
+        operatorFunctionWarm.stdout === '3\n' &&
+        healedRun(operatorFunctionWarm.stderr, 'lib') &&
+        (cacheRowsOf(operatorFunctionWarm.stderr, 'lib') ?? []).some(
+            (row) => row.name === 'cache.hit' && row.detail === 'lib (decls=3/3)'
+        ),
+    `cold exit ${operatorFunctionCold.status}, stdout ${JSON.stringify(operatorFunctionCold.stdout)}, warm exit ${operatorFunctionWarm.status}, stdout ${JSON.stringify(operatorFunctionWarm.stdout)}, rows ${JSON.stringify(cacheRowsOf(operatorFunctionWarm.stderr, 'lib'))}, parse ${JSON.stringify(phaseRowsOf(operatorFunctionWarm.stderr, 'parse', 'lib'))}, gct ${JSON.stringify(phaseRowsOf(operatorFunctionWarm.stderr, 'gct', 'lib'))}, counters ${JSON.stringify(reportOf(operatorFunctionWarm.stderr)?.counters)}`
+)
+
 fs.rmSync(work, { recursive: true, force: true })
 
 let failed = 0

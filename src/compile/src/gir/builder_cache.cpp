@@ -2494,9 +2494,11 @@ bool plainFacts(const CatalogueRow &row) {
 /// carry. A unit whose body the record answers declares its functions from those facts when every
 /// function row states them; a rule's side function, a function under a condition and a function
 /// with a default are rows that state none, and the unit reads every one of its functions from
-/// the rows instead (units.cn.md 6). The ambient prelude is the unit whose functions are built
-/// where they are called: none of its function rows is a declaration the record states, and a
-/// record that carries no body maps no function graph to them.
+/// the rows instead (units.cn.md 6). An operator overload's row states facts like an ordinary
+/// function's: the operator's form (`operator-overloads`) is the one its export states, read with
+/// the module's names where the declaration is made. The ambient prelude is the unit whose
+/// functions are built where they are called: none of its function rows is a declaration the
+/// record states, and a record that carries no body maps no function graph to them.
 bool functionRowStatesFacts(const CatalogueRow &row, std::size_t typeTableSize) {
     if (row.kind != "function") {
         return true;
@@ -2505,11 +2507,12 @@ bool functionRowStatesFacts(const CatalogueRow &row, std::size_t typeTableSize) 
         return false;
     }
     const std::string form = row.formOf(row.namesList.front());
-    return (form == "functions" || form == "none") && !row.hasWhen && !row.hasWhenRoot &&
-           !row.hasSigContext && !row.hasDefaults && !row.hasOn && !row.hasParams &&
-           !row.hasTypeParams && !row.hasFparams && !row.hasAliases && !row.hasMods &&
-           !row.hasMembers && row.hasSig && row.sigIndex != 0 && row.sigIndex <= typeTableSize &&
-           !row.hasUri && !row.hasArity && !row.hasWith && plainFacts(row);
+    return (form == "functions" || form == "none" || form == "operator-overloads") &&
+           !row.hasWhen && !row.hasWhenRoot && !row.hasSigContext && !row.hasDefaults &&
+           !row.hasOn && !row.hasParams && !row.hasTypeParams && !row.hasFparams &&
+           !row.hasAliases && !row.hasMods && !row.hasMembers && row.hasSig && row.sigIndex != 0 &&
+           row.sigIndex <= typeTableSize && !row.hasUri && !row.hasArity && !row.hasWith &&
+           plainFacts(row);
 }
 
 /// One declaration slice a unit's source is parsed for: the row it stands for and the span of the
@@ -5299,7 +5302,10 @@ std::string Builder::recordProblem(
             return where + " states a kernel fact its declaration cannot have";
         }
         if (row.kind == "function") {
-            if (form != "functions" && form != "none") {
+            // An operator overload is exported by its operator group (`operator-overloads`): the
+            // row states its facts as an ordinary function's, and the module's names read its form
+            // from the export list the row's name stands in, as they do for a source declaration.
+            if (form != "functions" && form != "none" && form != "operator-overloads") {
                 return where + " has export form '" + form + "'";
             }
             if (row.hasSigContext || row.hasDefaults) {
