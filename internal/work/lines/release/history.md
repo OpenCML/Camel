@@ -515,3 +515,6 @@
 ## 2027-01-01T18:05+08:00 G7/G14 留项开卡 1391/1392；1390 已起枝改好
 - **1391（G7，language）**：edit 块 `d.exit`/`d.ports` 读写与块头 `=> T` 写进发布图（`declared_signature_*`、`edit_head_writes_the_committed_type` 类例过）。**1392（G14，language）**：Release 一例内联超声明访问，按 commit 拦/放行删开关或补检查并删开关。两卡都滞后于 1371。
 - **1390**：lane-pack-params 已起 `lane/C-1216-1390-debug-rule-parse` 自 `9ca26cc7af`，`packExpandedOwnParams` 改完（`while(!written->empty())` + `written->takeAt(0)`、包支 `pair->takeAt(0)`；全文件 `<<…->at(` 仅此一处；其余 `takeAt` 同行写法 636/735/748/798 已核）；正查 Debug 计数经 camel-remote 取数并加例。
+## 2027-01-01T18:15+08:00 1347C 交回收下（进批十四）；431 仍在 gpu 观测
+- **1347C**（lane-stream-s3-fuse）收下：`b1ed1e0510`（T15）；503 plans/10511=10427/23/41；23 红=22 旧+1389 底红、NEW 0；AST/guards/traces/headers/doc-links 0；merge-tree rc=0；点名 PASS → 进批十四。车道转 1370（现尖起枝）。
+- **431**（钉 `7f5aa30fef`）：gpu-plans 观测已等 5 分钟无新行（18m44s），未见层结果；develop `9da9f85ca2`；integration 尖 `8925f9249c`（docs only）。
