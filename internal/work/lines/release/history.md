@@ -642,3 +642,7 @@
 - build：3 merged / 0 skipped；1 / 121.8 s（exit 0）；total 442.4 s；guards 全 0 above baseline（internal-files 296/300、internal-lines 80153/85000、layer 26/26、operator 143/143、child-process-imports 0/0、ruleset-module-surface 1/1）；moved 9298→9304（+7 −1）；traces 18 commits / 14 read / 4 merges not read / 0 with traces。
 - 首轮被拒：`check-child-process-imports` 0→1（1405 新测试直 import `node:child_process`），nothing was pushed（`48822b1dfd` 作废）；1405 修好 `a7517f96e9` → **批十八 = 1405 单条**（`lanes-batch18.json`，merge-tree 对 `450bab9295` rc=0 树 `1dfb7984c66f`）；**433 等批十八落点**（D-0101-36）。
 - 关 1394/1395/1404 卡（落点 sha）。
+## 2027-01-02T00:00+08:00 批十八落 650fb5acd4（1405 单条，含 1235-2）；433 起
+- 落点 **`650fb5acd45465e7e0ed1b1e99fcef7bba0a25d0`**（20:55:07，exit 0）：p1 `9119c2588f`（我 docs 批，push 被拒后自动重并入，re-merge 后只跑 check-doc-links、跳过生成/计划字段检查）、p2 `30a77d6a44`（合并/构建提交）；`30a77d^2`=`a7517f96e9`（1405 尖）；ancestors 450bab9295/9119c2588f/a7517f96e9/68e0e8f82e 全 rc=0。
+- build：1 merged / 0 skipped；1 / 222.6 s；total 532.1 s；guards 全 0 above baseline（internal-files 296/300、internal-lines 80153/85000、child-process-imports 0/0 等）；moved 9304→9307（+3：`compile.effects_syntax/resource.prelude_print_order`、`compile.effects_syntax/resource.star_before_handle_write`、`compile.module_cache_effect_order/effect_order.cold_and_warm`）；traces 7 commits / 5 read / 2 merges not read / 0 with traces。
+- 关 1405 卡（落点 sha）。**433 起**（钉 `650fb5acd4`，含 1405 与 1235-2；daily-all/profile 段 `--no-cache` 因 1370 未落；`--publish`）。

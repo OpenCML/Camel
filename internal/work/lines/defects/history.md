@@ -1186,3 +1186,10 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-01T20:48+08:00 关卡 C-1216-1395（450bab9295）：1362 余项：规则实例并发——编译好规则放实例自身（GenericRuleInstance::compiledRules；删 ProgramRuleStore::compiled/genericRuleCompiledState，规则集表→CompiledRuleSets），WhenVM{pass,recursive_mutex}+lockWhenVM、ruleConditionAt 锁；两 worker 同程序同规则判据写清、补测 rewrite_function.two_workers_one_rule；四后端 4/4、-Changed NEW 0（7633=7613/4/16）、stress 64 轮、guards/AST/traces、树净。
 
 ## 2027-01-01T20:48+08:00 关卡 C-1216-1404（450bab9295）：1283 ONNX 导出三处：①收集循环走终态支核追加值=本轮元素且无 while/提前结束；②空判定 for+while 相或（xs 空 last_or<-1> 得 -1）；③终态取 last 空序列按名拒；三处各先例后绿（含 loop_collect_terminal_read_ort 等新例）；四后端、-Changed NEW 0、guards/AST/traces、树净。
+
+## 2027-01-01T23:58+08:00 D-0101-38：1395 的 WhenVM 共用+递归锁要改；开 1427（433 不等）
+- 决策者读完批十七：1394、1404 无问题；**1395 一处要改**（已进集成，433 不等它，开卡接后）。
+- 问题：WhenVM 保留"一套规则共用一台执行机"再加递归锁，持锁期间跑用户写的条件与动作块——两种合法程序会互等：**例一** 规则集 A 的动作里应用 B、B 的动作里应用 A，两 worker 各持一把等另一把；**例二** 动作块里有 `each`，各轮里再应用同一套规则，持锁线程等各轮、各轮等锁。
+- **改法**：不要共用——编译好的规则集留**空闲执行机小池**，调用时取一台、没有就新造、用完放回；**池的锁只管取放、不跨用户代码**；删 WhenVM 递归锁、条件不再彼此排队；`call.graph` 若执行中被写，那是另一处、查清并修，不拿锁盖住。先写两例、各限时 30 秒看是否卡住；例二若执行机里 `each` 本来不分给别的 worker 不成立则如实回，例一仍要修。另：`CompiledRuleSets` 里 static `std::mutex making` 是进程级的，改成随上下文。
+- **开卡 1427**（defects，after 1418，交 lane-tools-cleanup 接在 1418 后）；433 不等。
+## 2027-01-01T20:58+08:00 关卡 C-1216-1405（650fb5acd4）：1235 副作用定序四件（④prelude 及只经它导入的模块作最先一组进 groups；⑤类别写支查 writes 星号表；⑥先全组发布再逐个记录）+ D-0101-26（命中无小结函数当读写一切：`effect_analysis.cpp` `graphIsEffectful` Callee 与 `nodeReachOf` 两处）+ 1235-2（vmap 无声明调用）+ 门修（test 直 import 改走 `scripts/lib/child-process.mjs`）；`-Changed` 6629=6611/3/15 NEW 0（3 熟红）；`check-child-process-imports` 0；AST 两例 hash 已录；四后端；guards/AST/traces、树净；落点 650fb5acd4（批十八，含 1235-2 68e0e8f82e）。
