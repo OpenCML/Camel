@@ -356,7 +356,7 @@ def main() -> int:
                     failures += 1
                     rows.append(f"FAIL {name}: it wrote nothing: {done.stderr.strip()[:100]}")
                     continue
-                rows[-1:] = [check_one(camel, name, done.stdout, work, failures=0)]
+                rows.append(check_one(camel, name, done.stdout, work, failures=0))
                 if rows[-1].startswith("FAIL"):
                     failures += 1
             samples += 1
