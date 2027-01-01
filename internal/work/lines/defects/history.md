@@ -1087,3 +1087,14 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-01T17:50+08:00 关卡 C-1216-1350（6cc30e2fd1）：现尖慢层点名重跑转绿不修：agree_with_fvm 首跑 PASS 121.34 s、无 timeout/rerun；归因 d0cecfcc81（Bytes 独立表示、u8[] 文本分开，12-30 树后落）；12-30 是 exit 1 非 timeout、未复现。
 
 ## 2027-01-01T18:04+08:00 关卡 C-1216-1389（51240cb37a）：撤 1280（baa00ae092）落 51240cb37a（merge a3a13b6322）：1389 例恢复按名拒（split has no rule for this function、rc=1）；430 表 7 条 S1 红随之回红（本就在 430 表、不算新）；真修+1373 另枝。
+
+## 2027-01-01T18:42+08:00 D-0101-16（refcount-default）：850 A 过渡只当过渡、先修 loops.outer_ref 再补发射；1341 键带图
+- **850 A**：① **先修 `loops.outer_ref` 错值族**，再补发射；② 发射期断言保留；③ 发射按行各自作用域走（一处位置同时有轮次与出口两 scope 的行也要能发射）——**不是长期退回旧路**；④ 报 613 新计数时**单列“退回旧路的图数”**，不因退回算已修；切默认前退回数必须=0 → 开 **C-1216-1397**（defects）。
+- **1341**：映射**键里直接带图（图＋节点）**，不做“查到后校验来源”；loop 与 each 两表、`sourceConstant_` 用同一种键；`prepareRepetitions` 里那处单独清理随之删掉。
+## 2027-01-01T18:50+08:00 850 B 交回（NEW 0，入批十五）；1348 换底后 1362 同族交错误报 SIGABRT（暂不进批）
+- **850 B** 交回：`083db807d1`（基 `cc9579f149`，4 文件 +145/−6）；`-Changed -ChangedBase 51240cb37a -Backends all` 7463=7424/17，NEW 0（17 全 430/底老红）；点名 `blocks.try_boundary_box.check/.count` × nvm/fvm/jit 6/6 + AST 2/2；guards/traces/doc-links 0；merge-tree rc 0（`b68340be1a…`）。**入批十五**。A 按 D-0101-16：先修 `loops.outer_ref` 错值（3 对 6 条），再补发射（按行各自 scope；退回旧路只作过渡、`-Changed` 单列退回图数、切默认前=0，C-1216-1397）。
+- **1348**（kernel-tidy）：换底 `cc9579f149` 后 `camel_inline.fs_copies_order` 从语义红变编译期 SIGABRT（`builder_env.cpp(531)` `buildEnvTables`，by-name ref `prelude::last_or<int>` 读实例）；432 红表该条为 exit（非 signal）→ 枝上崩即新崩溃；先 base-only 定归属，修不了 19:30 前交未完成；**暂不进批十五**。
+## 2027-01-01T19:00+08:00 1393 交回（NEW 0）；批十五正式确认 4 条（1283/850B/1235/1393）；lane-fact-query 接 1365
+- **1393**（lane-fact-query）交回：`lane/C-1216-1393-plan-slots` 尖 `78c09efcff`（基 `cc9579f149`，1 笔，仅 `src/stdlib/std/exec/slot_rows.cpp` +69/−45，树净）；根因=delivering 循环对图参数的 capture use 原在循环处理中才补，更早 collect 循环先把该空间记 loop-owned（slotOf=0），最后读它的循环又把归还交给 walk → 少一次 drop（`draft_four_facts` 的 `xs`=slot1）；修=先预登记 delivering 循环对图参数的 capture use 再走各循环、删原 in-loop capture 块（无重复来源）。**点名** `modules.graph_facts/draft_four_facts` 1/1 PASS；**plan-slots sweep** cases=6111 read=4393 graphs=370163 checked=370160 **passed=370160 failed=0** uncovered=3；**`-Changed -ChangedBase 51240cb37a`** 2213=2190/0/23 **NEW 0** RUN_EXIT=0；四后端（该例未声明 backends，各跑）RUN_EXIT=0 同 stdout 2838B；AST 6780/0 stale；guards 0；traces 1 笔 0 trace；doc-links 0；merge-tree 对 `ae880b60d8` rc 0（tree `1eb333cc68`）；range-diff 每步 1:1；旧基 5 个 `make into full` 归 1322 缺失（换底后消）。规则 29/30 不适用。**入批十五**；**与 850 A 同碰 `slot_rows.cpp` 不同段**（850 A 未落批十五）。
+- **批十五**：正式确认 **4 条**（1283、850B、1235、1393）；在途 1284B/1390/1354；齐 6 即起（1354 整趟 19:05 未齐以点名 5 计划+merge-tree 交回入批、整趟补）。
+- **派工**：lane-fact-query（缓冲车道）接 **C-1216-1365**（defects 线，1374 之后；转 C++ 流类型局部值，`narrow_argmax` 旧红）；lane-fmt 先做 1235 S5 剩余再 1367。

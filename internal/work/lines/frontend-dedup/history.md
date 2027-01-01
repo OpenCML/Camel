@@ -335,3 +335,7 @@
 ## 2026-12-31T21:28+08:00 1339 关早了：开卡 1367（void 臂取位置类型规则挪进检查器）；lane-fmt 1235 后或先接
 - D-1231-184 三：1339 已落 T12，但 uilder_control.cpp:2134 仍自 joinTypes 合臂类型（检查器 ecordJoinType 已记一份），差「void 臂取所在位置类型」规则。**卡 C-1216-1367**（frontend-dedup）：规则挪进检查器、建图器只读记录、缺记录报内部错误。lane-fmt 接在 1235（S5）后或先于它，车道定。
 - lane-kernel-tidy：1348/1355 退出批十三（1355 根因=1279 记进单元容器后热读回丢元素型；ETA 22:15/22:30/22:44）。
+
+## 2027-01-01T19:05+08:00 潜伏新崩溃（prelude 内层实例不入表，`builder_env.cpp:531`）→ 开 C-1216-1398（本线，kernel-tidy 修）
+- 现象/来源：1284B 的修（`camel_inline.fs_copies_order` 不再被 commit check 拒）与 1348 换底后两笔，都把该例推进 `opt::fuse` → `DefinitionStore::libraryFunction→encodeProgram→buildEnvTables` 时 `prelude::last_or<int>`（流重载）按名引用的数组重载实例键无表项（`instantiateGeneric` 的 `topLevelInstance = !checkOnly && atTopLevel()`：实例体内建的内层实例不入 `genericInstances_`）→ SIGABRT；432 上该例是 exit-1（PassEffectBeyondType）故未暴露。
+- **C-1216-1398**（frontend-dedup）：内层实例入表（或按需库编译表项补齐，不新增第二套）；写 base 上先红的最小复现；1348/1284B 两枝 `fs_copies_order` 回 exit-1/绿；`-Changed` 无新崩溃；规则 29/30。**交 lane-kernel-tidy**（1348 之后/并行）；1284B 等它，暂不进批十五。
