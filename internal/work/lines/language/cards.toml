@@ -54,3 +54,13 @@ done = "仓库 .cml 无 same_function/parallelism 组；141 处读 describe 共�
 id = "C-1216-1388"
 do = "1352 笔三：explain/why_not 交回、spelling、删 view 语法至诊断、C 删、edit d=f 缺 from。"
 done = "仓库 .cml view 块 0；view 语法/诊断/C/edit 缺 from 各有拒绝例；explain/why_not 交回；四后端绿；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1392"
+do = "发布构建（Release）一例：Camel pass 内联一个超出其声明类型的访问；若 commit 拦下，按 D-164 删 `commitChecksAskedOf`/`camelPassCommitChecksEnabled`/`setCamelPassCommitChecksEnabled` 与开关；若 commit 放行，补一条检查且仍删开关；结果（拦下/补上）写进交回。"
+done = "G14 一例结果明确，开关已删；新例与期望单列；四后端绿；规则 29/30；guards/AST/traces；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1391"
+do = "edit 块：`d.exit` 是返回值出口节点（`Node`；`exit(d)` 仍 `Node?`）、`d.ports` 是形参端口列表，可读写（含路径更新/复合赋值，按语句表），写后草稿进下一版；块头 `=> T` 把签名写进发布图，`add_param` 加端口后提交端口与声明一致（`declared_signature_*` 类例过）。"
+done = "`d.exit`/`d.ports` 读写与块头 `=> T` 写入生效，新例与期望单列；四后端绿；规则 29/30；guards/AST/traces；树净/底/尖/merge-tree。"

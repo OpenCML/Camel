@@ -512,3 +512,6 @@
 ## 2027-01-01T17:55+08:00 1353 交回收下（进批十四）；431 进 gpu 观测阶段
 - **1353**（lane-pack-params）收下：`558ccd71bf`（T15）；65/65 点名四后端、`-Changed` 23 plans/4877=4846/14/17（**NEW 1 = 1389 的 autodiff 例，T15 底红非本枝**）、guards/traces 0、merge-tree rc=0 → 进批十四。G7/G14 留项另开卡；车道转 **1390**（`packExpandedOwnParams` 双父修，枝起自现尖；完再 1371）。
 - **431**（钉 `7f5aa30fef`）：fast 层读完、doc-links 0；gpu-plans 观测阶段（`test/plans/gpu --tier fast,slow --backends all`，jobs 8），已等 2 分钟、无新行；develop 仍 `9da9f85ca2`。
+## 2027-01-01T18:05+08:00 G7/G14 留项开卡 1391/1392；1390 已起枝改好
+- **1391（G7，language）**：edit 块 `d.exit`/`d.ports` 读写与块头 `=> T` 写进发布图（`declared_signature_*`、`edit_head_writes_the_committed_type` 类例过）。**1392（G14，language）**：Release 一例内联超声明访问，按 commit 拦/放行删开关或补检查并删开关。两卡都滞后于 1371。
+- **1390**：lane-pack-params 已起 `lane/C-1216-1390-debug-rule-parse` 自 `9ca26cc7af`，`packExpandedOwnParams` 改完（`while(!written->empty())` + `written->takeAt(0)`、包支 `pair->takeAt(0)`；全文件 `<<…->at(` 仅此一处；其余 `takeAt` 同行写法 636/735/748/798 已核）；正查 Debug 计数经 camel-remote 取数并加例。
