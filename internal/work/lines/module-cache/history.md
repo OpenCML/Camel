@@ -984,3 +984,7 @@
 ## 2027-01-01T23:58+08:00 1442 快车道落 `47e4f889e9`；434 改钉此尖
 - `lane/C-1216-1442-warm-prelude-expect`@`b0b6f385` 经 seat-2 纯测试快车道落 `47e4f889e9`（父 `9669c08fe7` p1 + `b0b6f385` p2；`is-ancestor b0b6f385` rc0）；改动 3 个测试文件 +34/−21、无 src；未编整树；push hook moved 9311→9311。**1442 卡关**。
 - 434 改钉 `47e4f889e9` 重起（默认 promote --publish、正常缓存、不接 daily431；src 未变复用安装）。
+## 2027-01-02T00:35+08:00 1398 换底 `c68f3d35f6`（底 `33ec49b30e`）；2 条 warm 红是底缺 1442，改在 `47e4f889e9` 重取
+- kernel-tidy：`lane/C-1216-1398-inner-instances`@`c68f3d35f6`（1 笔，仅 program.cpp +14/−2，树净）；点名 `opt.camel_inline_order_edge` run `20270101_223842_42516_tv7h`：12 过 / 1 红 `fs_copies_order`（旧底同红）；`-Changed -ChangedBase 33ec49b30e` run `20270101_224055_39272_y2sz`：6484=6463/6/15（1 signal），对 432 表 NEW 3 = `callback.write_through_parameter_opt.prl`（boxOf，卡 1438；432 该例 prl PASS、现成新红，卡表由协调者落）+ 2 条 module_cache warm（`prelude ... 0 of 8 built`，底缺 1442）。
+- 裁：不在裸 `33ec` 上重跑；rebase 到 `47e4f889e9`（含 1442）→ `-Changed -ChangedBase 47e4f889e9` 重取 + 点名，预期 NEW 1（boxOf prl）；交回后回 1438。
+- 1441 定位（grad-slow）：不是 splice 多边，是 `small` 内联改小 `warm_steps`/`timed_steps` footprint 后 `stateless_training` 调用点原有 read-wait sync 边失证（22 空、37 只 clock/console）；归 1438 族，kernel-tidy 先 1438、1441 先验尸再定。
