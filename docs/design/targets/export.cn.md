@@ -6,5 +6,5 @@
 - ONNX 的翻译是一个规则集上的 `reinterp`（`transforms/` skeleton 第 3 节）。
 - **目标没有的算子，先换成等价写法再导出**：在导出之前写饱和，再用目标的代价函数提取，它给目标不支持的写法无穷大的代价（`optimizer/saturation.cn.md` 第 3 节）。导出遍自己不饱和、不提取，遇到翻译不了的算子就拒绝并点名。
 - **只被 `last` 读的循环序列导出为末态**：循环的值是各轮之后状态的序列（`docs/reference/repetition.cn.md` 2.1）；程序只用 `last`、`last_or` 或 `is_empty` 读这条序列时，导出不为它造逐轮的状态序列，而是把循环导出到末态（状态由 `Loop` 携带；只增的数组仍是 `scan` 输出），`for`、`while` 与 `for ... while` 走同一条路。`last_or` 的空序列默认值由 `is_empty` 选出来（模型里的 `If`）。
-- **已知差异（零轮）**：轮数为零时，Camel 对空序列的 `last` 是故障；ONNX `Loop` 跑零轮则交回初始状态，模型里没有故障值可以交回。因此只被 `last` 读的循环在零轮时，导出模型返回初始状态而 Camel 程序故障（`test/cases/modules/onnx/loop_collect/for_while_collect.cml` 是这一形状的用例，那里跑非零轮数，两者一致）。`last_or` 没有这个差异：`is_empty` 在零轮为真，选出默认值。
+- **空序列上的 `last`**：轮数为零时，Camel 对空序列的 `last` 是故障；导出把循环的末态和"是否零轮"一起交给 `last`，后者用一个以该标志为下标的越界 `Gather` 使模型运行失败，与源程序一致，不再交回初始状态。`last_or` 没有这个差异：它先问 `is_empty`，零轮时走默认值，守卫只在 `last` 被选中的分支里执行。
 

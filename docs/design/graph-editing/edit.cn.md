@@ -28,8 +28,8 @@
 高层是这些编辑算子，给 Camel 代码用：
 
 - `replace`、`erase`、`inline`、`outline`、`order`、`eval` 的语义见 [参考：图](../../reference/graph.cn.md) 第 5.2 节；`replace(n, m)` 只改接 `n` 的读者到 `m`，`m` 自身上游对 `n` 的读不改接。
-- `replace_input(读者, 旧, 新)`：只改一个读者，它对旧值的每一次读都改成读新值，别的读者不动。
-- `equate(a, b)`：断言纯值 `a` 的值等于 `b`，把 `b` 作为 `a` 的另一种写法并进同一类（`writings.cn.md` 第 4 节）。
+- `replace_input(读者, 旧, 新)`：只改接这一个读者：它对旧值的全部读——同一个端口上重复读的每一处，以及普通端口与 `with` 端口上的读——都改成读新值；旧值的其他读者不动。
+- `equate(a, b)`：断言值 `a` 的值等于 `b`，把 `b` 作为 `a` 的另一种写法并进同一类（`writings.cn.md` 第 4 节）。两边都得是能带写法的值：参数、GC 不追踪的常量（数值、布尔等），或可重算且不在原地写、不读原地写的槽的算子；饱和的动作块里按名拒（`application.cn.md` 第 7 节）。
 - 出口与形参端口是草稿的字段，改它们就是普通的路径赋值：`d.exit = c`；增删形参端口写成对 `d.ports` 的路径更新。
 
 <!-- camel-snippet: fragment: appending a log line after the result of a function; the result gains a console effect, so the block header states the delivered type -->
@@ -50,11 +50,11 @@ export func log_result(f: (x: float) => float) => ((x: float) => float uses var 
 ```camel
 edit d from f {
     let c = inline(a, func (x: float) => float { log(x) }, a)   // 新节点 c 读 a，体里只有一次调用
-    replace_input(b, a, c)         // 只把 b 对 a 的读改接到 c
+    replace_input(b, a, c)         // 把 b 对 a 的读改接到 c；a 的其他读者不动
 }
 ```
 
-`replace(a, c)` 不合用：它会改接 `a` 的全部读者。
+`replace(a, c)` 不合用：它会改接 `a` 的全部读者；`replace_input` 只改 `b` 这一个读者，而 `b` 对 `a` 的每一处读都改（同一端口上重复读的每一处，普通端口与 `with` 端口两边的读都改）。
 
 **底层原语。** 写图有两层入口：上面是高层，底层是内核的图原语，给 C++ 写的遍用，谁改图都绕不过它（[参考：图](../../reference/graph.cn.md) 第 5.2 节，接口见 [编辑接口](../graph-model/editing.cn.md)）。会话里的事实读的是改过的样子，草稿上的结果随会话结束丢掉。
 

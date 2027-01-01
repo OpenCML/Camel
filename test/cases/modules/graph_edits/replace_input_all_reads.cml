@@ -1,0 +1,43 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// `replace_input(reader, old, new)` moves every read a reader has of `old` to `new`, on both
+// ports: the addition that reads `x` twice reads the new value on both sides, and a loop whose
+// initial state and carried next state are both `x` reads the new value on the normal port and on
+// the context port. Every other reader of `x` stays as it was.
+import { Node, NodeKind, params, nodes, inputs, with_inputs, kind, inline, replace_input } from graph
+
+func twice(x: int) => int {
+    return x + x
+}
+
+func carried(x: int) => int {
+    var acc = x
+    loop for i in 0 .. 3 do {
+        acc = x
+    }
+    return acc
+}
+
+func main() sync {
+    let twiceEdit = edit d from twice {
+        let x = params(d)[0]
+        let repeated = inline(x, func (t: int) => int { t * 10 }, x)
+        let adds = nodes(d)->filter<func (n: Node) => bool { kind(n) == NodeKind::Oper && len(inputs(n)) == 2 }>
+        let add = adds[0]
+        replace_input(add, x, repeated)
+        println(`[twice] left=${inputs(add)[0] == repeated} right=${inputs(add)[1] == repeated}`)
+    }
+    let twiceEdited = twiceEdit !! twice
+    println(`[twice] run ${twiceEdited(3)}`)
+    let carriedEdit = edit d from carried {
+        let x = params(d)[0]
+        let repeated = inline(x, func (t: int) => int { t * 10 }, x)
+        let loops = nodes(d)->filter<func (n: Node) => bool { kind(n) == NodeKind::Loop }>
+        let loopNode = loops[0]
+        replace_input(loopNode, x, repeated)
+        println(`[carried] normal=${inputs(loopNode)[1] == repeated} context=${with_inputs(loopNode)[0] == repeated}`)
+    }
+    let carriedEdited = carriedEdit !! carried
+    println(`[carried] run ${carriedEdited(2)}`)
+}

@@ -154,11 +154,6 @@ do = "850 残余：count 出口 p6/p7/p10 仍 leak=1 Tuple rc=134（base 2→1�
 done = "p6/p7/p10 count 出口 leak=0、premature=0、四后端 rc=0；其余计数红只减不增；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1395"
-do = "1362 余项（D-0101-15 三）：规则实例并发只补一半——genericRuleCompiledState 锁里取引用出锁返回；instanceRules 锁外建 state、resize、编译、返回元素引用。写清两 worker 会否同程序同规则同时走到：会→编译好规则放实例自身（建一次、地址不动），不会→原因写进函数说明；另查注册表锁下静态求值会否派给别 worker 再要同锁。"
-done = "写清并发判据并照做（放实例自身或写明原因）；补测（双 worker 同程序同规则）；四后端、-Changed、guards/AST/traces/merge-tree；树净。"
-
-[[card]]
 id = "C-1216-1397"
 do = "850 A 过渡退场（D-0101-16）：发射按行各自作用域走（一处位置同时有轮次与出口两 scope 的行也要能发射），切默认前 rows-segment-paths 退回旧路的图数必须=0；发射期断言保留；报 613 新计数时单列退回图数。先修 loops.outer_ref 错值，再补发射。"
 done = "发射按行作用域：8 SIGABRT 例走新路发射不再退回（退回数=0）；断言仍留；-Changed 对 430 报 NEW 与退回图数分列；四后端、guards/AST/traces/merge-tree；树净。"
@@ -179,11 +174,6 @@ do = "1373 原形状本就不切：loop 在分支外、只在臂内被读，loop
 done = "规格依据；该切→四后端绿+例；不该切→写明；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1404"
-do = "1283 ONNX 导出三处给错（433 前必修）：①收集循环走终态支须核追加值=本轮元素且无 while/提前结束；②空判定 for+while 相或（现漏轮数 0：xs 空时 last_or<-1> 得 0 应 -1）；③终态取 last 空序列须失败/按名拒（last_or 无碍）。三处各先写例看红。"
-done = "三处各一例先红后绿；四后端读数；证伪的回读数；规则29/30；-Changed 对届时表 NEW 0；guards/AST/traces；树净/底尖/merge-tree；修不及先撤 exporter 部分并报我。"
-
-[[card]]
 id = "C-1216-1401"
 do = "D-0101-24 裁 B 走 B1：liftedFromRecursion 整个删，不做窄写法；拒的是这次调用的线性一半拿不出来——用 1373 同一判据（函数实参降不回源函数/代码未知）在记 linearCalls 前按名拒，两处共用一个函数、不写第二份；function_value_recursion 期望不改。先补一例（尾递归循环另调普通可微函数，梯度对有限差分）看现状报读数。"
 done = "新例现状读数先报决策者；liftedFromRecursion 删净；按名拒与 1373 共用函数、旧路不留；function_value_recursion 与点名计划四后端绿；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree；1373 落点后换底重取。"
@@ -199,12 +189,29 @@ do = "A 例：尾递归 go(n,v) 循环调非内联可微 bump(v) → cutLoopGrap
 done = "A 例四后端绿（47.25=fd）或按规格按名拒单列（含依据行）；点名计划四后端；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1405"
-do = "1235 副作用定序四件：④layRegionWriteEdges/settleEffects/orderEffectsOnOneResource 只走 groups 丢 prelude → prelude 及只经它导入的模块作最先一组进 groups；⑤类别写支不查 writes 星号表 → 同具名支；⑥组内边发布边记缓存 → 先全组发布再逐个记录；⑦卡不关：推断仍在建图器写清。"
-done = "④⑤各先例看红再绿；⑥改发布/记录顺序并知会 1370；⑦卡面写清余下段并收回净增行；规则29/30；-Changed 对届时表 NEW 0；guards/AST/traces；树净/底尖/merge-tree；修不及先撤 1235 那笔并报我；D-0101-26：命中无小结函数当读写一切、冷/热两编顺序边与输出同例。"
-
-[[card]]
 id = "C-1216-1413"
 do = "D-0101-28 ①②：① split.cpp readsLiftedClosure 与 Half::reducesFunctions 收一处；② callPassesUnreducedFunction 两处漏拒：自递归 go(f,f(x),n-1) 传提升函数给自己被 continue 跳过；元组 h((f,x)) 不看——先写例；按名拒就回，错就挪到 continue 前看进元组。"
 done = "两处收一处；两例先写红或证明已拒；修后四后端；点名计划；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 after = ["C-1216-1401"]
+
+[[card]]
+id = "C-1216-1419"
+do = "1419 结果成员表：成员表由 cut.states 与出口成员算一次，类型与出口元组照它造、次序同；整数切空间=自身类型、值为零（library.cn.md 第 2 节），int 位放离散零、不丢位、不改类型；出口（循环节点/投影/元组重组）走它，不为尾递归单写支；bump、vjp_loop 逐位不变；例 (int,float)/(float,int,float)/只 float 对有限差分。"
+done = "三例对有限差分；bump/vjp_loop 逐位不变（或先报）；A 例（1408）四后端绿（g=fd=47.25）；点名计划；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+after = ["C-1216-1411"]
+
+[[card]]
+id = "C-1216-1420"
+do = "7 条未认领旧红（uncarded-reds-trans-and-ledger，12-10 起）：433 后在当时的尖逐条重跑一次，已绿划掉，仍红按首行报错归类再定人；owner 改空，不留已不在的车道名（lane-ssa-tail）。"
+done = "逐条重跑结果（绿/仍红+首行）；仍红归类与归属；owner 清空；item.toml 更新。"
+
+[[card]]
+id = "C-1216-1422"
+do = "Debug 旁支：opt.loop_collect_copy/loop_collect_copy.lang_fold 在 Debug 停 slot_contract.cpp(270) slotFitsType（VM forward 循环槽 Tuple vs Stream）；Release PASS；1390 让 Debug 过解析后走到此断言；1399 交回单列、不属 1399 新红。"
+done = "Debug 该例绿或按名拒单列；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1427"
+do = "1395 后续（D-0101-38）：WhenVM 不共用——规则集留空闲执行机小池（锁只管取放、不跨用户代码）；删 WhenVM 递归锁、条件不再排队；查 call.graph 执行中是否被写（是则修、不拿锁盖）。先写两例（A调B/B调A；each 再应用同套规则）各限时 30 秒看卡住，例二不成立如实回；CompiledRuleSets 的 static mutex making 改随上下文。"
+done = "两例先写（先红后绿；例二不成立如实回）；池/删锁/每上下文 making 落；`call.graph` 结论；四后端、-Changed NEW 0、stress、guards/AST/traces；树净/底尖/merge-tree；R29/30。"
+after = ["C-1216-1418"]

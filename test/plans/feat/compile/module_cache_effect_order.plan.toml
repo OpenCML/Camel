@@ -1,0 +1,17 @@
+id = "compile.module_cache_effect_order"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "A user module calls a declared-effect function and a generic inferred-effect function that both write the console. Cache-off, cold and warm runs print A then B, and the warm hit keeps the order edge between the two writes."
+build = ["release"]
+
+[[tests]]
+name = "effect_order.cold_and_warm"
+desc = "a cache hit on a unit whose generic inferred function has no recorded summary reads the call as read/write everything: cache-off, cold and warm print A then B and the same test::resources reading"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-effect-order.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-effect-order: ok"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 600000

@@ -15,8 +15,8 @@ done = "前十各降一半或写理由；layer-includes 归零并删检查；改
 
 [[card]]
 id = "C-1216-1410"
-do = "1354 余项（1400 后）：克隆融合重建解码搬运、进散列/规范形、图块版本升一次；删 chainPlaceOf/chainPredsOf 推断与后继过滤；执行计划/后端不读；analysis/opt 的 op_text、ports_of 无读的边；编辑块先写后读一例四后端仍对；链位检查通过；内联折叠+read_dependency+edges 全绿；删前一条后等待重算例。"
-done = "源码净减；analysis/opt 的 op_text、ports_of 无读等读的边；编辑块先写后读一例四后端仍对；链位检查通过；内联折叠+read_dependency+edges 全绿；删前一条后等待重算一例；标准库全编零失败；四后端、规则 29/30；树净/底/尖/merge-tree。"
+do = "1354 余项：克隆融合重建解码搬运、进散列/规范形、图块版本升一次；链位前驱记在节点上、判据改读字段；删 chainPlaceOf/chainPredsOf 推断、后继过滤与 joinBlockFragments 取链头那几行（遇非语句顺到接位 GATE；执行计划/后端不读）；编辑块先写后读一例四后端仍对；链位检查过；内联折叠+read_dependency+edges 全绿；删前一条后重算。"
+done = "源码净减；analysis/opt 的 op_text、ports_of 有读的边；编辑块先写后读一例四后端仍对；链位检查通过；内联折叠+read_dependency+edges 全绿；删前一条后等待重算一例；joinBlockFragments 猜法已删、标准库全编零失败；四后端、规则 29/30；树净/底/尖/merge-tree。"
 after = ["C-1216-1400"]
 
 [[card]]
@@ -27,7 +27,7 @@ after = ["C-1216-1398"]
 
 [[card]]
 id = "C-1216-1411"
-do = "D-0101-27 图编辑接口第一步：GraphTransaction 上立构造层与高层动作、内部转给草稿；只立试点用得到的；试点 fold_loop.cpp 与 vmap.cpp（transforms），改后文件不外露草稿类型；先读 editing.cn.md 与 graph-edit-interface.cn.md；动作不够停下报来改设计页；开工前量优化流水线总时间、大模块建图时间。"
+do = "图编辑：构造层与高层动作转给草稿；试点 fold_loop.cpp：open(function)、tx.loop(at(fold), 序列与初值, 回调) 回调造 call(step, 状态, 元素) 后 inlineCall、tx.replace(fold, loop)；删 Half/setNodeOrigin/statementPredsOf；不外露草稿类型；结论：短多少/动作够不够；前后量"
 done = "两文件定向用例全绿；优化流水线总时间与大模块建图时间前后量；无新增扫源码检查；动作够不够的结论；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
@@ -57,3 +57,15 @@ done = "EACH 体里昂贵/带打印前向步骤求导后只执行一次（四后
 id = "C-1216-1418"
 do = "vmap closeBranch 元组分支逐成员选择（D-0101-30 ②）：分支产出 tuple（jvp 的 值/切向）时按成员各做一次 elementwise choice 再拼回；递归到叶子（元组套元组、结构体成员）用现成的按结构展开函数、不另写；不能逐元素选的成员（函数值等）按名拒绝；单独成枝，不随 1414/1415；例：jvp 的 值/切向 与嵌套元组各一条。"
 done = "两例四后端绿；按名拒例；点名计划；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；单独一枝。"
+
+[[card]]
+id = "C-1216-1424"
+do = "vmap 的 walk 迁回调（1411 后，D-0101-35）：walk 窄面按可变插入区（writeIn/copyRegions/Pick/closeBranch/setRegionOwner/retireRegion/repointInputsIn 等）→ 回调里走源图对应区域、区域回调一次建成、设置方法不上接口；vmap.cpp 不外露草稿类型。"
+done = "walk 经回调走源图对应区域、设置方法不上接口；vmap.cpp 不外露草稿类型；vmap 定向用例全绿；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+after = ["C-1216-1411"]
+
+[[card]]
+id = "C-1216-1426"
+do = "删 fold_loop 与 `prelude::fold<` 名字特例：导出器遇无 ONNX 对应且有函数体的库函数一律内联其体、不认名字；内联后得每轮收集状态、只被 last_or 读的循环，接已有只取末轮状态路径；空序列取初值=循环初始状态、不要 Equal/If。export_array_fold/ort_array_fold 绿、节点≤6、用户同形可导出；接不上先回差哪步。"
+done = "fold_loop.cpp 与 `prelude::fold<` 前缀特例删净、无按名路径；export_array_fold+ort_array_fold 绿、模型节点≤6、用户自写同形函数可导出；四后端/点名；-Changed NEW 0；R29 期望改动列 old→new+依据；R30；guards/AST/traces；树净/底尖/merge-tree。"
+after = ["C-1216-1411"]

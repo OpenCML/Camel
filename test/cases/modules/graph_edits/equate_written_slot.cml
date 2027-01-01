@@ -1,0 +1,40 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// A `var x` handed to a function's `var` parameter is written in place: the value `x` holds
+// before the call is written through `bump`, so the two `x + 1` computations on either side of
+// the write do not read one value. A value that reads a slot written in place is alone in its
+// class and `equate` refuses it, leaving the function it opened as it was.
+import { Node, NodeKind, nodes, inputs, kind, equate, constant } from graph
+
+func bump(var c: int) => int {
+    c = c + 1
+    return c
+}
+
+func subject(a: int) => int {
+    var x = a
+    let before = x + 1
+    bump(x)
+    let after = x + 1
+    return before + after
+}
+
+func isOne(n: Node) => bool {
+    return match constant::<int>(n) {
+        case null => false
+        case v => v == 1
+    }
+}
+
+func main() sync {
+    let made = edit d from subject {
+        let adds = nodes(d)->filter<func (n: Node) => bool { kind(n) == NodeKind::Oper && len(inputs(n)) == 2 && isOne(inputs(n)[1]) }>
+        println(`[written] found=${len(adds)}`)
+        equate(adds[0], adds[1])
+    }
+    match made {
+        case error e => println(`[written] refused: ${e.message}`)
+        case g => println('[written] accepted')
+    }
+}

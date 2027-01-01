@@ -670,6 +670,12 @@ class DraftWritings : private WritingObserver {
 
     /// Indexes every node of the draft and merges the congruent ones.
     void build();
+    /// Whether `node` takes part in congruence: it computes its value from its data inputs alone,
+    /// is not written in place and reads no slot written in place (design principles 3.3, 3.4,
+    /// 8.5). A saturation asks this before a node may be a rule's root or a match term; `equate`
+    /// asks the same of a value it would join to a class, so a value written in place, reading a
+    /// slot written in place, or an operator that may not be recomputed is refused there too.
+    bool takesPart(gc_node_ref_t node);
     /// Asserts that `a` and `b` are the same value under `perms`, then closes over congruence.
     /// Returns true when that changed the classes.
     bool assertEqual(
@@ -852,7 +858,6 @@ class DraftWritings : private WritingObserver {
     /// node, it does not make the value different (design principles 3.3, 3.4).
     uint8_t shapeOf(gc_node_ref_t node);
     bool writtenInPlace(gc_node_ref_t node);
-    bool takesPart(gc_node_ref_t node);
     /// Why the selected local deletion guards do not admit discarding a computation: the node the
     /// scan stopped at, and the law or guard that refused it. `why_not` names both (design
     /// principles 11.2, 11.1, 9.7): `Effect` is the delete law itself (only a computation that

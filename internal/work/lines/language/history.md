@@ -368,3 +368,4 @@
   - 决策者裁 ③：要移。包所在的头在定义处已定死可交换的→仍定义处拒；头要到实例才定的→实例化时拒。`err_rule_pack_commutative` 里包不在 `x + y` 那次调用中→误拒，**期望改成接受并真匹配一次**；另留一例包确实在可交换调用里的→仍拒。
 - **1391 读法对**，另要求："按 `Draft<F>` 类型识别、三处"**收成一处问**，不在类型检查/建图器/提交三处各认一次（已转 lane-pack-params）。
 - **1375** `test/tools/spelling/check.py` 那一行（`rows[-1:]=`→`append`）决策者同意。
+## 2027-01-01T20:48+08:00 关卡 C-1216-1394（450bab9295）：图编辑余项：① replace_input 把 reader 对 old 的全部读一起换（普通与 with 两端口；x+x 与同值两端口例）；② equate 在 saturate 动作块按名拒+例，equate 的 pureValue 改用 shapeTakesPart（原地写槽/不可重算算子也挡，var x 改写前后各算 x+1 例）；两处四后端绿、例先红后绿；guards/AST/traces、树净。
