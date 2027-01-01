@@ -5081,10 +5081,10 @@ struct Builder::ProgramState::DecodedRecord {
     // resource row that states no fact): not record badness, a decline the facts read reports.
     std::string policy;
     std::string policyKey;
-    std::vector<camel::compile::cache::CatalogueRow> rows;
-    std::vector<camel::compile::cache::CatalogueRow> keptRows;
+    std::vector<CatalogueRow> rows;
+    std::vector<CatalogueRow> keptRows;
     std::vector<std::size_t> keptRowIndex;
-    std::vector<camel::compile::cache::CatalogueRow> pendingRows;
+    std::vector<CatalogueRow> pendingRows;
     camel::compile::cache::UnitInterface declared;
     std::vector<camel::core::type::Type *> rowType;
     std::vector<camel::core::type::FunctionType *> rowFunction;
@@ -6417,7 +6417,7 @@ bool Builder::declareUnitFromCatalogueFacts(
                 declared.declarations.rows[orig],
                 0,
                 row.start));
-        if (const auto *signature = decoded.contextSignatures[orig]; signature != nullptr) {
+        if (auto *signature = decoded.contextSignatures[orig]; signature != nullptr) {
             // The row's signature names a type of this program: the rule and the checker's
             // candidate ask the cell, which already holds the signature read with the unit's
             // table. One decode, counted here as a claim decoded.

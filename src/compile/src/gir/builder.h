@@ -102,7 +102,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
   public:
     struct UnitManifest;
     struct ProgramManifest;
-    struct ProgramState;
     /// A builder that declares its modules into `exports`: the context's program export table
     /// (one table for every program the context compiles; other readers use it too).
     Builder(
@@ -668,22 +667,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// program's own units. Called by `declareModule` after the declarations and their interface
     /// are frozen; false when there is no such hit, or for the context's own builder.
     bool takeContextUnitBodyHit(ModuleUnit &unit);
-    /// The record's own facts decoded once per module, taken when the record is first read in:
-    /// the rows as written, the types, signatures, constants, defaults and tag and resource facts
-    /// they state, and the one reason the record does not read back when one of its own parts
-    /// fails. Both reads take only a record decoded here; a bad record is a miss neither of them
-    /// hits, the unit is compiled from its source and the record is written again. A record whose
-    /// keys do not match is not read in at all and has no entry.
-    const ProgramState::DecodedRecord &recordDecode(
-        camel::core::module::Module &module,
-        const camel::compile::cache::UnitCacheReading &reading);
-    /// Decodes the record for `recordDecode`: fills `decoded` and answers the reason the record's
-    /// own facts do not read back, empty when they do. Every check the facts read and the body
-    /// read once made of the record's own parts is made here and nowhere else.
-    std::string recordProblem(
-        camel::core::module::Module &module,
-        const camel::compile::cache::UnitCacheReading &reading,
-        ProgramState::DecodedRecord &decoded);
+
     /// Finishes a unit whose body `takeContextUnitBodyHit` took: builds its top-level values, the
     /// captures its cached graphs record, and files its rules, as a hit in the context's program
     /// does. Called by `buildFrom` before the unit's build; false when the unit takes no body from
@@ -7205,6 +7189,21 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::unordered_map<const ModuleUnit *, CacheUnit> cacheUnits_;
     };
 
+    /// The record's own facts decoded once per module, taken when the record is first read in:
+    /// the rows as written, the types, signatures, constants, defaults and tag and resource facts
+    /// they state, and the one reason the record does not read back when one of its own parts
+    /// fails. Both reads take only a record decoded here; a bad record is a miss neither of them
+    /// hits, the unit is compiled from its source and the record is written again. A record whose
+    /// keys do not match is not read in at all and has no entry.
+    const ProgramState::DecodedRecord &recordDecode(
+        camel::core::module::Module &module,
+        const camel::compile::cache::UnitCacheReading &reading);
+    /// Decodes the record for `recordDecode`: fills `decoded` and answers the reason the record's
+    /// own facts do not read back, empty when they do. Every check the facts read and the body
+    /// read once made of the record's own parts is made here and nowhere else.
+    std::string recordProblem(
+        camel::core::module::Module &module, const camel::compile::cache::UnitCacheReading &reading,
+        ProgramState::DecodedRecord &decoded);
     EffectAnalysis &effects() {
         // The analysis of the import-graph component the builder stands in. A builder that
         // stands in a unit without one keeps the analysis that reads only the published tables,
