@@ -1267,6 +1267,390 @@ Builder::resolveHostEntry(const std::string &entryName, const std::vector<Type *
 
 // ---- A generic rule where a rule is expected (rewrite design 2 (second version) 8.5) ----
 
+std::vector<Builder::RuleCaptureRef> Builder::ruleCapturesOf(
+    const std::vector<generic_template_ptr_t> &templates,
+    const std::vector<compile_graph_ptr_t> &graphs) {
+    std::vector<RuleCaptureRef> captures;
+    std::unordered_set<node_handle_t> seenValues;
+    std::unordered_set<const void *> seenTemplates;
+    std::unordered_set<const void *> seenGraphs;
+
+    // A value the templates read: a module top-level value, recorded once under the declaration
+    // identity (module key, name) the rule value's captures answer.
+    const auto addValue = [&](node_handle_t node) {
+        if (node == nullptr || !seenValues.insert(node).second) {
+            return;
+        }
+        const auto found = program_->topLevelValues_.find(node);
+        if (found == program_->topLevelValues_.end()) {
+            return;
+        }
+        const TopLevelValue &value = found->second;
+        captures.push_back(
+            RuleCaptureRef{context_->moduleIdentity(*value.module), value.name, node});
+    };
+
+    // A body that names a rule in a rule set literal (`rewrite<[other]>`) reads the rule value of
+    // that name: it is a top-level value of the declaration's module, and the graph the condition
+    // is built as reads and captures it. The walk takes the name to the rule's graphs above; the
+    // value those graphs are gathered under is one the walk records too. Only a value of the rule
+    // kind is taken, so a function name the walk reaches the same way (its graph) stays a call by
+    // name and no capture.
+    const auto addRuleValue = [&](const GenericTemplate &scope, const std::string &name) {
+        if (scope.module == nullptr) {
+            return;
+        }
+        if (module_.get() == scope.module.get()) {
+            (void)buildTopLevelValueNamed(name);
+        }
+        for (const auto &[node, value] : program_->topLevelValues_) {
+            if (value.module == scope.module.get() && value.name == name &&
+                ruleValueKind(nodeTypeOf(node))) {
+                addValue(node);
+                return;
+            }
+        }
+    };
+
+    std::function<
+        void(const GCT::Node *, const GenericTemplate &, std::unordered_set<std::string> &)>
+        walkBody;
+    std::function<void(const compile_graph_ptr_t &, const GenericTemplate &)> walkGraph;
+    std::function<void(const generic_template_ptr_t &)> walkTemplate;
+
+    // A function the body names: what it reads is a read of the declaration. A body already
+    // built has its captures (and what it read through other functions is among them); one still
+    // to be built is built here, as a call of it would, so that its own reads are its capture
+    // list. A graph the builder cannot build that way is walked from its construction node.
+    walkGraph = [&](const compile_graph_ptr_t &graph, const GenericTemplate &scope) {
+        if (graph == nullptr || !seenGraphs.insert(graph.get()).second) {
+            return;
+        }
+        const auto collectCaptured = [&]() {
+            const auto captured = capturedValues_.find(graph.get());
+            if (captured != capturedValues_.end()) {
+                for (const CapturedValue &value : captured->second) {
+                    addValue(value.origin);
+                }
+            }
+        };
+        if (capturedValues_.contains(graph.get())) {
+            collectCaptured();
+            return;
+        }
+        if (program_->topLevelFunctions_.contains(graph.get())) {
+            ensureFunctionBuilt(graph);
+            collectCaptured();
+            return;
+        }
+        const auto gct = graphGctOf_.find(graph.get());
+        if (gct == graphGctOf_.end() || gct->second == nullptr) {
+            return;
+        }
+        // The body is still not built: walk its construction node in the scopes its declaration
+        // named (the declaration's own module scopes, the caller's being the same module).
+        std::unordered_set<std::string> bound;
+        walkBody(gct->second, scope, bound);
+    };
+
+    walkTemplate = [&](const generic_template_ptr_t &template_) {
+        if (template_ == nullptr || !seenTemplates.insert(template_.get()).second) {
+            return;
+        }
+        std::unordered_set<std::string> bound;
+        walkBody(template_->func, *template_, bound);
+    };
+
+    // The name a body reads as a value of the declaration: a top-level value (the capture) or a
+    // function or generic (walked in turn). A name the declaration's scopes do not hold is no
+    // capture: an operator, a built-in or a name the walk has already taken off as local.
+    const auto resolveName = [&](const std::string &name, const GenericTemplate &scope) {
+        if (name.empty()) {
+            return;
+        }
+        if (scope.nodeScope != nullptr) {
+            const auto node = scope.nodeScope->get(name);
+            if (node.has_value() && *node != nullptr) {
+                addValue(*node);
+                return;
+            }
+        }
+        // A top-level value the declaration reads before the value's own declaration is built:
+        // build it here, as a later read of it would, so the rule's capture names it and the
+        // call's input keeps the rule after the value it reads.
+        if (scope.module != nullptr && currentModuleUnit() != nullptr &&
+            currentModuleUnit()->module == scope.module && buildTopLevelValueNamed(name)) {
+            if (scope.nodeScope != nullptr) {
+                if (const auto node = scope.nodeScope->get(name);
+                    node.has_value() && *node != nullptr) {
+                    addValue(*node);
+                    return;
+                }
+            }
+        }
+        if (scope.graphScope != nullptr) {
+            const auto set = scope.graphScope->get(name);
+            if (set.has_value() && *set != nullptr) {
+                for (const compile_graph_ptr_t &graph : **set) {
+                    walkGraph(graph, scope);
+                }
+                addRuleValue(scope, name);
+                return;
+            }
+        }
+        if (scope.decoratedScope != nullptr) {
+            const auto graph = scope.decoratedScope->get(name);
+            if (graph.has_value() && *graph != nullptr) {
+                walkGraph(*graph, scope);
+                return;
+            }
+        }
+        if (scope.templateScope != nullptr) {
+            const auto ref = scope.templateScope->get(name);
+            if (ref.has_value() && *ref) {
+                for (const generic_template_ptr_t &generic : *(*ref).group()) {
+                    walkTemplate(generic);
+                }
+                return;
+            }
+        }
+        // A name the declaration's module imports rather than declares: the entity the import
+        // names in this program. A top-level value is the declaring module's node, so the
+        // capture is the declaration identity the condition's capture port answers; a function
+        // or generic is walked as a same-module one is.
+        if (scope.module != nullptr) {
+            using camel::core::module::detail::EntityAccess;
+            const auto imported = exports().importedEntity(
+                *scope.module,
+                Reference(name),
+                camel::core::module::ImportLayer::Named);
+            if (imported.has_value()) {
+                if (EntityAccess::isNode(*imported)) {
+                    ExportedValue &value =
+                        *static_cast<ExportedValue *>(EntityAccess::node(*imported));
+                    const node_handle_t node = exportedValueNode(value);
+                    if (node != nullptr && program_->topLevelValues_.contains(node)) {
+                        addValue(node);
+                        return;
+                    }
+                } else if (EntityAccess::isGenericTemplate(*imported)) {
+                    for (const generic_template_ptr_t &generic : girTemplatesOfEntity(*imported)) {
+                        walkTemplate(generic);
+                    }
+                    return;
+                } else if (EntityAccess::isGraphSet(*imported)) {
+                    const auto graphs = asCompileGraphSet(EntityAccess::graphSet(*imported));
+                    for (const compile_graph_ptr_t &graph : *graphs) {
+                        walkGraph(graph, scope);
+                    }
+                    return;
+                } else if (EntityAccess::isDecoratedGraph(*imported)) {
+                    walkGraph(asCompileGraph(EntityAccess::decoratedGraph(*imported)), scope);
+                    return;
+                }
+            }
+        }
+    };
+
+    walkBody = [&](const GCT::Node *node,
+                   const GenericTemplate &scope,
+                   std::unordered_set<std::string> &bound) {
+        if (node == nullptr) {
+            return;
+        }
+        switch (node->type()) {
+        case GCT::NodeKind::DREF: {
+            // A name the compiler made for an operator it knows by id is no read of the
+            // declaration; a built-in operator's name is no value either.
+            if (const GCT::Tree *tree = GCT::Tree::of(node);
+                tree != nullptr && tree->operRefOf(node).has_value()) {
+                return;
+            }
+            const std::string &name = node->name();
+            if (name.empty() || name == "_" || name.starts_with("__") || bound.contains(name)) {
+                return;
+            }
+            resolveName(name, scope);
+            return;
+        }
+        case GCT::NodeKind::FUNC: {
+            // A function of the body: its parameters and its own name are names it binds, and
+            // what it reads of the declaration is read by the declaration too.
+            std::unordered_set<std::string> inner = bound;
+            if (node->size() > 0 && node->at(0) != nullptr) {
+                if (const auto *funcType = asFunctionType(node->at(0)->dataType())) {
+                    for (size_t i = 0; i < funcType->argNamesCount(); ++i) {
+                        inner.insert(std::string(funcType->argNameAt(i)));
+                    }
+                }
+            }
+            if (!node->name().empty()) {
+                inner.insert(node->name());
+            }
+            for (size_t i = 1; i < node->size(); ++i) {
+                walkBody(node->at(i), scope, inner);
+            }
+            return;
+        }
+        case GCT::NodeKind::NREF:
+        case GCT::NodeKind::VARI: {
+            std::unordered_set<std::string> inner = bound;
+            // NREF names the binding it makes; VARI is a variable read and has no name payload.
+            if (node->type() == GCT::NodeKind::NREF && !node->name().empty()) {
+                inner.insert(node->name());
+            }
+            for (size_t i = 0; i < node->size(); ++i) {
+                walkBody(node->at(i), scope, inner);
+            }
+            return;
+        }
+        case GCT::NodeKind::CASE: {
+            std::unordered_set<std::string> inner = bound;
+            // An enum case keeps its label and fields in its own payload, not the bound name.
+            if (node->caseType() == GCT::CaseType::Enum) {
+                const auto &variant = node->enumCase();
+                for (size_t i = 0; i < variant.count; ++i) {
+                    if (variant.bindings != nullptr && variant.bindings[i] != nullptr &&
+                        !variant.bindings[i]->empty()) {
+                        inner.insert(*variant.bindings[i]);
+                    }
+                }
+            } else if (!node->binding().empty()) {
+                inner.insert(node->binding());
+            }
+            for (size_t i = 0; i < node->size(); ++i) {
+                walkBody(node->at(i), scope, inner);
+            }
+            return;
+        }
+        case GCT::NodeKind::EACH:
+        case GCT::NodeKind::COMPREHENSION: {
+            // The iteration space is read outside the round's names; the condition, the body and
+            // the key read them.
+            const GCT::Node *space = node->eachSpace();
+            if (space != nullptr) {
+                walkBody(space, scope, bound);
+            }
+            std::unordered_set<std::string> inner = bound;
+            for (size_t i = 0; i < node->eachNameCount(); ++i) {
+                inner.insert(node->eachElementName(i));
+            }
+            for (size_t i = 0; i < node->size(); ++i) {
+                if (node->at(i) != space) {
+                    walkBody(node->at(i), scope, inner);
+                }
+            }
+            return;
+        }
+        case GCT::NodeKind::LOOP: {
+            std::unordered_set<std::string> inner = bound;
+            for (size_t j = 0; j < node->loopStateCount(); ++j) {
+                inner.insert(node->loopStateName(j));
+            }
+            for (size_t i = 0; i < node->loopElementCount(); ++i) {
+                inner.insert(node->loopElementName(i));
+            }
+            for (size_t i = 0; i < node->size(); ++i) {
+                walkBody(node->at(i), scope, inner);
+            }
+            return;
+        }
+        case GCT::NodeKind::SFOR: {
+            std::unordered_set<std::string> inner = bound;
+            inner.insert(node->staticForValueName());
+            inner.insert(node->staticForTypeName());
+            inner.insert(node->staticForTagsName());
+            for (size_t i = 0; i < node->size(); ++i) {
+                walkBody(node->at(i), scope, inner);
+            }
+            return;
+        }
+        case GCT::NodeKind::SLOOP: {
+            std::unordered_set<std::string> inner = bound;
+            for (size_t j = 0; j < node->staticLoopStateCount(); ++j) {
+                inner.insert(node->staticLoopStateName(j));
+            }
+            inner.insert(node->staticLoopValueName());
+            inner.insert(node->staticLoopTypeName());
+            inner.insert(node->staticLoopTagsName());
+            for (size_t i = 0; i < node->size(); ++i) {
+                walkBody(node->at(i), scope, inner);
+            }
+            return;
+        }
+        case GCT::NodeKind::DATA: {
+            // A rule set a body hands a call as a value (`p->rewrite<[other]>`): the front end
+            // writes the set as data whose elements are the names of the rules. The graph the
+            // condition is built as reads the rule value of each name -- a top-level value of the
+            // declaration's module -- so the walk resolves each name as it resolves a name the
+            // body reads. A name a local binds, or one the compiler made, is no read of the
+            // declaration.
+            std::function<void(const data_ptr_t &)> walkData;
+            walkData = [&](const data_ptr_t &data) {
+                if (data == nullptr) {
+                    return;
+                }
+                if (const auto ref = std::dynamic_pointer_cast<RefData>(data)) {
+                    const std::string &name = ref->ref();
+                    if (!name.empty() && name != "_" && !name.starts_with("__") &&
+                        !std::isdigit(static_cast<unsigned char>(name.front())) &&
+                        name.front() != '$' && !bound.contains(name)) {
+                        resolveName(name, scope);
+                    }
+                    return;
+                }
+                if (const auto array = std::dynamic_pointer_cast<ArrayData>(data)) {
+                    for (const data_ptr_t &item : array->raw()) {
+                        walkData(item);
+                    }
+                    return;
+                }
+                if (const auto tuple = std::dynamic_pointer_cast<TupleData>(data)) {
+                    for (const data_ptr_t &item : tuple->raw()) {
+                        walkData(item);
+                    }
+                    return;
+                }
+                if (const auto object = std::dynamic_pointer_cast<StructData>(data)) {
+                    for (const auto &[field, value] : object->raw()) {
+                        (void)field;
+                        walkData(value);
+                    }
+                    return;
+                }
+            };
+            walkData(node->data());
+            return;
+        }
+        default: {
+            for (size_t i = 0; i < node->size(); ++i) {
+                walkBody(node->at(i), scope, bound);
+            }
+            return;
+        }
+        }
+    };
+
+    for (const generic_template_ptr_t &template_ : templates) {
+        walkTemplate(template_);
+    }
+    // A side that is a graph rather than a template was built when the rule's value was made,
+    // so what it reads is its own capture list.
+    for (const compile_graph_ptr_t &graph : graphs) {
+        if (graph == nullptr) {
+            continue;
+        }
+        const auto captured = capturedValues_.find(graph.get());
+        if (captured == capturedValues_.end()) {
+            continue;
+        }
+        for (const CapturedValue &value : captured->second) {
+            addValue(value.origin);
+        }
+    }
+    return captures;
+}
+
 void Builder::settleGenericRuleMaker(
     std::vector<Argument> &normInputs, type_vec_t &normTypes, const GCT::node_ptr_t &call) {
     // `__rule_generic(name, two_way, needs, consts, <the sides>[, <the with values>])`, what the
@@ -1423,6 +1807,29 @@ void Builder::settleGenericRuleMaker(
     normTypes[kFixed] = Type::String();
     for (size_t i = 0; i < valueTypes.size(); ++i) {
         normTypes[kFixed + 1 + i] = valueTypes[i];
+    }
+    // The top-level values the rule's templates read in their bodies: the rule value carries them
+    // so that a condition made for an instance is closed over them. The maker takes each as
+    // (module key, name, value); the value is an input of the call, so a rule is built after what
+    // it reads.
+    for (const RuleCaptureRef &capture : ruleCapturesOf(sides, graphs)) {
+        const node_handle_t captureValueNode = captureInto(currGraph_, capture.value, capture.name);
+        const data_ptr_t captureModuleValue =
+            tt::as_shared<Data>(std::make_shared<StringData>(capture.module));
+        const node_handle_t captureModuleNode = currGraph_->addStaticDataNode(captureModuleValue);
+        rememberConstant(captureModuleNode, captureModuleValue);
+        registerNodeOrigin(context_, captureModuleNode, call, "gir.rule.generic");
+        const data_ptr_t captureNameValue =
+            tt::as_shared<Data>(std::make_shared<StringData>(capture.name));
+        const node_handle_t captureNameNode = currGraph_->addStaticDataNode(captureNameValue);
+        rememberConstant(captureNameNode, captureNameValue);
+        registerNodeOrigin(context_, captureNameNode, call, "gir.rule.generic");
+        normInputs.push_back(Argument{captureModuleNode, call, std::nullopt});
+        normTypes.push_back(Type::String());
+        normInputs.push_back(Argument{captureNameNode, call, std::nullopt});
+        normTypes.push_back(Type::String());
+        normInputs.push_back(Argument{captureValueNode, call, std::nullopt});
+        normTypes.push_back(nodeTypeOf(captureValueNode));
     }
 }
 

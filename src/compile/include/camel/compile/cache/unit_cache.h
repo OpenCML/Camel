@@ -414,6 +414,12 @@ enum class UnitCacheOutcome {
     /// A key this read needs was never computed for this read: a caller that has not filled the
     /// imports' fingerprints, or a key this build cannot state.
     KeyUnavailable,
+    /// Every key parsed and agreed, and the record's own facts do not read back: its rows, the
+    /// types and signatures they name, the constants and defaults they state, the facts of its
+    /// tags and resources, or the consistency of its fingerprints, body and effects. The record is
+    /// no record either the declaration read or the body read takes; the unit comes from its
+    /// source and the writer replaces the entry.
+    BadRecord,
 };
 
 /// The word a phase carries for `outcome`, as `cache.<word>`: "hit", "miss", "disabled", and one

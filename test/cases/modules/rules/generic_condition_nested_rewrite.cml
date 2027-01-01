@@ -1,0 +1,32 @@
+/**
+ * A generic rule whose condition calls a function that runs a nested `p->rewrite<[drop_one]>`
+ * and writes nothing: the nested rewrite reads the graph, so the condition is accepted. The
+ * programme of the nested rewrite is a rule value of the module (`drop_one`), read where the
+ * condition runs, and the condition of the instance is closed over it the way the condition of
+ * an ordinary rule is. The module loads, the rule applies, and the run prints `17`.
+ */
+
+import { rewrite } from rewrite
+
+rule bump_zero::<T>(x: T) when reads_with_rewrite() { x + 0 => x + 10 }
+rule drop_one(x: int) { x * 1 => x }
+
+func reads_with_rewrite() => bool {
+    let p = redex
+    match p->rewrite<[drop_one]> {
+        case error e => false
+        case q => true
+    }
+}
+
+func redex(x: int) => int { return x * 1 }
+
+func outer(x: int) => int { return x + 0 }
+
+func main() sync {
+    let p = outer
+    match p->rewrite<[bump_zero]> {
+        case error e => sync { println('outer error value: ', e.kind); 1 }
+        case q => sync { println('rewritten'); println(q(7)); 0 }
+    }
+}

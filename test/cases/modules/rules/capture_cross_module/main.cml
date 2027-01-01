@@ -1,0 +1,23 @@
+/**
+ * A generic rule whose condition reads a top-level value another module exports
+ * (`import { limit } from pkg.lib`, `when limit > 2`). The condition of an instance is closed
+ * over the value its declaration read, wherever that value is declared: the rule applies and
+ * the run prints `17`.
+ */
+
+import { rewrite } from rewrite
+import { limit } from pkg.lib
+
+rule bump_zero::<T>(x: T) when limit > 2 { x + 0 => x + 10 }
+
+func redex(x: int) => int {
+    return x + 0
+}
+
+func main() sync {
+    let p = redex
+    match p->rewrite<[bump_zero]> {
+        case error e => sync { println('outer error value: ', e.kind); 1 }
+        case q => sync { println('rewritten'); println(q(7)); 0 }
+    }
+}

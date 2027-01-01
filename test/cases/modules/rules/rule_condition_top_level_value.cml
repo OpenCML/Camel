@@ -1,0 +1,23 @@
+/**
+ * The ordinary rule beside `generic_condition_top_level_value.cml`: a rule with no type
+ * parameters whose condition reads a top-level value directly. `limit` is bound to 4 when the
+ * module loads, `limit > 2` holds, and the rule applies to the matched value.
+ */
+
+import { rewrite } from rewrite
+
+let limit = make_limit()
+
+func make_limit() => int { return 4 }
+
+rule bump_zero(x: int) when limit > 2 { x + 0 => x + 10 }
+
+func redex(x: int) => int { return x + 0 }
+
+func main() sync {
+    let p = redex
+    match p->rewrite<[bump_zero]> {
+        case error e => sync { println('outer error value: ', e.kind); 1 }
+        case q => sync { println('rewritten'); println(q(7)); 0 }
+    }
+}

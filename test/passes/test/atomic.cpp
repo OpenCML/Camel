@@ -259,14 +259,21 @@ void lockManager(std::ostream &os) {
 
     // Blocks from several threads that lock the same resources, written in different orders: the
     // counters they keep inside the block are exact and nothing deadlocks.
+    // The work a guard is entered for: a thread's own straight-line sequence is never inside a
+    // block, so a guard it makes is taken; a work handed over from inside a block says so.
+    struct Work : camel::execute::AtomicWork {
+        bool held = false;
+        bool holdsAtomicBlock() const noexcept override { return held; }
+    };
     constexpr int kThreads = 8, kRounds = 2000;
     long long counted = 0, other = 0;
     std::vector<std::thread> threads;
     for (int t = 0; t < kThreads; ++t) {
         threads.emplace_back([&, t] {
             const auto targets = atomicLockTargets(t % 2 == 0 ? forward : backward, identity);
+            const Work work;
             for (int i = 0; i < kRounds; ++i) {
-                AtomicGuard guard(targets);
+                AtomicGuard guard(targets, work);
                 ++counted;
                 other += 2;
             }
@@ -279,25 +286,32 @@ void lockManager(std::ostream &os) {
     os << " exact=" << (exact ? "yes" : "no");
 
     // A block that faults gives its resources back: another thread takes them afterwards.
-    try {
-        AtomicGuard guard(one);
-        throw std::runtime_error("fault inside the block");
-    } catch (const std::runtime_error &) {
+    {
+        const Work work;
+        try {
+            AtomicGuard guard(one, work);
+            throw std::runtime_error("fault inside the block");
+        } catch (const std::runtime_error &) {
+        }
     }
     std::atomic<bool> got{false};
     std::thread later([&] {
-        AtomicGuard guard(one);
+        const Work work;
+        AtomicGuard guard(one, work);
         got = true;
     });
     later.join();
     os << " released_on_fault=" << (got.load() ? "yes" : "no");
 
-    // A block under another is refused rather than taken in a second step.
+    // A block under another is refused rather than taken in a second step: the work the inner
+    // block is entered for already runs inside a block.
     bool refused = false;
     {
-        AtomicGuard outer(one);
+        Work work;
+        AtomicGuard outer(one, work);
+        work.held = true;
         try {
-            AtomicGuard inner(one);
+            AtomicGuard inner(one, work);
         } catch (const camel::core::error::RuntimeFault &fault) {
             refused = fault.diag() == camel::core::error::RuntimeDiag::AtomicNested;
         }

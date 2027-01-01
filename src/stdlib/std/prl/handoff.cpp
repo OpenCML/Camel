@@ -163,22 +163,6 @@ uint64_t BytecodeHandoff::nextRunId() {
 void BytecodeHandoff::build(
     const camel::runtime::Program &program, std::span<GCGraph *const> graphs,
     bool allowRuntimeGraphs, bool emitWaits) {
-    imageHasAtomic_ = false;
-    for (GCGraph *graph : graphs) {
-        if (graph == nullptr) {
-            continue;
-        }
-        for (uint32_t region = 1; region < graph->regionCount(); ++region) {
-            const camel::runtime::GCRegion *record = graph->region(region);
-            if (record != nullptr && record->kind == camel::runtime::GCRegionKind::Atomic) {
-                imageHasAtomic_ = true;
-                break;
-            }
-        }
-        if (imageHasAtomic_) {
-            break;
-        }
-    }
     image_.build(context_, program, graphs, allowRuntimeGraphs, emitWaits);
 }
 
@@ -226,7 +210,7 @@ void BytecodeHandoff::runChain(ChainTask &task) {
     region.enter();
     RegionScope currentRegionScope(region);
     StreamThreadScope streamThread(streamWrapper_, streamPrefetcher_);
-    ChainScope scope(*this, region, /*workerEntry=*/true, task.frame, task.chain);
+    ChainScope scope(*this, region, /*workerEntry=*/true, task.frame, task.chain, task.atomicHeld);
     FastVmChainScope chains(scope.hook());
     EachScope eachScope(*this, region, &scope);
     FastVmSafepointScope safepoints({&pollSafepoint, &region});
@@ -271,10 +255,18 @@ void BytecodeHandoff::markSharedValues(ctx::Frame &frame, uint32_t offeredChain)
     }
 }
 
+bool BytecodeHandoff::enclosingAtomicHeld() {
+    // The chain hooks are the only host-installed hooks that name a work, and the host is the
+    // scope of the activation or chain this thread is running; no hook at the top of a run.
+    const FastVmChainHook &hook = fastVmChainHook();
+    return hook.host != nullptr && static_cast<const ChainScope *>(hook.host)->holdsAtomicBlock();
+}
+
 BytecodeHandoff::ChainScope::ChainScope(
     BytecodeHandoff &owner, GcRegion &region, bool workerEntry, ctx::Frame *entryFrame,
-    uint32_t entryChain)
-    : owner_(owner), region_(region), uncaughtAtCtor_(std::uncaught_exceptions()) {
+    uint32_t entryChain, bool inheritedAtomic)
+    : owner_(owner), region_(region), uncaughtAtCtor_(std::uncaught_exceptions()),
+      inheritedAtomic_(inheritedAtomic) {
     if (workerEntry) {
         segments_.push_back(Segment{entryFrame, entryChain, true}); // the chain this entry runs
     }
@@ -335,6 +327,7 @@ void BytecodeHandoff::ChainScope::releaseTask(ChainTask *task) {
     task->openCalls  = 0;
     task->faultDepth = 0;
     task->offered    = true;
+    task->atomicHeld = false;
     task->error      = nullptr;
     task->group.reset();
     task->nextFree = freeHead_;
@@ -397,7 +390,8 @@ void BytecodeHandoff::ChainScope::onFork(
     // running its own chain and then have no room for the chain at its join, or for the helper's
     // stack if it had to take one. Keep this chain for the owner, which runs it inline at its
     // join exactly as the single-threaded image does.
-    task->offered = !nativeStackIsTight(scope.region_.thread());
+    task->offered    = !nativeStackIsTight(scope.region_.thread());
+    task->atomicHeld = scope.holdsAtomicBlock();
     camel::execute::WorkToken token;
     token.payload = task;
     token.run     = &BytecodeHandoff::runChainToken;
@@ -500,9 +494,10 @@ void BytecodeHandoff::ChainScope::onUnwind(void *host) {
 
 void BytecodeHandoff::ChainScope::onAtomicLock(void *host, uint32_t block, ctx::Frame *frame) {
     auto &scope = *static_cast<ChainScope *>(host);
-    // A guard held here is the outer block of this activation. Constructing the next one while it
-    // is still held is what refuses nesting: releasing it first would let a block entered through
-    // a function value drop its caller's locks and run the inner one alone.
+    // A guard held here is the outer block of this work. The next block asks this scope, not the
+    // thread, and a scope whose work continues one that already runs in a block answers yes: the
+    // refusal is what keeps a block entered through a function value from dropping its caller's
+    // locks and running alone.
     auto *graph = frame != nullptr ? frame->runtimeGraph() : nullptr;
     if (graph == nullptr) {
         return;
@@ -524,6 +519,7 @@ void BytecodeHandoff::ChainScope::onAtomicLock(void *host, uint32_t block, ctx::
     const uint64_t origin = graph->region(block) != nullptr ? graph->region(block)->origin : 0;
     scope.atomic_         = std::make_unique<camel::execute::AtomicGuard>(
         camel::execute::atomicLockTargets(locks, identityOf),
+        scope,
         origin);
 }
 
@@ -664,11 +660,15 @@ FastVmEachHook BytecodeHandoff::EachScope::hook() {
 bool BytecodeHandoff::EachScope::onBegin(
     void *host, ctx::Frame &frame, const camel::runtime::ExecLoop &loop, const LoopPc &pcs) {
     auto &scope = *static_cast<EachScope *>(host);
-    if (scope.chains_ != nullptr && scope.chains_->atomicHeld()) {
+    if (scope.chains_ != nullptr && scope.chains_->holdsAtomicBlock()) {
+        // A repetition inside a block cannot split its rounds to other threads: they would wait
+        // for the locks this work holds while it waits for them.
         return false;
     }
-    return scope.owner_.runEach(scope.region_, frame, loop, pcs, scope.hook());
+    return scope.owner_.runEach(scope.region_, frame, loop, pcs);
 }
+
+void BytecodeHandoff::ChainScope::releaseAtomic() noexcept { atomic_.reset(); }
 
 void BytecodeHandoff::runEachSnatch(EachRun &run, EachRange &range) {
     {
@@ -747,6 +747,8 @@ void BytecodeHandoff::runEachRangeTask(EachRun &run, EachRange &range) {
         }
     };
     try {
+        // The range is the range's own work: the thread that took it may be helping another
+        // activation from inside a block, which this range's rounds are not.
         ChainScope chains(*this, region, /*workerEntry=*/false);
         FastVmChainScope chainHook(chains.hook());
         EachScope eachScope(*this, region, &chains);
@@ -905,8 +907,7 @@ void BytecodeHandoff::runEachRange(EachRun &run, EachRange &range, FastVmEachHoo
 }
 
 bool BytecodeHandoff::runEach(
-    GcRegion &region, ctx::Frame &frame, const camel::runtime::ExecLoop &loop, const LoopPc &pcs,
-    FastVmEachHook eachHook) {
+    GcRegion &region, ctx::Frame &frame, const camel::runtime::ExecLoop &loop, const LoopPc &pcs) {
     if (eachFramePool_ == nullptr || chainPool_ == nullptr) {
         return false;
     }
@@ -1144,10 +1145,20 @@ bool BytecodeHandoff::runEach(
     // to a scope of its own, not to the caller's: the caller would join it only at its own
     // activation's end, after the range's frame and the loop's values have gone back. The scope
     // outlives the range run so that its chains can be joined before the range frames go back.
-    ChainScope inlineChains(*this, region, /*workerEntry=*/false);
+    // The rounds of this range ask that scope, through an `EachScope` of their own, whether they
+    // run inside a block: the caller's `EachScope` names the work the caller runs, which is not
+    // the work these rounds run under.
+    ChainScope inlineChains(
+        *this,
+        region,
+        /*workerEntry=*/false,
+        nullptr,
+        UINT32_MAX,
+        enclosingAtomicHeld());
     FastVmChainScope inlineHooks(inlineChains.hook());
+    EachScope inlineEach(*this, region, &inlineChains);
     try {
-        runEachRange(run, *first, eachHook);
+        runEachRange(run, *first, inlineEach.hook());
     } catch (...) {
         first->error   = std::current_exception();
         first->faultAt = static_cast<size_t>(first->begin);
@@ -1156,6 +1167,11 @@ bool BytecodeHandoff::runEach(
                !run.faultRound.compare_exchange_weak(before, first->faultAt)) {
         }
     }
+    // A round that ends at a fault leaves its block without reaching the ATOMICUNLOCK, the lock
+    // staying in the scope until the round's frame goes. The inline range's scope outlives the
+    // join, so the locks go back before it: a chain's round waiting for one of them would wait on
+    // this join. A round a worker ran drops them as its scope unwinds.
+    inlineChains.releaseAtomic();
     region.leave();
     chainPool_->join(run.group, true);
     region.enter();

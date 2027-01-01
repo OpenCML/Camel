@@ -135,6 +135,7 @@ using camel::rewritemod::linkBefore;
 using camel::rewritemod::ProofObject;
 using camel::rewritemod::renderRows;
 using camel::rewritemod::RewriteRecord;
+using camel::rewritemod::RuleCapture;
 using camel::rewritemod::RuleObject;
 using camel::rewritemod::RuleType;
 
@@ -284,8 +285,25 @@ slot_t genericRuleKernel(ArgsView &, ArgsView &norm, Context &context) {
         ruleId = static_cast<uint64_t>(norm.get<rtdata::Int64>(4));
     }
     std::vector<data::data_ptr_t> withValues;
-    for (size_t i = 5; i < norm.size(); ++i) {
+    // The rule's declaration read top-level values in its templates: each follows the `with`
+    // values as (module key, name, value), and the rule value keeps them so that a condition made
+    // for an instance can be closed over them. How many `with` values the declaration takes is a
+    // fact of its entry, so the tail is read only after them.
+    const size_t withCount = [&]() -> size_t {
+        const auto *entry = camel::compile::gir::genericRuleEntry(context, ruleId);
+        return entry != nullptr ? entry->withParams.size() : 0;
+    }();
+    for (size_t i = 5; i < 5 + withCount && i < norm.size(); ++i) {
         withValues.push_back(dataOfRuleValue(norm, i));
+    }
+    std::vector<RuleCapture> captures;
+    for (size_t i = 5 + withCount; i + 2 < norm.size(); i += 3) {
+        RuleCapture capture;
+        capture.module = std::string(norm.get<String *>(i)->view());
+        capture.name   = std::string(norm.get<String *>(i + 1)->view());
+        capture.type   = norm.type(i + 2);
+        capture.value  = norm.slot(i + 2);
+        captures.push_back(std::move(capture));
     }
     auto *object = RuleObject::create(
         name,
@@ -297,7 +315,9 @@ slot_t genericRuleKernel(ArgsView &, ArgsView &norm, Context &context) {
         nullptr,
         mm::autoSpace(),
         ruleId,
-        std::move(withValues));
+        std::move(withValues),
+        false,
+        std::move(captures));
     return toSlot(object);
 }
 
@@ -405,6 +425,39 @@ class HeldRule final {
     mm::RootHandle root_;
 };
 
+/// A function value a compiled rule keeps: the root keeps it relocatable across a collection, and
+/// the reference held beside the root keeps its count above zero when the compiled rule (kept for
+/// the context's life) outlives the function value it was made from. In count mode the root alone
+/// traces and does not count, so the value would be freed while the compiled rule still named it.
+/// The root is cleared before the reference is given back, so the value is not freed under a handle
+/// that still names it.
+class HeldFunction final {
+  public:
+    HeldFunction(::Function *function, std::string name)
+        : root_(mm::autoSpace(), function, nullptr, std::move(name)) {
+        if (function != nullptr) {
+            function->retainCount();
+        }
+    }
+    ~HeldFunction() {
+        ::Function *held = root_.getAs<::Function>();
+        root_.reset(nullptr, nullptr);
+        if (held != nullptr) {
+            held->releaseCount();
+        }
+    }
+
+    HeldFunction(const HeldFunction &)            = delete;
+    HeldFunction &operator=(const HeldFunction &) = delete;
+    HeldFunction(HeldFunction &&)                 = delete;
+    HeldFunction &operator=(HeldFunction &&)      = delete;
+
+    template <typename T> T *getAs() const noexcept { return root_.getAs<T>(); }
+
+  private:
+    mm::RootHandle root_;
+};
+
 /// The state a condition closure needs: the rule object, rooted and held by a reference so that
 /// the closure can read the condition function from it after every safepoint and the rule value
 /// stays alive as long as the compiled condition does, and the pool of node VMs the conditions and
@@ -412,10 +465,18 @@ class HeldRule final {
 /// object to read: its program and its condition graph belong to the context, which pins it for
 /// its own lifetime, and the fields after `pool` carry what the engine needs of the declaration the
 /// instance was made from -- how many parameters the rule has, which of them are `const`, how many
-/// the condition takes, and the name the messages use (camel/compile/gir/rule_templates.h).
+/// the condition takes, and the name the messages use (camel/compile/gir/rule_templates.h). Its
+/// condition is a function value like an ordinary rule's when the declaration captures top-level
+/// values: the value holds the captures the declaration read, and `when` keeps it for as long as
+/// this call description lives.
 struct WhenCall {
     std::shared_ptr<HeldRule> rule;
     std::shared_ptr<WhenPool> pool;
+    /// The instance's condition as a function value, when its declaration captures top-level
+    /// values: the closure is filled from the rule value the instance was asked for. Null for an
+    /// instance whose condition captures none (its graph is run directly) and for an ordinary rule
+    /// (whose rule object holds the function).
+    std::shared_ptr<HeldFunction> when;
     /// The instance, when the condition belongs to one: its program and its condition graph.
     // program-holder-exempt: kept-by-another-root -- an instance's program belongs to the
     // context, which pins it for its own lifetime (rule_templates.cpp).
@@ -520,7 +581,9 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
             next += widthOf(p);
         }
     }
-    const ::Function *whenFunction = rule != nullptr ? rule->when() : nullptr;
+    const ::Function *whenFunction =
+        rule != nullptr ? rule->when()
+                        : (call.when != nullptr ? call.when->getAs<::Function>() : nullptr);
     const camel::runtime::GCGraph *conditionGraph =
         whenFunction != nullptr ? whenFunction->graph() : call.graph;
     const camel::core::type::FunctionType *conditionType =
@@ -681,7 +744,9 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
     // A call can move the objects: the condition is read from the rooted rule after the last
     // allocation and immediately before the call. An instance's condition is the graph the context
     // published for it, which no safepoint moves.
-    ::Function *when                           = rule != nullptr ? rule->when() : nullptr;
+    ::Function *when = rule != nullptr
+                           ? rule->when()
+                           : (call.when != nullptr ? call.when->getAs<::Function>() : nullptr);
     const camel::runtime::Program *whenProgram = call.program;
     const auto *whenGraph                      = when != nullptr ? when->graph() : call.graph;
     ASSERT(
@@ -690,8 +755,10 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
     // The condition is a function *value*: what its body captured where the rule was written (a
     // rule of the module, a value of the program) lives in the closure the value was made with, and
     // the frame of the condition reads its captures from the closure nodes of its graph. An
-    // instance's condition is a graph the context published, with no function value behind it: what
-    // it captured was bound when the instance was made (`when` is null there).
+    // instance's condition is a function value too when its declaration captures top-level values:
+    // the closure was filled from the rule value when the instance was made (`call.when`), and this
+    // call hands it the arguments the way an ordinary rule's condition is called. Only an instance
+    // whose condition captures nothing runs its graph directly, with no closure to bind.
     const slot_t result = [&]() -> slot_t {
         // This call runs on a VM of its own, taken from the set's pool and returned at the end;
         // another worker asking a rule of the same set runs on another VM of the pool, not behind
@@ -1076,6 +1143,44 @@ const std::vector<camel::runtime::Rule> &instanceRules(
                 call->constParams = instanceConstPorts(rule, instance);
                 call->paramPorts  = instance.paramPorts;
                 call->name        = instanceNameOf(rule, instance);
+                // The condition reads top-level values the declaration captured: the rule value
+                // carries each by its declaration identity, and the closure of the instance's
+                // condition is filled from it here, where the instance is made. A value the
+                // declaration reads and the rule value does not hold is a compiler error, not a
+                // condition that reads zero in its place.
+                if (!instance.whenCaptureIdentities.empty()) {
+                    const auto *closureType = instance.when->closureTupleType();
+                    GUARD(
+                        closureType != nullptr &&
+                            closureType->size() == instance.whenCaptureIdentities.size(),
+                        "the condition of a generic rule instance has a capture port per value the "
+                        "compiler recorded, and the recorded values number as many as the ports.");
+                    auto *whenFunction = ::Function::create(
+                        const_cast<camel::runtime::GCGraph *>(instance.when),
+                        closureType,
+                        mm::autoSpace(),
+                        camel::runtime::holderTableOf(*instance.program, instance.when));
+                    for (size_t at = 0; at < instance.whenCaptureIdentities.size(); ++at) {
+                        const auto &identity = instance.whenCaptureIdentities[at];
+                        const RuleCapture *capture =
+                            rule.captureOf(identity.first, identity.second);
+                        if (capture == nullptr) {
+                            throw std::runtime_error(
+                                std::format(
+                                    "the condition of rule '{}' (instance '{}') reads the "
+                                    "top-level value "
+                                    "'{}' of module '{}', which the rule value carries no capture "
+                                    "of",
+                                    rule.name(),
+                                    instanceNameOf(rule, instance),
+                                    identity.second,
+                                    identity.first));
+                        }
+                        whenFunction->tuple()->set<slot_t>(at, capture->value, closureType);
+                    }
+                    call->when =
+                        std::make_shared<HeldFunction>(whenFunction, "rewrite.whenInstance");
+                }
             }
             // The instance's own place in its rule is its id, so that the id a step records is
             // the same in every application. Ids are numbered within each rule, not across the

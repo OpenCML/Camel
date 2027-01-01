@@ -322,8 +322,9 @@ check(
 )
 
 // No answer is not fresh: take the warm container, remove `result` from pick's recorded effect,
-// and run warm again. A record that does not name the fact is not a hit, so the unit is compiled
-// from its source; the write through the call result is kept and the program still prints 1 7.
+// and run warm again. A record that does not name the fact is a bad record and not a hit, so the
+// unit is compiled from its source; the write through the call result is kept and the program
+// still prints 1 7.
 if (pickContainer !== null) {
     const files = containersOf(cacheDir, 'pick')
     const target = files.length === 1 ? path.join(cacheDir, files[0]) : null
@@ -359,13 +360,13 @@ if (pickContainer !== null) {
         const stripped = run(['--cache-dir', cacheDir, '--time-phases', '-v', entry, 'std::nvm'])
         const rows = pickCacheRows(stripped.stderr)
         check(
-            'no answer: a record that does not name where the result comes from is not a hit',
+            'no answer: a record that does not name where the result comes from is a bad record and not a hit',
             stripped.status === 0 &&
                 !rows.some((row) => row.name === 'cache.hit') &&
                 rows.some(
                     (row) =>
                         row.detail.includes("does not say where graph 0's result comes from") &&
-                        (row.name === 'cache.miss' || row.name === 'cache.keymismatch')
+                        row.name === 'cache.badrecord'
                 ),
             `exit ${stripped.status}, rows ${JSON.stringify(rows)}, stderr tail ${JSON.stringify(stripped.stderr.split('\n').filter((line) => line.trim() !== '').slice(-4))}`
         )
