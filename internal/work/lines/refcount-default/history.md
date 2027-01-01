@@ -492,3 +492,9 @@
 - 口径：按各线次序排、不停下在做的活，有车道空出来再接。已开卡 C-1216-1359（do 152 字）；已告 c1b：队列 1192 → 1358 → 1359；refcount-default next 更新。430 已起（seat-1）：job 20261231-120634-9da9f85c，钉 T=9da9f85ca2，--publish；pre430 两道闸在 T 构建产物上通过；build record 在；等 verdict。
 
 ## 2026-12-31T21:11+08:00 关卡 C-1216-1192（ee1ceb1f9e）：随批十二落 T12（ee1ceb1f9e）；-Changed 对 430 NEW 0；3 红均 430 既有
+
+### C-1216-1358 交回收下（lane-refcount-c1b，2027-01-01 17:45）
+- 枝 `lane/C-1216-1358-untyped-struct`，尖 `5a1ec4d12d42`（底 T15 `d8b95a32e3`），树净；merge-tree 对 T15 rc=0 树 `0792abdce4c488a89d5e77069c539902e0643c0b`。
+- T15 Release 四样：`-Changed` fast run `20270101_165649_39568_nmk0`（camel sha `bda98230d582`）total 8258 / pass 4612 / fail 5 / skip 3641，`[NEW] 0`；5 红全在 430 表（runtime.block_scheduler、runtime.block_identity、inline_cycle.within_call_no_pass、camel_inline.fs_copies_order、transpose_loop_condition_reads_state）；AST exit 0、doc-links exit 0；traces exit 0（1 commit、0 traces）；guards exit 0。点名 `rules.explain_names_the_rule_that_fired` Release plan run PASS；手工四后端 `explain_pass::two_rules` 均 RC=0（输出含 `by zero_to_one` 与 `6`）。
+- Debug 计数按裁①：T15 Debug 被基座 1390 挡（`tree.h(66) node->parent_ == nullptr`，`visitRuleDecl`）；旧底 a438 Debug counts `premature=0 leak=0`（run `20261231_220957_17812_eoo5`）；待 1390 落补。
+- 规则 29 未改既有期望/金样；规则 30 只改 `run` 的构造/交回。进批十四；车道转 1283 T15 重读（ETA 35–45 分钟）。
