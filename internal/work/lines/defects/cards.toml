@@ -220,3 +220,13 @@ done = "例先红后绿：let a=[1,2,3]，闭包原样返回 a，b=f() 更新 b 
 id = "C-1216-1447"
 do = "补审查第三份七项（各例先红；1444/1445 后一条车道顺着做）：①vmap 按声明身份认规则非末段名；②vjp seed_of 连续值结果按名拒；③fact sameFamily 用登记族；④graph_encode 删同名兜底走 GUARD；⑤吞异常两处只接 BuildAbort/已知求值失败；⑥holdsADifferentiable 去深度 4；⑦matchTypes 归上下文。"
 done = "七项各例先红后绿（jvp/transpose 同查按名）；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
+
+[[card]]
+id = "C-1216-1451"
+do = "编辑块内提交被拒在 fvm/jit/prl 崩：SIGABRT `fvm/gotovm.cpp(284) fastFrameGetSlot` 未初始化 slot idx=9（`draft_head_ports_mismatch` 与既有 nvm-only 条目同因只跑 nvm）；既有、非 1391 引入；修后四后端。"
+done = "修根因/或拒前不触发；四后端编辑块提交拒例绿；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
+
+[[card]]
+id = "C-1216-1452"
+do = "多写法草稿上 `replace`/`erase`/`order`/`inline` 仍走 `GraphDraft::requireOneWriting` 报 `PassInternalError`，未收进按名拒（1394 的 `replace_input` 有前置守卫可照做）；1391 记，留待卡。"
+done = "改为可捕拒并提示先 extract；例四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"

@@ -2,5 +2,5 @@ title = "缺陷"
 kind  = "defect"
 seats = 3
 done  = ["没有挡住发布或合并的缺陷"]
-next = "1427 在做；1444（甲，reds-448）；1445（乙，pack-params）；1447（七项，after）；1438/1441/1385 移 architecture"
+next = "1427 在做；1444（甲，reds-448）；1445（乙，pack-params）；1451（提交拒崩）/1452（多写法拒）；1447（七项）；1438/1441/1385 移 architecture"
 pause = ""
