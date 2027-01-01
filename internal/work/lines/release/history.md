@@ -731,3 +731,6 @@
 - `host-slots.sh retain-promotion 46ada71aec… /home/zjwei/retained/merge-seat-1-3550450849/latest 3` → `retained/promotion/` 三份均在：`46ada71aec9e…`（develop 对照）、`47e4f889e9…`（434）、`650fb5acd4…`（433）；keep=3 为不挤掉 433/434 的、默认 2 会收走 650fb5。
 - `-Check host-slots`（树 `8dbcd017ff`，run `20270101_231914_44756_pvf5`）：**`selftest: 21 checks, 0 failed`**（exit 0；含"promotion installs are kept by revision, the newest two…"与"making room lets go of the oldest retained install first…"）；日志 `D:\Temp\merge-seat-1\self-test-host-slots.log`。该趟在 host 上顺带用 `8dbcd017ff` 重编了 merge-seat-1 槽树（184.4s），46ada 安装已独立收在 `retained/promotion/46ada…`。
 - 434 跑中（23:18 起，预计 ~23:36 verdict）。
+## 2027-01-02T02:05+08:00 快车道 `fsh-dev@8e694e886d` exit 11（合不进）；已令 seat-2 查
+- 插件：`[camel-remote] fast-lane exit 11`（run `20270101_231910_11312_b6st`，host tangshan88，transfer 34.5s、wait 0、build 28.9s、load 24.88，total 63s；`reds: not listed (no plan summary came back)`；scratch ref 已清；`nothing was pushed`；原子批未拆）。
+- 该工具修复是 DM 的（`8e694e886d` 起已发布版本安装不再被未发布晋级挤掉，排最前）；已令 seat-2 看快车道树/日志判环境性（重试落）还是工具本身起不来（报 DM，元层由决策者修）；与 434 跑中、seat-1 `-Check host-slots` 同时段是否撞槽/负载同查。
