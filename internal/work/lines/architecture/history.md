@@ -539,3 +539,11 @@
 - **迁移次序**（p6-audit 草稿词计数）：transforms 43 文件 1551 处（1411 后 42 文件 1525）；autodiff 2 文件 507。簇：R 反向=autodiff(rules 2+pullback 505)+transpose/*≈560+reverse_loop.h 12≈950；S split 与共用件=split*≈490+rule_expand 54+reinterp_walk 75+branch_walk/node_order/rule_types/closure_table/split.h≈14+tail_loop 64≈700；J jvp 115；L loop 建图≈158；vmap 120 归 1424。
 - **分工**：`1439`=S（p6-audit，transforms 其余：共用件+split 族+tail_loop+jvp+loop 建图）；`1440`=R（c1b，反向簇 autodiff/*+transpose/*+reverse_loop.h）；vmap 留 1424；文件不重叠；**两车道都等批二十一落点（含 1411）起跑**。
 - **裁**：1) S 的 split/jvp 段等 1434 落点，先做不冲突文件（module/vmap_operator/closure_table/rule_types→loop_to_each/first_with_as_param→rule_expand/reinterp_walk/branch_walk/node_order/split.h/tail_loop）；2) 过渡约定：helper 先持 `GraphTransaction&`、尚无动作处用 `tx.edit()` 过桥（reverse_loop.h 现有写法），随属主段换掉并删旧形，页第 5 步再删 edit()/graph()；3) 内核动作面（graph_txn）由 **S 车道**统一加、小笔早交，R rebase 跟随；R 需要新动作时先报 S/我；4) Half 不并进本步、单独卡（D-0101-35），本步允许 Half 内部暂持 draft 经桥；split 族过大分两笔（先共用件/split 骨架，后 Half）；5) 两车道自批二十一落点起跑。
+## 2027-01-01T23:10+08:00 D-0101-66：1411 收；迁移五问（pullback 不迁、桥只在交界、动作归 S、Half 随 S、R now/S 后）
+- **1411 收**（fold_loop 216→130、草稿类型归零）；补两处基线（改前=新基、改后=本枝尖）再报数；赶上哪批进哪批。
+- **一、pullback.cpp 不迁**（旧求导路，grad 换库版后整块删；505 处白做）→ R 车道 = `autodiff/rules.cpp`、`transpose/*`、`reverse_loop.h`（1440 卡面已改）。
+- **二、桥只在两车道文件交界处**：每次交回报还剩几处，第 5 步归零。
+- **三、内核动作面归 1411 这条车道（S）统一加**；R 把缺的动作说给 S；**设计页没有的动作先问决策者，不先写**。
+- **四、Half 随 S 的 split 段一起迁、排 1434 后**（不单列）：接口补动作 `copy(at, 源图, 节点, 映射)`，连所属区域一起造，出处与标签随源（设计页已补）；迁完 Half 只剩映射表与"哪些节点归这一半"。
+- **五、R 现在起，S 等 1411 落批后起**，避开 1434 的文件。
+- **每段交回**：草稿词数从几到几 + src 净行数；**某段迁完行数不降 = 动作不够，停下报决策者**。
