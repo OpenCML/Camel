@@ -50,14 +50,4 @@ inline bool eachIsTheElement(const camel::graph::GraphView &view, camel::graph::
     return each_body_detail::isElement(view, each);
 }
 
-/// Whether the graph reads a space with an EACH whose body computes (anything but handing out the
-/// element).
-inline bool hasComputedEach(const camel::graph::GraphView &view) {
-    for (camel::graph::NodeRef ref = 0; ref < view.nodeSlotCount(); ++ref) {
-        if (view.kindOf(ref) == camel::graph::NodeKind::Each && !eachIsTheElement(view, ref)) {
-            return true;
-        }
-    }
-    return false;
-}
 } // namespace camel::runtime
