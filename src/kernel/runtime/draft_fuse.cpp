@@ -3,6 +3,7 @@
 
 #include "camel/runtime/draft_fuse.h"
 #include "camel/core/resource_semantics.h"
+#include "camel/runtime/draft.h"
 
 #include "camel/core/loop_kind.h"
 #include "camel/core/mm.h"

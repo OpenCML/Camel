@@ -56,7 +56,8 @@
 #pragma once
 
 #include "camel/core/type/base.h"
-#include "camel/runtime/draft.h"
+#include "camel/graph/stored_kinds.h"
+#include "camel/runtime/draft_fwd.h"
 
 #include <functional>
 #include <span>

@@ -17,7 +17,7 @@
 #pragma once
 
 #include "camel/core/type/composite/func.h"
-#include "camel/runtime/draft.h"
+#include "camel/runtime/draft_fwd.h"
 
 #include <string_view>
 #include <unordered_map>

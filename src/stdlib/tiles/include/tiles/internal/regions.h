@@ -7,7 +7,7 @@
 #include "camel/core/operator.h"
 #include "camel/core/slot.h"
 #include "camel/runtime/committed_graphs.h"
-#include "camel/runtime/draft.h"
+#include "camel/runtime/draft_fwd.h"
 #include "camel/runtime/graph_txn.h"
 #include "tiles/internal/residency.h"
 #include <cstddef>

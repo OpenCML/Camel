@@ -22,7 +22,7 @@
 #include "camel/core/context/context_fwd.h"
 #include "camel/core/forward.h"
 #include "camel/core/type/base.h"
-#include "camel/runtime/draft.h"
+#include "camel/runtime/draft_fwd.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 

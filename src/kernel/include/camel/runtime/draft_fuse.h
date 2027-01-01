@@ -9,4 +9,4 @@
 
 #pragma once
 
-#include "camel/runtime/draft.h"
+#include "camel/runtime/draft_fwd.h"

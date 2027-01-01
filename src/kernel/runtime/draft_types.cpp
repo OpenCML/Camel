@@ -6,6 +6,7 @@
  */
 
 #include "camel/runtime/draft_types.h"
+#include "camel/runtime/draft.h"
 
 #include "camel/core/context/context.h"
 #include "camel/core/mm/alloc/growable.h"
