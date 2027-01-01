@@ -21,6 +21,7 @@
 #include "types.h"
 
 #include "camel/core/data/base.h"
+#include "camel/core/rule_index.h"
 #include "camel/core/slot.h"
 #include "camel/core/source/ids.h"
 
@@ -247,18 +248,11 @@ struct GenericRuleHead {
     uint32_t arity    = 0;
     bool operatorHead = false;
     std::vector<std::string> operatorUris;
-    /// Where the left side writes a pack's spread (`graph.cn.md` 3.1), as syntax read it: the
-    /// operand/argument path from the root down to the call or tuple that holds it (empty for the
-    /// root), how many fixed arguments/members that list writes before and after the spread,
-    /// whether the site is a tuple, and the operators its head names (empty for a call of a
-    /// function). A pack the left side never spreads is the empty run: everything is empty.
-    std::vector<uint32_t> packSitePath;
-    uint32_t packSiteArity  = 0;
-    uint32_t packSiteBefore = 0;
-    uint32_t packSiteAfter  = 0;
-    bool packSiteTuple      = false;
-    bool packSiteToken      = false;
-    std::vector<std::string> packSiteOperatorUris;
+    /// Where the left side writes a pack's spread (`graph.cn.md` 3.1), as the parser read it and
+    /// the rule index filed it: the same `RulePackSite` the index stores, with the operators its
+    /// head names resolved (empty for a call of a function). A pack the left side never spreads is
+    /// the empty run: everything is empty.
+    camel::core::RulePackSite packSite;
 };
 
 /// The templates of one rule: the declaration a program instantiates. The instances a program
@@ -480,19 +474,22 @@ struct RuleNodeSite {
     /// How the node is written: 0 = other/unknown, 1 = call or function (arguments), 2 = aggregate
     /// construction (tuple, members without the template), 3 = operator (operands).
     uint8_t kind = 0;
-    std::string operatorUri;
     std::vector<camel::core::type::Type *> operands;
+    /// The sites of the operands this node is written with, in the order of `operands`; each
+    /// carries its own operand sites down the pack's path. Built only for a rule that writes a
+    /// pack spread, and only as deep as that rule's `RulePackSite::path` reads.
+    std::vector<RuleNodeSite> sites;
 };
 struct RuleNodeTypes {
     camel::core::type::Type *result = nullptr;
     std::vector<camel::core::type::Type *> operands;
     camel::core::type::Type *callee = nullptr;
-    /// The root node's own shape and the shape of each operand (`sites` follows `operands`), so a
-    /// pack written in an argument list or tuple reads that list's actual members (`graph.cn.md`
-    /// 3.1): `h(...xs) + 1` takes the run from the arguments of the `h` call at operand 0, and
-    /// `(a, ...xs)` from the tuple's members.
+    /// The root node's own shape and operand sites, so a pack written in an argument list or
+    /// tuple reads that list's actual members (`graph.cn.md` 3.1): `h(...xs) + 1` takes the run
+    /// from the arguments of the `h` call at operand 0, `(a, ...xs)` from the tuple's members,
+    /// and a spread deeper than that is reached by walking `RuleNodeSite::sites` along the
+    /// declaration's `RulePackSite::path`. Empty for a rule that writes no pack spread.
     RuleNodeSite root;
-    std::vector<RuleNodeSite> sites;
 };
 
 /// The type tuples at which the generic rule `ruleId` can be instantiated at a node with `node`'s

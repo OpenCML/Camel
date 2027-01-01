@@ -213,7 +213,25 @@ Value Builder::visitFuncData(cst::FuncData context) {
     }
     *funcTypeNode << typeOptNode;
 
+    // A lambda's parameters are bound in its body: a body variable placed inside a rule side
+    // that the lambda stands in connects its entries to them (graph.cn.md 3.6).
+    pushValueScope();
+    const auto bindListedParams = [&](syn::Node params) {
+        if (!params) {
+            return;
+        }
+        if (const auto pairs = params->get<cst::PairedParams>()) {
+            for (const auto pair : pairs->all<cst::KeyParamPair>()) {
+                if (const auto ident = pair->get<cst::IdentDef>()) {
+                    bindValueName(std::string(ident->text()));
+                }
+            }
+        }
+    };
+    bindListedParams(context->get<cst::ParentParams>());
+    bindListedParams(context->get<cst::AngledParams>());
     node_ptr_t blockNode = any2node(visitBlockExpr(context->lastChild().node()));
+    popValueScope();
 
     node_ptr_t funcNode = createNodeAs<FuncDataLoad>();
     funcNode->reserveChildren(2);
@@ -437,6 +455,26 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
         export_->addRef(ref);
     }
 
+    // A function's own name (for a declaration inside a block) and its parameters are the value
+    // names its body and its condition read by name: a body variable placed in a rule side under
+    // them connects its entries to them (graph.cn.md 3.6).
+    bindValueName(ref.ident());
+    pushValueScope();
+    const auto bindListedParams = [&](syn::Node params) {
+        if (!params) {
+            return;
+        }
+        if (const auto pairs = params->get<cst::PairedParams>()) {
+            for (const auto pair : pairs->all<cst::KeyParamPair>()) {
+                if (const auto ident = pair->get<cst::IdentDef>()) {
+                    bindValueName(std::string(ident->text()));
+                }
+            }
+        }
+    };
+    bindListedParams(context->get<cst::ParentParams>());
+    bindListedParams(context->get<cst::AngledParams>());
+
     // The body, when the declaration has one. A `FuncDataLoad` without a `StmtBlock` child is a
     // body-less declaration: the GCT builder makes a FUNC of it that no graph is built from.
     node_ptr_t blockNode = nullptr;
@@ -450,6 +488,7 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
         whenNode = any2node(visitExpr(whenClause->expr()));
         whenText = std::string(whenClause->expr().sourceText());
     }
+    popValueScope();
 
     node_ptr_t funcNode = createNodeAs<FuncDataLoad>(ref);
     funcNode->reserveChildren(2);
@@ -742,6 +781,10 @@ Value Builder::visitPairedParams(cst::PairedParams context) {
             *rep << any2node(visitKeyParamPair(cst::KeyParamPair(child)));
         } else if (child.is(NK::TupleParam)) {
             *rep << any2node(visitTupleParam(cst::TupleParam(child)));
+        } else if (child.is(NK::BodyParam)) {
+            // A rule's body formal (`body e(s: S, x: X) => S`): a parameter of the side functions
+            // whose type is the function type the entries and the value make (graph.cn.md 3.6).
+            *rep << any2node(visitBodyParam(cst::BodyParam(child)));
         }
     }
     LEAVE("PairedParams");

@@ -1,0 +1,7 @@
+// A rule whose parameter table declares a body formal and whose right side places it with `where`
+// entries; a rule placing it in a block; and a rule reading it as a function value in `when`.
+rule add_side(x: int,   body e(s: int,   k: int) => int)   {   x + 0   =>   e   where   s = x,   k = x   }
+
+rule side_block(x: int, body e(s: int) => int) { x + 0 => { let s = x; e } }
+
+rule when_function(x: int, body e(s: int) => int) when   size(e) == 0 { x + 0 => x }

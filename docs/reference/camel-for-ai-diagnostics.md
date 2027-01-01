@@ -62,7 +62,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 285
+**Semantic — errors** (`SemanticDiag`) — 291
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -349,6 +349,12 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `RuleConstPackParam` | The `const` parameter '{0}' of the rule '{1}' is written as a pack. |
 | `RulePackOnCommutativeOperator` | The rule '{0}' declares a pack parameter on the operator '{1}', which is commutative. |
 | `RuleFunctionPackCount` | The function parameter '{0}' of the rule '{1}' writes more than one pack in its parameter list: the arguments it takes have no one place to split. |
+| `RuleBodyFormalUnavailable` | The rule '{0}' declares the body variable(s) {1}; a rule with a body formal is not available yet. |
+| `BodyEntryNotBound` | The body variable '{0}' is placed here with no value for its entry '{1}'. |
+| `WhereBaseNotBodyVariable` | `where` can only follow a body variable placed here, and '{0}' is not one. |
+| `WhereEntryNotDeclared` | The body variable '{0}' has no entry '{1}'; its entries are {2}. |
+| `WhereEntryRepeated` | The `where` gives the entry '{1}' of the body variable '{0}' more than once. |
+| `FunctionMatchUnavailable` | A `match` arm written `case func` is not available yet (body variable(s): {0}). |
 
 **Semantic — warnings** (`SemanticDiag`) — 18
 

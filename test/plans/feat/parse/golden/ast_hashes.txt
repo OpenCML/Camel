@@ -3996,6 +3996,8 @@ dc877e5190a02acb ok test/cases/effects/open_resource_members/tuple_callback.cml
 c259b2e43aff72a4 ok test/cases/effects/rng_clause/imported_rng.cml
 44397de8439bac2e ok test/cases/effects/unreachable_pair/with/reading.cml
 958d3a1d4a53093a ok test/cases/effects/unreachable_pair/without/reading.cml
+12798be0bfd5a034 ok test/cases/format/body_where.cml
+3d16d3c5d52610f5 no test/cases/format/case_func_arm.cml
 d0181e041c829cb5 ok test/cases/format/comments_after_brace.cml
 e355c39de5450d65 ok test/cases/format/comments_after_tokens.cml
 0acdc598fe943edd ok test/cases/format/comments_block.cml
@@ -5212,9 +5214,17 @@ e45b21b1330f3dd5 ok test/cases/modules/rules/err_local_ruleset_tag.cml
 a258eb5b7408c886 no test/cases/modules/rules/err_requires_not_permission.cml
 db514888d12570b3 ok test/cases/modules/rules/err_requires_on_func.cml
 9651487634f35272 no test/cases/modules/rules/err_requires_unknown.cml
+f14633de67289af6 no test/cases/modules/rules/err_rule_body_entries.cml
+9a5af44cc9f27aef ok test/cases/modules/rules/err_rule_body_formal.cml
+3c3751353473d3f3 ok test/cases/modules/rules/err_rule_body_match_region_size.cml
+c7a32bb5e4b17324 no test/cases/modules/rules/err_rule_body_when.cml
+0cb8d1e358a0dd9d ok test/cases/modules/rules/err_rule_body_when_function.cml
+6687c65f75a33aaf no test/cases/modules/rules/err_rule_func_match.cml
+25d4208d59a561d8 no test/cases/modules/rules/err_rule_func_match_entry.cml
 83e1fdb193a25cf6 ok test/cases/modules/rules/err_rule_generic_two_way.cml
 f4d3f928fef5d9db no test/cases/modules/rules/err_rule_in_body.cml
 0d78ae2db29e6b61 ok test/cases/modules/rules/err_rule_maker_lhs.cml
+c4761da38504b776 ok test/cases/modules/rules/err_rule_match_body_region_missing.cml
 4ccc8202bd087277 ok test/cases/modules/rules/err_rule_pack_commutative_call.cml
 c083b1470a635a28 no test/cases/modules/rules/err_rule_pack_const.cml
 d051f4247b51fd74 no test/cases/modules/rules/err_rule_pack_function_two.cml
@@ -5293,6 +5303,7 @@ b6c8f484c074b31c ok test/cases/modules/rules/requires_group_target.cml
 b9a93bfb1ef08b52 ok test/cases/modules/rules/requires_nd.cml
 de957aab625aafeb ok test/cases/modules/rules/requires_nd_target.cml
 7e448a1bfdfb8414 ok test/cases/modules/rules/requires_target.cml
+932391c87a9cdbb4 ok test/cases/modules/rules/rule_body_match_region.cml
 26ab0a5e4eda8453 ok test/cases/modules/rules/rule_both_heads.cml
 c8dc1526b8ff98a1 ok test/cases/modules/rules/rule_decl_debug_counts.cml
 71d5b1a33ccf4ec9 ok test/cases/modules/rules/rule_pack_commutative_law.cml
@@ -5301,6 +5312,8 @@ c8dc1526b8ff98a1 ok test/cases/modules/rules/rule_decl_debug_counts.cml
 0dc311231baf3833 ok test/cases/modules/rules/rule_pack_fixed_target.cml
 5d90e3f64c4e6980 ok test/cases/modules/rules/rule_pack_inner_call_law.cml
 77cef386a10fee85 ok test/cases/modules/rules/rule_pack_inner_call_target.cml
+116a0c3192c11291 ok test/cases/modules/rules/rule_pack_nested_call_law.cml
+8718f2b2b3485500 ok test/cases/modules/rules/rule_pack_nested_call_target.cml
 ef0db30f9c654c56 ok test/cases/modules/rules/rule_pack_root_call_law.cml
 8fe7267554a40c59 ok test/cases/modules/rules/rule_pack_root_call_target.cml
 862c932f9490a84d ok test/cases/modules/rules/rule_rhs_closure.cml
@@ -6796,6 +6809,8 @@ bc7e3cf15cb8667d ok test/exemplars/03_export_capability/program.cml
 4d600442da0f319b ok test/exemplars/08_structured_control_flow/program.cml
 d7e348c61f883bb5 ok test/passes/impl_body.cml
 de14a36e200a6704 ok test/passes/impl_body_ok.cml
+2270bdcb0f130337 ok test/plans/feat/format/golden/body_where.cml
+3d16d3c5d52610f5 no test/plans/feat/format/golden/case_func_arm.cml
 6e263c1ae7d47aea ok test/plans/feat/format/golden/compose_and_return_type.cml
 63b8dacdf699e172 ok test/plans/feat/format/golden/each_arrived.cml
 592b46fa17eb8a07 ok test/plans/feat/format/golden/each_family.cml

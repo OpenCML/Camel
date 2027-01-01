@@ -1487,6 +1487,7 @@ void Builder::settleRuleMaker(
             camel::core::overloadableOperatorGroup(declaredRule->head, declaredRule->arity)
                 .has_value();
         head.operatorUris = declaredRule->lhsOperatorUris;
+        head.packSite     = declaredRule->packSite;
         headFacts         = &head;
     }
     const uint64_t ruleId = registerMonomorphicRule(

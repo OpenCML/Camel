@@ -54,6 +54,35 @@ class FunctionType;
 
 namespace camel::core {
 
+/// Where a rule's left side writes a pack parameter's spread (`...xs`) as syntax reads it
+/// (`graph.cn.md` 3.1): the call, tuple or operator node that holds the spread, the head it names,
+/// the operand count it is written at, whether it is a tuple or an operator token, the fixed items
+/// written before and after the run, and the operand/argument path from the expression's root down
+/// to it (empty for the root). One type for the three readers of that site: the parser that reads
+/// the path off the syntax, the rule index that files it, and the instance solver that walks the
+/// path to the node's own site. An empty `head` means the left side writes no spread at all -- the
+/// pack is then the empty run.
+struct RulePackSite {
+    std::string head;
+    uint32_t arity = 0;
+    bool tuple     = false;
+    bool token     = false;
+    /// How many fixed arguments/members the pack's list writes before and after the spread:
+    /// `h(a, ...xs, b)` gives 1 and 1. The solver reads them to cut the run out of the node's
+    /// argument list or tuple without counting the rule's other parameters (a function parameter
+    /// that is the callee is no argument).
+    uint32_t before = 0;
+    uint32_t after  = 0;
+    std::vector<uint32_t> path;
+    /// The operators the site names, resolved by the program that built the rule as
+    /// `lhsOperatorUris` are: a site whose head is an operator group names its entries (a pack
+    /// written inside `__add__(x, ...xs)`), an operator token names its group, a call-form operator
+    /// declared `from 'std:op/...'` names that operator, and a call of a function names nothing.
+    /// The commutative refusal is asked of these alone: a rule for `x + y` whose pack is written
+    /// inside another call is not a pack on `+`.
+    std::vector<std::string> operatorUris;
+};
+
 /// One rule as the compiler filed it. The first five members are the rule head's answer to every
 /// question a transform asks about a rule; the rest is what the compiler needs to judge the
 /// declaration itself (a duplicate, a left side that is not an operator, a diagnostic's position)
@@ -76,28 +105,9 @@ struct RuleObject {
     /// answered. Empty for a head that names neither -- a call of the ruleset's own function, whose
     /// body is the operator: such a rule states no operator and the index cannot place it.
     std::vector<std::string> lhsOperatorUris;
-    /// Where the left side writes a pack parameter's spread (`...xs`) as syntax reads it
-    /// (`graph.cn.md` 3.1): the call, tuple or operator node that holds the spread, its head, its
-    /// operand count, whether it is a tuple or an operator token, and the operand/argument path
-    /// from the expression's root down to it (empty for the root). Empty head when the left side
-    /// writes no spread at all -- the pack is then the empty run.
-    std::string packSiteHead;
-    uint32_t packSiteArity = 0;
-    bool packSiteTuple     = false;
-    bool packSiteToken     = false;
-    /// How many fixed arguments/members the pack's list writes before and after the spread:
-    /// `h(a, ...xs, b)` gives 1 and 1. The solver reads them to cut the run out of the node's
-    /// argument list or tuple without counting the rule's other parameters (a function parameter
-    /// that is the callee is no argument).
-    uint32_t packSiteBefore = 0;
-    uint32_t packSiteAfter  = 0;
-    std::vector<uint32_t> packSitePath;
-    /// The operators the pack's site names, resolved as `lhsOperatorUris` are: a site whose head is
-    /// an operator group names its entries (a pack written inside `__add__(x, ...xs)`), an operator
-    /// token names its group, a call-form operator declared `from 'std:op/...'` names that
-    /// operator, and a call of a function names nothing. The commutative refusal is asked of these
-    /// alone: a rule for `x + y` whose pack is written inside another call is not a pack on `+`.
-    std::vector<std::string> packSiteOperatorUris;
+    /// Where the left side writes a pack parameter's spread (`...xs`), as one site shared by the
+    /// parser, this index and the instance solver (`RulePackSite`).
+    RulePackSite packSite;
     /// How many operands that head takes: 2 for `a + b`, 1 for `-a`, the argument count for a call.
     uint32_t arity = 0;
     /// The function the rule's right side calls (`add_tangent`, `neg_tangent`, ...), empty when the
@@ -179,10 +189,7 @@ struct RuleMatch {
 void collectRuleHead(
     const std::string &moduleKey, std::string head, std::string rule, std::string rhsCallee,
     std::string shape, std::string variables, std::string outerUses, uint32_t arity,
-    uint32_t tokenStart, uint32_t tokenEnd, std::string packSiteHead = {},
-    uint32_t packSiteArity = 0, bool packSiteTuple = false, bool packSiteToken = false,
-    uint32_t packSiteBefore = 0, uint32_t packSiteAfter = 0,
-    std::vector<uint32_t> packSitePath = {});
+    uint32_t tokenStart, uint32_t tokenEnd, RulePackSite packSite = {});
 
 /// The rules collected for the module whose identity is `moduleKey`, read and not removed: the
 /// same module answers the same batch every time it is asked, so a module built a second time in

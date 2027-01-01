@@ -596,6 +596,18 @@ enum class SemanticDiag : uint32_t {
     RulePackOnCommutativeOperator = 0x00025B,
     /// A rule's function parameter writes more than one pack in its parameter list: the arguments it takes have no one place to split.
     RuleFunctionPackCount = 0x00025C,
+    /// A rule declares a body formal: the region matching the rule's calls needs is not built, so the rule is refused at its declaration.
+    RuleBodyFormalUnavailable = 0x00025D,
+    /// A placement of a body variable has no binding for one of its entries where the placement stands, and no `where` value for it.
+    BodyEntryNotBound = 0x00025E,
+    /// `where` after a name that is not a body variable placed here: in a rule's `when` clause a body variable is the function value itself.
+    WhereBaseNotBodyVariable = 0x00025F,
+    /// A `where` names an entry the body variable does not declare.
+    WhereEntryNotDeclared = 0x000260,
+    /// A `where` gives one entry of a body variable two values.
+    WhereEntryRepeated = 0x000261,
+    /// A `match` arm is written `case func`, the function-value match (graph.cn.md 3.7.2): the matcher it needs is not built.
+    FunctionMatchUnavailable = 0x000262,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.
