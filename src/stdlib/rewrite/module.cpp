@@ -1905,6 +1905,11 @@ struct MetricField {
     bool rooted   = false;
     size_t rootAt = 0;
     slot_t raw    = NullSlot;
+    /// The field's value was made here with one reference of its own. The Match record takes that
+    /// reference over when it stores the field, so the maker gives it back once the store has
+    /// retained it; a value the candidate already owns (a constant, the graph handle it passed)
+    /// leaves this false.
+    bool owned = false;
 };
 
 /// The id of the graph `program` resolves a by-name callee `name` of the graph `graphId` to: the
@@ -1969,7 +1974,10 @@ MetricMatchArg matchValueOf(
         return MetricField{false, 0, value};
     };
     auto nodeOf = [&](camel::runtime::gc_node_ref_t ref) -> MetricField {
-        return rootHandle(matchNodeHandleOf(writings, ref, graphHandle), HandleKind::Node);
+        MetricField field =
+            rootHandle(matchNodeHandleOf(writings, ref, graphHandle), HandleKind::Node);
+        field.owned = true;
+        return field;
     };
     auto functionOf = [&](camel::runtime::gc_node_ref_t node, Type *fieldType) -> MetricField {
         if (node == camel::runtime::kInvalidNodeRef) {
@@ -2006,7 +2014,9 @@ MetricMatchArg matchValueOf(
                 function,
                 fieldType != nullptr ? fieldType : graph->funcType(),
                 "rewrite.metricFunction"));
-        return MetricField{true, out.roots.size() - 1, NullSlot};
+        MetricField field{true, out.roots.size() - 1, NullSlot};
+        field.owned = true;
+        return field;
     };
     const auto *enumType = camel::core::type::asEnumType(matchType);
     const auto *singleRecord =
@@ -2136,9 +2146,10 @@ MetricMatchArg matchValueOf(
         if (isPack) {
             // The field is the run of handles the pack parameter's ports matched, one per member:
             // an empty run is the empty array, a value the metric can read the length of.
-            const auto *arrayType   = camel::core::type::asArrayType(fieldType);
-            Array *array            = Array::create(mm::autoSpace(), portWidth);
-            const MetricField field = rootValue(toSlot(array), fieldType);
+            const auto *arrayType = camel::core::type::asArrayType(fieldType);
+            Array *array          = Array::create(mm::autoSpace(), portWidth);
+            MetricField field     = rootValue(toSlot(array), fieldType);
+            field.owned           = true;
             for (uint32_t k = 0; k < portWidth; ++k) {
                 const uint32_t at = portStart + k;
                 if (at >= match.vars.size() || match.vars[at] == camel::runtime::kInvalidNodeRef) {
@@ -2191,7 +2202,9 @@ MetricMatchArg matchValueOf(
                         0,
                         nullptr,
                         mm::autoSpace());
-                    values.push_back(rootHandle(handle, HandleKind::Graph));
+                    MetricField field = rootHandle(handle, HandleKind::Graph);
+                    field.owned       = true;
+                    values.push_back(field);
                 } else {
                     values.push_back(nodeOf(bound));
                 }
@@ -2214,9 +2227,19 @@ MetricMatchArg matchValueOf(
         }
         return slots;
     };
+    auto releaseOwned = [&](const std::vector<MetricField> &pending) {
+        for (const MetricField &field : pending) {
+            if (field.owned) {
+                out.roots[field.rootAt]->get()->releaseCount();
+            }
+        }
+    };
     if (singleRecord != nullptr) {
         const auto slots    = materialize(values, fieldCount);
         Struct *recordValue = Struct::create(fieldCount, mm::autoSpace());
+        // The type releases the fields' references and is what retains them when they are written;
+        // it stands on the value before a field holding a reference is written.
+        recordValue->setType(singleRecord);
         for (size_t i = 0; i < slots.size(); ++i) {
             recordValue->set(i, slots[i]);
         }
@@ -2226,11 +2249,14 @@ MetricMatchArg matchValueOf(
                 recordValue,
                 matchType,
                 "rewrite.metricMatch"));
+        // The record holds the fields now; the references their makers held come back.
+        releaseOwned(values);
         out.slot = toSlot(out.roots.back()->get());
         return out;
     }
     const auto slots = materialize(values, fieldCount);
     Struct *payload  = Struct::create(fieldCount, mm::autoSpace());
+    payload->setType(record);
     for (size_t i = 0; i < slots.size(); ++i) {
         payload->set(i, slots[i]);
     }
@@ -2241,7 +2267,9 @@ MetricMatchArg matchValueOf(
             record,
             "rewrite.metricPayload"));
     const size_t payloadAt = out.roots.size() - 1;
-    Variant *variantValue  = Variant::create(tag, 1, mm::autoSpace());
+    releaseOwned(values);
+    Variant *variantValue = Variant::create(tag, 1, mm::autoSpace());
+    variantValue->setType(enumType);
     variantValue->set(0, toSlot(out.roots[payloadAt]->get()));
     out.roots.push_back(
         std::make_unique<mm::RootHandle>(
@@ -2249,6 +2277,8 @@ MetricMatchArg matchValueOf(
             variantValue,
             matchType,
             "rewrite.metricMatch"));
+    // The variant holds the payload now; the reference the payload was made with comes back.
+    out.roots[payloadAt]->getAs<Struct>()->releaseCount();
     out.slot = toSlot(out.roots.back()->get());
     return out;
 }

@@ -69,3 +69,11 @@ desc = "A function that answers a function value its caller's body calls is inli
 case = "../../../cases/compile/transforms/refuse_recursive_answer.cml"
 expect_output_contains = ["transforms: jvp cannot differentiate through a call through a function value", "`build` answers a function value that this body calls, and its body calls itself", "no finite body to stand at the call of the answer", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
 expect_output_not_contains = ["split cannot cut", "split at run time", "jvp has no forward transform for this function", "std:op/"]
+
+[[tests]]
+name = "vjp_refuses_seed_of_a_composite_result"
+desc = "`grad` over a function whose result is a pair of continuous values refuses the seed by name: a composite result has no seed of the one number a gradient is read at, and seeding it with zeros would report a gradient of zero for a value that moves."
+case = "../../../cases/compile/transforms/grad_refuses_seed_of_a_composite_result.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_output_contains = ["RuntimeDiag::InvalidArgument", "seed_of reads a gradient at 1 only for a result that is one continuous number and at 0 only for a discrete one; a composite or other result has no seed"]

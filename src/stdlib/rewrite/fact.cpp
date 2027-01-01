@@ -330,13 +330,13 @@ bool sameFamily(core::OperId pattern, core::OperId actual) {
         return false;
     }
     // `:op/add_l` and `:op/add_d` are the same law over two element types: the pattern is
-    // compiled with a placeholder type, so the type suffix is not part of what it matches.
-    const auto family = [&](core::OperId id) {
-        std::string_view uri = table.uri(id);
-        const size_t cut     = uri.rfind('_');
-        return cut == std::string_view::npos ? uri : uri.substr(0, cut);
-    };
-    return family(pattern) == family(actual);
+    // compiled with a placeholder type, so the type suffix is not part of what it matches. The
+    // family is the one the operator table registered the operators under (`__add__`), never the
+    // text before the last underscore: `:op/parse_int` and `:op/parse_float` are two laws over
+    // one name prefix, and a fact case written for one must not fire on the other.
+    const std::string patternFamily = table.groupOf(table.uri(pattern));
+    const std::string actualFamily  = table.groupOf(table.uri(actual));
+    return !patternFamily.empty() && patternFamily == actualFamily;
 }
 
 size_t patternVariables(const NodePattern &pattern) {

@@ -129,6 +129,7 @@ std::string indexRule(const std::string &family, const RuleObject &rule) {
     } else {
         keys = rule.lhsOperatorUris;
     }
+
     std::string duplicate;
     for (const std::string &key : keys) {
         std::vector<RuleObject> &slot = rules[keyOf(key, keyArity)];
@@ -195,6 +196,40 @@ RuleMatch lookupRule(const std::string &family, const std::string &uri, uint32_t
         return RuleMatch{RuleLookup::NoRuleForPrimitive, {}};
     }
     return RuleMatch{RuleLookup::Found, at->second.front()};
+}
+
+RuleMatch
+lookupDeclarationRule(const std::string &family, const std::string &declared, uint32_t arity) {
+    std::lock_guard<std::mutex> lock(registryMutex);
+    const auto familyAt = indexed.find(family);
+    if (familyAt == indexed.end()) {
+        return RuleMatch{RuleLookup::NoSuchFamily, {}};
+    }
+    // The law is filed under the name its head is written with: the function's own name. A law
+    // written for an operator whose name ends in the same word (`:op/len`, `array:sum_l`) is filed
+    // under that name too and is not this call's law -- its `declaredHead` is empty -- so the
+    // candidate is a rule only when it names the very declaration the call names.
+    const size_t qualifier = declared.rfind("::");
+    const std::string written =
+        qualifier == std::string::npos ? declared : declared.substr(qualifier + 2);
+    const auto at = familyAt->second.find(keyOf(written, arity));
+    if (at == familyAt->second.end() || at->second.empty()) {
+        return RuleMatch{RuleLookup::NoRuleForPrimitive, {}};
+    }
+    const RuleObject *answer = nullptr;
+    for (const RuleObject &rule : at->second) {
+        if (rule.declaredHead != declared) {
+            continue;
+        }
+        if (answer != nullptr) {
+            return RuleMatch{RuleLookup::NoRuleForPrimitive, {}};
+        }
+        answer = &rule;
+    }
+    if (answer == nullptr) {
+        return RuleMatch{RuleLookup::NoRuleForPrimitive, {}};
+    }
+    return RuleMatch{RuleLookup::Found, *answer};
 }
 
 std::optional<uint32_t> arityOfUri(const std::string &family, const std::string &uri) {

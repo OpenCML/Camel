@@ -115,10 +115,13 @@ class RuleFamily {
     std::vector<RuleMatch>
     rulesOf(const std::string &uri, std::optional<size_t> operandCount = std::nullopt) const;
 
-    /// `ruleOf`, for a *head* rather than an operator: a call's callee is a name the graph holds,
-    /// not an operator with a URI, and a family files a rule for such a name like any other head
-    /// (`func f(x)`, then `rule vmap_f(bx: RowsOf<T>)`). The answer is the same kind of object a
-    /// URI is answered with.
+    /// `ruleOf`, for a *function declaration* rather than an operator: a call's callee is the
+    /// declaration the graph holds for it (`module::name`, without the type arguments of an
+    /// instance), not an operator with a URI, and a family may hold a rule about such a declaration
+    /// (`func f(x)`, then `rule vmap_f(bx: RowsOf<T>)`). The law is filed under the name its head
+    /// writes and answers here only when it names this declaration; the head is therefore never the
+    /// callee's last name segment, because a program's own `f` and a ruleset's `f` are two
+    /// declarations. The answer is the same kind of object a URI is answered with.
     RuleMatch ruleByHead(const std::string &head, uint32_t arity) const;
 
   private:

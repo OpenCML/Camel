@@ -73,3 +73,14 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::MetricRuleSetNotKnown"
 expect_stderr_contains = ["the rule set its parameter 'score' names is not known at compile time"]
 expect_output_not_contains = ["__Match"]
+
+[[tests]]
+name = "match.types_belong_to_the_context_that_built_them"
+desc = "Two `--timeit` iterations compile one `Match`-using program in two contexts of one process: each context's record holds its own `Node` and `Graph` types, so both iterations compile and run and the report carries both samples."
+tool = "node"
+case = "../../../cases/compile/match/timeit_match_types.mjs"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS"]
+expect_output_not_contains = ["FAIL"]
+timeout_ms = 60000

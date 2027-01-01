@@ -1,0 +1,26 @@
+// A fact case matches the operator's registered family: an `int(x)` case is about `int` values,
+// and a `float(x)` conversion is another family, so the case does not fire on it. The rule's
+// condition asks the fact over the product's factor, which is a `float` conversion; it must stay
+// a product.
+import { max } from math
+import { rewrite } from rewrite
+
+fact widened(v: float): int match v {
+    case int(x) => 1
+    case _ => 0
+}
+join max
+
+rule scale_only_int(y: float, x: float) when widened(y) == 1 { x * y => x + 100.0 }
+
+export func apply::<F>(p: F) => F! {
+    return p->rewrite<[scale_only_int]>
+}
+
+func product(x: float, i: int) => float {
+    return x * float(i)
+}
+
+func main() sync {
+    println(product(3.0, 2))
+}

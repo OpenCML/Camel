@@ -687,17 +687,6 @@ class EncodeSession {
                 return it->second;
             }
         }
-        for (auto &prepared : prepared_) {
-            if (prepared.source && prepared.source->name() == graph->name()) {
-                CAMEL_LOG_WARN_S(
-                    "GIREncode",
-                    "Compile graph identity fallback matched by name only: requested='{}' "
-                    "id={}.",
-                    graph->name(),
-                    runtime::toValue(graph->graphId()));
-                return &prepared;
-            }
-        }
         GUARD(
             false,
             std::format(
