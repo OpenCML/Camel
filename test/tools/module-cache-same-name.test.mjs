@@ -19,9 +19,10 @@
  * The fixture sits under `test/cases/compile/module_cache_same_name/` and is copied to a scratch
  * directory: a cold run on a fresh cache, a warm run on the same cache and a run with the cache
  * off print the same lines, the cold run names both `lib` units as misses and writes their
- * containers, and the warm run takes the prelude unit, both `lib` units and both `one` units from
- * the cache (a cache entry refused and recompiled from source also prints the right lines, and
- * that is not the cache working).
+ * containers, and the warm run takes both `lib` units and both `one` units from the cache (the
+ * ambient prelude writes no record in a cache root of its own and is built from source again, its
+ * unbuilt graphs refused; a cache entry refused and recompiled from source also prints the right
+ * lines, and that is not the cache working).
  *
  * Run with `node test/tools/module-cache-same-name.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
@@ -169,10 +170,19 @@ check(
     ),
     `a.one ${JSON.stringify(warmOneA)}, b.one ${JSON.stringify(warmOneB)}`
 )
+// The ambient prelude is a unit no program names: in a cache root of its own it declares its
+// functions and builds none of their bodies, so it writes no record there (a record of declarations
+// alone would not carry the bodies an installed prelude record has), and every run of this root
+// compiles it from source and names the refusal.
 check(
-    'warm: the prelude unit is taken from the cache and does not miss',
-    warmPrelude.some((row) => row.name === 'cache.hit') &&
-        !warmPrelude.some((row) => row.name === 'cache.miss' || row.name === 'cache.keymismatch'),
+    'warm: the ambient prelude writes no record in a private cache root and its unbuilt graphs are refused',
+    warmPrelude.some(
+        (row) =>
+            row.name === 'cache.miss' &&
+            row.detail.startsWith('prelude (') &&
+            row.detail.includes('its declared function graphs have bodies the unit did not build here')
+    ) &&
+        !warmPrelude.some((row) => row.name === 'cache.keymismatch'),
     `prelude ${JSON.stringify(warmPrelude)}`
 )
 check(

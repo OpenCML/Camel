@@ -1,7 +1,7 @@
 id = "compile.module_cache_same_name"
 tier = "fast"
 tags = ["feat", "compile", "module-cache"]
-desc = "Two directories hold a module named `lib`, each declaring types named `P` and `E` with different shapes and a top-level value `bias`; each `one` unit imports the `lib` beside it and reports the values its own types and its `lib`'s value make. The module cache keys a unit, and names a type's declaration, by its module's identity, not by the module's name, so both `lib` units are written and read; a cached function graph's capture of a value keeps the module's name, and that name is resolved through the capturing unit's imports so two same-named modules do not make it ambiguous: a cold run on a fresh cache and a warm run on the same cache print the same lines, the cold run records both `lib` units as misses and writes their containers, and the warm run takes the prelude unit, both `lib` units and both `one` units from the cache. A run with the cache off prints the same lines."
+desc = "Two directories hold a module named `lib`, each declaring types named `P` and `E` with different shapes and a top-level value `bias`; each `one` unit imports the `lib` beside it and reports the values its own types and its `lib`'s value make. The module cache keys a unit, and names a type's declaration, by its module's identity, not by the module's name, so both `lib` units are written and read; a cached function graph's capture of a value keeps the module's name, and that name is resolved through the capturing unit's imports so two same-named modules do not make it ambiguous: a cold run on a fresh cache and a warm run on the same cache print the same lines, the cold run records both `lib` units as misses and writes their containers, and the warm run takes both `lib` units and both `one` units from the cache while the ambient prelude writes no record in a private cache root and is built from source again, its unbuilt graphs refused. A run with the cache off prints the same lines."
 
 build = ["release"]
 
@@ -15,7 +15,7 @@ build = ["release"]
 
 [[tests]]
 name = "same_name.cold_and_warm"
-desc = "two `lib` units declaring same-named `P` and `E` types and a top-level value print their own reports cold, warm and with the cache off, and the warm run hits the prelude unit, both `lib` units and both `one` units without a refused entry"
+desc = "two `lib` units declaring same-named `P` and `E` types and a top-level value print their own reports cold, warm and with the cache off, and the warm run hits both `lib` units and both `one` units without a refused entry while the ambient prelude writes no record in a private cache root and is built from source again, its unbuilt graphs refused"
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/module-cache-same-name.test.mjs"
