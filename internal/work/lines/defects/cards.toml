@@ -227,3 +227,8 @@ done = "首红/旧红写明；两条绿或按规格改期望单列；点名/四�
 id = "C-1216-1475"
 do = "daily-all profile 段 12-31、01-01 连续红：gpu.hotspot/rodinia_hotspot_recurrence 退出码红，无卡。先查自哪笔起红、什么报错、有没有既有卡；没有就归因（期望/实现/标定），修到绿或按规格改期望单列。"
 done = "首红/旧红写明；绿或按规格改期望单列；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1476"
+do = "1447 两处：① ruleSetValue 的 key 去上下文流水号（身份只由规则集定），查表传 Context、Match 求值下传，删 matchTables/instanceSerial/ruleSetNamesOf；两上下文编同一 Match 模块字节相同、第二个命中缓存。② sameFamily 按登记时记的组编号比（不再每次扫全表），量 match/rewrite 计划改前后耗时。"
+done = "① 红→绿读数+净减 ② 两耗时数 ③ 不改现有期望（R29 报告）；点名四后端；-Changed NEW 0；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
