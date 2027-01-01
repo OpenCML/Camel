@@ -1076,3 +1076,14 @@ args = ["${case}", "std::cml", "std::nop"]
 expect_stdout_contains = ["f: () => int uses [var console, fs]", "g(f: () => int uses fs, n: int)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "uses.star_reads_every_resource"
+desc = "`uses *` reads every resource: without `sync`, the call waits for the file write before it and a later file write waits for the call, so the two reads see `old` and then `new`. All four back ends print `old new`."
+case = "../../../cases/effects/uses_star_reads_every_resource.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+envs = ["CAMEL_TEST_DIR=${test_tmp}", "CAMEL_TEST_FILE=uses_star.txt"]
+expect_stdout_exact = "old new\n"
+timeout_ms = 10000

@@ -1,0 +1,23 @@
+/**
+ * `uses *` is every resource read: without `sync`, a call to `read_all` is ordered after the file
+ * write before it (it waits for that write) and the file write after it is ordered after the call;
+ * the two reads see `old` and `new`. All four back ends print `old new`.
+ */
+import { get_env } from env
+import { write_text, read_text } from fs
+
+func read_all() => string uses * {
+    let dir = get_env('CAMEL_TEST_DIR') ?? ''
+    let path = dir + '/' + (get_env('CAMEL_TEST_FILE') ?? '')
+    return path->read_text !! 'missing'
+}
+
+func main() {
+    let dir = get_env('CAMEL_TEST_DIR') ?? ''
+    let path = dir + '/' + (get_env('CAMEL_TEST_FILE') ?? '')
+    let _ = 'old'->write_text<path>
+    let first = read_all()
+    let _ = 'new'->write_text<path>
+    let second = read_all()
+    println(first, second)
+}
