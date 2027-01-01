@@ -2804,27 +2804,33 @@ function startDailyAll({ config, dir, repo, tip, values }) {
         if (!program) throw new Error('the daily-all command is empty')
         const logFile = path.join(dir, 'daily-all.log')
         const fd = fs.openSync(logFile, 'a')
-        const child = spawn(program, args, {
+        // The detached process is this script, and it starts the command as an ordinary child: on
+        // Windows a detached process has no console, and a PowerShell started that way ends at once
+        // without running its script, printing nothing and failing nothing.
+        const child = spawn(process.execPath, [SCRIPT, 'run-daily-all', program, ...args], {
             cwd: values.readingTree || repo,
             env: process.env,
             detached: true,
             stdio: ['ignore', fd, fd],
             windowsHide: true,
         })
-        let complained = false
-        child.on('error', (error) => {
-            complained = true
-            appendLog(dir, `[daily-all] could not start: ${error.message}`)
-        })
-        child.on('exit', (code) => {
-            if (code !== 0 && code !== null && !complained) appendLog(dir, `[daily-all] ended with exit ${code}; its output is in ${logFile}`)
-        })
+        child.on('error', (error) => appendLog(dir, `[daily-all] could not start: ${error.message}`))
         child.unref()
         fs.closeSync(fd)
         appendLog(dir, `[daily-all] started after publish of ${tip.slice(0, 12)}; its output is in ${logFile}`)
     } catch (error) {
         appendLog(dir, `[daily-all] could not start: ${error.message}`)
     }
+}
+
+/**
+ * The detached half of `startDailyAll`: runs the command with this process's output, which is the log,
+ * and writes there how it ended, since the worker that started it is gone by then.
+ */
+function runDailyAll([program, ...args]) {
+    const run = spawnSync(program, args, { stdio: 'inherit', windowsHide: true })
+    console.log(run.error ? `[daily-all] could not start: ${run.error.message}` : `[daily-all] ended with exit ${run.status ?? run.signal}`)
+    process.exitCode = run.status ?? 1
 }
 
 /**
@@ -3558,6 +3564,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === SCRIPT) {
     const [command, ...rest] = process.argv.slice(2)
     // A command whose output a program reads (`status`, `cancel`) and the detached worker (started by a run that
     // passed this check) do not print the version line; `start`, `publish` and `tag` do, on standard output.
+    if (command === 'run-daily-all') {
+        // started by the worker with another program's arguments: none of them is a flag of this script
+        runDailyAll(rest)
+        process.exit()
+    }
     if (command === 'run') {
         // started by a checked `start`: the worker does not decide again
     } else {

@@ -1744,13 +1744,20 @@ if (want('publish')) {
             `${dueJob.phase} published=${JSON.stringify(dueJob.published ?? null)} log=${dueLog}`,
         )
 
+        // The same script behind a PowerShell one on Windows, the shape the workstation's own hook has:
+        // a PowerShell started without a console ends without running its script.
+        const wrapper = path.join(path.dirname(repo), 'daily-hook.ps1')
+        write(wrapper, '& node @args\nexit $LASTEXITCODE\n')
+        const throughShell = (command) => process.platform === 'win32'
+            ? command.replace(/^node /, `powershell -NoProfile -ExecutionPolicy Bypass -File "${wrapper}" `)
+            : command
         const fresh = scenario()
-        promote('start', [...fresh.args, '--daily-all-command', dailyCommand('records-not-due'), '--publish'])
+        promote('start', [...fresh.args, '--daily-all-command', throughShell(dailyCommand('records-not-due')), '--publish'])
         const freshJob = (await until(fresh, ended)).job
-        const freshLog = await waitForJobLog(fresh, freshJob, 'daily-all.log', /not due/)
+        const freshLog = await waitForJobLog(fresh, freshJob, 'daily-all.log', /ended with exit/)
         check(
             'the same hook runs after a publish, and a landed record 2 hours old is not due',
-            freshJob.phase === 'done' && freshJob.published?.sha === tip && /not due/.test(freshLog) && /^\[daily-all\] due:/m.test(freshLog) === false,
+            freshJob.phase === 'done' && freshJob.published?.sha === tip && /not due/.test(freshLog) && /\[daily-all\] ended with exit 0/.test(freshLog) && /^\[daily-all\] due:/m.test(freshLog) === false,
             `${freshJob.phase} published=${JSON.stringify(freshJob.published ?? null)} log=${freshLog}`,
         )
 
