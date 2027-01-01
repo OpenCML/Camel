@@ -2274,6 +2274,112 @@ void GraphDraft::handChainPlaceTo(gc_node_ref_t id, gc_node_ref_t tail, PlaceHan
     }
 }
 
+namespace {
+
+/// Whether `node` is computed after `wanted`: whether what `node` reads -- its value, `with`,
+/// control and sync inputs, walked back through the nodes on the way -- reaches `wanted`. An edge
+/// that ordered `wanted` after such a node would put the graph on a cycle of inputs, which the
+/// seal check refuses (docs/design/graph-model/storage.cn.md 4).
+bool computedAfter(
+    const GraphDraft &draft, gc_node_ref_t node, gc_node_ref_t wanted, size_t maxWork = 8192) {
+    if (node == wanted || wanted == kInvalidNodeRef) {
+        return true;
+    }
+    std::vector<gc_node_ref_t> work = draft.dependenciesOf(node);
+    std::vector<bool> seen(draft.nodeSlotCount(), false);
+    while (!work.empty() && maxWork > 0) {
+        const gc_node_ref_t n = work.back();
+        work.pop_back();
+        if (n == wanted) {
+            return true;
+        }
+        if (n >= seen.size() || seen[n] || draft.header(n) == nullptr) {
+            continue;
+        }
+        seen[n] = true;
+        for (gc_node_ref_t input : draft.dependenciesOf(n)) {
+            --maxWork;
+            work.push_back(input);
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+gc_node_ref_t GraphDraft::handEffectChainOver(
+    gc_node_ref_t gone, std::span<const gc_node_ref_t> effects, PlaceHandover how) {
+    requireOneWriting("handEffectChainOver");
+    if (gone == kInvalidNodeRef || node(gone) == nullptr || effects.empty()) {
+        return kInvalidNodeRef;
+    }
+    ++mutations_;
+    // The effects in the order they run; an effect already gone or named twice is one station.
+    std::vector<gc_node_ref_t> chain;
+    for (gc_node_ref_t effect : effects) {
+        if (effect == gone || effect == kInvalidNodeRef || !alive(effect) ||
+            std::ranges::find(chain, effect) != chain.end()) {
+            continue;
+        }
+        chain.push_back(effect);
+    }
+    if (chain.empty()) {
+        return kInvalidNodeRef;
+    }
+    const std::vector<gc_node_ref_t> chainPreds = chainPredecessorsOf(gone);
+    const auto chainTo                          = [&](gc_node_ref_t user, gc_node_ref_t pred) {
+        // Only the place in the chain is rewritten; the waits on writes the user reads stay
+        // beside it (docs/design/evaluation/resources.cn.md 7).
+        setChainInputs(user, {});
+        return appendChainStatement(user, pred);
+    };
+    for (size_t i = 1; i < chain.size(); ++i) {
+        // A sync edge never leaves the block it joins: an effect of another block is no station
+        // of this chain. An effect written inside another one's argument is computed after it;
+        // chaining it the other way would close a cycle of inputs.
+        if (!sameSyncBlock(*this, chain[i], chain[i - 1]) ||
+            computedAfter(*this, chain[i - 1], chain[i]) ||
+            computedAfter(*this, chain[i], chain[i - 1])) {
+            continue;
+        }
+        const gc_node_ref_t exit = chainTo(chain[i], chain[i - 1]);
+        if (exit != kInvalidNodeRef) {
+            chain[i - 1] = exit;
+        }
+    }
+    handChainPlaceTo(gone, chain.back(), how);
+    // The node is gone from the chain it stood in: the statement before it is free to be the place
+    // of the chain's first effect, with no other follower in the way.
+    setSyncInputs(gone, {});
+    // What the node ran after is what the effects taking its place run after. An order
+    // predecessor is what the node was written after when it has no chain link to name it (a node
+    // that follows a statement has that statement for its predecessor; a node written after an
+    // effect is ordered after it), and the place the handover gives is only the node's own. The
+    // chain that closes over the node would leave the order edge behind (`eraseNode`), and with it
+    // the write it ordered.
+    for (gc_node_ref_t pred : orderedAfterOf(gone)) {
+        if (pred == gone || pred == chain.back() || !alive(pred)) {
+            continue;
+        }
+        (void)appendWait(chain.back(), pred);
+    }
+    // The chain `gone` stood in reaches the first effect: what the node was written after is what
+    // the first effect is written after, and the place was handed to the last one above. An effect
+    // that already holds a chain place of its own keeps it (it stands in a chain of its own, and
+    // that place is not this one); a predecessor of another block cannot be the place of this one,
+    // and one computed after the effect would close a cycle of inputs.
+    if (alive(chain.front()) && chainPredecessorsOf(chain.front()).empty()) {
+        for (gc_node_ref_t pred : chainPreds) {
+            if (pred != chain.front() && alive(pred) && sameSyncBlock(*this, chain.front(), pred) &&
+                !computedAfter(*this, pred, chain.front())) {
+                (void)chainTo(chain.front(), pred);
+                break;
+            }
+        }
+    }
+    return alive(chain.back()) ? chain.back() : kInvalidNodeRef;
+}
+
 void GraphDraft::replaceOrderEdgesAt(gc_node_ref_t oldId, gc_node_ref_t newId) {
     requireOneWriting("replaceOrderEdgesAt");
     if (oldId == newId || !alive(oldId) || !alive(newId)) {
