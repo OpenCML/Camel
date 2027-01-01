@@ -48,6 +48,7 @@
 #include "camel/compile/gct/stream_read.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gct/types.h"
+#include "camel/compile/gct/value_type_functions.h"
 #include "camel/compile/gir/ruleset_tag.h"
 #include "camel/compile/template.h"
 #include "camel/core/context/context.h"
@@ -3513,6 +3514,43 @@ struct TypeChecker::Impl {
                 fullBindings.emplace_back(
                     passedTemplateBindingName(name),
                     passedTemplateIdentityType(callableArgs[at].identity));
+            }
+        }
+        // A literal rule set the call writes as a `with` argument decides the types the
+        // declaration writes with it (`Match<rules>`): the instance's key, its concrete type and
+        // the copy the checker checks are made at that value, exactly as the graph builder's
+        // dependent-signature walk binds it. A set the call holds in a variable states no value
+        // here and binds nothing; the declaration's `Match<...>` then stays the open clause it
+        // wrote, as before.
+        if (tmpl->funcType != nullptr) {
+            for (size_t at = 0; at < tmpl->funcType->withTypesCount(); ++at) {
+                for (size_t k = 0; k < site.withArgs.size() && k < resolution.withRuleSets.size();
+                     ++k) {
+                    if (k >= withPosition.size() || withPosition[k] != static_cast<int>(at) ||
+                        !resolution.withRuleSets[k].has_value()) {
+                        continue;
+                    }
+                    const std::string name(tmpl->funcType->argNameAt(at));
+                    if (name.empty()) {
+                        break;
+                    }
+                    const camel::core::type::TypeValue &value = *resolution.withRuleSets[k];
+                    camel::core::type::Type *matchType        = gct::findMatchType(value);
+                    if (matchType == nullptr) {
+                        break;
+                    }
+                    if (camel::core::type::findTypeBinding(fullBindings, "$value:" + name) ==
+                        nullptr) {
+                        fullBindings.emplace_back("$value:" + name, matchType);
+                        fullBindings.emplace_back(
+                            "$valuekey:" + name,
+                            camel::core::type::TypeVarType::create(
+                                "$valuekey:" + name + ":" + value.staticKind + ":" +
+                                    value.staticKey,
+                                false));
+                    }
+                    break;
+                }
             }
         }
         if (resolution.status != Resolution::Status::Selected) {

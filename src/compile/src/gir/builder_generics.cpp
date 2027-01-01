@@ -4382,6 +4382,11 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             declaredWithCount + at);
     }
     for (auto &entry : valueBindings) {
+        // The checker's copy record states these value bindings too; the walk keeps one entry per
+        // name, the record's when it has one.
+        if (camel::core::type::findTypeBinding(bindings, entry.first) != nullptr) {
+            continue;
+        }
         bindings.push_back(std::move(entry));
     }
     // The instance the record names. Its key, its concrete type, the bindings it was checked at
