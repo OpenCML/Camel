@@ -1000,3 +1000,6 @@
 - ③ 434 GPU 段跑完、无别的新红 → 钉含 1455 的新尖重起；有别的新红先报再起。
 - ④ **1456 读数（今天要）**：用户模块 `helper.cml` 声明两函数、程序只用一个（冷编写记录否、二次 hit 否）；只声明泛型函数、程序未实例化一例；规矩=用户自己的模块一律能缓存；若因 `n of m built` 写不出是 1370 退步 → **进 1437 修：写记录前把没建的函数建完，不是不写**。1437 卡面已加 ATTR + 建完未建函数。
 - ⑤ boxOf：history 里"432 该例过、现成新红，卡表由协调者落"那句**不对**——须在 432 安装上把 `callback.write_through_parameter_opt.prl` **连跑 50 次**，同签名红过才许按既有认领；红不出来就是新红、等 1438；**不预落卡表**（D-140/D-0101-77）。
+## 2027-01-02T01:12+08:00 1398 交回（`55093decbb`，底 `47e4f889e9`）：NEW 0；进批二十一
+- `lane/C-1216-1398-inner-instances`@`55093decbb`（单笔 program.cpp +14/−2，树净；两次换底 33ec→47e4 无冲突）；改名 "Name a loaded instance under the unit of the program that asked for it"；`fillUnitManifest` 行归属收 `requestedByUnit`（`record.owner==&unit || (loadedInstance && moduleKey ∈ requesters)`），`row.ownerModule` 同处；旧"只认 owner 单元"路已无；正控制 12/1→13/13。
+- `-Changed -ChangedBase 47e4f889e9` run `20270101_225515_44816_uuz1`：6484=6466/3/15，**NEW 0**（3 红已知：transpose_loop_condition_reads_state、fs_copies_order exit1、gpu_scope.placement_without_a_device）；同 run 两 warm 已绿（1442 口径），boxOf prl 未中。点名 `opt.camel_inline_order_edge` 13=12/1（fs_copies_order 旧红）。guards 0/traces 0/doc-links 0/merge-tree rc0；R29 无改期望；R30 归一行只 `requestedByUnit` 一处。
