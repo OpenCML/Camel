@@ -1160,8 +1160,11 @@ function exampleFor(entry, tests, root, pins) {
     // line must be a command a reader can paste, and the default back end (`default_backend` in
     // test/vars.toml) is what `std::run` takes when no pass is written. `${test_tmp}` is this run's
     // scratch directory, which a reader has no run to take it from: the runner's own scratch is the
-    // repository-relative `tmp/`, so that is the path the page names.
-    const scope = scopeFor(null, { casePath: rel, tmp: 'tmp' })
+    // repository-relative `tmp/`, so that is the path the page names. `${cores}` is the number the
+    // entry declares, the way the runner expands it for the entry's arguments: the run's width decides
+    // how many tests run at once, not how many cores a test may keep busy (docs/test-plans.md). An
+    // entry that declares none runs with one.
+    const scope = { ...scopeFor(null, { casePath: rel, tmp: 'tmp' }), cores: String(best.test.cores ?? 1) }
     const args = expandArgs(best.test.args || [], scope)
     const envs = (best.test.envs || []).map((e) => `${e} `).join('')
     return { rel, source: best.source, command: `${envs}camel ${args.join(' ')}` }
