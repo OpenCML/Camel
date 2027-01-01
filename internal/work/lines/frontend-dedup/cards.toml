@@ -12,3 +12,8 @@ done = "B16 全绿（四计划四后端；two_loops×2 仍 427 旧红）；neste
 id = "C-1216-1367"
 do = "1339 余留（D-1231-184 三）：builder_control.cpp:2134 仍自 joinTypes 合臂类型，检查器 recordJoinType 已记一份；把「void 臂取所在位置类型」规则挪进检查器，建图器只读记录，缺记录报内部错误。"
 done = "合并类型只算一处（检查器）；void 臂取位置类型由检查器记录；建图器自 joinTypes 旧路删净、缺记录报内部错；点名计划四后端绿；-Changed 对届时表 NEW 0；规则 29/30/guards/AST/树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1398"
+do = "新崩溃（1284B/1348 揭开）：std::opt 的 opt::fuse 按需编译 prelude 时，last_or<int> 流重载按名引用的数组实例键不在 genericInstances_（内层实例不记）→ builder_env.cpp(531) 无表项 SIGABRT；修＝内层实例入表；最小复现 base 先红；两枝 fs_copies_order 回 exit-1/绿。"
+done = "复现先红后绿；两枝 fs_copies_order 回 exit-1/绿；-Changed 无新崩溃/NEW 0；guards/AST/traces；树净/底尖/merge-tree；规则 29/30。"
