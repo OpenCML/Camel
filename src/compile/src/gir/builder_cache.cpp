@@ -6661,7 +6661,9 @@ bool Builder::declareUnitFromCatalogueFacts(
         declaredInterface.bytes                  = record.declaredInterface;
         declaredInterface.fingerprint            = record.declaredInterfaceFingerprint;
         declaredInterface.rows                   = declared.declarations.rows.size();
-        declaredInterface.parsedRows             = pendingRowCountKept;
+        // The hit row counts the rows the facts declared: a pending row stands in that count
+        // once a lookup has read it (`decls=K/M`), none at the hit.
+        declaredInterface.parsedRows             = pendingUnit.factRows;
         declaredInterface.interfaceFingerprint   = record.interfaceFingerprint;
         declaredInterface.arrangementFingerprint = arrangementFingerprintOf(record.effects);
         program_->pendingDeclaredInterfaces_[module.get()] = std::move(declaredInterface);
