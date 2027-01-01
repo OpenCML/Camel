@@ -78,14 +78,6 @@ std::vector<size_t> &needsOf(
 /// The cut of `callee`, built once per graph into the table's own session.
 SplitGraph &cutOf(TransposeState &state, camel::runtime::GCGraph *callee, std::ostream &os);
 
-/// One member of the transposition: the identity the session declared, the signature it was
-/// declared with, and the transaction its body is written in.
-struct TransposeMember {
-    GraphId id                                    = rt::kInvalidGraphId;
-    camel::core::type::FunctionType *signature    = nullptr;
-    camel::runtime::GraphTransaction *transaction = nullptr;
-};
-
 struct TransposeState {
     /// The session the members of this transposition are declared and created in; null in a probe,
     /// whose members are scratch graphs only.
@@ -103,7 +95,7 @@ struct TransposeState {
     /// different cotangent -- so the set is part of every key below, and an empty set (every place)
     /// is its own.
     using MemberKey = std::pair<const camel::runtime::GCGraph *, std::vector<bool>>;
-    std::map<MemberKey, TransposeMember> callees;
+    std::map<MemberKey, GraphId> callees;
     /// The context whose rule table the transpose reads. `TransposeState` is where it belongs: it
     /// is what the build is handed (`buildTransposeGraph`), it is not a field of any value the
     /// language names, and the rule's right side is looked up by name in the table the context
@@ -155,15 +147,6 @@ struct TransposeState {
     /// The next identity a probe gives its scratch graphs; probes are never committed, so the
     /// range only has to stay apart from the ids of the program and of the other scratch graphs.
     uint32_t scratchIds = 0;
-};
-
-/// What a member is declared with, read before its body is written: the signature, the parameters
-/// the probe found its body reads (the captures that come before the cotangent), and whether the
-/// member is a declared `#vjp` rule rather than a walk of the body.
-struct TransposeMemberPlan {
-    camel::core::type::FunctionType *signature = nullptr;
-    std::vector<size_t> captures;
-    bool reverseRule = false;
 };
 
 /// One call of a closure, as skeleton 6.1 reads it: the callee is its **code with the captures as
@@ -797,43 +780,12 @@ LengthlessReadAnswer transposeLengthlessElementRead(
     const std::function<bool(gc_node_ref_t)> &askForParameterValue,
     const std::vector<size_t> &portParameter, bool ranksNameNode);
 
-/// Reads what the transposed member of `function` is declared with, before any member graph is
-/// created: its signature (from the lift law and the parameters its body is found to read) and
-/// whether it is a declared `#vjp` rule. A refusal records its cause in `state`.
-bool planTransposeMember(
-    TransposeState &state, camel::runtime::GCGraph *function, std::ostream &os,
-    const std::vector<bool> &participates, bool builtForACallSite,
-    camel::runtime::GCGraph *cutSource, TransposeMemberPlan &plan,
-    std::vector<size_t> *needs = nullptr);
-
 /// The member for `function` and `participates`: the one already declared, or one moved through
 /// plan, declare and create and then built. A probe answers a scratch identity without building.
 bool ensureTransposeMember(
     TransposeState &state, camel::runtime::GCGraph *function, const std::vector<bool> &participates,
     std::ostream &os, bool builtForACallSite = false, camel::runtime::GCGraph *cutSource = nullptr,
-    TransposeMember *member = nullptr);
-
-/// Builds the transposed member of one function in `transaction` and answers whether it did. The
-/// member's identity is the transaction's; a caller that needs the signature first uses
-/// `planTransposeMember`, declares it, then hands the plan here. `prepared` is null only for a
-/// probe's own scratch graph, which plans and builds in one step. `builtForACallSite` says whether
-/// a call site inside a body asked for this member and holds its arguments (and so fills the value
-/// ports its body asks for); the operator's own transposition (`buildTransposeGraph`) passes
-/// nothing. `cutSource`: the member is the backward half of that graph's cut, so its needs are
-/// filed under the source graph and half 2.
-bool buildTransposeMember(
-    TransposeState &state, camel::runtime::GCGraph *function,
-    camel::runtime::GraphTransaction &transaction, std::ostream &os,
-    const std::vector<bool> &participates = {}, std::vector<size_t> *needs = nullptr,
-    bool builtForACallSite = false, camel::runtime::GCGraph *cutSource = nullptr,
-    const TransposeMemberPlan *prepared = nullptr);
-
-/// The signature of a function that declares `#vjp(rule)` and is called with tangents, read from
-/// its declaration before the member is created; false and a log line when the declaration cannot
-/// answer the call.
-bool planReverseRuleMember(
-    TransposeState &state, camel::runtime::GCGraph *stub, std::ostream &os,
-    const std::vector<bool> &participates, camel::core::type::FunctionType *&signature);
+    GraphId *member = nullptr);
 
 /// Builds the transposed member of a function that declares `#vjp(rule)` and is called with
 /// tangents: the member is the rule, called with the call's values and the cotangent, and it

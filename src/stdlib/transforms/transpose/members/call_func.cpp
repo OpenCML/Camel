@@ -90,7 +90,7 @@ bool MemberWalk::nodeClosureCall(
            << " sources=" << call.sources.size() << '\n';
         return false;
     }
-    TransposeMember transposedMember;
+    GraphId transposedMember;
     {
         const auto known = state.callees.find({code, call.participates});
         if (known == state.callees.end()) {
@@ -131,7 +131,7 @@ bool MemberWalk::nodeClosureCall(
             transposedMember = known->second;
         }
     }
-    const GraphId transposed = transposedMember.id;
+    const GraphId transposed = transposedMember;
     std::vector<size_t> answersOf;
     FunctionType *const transposedType = transposeSignature(
         codeType,
@@ -1007,7 +1007,7 @@ bool MemberWalk::nodeCallFunc(
     {
         const auto known = state.callees.find({callee, participates});
         if (known == state.callees.end()) {
-            TransposeMember member;
+            GraphId member;
             if (!ensureTransposeMember(state, callee, participates, os, true, nullptr, &member)) {
                 // A callee that stopped because its family holds no rule for one of its operators
                 // is refused at that operator, not at this call: the caller's reader has to be
@@ -1030,9 +1030,9 @@ bool MemberWalk::nodeCallFunc(
                 os << " node=" << ref << " callee=" << callee->name() << '\n';
                 return false;
             }
-            transposed = member.id;
+            transposed = member;
         } else {
-            transposed = known->second.id;
+            transposed = known->second;
         }
     }
     FunctionType *transposedType = transposeSignature(

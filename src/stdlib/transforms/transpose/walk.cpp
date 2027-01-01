@@ -254,10 +254,27 @@ SplitGraph &cutOf(TransposeState &state, camel::runtime::GCGraph *callee, std::o
 /// transposition takes, and the cotangents it answers for the tangents are where the call's tangent
 /// arguments' cotangents go.
 ///
+struct TransposeMemberPlan {
+    FunctionType *signature = nullptr;
+    std::vector<size_t> captures;
+    bool reverseRule = false;
+};
+
+bool planReverseRuleMember(
+    TransposeState &state, camel::runtime::GCGraph *stub, std::ostream &os,
+    const std::vector<bool> &participates, FunctionType *&signature);
+
+bool buildTransposeMember(
+    TransposeState &state, camel::runtime::GCGraph *function,
+    camel::runtime::GraphTransaction &transaction, std::ostream &os,
+    const std::vector<bool> &participates, std::vector<size_t> *needs, bool builtForACallSite,
+    camel::runtime::GCGraph *cutSource, const TransposeMemberPlan *prepared = nullptr);
+
 bool planTransposeMember(
     TransposeState &state, camel::runtime::GCGraph *function, std::ostream &os,
     const std::vector<bool> &participates, bool builtForACallSite,
-    camel::runtime::GCGraph *cutSource, TransposeMemberPlan &plan, std::vector<size_t> *needs) {
+    camel::runtime::GCGraph *cutSource, TransposeMemberPlan &plan,
+    std::vector<size_t> *needs = nullptr) {
     plan = TransposeMemberPlan{};
     if (state.program == nullptr || function == nullptr) {
         return false;
@@ -358,8 +375,7 @@ bool planTransposeMember(
 
 bool ensureTransposeMember(
     TransposeState &state, camel::runtime::GCGraph *function, const std::vector<bool> &participates,
-    std::ostream &os, bool builtForACallSite, camel::runtime::GCGraph *cutSource,
-    TransposeMember *member) {
+    std::ostream &os, bool builtForACallSite, camel::runtime::GCGraph *cutSource, GraphId *member) {
     const TransposeState::MemberKey key{function, participates};
     if (const auto known = state.callees.find(key); known != state.callees.end()) {
         if (member != nullptr) {
@@ -378,13 +394,11 @@ bool ensureTransposeMember(
             plan)) {
         return false;
     }
-    TransposeMember made;
-    made.id        = static_cast<GraphId>(0x80000000u + ++state.scratchIds);
-    made.signature = plan.signature;
     if (state.inProbe) {
-        state.callees.emplace(key, made);
+        const GraphId id = static_cast<GraphId>(0x80000000u + ++state.scratchIds);
+        state.callees.emplace(key, id);
         if (member != nullptr) {
-            *member = made;
+            *member = id;
         }
         return true;
     }
@@ -392,10 +406,9 @@ bool ensureTransposeMember(
         return false;
     }
     const std::string name                        = "transpose_of_" + std::string(function->name());
-    made.id                                       = state.session->declare(name, plan.signature);
-    camel::runtime::GraphTransaction &transaction = state.session->create(made.id);
-    made.transaction                              = &transaction;
-    const auto placed                             = state.callees.emplace(key, made);
+    const GraphId id                              = state.session->declare(name, plan.signature);
+    camel::runtime::GraphTransaction &transaction = state.session->create(id);
+    state.callees.emplace(key, id);
     const bool built =
         plan.reverseRule
             ? buildReverseRuleMember(state, function, transaction, os, participates, plan.signature)
@@ -413,7 +426,7 @@ bool ensureTransposeMember(
         return false;
     }
     if (member != nullptr) {
-        *member = placed.first->second;
+        *member = id;
     }
     return true;
 }
@@ -838,32 +851,6 @@ bool buildTransposeMember(
                 }
             }
         }
-        // An aggregate of these values, as a node of the new graph. The rule -- the Fill the
-        // builder writes for a tuple literal and for a struct literal, the type's own member order,
-        // the identity slots -- is on `aggregateOfMembers` in `transpose/walk.h` and is applied in
-        // `transpose/walkmachinery.cpp`.
-        // Three spellings below (`aggregateOf`, `accumulate`, `joinMemberRead`) are kept although
-        // this walk no longer calls them: every family file spells the same three names
-        // (`transpose/walk_member.h`), and which writing stays is the next step's subject.
-        [[maybe_unused]] const auto aggregateOf =
-            [&walkCtx](Type *aggregateType, const std::vector<gc_node_ref_t> &parts)
-            -> gc_node_ref_t { return aggregateOfMembers(walkCtx, aggregateType, parts); };
-
-        // One member of an aggregate cotangent: a struct's place is named, a tuple's is numbered,
-        // the two forms the builder writes for `q.0` and `qq.a`. Read by the sum alone, so it
-        // stayed private to `transpose/walkmachinery.cpp` rather than becoming a name here.
-
-        // Every cotangent accumulation in this file goes through this one name, and the rule behind
-        // it -- the space's own addition, the aggregate whose sum is its members' sum, the unit
-        // place that is handed through, and the space with no addition that is recorded rather than
-        // guessed at
-        // -- is on `sumOfCotangents` in `transpose/walk.h`, applied in
-        // `transpose/walkmachinery.cpp`. What stays here is the spelling the call sites already
-        // read.
-        [[maybe_unused]] const auto accumulate =
-            [&walkCtx](Type *space, gc_node_ref_t into, gc_node_ref_t node) -> gc_node_ref_t {
-            return sumOfCotangents(walkCtx, space, into, node);
-        };
         // A type and its zero, four questions this file asks and does not answer: the cotangent
         // space of a type, the cotangent space of a value, the zero a type states, and the zero of
         // a value. What each one answers, and why it answers no fallback, is on its declaration in
@@ -2213,24 +2200,6 @@ bool buildTransposeMember(
             return armCotangentOf(walkCtx, runSeeded, oldRegion, armResult, armCotangent, level);
         };
 
-        // The adjoint of reading a value **member by member** (`q.0` by place, `qq.a` by name) is
-        // that value's own cotangent, assembled member by member -- `Tangent<(float, float)>` is
-        // the tuple of the members' tangents and `Tangent<Point>` the struct of them, in the
-        // declaration's order (design principles 12.1). Such a value never receives a whole
-        // cotangent from anywhere else: the `Accs` case below files each member's cotangent in
-        // `book.memberCotangents` and marks the value answered, and this is the join that turns
-        // those places back into the value the answer, or a call's cotangent port, needs.
-        //
-        // Two readers ask it, so it is written once: a **parameter** the body read that way
-        // (`Port`'s case), and a **call's answer** the body read that way -- the member of that
-        // call is handed the whole cotangent of what the call answered, and a component's cotangent
-        // is not that whole. The join and the refusals it makes are on `joinMemberReadOf` in
-        // `transpose/walk.h` and applied in `transpose/walkmachinery.cpp`.
-        [[maybe_unused]] const auto joinMemberRead =
-            [&](gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots) -> bool {
-            return joinMemberReadOf(walkCtx, ref, slots);
-        };
-
         // The walk runs the graph backwards in the graph's own order: every node after the nodes
         // that read it (`cotangentWalkOrder`), which is the order the ids give for a graph the
         // front end built and is not what the ids give for a graph a rewrite has changed. A
@@ -3009,11 +2978,11 @@ bool transposePairCall(
     // The member: the transposition of the **second half**, built once per graph (the map the main
     // walk fills too), so two calls of one callee call one member.
     rt::GCGraph *const callee = call.callee;
-    TransposeMember member;
+    GraphId member;
     if (!ensureTransposeMember(state, cut.backward, {}, os, true, callee, &member)) {
         return fail("the second half of the callee cannot be transposed");
     }
-    const GraphId memberId = member.id;
+    const GraphId memberId = member;
     // What that member takes and answers. `participates` is empty -- every parameter of the second
     // half is a linear input -- and it is the same query the member itself was built from, so the
     // call cannot hand it a list of a different length than its ports.

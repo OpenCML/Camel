@@ -52,14 +52,14 @@ TransposeGraph buildTransposeGraph(
     // test here deciding that such a graph has no values at all; and a lift of a function that eats
     // only tangents comes out with no value port and one answer per place, because that lift is
     // linear in both halves (`transposedPlacesOf`).
-    TransposeMember member;
+    GraphId member;
     if (!ensureTransposeMember(state, function, {}, os, false, nullptr, &member)) {
         // The cause the walk recorded, not a reading of the log: a null graph and the reason it is
         // null are one answer, handed back together.
         return TransposeGraph{state.refusal};
     }
     const auto *built = session.commit();
-    const auto *made  = session.graph(member.id);
+    const auto *made  = session.graph(member);
     // The graph must take exactly what the operator's own type says it takes. `transpose(f)` is
     // resolved by `transposeOperatorSignature`, which reads `f`'s type and no body, so the call
     // site is told `(ct) => (cotangents)` -- one port, the cotangent. A member that needs a value
