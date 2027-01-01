@@ -387,3 +387,8 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - run `20270102_020041_16468_wrtn`（build profile 908.9s，tip `b9e891b680`，tier fast）：`stream.shared_map_pair_counts` PASS（producer_elements=9, shared_attaches=1, detached=0）；`stream.shared_detach_counts` PASS（8320/1/1）→ **证实 12-27 `e096d15e5d` 起红（共享被 arrangeable 判据关掉），不是 1436**。
 - `fusion_group.profile.none` 在 `b9e891` 同样 FAIL（文本/JSON 两条 golden；两次 exit 0、`report=false` 输出与无 pass 相同）→ **不是同源、早于 e096**；也不是"融合真没发生"，是报告内容与金样漂移 → **并入 1467 一起收（D-0102-20：不另开卡）**：先把报告与期望逐行对，写明每处不同哪笔改动带来、改得对不对，对的才更新期望（不整份重录），看不出来由的单报。
 - c1b 回 `lane/C-1216-1454-inline-match-count` 补 `-Changed`（基 `7b6d9a78aa` 对 436 表）、guards/AST/traces 后正式交回；实验枝 `…-pre`、`…-check` 与临时提交 `b5d67784af` 交回后删。
+## 2027-01-02T02:24+08:00 D-0102-20：stream 归因闭合；fusion_group.profile.none 并入 1467（不另开卡）；profile-only 用例 33 条/8 计划
+- DM 裁定（D-0102-20）：stream 照 D-0102-16 修；`fusion_group.profile.none` **并进 1467 一起收，不另开卡**——先逐行对现在报告与期望，写明每处不同是**哪笔改动**带来、改得对不对；对的才更新期望，看不出来由的单报，不整份重录。我刚开的 1472 已撤（red-tests 卡表恢复空）。
+- profile-only 计数（精确）：`build=["profile"]` 含计划级 = **33 条 / 8 份计划**（stream 6、graph_space 3、array_reduction_kernels 2、tiles 1、opt/writings 1、handoff 5、wait 13、cost_probes_profile 2）；另有 4 条 `["release","profile"]`（rules.from_functions×2、commit_checks.camel_pass_is_asked_when_the_build_asks、frame.bytes）→ 与 profile 有关共 37 条/10 份计划；`fusion_group.profile.*` 6 条无 build 标签（Release 也跑）。
+- 点名分钟数：seat-2 在 437 起后对当前尖起 profile 构建 + 只点名 33 条，报墙钟与几跑几过（参考：b9e891 profile 构建 908.9s；c1b 3 条共 1.1s）。
+- 1467 卡面更新：含 fusion 逐行对照要求；c1b 队列 1454 → 1470 → 1467；绑定从 1436 改到 1454。

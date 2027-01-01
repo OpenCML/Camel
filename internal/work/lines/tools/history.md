@@ -576,3 +576,7 @@
 - 清单：`/home/zjwei/camel-work/cleanup-lists/tmp-71.txt`（71 行 LF）；默认 `--list` rc=0：`71 paths, 12749896 KB; nothing removed`，record 将为 `tmp-71.txt.removed.tsv`；**未跑 `--apply`**（等 DM 与负责人点头）。列前复核：无进程打开/占用（lsof、/proc cwd 均无）；无外部软链指入；71 项内有 4 条软链（`C-1216-1115/install -> /home/zjwei/retained/fn-values-2328760571/latest`、`C-1216-1164/timing-{old,final,new}/blocked/checkpoint -> ../untouched`）；71 项内无 summary.json（无读数）。全表已发 DM。
 - **唯一读数归档**（按 run 的 save-point 形态 `mkdir -p .readings/<id>/late; cp -a -n <run log>/. .readings/<id>/late/`，同 `New-CamelSaveReadingsCommand`）：`C-1216-1455` 23 个 run id（第 24 个 `20270101_224212_45624_3nn2` 已在归档）、`C-1216-1092` 23 个、`C-1216-1116` 6 个 `strace-*` 探针目录、`C-1216-1130` 的 `out2`；逐项核大小与文件数相等；宿主余量 66→65G。1130/1116 非 run-log 目录（无 run id），按原名归档；如 DM 要 tar.gz 等形态再改。
 - 脚本修正 `5d1b5d48e1` 尚未进 integration（seat-2 等构建槽，本地合 `350479ef844c`）；`b64429b9b6`（45G）已在 `225af3a1c4`。
+## 2027-01-02T02:24+08:00 `5d1b5d48e1` 落 integration（`5a40f5a626`）；宿主 02:23 安装 `installedFrom: 5a40f5a62`，45G 生效
+- `5d1b5d48e1`（`.tmp` run root 修正）经合并批落 `5a40f5a626`（p1 `68ab256020` + p2 `5d1b5d48e1`；另有 fsh-dev 合批 `8de69581e5`）；`b64429b9b6`（45G）已在链上。
+- seat-1 02:23:24 在宿主从 `5a40f5a62` 装：`installed 5a40f5a62 (camel-run d404b9f5c9eb…, host-slots 020ba14f5c3d…（旧 96b5d6c8…）)`；`camel-run status` → `installedFrom: 5a40f5a62`；`host-slots.sh self-test` 22/0；installed host-slots 含 4 处 "let go of" 逐名打印；`camel-remote.ps1` 两处 `CAMEL_BUILD_FREE_GIB:-45`；宿主余量 ~65.6G（>45G）。**45G 阈值与 `.tmp` 根同时生效**。
+- `--list` 用的 `.tmp` 版脚本即 `5d1b5d48e1`；`--apply` 未跑。
