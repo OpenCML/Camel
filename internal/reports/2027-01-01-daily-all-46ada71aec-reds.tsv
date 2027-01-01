@@ -1,0 +1,139 @@
+# tree: tree 46ada71aec, named | 2027-01-01 18:34 (+0800) | host tangshan88 | -Jobs 16 | tier slow | wall_ms 2366994 | run 20270101_183443_26616_23ub+20270101_190759_16408_gsfh | build release
+# approved by: D-1216-30
+# two-pass reading, merged from 2 runs on tree 46ada71aec: first pass the whole slow layer; second pass names the cases the 30-minute cap left
+# run 1 20270101_183443_26616_23ub: 2027-01-01T10:34:40.787Z..2027-01-01T11:07:54.243Z, wall 1993.5 s, jobs 16, 2034 case(s) (pass 1949, fail 56, skip 22, capped 18)
+# run 2 20270101_190759_16408_gsfh: 2027-01-01T11:07:54.265Z..2027-01-01T11:21:43.644Z, wall 829.4 s, jobs 16, 20 case(s) (pass 19, fail 1, skip 0, capped 0)
+# unrun after the second pass: 0 cases
+# 57 failed in this layer; class: exit 38, assertion 16, timeout 3
+# family: modules.onnx 11, para.exec_pred 4, modules.onnx_loop_collect 3, opt.inline_use 3, compile.diag_catalog 2, examples 2, linear.loops 2, modules.graph_facts 2, modules.stdlib_registry 2, opt.algebra 2, smoke.core 2, tools.lsp 2, trans.cml 2, compile.diag_fixes 1, compile.entry_args 1, consistency.limits 1, exemplars 1, linear.jit_framed 1, mm.capacity 1, mm.graph_space 1, modules.autodiff 1, modules.import_audit 1, modules.tiles 1, opt.fold_warning 1, opt.progen 1, tools.debugger 1, trans.cpp 1, trans.jgir 1, trans.port_fill_metadata 1, trans.source_spelling 1, transforms 1
+# (no card table: rows are unowned until a card is opened per family)
+# plan	test	class	evidence	family	tier
+compile.diag_catalog	catalog.coverage_zero	exit	expected exit 0, got exit 1	compile.diag_catalog	slow
+compile.diag_catalog	catalog.pinned_coverage	exit	expected exit 0, got exit 1	compile.diag_catalog	slow
+compile.diag_fixes	fixes_apply	exit	expected exit 0, got exit 1	compile.diag_fixes	slow
+compile.entry_args	entry_args.struct_directory_and_result	exit	expected exit 0, got exit 1	compile.entry_args	slow
+consistency.limits	limit.largest.value.no_crash.prl	assertion	verification exited 1	consistency.limits	slow
+examples	examples.case_study.drop_print.fvm	timeout	expected exit 0, got timeout after 120000 ms	examples	slow
+examples	examples.case_study.train.fvm	timeout	expected exit 0, got timeout after 60000 ms	examples	slow
+exemplars	05_effect_order	exit	expected exit 0, got exit 1	exemplars	slow
+linear.jit_framed	framed.operators.compiled	assertion	output does not contain 'compiled & cached graph 'twice' as framed code'	linear.jit_framed	slow
+linear.loops	loops.onnx_exported	exit	expected exit 0, got exit 1	linear.loops	slow
+linear.loops	loops.onnx_exported_prl	exit	expected exit 0, got exit 1	linear.loops	slow
+mm.capacity	capacity.fold_clone_limit	exit	expected exit 1, got exit 0	mm.capacity	slow
+mm.graph_space	graph_space.library_gradients_do_not_pile_up	assertion	verification exited 1	mm.graph_space	slow
+modules.autodiff	benchmark_gradients_vs_torch	exit	expected exit 0, got exit 1	modules.autodiff	slow
+modules.graph_facts	rewrite_macro_simplify	assertion	stdout does not contain 'FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11'	modules.graph_facts	slow
+modules.graph_facts	rewrite_opt	assertion	stdout does not contain 'FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11'	modules.graph_facts	slow
+modules.import_audit	import.audit	assertion	stdout does not contain 'import.audit modules=33 a=0 b=2 c=31'	modules.import_audit	slow
+modules.onnx	capability_vs_torch	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	export_gated_gru_step	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	export_loop_cond	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	export_loop_for	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_array_fold	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_core_slice	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_if	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_map	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_map_dynamic	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_gated_gru_step	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	pass_export_bytes_same	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx_loop_collect	loop_collect_forward_main.ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	slow
+modules.onnx_loop_collect	loop_collect_ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	slow
+modules.onnx_loop_collect	loop_collect_while_ort	exit	expected exit 0, got exit 1	modules.onnx_loop_collect	slow
+modules.stdlib_registry	registry.declaration_load_failure_is_an_error	exit	expected exit 0, got exit 1	modules.stdlib_registry	slow
+modules.stdlib_registry	registry.docs_complete	exit	expected exit 0, got exit 1	modules.stdlib_registry	slow
+modules.tiles	gpu_scope.placement_with_a_device	assertion	output does not contain 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"'	modules.tiles	slow
+opt.algebra	integrated.graph.false	assertion	verification exited 1	opt.algebra	slow
+opt.algebra	integrated.graph.true	assertion	verification exited 1	opt.algebra	slow
+opt.fold_warning	constant_fault_reached.json	assertion	verification exited 1	opt.fold_warning	slow
+opt.inline_use	inline_keeps_stdout.drop.nvm	assertion	stdout does not contain 'INLINE_USE_DROP erased=2'	opt.inline_use	slow
+opt.inline_use	inline_keeps_stdout.inline.nvm	assertion	stdout does not contain 'INLINE_USE kinds=1 console (write)=3'	opt.inline_use	slow
+opt.inline_use	inline_keeps_stdout.twice_inline.nvm	assertion	stdout does not contain 'INLINE_USE kinds=1 console (write)=5'	opt.inline_use	slow
+opt.progen	progen_fixed	exit	expected exit 0, got exit 1	opt.progen	slow
+para.exec_pred	fault.predecessors	assertion	verification exited 1	para.exec_pred	slow
+para.exec_pred	loop.nvm	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	para.exec_pred	slow
+para.exec_pred	loop.prl	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	para.exec_pred	slow
+para.exec_pred	loop.prl_fanout_all	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	para.exec_pred	slow
+smoke.core	gir.gir_snapshot	assertion	snapshot differs from golden	smoke.core	slow
+smoke.core	gir.rgir_snapshot	assertion	edge count mismatch: actual=39, expected=38	smoke.core	slow
+tools.debugger	debugger.http_gateway	exit	expected exit 0, got exit 1	tools.debugger	slow
+tools.lsp	lsp.editing	exit	expected exit 0, got exit 1	tools.lsp	slow
+tools.lsp	lsp.navigation	exit	expected exit 0, got exit 1	tools.lsp	slow
+trans.cml	print_and_recompile	exit	expected exit 0, got exit 1	trans.cml	slow
+trans.cml	print_then_run_agrees_with_the_origin	exit	expected exit 0, got exit 1	trans.cml	slow
+trans.cpp	every_fault_program_says_what_fvm_says	exit	expected exit 0, got exit 1	trans.cpp	slow
+trans.jgir	gir_formats_and_json	exit	expected exit 0, got exit 1	trans.jgir	slow
+trans.port_fill_metadata	port_names_and_fill_types	exit	expected exit 0, got exit 1	trans.port_fill_metadata	slow
+trans.source_spelling	every_generator_writes_source_the_parser_reads	exit	expected exit 0, got exit 1	trans.source_spelling	slow
+transforms	transforms.with_grad_case_study.fvm	timeout	expected exit 0, got timeout after 60000 ms	transforms	slow
+
+# new since 2026-12-31-daily-all-9da9f85ca2-reds.tsv: 1 of 57
+# new	tools.debugger	debugger.http_gateway	exit	expected exit 0, got exit 1	tools.debugger	-
+# turned green since 2026-12-31-daily-all-9da9f85ca2-reds.tsv: 55
+# turned-green	gpu.c2	c2_training_cpu_cuda
+# turned-green	gpu.range_metadata	array_computation_for_print_still_refused
+# turned-green	gpu.range_metadata	device_scalar_format_prints
+# turned-green	gpu.range_metadata	ordinary_value_guard_requires_a_device_implementation
+# turned-green	gpu.range_metadata	range_depends_on_payload
+# turned-green	gpu.range_metadata	range_used_only_for_plan
+# turned-green	gpu.range_metadata	rank_guard_fault_at_source
+# turned-green	gpu.range_metadata	rank_selects_a_device_region
+# turned-green	gpu.tiles	checked_extents_and_typed_fill
+# turned-green	gpu.tiles	empty_axis_mean_preserves_earlier_gather_fault
+# turned-green	gpu.tiles	empty_axis_mean_with_empty_output_faults_when_waited
+# turned-green	gpu.tiles	empty_axis_mean_with_nonempty_output
+# turned-green	gpu.tiles	gpu_scope.sgd_tree
+# turned-green	gpu.tiles	gpu_scope.static_aggregate_arguments
+# turned-green	gpu.tiles	grad_expand.a_function_the_run_chooses_is_refused
+# turned-green	gpu.tiles	grad_expand.expanded_values_are_identical
+# turned-green	gpu.tiles	grad_expand.missing_prerequisite_is_named
+# turned-green	gpu.tiles	grad_expand.runtime_operator_values
+# turned-green	gpu.tiles	grad_expand.runtime_operator_values
+# turned-green	gpu.tiles	grad_expand.scope_sees_the_derived_graph
+# turned-green	gpu.tiles	nofallback.branch_arms_are_segments
+# turned-green	gpu.tiles	nofallback.branch_scope_returns_what_the_host_returns
+# turned-green	gpu.tiles	nofallback.branch_segment_is_written_in_the_arm
+# turned-green	gpu.tiles	nofallback.cpu_escape_is_visible_in_the_source
+# turned-green	gpu.tiles	nofallback.loop_is_a_segment
+# turned-green	gpu.tiles	nofallback.one_diagnostic_lists_every_refused_operator
+# turned-green	gpu.tiles	nofallback.operator_without_a_program_is_a_compile_error
+# turned-green	gpu.tiles	nofallback.run_time_shape_is_refused_not_host_ran
+# turned-green	gpu.tiles	nofallback.shape_generic_call_still_retries
+# turned-green	gpu.tiles	nofallback.shape_without_a_program_is_a_compile_error
+# turned-green	gpu.tiles	nofallback.supported_runs_on_device
+# turned-green	gpu.tiles	refuse_wrong_extents_for_add_stated
+# turned-green	gpu.tiles	refuse_wrong_extents_for_matmul_stated
+# turned-green	gpu.tiles	refuse_wrong_extents_for_sum_stated
+# turned-green	gpu.tiles	selected_branch_reports_empty_axis_mean
+# turned-green	gpu.tiles	take_wait_only_reports_fault
+# turned-green	gpu.tiles	take_wait_only_valid_continues
+# turned-green	gpu.tiles	terminal_collection_leaf
+# turned-green	gpu.tiles	terminal_collection_state
+# turned-green	gpu.tiles	untaken_axis_mean_and_nonempty_axis_with_empty_output
+# turned-green	gpu.tiles_gelu	gelu_operators
+# turned-green	gpu.tiles_layer_norm	layer_norm_operators
+# turned-green	gpu.tiles_shapes	mapped_static_attributes_specialize_open_rank_on_cuda
+# turned-green	gpu.tiles_shapes	preferred_region_leaves_a_data_bound_on_the_host
+# turned-green	gpu.tiles_shapes	preferred_region_preserves_host_data_bound_fault
+# turned-green	gpu.tiles_softmax	softmax_operators
+# turned-green	gpu.tiles_transfer	private_pullback_host_observation
+# turned-green	gpu.tiles_transfer	untaken_branch_and_uncalled_capture
+# turned-green	gpu.transformer	nested_closure_placement
+# turned-green	gpu.transformer	reshape_shape_metadata
+# turned-green	gpu.transformer	shape_index_out_of_range
+# turned-green	gpu.transformer	shape_index_sqrt
+# turned-green	gpu.transformer	shape_metadata_list
+# turned-green	gpu.transformer	shape_metadata_list_division_by_zero
+# turned-green	modules.autodiff	grad_effects_kept.macro.simplify
+
+# profile follow-up: 11 named case(s), run 20270101_192145_39308_1c6z, build profile, pass 10, fail 1, skip 0, capped 0
+# profile	pass	gpu.tiles	scope.one_compilation_for_two_calls
+# profile	pass	gpu.tiles	where_broadcast_and_shape_fill
+# profile	pass	gpu.tiles_transfer	recursive_resident_input
+# profile	pass	gpu.tiles_transfer	returned_closure_shares_demanded_upload
+# profile	pass	gpu.tiles_transfer	nested_closure_shares_demanded_upload
+# profile	pass	gpu.c2	incremental_batch_and_loss
+# profile	pass	gpu.profile	readonly_scalar_cache
+# profile	pass	gpu.profile	type_only_parameter_upload
+# profile	pass	gpu.profile	forward_input_exports
+# profile	fail	gpu.hotspot	rodinia_hotspot_recurrence	exit
+# profile	pass	gpu.host_scalar_conversion	implicit_host_cast_and_required_device_cast
