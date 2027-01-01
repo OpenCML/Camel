@@ -689,3 +689,5 @@
 ## 2027-01-02T00:08+08:00 434 已起（job `20270101-144208-47e4f889`，pin `47e4f889e9`）；此前并无 434 旧趟
 - seat-1 核：`D:\Temp\camel-gate-state\promotion\` 22:41 只有 432/433 job，无 434 job/进程 → 之前 434 从未起过（一直在等批二十一）；无停止原文/进度。
 - 重起：`node scripts/promote.mjs start --publish --tip 47e4f889e9f81839cae155cc7850df4ac879a0f2`（不传 `--daily-all-command`，默认 daily-all.mjs；正常缓存、不接 daily431.ps1；对比 432 表、四后端）；job `20270101-144208-47e4f889`，22:42:08；worker.log `D:\Temp\camel-gate-state\promotion\20270101-144208-47e4f889\worker.log`；pin 祖先含 33ec/1370、1442 (`b0b6f385`) rc0；src 相对批二十未变（复用安装/保留 build 则复用）；433 held 未动。
+## 2027-01-02T00:40+08:00 434 跑中（fast 层到 trans，22:52Z）
+- 434 job `20270101-144208-47e4f889` 在 `47e4f889e9`：compile.log/worker.log 已有，22:52Z fast 层跑到 trans.compositions；等 verdict。**预备卡表**：若 verdict 新红含 `compile.effects_syntax / callback.write_through_parameter_opt.prl`（boxOf，432 该例过）→ 写 `internal/reports/2027-01-01-promotion-reds-cards.tsv` 该行→C-1216-1438，推尖后 `publish --job`（不重跑）；2 条 module_cache warm 已由 1442 消。
