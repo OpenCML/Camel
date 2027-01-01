@@ -1,7 +1,7 @@
 [[card]]
 id = "C-1216-1467"
-do = "profile-only stream 计数红（e096 不退回）：预取仍按可自由安排；共用按事实层"
-done = "共享例回 9/1/0 与 8320/1/1（期望不改）；两新例（第 k 元素出错只读前 k-1 者不出错、无穷流两处各取前 n 个能结束）四后端绿；fusion 两类有结论；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
+do = "profile-only stream 计数红与 fusion_group.profile.none 金样漂移一起收（e096 不退回）：预取仍按可自由安排，共用按事实层（外部效应判据由事实层给、prl 不自算）；fusion 先逐行对报告与期望，写明每处不同是哪笔改动带来的、改得对不对，对的才更新期望、不整份重录，看不出来由的单报。"
+done = "共享例回 9/1/0 与 8320/1/1（期望不改）；两新例（第 k 元素出错只读前 k-1 者不出错、无穷流两处各取前 n 个能结束）四后端绿；fusion 报告与期望逐行对齐、改对的期望并写明提交；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1471"
