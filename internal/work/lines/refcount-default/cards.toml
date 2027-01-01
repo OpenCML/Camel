@@ -71,3 +71,8 @@ done = "try 边界装箱 count 模 leak=0；字过分配点有根（在途断言
 id = "C-1216-1359"
 do = "来自 786 盘点：macro/eval.cpp 的 NodePolicy::onShaped 直调 runShapedOperator，外面无 ReturnedValueFrameScope，而宏帧池记为自持计数。先写例：编译期求值里从元组/结构体/枚举读成员并多次使用、开计数核对有无提前归零；走得到就经 786 同一入口不另写，走不到写明原因关卡。排 786 后、不并进它。"
 done = "例开计数核对结论明确（提前归零修到无，或写明走不到并关卡）；经 786 同一入口不另写；guards/AST/traces；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1436"
+do = "`--gc kind=count --gc-check counts` 在 loop_collect_copy 四后端退出 SIGSEGV（stdout 已出完；plain `--gc kind=count` 4/4 PASS；旧保留 650fb5acd4 同崩，checkCountsAtExit→markPhase→markObject）→ 既有、非 1422 引入。"
+done = "定位并修：--gc kind=count --gc-check counts 四后端退出正常（loop_collect_copy 四后端）；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"

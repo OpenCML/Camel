@@ -1248,3 +1248,8 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - 最小复现 `test/cases/effects/_probe_boxof_min.cml`（19 行：两个同型闭包经 `apply`、效应结果没人读、后句一次 print）+ 24 条 `std::opt std::prl` 探针；base `20270101_221754_42080_lhfk` 24=23/1（`min.stress.04` SIGABRT）；崩前 stdout 已正确（`40 50`）。
 - 根因：① 两次 apply 的效应间、及写到后读之间**没有 order 边**（opt 后 4 个 `state:set` 无出边；臂尾 GATE 只等 enum/field、不等 state:set；后读的 ORDER 前驱无 state:set）；② 不是两 worker 抢同一格：**未选中臂的 `state:set` 在 prl 下执行了**——`state:set(NullSlot, 40)`（`enum/field` 按设计返回 NullSlot，enum.cpp ~164）→ `boxOf` 74 断言；未选中臂根（enum/field、state:set）没有等 PICK（违反 builder.h:5413，branch_arms 不查它）；nvm/fvm/jit 按臂区间跳转不跑未选中臂（绿），prl 按就绪派发；③ 与 1385 同族（adjacent）：结果无人读的效应丢了链上位置（1385 是 opt::generic 溶 unread GATE；这里是 defun 臂 + dropped-void inline + prl）。候选修点：defunctionalize.cpp:798-808 臂构造 / prl 臂门控；inline/engine.cpp:1545-1584 + draft_inline.cpp:3124 的 dropped-void 臂尾没把体内效应链进完成点。
 - 处置：**按 D-0101-62"底也红=主线新崩溃、认领并修在 434 前"**；开 `C-1216-1438`（defects）派 kernel-tidy；434 改为等 1438 落点（批二十一）再起；1385 仍由 grad-slow 修（同族，两处不同：opt::generic unread GATE vs defun 臂/dropped-void）。笔记 `D:\Temp\c1398-boxof-notes.md`。
+## 2027-01-01T22:40+08:00 1436 移 refcount-default（c1b 认领）；1438 派 kernel-tidy（434 前）；1411 待换底交回
+- **1436** 从 defects 移到 refcount-default（GC count 退出 SIGSEGV 是回收器线），派 lane-refcount-c1b 认领；c1b 完成后接 R 迁移（`1440`）。
+- **1438**（boxOf/臂等 PICK）派 kernel-tidy 认领，修在 434 前（按 D-0101-62"底也红=主线新崩溃"）；434 改为等 1438 落点（批二十一）再起。
+- **1411** 试点读数收（见 architecture 同日条）；待批二十落点换底重取 -Changed 终读数后交回。
+- 1412 仍待接（kernel-tidy 修完 1438 后接）。
