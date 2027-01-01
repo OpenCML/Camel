@@ -14,11 +14,7 @@ do = "头文件牵连第二段：①draft.h/program.h/resources.h/context.h 先�
 done = "前十各降一半或写理由；layer-includes 归零并删检查；改 graph.h 一处后构建机增量编译快一倍以上；fvm 热路径不慢（偏差一成内）；每步单独可合、报单元数；不用 C++20 模块/PCH；净行数不涨。"
 
 [[card]]
-id = "C-1216-1351"
-do = "按 D-1231-152 / one-builder.cn.md S3、S4：单位图永挂单位顶层图，程序根只装拼接段与入口调用；删 attachSharedGraphsToRoot/rootSubGraphOwners_/__root__ 判断；闭包遍历并一处；captures 查找与诊断串删；规则实例先查缓存；⑤ 查清工作线程能否要；先写两例复现。"
-done = "两例绿；modules/opt/unitcache/runtime block_body/bindings 点名四后端无新红；冷编时间不升；src 净行数为负（不到 200 说明差在哪）；规则 29/30、-Changed 对 427 NEW 0、树净/底/尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1354"
-do = "D-1231-155/161：①删 callTakesHandleByType：调用访问取被调者声明读写，容器内句柄记图句柄类任一个，仅无声明才读写一切，删 1356 区分；②节点加「链上前一条」；同步边写入口分接链/加等待（各处）；克隆融合重建解码搬运、进散列/规范形、图块版本升一次；删 chainPlaceOf/chainPredsOf 推断与后继过滤；执行计划/后端不读。"
-done = "源码净减；analysis/opt 的 op_text、ports_of 无读等读的边；编辑块先写后读一例四后端仍对；提交检查「链位在同步前驱里且至多一个」；内联折叠+read_dependency+edges 全绿；删前一条后等待重算一例；标准库全编零失败；四后端、规则 29/30、树净/底/尖/merge-tree。"
+id = "C-1216-1410"
+do = "1354 余项（1400 后）：克隆融合重建解码搬运、进散列/规范形、图块版本升一次；删 chainPlaceOf/chainPredsOf 推断与后继过滤；执行计划/后端不读；analysis/opt 的 op_text、ports_of 无读的边；编辑块先写后读一例四后端仍对；链位检查通过；内联折叠+read_dependency+edges 全绿；删前一条后等待重算例。"
+done = "源码净减；analysis/opt 的 op_text、ports_of 无读等读的边；编辑块先写后读一例四后端仍对；链位检查通过；内联折叠+read_dependency+edges 全绿；删前一条后等待重算一例；标准库全编零失败；四后端、规则 29/30；树净/底/尖/merge-tree。"
+after = ["C-1216-1400"]

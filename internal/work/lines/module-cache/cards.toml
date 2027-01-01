@@ -28,3 +28,9 @@ done = "四例（枚举变体形状、operator 默认值、聚合常量类型、
 id = "C-1216-1370"
 do = "缓存命中与现编不同（D-1231-185，独立于 1354）：430/429 清 __cmc__ 跑 placement 首跑绿写缓存，二次 placement/supported 即红（TagArgumentNotConstant tiles::gpu(0)）；429 同红=老缺陷、不挡 431。查读侧缺什么；依赖按模块名与内容记（现按绝对路径→标准库从未真命中）；量 51 模块几个真命中。"
 done = "命中读侧根因写清；依赖改按模块名+内容记、预生成缓存真命中；51 模块真命中数前后各报；四后端/点名计划绿；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree；先于 1364 整理。"
+
+[[card]]
+id = "C-1216-1409"
+do = "1405 余项（D-0101-26）：命中单元用记录里的小结定序/结算——groups 只收本次从源码建了体的单元；命中无体单元用 cache 记录小结（info.effects/UnitGraphEffect）接进 layRegionWriteEdges/settleEffects，只对源码建体连边结算；命中函数无小结时调用处按\"读写一切\"。"
+done = "命中单元按记录小结定序、不建体不重算；冷/热两编顺序边与输出相同例四后端绿；点名计划四后端；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree；随 1370 排。"
+after = ["C-1216-1370"]
