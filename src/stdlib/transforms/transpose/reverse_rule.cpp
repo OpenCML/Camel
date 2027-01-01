@@ -33,7 +33,8 @@ using camel::runtime::GraphId;
 
 bool planReverseRuleMember(
     TransposeState &state, camel::runtime::GCGraph *stub, std::ostream &os,
-    const std::vector<bool> &participates, FunctionType *&signature) {
+    const std::vector<bool> &participates, FunctionType *&signature,
+    const camel::runtime::GCGraph *&ruleGraph, std::vector<size_t> &differentiable) {
     const auto refuse = [&](std::string_view why) {
         os << "TRANSPOSE function=" << stub->name() << " skip=call-no-transpose why=" << why
            << '\n';
@@ -44,7 +45,7 @@ bool planReverseRuleMember(
     // in answers the key (`Program::ruleGraphs`).
     const std::vector<rt::GCGraph *> rules =
         state.program != nullptr ? state.program->ruleGraphs(*stub) : stub->ruleGraphs();
-    const rt::GCGraph *ruleGraph = rules.empty() ? nullptr : rules.front();
+    ruleGraph = rules.empty() ? nullptr : rules.front();
     if (stubType == nullptr || ruleGraph == nullptr || !state.program->holds(*ruleGraph)) {
         return refuse("the declaration's rule is not a graph of the program");
     }
@@ -62,7 +63,7 @@ bool planReverseRuleMember(
     }
     // Which parameters the rule answers a gradient for: the ones whose type has a tangent space,
     // in the order they stand -- the rule answers the one gradient itself, or a tuple of them.
-    std::vector<size_t> differentiable;
+    differentiable.clear();
     for (size_t i = 0; i < values; ++i) {
         if (camel::core::tangentSpaceOf(stubType->normTypeAt(i)).hasSpace()) {
             differentiable.push_back(i);
@@ -87,30 +88,18 @@ bool planReverseRuleMember(
 }
 
 bool buildReverseRuleMember(
-    TransposeState &state, camel::runtime::GCGraph *stub,
-    camel::runtime::GraphTransaction &transaction, std::ostream &os,
-    const std::vector<bool> &participates, FunctionType *signature) {
+    camel::runtime::GCGraph *stub, camel::runtime::GraphTransaction &transaction, std::ostream &os,
+    FunctionType *signature, const camel::runtime::GCGraph *ruleGraph,
+    const std::vector<size_t> &differentiable) {
     const auto refuse = [&](std::string_view why) {
         os << "TRANSPOSE function=" << stub->name() << " skip=call-no-transpose why=" << why
            << '\n';
         return false;
     };
     const FunctionType *stubType = stub->funcType();
-    const std::vector<rt::GCGraph *> rules =
-        state.program != nullptr ? state.program->ruleGraphs(*stub) : stub->ruleGraphs();
-    const rt::GCGraph *ruleGraph = rules.empty() ? nullptr : rules.front();
-    if (stubType == nullptr || ruleGraph == nullptr) {
-        return refuse("the declaration's rule is not a graph of the program");
-    }
     const GraphId ruleId         = ruleGraph->id();
     const FunctionType *ruleType = ruleGraph->funcType();
     const size_t values          = stubType->normTypesCount() / 2;
-    std::vector<size_t> differentiable;
-    for (size_t i = 0; i < values; ++i) {
-        if (camel::core::tangentSpaceOf(stubType->normTypeAt(i)).hasSpace()) {
-            differentiable.push_back(i);
-        }
-    }
     const auto *ruleTuple =
         ruleType->exitType() != nullptr &&
                 ruleType->exitType()->code() == camel::core::type::TypeCode::Tuple

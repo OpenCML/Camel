@@ -258,11 +258,19 @@ struct TransposeMemberPlan {
     FunctionType *signature = nullptr;
     std::vector<size_t> captures;
     bool reverseRule = false;
+    const camel::runtime::GCGraph *ruleGraph = nullptr;
+    std::vector<size_t> differentiable;
 };
 
 bool planReverseRuleMember(
     TransposeState &state, camel::runtime::GCGraph *stub, std::ostream &os,
-    const std::vector<bool> &participates, FunctionType *&signature);
+    const std::vector<bool> &participates, FunctionType *&signature,
+    const camel::runtime::GCGraph *&ruleGraph, std::vector<size_t> &differentiable);
+
+bool buildReverseRuleMember(
+    camel::runtime::GCGraph *stub, camel::runtime::GraphTransaction &transaction, std::ostream &os,
+    FunctionType *signature, const camel::runtime::GCGraph *ruleGraph,
+    const std::vector<size_t> &differentiable);
 
 bool buildTransposeMember(
     TransposeState &state, camel::runtime::GCGraph *function,
@@ -290,7 +298,14 @@ bool planTransposeMember(
                                          : graphKeyOf(state, state.program, function, 0);
     if (!participates.empty() && function->declaredRule("vjp").has_value()) {
         plan.reverseRule = true;
-        return planReverseRuleMember(state, function, os, participates, plan.signature);
+        return planReverseRuleMember(
+            state,
+            function,
+            os,
+            participates,
+            plan.signature,
+            plan.ruleGraph,
+            plan.differentiable);
     }
     if (!state.expansions) {
         state.expansions = makeExpansionCache();
@@ -409,19 +424,23 @@ bool ensureTransposeMember(
     const GraphId id                              = state.session->declare(name, plan.signature);
     camel::runtime::GraphTransaction &transaction = state.session->create(id);
     state.callees.emplace(key, id);
-    const bool built =
-        plan.reverseRule
-            ? buildReverseRuleMember(state, function, transaction, os, participates, plan.signature)
-            : buildTransposeMember(
-                  state,
-                  function,
-                  transaction,
-                  os,
-                  participates,
-                  nullptr,
-                  builtForACallSite,
-                  cutSource,
-                  &plan);
+    const bool built = plan.reverseRule ? buildReverseRuleMember(
+                                              function,
+                                              transaction,
+                                              os,
+                                              plan.signature,
+                                              plan.ruleGraph,
+                                              plan.differentiable)
+                                        : buildTransposeMember(
+                                              state,
+                                              function,
+                                              transaction,
+                                              os,
+                                              participates,
+                                              nullptr,
+                                              builtForACallSite,
+                                              cutSource,
+                                              &plan);
     if (!built) {
         return false;
     }
@@ -460,12 +479,12 @@ bool buildTransposeMember(
     }
     if (plan->reverseRule) {
         return buildReverseRuleMember(
-            state,
             function,
             transaction,
             os,
-            participates,
-            plan->signature);
+            plan->signature,
+            plan->ruleGraph,
+            plan->differentiable);
     }
     const GraphId member = transaction.id();
     // One place says why, and it says it as a value: the cause is recorded for the caller, and the
