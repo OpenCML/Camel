@@ -541,3 +541,8 @@
 ## 2027-01-02T01:45+08:00 关卡 C-1216-1436（ffcc47ca7b）：批二十三落 ffcc47ca7b（merge lane/C-1216-1436-count-gc-exit）；交回读数齐、NEW 0
 
 ## 2027-01-02T01:45+08:00 关卡 C-1216-1453（cfb035b1f5）：批二十四落 cfb035b1f5（merge lane/C-1216-1453-cse-count-leak）；交回读数齐、NEW 0
+
+## 2027-01-02T02:52+08:00 1454 交回（c1b）；进批二十六；转 1470
+- 枝 `lane/C-1216-1454-inline-match-count` @ `9bb3c773e6`（1 笔；底 cfb035b1f5 含 1436，未 rebase）；树净；merge-tree vs 2eff `b465e0bab9e9` rc=0。修 `src/stdlib/rewrite/module.cpp`（+37/−7，净 +30）：`opt::inline` Metric Match 的 Struct/payload 先 setType 再写字段、owned 值写后交回创建引用、Match 根保持末位；Variant 同步 setType；无类型时 `releaseReferences` 早退造成漏。测试 `test/plans/feat/opt/loop_collect_copy.plan.toml` +9（新 `full_pipeline_counts`，四后端 count 模式）。
+- 红→绿：红（基 cfb，run `20270102_012455_38396_s9zs`）`premature=0 leak=75`（GraphHandle 60 + ArraySlots 15）exit 134；绿（tip 9bb3c，run `20270102_012819_6304_cx8e`）15/15，四后端 counts 全 0/0。`-Changed -ChangedBase 7b6d9a78aa` run `20270102_021922_4784_xz0h`：total 10746 / pass 10678 / fail 11（全 436 旧红）/ skip 57，NEW 0 对 436。guards 0 above；doc-links 0；traces 1 commit/0 traces；AST exit 0、ast_snapshot PASS；树净。R29 只新增 plan entry/desc；R30 src/compile 0。实验枝 `lane/C-1216-1436-stream-profile-check`、`…-pre`、`b5d67784af` 已删。→ 进批二十六。
+- 转 **1470**：树 `free-recorded` reset 到届时尖；底取 `origin/integration` 尖（2effb42f3c 或起时新尖），不从 1454 枝起；批二十六落地若换底以落点为底。`GraphTransaction::copy` 属 1439 split 段未落 → 1470 不造、缺则报。

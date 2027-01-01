@@ -115,6 +115,13 @@ struct RuleObject {
     std::string keyHead;
     /// How many operands `keyHead` was resolved at; read only when it is non-empty.
     uint32_t keyArity = 0;
+    /// The declaration a function-headed law is about: the module the head's function belongs to
+    /// and the function's own name (`rulesets.vmap::one_row_rule`), empty when the head names an
+    /// operator. A law is filed under the written head as before (which the operator's tail lookup
+    /// also asks for); `lookupDeclarationRule` asks by a declaration's identity and answers only
+    /// with a law that names that declaration, so a program's `len` is never answered by a
+    /// ruleset's `len`.
+    std::string declaredHead;
 
     /// When the left side is not one operator: the shape's name, else empty. Read where the rule is
     /// written, reported there, and never asked again.
@@ -184,9 +191,10 @@ void collectRuleHead(
 std::vector<RuleObject> ruleHeads(const std::string &moduleKey);
 
 /// Files `rule` in `family`'s index under each operator its head resolved to
-/// (`RuleObject::lhsOperatorUris`) and that operator's operand count. A head that resolved to
-/// nothing is filed under the head as written, which no URI lookup asks for: the rule states its
-/// left side with a function of its own and has no operator to be found by.
+/// (`RuleObject::lhsOperatorUris`) and that operator's operand count. A head that names a function
+/// is filed under its written name, which the operator whose name ends in it is also found by; the
+/// declaration the law is about is kept in `RuleObject::declaredHead`, and a question about a call
+/// asks `lookupDeclarationRule`.
 /// The name of a *different* rule already filed under that key is returned -- the caller decides
 /// what to make of it, and the two are never silently merged -- and an empty string means the rule
 /// was filed, or was already there under the same name (a module built twice files its rules
@@ -243,5 +251,15 @@ std::vector<RuleObject> rulesOf(const std::string &family);
 /// several operators comes back as several rows nothing can tell apart; a reader that has to name
 /// the key -- a table of an index keyed by URI -- asks this one.
 std::vector<std::pair<std::string, RuleObject>> keyedRulesOf(const std::string &family);
+
+/// The rule of `family` whose head names the function declaration `declared` (`module::name`)
+/// with `arity` operands: the question a call of that declaration asks. The law is filed under the
+/// name the head is written with (the function's own name); only a law whose `declaredHead` is
+/// `declared` is this call's rule -- one written for an operator whose name ends in the same word,
+/// or for a function of another module, is not. A family not indexed answers `NoSuchFamily`; zero
+/// or several laws for the declaration name no single answer and answer `NoRuleForPrimitive`, as
+/// `lookupRule` does.
+RuleMatch
+lookupDeclarationRule(const std::string &family, const std::string &declared, uint32_t arity);
 
 } // namespace camel::core

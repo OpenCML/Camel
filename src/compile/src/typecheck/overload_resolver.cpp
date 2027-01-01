@@ -4233,7 +4233,14 @@ std::optional<TypeValue> ruleSetValueOfArg(const ArgView &arg, const ResolveEnv 
         }
         display += "]";
     }
-    const TypeValue value = gct::ruleSetValue(ruleElements, ruleElements.size() == 1, display);
+    // The value is the one the compile's own context builds `Match` records into: its key names
+    // the context's table, so the record a use asks for is the record that context built and not
+    // one another context of this process built for a module of the same identity.
+    camel::core::context::Context *context =
+        env.user != nullptr ? env.user->context().get() : nullptr;
+    const std::uint64_t table = context != nullptr ? gct::matchTableTokenOf(*context) : 0;
+    const TypeValue value =
+        gct::ruleSetValue(ruleElements, ruleElements.size() == 1, display, table);
     if (gct::findMatchType(value) == nullptr) {
         return std::nullopt;
     }

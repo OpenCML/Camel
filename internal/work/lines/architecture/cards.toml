@@ -81,11 +81,6 @@ do = "两个错：① prl 执行未选中臂——修在 prl 派发：属某区�
 done = "未选中臂写别的句柄后读应为原值；两次 apply 各写一次再读按序；prl 两条连跑 50 次；探针原例进正式用例；四后端；与 1385 共用移交函数；报建图器等 PICK 边去留；读数一张图个数；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
 
 [[card]]
-id = "C-1216-1441"
-do = "benchmark 现尖红入口另属 splice/内联：`std::cxx::small`/`inline`/`opt` 下 `stateless_training` 断边不变量 15 条（同句二前驱）；红在 `5891201762c`/`eb498893d28`（12-31 晚）后；与 1438② 同因否待 kernel-tidy 确认。"
-done = "定位并修 splice/内联成因（或按规格改期望并单列）；benchmark 该例绿；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
-
-[[card]]
 id = "C-1216-1385"
 do = "daily-all 12-31 新慢层红（430 表无、无卡）：modules.autodiff benchmark_gradients_vs_torch。先核自哪笔起（旧红或新出）、归因（期望/实现/标定）；修到绿或按规格改期望并单列。"
 done = "归因写明（首红提交或旧红）；例绿或按规格改期望单列；-Changed NEW 0；规则 29/30；四后端/点名计划绿；guards/AST/traces；树净/底/尖/merge-tree。"
@@ -114,3 +109,8 @@ done = "tiles/src 无 GraphDraftGroup；接口删净；tiles 点名四后端绿�
 id = "C-1216-1470"
 do = "transpose 迁 graph-edit 事务（1440 已于 7b6d 关、余项转到这张；1457 动作已落）：autodiff/transpose、reverse_loop.h 按 1457 的 open/create/declare 与 D-0101-79（不加新动作、先算全成员签名再 declare 再造体）改；with 形参对应（P196）由提升写下来，不按位置猜。"
 done = "transpose 无 draft/旧 Session 词；点名/B16 四计划/四后端绿；src 净减；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1441"
+do = "benchmark 红：std::cxx::small/inline/opt 下 stateless_training 断边 15 条（红在 5891201762 后）；建图器与运行期检查对同一访问给两个答案——1473 修后仍有剩则两边共用 1431 事实层，不删边不放宽；另加最小例：真按类声明访问，前有同类写、后有同类读，两边一致、四后端同结果（不依赖 LeNet）。"
+done = "GRU、LeNet 两检查整体绿、stateless_training 该例绿（1473/1438②/1385 谁补最后一段写清）；最小例四后端同结果；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"

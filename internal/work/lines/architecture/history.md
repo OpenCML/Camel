@@ -642,3 +642,18 @@
 - **二、1441**：前置因（1301 丢效应实参后缀）与红绿跃迁分开记、**两处都要修**。区间已到 `d28685f7c4`（真，88 边 sync=[5,6,8,15,21]；`51240cb37a` 只动 transforms/split/jvp 不碰 builder/effect）；正测 `882d814570`（1354-chain-place 线尖），假则 `afd3d2f9db`（one-builder-s5 线尖）。
 - **三、437**：等快车道 `fsh-dev` 落+装好宿主（45G）再起，最晚 02:30 按当时尖起。
 - **四、前端第二条=kernel-tidy**，② 交回即补；1467–1470 编号同意。
+## 2027-01-02T02:40+08:00 1441 锁定（grad-slow）：跃迁 `5891201762`（1354-chain-place，graph-fuse）；前置因 `6e3d9f4c0f`（1301，fmt）；开 C-1216-1473 分卡修
+- 跃迁 = `5891201762`（"Keep a class-any access in its declared mode"，`lane/C-1216-1354-chain-place` 第 1 笔；17 文件 +665/−225）：`882d814570` 真（88 边 sync=[5,6,8,15,21]）；首笔真（lenet-builder `stateless_training` 85 边）；父 `f91047e063`（1393-plan-slots 并入点，builder 代码同已测假的 `df929a4033`）check_lenet 复核中（预期绿）。
+- 前置因 = `6e3d9f4c0f`（"record call positions and graph signatures in the checker"，`lane/C-1216-1301-delete-old-readers`，fmt）：check_lenet 绿（68→73，只加 order），但 builder 图 `warm_steps` 丢 `<pure>`/`uses var fs` 效应实参 → 访问变 anyValue rmw。链：丢后缀→摘要查不到→anyValue/class-any（order）→ 5891201762 按声明模式等前驱写（sync）→ 15 违规（sync 多 println×2/time:now×2/stol；inline 后 269/284 各 5 前驱）。
+- 修法（D-0102-15 四）：① 实例名带效应实参 ② 名字只由检查器记录身份产出、建图器不拼 ③ 缺被调者摘要当场内部错（不降级 anyValue/类任意）。**默认两卡**：**C-1216-1473**（frontend-dedup，前置因①-③，fmt，1367 后接）；**C-1216-1441**（architecture，保留）归 5891201762 一侧（graph-fuse，1410 交回后接；先看①-③修好是否 15 条消失，对真 class-any 仍过约再收窄等待边）。已报 DM（若改一卡即并 1473 入 1441）。`replaceNode` 未动；1385 等 ② 落后 rebase。
+## 2027-01-02T02:43+08:00 D-0102-25：1441 分两卡同意；1473 提前；1441 修法不"收窄等待边"；最小例；父复核待证；437 新红先点名
+- 一：**1473 提前于 1367**（1367 排队那趟照跑；fmt 不等 1367 交回即开写 1473，用空槽 `fn-values` 起 `lane/C-1216-1473-effect-arg-names`，底 origin/integration）。
+- 二：1441 一侧的修法**不能是"收窄等待边"**（读依赖它之前对同一资源的所有写已定；`5891201762` 方向对）；15 违规 = 建图器与运行期检查对同一访问给两个答案。①-③ 后若仍有剩，改成两边用同一份事实（**1431 事实层**），不删边、不放宽检查。
+- 三：**最小例**进 1441：真按类声明访问的调用，前有同类写、后有同类读；建图与运行期检查一致；四后端同结果；不依赖 LeNet。
+- 四：父 `f91047e063` 复核出前锁定算"待证"；出后报红绿。
+- 五：437 相对 436 的新红先点名报 DM 再谈发布；早见两条 FAIL `graph_read_facts.pure_function_reads_graph`、`export_each_if` 均在 435 红表 → 旧红，非新红（437 为 `-Tier fast`）。
+- 批二十六候选（seat-2 预检 rc=0）：1447 `64eadecbf5`、1364 `3c91677112`、1443 `01c028c336`、1410 `302d4057c1`、1454 `9bb3c773e6`、1431 `8587f8f987`（+1409 叠枝待确认）；`1436-profile b5d67784af` 是 c1b 检查/临时提交，**不是工作项**，已从候选拿掉；1459、1367 冲突不进；1462 等 ②。等 437 落点后起编。
+## 2027-01-02T03:02+08:00 1441 父复核：f91047e063 红但另一种诊断（PassEffectOrder）；X 收窄；1470 范围裁定
+- 父 `f91047e063` 的 check_lenet **红**（run `20270102_024126_43380_m1eh`）：`RuntimeDiag::PassEffectOrder`——graph `train_stateful` node 140（调 `train_loop`）效应未排序，`camel_bench.cml:139`；**无 edge-invariant**。0b7a 时 gru 已是此 PassEffectOrder（1385 c12 族）；0b7a lenet 绿 → lenet 的 order-completeness 红首出在 (1301 绿, f910 红]；已测 1279 `65818f32aa` 红（run `20270102_025139_23804_4e87`），X 收窄到 {0c485ffa81(1330+1154), 760e45f073(1281)}。`5891201762` 仍是 **edge-invariant 类**红跃迁点（19 条，run `20270102_022735_7236_hddc`）；1441 绿判据=15 条消失+最小例，check_lenet 整体绿另等 ②/1385 族。
+- **默认**：grad-slow 正跑 f910 + cherry-pick ②（`710892cd84`，枝 `lane/C-1216-1438-branch-arm-order`）的 check_lenet——转绿即旧缺陷族（②/1385），不二分不开新卡；仍红再在 {0c485ffa81, 760e45f073} 二分。
+- **1470 范围**：整 `src/stdlib/transforms/transpose/` 簇（15 个含 draft 词文件；类型词口径 `GraphDraft`/`GraphDraftGroup`/`draft_session.h`/`GraphDraft*`，`GraphBuildSession` 允许、局部名/注释不算）；`reverse_loop.h`/`autodiff/`/`transpose_operator.cpp` 在 2eff 无 draft/Session 词（1457 已覆盖，`GraphTransaction`）；不造 `GraphTransaction::copy`（1439 未落），closure_expand 按现状（session 包 graph）、交回写明等 1439 落点接。旧 1440 的 rules.cpp/pullback.cpp 不碰。

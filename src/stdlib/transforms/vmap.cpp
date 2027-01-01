@@ -317,6 +317,14 @@ std::string askedFoundMissing(const WalkStop &graph) {
 
 namespace {
 
+/// The declaration a graph stands for: its module-qualified name without the type arguments of an
+/// instance (`rulesets.vmap::vmap_mul<float>` answers `rulesets.vmap::vmap_mul`). That identity --
+/// not the leaf -- is what a call is answered by (`RuleFamily::ruleByHead`).
+std::string declaredNameOf(const std::string &filed) {
+    const size_t cut = filed.find_first_of("<$(");
+    return cut == std::string::npos ? filed : filed.substr(0, cut);
+}
+
 /// The batched form of a value projection: the batched port type (`liftedPortType`) of each
 /// ordinary and each `with` parameter, and the answer batched the way a lifted signature batches
 /// it (`liftedTypeOf`). The projection a `JvpTangent` label names is a plain function, so its
@@ -607,12 +615,15 @@ class VmapHost final : public WalkHost {
         bool &handled) override {
         const rt::GCGraph &function = walk.source();
         WalkStop &stop              = st_.stop;
-        const std::string name      = graphLeafNameOf(filed);
-        const size_t operands       = function.normInputsOf(ref).size();
-        // A call is asked about like a primitive, by the key the family files a function under:
-        // the callee's name and how many arguments the call passes. A family may hold a rule for a
-        // function, and then the rule says which function does the batched work. A call the family
-        // holds nothing for is not a hole: the callee is lifted itself, and the ask is not counted.
+        // A call is asked about by the declaration it calls: the callee's own identity (its
+        // module-qualified name, without the type arguments of an instance) and how many arguments
+        // the call passes. A family may hold a rule for a function, and then the rule says which
+        // function does the batched work. The last segment of the name is not the identity: a
+        // program's `len` and a ruleset's helper `len` are two declarations, and a rule filed for
+        // one must not rewrite a call of the other. A call the family holds nothing for is not a
+        // hole: the callee is lifted itself, and the ask is not counted.
+        const std::string name = declaredNameOf(filed);
+        const size_t operands  = function.normInputsOf(ref).size();
         ++stop.asked;
         const auto match = st_.family.ruleByHead(name, static_cast<uint32_t>(operands));
         if (match.status == camel::core::RuleLookup::NoRuleForPrimitive) {
@@ -668,7 +679,7 @@ class VmapHost final : public WalkHost {
         // `select` there is an ordinary call, so no library instance is asked of this transform.
         const Lift &chosen = walk.lifted(condition);
         if (chosen.valid() && !chosen.constant) {
-            const auto match = st_.family.ruleByHead("select_choice", 3);
+            const auto match = st_.family.ruleByHead(st_.family.name() + "::select_choice", 3);
             if (match.status != camel::core::RuleLookup::Found) {
                 walk.stopAt(
                     ref,
@@ -1083,7 +1094,9 @@ class VmapHost final : public WalkHost {
             refused.why    = std::move(why);
             return rt::kInvalidNodeRef;
         };
-        const auto match = st_.family.ruleByHead(head, static_cast<uint32_t>(arguments.size()));
+        const auto match = st_.family.ruleByHead(
+            st_.family.name() + "::" + head,
+            static_cast<uint32_t>(arguments.size()));
         if (match.status != camel::core::RuleLookup::Found) {
             return fail("the rule set has no rule that names the " + head + " helper");
         }
