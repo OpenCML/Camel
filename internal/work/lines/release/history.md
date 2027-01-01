@@ -684,3 +684,5 @@
 - D-0101-74：434 钉 `33ec49b30e` 不含 `1442`；1370 `-Changed` 的 2 条新红（`module_cache_array_read.cold_and_warm`、`module_cache_same_name.cold_and_warm`）靠 1442 改预期；**新红"有卡"不让过闸（D-140）**→ 必判不发。已令 seat-1 停 434（记跑到哪；大半则照跑当读数，重起不等）；seat-2 立刻把 1442 走纯测试快车道落；**在含 1442 的新尖重起 434**（默认参数、正常缓存、不接 daily431、src 未变复用安装）。
 - 两条新红旧新（已回 DM）：array_read.cold_and_warm——旧 warm 行只许 main（无 unit 命中）；新许 main*+恰一条 `cache.miss` detail 以 `prelude (` 开头含 `its declared function graphs have bodies the unit did not build here`（helper 命中 1，命中数不减）。same_name.cold_and_warm——旧 prelude 命中；新 prelude 私有根不写记录、带 refusal 的 miss（lib/one 命中不变）；无命中数变少。均"记录写整份"后正解。
 - 批二十一 9 条照排。
+## 2027-01-01T23:58+08:00 1442 落 `47e4f889e9`；434 钉此尖重起
+- 1442 快车道落 `47e4f889e9`（22:38:10；3 测试文件 +34/−21、无源码；归属 `b0b6f385`∈落点 rc0）→ **434 钉 `47e4f889e9` 重起**（默认参数、正常缓存、不接 daily431、复用安装）。
