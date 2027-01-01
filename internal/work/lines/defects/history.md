@@ -1085,3 +1085,5 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-01T17:50+08:00 关卡 C-1216-1349（7a4f536ad8）：快车道落 7a4f536ad8（merge babb855a5f）：consistency runner.plan timeout_ms 400000→900000+注释；修后点名首跑 PASS 384.70 s、无 rerun；只改测试计划、不编不跑。
 
 ## 2027-01-01T17:50+08:00 关卡 C-1216-1350（6cc30e2fd1）：现尖慢层点名重跑转绿不修：agree_with_fvm 首跑 PASS 121.34 s、无 timeout/rerun；归因 d0cecfcc81（Bytes 独立表示、u8[] 文本分开，12-30 树后落）；12-30 是 exit 1 非 timeout、未复现。
+
+## 2027-01-01T18:04+08:00 关卡 C-1216-1389（51240cb37a）：撤 1280（baa00ae092）落 51240cb37a（merge a3a13b6322）：1389 例恢复按名拒（split has no rule for this function、rc=1）；430 表 7 条 S1 红随之回红（本就在 430 表、不算新）；真修+1373 另枝。
