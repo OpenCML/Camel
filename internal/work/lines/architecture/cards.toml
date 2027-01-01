@@ -74,3 +74,13 @@ done = "设计先交（递归/互递归次序、消失的顺序边清单）；�
 id = "C-1216-1434"
 do = "求导三判断各收一处：①函数值是谁（jvp/split 两读者合一，答值或 BIND）；②代码图是哪张（三份合一）；③会不会动（movingValuesOf 与 mayMove 合一，inlinedAnswerCallsOf 余项删）；④functionLiftOperandOf 只凭函数操作数+结果类型认提升：先写用户同类型算子例，给错数先修（按声明事实认）并立刻报。"
 done = "①②③各剩一处（交回附 grep）；净行数为负；④例进用例（给错数先修）；求导计划点名四后端无新红；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1439"
+do = "1411 后 transforms 其余迁 graph-edit 事务（共用件+split 族+tail_loop+jvp+loop 建图；次序见 history）；vmap 归 1424；Half 单列；1434 落前不动 jvp/split 段。"
+done = "草稿词归零（交回附数）；helper 换事务、edit() 桥随段删；split/jvp 在 1434 落点后；点名/B16 四计划/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
+
+[[card]]
+id = "C-1216-1440"
+do = "1411 后反向簇迁 graph-edit 事务：autodiff/rules.cpp、reverse_loop.h、transpose/*、reverse_rule.cpp（等 S split_internal.h）、pullback.cpp（次序见 history）。"
+done = "草稿词归零（交回附数）；helper 换事务、edit() 桥随段删；点名/B16 四计划/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
