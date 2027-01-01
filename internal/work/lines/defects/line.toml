@@ -2,5 +2,5 @@ title = "缺陷"
 kind  = "defect"
 seats = 3
 done  = ["没有挡住发布或合并的缺陷"]
-next = "850（850A，reds-448）；1447（tools-cleanup）；1443→1461（fact-query）；1451；1452；1460；1459（stream）"
+next = "1476（tools-cleanup）；850（reds-448）；1443→1461（fact-query）；1451；1460；1452/1459 已交；1481（docs.snippets 4 慢红）"
 pause = ""
