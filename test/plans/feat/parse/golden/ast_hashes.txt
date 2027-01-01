@@ -4646,6 +4646,7 @@ f5ff8ddc86741ef1 ok test/cases/modules/graph_describe/describe_reachable.cml
 87926823fed3942b ok test/cases/modules/graph_describe/describe_regions_edges.cml
 0738c1581a040c3f ok test/cases/modules/graph_describe/no_op_edit_returns_original.cml
 a45cce048f7c4dfb ok test/cases/modules/graph_edits/editprobe.cml
+29485102caf24ce4 ok test/cases/modules/graph_edits/equate_nonrecomputed.cml
 f62828690c6cb5f2 ok test/cases/modules/graph_edits/equate_refusals.cml
 b1ed6b4c78c1542b ok test/cases/modules/graph_edits/equate_written_slot.cml
 6b27d0e99cd64b07 ok test/cases/modules/graph_edits/equate_zero.cml
@@ -5304,7 +5305,7 @@ f8fb164b56029731 ok test/cases/modules/rules/with_rules.cml
 05ee10a952de5c6a ok test/cases/modules/rules/actions/answer_literal_other_type.cml
 389d4a5e4696a257 ok test/cases/modules/rules/actions/answer_node.cml
 2628a452ff8393b4 ok test/cases/modules/rules/actions/effect_denied.cml
-5b1d96fcea5c2367 ok test/cases/modules/rules/actions/equate_action_block.cml
+753f605463b877a6 ok test/cases/modules/rules/actions/equate_action_block.cml
 7f7431da56ee7393 ok test/cases/modules/rules/actions/fold_mul.cml
 cdc3b54cfcd58d1b ok test/cases/modules/rules/actions/saturate_add_void.cml
 6dcbc36af17f363b no test/cases/modules/rules/actions/unsupported_two_way.cml
