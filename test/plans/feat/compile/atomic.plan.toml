@@ -143,15 +143,72 @@ expect_diagnostic_line = 23
 expect_diagnostic_column = 9
 
 [[tests]]
+cores = 2
 name = "atomic.nested_through_a_function_value_faults"
-desc = "A block entered through a function value is not known where the outer block is compiled: `f` calls `inner`, whose body holds a block of its own. The outer block's guard is held when the inner one is entered, so the run stops at the inner block with the named fault at the inner block's place instead of nesting; the parallel scheduler is the back end whose blocks take locks."
+desc = "A block entered through a function value is not known where the outer block is compiled: `f` calls `inner`, whose body holds a block of its own. Under two threads the outer block's guard is held when the inner one is entered, so the run stops at the inner block with the named fault at the inner block's place instead of nesting; the parallel scheduler is the back end whose blocks take locks. The sequential back ends take no lock and print the result."
 case = "../../../cases/effects/atomic_nested_function_value.cml"
-args = ["${case}", "${run_prl}"]
+args = ["--threads", "${cores}", "${case}", "${run_prl}"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::AtomicNested"
 expect_diagnostic_code = "0x0400022C"
 expect_diagnostic_file = "atomic_nested_function_value.cml"
 expect_diagnostic_line = 12
+expect_diagnostic_column = 9
+expect_stderr_contains = ["An atomic block was entered while another is held"]
+
+[[tests]]
+cores = 2
+name = "atomic.nested_offered_chain_faults_at_two_threads"
+desc = "A block calls a graph that is not `sync`; the graph is cut into chains, and the chain that reaches a block of its own through a function value is offered to the pool while the caller's block holds `a`. The offered chain runs inside the caller's block, so its inner block is refused as a nesting at the inner block's place, on the thread that took the chain as much as on the caller's. The chain is handed to the pool (`fanout_all=true`), so the thread that runs it is not the one holding the lock, and the run ends with the fault instead of waiting for `a`."
+case = "../../../cases/effects/atomic_nested_offered_chain.cml"
+args = ["--threads", "${cores}", "${case}", "${run_prl_fanout_all}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::AtomicNested"
+expect_diagnostic_code = "0x0400022C"
+expect_diagnostic_file = "atomic_nested_offered_chain.cml"
+expect_diagnostic_line = 13
+expect_diagnostic_column = 9
+expect_stderr_contains = ["An atomic block was entered while another is held"]
+
+[[tests]]
+cores = 4
+name = "atomic.nested_offered_chain_faults_at_four_threads"
+desc = "The same run with four threads: the offered chain reaches the inner block inside the caller's block, whichever worker takes it, and the entry is refused as a nesting at the inner block's place."
+case = "../../../cases/effects/atomic_nested_offered_chain.cml"
+args = ["--threads", "${cores}", "${case}", "${run_prl_fanout_all}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::AtomicNested"
+expect_diagnostic_code = "0x0400022C"
+expect_diagnostic_file = "atomic_nested_offered_chain.cml"
+expect_diagnostic_line = 13
+expect_diagnostic_column = 9
+expect_stderr_contains = ["An atomic block was entered while another is held"]
+
+[[tests]]
+cores = 2
+name = "atomic.inner_repetition_stays_in_the_block_at_two_threads"
+desc = "A repetition written inside a block does not hand its rounds to workers: they would wait for the resource the block holds while the round that holds it waits for them. The outer `each` runs its round on the calling thread, the inner `each` keeps its rounds on the same work, and the inner block reached through the function value `f` is refused as a nesting at the inner block's place. Every round waits before it reaches the block so a worker handed part of the inner range would be in its round at that moment."
+case = "../../../cases/effects/atomic_inner_repetition.cml"
+args = ["--threads", "${cores}", "${case}", "${run_prl}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::AtomicNested"
+expect_diagnostic_code = "0x0400022C"
+expect_diagnostic_file = "atomic_inner_repetition.cml"
+expect_diagnostic_line = 15
+expect_diagnostic_column = 9
+expect_stderr_contains = ["An atomic block was entered while another is held"]
+
+[[tests]]
+cores = 4
+name = "atomic.inner_repetition_stays_in_the_block_at_four_threads"
+desc = "The same run with four threads: the inner repetition still runs its rounds on the work that holds the block, and the inner block is refused as a nesting at the inner block's place."
+case = "../../../cases/effects/atomic_inner_repetition.cml"
+args = ["--threads", "${cores}", "${case}", "${run_prl}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::AtomicNested"
+expect_diagnostic_code = "0x0400022C"
+expect_diagnostic_file = "atomic_inner_repetition.cml"
+expect_diagnostic_line = 15
 expect_diagnostic_column = 9
 expect_stderr_contains = ["An atomic block was entered while another is held"]
 

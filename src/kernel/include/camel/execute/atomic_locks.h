@@ -14,9 +14,12 @@
  * order wait for each other in the same order and cannot deadlock. The guard gives them all back
  * when it is left, whether by the block's end or by a fault; nothing is rolled back.
  *
- * A block cannot be entered while the thread holds another (the language refuses a written nesting;
- * a call into a function that has a block of its own is refused here): the one-step acquisition is
- * what makes the order a proof, and a second step would be a second order.
+ * A block cannot be entered while the work it is entered for already runs inside one (the language
+ * refuses a written nesting; a call into a function that has a block of its own is refused here):
+ * the one-step acquisition is what makes the order a proof, and a second step would be a second
+ * order. The work, not the thread, is what the guard asks: a chain or an activation handed over
+ * from inside a block still runs inside it, on whichever thread takes it, while a thread that
+ * holds another work's block holds nothing of its own.
  *
  * The sequential back ends run the block as an ordinary block and take no lock; the parallel
  * scheduler takes `atomicLockTargets` of the region at the region's entry.
@@ -54,14 +57,26 @@ std::vector<LockTarget> atomicLockTargets(
     std::span<const camel::runtime::AtomicLock> locks,
     const std::function<const void *(camel::runtime::gc_node_ref_t)> &identityOf);
 
+/// The work a block is entered for: an activation, a chain, a range -- whatever a thread runs on
+/// behalf of someone. Whether a block is already held is a fact of the work and travels with it
+/// when the work is handed to another thread; it is not a fact of the thread that runs it.
+class AtomicWork {
+  public:
+    virtual ~AtomicWork() = default;
+    /// Whether this work already runs inside a block.
+    virtual bool holdsAtomicBlock() const noexcept = 0;
+};
+
 /// Holds the targets it was made with until it is destroyed.
 class AtomicGuard {
   public:
     /// Takes every target, in the order given -- which must be the canonical one
-    /// (`atomicLockTargets`) -- waiting for each in turn. `origin` is the place the block is
-    /// written in; it is the position the refusal of a nested block is reported at.
+    /// (`atomicLockTargets`) -- waiting for each in turn. `work` is the work the block is entered
+    /// for: when it already runs inside a block, the entry is refused before any target is taken.
+    /// `origin` is the place the block is written in; it is the position the refusal of a nested
+    /// block is reported at.
     explicit AtomicGuard(
-        const std::vector<LockTarget> &targets,
+        const std::vector<LockTarget> &targets, const AtomicWork &work,
         camel::source::origin_id_t origin = camel::source::kInvalidOriginId);
     ~AtomicGuard();
     AtomicGuard(const AtomicGuard &)            = delete;

@@ -3819,9 +3819,11 @@ e4ea7fb346b9f665 ok test/cases/effects/atomic_called_by_each_round.cml
 55017e5212e63764 ok test/cases/effects/atomic_console.cml
 3348a1178edfc458 ok test/cases/effects/atomic_each_rounds_counted.cml
 3bc1932ff91c595f ok test/cases/effects/atomic_entry_not_resource.cml
+30c997a74917b4ae ok test/cases/effects/atomic_inner_repetition.cml
 316f024f0299e928 ok test/cases/effects/atomic_list_untouched.cml
 afd673f675b1aa3f ok test/cases/effects/atomic_literal_entry.cml
 0c9714280234eadd ok test/cases/effects/atomic_nested_function_value.cml
+a2e83d935d57721b ok test/cases/effects/atomic_nested_offered_chain.cml
 11fc592f1b67a055 ok test/cases/effects/atomic_normal_resource.cml
 e41fda8d106c27b4 ok test/cases/effects/atomic_resource_list_narrows.cml
 b1ec5ba42d9ae748 ok test/cases/effects/atomic_update_result_unused.cml

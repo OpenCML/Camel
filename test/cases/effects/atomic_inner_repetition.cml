@@ -1,0 +1,33 @@
+/**
+ * A repetition inside a block: the outer `each` runs its rounds as a range on the calling
+ * thread, and a round holds `a` for its whole body. The inner `each` must keep its rounds on the
+ * work that holds the block -- a worker running one of them would wait for `a`, which the round
+ * holds while it waits for the worker. Each round waits a while before it calls `f`, so a worker
+ * that was handed part of the range is in its round when the calling round reaches the block:
+ * the inner block, entered through the function value `f`, is refused as a nesting there.
+ */
+
+import { sleep } from time
+import state
+
+func inner(a: int&) => int sync {
+    each for round in [0] do atomic {
+        state::set(a, state::get(a) + 1)
+    }
+    1
+}
+
+func main() sync {
+    let a = state::ref(0)
+    let f = func (x: int&) => int sync {
+        inner(x)
+    }
+    each for round in 0 .. 2 do atomic (a) {
+        each for inner_round in 0 .. 8 do {
+            sleep(0.1)
+            let r = f(a)
+            println(r)
+        }
+    }
+    println(state::get(a))
+}

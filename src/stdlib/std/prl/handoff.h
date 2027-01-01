@@ -209,6 +209,9 @@ class BytecodeHandoff {
     static void runChainToken(void *raw);
     /// Runs a taken chain on this thread: its interpreter, a region and the chain hooks.
     void runChain(ChainTask &task);
+    /// Whether the work this thread is running (the activation or chain of the hooks installed on
+    /// it) already runs inside a block; false at the top of a run, where no work encloses it.
+    static bool enclosingAtomicHeld();
     /// The thread's interpreter. `opensRun` is true only for the thread that initiated the call:
     /// it opens the one run every participating thread shares; the others borrow it.
     Interpreter &interpreterOfThisThread(bool opensRun);
@@ -220,10 +223,13 @@ class BytecodeHandoff {
 
     struct EachRun;
     struct EachRange;
-    /// Runs a cuttable repetition's rounds in ranges on the pool and joins them into `frame`.
+    /// Runs a cuttable repetition's rounds in ranges on the pool and joins them into `frame`. Each
+    /// range -- the one this thread runs and the ones a worker takes -- runs its rounds under an
+    /// `EachScope` of its own, paired with the chain scope that runs it, so a repetition written
+    /// inside those rounds asks the work it is in and never the work of the thread it started on.
     bool runEach(
         GcRegion &region, ctx::Frame &frame, const camel::runtime::ExecLoop &loop,
-        const LoopPc &pcs, FastVmEachHook eachHook);
+        const LoopPc &pcs);
     /// Runs one range, from its owner's current `next` until its `end` or a lower fault.
     void runEachRange(EachRun &run, EachRange &range, FastVmEachHook eachHook);
     /// A range that runs on a pool worker: its own region, chain activation and fault scope.
@@ -239,10 +245,6 @@ class BytecodeHandoff {
     /// The run asked for native code (`jit=true`): interpreters are made with the JIT policy
     /// `std::jit` uses instead of the interpreter-only default.
     bool jit_ = false;
-    /// Whether any graph in the image holds an `atomic` region. A call into a graph without a
-    /// block can reach one through the bytecode's own CALL; its lock instructions then need the
-    /// hook just as a call into an atomic graph does.
-    bool imageHasAtomic_ = false;
 
     ctx::context_ptr_t context_;
     // Tells this run's interpreters apart from an earlier run's in the thread-local slots.
@@ -266,6 +268,9 @@ struct BytecodeHandoff::ChainTask {
     /// False when the fork was kept on its own thread because the native stack was tight; the
     /// owner then runs it inline at its join, as a P = 1 run would.
     bool offered = true;
+    /// Whether the work that forked the chain runs inside a block: the taker's own scope runs in
+    /// that block too, so a block it reaches asks its own work and is refused as a nesting.
+    bool atomicHeld = false;
     camel::execute::WorkPool::JoinGroup group;
     /// A fault the taker propagated out of the activation; the waiter rethrows it.
     std::exception_ptr error;
@@ -277,23 +282,34 @@ struct BytecodeHandoff::ChainTask {
 /// The chain state of one activation: its offered tasks, the chain segments it is itself running,
 /// and the locks of an atomic block. One scope per hosted call or taken-chain entry; nested graph
 /// calls get their own.
-class BytecodeHandoff::ChainScope {
+class BytecodeHandoff::ChainScope : public camel::execute::AtomicWork {
   public:
+    /// `inheritedAtomic`: the scope stands for work that was handed over from inside a block (a
+    /// taken chain) or that continues the work of the hooks installed on this thread (a nested
+    /// call, an inline range). A scope whose rounds a worker runs keeps none: its rounds are its
+    /// own work, not the work of the thread that happened to take them.
     ChainScope(
         BytecodeHandoff &owner, GcRegion &region, bool workerEntry,
-        ctx::Frame *entryFrame = nullptr, uint32_t entryChain = UINT32_MAX);
+        ctx::Frame *entryFrame = nullptr, uint32_t entryChain = UINT32_MAX,
+        bool inheritedAtomic = false);
     ~ChainScope();
     ChainScope(const ChainScope &)            = delete;
     ChainScope &operator=(const ChainScope &) = delete;
 
     FastVmChainHook hook();
-    /// Whether this activation currently holds an atomic block's locks. A repetition split out
-    /// inside one cannot run its rounds on other threads: they would wait for locks this thread
-    /// holds while this thread waits for them.
-    bool atomicHeld() const { return atomic_ != nullptr; }
+    /// Whether this work runs inside an atomic block: its own lock is held, or the work it
+    /// continues already ran inside one when it was handed over.
+    bool holdsAtomicBlock() const noexcept override {
+        return atomic_ != nullptr || inheritedAtomic_;
+    }
     /// Waits for every task still pending and lets whatever error they hold out after all of them
     /// have finished, so no worker writes a frame the activation is unwinding.
     void drain();
+    /// Drops the guard this work holds: a fault that ended a round left the block without its
+    /// ATOMICUNLOCK. A round run by a worker drops the guard as its scope unwinds; the scope of
+    /// the range this thread runs outlives the join that follows the range, so the range drops it
+    /// before it joins.
+    void releaseAtomic() noexcept;
 
   private:
     static void onFork(
@@ -364,6 +380,11 @@ class BytecodeHandoff::ChainScope {
         bool entry        = false;
     };
     std::vector<Segment> segments_;
+    /// The block this work is in, from the work it continues: a chain offered inside a block, an
+    /// activation called from inside one, a range taken from one. A repetition split out under it
+    /// could not run its rounds on other threads (they would wait for locks this work holds while
+    /// this work waits for them), and a block reached under it is refused as a nesting.
+    bool inheritedAtomic_ = false;
     std::unique_ptr<camel::execute::AtomicGuard> atomic_;
 };
 
@@ -398,21 +419,19 @@ slot_t BytecodeHandoff::call(
     std::unique_ptr<ChainScope> chains;
     std::unique_ptr<FastVmChainScope> chainHook;
     std::unique_ptr<EachScope> eachScope;
-    // A block's locks are taken by the chain hook's ATOMICLOCK arm. Even a run whose pool has no
-    // second thread yet runs a graph that holds an `atomic` region through this path when a call
-    // hands it to bytecode, and its guard must still be taken and its nesting refused there. A
-    // call into a graph without a block can still reach one through the bytecode's own CALL, so
-    // the image's regions, not only the entry graph's, decide whether the hook is installed.
-    bool graphHasAtomic = false;
-    for (uint32_t region = 1; region < graph->regionCount(); ++region) {
-        const camel::runtime::GCRegion *record = graph->region(region);
-        if (record != nullptr && record->kind == camel::runtime::GCRegionKind::Atomic) {
-            graphHasAtomic = true;
-            break;
-        }
-    }
-    if (chainPool_ != nullptr && (chainPool_->threads() > 1 || graphHasAtomic || imageHasAtomic_)) {
-        chains    = std::make_unique<ChainScope>(*this, region, false);
+    // A block's locks are taken by the chain hook's ATOMICLOCK arm, and its nesting refused there.
+    // Without a chain pool (P = 1) the run takes no lock at all: the block is an ordinary block
+    // and no hook is installed. Under P > 1 every activation, with or without a block of its own,
+    // runs under these hooks, so a block reached through a call is still taken by the activation
+    // that reaches it.
+    if (chainPool_ != nullptr) {
+        chains = std::make_unique<ChainScope>(
+            *this,
+            region,
+            false,
+            nullptr,
+            UINT32_MAX,
+            enclosingAtomicHeld());
         chainHook = std::make_unique<FastVmChainScope>(chains->hook());
         eachScope = std::make_unique<EachScope>(*this, region, chains.get());
     }
