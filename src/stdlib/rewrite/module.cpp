@@ -317,18 +317,59 @@ slot_t constsKernel(ArgsView &, ArgsView &norm, Context &) {
     return toSlot<rtdata::Int64>(static_cast<int64_t>(norm.get<RuleObject *>(0)->constParams()));
 }
 
-/// The node VM the conditions and actions of one compiled rule set run on, and the lock that lets
-/// one call run on it at a time. A run applies one rule set to several chains at once: a worker
-/// asks a rule's condition while another worker asks the same rule, or another rule of the set that
-/// was compiled on the same VM. A node VM is a run of its own -- one frame pool and one count of
-/// open calls -- so two calls on it at once would read and write each other's run. The lock is
-/// recursive: a condition that applies the rule set again on its own thread asks the same VM inside
-/// the call it is already in.
+/// One node VM a condition or an action block runs on: a run of its own -- one frame pool and one
+/// count of open calls -- so two calls never run on one at once. A call that enters Camel code
+/// takes a VM of its own; the pool below hands one out and takes it back, and nothing else holds a
+/// VM across user code.
 struct WhenVM {
     explicit WhenVM(Context &ctx)
         : pass(std::make_shared<NodeVMSchedPass>(ctx.shared_from_this())) {}
     std::shared_ptr<NodeVMSchedPass> pass;
-    std::recursive_mutex mutex;
+};
+
+/// The idle node VMs of one compiled rule set (or of one condition and action set a report
+/// compiles for itself). A call takes an idle VM and makes a new one when none is idle, and puts
+/// it back when the call ends: a worker never waits for a VM another worker runs Camel code on.
+/// The mutex is held only while a VM is taken or put back, never across a call; the pool keeps up
+/// to `kMaxIdle` returned VMs and drops the rest. The context outlives the pool, which lives in the
+/// compiled rules the context keeps or in a local rule set a call compiles.
+class WhenPool {
+  public:
+    static constexpr size_t kMaxIdle = 8;
+
+    explicit WhenPool(Context &ctx) : context_(&ctx) {}
+
+    /// An idle VM, or a new one when none is idle. The wait for the pool's lock is announced like
+    /// any wait a condition does inside a GC region (`camel/core/mm/blocking.h`).
+    std::shared_ptr<WhenVM> take() {
+        {
+            std::unique_lock<std::mutex> lock(mutex_, std::defer_lock);
+            {
+                mm::BlockingWaitScope wait;
+                lock.lock();
+            }
+            if (!idle_.empty()) {
+                std::shared_ptr<WhenVM> vm = std::move(idle_.back());
+                idle_.pop_back();
+                return vm;
+            }
+        }
+        return std::make_shared<WhenVM>(*context_);
+    }
+
+    /// Keeps `vm` for the next call, or drops it when the pool already keeps `kMaxIdle`. A dropped
+    /// VM is destroyed after the pool's lock is released.
+    void put(std::shared_ptr<WhenVM> vm) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (idle_.size() < kMaxIdle) {
+            idle_.push_back(std::move(vm));
+        }
+    }
+
+  private:
+    std::mutex mutex_;
+    std::vector<std::shared_ptr<WhenVM>> idle_;
+    Context *context_;
 };
 
 /// A rule value a compiled rule keeps: the root keeps it relocatable across a collection, and the
@@ -366,15 +407,15 @@ class HeldRule final {
 
 /// The state a condition closure needs: the rule object, rooted and held by a reference so that
 /// the closure can read the condition function from it after every safepoint and the rule value
-/// stays alive as long as the compiled condition does, and the node VM the conditions and actions
-/// of one compiled set share (`WhenVM`). An instance of a generic rule has no rule object to read:
-/// its program and its condition graph belong to the context, which pins it for its own lifetime,
-/// and the fields after `vm` carry what the engine needs of the declaration the instance was made
-/// from -- how many parameters the rule has, which of them are `const`, how many the condition
-/// takes, and the name the messages use (camel/compile/gir/rule_templates.h).
+/// stays alive as long as the compiled condition does, and the pool of node VMs the conditions and
+/// actions of one compiled set run on (`WhenPool`). An instance of a generic rule has no rule
+/// object to read: its program and its condition graph belong to the context, which pins it for
+/// its own lifetime, and the fields after `pool` carry what the engine needs of the declaration the
+/// instance was made from -- how many parameters the rule has, which of them are `const`, how many
+/// the condition takes, and the name the messages use (camel/compile/gir/rule_templates.h).
 struct WhenCall {
     std::shared_ptr<HeldRule> rule;
-    std::shared_ptr<WhenVM> vm;
+    std::shared_ptr<WhenPool> pool;
     /// The instance, when the condition belongs to one: its program and its condition graph.
     // program-holder-exempt: kept-by-another-root -- an instance's program belongs to the
     // context, which pins it for its own lifetime (rule_templates.cpp).
@@ -394,18 +435,18 @@ struct WhenCall {
     std::string name;
 };
 
-/// Takes a condition VM's lock. The condition runs inside a native operator, inside a GC region,
-/// and a worker that waits there for a VM another worker is asking announces the wait
-/// (`camel/core/mm/blocking.h`), the way a wait for the rule registry does (`rule_templates.cpp`):
-/// the collector is not held back for as long as the wait lasts.
-std::unique_lock<std::recursive_mutex> lockWhenVM(const WhenCall &call) {
-    std::unique_lock<std::recursive_mutex> lock(call.vm->mutex, std::defer_lock);
-    {
-        mm::BlockingWaitScope wait;
-        lock.lock();
-    }
-    return lock;
-}
+/// A VM taken from a pool for one condition or action block call and returned when the call ends.
+/// The pool's mutex is not held while the call runs; only the call's own VM is.
+struct WhenLease {
+    explicit WhenLease(const WhenCall &call) : pool(call.pool), vm(pool->take()) {}
+    ~WhenLease() { pool->put(std::move(vm)); }
+    WhenLease(const WhenLease &)            = delete;
+    WhenLease &operator=(const WhenLease &) = delete;
+
+    std::shared_ptr<WhenPool> pool;
+    std::shared_ptr<WhenVM> vm;
+    WhenVM *operator->() const { return vm.get(); }
+};
 
 /// A node handle for a parameter of a condition: it names the transaction the writings belong to,
 /// which is the only way a handle can be in a draft.
@@ -652,17 +693,20 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
     // instance's condition is a graph the context published, with no function value behind it: what
     // it captured was bound when the instance was made (`when` is null there).
     const slot_t result = [&]() -> slot_t {
-        // The VM is the compiled set's, and a worker of the run may be asking another rule of the
-        // same set at the same time: the lock lets one call run on it at a time (`WhenVM`).
-        const auto vmLock = lockWhenVM(call);
+        // This call runs on a VM of its own, taken from the set's pool and returned at the end;
+        // another worker asking a rule of the same set runs on another VM of the pool, not behind
+        // this one.
+        const WhenLease lease(call);
         try {
             if (when != nullptr) {
-                return call.vm->pass->callFunction(when, args);
+                return lease->pass->callFunction(when, args);
             }
-            // The graphs of a program are read and written by the node VM (its value slots), so it
-            // takes them without `const`; an instance's condition graph is the context's, and the
-            // VM's lock is what keeps two calls off it at once.
-            return call.vm->pass->callGraph(
+            // The node VM reads the graph it runs -- its layout, its ports and its values -- and
+            // writes no value slot of it; what it fills lazily is the plan its frame layout keeps,
+            // filled once and published under the plan store's own lock (`exec_plan_store.cpp`).
+            // So the graph is taken without `const` for that plan cache, not because the call
+            // writes the graph.
+            return lease->pass->callGraph(
                 whenProgram,
                 const_cast<camel::runtime::GCGraph *>(whenGraph),
                 args);
@@ -767,15 +811,15 @@ callAction(const WhenCall &call, const camel::runtime::Match &match) {
     }
     slot_t result = 0;
     {
-        // The VM is the compiled set's: two workers can run the set's action rules at once, and the
-        // lock lets one block run on it at a time (`WhenVM`).
-        const auto vmLock = lockWhenVM(call);
+        // Two workers can run the set's action rules at once: each block runs on a VM of its own,
+        // taken from the set's pool and returned when the block ends.
+        const WhenLease lease(call);
         try {
             // A fault of the block does not end the run: the scope describes it instead of
             // recording it, and the application is dropped with the diagnostic's text as its
             // reason.
             camel::core::error::DescribedFaultScope described;
-            result = call.vm->pass->callFunction(block, args);
+            result = lease->pass->callFunction(block, args);
         } catch (const camel::core::error::Diagnostic &d) {
             if (camel::core::error::isIsolatedFault(d)) {
                 outcome.reason = d.message.empty() ? std::string("its block faulted") : d.message;
@@ -1024,7 +1068,7 @@ const std::vector<camel::runtime::Rule> &instanceRules(
             std::shared_ptr<WhenCall> call;
             if (instance.when != nullptr) {
                 call              = std::make_shared<WhenCall>();
-                call->vm          = std::make_shared<WhenVM>(ctx);
+                call->pool        = std::make_shared<WhenPool>(ctx);
                 call->program     = instance.program;
                 call->graph       = instance.when;
                 call->own         = instanceWhenParams(instance);
@@ -1207,18 +1251,12 @@ class CompiledRuleSets {
     std::map<uint32_t, std::vector<camel::runtime::Rule>> values_;
 };
 
-/// The table a context compiled its engine rules into, made on the first ask. The first ask of a
-/// context comes from a worker of the program's run, and two chains can reach it together, so the
-/// slot is read and filled under a lock; a worker that waits announces the wait like one that
-/// waits for the table itself.
+/// The table a context compiled its engine rules into, made on the first ask. The table belongs to
+/// the context, and the context makes its one table under its own library-state lock: two workers
+/// of one context asking together receive the same table, and a worker of another context is not
+/// held back by this one's first ask.
 CompiledRuleSets &compiledRuleSetsOf(Context &ctx) {
-    static std::mutex making;
-    auto lock                   = lockCompiledRules(making);
-    std::shared_ptr<void> &slot = ctx.libraryState("rewrite.compiled_rules");
-    if (slot == nullptr) {
-        slot = std::make_shared<CompiledRuleSets>();
-    }
-    return *static_cast<CompiledRuleSets *>(slot.get());
+    return ctx.libraryTable<CompiledRuleSets>("rewrite.compiled_rules");
 }
 
 /// The key a rule-value set is compiled under: what each value stands for, in the order the array
@@ -1270,7 +1308,7 @@ std::string ruleSetKey(Context &ctx, ArgsView &norm, size_t argument) {
 std::vector<camel::runtime::Rule> buildEngineRules(
     Context &ctx, const camel::runtime::Program *program, ArgsView &norm, size_t argument) {
     std::vector<camel::runtime::Rule> out;
-    auto vm            = std::make_shared<WhenVM>(ctx);
+    auto pool          = std::make_shared<WhenPool>(ctx);
     uint16_t next      = 1;
     // The rule set is an array, or the single rule a one-rule `Rule` parameter carries.
     const bool single =
@@ -1439,7 +1477,7 @@ std::vector<camel::runtime::Rule> buildEngineRules(
         if (rule->when() != nullptr || rule->action()) {
             call       = std::make_shared<WhenCall>();
             call->rule = std::make_shared<HeldRule>(rule, "rewrite.rule");
-            call->vm = vm;
+            call->pool = pool;
         }
         // A rule value is compiled once: an engine call that comes after the one that compiled it
         // reads what that one made, whatever program it is applying the rule to.
@@ -3752,7 +3790,7 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             call->rule = std::make_shared<HeldRule>(
                 const_cast<RuleObject *>(ruleNow()),
                 "rewrite.whyNotRule");
-            call->vm = std::make_shared<WhenVM>(ctx);
+            call->pool = std::make_shared<WhenPool>(ctx);
         }
         const camel::runtime::RuleSource source =
             sourceOf(*ruleNow(), 1, call, ownerOf(ctx, ruleNow()->lhs()));
@@ -6803,7 +6841,7 @@ void checkGenericRule(
         std::shared_ptr<WhenCall> call;
         if (instance.when != nullptr) {
             call              = std::make_shared<WhenCall>();
-            call->vm          = std::make_shared<WhenVM>(ctx);
+            call->pool        = std::make_shared<WhenPool>(ctx);
             call->program     = instance.program;
             call->graph       = instance.when;
             call->own         = instanceWhenParams(instance);
@@ -6960,7 +6998,7 @@ slot_t checkRules(ArgsView &with, ArgsView &norm, Context &ctx, bool over) {
             ruleRoot   = std::make_shared<HeldRule>(made, "rewrite.checkRule");
             call       = std::make_shared<WhenCall>();
             call->rule = ruleRoot;
-            call->vm   = std::make_shared<WhenVM>(ctx);
+            call->pool = std::make_shared<WhenPool>(ctx);
         }
         const RuleObject *rule = ruleRoot ? ruleRoot->getAs<RuleObject>() : made;
         // The rule object is read now and not again: a function runs below, and objects move.

@@ -5117,7 +5117,10 @@ a79345559738a40d ok test/cases/modules/resources/names.cml
 3a238a3aa901c7a4 ok test/cases/modules/resources/var_handle_identity_clause.cml
 b896a6990d9d16dd ok test/cases/modules/resources/var_handle_object_cell_promise.cml
 7756ff0f04435b7a ok test/cases/modules/resources/var_handle_two_writes.cml
+7754b95819da5ceb ok test/cases/modules/rewrite_function/action_applies_another_set.cml
+e26da2ceaebae061 ok test/cases/modules/rewrite_function/action_each_reapplies.cml
 7a65008141930652 ok test/cases/modules/rewrite_function/apply.cml
+9702a6060b701c1d ok test/cases/modules/rewrite_function/mutual_rule_actions_refused.cml
 8ca3c342160f4a00 ok test/cases/modules/rewrite_function/ordered.cml
 1317fc7f679c61bf ok test/cases/modules/rewrite_function/ordered_explain.cml
 51514d3d1a663755 ok test/cases/modules/rewrite_function/ordered_type_error.cml

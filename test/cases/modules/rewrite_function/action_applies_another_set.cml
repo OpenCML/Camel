@@ -1,0 +1,59 @@
+// The action block of one worker's rule applies a different rule set inside the rewrite while the
+// other worker applies that set to a function of its own: `outer_bump`'s block asks for
+// `inner_bump` on `innerA`, and the odd rounds ask for `inner_bump` on `innerB`. The block reads
+// the answer of its application, so a block that did not run the set would answer the matched root
+// instead of its argument.
+//
+//   inner_bump: (x + 0) -> x + 10
+//   outer_bump: (x + 1) -> x when inner_bump(innerA) answers 13, else x + 1
+//
+// `each` keeps the rounds' answers in index order, so nvm, fvm, jit and prl answer the same list.
+
+import { is_constant } from graph
+import { rewrite } from rewrite
+
+rule inner_bump(x: int) when is_constant(x) {
+    x + 0 => x + 10
+}
+
+func nested_bump() => int {
+    let p = innerA
+    match p->rewrite<[inner_bump]> {
+        case error e => 0
+        case g => g(0)
+    }
+}
+
+rule outer_bump(x: int) when is_constant(x) {
+    { let m = x + 1; m } => edit {
+        if nested_bump() == 13 then { x } else { m }
+    }
+}
+
+func targetA(a: int) => int {
+    let c = 5
+    return c + 1
+}
+
+func innerA(a: int) => int {
+    let k = 3
+    return k + 0
+}
+
+func innerB(a: int) => int {
+    let j = 7
+    return j + 0
+}
+
+func main() sync {
+    let answers = each for k in 0 .. 8 do {
+        if k % 2 == 0 then {
+            let g = targetA->rewrite<[outer_bump]> !! targetA
+            g(1)
+        } else {
+            let g = innerB->rewrite<[inner_bump]> !! innerB
+            g(1)
+        }
+    }
+    println(answers)
+}

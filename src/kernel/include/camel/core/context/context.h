@@ -8,6 +8,7 @@
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/graph_id.h"
+#include "camel/core/mm/blocking.h"
 #include "camel/core/slot.h"
 #include "camel/core/source/manager.h"
 #include "camel/core/tag_param_type.h"
@@ -690,6 +691,25 @@ class Context : public std::enable_shared_from_this<Context> {
     std::shared_ptr<void> &libraryState(const std::string &key) {
         std::lock_guard lock(libraryStateMutex_);
         return libraryState_[key];
+    }
+
+    /**
+     * The table a library keeps under `key`, made on the first ask. Two workers of one context can
+     * ask together, so the slot is read and filled under the context's library-state lock, with
+     * the wait announced; a table that already exists is returned as it is. `T` is the library's
+     * own type, a default-constructed table; what the table does is the library's.
+     */
+    template <typename T> T &libraryTable(const std::string &key) {
+        std::unique_lock<std::mutex> lock(libraryStateMutex_, std::defer_lock);
+        {
+            camel::core::mm::BlockingWaitScope wait;
+            lock.lock();
+        }
+        std::shared_ptr<void> &slot = libraryState_[key];
+        if (slot == nullptr) {
+            slot = std::make_shared<T>();
+        }
+        return *static_cast<T *>(slot.get());
     }
 
     /**
