@@ -188,7 +188,7 @@ struct BlockEffectOrder {
 
 } // namespace
 
-void Builder::orderEffectsOnOneResource() {
+void Builder::orderEffectsOnOneResource(const std::vector<ModuleUnit *> &units) {
     // Design principles 3.3: "同一资源自动有序" -- within one function body, effects that really
     // run and reach one resource run in the order they are written, and the compiler writes the
     // edge between them. A write and a later write, and a write after an earlier read, keep their
@@ -208,13 +208,12 @@ void Builder::orderEffectsOnOneResource() {
     // It runs after the effect analysis settles the inferred resources: a call's resources are the
     // ones its callee settled at, so the pairs can only be read once every body is built and the
     // measurements agree.
-    for (const ModuleUnit *unit : program_->unitOrder_) {
+    for (const ModuleUnit *unit : units) {
         for (const compile_graph_ptr_t &graph : unit->builtBodies) {
             orderEffectsOnOneResourceIn(graph.get());
-            // The set is filled while bodies are lowered and read only by the pass above, so it is
-            // emptied as soon as the graph is ordered: the next graph's nodes are not this one's
-            // blocks, and no key of a finished block may be read a second time.
-            effects().blockTailEffects().clear();
+            // The tails are kept by graph, and the graph is ordered once: its entry is no longer
+            // read after this pass.
+            effects().blockTailEffectsFor(graph.get()).clear();
         }
     }
 }
@@ -224,6 +223,16 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         return;
     }
     const auto &draft = graph->transaction().graph();
+    const auto &blockTails = effects().blockTailEffectsFor(graph);
+    // The block ends at the result of its last statement; a statement of a nested block that
+    // shares the region is followed by the outer block's later statements, so the last one wins.
+    // A node the last statement only hands back was made earlier and does not move that end.
+    std::unordered_map<uint32_t, draft_node_ref_t> blockTail;
+    for (const auto &[tailRegion, candidates] : blockTails) {
+        if (!candidates.empty()) {
+            blockTail.emplace(tailRegion, candidates.back());
+        }
+    }
     // The block an effect is written in decides which effects it is ordered with: an arm and a
     // part of a loop separate blocks, and the regions that only annotate where a node came from
     // are looked through (the notion the seal check and the layout use).
@@ -486,11 +495,11 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             const node_handle_t source = draft.ref(from);
             // The block's last effect runs after everything else the block wrote, whatever order
             // the two nodes were recorded in: the direction here is the block boundary's, and the
-            // node ids are not a second answer to it. Only the block the tail belongs to asks
-            // this, so an arm's last statement is not reordered against the block around it.
-            const auto tailOfBlock = effects().blockTailEffects().find(from);
-            if (tailOfBlock != effects().blockTailEffects().end() &&
-                tailOfBlock->second == blockRegion) {
+            // node ids are not a second answer to it. Only the node that ends the block is asked,
+            // so an arm's last statement is not reordered against the block around it and an
+            // expansion's earlier statement is not a second tail.
+            const auto tailOfBlock = blockTail.find(blockRegion);
+            if (tailOfBlock != blockTail.end() && tailOfBlock->second == from) {
                 // A data path between the two says the order already, and one in either
                 // direction means an edge added here would be a cycle.
                 if (hasDirectDataDependency(target, source) || dataPathReaches(target, source) ||

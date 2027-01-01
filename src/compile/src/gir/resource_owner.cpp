@@ -278,6 +278,41 @@ runtime::ResourceOwner Builder::resourceOwner() {
         return std::nullopt;
     };
 
+    // A graph of another unit that has already settled answers with the summary its own unit
+    // took: the body is not entered again, and the result's origin and allocation come with the
+    // summary. A graph of the caller's own group is still measured through its body, because the
+    // group settles as one unit and the bodies of its members are read together.
+    owner.cachedFootprint =
+        [this, builderOf](const graph::Graph &graph) -> std::optional<runtime::GraphFootprint> {
+        if (program_ == nullptr) {
+            return std::nullopt;
+        }
+        DraftGraphBuilder *builder = builderOf(graph);
+        if (builder == nullptr) {
+            return std::nullopt;
+        }
+        const auto owned = program_->rootSubGraphOwners_.find(builder);
+        if (owned == program_->rootSubGraphOwners_.end() || owned->second == nullptr) {
+            return std::nullopt;
+        }
+        const ModuleUnit *here = currentUnit();
+        if (here == nullptr || here == owned->second) {
+            return std::nullopt;
+        }
+        const auto &groups     = effects().unitGroupOf_;
+        const auto calleeGroup = groups.find(owned->second);
+        const auto hereGroup   = groups.find(here);
+        if (calleeGroup == groups.end() || hereGroup == groups.end() ||
+            calleeGroup->second == hereGroup->second) {
+            return std::nullopt;
+        }
+        const auto found = effects().unitFootprints_.find(builder);
+        if (found == effects().unitFootprints_.end()) {
+            return std::nullopt;
+        }
+        return found->second;
+    };
+
     owner.moduleVariable = [this, builderOf](
                                const graph::Graph &graph,
                                runtime::gc_node_ref_t node) -> std::optional<std::string> {

@@ -50,7 +50,7 @@ namespace sem = camel::core::sem;
 
 namespace camel::compile::gir {
 
-void Builder::layRegionWriteEdges() {
+void Builder::layRegionWriteEdges(const std::vector<ModuleUnit *> &units) {
     // Each region's exit holds one `GATE` (design principles 3.1): its first input is the value
     // the region hands out, and the rest are the nodes of the region that are inferred to write an
     // external resource or a handle (an operator, a call, a branch and a loop alike), whether or
@@ -96,7 +96,7 @@ void Builder::layRegionWriteEdges() {
     // names a node of another type
     // (`test/cases/compile/transforms/chain_place_after_a_branch.cml`).
     effects().regionWrites().clear();
-    for (const ModuleUnit *unit : program_->unitOrder_) {
+    for (const ModuleUnit *unit : units) {
         for (const compile_graph_ptr_t &graph : unit->builtBodies) {
             effects().regionWrites().clear();
             DraftGraphBuilder *body = graph.get();

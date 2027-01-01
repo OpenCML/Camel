@@ -1,0 +1,7 @@
+// A module that imports the one importing it back: `ping` reaches the console only through
+// `pong` in the other module, and the two call each other across the import cycle.
+import b
+
+export func ping(n: int) => int sync {
+    return if n <= 0 then 0 else b::pong(n - 1)
+}
