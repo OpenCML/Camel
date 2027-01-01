@@ -724,3 +724,6 @@
 ## 2027-01-02T01:55+08:00 434 重起（job `20270101-151818-8dbcd017`，pin `8dbcd017ff`）；46ada 50× = 2/50 同签名 → 既有、不拦发布
 - 434 重起：job `20270101-151818-8dbcd017`（23:18:18；pin `8dbcd017ff49d50ebb131e66de88503946cb8cf2`；seat 树净、祖先含 `47e4f889e9`(1442)、`33ec49b30e`(1370) rc=0；默认 daily-all、不接 daily431；`promote.mjs start --publish --tip 8dbcd017ff`；worker.log `D:\Temp\camel-gate-state\promotion\20270101-151818-8dbcd017\worker.log`）。434 期间批二十一照常合。
 - **46ada71aec 重建 + boxOf 50 连跑（seat-1）**：安装 `/home/zjwei/retained/merge-seat-1-3550450849/latest`（Release，revision=46ada71aec9e…，15:15:17Z，51 caches，纯构建 120.7s）。同命令 50 次：**ok=48 bad=2**（run10、run39，rc=134 SIGABRT），签名同前（`state/module.cpp(74) boxOf ... box != nullptr`；`1 40\n7 50` 后；栈 `state.cmo`→`FastVMSchedPass`→`PrlSchedPass`）→ **develop 46ada 上同签名红过（2/50）→ 按 D-0101-79/80 可认领到 1438（既有）、不拦 434 发布**；434 自身红表若出 boxOf 仍按 D-140 照拒。日志 `D:\Temp\merge-seat-1\fail434logs\prl50-46ada.txt`。`retain-promotion` 收安装与 `host-slots` self-test 正在做。
+## 2027-01-02T01:58+08:00 批二十一 = 8 条（加 1444）；1440 段一 → 批二十二
+- 批二十一：1391、1398、1399、1401+1413、1299、1422、1411、1444；等 1411 读数齐即起；1440 段一落批二十二（不占 21 名额）；1445（乙）未齐 → 批二十二。
+- 434 重起 job `20270101-151818-8dbcd017` 跑中（23:18 起，pin `8dbcd017ff`）；`46ada` 50× 同签名红 2/50 → 可认领 1438、不拦发布。

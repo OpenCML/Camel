@@ -1275,3 +1275,10 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T00:25+08:00 D-0101-75：1451 先于 1452；1392 两例须发布构建按名拦
 - 1451（编辑块提交被拒在 fvm/jit/prl 崩）排 1452 前；拒绝须一条按名错误、不能崩。1451 done 已改：四后端编辑块提交拒例绿。
 - pack-params 次序：1445 → 1451 → 1392 → 1452（1392 的"同资源两访问未排先后"例依赖拒绝不崩）。
+## 2027-01-02T01:58+08:00 1444（甲）交回 `c794b7d64d` → 批二十一第 8 条；1447 起（六项先，⑥等 1434）
+- `lane/C-1216-1444-borrowed-return-retain`@`c794b7d64d`（底 `9e1df02a5e`，一笔；src 只 `exec_plan.cpp` +12/−11，净 +1；树净未推；merge-tree 对 `6deb4db1fc` exit 0——现尖只多 docs）。
+- 修：`plan->tailReturnMayBeBorrowed` 挪到 `planStorageReuse(...)` 之后（`refBorrowedAt` 由它/`planRefRows` 填）；`retainBorrowedGraphReturn` 不再提前返回。
+- 例先红（底树 `9e1df02a5e` 的 retained 构建；四后端×两模式）：闭包捕获原样返回（`make(1)`→`get` 捕获→`var b=get(1)`→`touch(b)` 写）、分支一臂返回、循环元素返回：全红（`a [1,9,3]` 应 `[1,2,3]`）；trailing `with` 捕获：count 四后端红、mark-sweep 四后端绿；声明式 `with <a:int[]>` 基上绿（阳性对照）。旧 `returned_values.cml` 测不出（只读/比较，未交给会原地写的 `var` 形参）。
+- 例后绿：新 `test/plans/feat/consistency/borrowed_returns.plan.toml` 5 例×2 模式（每条四后端）run `20270101_231522_46752_xswh` 40/40 PASS；`-Changed -ChangedBase 9e1df02a5e -Backends all` run `20270101_231617_42556_xgm4` 2398=2375/0/23 **NEW 0**；ast-hashes 0（+5）、guards 0；R29 无改期望；R30 不在 compile、一处算、无旧路；850 的 296 红待 850 换底到含 1444 的尖再重扫（不在本卡）。
+- **批二十一 = 8 条**：1391、1398、1399、1401+1413、1299、1422、1411、1444（1442 已落、1455 已落）；**1440 段一 → 批二十二**（c1b rebase 重取后交回）。
+- **1447 起**（reds-448，枝 `lane/C-1216-1447-audit-seven` 自现尖 `d5e0722c32`）：七项先做 ①②③④⑤⑦；**⑥ `jvp.cpp holdsADifferentiable` 等 1434 落点**（1434 在改 jvp.cpp）；六项完 1434 未落则报协调者定。
