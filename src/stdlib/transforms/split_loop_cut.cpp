@@ -442,34 +442,6 @@ bool readLoopStates(
     return true;
 }
 
-/// Whether the graph was lifted from a source that calls itself. The tail-recursion rewrite of such
-/// a function is a loop (`tail_loop.h`) and the lift cuts that loop; its round calls the function
-/// value the recursion walks (the graph's parameter), and the recursion's linear half is not the
-/// cut's to carry.
-bool liftedFromRecursion(const rt::GCGraph &function, const rt::Program *program) {
-    if (program == nullptr || !rt::isValid(function.lineage())) {
-        return false;
-    }
-    const rt::GCGraph *source = program->graph(function.lineage());
-    if (source == nullptr) {
-        return false;
-    }
-    for (const gc_node_ref_t ref : source->view().nodes()) {
-        if (source->view().kindOf(ref) != camel::graph::NodeKind::Func) {
-            continue;
-        }
-        if (source->calleeGraphOf(ref) == source) {
-            return true;
-        }
-        if (const camel::core::SymId name = source->calleeNameOf(ref);
-            name != camel::core::kEmptySym &&
-            program->calleeOfName(program->rootTable(), name) == source) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /// Reads the loop the exit is, or says at the node why this loop is not the shape the cut handles.
 /// Every refusal here names what is missing rather than saying "not supported": a loop that is
 /// lifted but not cut is a reading of its own (`skip=loop ... why=`), and the next cell of the cut
@@ -842,18 +814,10 @@ bool readLoopCut(
     // tangent side reads: the backward round reads that tangent as the call of the call's own
     // linear half, `lin`. The forward round's tape carries the call's copy, which answers
     // `(result, lin)`, so the two halves agree on one field -- the call is taped like any other
-    // value the forward round computes, and its linear half is `member 1` of that field.
-    //
-    // The loop a tail recursion was rewritten into (`tail_loop.h`) is not cut through the call of
-    // the function value the recursion walks: that value is the graph's own parameter, the round
-    // has no linear half of it to carry, and the second half refuses the call (`a linear half`) as
-    // it does in the source. The lift's value half answers for the loop's values, not for the
-    // recursion's linear half.
-    const bool recursionLoop = liftedFromRecursion(*function, program);
+    // value the forward round computes, and its linear half is `member 1` of that field. A call
+    // through a function value whose code the graph cannot name has no callee to take the half
+    // from; it is refused by name here, before the tape is built around a half the cut cannot make.
     for (gc_node_ref_t ref : tangentInside) {
-        if (recursionLoop) {
-            break;
-        }
         const gc_node_ref_t call = pairTangentReadOf(*function, program, ref);
         if (call == rt::kInvalidNodeRef ||
             std::find(cut.tape.begin(), cut.tape.end(), call) == cut.tape.end()) {
@@ -863,6 +827,11 @@ bool readLoopCut(
             continue;
         }
         if (Type *lin = linearHalfTypeOf(*function, program, call); lin != nullptr) {
+            if (linearHalfCarriedByCut(*function, program, call) == nullptr) {
+                return refuse(
+                    "a call the round reads has no linear half: the function value it "
+                    "names has no code the cut can read");
+            }
             cut.linearCalls[call] = lin;
         }
     }

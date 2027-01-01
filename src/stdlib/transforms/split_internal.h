@@ -333,6 +333,14 @@ calleeTypeOfCall(const rt::GCGraph &graph, const rt::Program *program, gc_node_r
 /// backward half, `(tangents) => tangent`. Null when the call has no linear half.
 Type *linearHalfTypeOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t call);
 
+/// The linear half of a call whose tangent a cut reads, or null when the cut cannot carry it:
+/// the call has no linear half, or the function value it names has no code the graph can read.
+/// A call to a graph the cut can name has code; a call through a value whose code is unknown has
+/// only a signature, and its linear half would be `split` of a value the cut has not read. The
+/// callers refuse such a call by name instead of recording a half they cannot build.
+Type *
+linearHalfCarriedByCut(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t call);
+
 /// Whether a call to `calleeType` answers in the pair form `(R, Tangent<R>)` rather than the
 /// component-wise form a result that holds a function lifts to.
 bool callAnswerIsPairForm(const camel::core::type::FunctionType *calleeType);

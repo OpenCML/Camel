@@ -3002,6 +3002,7 @@ a925f1af87cc2ae7 ok test/cases/compile/transforms/struct_member_by_index.cml
 e8132e6f2f7ee851 ok test/cases/compile/transforms/sum_axis_in_a_training_step.cml
 a97232a572e4eea1 ok test/cases/compile/transforms/sum_axis_lane_derivative.cml
 8195523e2ab286cc ok test/cases/compile/transforms/tail_recursion_branch_gradient.cml
+6c531712317ebeb2 ok test/cases/compile/transforms/tail_recursion_function_value_loop_call.cml
 197139d788e59ffa ok test/cases/compile/transforms/tail_recursion_scalar_gradient.cml
 f13b0e60486460b9 ok test/cases/compile/transforms/tail_recursion_tensor_gradient.cml
 60aa9f19e0349e74 ok test/cases/compile/transforms/tangent_of_a_pack_keeps_every_parameter.cml

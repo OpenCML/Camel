@@ -259,3 +259,12 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_output_contains = ["400.0", "(684.0, 0)"]
 expect_output_not_contains = ["split has no rule for this function", "does not carry the linear half", "split does not build this function"]
+
+[[tests]]
+name = "loop_gradient.tail_recursion_function_value_loop_call_is_refused"
+desc = "A tail-recursive function that takes a function value and also calls an ordinary differentiable helper (`go(f, n, v)` with `f(t) = 0.5 t + 1` and `bump(t) = 2 t^2`): the loop cut carries the helper's linear half but has no code for the function value `f`, so it refuses the call by name instead of recording a half of a call it cannot build. The refusal names the lifted function and `split has no rule for this function`."
+case = "../../../cases/compile/transforms/tail_recursion_function_value_loop_call.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 1
+expect_stderr_contains = ["split has no rule for this function", "\"function\":\"jvp_of_go<pure>$spec0\""]
