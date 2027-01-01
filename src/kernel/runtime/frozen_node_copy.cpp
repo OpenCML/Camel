@@ -96,7 +96,7 @@ nodePayload(GraphDraft &owner, const GCGraph &source, gc_node_ref_t ref, const G
 
 DraftNodeInit nodeInit(
     const GCGraph &source, gc_node_ref_t ref, const GCNode *node, gc_slot_idx_t dataIndex,
-    std::vector<std::byte> payload, uint32_t region) {
+    std::span<const std::byte> payload, uint32_t region) {
     return DraftNodeInit{
         .dataIndex    = dataIndex,
         .dataType     = nodeType(source, node),
@@ -106,7 +106,7 @@ DraftNodeInit nodeInit(
         .permissions  = source.nodePermissions(ref),
         .attrs        = source.nodeAttrs(ref),
         .region       = region,
-        .payload      = std::move(payload),
+        .payload      = payload,
     };
 }
 

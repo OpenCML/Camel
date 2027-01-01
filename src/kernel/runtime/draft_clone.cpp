@@ -297,7 +297,8 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
         CAMEL_LOG_INFO_S("DraftClone", "Clone remapped inputs for sourceRef={}.", sourceRef);
 
         CAMEL_LOG_INFO_S("DraftClone", "Clone payload for sourceRef={}.", sourceRef);
-        std::vector<std::byte> payload =
+        // The bytes live until the node is made: `DraftNodeInit` reads the payload it is given.
+        const std::vector<std::byte> payload =
             frozen::nodePayload(owner, *sourceGraph, sourceRef, sourceNode);
         CAMEL_LOG_INFO_S(
             "DraftClone",
@@ -315,13 +316,8 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
             sourceRef,
             mappedDataIndex);
 
-        DraftNodeInit init = frozen::nodeInit(
-            *sourceGraph,
-            sourceRef,
-            sourceNode,
-            mappedDataIndex,
-            std::move(payload),
-            0);
+        DraftNodeInit init =
+            frozen::nodeInit(*sourceGraph, sourceRef, sourceNode, mappedDataIndex, payload, 0);
         CAMEL_LOG_INFO_S("DraftClone", "Clone addNode for sourceRef={}.", sourceRef);
         const gc_node_ref_t clonedId = owner.addNode(init);
         CAMEL_LOG_INFO_S(

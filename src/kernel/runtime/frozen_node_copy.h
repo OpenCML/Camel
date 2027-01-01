@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -49,9 +50,10 @@ std::vector<std::byte>
 nodePayload(GraphDraft &owner, const GCGraph &source, gc_node_ref_t ref, const GCNode *node);
 
 /// The node the copy makes. Everything the node carries is the frozen source node's; the region it
-/// stands in is the copy's.
+/// stands in is the copy's. `payload` is only read while the node is made: the caller keeps the
+/// bytes it came from alive until `addNode` has returned.
 DraftNodeInit nodeInit(
     const GCGraph &source, gc_node_ref_t ref, const GCNode *node, gc_slot_idx_t dataIndex,
-    std::vector<std::byte> payload, uint32_t region);
+    std::span<const std::byte> payload, uint32_t region);
 
 } // namespace camel::runtime::frozen
