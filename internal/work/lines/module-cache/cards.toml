@@ -25,11 +25,6 @@ do = "缓存记录解码一次、两路共用（D-1231-176）：读记录时一�
 done = "四例（枚举变体形状、operator 默认值、聚合常量类型、标签资源事实）先写：改坏一条记录，首次重编覆盖、二次命中；命中一单位每行只解码一次（计数探针，不留产品）；热命中毫秒不慢于 1291 前（报两数）；本文件净行数为负（收回 1291 净增 400 行）；-Changed 对 430 NEW 0；规则 29/30/guards/AST/traces/树净/底尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1370"
-do = "缓存命中与现编不同（D-1231-185，独立于 1354）：430/429 清 __cmc__ 跑 placement 首跑绿写缓存，二次 placement/supported 即红（TagArgumentNotConstant tiles::gpu(0)）；429 同红=老缺陷、不挡 431。查读侧缺什么；依赖按模块名与内容记（现按绝对路径→标准库从未真命中）；量 51 模块几个真命中。"
-done = "命中读侧根因写清；依赖改按模块名+内容记、预生成缓存真命中；51 模块真命中数前后各报；四后端/点名计划绿；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree；先于 1364 整理。"
-
-[[card]]
 id = "C-1216-1409"
 do = "记录写被调图的事实本身：四项（external/writesVariables/mayFault/mayNotTerminate）+链位+足迹，由算它的函数直接写出、读回即同一份事实，不另立缩写；格式直接升版、不留旧读法；命中单元用这些事实定序/结算，不建体不重算（1405 余项 D-0101-26）；命中无事实时调用处按读写一切。"
 done = "冷/热两编同图同边同输出例四后端绿；命中无体单元用记录事实接进 layRegionWriteEdges/settleEffects；命中无事实按读写一切；点名计划四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数；随 1437 后。"

@@ -961,3 +961,10 @@
 - **④ 现状（=② 实例归属）**：同尖同安装，预生成 `graph.cmc` 与 unit_graphs 临时程序写的 `graph.cmc` 同大小 105057、不同 sha；只有 unit_graphs 改它 → 正测"两入口×两后端四份"定位到记录哪一节；修完另起一笔。→ 开 `C-1216-1437`（module-cache，stream-s3-fuse 继续）。
 ## 2027-01-01T22:18+08:00 D-0101-64：1409 并进"记录写事实本身"，排 1437 后
 - 1409 卡面改为：记录带被调图的事实（四项+链位+足迹，由算它的函数直接写出、读回同份、不另立缩写；格式升版、不留旧读法）；命中单元用事实定序/结算；命中无事实按读写一切；`after` 改 1437。写记录与 1409 是同一件事。
+## 2027-01-01T22:23+08:00 关卡 C-1216-1370（33ec49b30e）：批二十单独落 33ec49b30e（1370 尖 eab9cb072f；写侧①dc251ace7e整份写/拒写、删 declarationOnly）；命中态绿；安装 51 份整份；-Changed/GPU 计划读数后补；②③④ 1437
+
+## 2027-01-01T22:50+08:00 批二十落 `33ec49b30e`；1370 关
+- 批二十 = 1370 单独：落点 `33ec49b30e`（父 `4552973820` p1、批 `3c9f1109ab` p2；批合并 p2=`eab9cb072f` 1370 尖、p1=`01baa35f93`；`merge-base --is-ancestor eab9cb072f 3c9f1109abfe` rc0、`3c9f1109abfe`∈落点 rc0；整树 `ced5d0ed124f`）；16 文件 +1278/−193（builder_cache.cpp 915 行、const_eval_call.*、module-cache 测试）。
+- 1370 关（`33ec49b30e`）：① `dc251ace7e` 写整份或拒写、`declarationOnly` 删、W1 保留；命中态 `placement_fact` 15 行、`shared_unit_programs` 21/21、`module_cache_readback` 4/4、GPU 9 例 rc=0、guards 0、install 51 份整份；`-Changed`（基 4058e1c52f）与 GPU 计划两遍读数 stream-s3-fuse 后补（若 NEW 属缓存/写侧引出 → 报我，434 前处理）。
+- ②③④（graph.cmc 同大小不同 sha=实例归属；指纹名+相对路径；四份逐字节+51 份 sha）→ `1437`（stream-s3-fuse 继续）；`1409` 记被调图事实（四项+链位+足迹）排 1437 后。
+- **434 改为等 1438（boxOf 臂等 PICK 修复）落点（批二十一）再起**（D-0101-62 底也红=主线新崩溃）。

@@ -515,3 +515,6 @@
 ## 2027-01-01T22:20+08:00 1422 交回（收尾即停）；1436 记录
 - `C-1216-1422`：`61c0f0ac83`（底 128b8ccbdd，只 loop_frame.h +9/−7）；Debug 7/7、四后端 4/4、-Changed 2213=2190/0/23 NEW 0、guards 0、traces 0、AST pass、树净、merge-tree rc0 → 批二十一候选（详见 defects 同日条）。
 - `--gc kind=count --gc-check counts` 退出 SIGSEGV 为旧有（650fb5acd4 同崩）→ 记 defects `C-1216-1436`，不属 1422。
+## 2027-01-01T22:40+08:00 1436 移入（c1b 认领）；1422 交回
+- `C-1216-1436`（`--gc kind=count --gc-check counts` 退出 SIGSEGV，旧有、非 1422）移入本线，c1b 认领；完成接 R 迁移 `1440`。
+- `C-1216-1422` 交回（`61c0f0ac83`，Debug 7/7、四后端 4/4、-Changed NEW 0、guards/traces/AST 绿、merge-tree rc0）→ 批二十一候选。
