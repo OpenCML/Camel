@@ -5111,6 +5111,7 @@ b896a6990d9d16dd ok test/cases/modules/resources/var_handle_object_cell_promise.
 1317fc7f679c61bf ok test/cases/modules/rewrite_function/ordered_explain.cml
 51514d3d1a663755 ok test/cases/modules/rewrite_function/ordered_type_error.cml
 59bdb4c0025a56c1 ok test/cases/modules/rewrite_function/simp_target.cml
+3834299d8418dc4f ok test/cases/modules/rewrite_function/two_workers_one_rule.cml
 8908c3e14f55095a ok test/cases/modules/rules/abandoned_match.cml
 c9b8e15faa0d2cf7 ok test/cases/modules/rules/abandoned_match_target.cml
 49bfbddc40966437 ok test/cases/modules/rules/accuracy_counts.cml
