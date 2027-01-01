@@ -94,3 +94,12 @@ backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["a [1.0, 2.0, 3.0]", "b [2.0, 4.0, 6.0]"]
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
 expect_output_not_contains = ["GC counts leak:", "GC counts premature:"]
+
+[[tests]]
+name = "loop_collect_copy.full_pipeline_counts"
+desc = "The whole standard pipeline under `--gc kind=count --gc-check counts`. `opt::inline`'s `unfold` metric reads a `Match` record that holds the pack array of arguments, the callee's graph handle, the matched node and the result; the record owns those fields and releases them after the last metric, so every back end reads zero premature and zero leaks while the four lines stay."
+args = ["--gc", "kind=count", "--gc-check", "counts", "${case}", "opt::fold", "opt::cse", "opt::dce", "opt::inline", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["l1 108.0", "l2 108.0", "rounds 3", "residuals [10.0, 2.0, 2.0]"]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["GC counts leak:", "GC counts premature:"]
