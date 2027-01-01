@@ -340,7 +340,6 @@ export const CONTEXT_KEYWORDS = [
         en: 'a body formal: written in a rule\'s parameter table (`body e(s: S, x: X) => S`) or in the block of a `case func` arm of a `match` (`body e(m: Model, d: Batch, k: float) => Model`), declaring the entries and the value of a piece of code; read as a body formal where a name followed by `(` or `=>` stands after `body`, and as an ordinary name everywhere else',
         evidence: [
             'if (allowBody && atWord(0, "body") && peek(1) == TK::Identifier &&',
-            '} else if (atWord(0, "body") && peek(1) == TK::Identifier &&',
         ],
     },
     {
