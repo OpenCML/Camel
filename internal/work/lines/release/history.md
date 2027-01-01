@@ -959,3 +959,7 @@
 ## 2027-01-02T06:45+08:00 D-0102-56：1479 收口、开 1488（frontend-dedup）；1409 换底 916beaae18
 - **D-0102-56**：见 frontend-dedup history 06:45 节（1479 裁：检查器记声明身份、建图器删 ruleCapturesOf、泛型模板各记自己、记录缺=内部错、升格式与 1409 同一次；新卡 C-1216-1488 排 1463 后）。
 - **1409**：换底到 1431 终尖 `503ec1c2b5` → `916beaae18`（6 笔：4 旧+`7f009ddcee` 记录字段/container 8、`916beaae18` 接线）；换底前读数 exit 0/reds 0；终尖 30 点名等槽。**与 1488 的格式对接**：1488 记录随模块进缓存，若需升版与 1409 同一次 → 请 nvm-residual 把 v4/container 8 记录形状（新增字段/版本常量/编解码/旧记录 miss）写给 lane-fmt。
+## 2027-01-02T06:45+08:00 fast-lane 落 `6654cd9756`（fsh-dev 89fafcaf3e；网络工具修法）；批二十九底=6654
+- **fast-lane 守护（pid 45508 `fast-lane.mjs` 06:34:36 自动起 merge-batch）把 `fsh-dev@89fafcaf3e` 收成 `6654cd9756`（06:35）**：p1 `9ff5c6b128` + p2 `89fafcaf3e`；`is-ancestor` 89fa/9ff5/7437/6654 全 rc=0；tip==6654 核过。现尖 `6654cd9756`。内容 = `scripts/lib/git-network.mjs`（挂起修法：对端两分钟无回应放弃、按网络失败重试）+ 其测试（+27/−3）；fsh-dev 现尖即此。
+- **批二十九底 = `6654cd9756`**（候选 rebase 在 7437 的读数等价：6654 只多 docs 与工具两文件、无构建输入；起批前现核 merge-tree rc0 vs 6654）。
+- **438**：仍在 measure（06:36 时 10m13s），pin 7437、log 正常、reports 未出；判词预计 ~06:55–07:00，seat-1 报我+seat-2。
