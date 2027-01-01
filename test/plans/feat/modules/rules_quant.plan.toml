@@ -49,3 +49,16 @@ desc = "The same two subjects with a tolerance under the error the entry above p
 case = "../../../cases/modules/rules/quant_int8_bound_weight.cml"
 args = ["${case}", "--arg", "tol=0.02", "${backend}"]
 expect_stdout_contains = ["bound max_abs_diff=0.023818897637795544 rewrites=1 fired=yes tol=0.02", "bound verdict=FAIL", "captured max_abs_diff=0.023818897637795544 rewrites=1 fired=yes tol=0.02", "captured verdict=FAIL", "projected max_abs_diff=0.023818897637795544 rewrites=1 fired=yes tol=0.02", "projected verdict=FAIL", "projected_bound max_abs_diff=0.023818897637795544 rewrites=1 fired=yes tol=0.02", "projected_bound verdict=FAIL", "verdict=weight_by_name FAIL"]
+
+[[tests]]
+name = "rules.quant_int8_count_check"
+desc = "`quant_int8.cml` under `--gc kind=count --gc-check counts`: the quantize rule has a `with` parameter, so its compiled descriptor is kept for the context's life and outlives the rule value the run compiled it from. The descriptor roots that value, and the compiled rule holds a reference beside the root; when the run's rule argument is released, the value stays alive for the descriptor and the exit count check reports `premature=0 leak=0` instead of tracing a freed rule."
+kind = "behavior"
+case = "../../../cases/modules/rules/quant_int8.cml"
+args = ["--gc", "kind=count", "--gc-check", "counts", "${case}", "--arg", "tol=0.05", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["max_abs_diff=0.023818897637795544 rewrites=1 fired=yes tol=0.05", "matmul_int8 verdict=PASS"]
+expect_stdout_not_contains = ["verdict=FAIL"]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["GC counts leak:", "GC counts premature:"]
