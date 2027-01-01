@@ -43,7 +43,9 @@
  * The block carries no checksum and no authentication of its own: the container that stores it owns
  * those. It also
  * carries no source origins, node names, parameter names or value-move records; those are cold and
- * are not part of the canonical form. A graph's function signature is stored as the index of its
+ * are not part of the canonical form. A region's origin column is written as 0 for the same
+ * reason: a unit body carries its region origins as its own list, and a load with body origins
+ * ignores this column. A graph's function signature is stored as the index of its
  * closed interned form (`FunctionType::closed`) in its unit body's type table: a `TypeId` is a
  * process-local handle and is never written. Every type a block names -- a node's type, a function
  * or closure type, a region's parameter type, a frame slot, the static data type and an operator's
@@ -64,11 +66,18 @@
  * value names a graph of the unit by its unit-local reference token, or a graph the target
  * program's environment tables name by its environment-table key; a reader interns the keys and
  * values into its own registry and rebuilds the set, taking the unit-local graph the load placed
- * and the table entry's graph number -- which the tables name before that graph is bound. A fact
+ * and the table entry's graph number -- which the tables name before that graph is bound. A value
  * whose graph is neither a graph of the unit nor named by the tables refuses the encoding, and a
- * fact whose table key the target program does not know refuses the load. A load with no
+ * value whose table key the target program does not know refuses the load. A load with no
  * `resolveFunctionName` -- a trial load that checks the block in a scratch program holding no
- * tables -- leaves a table-keyed fact's graph unnamed; the load a hit uses names it.
+ * tables -- leaves a table-keyed value's graph unnamed; the load a hit uses names it.
+ *
+ * Node and region attribute sets are written the same way (version 3.7): the ATTR section begins
+ * with the count of distinct sets the block's nodes and regions use, then each set as its entries,
+ * then -- when the block has the attr flag -- the node column, one index per node, zero meaning no
+ * attributes. A region's attr record holds its set's index in that table. Before 3.7 the node
+ * column and the region record held the writing process's interned set number, which named no set
+ * in the reader's process; a reader now interns the sets again in its own process.
  *
  * The static area
  * ---------------
@@ -152,23 +161,24 @@ inline constexpr std::string_view kGraphBlockMagic = "\x89"
                                                      "CGB"
                                                      "\r\n\x1a\n";
 
-/// The block format this build writes and reads. Version 3.6 is the current-column block
+/// The block format this build writes and reads. Version 3.7 is the current-column block
 /// described above; it is not the target block of the graph model's section 4.1. It names types by
 /// local index in its unit body's type table and captures as text. A block written for a unit body
 /// also names its operators by local index in the body's operator URI table; a bare block keeps
-/// the process-local operator id. Version 3.6 writes the declaration facts as their key/value
-/// entries, with graph references as unit-local tokens or environment-table keys, so a reader
-/// rebuilds the set in its own process; before it a block wrote the writing process's interned
-/// set number. Version 3.5 added the enum constant (tag 8) and wrote an empty slot (tag 0)
-/// before the slot's type is read, so an empty slot of any type is carried; version 3.4 let a
-/// function constant (tag 7) name its graph by a by-name static reference entry (its
+/// the process-local operator id. Version 3.7 writes the node and region attribute sets as their
+/// key/value entries and names a set by its index in the block's set table, so a reader rebuilds
+/// the set in its own process; version 3.6 wrote the declaration facts the same way, with graph
+/// references as unit-local tokens or environment-table keys; before it a block wrote the writing
+/// process's interned set number. Version 3.5 added the enum constant (tag 8) and wrote an empty
+/// slot (tag 0) before the slot's type is read, so an empty slot of any type is carried; version
+/// 3.4 let a function constant (tag 7) name its graph by a by-name static reference entry (its
 /// environment-table key) instead of a by-value entry; version 3.3 added the function constant,
 /// version 3.2 wrote the static area without function values, version 3.1 wrote the static area
 /// as scalar slots only and refused every object constant, version 3.0 wrote captures as
 /// process-local symbol ids, version 2 wrote the tangent-argument mask, and version 1 wrote raw
 /// process TypeIds.
 inline constexpr std::uint16_t kGraphBlockMajorVersion = 3;
-inline constexpr std::uint16_t kGraphBlockMinorVersion = 6;
+inline constexpr std::uint16_t kGraphBlockMinorVersion = 7;
 
 /// A graph-scoped reference in the block's metadata: a local graph of the unit, the unit root, or
 /// no graph.
@@ -212,9 +222,10 @@ struct GraphBlockEncodeContext {
     std::function<std::string(const GCGraph &graph, std::size_t capture, std::string_view name)>
         captureText;
     /// The environment-table key under which the target program's tables name the graph: what a
-    /// declaration fact writes for a graph reference that is not a graph of the unit or its root
-    /// (the graph of a rule another unit declares, say). Empty when no table names the graph; a
-    /// fact that names such a graph refuses the encoding rather than writing the writer's number.
+    /// declaration fact or a node or region attribute writes for a graph reference that is not a
+    /// graph of the unit or its root (the graph of a rule another unit declares, say). Empty when
+    /// no table names the graph; a value that names such a graph refuses the encoding rather than
+    /// writing the writer's number.
     std::function<std::string(camel::runtime::GraphId)> factGraphKey;
 };
 

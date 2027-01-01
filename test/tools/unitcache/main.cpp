@@ -1514,28 +1514,40 @@ void checkFunctionConstants(const std::filesystem::path &root) {
     // The tag's two words sit at the end of the static section: the graph's last static slot is
     // the function value, so the closure type is the static section's final word and the reference
     // index the one before it. Sections are 13 entries of tag, flags, offset and length from byte
-    // 48; the three after the static section (PERM, ATTR, RGNX) hold nothing for this fixture, so
-    // the static section is the last section with content and ends the block's bytes.
+    // 48; after the static section come the permission column (nothing for this fixture), the
+    // ATTR section (the empty attribute-set table: a count of 0, four bytes) and the region column
+    // (nothing), so the static section is the last section with node data and its last word is the
+    // function value. Sections start on an 8-byte boundary, so the block's trailing padding may
+    // follow the four-byte table.
     std::uint32_t statOffset = 0;
     std::uint32_t statLength = 0;
     {
         const std::size_t entry = 48 + 9 * 16;
         std::memcpy(&statOffset, &block[entry + 8], sizeof(statOffset));
         std::memcpy(&statLength, &block[entry + 12], sizeof(statLength));
-        bool restEmpty = true;
+        bool restAsWritten = true;
+        std::uint32_t afterStatic = 0;
         for (std::size_t i = 10; i < 13; ++i) {
             const std::size_t at = 48 + i * 16;
             std::uint32_t offset = 0;
             std::uint32_t length = 0;
             std::memcpy(&offset, &block[at + 8], sizeof(offset));
             std::memcpy(&length, &block[at + 12], sizeof(length));
-            if (length != 0 || offset != block.size()) {
-                restEmpty = false;
+            if (i == 10) {
+                afterStatic = offset;
+                restAsWritten = restAsWritten && length == 0;
+            } else if (i == 11) {
+                const bool emptyTable = length == 4 && offset + 4 <= block.size() &&
+                                        block[offset] == '\0' && block[offset + 1] == '\0' &&
+                                        block[offset + 2] == '\0' && block[offset + 3] == '\0';
+                restAsWritten = restAsWritten && emptyTable;
+            } else {
+                restAsWritten = restAsWritten && length == 0 && offset == block.size();
             }
         }
         check(
-            restEmpty && statLength >= 16 && statOffset + statLength <= block.size(),
-            "the static section is the last section with content, so the function value is its "
+            restAsWritten && statLength >= 16 && statOffset + statLength <= afterStatic,
+            "the static section is the last section with node data, so the function value is its "
             "last word");
     }
     const auto patched = [&](std::size_t at, std::uint32_t value) {
@@ -1582,7 +1594,7 @@ void checkFunctionConstants(const std::filesystem::path &root) {
             camel::runtime::loadGraphBlock(oldVersion, loadContext);
         check(
             !refused.loaded &&
-                refused.detail.find("block version 3.2; this build reads 3.6") != std::string::npos,
+                refused.detail.find("block version 3.2; this build reads 3.7") != std::string::npos,
             "a block written by the version before the function value is refused as another "
             "version");
         std::cout << "     the version-3.2 block said: " << refused.detail << '\n';
