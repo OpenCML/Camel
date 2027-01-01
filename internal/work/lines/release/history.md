@@ -717,3 +717,10 @@
 - 1455 快车道落：新尖 `8dbcd017ff49d50ebb131e66de88503946cb8cf2`（p1 `f31581e760` + p2 `98ae8a8fc5`；5 测试文件 +83/−48，无 src；未编整树；moved 0/0/0）。434 重起可钉它。
 - **434 重起暂缓到 seat-1 的 `46ada71aec` 安装 50 连跑 boxOf 结果**（D-0101-79 二）：红过同签名→立即钉 `8dbcd017ff` 重起；跑不红→1438 进 434（不等后一批），434 等 1438 落点再起。46ada 重建在等 build slot（`merge-seat-1` 树 reset 到 46ada、纯构建）。
 - 批二十一照起：等 1411 读数（-Changed 23:02 起、~23:28 完，随后点名 ONNX 5+fold 8+两基线）+ 1440 段一（c1b rebase 到 `70cb13209b` 重取 rules_quant/vjp_loop）。
+## 2027-01-02T01:50+08:00 D-0101-80 二：434 现在重起、钉 `8dbcd017ff`；boxOf 50× 只拦发布
+- 434 重起：`promote.mjs start --publish --tip 8dbcd017ff`（1455 落点；src 与批二十/47e4 同 → 复用安装/构建）；job id 待 seat-1 报。
+- boxOf 50 连跑**只拦发布不拦起跑**：`46ada71aec` 50× 红过同签名→按证据认领 1438、可发布；**跑不红→不发布**、等 1438 落点再判。46ada 重建安装用 `retain-promotion` 收下、留作 develop 对照（`8e694e886d` 起发版本的安装不再被未发布晋级挤掉）；构建机经 camel-remote 跑 `host-slots.sh self-test` 回通过数（已令 seat-1）。
+- **1431**：`modules.resources::core` 在 434 整趟没红 → 换到现尖后必须绿、还红即 1431 引入要修（已告）。
+## 2027-01-02T01:55+08:00 434 重起（job `20270101-151818-8dbcd017`，pin `8dbcd017ff`）；46ada 50× = 2/50 同签名 → 既有、不拦发布
+- 434 重起：job `20270101-151818-8dbcd017`（23:18:18；pin `8dbcd017ff49d50ebb131e66de88503946cb8cf2`；seat 树净、祖先含 `47e4f889e9`(1442)、`33ec49b30e`(1370) rc=0；默认 daily-all、不接 daily431；`promote.mjs start --publish --tip 8dbcd017ff`；worker.log `D:\Temp\camel-gate-state\promotion\20270101-151818-8dbcd017\worker.log`）。434 期间批二十一照常合。
+- **46ada71aec 重建 + boxOf 50 连跑（seat-1）**：安装 `/home/zjwei/retained/merge-seat-1-3550450849/latest`（Release，revision=46ada71aec9e…，15:15:17Z，51 caches，纯构建 120.7s）。同命令 50 次：**ok=48 bad=2**（run10、run39，rc=134 SIGABRT），签名同前（`state/module.cpp(74) boxOf ... box != nullptr`；`1 40\n7 50` 后；栈 `state.cmo`→`FastVMSchedPass`→`PrlSchedPass`）→ **develop 46ada 上同签名红过（2/50）→ 按 D-0101-79/80 可认领到 1438（既有）、不拦 434 发布**；434 自身红表若出 boxOf 仍按 D-140 照拒。日志 `D:\Temp\merge-seat-1\fail434logs\prl50-46ada.txt`。`retain-promotion` 收安装与 `host-slots` self-test 正在做。
