@@ -85,6 +85,7 @@
 | 类型与模式位置 | `overwriting` | 资源声明里，名字之后的 `overwriting`（`resource sink overwriting`：后写覆盖先写） |
 | 类型与模式位置 | `readonly` | 资源声明里，名字之后的 `readonly`（`resource graph readonly`：它只被读，所以不与任何访问冲突、也不产生顺序；`uses var` 是类型错误） |
 | 类型与模式位置 | `observed` | 资源声明里，名字之后的 `observed`（`resource trace observed`：只有写，且语义上等于什么都没做——不进函数的资源集、不排序，但遍不能删除或合并它，程序也不能读它） |
+| 类型与模式位置 | `body` | 体形参：写在规则的形参表里（`body e(s: S, x: X) => S`），或 `match` 里 `case func` 的块里（`body e(m: Model, d: Batch, k: float) => Model`），声明一段代码的入口与值；`body` 后面跟名字，再跟 `(` 或 `=>` 时按体形参读，其他位置是普通名字 |
 | 标签位置名 | `field` | 标签声明的 `on` 之后：标签贴在结构体字段上 |
 | 标签位置名 | `nodes` | 标签声明的 `on` 之后：标签贴在区域内按词法写下的节点上 |
 | 标签位置名 | `param` | 标签声明的 `on` 之后：标签贴在函数参数上 |
@@ -94,6 +95,7 @@
 | 表达式位置 | `each` | 不定先后的重复的头：`each` 后面紧跟 `for`，或跟 `arrived for` 按完成先后编号（`each arrived for x in xs do e`，值是各轮的值按到达排成的数组） |
 | 表达式位置 | `arrived` | 按完成编号的修饰：写在 `each` 与 `for` 之间（`each arrived for x in xs do e`），值按各轮完成的先后排；其他位置是普通名字 |
 | 表达式位置 | `by` | `each` 的分组子句：写在迭代空间之后、`do` 之前（`each for x in xs by k do e`，按 `k` 把各轮分组；`by e = expr` 以表达式为本轮按键），其他位置是普通名字 |
+| 表达式位置 | `where` | 体变量的代入后缀：写在体变量名之后（`e where s = first, i = 2 * j`），把列出的入口换成右边写的值；只在规则与对函数值的 `match` 里、名字是已声明的体变量时读，其他位置是普通名字 |
 
 <!-- context-keywords:end -->
 

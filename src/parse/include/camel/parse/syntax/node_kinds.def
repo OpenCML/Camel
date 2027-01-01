@@ -60,6 +60,7 @@ CAMEL_NODE(BracketIdents, Other)       // '[' identList? ','? ']'
 CAMEL_NODE(KeyTypePair, Other)         // tagUse* identDef ':' typeExpr
 CAMEL_NODE(KeyValuePair, Other)        // identDef ':' dataExpr
 CAMEL_NODE(KeyParamPair, Other)        // 'var'? identDef ':' typeExpr ('=' dataExpr)?
+CAMEL_NODE(BodyParam, Other)           // bodyParam : 'body' identDef parentParams? '=>' typeExpr resourceClause?
 CAMEL_NODE(DataList, Other)            // dataExpr (',' dataExpr)*
 CAMEL_NODE(IdentList, Other)           // identDef (',' identDef)*
 CAMEL_NODE(IndexValues, Other)         // indexValue (',' indexValue)*
@@ -77,7 +78,9 @@ CAMEL_NODE(AngledTypes, Other)         // '<' typeOrData (',' typeOrData)* '>', 
 CAMEL_NODE(TypeArguments, Other)       // '::' '<' (typeList | namedTypeArgument (',' namedTypeArgument)*) ','? '>'
 CAMEL_NODE(TypeParams, Other)          // '::' '<' identDef (',' identDef)* ','? '>', after a declaration's name
 CAMEL_NODE(NamedTypeArgument, Other)   // IDENTIFIER ':' typeExpr
-CAMEL_NODE(Pattern, Other)             // 'error' identDef | identRef (enumTuplePattern | enumStructPattern)? | literal | '_'
+CAMEL_NODE(Pattern, Other)             // 'error' identDef | identRef (enumTuplePattern | enumStructPattern)? | literal | '_' | funcPattern
+CAMEL_NODE(FuncPattern, Other)         // funcPattern : 'func' parentParams? '{' (funcPatternLet | bodyParam)* '}'
+CAMEL_NODE(FuncPatternLet, Other)      // funcPatternLet : 'let' identDef '=' dataExpr
 CAMEL_NODE(EnumTuplePattern, Other)    // '(' (fieldPattern (',' fieldPattern)*)? ','? ')', after a variant path
 CAMEL_NODE(EnumStructPattern, Other)   // '{' (IDENTIFIER (':' fieldPattern)? (',' ...)*)? ','? '}', after a variant path
 CAMEL_NODE(EnumVariantKey, Other)      // '::' '[' dataExpr ']', after an enum path: the variant named by a compile-time key
@@ -130,6 +133,8 @@ CAMEL_NODE(RangeExpr, Expr)            // '..' additiveExpr? | additiveExpr (('.
 CAMEL_NODE(AnnoExpr, Expr)             // accessExpr (indices | parentArgues | structData | angledValues | typeArguments | memberAccess)*
 CAMEL_NODE(AccessExpr, Expr)           // primaryData ('.' (IDENTIFIER | INTEGER | REAL))*
 CAMEL_NODE(RefData, Expr)              // identRef, as an operand
+CAMEL_NODE(WhereExpr, Expr)            // whereExpr : identRef 'where' whereBinding (',' whereBinding)*
+CAMEL_NODE(WhereBinding, Other)        // whereBinding : identDef '=' dataExpr
 CAMEL_NODE(ConstasData, Expr)          // 'constas' identDef: binds a named dimension (design principles 7.4)
 CAMEL_NODE(Literal, Expr)              // ('+' | '-')? (INTEGER | REAL) | STRING | MULTI_STR | FSTRING | 'true' | 'false' | 'null'
 CAMEL_NODE(ArrayData, Expr)            // '[' ((indexValues ','?) | dataExpr 'for' identRef 'in' dataExpr ('if' dataExpr)?)? ']'

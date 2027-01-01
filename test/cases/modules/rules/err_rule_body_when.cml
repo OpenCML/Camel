@@ -1,0 +1,10 @@
+/**
+ * A body variable placed in a rule's `when` clause: in the condition a body variable is the
+ * function value itself, and its entries are given values only where it is placed -- a rule side
+ * or the right side of a `case func` arm. A `where` after it in `when` therefore gives entries to
+ * nothing, and is refused where it is written (graph.cn.md 3.6).
+ */
+
+rule guarded(x: int, body e(s: int) => int) when (e where s = x) > 0 {
+    x + 0 => x
+}

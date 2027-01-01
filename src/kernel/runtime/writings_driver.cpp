@@ -79,8 +79,11 @@ size_t ruleVarCount(const Rule &rule) {
 
 /// How one node is written, for a pack written in its argument list or tuple: a call or function
 /// node counts its arguments, an aggregate construction its members (the template excluded), an
-/// operator its operands; every other node is not a site a pack's run can be read from.
-RuleNodeSite siteAt(const GraphDraft &draft, gc_node_ref_t node) {
+/// operator its operands; every other node is not a site a pack's run can be read from. `depth` is
+/// how many levels of operand sites to build below this node: 0 leaves `sites` empty, 1 builds the
+/// sites of the operands, and so on. The engine asks for them only for a rule whose left side
+/// writes a pack spread, and only as deep as that spread's operand path reads.
+RuleNodeSite siteAt(const GraphDraft &draft, gc_node_ref_t node, int depth) {
     RuleNodeSite site;
     const auto *header = draft.header(node);
     if (header == nullptr) {
@@ -91,14 +94,19 @@ RuleNodeSite siteAt(const GraphDraft &draft, gc_node_ref_t node) {
         site.operands.push_back(
             inputHeader != nullptr ? camel::core::type::valueTypeOf(inputHeader->dataType)
                                    : nullptr);
+        if (depth > 0) {
+            site.sites.push_back(siteAt(draft, input, depth - 1));
+        }
     }
     if (header->kind == GCNodeKind::Oper) {
         const auto *body = reinterpret_cast<const GCOperBody *>(draft.payloadOf(node).data());
-        site.operatorUri = std::string(body->uri());
         if (body->oper == camel::core::constructedOperators().fill) {
             site.kind = 2;
             if (!site.operands.empty()) {
                 site.operands.erase(site.operands.begin()); // the template is no member
+                if (!site.sites.empty()) {
+                    site.sites.erase(site.sites.begin()); // nor is it an operand site
+                }
             }
         } else {
             site.kind = 3;
@@ -111,10 +119,12 @@ RuleNodeSite siteAt(const GraphDraft &draft, gc_node_ref_t node) {
 
 /// The types a node gives a generic rule materializer: its own result and its operands, with the
 /// callee of a call or function node read separately. A statement-block value's operands are the
-/// node's own inputs; the block's statements are not part of the value's type. The root's and
-/// each operand's own shape travel with the types, so a pack written inside an argument list or a
-/// tuple reads the count and member types of the list it is written in.
-RuleNodeTypes nodeTypesAt(GraphDraft &draft, gc_node_ref_t node) {
+/// node's own inputs; the block's statements are not part of the value's type. For a rule that
+/// writes a pack spread, its root's and operands' own shapes travel with the types, so a pack
+/// written inside an argument list or a tuple reads the count and member types of the list it is
+/// written in; `packSiteDepth` says how many levels of operand sites below the root to build (-1:
+/// none, which is every rule with no pack spread).
+RuleNodeTypes nodeTypesAt(GraphDraft &draft, gc_node_ref_t node, int packSiteDepth) {
     RuleNodeTypes types;
     const auto *header = draft.header(node);
     if (header == nullptr) {
@@ -129,9 +139,10 @@ RuleNodeTypes nodeTypesAt(GraphDraft &draft, gc_node_ref_t node) {
         types.operands.push_back(
             inputHeader != nullptr ? camel::core::type::valueTypeOf(inputHeader->dataType)
                                    : nullptr);
-        types.sites.push_back(siteAt(draft, input));
     }
-    types.root = siteAt(draft, node);
+    if (packSiteDepth >= 0) {
+        types.root = siteAt(draft, node, packSiteDepth);
+    }
     if (header->kind == GCNodeKind::Call) {
         const auto with = draft.withInputsOf(node);
         if (!with.empty()) {
@@ -321,7 +332,9 @@ bool ruleAdditive(const Rule &rule) {
 
 } // namespace
 
-RuleNodeTypes DraftWritings::nodeTypes(gc_node_ref_t node) { return nodeTypesAt(draft_, node); }
+RuleNodeTypes DraftWritings::nodeTypes(gc_node_ref_t node, int packSiteDepth) {
+    return nodeTypesAt(draft_, node, packSiteDepth);
+}
 
 void DraftWritings::rebuildRootCandidates() {
     index_->roots.order.clear();
@@ -1067,10 +1080,20 @@ RewriteStats DraftWritings::rewrite(
                 matchPerms_                                    = head->permissions;
                 RootPlan entry;
                 entry.node = node;
+                // A generic rule's materializer reads operand sites only when the rule's left side
+                // writes a pack spread; the sites are built once for the node, as deep as the
+                // deepest spread among the rules tried here.
+                int packSiteDepth = -1;
+                for (uint32_t ruleAt : *bucket) {
+                    const Rule &candidate = rules[ruleAt];
+                    if (candidate.materialize && candidate.packSiteDepth > packSiteDepth) {
+                        packSiteDepth = candidate.packSiteDepth;
+                    }
+                }
                 std::optional<RuleNodeTypes> nodeTypes;
                 const auto typesAt = [&]() -> const RuleNodeTypes & {
                     if (!nodeTypes) {
-                        nodeTypes = nodeTypesAt(draft_, node);
+                        nodeTypes = nodeTypesAt(draft_, node, packSiteDepth);
                     }
                     return *nodeTypes;
                 };
@@ -2568,7 +2591,7 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
                         return;
                     }
                     std::shared_ptr<const RuleBatch> batch =
-                        rule.materialize(nodeTypesAt(draft_, node));
+                        rule.materialize(nodeTypesAt(draft_, node, rule.packSiteDepth));
                     if (!batch) {
                         return;
                     }

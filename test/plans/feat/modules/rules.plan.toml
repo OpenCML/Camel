@@ -2089,6 +2089,16 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
+name = "rules.pack_nested_call_runs"
+desc = "A pack written two operands below the rule's head (`graph.cn.md` 3.1): `bump_nested` is a law over `(h(...xs) + 1) * 3` and its pack is the spread in the call at operand path [0, 0] below the root, which is reached through the parenthesized `+ 1`. `zero()`, `one(5)` and `three(1, 2, 3)` give a zero-, one- and three-member run, so three instances of the one law match, one per run length, and each `(h(...xs) + 1) * 3` becomes `(h(...xs) + 2) * 3`."
+case = "../../../cases/modules/rules/rule_pack_nested_call_target.cml"
+args = ["${case}", "rule_pack_nested_call_law::apply", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["rewrites 3\n", "18 21 24\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
 name = "rules.pack_root_call_runs"
 desc = "A pack spread over a whole call (`h(...xs) => ...`) takes the call's own argument list as its run: `zero()`, `one(7)` and `three(1, 2, 3)` give a zero-, one- and three-member pack, which the condition's `len(xs) == 0`, `== 1` and `== 3` tell apart; each of the three laws rewrites its call to the static call around the same pack, hand in hand with the call it replaces. The program prints `4 7 6` and reports three rewrites. The condition keeps the law to real calls: a call pattern whose callee is a function parameter also binds to an operator application, and a call-root rewrite hands a call back where the call stood."
 case = "../../../cases/modules/rules/rule_pack_root_call_target.cml"
@@ -2108,6 +2118,203 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RuleConstPackParam"
 expect_diagnostic_line = 7
 expect_output_contains = ["The `const` parameter 'xs' of the rule 'const_run' is written as a pack"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+# A rule with a body formal (`body e(s: S, k: K) => R`, graph.cn.md 3.6): the formals, their
+# entries and the placements are read at the definition, and the declaration is refused at the
+# rule itself until the region matcher exists. Each new case runs over the four back ends and
+# reads the same: the refusal is at the front end, before any back end runs.
+[[tests]]
+name = "rules.body_formal_refused_at_definition"
+desc = "A rule declaring a body formal (`body e(s: int, k: int) => int`) whose side block places `e` with both entries bound to the block's values: the declaration is read as written and refused at the rule itself, naming the rule and its body variable (RuleBodyFormalUnavailable, graph.cn.md 3.6)."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_body_formal.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleBodyFormalUnavailable"
+expect_diagnostic_line = 10
+expect_output_contains = ["The rule 'push' declares the body variable(s) 'e'; a rule with a body formal is not available yet."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.body_formal_refused_in_when"
+desc = "A body variable read in a rule's `when` clause as the function value itself (`when size(e) == 0`): the condition is read as a function value with no entry placed, and the rule is refused at its declaration for its body formal alone (graph.cn.md 3.6)."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_body_when_function.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleBodyFormalUnavailable"
+expect_diagnostic_line = 10
+expect_output_contains = ["The rule 'function_value_when' declares the body variable(s) 'e'; a rule with a body formal is not available yet."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.body_placement_in_when_refused"
+desc = "A `where` after a body variable written in a rule's `when` clause (`when (e where s = x) > 0`): in the condition the name is the function value, not a placement, so the `where` is refused where it is written (WhereBaseNotBodyVariable, graph.cn.md 3.6)."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_body_when.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::WhereBaseNotBodyVariable"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 51
+expect_output_contains = ["`where` can only follow a body variable placed here, and 'e' is not one."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.body_entry_not_bound"
+desc = "A rule side placing a body variable (`x + 0 => e`) with none of `e`'s entries bound where it stands, and a side `where` naming an entry the formal does not declare, which leaves its other entry unbound: each missing entry is reported where the placement stands (BodyEntryNotBound, graph.cn.md 3.6)."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_body_entries.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::BodyEntryNotBound"
+expect_diagnostic_line = 13
+expect_diagnostic_column = 64
+expect_output_contains = ["The body variable 'e' is placed here with no value for its entry 's'.", "The body variable 'e' is placed here with no value for its entry 'k'."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.body_where_entry_not_declared"
+desc = "A `where` naming an entry the body formal does not declare (`e where q = x` for a formal with the entry `s`): the `where` is refused at the binding, and the message lists the entries the formal does declare (WhereEntryNotDeclared, graph.cn.md 3.6)."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_body_entries.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::WhereEntryNotDeclared"
+expect_diagnostic_line = 15
+expect_diagnostic_column = 67
+expect_output_contains = ["The body variable 'e' has no entry 'q'; its entries are 's'."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.body_where_entry_repeated"
+desc = "A `where` giving the same entry of a body variable two values (`e where s = x, s = x`): the second binding is refused at the entry it repeats (WhereEntryRepeated, graph.cn.md 3.6)."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_body_entries.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::WhereEntryRepeated"
+expect_diagnostic_line = 17
+expect_diagnostic_column = 72
+expect_output_contains = ["The `where` gives the entry 's' of the body variable 'e' more than once."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.body_where_base_not_body_variable"
+desc = "A `where` after a name that is no body variable in a rule that declares none (`f where s = x`): only a placed body variable takes a `where`, so the base is refused where it is written (WhereBaseNotBodyVariable, graph.cn.md 3.6)."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_body_entries.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::WhereBaseNotBodyVariable"
+expect_diagnostic_line = 19
+expect_diagnostic_column = 30
+expect_output_contains = ["`where` can only follow a body variable placed here, and 'f' is not one."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.func_match_refused_at_case"
+desc = "A `match` arm written `case func` whose pattern block declares a body variable and whose right side places it with `where`: the arm is read as written and refused at its `case`, naming the body variable (FunctionMatchUnavailable, graph.cn.md 3.7.2)."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_func_match.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FunctionMatchUnavailable"
+expect_diagnostic_line = 12
+expect_diagnostic_column = 9
+expect_output_contains = ["A `match` arm written `case func` is not available yet (body variable(s): 'e')."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.func_match_entry_not_bound"
+desc = "A `case func` arm's right side placing its body variable with an entry it does not bind (`func (x, lr) => int { e }` for a formal with the entries `x` and `k`): the pattern block's `let k` is not a binding of the right side, so the placement is refused where it stands, beside the arm's own refusal (BodyEntryNotBound, graph.cn.md 3.6, 3.7.2)."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_func_match_entry.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::BodyEntryNotBound"
+expect_diagnostic_line = 14
+expect_diagnostic_column = 46
+expect_output_contains = ["The body variable 'e' is placed here with no value for its entry 'k'."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.func_match_refused_beside_entry"
+desc = "The same `case func` arm read by its own refusal: the arm's body variable is named at its `case` even when a placement of it is also refused (FunctionMatchUnavailable, graph.cn.md 3.7.2)."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_func_match_entry.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FunctionMatchUnavailable"
+expect_diagnostic_line = 11
+expect_diagnostic_column = 9
+expect_output_contains = ["A `match` arm written `case func` is not available yet (body variable(s): 'e')."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.body_match_record_region_kind"
+desc = "The record a `Match<[r]>` pattern reads for a rule with a body formal: the body variable's field is a `Region` handle, so `region_kind(m.e)` answers and the score typechecks; the rule is then refused at its declaration for its body formal alone (RuleBodyFormalUnavailable, graph.cn.md 3.6)."
+kind = "negative"
+case = "../../../cases/modules/rules/rule_body_match_region.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleBodyFormalUnavailable"
+expect_diagnostic_line = 12
+expect_output_contains = ["The rule 'r' declares the body variable(s) 'e'; a rule with a body formal is not available yet."]
+expect_output_not_contains = ["No candidate of 'region_kind'", "Unresolved type reference"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.body_match_record_region_not_graph"
+desc = "The body variable's field in the `Match<[r]>` record is a `Region` handle, not a graph: the graph-reading `size` has no candidate for it and the score is refused at the field's type (WhenConditionUnmet), before the rule's declaration is reached."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_body_match_region_size.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
+expect_diagnostic_line = 14
+expect_diagnostic_column = 65
+expect_output_contains = ["No candidate of 'size' applies to (<> (Region))"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.body_match_record_region_missing"
+desc = "A module naming `Match<[r]>` for a rule with a body formal without importing `Region`: the body variable's field in the record is a `Region` handle, so the type mention is refused where it is written as an unresolved name (UnresolvedTypeReference), not left to crash the compiler when the record is laid out."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_match_body_region_missing.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UnresolvedTypeReference"
+expect_diagnostic_line = 19
+expect_diagnostic_column = 44
+expect_output_contains = ["'Region'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 

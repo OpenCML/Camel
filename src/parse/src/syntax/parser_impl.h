@@ -318,11 +318,16 @@ class ParserImpl {
     void parseIdentRef(NK kind);
     void parseIdentList();
     void parseBracketedIdents(TK closer, NK kind, bool wildcards = false);
-    void parseKeyParamPair(bool allowRest, bool allowConstas, bool allowConst = false);
+    void parseBodyParam();
+    void parseKeyParamPair(
+        bool allowRest, bool allowConstas, bool allowConst = false, bool allowBody = false);
     bool parenClosesBeforeArrow() const;
-    void parsePairedParams(TK closer, bool allowRest, bool allowConstas, bool allowConst = false);
-    void
-    parseParentParams(bool allowRest = false, bool allowConstas = false, bool allowConst = false);
+    void parsePairedParams(
+        TK closer, bool allowRest, bool allowConstas, bool allowConst = false,
+        bool allowBody = false);
+    void parseParentParams(
+        bool allowRest = false, bool allowConstas = false, bool allowConst = false,
+        bool allowBody = false);
     void
     parseAngledParams(bool allowRest = false, bool allowConstas = false, bool allowConst = false);
     void parseEnumType();
@@ -445,13 +450,22 @@ class ParserImpl {
     void parseEnumStructPattern();
     /// `::[key]` after an enum path: the variant named by a compile-time key.
     void parseEnumVariantKey();
-    /// `fieldPosition` reads a `fieldPattern` (`identRef | '_'`) instead of a whole `pattern`.
-    void parsePattern(bool fieldPosition = false);
+    /// `fieldPosition` reads a `fieldPattern` (`identRef | '_'`) instead of a whole `pattern`;
+    /// `allowFunc` lets a `match` arm's pattern be a `funcPattern` (`case func … { … }`).
+    void parsePattern(bool fieldPosition = false, bool allowFunc = false);
     /// An `each` head pattern: a name, or a tuple/struct pattern whose fields are whole patterns
     /// (nested tuples and structs included). `parseEachHeadPattern` closes the pattern node.
     void parseEachHeadPattern();
     void parseEachHeadTuple();
     void parseEachHeadStruct();
+    /// `identRef 'where' identDef '=' dataExpr (',' ...)*`: a body variable's placement whose
+    /// entries are substituted by the values written after `where`.
+    void parseWhereExpr();
+    void parseWhereBinding();
+    /// `func parentParams? '{' (funcPatternLet | bodyParam)* '}'`: the pattern of a `case func`
+    /// arm of a match on a function value.
+    void parseFuncPattern();
+    void parseFuncPatternLet();
     void parseLoop();
     void parseEachExpr();
     void parseEditExpr();

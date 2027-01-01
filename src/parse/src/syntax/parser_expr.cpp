@@ -736,13 +736,45 @@ void ParserImpl::parseShapeComp() {
     close(m, NK::ShapeComp);
 }
 
+/// whereExpr : identRef 'where' whereBinding (',' whereBinding)*
+/// whereBinding : identDef '=' dataExpr
+/// A `where` suffix on a body variable's name (graph.cn.md 3.6, graph-editing design 2.4): the
+/// entries it binds are given the values written on its right, the others connect to the binding
+/// of their name where the variable is placed. `where` is not a keyword: it starts the suffix
+/// only where a name stands before it and a binding (`name = value`) after it; a variable named
+/// `where` reads as any other name, and `where` in another position is an ordinary identifier.
+void ParserImpl::parseWhereBinding() {
+    const size_t m = mark();
+    parseIdentDef();
+    if (!panic_ && expect(TK::Assign)) {
+        parseExpr();
+    }
+    close(m, NK::WhereBinding);
+}
+
+void ParserImpl::parseWhereExpr() {
+    const size_t m = mark();
+    parseIdentRef(NK::RefData);
+    bump(); // `where`
+    parseWhereBinding();
+    while (cur_ == TK::Comma && peek(1) == TK::Identifier && !panic_) {
+        bump();
+        parseWhereBinding();
+    }
+    close(m, NK::WhereExpr);
+}
+
 /// primaryData : identRef | constasData | literal | arrayData | structData | tupleData
 ///             | funcData
 /// A lambda starts with the `func` keyword (design principles 6.4), so a parenthesised list here
-/// is always a tuple or a parenthesised expression.
+/// is always a tuple or a parenthesised expression. A name followed by `where` is the placement
+/// of a body variable that substitutes some of its entries (`whereExpr`).
 void ParserImpl::parsePrimary() {
     switch (cur_) {
     case TK::Identifier:
+        if (peek(1) == TK::Identifier && atWord(1, "where")) {
+            return parseWhereExpr();
+        }
         return parseIdentRef(NK::RefData);
     case TK::KwConstas:
         // A named dimension is only meaningful in a `const` type argument (`const [constas n]`).
@@ -1598,10 +1630,10 @@ void ParserImpl::parseTypeCasePattern() {
 void ParserImpl::parseMatchCase() {
     const size_t m = mark();
     bump();
-    parsePattern();
+    parsePattern(false, /*allowFunc=*/true);
     while (cur_ == TK::Pipe && !panic_) {
         bump();
-        parsePattern();
+        parsePattern(false, /*allowFunc=*/true);
     }
     if (!panic_ && atWord(0, "when")) {
         parseWhenClause();
@@ -1620,10 +1652,58 @@ void ParserImpl::parseMatchCase() {
     close(m, NK::MatchCase);
 }
 
+/// funcPattern : 'func' parentParams? '{' (funcPatternLet | bodyParam)* '}'
+/// funcPatternLet : 'let' identDef '=' dataExpr
+/// A function-value pattern, the pattern of a `case func` arm of a `match` on a function value
+/// (graph.cn.md 3.7.2, graph-editing design 2.5): the entries of the matched function's body as
+/// its parameter list, and a block that names the values the body computes (`let k = 0.01`) and
+/// the body variables it declares (`body e(m: Model, d: Batch, k: float) => Model`). A block is
+/// read only after `func` inside a `match` case's pattern; in an `each` head `func` is not a
+/// pattern.
+void ParserImpl::parseFuncPatternLet() {
+    const size_t m = mark();
+    bump(); // `let`
+    parseIdentDef();
+    if (!panic_ && expect(TK::Assign)) {
+        parseExpr();
+    }
+    close(m, NK::FuncPatternLet);
+}
+
+void ParserImpl::parseFuncPattern() {
+    const size_t m = mark();
+    bump(); // `func`
+    if (cur_ == TK::LParen) {
+        parseParentParams(false, false, false, false);
+    }
+    if (!panic_ && expect(TK::LBrace)) {
+        while (cur_ != TK::RBrace && cur_ != TK::Eof && !panic_) {
+            if (cur_ == TK::KwLet) {
+                parseFuncPatternLet();
+            } else if (
+                atWord(0, "body") && peek(1) == TK::Identifier &&
+                (peek(2) == TK::LParen || peek(2) == TK::FatArrow)) {
+                parseBodyParam();
+            } else {
+                unexpected({e(TK::RBrace)});
+                break;
+            }
+            if (!panic_) {
+                eat(TK::Semi);
+            }
+        }
+        if (!panic_) {
+            expect(TK::RBrace);
+        }
+    }
+    close(m, NK::FuncPattern);
+}
+
 /// pattern : 'error' identDef?
 ///         | identRef (enumVariantKey? (enumTuplePattern | enumStructPattern)?)
 ///         | literal
 ///         | '_'
+///         | funcPattern
 /// fieldPattern : identRef | '_'
 /// The fields of a variant are destructured by the enum pattern after its path (`::` followed by
 /// `(` or `{`): the variant and the fields it binds. A pattern of its own is a name, a constant
@@ -1638,9 +1718,15 @@ void ParserImpl::parseMatchCase() {
 /// condition of a declaration), and it is written after the pattern: reading it as the second word
 /// here would swallow the guard, so `case error e when c` keeps its condition. A formatted string
 /// is not among the literals a pattern takes: an interpolation is not a constant, so `` case `...`
-/// `` is refused here, by the same rule that keeps a pattern a constant.
-void ParserImpl::parsePattern(bool fieldPosition) {
+/// `` is refused here, by the same rule that keeps a pattern a constant. `func` is a pattern only
+/// where the caller allows it: a `match` arm (`allowFunc`), never an `each` head.
+void ParserImpl::parsePattern(bool fieldPosition, bool allowFunc) {
     const size_t m = mark();
+    if (allowFunc && cur_ == TK::KwFunc) {
+        parseFuncPattern();
+        close(m, NK::Pattern);
+        return;
+    }
     if (fieldPosition) {
         if (cur_ == TK::Underscore) {
             bump();

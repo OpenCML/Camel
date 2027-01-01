@@ -1,0 +1,16 @@
+/**
+ * A rule that declares a body formal (`body e(s: int, k: int) => int`): the formal is a function
+ * from its entries to the value the region computes, and its block places `e` with the entries
+ * bound to the block's own values. The declaration is read as written and refused at the rule
+ * itself, naming the rule and its body variables -- matching a call against the region its
+ * argument computes needs the region matcher, which this compiler does not build yet
+ * (graph.cn.md 3.6, graph-editing design 2.4).
+ */
+
+rule push(x: int, body e(s: int, k: int) => int) {
+    x + 0 => {
+        let s = x;
+        let k = x;
+        e
+    }
+}
