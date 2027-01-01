@@ -553,3 +553,7 @@
 - **1350 关（转绿不修）**：现尖慢层点名重跑 `agree_with_fvm` 首跑 PASS 121.34 s、无 timeout/rerun；归因 `d0cecfcc81`（Bytes 独立表示、u8[] 打印分开；12-30 树后落）；12-30 是 exit 1（cpu 406 s、-Jobs 16、无 stderr）非 timeout、未复现。tools-cleanup 接 1395。
 - **1394/1395**：见各线 18:05 开卡条；1394 交 lane-pack-params（1353 同车道）收完 1390 接，1395 交 lane-tools-cleanup 收完 1350 接。
 - 待：exec-unify 撤 1280 枝（`a3a13b6322`）正式交回 → seat-2 单枝小批合 → 432 钉落点；1351 T14 重取中；1354 第 5 笔验证中；1283 T14 重取中；1370 笔一/笔二；1390 rebase T14；850 A 收成一处+B 切枝；1341、1235、1348、1374、1284B、1284 T14。
+## 2027-01-01T18:05+08:00 撤 1280 落 `51240cb37a`（merge `a3a13b6322`，7 文件 +20/−274）；关 1389；432 钉此尖起
+- **落点**：`origin/integration` = `51240cb37a`（p1 `53e546532b`、p2 `a3a13b6322`；builds 1/21.9 s、total 191.6 s、pushed；单枝小批 seat-2）。范围：`jvp.cpp`/`split.cpp`/`split_internal.h`/`split_loop_cut.cpp` + 3 计划（`transforms`/`autodiff_library_reverse`/`loop_gradient`，把 open_shape_loop_round_counts、two_loops 回 2 后端、struct_weight 回默认）。
+- **读数（seat-2 核 + exec-unify run 173245）**：1389 绿（`split has no rule for this function`、rc=1）；430 表 7 条 S1 回红（`loop_gradient.struct_weight` nvm/fvm、`autodiff.two_loops` nvm/fvm、`open_shape_loop_round_counts` nvm/fvm、`transpose_loop_condition_reads_state`）——7 条均在 430 reds 表、不算 NEW；`with_grad_case_study` slow timeout ×2（不进快层）；`hessian` SIGABRT = 1362 既有 flake。merge-tree 对 `53e546532b` rc 0（树 `eb8f240afd`）。
+- **关 1389**；**432 钉 `51240cb37a`**（seat-1，`--publish`、`--daily-all-command daily431.ps1`；清空+只读真执行）；真修+1373 另枝（`lane/C-1216-1373-lifted-lineage`，绑 1373）随后。批十五：1283、850 B、1354、1351、1235、1284B、1390、850 A、1370、1393、1374 等交回即合。
