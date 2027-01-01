@@ -2951,6 +2951,45 @@ void markTailKeptValues(
     }
 }
 
+/// The arm results of the tail branch chain: the values a merge hands on as the graph's answer.
+/// A kept arm result is read after the branch head by the arm that carries it; its last row clears
+/// the arm slot after the merge has copied the answer to the merge's own slot, so a kept result the
+/// chosen arm does not carry cannot leave its slot standing when its last row has already given
+/// the kept reference back.
+void markTailArmResults(
+    const GCGraph &graph, gc_node_ref_t tailValue, bool tailIsBranch,
+    std::vector<uint8_t> &isArmResult) {
+    const size_t nodeCount = graph.nodeCount();
+    if (tailValue == kInvalidNodeRef || tailValue >= nodeCount) {
+        return;
+    }
+    std::vector<gc_node_ref_t> pending{tailValue};
+    std::vector<uint8_t> walked(nodeCount, 0);
+    while (!pending.empty()) {
+        const gc_node_ref_t at = pending.back();
+        pending.pop_back();
+        if (at >= nodeCount || walked[at] != 0) {
+            continue;
+        }
+        walked[at]        = 1;
+        const bool branch = at == tailValue ? tailIsBranch : graph.view().isBranchValue(at);
+        if (!branch) {
+            continue;
+        }
+        for (const gc_node_ref_t arm : graph.view().armResultsOf(at)) {
+            const gc_node_ref_t value = valueBehindGates(graph, arm);
+            if (value == kInvalidNodeRef || value >= nodeCount) {
+                continue;
+            }
+            if (graph.view().isBranchValue(value)) {
+                pending.push_back(value);
+                continue;
+            }
+            isArmResult[value] = 1;
+        }
+    }
+}
+
 /// The uses of every value, and route 4's "position of the last use" column.
 ///
 /// The rule is written out in the header; what this function adds is the one thing the edges have
@@ -3621,6 +3660,13 @@ void planRefRows(
     const auto &externalValue   = uses.externalValue;
     const auto &usesAt        = uses.usesAt;
     const auto &keptByProgram = uses.keptByProgram;
+    // The values the tail branch chain hands on. Their kept reference lives through the arm's
+    // last row, which clears the arm slot after the merge has carried the answer on.
+    std::vector<uint8_t> tailArmResult(nodeCount, 0);
+    if (plan.tailValueIsBranch && plan.tailValueRef != kInvalidNodeRef &&
+        plan.tailValueRef < nodeCount) {
+        markTailArmResults(graph, plan.tailValueRef, plan.tailValueIsBranch, tailArmResult);
+    }
     plan.refHoldsAt.assign(count, 0);
     plan.refProducedAt.assign(count, 0);
     plan.refKeptAt.assign(count, 0);
@@ -3845,11 +3891,13 @@ void planRefRows(
         }
         // Which row moves the base: the last give-back if one runs after every handoff, the last
         // handoff if it is read once, or a give-back at the loop's exit when the last handoff
-        // repeats and nothing later reads the value. A kept value transfers no base at all.
-        enum class BaseMode : uint8_t { Kept, Give, Handoff, Synthetic };
+        // repeats and nothing later reads the value. A kept value transfers no base at all; a
+        // kept tail arm result clears its arm slot at its last give-back, with the merge's own
+        // slot holding the answer the caller takes over.
+        enum class BaseMode : uint8_t { Kept, KeptRelease, Give, Handoff, Synthetic };
         BaseMode baseMode = BaseMode::Give;
         if (kept) {
-            baseMode = BaseMode::Kept;
+            baseMode = tailArmResult[value] != 0 ? BaseMode::KeptRelease : BaseMode::Kept;
         } else if (handoffCount == 0) {
             baseMode = BaseMode::Give;
         } else if (lastGiveAt != SIZE_MAX && lastGiveAt >= lastHandoffAt) {
@@ -3876,6 +3924,16 @@ void planRefRows(
         if (baseMode == BaseMode::Give) {
             if (lastGiveAt != SIZE_MAX) {
                 rows[lastGiveAt][lastGiveIndex].releasesSlot = true;
+            }
+        } else if (baseMode == BaseMode::KeptRelease) {
+            // An arm result the tail PICK may hand on: its last use empties the arm slot. The row
+            // still gives back the use it counts (not the base), and the slot's emptied hold and
+            // any prefetched copies left for the unselected arm come back with it. The chosen
+            // arm's result reference is copied to the PICK's slot at the merge before this row
+            // runs, so the caller takes the one reference over from there.
+            if (lastGiveAt != SIZE_MAX) {
+                rows[lastGiveAt][lastGiveIndex].releasesSlot = true;
+                rows[lastGiveAt][lastGiveIndex].keptRelease  = true;
             }
         } else if (baseMode == BaseMode::Handoff) {
             handoffRows[lastHandoffAt][lastHandoffIndex].releasesSlot = true;
@@ -4021,6 +4079,7 @@ void planRefRows(
                     .value        = row.value,
                     .count        = row.count,
                     .releasesSlot = row.releasesSlot,
+                    .keptRelease  = row.keptRelease,
                     .preCall      = incomingEntry});
         }
         plan.refEntryOffsets[idx + 1] = static_cast<uint32_t>(plan.refEntries.size());
@@ -4091,10 +4150,11 @@ void planRefRows(
                     .kind         = staticHandoff ? ExecPlan::RefEntryKind::Retain : entry.kind,
                     .usesProduced = usesProduced,
                     .releasesSlot = entry.releasesSlot,
-                    .returnsBase  = staticHandoff ? false : returnsBaseFor(entry),
-                    .preCall      = entry.preCall,
-                    .fromStatic   = fromStatic,
-                    .value        = entry.value});
+                    .returnsBase =
+                        staticHandoff ? false : (entry.keptRelease ? false : returnsBaseFor(entry)),
+                    .preCall    = entry.preCall,
+                    .fromStatic = fromStatic,
+                    .value      = entry.value});
         }
         plan.refActionOffsets[idx + 1] = static_cast<uint32_t>(plan.refActions.size());
     }
@@ -4524,6 +4584,15 @@ void planRefRows(
                             }
                         }
                         if (readAfterSelection) {
+                            // The chosen path still reads the value, so its slot stays for those
+                            // reads. For an arm's own kept result the last row empties the arm slot
+                            // and returns any copy its unselected arm would have consumed
+                            // (`keptRelease`); returning the one kept reference here stops it from
+                            // outliving that row. A carried value that is not the arm's result has
+                            // no such row and keeps its slot for the read as before.
+                            if (tailArmResult[value] != 0) {
+                                addAction(value, 1, false);
+                            }
                             return;
                         }
                         addAction(value, remaining, true);

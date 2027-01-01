@@ -84,3 +84,13 @@ desc = "`std::cxx::cse` over the same program: the same reading, asked of the C+
 case = "../../../cases/opt/loop_collect/loop_collect_two_loops.cml"
 args = ["${case}", "std::cxx::cse", "std::nvm"]
 expect_stdout_contains = ["a [1.0, 2.0, 3.0]", "b [2.0, 4.0, 6.0]"]
+
+[[tests]]
+name = "loop_collect_copy.two_loops_lang_cse_counts"
+desc = "`opt::cse` under `--gc kind=count --gc-check counts`: the pass answers through a fallible chain whose tail PICK keeps the `saturate_rules` result for the arm that does not carry it. The kept result is released at its last row after the merge has carried the answer on, so every back end reads zero premature and zero leaks while the two in-place copies stay two nodes."
+case = "../../../cases/opt/loop_collect/loop_collect_two_loops.cml"
+args = ["--gc", "kind=count", "--gc-check", "counts", "${case}", "opt::cse", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["a [1.0, 2.0, 3.0]", "b [2.0, 4.0, 6.0]"]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["GC counts leak:", "GC counts premature:"]
