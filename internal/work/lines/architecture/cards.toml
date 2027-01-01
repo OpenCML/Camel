@@ -113,4 +113,4 @@ done = "transpose 无 draft/旧 Session 词；点名/B16 四计划/四后端绿�
 [[card]]
 id = "C-1216-1441"
 do = "benchmark 红：std::cxx::small/inline/opt 下 stateless_training 断边 15 条（红在 5891201762 后）；建图器与运行期检查对同一访问给两个答案——1473 修后仍有剩则两边共用 1431 事实层，不删边不放宽；另加最小例：真按类声明访问，前有同类写、后有同类读，两边一致、四后端同结果（不依赖 LeNet）。"
-done = "stateless_training 该例绿、check_lenet 两边一致；最小例四后端同结果；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
+done = "GRU、LeNet 两检查整体绿、stateless_training 该例绿（1473/1438②/1385 谁补最后一段写清）；最小例四后端同结果；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
