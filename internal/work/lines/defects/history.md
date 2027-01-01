@@ -1091,3 +1091,6 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-01T18:42+08:00 D-0101-16（refcount-default）：850 A 过渡只当过渡、先修 loops.outer_ref 再补发射；1341 键带图
 - **850 A**：① **先修 `loops.outer_ref` 错值族**，再补发射；② 发射期断言保留；③ 发射按行各自作用域走（一处位置同时有轮次与出口两 scope 的行也要能发射）——**不是长期退回旧路**；④ 报 613 新计数时**单列“退回旧路的图数”**，不因退回算已修；切默认前退回数必须=0 → 开 **C-1216-1397**（defects）。
 - **1341**：映射**键里直接带图（图＋节点）**，不做“查到后校验来源”；loop 与 each 两表、`sourceConstant_` 用同一种键；`prepareRepetitions` 里那处单独清理随之删掉。
+## 2027-01-01T18:50+08:00 850 B 交回（NEW 0，入批十五）；1348 换底后 1362 同族交错误报 SIGABRT（暂不进批）
+- **850 B** 交回：`083db807d1`（基 `cc9579f149`，4 文件 +145/−6）；`-Changed -ChangedBase 51240cb37a -Backends all` 7463=7424/17，NEW 0（17 全 430/底老红）；点名 `blocks.try_boundary_box.check/.count` × nvm/fvm/jit 6/6 + AST 2/2；guards/traces/doc-links 0；merge-tree rc 0（`b68340be1a…`）。**入批十五**。A 按 D-0101-16：先修 `loops.outer_ref` 错值（3 对 6 条），再补发射（按行各自 scope；退回旧路只作过渡、`-Changed` 单列退回图数、切默认前=0，C-1216-1397）。
+- **1348**（kernel-tidy）：换底 `cc9579f149` 后 `camel_inline.fs_copies_order` 从语义红变编译期 SIGABRT（`builder_env.cpp(531)` `buildEnvTables`，by-name ref `prelude::last_or<int>` 读实例）；432 红表该条为 exit（非 signal）→ 枝上崩即新崩溃；先 base-only 定归属，修不了 19:30 前交未完成；**暂不进批十五**。
