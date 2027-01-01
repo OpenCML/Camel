@@ -415,3 +415,16 @@
 ## 2027-01-02T02:20+08:00 1450 口径裁：定义期形态不造可运行例；四后端=Changed+受影响旧例+新诊断例同读数
 - exec-unify 起 1450（`lane/C-1216-1450-body-where`，基 `68cb409de3`，树 `wait-fallback`）：范围=parser 的 body 形参、后缀 where、`case func … { … body e }`；AST/类型/Match 形状；checker 定义处缺入口报错+点名拒绝（与 `RulePackOnCommutativeOperator` 同一定义期位置、类型检查先跑完，`camel check` exit 0、真编译/运行在定义行拒）；formatter；新语义诊断码 `0x25D` 起（`0x25C` 留 1371 `RuleFunctionPackCount`）；先红例 ①②③④⑤+AST。
 - **口径裁**：这些形态全是定义期，不造假的可运行例；"四后端"=`-Changed -Backends nvm,fvm,jit,prl` 全跑、受影响旧例四后端全跑、新诊断用例逐条四后端只出同一读数（四后端各跑确认同读数）。1450 排批二十二。
+## 2027-01-02T04:40+08:00 D-0102-6：1459 裁定（取 A，不做 `__rule_values` 事后追加）
+- 捕获是**造规则那次调用（`rewrite:rule_generic`）的输入**（同函数值捕获），造出来就带着；普通规则已如此，泛型照它。
+- 捕获哪些：编译期沿**模板声明体**走一遍，取**直接读的顶层值**+**按名可能调到的函数**（重载取全部候选、泛型再往下走）所捕获的顶层值；实例选中只会是一部分，多带无害；按声明身份（模块＋名字）成对记。
+- 依赖次序由输入边自然给出（规则排在它读的值之后）；互依走已有 `ModuleValueCycle` 报错，不"排除相互依赖的值"；现有程序若因此报错先报 DM，不自行放行。
+- 造实例时按身份从规则捕获取值拼带闭包 Function；取不到=内部错点名规则与值，不许继续。
+- `callGraph` 收到有捕获端口的图而无闭包 → 当场内部错（只在入口查一次/或 WhenCall 处；不进热路径）。
+- 左右侧模板若也能读顶层值走同一份捕获；先例证左右侧是否同样错。
+- 验收：三红例+非泛型对照+左右侧各一例，四后端；引用计数零泄漏；第 2 条声明体拿不全则停下把缺的写法报 DM，不退追加绑定。
+## 2027-01-02T01:00+08:00 关卡 C-1216-1391（0fc8e8201a）：edit 块 d.exit/d.ports 读写与块头 => T 写入 + 声明签名发布（枝 dcff41b31f，含 19 例/文档/生成物）；随批二十一落 0fc8e8201a；读数见 language history 1391 交回。
+
+## 2027-01-02T05:05+08:00 1459 左右侧事实：泛型/非泛型 rule 左右侧读顶层值都被既有规则拒（RuleInvalid）
+- 实测（stream）：`let want = 0; let step = 10; rule bump_zero::<T>(x: T) { x + want => x + 1 }` → `RuleInvalid: Rule 'bump_zero<int>': the left side reads a port that is not a parameter`；rhs `{ x + 0 => x + step }` → `the right side reads a port that is not a parameter`；非泛型 `rule bump_zero(x: int) { x + want => x + 1 }` 同形同样 `RuleInvalid`。→ 不是本次闭包漏传，左右两侧一致拒绝。**默认**（已报 DM）：验收"左右侧各一例"改为四后端 `RuleInvalid` 锁定例（泛型左右各一 + 非泛型对照）；不改 sides 语义，sides 支持顶层值捕获另开卡/另笔。
+- 捕获走查做法（stream）：按 `type_checker.cpp:10045 collectDrefNames` 的 GCT 走查：模板 GCT 收 DREF 名 → 模板声明 scope 解析（nodeScope 顶层值→`(module,name)`；graphScope/templateScope 函数/泛型→递归其 GCT/体，重载全取）→ maker 调用参数尾部追加 `(moduleKey,name,value)` 三元组；取不到造实例时内部错点名。正改 `RuleObject` 捕获表 + maker kernel + 实例 when/lhs/rhs 闭包化 + `callGraph` 入口校验。
