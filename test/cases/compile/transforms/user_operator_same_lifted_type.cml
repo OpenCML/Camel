@@ -1,0 +1,31 @@
+/**
+ * A user operator whose result type is the same as its function operand's type.
+ *
+ * `-(f)` is `y => -f(y) + y`, not a lift of `f`: the operator reads no graph, and its body is read
+ * as an ordinary closure of a known function. The old "one function operand and the result has
+ * the lifted type" reading only matches a type that is its own lifted type; this function type has
+ * an ordinary parameter, so `liftedValueTypeOf(F)` is not `F`. `x = 3`, `y = 2`:
+ * `h(y) = (-y^2 + y) * x`; the gradient reads the `with` value, `d/dx = -y^2 + y = -2.0`
+ * (without the operator body it would be `y^2 = 4.0`).
+ */
+import { grad } from vjp
+
+func operator -(f: ((y: float) => float pure)) => ((y: float) => float pure) {
+    return func (y: float) => float {
+        return -f(y) + y
+    }
+}
+
+func g(y: float) => float {
+    return y * y
+}
+
+with <x: float>
+func h(y: float) => float {
+    let k = -g
+    return k(y) * x
+}
+
+func main() sync {
+    println(grad(h)<3.0>(2.0))
+}
