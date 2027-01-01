@@ -760,7 +760,15 @@ bool buildTransposeMember(
             const size_t withCount =
                 function->funcType() != nullptr ? function->funcType()->withTypesCount() : 0;
             const std::span<const gc_node_ref_t> sourceWith = function->withPorts();
-            for (size_t i = 0; i < withCount && i < sourceWith.size(); ++i) {
+            const size_t captureCount                       = function->captureNames().size();
+            if (sourceWith.size() < captureCount || withCount != sourceWith.size() - captureCount) {
+                refuse(TransposeRefusalCause::Signature);
+                os << " with=" << withCount << " ports=" << sourceWith.size()
+                   << " captures=" << captureCount
+                   << " why=the-with-list-and-the-with-ports-disagree\n";
+                return false;
+            }
+            for (size_t i = 0; i < withCount; ++i) {
                 camel::core::type::Type *withType = function->funcType()->withTypeAt(i);
                 if (withType == nullptr) {
                     continue;

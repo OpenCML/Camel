@@ -172,7 +172,6 @@ FillProjection projectFillCotangent(
 }
 
 bool MemberWalk::nodeFill(gc_node_ref_t ref, const camel::runtime::GCNode *) {
-    auto &draft = transaction.edit();
     // The value that holds a tuple hands each slot to the component it belongs to. The
     // slots nobody read are zeros, not holes: a component that is not asked for pulls
     // back nothing, and saying so with a zero is the same statement a parameter no
