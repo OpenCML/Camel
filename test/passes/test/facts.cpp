@@ -307,10 +307,25 @@ const Function *FactsTestPass::apply(const camel::runtime::Program *program, std
     unboundAccess.references        = {};
     const std::shared_ptr<Store> unboundOwner = Store::create(unboundAccess);
     Store &unbound                            = *unboundOwner;
-    const auto unboundEffects                 = unbound.obtain<camel::runtime::EffectSummary>(
+    // An owner with no callee answer either: a call whose callee cannot be resolved is read by
+    // `effectwalk::of` with no graph, and an empty summary would say the call has no effect, no
+    // fault and is known to end. It is unknown instead: an external effect, a write of state, a
+    // possible fault and a run that may not end.
+    auto noCalleeAccess            = unboundAccess;
+    noCalleeAccess.callee          = {};
+    noCalleeAccess.functionBinding = {};
+    const std::shared_ptr<Store> noCalleeOwner = Store::create(noCalleeAccess);
+    const auto unboundEffects                  = noCalleeOwner->obtain<camel::runtime::EffectSummary>(
         camel::facts::effectsKind(),
         Anchor{main2, kWholeGraph});
-    os << "FACTS null_binding effects " << (unboundEffects ? "present" : "absent") << "\n";
+    os << "FACTS null_binding effects " << (unboundEffects ? "present" : "absent");
+    if (unboundEffects) {
+        os << " external=" << (unboundEffects->external ? 1 : 0)
+           << " writes=" << (unboundEffects->writesVariables ? 1 : 0)
+           << " may_fault=" << (unboundEffects->mayFault ? 1 : 0)
+           << " may_not_terminate=" << (unboundEffects->mayNotTerminate ? 1 : 0);
+    }
+    os << "\n";
     bool threw = false;
     try {
         camel::facts::computeAll(
