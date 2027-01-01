@@ -4648,7 +4648,7 @@ f5ff8ddc86741ef1 ok test/cases/modules/graph_describe/describe_reachable.cml
 a45cce048f7c4dfb ok test/cases/modules/graph_edits/editprobe.cml
 29485102caf24ce4 ok test/cases/modules/graph_edits/equate_nonrecomputed.cml
 f62828690c6cb5f2 ok test/cases/modules/graph_edits/equate_refusals.cml
-b1ed6b4c78c1542b ok test/cases/modules/graph_edits/equate_written_slot.cml
+7a74c41aeeb521e6 ok test/cases/modules/graph_edits/equate_written_slot.cml
 6b27d0e99cd64b07 ok test/cases/modules/graph_edits/equate_zero.cml
 497a8be2a68b4c71 ok test/cases/modules/graph_edits/replace_exit_parameter.cml
 bb0ce1e54f000ead ok test/cases/modules/graph_edits/replace_exit_plain_one_input.cml

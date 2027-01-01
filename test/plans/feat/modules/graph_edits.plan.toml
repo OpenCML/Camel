@@ -147,7 +147,7 @@ expect_stdout_exact = "[twice] left=true right=true\n[twice] run 60\n[carried] n
 
 [[tests]]
 name = "equate_refuses_values_that_read_a_slot_written_in_place"
-desc = "The two `x + 1` computations on either side of a write to a `var x` read different values of a slot written in place: each is alone in its class, so `equate` refuses them with the reason it names and the block returns the error value with the function unchanged."
+desc = "The two `x + 1` computations on either side of `bump(x)`, which writes `x` in place through its `var` parameter, read a slot written in place: the value each reads is alone in its class, so `equate` refuses them with the reason it names and the block returns the error value with the function unchanged."
 case = "../../../cases/modules/graph_edits/equate_written_slot.cml"
 expect_stdout_contains = ["[written] found=2\n", "[written] refused: Invalid argument of 'graph.equate': only a value that may have another writing has writings:"]
 

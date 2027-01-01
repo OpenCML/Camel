@@ -180,7 +180,7 @@ verify_script = """
 ({ input, assert }) => {
 const stderr = input.stderr
 assert(stderr.includes('name=RuntimeDiag::RuleActionVoided, code=0x0410001A'), `no action-rule warning: ${stderr}`)
-assert(/Action rule 'join_params' during saturate: 0 applied, [1-9]\\d* dropped \\(Invalid argument of 'graph\\.equate': 'equate' is not defined on a saturation's action block/.test(stderr), `equate in the saturation's action block is not reported with its reason: ${stderr}`)
+assert(/Action rule 'join_params' during saturate: 0 applied, [1-9]\d* dropped \(Invalid argument of 'graph\.equate': 'equate' is not defined on a saturation's action block/.test(stderr), `equate in the saturation's action block is not reported with its reason: ${stderr}`)
 assert(!stderr.includes("Action rule 'join_params' during rewrite"), `equate is allowed in a rewrite's action block: ${stderr}`)
 }
 """
