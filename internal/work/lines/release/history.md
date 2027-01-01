@@ -920,3 +920,10 @@
 - **1463 (a1)**：handback 全文未到（已催 exec-unify 立刻发我+seat-2）；**没 handback 不进批**；(a1) 读数 24 点名 438/437/1、NEW 0、树净（`8b4cf8b7a0`），11 个 -NoBuild 补跑中。
 - **1473**（lane-fmt）进展：根因到 `with_grad(loss)`/`grad(loss)` 泛型函数值效应开闭（原生解析器留可绑定变量未绑→记录图签名 effect-open→BodyReader 关不上 lambda→无 `$resources:step`→建图器 missing-summary 内部错）；改 BodyReader 读原生变换实参体；`loss` pure、`run_benchmark`/`forward` 记录已纯。裁：换底到现尖（非 dec1a）；1431 落点后点名读数要在含它的尖重取或写清"读数底不含 1431"；不放宽 missing-summary 自推；1441 等 1473/1431。
 - **1483 顺序**：1476 交回→1484 磁盘→1483（底线先修）。
+## 2027-01-02T06:15+08:00 1484 交回（retained −4.93GB；增长因每工作树一份 Release+3 大件；脚本 7 天 age/instrumented-age 只认 debug|sanitize/40GiB cap 未触顶/*.new.* 永跳过）；1476 单批已起
+- **1484 详见 tools history 06:15 节**（数字/删 3 份/归因/脚本步骤/未删待批）。已报决策者（D-0102-50 两问）。
+- **1476 单批**由 seat-1 起（底 da402f8fbc；枝 129d8d8769；18 src +243/−237 净 +6；57 点名四后端 1248=1225/0/3 skip known 20、NEW 0、reds 0、exit 0；两耗时 match 429/1146→294/799、rules 5748/42788→3487/24656 不隔离归因；R29 无、AST 0、traces 0、guards 0）；落点后 seat-1 起晋级 438（D-0102-52）。
+- **批二十九**：底=1476 落点；各候选中换底+新底重取：1439 段二 83af094b57（底 4188）、1452 e2e473922e（底 dec1a）、arm-skip 9af9ac5e1b/rows c57422ba929（底 801a）、1443 c559ca98cd（底 4188）、1474 668a3ecadd/10bfc0cf94（底 f9ed）、1431 ec39e5452c（底 b6cf）、1463（新尖 6f12f397fb 在 da402 上换底跑）、1486（自 da402）、1392 枝尖=4188 异常待查（pack-params）。**只凭 merge-tree rc0 不进批**。
+- **1431 (B) 结论**：按 ②——`std::opt` 阶段铺的旧顺序边；无法证明是改写中事实读旧可见程序（①）；`ec39e5452c` 冻结交、2 条 onnx 红记 1487；探针写坏已撤回（run 15520 崩于对非 OPER 节点调 `GCOperBody::uri`）树净。**wiring 口径**：含 `Arrangeable arrangeable` + `calleeArrangeable(body)`（写=算冷 calleeTerms 的同一函数、读回逐字用）、不含 `recordedGraphFactsOf` 定义/绑定；换底到 1476 落点后 new tip，wiring 尖与 1409 同批（1431 先）。
+- **1474**（grad-slow）：期望已 checkout 回原样，只带编译器修复+新例；按 R30① 手抄类型读取改调既有 `signatureForArgumentContext(target)`；amend 后 sha 10bfc0cf94（基 f9ed2ef175）；06:15 交回。
+- **空槽**：c1b 接 **1485**（prl 线；675 闭包程序预编译回归；期望不改；枝 lane/C-1216-1485-closure-precompile），批二十九落点后先回 1470 换底。
