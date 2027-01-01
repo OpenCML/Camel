@@ -1,0 +1,23 @@
+/**
+ * The record a `Match<[r]>` pattern reads for a rule with a body formal: the body variable's field
+ * is a `Region` handle -- the region the matched call's argument computes -- so `region_kind(m.e)`
+ * answers the kind of that region. The score reads it and the program is otherwise well formed;
+ * the rule itself is refused at its declaration for its body formal, before any region is matched
+ * (graph.cn.md 3.6, graph-editing design 2.4).
+ */
+
+import { rewrite } from rewrite
+import { Graph, Node, Region, RegionKind, region_kind } from graph
+
+rule r(x: int, body e(s: int) => int) {
+    x + 0 => {
+        let s = x;
+        e
+    }
+}
+
+func run(f: (x: int) => int) => (x: int) => int {
+    return f->rewrite<[r], score: func (m: Match<[r]>) => int {
+        if region_kind(m.e) == RegionKind::Inline then 1 else 0
+    }> !! f
+}

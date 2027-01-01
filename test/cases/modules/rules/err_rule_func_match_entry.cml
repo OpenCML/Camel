@@ -1,0 +1,16 @@
+/**
+ * A `case func` arm whose right side places a body variable with an entry it does not bind: the
+ * pattern block's `let k` names a value the matched function's body computes, not a value of the
+ * arm's right side, and the right side supplies its entries with its own function parameters or a
+ * `where`. The placement is refused where it is written, and the arm is refused for its `case
+ * func` shape, both at the definition (graph.cn.md 3.6, 3.7.2).
+ */
+
+func apply(f: (x: int) => int) => int {
+    match f {
+        case func (x: int) {
+            let k = 1;
+            body e(x: int, k: int) => int
+        } => func (x: int, lr: int) => int { e }
+    }
+}

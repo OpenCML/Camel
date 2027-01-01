@@ -1,0 +1,27 @@
+/**
+ * A pack written two operands below the rule's head (`graph.cn.md` 3.1): the head is `*`, the
+ * pack is spread in `h(...xs)`, which is the left operand of a `+ 1` that is itself the left
+ * operand of the `*`. The site is reached by walking the declaration's operand path ([0, 0]) down
+ * the node's own operand sites, and the run is the argument list of the call at the end of it --
+ * `zero()` writes none, `one(5)` one and `three(1, 2, 3)` three -- so three instances of the one
+ * law match, one per run length, and `(h(...xs) + 1) * 3` becomes `(h(...xs) + 2) * 3`.
+ */
+
+import { Rule, rewrite, run } from rewrite
+
+rule bump_nested::<...P>(...xs: ...P, h: (...P) => int) {
+    (h(...xs) + 1) * 3 => (static h(...xs) + 2) * 3
+}
+
+/// Applies the law to the target and reports how many rewrites it made; the program then runs.
+export func apply::<F>(f: F) => F! spelling sync {
+    return match f->run<[bump_nested], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            println('rewrites', r.rewrites)
+            return r.result
+        }
+    }
+}

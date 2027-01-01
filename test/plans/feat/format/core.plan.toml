@@ -253,3 +253,19 @@ case = "../../../cases/format/function_type_when.cml"
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/function_type_when.cml"
+
+[[tests]]
+name = "format.body_where_snapshot"
+desc = "A body formal in a rule's parameter table (`body e(s: int, k: int) => int`), a `where` placement of the body variable on a rule side (`e where s = x, k = x`), a placement in a block and a body variable read as a function value in `when`: the formatter keeps each body formal and its entries and prints the placements and the `where` in canonical form."
+case = "../../../cases/format/body_where.cml"
+snapshot_stream = "stdout"
+snapshot_compare = "text_exact"
+golden = "./golden/body_where.cml"
+
+[[tests]]
+name = "format.case_func_arm_snapshot"
+desc = "A `match` arm written `case func` with a body formal in its pattern block and a `where` placement on its right side: the formatter prints the arm in canonical form. The placement is refused at its site (`FunctionMatchUnavailable`), so this case states the form the formatter reads; the `format` corpus check of accepted files cannot cover it."
+case = "../../../cases/format/case_func_arm.cml"
+snapshot_stream = "stdout"
+snapshot_compare = "text_exact"
+golden = "./golden/case_func_arm.cml"

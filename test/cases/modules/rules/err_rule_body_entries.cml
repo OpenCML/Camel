@@ -1,0 +1,19 @@
+/**
+ * The entry rules of a body formal, each checked where its placement is written: a placement
+ * connects every entry to a binding of the entry's name where it stands, and a `where` gives some
+ * entries the values on its right (`graph.cn.md` 3.6, graph-editing design 2.4). This module lists
+ * the placements that break one of those rules: a placement with no binding of an entry in scope,
+ * a `where` naming an entry the formal does not declare, a `where` giving one entry two values, a
+ * `where` after a name that is no body variable -- and, first, the same entries written the legal
+ * way, which the declaration accepts and refuses later for its body formal alone.
+ */
+
+rule ok(x: int, body e(s: int, k: int) => int) { x + 0 => e where s = x, k = x }
+
+rule missing(x: int, body e(s: int, k: int) => int) { x + 0 => e }
+
+rule undeclared(x: int, body e(s: int) => int) { x + 0 => e where q = x }
+
+rule repeated(x: int, body e(s: int) => int) { x + 0 => e where s = x, s = x }
+
+rule base(x: int) { x + 0 => f where s = x }

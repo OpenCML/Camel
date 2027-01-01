@@ -67,6 +67,15 @@ timeout_ms = 120000
 tier = "slow"
 
 [[tests]]
+name = "frontend.format_body_where"
+desc = "The format case for body formals, `where` placements and `case func` arms (`test/cases/format/body_where.cml`): formatting it gives a text that parses to the same AST, keeps every comment of the input and is a fixed point of the formatter."
+tool = "python"
+case = "../../../tools/parsecheck/check.py"
+args = ["${case}", "format", "--only", "*body_where*"]
+expect_stdout_contains = ["changed=0", "unstable=0", "dropped=0", "duplicated=0", "unplaced=0"]
+timeout_ms = 30000
+
+[[tests]]
 name = "frontend.format_match_comment_before_arrow"
 desc = "A `//` comment between a match case's last pattern and its `=>`: the formatter writes the arrow on the next line instead of after the comment, so the arm still parses to the same AST and every comment stays in place."
 tool = "python"

@@ -1,0 +1,12 @@
+/**
+ * A body variable read in a rule's `when` clause is the function value itself, not a placement:
+ * `size(e)` reads the function the body formal stands for, and no entry of `e` is placed there.
+ * The rule is otherwise well-formed and is refused at its declaration, naming the body variable
+ * (graph.cn.md 3.6).
+ */
+
+import { size } from graph
+
+rule function_value_when(x: int, body e(s: int) => int) when size(e) == 0 {
+    x + 0 => x
+}
