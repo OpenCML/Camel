@@ -29,6 +29,15 @@ inline constexpr std::size_t kMaxFoldedCallDepth = 64;
 /// records by the node's id.
 const GCT::TypedTree::TypedNode *recordOf(const ConstEvalScope &scope, const GCT::node_ptr_t &node);
 
+/// The body an evaluation runs for a selection: the record's own checked body when it is a
+/// function with a body (the declaration's checked body, or the instance copy the round names),
+/// else the body the stage supplies for a declaration the module cache declared from facts. This
+/// is the one read of a checked body the evaluator makes; a selection that legitimately has no
+/// body (a native function, an operator rule) still answers with none.
+const GCT::Node *checkedBodyOf(
+    const ConstEvalScope &scope, const GCT::TypedTree::ResolutionRecord &resolution,
+    const GCT::TypedTree::ResolutionRecord::RoundAnswer *roundAnswer);
+
 /// Evaluates a call of the declaration the checker selected for it. The call site gives the name
 /// the call writes and the record that selection made (`target`); the evaluator selects nothing
 /// itself and runs the checked body the record names. `round` is the round path the evaluation

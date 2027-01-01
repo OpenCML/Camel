@@ -301,6 +301,16 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         builder.noteSourceRead(module);
     }
 
+    void beginProgramOfItsOwn(const camel::core::module::Module &module) override {
+        // A program of its own is being compiled: its build reads no record, so what its reading
+        // declares is declared from source.
+        camel::compile::gir::Builder::of(module.context()).noteOwnProgramCompiling(true);
+    }
+
+    void endProgramOfItsOwn(const camel::core::module::Module &module) override {
+        camel::compile::gir::Builder::of(module.context()).noteOwnProgramCompiling(false);
+    }
+
     bool readSource(UserDefinedModule &module) override {
         UserDefinedModuleFrontEnd *frontEnd = frontEndOf(module);
         if (frontEnd == nullptr) {

@@ -2,9 +2,18 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * One program run again on the same cache: the warm runs take the prelude unit and the imported unit
- * from their records, name no unit but the entry as a miss, and leave every record file the bytes
- * and the modification time the cold run wrote.
+ * One program run again on the same cache, in a private cache root that starts empty: the warm runs
+ * take the imported unit and the type library from their records, name no unit as a miss but the
+ * entry and the ambient prelude, and leave every record file the bytes and the modification time
+ * the cold run wrote.
+ *
+ * The ambient prelude is compiled from its source on every run here: the program declares it and
+ * never builds its functions, and a record is written whole or not at all, so a cache root that
+ * starts empty never gets a container for it -- the refusal is the `cache.miss` row that says its
+ * declared function graphs have bodies the unit did not build here. A standard library installed by
+ * a build carries a whole prelude record beside its source (the build's pre-generation imports the
+ * prelude and builds it); a run that reads the containers beside the sources takes the prelude's
+ * declaration from that record as a hit.
  *
  * A rule-declaring unit was once left out of the declaration read, the rules it declares being
  * taken to come from the declarations alone. The record carries them by identity and the
@@ -144,13 +153,19 @@ const warmTwoRecords = records()
 const off = run(['--no-cache'])
 
 check(
-    'cold: the program prints its answer from source and writes the imports’ records',
+    'cold: the program prints its answer from source and writes the imported unit’s record and the type library’s',
     cold.status === 0 &&
         cold.stdout === want &&
-        coldRecords.length === 3 &&
+        coldRecords.length === 2 &&
+        coldRecords.map((one) => one.name.replace(/-[0-9a-f]+\.cmc$/, '')).join(',') === 'lib,types' &&
         cacheRowsOf(cold.stderr, 'lib').some((row) => row.name === 'cache.miss') &&
-        cacheRowsOf(cold.stderr, 'prelude').every((row) => row.name !== 'cache.hit'),
-    `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, records ${JSON.stringify(coldRecords.map((one) => one.name))}, lib ${JSON.stringify(cacheRowsOf(cold.stderr, 'lib'))}`
+        cacheRowsOf(cold.stderr, 'prelude').every((row) => row.name !== 'cache.hit') &&
+        cacheRowsOf(cold.stderr, 'prelude').some(
+            (row) =>
+                row.name === 'cache.miss' &&
+                row.detail.includes('its declared function graphs have bodies the unit did not build here')
+        ),
+    `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, records ${JSON.stringify(coldRecords.map((one) => one.name))}, lib ${JSON.stringify(cacheRowsOf(cold.stderr, 'lib'))}, prelude ${JSON.stringify(cacheRowsOf(cold.stderr, 'prelude'))}`
 )
 
 check(
@@ -159,10 +174,11 @@ check(
     `exit ${off.status}, stdout ${JSON.stringify(off.stdout)}`
 )
 
-// The prelude's record lists 563 declaration rows: 475 state their facts, and 88 are read from
-// their text when a name they hold is first asked for. The names its fact rows and pending rows
-// share (`__idx__` 11 rows, `bf16` 71, `merge` 1, `print` 1) are read with its declaration, before
-// the hit row counts the rows, so the warm hit says 475 + 84 of 563.
+// The prelude is compiled from its source on every run of this program: the cache root starts
+// empty and the program never builds the prelude's functions, so there is no record to take and
+// none to write. Its declarations name 563 rows (475 whose facts are stated and 88 read from their
+// text when a name they hold is first asked for), and the pending rows the program's own lookups
+// read belong to the type library, not to it.
 for (const [label, warm] of [
     ['warm', warmOne],
     ['warm again', warmTwo],
@@ -172,17 +188,21 @@ for (const [label, warm] of [
     const misses = phaseRows(warm.stderr).filter(
         (row) => row.name === 'cache.miss' || row.name === 'cache.keymismatch'
     )
+    const preludeRefusal = (rows) =>
+        rows.some(
+            (row) =>
+                row.name === 'cache.miss' &&
+                row.detail.includes('its declared function graphs have bodies the unit did not build here')
+        )
     check(
         `${label}: the program prints the cold run’s answer`,
         warm.status === 0 && warm.stdout === want && warm.stdout === cold.stdout,
         `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}`
     )
     check(
-        `${label}: the prelude unit is taken from its record and does not miss`,
-        prelude.some((row) => row.name === 'cache.hit' && row.detail.includes('decls=559/563')) &&
-            prelude.every(
-                (row) => row.name !== 'cache.miss' && row.name !== 'cache.keymismatch'
-            ),
+        `${label}: the prelude unit is compiled from its source and writes no container`,
+        preludeRefusal(prelude) &&
+            prelude.every((row) => row.name !== 'cache.hit' && row.name !== 'cache.keymismatch'),
         `prelude ${JSON.stringify(prelude)}`
     )
     check(
@@ -202,8 +222,10 @@ for (const [label, warm] of [
         `types ${JSON.stringify(phaseRows(warm.stderr).filter((row) => unitOf(row) === 'types'))}`
     )
     check(
-        `${label}: no unit but the entry is named as a miss or a key mismatch`,
-        misses.every((row) => unitOf(row) === 'main'),
+        `${label}: no unit other than the entry and the prelude is named as a miss, and none is a key mismatch`,
+        misses.every((row) => unitOf(row) === 'main' || unitOf(row) === 'prelude') &&
+            misses.every((row) => row.name !== 'cache.keymismatch') &&
+            preludeRefusal(prelude),
         `misses ${JSON.stringify(misses)}`
     )
     check(

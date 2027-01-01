@@ -170,6 +170,12 @@ ConstEvalScope Builder::scopeFor(EvalNameSource names, const ExtentValues *exten
     scope.module = module_.get();
     scope.round  = existingGenerics() != nullptr ? &existingGenerics()->roundPath : nullptr;
     scope.view   = std::make_shared<EvalView>(*this, names, extent);
+    // The one entry an evaluation asks for a body its record does not carry: a declaration the
+    // module cache declared from facts is read from its unit's source here, on the evaluation's
+    // own request. A selection with no body to fetch answers with the record as it stands.
+    scope.checkedBodyFor = [this](const GCT::TypedTree::ResolutionRecord &resolution) {
+        return evaluatedBodyOf(resolution);
+    };
     return scope;
 }
 
@@ -1334,9 +1340,11 @@ Builder::FoldedCall Builder::foldConstantCall(
     }
     // A declaration with no body written in Camel (a native read, a module operator) is not a
     // call this evaluation reads: the ordinary build resolves it. The one evaluator would call
-    // a selection without a body a gap in the records.
+    // a selection without a body a gap in the records. A declaration the module cache declared
+    // from facts has its body read from the unit's source through the one entry the evaluation
+    // asks, so the call runs like any other.
     if ((operatorIdentity == nullptr || !operatorIdentity->native) &&
-        record->resolution->checkedBody == nullptr) {
+        evaluatedBodyOf(*record->resolution) == nullptr) {
         return result;
     }
     const std::string name =
@@ -1388,16 +1396,30 @@ Builder::FoldedCall Builder::foldConstantCall(
             if (tree == nullptr || builder.program_ == nullptr) {
                 return;
             }
+            const camel::core::module::Module *declaring = nullptr;
             for (const auto &[key, unit] : builder.program_->units_) {
-                if (unit == nullptr || unit->tree != tree || unit->module == nullptr) {
-                    continue;
+                if (unit != nullptr && unit->tree == tree && unit->module != nullptr) {
+                    declaring = unit->module.get();
+                    break;
                 }
-                if (unit->module != builder.module_ && unit->templateScope != nullptr) {
-                    module    = std::exchange(builder.module_, unit->module);
-                    templates = std::exchange(builder.templateScope_, unit->templateScope);
+            }
+            // A body an evaluation read from the unit's source stands in a tree of its own: the
+            // selected node there was written in the module whose fact function the tree holds, so
+            // the names it reads are that module's as they are for a node of the unit's tree.
+            if (declaring == nullptr) {
+                if (const auto at = builder.program_->evaluationTreeModules_.find(tree);
+                    at != builder.program_->evaluationTreeModules_.end()) {
+                    declaring = at->second;
+                }
+            }
+            if (declaring != nullptr && declaring != builder.module_.get()) {
+                const auto found = builder.program_->units_.find(declaring);
+                if (found != builder.program_->units_.end() && found->second != nullptr &&
+                    found->second->templateScope != nullptr) {
+                    module    = std::exchange(builder.module_, found->second->module);
+                    templates = std::exchange(builder.templateScope_, found->second->templateScope);
                     swapped   = true;
                 }
-                break;
             }
         }
         ~DeclaringScope() {

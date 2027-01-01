@@ -261,6 +261,24 @@ UserDefinedModule::ProgramStatus UserDefinedModule::compileAsProgram(
     if (compiling_) {
         return ProgramStatus::Failed;
     }
+    // The module compiles as a program of its own (the entry module or a library's), not as the
+    // entry program: the build that follows takes no body from a record, so the modules this
+    // reading declares are declared from their sources. The scope closes that mode when the
+    // compile returns, whichever way it returns.
+    const CompilerService *service = compilerService();
+    SourceModuleLoader *loader     = service == nullptr ? nullptr : service->loader;
+    if (loader != nullptr) {
+        loader->beginProgramOfItsOwn(*this);
+    }
+    struct ProgramOfItsOwnScope {
+        SourceModuleLoader *loader;
+        const UserDefinedModule *module;
+        ~ProgramOfItsOwnScope() {
+            if (loader != nullptr) {
+                loader->endProgramOfItsOwn(*module);
+            }
+        }
+    } programOfItsOwnScope{loader, this};
     // A module that does not parse is a diagnostic against that module, and this load is one of
     // the programmatic ones: compileForLoad is the one place that decides it, and the caller
     // turns a failed program into the reason a pass is not available. A pass module the user is
@@ -269,8 +287,6 @@ UserDefinedModule::ProgramStatus UserDefinedModule::compileAsProgram(
     if (!compileForLoad(shared_from_this(), CompileStage::GCT)) {
         return ProgramStatus::Failed;
     }
-    const CompilerService *service = compilerService();
-    SourceModuleLoader *loader     = service == nullptr ? nullptr : service->loader;
     if (loader == nullptr) {
         reportWithoutLoader();
         return ProgramStatus::Failed;

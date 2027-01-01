@@ -187,6 +187,33 @@ function describe(rows) {
         : rows.map((row) => `${row.name}(${row.detail})`).join(', ')
 }
 
+/**
+ * What the module log says a run did with a unit's record: took it, declined it and why, or
+ * failed to build the unit. A run with `-vv` prints these; a run without one has none.
+ */
+function recordNotes(stderr) {
+    const lines =
+        stderr.match(
+            /Module '[^'\n]+' (?:is not read from its declaration record[^\n]*|keeps its record's declaration[^\n]*|is not declared from its record[^\n]*|failed to build GIR[^\n]*|fact declarations were not accepted[^\n]*)/g
+        ) ?? []
+    return lines.slice(-8).join(' | ')
+}
+
+/**
+ * The compiler's own error lines from a failed run: the diagnostics and the refusal texts it
+ * prints before the phase report. The report itself is one JSON line and is left out.
+ */
+function failureText(stderr) {
+    const lines = stderr
+        .split(/\r?\n/)
+        .filter((line) => !line.trimStart().startsWith('{'))
+        .filter((line) => /error|fail|evaluated at build time|refus|not a constant|not a function/i.test(line))
+    return lines
+        .slice(-8)
+        .map((line) => line.trim().slice(0, 400))
+        .join(' | ')
+}
+
 /** The container a run wrote, as the reader parses it: header fields, record and body. */
 function containerOf(text) {
     return readContainer(text)
@@ -1986,7 +2013,7 @@ check(
     factRows !== null && factRows.facts > 0 && factRows.total > factRows.facts && factRows.add > 0,
     `exit ${factEmptyCold.status}, rows ${JSON.stringify(factRows)}, stderr ${JSON.stringify(factEmptyCold.stderr).slice(-600)}`
 )
-const factEmptyWarm = runIn(factEmptyDir, ['--time-phases'])
+const factEmptyWarm = runIn(factEmptyDir, ['--time-phases', '-vv'])
 // A pending row states the names its text writes that are rows of the same unit: the generic
 // `is_compact_array` states its own name, and the operator rows whose condition asks for it state
 // it beside their own names. The `is_numeric` and `is_same` it calls are declarations of the
@@ -2008,12 +2035,12 @@ check(
         factEmptyWarm.stderr.includes(`prelude (decls=${factRows.facts + factEager}/${factRows.total})`) &&
         overloadCandidates(factEmptyWarm.stderr) === overloadCandidates(factEmptyCold.stderr) &&
         decodedCount(factEmptyWarm.stderr) === factRows.operators,
-    `exit ${factEmptyWarm.status}, decoded ${decodedCount(factEmptyWarm.stderr)}, candidates ${overloadCandidates(factEmptyCold.stderr)}/${overloadCandidates(factEmptyWarm.stderr)}, rows ${JSON.stringify(factRows)}, cache rows ${describe(cacheRows(factEmptyWarm.stderr))}, stderr ${JSON.stringify(factEmptyWarm.stderr).slice(-600)}`
+    `exit ${factEmptyWarm.status}, decoded ${decodedCount(factEmptyWarm.stderr)}, candidates ${overloadCandidates(factEmptyCold.stderr)}/${overloadCandidates(factEmptyWarm.stderr)}, rows ${JSON.stringify(factRows)}, prelude row ${(factEmptyWarm.stderr.match(/prelude \(decls=[^)]*\)/) ?? ['none'])[0]}, cache rows ${describe(cacheRows(factEmptyWarm.stderr))}, notes ${recordNotes(factEmptyWarm.stderr)}, stderr ${JSON.stringify(factEmptyWarm.stderr).slice(-600)}`
 )
 const factAddDir = path.join(work, 'prelude_facts_add')
 writeFiles(factAddDir, { main: ADD_MAIN })
 const factAddCold = runIn(factAddDir, ['--time-phases'])
-const factAddWarm = runIn(factAddDir, ['--time-phases'])
+const factAddWarm = runIn(factAddDir, ['--time-phases', '-vv'])
 const factAddRows = factAddCold.status === 0 ? preludeRows(factAddDir) : null
 check(
     'prelude facts: a program whose only operator is `+` decodes the prelude\'s operator facts and no more',
@@ -2024,8 +2051,252 @@ check(
         factAddRows.add > 0 &&
         overloadCandidates(factAddWarm.stderr) === overloadCandidates(factAddCold.stderr) &&
         decodedCount(factAddWarm.stderr) === factAddRows.operators,
-    `exit ${factAddWarm.status}, stdouts ${JSON.stringify(factAddCold.stdout)}/${JSON.stringify(factAddWarm.stdout)}, decoded ${decodedCount(factAddWarm.stderr)}, rows ${JSON.stringify(factAddRows)}, stderr ${JSON.stringify(factAddWarm.stderr).slice(-600)}`
+    `exit ${factAddWarm.status}, stdouts ${JSON.stringify(factAddCold.stdout)}/${JSON.stringify(factAddWarm.stdout)}, decoded ${decodedCount(factAddWarm.stderr)}, rows ${JSON.stringify(factAddRows)}, prelude row ${(factAddWarm.stderr.match(/prelude \(decls=[^)]*\)/) ?? ['none'])[0]}, notes ${recordNotes(factAddWarm.stderr)}, stderr ${JSON.stringify(factAddWarm.stderr).slice(-600)}`
 )
+
+// The install carries pre-generated containers beside the standard library it describes. A copy
+// of the install at another directory is the same library under another root: every container it
+// carries still answers, because the record names the standard library's root and the path inside
+// it, not the absolute path a build slot happened to sit at. A user tree moved whole is the same
+// tree under another directory for the same reason: the record names the modules relative to the
+// unit's source file. Both are measured from the containers the run itself wrote or the install
+// delivered, with the same `cache.hit` row every other check reads.
+{
+    const stdlib = path.join(home, 'stdlib')
+    const stdlibRulesets = path.join(stdlib, 'rulesets')
+    const flatNames = fs.existsSync(stdlib)
+        ? fs
+              .readdirSync(stdlib, { withFileTypes: true })
+              .filter((entry) => entry.isFile() && entry.name.endsWith('.cml'))
+              .map((entry) => entry.name.slice(0, -'.cml'.length))
+        : []
+    const rulesetNames = fs.existsSync(stdlibRulesets)
+        ? fs
+              .readdirSync(stdlibRulesets, { withFileTypes: true })
+              .filter((entry) => entry.isFile() && entry.name.endsWith('.cml'))
+              .map((entry) => `rulesets.${entry.name.slice(0, -'.cml'.length)}`)
+        : []
+    const containersOf = (dir) => {
+        const beside = path.join(dir, '__cmc__')
+        return fs.existsSync(beside)
+            ? fs.readdirSync(beside).filter((name) => name.endsWith('.cmc')).length
+            : 0
+    }
+    const flatContainers = containersOf(stdlib)
+    const rulesetContainers = containersOf(stdlibRulesets)
+
+    // The modules a program imports are the ones a copy of the install can answer: the install's
+    // pre-generation leaves a module it cannot import without a container, so the copy's program
+    // drops that module the way the pre-generation does and counts the rest.
+    const copiedStdlib = path.join(work, 'install_copy', 'stdlib')
+    fs.mkdirSync(path.dirname(copiedStdlib), { recursive: true })
+    if (fs.existsSync(stdlib)) {
+        fs.cpSync(stdlib, copiedStdlib, { recursive: true })
+    }
+    const copyProgramDir = path.join(work, 'install_copy_program')
+    fs.mkdirSync(copyProgramDir, { recursive: true })
+    const copyProgram = path.join(copyProgramDir, 'precompile.cml')
+    const moduleNames = [...flatNames, ...rulesetNames]
+    const dropped = new Set()
+    let copyRun = null
+    for (let attempt = 0; attempt < 8; ++attempt) {
+        const imports = moduleNames.filter((name) => !dropped.has(name))
+        if (imports.length === 0) break
+        fs.writeFileSync(
+            copyProgram,
+            imports.map((name) => `import ${name}\n`).join('') + '\nfunc main() {}\n'
+        )
+        copyRun = spawnSync(camel, ['--time-phases', copyProgram, 'std::nop'], {
+            cwd: copyProgramDir,
+            encoding: 'utf-8',
+            env: { ...process.env, CAMEL_HOME: home, CAMEL_STD_LIB: copiedStdlib },
+            timeout: 300000,
+            maxBuffer: 64 * 1024 * 1024
+        })
+        if (copyRun.status === 0) break
+        const refused = new Set()
+        for (const match of String(copyRun.stderr ?? '').matchAll(/Cannot import module '([^']+)'/g)) {
+            if (moduleNames.includes(match[1]) && !dropped.has(match[1])) refused.add(match[1])
+        }
+        if (refused.size === 0) break
+        for (const name of refused) dropped.add(name)
+    }
+    const expected = moduleNames.filter((name) => !dropped.has(name))
+    const importableFlat = expected.filter((name) => flatNames.includes(name)).length
+    const importableRulesets = expected.filter((name) => rulesetNames.includes(name)).length
+    check(
+        `预生成缓存：安装为每个可导入的标准库模块带着容器（顶层 ${flatContainers}/${importableFlat}、rulesets ${rulesetContainers}/${importableRulesets}；不可导入 ${[...dropped].join(',') || '无'}）`,
+        flatContainers > 0 &&
+            flatContainers === importableFlat &&
+            rulesetContainers === importableRulesets,
+        `flat ${flatContainers}/${importableFlat}（文件 ${flatNames.length}）, rulesets ${rulesetContainers}/${importableRulesets}（文件 ${rulesetNames.length}）, dropped ${[...dropped].join(',') || 'none'}`
+    )
+    const hit = expected.filter((name) => fateOf(copyRun?.stderr ?? '', name) === 'cache.hit')
+    const missed = expected.filter((name) => fateOf(copyRun?.stderr ?? '', name) !== 'cache.hit')
+    check(
+        `安装复制到别处：预生成容器命中 ${hit.length}/${expected.length}（顶层 ${importableFlat}、rulesets ${importableRulesets}）`,
+        copyRun !== null && copyRun.status === 0 && hit.length === expected.length,
+        `exit ${copyRun?.status}, dropped ${[...dropped].join(',') || 'none'}, missed ${missed
+            .slice(0, 8)
+            .map((name) => `${name}=${fateOf(copyRun?.stderr ?? '', name)}`)
+            .join(', ')}${missed.length > 8 ? ', ...' : ''}, mismatch rows ${describe(cacheRows(copyRun?.stderr ?? '').filter((row) => row.name.startsWith('cache.keymismatch')).slice(0, 3))}, stderr ${JSON.stringify(copyRun?.stderr ?? '').slice(-800)}`
+    )
+    const copyWarm = spawnSync(camel, ['--time-phases', copyProgram, 'std::nop'], {
+        cwd: copyProgramDir,
+        encoding: 'utf-8',
+        env: { ...process.env, CAMEL_HOME: home, CAMEL_STD_LIB: copiedStdlib },
+        timeout: 300000,
+        maxBuffer: 64 * 1024 * 1024
+    })
+    check(
+        '安装复制到别处：第二次运行仍从同一批容器读回，标准输出与第一次相同',
+        copyWarm.status === 0 &&
+            copyWarm.stdout === copyRun?.stdout &&
+            expected.every((name) => fateOf(copyWarm.stderr, name) === 'cache.hit'),
+        `exit ${copyWarm.status}, stdout ${JSON.stringify(copyWarm.stdout)}, cache rows ${describe(cacheRows(copyWarm.stderr).slice(0, 12))}`
+    )
+
+    const beforeRename = path.join(work, 'renamed_tree')
+    writeFiles(beforeRename, { lib: LIB, mid: MID, main: MAIN })
+    const coldRenamed = runIn(beforeRename, ['--time-phases'])
+    const afterRename = path.join(work, 'renamed_tree_after')
+    fs.renameSync(beforeRename, afterRename)
+    const warmRenamed = runIn(afterRename, ['--time-phases'])
+    check(
+        '用户目录整棵改名后：未改的模块仍命中原容器，输出与改名前的运行一致',
+        coldRenamed.status === 0 &&
+            warmRenamed.status === 0 &&
+            warmRenamed.stdout === coldRenamed.stdout &&
+            fateOf(warmRenamed.stderr, 'lib') === 'cache.hit' &&
+            fateOf(warmRenamed.stderr, 'mid') === 'cache.hit',
+        `exit ${coldRenamed.status}/${warmRenamed.status}, stdout ${JSON.stringify(coldRenamed.stdout)}/${JSON.stringify(warmRenamed.stdout)}, lib ${fateOf(warmRenamed.stderr, 'lib')}, mid ${fateOf(warmRenamed.stderr, 'mid')}, rows ${describe(cacheRows(warmRenamed.stderr))}`
+    )
+}
+
+// A unit whose functions are all facts hands a caller no body. The evaluator reads a body when a
+// folded position needs it: a `static` call, a tag argument and a `when` condition each need the
+// function in a hit unit to answer. The unit of plain functions is read only on demand, one
+// declaration at a time; the unit with a `constas` function and a generic predicate is read from
+// its rows on demand the same way. The program prints one number, the same cold and warm, on the
+// four scheduling backends.
+{
+    const PLAIN_LIB = `export let K: int = 7
+
+export func shift(x: int) => int {
+    return x + K
+}
+
+export func place(i: int) => Place {
+    return { kind: 'libf.gpu', index: i }
+}
+`
+    const TEMPLATE_LIB = `export func scaled(constas k: int, x: int) => int {
+    return x * k
+}
+
+export func always::<T>() => bool {
+    return 1 == 1
+}
+`
+    const FACE_MAIN = `import { shift, place } from libf
+import libf
+import { scaled, always } from libt
+
+#on(libf::place(0))
+func tagged(x: int) => int {
+    return x + 1
+}
+
+func guarded::<T>(x: T) => T when always::<T>() {
+    return x
+}
+
+func main() sync {
+    let a = static shift(2)
+    let b = scaled(3, 4)
+    let c = guarded(5)
+    println(tagged(a + b + c))
+}
+`
+    const FACE_EXPECTED = '27\n'
+    const faceDir = path.join(work, 'face_cold_warm')
+    writeFiles(faceDir, { libf: PLAIN_LIB, libt: TEMPLATE_LIB, main: FACE_MAIN })
+    const cold = runIn(faceDir, ['--time-phases', '-vv'])
+    const warm = runIn(faceDir, ['--time-phases', '-vv'])
+    check(
+        '按需读体：static 调用命中模块的函数按源读回并读本模块常量，tag 参数与 constas 调用照常，when 条件命中模块的泛型谓词照常',
+        cold.status === 0 &&
+            warm.status === 0 &&
+            cold.stdout === FACE_EXPECTED &&
+            warm.stdout === FACE_EXPECTED &&
+            fateOf(warm.stderr, 'libf') === 'cache.hit' &&
+            fateOf(warm.stderr, 'libt') === 'cache.hit',
+        `exit ${cold.status}/${warm.status}, stdout ${JSON.stringify(cold.stdout)}/${JSON.stringify(warm.stdout)}, libf ${fateOf(warm.stderr, 'libf')}, libt ${fateOf(warm.stderr, 'libt')}, rows ${describe(cacheRows(warm.stderr))}, notes ${recordNotes(cold.stderr)} / ${recordNotes(warm.stderr)}, fail ${failureText(warm.stderr)}`
+    )
+    const backendResults = []
+    for (const backend of ['std::nvm', 'std::fvm', 'std::jit', 'std::prl']) {
+        const dir = path.join(work, `face_${backend.replace('::', '_')}`)
+        writeFiles(dir, { libf: PLAIN_LIB, libt: TEMPLATE_LIB, main: FACE_MAIN })
+        const runCold = spawnSync(camel, ['--time-phases', path.join(dir, 'main.cml'), backend], {
+            cwd: dir,
+            encoding: 'utf-8',
+            env: { ...process.env, CAMEL_HOME: home },
+            timeout: 120000,
+        })
+        const runWarm = spawnSync(camel, ['--time-phases', path.join(dir, 'main.cml'), backend], {
+            cwd: dir,
+            encoding: 'utf-8',
+            env: { ...process.env, CAMEL_HOME: home },
+            timeout: 120000,
+        })
+        backendResults.push({ backend, runCold, runWarm })
+    }
+    check(
+        '四个后端：同一计划冷跑与暖跑输出逐字节相同，暖跑命中 libf 与 libt',
+        backendResults.every(
+            ({ runCold, runWarm }) =>
+                runCold.status === 0 &&
+                runWarm.status === 0 &&
+                runCold.stdout === FACE_EXPECTED &&
+                runWarm.stdout === FACE_EXPECTED &&
+                fateOf(runWarm.stderr, 'libf') === 'cache.hit' &&
+                fateOf(runWarm.stderr, 'libt') === 'cache.hit'
+        ),
+        backendResults
+            .map(
+                ({ backend, runCold, runWarm }) =>
+                    `${backend}: exit ${runCold.status}/${runWarm.status}, stdout ${JSON.stringify(runCold.stdout)}/${JSON.stringify(runWarm.stdout)}, libf ${fateOf(runWarm.stderr, 'libf')}, libt ${fateOf(runWarm.stderr, 'libt')}`
+            )
+            .join('; ')
+    )
+
+    for (const [name, source] of [
+        ['placement', path.join(repoRoot, 'test/cases/compile/tags/placement.cml')],
+        ['supported', path.join(repoRoot, 'test/cases/gpu/nofallback/supported.cml')],
+    ]) {
+        const dir = path.join(work, `tag_${name}`)
+        fs.mkdirSync(dir, { recursive: true })
+        const caseFile = path.join(dir, `${name}.cml`)
+        fs.copyFileSync(source, caseFile)
+        const compileOnce = () =>
+            spawnSync(camel, ['--time-phases', '-vv', caseFile, 'std::nop'], {
+                cwd: dir,
+                encoding: 'utf-8',
+                env: { ...process.env, CAMEL_HOME: home },
+                timeout: 180000,
+            })
+        const first = compileOnce()
+        const second = compileOnce()
+        check(
+            `${name}.cml：两次编译都通过，第二次命中 tiles，标准输出相同`,
+            first.status === 0 &&
+                second.status === 0 &&
+                first.stdout === second.stdout &&
+                fateOf(second.stderr, 'tiles') === 'cache.hit',
+            `exit ${first.status}/${second.status}, stdout ${JSON.stringify(first.stdout)}/${JSON.stringify(second.stdout)}, tiles ${fateOf(second.stderr, 'tiles')}, rows ${describe(cacheRows(second.stderr))}, notes ${recordNotes(first.stderr)} / ${recordNotes(second.stderr)}, fail ${failureText(first.stderr)}`
+        )
+    }
+}
 
 fs.rmSync(work, { recursive: true, force: true })
 

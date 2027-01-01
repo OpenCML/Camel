@@ -563,6 +563,12 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// program this context builds, the cache is in force from here: the records of the units
     /// the program imports are read before their source is parsed.
     void noteSourceRead(const camel::core::module::Module &module);
+    /// Notes that a module is being compiled as a program of its own (`compileAsProgram`), or that
+    /// that compile has returned. Such a program takes no body from a record at its build (see
+    /// `buildClosure`), so while it compiles a record whose functions are its facts cannot declare
+    /// the unit: the unit is declared from its source, where its functions have their bodies, as a
+    /// record that states none of its function facts is.
+    void noteOwnProgramCompiling(bool compiling);
     /// Notes that the cache declined to state `module`'s declarations, and at which stage: a key
     /// refused the container (`keymismatch`), the container could not be read or is not one this
     /// build reads (`unreadable`), the record's declaration facts declined (`facts`), or its
@@ -745,15 +751,15 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// unit's graphs are exactly its declared function graphs, which is what a body can carry.
     void finishUnitCache(ModuleUnit &unit);
     /// A unit's write-side refusals that are known before the entry program's encode gives its
-    /// graphs their body shape: declared function graphs only partly built, and a tag declaration
-    /// the record cannot carry. Returns the refusal
-    /// text (after "Module '<name>' is not cached: "), empty when those pass. `tagRows` and
-    /// `ruleRows`, when not null, receive the rows a written record carries, and
-    /// `declarationOnly` says the record has no body. `writeUnitsToCache` asks this one question
-    /// and writes a unit only when nothing is refused.
+    /// graphs their body shape: a declared function graph that was not built here, a function
+    /// row the read left to the unit's text, and a tag declaration the record cannot carry.
+    /// Returns the refusal text (after "Module '<name>' is not cached: "), empty when those
+    /// pass. `tagRows` and `ruleRows`, when not null, receive the rows a written record carries.
+    /// A unit is written whole or not at all: there is no record that carries a unit's
+    /// declarations without the bodies of every function it declares. `writeUnitsToCache` asks
+    /// this one question and writes a unit only when nothing is refused.
     std::string cacheRecordRefusal(
-        const ModuleUnit &unit, bool &declarationOnly,
-        std::vector<camel::compile::cache::UnitRecord::TagDecl> *tagRows,
+        const ModuleUnit &unit, std::vector<camel::compile::cache::UnitRecord::TagDecl> *tagRows,
         std::vector<camel::compile::cache::UnitRecord::RuleRow> *ruleRows);
     /// True when the writer would still write `unit` after the entry program's encode, as far
     /// as the record, the unit's build state and the program's modules decide it beforehand:
@@ -847,6 +853,12 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// The canonical fingerprint of the units this one imports, directly or through the imports
     /// of those units, or false when one of their interfaces is not known yet.
     bool importsFingerprintOf(const ModuleUnit &unit, std::string &fingerprint) const;
+    /// The rows of the unit's imports closure that differ now from the rows its record names,
+    /// in a short form for a miss's message: which member moved and which of its keys moved. A
+    /// closure key that a build compares as one hash says only that "an imported unit's interface
+    /// moved"; this names the unit. Empty when the closure is not known yet or agrees.
+    std::string importsDriftDetail(
+        const ModuleUnit &unit, const camel::compile::cache::UnitRecord &record) const;
     /// The unit's exported generic templates, each with the digest of its declaration as a
     /// name-resolved declaration and the interface facts of the unexported declarations its body
     /// reaches. The digest reads the graphs' signatures as they stand when it is taken: the
@@ -4096,6 +4108,15 @@ class Builder : public std::enable_shared_from_this<Builder> {
         const GCT::node_ptr_t &call, bool allowComposite = false,
         EvalNameSource dataNames = EvalNameSource::None, bool lexicalScope = false,
         EvalNameSource argumentNames = EvalNameSource::None, bool staticStep = false);
+    /// The body an evaluation runs for a selection: the record's own checked body when it is a
+    /// function with a body, else -- for a declaration the module cache declared from facts, whose
+    /// function node in the unit's tree has no body -- the body read from the unit's own source,
+    /// parsed and checked the way the module cache reads a row it left to the text, once per
+    /// declaration. Null when the selection legitimately has no body here (a native function, an
+    /// operator rule), when the declaration is not a top-level function the cache declared from
+    /// facts, or when the source does not read back. The declaration's identity (its module, its
+    /// ordinal, its node) is left as it is: the graph the unit's body mapped to it is not touched.
+    const GCT::Node *evaluatedBodyOf(const GCT::TypedTree::ResolutionRecord &resolution);
     /// Settles a call the program marked `static` while the graph is built. A pure call whose
     /// arguments are all compile-time constants becomes a constant node; a call that keeps an
     /// effect, or has an argument the build does not know, keeps its ordinary build (the
@@ -6787,6 +6808,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // library compiled afterwards, as a program of its own or into the program's tables,
         // reads its source as before.
         bool cacheEntryCompiling_ = false;
+        // A program of its own is being compiled (compileAsProgram): the build that follows reads
+        // no record, so a record whose functions are stated as facts cannot declare them its
+        // functions have no declaration text. The unit is declared from its source instead.
+        bool cacheOwnProgramCompiling_ = false;
         // Why a unit's declaration fell back to its source after the cache was asked, by the
         // stage that declined last (`cache.source.<why>`, cache.cn.md §4). Set by the declaration
         // readers and counted once when the source is read; a module no container answered for
@@ -6924,6 +6949,12 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // name in (builder_cache.cpp, `PendingUnits`). The rows are the record's, carried as the
         // cache's own row type, which this header does not name.
         std::shared_ptr<void> pendingUnits_;
+        // The trees an evaluation read a cached fact function's body into, each with the unit that
+        // declared the function: a selected node in such a tree was written in that unit's module,
+        // and the declaration-scope switch reads its names there as it does for a node of the
+        // unit's own tree.
+        std::unordered_map<const GCT::Tree *, const camel::core::module::Module *>
+            evaluationTreeModules_;
         // The declared interface the record states for a unit whose declaration rows were left
         // pending (units.cn.md 6): the interface the unit froze while its rows are unread, so the
         // body build answers from the record's interface. The record's declared interface bytes
@@ -7133,6 +7164,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
             // The module was declared from its record before its source was read: the record's
             // declarations are this unit's, and the read at its declaration has nothing to ask.
             bool declaredFromRecord = false;
+            // The module's declarations were rebuilt from the facts of its record's catalogue
+            // rows, its source never parsed as a whole: its declaration is a hit, and a hit
+            // writes nothing. A unit the program never builds keeps the record that declared it;
+            // one whose body the program builds from its source writes the record then.
+            bool declaredHit = false;
             // The module's declarations were rebuilt from its record's catalogue rows, its source
             // never parsed as a whole. A unit whose body the record carries the declaration stubs
             // of (the ambient prelude) is answered at its declaration from this: the rows are its
@@ -7290,6 +7326,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     bool &cacheReadEnabled_                                = program_->cacheReadEnabled_;
     bool &cacheProgram_                                    = program_->cacheProgram_;
     bool &cacheEntryCompiling_                             = program_->cacheEntryCompiling_;
+    bool &cacheOwnProgramCompiling_                        = program_->cacheOwnProgramCompiling_;
 };
 
 } // namespace camel::compile::gir
