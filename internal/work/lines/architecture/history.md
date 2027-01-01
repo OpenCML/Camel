@@ -521,3 +521,7 @@
 - **1431**（architecture，D-0101-42①）：建图器 `Builder::EffectAnalysis`（settleEffects/isEffectNode/writesForRegionOf/calleeIsFreelyArranged）与 `core.effects/nodeEffects/arrangeable` 两算；做：图建完由事实层答一次、顺序边按它落，删建图器走查与缓存；**先交设计**（递归/互递归次序、哪些现有顺序边会消失）；判据：打印/统计/建图同一份答案、净行数为负；排 855、863 后（两卡已落）。派 lane-tools-cleanup 先只读设计。
 - **1432**（frontend-dedup，D-0101-42②）：`effect_analysis.cpp` 两处"命中/占位且无摘要=读写一切"（~804 取资源处与 ~1455 isEffectNode）收一个函数两处都问；1370 落地后记录带摘要，加计数读数（命中程序里应为 0，非 0 即记录漏写按缺陷查）；排 1409 后（同文件）→ nvm-residual 1409 后接。
 - **1433**（defects，D-0101-42③）：1177/1123 已落，现开。求导三判断各收一处（①jvp knownFunctionValueInGraph + split resolveFunctionValueIn 合一，答值或 BIND；②jvp calleeCodeAt + split/vmap calleeGraphOf 三合一；③movingValuesOf 与 mayMove 合一、inlinedAnswerCallsOf 被特化覆盖的删）+ ④`functionLiftOperandOf` 只凭"一个函数操作数+结果类型=提升后"认 jvp 提升→先写用户同类型算子例，会给错数就先修（按声明事实认，不按名/不只按类型）并**立刻**报。判据：①②③各一处（附 grep）、净行数为负、④例进用例、求导计划点名四后端无新红。派 lane-fact-query（空槽，1408 等 1419/1411 期间接）。
+## 2027-01-01T21:52+08:00 D-0101-43：P88/P158 归 architecture（1431/1434），P192 并进 1431
+- **1431（P88）+ 1432（P192）**：rule-engine-b 改接 1431（1299 停、1284 余项退回排队）；P192 并入 1431：effect_analysis.cpp 两处"命中/占位无摘要=读写一切"收一处 + 计数读数（1370 落地后应为 0）。先交设计。
+- **1434（P158）**：从 defects 1433 重开（见 defects 同日条）；lane-fact-query 接。
+- **D-0101-62**：1371 修在实例化、不动内核；1430 先查右侧是否也丢实参；1367 选 B 按构造拆笔绿一笔合一笔；1401+1413 照现状收。

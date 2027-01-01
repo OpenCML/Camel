@@ -69,3 +69,8 @@ after = ["C-1216-1411"]
 id = "C-1216-1431"
 do = "建图器效应与可换序改由事实层答：EffectAnalysis（settleEffects/isEffectNode/writesForRegionOf/calleeIsFreelyArranged）与 core.effects/nodeEffects/arrangeable 各算一遍；图建完由事实层答一次、顺序边按它落，删建图器走查与缓存。先交设计：递归/互递归次序、哪些现有顺序边会消失。"
 done = "设计先交（递归/互递归次序、消失的顺序边清单）；打印/统计/建图同一份答案；建图器走查与缓存删净；净行数为负；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1434"
+do = "求导三判断各收一处：①函数值是谁（jvp/split 两读者合一，答值或 BIND）；②代码图是哪张（三份合一）；③会不会动（movingValuesOf 与 mayMove 合一，inlinedAnswerCallsOf 余项删）；④functionLiftOperandOf 只凭函数操作数+结果类型认提升：先写用户同类型算子例，给错数先修（按声明事实认）并立刻报。"
+done = "①②③各剩一处（交回附 grep）；净行数为负；④例进用例（给错数先修）；求导计划点名四后端无新红；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"

@@ -1227,3 +1227,8 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **1370**（D-0101-41 写侧）：命中态绿、46/46 缓存 0 改写（见 module-cache 同日条）；写侧根因=declaration-only 覆盖全份。
 ## 2027-01-01T21:45+08:00 D-0101-42 开 1433（求导三判断收一处 + functionLiftOperandOf 同类型算子例）
 - **1433**（defects）：见 architecture 同日条；派 lane-fact-query 空槽接（1408 等 1419/1411；④给错数先报）。1177（`b49e86a7ac`，批 63）与 1123（`4c0b0e7399`，批 47）均已落。
+## 2027-01-01T21:52+08:00 不做 C-1216-1433：D-0101-43：P158 是重构件、随 P88 同归 architecture 线；defects 线 3 席只留挡发布的与已开工的，不接新卡。同文重开为 architecture 的 C-1216-1434
+
+## 2027-01-01T21:52+08:00 D-0101-43：P158 卡改归 architecture（C-1216-1434）；缺陷线只留挡发布与已开工
+- **P158 重开为 `C-1216-1434`**（architecture）：原 defects `C-1216-1433` 已按 D-0101-43 关（defects 线 3 席满、不接新卡不强行绑定；P158 与 P88 同属 architecture 重构件）。文与 1433 同：求导三判断各收一处 + functionLiftOperandOf 同类型算子例；派 lane-fact-query（1401 交回后，D-0101-62：①读者合一后 1401/1413 两处都问它、按能否定出图放行）。
+- 缺陷线：1385（在修）、1398（已换底、prl 新红定性中）、1399、1422（收尾即停）、1427；1406/1284 余项/1299 退回排队。1422 收尾腾出的缺陷席位留给已开工的。
