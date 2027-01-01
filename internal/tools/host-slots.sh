@@ -1174,12 +1174,27 @@ st_promotion_keeps_two() {
 # The install of the published revision outlives any number of promotions that published nothing, at
 # either length of its name, and goes once another revision is the published one.
 st_promotion_keeps_published() {
-    local src="$st_dir/../src-pub" rev
+    local old="$st_dir" base rc
+    # A folder of its own: an install another check kept would take one of the two places.
+    base=$(mktemp -d "$st_dir/published.XXXXXX") || return 1
+    mkdir -p "$base/slots"
+    st_dir="$base/slots"
+    st_published_steps "$base/src"
+    rc=$?
+    st_dir="$old"
+    return $rc
+}
+
+st_published_steps() {
+    local src="$1" rev age=8
     mkdir -p "$src"; echo x > "$src/build-info.json"
     CAMEL_SLOT_DIR="$st_dir" bash "$0" retain-promotion abcdef1234 "$src" 2 || return 1
     touch -d '9 days ago' "$(st_retained_path promotion abcdef1234)"
     for rev in e1 e2 e3; do
         CAMEL_SLOT_DIR="$st_dir" bash "$0" retain-promotion "$rev" "$src" 2 abcdef123456789 || return 1
+        # An install's time is kept to the second, and these are made within one: each is given its own.
+        touch -d "$age days ago" "$(st_retained_path promotion "$rev")"
+        age=$((age - 1))
     done
     [ -d "$(st_retained_path promotion abcdef1234)" ] && [ ! -e "$(st_retained_path promotion e1)" ] &&
         [ -d "$(st_retained_path promotion e2)" ] && [ -d "$(st_retained_path promotion e3)" ] || return 1
