@@ -51,11 +51,6 @@ do = "给语言加 tuple spread：(a, ...xs) 语法（parser）、GCT/GIR 构建
 done = "tuple 根规则与 inner tuple 例（零/一/三个）四后端绿；与 graph.cn.md 3.1 对齐；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1459"
-do = "泛型规则条件嵌套 rewrite 触发 SIGSEGV：先最小例定位到建图还是改写哪一步；修到绿。"
-done = "最小例先红后绿；四后端点名；-Changed NEW 0；R29/R30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
-
-[[card]]
 id = "C-1216-1477"
 do = "草稿字段判断只留检查器一处（1391 三处重复）：type_checker 选中的内建/字段写进记录、错在检查期报完，builder_operator_writes 只照记录造；端口与声明一致性并入 EdgeChecker::checkPortTypes、删 txn portsMatchDeclaration；draftFieldTransaction 留一份。"
 done = "三处各只剩一处（给行）；记录带选中的内建与字段；错误检查期报完；-Changed NEW 0；点名四后端；R29/30；guards/AST/traces；树净/底尖/merge-tree；净行。"
