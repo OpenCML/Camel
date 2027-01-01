@@ -42,8 +42,8 @@ done = "仓库 .cml view 块 0；view 语法/诊断/C/edit 缺 from 各有拒绝
 
 [[card]]
 id = "C-1216-1392"
-do = "发布构建（Release）一例：Camel pass 内联一个超出其声明类型的访问；若 commit 拦下，按 D-164 删 `commitChecksAskedOf`/`camelPassCommitChecksEnabled`/`setCamelPassCommitChecksEnabled` 与开关；若 commit 放行，补一条检查且仍删开关；结果（拦下/补上）写进交回。"
-done = "G14 一例结果明确，开关已删；新例与期望单列；四后端绿；规则 29/30；guards/AST/traces；树净/底/尖/merge-tree。"
+do = "提交边界（发布构建两例）：inline 出超出声明访问、同资源两访问未排先后→按名拦下（没拦就补）；删 commitChecksAskedOf/camelPassCommitChecksEnabled/setCamelPassCommitChecksEnabled、camel_pass_applier 错注释与 rewritesThroughTheGraphModuleOnly；原生遍边界照查。"
+done = "两例发布构建先红后绿（按名错误非崩溃）；开关与死路删净；Camel 遍交出每图都过提交；opt 流水线一次优化改前改后毫秒；四后端绿；R29/30；guards/AST/traces；树净/底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1391"
