@@ -446,7 +446,7 @@ if (redRows !== null) {
 }
 const redWarm = patched ? runIn(redDir, ['-vv', '--time-phases']) : null
 check(
-    'a record whose declaration facts do not read back is declined with its reason and the unit is rebuilt from its source',
+    'a record whose declaration facts do not read back is a bad record and the unit is rebuilt from its source',
     patched &&
         redWarm !== null &&
         redWarm.status === 0 &&
@@ -455,22 +455,25 @@ check(
     `cold ${redCold.status}, patch ${patchProblem}, warm ${redWarm === null ? 'not run' : `exit ${redWarm.status}, stdout ${JSON.stringify(redWarm.stdout)}, stderr tail ${JSON.stringify(String(redWarm.stderr).slice(-900))}`}`
 )
 check(
-    'the decline names the reason it could not take the facts, and the source path opens the parse and gct rows the facts path does not',
+    'the bad record names the reason it does not read back, and the source path opens the parse and gct rows the facts path does not',
     patched &&
         redWarm !== null &&
-        redWarm.stderr.includes(`Module 'lib' is not declared from the facts in its record: `) &&
+        String(redWarm.stderr).includes(
+            "Module 'lib' is not declared from its record: the record does not read back: the constant of the value 'factor' is not of the type the row states."
+        ) &&
+        (reportOf(redWarm.stderr)?.counters?.['cache.miss.read.badrecord'] ?? 0) === 1 &&
         (phaseRowsOf(redWarm.stderr, 'parse', 'lib') ?? []).length > 0 &&
         (phaseRowsOf(redWarm.stderr, 'gct', 'lib') ?? []).length > 0,
     patched && redWarm !== null
         ? `stderr tail ${JSON.stringify(String(redWarm.stderr).slice(-1200))}`
         : `patch ${patchProblem}`
 )
-// The bad record is no record for the body read either: the run that declined its facts also
+// The bad record is no record for the body read either: the run that refused its facts also
 // misses its body, compiles the unit from its source and writes the record again, so the run
-// after it takes the unit from the record with no decline.
+// after it takes the unit from the record with no miss.
 const redAgain = patched ? runIn(redDir, ['--time-phases']) : null
 check(
-    'a record whose row does not match its declared interface misses both reads once and the next run is a hit',
+    'a bad record misses both reads once and the next run is a hit',
     patched &&
         redWarm !== null &&
         redAgain !== null &&
@@ -478,6 +481,8 @@ check(
         redAgain.stdout === '42\n' &&
         Array.isArray(cacheRowsOf(redWarm.stderr, 'lib')) &&
         refusedRun(redWarm.stderr, 'lib') &&
+        (reportOf(redWarm.stderr)?.counters?.['cache.miss.read.badrecord'] ?? 0) === 1 &&
+        (reportOf(redWarm.stderr)?.counters?.['cache.source.badrecord'] ?? 0) === 1 &&
         healedRun(redAgain.stderr, 'lib'),
     patched && redAgain !== null
         ? `warm rows ${JSON.stringify(cacheRowsOf(redWarm === null ? '' : redWarm.stderr, 'lib'))}, again exit ${redAgain.status}, rows ${JSON.stringify(cacheRowsOf(redAgain.stderr, 'lib'))}, parse ${JSON.stringify(phaseRowsOf(redAgain.stderr, 'parse', 'lib'))}, counters ${JSON.stringify(reportOf(redAgain.stderr)?.counters)}`
@@ -485,8 +490,8 @@ check(
 )
 
 // A fact function row whose signature entry in the unit's type table is not a function type names
-// no closed signature the interface entry could be checked against: the record is no hit, the
-// facts are declined with that reason, and the unit is declared and compiled from its source.
+// no closed signature the interface entry could be checked against: the record is a bad record,
+// and the unit is declared and compiled from its source.
 const missingSigDir = path.join(work, 'missing-signature')
 writeFiles(missingSigDir, { lib: LIB, main: MAIN })
 const missingSigCold = runIn(missingSigDir, ['--time-phases'])
@@ -509,16 +514,16 @@ if (missingSigRows !== null) {
 }
 const missingSigWarm = missingSigPatched ? runIn(missingSigDir, ['-vv', '--time-phases']) : null
 check(
-    'a fact function row whose signature entry is not a function type is refused and the source is compiled',
+    'a fact function row whose signature entry is not a function type is a bad record and the source is compiled',
     missingSigCold.status === 0 &&
         missingSigPatched &&
         missingSigWarm !== null &&
         missingSigWarm.status === 0 &&
         missingSigWarm.stdout === '42\n' &&
         String(missingSigWarm.stderr).includes(
-            "Module 'lib' is not declared from the facts in its record: the signature of the function 'twice' is not a closed function type."
+            "Module 'lib' is not declared from its record: the record does not read back: the signature of the function 'twice' is not a closed function type."
         ) &&
-        (reportOf(missingSigWarm.stderr)?.counters?.['cache.miss.facts.record'] ?? 0) >= 1 &&
+        (reportOf(missingSigWarm.stderr)?.counters?.['cache.miss.read.badrecord'] ?? 0) === 1 &&
         (phaseRowsOf(missingSigWarm.stderr, 'parse', 'lib') ?? []).length > 0 &&
         (phaseRowsOf(missingSigWarm.stderr, 'gct', 'lib') ?? []).length > 0,
     missingSigWarm === null
@@ -547,7 +552,7 @@ check(
         Array.isArray(cacheRowsOf(missingSigWarm.stderr, 'lib')) &&
         cacheRowsOf(missingSigWarm.stderr, 'lib').some(
             (row) =>
-                (row.name === 'cache.miss' || row.name === 'cache.keymismatch') &&
+                row.name === 'cache.badrecord' &&
                 row.detail.includes("signature of the function 'twice'")
         ) &&
         healedRun(missingSigAgain.stderr, 'lib'),
@@ -558,9 +563,9 @@ check(
 
 // Another part of the record corrupted: the type-table entry a value row names is put to the
 // entry a function's signature names, so the constant and the declared type disagree while the
-// row text and the fingerprints stay as the run wrote them. The record is no hit for either
-// read, the facts read names the value's constant, the unit compiles from its source, and the
-// run after the rewrite is a hit.
+// row text and the fingerprints stay as the run wrote them. The record is a bad record for both
+// reads, the reason names the value's constant, the unit compiles from its source, and the run
+// after the rewrite is a hit.
 const valueTypeDir = path.join(work, 'value-type')
 writeFiles(valueTypeDir, { lib: LIB, main: MAIN })
 const valueTypeCold = runIn(valueTypeDir, ['--time-phases'])
@@ -588,7 +593,7 @@ const valueTypeAgain = valueTypePatched
     ? runIn(valueTypeDir, ['--time-phases'])
     : null
 check(
-    'a value row whose type entry is not its constant type is refused by both reads, once, and the rewritten record is a hit',
+    'a value row whose type entry is not its constant type is a bad record, missing both reads once, and the rewritten record is a hit',
     valueTypeCold.status === 0 &&
         valueTypePatched &&
         valueTypeWarm !== null &&
@@ -596,15 +601,16 @@ check(
         valueTypeWarm.status === 0 &&
         valueTypeWarm.stdout === '42\n' &&
         String(valueTypeWarm.stderr).includes(
-            "Module 'lib' is not declared from the facts in its record: the constant of the value 'factor' is not of the type the row states."
+            "Module 'lib' is not declared from its record: the record does not read back: the constant of the value 'factor' is not of the type the row states."
         ) &&
         Array.isArray(cacheRowsOf(valueTypeWarm.stderr, 'lib')) &&
         cacheRowsOf(valueTypeWarm.stderr, 'lib').some(
             (row) =>
-                (row.name === 'cache.miss' || row.name === 'cache.keymismatch') &&
+                row.name === 'cache.badrecord' &&
                 row.detail.includes("constant of the value 'factor'")
         ) &&
-        (reportOf(valueTypeWarm.stderr)?.counters?.['cache.miss.facts.record'] ?? 0) >= 1 &&
+        (reportOf(valueTypeWarm.stderr)?.counters?.['cache.miss.read.badrecord'] ?? 0) === 1 &&
+        (reportOf(valueTypeWarm.stderr)?.counters?.['cache.source.badrecord'] ?? 0) === 1 &&
         (phaseRowsOf(valueTypeWarm.stderr, 'parse', 'lib') ?? []).length > 0 &&
         valueTypeAgain.status === 0 &&
         valueTypeAgain.stdout === '42\n' &&
