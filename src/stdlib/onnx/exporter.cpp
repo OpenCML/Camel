@@ -3282,7 +3282,9 @@ Value Evaluator::evalLoopNode(
     // the language writes for `(loop ... while ...)->last` in a function (prelude.cml, `last` of a
     // stream), and it is the same road for `for` and `while`: the source loop's own value type
     // decides whether it delivers a stream, not how the loop was spelled.
-    if (scans != 0 && states == 1 && deliveredTerminal) {
+    // A collection loop that keeps its own condition may stop before the source stream ends, so
+    // its last collected value need not be the source loop's final state.
+    if (scans != 0 && states == 1 && deliveredTerminal && loop.condRegion() == 0) {
         if (const std::optional<gc_node_ref_t> iterable = loop.iterable()) {
             const gc_node_ref_t sourceRef = throughGatesOf(*g, *iterable);
             const bool sourceIsStreamLoop =
@@ -3293,7 +3295,17 @@ Value Evaluator::evalLoopNode(
             const auto appended = sourceIsStreamLoop
                                       ? appendedArrayState(*g, loop, components, init, 0, true)
                                       : std::nullopt;
-            bool readsOnlyLast  = appended.has_value();
+            // The collapse reads the source loop's final state. That is the collected element
+            // only when every round appends exactly the element this loop iterates over: a
+            // comprehension that knows the round (`[v * 2 for v in s]`) appends a computed value
+            // and must not be read as the source loop's last state.
+            bool readsOnlyLast = false;
+            if (appended.has_value() && appended->element != camel::runtime::kInvalidNodeRef) {
+                if (const std::optional<gc_node_ref_t> elementPort = loop.bodyElementParam()) {
+                    readsOnlyLast =
+                        throughGatesOf(*g, appended->element) == throughGatesOf(*g, *elementPort);
+                }
+            }
             // The collected array is read only through `access(..., 0)` and terminal readers of
             // that access. Any other use of this loop's value (returning the whole array, reading
             // a state component) is not this shape.
@@ -3626,9 +3638,22 @@ Value Evaluator::evalLoopNode(
     // whether its trip count is zero. Both are answers the export has already computed above.
     Value emptyValue;
     if (loop.condRegion() != 0) {
-        emptyValue = Value::symbolicScalar(
-            emitter_.node("Not", {*firstCond}, {}, "loop_empty"),
-            type::Type::Bool());
+        // A `for ... while` loop runs no round when either its condition is false before the first
+        // round or its trip count is zero; both questions decide emptiness.
+        const std::string condEmpty =
+            emitter_.node("Not", {*firstCond}, {}, "loop_empty_condition");
+        if (trip) {
+            const std::string tripEmpty = emitter_.node(
+                "Equal",
+                {*trip, int64ScalarOperand(emitter_, 0)},
+                {},
+                "loop_empty_trip");
+            emptyValue = Value::symbolicScalar(
+                emitter_.node("Or", {condEmpty, tripEmpty}, {}, "loop_empty"),
+                type::Type::Bool());
+        } else {
+            emptyValue = Value::symbolicScalar(condEmpty, type::Type::Bool());
+        }
     } else if (trip) {
         emptyValue = Value::symbolicScalar(
             emitter_.node("Equal", {*trip, int64ScalarOperand(emitter_, 0)}, {}, "loop_empty"),
@@ -5248,7 +5273,65 @@ Value Evaluator::applyOper(
     if (std::ranges::any_of(norm, isTerminalValue) || std::ranges::any_of(with, isTerminalValue)) {
         if (norm.size() == 1 && with.empty() && norm.front().isTerminal()) {
             if (uri == std::string(camel::core::uri::StructLastArr)) {
-                return norm.front().fields[0];
+                const Value &last  = norm.front().fields[0];
+                const Value &empty = norm.front().fields[1];
+                // `last` on an empty sequence faults; the final-state form has to keep that
+                // answer rather than hand out the initial state. The guard below is a Gather
+                // whose index is the empty flag: the model runs it only where `last` is chosen
+                // (`last_or` asks `is_empty` first), and it fails the run only when there was no
+                // round. When emptiness is already false, there is nothing to guard.
+                const auto guardFor = [&](const Value &emptyFor) -> std::optional<std::string> {
+                    if (emptyFor.isConstant() && emptyFor.ty != nullptr &&
+                        !tensor::scalarToBool(emptyFor.ty->code(), emptyFor.slot)) {
+                        return std::nullopt;
+                    }
+                    const std::string guardData  = emitter_.int64s(std::vector<int64_t>{0});
+                    const std::string guardIndex = emitter_.node(
+                        "Cast",
+                        {emitter_.operand(emptyFor, TypeCode::Bool)},
+                        {Attribute::makeInt(
+                            "to",
+                            static_cast<int64_t>(elemTypeOf(TypeCode::Int64)))},
+                        "last_guard_index");
+                    const std::string guardAt = emitter_.node(
+                        "Gather",
+                        {guardData, guardIndex},
+                        {Attribute::makeInt("axis", 0)},
+                        "last_guard");
+                    return emitter_.node("Equal", {guardAt, guardAt}, {}, "last_guard_nonempty");
+                };
+                // A last state can itself be a terminal (a loop inside a loop): unwrap it to the
+                // value its own `last` names, and guard with its own emptiness.
+                const auto guardLeaf =
+                    [&](auto &&self, const Value &leaf, const Value &emptyFor) -> Value {
+                    if (leaf.isTerminal()) {
+                        return self(self, leaf.fields[0], leaf.fields[1]);
+                    }
+                    if (leaf.isAggregate()) {
+                        std::vector<Value> fields;
+                        fields.reserve(leaf.fields.size());
+                        for (const Value &field : leaf.fields) {
+                            fields.push_back(self(self, field, emptyFor));
+                        }
+                        return Value::aggregate(leaf.camelType, std::move(fields));
+                    }
+                    const TensorFacts facts = factsOf(leaf);
+                    if (!facts.dtype) {
+                        unsupported(
+                            act,
+                            "the last element of a loop sequence has a field the model cannot "
+                            "guard for an empty sequence");
+                    }
+                    const std::string input = emitter_.operand(leaf, facts.dtype);
+                    const std::optional<std::string> guardFull = guardFor(emptyFor);
+                    if (!guardFull.has_value()) {
+                        return leaf;
+                    }
+                    const std::string name =
+                        emitter_.node("Where", {*guardFull, input, input}, {}, "last_round");
+                    return placeholderLike(leaf, name);
+                };
+                return guardLeaf(guardLeaf, last, empty);
             }
             if (uri == camel::core::uri::StructIsEmptyArr) {
                 return norm.front().fields[1];

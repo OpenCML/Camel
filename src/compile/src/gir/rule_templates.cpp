@@ -62,14 +62,15 @@ namespace {
 
 using Table = std::vector<std::shared_ptr<GenericRuleEntry>>;
 
-/// What one program made of the rules: its instances, by rule id, and the engine's compiled
-/// rules. A rule entry is the declaration and nothing here is written back to it, so two programs
-/// that run the same rule keep their own instances and their own tables.
+/// What one program made of the rules: its instances, by rule id. The engine's compiled rules for
+/// an instance live on the instance itself (`GenericRuleInstance::compiledRules`), so they move
+/// with it and are made once beside it. A rule entry is the declaration and nothing here is
+/// written back to it, so two programs that run the same rule keep their own instances and their
+/// own tables.
 struct ProgramRuleStore {
     // A deque, not a vector: a program's instance at an index is a pointer a caller reads after
     // the ask returns, while another ask may add the next instance of the same rule beside it.
     std::unordered_map<uint64_t, std::deque<GenericRuleInstance>> instances;
-    std::unordered_map<uint64_t, std::shared_ptr<void>> compiled;
 };
 
 /// The context's rule table and the per-program stores beside it. A program is named by where it
@@ -82,13 +83,16 @@ struct RuleRegistry {
     // program is only named (by its address and root id) and the stores pin nothing, so a pin
     // here would keep every program that ever ran a rule alive.
     std::map<std::pair<const camel::runtime::Program *, uint32_t>, ProgramRuleStore> programs;
-    /// Makes one rule instance's ask run at a time. A transform runs on a scheduler worker and asks
-    /// for the instance in the program of the function it walks in; another worker asks for the
-    /// same rule in another program at the same time. Instantiating a rule's sides returns the
-    /// shared graphs of the rule's templates, and publishing encodes those graphs into a program of
-    /// its own by writing the runtime callee ids into the graphs' drafts: two publishes at once
-    /// build the instance twice and read each other's half-written drafts. A nested ask on the
-    /// thread that holds the lock runs inside the same lock.
+    /// Makes one rule instance's ask run at a time, and the compile of an instance's rules with it.
+    /// A transform runs on a scheduler worker and asks for the instance in the program of the
+    /// function it walks in; another worker asks for the same rule in another program at the same
+    /// time. Instantiating a rule's sides returns the shared graphs of the rule's templates, and
+    /// publishing encodes those graphs into a program of its own by writing the runtime callee ids
+    /// into the graphs' drafts: two publishes at once build the instance twice and read each
+    /// other's half-written drafts. A condition's verdict instantiates its predicate templates
+    /// through the same module builder, and an engine's compiled rules for an instance are kept on
+    /// the instance, so both take the same lock. A nested ask on the thread that holds the lock
+    /// runs inside the same lock.
     std::recursive_mutex mutex;
 };
 
@@ -434,6 +438,12 @@ uint64_t registerMonomorphicRule(
 RuleConditionAt ruleConditionAt(
     camel::core::context::Context &context, uint64_t ruleId,
     const std::vector<camel::core::type::Type *> &types, std::string &why) {
+    // A verdict instantiates the condition's predicate templates in the module that declared the
+    // rule, so it enters that module's builder -- its assembly scope and its generic templates --
+    // the way the ask for an instance does. A worker of the scheduler can ask a condition while
+    // another asks for an instance in the same program, so the verdict takes the registry lock; an
+    // ask that is already building an instance runs its verdict inside the same lock.
+    auto lock               = lockRegistry(registryOf(context));
     GenericRuleEntry *entry = genericRuleEntry(context, ruleId);
     if (entry == nullptr) {
         why = "the rule is not registered in this context";
@@ -972,7 +982,8 @@ size_t instanceAt(
     // A transform on a scheduler worker asks for an instance while another worker asks for the same
     // rule in the program of the function it walks in. The ask instantiates the rule's sides and
     // publishes them into a program of its own, which encodes the shared compile graphs the sides
-    // are: one ask at a time, a nested ask included (`RuleRegistry::mutex`).
+    // are: one ask at a time, a nested ask included (`RuleRegistry::mutex`), and the verdict of the
+    // rule's condition takes the same lock.
     auto instanceLock = lockRegistry(registryOf(context));
     // A transform running on a scheduler worker can demand a rule instance without a Builder guard
     // being stack-active on that thread: the owner builder's handles name the context's registry.
@@ -1173,12 +1184,26 @@ const GenericRuleInstance *genericRuleInstanceAt(
     return &instances->second[index];
 }
 
-std::shared_ptr<void> &genericRuleCompiledState(
-    camel::core::context::Context &context, const camel::runtime::Program *program,
-    uint64_t ruleId) {
+std::shared_ptr<void> genericRuleInstanceCompiled(
+    camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
+    size_t index, const std::function<std::shared_ptr<void>()> &build) {
     RuleRegistry &registry = registryOf(context);
     auto lock              = lockRegistry(registry);
-    return registry.programs[programKeyOf(program)].compiled[ruleId];
+    const auto found       = registry.programs.find(programKeyOf(program));
+    if (found == registry.programs.end()) {
+        return nullptr;
+    }
+    const auto instances = found->second.instances.find(ruleId);
+    if (instances == found->second.instances.end() || index >= instances->second.size()) {
+        return nullptr;
+    }
+    // The element is a deque node and the answer is held by a shared_ptr on it: neither moves
+    // while the lock is released, so the caller reads the same answer a later ask gets.
+    GenericRuleInstance &instance = instances->second[index];
+    if (instance.compiledRules == nullptr) {
+        instance.compiledRules = build();
+    }
+    return instance.compiledRules;
 }
 
 void materializeDeferredRuleInstances(

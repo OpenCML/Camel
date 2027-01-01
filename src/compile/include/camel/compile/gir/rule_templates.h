@@ -114,6 +114,13 @@ struct GenericRuleInstance {
     /// `publish` encodes them into a pinned program -- so keeping this handle keeps nothing alive
     /// that would otherwise be released; it keeps the *name* a rewritten graph has to write down.
     std::shared_ptr<camel::compile::gir::DraftGraphBuilder> rhsBuilder;
+
+    /// The engine's compiled rules for this instance, when an engine has asked for them: an opaque
+    /// `std::shared_ptr<std::vector<camel::runtime::Rule>>` the rewrite module fills through
+    /// `genericRuleInstanceCompiled` and reads in `instanceRules`. It is kept on the instance -- a
+    /// deque element for the context's lifetime -- and filled once under the registry lock, so a
+    /// second ask reads the first answer at the same address.
+    std::shared_ptr<void> compiledRules;
 };
 
 /// One name the application site knows as a constant: a rule parameter the left side matched as a
@@ -330,8 +337,10 @@ enum class RuleConditionAt {
 };
 
 /// What the condition of the generic rule `ruleId` says about `types`, asked at compile time,
-/// where the rule was declared. A rule without a condition holds for every tuple. Nothing is
-/// instantiated: this is the type-level filter `check` applies before it tries a tuple.
+/// where the rule was declared. A rule without a condition holds for every tuple. A generic
+/// predicate the condition calls is instantiated in the module that declared the rule, which is
+/// the module-level build state an instance's ask also enters, so the verdict takes the registry
+/// lock (`RuleRegistry::mutex`) and runs on the asking thread, never beside an instance's ask.
 RuleConditionAt ruleConditionAt(
     camel::core::context::Context &context, uint64_t ruleId,
     const std::vector<camel::core::type::Type *> &types, std::string &why);
@@ -364,11 +373,30 @@ const GenericRuleInstance *genericRuleInstanceAt(
     camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
     size_t index);
 
-/// The engine's compiled rules for the instances `program` made of `ruleId`, owned by the engine.
-/// One state per program and rule: the instances it compiles are that program's own.
-std::shared_ptr<void> &genericRuleCompiledState(
-    camel::core::context::Context &context, const camel::runtime::Program *program,
-    uint64_t ruleId);
+/// The engine's compiled rules for the instance `program` made of `ruleId` at `index`, made by
+/// `build` on the first ask and kept on the instance (`GenericRuleInstance::compiledRules`).
+/// Answers null when the program has no instance at `index`.
+///
+/// Two workers of the scheduler run two chains of one program at once, and both can reach this
+/// ask for the same rule at the same types: `rewrite`, `run`, `saturate`, `extract`, `matches`,
+/// `apply` and `why_not` are native operators, so two rounds of an `each` or two independent calls
+/// of a function can apply one rule set to one program on two workers at once. The instance and
+/// its compiled rules belong to the program, not to the ask, so the ask takes the registry lock
+/// (`RuleRegistry::mutex`), `build` runs inside it once, and the second worker reads the first
+/// answer. `build` may ask the registry again on the same thread -- a nested ask runs inside the
+/// recursive lock -- but must not wait on another worker.
+///
+/// What runs under the lock is static: instantiating the rule's templates, encoding the instance's
+/// graphs into its program, evaluating a rule's condition at the types it was instantiated for,
+/// and the engine's compile of the instance's rules. Each runs on the asking thread; none hands
+/// work to another worker. A predicate a condition calls is folded by `ConstantEvaluator`, whose
+/// operator calls are `invokeOperatorKernel` on the same thread, and the engine's compile reads
+/// the instance's graphs. So a worker holding the lock never waits for a worker that needs it.
+/// A condition verdict asked on its own (`ruleConditionAt`) takes the same lock, so it never
+/// enters the module's build state beside this ask.
+std::shared_ptr<void> genericRuleInstanceCompiled(
+    camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
+    size_t index, const std::function<std::shared_ptr<void>()> &build);
 
 /// The types a rule declaration compiled to, read off the sides the compiler registered for it:
 /// `parameterTypes` is the type of each of the rule's parameters, in the order the declaration

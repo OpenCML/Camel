@@ -5,14 +5,14 @@
  * the loop after two rounds here, so how many values the array holds is decided while it runs.
  * The model leaves that dimension for the run to decide.
  *
- * Known difference at zero rounds: the loop's value is the sequence of the states its rounds
- * leave, and `last` over an empty sequence is a fault in Camel (`docs/reference/repetition.cn.md`
- * 2.1). The export lowers a sequence read only through `last`/`last_or`/`is_empty` to the loop's
- * final state; an ONNX `Loop` that runs no round hands back its initial state, which is what the
- * model returns on such an input, while the Camel program faults. The model has no fault value to
- * hand back, so this difference is named here and in `docs/design/targets/export.cn.md`; the case
- * runs a non-empty round count, where the two agree. `last_or` has no such difference: its empty
- * default is selected by the model's `is_empty` test.
+ * At zero rounds: the loop's value is the sequence of the states its rounds leave, and `last`
+ * over an empty sequence is a fault in Camel (`docs/reference/repetition.cn.md` 2.1). The export
+ * lowers a sequence read only through `last`/`last_or`/`is_empty` to the loop's final state; a
+ * terminal `last` carries the loop's empty flag into a Gather that fails when no round ran, so the
+ * model faults on such an input just as the Camel program does (named in
+ * `docs/design/targets/export.cn.md`). The case runs a non-empty round count, where the two agree.
+ * `last_or` has no such difference: its empty default is selected by the model's `is_empty` test
+ * before `last` is chosen.
  */
 import { get_env } from env
 import { model, save } from onnx
