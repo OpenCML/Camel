@@ -232,3 +232,8 @@ done = "① 红→绿读数+净减 ② 两耗时数 ③ 不改现有期望（R29
 id = "C-1216-1481"
 do = "docs.links 4 条慢红（docs.snippets 四例，见 repo/docs_links fixture）：GIR dump 摘录对不上当前 std::gir 输出（:io/println 在 21 行 dump 里找不到）；46ad daily-all 无、reader 片段过。先在 46ad..dec1a 归因判 dump 变还是 fixture 旧，再改该改一处。"
 done = "归因写明引入提交与是否意外；改后 docs_links 整份绿（其它 snippets 用例不回归）；R29 单列改动说明；点名读数写底/尖；guards/AST/traces；树净/merge-tree；若属 dump 回归另报决策者、不动语义。"
+
+[[card]]
+id = "C-1216-1482"
+do = "带 `const`/`with` 参数规则的规则行冷写缓存时被记成 `kind=value`，暖读记录被拒（\"lists the rule ... does not declare\"），`match_lib::dependent_checks` 不能从记录声明（1476 层二发现，既有缓存局限、超出 1476）。先复现计数：哪些规则形态/多少；归因记 kind 那处；给修法或定为局限写进文档。"
+done = "复现例入计划（红→绿）或局限写进 history/文档；修法一处、旧读法不留；点名四后端；R29/30；guards/AST/traces；树净/底尖/merge-tree；层二 fixture 改动是否保留由决策者定。"

@@ -7,3 +7,8 @@ done = "共享例回 9/1/0 与 8320/1/1（期望不改）；两新例（第 k �
 id = "C-1216-1471"
 do = "debug plan_refs 余 10 图/5 类（member 5、formal 4、drop-empty/missing:return/round-state-disagree 各 1；9 图同根）。24 图（10 类错+14 拒）图名/形状/缺行逐张见 prl/history.md 2027-01-02T06:20 节（=850 切枝例外表，只减不增）；body-port 族先做。"
 done = "rescan SLOTS_BADSLOT=0、无新类、24 图全读清（名单只减不增）；body-port 族先；四后端/guards/AST/traces；树净/底尖/merge-tree；R29/30；src 净行数。"
+
+[[card]]
+id = "C-1216-1485"
+do = "675 回归：运行前收集可到达图时没把函数值对应的闭包程序算进去，首调才 append。修：预编译含函数值闭包程序，`runtime_graph_appended.jit` appended 回 1、`commit_made_no_append` 回 0（期望一字不改）。交回报 675 前/现在/修后三个 appended 数、首调耗时粗比；若闭包程序确实不能事先知道，给例子报决策者再谈规格。"
+done = "两例 appended 回 1/0；三组 appended 数与首调耗时对比；点名四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
