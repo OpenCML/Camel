@@ -4507,6 +4507,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// a second time.
     const GCT::TypedTree::TypedNode *
     recordedCompoundOperator(const GCT::node_ptr_t &source, const std::string &group) const;
+    /// The parameter the checker's record of a compound write's plain operator gives operand
+    /// `index` (zero-based, the target then the written value), or nullptr when the record names
+    /// no such concrete parameter. `a op= b` is `a = a op b`: a value operand is built at that
+    /// parameter, as it is in the written call -- a literal beside a tensor is read in the
+    /// tensor's element type, not in its own.
+    camel::core::type::Type *recordedPlainOperatorParameter(
+        const GCT::node_ptr_t &source, const std::string &group, size_t index) const;
     /// Gives `call` the choice `record` states -- its resolution and selected declaration -- so
     /// the graph builder builds the call from the checker's answer. Used for a call the builder
     /// rebuilds out of a write (`a op= b`), whose own node the checker never walked.

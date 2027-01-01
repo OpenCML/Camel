@@ -71,6 +71,20 @@ Builder::recordedCompoundOperator(const GCT::node_ptr_t &source, const std::stri
     return record;
 }
 
+Type *Builder::recordedPlainOperatorParameter(
+    const GCT::node_ptr_t &source, const std::string &group, size_t index) const {
+    const GCT::TypedTree::TypedNode *record = recordedCompoundOperator(source, group);
+    if (record == nullptr || record->selected.signature == nullptr ||
+        index >= record->selected.signature->normTypesCount()) {
+        return nullptr;
+    }
+    Type *parameter = record->selected.signature->normTypeAt(index);
+    // A parameter that still names a type variable gives its operand no type here: the answer
+    // the instance gives it is the instance's, not the declaration record's.
+    return parameter != nullptr && !camel::core::type::containsTypeVar(parameter) ? parameter
+                                                                                  : nullptr;
+}
+
 void Builder::attachRecordedOperator(
     const GCT::node_ptr_t &call, const GCT::TypedTree::TypedNode *record) {
     if (call == nullptr || record == nullptr || record->resolution == nullptr || tree_ == nullptr) {
@@ -116,6 +130,15 @@ node_handle_t Builder::compoundAssignmentByRebinding(
     if (recorded == nullptr && !plainOperatorAvailableFor(plainName, operands, normTypes)) {
         return nullptr;
     }
+    // A literal the checker read in the plain operator's type (the other operand's, or its element
+    // type) is built in that type here too: the store built the written value in its own type
+    // before the operator was the question, and the plain operator's call is the reading the
+    // record names.
+    std::vector<Argument> inputs = operands;
+    type_vec_t inputTypes        = normTypes;
+    if (recorded != nullptr) {
+        adaptLiteralOperands(plainName, inputs, inputTypes, gct);
+    }
     // `a`'s type as the operator of `a op b` sees it: the two are compared where the operator
     // is resolved, so the comparison asks about one and the same reading of the type.
     Type *target = valueTypeOf(normTypes[0]);
@@ -137,7 +160,7 @@ node_handle_t Builder::compoundAssignmentByRebinding(
         return node;
     };
     // The right operand is evaluated once: it was built already, and is named here.
-    const std::string right = bindTemporary(operands[1].node);
+    const std::string right = bindTemporary(inputs[1].node);
     // The place is read as it is written, by the link below: `a op= b` reads `a` with the read
     // `a = a op b` reads it with, built where that reading is built and settled by the same rule
     // (design principles 2.1, 3.5: whether the read keeps the place's array for the store to
@@ -386,6 +409,16 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
             rejectNameWithoutValue(right, "the value", written);
         }
         if (plainGroup.has_value()) {
+            // `a op= b` is `a = a op b`: the written value is read in the type the plain operator
+            // reads it in beside the place's value -- a literal beside a tensor in the tensor's
+            // element type, as the checker read it before its first selection. The place's own
+            // type is the reading `v = e` would give it, not this operator's.
+            std::vector<Argument> operands{
+                {nullptr, nullptr, std::nullopt},
+                {right, written, std::nullopt}};
+            type_vec_t operandTypes{type, valueTypeOf(nodeTypeOf(right))};
+            adaptLiteralOperands(std::string(*plainGroup), operands, operandTypes, gct);
+            right                       = operands[1].node;
             const std::string rightName = bindTemporary(right);
             GCT::node_ptr_t plain       = make(tree_->makeLink(2), gct);
             *plain << make(tree_->makeDRef(std::string(*plainGroup)), gct)
