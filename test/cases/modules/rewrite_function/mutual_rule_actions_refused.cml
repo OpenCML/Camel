@@ -1,0 +1,44 @@
+// Two action rules whose blocks apply each other's rule set have no first one to compile: each rule
+// value depends on the other through its action block, and the module cycle rule refuses the pair
+// before anything runs. The error names the rule value that closes the cycle.
+
+import { is_constant } from graph
+import { rewrite } from rewrite
+
+func helper_b() => int {
+    let p = redexB
+    let _ = p->rewrite<[b_rule]>
+    return 0
+}
+
+func helper_a() => int {
+    let p = redexA
+    let _ = p->rewrite<[a_rule]>
+    return 0
+}
+
+rule a_rule(x: int) when is_constant(x) {
+    { let m = x + 0; m } => edit {
+        let _ = helper_b()
+        x
+    }
+}
+
+rule b_rule(x: int) when is_constant(x) {
+    { let m = x + 0; m } => edit {
+        let _ = helper_a()
+        x
+    }
+}
+
+func redexA(a: int, b: int) => int {
+    return a + b
+}
+
+func redexB(a: int, b: int) => int {
+    return a + b
+}
+
+func main() sync {
+    println(1)
+}
