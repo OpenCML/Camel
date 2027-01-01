@@ -1,0 +1,20 @@
+/**
+ * Target for `rule_pack_inner_call_law.cml`: the three `h(...xs) + 1` sites write calls with a
+ * zero-, one- and three-member run, and each `+ 1` is rewritten to `+ 2` beside its call.
+ */
+
+func zero() => int {
+    return 4
+}
+
+func one(x: int) => int {
+    return x
+}
+
+func three(x: int, y: int, z: int) => int {
+    return x + y + z
+}
+
+func main() sync {
+    println(zero() + 1, one(5) + 1, three(1, 2, 3) + 1)
+}

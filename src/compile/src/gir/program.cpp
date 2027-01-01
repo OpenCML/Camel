@@ -1828,6 +1828,47 @@ std::vector<camel::core::RuleObject> Builder::computeResolvedRuleHeads(const Mod
         // (`forward.cpp`'s rows), and a law no operator is about keeps its written name.
         rule.lhsOperatorUris.push_back(rule.head);
     }
+    // The operators the *pack's* site names, resolved the same way the head's are: the call or
+    // tuple that holds the spread is where the pack matches its run, so a commutative operator is
+    // worth refusing only when it is that call -- a rule for `x + y` whose pack sits inside
+    // `h(...xs)` writes the pack in `h`, not in `+` (graph.cn.md 3.1).
+    for (camel::core::RuleObject &rule : rules) {
+        if (rule.packSiteHead.empty()) {
+            continue;
+        }
+        std::string groupName = rule.packSiteHead;
+        bool token            = false;
+        if (const auto byToken =
+                camel::core::overloadableOperatorGroup(rule.packSiteHead, rule.packSiteArity)) {
+            groupName = std::string(*byToken);
+            token     = true;
+        } else if (!isReferenceName(rule.packSiteHead)) {
+            continue;
+        }
+        const oper_group_ptr_t group = groupNamed(groupName);
+        if (group != nullptr) {
+            for (const auto &entry : group->resolvers()) {
+                if (entry.second == nullptr) {
+                    continue;
+                }
+                rule.packSiteOperatorUris.push_back(entry.first);
+            }
+            if (!token) {
+                // A site written as a call (`__add__(x, ...xs)`): the name is the word the
+                // operator answers by, as for a head written as a call.
+                rule.packSiteOperatorUris.push_back(rule.packSiteHead);
+            }
+            continue;
+        }
+        // A call-form operator the declaration of the name states (`from 'std:op/...'`): the site
+        // names that operator at the argument count the pack is written at.
+        if (const auto named = camel::core::OperatorTable::instance().uriOfCallForm(
+                rule.packSiteHead,
+                rule.packSiteArity);
+            named.has_value()) {
+            rule.packSiteOperatorUris.push_back(*named);
+        }
+    }
     return rules;
 }
 
@@ -1936,14 +1977,17 @@ void Builder::fileRuleHeads(ModuleUnit &unit) {
                 diag.commit(rule.name, rule.outerUses);
                 continue;
             }
-            // A pack parameter (`...xs: ...P`) matches a run of the head's operands in the order
-            // they are written: the fixed operands before and after the run, and the tuple the
-            // condition and the right side read. The operands of a commutative operator are a
-            // multiset with no order to read a run against (graph.cn.md 3.1, rules.cn.md section
-            // 2): a rule for such an operator writes its operands as fixed parameters, or states
-            // its head as a call (`h(...xs)`). The operator is the one the head resolved to; the
-            // law is refused here, where it is written, for every type its head can stand for --
-            // the laws of a generic law's operator are read as its declaration states them.
+            // A pack parameter (`...xs: ...P`) matches a run of the arguments of the call or tuple
+            // it is written in, in the order they are written: the fixed arguments before and after
+            // the run, and the tuple the condition and the right side read. The operands of a
+            // commutative operator are a multiset with no order to read a run against
+            // (graph.cn.md 3.1, rules.cn.md section 2), so a pack is refused where it is written
+            // inside a commutative operator's call: `__add__(x, ...xs)`, or `a + b` if a spread
+            // could stand as an operand. The operator is the one the *pack's* call resolved to,
+            // not the rule's head: `h(...xs) + 1` writes its pack in `h`, and a rule for `x + y`
+            // that declares a pack but spreads it nowhere writes the empty run -- neither is a pack
+            // on `+`. The law is refused here, where it is written, for every type its call can
+            // stand for.
             const bool hasPack = rule.parameterTypes.has_value() &&
                                  std::any_of(
                                      rule.parameterTypes->begin(),
@@ -1953,7 +1997,9 @@ void Builder::fileRuleHeads(ModuleUnit &unit) {
                                      });
             bool refusedByPack = false;
             if (hasPack) {
-                for (const std::string &uri : rule.lhsOperatorUris) {
+                // The call the pack is written in, not the rule's head: `h(...xs) + 1` writes the
+                // pack in `h`'s argument list and its head `+` has nothing to do with the run.
+                for (const std::string &uri : rule.packSiteOperatorUris) {
                     const std::optional<camel::core::OperId> oper =
                         camel::core::OperatorTable::instance().lookup(uri);
                     const camel::core::sem::OperatorSemantics *semantics =
@@ -2076,7 +2122,14 @@ void Builder::registerDeclaredRules(ModuleUnit &unit) {
         head.arity = rule.arity;
         head.operatorHead =
             camel::core::overloadableOperatorGroup(rule.head, rule.arity).has_value();
-        head.operatorUris = rule.lhsOperatorUris;
+        head.operatorUris         = rule.lhsOperatorUris;
+        head.packSitePath         = rule.packSitePath;
+        head.packSiteArity        = rule.packSiteArity;
+        head.packSiteBefore       = rule.packSiteBefore;
+        head.packSiteAfter        = rule.packSiteAfter;
+        head.packSiteTuple        = rule.packSiteTuple;
+        head.packSiteToken        = rule.packSiteToken;
+        head.packSiteOperatorUris = rule.packSiteOperatorUris;
         // Where the rule is written: the declaration of the rule's value, or of its function of the
         // `with` parameters. A report about the rule's condition points here from wherever the
         // instance that revealed the effect is made.

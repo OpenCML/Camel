@@ -1,0 +1,10 @@
+/**
+ * A pack written inside a commutative operator's own call (`graph.cn.md` 3.1, rules.cn.md
+ * section 2): `__add__(x, ...xs)` is the call form of `+`, whose operands are a multiset with no
+ * order to read a run of them against. The rule is refused where it is written; the pack of a
+ * rule whose head is `+` but whose pack is written outside the `+` is accepted.
+ */
+
+rule add_call_with_pack::<...P>(x: int, ...xs: ...P) {
+    __add__(x, ...xs) => x
+}

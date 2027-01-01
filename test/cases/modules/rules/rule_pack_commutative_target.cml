@@ -1,0 +1,12 @@
+/**
+ * Target for the law of `rule_pack_commutative_law.cml`: `add` writes one `x + y` on its two
+ * parameters, which the law rewrites to the left operand `x`, so `add(3, 4)` answers 3.
+ */
+
+func add(x: int, y: int) => int {
+    return x + y
+}
+
+func main() sync {
+    println(add(3, 4))
+}

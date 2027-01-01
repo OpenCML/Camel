@@ -77,9 +77,43 @@ size_t ruleVarCount(const Rule &rule) {
     return count;
 }
 
+/// How one node is written, for a pack written in its argument list or tuple: a call or function
+/// node counts its arguments, an aggregate construction its members (the template excluded), an
+/// operator its operands; every other node is not a site a pack's run can be read from.
+RuleNodeSite siteAt(const GraphDraft &draft, gc_node_ref_t node) {
+    RuleNodeSite site;
+    const auto *header = draft.header(node);
+    if (header == nullptr) {
+        return site;
+    }
+    for (gc_node_ref_t input : draft.normInputsOf(node)) {
+        const auto *inputHeader = draft.header(input);
+        site.operands.push_back(
+            inputHeader != nullptr ? camel::core::type::valueTypeOf(inputHeader->dataType)
+                                   : nullptr);
+    }
+    if (header->kind == GCNodeKind::Oper) {
+        const auto *body = reinterpret_cast<const GCOperBody *>(draft.payloadOf(node).data());
+        site.operatorUri = std::string(body->uri());
+        if (body->oper == camel::core::constructedOperators().fill) {
+            site.kind = 2;
+            if (!site.operands.empty()) {
+                site.operands.erase(site.operands.begin()); // the template is no member
+            }
+        } else {
+            site.kind = 3;
+        }
+    } else if (header->kind == GCNodeKind::Func || header->kind == GCNodeKind::Call) {
+        site.kind = 1;
+    }
+    return site;
+}
+
 /// The types a node gives a generic rule materializer: its own result and its operands, with the
 /// callee of a call or function node read separately. A statement-block value's operands are the
-/// node's own inputs; the block's statements are not part of the value's type.
+/// node's own inputs; the block's statements are not part of the value's type. The root's and
+/// each operand's own shape travel with the types, so a pack written inside an argument list or a
+/// tuple reads the count and member types of the list it is written in.
 RuleNodeTypes nodeTypesAt(GraphDraft &draft, gc_node_ref_t node) {
     RuleNodeTypes types;
     const auto *header = draft.header(node);
@@ -95,7 +129,9 @@ RuleNodeTypes nodeTypesAt(GraphDraft &draft, gc_node_ref_t node) {
         types.operands.push_back(
             inputHeader != nullptr ? camel::core::type::valueTypeOf(inputHeader->dataType)
                                    : nullptr);
+        types.sites.push_back(siteAt(draft, input));
     }
+    types.root = siteAt(draft, node);
     if (header->kind == GCNodeKind::Call) {
         const auto with = draft.withInputsOf(node);
         if (!with.empty()) {

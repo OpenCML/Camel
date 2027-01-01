@@ -1,0 +1,21 @@
+/**
+ * Target for `rule_pack_root_call_law.cml`: three calls with a zero-, one- and three-member
+ * argument run; each is rewritten to the static call around the same pack and the program prints
+ * the same values.
+ */
+
+func zero() => int {
+    return 4
+}
+
+func one(x: int) => int {
+    return x
+}
+
+func three(x: int, y: int, z: int) => int {
+    return x + y + z
+}
+
+func main() sync {
+    println(zero(), one(7), three(1, 2, 3))
+}
