@@ -1895,16 +1895,15 @@ struct JvpLift {
             return std::nullopt;
         }
         const auto *members  = static_cast<const TupleType *>(valueType);
-        const auto *liftedAt = static_cast<const TupleType *>(lifted);
         std::vector<gc_node_ref_t> values;
         std::vector<gc_node_ref_t> tangents;
         const gc_node_ref_t whole = copyOf[loopRef];
         for (size_t j = 0; j < members->size(); ++j) {
             Type *const memberType = const_cast<Type *>(members->typeAt(j));
-            Type *const liftedType = const_cast<Type *>(liftedAt->typeAt(j));
-            const gc_node_ref_t member =
-                transaction.edit().addMemberReadNode(liftedType, static_cast<uint32_t>(j));
-            transaction.edit().setNormInputs(member, std::span<const gc_node_ref_t>(&whole, 1));
+            const gc_node_ref_t member = transaction.project(
+                rt::At{.region = transaction.edit().insertRegion(), .origin = 0},
+                whole,
+                static_cast<uint32_t>(j));
             if (interiorPairOf(memberType) != nullptr) {
                 const gc_node_ref_t half = transaction.edit().addMemberReadNode(memberType, 0);
                 transaction.edit().setNormInputs(half, std::span<const gc_node_ref_t>(&member, 1));
@@ -2781,21 +2780,15 @@ struct JvpLift {
     gc_node_ref_t terminalBranch(
         gc_node_ref_t condition, const std::function<gc_node_ref_t()> &whenTrue,
         const std::function<gc_node_ref_t()> &whenFalse, Type *resultType, uint32_t region) {
-        auto &draft             = transaction.edit();
-        const uint32_t outer    = region < liftedRegion.size() ? liftedRegion[region] : 0;
-        auto branch             = rt::beginBranch(draft);
-        const uint32_t trueArm  = branch.addArm(outer);
-        const uint32_t falseArm = branch.addArm(outer);
+        const uint32_t outer = region < liftedRegion.size() ? liftedRegion[region] : 0;
         // The arm values are built in their arms: a reader that faults when the loop delivered
         // nothing must not run the fault outside the arm that chooses it.
-        draft.setInsertRegion(trueArm);
-        const gc_node_ref_t trueValue = whenTrue();
-        draft.setInsertRegion(falseArm);
-        const gc_node_ref_t falseValue = whenFalse();
-        draft.setInsertRegion(outer);
-        branch.setArmResult(trueArm, trueValue);
-        branch.setArmResult(falseArm, falseValue);
-        return branch.finishBranch(resultType, condition);
+        return transaction.pick(
+            rt::At{.region = outer, .origin = 0},
+            condition,
+            2,
+            [&](size_t arm, const rt::At &) { return arm == 0 ? whenTrue() : whenFalse(); },
+            resultType);
     }
     /// Lift a call of a terminal reader (`last`, `last_or`, `len`, `is_empty`) of a loop this lift
     /// rebuilt as a terminal record. `handled` is set when the call was such a reader, whether or
@@ -5272,7 +5265,11 @@ JvpLift::liftedCapturedFunction(const ::Function *member, Type *type, uint32_t w
     if (!captures.has_value()) {
         return std::nullopt;
     }
-    const gc_node_ref_t made = transaction.edit().addBindNode(once.member, type, *captures);
+    const gc_node_ref_t made = transaction.closure(
+        rt::At{.region = transaction.edit().insertRegion(), .origin = 0},
+        once.member,
+        *captures,
+        type);
     liftedSelves.insert(made);
     transaction.edit().addDependency(once.member);
     return made;

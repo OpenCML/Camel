@@ -477,23 +477,33 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
             elemType,
             camel::core::sem::ResourceSignature{},
             TupleType::create());
-        node_handle_t joinNode = currGraph_->addRegionJoinNode(streamType);
-        registerNodeOrigin(context_, joinNode, gct, "gir.join");
-        stampPermissions(joinNode);
         auto &draft                = currGraph_->transaction().edit();
         const uint32_t outerRegion = draft.insertRegion();
-        draft.setInsertRegion(outerRegion);
-        std::vector<uint32_t> segmentRegions(pieces.size());
+        std::vector<runtime::JoinSegment> segments;
+        segments.reserve(pieces.size());
+        for (const JoinPiece &piece : pieces) {
+            segments.push_back(runtime::JoinSegment{nodeIdOf(piece.node), true});
+        }
+        const runtime::gc_node_ref_t joinRef = currGraph_->transaction().join(
+            runtime::At{.region = outerRegion, .origin = 0},
+            segments,
+            streamType);
+        GUARD(
+            joinRef != runtime::kInvalidNodeRef,
+            "The JOIN of an array literal with a spread is written.");
+        node_handle_t joinNode = draft.ref(joinRef);
+        registerNodeOrigin(context_, joinNode, gct, "gir.join");
+        stampPermissions(joinNode);
+        std::vector<uint32_t> segmentRegions(pieces.size(), 0);
         std::vector<std::unordered_set<uint32_t>> segmentNodes(pieces.size());
+        for (uint32_t region = 1; region < draft.regionCount(); ++region) {
+            const runtime::GCRegion &owned = draft.region(region);
+            if (owned.owner == joinRef && owned.kind == runtime::GCRegionKind::JoinSegment) {
+                segmentRegions[owned.index] = region;
+            }
+        }
         for (size_t k = 0; k < pieces.size(); ++k) {
-            const uint32_t region = draft.addRegion(
-                runtime::GCRegionKind::JoinSegment,
-                outerRegion,
-                nodeIdOf(joinNode),
-                static_cast<uint32_t>(k));
-            segmentRegions[k] = region;
-            draft.setRegionResult(region, nodeIdOf(pieces[k].node));
-            draft.setRegionExit(region, runtime::GCRegionExit::Spread);
+            GUARD(segmentRegions[k] != 0, "A segment of the JOIN has its region.");
             for (const auto &[first, last] : pieces[k].spans) {
                 for (uint32_t id = first; id < last; ++id) {
                     if (draft.alive(id)) {
@@ -519,7 +529,6 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
             }
             return false;
         };
-        const runtime::gc_node_ref_t joinRef = nodeIdOf(joinNode);
         for (bool removed = true; removed;) {
             removed = false;
             for (size_t k = 0; k < pieces.size(); ++k) {

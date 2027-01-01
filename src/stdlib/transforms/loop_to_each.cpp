@@ -1715,149 +1715,150 @@ bool rewriteLoopPlaces(
         }
         const LoopChannel &channel = plan.channels[ch];
         rt::GCEachBody eachBody{};
-        eachBody.join            = rt::EachJoin::Collect;
-        eachBody.spaceForm       = plan.interval ? 1 : 0;
-        const gc_node_ref_t each = draft.addEachNode(eachBody, channel.arrayType);
+        eachBody.join      = rt::EachJoin::Collect;
+        eachBody.spaceForm = plan.interval ? 1 : 0;
+        // The round's value is written in the repetition's body: the element and the round number
+        // read through the repetition's ports, the nodes the round computed written again, and the
+        // values the round read from outside the loop read where they stand.
+        const auto bodyOf = [&](const rt::EachRound &round) -> gc_node_ref_t {
+            const gc_node_ref_t bodyPort     = round.elements.front();
+            const gc_node_ref_t roundCounter = round.count;
+            std::vector<gc_node_ref_t> cone;
+            coneOf(source, channel.roundValue, cone);
+            std::unordered_map<gc_node_ref_t, gc_node_ref_t> image;
+            const auto mapped = [&](gc_node_ref_t r) -> gc_node_ref_t {
+                if (r == plan.elementPort) {
+                    return bodyPort;
+                }
+                if (r == plan.roundPort) {
+                    return roundCounter;
+                }
+                const auto it = image.find(r);
+                return it != image.end() ? it->second : rt::kInvalidNodeRef;
+            };
+            for (const gc_node_ref_t x : dependencyOrderOf(source)) {
+                if (!inVec(cone, x) || x == plan.elementPort || x == plan.roundPort) {
+                    continue;
+                }
+                if (source.nodeRegion(x) == 0) {
+                    image[x] = c(x);
+                    continue;
+                }
+                const rt::GCNode *const node = source.node(x);
+                gc_node_ref_t made           = rt::kInvalidNodeRef;
+                draft.setInsertRegion(round.at.region);
+                switch (node->kind) {
+                case rt::GCNodeKind::Data:
+                    if (!view.constantOf(x).has_value()) {
+                        why = "the round reads a value that is not the constant it is taken for";
+                        return rt::kInvalidNodeRef;
+                    }
+                    made = draft.materializeBorrowedStaticValue(
+                        *view.constantOf(x),
+                        const_cast<Type *>(node->dataType()));
+                    break;
+                case rt::GCNodeKind::Oper: {
+                    const auto *const body = source.nodeBodyAs<rt::GCOperBody>(x);
+                    if (body == nullptr) {
+                        why = "the round reads an operator node with no operator";
+                        return rt::kInvalidNodeRef;
+                    }
+                    made = transaction.oper(
+                        rt::At{.region = round.at.region, .origin = 0},
+                        rt::GraphTransaction::OperInstance{
+                            .op        = nullptr,
+                            .uri       = body->uri(),
+                            .oper      = camel::core::kNoOper,
+                            .signature = body->signature},
+                        {},
+                        {},
+                        const_cast<Type *>(node->dataType()));
+                    break;
+                }
+                case rt::GCNodeKind::Func: {
+                    const rt::GCGraph *const named =
+                        program != nullptr
+                            ? program->calleeOf(program->enclosingTable(source), source, x)
+                            : nullptr;
+                    if (named == nullptr) {
+                        why = "the round calls a function the rewrite cannot name";
+                        return rt::kInvalidNodeRef;
+                    }
+                    made = draft.addFuncNode(named->id(), const_cast<Type *>(node->dataType()));
+                    break;
+                }
+                default:
+                    why = "the round reads a node kind the rewrite does not copy: a repetition's "
+                          "round is written from constants, primitives and calls";
+                    return rt::kInvalidNodeRef;
+                }
+                if (made == rt::kInvalidNodeRef) {
+                    why = "a node of the round was not copied";
+                    return rt::kInvalidNodeRef;
+                }
+                image[x] = made;
+            }
+            for (const gc_node_ref_t x : dependencyOrderOf(source)) {
+                if (!inVec(cone, x) || x == plan.elementPort || x == plan.roundPort ||
+                    source.nodeRegion(x) == 0) {
+                    continue;
+                }
+                const auto it = image.find(x);
+                if (it == image.end() || it->second == rt::kInvalidNodeRef) {
+                    continue;
+                }
+                const rt::GCNode *const node = source.node(x);
+                const gc_node_ref_t made     = it->second;
+                std::vector<gc_node_ref_t> norm;
+                std::vector<gc_node_ref_t> with;
+                bool every = true;
+                for (const gc_node_ref_t in : source.normInputsOf(x)) {
+                    const gc_node_ref_t m = mapped(in);
+                    every                 = every && m != rt::kInvalidNodeRef;
+                    norm.push_back(m);
+                }
+                for (const gc_node_ref_t in : source.withInputsOf(x)) {
+                    const gc_node_ref_t m = mapped(in);
+                    every                 = every && m != rt::kInvalidNodeRef;
+                    with.push_back(m);
+                }
+                if (!every) {
+                    why = "a node of the round reads a value the round's copy has no node for";
+                    return rt::kInvalidNodeRef;
+                }
+                if (!norm.empty()) {
+                    draft.setNormInputs(made, norm);
+                }
+                if (!with.empty()) {
+                    draft.setWithInputs(made, with);
+                }
+                draft.setNodeOrigin(made, source.nodeOrigin(x));
+                draft.setNodePermissions(made, source.nodePermissions(x));
+                draft.setNodeAttrs(made, source.nodeAttrs(x));
+                draft.setNodeRuntimeFlags(made, node->flags);
+            }
+            const gc_node_ref_t roundResult = mapped(channel.roundValue);
+            if (roundResult == rt::kInvalidNodeRef) {
+                why = "the round's value is read in an order the rewrite does not know";
+            }
+            return roundResult;
+        };
+        const gc_node_ref_t each = transaction.each(
+            rt::At{.region = 0, .origin = source.nodeOrigin(plan.loop)},
+            eachBody,
+            spaceInputs,
+            std::span<Type *const>(&plan.portType, 1),
+            bodyOf,
+            channel.arrayType);
         if (each == rt::kInvalidNodeRef) {
-            why = "the repetition was not written";
+            if (why.empty()) {
+                why = "the repetition was not written";
+            }
             return false;
         }
-        draft.setNodeOrigin(each, source.nodeOrigin(plan.loop));
         draft.setNodePermissions(each, source.nodePermissions(plan.loop));
         draft.setNodeAttrs(each, source.nodeAttrs(plan.loop));
         draft.setNodeRuntimeFlags(each, source.node(plan.loop)->flags);
-        const uint32_t eachRegionBody = draft.addRegion(rt::GCRegionKind::EachBody, 0, each, 1);
-        draft.setInsertRegion(eachRegionBody);
-        const gc_node_ref_t bodyPort =
-            draft.addPortNode(plan.portType, draft.allocateRuntimeSlot(plan.portType));
-        const gc_node_ref_t bodyPorts[] = {bodyPort};
-        draft.setRegionPorts(eachRegionBody, bodyPorts);
-        draft.setRegionParams(eachRegionBody, portParams(plan.portType));
-        draft.setInsertRegion(0);
-        const gc_node_ref_t roundCounter =
-            draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
-        draft.setNodeOrigin(roundCounter, source.nodeOrigin(plan.loop));
-        std::vector<gc_node_ref_t> cone;
-        coneOf(source, channel.roundValue, cone);
-        std::unordered_map<gc_node_ref_t, gc_node_ref_t> image;
-        const auto mapped = [&](gc_node_ref_t r) -> gc_node_ref_t {
-            if (r == plan.elementPort) {
-                return bodyPort;
-            }
-            if (r == plan.roundPort) {
-                return roundCounter;
-            }
-            const auto it = image.find(r);
-            return it != image.end() ? it->second : rt::kInvalidNodeRef;
-        };
-        for (const gc_node_ref_t x : dependencyOrderOf(source)) {
-            if (!inVec(cone, x) || x == plan.elementPort || x == plan.roundPort) {
-                continue;
-            }
-            if (source.nodeRegion(x) == 0) {
-                image[x] = c(x);
-                continue;
-            }
-            const rt::GCNode *const node = source.node(x);
-            gc_node_ref_t made           = rt::kInvalidNodeRef;
-            draft.setInsertRegion(eachRegionBody);
-            switch (node->kind) {
-            case rt::GCNodeKind::Data:
-                if (!view.constantOf(x).has_value()) {
-                    why = "the round reads a value that is not the constant it is taken for";
-                    return false;
-                }
-                made = draft.materializeBorrowedStaticValue(
-                    *view.constantOf(x),
-                    const_cast<Type *>(node->dataType()));
-                break;
-            case rt::GCNodeKind::Oper: {
-                const auto *const body = source.nodeBodyAs<rt::GCOperBody>(x);
-                if (body == nullptr) {
-                    why = "the round reads an operator node with no operator";
-                    return false;
-                }
-                made = draft.addOperNode(
-                    const_cast<Type *>(node->dataType()),
-                    nullptr,
-                    body->uri(),
-                    0,
-                    body->signature);
-                break;
-            }
-            case rt::GCNodeKind::Func: {
-                const rt::GCGraph *const named =
-                    program != nullptr
-                        ? program->calleeOf(program->enclosingTable(source), source, x)
-                        : nullptr;
-                if (named == nullptr) {
-                    why = "the round calls a function the rewrite cannot name";
-                    return false;
-                }
-                made = draft.addFuncNode(named->id(), const_cast<Type *>(node->dataType()));
-                break;
-            }
-            default:
-                why = "the round reads a node kind the rewrite does not copy: a repetition's round "
-                      "is written from constants, primitives and calls";
-                return false;
-            }
-            if (made == rt::kInvalidNodeRef) {
-                why = "a node of the round was not copied";
-                return false;
-            }
-            image[x] = made;
-            draft.setInsertRegion(0);
-        }
-        for (const gc_node_ref_t x : dependencyOrderOf(source)) {
-            if (!inVec(cone, x) || x == plan.elementPort || x == plan.roundPort ||
-                source.nodeRegion(x) == 0) {
-                continue;
-            }
-            const auto it = image.find(x);
-            if (it == image.end() || it->second == rt::kInvalidNodeRef) {
-                continue;
-            }
-            const rt::GCNode *const node = source.node(x);
-            const gc_node_ref_t made     = it->second;
-            std::vector<gc_node_ref_t> norm;
-            std::vector<gc_node_ref_t> with;
-            bool every = true;
-            for (const gc_node_ref_t in : source.normInputsOf(x)) {
-                const gc_node_ref_t m = mapped(in);
-                every                 = every && m != rt::kInvalidNodeRef;
-                norm.push_back(m);
-            }
-            for (const gc_node_ref_t in : source.withInputsOf(x)) {
-                const gc_node_ref_t m = mapped(in);
-                every                 = every && m != rt::kInvalidNodeRef;
-                with.push_back(m);
-            }
-            if (!every) {
-                why = "a node of the round reads a value the round's copy has no node for";
-                return false;
-            }
-            if (!norm.empty()) {
-                draft.setNormInputs(made, norm);
-            }
-            if (!with.empty()) {
-                draft.setWithInputs(made, with);
-            }
-            draft.setNodeOrigin(made, source.nodeOrigin(x));
-            draft.setNodePermissions(made, source.nodePermissions(x));
-            draft.setNodeAttrs(made, source.nodeAttrs(x));
-            draft.setNodeRuntimeFlags(made, node->flags);
-        }
-        const gc_node_ref_t roundResult = mapped(channel.roundValue);
-        if (roundResult == rt::kInvalidNodeRef) {
-            why = "the round's value is read in an order the rewrite does not know";
-            return false;
-        }
-        draft.setRegionResult(eachRegionBody, roundResult);
-        const std::vector<gc_node_ref_t> withInputs = {roundResult, roundCounter};
-        draft.setNormInputs(each, spaceInputs);
-        draft.setWithInputs(each, withInputs);
-        draft.setInsertRegion(0);
         eachOf[ch] = each;
         if (firstEach == rt::kInvalidNodeRef) {
             firstEach = each;

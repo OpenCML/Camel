@@ -18,6 +18,7 @@
 #include <functional>
 #include <memory>
 #include <span>
+#include <string_view>
 
 namespace camel::runtime {
 
@@ -35,6 +36,22 @@ struct LoopRound {
     /// The state the round starts from: a port of the body region carrying the state the last round
     /// handed on, and the initial value in the first round.
     gc_node_ref_t state = kInvalidNodeRef;
+};
+
+/// The round of a repetition being built: the place its nodes stand in, its element ports and the
+/// slot its rounds are counted in.
+struct EachRound {
+    At at;
+    /// The element ports of the body region, in the order their types were given.
+    std::span<const gc_node_ref_t> elements;
+    /// The port the rounds are counted in, a port of the region the repetition stands in.
+    gc_node_ref_t count = kInvalidNodeRef;
+};
+
+/// One segment of a join being built: the value it yields and whether it yields a run of elements.
+struct JoinSegment {
+    gc_node_ref_t value = kInvalidNodeRef;
+    bool spread         = false;
 };
 
 class GraphTransaction {
@@ -91,6 +108,85 @@ class GraphTransaction {
     gc_node_ref_t call(
         const At &at, GraphId callee, std::span<const gc_node_ref_t> args,
         std::span<const gc_node_ref_t> with = {});
+
+    /// The operator an OPER node calls: the kernel it runs (`op`), the name it is written by
+    /// (`uri`), its identity in the operator table (`oper`) and the overload it is an instance of
+    /// (`signature`). A caller that resolved the operator fills all four; a caller copying an
+    /// operator node fills them from the node's body, leaving `op` and `oper` out when the body
+    /// holds none and the name is looked up.
+    struct OperInstance {
+        operator_t op = nullptr;
+        std::string_view uri;
+        camel::core::OperId oper            = camel::core::kNoOper;
+        camel::core::type::TypeId signature = camel::core::type::kNoTypeId;
+    };
+
+    /// A value already in hand: the constant node of `value` under `type`, standing at `at`.
+    gc_node_ref_t constant(const At &at, slot_t value, camel::core::type::Type *type);
+
+    /// An operator call at `at`: the instance `instance` applied to the normal inputs `inputs` and
+    /// the context inputs `with`, its value the operator's result. The result type is the one the
+    /// overload `instance.signature` names; a caller hands `result` only when the instance names
+    /// no overload (an operator written by its name alone) or the overload's result is not the
+    /// one the caller writes. Refused (kInvalidNodeRef) when neither names a result type.
+    gc_node_ref_t oper(
+        const At &at, const OperInstance &instance, std::span<const gc_node_ref_t> inputs,
+        std::span<const gc_node_ref_t> with = {}, camel::core::type::Type *result = nullptr);
+
+    /// A function value at `at`: the function of `graph` closed over `captures`, the context
+    /// arguments its captured ports take, in the order of its closure tuple. The value's type is
+    /// the graph's function type; a caller hands `type` only when `graph` is not a graph of the
+    /// program the graph being built calls (a graph made on the way).
+    gc_node_ref_t closure(
+        const At &at, GraphId graph, std::span<const gc_node_ref_t> captures,
+        camel::core::type::Type *type = nullptr);
+
+    /// The member `index` of the tuple `value` at `at`, or the member `key` of its struct: a member
+    /// read, its type the member's type of the value's type. Refused when `value` is no tuple (or
+    /// struct), when the member is not one, or when the value has no type.
+    gc_node_ref_t project(const At &at, gc_node_ref_t value, uint32_t index);
+    gc_node_ref_t project(const At &at, gc_node_ref_t value, std::string_view key);
+
+    /// A choice at `at`: `selector` chooses one of `armCount` arms; `arms` builds arm `arm` in the
+    /// region it is handed and answers the arm's value. The value's type is the arms' type, taken
+    /// from the first arm; a caller hands `type` when the arms are written in types the caller
+    /// knows to be the value's (a refinement). Refused when an arm answers no live value.
+    gc_node_ref_t pick(
+        const At &at, gc_node_ref_t selector, size_t armCount,
+        const std::function<gc_node_ref_t(size_t arm, const At &armAt)> &arms,
+        camel::core::type::Type *type = nullptr);
+
+    /// A repetition at `at`: `spaces` are its normal inputs (the iteration space, and a range's
+    /// bounds after it), `elements` are the types of the element ports its body region is handed
+    /// (one port per type), the rounds join as `body` says, and `round` builds the body in the
+    /// region it is handed, answering the value of the round. The value's type is `type`; when the
+    /// caller names none it is the array of the round's value. The body's region hands its
+    /// elements and the port its rounds are counted in through `round`.
+    gc_node_ref_t each(
+        const At &at, const GCEachBody &body, std::span<const gc_node_ref_t> spaces,
+        std::span<camel::core::type::Type *const> elements,
+        const std::function<gc_node_ref_t(const EachRound &round)> &round,
+        camel::core::type::Type *type = nullptr);
+
+    /// A join at `at`: one segment region per `segments` entry, in their order, each yielding its
+    /// value (or a run of elements, when the entry spreads). The value's type is `type`; when the
+    /// caller names none it is the first segment's value's type.
+    gc_node_ref_t join(
+        const At &at, std::span<const JoinSegment> segments,
+        camel::core::type::Type *type = nullptr);
+
+    /// A parameter of the function: a port in the graph's root region, appended to its parameter
+    /// list. The port takes the place a parameter takes; `name` is its display name, empty when it
+    /// has none. Refused when `type` is null.
+    gc_node_ref_t parameter(camel::core::type::Type *type, std::string_view name = {});
+
+    /// The function's result: the node whose value the function hands out. Refused (false) when
+    /// `value` is no live node of this graph.
+    bool result(gc_node_ref_t value);
+
+    /// The graph's exit: the node whose value is the graph's value, and the output it hands on.
+    /// Refused (false) when `value` is no live node of this graph.
+    bool exit(gc_node_ref_t value);
 
     /// Replaces the node `from` by `to`, which computes what `from` did: every reader of `from`
     /// reads `to`, what `from` waited for is handed on, and `from` is taken out of the graph. A

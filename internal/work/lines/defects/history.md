@@ -1433,3 +1433,6 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
   - **1466 atomic 本地稳定复现**：d938 安装 + 现有 `atomic_nested_function_value.cml` + `std::prl`：**`-t 1` → rc=0、stdout `1`、stderr 空（红，正是 CI 命令）**；`-t 2`/`-t 4`/无 `-t` → rc=1 带 AtomicNested（绿）。→ 缺陷**与线程数绑定、prl 独有**（只 prl 走 AtomicGuard；nvm/fvm/jit 顺序不取锁）；稳定红例 = `-t 1`（不靠机器核数）。label_loss 无需单独修（同退出崩）。
   - 请示：**工作站作一次 win Release 构建（8dbcd 或现尖）用于复现 1465**（D-0102-11 二 说改这条先问负责人）→ 已转 DM 问负责人；未获批只做四并发 + 乙读码。
 - 已派：pack-params 从 `2a181974a2` 起 1466 枝（atomic 随活走+`-t 1` 红例+四后端+同锁死锁例；model_run_mlp verify 只读 stdout、五读数不变）；c1b 先做 stream 12vs9 实验再回 1454。437 照 02:30。
+## 2027-01-02T01:45+08:00 关卡 C-1216-1427（ffcc47ca7b）：批二十三落 ffcc47ca7b（merge lane/C-1216-1427-when-vm-pool）；交回读数齐、NEW 0
+
+## 2027-01-02T01:45+08:00 关卡 C-1216-1451（cfb035b1f5）：批二十四落 cfb035b1f5（merge lane/C-1216-1451-edit-block-commit）；交回读数齐、NEW 0
