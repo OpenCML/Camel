@@ -5431,7 +5431,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// a function that returns nothing, the tail of such a body). A `let` without a type has no
     /// expected type either and does take the value, so a missing type is not this position.
     bool branchTakesNoValue(const GCT::node_ptr_t &gct) const;
-    /// The nodes of each arm that read nothing the arm computes wait for the PICK.
     /// A statement whose parts are regions (a branch, a loop) takes its one place in the block's
     /// chain: it enters at `chainEntry` and the chain continues from `chainExit`.
     void chainStatement(node_handle_t chainEntry, node_handle_t chainExit);

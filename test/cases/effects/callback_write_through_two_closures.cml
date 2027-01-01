@@ -1,0 +1,29 @@
+/**
+ * Two calls through function values in a row, each with a closure of its own writing one box: the
+ * first writes `a`, kept by the module, and the second writes `b`, `main`'s local. Each call writes
+ * its box once and the read after both calls takes both written values: `40 50`.
+ *
+ * A call is one dispatch over the function values it may be given, so each call carries the arm of
+ * the other closure as well. That arm is not the one the dispatch picks: it must not run, and in
+ * particular it must not write the other closure's box (once with `4 * 10`, once with `5 * 10`).
+ * Only the value the program reads tells whether it did.
+ */
+
+import state
+
+let a = state::ref::<int>(1)
+
+func apply(f: (x: int) => void, v: int) {
+    f(v)
+}
+
+func main() sync {
+    let b = state::ref::<int>(2)
+    apply(func (x: int) {
+        state::set(a, x * 10)
+    }, 4)
+    apply(func (x: int) {
+        state::set(b, x * 10)
+    }, 5)
+    println(state::get(a), state::get(b))
+}
