@@ -10,15 +10,16 @@
  * repetition of its own). It is written here, once, and its refusal names the loop and the
  * condition of the repetition that failed.
  *
- * The rewrite is a copy of the function (`cloneRuntimeGraphWhole`) with each loop the judgment
- * takes standing as an EACH: the round's value is the body's value, the space is the loop's space
- * (a range for an interval, the constant array for an array), and the state the loop carried, the
- * append that grew it, the pick that kept a round and the read of the collected array have no
- * node. The EACH's condition (when the loop kept a value) is its own region over the same
- * element, copied as written -- constants, primitives, calls and the element -- so that the lift
- * reads one condition for the batch. Nothing of the loop's own regions is left: the nodes of a
- * round that answer nothing are dropped, and a loop whose body holds anything else is refused by
- * name rather than half copied.
+ * The rewrite edits the function's new version in place: each loop the judgment takes stands as an
+ * EACH where the loop stood, built in the loop's region, and the round's nodes are copied into the
+ * repetition's body by the transaction. The space is the loop's space (a range for an interval,
+ * the constant array for an array); the state the loop carried, the append that grew it, the pick
+ * that kept a round and the read of the collected array are replaced by the repetition and given
+ * up. The EACH's condition (when the loop kept a value) is its own region over the same element,
+ * copied as written -- constants, primitives, calls and the element -- so that the lift reads one
+ * condition for the batch. Nothing of the loop's own regions is left: the nodes of a round that
+ * answer nothing are dropped, and a loop whose body holds anything else is refused by name rather
+ * than half rewritten.
  */
 
 #include "loop_to_each.h"
@@ -35,23 +36,21 @@
 #include "camel/core/type/text.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/core_facts.h"
-#include "camel/runtime/draft.h"
-#include "camel/runtime/draft_clone.h"
-#include "camel/runtime/draft_session.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_session.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_hold.h"
 
-#include "node_order.h"
+#include "round_copy.h"
 
 #include <algorithm>
 #include <functional>
 #include <map>
 #include <optional>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace camel::transforms {
@@ -1091,19 +1090,91 @@ bool judgeLoop(
     return true;
 }
 
-/// Writes `plan` in `draft`, the copy `cloned` of `source`: the EACH, its regions and the nodes
-/// that stand for the loop's space, and the uses of what it replaces re-pointed at it. Every
-/// question that could refuse is asked before the first change; `why` answers a node the copy
-/// cannot write.
+/// The space a repetition stands on, written where the loop stood: the range itself for an
+/// interval loop (its bounds after it), the constant array for an array. The answer is empty when
+/// `why` says the edit cannot write it.
+std::vector<gc_node_ref_t> loopSpaceOf(
+    const camel::core::context::context_ptr_t &context, const rt::GCGraph &source,
+    const LoopPlan &plan, rt::GraphTransaction &transaction, const rt::At &where,
+    std::string &why) {
+    if (!plan.interval) {
+        return {plan.space};
+    }
+    Type *rangeType = nullptr;
+    const rt::GCNode *const oldRangeNode =
+        plan.deadNodes.empty() ? nullptr : source.node(plan.deadNodes.front());
+    const auto *oldRangeBody = plan.deadNodes.empty()
+                                   ? nullptr
+                                   : source.nodeBodyAs<rt::GCOperBody>(plan.deadNodes.front());
+    if (context != nullptr) {
+        const auto resolver = context->resolverOf(std::string(camel::core::uri::ToRange));
+        if (resolver != nullptr) {
+            const auto resolved =
+                resolver->resolve({}, {Type::Int64(), Type::Int64(), Type::Int64()});
+            if (resolved.has_value()) {
+                rangeType = (*resolved)->exitType();
+            }
+        }
+    }
+    if (rangeType == nullptr && oldRangeNode != nullptr) {
+        rangeType = oldRangeNode->dataType();
+    }
+    if (rangeType == nullptr || rangeType->code() != TypeCode::Struct) {
+        why = "the interval the loop walks has no range type the rewrite can write";
+        return {};
+    }
+    const gc_node_ref_t from = transaction.constant(
+        rt::At{.region = where.region},
+        toSlot<int64_t>(plan.fromValue),
+        Type::Int64());
+    const gc_node_ref_t to = transaction.constant(
+        rt::At{.region = where.region},
+        toSlot<int64_t>(plan.toValue),
+        Type::Int64());
+    const gc_node_ref_t step = transaction.constant(
+        rt::At{.region = where.region},
+        toSlot<int64_t>(int64_t{1}),
+        Type::Int64());
+    if (from == rt::kInvalidNodeRef || to == rt::kInvalidNodeRef || step == rt::kInvalidNodeRef) {
+        why = "the interval's bounds are not written as constants";
+        return {};
+    }
+    const gc_node_ref_t rangeInputs[] = {from, to, step};
+    const std::string_view rangeUri =
+        oldRangeBody != nullptr ? oldRangeBody->uri() : camel::core::uri::ToRange;
+    rt::At rangeAt{.region = where.region};
+    if (oldRangeNode != nullptr) {
+        rangeAt.standsFor = plan.deadNodes.front();
+    } else {
+        rangeAt.origin = source.nodeOrigin(plan.loop);
+    }
+    const gc_node_ref_t range = transaction.oper(
+        rangeAt,
+        rt::GraphTransaction::OperInstance{
+            .op   = nullptr,
+            .uri  = rangeUri,
+            .oper = camel::core::kNoOper,
+            .signature =
+                oldRangeBody != nullptr ? oldRangeBody->signature : camel::core::type::kNoTypeId},
+        rangeInputs,
+        {},
+        rangeType);
+    if (range == rt::kInvalidNodeRef) {
+        why = "the interval's range is not written";
+        return {};
+    }
+    return {range, from, to};
+}
+
+/// Writes `plan` in the new version of `source` the transaction edits: the EACH stands where the
+/// loop did, its body carries the round's nodes copied from `source`, and the loop and what it
+/// read are replaced and given up. Every question that could refuse is asked before the first
+/// change; `why` answers a node the edit cannot write.
 bool rewriteLoop(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
-    const rt::GCGraph &source, rt::GraphTransaction &transaction,
-    const rt::DraftGraphCloneResult &cloned, const LoopPlan &plan, std::string &why) {
-    auto &draft      = transaction.edit();
+    const rt::GCGraph &source, rt::GraphTransaction &transaction, const LoopPlan &plan,
+    std::string &why) {
     const auto &view = source.view();
-    const auto c     = [&](gc_node_ref_t x) -> gc_node_ref_t {
-        return x < cloned.sourceToCloned.size() ? cloned.sourceToCloned[x] : rt::kInvalidNodeRef;
-    };
     const auto inVec = [](const std::vector<gc_node_ref_t> &v, gc_node_ref_t x) {
         return std::find(v.begin(), v.end(), x) != v.end();
     };
@@ -1131,19 +1202,13 @@ bool rewriteLoop(
     // and the round's element.
     std::vector<gc_node_ref_t> condOrder;
     if (plan.keep) {
-        std::vector<char> seen(source.nodeCount(), 0);
-        for (const gc_node_ref_t r : dependencyOrderOf(source)) {
-            if (r >= seen.size() || !inVec(condCone, r)) {
-                continue;
-            }
-            seen[r] = 1;
-            condOrder.push_back(r);
-        }
-        for (const gc_node_ref_t r : condCone) {
-            if (r >= seen.size() || seen[r] == 0) {
-                why = "the condition is read in an order the rewrite does not know";
-                return false;
-            }
+        if (!coneOrdered(
+                source,
+                condCone,
+                condOrder,
+                "the condition is read in an order the rewrite does not know",
+                why)) {
+            return false;
         }
         for (const gc_node_ref_t x : condOrder) {
             if (x == plan.elementPort) {
@@ -1178,6 +1243,16 @@ bool rewriteLoop(
             }
         }
     }
+    // The round's nodes are copied in an order their inputs are copied before them.
+    std::vector<gc_node_ref_t> roundOrder;
+    if (!coneOrdered(
+            source,
+            roundCone,
+            roundOrder,
+            "the round is read in an order the rewrite does not know",
+            why)) {
+        return false;
+    }
     // Every node of the loop's regions that the round does not answer and the condition does not
     // read has no place in the repetition: a body that computes anything else is refused by name.
     for (const gc_node_ref_t x : regionNodes) {
@@ -1210,344 +1285,172 @@ bool rewriteLoop(
         return false;
     }
 
-    // 2. The EACH and its regions, before any node of the body is moved: the round's element is a
-    // port of each region, typed by the element itself -- the element and the round number carry
-    // no batch.
-    rt::GCEachBody eachBody{};
-    eachBody.join        = plan.keep ? rt::EachJoin::Keep : rt::EachJoin::Collect;
-    eachBody.spaceForm   = plan.interval ? 1 : 0;
-    Type *const eachType = plan.valueType;
-    draft.setInsertRegion(0);
-    const gc_node_ref_t each = draft.addEachNode(eachBody, eachType);
-    if (each == rt::kInvalidNodeRef) {
-        why = "the repetition was not written";
+    auto &edit = transaction.edit();
+    // 2. Where the repetition stands: the loop's region, and the loop it stands for.
+    rt::At where    = transaction.at(plan.loop);
+    where.standsFor = plan.loop;
+
+    // 3. The space: the range itself for an interval (its bounds after it), the constant array for
+    // an array.
+    std::vector<gc_node_ref_t> normInputs =
+        loopSpaceOf(context, source, plan, transaction, where, why);
+    if (normInputs.empty()) {
         return false;
     }
-    draft.setNodeOrigin(each, source.nodeOrigin(plan.loop));
-    draft.setNodePermissions(each, source.nodePermissions(plan.loop));
-    draft.setNodeAttrs(each, source.nodeAttrs(plan.loop));
-    draft.setNodeRuntimeFlags(each, source.node(plan.loop)->flags);
-    const uint32_t eachRegionBody = draft.addRegion(rt::GCRegionKind::EachBody, 0, each, 1);
-    const uint32_t eachRegionCond =
-        plan.keep ? draft.addRegion(rt::GCRegionKind::EachCond, 0, each, 0) : 0;
 
-    const gc_node_ref_t bodyPort = [&]() {
-        draft.setInsertRegion(eachRegionBody);
-        return draft.addPortNode(plan.portType, draft.allocateRuntimeSlot(plan.portType));
-    }();
-    const gc_node_ref_t bodyPorts[] = {bodyPort};
-    draft.setRegionPorts(eachRegionBody, bodyPorts);
-    draft.setRegionParams(eachRegionBody, portParams(plan.portType));
-    gc_node_ref_t condPort = rt::kInvalidNodeRef;
-    if (plan.keep) {
-        draft.setInsertRegion(eachRegionCond);
-        condPort = draft.addPortNode(plan.portType, draft.allocateRuntimeSlot(plan.portType));
-        const gc_node_ref_t condPorts[] = {condPort};
-        draft.setRegionPorts(eachRegionCond, condPorts);
-        draft.setRegionParams(eachRegionCond, portParams(plan.portType));
-    }
-    // The slot the rounds are counted in: a port the EACH owns beside its regions.
-    draft.setInsertRegion(0);
-    const gc_node_ref_t roundCounter =
-        draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
-    draft.setNodeOrigin(roundCounter, source.nodeOrigin(plan.loop));
-
-    // 3. The space: the range itself for an interval (its two bounds after it), the constant
-    // array for an array.
-    std::vector<gc_node_ref_t> normInputs;
-    if (plan.interval) {
-        Type *rangeType = nullptr;
-        const gc_node_ref_t oldRange =
-            plan.deadNodes.empty() ? rt::kInvalidNodeRef : c(plan.deadNodes.front());
-        const rt::GCNode *const oldRangeNode =
-            oldRange != rt::kInvalidNodeRef ? source.node(plan.deadNodes.front()) : nullptr;
-        const auto *oldRangeBody = plan.deadNodes.empty()
-                                       ? nullptr
-                                       : source.nodeBodyAs<rt::GCOperBody>(plan.deadNodes.front());
-        if (context != nullptr) {
-            const auto resolver = context->resolverOf(std::string(camel::core::uri::ToRange));
-            if (resolver != nullptr) {
-                const auto resolved =
-                    resolver->resolve({}, {Type::Int64(), Type::Int64(), Type::Int64()});
-                if (resolved.has_value()) {
-                    rangeType = (*resolved)->exitType();
-                }
-            }
+    // 4. The EACH: the round's nodes are copied into its body, the element and the round number
+    // read through the repetition's own ports.
+    rt::GCEachBody eachBody{};
+    eachBody.join            = plan.keep ? rt::EachJoin::Keep : rt::EachJoin::Collect;
+    eachBody.spaceForm       = plan.interval ? 1 : 0;
+    gc_node_ref_t countPort  = rt::kInvalidNodeRef;
+    gc_node_ref_t bodyValue  = rt::kInvalidNodeRef;
+    const gc_node_ref_t each = transaction.each(
+        where,
+        eachBody,
+        normInputs,
+        std::span<Type *const>(&plan.portType, 1),
+        [&](const rt::EachRound &round) -> gc_node_ref_t {
+            countPort = round.count;
+            bodyValue = copyRound(
+                transaction,
+                source,
+                round,
+                plan.elementPort,
+                plan.roundPort,
+                roundOrder,
+                plan.roundValue,
+                "the round is read in an order the rewrite does not know",
+                why);
+            return bodyValue;
+        });
+    if (each == rt::kInvalidNodeRef) {
+        if (why.empty()) {
+            why = "the repetition was not written";
         }
-        if (rangeType == nullptr && oldRangeNode != nullptr) {
-            rangeType = oldRangeNode->dataType();
-        }
-        if (rangeType == nullptr || rangeType->code() != TypeCode::Struct) {
-            why = "the interval the loop walks has no range type the rewrite can write";
-            return false;
-        }
-        const gc_node_ref_t from =
-            draft.materializeBorrowedStaticValue(toSlot<int64_t>(plan.fromValue), Type::Int64());
-        const gc_node_ref_t to =
-            draft.materializeBorrowedStaticValue(toSlot<int64_t>(plan.toValue), Type::Int64());
-        const gc_node_ref_t step =
-            draft.materializeBorrowedStaticValue(toSlot<int64_t>(int64_t{1}), Type::Int64());
-        const gc_node_ref_t range = draft.addOperNode(
-            rangeType,
-            nullptr,
-            oldRangeBody != nullptr ? oldRangeBody->uri() : camel::core::uri::ToRange,
-            0,
-            oldRangeBody != nullptr ? oldRangeBody->signature : camel::core::type::kNoTypeId);
-        if (oldRangeNode != nullptr) {
-            draft.setNodeOrigin(range, source.nodeOrigin(plan.deadNodes.front()));
-            draft.setNodePermissions(range, source.nodePermissions(plan.deadNodes.front()));
-            draft.setNodeAttrs(range, source.nodeAttrs(plan.deadNodes.front()));
-        } else {
-            draft.setNodeOrigin(range, source.nodeOrigin(plan.loop));
-        }
-        const gc_node_ref_t rangeInputs[] = {from, to, step};
-        draft.setNormInputs(range, rangeInputs);
-        const gc_node_ref_t fromTo[] = {from, to};
-        normInputs                   = {range, from, to};
-        (void)fromTo;
-    } else {
-        if (c(plan.space) == rt::kInvalidNodeRef) {
-            why = "the array the loop walks has no node in the copy";
-            return false;
-        }
-        normInputs = {c(plan.space)};
+        return false;
     }
 
-    // 4. The condition's own region: constants, primitives and calls copied as written, the
-    // round's element read through the region's port.
-    std::vector<gc_node_ref_t> condCopy(source.nodeCount(), rt::kInvalidNodeRef);
+    // 5. The condition's own region: written once for the batch, the round's element read through
+    // the region's port.
     gc_node_ref_t condResult = rt::kInvalidNodeRef;
     if (plan.keep) {
-        draft.setInsertRegion(eachRegionCond);
+        const uint32_t condRegion =
+            edit.addRegion(rt::GCRegionKind::EachCond, where.region, each, 0);
+        edit.setInsertRegion(condRegion);
+        const gc_node_ref_t condPort =
+            edit.addPortNode(plan.portType, edit.allocateRuntimeSlot(plan.portType));
+        const gc_node_ref_t condPorts[] = {condPort};
+        edit.setRegionPorts(condRegion, condPorts);
+        edit.setRegionParams(condRegion, portParams(plan.portType));
+        std::vector<gc_node_ref_t> condCopies(source.nodeCount(), rt::kInvalidNodeRef);
         const auto mapped = [&](gc_node_ref_t r) -> gc_node_ref_t {
             if (r == plan.elementPort) {
                 return condPort;
             }
-            return r < condCopy.size() ? condCopy[r] : rt::kInvalidNodeRef;
+            return r < condCopies.size() ? condCopies[r] : rt::kInvalidNodeRef;
         };
         for (const gc_node_ref_t x : condOrder) {
-            const rt::GCNode *const node = source.node(x);
-            const gc_node_ref_t made     = [&]() -> gc_node_ref_t {
-                if (x == plan.elementPort) {
-                    return condPort;
-                }
-                if (node->kind == rt::GCNodeKind::Data) {
-                    return draft.materializeBorrowedStaticValue(
-                        *view.constantOf(x),
-                        const_cast<Type *>(node->dataType()));
-                }
-                if (node->kind == rt::GCNodeKind::Oper) {
-                    const auto *body = source.nodeBodyAs<rt::GCOperBody>(x);
-                    return draft.addOperNode(
-                        const_cast<Type *>(node->dataType()),
-                        nullptr,
-                        body->uri(),
-                        0,
-                        body->signature);
-                }
-                // A call of a function of the program: the same callee, on the values the
-                // condition reads.
-                const rt::GCGraph *const named =
-                    program != nullptr
-                        ? program->calleeOf(program->enclosingTable(source), source, x)
-                        : nullptr;
-                return draft.addFuncNode(
-                    named != nullptr ? named->id() : rt::GraphId::Invalid,
-                    const_cast<Type *>(node->dataType()));
-            }();
+            if (x == plan.elementPort) {
+                condCopies[x] = condPort;
+                continue;
+            }
+            const gc_node_ref_t made =
+                transaction.copy(rt::At{.region = condRegion}, source, x, mapped);
             if (made == rt::kInvalidNodeRef) {
                 why = "a node of the condition was not copied";
                 return false;
             }
-            if (x != plan.elementPort) {
-                std::vector<gc_node_ref_t> norm;
-                std::vector<gc_node_ref_t> with;
-                bool every = true;
-                for (const gc_node_ref_t in : source.normInputsOf(x)) {
-                    const gc_node_ref_t image = mapped(in);
-                    every                     = every && image != rt::kInvalidNodeRef;
-                    norm.push_back(image);
-                }
-                for (const gc_node_ref_t in : source.withInputsOf(x)) {
-                    const gc_node_ref_t image = mapped(in);
-                    every                     = every && image != rt::kInvalidNodeRef;
-                    with.push_back(image);
-                }
-                if (!every) {
-                    why = "a node of the condition reads a value the condition's copy has no node "
-                          "for";
-                    return false;
-                }
-                if (!norm.empty()) {
-                    draft.setNormInputs(made, norm);
-                }
-                if (!with.empty()) {
-                    draft.setWithInputs(made, with);
-                }
-                draft.setNodeOrigin(made, source.nodeOrigin(x));
-                draft.setNodePermissions(made, source.nodePermissions(x));
-                draft.setNodeAttrs(made, source.nodeAttrs(x));
-                draft.setNodeRuntimeFlags(made, node->flags);
-            }
-            condCopy[x] = made;
+            condCopies[x] = made;
         }
         condResult = mapped(plan.condition);
         if (condResult == rt::kInvalidNodeRef) {
             why = "the condition was not copied";
             return false;
         }
+        edit.setRegionResult(condRegion, condResult);
+        const gc_node_ref_t withs[] = {bodyValue, condResult, countPort};
+        edit.setWithInputs(each, withs);
+        edit.setInsertRegion(0);
     }
 
-    // 5. The round's value: its nodes are the EACH's body, the element and the round number read
-    // through the EACH's own ports.
-    for (const gc_node_ref_t x : roundCone) {
-        const gc_node_ref_t node = c(x);
-        if (node == rt::kInvalidNodeRef) {
-            why = "a node of the round has no copy";
+    // 6. What the program reads out of the loop is what the repetition answers: the read of the
+    // collected array beside the loop and the loop's own value are replaced by the repetition.
+    const gc_node_ref_t oldLoop   = plan.loop;
+    const gc_node_ref_t oldAccess = plan.valueAccess;
+    if (oldAccess != rt::kInvalidNodeRef) {
+        if (!transaction.replace(oldAccess, each)) {
+            why = "the read of the loop's array cannot be replaced by the repetition";
             return false;
         }
-        const uint32_t region = source.nodeRegion(x);
-        if (region != 0) {
-            draft.setNodeRegion(node, eachRegionBody);
-        }
-        if (plan.elementPort != rt::kInvalidNodeRef) {
-            draft.replaceInput(rt::DraftEdgeKind::Data, node, c(plan.elementPort), bodyPort);
-            draft.replaceInput(
-                rt::DraftEdgeKind::Data,
-                node,
-                c(plan.elementPort),
-                bodyPort,
-                rt::PortRole::Context);
-        }
-        if (plan.roundPort != rt::kInvalidNodeRef && x != plan.roundPort) {
-            draft.replaceInput(rt::DraftEdgeKind::Data, node, c(plan.roundPort), roundCounter);
-            draft.replaceInput(
-                rt::DraftEdgeKind::Data,
-                node,
-                c(plan.roundPort),
-                roundCounter,
-                rt::PortRole::Context);
-        }
+        (void)transaction.erase(oldAccess);
     }
-    draft.setRegionResult(eachRegionBody, c(plan.roundValue));
-    if (plan.keep) {
-        draft.setRegionResult(eachRegionCond, condResult);
+    if (!transaction.replace(oldLoop, each)) {
+        why = "the loop cannot be replaced by its repetition";
+        return false;
     }
-    std::vector<gc_node_ref_t> withInputs;
-    withInputs.push_back(c(plan.roundValue));
-    if (plan.keep) {
-        withInputs.push_back(condResult);
-    }
-    withInputs.push_back(roundCounter);
-    draft.setNormInputs(each, normInputs);
-    draft.setWithInputs(each, withInputs);
+    (void)transaction.erase(oldLoop);
 
-    // 6. What the program reads out of the loop is what the repetition answers.
-    const gc_node_ref_t oldLoop = c(plan.loop);
-    const gc_node_ref_t oldPick =
-        plan.pick != rt::kInvalidNodeRef ? c(plan.pick) : rt::kInvalidNodeRef;
-    const gc_node_ref_t oldAccess =
-        plan.valueAccess != rt::kInvalidNodeRef ? c(plan.valueAccess) : rt::kInvalidNodeRef;
-    draft.takeStatementPlace(oldLoop, each);
-    if (oldAccess != rt::kInvalidNodeRef) {
-        draft.takeStatementPlace(oldAccess, each);
-    }
-    draft.replaceAllValueUses(oldLoop, each);
-    if (oldAccess != rt::kInvalidNodeRef) {
-        draft.replaceAllValueUses(oldAccess, each);
-    }
-    draft.replaceCompletionRefs(oldLoop, each);
-    if (oldAccess != rt::kInvalidNodeRef) {
-        draft.replaceCompletionRefs(oldAccess, each);
-    }
-
-    // 7. The nodes the repetition has none for: the loop, the pick, the append, the tuple it
-    // handed the state on in, the state and element ports, the read of the collected array, the
-    // condition the copy replaces, and whatever the loop read of its own space.
-    std::vector<gc_node_ref_t> drop;
-    const auto addDrop = [&](gc_node_ref_t x) {
+    // 7. The nodes the repetition has none for: the pick, the append, the tuple it handed the
+    // state on in, the state and element ports, the read of the collected array, the condition the
+    // copies replace, the loop's own nodes that were copied, and whatever the loop read of its
+    // space and state.
+    std::vector<gc_node_ref_t> dead;
+    const auto addDead = [&](gc_node_ref_t x) {
         if (x != rt::kInvalidNodeRef) {
-            drop.push_back(x);
+            dead.push_back(x);
         }
     };
-    addDrop(oldLoop);
-    addDrop(oldPick);
-    addDrop(c(plan.append));
-    addDrop(c(plan.bodyResult));
-    addDrop(oldAccess);
-    addDrop(c(plan.statePort));
-    addDrop(c(plan.elementPort));
-    addDrop(c(plan.roundPort));
+    addDead(plan.pick);
+    addDead(plan.append);
+    addDead(plan.bodyResult);
+    addDead(oldAccess);
+    addDead(plan.statePort);
+    addDead(plan.elementPort);
+    addDead(plan.roundPort);
     for (const gc_node_ref_t x : plan.deadNodes) {
-        addDrop(c(x));
+        addDead(x);
     }
     for (const gc_node_ref_t x : regionNodes) {
-        if (!inVec(roundCone, x) && !inVec(condCone, x)) {
-            addDrop(c(x));
-        }
+        addDead(x);
     }
-    // The condition's nodes the copy replaces are dropped unless the round also reads them; and
-    // the nodes the loop read for its space become dead with it.
-    std::vector<gc_node_ref_t> dead;
-    dead.insert(dead.end(), drop.begin(), drop.end());
+    for (const gc_node_ref_t x : roundCone) {
+        addDead(x);
+    }
     for (const gc_node_ref_t x : condCone) {
-        if (x != plan.elementPort && source.nodeRegion(x) != 0 && !inVec(roundCone, x)) {
-            dead.push_back(c(x));
+        if (x != plan.elementPort && x != plan.condition) {
+            addDead(x);
         }
     }
     for (const gc_node_ref_t x : source.normInputsOf(plan.loop)) {
-        dead.push_back(c(x));
+        addDead(x);
     }
-    for (const gc_node_ref_t x : condCone) {
-        if (x != plan.elementPort && x != plan.condition && source.nodeRegion(x) == 0) {
-            dead.push_back(c(x));
-        }
-    }
-    // The loop and the pick first: their regions end with them and what stands in them is in the
-    // region around them, where the erasure below reaches it.
-    draft.eraseNode(oldLoop);
-    if (oldPick != rt::kInvalidNodeRef) {
-        draft.eraseNode(oldPick);
+    for (const gc_node_ref_t x : source.withInputsOf(plan.loop)) {
+        addDead(x);
     }
     // Whatever of the set nothing reads any more goes; a node still read, or named, stays.
-    for (int pass = 0; pass < 8; ++pass) {
-        bool any = false;
-        for (const gc_node_ref_t x : dead) {
-            if (x == rt::kInvalidNodeRef || !draft.alive(x)) {
-                continue;
-            }
-            const gc_node_ref_t one[] = {x};
-            if (draft.eraseUnreadNodes(one)) {
-                any = true;
-            }
-        }
-        if (!any) {
-            break;
-        }
-    }
-    draft.setInsertRegion(0);
+    eraseWhenUnread(transaction, dead);
+    edit.setInsertRegion(0);
     return true;
 }
 
-/// Writes `plan` for a loop whose value is a tuple of places in `draft`, the copy `cloned` of
-/// `source`: one EACH per array channel a live value reads, the places rebuilt from the
+/// Writes `plan` in the new version of `source` the transaction edits for a loop whose value is a
+/// tuple of places: one EACH per array channel a live value reads, the places rebuilt from the
 /// repetitions, and the reads of the loop re-pointed at them. Values nothing the function answers
 /// or may do reads are dropped first, so that a reader no value reads does not make a place read.
-/// `why` answers a node the copy cannot write.
+/// `why` answers a node the edit cannot write.
 bool rewriteLoopPlaces(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
-    const rt::GCGraph &source, rt::GraphTransaction &transaction,
-    const rt::DraftGraphCloneResult &cloned, const LoopPlan &plan, std::string &why) {
-    auto &draft      = transaction.edit();
+    const rt::GCGraph &source, rt::GraphTransaction &transaction, const LoopPlan &plan,
+    std::string &why) {
+    auto &edit       = transaction.edit();
     const auto &view = source.view();
-    const auto c     = [&](gc_node_ref_t x) -> gc_node_ref_t {
-        return x < cloned.sourceToCloned.size() ? cloned.sourceToCloned[x] : rt::kInvalidNodeRef;
-    };
     const auto inVec = [](const std::vector<gc_node_ref_t> &v, gc_node_ref_t x) {
         return std::find(v.begin(), v.end(), x) != v.end();
     };
-    const gc_node_ref_t oldLoop  = c(plan.loop);
+    const gc_node_ref_t oldLoop  = plan.loop;
     const std::vector<char> live = liveValuesOf(source);
+    const rt::At where           = transaction.at(oldLoop);
 
     // 1. The questions first. Every node of the body has to be the answer's cone or a port; a live
     // value that reads the loop itself (not a place of it) reads the tuple of places as one value,
@@ -1625,88 +1528,25 @@ bool rewriteLoopPlaces(
         std::vector<gc_node_ref_t> deadValues;
         for (gc_node_ref_t r = 0; r < source.nodeCount(); ++r) {
             if (source.node(r) != nullptr && live[r] == 0) {
-                deadValues.push_back(c(r));
+                deadValues.push_back(r);
             }
         }
-        for (int pass = 0; pass < 8; ++pass) {
-            bool any = false;
-            for (const gc_node_ref_t x : deadValues) {
-                if (x == rt::kInvalidNodeRef || !draft.alive(x)) {
-                    continue;
-                }
-                const gc_node_ref_t one[] = {x};
-                if (draft.eraseUnreadNodes(one)) {
-                    any = true;
-                }
-            }
-            if (!any) {
-                break;
-            }
-        }
+        eraseWhenUnread(transaction, deadValues);
     }
 
-    // 3. The space: the range itself for an interval (its two bounds after it), the constant array
-    // for an array.
-    draft.setInsertRegion(0);
-    std::vector<gc_node_ref_t> spaceInputs;
-    if (plan.interval) {
-        Type *rangeType = nullptr;
-        const rt::GCNode *const oldRangeNode =
-            plan.deadNodes.empty() ? nullptr : source.node(plan.deadNodes.front());
-        const auto *oldRangeBody = plan.deadNodes.empty()
-                                       ? nullptr
-                                       : source.nodeBodyAs<rt::GCOperBody>(plan.deadNodes.front());
-        if (context != nullptr) {
-            const auto resolver = context->resolverOf(std::string(camel::core::uri::ToRange));
-            if (resolver != nullptr) {
-                const auto resolved =
-                    resolver->resolve({}, {Type::Int64(), Type::Int64(), Type::Int64()});
-                if (resolved.has_value()) {
-                    rangeType = (*resolved)->exitType();
-                }
-            }
-        }
-        if (rangeType == nullptr && oldRangeNode != nullptr) {
-            rangeType = oldRangeNode->dataType();
-        }
-        if (rangeType == nullptr || rangeType->code() != TypeCode::Struct) {
-            why = "the interval the loop walks has no range type the rewrite can write";
-            return false;
-        }
-        const gc_node_ref_t from =
-            draft.materializeBorrowedStaticValue(toSlot<int64_t>(plan.fromValue), Type::Int64());
-        const gc_node_ref_t to =
-            draft.materializeBorrowedStaticValue(toSlot<int64_t>(plan.toValue), Type::Int64());
-        const gc_node_ref_t step =
-            draft.materializeBorrowedStaticValue(toSlot<int64_t>(int64_t{1}), Type::Int64());
-        const gc_node_ref_t range = draft.addOperNode(
-            rangeType,
-            nullptr,
-            oldRangeBody != nullptr ? oldRangeBody->uri() : camel::core::uri::ToRange,
-            0,
-            oldRangeBody != nullptr ? oldRangeBody->signature : camel::core::type::kNoTypeId);
-        if (oldRangeNode != nullptr) {
-            draft.setNodeOrigin(range, source.nodeOrigin(plan.deadNodes.front()));
-            draft.setNodePermissions(range, source.nodePermissions(plan.deadNodes.front()));
-            draft.setNodeAttrs(range, source.nodeAttrs(plan.deadNodes.front()));
-        } else {
-            draft.setNodeOrigin(range, source.nodeOrigin(plan.loop));
-        }
-        const gc_node_ref_t rangeInputs[] = {from, to, step};
-        draft.setNormInputs(range, rangeInputs);
-        spaceInputs = {range, from, to};
-    } else {
-        if (c(plan.space) == rt::kInvalidNodeRef) {
-            why = "the array the loop walks has no node in the copy";
-            return false;
-        }
-        spaceInputs = {c(plan.space)};
+    // 3. The space: the range itself for an interval (its bounds after it), the constant array for
+    // an array.
+    std::vector<gc_node_ref_t> spaceInputs =
+        loopSpaceOf(context, source, plan, transaction, where, why);
+    if (spaceInputs.empty()) {
+        return false;
     }
 
-    // 4. One EACH per channel a place the program reads is made of. The round's value is copied
-    // into the repetition's body: the nodes the round computed inside its own body are written
-    // again, the element and the round number read through the repetition's ports, and the values
-    // the round read from outside the loop are read where they stand.
+    // 4. One EACH per channel a place the program reads is made of, standing where the loop
+    // stood. The round's value is copied into the repetition's body: the nodes the round computed
+    // inside its own body are written again, the element and the round number read through the
+    // repetition's ports, and the values the round read from outside the loop are read where they
+    // stand.
     std::vector<gc_node_ref_t> eachOf(plan.channels.size(), rt::kInvalidNodeRef);
     gc_node_ref_t firstEach = rt::kInvalidNodeRef;
     for (size_t ch = 0; ch < plan.channels.size(); ++ch) {
@@ -1714,141 +1554,52 @@ bool rewriteLoopPlaces(
             continue;
         }
         const LoopChannel &channel = plan.channels[ch];
+        // The round's nodes are copied in an order their inputs are copied before them.
+        std::vector<gc_node_ref_t> channelCone;
+        coneOf(source, channel.roundValue, channelCone);
+        std::vector<gc_node_ref_t> channelOrder;
+        if (!coneOrdered(
+                source,
+                channelCone,
+                channelOrder,
+                "the round's value is read in an order the rewrite does not know",
+                why)) {
+            return false;
+        }
+        // A round is written from the values it reads and the nodes that compute them: a value a
+        // round reads is a constant, a primitive or a call, and anything else is refused by name.
+        for (const gc_node_ref_t x : channelOrder) {
+            if (x == plan.elementPort || x == plan.roundPort || source.nodeRegion(x) == 0) {
+                continue;
+            }
+            const rt::GCNode *const node = source.node(x);
+            if (node->kind != rt::GCNodeKind::Data && node->kind != rt::GCNodeKind::Oper &&
+                node->kind != rt::GCNodeKind::Func) {
+                why = "the round reads a node kind the rewrite does not copy: a repetition's "
+                      "round is written from constants, primitives and calls";
+                return false;
+            }
+        }
         rt::GCEachBody eachBody{};
         eachBody.join      = rt::EachJoin::Collect;
         eachBody.spaceForm = plan.interval ? 1 : 0;
-        // The round's value is written in the repetition's body: the element and the round number
-        // read through the repetition's ports, the nodes the round computed written again, and the
-        // values the round read from outside the loop read where they stand.
-        const auto bodyOf = [&](const rt::EachRound &round) -> gc_node_ref_t {
-            const gc_node_ref_t bodyPort     = round.elements.front();
-            const gc_node_ref_t roundCounter = round.count;
-            std::vector<gc_node_ref_t> cone;
-            coneOf(source, channel.roundValue, cone);
-            std::unordered_map<gc_node_ref_t, gc_node_ref_t> image;
-            const auto mapped = [&](gc_node_ref_t r) -> gc_node_ref_t {
-                if (r == plan.elementPort) {
-                    return bodyPort;
-                }
-                if (r == plan.roundPort) {
-                    return roundCounter;
-                }
-                const auto it = image.find(r);
-                return it != image.end() ? it->second : rt::kInvalidNodeRef;
-            };
-            for (const gc_node_ref_t x : dependencyOrderOf(source)) {
-                if (!inVec(cone, x) || x == plan.elementPort || x == plan.roundPort) {
-                    continue;
-                }
-                if (source.nodeRegion(x) == 0) {
-                    image[x] = c(x);
-                    continue;
-                }
-                const rt::GCNode *const node = source.node(x);
-                gc_node_ref_t made           = rt::kInvalidNodeRef;
-                draft.setInsertRegion(round.at.region);
-                switch (node->kind) {
-                case rt::GCNodeKind::Data:
-                    if (!view.constantOf(x).has_value()) {
-                        why = "the round reads a value that is not the constant it is taken for";
-                        return rt::kInvalidNodeRef;
-                    }
-                    made = draft.materializeBorrowedStaticValue(
-                        *view.constantOf(x),
-                        const_cast<Type *>(node->dataType()));
-                    break;
-                case rt::GCNodeKind::Oper: {
-                    const auto *const body = source.nodeBodyAs<rt::GCOperBody>(x);
-                    if (body == nullptr) {
-                        why = "the round reads an operator node with no operator";
-                        return rt::kInvalidNodeRef;
-                    }
-                    made = transaction.oper(
-                        rt::At{.region = round.at.region, .origin = 0},
-                        rt::GraphTransaction::OperInstance{
-                            .op        = nullptr,
-                            .uri       = body->uri(),
-                            .oper      = camel::core::kNoOper,
-                            .signature = body->signature},
-                        {},
-                        {},
-                        const_cast<Type *>(node->dataType()));
-                    break;
-                }
-                case rt::GCNodeKind::Func: {
-                    const rt::GCGraph *const named =
-                        program != nullptr
-                            ? program->calleeOf(program->enclosingTable(source), source, x)
-                            : nullptr;
-                    if (named == nullptr) {
-                        why = "the round calls a function the rewrite cannot name";
-                        return rt::kInvalidNodeRef;
-                    }
-                    made = draft.addFuncNode(named->id(), const_cast<Type *>(node->dataType()));
-                    break;
-                }
-                default:
-                    why = "the round reads a node kind the rewrite does not copy: a repetition's "
-                          "round is written from constants, primitives and calls";
-                    return rt::kInvalidNodeRef;
-                }
-                if (made == rt::kInvalidNodeRef) {
-                    why = "a node of the round was not copied";
-                    return rt::kInvalidNodeRef;
-                }
-                image[x] = made;
-            }
-            for (const gc_node_ref_t x : dependencyOrderOf(source)) {
-                if (!inVec(cone, x) || x == plan.elementPort || x == plan.roundPort ||
-                    source.nodeRegion(x) == 0) {
-                    continue;
-                }
-                const auto it = image.find(x);
-                if (it == image.end() || it->second == rt::kInvalidNodeRef) {
-                    continue;
-                }
-                const rt::GCNode *const node = source.node(x);
-                const gc_node_ref_t made     = it->second;
-                std::vector<gc_node_ref_t> norm;
-                std::vector<gc_node_ref_t> with;
-                bool every = true;
-                for (const gc_node_ref_t in : source.normInputsOf(x)) {
-                    const gc_node_ref_t m = mapped(in);
-                    every                 = every && m != rt::kInvalidNodeRef;
-                    norm.push_back(m);
-                }
-                for (const gc_node_ref_t in : source.withInputsOf(x)) {
-                    const gc_node_ref_t m = mapped(in);
-                    every                 = every && m != rt::kInvalidNodeRef;
-                    with.push_back(m);
-                }
-                if (!every) {
-                    why = "a node of the round reads a value the round's copy has no node for";
-                    return rt::kInvalidNodeRef;
-                }
-                if (!norm.empty()) {
-                    draft.setNormInputs(made, norm);
-                }
-                if (!with.empty()) {
-                    draft.setWithInputs(made, with);
-                }
-                draft.setNodeOrigin(made, source.nodeOrigin(x));
-                draft.setNodePermissions(made, source.nodePermissions(x));
-                draft.setNodeAttrs(made, source.nodeAttrs(x));
-                draft.setNodeRuntimeFlags(made, node->flags);
-            }
-            const gc_node_ref_t roundResult = mapped(channel.roundValue);
-            if (roundResult == rt::kInvalidNodeRef) {
-                why = "the round's value is read in an order the rewrite does not know";
-            }
-            return roundResult;
-        };
         const gc_node_ref_t each = transaction.each(
-            rt::At{.region = 0, .origin = source.nodeOrigin(plan.loop)},
+            where,
             eachBody,
             spaceInputs,
             std::span<Type *const>(&plan.portType, 1),
-            bodyOf,
+            [&](const rt::EachRound &round) -> gc_node_ref_t {
+                return copyRound(
+                    transaction,
+                    source,
+                    round,
+                    plan.elementPort,
+                    plan.roundPort,
+                    channelOrder,
+                    channel.roundValue,
+                    "the round's value is read in an order the rewrite does not know",
+                    why);
+            },
             channel.arrayType);
         if (each == rt::kInvalidNodeRef) {
             if (why.empty()) {
@@ -1856,16 +1607,10 @@ bool rewriteLoopPlaces(
             }
             return false;
         }
-        draft.setNodePermissions(each, source.nodePermissions(plan.loop));
-        draft.setNodeAttrs(each, source.nodeAttrs(plan.loop));
-        draft.setNodeRuntimeFlags(each, source.node(plan.loop)->flags);
         eachOf[ch] = each;
         if (firstEach == rt::kInvalidNodeRef) {
             firstEach = each;
         }
-    }
-    if (firstEach != rt::kInvalidNodeRef) {
-        draft.takeStatementPlace(oldLoop, firstEach);
     }
 
     // 5. The place values: an array place is its channel's repetition; a tuple of arrays is the
@@ -1901,17 +1646,22 @@ bool rewriteLoopPlaces(
                 }
                 members.push_back(m);
             }
-            draft.setInsertRegion(0);
             const slot_t templateSlot = toSlot<camel::core::rtdata::Object *>(
                 ::Tuple::create(tuple->size(), mm::autoSpace()));
-            const gc_node_ref_t tmpl = draft.materializeStaticValue(templateSlot, type);
-            const gc_node_ref_t fill = draft.addConstruction(type, tmpl, members);
-            if (fill != rt::kInvalidNodeRef) {
-                draft.setNodeOrigin(fill, source.nodeOrigin(plan.loop));
-                draft.setNodePermissions(fill, source.nodePermissions(plan.loop));
-                draft.setNodeAttrs(fill, source.nodeAttrs(plan.loop));
-                draft.setNodeRuntimeFlags(fill, source.node(plan.loop)->flags);
+            const gc_node_ref_t tmpl =
+                transaction.constant(rt::At{.region = where.region}, templateSlot, type);
+            if (tmpl == rt::kInvalidNodeRef) {
+                return rt::kInvalidNodeRef;
             }
+            edit.setInsertRegion(where.region);
+            const gc_node_ref_t fill = edit.addConstruction(type, tmpl, members);
+            if (fill != rt::kInvalidNodeRef) {
+                edit.setNodeOrigin(fill, source.nodeOrigin(plan.loop));
+                edit.setNodePermissions(fill, source.nodePermissions(plan.loop));
+                edit.setNodeAttrs(fill, source.nodeAttrs(plan.loop));
+                edit.setNodeRuntimeFlags(fill, source.node(plan.loop)->flags);
+            }
+            edit.setInsertRegion(0);
             return fill;
         };
         placeValue[p] = build(place.type);
@@ -1928,20 +1678,27 @@ bool rewriteLoopPlaces(
             continue;
         }
         for (const gc_node_ref_t r : plan.places[p].readers) {
-            const gc_node_ref_t oldReader = c(r);
-            if (oldReader == rt::kInvalidNodeRef || !draft.alive(oldReader)) {
+            if (!transaction.graph().alive(r)) {
                 continue;
             }
-            draft.takeStatementPlace(oldReader, placeValue[p]);
-            draft.replaceAllValueUses(oldReader, placeValue[p]);
-            draft.replaceCompletionRefs(oldReader, placeValue[p]);
-            replacedReaders.push_back(oldReader);
+            if (!transaction.replace(r, placeValue[p])) {
+                why = "a read of the loop's place cannot be replaced by its repetition";
+                return false;
+            }
+            replacedReaders.push_back(r);
         }
     }
 
     // 7. The nodes the repetitions have none for: the loop, the body's answer and everything in
     // the body, the reads of the loop, the values only dead values read, and whatever the loop
-    // read for its space and its state.
+    // read for its space and its state. The reads the repetitions replaced go before the loop
+    // does: a read the graph names (the function's exit) has handed the name on and is dropped
+    // here.
+    eraseWhenUnread(transaction, replacedReaders);
+    if (firstEach != rt::kInvalidNodeRef && !transaction.replace(oldLoop, firstEach)) {
+        why = "the loop cannot be replaced by its repetitions";
+        return false;
+    }
     std::vector<gc_node_ref_t> dead;
     const auto addDead = [&](gc_node_ref_t x) {
         if (x != rt::kInvalidNodeRef) {
@@ -1950,48 +1707,33 @@ bool rewriteLoopPlaces(
     };
     addDead(oldLoop);
     for (const gc_node_ref_t x : bodyNodes) {
-        addDead(c(x));
+        addDead(x);
     }
-    addDead(c(plan.bodyResult));
-    addDead(c(plan.roundPort));
-    addDead(c(plan.elementPort));
+    addDead(plan.bodyResult);
+    addDead(plan.roundPort);
+    addDead(plan.elementPort);
     for (const gc_node_ref_t p : plan.statePorts) {
-        addDead(c(p));
+        addDead(p);
     }
     for (const gc_node_ref_t r : replacedReaders) {
         addDead(r);
     }
     for (const gc_node_ref_t x : plan.deadNodes) {
-        addDead(c(x));
+        addDead(x);
     }
     for (const gc_node_ref_t x : source.normInputsOf(plan.loop)) {
-        addDead(c(x));
+        addDead(x);
     }
     for (const gc_node_ref_t x : source.withInputsOf(plan.loop)) {
-        addDead(c(x));
+        addDead(x);
     }
     for (gc_node_ref_t r = 0; r < source.nodeCount(); ++r) {
         if (source.node(r) != nullptr && live[r] == 0) {
-            addDead(c(r));
+            addDead(r);
         }
     }
-    draft.eraseNode(oldLoop);
-    for (int pass = 0; pass < 8; ++pass) {
-        bool any = false;
-        for (const gc_node_ref_t x : dead) {
-            if (x == rt::kInvalidNodeRef || !draft.alive(x)) {
-                continue;
-            }
-            const gc_node_ref_t one[] = {x};
-            if (draft.eraseUnreadNodes(one)) {
-                any = true;
-            }
-        }
-        if (!any) {
-            break;
-        }
-    }
-    draft.setInsertRegion(0);
+    eraseWhenUnread(transaction, dead);
+    edit.setInsertRegion(0);
     return true;
 }
 
@@ -2022,34 +1764,26 @@ LoopToEach loopToEachOf(
         }
         plans.push_back(std::move(plan));
     }
-    // The copy, always: the loops the judgment took are written as repetitions and the rest stay
-    // LOOPs, which the caller refuses by name.
-    rt::GraphDraftGroup group(context, program);
-    const std::string mangled = "loop_to_each_of_" + std::string(function.name());
-    const rt::GraphId member =
-        group.reserve(mangled, std::string(function.name()), function.nameComesFromSource());
-    rt::GraphTransaction &transaction      = group.transaction(member);
-    const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphWhole(transaction, &function);
-    auto &draft                            = transaction.edit();
-    draft.setFuncType(const_cast<FunctionType *>(function.funcType()));
-    draft.setDeclarationFacts(function.declarationFacts());
+    // The function's new version: the loops the judgment took are written as repetitions in
+    // place, and the rest stay LOOPs, which the caller refuses by name.
+    rt::GraphBuildSession session(context, program);
+    rt::GraphTransaction &transaction = session.open(function);
     for (const LoopPlan &plan : plans) {
         std::string why;
         const bool written =
-            plan.general
-                ? rewriteLoopPlaces(context, program, function, transaction, cloned, plan, why)
-                : rewriteLoop(context, program, function, transaction, cloned, plan, why);
+            plan.general ? rewriteLoopPlaces(context, program, function, transaction, plan, why)
+                         : rewriteLoop(context, program, function, transaction, plan, why);
         if (!written) {
-            // A loop the copy cannot write keeps its LOOP and is refused by name.
+            // A loop the edit cannot write keeps its LOOP and is refused by name.
             made.refusedLoop = plan.loop;
             made.construct   = "a loop whose rounds cannot be written as a repetition";
             made.why         = why;
             break;
         }
     }
-    group.encode();
-    made.graph   = const_cast<rt::GCGraph *>(group.encoded(member));
-    made.program = rt::ProgramHold(*context, group.program());
+    const rt::Program *committed = session.commit();
+    made.graph                   = session.graph(transaction.id());
+    made.program                 = rt::ProgramHold(*context, committed);
     return made;
 }
 

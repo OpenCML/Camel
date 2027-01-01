@@ -20,10 +20,51 @@
 #include "camel/runtime/program.h"
 #include "camel/utils/type.h"
 
+#include "frozen_node_copy.h"
+
 #include <array>
+#include <optional>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace camel::runtime {
+
+namespace {
+
+/// The origin a node made at `at` carries: the origin of the node it stands for, or the origin its
+/// place names (`at.origin`).
+uint64_t originAt(const GraphDraft &draft, const At &at) {
+    if (at.standsFor != kInvalidNodeRef && draft.alive(at.standsFor)) {
+        return draft.nodeOrigin(at.standsFor);
+    }
+    return at.origin;
+}
+
+/// Puts what a construction made into its place: a node made to stand for another node of this
+/// graph takes that node's origin, labels (its attributes), permissions and runtime flags, and one
+/// that stands for nothing carries the origin its place names. Every construction goes through
+/// here, so a node that stands for another says the same thing about itself as the node it stands
+/// for, and no action has to remember which of the four to copy.
+void carryPlace(GraphDraft &draft, const At &at, gc_node_ref_t made) {
+    if (made == kInvalidNodeRef || !draft.alive(made)) {
+        return;
+    }
+    const DraftNodeHeader *const stood =
+        at.standsFor != kInvalidNodeRef ? draft.header(at.standsFor) : nullptr;
+    if (stood == nullptr) {
+        if (at.origin != 0) {
+            draft.setNodeOrigin(made, at.origin);
+        }
+        return;
+    }
+    draft.setNodeOrigin(made, draft.nodeOrigin(at.standsFor));
+    draft.setNodeAttrs(made, draft.nodeAttrs(at.standsFor));
+    draft.setNodePermissions(made, draft.nodePermissions(at.standsFor));
+    draft.setNodeRuntimeFlags(made, stood->runtimeFlags);
+}
+
+} // namespace
 
 std::unique_ptr<GraphTransaction>
 GraphTransaction::open(GraphId id, camel::core::type::FunctionType *funcType) {
@@ -53,6 +94,244 @@ At GraphTransaction::at(gc_node_ref_t node) const {
     return At{.region = draft.nodeRegion(node), .origin = draft.nodeOrigin(node)};
 }
 
+namespace {
+
+/// Copies one node of a frozen graph into a draft, with the regions it owns and the nodes in them.
+///
+/// The nodes the copy makes are `top_` and every port and node of every region it owns, region
+/// after region. Every input is either a node of that set -- copied with it -- or a node the
+/// caller's mapping answers for. Whether the mapping has an answer for each of them is asked
+/// before anything is made, so a refused copy leaves the draft as it was.
+class NodeCopier {
+  public:
+    NodeCopier(
+        GraphDraft &draft, const GCGraph &source,
+        const std::function<gc_node_ref_t(gc_node_ref_t)> &mapping)
+        : draft_(draft), source_(source), mapping_(mapping) {}
+
+    gc_node_ref_t copyAt(gc_node_ref_t node, uint32_t region) {
+        top_       = node;
+        topRegion_ = region;
+        if (!collect(node) || !everyInputMapped()) {
+            return kInvalidNodeRef;
+        }
+        return copyOne(node, region);
+    }
+
+  private:
+    /// The nodes the copy makes and the regions they are owned by, read from the source.
+    bool collect(gc_node_ref_t top) {
+        std::vector<gc_node_ref_t> work{top};
+        while (!work.empty()) {
+            const gc_node_ref_t ref = work.back();
+            work.pop_back();
+            if (!subtree_.insert(ref).second) {
+                continue;
+            }
+            const GCNode *const node = source_.node(ref);
+            if (node == nullptr || node->kind == GCNodeKind::Dead) {
+                return false;
+            }
+            for (uint32_t r = 1; r < source_.regionCount(); ++r) {
+                const GCRegion *const region = source_.region(r);
+                if (region == nullptr || region->kind == GCRegionKind::Dead ||
+                    region->owner != ref || !owned_.insert(r).second) {
+                    continue;
+                }
+                for (const gc_node_ref_t port : source_.regionPorts(r)) {
+                    work.push_back(port);
+                }
+                for (auto it = source_.nodes().begin(); it != source_.nodes().end(); ++it) {
+                    if (source_.nodeRegion(it.ref()) == r) {
+                        work.push_back(it.ref());
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /// Whether every input the copy reads from outside the nodes it makes has a node in the
+    /// mapping. The answers are kept, so the copy itself reads the mapping once per source node.
+    bool everyInputMapped() {
+        const auto check = [&](gc_node_ref_t in) -> bool {
+            if (subtree_.contains(in)) {
+                return true;
+            }
+            if (external_.contains(in)) {
+                return true;
+            }
+            const gc_node_ref_t image = mapping_(in);
+            if (image == kInvalidNodeRef || !draft_.alive(image)) {
+                return false;
+            }
+            external_.emplace(in, image);
+            return true;
+        };
+        for (const gc_node_ref_t ref : subtree_) {
+            if (!checkInputs(ref, check)) {
+                return false;
+            }
+        }
+        for (const uint32_t r : owned_) {
+            const GCRegion *const region = source_.region(r);
+            if (region != nullptr && region->result != kInvalidNodeRef && !check(region->result)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    template <typename Check> bool checkInputs(gc_node_ref_t ref, const Check &check) const {
+        for (const gc_node_ref_t in : source_.dataPortsOf(ref)) {
+            if (!check(in)) {
+                return false;
+            }
+        }
+        for (const gc_node_ref_t in : source_.runsAfterOf(ref)) {
+            if (!check(in)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// The node of this graph that stands for `ref`: the copy, a copy still to be made, or the
+    /// mapping's answer.
+    gc_node_ref_t imageOf(gc_node_ref_t ref) {
+        const auto made = made_.find(ref);
+        if (made != made_.end()) {
+            return made->second;
+        }
+        if (subtree_.contains(ref)) {
+            uint32_t region = topRegion_;
+            if (ref != top_) {
+                const auto at = regions_.find(source_.nodeRegion(ref));
+                if (at == regions_.end()) {
+                    return kInvalidNodeRef;
+                }
+                region = at->second;
+            }
+            return copyOne(ref, region);
+        }
+        const auto external = external_.find(ref);
+        return external != external_.end() ? external->second : kInvalidNodeRef;
+    }
+
+    gc_node_ref_t copyOne(gc_node_ref_t ref, uint32_t region) {
+        const auto already = made_.find(ref);
+        if (already != made_.end()) {
+            return already->second;
+        }
+        const GCNode *const node = source_.node(ref);
+        if (node == nullptr || node->kind == GCNodeKind::Dead) {
+            return kInvalidNodeRef;
+        }
+        const gc_slot_idx_t dataIndex = slots_.slot(draft_, source_, node);
+        if (dataIndex == frozen::kNoSlot) {
+            return kInvalidNodeRef;
+        }
+        const gc_node_ref_t made = draft_.addNode(
+            frozen::nodeInit(
+                source_,
+                ref,
+                node,
+                dataIndex,
+                frozen::nodePayload(draft_, source_, ref, node),
+                region));
+        if (made == kInvalidNodeRef) {
+            return kInvalidNodeRef;
+        }
+        made_.emplace(ref, made);
+        // The regions the node owns, each made under the region the node stands in. A node in a
+        // region is made after its region; its own regions are made under it in the same way.
+        std::vector<uint32_t> owned;
+        for (uint32_t r = 1; r < source_.regionCount(); ++r) {
+            const GCRegion *const ownedRegion = source_.region(r);
+            if (ownedRegion != nullptr && ownedRegion->kind != GCRegionKind::Dead &&
+                ownedRegion->owner == ref && owned_.contains(r)) {
+                owned.push_back(r);
+            }
+        }
+        for (const uint32_t r : owned) {
+            const GCRegion *const ownedRegion = source_.region(r);
+            regions_.emplace(
+                r,
+                draft_.addRegion(ownedRegion->kind, region, made, ownedRegion->index));
+        }
+        for (const uint32_t r : owned) {
+            const GCRegion *const ownedRegion = source_.region(r);
+            const uint32_t target             = regions_.at(r);
+            for (const gc_node_ref_t port : source_.regionPorts(r)) {
+                if (copyOne(port, target) == kInvalidNodeRef) {
+                    return kInvalidNodeRef;
+                }
+            }
+            for (auto it = source_.nodes().begin(); it != source_.nodes().end(); ++it) {
+                if (it.ref() != ref && source_.nodeRegion(it.ref()) == r &&
+                    copyOne(it.ref(), target) == kInvalidNodeRef) {
+                    return kInvalidNodeRef;
+                }
+            }
+            if (ownedRegion->result != kInvalidNodeRef) {
+                const gc_node_ref_t result = imageOf(ownedRegion->result);
+                if (result == kInvalidNodeRef) {
+                    return kInvalidNodeRef;
+                }
+                draft_.setRegionResult(target, result);
+            }
+            draft_.setRegionExit(target, ownedRegion->exit);
+            if (ownedRegion->origin != 0) {
+                draft_.setRegionOrigin(target, ownedRegion->origin);
+            }
+            if (ownedRegion->attrs != 0) {
+                draft_.setRegionAttrs(target, ownedRegion->attrs);
+            }
+            if (ownedRegion->params != nullptr) {
+                draft_.setRegionParams(target, ownedRegion->params);
+            }
+            // A region an inline left behind names the function it was inlined from and the call it
+            // came from: a copy of the region is that inline, so the three travel with it.
+            draft_.setRegionInline(
+                target,
+                ownedRegion->inlineOf,
+                imageOf(ownedRegion->callSite),
+                ownedRegion->inlineName);
+        }
+        return setInputs(ref, made) ? made : kInvalidNodeRef;
+    }
+
+    bool setInputs(gc_node_ref_t ref, gc_node_ref_t made) {
+        return draft_.setInputsFrom(source_, ref, made, [&](gc_node_ref_t in) {
+            return imageOf(in);
+        });
+    }
+
+    GraphDraft &draft_;
+    const GCGraph &source_;
+    const std::function<gc_node_ref_t(gc_node_ref_t)> &mapping_;
+    gc_node_ref_t top_  = kInvalidNodeRef;
+    uint32_t topRegion_ = 0;
+    std::unordered_set<gc_node_ref_t> subtree_;
+    std::unordered_set<uint32_t> owned_;
+    std::unordered_map<gc_node_ref_t, gc_node_ref_t> made_;
+    std::unordered_map<uint32_t, uint32_t> regions_;
+    std::unordered_map<gc_node_ref_t, gc_node_ref_t> external_;
+    frozen::SlotCopy slots_;
+};
+
+} // namespace
+
+gc_node_ref_t GraphTransaction::copy(
+    const At &at, const GCGraph &source, gc_node_ref_t node,
+    const std::function<gc_node_ref_t(gc_node_ref_t)> &mapping) {
+    GraphDraft &draft = edit();
+    if (at.region >= draft.regionCount() || source.node(node) == nullptr) {
+        return kInvalidNodeRef;
+    }
+    return NodeCopier(draft, source, mapping).copyAt(node, at.region);
+}
+
 gc_node_ref_t GraphTransaction::loop(
     const At &at, gc_node_ref_t sequence, gc_node_ref_t initial,
     const std::function<gc_node_ref_t(const LoopRound &round)> &round) {
@@ -77,9 +356,7 @@ gc_node_ref_t GraphTransaction::loop(
     const uint32_t outer     = draft.insertRegion();
     draft.setInsertRegion(at.region);
     const gc_node_ref_t loop = draft.addLoopNode(loopBody, stateType);
-    if (at.origin != 0) {
-        draft.setNodeOrigin(loop, at.origin);
-    }
+    carryPlace(draft, at, loop);
     const uint32_t bodyRegion = draft.addRegion(GCRegionKind::LoopBody, at.region, loop, 1);
     draft.setInsertRegion(bodyRegion);
     const gc_node_ref_t elementPort =
@@ -89,7 +366,7 @@ gc_node_ref_t GraphTransaction::loop(
     const std::array<gc_node_ref_t, 2> bodyPorts{elementPort, statePort};
     draft.setRegionPorts(bodyRegion, bodyPorts);
     const LoopRound body{
-        .at      = At{.region = bodyRegion, .origin = at.origin},
+        .at      = At{.region = bodyRegion, .origin = originAt(draft, at)},
         .element = elementPort,
         .state   = statePort};
     const gc_node_ref_t result = round(body);
@@ -138,9 +415,7 @@ gc_node_ref_t GraphTransaction::call(
     const uint32_t outer = draft.insertRegion();
     draft.setInsertRegion(at.region);
     const gc_node_ref_t call = draft.addFuncNode(callee, resultType);
-    if (at.origin != 0) {
-        draft.setNodeOrigin(call, at.origin);
-    }
+    carryPlace(draft, at, call);
     draft.setNormInputs(call, args);
     if (!with.empty()) {
         draft.setWithInputs(call, with);
@@ -158,9 +433,7 @@ GraphTransaction::constant(const At &at, slot_t value, camel::core::type::Type *
     const uint32_t outer = draft.insertRegion();
     draft.setInsertRegion(at.region);
     const gc_node_ref_t made = draft.materializeStaticValue(value, type);
-    if (made != kInvalidNodeRef && at.origin != 0) {
-        draft.setNodeOrigin(made, at.origin);
-    }
+    carryPlace(draft, at, made);
     draft.setInsertRegion(outer);
     return made;
 }
@@ -207,9 +480,7 @@ gc_node_ref_t GraphTransaction::oper(
             ? draft.addOperNode(result, instance.op, instance.oper, 0, instance.signature)
             : draft.addOperNode(result, instance.op, instance.uri, 0, instance.signature);
     if (made != kInvalidNodeRef) {
-        if (at.origin != 0) {
-            draft.setNodeOrigin(made, at.origin);
-        }
+        carryPlace(draft, at, made);
         if (!inputs.empty()) {
             draft.setNormInputs(made, inputs);
         }
@@ -244,9 +515,7 @@ gc_node_ref_t GraphTransaction::closure(
     const uint32_t outer = draft.insertRegion();
     draft.setInsertRegion(at.region);
     const gc_node_ref_t made = draft.addBindNode(graph, type, captures);
-    if (made != kInvalidNodeRef && at.origin != 0) {
-        draft.setNodeOrigin(made, at.origin);
-    }
+    carryPlace(draft, at, made);
     draft.setInsertRegion(outer);
     return made;
 }
@@ -273,9 +542,7 @@ gc_node_ref_t GraphTransaction::project(const At &at, gc_node_ref_t value, uint3
     draft.setInsertRegion(at.region);
     const gc_node_ref_t made = draft.addMemberReadNode(member, index);
     if (made != kInvalidNodeRef) {
-        if (at.origin != 0) {
-            draft.setNodeOrigin(made, at.origin);
-        }
+        carryPlace(draft, at, made);
         draft.setNormInputs(made, std::span<const gc_node_ref_t>(&value, 1));
     }
     draft.setInsertRegion(outer);
@@ -305,9 +572,7 @@ gc_node_ref_t GraphTransaction::project(const At &at, gc_node_ref_t value, std::
     draft.setInsertRegion(at.region);
     const gc_node_ref_t made = draft.addMemberReadNode(member, key);
     if (made != kInvalidNodeRef) {
-        if (at.origin != 0) {
-            draft.setNodeOrigin(made, at.origin);
-        }
+        carryPlace(draft, at, made);
         draft.setNormInputs(made, std::span<const gc_node_ref_t>(&value, 1));
     }
     draft.setInsertRegion(outer);
@@ -324,13 +589,14 @@ gc_node_ref_t GraphTransaction::pick(
     }
     const uint32_t outer = draft.insertRegion();
     draft.setInsertRegion(at.region);
-    auto branch = beginBranch(draft);
+    const uint64_t origin = originAt(draft, at);
+    auto branch           = beginBranch(draft);
     std::vector<gc_node_ref_t> results;
     results.reserve(armCount);
     for (size_t arm = 0; arm < armCount; ++arm) {
         const uint32_t armRegion = branch.addArm(at.region);
         draft.setInsertRegion(armRegion);
-        const gc_node_ref_t result = arms(arm, At{.region = armRegion, .origin = at.origin});
+        const gc_node_ref_t result = arms(arm, At{.region = armRegion, .origin = origin});
         draft.setInsertRegion(at.region);
         if (result == kInvalidNodeRef || !draft.alive(result)) {
             const gc_node_ref_t begun = branch.pick();
@@ -356,9 +622,7 @@ gc_node_ref_t GraphTransaction::pick(
         }
     }
     const gc_node_ref_t made = branch.finishBranch(type, selector);
-    if (made != kInvalidNodeRef && at.origin != 0) {
-        draft.setNodeOrigin(made, at.origin);
-    }
+    carryPlace(draft, at, made);
     draft.setInsertRegion(outer);
     return made;
 }
@@ -382,7 +646,8 @@ gc_node_ref_t GraphTransaction::each(
             return kInvalidNodeRef;
         }
     }
-    const uint32_t outer = draft.insertRegion();
+    const uint64_t origin = originAt(draft, at);
+    const uint32_t outer  = draft.insertRegion();
     draft.setInsertRegion(at.region);
     // The body region is the node's region at index 1 (the condition, when there is one, is at 0):
     // its ports are the round's elements, and its result is the value of the round.
@@ -409,42 +674,45 @@ gc_node_ref_t GraphTransaction::each(
     const gc_node_ref_t countPort = draft.addPortNode(
         camel::core::type::Type::Int64(),
         draft.allocateRuntimeSlot(camel::core::type::Type::Int64()));
-    if (at.origin != 0) {
-        draft.setNodeOrigin(countPort, at.origin);
+    if (origin != 0) {
+        draft.setNodeOrigin(countPort, origin);
     }
+    // A refused repetition leaves the node it made beside its body: the count port is the one
+    // node of the repetition that stands outside the body region, so the body's nodes go with
+    // the region and the port is erased with them.
+    const auto refuse = [&]() -> gc_node_ref_t {
+        draft.retireRegion(bodyRegion);
+        if (draft.alive(countPort)) {
+            draft.eraseNode(countPort);
+        }
+        draft.setInsertRegion(outer);
+        return kInvalidNodeRef;
+    };
     draft.setInsertRegion(bodyRegion);
     const gc_node_ref_t value = round(
         EachRound{
-            .at       = At{.region = bodyRegion, .origin = at.origin},
+            .at       = At{.region = bodyRegion, .origin = origin},
             .elements = ports,
             .count    = countPort,
         });
     draft.setInsertRegion(at.region);
     if (value == kInvalidNodeRef || !draft.alive(value)) {
-        draft.retireRegion(bodyRegion);
-        draft.setInsertRegion(outer);
-        return kInvalidNodeRef;
+        return refuse();
     }
     if (type == nullptr) {
         // A collecting repetition of an array space answers the array of the round's value.
         const DraftNodeHeader *const header      = draft.header(value);
         camel::core::type::Type *const roundType = header != nullptr ? header->dataType : nullptr;
         if (roundType == nullptr) {
-            draft.retireRegion(bodyRegion);
-            draft.setInsertRegion(outer);
-            return kInvalidNodeRef;
+            return refuse();
         }
         type = camel::core::type::ArrayType::create(roundType);
     }
     const gc_node_ref_t each = draft.addEachNode(body, type);
     if (each == kInvalidNodeRef) {
-        draft.retireRegion(bodyRegion);
-        draft.setInsertRegion(outer);
-        return kInvalidNodeRef;
+        return refuse();
     }
-    if (at.origin != 0) {
-        draft.setNodeOrigin(each, at.origin);
-    }
+    carryPlace(draft, at, each);
     draft.setRegionOwner(bodyRegion, each, 1);
     draft.setRegionResult(bodyRegion, value);
     const std::array<gc_node_ref_t, 2> withs{value, countPort};
@@ -455,9 +723,11 @@ gc_node_ref_t GraphTransaction::each(
 }
 
 gc_node_ref_t GraphTransaction::join(
-    const At &at, std::span<const JoinSegment> segments, camel::core::type::Type *type) {
+    const At &at, std::span<const JoinSegment> segments, camel::core::type::Type *type,
+    std::span<uint32_t> segmentRegions) {
     GraphDraft &draft = edit();
-    if (at.region >= draft.regionCount() || segments.empty()) {
+    if (at.region >= draft.regionCount() || segments.empty() ||
+        (!segmentRegions.empty() && segmentRegions.size() < segments.size())) {
         return kInvalidNodeRef;
     }
     for (const JoinSegment &segment : segments) {
@@ -476,9 +746,7 @@ gc_node_ref_t GraphTransaction::join(
     draft.setInsertRegion(at.region);
     const gc_node_ref_t made = draft.addJoinNode(type);
     if (made != kInvalidNodeRef) {
-        if (at.origin != 0) {
-            draft.setNodeOrigin(made, at.origin);
-        }
+        carryPlace(draft, at, made);
         for (size_t k = 0; k < segments.size(); ++k) {
             const uint32_t region = draft.addRegion(
                 GCRegionKind::JoinSegment,
@@ -488,6 +756,9 @@ gc_node_ref_t GraphTransaction::join(
             draft.setRegionResult(region, segments[k].value);
             if (segments[k].spread) {
                 draft.setRegionExit(region, GCRegionExit::Spread);
+            }
+            if (!segmentRegions.empty()) {
+                segmentRegions[k] = region;
             }
         }
     }
