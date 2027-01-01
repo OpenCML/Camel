@@ -4932,7 +4932,9 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     const ExtentValues &extents, const ConstasValues &constas, const GCT::node_ptr_t &call,
     const std::vector<GenericValueParameter> *genericValueParameters) {
     ExpectedValueScope instanceScope(expectedValueType_, nullptr);
-    const bool checkOnly = declarationCheckDepth_ > 0;
+    // A predicate instance a guard reads is an answer folded into the graph that asked, not a
+    // graph the program holds: it is built detached like a declaration check's helper.
+    const bool checkOnly = declarationCheckDepth_ > 0 || conditionGuardDepth_ > 0;
     const bool checkRoot =
         checkOnly && declarationCheckRootTemplate_ == tmpl.get() && callBindings.empty();
     if (checkRoot && declarationCheckRootGraph_ != nullptr) {
@@ -5471,7 +5473,12 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                 camel::core::sem::both(funcType->resources(), adopted));
         }
         const auto graphId          = context_->graphIds().allocate();
-        const bool topLevelInstance = !checkOnly && atTopLevel();
+        // A template written at the top level is a top-level template: its instances are top-level
+        // graphs of the unit that asks for them wherever the call stands, and the call's own graph
+        // does not decide that. (Reading a type argument above may have moved the builder off the
+        // top level; the template's own level is what the instance belongs to.)
+        const bool topLevelInstance =
+            !checkOnly && (atTopLevel() || isTopLevelGraph(tmpl->ownerGraph.get()));
         // An instance of a top-level generic function is a top-level graph of the unit that asked
         // for it: it hangs from that unit's top graph, and belongs to the unit whoever declared
         // the template. An instance of a generic template written inside a body hangs from the

@@ -2777,6 +2777,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // Helper instances a checked body calls are detached too and kept in
     // `declarationCheckInstances_` only, never in the template's ordinary instance memo.
     size_t declarationCheckDepth_                        = 0;
+    // A `when` or a `match type` guard answers by running its predicate's instance at the types it
+    // asks about. That instance is the guard's compile-time answer, folded into the graph that
+    // asked, not a graph the program holds: it is built detached like a declaration check's helper
+    // and kept in `declarationCheckInstances_` only. Nonzero while a guard's condition is read.
+    size_t conditionGuardDepth_ = 0;
     // The module whose table each graph this builder made reads its names in, recorded at the
     // graph's creation. A loaded body's graphs are not here; the manifest row names their table.
     const GenericTemplate *declarationCheckRootTemplate_ = nullptr;
