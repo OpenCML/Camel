@@ -642,3 +642,7 @@
 - **二、1441**：前置因（1301 丢效应实参后缀）与红绿跃迁分开记、**两处都要修**。区间已到 `d28685f7c4`（真，88 边 sync=[5,6,8,15,21]；`51240cb37a` 只动 transforms/split/jvp 不碰 builder/effect）；正测 `882d814570`（1354-chain-place 线尖），假则 `afd3d2f9db`（one-builder-s5 线尖）。
 - **三、437**：等快车道 `fsh-dev` 落+装好宿主（45G）再起，最晚 02:30 按当时尖起。
 - **四、前端第二条=kernel-tidy**，② 交回即补；1467–1470 编号同意。
+## 2027-01-02T02:40+08:00 1441 锁定（grad-slow）：跃迁 `5891201762`（1354-chain-place，graph-fuse）；前置因 `6e3d9f4c0f`（1301，fmt）；开 C-1216-1473 分卡修
+- 跃迁 = `5891201762`（"Keep a class-any access in its declared mode"，`lane/C-1216-1354-chain-place` 第 1 笔；17 文件 +665/−225）：`882d814570` 真（88 边 sync=[5,6,8,15,21]）；首笔真（lenet-builder `stateless_training` 85 边）；父 `f91047e063`（1393-plan-slots 并入点，builder 代码同已测假的 `df929a4033`）check_lenet 复核中（预期绿）。
+- 前置因 = `6e3d9f4c0f`（"record call positions and graph signatures in the checker"，`lane/C-1216-1301-delete-old-readers`，fmt）：check_lenet 绿（68→73，只加 order），但 builder 图 `warm_steps` 丢 `<pure>`/`uses var fs` 效应实参 → 访问变 anyValue rmw。链：丢后缀→摘要查不到→anyValue/class-any（order）→ 5891201762 按声明模式等前驱写（sync）→ 15 违规（sync 多 println×2/time:now×2/stol；inline 后 269/284 各 5 前驱）。
+- 修法（D-0102-15 四）：① 实例名带效应实参 ② 名字只由检查器记录身份产出、建图器不拼 ③ 缺被调者摘要当场内部错（不降级 anyValue/类任意）。**默认两卡**：**C-1216-1473**（frontend-dedup，前置因①-③，fmt，1367 后接）；**C-1216-1441**（architecture，保留）归 5891201762 一侧（graph-fuse，1410 交回后接；先看①-③修好是否 15 条消失，对真 class-any 仍过约再收窄等待边）。已报 DM（若改一卡即并 1473 入 1441）。`replaceNode` 未动；1385 等 ② 落后 rebase。
