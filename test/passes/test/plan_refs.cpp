@@ -250,6 +250,7 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
                 case ExecPlan::SlotRowKind::Read: ++reads; break;
                 case ExecPlan::SlotRowKind::Unpack: ++unpacks; break;
                 case ExecPlan::SlotRowKind::Spread: ++spreads; break;
+                case ExecPlan::SlotRowKind::Word: break;
                 }
             }
             os << "PLAN_SLOTS " << name << " rows " << plan.slotRows.size() << " copy " << copies
@@ -260,6 +261,28 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
                << (check.reason.empty() ? std::string_view("none")
                                          : std::string_view(check.reason))
                << "\n";
+            if (!plan.slotRowRefusal.empty()) {
+                // The table was not built for this graph: the name says which shape stopped it.
+                os << "PLAN_SLOTS_REFUSED " << name << " reason " << plan.slotRowRefusal << "\n";
+            }
+            // The all-cases reading of the edges the table leaves unanswered (ordinary words and
+            // counts alike): the classes the sweep groups by, one line per graph that has any.
+            {
+                const ExecPlan::SlotAudit audit = plan.auditSlotTable(*graph);
+                if (!audit.classes.empty()) {
+                    os << "PLAN_SLOTS_CLASS " << name << " classes ";
+                    for (size_t i = 0; i < audit.classes.size(); ++i) {
+                        if (i != 0) {
+                            os << ",";
+                        }
+                        os << audit.classes[i];
+                    }
+                    if (!audit.reason.empty()) {
+                        os << " reason " << audit.reason;
+                    }
+                    os << "\n";
+                }
+            }
             const auto holderName = [](ExecPlan::SlotHolderKind kind) {
                 switch (kind) {
                 case ExecPlan::SlotHolderKind::FrameSlot: return std::string_view("slot");
@@ -424,6 +447,7 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
                     case ExecPlan::SlotRowKind::Read: return std::string_view("read");
                     case ExecPlan::SlotRowKind::Unpack: return std::string_view("unpack");
                     case ExecPlan::SlotRowKind::Spread: return std::string_view("spread");
+                    case ExecPlan::SlotRowKind::Word: return std::string_view("word");
                     }
                     return std::string_view("?");
                 };
@@ -477,6 +501,7 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
                                          : row.kind == ExecPlan::SlotRowKind::Make ? "make"
                                          : row.kind == ExecPlan::SlotRowKind::Unpack ? "unpack"
                                          : row.kind == ExecPlan::SlotRowKind::Spread ? "spread"
+                                         : row.kind == ExecPlan::SlotRowKind::Word ? "word"
                                          : "read";
                         os << "PLAN_SLOTS_ROW " << name << " at " << segment.position << " " << kind
                            << " from " << holderName(row.from.kind) << " " << row.from.index
