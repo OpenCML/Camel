@@ -74,9 +74,6 @@ Table &table() {
     return instance;
 }
 
-/// Whether the calling thread holds a block's locks: a second block cannot be entered under it.
-thread_local bool holdsAtomic = false;
-
 } // namespace
 
 struct AtomicGuard::Held {
@@ -108,8 +105,9 @@ std::vector<LockTarget> atomicLockTargets(
 }
 
 AtomicGuard::AtomicGuard(
-    const std::vector<LockTarget> &targets, camel::source::origin_id_t origin) {
-    if (holdsAtomic) {
+    const std::vector<LockTarget> &targets, const AtomicWork &work,
+    camel::source::origin_id_t origin) {
+    if (work.holdsAtomicBlock()) {
         // Entering a block through a function value is not known where the outer block is
         // compiled; the inner block's own place is what the report names.
         throw camel::core::error::RuntimeFault(
@@ -122,7 +120,6 @@ AtomicGuard::AtomicGuard(
     GUARD(
         std::is_sorted(targets.begin(), targets.end(), lockTargetBefore),
         "the resources of an atomic block are taken in the canonical order");
-    holdsAtomic = true;
     held_.reserve(targets.size());
     for (const LockTarget &target : targets) {
         const Key key = keyOf(target);
@@ -147,7 +144,6 @@ void AtomicGuard::release() noexcept {
         table().leave(at->key);
     }
     held_.clear();
-    holdsAtomic = false;
 }
 
 AtomicGuard::~AtomicGuard() { release(); }

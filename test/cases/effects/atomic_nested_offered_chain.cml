@@ -1,0 +1,44 @@
+/**
+ * A block entered from a chain the block itself was offered: `work` is not `sync`, so it is cut
+ * into chains, and the chain whose function-value call reaches `inner` is offered to the pool
+ * while the caller's block holds `a`. The offered chain keeps the fact that its work already runs
+ * inside the caller's block, so the inner block's entry, on whichever thread runs it, is refused
+ * as a nesting instead of taking a second lock on `a` and waiting for the caller.
+ */
+
+import state
+
+func inner(a: int&) => int sync {
+    each for round in [0] do atomic {
+        state::set(a, state::get(a) + 1)
+    }
+    1
+}
+
+func fib(n: int) => int {
+    return if n < 2 then n else fib(n - 1) + fib(n - 2)
+}
+
+func work(y: int&) => int {
+    let g2 = func () => int {
+        fib(6)
+    }
+    let g1 = func () => int sync {
+        inner(y)
+    }
+    let r = g2()
+    let q = g1()
+    r + q
+}
+
+func main() sync {
+    let a = state::ref(0)
+    let h = func (z: int&) => int {
+        work(z)
+    }
+    each for round in [0] do atomic (a) {
+        let r = h(a)
+        println(r)
+    }
+    println(state::get(a))
+}
