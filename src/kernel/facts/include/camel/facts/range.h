@@ -74,7 +74,6 @@ struct Interval {
         return value;
     }
 
-    bool isTop() const { return top; }
     bool isEmpty() const { return bottom; }
 
     bool operator==(const Interval &) const = default;

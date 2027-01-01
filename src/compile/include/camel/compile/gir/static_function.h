@@ -26,10 +26,6 @@ class StaticFunction : public camel::core::rtdata::Object {
         camel::core::mm::IAllocator &allocator);
 
     const std::shared_ptr<DraftGraphBuilder> &graph() const { return graph_; }
-    void setGraph(std::shared_ptr<DraftGraphBuilder> graph) {
-        ASSERT(graph != nullptr, "Compile-time static function graph cannot be null.");
-        graph_ = std::move(graph);
-    }
     ::Tuple *tuple() { return closure_; }
     const ::Tuple *tuple() const { return closure_; }
     const camel::core::type::TupleType *tupleType() const;

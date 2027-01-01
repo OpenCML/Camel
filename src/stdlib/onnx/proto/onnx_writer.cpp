@@ -61,12 +61,6 @@ class WireWriter {
         }
     }
 
-    void fixed64(uint64_t v) {
-        for (int i = 0; i < 8; ++i) {
-            buf_.push_back(static_cast<std::byte>((v >> (8 * i)) & 0xFF));
-        }
-    }
-
     void tag(uint32_t field, WireType wt) {
         varint((static_cast<uint64_t>(field) << 3) | static_cast<uint32_t>(wt));
     }
