@@ -564,3 +564,8 @@
 - **1341**（p6-audit）：根因=`VmapHost` 每图映射只按源节点/region 号键、跨图不失效（`prepareRepetitions` 只清 `sourceConstant_`）；最小修=`LiftedLoop/LiftedEach` 带 `source`（或映射按 `&walk.source()` 键入）并在 `liftNode/liftRegionPort/rowPlainCopy` 校验；**19:15 止损**。
 - **850**：A 30 值例 10 绿/20 红（红与 A 在 T15 那趟同文）；已令先在干净底（`cc9579f149` 无 A）跑 20 条定性 + 归组查因（8 SIGABRT/2 rc139/6 值错/1 timeout/1 snapshot/2 `.opt`）、先 B 后 A `-Changed`。泄漏数待数值例全对。
 - **1348**（kernel-tidy）：交回读数已收（`-Changed` fast 6471=6456/3/12 NEW 0；B16 230=218/0/12 XFAIL；nested slow 50/50；D-151① 1093=1059/2/32）；已令先 rebase 现尖重取（含 1362 修/1280 撤）→ 批十五/十六；1355(a) 等 1341 落。
+## 2027-01-01T18:35+08:00 432 发布：develop=`46ada71aec`（T14'）；NEW 0 / 新崩溃 0；integration 尖 `c7c5bd83b1`（记录合并）
+- **发布**：`pushed_as develop`、`pushed_develop_sha=46ada71aec`（before `9da9f85ca2`，189 笔）；job `20270101-100908-46ada71a`、钉 `46ada71aec`、`--publish`、daily-all 命令已挂；record `internal/reports/2027-01-01-promotion-432.record.json`（合并提交 `c7c5bd83b1`）。
+- **读数**：`11167 = 11059 pass / 28 fail / 60 skip / 20 known`；`red_table_rows 28`（含 7 条 S1 回红）；comparison 对 430 表：**new_reds 0、new_crashes 0、unowned []、unattributed []、vanished 0、unread 4**（`runner.timeout_records_the_cpu_of_a_busy_case`、`loop_grad_zero_rounds`、`fig5_rejected_commit.mnist_anchor_unreachable`、`runtime.graph_draft_ledger.never_rises`，基线红本次未读）；gpu：`read true、212 total、skipped 12、reds []、new_reds []`；compile `Release exit 0 / 392 s`；timeouts_rerun 0；renamed 13 组。
+- **判**：对 430 表 NEW 0、0 新崩溃、0 新缺名 → 发；431 未发被 432 取代（432 比 430 表）。
+- **其后**：432 记录合并进 integration → 尖 `c7c5bd83b1`（代码树 `46ada71aec`）；**批十五基 = `c7c5bd83b1`（或届时最新尖）**；下一趟晋级（433）等批十五落点后起；432 的 daily-all（`daily431.ps1` 清空+只读）结果待 seat-1 补报。
