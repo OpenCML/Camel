@@ -8,7 +8,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { gitOverNetwork, isTransportFailure, pushWaits, retryWaits } from '../../scripts/lib/git-network.mjs'
+import { gitOverNetwork, isTransportFailure, networkEnv, pushWaits, retryWaits } from '../../scripts/lib/git-network.mjs'
 
 const HANDSHAKE = "fatal: unable to access 'https://example.test/r.git/': schannel: failed to receive handshake, SSL/TLS connection failed"
 const REFUSED = ' ! [rejected]  HEAD -> integration (fetch first)\nerror: failed to push some refs to \'https://example.test/r.git\''
@@ -49,5 +49,14 @@ assert.equal(gone.attempts, 3)
 const refused = over([{ status: 1, stderr: REFUSED, stdout: '' }, good])
 assert.equal(refused.run.status, 1)
 assert.equal(refused.attempts, 1)
+
+// A connection that dies without closing is given up by ssh, whichever ssh the tree names.
+assert.ok(isTransportFailure('Timeout, server example.test not responding.'))
+const named = (command) => () => ({ stdout: command })
+const sshOf = (env, command = '') => networkEnv(['-C', 'tree', 'push'], env, named(command)).GIT_SSH_COMMAND
+assert.match(sshOf({}), /^ssh .*ServerAliveInterval=15 .*ServerAliveCountMax=8$/)
+assert.match(sshOf({}, 'plink -batch\n'), /^plink -batch -o /)
+assert.match(sshOf({ GIT_SSH_COMMAND: 'ssh -i key' }, 'plink'), /^ssh -i key -o /)
+assert.equal(sshOf({ GIT_SSH: 'wrapper' }), undefined)
 
 console.log('git-network: checks passed')
