@@ -3,5 +3,5 @@ kind  = "standing"
 seats = 2
 rank  = 1
 done  = ["建图器里没有推类型、选重载、查名字的代码", "同一条诊断只在检查器里报"]
-next = "1398 交回（批二十一候选）；1406（nvm-residual）；1367（分笔）；1431+1432；动 resources/effect_analysis 的枝跑 B16"
+next = "1367（fmt）；P194=1462（nvm-residual，1406 后：instantiateGeneric 两路归零）；1432；1348；1398/1406 已落"
 pause = ""
