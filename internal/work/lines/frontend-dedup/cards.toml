@@ -34,3 +34,8 @@ done = "甲、乙归零（甲在 1431 落后归零并记数与进位）；旧代
 id = "C-1216-1463"
 do = "重载决议与 when 求值只留检查器一处（P155 并入）：列出仍落到建图器自选的调用（编译器自造调用、库单位原生组、类型变量上的条件）逐类计数；逐类在检查器补记录、补一类删建图器一支；最后缺记录报内部错；when 求值只留检查阶段一处、结果进记录；Range 进数组位置 rangeEntersArray 两份合一。"
 done = "建图器里不再有候选选择与 when 求值；两套决议收成一套（估删约 1300 行，报实删）；when 逻辑运算符按身份认；缺记录报内部错；-Changed NEW 0；点名四后端；R29/30；guards/AST/traces；树净/底尖/merge-tree；净行数。"
+
+[[card]]
+id = "C-1216-1473"
+do = "1441 前置因（1301 的 6e3d9f4c0f）：实例名丢效应实参（warm_steps 变 anyValue rmw）。修：名带效应实参；名只由检查器记录身份产出、建图器不拼；缺被调者摘要当场内部错。"
+done = "warm_steps 记录名回带效应实参；check_lenet 该例 sync 只余数据前驱；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"

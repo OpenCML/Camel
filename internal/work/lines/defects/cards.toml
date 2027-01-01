@@ -222,3 +222,13 @@ id = "C-1216-1465"
 do = "CI win-x64 独占 16 红（84e3→8dbcd 新增；不设闸）：16 条一根=退出期 AV（静态析构，早于 stdio flush；输出 4096/32768B 截断；4 条 python 子进程同码；label_loss 非值错）。12-30 CI(84e3) win 绿→窗口 84e3..8dbcd。先不编译；乙读销毁次序。"
 done = "16 条根因+修好（或按根拆卡点名）；win 点名读数；不设闸；guards/AST/traces；树净/底尖/merge-tree。"
 after = ["C-1216-1451"]
+
+[[card]]
+id = "C-1216-1474"
+do = "profile-only 慢红两条：`runtime_graph_appended.jit` 编译报上下文实参不能作值绑定（jit_append.cml:9）；`commit_made_no_append` 报 `[prl] bytecode appended=4` 期望 0。例自 95a5612de86。先核 7b6d 的 profile 是否已红，再归因修或按规格改期望。"
+done = "首红/旧红写明；两条绿或按规格改期望单列；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1475"
+do = "daily-all profile 段 12-31、01-01 连续红：gpu.hotspot/rodinia_hotspot_recurrence 退出码红，无卡。先查自哪笔起红、什么报错、有没有既有卡；没有就归因（期望/实现/标定），修到绿或按规格改期望单列。"
+done = "首红/旧红写明；绿或按规格改期望单列；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
