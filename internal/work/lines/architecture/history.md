@@ -646,3 +646,10 @@
 - 跃迁 = `5891201762`（"Keep a class-any access in its declared mode"，`lane/C-1216-1354-chain-place` 第 1 笔；17 文件 +665/−225）：`882d814570` 真（88 边 sync=[5,6,8,15,21]）；首笔真（lenet-builder `stateless_training` 85 边）；父 `f91047e063`（1393-plan-slots 并入点，builder 代码同已测假的 `df929a4033`）check_lenet 复核中（预期绿）。
 - 前置因 = `6e3d9f4c0f`（"record call positions and graph signatures in the checker"，`lane/C-1216-1301-delete-old-readers`，fmt）：check_lenet 绿（68→73，只加 order），但 builder 图 `warm_steps` 丢 `<pure>`/`uses var fs` 效应实参 → 访问变 anyValue rmw。链：丢后缀→摘要查不到→anyValue/class-any（order）→ 5891201762 按声明模式等前驱写（sync）→ 15 违规（sync 多 println×2/time:now×2/stol；inline 后 269/284 各 5 前驱）。
 - 修法（D-0102-15 四）：① 实例名带效应实参 ② 名字只由检查器记录身份产出、建图器不拼 ③ 缺被调者摘要当场内部错（不降级 anyValue/类任意）。**默认两卡**：**C-1216-1473**（frontend-dedup，前置因①-③，fmt，1367 后接）；**C-1216-1441**（architecture，保留）归 5891201762 一侧（graph-fuse，1410 交回后接；先看①-③修好是否 15 条消失，对真 class-any 仍过约再收窄等待边）。已报 DM（若改一卡即并 1473 入 1441）。`replaceNode` 未动；1385 等 ② 落后 rebase。
+## 2027-01-02T02:43+08:00 D-0102-25：1441 分两卡同意；1473 提前；1441 修法不"收窄等待边"；最小例；父复核待证；437 新红先点名
+- 一：**1473 提前于 1367**（1367 排队那趟照跑；fmt 不等 1367 交回即开写 1473，用空槽 `fn-values` 起 `lane/C-1216-1473-effect-arg-names`，底 origin/integration）。
+- 二：1441 一侧的修法**不能是"收窄等待边"**（读依赖它之前对同一资源的所有写已定；`5891201762` 方向对）；15 违规 = 建图器与运行期检查对同一访问给两个答案。①-③ 后若仍有剩，改成两边用同一份事实（**1431 事实层**），不删边、不放宽检查。
+- 三：**最小例**进 1441：真按类声明访问的调用，前有同类写、后有同类读；建图与运行期检查一致；四后端同结果；不依赖 LeNet。
+- 四：父 `f91047e063` 复核出前锁定算"待证"；出后报红绿。
+- 五：437 相对 436 的新红先点名报 DM 再谈发布；早见两条 FAIL `graph_read_facts.pure_function_reads_graph`、`export_each_if` 均在 435 红表 → 旧红，非新红（437 为 `-Tier fast`）。
+- 批二十六候选（seat-2 预检 rc=0）：1447 `64eadecbf5`、1364 `3c91677112`、1443 `01c028c336`、1410 `302d4057c1`、1454 `9bb3c773e6`、1431 `8587f8f987`（+1409 叠枝待确认）；`1436-profile b5d67784af` 是 c1b 检查/临时提交，**不是工作项**，已从候选拿掉；1459、1367 冲突不进；1462 等 ②。等 437 落点后起编。
