@@ -675,3 +675,5 @@
 ## 2027-01-02T07:35+08:00 1347 卡关（单元2+1347C 已合）；开 1480 接 1347 余项；1284B 恢复说明
 - **1347 关**：单元2 `082d00f25adf`（批十二 T12）与 1347C `b1ed1e0510`（`lane/C-1216-1347-context-runtime-facts`，已 in integration）为已合部分；`C-1216-1347` 卡关。余项（①draft.h/program.h/resources.h/context.h 未收包含；②graph.h 分读接口/布局（等 850A）；③gir/builder.h 私有成员；④收窄包含至 layer-includes 归零）**新开 C-1216-1480**（architecture，do 181/done 143），line next 由"1347 存档待重起"改"1480（1347 余项…等待派）"。
 - **1284B 枝恢复**（见 defects/release）：`lane/C-1216-1284-value-clause`@`e79cef8aaf` 已从标签恢复；清场仅留 `wip/C-1216-1341-vmap-stateful-loops`（9 笔 vmap 未落）、`1347-header-stage-2`、`1348-adapt`、`1348-generic-call-fix`、`1401-baseline`、`1405-red` 标签。
+## 2027-01-02T05:15+08:00 1438② 交回（NEW 0；批二十八候选）；kernel-tidy 空档接 1441（先只读归因）；不接 1463
+- 枝 `lane/C-1216-1438-branch-arm-order`@`775d5101b6`（底 dec1a）见 release/history 05:15 节。**kernel-tidy next 1441**：先只读归因 1438② 后 benchmark 红剩哪些（GRU/LeNet/stateless_training）、落哪侧（1473 BodyReader / 1385 移交 / 1431 事实层），别动 fmt 在改的 1473 文件；1441 卡在 1473 时可接 **1480**（1347 余项）。**1463 不派第二席**（枝归 exec-unify 一个车主，规则 12）。
