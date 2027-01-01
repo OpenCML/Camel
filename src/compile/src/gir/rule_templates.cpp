@@ -816,8 +816,10 @@ std::vector<std::vector<Type *>> nodeTypeTuples(
         // or members, cut at the fixed items the declaration writes before and after the spread --
         // not at the rule's other parameters (`h(...xs) + 1` takes the run from the arguments of
         // the `h` call at operand 0, `(a, ...xs)` from the tuple's members). A pack the left side
-        // declares but spreads nowhere is the empty run. A pack written deeper than one operand of
-        // the root offers no instance here, so no matcher can claim it.
+        // declares but spreads nowhere is the empty run. The site is found by walking the
+        // declaration's operands from the root down to the node that holds the spread: a pack
+        // written at the root is `node.root`, one inside an argument or member of the root is its
+        // operand's site, and one deeper than that is reached down the same chain of sites.
         size_t packAt = lhs.normTypesCount();
         for (size_t i = 0; i < lhs.normTypesCount(); ++i) {
             if (camel::core::type::TypeCallType::isExpand(lhs.normTypeAt(i))) {
@@ -827,16 +829,17 @@ std::vector<std::vector<Type *>> nodeTypeTuples(
         }
         if (packAt != lhs.normTypesCount()) {
             std::vector<Type *> members;
-            if (head.packSiteArity != 0) {
-                const RuleNodeSite *site = nullptr;
-                if (head.packSitePath.empty()) {
-                    site = &node.root;
-                } else if (
-                    head.packSitePath.size() == 1 && head.packSitePath[0] < node.sites.size()) {
-                    site = &node.sites[head.packSitePath[0]];
+            if (head.packSite.arity != 0) {
+                const RuleNodeSite *site = &node.root;
+                for (const uint32_t at : head.packSite.path) {
+                    if (site == nullptr || at >= site->sites.size()) {
+                        site = nullptr;
+                        break;
+                    }
+                    site = &site->sites[at];
                 }
                 if (site == nullptr ||
-                    !siteMembers(*site, head.packSiteBefore, head.packSiteAfter, members)) {
+                    !siteMembers(*site, head.packSite.before, head.packSite.after, members)) {
                     return {};
                 }
             }

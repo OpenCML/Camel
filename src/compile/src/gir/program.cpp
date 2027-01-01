@@ -1845,16 +1845,17 @@ std::vector<camel::core::RuleObject> Builder::computeResolvedRuleHeads(const Mod
     // worth refusing only when it is that call -- a rule for `x + y` whose pack sits inside
     // `h(...xs)` writes the pack in `h`, not in `+` (graph.cn.md 3.1).
     for (camel::core::RuleObject &rule : rules) {
-        if (rule.packSiteHead.empty()) {
+        camel::core::RulePackSite &packSite = rule.packSite;
+        if (packSite.head.empty()) {
             continue;
         }
-        std::string groupName = rule.packSiteHead;
+        std::string groupName = packSite.head;
         bool token            = false;
         if (const auto byToken =
-                camel::core::overloadableOperatorGroup(rule.packSiteHead, rule.packSiteArity)) {
+                camel::core::overloadableOperatorGroup(packSite.head, packSite.arity)) {
             groupName = std::string(*byToken);
             token     = true;
-        } else if (!isReferenceName(rule.packSiteHead)) {
+        } else if (!isReferenceName(packSite.head)) {
             continue;
         }
         const oper_group_ptr_t group = groupNamed(groupName);
@@ -1863,22 +1864,21 @@ std::vector<camel::core::RuleObject> Builder::computeResolvedRuleHeads(const Mod
                 if (entry.second == nullptr) {
                     continue;
                 }
-                rule.packSiteOperatorUris.push_back(entry.first);
+                packSite.operatorUris.push_back(entry.first);
             }
             if (!token) {
                 // A site written as a call (`__add__(x, ...xs)`): the name is the word the
                 // operator answers by, as for a head written as a call.
-                rule.packSiteOperatorUris.push_back(rule.packSiteHead);
+                packSite.operatorUris.push_back(packSite.head);
             }
             continue;
         }
         // A call-form operator the declaration of the name states (`from 'std:op/...'`): the site
         // names that operator at the argument count the pack is written at.
-        if (const auto named = camel::core::OperatorTable::instance().uriOfCallForm(
-                rule.packSiteHead,
-                rule.packSiteArity);
+        if (const auto named =
+                camel::core::OperatorTable::instance().uriOfCallForm(packSite.head, packSite.arity);
             named.has_value()) {
-            rule.packSiteOperatorUris.push_back(*named);
+            packSite.operatorUris.push_back(*named);
         }
     }
     return rules;
@@ -2037,7 +2037,7 @@ void Builder::fileRuleHeads(ModuleUnit &unit) {
             if (hasPack) {
                 // The call the pack is written in, not the rule's head: `h(...xs) + 1` writes the
                 // pack in `h`'s argument list and its head `+` has nothing to do with the run.
-                for (const std::string &uri : rule.packSiteOperatorUris) {
+                for (const std::string &uri : rule.packSite.operatorUris) {
                     const std::optional<camel::core::OperId> oper =
                         camel::core::OperatorTable::instance().lookup(uri);
                     const camel::core::sem::OperatorSemantics *semantics =
@@ -2160,14 +2160,8 @@ void Builder::registerDeclaredRules(ModuleUnit &unit) {
         head.arity = rule.arity;
         head.operatorHead =
             camel::core::overloadableOperatorGroup(rule.head, rule.arity).has_value();
-        head.operatorUris         = rule.lhsOperatorUris;
-        head.packSitePath         = rule.packSitePath;
-        head.packSiteArity        = rule.packSiteArity;
-        head.packSiteBefore       = rule.packSiteBefore;
-        head.packSiteAfter        = rule.packSiteAfter;
-        head.packSiteTuple        = rule.packSiteTuple;
-        head.packSiteToken        = rule.packSiteToken;
-        head.packSiteOperatorUris = rule.packSiteOperatorUris;
+        head.operatorUris = rule.lhsOperatorUris;
+        head.packSite     = rule.packSite;
         // Where the rule is written: the declaration of the rule's value, or of its function of the
         // `with` parameters. A report about the rule's condition points here from wherever the
         // instance that revealed the effect is made.

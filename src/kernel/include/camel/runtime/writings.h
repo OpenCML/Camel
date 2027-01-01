@@ -331,19 +331,26 @@ struct RuleNodeSite {
     /// How the node is written: 0 = other/unknown, 1 = call or function (arguments), 2 = aggregate
     /// construction (tuple, members without the template), 3 = operator (operands).
     uint8_t kind = 0;
-    std::string operatorUri;
+    /// The operator the node is, by its id rather than its written name; `kNoOper` when the node is
+    /// a call or anything else that is no operator.
+    camel::core::OperId oper = camel::core::kNoOper;
     std::vector<camel::core::type::Type *> operands;
+    /// The sites of the operands this node is written with, in the order of `operands`: a pack
+    /// spread deeper than one operand below the root is reached by walking these along the
+    /// declaration's `RulePackSite::path`. Built only for a rule that writes a pack spread, and
+    /// only as deep as that path reads; empty otherwise.
+    std::vector<RuleNodeSite> sites;
 };
 struct RuleNodeTypes {
     camel::core::type::Type *result = nullptr;
     std::vector<camel::core::type::Type *> operands;
     camel::core::type::Type *callee = nullptr;
-    /// The root node's own shape and the shape of each operand (`sites` follows `operands`), so a
-    /// pack written in an argument list or tuple reads that list's actual members (`graph.cn.md`
-    /// 3.1): `h(...xs) + 1` takes the run from the arguments of the `h` call at operand 0, and
-    /// `(a, ...xs)` from the tuple's members.
+    /// The root node's own shape and operand sites, so a pack written in an argument list or
+    /// tuple reads that list's actual members (`graph.cn.md` 3.1): `h(...xs) + 1` takes the run
+    /// from the arguments of the `h` call at operand 0, `(a, ...xs)` from the tuple's members, and
+    /// a spread deeper than that is reached down the same chain of sites. Empty for a rule that
+    /// writes no pack spread.
     RuleNodeSite root;
-    std::vector<RuleNodeSite> sites;
 };
 
 struct RuleBatch;
@@ -391,6 +398,11 @@ struct Rule {
     /// batch it receives for the lifetime of the run, and matches each concrete rule with the same
     /// matcher the rule set's own rules use. Empty on every concrete rule.
     std::function<std::shared_ptr<const RuleBatch>(const RuleNodeTypes &)> materialize;
+    /// How deep the operand sites the rule's pack spread reads are: -1 when the left side writes
+    /// no pack spread (the engine builds no sites and the materializer reads none), 0 when the
+    /// spread is at the root, and the length of the spread's operand path otherwise. A spread the
+    /// left side declares but spreads nowhere is the empty run and reads no site either.
+    int16_t packSiteDepth = -1;
     /// The operators a descriptor's operator head names, in the order the declaration resolved
     /// them; a descriptor with a call head has `callRoot` and no operator bucket. A concrete rule
     /// leaves these empty.
@@ -761,8 +773,10 @@ class DraftWritings : private WritingObserver {
     RuleMiss whyNot(const Rule &rule, gc_node_ref_t node);
     /// The types a generic rule's materializer is handed at `node`: the value's own type, its
     /// operands' types, and the callee's for a call or function node, as the engine reads them
-    /// when it decides which instances of the rule the node makes. Read-only.
-    RuleNodeTypes nodeTypes(gc_node_ref_t node);
+    /// when it decides which instances of the rule the node makes. Read-only. `packSiteDepth` says
+    /// how deep the operand sites a pack spread reads go (`Rule::packSiteDepth`): -1 builds no
+    /// sites, 0 builds the root's own, and n builds n levels of operand sites below it.
+    RuleNodeTypes nodeTypes(gc_node_ref_t node, int packSiteDepth = -1);
     /// The constant node `value` of `type` in this region with these permissions: the one there
     /// is, or a new one.
     gc_node_ref_t constantNode(

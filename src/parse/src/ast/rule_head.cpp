@@ -429,16 +429,14 @@ bool spreadPosition(const std::vector<syntax::Node> &operands, uint32_t &before,
     return false;
 }
 
-/// The innermost call, tuple or operator node the left side writes a spread within, read by name:
-/// the head the node answers by (`h` for `h(a, ...xs)`, the operator token for `a + b`), how many
-/// operands it is written with, whether it is a tuple, the path of operand indices from the
-/// expression's root down to it (empty for the root itself), and how many fixed items the list
-/// writes before and after the spread. `graph.cn.md` 3.1: a pack parameter matches a run in the
-/// argument list or tuple it is written in, and the commutative question is asked of that call
-/// alone -- `h(...xs) + 1` writes the pack in `h`, not in `+`.
-bool packSiteOf(
-    syntax::Node node, std::string &head, uint32_t &arity, bool &tuple, bool &token,
-    std::vector<uint32_t> &path, uint32_t &before, uint32_t &after) {
+/// The innermost call, tuple or operator node the left side writes a spread within, read into the
+/// site the rule index files: the head the node answers by (`h` for `h(a, ...xs)`, the operator
+/// token for `a + b`), how many operands it is written with, whether it is a tuple, the path of
+/// operand indices from the expression's root down to it (empty for the root itself), and how many
+/// fixed items the list writes before and after the spread. `graph.cn.md` 3.1: a pack parameter
+/// matches a run in the argument list or tuple it is written in, and the commutative question is
+/// asked of that call alone -- `h(...xs) + 1` writes the pack in `h`, not in `+`.
+bool packSiteOf(syntax::Node node, camel::core::RulePackSite &site) {
     if (!node) {
         return false;
     }
@@ -463,34 +461,29 @@ bool packSiteOf(
     // A wrapper (one expression layer, no token of its own): not an operand edge, and it adds no
     // step to the path.
     if (!call && !tupleNode && !operatorNode && operands.size() == 1 && tokens == 0) {
-        return packSiteOf(operands.front(), head, arity, tuple, token, path, before, after);
+        return packSiteOf(operands.front(), site);
+    }
+    // `(e)` is a parenthesized expression, not a tuple (the tuple of one member is `(e,)`): the
+    // AST gives it the node of `e`, and the parser's brackets are the only children around the
+    // list. It is therefore no operand edge either, and adds no step to the path.
+    if (tupleNode && tokens == 2 && nodeChildren == 1) {
+        syntax::Node held;
+        for (size_t index = 0; index < node->childCount(); ++index) {
+            const syntax::Child child = node->child(index);
+            if (child->isNode()) {
+                held = child->node();
+            }
+        }
+        if (held && std::string_view(syntax::nodeKindName(held->kind())) == "DataList") {
+            return packSiteOf(held, site);
+        }
     }
     // The innermost node that writes the spread: a child that has one answers first.
     for (size_t i = 0; i < operands.size(); ++i) {
-        std::string childHead;
-        uint32_t childArity = 0;
-        bool childTuple     = false;
-        bool childToken     = false;
-        std::vector<uint32_t> childPath;
-        uint32_t childBefore = 0;
-        uint32_t childAfter  = 0;
-        if (packSiteOf(
-                operands[i],
-                childHead,
-                childArity,
-                childTuple,
-                childToken,
-                childPath,
-                childBefore,
-                childAfter)) {
-            path = childPath;
-            path.insert(path.begin(), static_cast<uint32_t>(i));
-            head   = std::move(childHead);
-            arity  = childArity;
-            tuple  = childTuple;
-            token  = childToken;
-            before = childBefore;
-            after  = childAfter;
+        camel::core::RulePackSite child;
+        if (packSiteOf(operands[i], child)) {
+            site = std::move(child);
+            site.path.insert(site.path.begin(), static_cast<uint32_t>(i));
             return true;
         }
     }
@@ -502,31 +495,31 @@ bool packSiteOf(
         for (size_t index = 0; index < node->childCount(); ++index) {
             const syntax::Child child = node->child(index);
             if (child->isNode() && child->node() != argues) {
-                head  = child->node()->text();
-                arity = argumentCountOf(argues);
-                spreadPosition(operands, before, after);
+                site.head  = child->node()->text();
+                site.arity = argumentCountOf(argues);
+                spreadPosition(operands, site.before, site.after);
                 return true;
             }
         }
         return false;
     }
     if (tupleNode) {
-        tuple = true;
-        arity = argumentCountOf(node);
-        spreadPosition(operands, before, after);
+        site.tuple = true;
+        site.arity = argumentCountOf(node);
+        spreadPosition(operands, site.before, site.after);
         return true;
     }
     if (operatorNode) {
         for (size_t index = 0; index < node->childCount(); ++index) {
             const syntax::Child child = node->child(index);
             if (child->isToken()) {
-                head = child->token().text();
+                site.head = child->token().text();
                 break;
             }
         }
-        arity = static_cast<uint32_t>(nodeChildren);
-        token = true;
-        spreadPosition(operands, before, after);
+        site.arity = static_cast<uint32_t>(nodeChildren);
+        site.token = true;
+        spreadPosition(operands, site.before, site.after);
         return true;
     }
     return false;
@@ -534,30 +527,48 @@ bool packSiteOf(
 
 } // namespace
 
-std::string packSiteHeadOf(
-    syntax::Node left, uint32_t &arity, bool &tuple, bool &token, std::vector<uint32_t> &path,
-    uint32_t &before, uint32_t &after) {
-    arity  = 0;
-    tuple  = false;
-    token  = false;
-    before = 0;
-    after  = 0;
-    path.clear();
+camel::core::RulePackSite packSiteHeadOf(syntax::Node left) {
+    camel::core::RulePackSite site;
     if (!left) {
-        return {};
+        return site;
     }
     if (std::string_view(syntax::nodeKindName(left->kind())) == "StmtBlock") {
-        left = valueOfBlock(left);
+        syntax::Node block = left;
+        left               = valueOfBlock(block);
         if (!left) {
-            return {};
+            return site;
+        }
+        // A block that names its value with a `let` (`{ let m = h(...xs) + 1; m }`) is filed under
+        // the head of what the name was bound to (`leftHeadOf`); the pack site is read from that
+        // expression for the same reason.
+        for (int depth = 0; depth < 8; ++depth) {
+            syntax::Node expr = left;
+            while (expr && expr->childCount() == 1) {
+                const syntax::Child only = expr->child(0);
+                if (!only->isNode()) {
+                    break;
+                }
+                expr = only->node();
+            }
+            if (!expr || std::string_view(syntax::nodeKindName(expr->kind())) != "RefData") {
+                break;
+            }
+            const std::string name = expr->text();
+            if (name.empty()) {
+                break;
+            }
+            syntax::Node bound = letInitializerOf(block, name);
+            if (!bound) {
+                break;
+            }
+            left = bound;
         }
     }
     // The layers that hold one expression (the precedence levels) are not a site of their own.
-    std::string head;
-    if (!packSiteOf(left, head, arity, tuple, token, path, before, after)) {
+    if (!packSiteOf(left, site)) {
         return {};
     }
-    return head;
+    return site;
 }
 
 std::string rightCalleeOf(syntax::Node right) {

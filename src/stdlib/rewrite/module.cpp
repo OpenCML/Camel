@@ -1299,22 +1299,24 @@ std::string ruleSetKey(Context &ctx, ArgsView &norm, size_t argument) {
     return key;
 }
 
-/// The compile-side copy of the types and node shapes the engine hands the materializer.
+/// The compile-side copy of the types and node shapes the engine hands the materializer: the
+/// root's site and, for a rule that writes a pack spread, its operand sites down the depth the
+/// engine built them.
 camel::compile::gir::RuleNodeTypes solvedNodeTypes(const camel::runtime::RuleNodeTypes &node) {
     camel::compile::gir::RuleNodeTypes solved;
     solved.result       = node.result;
     solved.operands     = node.operands;
     solved.callee       = node.callee;
-    const auto copySite = [](auto &into, const auto &from) {
-        into.kind        = from.kind;
-        into.operatorUri = from.operatorUri;
-        into.operands    = from.operands;
+    const auto copySite = [](auto &self, auto &into, const auto &from) -> void {
+        into.kind     = from.kind;
+        into.oper     = from.oper;
+        into.operands = from.operands;
+        into.sites.resize(from.sites.size());
+        for (size_t i = 0; i < from.sites.size(); ++i) {
+            self(self, into.sites[i], from.sites[i]);
+        }
     };
-    copySite(solved.root, node.root);
-    solved.sites.resize(node.sites.size());
-    for (size_t i = 0; i < node.sites.size(); ++i) {
-        copySite(solved.sites[i], node.sites[i]);
-    }
+    copySite(copySite, solved.root, node.root);
     return solved;
 }
 
@@ -1355,6 +1357,11 @@ std::vector<camel::runtime::Rule> buildEngineRules(
             descriptor.needs   = rule->needs();
             descriptor.twoWay  = rule->twoWay();
             descriptor.generic = true;
+            // A pack spread is the only reader of operand sites: the engine builds them only for
+            // a rule whose declaration writes one, and only as deep as its operand path reads.
+            if (head.packSite.arity != 0 || !head.packSite.path.empty()) {
+                descriptor.packSiteDepth = static_cast<int16_t>(head.packSite.path.size());
+            }
             if (head.operatorHead) {
                 if (head.operatorUris.empty()) {
                     throw camel::runtime::RuleCompileError(
@@ -3695,7 +3702,16 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                 record.ordered);
             writings.setStaticCallExpander(
                 makeStaticCallExpander(ctx, session, transaction, writings));
-            const camel::runtime::RuleNodeTypes nodeTypes = writings.nodeTypes(*draftNode);
+            camel::compile::gir::GenericRuleHead siteHead;
+            const bool siteHeadKnown = camel::compile::gir::ruleHead(ctx, ruleId, siteHead);
+            // The operand sites a pack spread reads are asked for only when the declaration
+            // writes one, as deep as its operand path, exactly as the engine does.
+            const int packSiteDepth =
+                siteHeadKnown && (siteHead.packSite.arity != 0 || !siteHead.packSite.path.empty())
+                    ? static_cast<int>(siteHead.packSite.path.size())
+                    : -1;
+            const camel::runtime::RuleNodeTypes nodeTypes =
+                writings.nodeTypes(*draftNode, packSiteDepth);
             const camel::compile::gir::RuleNodeTypes solved = solvedNodeTypes(nodeTypes);
             std::vector<std::vector<Type *>> candidates;
             std::string unsupported;

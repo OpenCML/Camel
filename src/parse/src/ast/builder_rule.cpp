@@ -565,20 +565,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         // Where the left side writes a pack's spread, read here for the same reason: the call or
         // tuple that holds it is written in this expression and nowhere else, and whether a
         // commutative operator is the pack's call (the refusal) is asked of that call alone.
-        uint32_t packArity  = 0;
-        bool packTuple      = false;
-        bool packToken      = false;
-        uint32_t packBefore = 0;
-        uint32_t packAfter  = 0;
-        std::vector<uint32_t> packPath;
-        std::string packHead = packSiteHeadOf(
-            sides[0],
-            packArity,
-            packTuple,
-            packToken,
-            packPath,
-            packBefore,
-            packAfter);
+        camel::core::RulePackSite packSite = packSiteHeadOf(sides[0]);
         // Which of the pattern's names the right side writes: a family whose transform calls only
         // the name the right side names has nothing to bind them with, so the index refuses such a
         // rule where it is written (the rule is wrong here, not at the call that would use it).
@@ -605,13 +592,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
             arity,
             range.start,
             range.end,
-            std::move(packHead),
-            packArity,
-            packTuple,
-            packToken,
-            packBefore,
-            packAfter,
-            std::move(packPath));
+            std::move(packSite));
     }
     const bool twoWay = body->has(TK::Equiv);
     const auto params = context->get<cst::ParentParams>();

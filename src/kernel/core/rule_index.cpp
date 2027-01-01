@@ -63,26 +63,18 @@ bool sameParameterTypes(const RuleObject &left, const RuleObject &right) {
 void collectRuleHead(
     const std::string &moduleKey, std::string head, std::string rule, std::string rhsCallee,
     std::string shape, std::string variables, std::string outerUses, uint32_t arity,
-    uint32_t tokenStart, uint32_t tokenEnd, std::string packSiteHead, uint32_t packSiteArity,
-    bool packSiteTuple, bool packSiteToken, uint32_t packSiteBefore, uint32_t packSiteAfter,
-    std::vector<uint32_t> packSitePath) {
+    uint32_t tokenStart, uint32_t tokenEnd, RulePackSite packSite) {
     RuleObject object;
-    object.name           = std::move(rule);
-    object.head           = std::move(head);
-    object.arity          = arity;
-    object.rhsCallee      = std::move(rhsCallee);
-    object.variables      = std::move(variables);
-    object.shape          = std::move(shape);
-    object.outerUses      = std::move(outerUses);
-    object.tokenStart     = tokenStart;
-    object.tokenEnd       = tokenEnd;
-    object.packSiteHead   = std::move(packSiteHead);
-    object.packSiteArity  = packSiteArity;
-    object.packSiteTuple  = packSiteTuple;
-    object.packSiteToken  = packSiteToken;
-    object.packSiteBefore = packSiteBefore;
-    object.packSiteAfter  = packSiteAfter;
-    object.packSitePath   = std::move(packSitePath);
+    object.name       = std::move(rule);
+    object.head       = std::move(head);
+    object.arity      = arity;
+    object.rhsCallee  = std::move(rhsCallee);
+    object.variables  = std::move(variables);
+    object.shape      = std::move(shape);
+    object.outerUses  = std::move(outerUses);
+    object.tokenStart = tokenStart;
+    object.tokenEnd   = tokenEnd;
+    object.packSite   = std::move(packSite);
     std::lock_guard<std::mutex> lock(registryMutex);
     collected[moduleKey].push_back(std::move(object));
 }
