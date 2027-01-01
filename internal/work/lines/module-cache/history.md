@@ -988,3 +988,6 @@
 - kernel-tidy：`lane/C-1216-1398-inner-instances`@`c68f3d35f6`（1 笔，仅 program.cpp +14/−2，树净）；点名 `opt.camel_inline_order_edge` run `20270101_223842_42516_tv7h`：12 过 / 1 红 `fs_copies_order`（旧底同红）；`-Changed -ChangedBase 33ec49b30e` run `20270101_224055_39272_y2sz`：6484=6463/6/15（1 signal），对 432 表 NEW 3 = `callback.write_through_parameter_opt.prl`（boxOf，卡 1438；432 该例 prl PASS、现成新红，卡表由协调者落）+ 2 条 module_cache warm（`prelude ... 0 of 8 built`，底缺 1442）。
 - 裁：不在裸 `33ec` 上重跑；rebase 到 `47e4f889e9`（含 1442）→ `-Changed -ChangedBase 47e4f889e9` 重取 + 点名，预期 NEW 1（boxOf prl）；交回后回 1438。
 - 1441 定位（grad-slow）：不是 splice 多边，是 `small` 内联改小 `warm_steps`/`timed_steps` footprint 后 `stateless_training` 调用点原有 read-wait sync 边失证（22 空、37 只 clock/console）；归 1438 族，kernel-tidy 先 1438、1441 先验尸再定。
+## 2027-01-02T00:40+08:00 1398 判读：NEW 3 里 ②③ 是底缺 1442；1411 换底到现尖重取
+- seat-2 判与裁同：`c68f3d35f6` 的 `-Changed -ChangedBase 33ec49b30e` NEW 3 = boxOf prl（卡 1438，432 该例过、现成新红，卡表由协调者落）+ 2 条 warm（底 `33ec` 不含 1442）；1398 自身对 432 表其余 NEW 0 → 在含 1442 的尖重取后进批二十一。
+- 1411：p6-audit 把 `605e3a31cb` rebase 到现尖 `ecc0ebe87d`（只多 docs+1442），新底重取 `-Changed`+点名+两基线后交回（旧底上 2 条 warm 新红应消、NEW 0）。
