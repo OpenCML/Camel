@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 436,
-  "tip": "7b6d9a78aa0694a58c1100b359204cb20bbbb341",
+  "promotion": 438,
+  "tip": "7437ccae95ab95a1eb877b01b779927ed7cca42a",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/gir/dot/graphviz.cpp (gir), src/stdlib/std/cxx/opt/generic/algebra.cpp (cxx), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/stdlib/std/cxx/opt/generic/rewrite.cpp (cxx), src/stdlib/std/cxx/opt/generic/rewrite.h (cxx) and 25 more changed)",
-    "note": "1800 entries of the fast layer declare more than one back end (6171 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1800,
-    "copies": 6171,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/prl/handoff.cpp (prl), src/stdlib/std/prl/handoff.h (prl), src/kernel/execute/atomic_locks.cpp (exec), src/compile/include/camel/compile/cache/unit_cache.h (shared), src/compile/include/camel/compile/gct/value_type_functions.h (shared) and 25 more changed)",
+    "note": "1850 entries of the fast layer declare more than one back end (6369 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1850,
+    "copies": 6369,
     "names": [
       "fvm",
       "inline_fvm",
@@ -597,13 +597,13 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 567,
-    "hash": "356dabf0e0451603bbd57238a42bb427fb63865e4f55ddff9a723b644575d9c7"
+    "hash": "3eb9485d40fa2ffc8afdf2ed12167ed536ba32811d522acb88e9a03d1dbdd365"
   },
   "jobs": 16,
-  "measured_at": "2027-01-01T16:39:59.992Z",
+  "measured_at": "2027-01-01T22:46:49.422Z",
   "readings": {
-    "total": 11389,
-    "pass": 11292,
+    "total": 11586,
+    "pass": 11489,
     "fail": 14,
     "red": 14,
     "not_run": 0,
@@ -634,7 +634,7 @@
     ]
   },
   "comparison": {
-    "against": "2027-01-01-promotion-435-reds.tsv",
+    "against": "2027-01-02-promotion-437-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -642,7 +642,7 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 1,
+    "vanished_reds": 0,
     "unread_reds": 4,
     "unread_red_names": [
       "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case",
@@ -655,7 +655,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2027-01-02-promotion-436-reds.tsv"
+    "red_names_file": "internal/reports/2027-01-02-promotion-438-reds.tsv"
   },
   "gpu": {
     "read": true,
@@ -663,7 +663,7 @@
     "not_run": [],
     "total": 212,
     "skipped": 12,
-    "against": 435,
+    "against": 437,
     "new_reds": [],
     "no_longer_red": []
   },
@@ -679,21 +679,21 @@
   "compile": {
     "config": "Release",
     "exit": 0,
-    "seconds": 208
+    "seconds": 556
   },
-  "red_table": "internal/reports/2027-01-02-promotion-436-reds.tsv",
+  "red_table": "internal/reports/2027-01-02-promotion-438-reds.tsv",
   "red_table_rows": 14,
-  "durations_file": "internal/reports/2027-01-02-promotion-436-durations.tsv",
-  "durations_on": "record/promotion-436-7b6d9a78aa06",
-  "next_promotion_compares_against": "internal/reports/2027-01-02-promotion-436-reds.tsv",
-  "cards_read_at": "7b6d9a78aa0694a58c1100b359204cb20bbbb341",
+  "durations_file": "internal/reports/2027-01-02-promotion-438-durations.tsv",
+  "durations_on": "record/promotion-438-7437ccae95ab",
+  "next_promotion_compares_against": "internal/reports/2027-01-02-promotion-438-reds.tsv",
+  "cards_read_at": "7437ccae95ab95a1eb877b01b779927ed7cca42a",
   "cards_at_publish": {
-    "read_at": "7b6d9a78aa0694a58c1100b359204cb20bbbb341",
+    "read_at": "7437ccae95ab95a1eb877b01b779927ed7cca42a",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "8dbcd017ff49d50ebb131e66de88503946cb8cf2",
-  "pushed_develop_sha": "7b6d9a78aa0694a58c1100b359204cb20bbbb341",
+  "develop_before": "2effb42f3cd997cd89753a74c7a36c4a25f985f2",
+  "pushed_develop_sha": "7437ccae95ab95a1eb877b01b779927ed7cca42a",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
