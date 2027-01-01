@@ -518,3 +518,7 @@
 ## 2027-01-01T18:15+08:00 1347C 交回收下（进批十四）；431 仍在 gpu 观测
 - **1347C**（lane-stream-s3-fuse）收下：`b1ed1e0510`（T15）；503 plans/10511=10427/23/41；23 红=22 旧+1389 底红、NEW 0；AST/guards/traces/headers/doc-links 0；merge-tree rc=0；点名 PASS → 进批十四。车道转 1370（现尖起枝）。
 - **431**（钉 `7f5aa30fef`）：gpu-plans 观测已等 5 分钟无新行（18m44s），未见层结果；develop `9da9f85ca2`；integration 尖 `8925f9249c`（docs only）。
+## 2027-01-01T18:25+08:00 1284#1 交回收下（进批十四，批十四现 7 条）；850 到点未修好，沿窄路查到 18:45；431 仍卡 gpu 观测
+- **1284#1**（lane-rule-engine-b）收下：`b9f79e5895`（T15）`-Changed` 1304/1283/1/20 NEW 0（唯一红在 430 表内，re-run 过）、点名唯一红 = 1389 底红、AST/guards/traces/doc-links 0、merge-tree rc=0；`fs_copies_order` 归 B 生产者。进批十四（1353/1362/1347C/1197/1284#1/1358/1283 = 7 条）。车道继续 B 后 1375。
+- **850**：reds-448 18:15 到点无修法；根因收窄为循环体 fault 未进 `loopEnd` fault 检查（Q4 挂死、P1 吞 fault；`gotovm` 的 recordFrameFault/FENCE 未改；A 改 `loop_frame.h loopEnd` 后半/`exec_plan`/`slot_rows`/`fvm/compile`）；另见新红 `autodiff.loop_branch.fvm` SIGSEGV 139（T15 基础 rc=0）、`stream.inorder_array_leaf` rc=1（基础 rc=0）；`-Changed` 7670 pass/409 fail 在跑、NEW 段未出。给到 18:45 沿“对比 base 与枝尖 loopEnd 行结构”查；仍无则按摘 A 留 B/搁置裁。仍不入批。
+- **431**（钉 `7f5aa30fef`）：gpu-plans 观测阶段已等 5+ 分钟（18m44s），未见层结果；develop 仍 `9da9f85ca2`；integration 尖 `e85065d8c6`（docs only）。
