@@ -954,3 +954,10 @@
 - ② **transpose +75KB**：先核是否把本程序要的泛型实例写进声明它的模块；记录只该有本模块自己代码所需实例，别的程序要的归用它的程序。
 - ③ **不命中**：导入指纹按 1370 已有"模块名+相对路径"，装别处仍 51/51 命中。
 - 验收：两入口×两后端各写一次→四份逐字节相同；快层后安装 51 份 sha 不变（一次读数、不加闸门）。
+## 2027-01-01T22:30+08:00 1370 交回（批二十起）；写侧①落 `dc251ace7e`；余 ②③④ 开 1437
+- 1370 尖 `eab9cb072f`（底 `b811d0fad4`，8 笔，树净；merge-tree 对 origin/integration `95e50255a3` rc0）。
+- ① **`dc251ace7e` "Write a unit's record whole or not at all"**：`cacheRecordRefusal` 的 `builtFunctions != declaredFunctions` 或还有未读函数行→拒写（理由 "n of m built"/"k function row(s)"）；`declarationOnly` 出参与 `writeUnitsToCache` 的 declaration-only 分支整段删除，`unitIsCacheWritable` 同步；真无函数图模块 0/0 照常整份；W1 的 `declaredHit && !unit->built` 保留（本程序未建不写、保留原记录）。**报决策者**：空缓存根里被声明、从不建函数体的 ambient prelude 不再写（0 of 8 built；cold 只写 lib+types）；安装整份由预生成写（prelude 435869 B、hasBody=true、8 函数图），新测试改口径 `eab9cb072f`，不加回半份。
+- 读数：构建 Pre-generated 51（install 51 份整份：stdlib 46 + rulesets 5）；命中态 `placement_fact` rc=0、15 行；`shared_unit_programs` rc=0 21/21、19/19、bodies=1；`module_cache_readback` 4/4（含 `declaration_hit.records_kept`）；guards 0、doc-links 0；GPU 9 例在父尖 `8c84558440` 全 rc=0、install 0 改（gpu 计划名写错在重跑）；待跑 `-Changed`（基 `4058e1c52f`）与四份实验。
+- **④ 现状（=② 实例归属）**：同尖同安装，预生成 `graph.cmc` 与 unit_graphs 临时程序写的 `graph.cmc` 同大小 105057、不同 sha；只有 unit_graphs 改它 → 正测"两入口×两后端四份"定位到记录哪一节；修完另起一笔。→ 开 `C-1216-1437`（module-cache，stream-s3-fuse 继续）。
+## 2027-01-01T22:18+08:00 D-0101-64：1409 并进"记录写事实本身"，排 1437 后
+- 1409 卡面改为：记录带被调图的事实（四项+链位+足迹，由算它的函数直接写出、读回同份、不另立缩写；格式升版、不留旧读法）；命中单元用事实定序/结算；命中无事实按读写一切；`after` 改 1437。写记录与 1409 是同一件事。

@@ -512,3 +512,6 @@
 ## 2027-01-01T21:40+08:00 1396 落 5cb0c6d242；1422 给 c1b
 - `C-1216-1396`：批十九落 `5cb0c6d242`（合并 `152d6d528a`）；HeldRule/retainCount；GC counts premature=0 leak=0 checked 9；Debug 27/4/0/23；`-Changed` 5791=3690/3/2098 NEW 0（3 旧红）；四后端 quant counts 0/0；AST 6798/0、guards 0、traces 0。卡已关。
 - `C-1216-1422`（Debug 旁支 `loop_collect_copy.lang_fold` 停 `slot_contract.cpp:270` Tuple vs Stream）交 lane-refcount-c1b，枝从 `128b8ccbdd5`、树 free-recorded。
+## 2027-01-01T22:20+08:00 1422 交回（收尾即停）；1436 记录
+- `C-1216-1422`：`61c0f0ac83`（底 128b8ccbdd，只 loop_frame.h +9/−7）；Debug 7/7、四后端 4/4、-Changed 2213=2190/0/23 NEW 0、guards 0、traces 0、AST pass、树净、merge-tree rc0 → 批二十一候选（详见 defects 同日条）。
+- `--gc kind=count --gc-check counts` 退出 SIGSEGV 为旧有（650fb5acd4 同崩）→ 记 defects `C-1216-1436`，不属 1422。
