@@ -3520,6 +3520,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::string key;                 ///< the checker's key for the copy
         FunctionType *type    = nullptr; ///< the concrete type the copy was checked at
         const GCT::Node *body = nullptr; ///< the checked copy of the body
+        /// The receiver parameters' generic function values the copy was checked at: each
+        /// parameter's name and the tuple of the passed template's bound `with` argument types
+        /// its type takes in this instance. The builder overrides the same positions with these
+        /// tuples; it does not derive them a second time.
+        std::vector<std::pair<std::string, camel::core::type::Type *>> genericOverrides;
     };
     compile_graph_ptr_t instantiateGeneric(
         const generic_template_ptr_t &tmpl, const camel::core::type::type_bindings_t &bindings,

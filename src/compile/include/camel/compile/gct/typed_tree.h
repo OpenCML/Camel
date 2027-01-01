@@ -267,6 +267,14 @@ class TypedTree {
         struct RoundAnswer {
             camel::core::type::type_bindings_t bindings;
             const Node *checkedBody = nullptr;
+            /// The round's copy, when the walk made one: the whole bindings it was checked at
+            /// (`copyBindings`), the generic function value parameters its type takes tuples
+            /// for (`copyGenericOverrides`), and the key and concrete type the round's copy is
+            /// kept under.
+            camel::core::type::type_bindings_t copyBindings;
+            std::vector<std::pair<std::string, Type *>> copyGenericOverrides;
+            std::string copyKey;
+            camel::core::type::Type *copyType = nullptr;
         };
         std::map<TypeOfRoundPath, RoundAnswer> rounds;
         /// The selected candidate's source identity as the resolver saw it: its node, its
@@ -297,6 +305,14 @@ class TypedTree {
         std::map<std::string, camel::core::data::data_ptr_t> constas;
         std::map<std::string, camel::core::data::data_ptr_t> enclosingConstas;
         const Node *checkedBody = nullptr;
+        /// The identity the checked copy above was made at, whole: the walk's bindings (the
+        /// resolver's, the enclosing instance's, the hidden callable-template bindings and the
+        /// callable names' bound `with` argument tuples) and the generic function value
+        /// parameters whose types are the passed template's bound `with` argument tuples. The
+        /// graph builder instantiates the copy at these values instead of binding the
+        /// declaration again and comparing the type it gets with the copy's.
+        camel::core::type::type_bindings_t copyBindings;
+        std::vector<std::pair<std::string, Type *>> copyGenericOverrides;
     };
 
     /// A name use's binding: the declaration that bound the name, how it was bound, and whether

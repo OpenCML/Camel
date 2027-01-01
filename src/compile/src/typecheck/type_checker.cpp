@@ -2698,7 +2698,11 @@ struct TypeChecker::Impl {
                         auto [kept, inserted] = facts->rounds.try_emplace(path, answer);
                         if (!inserted && kept->second.checkedBody == nullptr &&
                             sameTypeBindings(kept->second.bindings, answer.bindings)) {
-                            kept->second.checkedBody = answer.checkedBody;
+                            kept->second.checkedBody          = answer.checkedBody;
+                            kept->second.copyBindings         = answer.copyBindings;
+                            kept->second.copyGenericOverrides = answer.copyGenericOverrides;
+                            kept->second.copyKey              = answer.copyKey;
+                            kept->second.copyType             = answer.copyType;
                         }
                     }
                 };
@@ -3632,6 +3636,11 @@ struct TypeChecker::Impl {
                 record->resolution->instanceType = instanceType;
                 record->resolution->constas      = constas;
                 record->resolution->checkedBody  = checked;
+                // The copy's identity: the whole bindings the walk bound and the tuples the
+                // receiver parameters' generic function values take. The builder instantiates
+                // this copy at these values; it does not bind the declaration again and compare.
+                record->resolution->copyBindings         = fullBindings;
+                record->resolution->copyGenericOverrides = genericParameterOverrides;
                 // The round the walk is in gets the copy its bindings selected: a body walked
                 // once per round on the same node selects its own instance each round, and an
                 // evaluation of a round runs the copy that round's answer names.
@@ -3640,7 +3649,11 @@ struct TypeChecker::Impl {
                     if (answer.bindings.empty()) {
                         answer.bindings = resolution.instanceBindings;
                     }
-                    answer.checkedBody = checked;
+                    answer.checkedBody          = checked;
+                    answer.copyBindings         = fullBindings;
+                    answer.copyGenericOverrides = genericParameterOverrides;
+                    answer.copyKey              = key.text;
+                    answer.copyType             = instanceType;
                 }
                 for (const ConstasFrame &frame : constasFrames_) {
                     for (const auto &[name, value] : frame.values) {

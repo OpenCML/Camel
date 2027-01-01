@@ -3712,12 +3712,12 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             shown);
     };
     // The call's checker record. Where the record selected this declaration and kept the checked
-    // copy of the instance, the bindings it states are the bindings the instance is built from:
-    // the checker's fit bound them from the arguments, the expected position and the literals, and
-    // checked the instance's body at them. The binding plan below is kept for a call whose record
-    // states no bindings, a call whose selected instance has no checked copy (a resource-generic
-    // template, a form the checker leaves the builder to check), and a round the record has no
-    // answer for.
+    // copy of the instance, the identity it states is what the instance is built from: the whole
+    // bindings the copy walk bound (the resolver's, the enclosing instance's and the hidden
+    // callable-template bindings), the tuples its receiver parameters' generic function values
+    // take, and the key and concrete type the copy is kept under. The binding plan below is kept
+    // for a call whose record states no copy (a resource-generic template, a form the checker
+    // leaves the builder to check), and a round the record has no answer for.
     const GCT::TypedTree::TypedNode *const callTyped =
         call != nullptr ? typedRecordOf(call) : nullptr;
     const GCT::TypedTree::ResolutionRecord *const recorded =
@@ -3747,8 +3747,16 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                                                                      : recordedRound != nullptr);
     const type_bindings_t *recordedBindings = nullptr;
     if (recordedHere) {
-        recordedBindings =
-            recordedRound != nullptr ? &recordedRound->bindings : &recorded->bindings;
+        // The bindings the walk that made the record's copy bound, whole. A record made before
+        // the copy identity was recorded (no copy bindings) still states the resolver's bindings;
+        // a call that answers with a copy is held to the copy's identity below.
+        if (recordedRound != nullptr) {
+            recordedBindings = !recordedRound->copyBindings.empty() ? &recordedRound->copyBindings
+                                                                    : &recordedRound->bindings;
+        } else {
+            recordedBindings =
+                !recorded->copyBindings.empty() ? &recorded->copyBindings : &recorded->bindings;
+        }
     }
     // The checker's copy of the instance. A resource-generic template's record names the
     // declaration's body (the checker checks that body once; the builder makes the per-resource
@@ -3762,8 +3770,30 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                            ? recordedRound->checkedBody
                            : (recorded->instanceKey.empty() ? nullptr : recorded->checkedBody);
     }
-    bool recordedBindingsUsed = recordedHere && recordedBody != nullptr &&
-                                recordedBindings != nullptr && !recordedBindings->empty();
+    // A record that names a copy for this walk names the instance the builder builds: the
+    // bindings the copy was made at and the key and concrete type it is kept under. A record
+    // that carries the copy but not its identity does not say which instance the checker checked,
+    // and the builder does not bind the declaration again and choose another instance: that is
+    // the compiler's own error. (A round answer may name the declaration's body, which is not a
+    // copy and states no instance identity; only a copy is held to it.)
+    if (recordedHere && recordedBody != nullptr) {
+        const bool hasCopyIdentity =
+            recordedRound != nullptr
+                ? !recordedRound->copyBindings.empty() && !recordedRound->copyKey.empty() &&
+                      recordedRound->copyType != nullptr
+                : !recorded->copyBindings.empty() && !recorded->instanceKey.empty() &&
+                      recorded->instanceType != nullptr;
+        if (!hasCopyIdentity) {
+            reportInternalError(
+                call,
+                std::format(
+                    "the checker's record of the generic call to '{}' names a checked copy of the "
+                    "instance without the identity it was checked at",
+                    tmpl->name));
+        }
+    }
+    const bool recordedBindingsUsed = recordedHere && recordedBody != nullptr &&
+                                      recordedBindings != nullptr && !recordedBindings->empty();
     type_bindings_t bindings  = explicitTypes;
     boundSoFar                = &bindings;
     const std::function<bool(Type *, Type *)> bindEntering = [&](Type *pattern, Type *actual) {
@@ -3806,40 +3836,8 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         const TypeCode code = expr->data()->type()->code();
         return code != TypeCode::Ref && code != TypeCode::Void;
     };
-    // A binding the fill below rewrites takes a clause the checker's copy of the instance was not
-    // checked at: the copy's nodes, and every node the builder makes from their types, still name
-    // the open clause the record states. The instance is then the builder's own, built at the
-    // bindings the fill writes (the record still states the bindings; only the checked copy is
-    // requested at them), while an unfilled record still builds the copy the checker made.
-    bool recordedBindingsFilled = false;
     if (recordedBindingsUsed) {
         bindings = *recordedBindings;
-        // A function type the record states without a clause takes the clause the argument's
-        // actual type carries at the position that binds the variable: the same fill the
-        // builder's own binding path gets by binding from the actual type, so an instance made
-        // from the record and one made by the bindings alone have the same signature. A
-        // position still open stays open (a resource variable the call does not fix).
-        for (auto &entry : bindings) {
-            for (size_t i = 0; i < withCount + normCount; ++i) {
-                Type *pattern = patternAt(i);
-                Type *actual  = actualAt(i);
-                if (pattern == nullptr || actual == nullptr) {
-                    continue;
-                }
-                type_bindings_t fromActual;
-                if (!bindTypeVars(pattern, actual, fromActual)) {
-                    continue;
-                }
-                Type *published = findTypeBinding(fromActual, entry.first);
-                if (published == nullptr) {
-                    continue;
-                }
-                Type *filled           = recordedType(entry.second, published);
-                recordedBindingsFilled = recordedBindingsFilled || filled != entry.second;
-                entry.second           = filled;
-                break;
-            }
-        }
         // The arguments are still unified against the positions so two values that write different
         // resources are recorded and reported by this build: the record names the selected
         // declaration and its instance, and the conflict between the two values is this build's
@@ -4397,41 +4395,13 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     for (auto &entry : valueBindings) {
         bindings.push_back(std::move(entry));
     }
-    // The instance the record names, when the checker made its copy at the bindings this call
-    // builds: its key, its concrete type and its checked body are the checker's, and the builder
-    // builds that copy instead of computing its own key and asking the checker for another. A
-    // round's answer states the copy alone; the record's key and type stand for the last round
-    // walked. A binding the fill rewrote no longer binds the instance the copy was made at; the
-    // same holds where the record's bindings come from a later walk of the site than the copy
-    // does: the record's `bindings` are the last resolution's, while its key, type and copy were
-    // written by the walk that requested the instance (the checker walks a body again with the
-    // types the builder published). The copy answers this call only when the concrete type its
-    // own signature gives is the type these bindings make; otherwise the builder computes the
-    // key and the type from the bindings and asks the checker for the copy at them.
+    // The instance the record names. Its key, its concrete type, the bindings it was checked at
+    // and the tuples of its receiver parameters are the checker's: the builder builds that copy
+    // instead of computing its own key and asking the checker for another, and it does not fit
+    // the declaration again to decide which instance the copy answers. A round's answer states
+    // its own copy and identity (the record's own are the last round's).
+    const bool hasRecordedInstance = recordedBindingsUsed && recordedBody != nullptr;
     RecordedInstance recordedInstance;
-    bool hasRecordedInstance =
-        recordedBindingsUsed && recordedBody != nullptr && !recordedBindingsFilled;
-    if (hasRecordedInstance && recordedRound == nullptr) {
-        FunctionType *concrete = instantiateFunctionType(tmpl->funcType, bindings, &extents);
-        if (concrete != nullptr && !genericValueParameters.empty()) {
-            std::vector<std::pair<std::string, Type *>> overrides;
-            overrides.reserve(genericValueParameters.size());
-            for (const GenericValueParameter &parameter : genericValueParameters) {
-                overrides.emplace_back(parameter.name, parameter.parameterType);
-            }
-            concrete = withConcreteGenericValueParameters(concrete, overrides);
-        }
-        const FunctionType *recordedInstanceType =
-            recorded->instanceType != nullptr ? tt::as_ptr<FunctionType>(recorded->instanceType)
-                                              : nullptr;
-        // The checker records the instance's signature without the resource clauses a
-        // function-type binding carries: the pure clause of the binding is not part of the type
-        // the instance's declaration gives. What the bindings make has to agree with the
-        // recorded instance in its types alone.
-        hasRecordedInstance =
-            concrete != nullptr && recordedInstanceType != nullptr &&
-            camel::core::type::typeEqualsIgnoringResources(recordedInstanceType, concrete);
-    }
     if (hasRecordedInstance) {
         recordedInstance.body = recordedBody;
         if (recordedRound == nullptr) {
@@ -4439,6 +4409,13 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             recordedInstance.type = recorded->instanceType != nullptr
                                         ? tt::as_ptr<FunctionType>(recorded->instanceType)
                                         : nullptr;
+            recordedInstance.genericOverrides = recorded->copyGenericOverrides;
+        } else {
+            recordedInstance.key  = recordedRound->copyKey;
+            recordedInstance.type = recordedRound->copyType != nullptr
+                                        ? tt::as_ptr<FunctionType>(recordedRound->copyType)
+                                        : nullptr;
+            recordedInstance.genericOverrides = recordedRound->copyGenericOverrides;
         }
     }
     return instantiateGeneric(
@@ -5168,21 +5145,53 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             bindings.push_back(binding);
         }
     }
+    // The tuples a receiver parameter's generic function value takes in this instance: the
+    // checker's own when its copy is the instance, else the builder's reading of the passed
+    // value. The checker's tuples are part of the instance's identity; the builder takes them
+    // from the record instead of deriving the same values again.
+    const std::vector<std::pair<std::string, Type *>> *recordedOverrides =
+        recordedInstance != nullptr && !recordedInstance->genericOverrides.empty()
+            ? &recordedInstance->genericOverrides
+            : nullptr;
+    const auto valueOverrides = [&]() {
+        if (recordedOverrides != nullptr) {
+            return *recordedOverrides;
+        }
+        std::vector<std::pair<std::string, Type *>> overrides;
+        if (genericValueParameters != nullptr) {
+            overrides.reserve(genericValueParameters->size());
+            for (const GenericValueParameter &parameter : *genericValueParameters) {
+                overrides.emplace_back(parameter.name, parameter.parameterType);
+            }
+        }
+        return overrides;
+    };
     // All routes (inferred calls, function values and::<T>) enforce the same type rules.
     Type *concrete =
         substituteExtentValues(substituteFunctionType(tmpl->funcType, bindings), extents);
-    if (genericValueParameters != nullptr && !genericValueParameters->empty()) {
+    if (recordedOverrides != nullptr ||
+        (genericValueParameters != nullptr && !genericValueParameters->empty())) {
         // A receiver whose parameter is a generic function type: the parameter takes the tuple
         // of the passed template's bound `with` argument types in this instance. The hidden
         // binding the call added carries the template's identity in the key; the tuple is what
         // the checked copy and the graph of the instance both have at that position.
-        std::vector<std::pair<std::string, Type *>> overrides;
-        overrides.reserve(genericValueParameters->size());
-        for (const GenericValueParameter &parameter : *genericValueParameters) {
-            overrides.emplace_back(parameter.name, parameter.parameterType);
-        }
-        concrete =
-            withConcreteGenericValueParameters(tt::as_ptr<FunctionType>(concrete), overrides);
+        concrete = withConcreteGenericValueParameters(
+            tt::as_ptr<FunctionType>(concrete),
+            valueOverrides());
+    }
+    // The copy's concrete type is the type its bindings make: the record's identity names one
+    // instance, and a disagreement between the two answers is the compiler's own error, not a
+    // reason to build a different instance.
+    if (recordedInstance != nullptr && recordedInstance->type != nullptr && concrete != nullptr &&
+        !camel::core::type::typeEquals(recordedInstance->type, concrete)) {
+        reportInternalError(
+            call,
+            std::format(
+                "the checker's record of the instance of '{}' gives the type '{}' while the "
+                "bindings it states make '{}'",
+                tmpl->name,
+                recordedInstance->type->toString(),
+                concrete->toString()));
     }
     if (TupleType *repeated = findRepeatedMark(concrete)) {
         diags_->of(SemanticDiag::TaggedTypeNesting)
@@ -5665,14 +5674,11 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         // promise the source never made. The check reports it instead (`checkInferredResources`).
         camel::core::sem::ResourceSignature adopted;
         funcType = adoptCallbackClauses(funcType, bindings, &adopted);
-        if (genericValueParameters != nullptr && !genericValueParameters->empty()) {
-            std::vector<std::pair<std::string, Type *>> overrides;
-            overrides.reserve(genericValueParameters->size());
-            for (const GenericValueParameter &parameter : *genericValueParameters) {
-                overrides.emplace_back(parameter.name, parameter.parameterType);
-            }
-            funcType =
-                withConcreteGenericValueParameters(tt::as_ptr<FunctionType>(funcType), overrides);
+        if (recordedOverrides != nullptr ||
+            (genericValueParameters != nullptr && !genericValueParameters->empty())) {
+            funcType = withConcreteGenericValueParameters(
+                tt::as_ptr<FunctionType>(funcType),
+                valueOverrides());
         }
         if (adopted.mode == camel::core::sem::ResourceSignature::Mode::Concrete &&
             funcType->resources().mode == camel::core::sem::ResourceSignature::Mode::Concrete &&
