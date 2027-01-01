@@ -130,6 +130,8 @@ expect_output_contains = ["(12.0, 0)"]
 name = "loop_gradient.struct_weight"
 desc = "A loop that reads a struct weight in every round (`s * m.w + t` and `t + m.v`, two states with a tangent each, rounds decided by `s < limit`): the cotangent of `m` is a struct, the sum over the rounds of what each round sends to each member. The library's gradient is the engine's and a central difference's, member by member."
 case = "../../../cases/compile/transforms/loop_struct_weight_gradient.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_output_contains = ["fd_agrees=true true", "library_agrees=true true"]
 expect_output_not_contains = ["agrees=false"]
 
@@ -248,3 +250,12 @@ case = "../../../cases/compile/transforms/loop_collect_whole_no_state_library.cm
 expect_exit = 1
 expect_refusal = ["jvp cause=body"]
 expect_output_contains = ["loop_collect_only_index value=46.0", "fd_agrees=true", "jvp cannot differentiate through a loop that reads a value the lift could not make"]
+
+[[tests]]
+name = "loop_gradient.recursion_with_loop_calls_differentiable"
+desc = "An ordinary loop inside a self-recursive function that calls a differentiable function: `accumulate(x, n) = base + total`, where `base = x * accumulate(x, n - 1)` is the recursion and `total` is a loop over `[1.0, 2.0, 3.0]` whose round calls the differentiable `bump(t) = t * t` at `x * k`, both read on the exit chain after the recursion's branch. The loop is an outer loop of the cut and its round's call to `bump` is a known differentiable function whose linear half the round's tape carries; the recursive call is the cut's own forward and backward half, not a call through the graph's function parameter. With `T(x) = 14 x^2`, `A(x, 0) = x + T(x)` and `A(x, n) = x * A(x, n - 1) + T(x)`, so `A(x, 2) = 14 x^4 + 15 x^3 + 14 x^2`: `A(2, 2) = 400`, `A'(2) = 684`."
+case = "../../../cases/compile/transforms/recursion_with_loop_gradient.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_output_contains = ["400.0", "(684.0, 0)"]
+expect_output_not_contains = ["split has no rule for this function", "does not carry the linear half", "split does not build this function"]

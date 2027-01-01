@@ -3698,6 +3698,97 @@ std::vector<rt::GCGraph *> pairCalleesOnValueChain(
     return pairCalleesOnValueChainFrom(graph, program, context, answerHalves.forward);
 }
 
+/// Whether the graph reads a lifted closure over moving captures: a `Bind` whose code is a lifted
+/// graph and whose captures are its context inputs. Such a graph is cut in the source world, and
+/// every lifted function value its forward half reads is reduced to the source-world value it lifts
+/// (`split_internal.h#Half::reducesFunctions`, `#Half::copySourceWorldFunction`). A graph with no
+/// such closure keeps its lifted function values lifted, so every call it makes to a cut callee has
+/// to be asked whether the argument it passes is one the callee's forward half can take.
+bool readsLiftedClosure(const rt::GCGraph &graph, const rt::Program *program) {
+    const size_t count = graph.nodeCount();
+    for (gc_node_ref_t ref = 0; ref < count; ++ref) {
+        const rt::GCNode *node = graph.node(ref);
+        if (node == nullptr || node->kind != rt::GCNodeKind::Bind) {
+            continue;
+        }
+        const rt::GCGraph *code = nullptr;
+        if (program != nullptr) {
+            if (const auto bound = rt::bindOf(graph, ref)) {
+                code = program->graph(bound->target);
+            }
+        }
+        if (code == nullptr) {
+            code = calleeGraphOf(graph, program, ref);
+        }
+        if (code == nullptr || !rt::isValid(code->lineage())) {
+            continue;
+        }
+        if (!graph.view().inputs(ref, camel::graph::PortGroup::Context).empty()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Whether the calls this graph makes to `callee` pass a **function value that cannot be reduced
+/// back to the source function**: a lifted function value where the callee's forward half takes
+/// the source-world function. The forward half answers the source-world value, so its parameters
+/// are the source's own types (`splitHalvesWith` types them with `sourceValueTypeAt`); a lifted
+/// function value is taken only when `Half::copySourceWorldFunction` reduced it, which a graph that
+/// reads no lifted closure does not do. A call that would hand the lifted self to the forward half
+/// is a call this cut has no rule for -- not a graph with an argument of the wrong type.
+bool callPassesUnreducedFunction(
+    const rt::GCGraph &graph, const rt::Program *program, const rt::GCGraph *callee,
+    const camel::core::type::FunctionType *forwardType) {
+    if (callee == nullptr || callee->funcType() == nullptr || forwardType == nullptr) {
+        return false;
+    }
+    const std::vector<size_t> valuePorts = valuePortsOf(callee->funcType());
+    const size_t count                   = graph.nodeCount();
+    for (gc_node_ref_t ref = 0; ref < count; ++ref) {
+        const rt::GCNode *node = graph.node(ref);
+        if (node == nullptr ||
+            (node->kind != rt::GCNodeKind::Func && node->kind != rt::GCNodeKind::Call)) {
+            continue;
+        }
+        const rt::GCGraph *called = calleeGraphOf(graph, program, ref);
+        if (called == nullptr || called->id() != callee->id()) {
+            continue;
+        }
+        const std::vector<gc_node_ref_t> inputs = dataInputsOf(graph.view(), ref);
+        const auto unhanded                     = [&](gc_node_ref_t input, const Type *parameter) {
+            if (input >= graph.nodeCount() || parameter == nullptr ||
+                parameter->code() != camel::core::type::TypeCode::Function) {
+                return false;
+            }
+            const rt::GCNode *argument = graph.node(input);
+            const Type *argumentType   = argument != nullptr ? argument->dataType() : nullptr;
+            if (argumentType == nullptr ||
+                argumentType->code() != camel::core::type::TypeCode::Function) {
+                return false;
+            }
+            return isLiftedCalleeType(
+                       tt::as_ptr<camel::core::type::FunctionType>(
+                           const_cast<Type *>(argumentType))) &&
+                   !isLiftedCalleeType(
+                       tt::as_ptr<camel::core::type::FunctionType>(const_cast<Type *>(parameter)));
+        };
+        for (size_t at = 0; at < valuePorts.size() && at < forwardType->normTypesCount(); ++at) {
+            const size_t port = valuePorts[at];
+            if (port < inputs.size() && unhanded(inputs[port], forwardType->normTypeAt(at))) {
+                return true;
+            }
+        }
+        const std::vector<gc_node_ref_t> carries = callCarriesOf(graph, ref);
+        for (size_t at = 0; at < carries.size() && at < forwardType->withTypesCount(); ++at) {
+            if (unhanded(carries[at], forwardType->withTypeAt(at))) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 /// The pair-answering callees whose cuts this cut's forward half needs, each with its own cut in
 /// `cuts`: the calls found by walking the value chain from `roots` (a straight body's exit's value
 /// members, or a branch's forward roots) and then the calls each callee's own forward half needs.
@@ -3739,6 +3830,11 @@ std::optional<SplitGraph> collectCalleeCuts(
         const std::vector<rt::GCGraph *> callees =
             at == 0 ? pairCalleesOnValueChainFrom(*pending[at], program, context.get(), roots)
                     : pairCalleesOnValueChain(*pending[at], program, context.get());
+        // A graph that reads a lifted closure is cut in the source world, where the forward half
+        // reduces every lifted function value to the source function the lift consumed. A graph
+        // with no such closure keeps them lifted: a call it makes to a cut callee that passes one
+        // as a source-world parameter is a call the cut has no rule for.
+        const bool reducesFunctionsHere = readsLiftedClosure(*pending[at], program);
         for (const auto *callee : callees) {
             if (callee == nullptr || cuts.find(callee->id()) != cuts.end()) {
                 continue;
@@ -3778,6 +3874,17 @@ std::optional<SplitGraph> collectCalleeCuts(
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Callee) << " (the forward "
                    << "half of `" << callee->name() << "` declares no exit type)\n";
+                noteRefusal(RefusalReading("split", function->name(), RefusalCause::Callee));
+                return SplitGraph{};
+            }
+            if (!reducesFunctionsHere &&
+                callPassesUnreducedFunction(*pending[at], program, callee, member.forwardType)) {
+                os << "REINTERP split function=" << function->name()
+                   << " skip=" << refusalCauseName(RefusalCause::Callee) << " (the call of `"
+                   << callee->name() << "` passes a function value the forward half cannot reduce "
+                   << "to the source function, while the callee's forward half takes the "
+                      "source-world "
+                   << "function)\n";
                 noteRefusal(RefusalReading("split", function->name(), RefusalCause::Callee));
                 return SplitGraph{};
             }
@@ -4877,6 +4984,22 @@ SplitGraph cutBranchGraph(
     // backward half picks the same arm by reading it (design 4.2) and carries nothing the tag
     // derives.
     std::vector<Residual> cuts;
+    // The linear half of a call whose tangent a half reads across the cut, or null after refusing
+    // by name. This is the one judgment the two places below ask: the calls the arms read a tangent
+    // of (`armPlan.linearOutside`) and the calls the walk of the outer loops' tangent chain reads.
+    // A call that answers the pair has a linear half by its callee's signature; a call with none is
+    // not a value the backward half can rebuild from a residual, so the cut refuses it instead of
+    // dropping the call and walking past the read.
+    const auto linearHalfOf = [&](gc_node_ref_t call, std::string_view where) -> Type * {
+        Type *linType = linearHalfTypeOf(*function, program, call);
+        if (linType == nullptr) {
+            os << "REINTERP split function=" << function->name()
+               << " skip=" << refusalCauseName(RefusalCause::Residual) << " (a call the " << where
+               << " reads has no linear half)\n";
+            noteRefusal(RefusalReading("split", function->name(), RefusalCause::Residual));
+        }
+        return linType;
+    };
     const std::span<const gc_node_ref_t> sourcePorts = function->normPorts();
     // The value half, one residual per parameter in the parameters' order: the lift writes all the
     // values and then one tangent slot each (`jvpSignature`), so the values are the first half of
@@ -4926,12 +5049,8 @@ SplitGraph cutBranchGraph(
             // The arms read the tangent of a call made before the branch. The call answers the
             // pair, so what crosses is its linear half -- the second component the forward half
             // reads off the call -- and the backward arms call it with their own tangents.
-            Type *linType = linearHalfTypeOf(*function, program, outer);
+            Type *linType = linearHalfOf(outer, "arms");
             if (linType == nullptr) {
-                os << "REINTERP split function=" << function->name()
-                   << " skip=" << refusalCauseName(RefusalCause::Residual)
-                   << " (a call the arms read has no linear half)\n";
-                noteRefusal(RefusalReading("split", function->name(), RefusalCause::Residual));
                 return built;
             }
             Residual one;
@@ -5066,6 +5185,101 @@ SplitGraph cutBranchGraph(
         }
         mergeLoopResiduals(outerLoops, cuts, loopTapeAt);
     }
+    // A value the backward half rebuilds from an outer loop's tangent chain -- outside the loop's
+    // own body -- can be a branch the arms never name: the tangent of the next loop's iterable
+    // (`xs = rounds->last_or<seed>` hands the backward round the tangent `xs` carries, not a value
+    // an arm reads). The backward half's walk reaches that branch and asks for its enum, so the cut
+    // carries it the way `residualsOf` carries a branch the tangent side of a straight body reads:
+    // the enum the forward branch makes, with what its arms read from outside itself walked beside
+    // it. Only the graph's own region is stepped -- inside a loop body the loop's tape carries the
+    // enum, inside an arm the branch's; a value of a loop's own closure is the loop's residual.
+    {
+        std::vector<gc_node_ref_t> stack;
+        for (const LoopCut &cut : outerLoops.cuts) {
+            for (gc_node_ref_t outside : cut.tangentOutside) {
+                stack.push_back(outside);
+            }
+            if (cut.tangentIterable != rt::kInvalidNodeRef) {
+                stack.push_back(cut.tangentIterable);
+            }
+            for (size_t j : cut.paired) {
+                stack.push_back(cut.states[j].initialTangent);
+            }
+        }
+        std::unordered_set<gc_node_ref_t> visited;
+        const auto carried = [&cuts](gc_node_ref_t node) {
+            return std::any_of(cuts.begin(), cuts.end(), [node](const Residual &known) {
+                return known.node == node;
+            });
+        };
+        while (!stack.empty()) {
+            const gc_node_ref_t ref = stack.back();
+            stack.pop_back();
+            if (ref >= function->nodeCount() || function->node(ref) == nullptr ||
+                function->nodeRegion(ref) != 0 || !visited.insert(ref).second) {
+                continue;
+            }
+            const rt::GCNodeKind kind = function->node(ref)->kind;
+            if (kind == rt::GCNodeKind::Port || kind == rt::GCNodeKind::Data ||
+                kind == rt::GCNodeKind::Loop) {
+                continue;
+            }
+            if (const gc_node_ref_t call = pairTangentReadOf(*function, program, ref);
+                call != rt::kInvalidNodeRef) {
+                // The tangent of a call that answers the pair: what the second half reads there is
+                // the call's linear half, so the cut carries it the way it carries one before the
+                // arms (`armPlan.linearOutside`). A call with no linear half refuses here too, by
+                // the same judgment: the read is not a residual the backward half could rebuild by
+                // walking the call's inputs.
+                Type *linType = linearHalfOf(call, "tangent side");
+                if (linType == nullptr) {
+                    return built;
+                }
+                if (!carried(call)) {
+                    Residual one;
+                    one.node       = call;
+                    one.parameter  = Residual::kNotAParameter;
+                    one.linearHalf = true;
+                    one.type       = linType;
+                    cuts.push_back(one);
+                }
+                continue;
+            }
+            if (function->view().isBranchValue(ref)) {
+                BranchPlan plan;
+                std::string planWhy;
+                if (!planBranch(function, program, ref, plan, planWhy)) {
+                    os << "REINTERP split function=" << function->name()
+                       << " skip=" << refusalCauseName(RefusalCause::Branch)
+                       << " (a branch the backward half reads is not one the cut can carry: "
+                       << planWhy << ")\n";
+                    noteRefusal(RefusalReading("split", function->name(), RefusalCause::Branch));
+                    return built;
+                }
+                if (plan.shape == BranchShape::Pure) {
+                    for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
+                        stack.push_back(input);
+                    }
+                    continue;
+                }
+                if (!carried(ref)) {
+                    Residual one;
+                    one.node      = ref;
+                    one.parameter = Residual::kNotAParameter;
+                    one.branch    = true;
+                    one.type      = plan.residualType;
+                    cuts.push_back(one);
+                }
+                for (gc_node_ref_t outside : plan.outside) {
+                    stack.push_back(outside);
+                }
+                continue;
+            }
+            for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
+                stack.push_back(input);
+            }
+        }
+    }
     std::vector<Type *> cutTypes;
     cutTypes.reserve(cuts.size());
     for (const Residual &one : cuts) {
@@ -5178,6 +5392,14 @@ SplitGraph cutBranchGraph(
     }
     for (gc_node_ref_t outside : armPlan.outside) {
         addBranchRoot(outside);
+    }
+    // The residuals the outer loops' tangent chains put in the cut: a call whose linear half
+    // crosses is a call this forward half copies, and a branch that crosses as an enum has what its
+    // arms read copied, so their roots join the walk the arms' roots already are.
+    for (const Residual &one : cuts) {
+        if (one.node != rt::kInvalidNodeRef && (one.linearHalf || one.branch)) {
+            addBranchRoot(one.node);
+        }
     }
     // The callee cuts this branch's forward half needs, rooted at those nodes; the programs they
     // stand on are adopted below so a call this forward half writes resolves at run time.

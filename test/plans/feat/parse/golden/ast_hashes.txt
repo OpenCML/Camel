@@ -2940,6 +2940,7 @@ f3155ad7468e0e86 ok test/cases/compile/transforms/pow_gradient_through_the_libra
 348e1d8439b1b42e ok test/cases/compile/transforms/recursion_not_in_tail_position.cml
 45e8d0633946deed ok test/cases/compile/transforms/recursion_refused_mutual.cml
 09a9c05b8464adca ok test/cases/compile/transforms/recursion_refused_two_calls.cml
+6a38a31f1167666a ok test/cases/compile/transforms/recursion_with_loop_gradient.cml
 d62a827719934717 ok test/cases/compile/transforms/refuse_each_arrived_jvp.cml
 78945f6932b9a75b ok test/cases/compile/transforms/refuse_each_arrived_vjp.cml
 de0fa91e1afc5d65 ok test/cases/compile/transforms/refuse_each_arrived_vmap.cml
