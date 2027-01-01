@@ -525,3 +525,6 @@
 - **1431（P88）+ 1432（P192）**：rule-engine-b 改接 1431（1299 停、1284 余项退回排队）；P192 并入 1431：effect_analysis.cpp 两处"命中/占位无摘要=读写一切"收一处 + 计数读数（1370 落地后应为 0）。先交设计。
 - **1434（P158）**：从 defects 1433 重开（见 defects 同日条）；lane-fact-query 接。
 - **D-0101-62**：1371 修在实例化、不动内核；1430 先查右侧是否也丢实参；1367 选 B 按构造拆笔绿一笔合一笔；1401+1413 照现状收。
+## 2027-01-01T22:20+08:00 1431 设计已交（rule-engine-b）；四问默认
+- 设计要点：删 `EffectAnalysis` 的 `settleEffects`/`graphIsEffectful`/`effectfulGraphs_`/`isEffectNode`/`writesForRegionOf`/`calleeIsFreelyArranged`/`CompilerChainReader`/`callIsChainStatement` 的建图器走查与 memo；`core.effects` 改为图级一次走查（栈上回边→`mayNotTerminate`，SCC 答案与问谁/体次序无关，按图身份+修订号存、印章失效）；链位改用 `facts::isChainStatement`+就绪闸（`BodyState != Built` 当解析不到=占链位）；`core.arrangeable` 对 Call/Func 按被调者事实答、第五项扩成"任一节点足迹写（含调用足迹）"；`core.arrangeable` 版本+1、facts 快照 golden 按 R29。**消失的顺序边**：逐值 `core.arrangeable` 已判可自由安排、今天因"有声明访问短路/调用恒真"拿到边的节点（只读未写句柄的算子、纯被调调用、经它们挂边的区域所有者）；写/外部/可能故障/不终止/声明超界/GATE 不消失。估计净 −300~−450。
+- 我给的默认（已报决策者）：1 是（调用由事实层按被调者答，audit 3.4 第三份答案消失）；2 待裁（A 扩记录同答最全 vs B 按 `freelyArranged` 不动缓存格式、已知差单列）——先做不依赖记录格式的部分；3 是（`EffectSummary.pure()`=external||writesVariables，诊断增量逐条归因）；4 是（第五项走 GraphAccess/ResourceOwner 读节点足迹）。

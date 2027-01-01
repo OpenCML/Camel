@@ -54,3 +54,8 @@ done = "`d.exit`/`d.ports` 读写与块头 `=> T` 写入生效，新例与期望
 id = "C-1216-1430"
 do = "泛型具名被调方的规则头：`rule collect_args::<T>(x: T) { twice(x) => x + 1 }`（`func twice::<T>`）实例化后 lhs 值结点是裸 `Func`（0 入边）非 Call → `SideReader::term()` 拒；rule 侧模板 funcType 无 exit；先写红例；修成调用被实例化函数或按名拒单列。"
 done = "红例在案；修成实例化调用或按名拒单列；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1435"
+do = "给语言加 tuple spread：(a, ...xs) 语法（parser）、GCT/GIR 构建（visitTupleData 认 SpreadArg）、含包 tuple 字面量类型检查（(int, ...P)）、规则管线 tuple 根/内层 tuple 例；现况 (a, ...xs) 直接语法错。拆自 1371/D-191① ① 的 tuple 位置。"
+done = "tuple 根规则与 inner tuple 例（零/一/三个）四后端绿；与 graph.cn.md 3.1 对齐；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"

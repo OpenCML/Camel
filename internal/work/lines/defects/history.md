@@ -1239,3 +1239,7 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-01T22:08+08:00 1398 交回（批二十一候选）；boxOf 转竞争查
 - 1398 交回 `84e226e351`（详见 frontend-dedup 同日条）；进批前换底到批二十落点重取点名/`-Changed`。
 - kernel-tidy 转查 boxOf 竞争：prl `write_through_parameter` 优化后两调用间先后边是否还在、状态单元是否两 worker 共用/写后读；确认缺边则与 1385 同族，报决策者。
+## 2027-01-01T22:20+08:00 1422 交回（完整，批二十一候选）；开 1436（count GC 退出 SIGSEGV 旧有）
+- **1422 交回**（lane-refcount-c1b，收尾即停）：枝 `lane/C-1216-1422-debug-loop-slot`@`61c0f0ac83`（底 `128b8ccbdd`；只 `src/stdlib/std/exec/include/camel/execute/loop_frame.h` +9/−7）；交付且 stateComponents 时状态元组放 `roundValueSlot`、`stateSlot` 留给交付流 recipe；Debug 整份 `loop_collect_copy` 7/7（run `20270101_214806_41936_p6xc`）；四后端探针 4/4（run `20270101_220206_42980_bqvp`）；Release `-Changed` 2213=2190/0/23 NEW 0（run `20270101_220331_28748_ormo`，base 128b8ccbdd）；guards 0、traces 0、AST pass、树净、merge-tree rc0（对 `48e6b0c848` 树 `1fba622711`）；R29 无改期望；R30 未动 compile。→ **批二十一候选**。
+- **开 `C-1216-1436`**（defects，unowned，旧有、不挡 434）：`--gc kind=count --gc-check counts` 对 `loop_collect_copy` 四后端退出 SIGSEGV（stdout 已出完；plain `--gc kind=count` 4/4 PASS；旧保留 `650fb5acd4` 同崩 `checkCountsAtExit→markPhase→RootHandle::trace→markObject`）→ 非 1422 引入。
+- 1422 备注：`docs/internals/exec-relation.cn.md` 第 5 节"留在状态槽"泛称未改（doc-only 另笔）。
