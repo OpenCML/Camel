@@ -11,6 +11,7 @@
 #include "pullback.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/derivative.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/error/runtime.h"
@@ -235,7 +236,9 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
     // tables those calls resolve in -- not every graph the program happens to hold.
     const camel::runtime::GCGraph *graph = function->graph();
     const camel::runtime::Program *owner =
-        ctx.programOfRuntimeGraphForFacts(*graph, function->envTable());
+        camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+            *graph,
+            function->envTable());
     camel::runtime::requireSingleWriting(*function, ctx, withValue ? "with_grad" : "grad");
     // The derivative carries a delivered loop's sequence itself: its run of the states after each
     // round is read by `last`, `collect` and `fold`, not only by the terminal readers. A loop that

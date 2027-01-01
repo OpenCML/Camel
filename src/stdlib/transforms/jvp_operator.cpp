@@ -25,6 +25,7 @@
 #include "transpose_operator.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/derivative.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
@@ -279,7 +280,9 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                                              ? liftSignature(code->funcType(), movingWith)
                                              : nullptr;
         const camel::runtime::Program *owner =
-            ctx.programOfRuntimeGraphForFacts(*operand, function->envTable());
+            camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+                *operand,
+                function->envTable());
         PrimalClosure opened;
         if (code != nullptr && (sourceTable != nullptr || owner != nullptr)) {
             openPrimalClosure(opened, *function, ctx, source, owner);
@@ -451,7 +454,9 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         ctx,
         source,
         lifted->graph() != nullptr
-            ? ctx.programOfRuntimeGraphForFacts(*lifted->graph(), lifted->envTable())
+            ? camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+                  *lifted->graph(),
+                  lifted->envTable())
             : nullptr);
     // The source graph and the table it is read in come from the one walk over the value's
     // closure, or, for a source only the value's program holds, from that program and the table it
@@ -591,7 +596,9 @@ slot_t liftFunctionOperatorKernel(
         ctx,
         source,
         lifted->graph() != nullptr
-            ? ctx.programOfRuntimeGraphForFacts(*lifted->graph(), lifted->envTable())
+            ? camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+                  *lifted->graph(),
+                  lifted->envTable())
             : nullptr);
     // The source graph and the table it is read in come from the one walk over the value's
     // closure, or, for a source only the value's program holds, from that program and the table it

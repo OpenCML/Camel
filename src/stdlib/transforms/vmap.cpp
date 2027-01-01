@@ -3,6 +3,7 @@
 
 #include "vmap.h"
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
@@ -2516,7 +2517,9 @@ VmapGraph buildVmapGraph(
     return buildVmapGraphInProgram(
         context,
         function != nullptr && function->graph() != nullptr
-            ? context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable())
+            ? camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
+                  *function->graph(),
+                  function->envTable())
             : nullptr,
         function != nullptr ? function->graph() : nullptr,
         captured,

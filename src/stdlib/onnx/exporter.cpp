@@ -21,6 +21,7 @@
 #include "lowering.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/node_attrs.h"
@@ -230,7 +231,8 @@ bool typeHasNoFields(type::Type *ty) {
 
 /// The program that holds `g`: a graph being exported is always one of the context's.
 const camel::runtime::Program &programOf(core::context::Context &ctx, const GCGraph *g) {
-    const camel::runtime::Program *program = ctx.programOfRuntimeGraph(*g);
+    const camel::runtime::Program *program =
+        camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraph(*g);
     if (program == nullptr) {
         throw std::logic_error("the ONNX export met a graph that belongs to no program");
     }
@@ -6300,7 +6302,8 @@ const camel::runtime::Program *simplifyFully(
     const auto expandedFunction = [&](const camel::runtime::Program *base) {
         const Function *result = MacroRewritePass(context).apply(base, log);
         return result != nullptr && result->graph() != nullptr
-                   ? context->programOfRuntimeGraph(*result->graph())
+                   ? camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraph(
+                         *result->graph())
                    : nullptr;
     };
     program = expandedFunction(program);
@@ -6446,7 +6449,8 @@ Model exportBound(
         // transform read before it staged its result, and its table would resolve the function's
         // captured function values to those stale versions. A graph no program owns, and the
         // value's closure otherwise, is read from the value's own graph and table.
-        const camel::runtime::Program *owner = ctx.programOfRuntimeGraph(*graph);
+        const camel::runtime::Program *owner =
+            camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraph(*graph);
         const bool ownerHoldsGraph =
             owner != nullptr && owner->owns(graph->id()) && owner->graph(graph->id()) == graph;
         camel::runtime::RuntimeGraphDraftSession session =

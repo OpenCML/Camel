@@ -3,6 +3,7 @@
 
 #include "jvp.h"
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/runtime/branch_draft.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/graph.h"
@@ -1357,9 +1358,9 @@ struct JvpLift {
     /// belongs to names it.
     const camel::runtime::Program *programOfGraph() const {
         if (codeValue != nullptr && codeValue->graph() != nullptr && context != nullptr) {
-            if (const camel::runtime::Program *owner = context->programOfRuntimeGraphForFacts(
-                    *codeValue->graph(),
-                    codeValue->envTable());
+            if (const camel::runtime::Program *owner =
+                    camel::core::context::ContextRuntimeFacts(*context)
+                        .programOfRuntimeGraphForFacts(*codeValue->graph(), codeValue->envTable());
                 owner != nullptr) {
                 return owner;
             }
@@ -3279,9 +3280,10 @@ struct JvpLift {
                 bool calleeLiftOk       = false;
                 const auto liftPrepared = [&](const ::Function *prepared) -> JvpGraph {
                     const rt::Program *const specializedProgram =
-                        state.context->programOfRuntimeGraphForFacts(
-                            *prepared->graph(),
-                            prepared->envTable());
+                        camel::core::context::ContextRuntimeFacts(*state.context)
+                            .programOfRuntimeGraphForFacts(
+                                *prepared->graph(),
+                                prepared->envTable());
                     if (specializedProgram == nullptr) {
                         return JvpGraph{};
                     }
@@ -5325,8 +5327,11 @@ JvpLift::liftedCapturedFunction(const ::Function *member, Type *type, uint32_t w
     // names: its calls and the closed-over function values a BIND in it names resolve there, not
     // in the program this lift started in. Without that program the code cannot be lifted by name.
     const camel::runtime::Program *codeProgram =
-        context != nullptr ? context->programOfRuntimeGraphForFacts(*code, member->envTable())
-                           : nullptr;
+        context != nullptr
+            ? camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
+                  *code,
+                  member->envTable())
+            : nullptr;
     if (codeProgram == nullptr) {
         return std::nullopt;
     }
@@ -10322,9 +10327,9 @@ bool liftGraph(
     // in. The rule graph and the family stay the build own (`state.program()`).
     const camel::runtime::Program *ownProgram = state.program();
     if (codeValue != nullptr && codeValue->graph() != nullptr && state.context != nullptr) {
-        if (const camel::runtime::Program *owner = state.context->programOfRuntimeGraphForFacts(
-                *codeValue->graph(),
-                codeValue->envTable());
+        if (const camel::runtime::Program *owner =
+                camel::core::context::ContextRuntimeFacts(*state.context)
+                    .programOfRuntimeGraphForFacts(*codeValue->graph(), codeValue->envTable());
             owner != nullptr) {
             ownProgram = owner;
         }
@@ -10777,7 +10782,9 @@ JvpGraph buildJvpGraph(
         camel::runtime::GraphDraftGroup group(
             context,
             prepared,
-            context->programOfRuntimeGraphForFacts(*prepared->graph(), prepared->envTable()));
+            camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
+                *prepared->graph(),
+                prepared->envTable()));
         return buildJvpGraphInGroup(
             context,
             group,
@@ -10813,7 +10820,9 @@ JvpGraph buildJvpBoundaryGraph(
         camel::runtime::GraphDraftGroup group(
             context,
             prepared,
-            context->programOfRuntimeGraphForFacts(*prepared->graph(), prepared->envTable()));
+            camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
+                *prepared->graph(),
+                prepared->envTable()));
         return buildJvpGraphInGroup(
             context,
             group,

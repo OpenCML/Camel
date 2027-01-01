@@ -18,6 +18,7 @@
 
 #include "camel/compile/gir/encode.h"
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/tuple.h"
 #include "camel/core/data/primary.h"
@@ -306,7 +307,7 @@ void publish(
     }
     // The graphs an instance is made of are the context's from here on, like the definition
     // graphs of an operator: nothing of the pass that asked for them is left in them.
-    context.pinRuntimeProgram(program);
+    camel::core::context::ContextRuntimeFacts(context).pinRuntimeProgram(program);
     if (homeTable == nullptr && owner != nullptr) {
         // The program that runs the rule may use a module it did not compile itself, as a pass
         // uses the standard rules library. Its own instance program still gets the tables of the

@@ -1125,9 +1125,9 @@ void computeAll(
  * `Status::Revalidated`).
  *
  * `callee` is the owner's answer to "which graph does this call reach", by identity. The context
- * passes its runtime graph manager's (`Context::programOfRuntimeGraph` + `Program::calleeOf`);
- * a store made without one is narrower, and the one fact that walks calls reports that it cannot
- * rather than guessing (facts.cpp, ArrangeWalk).
+ * passes its runtime graph manager's (`ContextRuntimeFacts::programOfRuntimeGraph` +
+ * `Program::calleeOf`); a store made without one is narrower, and the one fact that walks calls
+ * reports that it cannot rather than guessing (facts.cpp, ArrangeWalk).
  *
  * `functionBinding` is the owner's function value/environment table binding, an opaque token the
  * facts layer only forwards to computations registered by that owner. The interface names neither

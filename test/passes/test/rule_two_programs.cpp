@@ -21,6 +21,7 @@
 
 #include "camel/compile/gir/rule_templates.h"
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/mm.h"
 #include "camel/core/module/compiler_service.h"
@@ -134,7 +135,7 @@ const Function *RuleTwoProgramsTestPass::apply(const Program *program, std::ostr
 
     Program *first = context_->reserveProgram();
     loader->encodeProgram(root, *module, *first, true, programAssembly);
-    context_->pinRuntimeProgram(first);
+    camel::core::context::ContextRuntimeFacts(*context_).pinRuntimeProgram(first);
     Program *second = context_->reserveProgram();
     loader->encodeProgram(root, *module, *second, true, programAssembly);
     for (GCGraph *graph : second->graphs()) {
@@ -143,7 +144,7 @@ const Function *RuleTwoProgramsTestPass::apply(const Program *program, std::ostr
         }
     }
     camel::runtime::ProgramGraphHold(*second).recordMadeCommit();
-    context_->pinRuntimeProgram(second);
+    camel::core::context::ContextRuntimeFacts(*context_).pinRuntimeProgram(second);
     // The two programs are this pass's reservations: settle them so that the second, the one the
     // pass hands on, is the reservation the pipeline keeps and the first can be released below.
     context_->settleRuntimeGraphs(second);
@@ -175,7 +176,7 @@ const Function *RuleTwoProgramsTestPass::apply(const Program *program, std::ostr
     const std::unordered_set<const GCGraph *> firstGraphs = graphsOf(*first);
     const std::unordered_set<const GCGraph *> secondGraphs = graphsOf(*second);
 
-    context_->unpinRuntimeProgram(first);
+    camel::core::context::ContextRuntimeFacts(*context_).unpinRuntimeProgram(first);
     context_->collectRuntimeGraphs();
     const bool firstAlive =
         camel::core::mm::graphSpace().isAllocated(const_cast<Program *>(first));
@@ -201,7 +202,7 @@ const Function *RuleTwoProgramsTestPass::apply(const Program *program, std::ostr
         // by identity and the program that attached their set, not by address.)
         secondOwn = secondInstanceTable != nullptr &&
                     secondInstanceTable != firstTable &&
-                    context_->programOfEnvTable(secondInstanceTable) == secondInstance->program;
+                    camel::core::context::ContextRuntimeFacts(*context_).programOfEnvTable(secondInstanceTable) == secondInstance->program;
         firstUsed = secondInstanceTable == firstTable;
         for (const EnvTable *table : secondInstance->program->envTables()->all()) {
             if (table == nullptr) {
@@ -225,7 +226,7 @@ const Function *RuleTwoProgramsTestPass::apply(const Program *program, std::ostr
     }
     // The second program's entry is handed on: the pipeline runs the rule in this program, whose
     // tables and instances are its own.
-    context_->noteFactsRuntimeProgram(second);
+    camel::core::context::ContextRuntimeFacts(*context_).noteFactsRuntimeProgram(second);
     return passResultFunction(second);
 }
 

@@ -4,6 +4,7 @@
 // Partition the dependency DAG using placement facts and the compiler's lowering checks.
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"
@@ -861,7 +862,9 @@ std::string inspectRegions(
     camel::runtime::GraphDraftGroup closure(
         context,
         &function,
-        context->programOfRuntimeGraphForFacts(*function.graph(), function.envTable()));
+        camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
+            *function.graph(),
+            function.envTable()));
     const auto owner = rt::frozenResourceOwner(*closure.program());
     const GpuScopes scopes(owner);
     std::ostringstream out;
@@ -886,10 +889,11 @@ std::string inspectRegions(
         camel::runtime::GraphDraftGroup segmentClosure(
             context,
             segment.graph,
-            segment.graph->graph() != nullptr ? context->programOfRuntimeGraphForFacts(
-                                                    *segment.graph->graph(),
-                                                    segment.graph->envTable())
-                                              : nullptr);
+            segment.graph->graph() != nullptr
+                ? camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
+                      *segment.graph->graph(),
+                      segment.graph->envTable())
+                : nullptr);
         const auto segmentOwner = rt::frozenResourceOwner(*segmentClosure.program());
         writeAnalysis(
             out,

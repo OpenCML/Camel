@@ -4,6 +4,7 @@
 #include "handle.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/resource_semantics.h"
@@ -555,12 +556,15 @@ bool Handle::equals(const rtdata::Object *other, const Type *type, bool deep) co
         const camel::runtime::EnvTable *table = function->envTable();
         const auto *context = closure != nullptr ? closure->context().get() : nullptr;
         if (table != nullptr && context != nullptr) {
-            if (const Program *owner = context->programOfEnvTable(table); owner != nullptr) {
+            if (const Program *owner =
+                    camel::core::context::ContextRuntimeFacts(*context).programOfEnvTable(table);
+                owner != nullptr) {
                 return owner;
             }
         }
         if (function->graph() != nullptr && context != nullptr) {
-            return context->programOfRuntimeGraphForFacts(*function->graph(), table, false);
+            return camel::core::context::ContextRuntimeFacts(*context)
+                .programOfRuntimeGraphForFacts(*function->graph(), table, false);
         }
         return nullptr;
     };

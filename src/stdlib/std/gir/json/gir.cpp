@@ -5,6 +5,7 @@
 
 #include "camel/passes/trans/json/gir.h"
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/resource_semantics.h"
@@ -158,7 +159,9 @@ std::string dumpJsonRuntimeGraph(
     GCGraph *root, const camel::core::context::context_ptr_t &ctx, const JsonGirOptions &options) {
     if (!root || !root->hasNodePayload())
         return {};
-    const Program *program = ctx ? ctx->programOfRuntimeGraph(*root) : nullptr;
+    const Program *program =
+        ctx ? camel::core::context::ContextRuntimeFacts(*ctx).programOfRuntimeGraph(*root)
+            : nullptr;
     return program ? dumpJsonRuntimeGraph(*program, root, ctx, options) : std::string{};
 }
 

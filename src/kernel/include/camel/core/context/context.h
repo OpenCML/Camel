@@ -104,7 +104,10 @@ struct EntryConfig {
     std::string toString() const;
 };
 
+class ContextRuntimeFacts;
+
 class Context : public std::enable_shared_from_this<Context> {
+    friend class ContextRuntimeFacts;
     /// The run's clock and the waits it holds. It belongs to the context and is destroyed with
     /// it, as the loop activities are: two contexts in one process are two clocks and two sets of
     /// waits, and a context's waits never see another's. Declared first so it is the last member
@@ -479,59 +482,6 @@ class Context : public std::enable_shared_from_this<Context> {
     /// See GCGraphManager::noteUnbound: a graph a rewrite encoded and has not bound in a
     /// program yet, which the collector frees once the pass is over if nothing binds it.
     void noteUnboundRuntimeGraph(camel::runtime::GCGraph *graph);
-    /// The newest published (finished) program of the context that holds this graph (see
-    /// GCGraphManager::programOf), nullptr when none does. The graph is named by its identity,
-    /// not by a representation: a reader holding a `const graph::Graph *` -- a callee, a fact's
-    /// anchor, a pass's root -- asks here without knowing which representation it has, and a
-    /// draft answers nullptr. A graph in both a committed program and an active draft answers the
-    /// committed one; `makeProgram` publishes a finished runtime satellite the same way.
-    const camel::runtime::Program *programOfRuntimeGraph(const camel::graph::Graph &graph) const;
-    /// The program the facts store resolves a graph in: like `programOfRuntimeGraph`, and also a
-    /// finished, read-only encoded transform group's program or closure program that is not
-    /// committed. A draft and a session's working copy are not answers; a graph a working copy
-    /// shares with a committed program still answers the committed one. When the value's own table
-    /// (`Function::envTable`) is given, a program whose tables hold that very table is preferred:
-    /// every program owns its own table set, so the table answers the program the value was made
-    /// in -- a published program first, then a facts-visible one (a closure, the program a pass
-    /// runs on while it runs). Without such a program the graph-only answer is used; and when no
-    /// program holds the graph, a runtime graph's closure program is built for the pair (its graph
-    /// and table) and is the answer, so a value whose program is gone -- a transform's value over a
-    /// graph its group's program no longer keeps -- still reads its names (`closureProgramFor`).
-    /// `buildClosure` is false for the lookup a closure build itself makes, which must not build a
-    /// second closure for the pair it is building.
-    const camel::runtime::Program *programOfRuntimeGraphForFacts(
-        const camel::graph::Graph &graph, const camel::runtime::EnvTable *valueTable = nullptr,
-        bool buildClosure = true) const;
-    /// The program that attached the environment table set `valueTable` is in
-    /// (`ProgramEnvTables::setEnvTables`), or nullptr when no program did or it has been freed. A
-    /// table names no program of its own: the graph manager records the program that attached its
-    /// set, and this is the reader for a caller holding the table only (the table a definition
-    /// library was built with, a value's table).
-    const camel::runtime::Program *
-    programOfEnvTable(const camel::runtime::EnvTable *valueTable) const;
-    /// Marks a finished, read-only program (an encoded transform group's or a closure's) readable
-    /// to the facts store (see GCGraphManager::noteFactsProgram); it is not published.
-    void noteFactsRuntimeProgram(const camel::runtime::Program *program);
-    /// Takes the facts-readable mark back when the program is finished as a source of facts (see
-    /// GCGraphManager::forgetFactsProgram): a pass registers its closure program and forgets it
-    /// when the pass is over, so the facts-visible registry has the same length before and after.
-    void forgetFactsRuntimeProgram(const camel::runtime::Program *program);
-    /// Makes a finished program an answer to `programOfRuntimeGraph` and
-    /// `forEachRuntimeProgram`; see GCGraphManager::publish. A program is published once, when
-    /// its tables, graphs and root are complete, and is read-only from then on.
-    void publishRuntimeProgram(const camel::runtime::Program *program);
-    /// Visits every published program the context's graph space holds, newest first (see
-    /// GCGraphManager::forEachProgram). A reader that holds a graph only as a `GraphView` -- the
-    /// debugger, a dump -- finds the program that holds it here. Nothing is returned: the sweep
-    /// frees a program, so the visit is the whole answer.
-    void
-    forEachRuntimeProgram(const std::function<void(const camel::runtime::Program &)> &visit) const;
-    /// See GCGraphManager::pin: programs the core keeps for the context's lifetime (the
-    /// definition graphs of operators) and programs a holder keeps outside the heap for as long
-    /// as it holds them (a draft group's, see camel/runtime/draft_session.h#GraphDraftGroup).
-    void pinRuntimeProgram(const camel::runtime::Program *program);
-    /// See GCGraphManager::unpin: the holder is done with a program it pinned.
-    void unpinRuntimeProgram(const camel::runtime::Program *program);
     /// The allocator of the program's GraphIds (camel/core/graph_id.h): every graph the
     /// front end builds and every graph a rewrite creates takes its id from here.
     camel::runtime::GraphIdAllocator &graphIds() { return graphIds_; }

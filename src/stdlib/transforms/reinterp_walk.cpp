@@ -10,6 +10,7 @@
 #include "node_order.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
@@ -712,11 +713,11 @@ bool ReinterpWalk::run() {
                 //
                 // The code graph a function value holds can live in the program a transform built
                 // at run time, which the walk's own program does not hold: the value's own table
-                // names that program (`Context::programOfRuntimeGraphForFacts`, the reading
-                // `jvp.cpp#JvpLift::liftedCapturedFunction` also takes). The group adopts it so the
-                // static references the lifted body writes into that program resolve at encode, and
-                // the body is walked with it so its callees and function values resolve there. A
-                // value whose graph no program names stops with the graph's name.
+                // names that program (`ContextRuntimeFacts::programOfRuntimeGraphForFacts`, the
+                // reading `jvp.cpp#JvpLift::liftedCapturedFunction` also takes). The group adopts
+                // it so the static references the lifted body writes into that program resolve at
+                // encode, and the body is walked with it so its callees and function values resolve
+                // there. A value whose graph no program names stops with the graph's name.
                 const auto liftFunctionValue = [&](gc_node_ref_t at,
                                                    const rt::GCGraph *named,
                                                    const ::Tuple *closure,
@@ -728,7 +729,8 @@ bool ReinterpWalk::run() {
                         if (program_->graph(named->id()) != nullptr) {
                             held = program_;
                         } else if (st.context != nullptr) {
-                            held = st.context->programOfRuntimeGraphForFacts(*named, env);
+                            held = camel::core::context::ContextRuntimeFacts(*st.context)
+                                       .programOfRuntimeGraphForFacts(*named, env);
                         }
                         if (held == nullptr) {
                             valueWhy = "the value names graph `" + std::string(named->name()) +

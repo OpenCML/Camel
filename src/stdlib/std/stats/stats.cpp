@@ -8,6 +8,7 @@
 #include "stats.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/execute/node_step.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/cycle.h"
@@ -97,7 +98,9 @@ std::string GraphStats::toJson() const {
 
 GraphStats collectGraphStats(const camel::core::context::context_ptr_t &context, GCGraph *root) {
     const camel::runtime::Program *program =
-        root && context ? context->programOfRuntimeGraph(*root) : nullptr;
+        root && context
+            ? camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraph(*root)
+            : nullptr;
     return program ? collectGraphStats(*program, root) : GraphStats{};
 }
 

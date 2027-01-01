@@ -4,7 +4,7 @@
 /* Test-only: a Program answers about a graph by the graph's identity.
  *
  * The two entries that used to be asked with a representation -- `Program::calleeOf` and
- * `Context::programOfRuntimeGraph` -- are asked here with the graph as a value (`const
+ * `ContextRuntimeFacts::programOfRuntimeGraph` -- are asked here with the graph as a value (`const
  * camel::graph::Graph *`, the handle `CalleeRef::graph` and a fact's anchor already name), and the
  * reading is that the answer depends on **which graph** was named and on nothing else:
  *
@@ -57,6 +57,7 @@
  */
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/passes/test/program_identity.h"
 
 #include "camel/execute/pass/registration.h"
@@ -116,7 +117,7 @@ const Function *ProgramIdentityTestPass::apply(const camel::runtime::Program *pr
         // The program holds this value, and the context names this program for it: the two
         // answers the entries give when they are asked by identity.
         const bool holdsIt   = program->holds(value);
-        const bool inProgram = context_->programOfRuntimeGraph(value) == program;
+        const bool inProgram = camel::core::context::ContextRuntimeFacts(*context_).programOfRuntimeGraph(value) == program;
         if (holdsIt && inProgram) {
             ++held;
         } else {
@@ -200,7 +201,7 @@ const Function *ProgramIdentityTestPass::apply(const camel::runtime::Program *pr
         // Not "some other program": *no* program. The answer a context gives for a value it does
         // not hold is none, and a manager that answered with any program of the context -- the
         // newest one, say -- would still look right if this asked only `!= program`.
-        const bool named = context_->programOfRuntimeGraph(draft) != nullptr;
+        const bool named = camel::core::context::ContextRuntimeFacts(*context_).programOfRuntimeGraph(draft) != nullptr;
         foreign          = !holdsIt && !named;
         if (!foreign) {
             ++failures;
@@ -217,7 +218,7 @@ const Function *ProgramIdentityTestPass::apply(const camel::runtime::Program *pr
         camel::runtime::RuntimeGraphDraftSession session(context_, program);
         const GCGraph *root = program->root();
         sharedCommitted =
-            root != nullptr && context_->programOfRuntimeGraph(asValue(*root)) == program;
+            root != nullptr && camel::core::context::ContextRuntimeFacts(*context_).programOfRuntimeGraph(asValue(*root)) == program;
         if (!sharedCommitted) {
             ++failures;
         }
@@ -227,7 +228,7 @@ const Function *ProgramIdentityTestPass::apply(const camel::runtime::Program *pr
         std::atomic<bool> otherThread{false};
         std::thread reader([&] {
             otherThread.store(
-                root != nullptr && context_->programOfRuntimeGraph(asValue(*root)) == program);
+                root != nullptr && camel::core::context::ContextRuntimeFacts(*context_).programOfRuntimeGraph(asValue(*root)) == program);
         });
         reader.join();
         const bool sharedCrossThread = otherThread.load();

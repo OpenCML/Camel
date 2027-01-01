@@ -24,6 +24,7 @@
 #include "readings.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator_table.h"
@@ -250,7 +251,9 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         ctx.shared_from_this(),
         function,
         function->graph() != nullptr
-            ? ctx.programOfRuntimeGraphForFacts(*function->graph(), function->envTable())
+            ? camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+                  *function->graph(),
+                  function->envTable())
             : nullptr);
     const std::string name = std::format("{}__first_with_as_param", source->name());
     // Named after the graph it is built from, so it answers about its name the way that graph does.
