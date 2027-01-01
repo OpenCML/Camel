@@ -215,3 +215,8 @@ id = "C-1216-1427"
 do = "1395 后续（D-0101-38）：WhenVM 不共用——规则集留空闲执行机小池（锁只管取放、不跨用户代码）；删 WhenVM 递归锁、条件不再排队；查 call.graph 执行中是否被写（是则修、不拿锁盖）。先写两例（A调B/B调A；each 再应用同套规则）各限时 30 秒看卡住，例二不成立如实回；CompiledRuleSets 的 static mutex making 改随上下文。"
 done = "两例先写（先红后绿；例二不成立如实回）；池/删锁/每上下文 making 落；`call.graph` 结论；四后端、-Changed NEW 0、stress、guards/AST/traces；树净/底尖/merge-tree；R29/30。"
 after = ["C-1216-1418"]
+
+[[card]]
+id = "C-1216-1428"
+do = "433 新红（432 表无）：`modules.placement_fact/placement.body_agrees_with_its_fact` exit 1，`#on(tiles::gpu(0))` 报 `TagArgumentNotConstant`。先单跑该计划定首红（432/批十五/十六/十七/十八；432 绿、批十八红），再二分到提交并修；改期望须按 R29 单列。"
+done = "首红批次/提交写明；点名 `modules.placement_fact`、`-Changed` 对 432 表 NEW 0、guards/AST/traces、树净/底尖/merge-tree；R29/30。"
