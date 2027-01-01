@@ -13,8 +13,11 @@
 #include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/func.h"
+#include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/tree.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_txn.h"
@@ -61,6 +64,25 @@ template <typename Draft> class DraftAdapter final : public WalkDraft {
         }
         draft_.setWithInputs(made, with);
         return made;
+    }
+    gc_node_ref_t memberRead(Type *type, size_t place) override {
+        Type *const memberType = camel::core::type::tree::childType(type, place);
+        if (type->code() == TypeCode::Struct) {
+            const std::string name = camel::core::type::tree::childName(type, place);
+            return draft_.addMemberReadNode(memberType, name);
+        }
+        return draft_.addMemberReadNode(memberType, static_cast<uint32_t>(place));
+    }
+    gc_node_ref_t construct(Type *type, std::span<const gc_node_ref_t> members) override {
+        const size_t count = camel::core::type::tree::arity(type).value_or(members.size());
+        camel::core::rtdata::Object *empty = type->code() == TypeCode::Struct
+                                                 ? static_cast<camel::core::rtdata::Object *>(
+                                                       ::Struct::create(count, mm::autoSpace()))
+                                                 : static_cast<camel::core::rtdata::Object *>(
+                                                       ::Tuple::create(count, mm::autoSpace()));
+        const gc_node_ref_t tmpl =
+            draft_.materializeStaticValue(toSlot<camel::core::rtdata::Object *>(empty), type);
+        return draft_.addConstruction(type, tmpl, members);
     }
     void copyRegions(const rt::GCGraph &source, std::vector<uint32_t> &lifted) override {
         branches_.openRegions(source, lifted);

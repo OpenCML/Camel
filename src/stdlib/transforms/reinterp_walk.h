@@ -236,6 +236,17 @@ class WalkDraft {
         camel::core::type::Type *result, std::span<const camel::runtime::gc_node_ref_t> arguments,
         std::span<const camel::runtime::gc_node_ref_t> with) = 0;
 
+    /// A read of member `place` (a tuple index, or the field at that place of a struct) of a value
+    /// of `type`, answering the member's type. The node is written with no input; the caller sets
+    /// the value it reads with `setNormInputs`. The member is the one `tree.h` defines, so a host
+    /// that takes a structure apart names neither representation.
+    virtual camel::runtime::gc_node_ref_t
+    memberRead(camel::core::type::Type *type, size_t place) = 0;
+    /// A value of `type` built from `members`, one per child in declaration order: the tuple of the
+    /// tuples chosen for its members, or the struct of the fields chosen for its own.
+    virtual camel::runtime::gc_node_ref_t construct(
+        camel::core::type::Type *type, std::span<const camel::runtime::gc_node_ref_t> members) = 0;
+
     /// The copy's region of every region of the body, and one branch begun per `Pick` in it, made
     /// before the walk reaches a node. An arm is a region of the same graph and a walk copies node
     /// by node, so the arms are reached through the region table rather than through an edge; which

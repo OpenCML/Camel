@@ -3,5 +3,5 @@ kind  = "standing"
 seats = 2
 rank  = 1
 done  = ["建图器里没有推类型、选重载、查名字的代码", "同一条诊断只在检查器里报"]
-next = "1398→1406；再 1367；动 builder_resources/resources/effect_analysis 的枝跑 B16 四计划"
+next = "1398（kernel-tidy，boxOf 竞态）；1406（nvm-residual）；1367（分笔）；1431+1432；动 resources/effect_analysis 的枝跑 B16"
 pause = ""

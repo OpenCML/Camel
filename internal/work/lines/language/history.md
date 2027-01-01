@@ -369,3 +369,12 @@
 - **1391 读法对**，另要求："按 `Draft<F>` 类型识别、三处"**收成一处问**，不在类型检查/建图器/提交三处各认一次（已转 lane-pack-params）。
 - **1375** `test/tools/spelling/check.py` 那一行（`rows[-1:]=`→`append`）决策者同意。
 ## 2027-01-01T20:48+08:00 关卡 C-1216-1394（450bab9295）：图编辑余项：① replace_input 把 reader 对 old 的全部读一起换（普通与 with 两端口；x+x 与同值两端口例）；② equate 在 saturate 动作块按名拒+例，equate 的 pureValue 改用 shapeTakesPart（原地写槽/不可重算算子也挡，var x 改写前后各算 x+1 例）；两处四后端绿、例先红后绿；guards/AST/traces、树净。
+
+## 2027-01-01T21:36+08:00 1371 泛型 callee 规则头读数（不属 pack；另报）
+- 泛型 named callee 规则头（`func twice::<T>` + `rule collect_args::<T> { twice(x) => x + 1 }`）：rule 侧模板 `funcType` 无 exit（hasExit=0）；实例化 lhs 值结点是裸 `Func twice<int>`（0 入边）非 Call → `SideReader::term()` 拒（`RuleInvalid: ... not an operator, a constant or a parameter`）。裁：不属 pack 位置（D-191① ①），不降级验收；1371 按普通具名函数头 + pack 落例；泛型 callee 规则头另报决策者/另开卡。exec-unify：先落 ③+tuple/inner，再 body/where，换底 `128b8ccbdd5`。
+## 2027-01-01T21:57+08:00 1299 交回（规则 29，批二十一候选）；D-0101-62：1371 只修实例化、1367 拆笔、1401+1413 收
+- **1299 交回**（lane-rule-engine-b）：枝 `lane/C-1216-1299-limit-prl-expect`@`add63e974e`（底 `5cb0c6d242`，1 提交 +9/−3 仅 `test/plans/feat/consistency/limits.plan.toml`，树净；merge-tree 对 `33d8770002` rc0 树 `a2fbe8fd69`）。规则 29（只改 `limit.largest.value.no_crash` :436-455，无 known_fail）：
+  - desc :438 原 "The same through a function value." → 新（400000 级×2=800002 个打开调用，含 main→step 与末 via，<1000000；prl 堆调用栈必须跑完；nvm 原生栈近满时 MaxRecursionDepthExceeded、栈够则也可跑完；不以信号结束）。依据 `cli.cn.md:352/360/371`、`errors.cn.md:131`、`b4a016bffc4`。
+  - verify :445-455 原 `exit_code===1`+`MaxRecursionDepthExceeded`（nvm/prl 同）→ 新：`signal===null` 保留，finished（exit 0 且 stdout `start\n400000\ndone\n`）或 stopped（exit 1+诊断）且末尾 `.nvm`。`.prl` 是纠正非放宽（旧必须停→现必须跑完且输出精确；实测 prl exit 0、nvm exit 1）；`.nvm` 是**放宽**（旧必须停→停或跑完都收；栈大小属线程/平台 `cli.cn.md:353`，与兄弟条 :419-433 同口径）。
+  - 读数：slow 点名 run `20270101_214942_24416_o8cp` 26=23/3，`limit.largest.value.no_crash.{nvm,prl}` PASS；3 红=`limit.raised.isolated.{nvm,jit,inline_jit}`（卡 1287 既有）；`-Changed`（基 `5cb0c6d242`）116/116、NEW 0；检查 ast-hashes 0、gate-static 0、process-traces 1（既有 report-only）、doc-links 0、树净、exit 0。→ **批二十一候选**。
+- **D-0101-62**：1371 只修实例化（模板调用点连实参一起建），不在内核给无入边 Func 补认；1430 先查右侧 `x + 1 => twice(x)` 是否也丢实参（会写错图则立刻报并提前到 1371 前）；exec-unify 报告：普通非泛型具名头仅有编译级证据（`std::opt std::nop` exit 0）、30 分钟内建不起可跑 `run<[rule]>` 例（单文件 apply 认不出、兄弟模块 import 找不到），**带包/泛型具名头按 1430 未破**，1371 落 ③+tuple/inner+body/where，命名位置例写明留 1430。1367 选 B 已转 lane-fmt（按构造拆笔、绿一笔合一笔）。1401+1413 照现状收；"with 参数放行/普通参数拒"是按写法分，真正条件=此刻能否定出哪张图 → 留 P158（1434）①② 之后两处都问统一读者、按能否定出放行。

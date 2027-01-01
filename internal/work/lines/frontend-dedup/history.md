@@ -347,3 +347,11 @@
 - **1398 派 kernel-tidy**：`lane/C-1216-1398-inner-instances`（树 call-record，从 `578fa53750` 起）：先复现 `builder_env.cpp(531)` by-name reference `prelude::last_or<int>` 不在 `genericInstances_`（读 `prl-each` 上 1284B 尖 `e79cef8aaf`），修=内层实例入表；两枝 `fs_copies_order` 回 exit-1/绿。
 - **1284B 交回**（lane-rule-engine-b）：`lane/C-1216-1284-value-clause`@`e79cef8aaf`（底 `90329823b4`，3 笔：`52341e7375` uses F/派生型/Pullback pure、`80dea9a613` 位置左值不弱化、`e79cef8aaf` AST hash；换底干净、range-diff 2/3 `=`，1 仅 `resource_types.h` 上下文差）；`-Changed -ChangedBase 90329823b4` 9579=9518/15/26/20 known/1 signal，**NEW 0**；D-151 ① 896=872/4/20（两红 old）；AST exit 0；gate-static 12/13（唯一红 doc-snippets PENDING_ALL 115>114=底欠账）；fs 仍 SIGABRT 被 1398 挡 → **不进批十六，等 1398 落点后换底重取 fs**。R29：`tangent_of_a_pack_keeps_every_parameter`、`function_pack_params` 两期望加 `pure` + 两 plan desc（Pullback/Vjp 回传加 pure）；规则 30：`unifyTypeVarsImpl`+两包装一处。
 ## 2027-01-01T21:02+08:00 关卡 C-1216-1235（650fb5acd4）：S5 部分（one-builder-s5，1d046df6f1）随批十五落 d28685f7c4；S5 余项 1235-2（1dc3fb664a：EffectAnalysis 从 ProgramState 挪 import-graph SCC 组、captures 不动点）随 1405 落 650fb5acd4（批十八）；卡关。
+
+## 2027-01-01T21:45+08:00 D-0101-42 开 1432（命中无摘要判断收一处 + 计数；排 1409 后）
+- **1432**（frontend-dedup）：见 architecture 同日条；1409 后 nvm-residual 接。
+## 2027-01-01T22:05+08:00 D-0101-63：1406 给空席 nvm-residual；1398 boxOf 按竞争查；1385 补快层最小例
+- **1406**（D-0101-63）：不退回排队；空席 lane-nvm-residual 立刻接（绑定 1406，枝 `lane/C-1216-1406-identity-records`@`9163883ce3`，树 `tools-buildcheck`；前手 kernel-tidy 4 笔：`a247a38a91`+replay `7fcee5da80`+fix `0880be3f07`+`9163883ce3`，笔记 `D:\Temp\c1406-notes.md`：B16 230=194/24/12、24 红全 nested-grad 族；checker 的 fullBindings/instanceType 无 pure vs builder callBindings 有 pure → 同 key 文本选错；1348 fix 曾剥 signature 资源子句）；1409 暂后置。
+- **1398**：kernel-tidy 留任；boxOf **按竞争查**（不记"负载偶发"）：prl `write_through_parameter` 优化后两调用间是否仍有先后边、状态单元是否两 worker 共用/写后读；若边丢，与 1385 同族，报决策者；`-Changed` 复跑 NEW 0、单例 5 次绿，仍按批二十一候选备着。
+- **1385**：补快层最小例（带效应循环、结果没人读、后句打印；四后端）+ 查同一处"没人读的 GATE 直溶"是否还让别的两句失序；432 里已有、不挡 434，赶得上就带。
+- **1299**：交回已记录（见 language 同日条）；批二十一候选。

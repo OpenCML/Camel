@@ -18,3 +18,9 @@ id = "C-1216-1406"
 do = "记录带选中的声明与实例标识（D-0101-23）：补 copy walk 的 fullBindings、with 泛值 genericParameterOverrides、selectedTemplate+instanceKey；建图按标识取，删 builder_generics.cpp:4411 类型判等；instantiateGeneric 用标识值；不符只作内部断言（报内部错误、不换候选）。"
 done = "记录带全绑定/with 实参与实例标识；建图按标识取、类型重比删；内部断言不符报内部错误不换候选；1348 五笔+fix 重放后 B16 四计划四后端绿（two_loops×2 旧红）；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 after = ["C-1216-1348"]
+
+[[card]]
+id = "C-1216-1432"
+do = "effect_analysis.cpp 两处「命中/占位且无摘要就当读写一切」（约 804 取资源处与约 1455 isEffectNode）收成一个函数、两处都问；1370 落地后记录都带摘要，加计数读数（命中的程序里该分支为 0；非 0 即记录漏写，按缺陷查）。"
+done = "判断只剩一处（grep 两处变一处）；计数读数交出（命中程序里为 0，非 0 按缺陷报）；-Changed NEW 0；guards/AST/traces；树净/底尖/merge-tree。"
+after = ["C-1216-1409"]

@@ -434,8 +434,10 @@ std::optional<std::vector<std::vector<gc_node_ref_t>>> branchArmNodes(
 /// placed after, and a fragment placed before what it waits on would leave the two in no order that
 /// runs. Node order is not that order -- a statement's argument can be computed by a fragment whose
 /// node ids are lower than the statement's, and the argument's fragment is the one that has to come
-/// first. Returns the head and the tail of the chain the block's statements make, or two invalid
-/// refs when they do not make one.
+/// first. A fragment that starts with a pure value is joined through the GATE that takes the value
+/// (docs/design/evaluation/evaluation.cn.md 4), the value's wait on the GATE staying where it is.
+/// Returns the head and the tail of the chain the block's statements make, or two invalid refs
+/// when they do not make one.
 std::pair<gc_node_ref_t, gc_node_ref_t>
 joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t anchor) {
     auto &draft = transaction.edit();
@@ -546,12 +548,53 @@ joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t 
     gc_node_ref_t chainTail = tails[chainOrder.front()];
     for (size_t k = 1; k < chainOrder.size(); ++k) {
         const size_t i = chainOrder[k];
-        if (waitsOn(chainTail, heads[i])) {
+        // A fragment that starts with a value is joined through the GATE that takes the value
+        // (docs/design/evaluation/evaluation.cn.md 4): the chain reaches the GATE, the wait the
+        // GATE has on the value stays, and no link is written into the value.
+        gc_node_ref_t head = heads[i];
+        if (!camel::runtime::isChainStatement(draft, head)) {
+            std::vector<gc_node_ref_t> work;
+            for (gc_node_ref_t user : draft.syncUsersOf(head)) {
+                work.push_back(user);
+            }
+            std::unordered_set<gc_node_ref_t> seen{head};
+            while (!work.empty() && head == heads[i]) {
+                const gc_node_ref_t at = work.back();
+                work.pop_back();
+                if (!inBlock(at) || !seen.insert(at).second) {
+                    continue;
+                }
+                const camel::runtime::DraftNodeHeader *header = draft.header(at);
+                if (header == nullptr) {
+                    continue;
+                }
+                if (header->kind == GCNodeKind::Gate) {
+                    head = at;
+                    break;
+                }
+                if (camel::runtime::isChainStatement(draft, at)) {
+                    continue;
+                }
+                for (gc_node_ref_t user : draft.syncUsersOf(at)) {
+                    work.push_back(user);
+                }
+            }
+        }
+        if (waitsOn(chainTail, head)) {
             return none;
         }
-        const gc_node_ref_t exit = draft.appendChainStatement(heads[i], chainTail);
-        if (exit == kInvalidNodeRef) {
-            return none;
+        if (head != heads[i]) {
+            // Beside the wait the GATE has on the value it hands on, not instead of it.
+            std::vector<gc_node_ref_t> waits = draft.waitInputsOf(head);
+            if (std::ranges::find(waits, chainTail) == waits.end()) {
+                waits.push_back(chainTail);
+                draft.setSyncInputs(head, waits);
+            }
+        } else {
+            const gc_node_ref_t exit = draft.appendChainStatement(head, chainTail);
+            if (exit == kInvalidNodeRef) {
+                return none;
+            }
         }
         chainTail = tails[i];
     }
@@ -739,6 +782,30 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
             }
         }
     }
+    // The place the arm's chain ends in is a statement or the GATE that hands the arm's value on. A
+    // result that is a pure value is not a place of the chain: the GATE waiting on the value it
+    // hands on is where the chain's tail connects (docs/design/evaluation/evaluation.cn.md 4). The
+    // readings below that start from `armTail` -- a lone statement of the arm and the chain a GATE
+    // hands on -- read the place, not the value.
+    const auto armTailPlace = [&](gc_node_ref_t value) {
+        if (value == kInvalidNodeRef || !draft.alive(value)) {
+            return value;
+        }
+        const auto *header = draft.header(value);
+        if (header == nullptr || header->kind == GCNodeKind::Gate ||
+            camel::runtime::isChainStatement(draft, value)) {
+            return value;
+        }
+        for (gc_node_ref_t user : draft.syncUsersOf(value)) {
+            const auto *userHeader = draft.header(user);
+            if (userHeader != nullptr && userHeader->kind == GCNodeKind::Gate &&
+                inArmRegion(user)) {
+                return user;
+            }
+        }
+        return value;
+    };
+    armTail = armTailPlace(armTail);
     // The chain the arm's fragments were joined into is what the branch's place is handed to: its
     // tail is where the statements written after the branch follow, and its head is entered from
     // where the branch stood.

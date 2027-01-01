@@ -944,3 +944,13 @@
 - 决策者裁（D-0101-39）：433 不发不重跑；**1370 正是修它的**（`placement.body_agrees_with_its_fact` + 94 gpu 观测红 = 432 慢层 54 条 `TagArgumentNotConstant` 的同一症状：命中 tiles 就红、清缓存绿；432 本来就有、批十六之后命中面变大才露到快层）；1351 不撤；归属只读不占构建。**1428 并入 1370**（两条验证：① 1370 新尖热缓存→命中那次 `placement_fact` rc=0 15 行 ② 跑快层数被改写单位：同修订 15 个不该重写、内容不该不同；键对不上重编 vs 同一输入不同字节（后者另缺陷单独报））。**1370 必进批十九、批十九等它**；随后晋级钉含 1370 落点、各段正常缓存不清不关。**1429 撤并**（1370 卡面第一笔已含"依赖按模块名与内容记"）。
 - **1376–1384**（defects，12-31 daily-all 的 54 条 gpu.* 慢红：tiles 32/range_metadata 7/transformer 6/tiles_shapes 3/tiles_transfer 2/tiles_gelu 1/tiles_layer_norm 1/tiles_softmax 1/c2 1）同根，不单独派；1370 修后下份 daily-all 应转绿，绿了关。
 - rule-engine-b 停前对照：merge-seat-2@44e install（46 个 `__cmc__` 全 20:52）跑 `modules.placement_fact` → 1/1 PASS；红只在 `tree-2724191469/latest/stdlib/__cmc__` 那 12–15 个 21:06 改写缓存上；`--no-cache` 绿。只读线索：`ensureUnitTopGraph` 在 `builder_cache.cpp` 无调用（program.cpp:271/306/1020、builder_generics.cpp:5489）；`readUnitFromTheCache:7097` 先 `ownedGraphs` 再读记录、accepted 要 same&&contiguous（7209）；`buildUnitWithTakenBody:2784`、`finishUnitCache:7518` 也调 `ownedGraphs`。→ 转 1370 车道：命中读侧对建图记录是好的，坏的是运行时改写写出的记录（或并发写坏/写少 unit 图）；两条验证第②条即分这个。
+## 2027-01-01T21:46+08:00 D-0101-41：1428/1370 先查写侧
+- 决策者 D-0101-41（已 ack taken；交 1370 车道，和 1428 同一件事）：装好时记录读得对、跑测试时改写的 15 个读得错 → **先查写侧**。一、**为何重写**：装好的 51 个对同一修订应全命中；哪一项键对不上（入口/后端/安装路径/时间戳）**逐个打印拒绝原因**；没有理由重写就不该写。二、**重写内容为何不同**：同一单位新旧两份逐段对比，列少/多哪段；规则=记录只由自身源码、依赖接口、编译器修订决定，与哪个程序/入口/后端让它编无关；按入口用到的部分写半份即根因 → 要写就写整份、写不全就不写。并发写坏排除：先写临时文件再改名、读者看不到半份（已是如此说一句）。**完成标准加一条**：同一模块两个不同入口、两个后端各写一次，**四份逐字节相同**。要求 434 前落实（否则重蹈 433）；进批二十仍按 D-0101-40 缩短口径。
+## 2027-01-01T21:40+08:00 1370：命中态绿（0 改写）；写侧根因=declaration-only 覆盖全份
+- 命中态（尖 `8fbbb905b5`，新装 46 件缓存）：`placement_fact` rc=0、15 行 TILES_PLACEMENT；46/46 缓存 sha/mtime 0 改写；types/prelude/tiles/tensor 均 facts 命中无 decline；`tiles::gpu(0)` 折叠成功。新命名（依赖按模块名/单位相对路径，记录内无安装路径）下 **433 重写链不复现**。
+- 写侧根因（D-0101-41 第二问答案方向）：**facts/声明命中但未建体的单位被 `writeUnitsToCache` 写成 declaration-only 记录覆盖全份**（`declareUnitFromCatalogueFacts` 未置 hit）；prelude 201887 vs 437618（−54%）即此形状；修：只在未命中时写、写就整份、写不全不写、临时文件改名、两入口×两后端四份逐字节相同。→ 1370 批二十；434 前必须过。
+## 2027-01-01T21:57+08:00 D-0101-44：写侧两处都在 builder_cache.cpp
+- ① **先去 `declarationOnly`**（单独一笔）：`cacheRecordRefusal` 给出 declarationOnly（本程序没建它的函数体就写只有声明行的记录）→ `writeUnitsToCache` 盖掉安装好的整份（prelude 201887/437618 形状）；改为 `builtFunctions != declaredFunctions` 或还有未读函数行即**拒写**、理由写清，删出参与各处分支；真无函数模块 0/0 照常整份；用户模块若因此永远写不出=没建全，报决策者、不加回半份。这一笔即让 434 不再出这批红。
+- ② **transpose +75KB**：先核是否把本程序要的泛型实例写进声明它的模块；记录只该有本模块自己代码所需实例，别的程序要的归用它的程序。
+- ③ **不命中**：导入指纹按 1370 已有"模块名+相对路径"，装别处仍 51/51 命中。
+- 验收：两入口×两后端各写一次→四份逐字节相同；快层后安装 51 份 sha 不变（一次读数、不加闸门）。

@@ -331,15 +331,49 @@ struct WhenVM {
     std::recursive_mutex mutex;
 };
 
-/// The state a condition closure needs: the rule object, rooted so that the closure can read the
-/// condition function from it after every safepoint, and the node VM the conditions and actions of
-/// one compiled set share (`WhenVM`). An instance of a generic rule has no rule object to read: its
-/// program and its condition graph belong to the context, which pins them for its own lifetime,
+/// A rule value a compiled rule keeps: the root keeps it relocatable across a collection, and the
+/// reference held beside the root keeps its count above zero when the compiled rule (kept for the
+/// context's life) outlives the rule value it was made from. In count mode the root alone traces
+/// and does not count, so the value would be freed while the compiled rule still named it. The
+/// root is cleared before the reference is given back, so the value is not freed under a handle
+/// that still names it.
+class HeldRule final {
+  public:
+    HeldRule(RuleObject *rule, std::string name)
+        : root_(mm::autoSpace(), rule, RuleType::get(), std::move(name)) {
+        if (rule != nullptr) {
+            rule->retainCount();
+        }
+    }
+    ~HeldRule() {
+        RuleObject *held = root_.getAs<RuleObject>();
+        root_.reset(nullptr, nullptr);
+        if (held != nullptr) {
+            held->releaseCount();
+        }
+    }
+
+    HeldRule(const HeldRule &)            = delete;
+    HeldRule &operator=(const HeldRule &) = delete;
+    HeldRule(HeldRule &&)                 = delete;
+    HeldRule &operator=(HeldRule &&)      = delete;
+
+    template <typename T> T *getAs() const noexcept { return root_.getAs<T>(); }
+
+  private:
+    mm::RootHandle root_;
+};
+
+/// The state a condition closure needs: the rule object, rooted and held by a reference so that
+/// the closure can read the condition function from it after every safepoint and the rule value
+/// stays alive as long as the compiled condition does, and the node VM the conditions and actions
+/// of one compiled set share (`WhenVM`). An instance of a generic rule has no rule object to read:
+/// its program and its condition graph belong to the context, which pins it for its own lifetime,
 /// and the fields after `vm` carry what the engine needs of the declaration the instance was made
 /// from -- how many parameters the rule has, which of them are `const`, how many the condition
 /// takes, and the name the messages use (camel/compile/gir/rule_templates.h).
 struct WhenCall {
-    std::shared_ptr<mm::RootHandle> rule;
+    std::shared_ptr<HeldRule> rule;
     std::shared_ptr<WhenVM> vm;
     /// The instance, when the condition belongs to one: its program and its condition graph.
     // program-holder-exempt: kept-by-another-root -- an instance's program belongs to the
@@ -1031,11 +1065,7 @@ void installBoundSpecialization(
     if (camel::compile::gir::ruleStaticBindings(ctx, ruleObject.ruleId(), types).empty()) {
         return;
     }
-    auto rooted = std::make_shared<mm::RootHandle>(
-        mm::autoSpace(),
-        const_cast<RuleObject *>(&ruleObject),
-        RuleType::get(),
-        "rewrite.rule");
+    auto rooted = std::make_shared<HeldRule>(const_cast<RuleObject *>(&ruleObject), "rewrite.rule");
     std::shared_ptr<Context> context            = ctx.shared_from_this();
     const uint64_t ruleId                       = ruleObject.ruleId();
     camel::compile::gir::RuleWithArguments with = ruleObject.withValues();
@@ -1310,11 +1340,7 @@ std::vector<camel::runtime::Rule> buildEngineRules(
                 }
                 descriptor.callRoot = true;
             }
-            std::shared_ptr<mm::RootHandle> root = std::make_shared<mm::RootHandle>(
-                mm::autoSpace(),
-                rule,
-                RuleType::get(),
-                "rewrite.rule");
+            std::shared_ptr<HeldRule> root = std::make_shared<HeldRule>(rule, "rewrite.rule");
             Context *context           = &ctx;
             const std::string headText = head.head;
             descriptor.materialize     = [root, context, program, ruleId, name, headText](
@@ -1412,11 +1438,7 @@ std::vector<camel::runtime::Rule> buildEngineRules(
         std::shared_ptr<WhenCall> call;
         if (rule->when() != nullptr || rule->action()) {
             call       = std::make_shared<WhenCall>();
-            call->rule = std::make_shared<mm::RootHandle>(
-                mm::autoSpace(),
-                rule,
-                RuleType::get(),
-                "rewrite.rule");
+            call->rule = std::make_shared<HeldRule>(rule, "rewrite.rule");
             call->vm = vm;
         }
         // A rule value is compiled once: an engine call that comes after the one that compiled it
@@ -3727,10 +3749,8 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         std::shared_ptr<WhenCall> call;
         if (ruleNow()->when() != nullptr) {
             call       = std::make_shared<WhenCall>();
-            call->rule = std::make_shared<mm::RootHandle>(
-                mm::autoSpace(),
+            call->rule = std::make_shared<HeldRule>(
                 const_cast<RuleObject *>(ruleNow()),
-                RuleType::get(),
                 "rewrite.whyNotRule");
             call->vm = std::make_shared<WhenVM>(ctx);
         }
@@ -6934,14 +6954,10 @@ slot_t checkRules(ArgsView &with, ArgsView &norm, Context &ctx, bool over) {
         }
         // A condition is read again from the rule object after every call, so the object is
         // rooted while the check runs.
-        std::shared_ptr<mm::RootHandle> ruleRoot;
+        std::shared_ptr<HeldRule> ruleRoot;
         std::shared_ptr<WhenCall> call;
         if (made->when() != nullptr) {
-            ruleRoot = std::make_shared<mm::RootHandle>(
-                mm::autoSpace(),
-                made,
-                RuleType::get(),
-                "rewrite.checkRule");
+            ruleRoot   = std::make_shared<HeldRule>(made, "rewrite.checkRule");
             call       = std::make_shared<WhenCall>();
             call->rule = ruleRoot;
             call->vm   = std::make_shared<WhenVM>(ctx);

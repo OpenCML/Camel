@@ -1242,6 +1242,17 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
             }
             programAssembly().rootTopNodes.emplace(rootHandle, node);
             programAssembly().topNodeRoots.emplace(node, rootHandle);
+            // The entry unit's top-level values are the printed module's own top-level
+            // declarations: `std::cml` names a module value, and the capture of it by a
+            // function, with the name the declaration gave it. The name is a builder-side fact
+            // of the node and travels with it, like the payload and the edges.
+            if (candidate.unit->entry) {
+                const std::uint32_t name = candidate.graph->view().nodeName(nodeIdOf(node));
+                if (name != camel::core::kEmptySym &&
+                    programAssembly().root->view().nodeName(targetId) == camel::core::kEmptySym) {
+                    programAssembly().root->transaction().edit().setNodeName(targetId, name);
+                }
+            }
         }
         // The builder-side graph reference lists are what the encoder reads (the draft's own
         // lists are not the same thing): a call a top node holds names its callee in them, so
