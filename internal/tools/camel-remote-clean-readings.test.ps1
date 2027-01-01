@@ -300,7 +300,7 @@ if ($null -eq $bash) {
         Remove-Item -LiteralPath $readings4 -Recurse -Force -ErrorAction SilentlyContinue
         # Windows PowerShell makes an error of a program's first line on its error stream.
         $ErrorActionPreference = 'Continue'
-        $out5 = (& $bash $file4.Replace('\', '/') 2>&1 | Out-String)
+        $out5 = (& $bash $file4.Replace('\', '/') 2>&1 | Out-String -Width 4096)
         $rc5 = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
         Write-Host ($out5 -split "`n" | Where-Object { $_ -match 'readings:' } | ForEach-Object { "        $_" }) -Separator "`n"
@@ -349,7 +349,7 @@ if ($null -eq $bash) {
         # (a) the run's own name is already a pack: refused before anything is copied.
         Set-Content -LiteralPath (Join-Path $readings6 "$own6.tar.gz") -Value 'PACK-OWN'
         $ErrorActionPreference = 'Continue'
-        $out6 = (& $bash $save6.Replace('\', '/') 2>&1 | Out-String)
+        $out6 = (& $bash $save6.Replace('\', '/') 2>&1 | Out-String -Width 4096)
         $rc6 = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
         Check 'a run whose name is already a pack is refused before its reading is saved' `
@@ -364,7 +364,7 @@ if ($null -eq $bash) {
         # (it was copied first), then the post-stage name stops the save instead of doubling it.
         Set-Content -LiteralPath (Join-Path $readings6 "$post6.tar.gz") -Value 'PACK-POST'
         $ErrorActionPreference = 'Continue'
-        $out6 = (& $bash $save6.Replace('\', '/') 2>&1 | Out-String)
+        $out6 = (& $bash $save6.Replace('\', '/') 2>&1 | Out-String -Width 4096)
         $rc6 = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
         Check 'a post-stage run already kept as a pack stops the save instead of making a second reading' `
@@ -384,7 +384,7 @@ if ($null -eq $bash) {
         $cleanText6 = ("d='$checkoutPosix6'`nroot='$rootPosix6'`n" + $cleanFrag6 + "`nrm -rf `"`$d`"`n") -replace "`r`n", "`n"
         [System.IO.File]::WriteAllText($clean6, $cleanText6, (New-Object System.Text.UTF8Encoding($false)))
         $ErrorActionPreference = 'Continue'
-        $out6 = (& $bash $clean6.Replace('\', '/') 2>&1 | Out-String)
+        $out6 = (& $bash $clean6.Replace('\', '/') 2>&1 | Out-String -Width 4096)
         $rc6 = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
         Check '-Clean refuses before copying or removing when a run it holds is already a pack' `
