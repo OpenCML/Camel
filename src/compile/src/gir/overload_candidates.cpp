@@ -1568,4 +1568,8 @@ camel::core::type::Type *OverloadCandidates::rangeArrayType() const {
     return builder_.rangeArrayType();
 }
 
+void Builder::keepCheckedOperatorGroup(const oper_group_ptr_t &group) {
+    program_->checkedOperatorGroups_.push_back(group);
+}
+
 } // namespace camel::compile::gir
