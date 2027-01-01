@@ -9,17 +9,6 @@ do = "新崩溃（1284B/1348 揭开）：std::opt 的 opt::fuse 按需编译 pre
 done = "复现先红后绿；两枝 fs_copies_order 回 exit-1/绿；-Changed 无新崩溃/NEW 0；guards/AST/traces；树净/底尖/merge-tree；规则 29/30。"
 
 [[card]]
-id = "C-1216-1348"
-do = "D-1231-153：1279 五笔（泛型调用读记录）弄错嵌套求导与闭包调用——grad_of_grad_quartic 2、tuple_closure 4（SIGABRT）、lifted_member_call 6、refuses_nested_grad 4。新底已由 1354 覆盖，但 1279 去重收益未落；现枝不成立（D-0101-23）→ 待 1406 后重放。"
-done = "B16 全绿（四计划四后端；two_loops×2 旧红）；nested slow 6 例四后端仍绿；1279 五笔+修复在 1406 后重交；D-151 ① 点名求导全部计划；规则 29/30、-Changed NEW 0、树净/底尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1406"
-do = "记录带选中的声明与实例标识（D-0101-23）：补 copy walk 的 fullBindings、with 泛值 genericParameterOverrides、selectedTemplate+instanceKey；建图按标识取，删 builder_generics.cpp:4411 类型判等；instantiateGeneric 用标识值；不符只作内部断言（报内部错误、不换候选）。"
-done = "记录带全绑定/with 实参与实例标识；建图按标识取、类型重比删；内部断言不符报内部错误不换候选；1348 五笔+fix 重放后 B16 四计划四后端绿（two_loops×2 旧红）；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-after = ["C-1216-1348"]
-
-[[card]]
 id = "C-1216-1432"
 do = "effect_analysis.cpp 两处「命中/占位且无摘要就当读写一切」（约 804 取资源处与约 1455 isEffectNode）收成一个函数、两处都问；1370 落地后记录都带摘要，加计数读数（命中的程序里该分支为 0；非 0 即记录漏写，按缺陷查）。"
 done = "判断只剩一处（grep 两处变一处）；计数读数交出（命中程序里为 0，非 0 按缺陷报）；-Changed NEW 0；guards/AST/traces；树净/底尖/merge-tree。"
