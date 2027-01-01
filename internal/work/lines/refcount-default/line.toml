@@ -3,5 +3,5 @@ kind  = "standing"
 seats = 1
 rank  = 3
 done  = ["默认用引用计数，整层没有因此新增的红灯", "旧回收器和为它服务的根句柄、安全点代码删干净"]
-next = "1311（850A，reds-448 回）；1453（c1b exec_plan PICK kept-arm release）；1454；1436 批二十二；1422 批二十一；1396 落 5cb0"
+next = "850（850A，reds-448）；1453（c1b）；1454；1436 批二十二；1396；1364（nvm-residual）；1409 等 1437"
 pause = ""
