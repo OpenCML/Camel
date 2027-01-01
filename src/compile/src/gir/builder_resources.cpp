@@ -737,7 +737,8 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                             .mode      = use.mode,
                             .modifiers = {},
                             .root      = std::nullopt,
-                            .direct    = direct});
+                            .direct    = direct,
+                            .sync      = !unpinnedUnnamed});
                 }
                 if (readsResource) {
                     block.classOpen[use.cls].push_back(
