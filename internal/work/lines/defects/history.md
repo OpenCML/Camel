@@ -1413,3 +1413,7 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
   - 完整失败输出已下载：`D:\Temp\ci5316\linux\20270101_161640_7875\fail\`、`D:\Temp\ci5316\win\20270101_162657_1644\fail\`（含 1465 各例 stdout/stderr）。
 - **1465 复现口径（D-0102-11 二）**：不在工作站新编译（工作站只许为测速编译，改这条先问负责人）；甲 用 `D:\Temp\518` 现有 Windows 安装跑 `placement.query` 与 `gpu_scope.inspect_segments` 找起崩版本（只运行不编译）；乙 读 `84e3abcefc→8dbcd017ff` 退出销毁次序（tiles 动态库卸载后谁握函数指针/静态表/其分配对象：执行计划、Context 库状态表、注册表、算子表）。另 pack-params 发现 12/23 旧 win log（`D:\Temp\ci-338-win.log`）里这 16 条除 `inspect_segments` 外当时 PASS → 回归窗口 12/23–01/01。label_loss_reference 值错单独记、先查（Windows long 32 位/未初始化读）。
 - **pack-params 顺序**：1451 落地→1465（label_loss 先、甲/乙）→1466→1452。
+## 2027-01-02T05:36+08:00 D-0102-12：1466 两条修法裁定（atomic 真缺陷随活走；model_run_mlp 只读 stdout）；顺序 label_loss→atomic→退出崩
+- **atomic 是真缺陷**："正在原子块里"是**程序状态**不是 OS 线程状态，不能用 `thread_local`。改法：**随派出去的活走**——prl 把链或循环轮次交给工作线程时，把派出者"是否在原子块里"一起带过去；`AtomicGuard` 问当前这份活。**先看 prl 派活时已随活带了哪些状态（上下文、帧一类），放进同一处，不另造一套传递**。**红例稳定重现**（指定线程数，不靠机器核数），**四后端都跑**；并核：内块落到别的线程、又要同一把锁时会不会死锁，**配一例**。
+- **model_run_mlp**：校验脚本改为**只读标准输出、不掺标准错误**；期望的五个读数**一字不改**；随 atomic 同交。
+- **顺序**：`label_loss_reference` 值错 → atomic（1466）→ 退出崩溃（1465 余项）→ 1452 最后。pack-params 接。
