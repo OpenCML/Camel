@@ -32,7 +32,7 @@ const TRANSPORT = [
     /failed to receive handshake/i,
     /could not resolve host/i,
     /failed to connect to|couldn't connect to server|connection (was )?(reset|refused|timed out|closed)/i,
-    /operation timed out|network is unreachable|no route to host/i,
+    /operation timed out|server .* not responding|network is unreachable|no route to host/i,
     /the remote end hung up unexpectedly|early EOF|RPC failed/i,
     /requested URL returned error: 5\d\d/i,
 ]
@@ -51,10 +51,25 @@ const pause = (seconds) => {
     if (seconds > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000)
 }
 
+/**
+ * The environment git runs in: ssh asks the other side for a sign of life every 15 seconds and gives
+ * up after two minutes without one. A connection that dies without closing otherwise holds git, and
+ * the tree it works in, for hours; given up, it is a transport failure like any other. A long hook
+ * does not count against it, because the other side still answers. An ssh command the environment or
+ * the repository names is kept, and the options are added to it.
+ */
+export function networkEnv(args, env = process.env, run = spawnSync) {
+    const at = args[0] === '-C' ? args.slice(0, 2) : []
+    const named = env.GIT_SSH_COMMAND || `${run('git', [...at, 'config', '--get', 'core.sshCommand'], { encoding: 'utf8' }).stdout || ''}`.trim()
+    if (!named && env.GIT_SSH) return env
+    return { ...env, GIT_SSH_COMMAND: `${named || 'ssh'} -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=8` }
+}
+
 /** `spawnSync('git', args, options)` of the last attempt; `say` gets one line for each further one. */
 export function gitOverNetwork(args, options = {}, { waits = retryWaits(), say = () => {}, start = spawnSync } = {}) {
+    const env = networkEnv(args, options.env)
     for (let attempt = 0; ; attempt += 1) {
-        const run = start('git', args, { encoding: 'utf8', ...options })
+        const run = start('git', args, { encoding: 'utf8', ...options, env })
         const text = `${run.stderr || ''}${run.stdout || ''}`
         if (run.status === 0 || attempt >= waits.length || !isTransportFailure(text)) return run
         const line = text.split('\n').find((one) => isTransportFailure(one)) || text.split('\n')[0]
