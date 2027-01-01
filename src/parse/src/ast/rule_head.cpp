@@ -345,6 +345,221 @@ void collectNames(syntax::Node node, std::vector<std::string> &names) {
 
 } // namespace
 
+namespace {
+
+/// Whether the subtree holds a spread (`...xs`): a `RestValue` node.
+bool restIn(syntax::Node node) {
+    if (!node) {
+        return false;
+    }
+    if (std::string_view(syntax::nodeKindName(node->kind())) == "RestValue") {
+        return true;
+    }
+    for (size_t index = 0; index < node->childCount(); ++index) {
+        const syntax::Child child = node->child(index);
+        if (child->isNode() && restIn(child->node())) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The argument nodes of a call node (`h(a, b)` gives `a` and `b`, without the commas), or the
+/// node children of any other node. The layers between a call and its arguments (`ParentArgues`,
+/// `ArgumentList`, `IndexValues`) hold no operand of the graph, so they are stepped through.
+std::vector<syntax::Node> operandChildrenOf(syntax::Node node) {
+    std::vector<syntax::Node> children;
+    syntax::Node list = node;
+    // A call's arguments live behind `ParentArgues` and its list layers; descend to the level
+    // that holds the arguments (`argumentCountOf` steps the same way).
+    for (;;) {
+        syntax::Node inner;
+        for (size_t index = 0; index < list->childCount() && !inner; ++index) {
+            const syntax::Child child = list->child(index);
+            if (!child->isNode()) {
+                continue;
+            }
+            const std::string_view kind = syntax::nodeKindName(child->node()->kind());
+            if (kind == "ParentArgues" || kind == "ArgumentList" || kind == "IndexValues") {
+                inner = child->node();
+            }
+        }
+        if (!inner) {
+            break;
+        }
+        list = inner;
+    }
+    for (size_t index = 0; index < list->childCount(); ++index) {
+        const syntax::Child child = list->child(index);
+        if (child->isNode()) {
+            children.push_back(child->node());
+        }
+    }
+    if (!children.empty() && list != node) {
+        return children; // the arguments of a call
+    }
+    // Not a call: every node child is an operand (an operator's operands, a tuple's members).
+    return children;
+}
+
+/// Whether `node` is a call: it has a `ParentArgues` child and a callee before it.
+bool isCallNode(syntax::Node node, syntax::Node &argues) {
+    for (size_t index = 0; index < node->childCount(); ++index) {
+        const syntax::Child child = node->child(index);
+        if (child->isNode() &&
+            std::string_view(syntax::nodeKindName(child->node()->kind())) == "ParentArgues") {
+            argues = child->node();
+            return true;
+        }
+    }
+    return false;
+}
+
+/// How many fixed items the list writes before and after the one that holds the spread:
+/// `h(a, ...xs, b)` gives 1 and 1, `(a, ...xs)` gives 1 and 0. A spread is a direct item or an
+/// item that holds it (`h((...xs))` is not a site: the tuple is).
+bool spreadPosition(const std::vector<syntax::Node> &operands, uint32_t &before, uint32_t &after) {
+    for (size_t i = 0; i < operands.size(); ++i) {
+        if (restIn(operands[i])) {
+            before = static_cast<uint32_t>(i);
+            after  = static_cast<uint32_t>(operands.size() - 1 - i);
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The innermost call, tuple or operator node the left side writes a spread within, read by name:
+/// the head the node answers by (`h` for `h(a, ...xs)`, the operator token for `a + b`), how many
+/// operands it is written with, whether it is a tuple, the path of operand indices from the
+/// expression's root down to it (empty for the root itself), and how many fixed items the list
+/// writes before and after the spread. `graph.cn.md` 3.1: a pack parameter matches a run in the
+/// argument list or tuple it is written in, and the commutative question is asked of that call
+/// alone -- `h(...xs) + 1` writes the pack in `h`, not in `+`.
+bool packSiteOf(
+    syntax::Node node, std::string &head, uint32_t &arity, bool &tuple, bool &token,
+    std::vector<uint32_t> &path, uint32_t &before, uint32_t &after) {
+    if (!node) {
+        return false;
+    }
+    if (std::string_view(syntax::nodeKindName(node->kind())) == "RestValue") {
+        return false; // the spread itself is written in its parent's argument list or tuple
+    }
+    syntax::Node argues;
+    const bool call      = isCallNode(node, argues);
+    const bool tupleNode = std::string_view(syntax::nodeKindName(node->kind())) == "TupleData";
+    size_t tokens        = 0;
+    size_t nodeChildren  = 0;
+    for (size_t index = 0; index < node->childCount(); ++index) {
+        const syntax::Child child = node->child(index);
+        if (child->isToken()) {
+            ++tokens;
+        } else if (child->isNode()) {
+            ++nodeChildren;
+        }
+    }
+    const bool operatorNode = !call && !tupleNode && tokens == 1 && nodeChildren >= 1;
+    const std::vector<syntax::Node> operands = operandChildrenOf(node);
+    // A wrapper (one expression layer, no token of its own): not an operand edge, and it adds no
+    // step to the path.
+    if (!call && !tupleNode && !operatorNode && operands.size() == 1 && tokens == 0) {
+        return packSiteOf(operands.front(), head, arity, tuple, token, path, before, after);
+    }
+    // The innermost node that writes the spread: a child that has one answers first.
+    for (size_t i = 0; i < operands.size(); ++i) {
+        std::string childHead;
+        uint32_t childArity = 0;
+        bool childTuple     = false;
+        bool childToken     = false;
+        std::vector<uint32_t> childPath;
+        uint32_t childBefore = 0;
+        uint32_t childAfter  = 0;
+        if (packSiteOf(
+                operands[i],
+                childHead,
+                childArity,
+                childTuple,
+                childToken,
+                childPath,
+                childBefore,
+                childAfter)) {
+            path = childPath;
+            path.insert(path.begin(), static_cast<uint32_t>(i));
+            head   = std::move(childHead);
+            arity  = childArity;
+            tuple  = childTuple;
+            token  = childToken;
+            before = childBefore;
+            after  = childAfter;
+            return true;
+        }
+    }
+    if (!restIn(node)) {
+        return false;
+    }
+    if (call) {
+        // `h(a, ...xs)`: the callee names the head, the argument list counts the arguments.
+        for (size_t index = 0; index < node->childCount(); ++index) {
+            const syntax::Child child = node->child(index);
+            if (child->isNode() && child->node() != argues) {
+                head  = child->node()->text();
+                arity = argumentCountOf(argues);
+                spreadPosition(operands, before, after);
+                return true;
+            }
+        }
+        return false;
+    }
+    if (tupleNode) {
+        tuple = true;
+        arity = argumentCountOf(node);
+        spreadPosition(operands, before, after);
+        return true;
+    }
+    if (operatorNode) {
+        for (size_t index = 0; index < node->childCount(); ++index) {
+            const syntax::Child child = node->child(index);
+            if (child->isToken()) {
+                head = child->token().text();
+                break;
+            }
+        }
+        arity = static_cast<uint32_t>(nodeChildren);
+        token = true;
+        spreadPosition(operands, before, after);
+        return true;
+    }
+    return false;
+}
+
+} // namespace
+
+std::string packSiteHeadOf(
+    syntax::Node left, uint32_t &arity, bool &tuple, bool &token, std::vector<uint32_t> &path,
+    uint32_t &before, uint32_t &after) {
+    arity  = 0;
+    tuple  = false;
+    token  = false;
+    before = 0;
+    after  = 0;
+    path.clear();
+    if (!left) {
+        return {};
+    }
+    if (std::string_view(syntax::nodeKindName(left->kind())) == "StmtBlock") {
+        left = valueOfBlock(left);
+        if (!left) {
+            return {};
+        }
+    }
+    // The layers that hold one expression (the precedence levels) are not a site of their own.
+    std::string head;
+    if (!packSiteOf(left, head, arity, tuple, token, path, before, after)) {
+        return {};
+    }
+    return head;
+}
+
 std::string rightCalleeOf(syntax::Node right) {
     // A block right side calls the function its value calls; the statements before the value are
     // the order of the block, not the function a family transform would hand the batch to.

@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 432,
-  "tip": "46ada71aec9e065d565f00bacd539f19eed6bcc9",
+  "promotion": 436,
+  "tip": "7b6d9a78aa0694a58c1100b359204cb20bbbb341",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/jit/src/module.cpp (jit), src/stdlib/std/gir/dot/graphviz.cpp (gir), src/stdlib/std/gir/json/gir.cpp (gir) and 35 more changed)",
-    "note": "1749 entries of the fast layer declare more than one back end (5963 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1749,
-    "copies": 5963,
+    "why": "all (because src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/gir/dot/graphviz.cpp (gir), src/stdlib/std/cxx/opt/generic/algebra.cpp (cxx), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/stdlib/std/cxx/opt/generic/rewrite.cpp (cxx), src/stdlib/std/cxx/opt/generic/rewrite.h (cxx) and 25 more changed)",
+    "note": "1800 entries of the fast layer declare more than one back end (6171 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1800,
+    "copies": 6171,
     "names": [
       "fvm",
       "inline_fvm",
@@ -117,12 +117,14 @@
       "test/plans/feat/compile/module_cache_capture_shape.plan.toml",
       "test/plans/feat/compile/module_cache_constants.plan.toml",
       "test/plans/feat/compile/module_cache_definition_expansion.plan.toml",
+      "test/plans/feat/compile/module_cache_effect_order.plan.toml",
       "test/plans/feat/compile/module_cache_graph_compare.plan.toml",
       "test/plans/feat/compile/module_cache_invalidation.plan.toml",
       "test/plans/feat/compile/module_cache_local_identity.plan.toml",
       "test/plans/feat/compile/module_cache_nested_graphs.plan.toml",
       "test/plans/feat/compile/module_cache_output_closure.plan.toml",
       "test/plans/feat/compile/module_cache_readback.plan.toml",
+      "test/plans/feat/compile/module_cache_record_canonicality.plan.toml",
       "test/plans/feat/compile/module_cache_region_ports.plan.toml",
       "test/plans/feat/compile/module_cache_result_alias.plan.toml",
       "test/plans/feat/compile/module_cache_rule_declarations.plan.toml",
@@ -200,6 +202,7 @@
       "test/plans/feat/compile/type_identity.plan.toml",
       "test/plans/feat/compile/type_packs.plan.toml",
       "test/plans/feat/compile/typing_any.plan.toml",
+      "test/plans/feat/compile/unit_graphs.plan.toml",
       "test/plans/feat/compile/unused_values.plan.toml",
       "test/plans/feat/compile/utf8_strings.plan.toml",
       "test/plans/feat/compile/var.plan.toml",
@@ -216,6 +219,7 @@
       "test/plans/feat/compile/with_defaults.plan.toml",
       "test/plans/feat/compile/with_overloads.plan.toml",
       "test/plans/feat/consistency/attempt.plan.toml",
+      "test/plans/feat/consistency/borrowed_returns.plan.toml",
       "test/plans/feat/consistency/cleanup.plan.toml",
       "test/plans/feat/consistency/comprehension.plan.toml",
       "test/plans/feat/consistency/comprehension_ordered.plan.toml",
@@ -424,6 +428,7 @@
       "test/plans/feat/opt/algebra.plan.toml",
       "test/plans/feat/opt/algebra_rules.plan.toml",
       "test/plans/feat/opt/analysis.plan.toml",
+      "test/plans/feat/opt/analysis_handle_any.plan.toml",
       "test/plans/feat/opt/budget_bound.plan.toml",
       "test/plans/feat/opt/camel_inline.plan.toml",
       "test/plans/feat/opt/camel_inline_order_edge.plan.toml",
@@ -526,6 +531,7 @@
       "test/plans/feat/runtime/oper_shape.plan.toml",
       "test/plans/feat/runtime/pass_call_in_program.plan.toml",
       "test/plans/feat/runtime/pc_origin_images.plan.toml",
+      "test/plans/feat/runtime/plan_publish.plan.toml",
       "test/plans/feat/runtime/program_graphs.plan.toml",
       "test/plans/feat/runtime/range_function_value.plan.toml",
       "test/plans/feat/runtime/range_rounds.plan.toml",
@@ -577,6 +583,7 @@
       "test/plans/feat/transforms/runtime_function_value.plan.toml",
       "test/plans/feat/transforms/split.plan.toml",
       "test/plans/feat/transforms/stream_entry.plan.toml",
+      "test/plans/feat/transforms/vmap_branch.plan.toml",
       "test/plans/feat/transforms/vmap_closures.plan.toml",
       "test/plans/feat/transforms/vmap_loop_to_each.plan.toml",
       "test/plans/feat/transforms/vmap_rows.plan.toml",
@@ -589,18 +596,18 @@
       "test/plans/regress/timed_callback_resources.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 560,
-    "hash": "a015d5becfa7628eb2715ba8d944926a29c997480d001c9b10990b2cabbd68f0"
+    "count": 567,
+    "hash": "356dabf0e0451603bbd57238a42bb427fb63865e4f55ddff9a723b644575d9c7"
   },
   "jobs": 16,
-  "measured_at": "2027-01-01T10:28:07.075Z",
+  "measured_at": "2027-01-01T16:39:59.992Z",
   "readings": {
-    "total": 11167,
-    "pass": 11059,
-    "fail": 28,
-    "red": 28,
+    "total": 11389,
+    "pass": 11292,
+    "fail": 14,
+    "red": 14,
     "not_run": 0,
-    "skip": 60,
+    "skip": 63,
     "known": 20,
     "host": "tangshan88",
     "known_names": [
@@ -627,7 +634,7 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-31-promotion-430-reds.tsv",
+    "against": "2027-01-01-promotion-435-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -635,7 +642,7 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 0,
+    "vanished_reds": 1,
     "unread_reds": 4,
     "unread_red_names": [
       "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case",
@@ -648,7 +655,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2027-01-01-promotion-432-reds.tsv"
+    "red_names_file": "internal/reports/2027-01-02-promotion-436-reds.tsv"
   },
   "gpu": {
     "read": true,
@@ -656,7 +663,7 @@
     "not_run": [],
     "total": 212,
     "skipped": 12,
-    "against": 430,
+    "against": 435,
     "new_reds": [],
     "no_longer_red": []
   },
@@ -669,39 +676,24 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "renamed_cases": [
-    "modules.graph_edits/erase_the_exit_is_still_refused -> modules.graph_edits/erase_the_exit_is_still_refused.fvm, modules.graph_edits/erase_the_exit_is_still_refused.jit, modules.graph_edits/erase_the_exit_is_still_refused.nvm, modules.graph_edits/erase_the_exit_is_still_refused.prl",
-    "modules.graph_edits/eval_folds_a_node_the_program_picked_at_run_time -> modules.graph_edits/eval_folds_a_node_the_program_picked_at_run_time.fvm, modules.graph_edits/eval_folds_a_node_the_program_picked_at_run_time.jit, modules.graph_edits/eval_folds_a_node_the_program_picked_at_run_time.nvm, modules.graph_edits/eval_folds_a_node_the_program_picked_at_run_time.prl",
-    "modules.graph_edits/exit_is_the_node_the_function_hands_out -> modules.graph_edits/exit_is_the_node_the_function_hands_out.nvm",
-    "modules.graph_edits/order_adds_an_edge_and_the_program_still_computes -> modules.graph_edits/order_adds_an_edge_and_the_program_still_computes.fvm, modules.graph_edits/order_adds_an_edge_and_the_program_still_computes.jit, modules.graph_edits/order_adds_an_edge_and_the_program_still_computes.nvm, modules.graph_edits/order_adds_an_edge_and_the_program_still_computes.prl",
-    "modules.graph_edits/order_refuses_a_cycle -> modules.graph_edits/order_refuses_a_cycle.fvm, modules.graph_edits/order_refuses_a_cycle.jit, modules.graph_edits/order_refuses_a_cycle.nvm, modules.graph_edits/order_refuses_a_cycle.prl",
-    "modules.graph_edits/params_are_the_ports_the_declaration_states -> modules.graph_edits/params_are_the_ports_the_declaration_states.fvm, modules.graph_edits/params_are_the_ports_the_declaration_states.jit, modules.graph_edits/params_are_the_ports_the_declaration_states.nvm, modules.graph_edits/params_are_the_ports_the_declaration_states.prl",
-    "modules.graph_edits/replace_the_exit_of_a_plain_body_with_one_input -> modules.graph_edits/replace_the_exit_of_a_plain_body_with_one_input.fvm, modules.graph_edits/replace_the_exit_of_a_plain_body_with_one_input.jit, modules.graph_edits/replace_the_exit_of_a_plain_body_with_one_input.nvm, modules.graph_edits/replace_the_exit_of_a_plain_body_with_one_input.prl",
-    "modules.graph_edits/replace_the_exit_of_a_plain_body_with_two_inputs -> modules.graph_edits/replace_the_exit_of_a_plain_body_with_two_inputs.fvm, modules.graph_edits/replace_the_exit_of_a_plain_body_with_two_inputs.jit, modules.graph_edits/replace_the_exit_of_a_plain_body_with_two_inputs.nvm, modules.graph_edits/replace_the_exit_of_a_plain_body_with_two_inputs.prl",
-    "modules.graph_edits/replace_the_exit_of_a_sync_body_with_one_input -> modules.graph_edits/replace_the_exit_of_a_sync_body_with_one_input.fvm, modules.graph_edits/replace_the_exit_of_a_sync_body_with_one_input.jit, modules.graph_edits/replace_the_exit_of_a_sync_body_with_one_input.nvm, modules.graph_edits/replace_the_exit_of_a_sync_body_with_one_input.prl",
-    "modules.graph_edits/replace_the_exit_points_the_graph_at_another_value -> modules.graph_edits/replace_the_exit_points_the_graph_at_another_value.fvm, modules.graph_edits/replace_the_exit_points_the_graph_at_another_value.jit, modules.graph_edits/replace_the_exit_points_the_graph_at_another_value.nvm, modules.graph_edits/replace_the_exit_points_the_graph_at_another_value.prl",
-    "modules.graph_edits/replace_the_exit_rewires_the_result_nodes_other_readers -> modules.graph_edits/replace_the_exit_rewires_the_result_nodes_other_readers.fvm, modules.graph_edits/replace_the_exit_rewires_the_result_nodes_other_readers.jit, modules.graph_edits/replace_the_exit_rewires_the_result_nodes_other_readers.nvm, modules.graph_edits/replace_the_exit_rewires_the_result_nodes_other_readers.prl",
-    "modules.graph_edits/replace_the_exit_when_the_exit_is_a_parameter -> modules.graph_edits/replace_the_exit_when_the_exit_is_a_parameter.fvm, modules.graph_edits/replace_the_exit_when_the_exit_is_a_parameter.jit, modules.graph_edits/replace_the_exit_when_the_exit_is_a_parameter.nvm, modules.graph_edits/replace_the_exit_when_the_exit_is_a_parameter.prl",
-    "modules.graph_facts/draft_effects_refused -> modules.graph_facts/draft_four_facts"
-  ],
   "compile": {
     "config": "Release",
     "exit": 0,
-    "seconds": 392
+    "seconds": 208
   },
-  "red_table": "internal/reports/2027-01-01-promotion-432-reds.tsv",
-  "red_table_rows": 28,
-  "durations_file": "internal/reports/2027-01-01-promotion-432-durations.tsv",
-  "durations_on": "record/promotion-432-46ada71aec9e",
-  "next_promotion_compares_against": "internal/reports/2027-01-01-promotion-432-reds.tsv",
-  "cards_read_at": "46ada71aec9e065d565f00bacd539f19eed6bcc9",
+  "red_table": "internal/reports/2027-01-02-promotion-436-reds.tsv",
+  "red_table_rows": 14,
+  "durations_file": "internal/reports/2027-01-02-promotion-436-durations.tsv",
+  "durations_on": "record/promotion-436-7b6d9a78aa06",
+  "next_promotion_compares_against": "internal/reports/2027-01-02-promotion-436-reds.tsv",
+  "cards_read_at": "7b6d9a78aa0694a58c1100b359204cb20bbbb341",
   "cards_at_publish": {
-    "read_at": "46ada71aec9e065d565f00bacd539f19eed6bcc9",
+    "read_at": "7b6d9a78aa0694a58c1100b359204cb20bbbb341",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "9da9f85ca2b29f9ba415d678c9b23daedbf73a1c",
-  "pushed_develop_sha": "46ada71aec9e065d565f00bacd539f19eed6bcc9",
+  "develop_before": "8dbcd017ff49d50ebb131e66de88503946cb8cf2",
+  "pushed_develop_sha": "7b6d9a78aa0694a58c1100b359204cb20bbbb341",
   "published_by": "promote.mjs start --publish, after the measurement"
 }

@@ -2043,6 +2043,62 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
+name = "rules.pack_function_two_packs_refused"
+desc = "A rule's function parameter (`h: (...P, ...Q) => R`) takes one pack in its parameter list: the arguments it matches have no one place to split into two runs, so the parameter is refused where it is written (RuleFunctionPackCount)."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_pack_function_two.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleFunctionPackCount"
+expect_diagnostic_line = 7
+expect_output_contains = ["The function parameter 'h' of the rule 'two_packs_in_function' writes more than one pack"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.pack_not_on_commutative_call_matches"
+desc = "A rule may declare a pack it spreads nowhere while writing a commutative operator as its head: `add_with_pack` has `x + y => x` and `...xs: ...P`, and the run the pack would match is written in no call at all, so it is the empty run (`graph.cn.md` 3.1: the commutative question is asked of the call the pack is written in, and the left side writes none). The law is accepted -- it was refused before the pack site was read -- and matches `add`'s `x + y` once, rewriting it to `x`, so `add(3, 4)` prints `3`."
+case = "../../../cases/modules/rules/rule_pack_commutative_target.cml"
+args = ["${case}", "rule_pack_commutative_law::apply", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["rewrites 1\n", "3\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.pack_call_form_on_commutative_refused"
+desc = "A pack written inside a commutative operator's own call is refused where it is written (RulePackOnCommutativeOperator): `add_call_with_pack` spreads `...xs` in `__add__(x, ...xs)`, the call form of `+`, whose operands are a multiset with no order to read a run against. The call the pack is written in is the one asked about, not the rule's head: a rule whose head is `+` but whose pack is spread in `h(...xs)` is accepted."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_pack_commutative_call.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RulePackOnCommutativeOperator"
+expect_diagnostic_line = 8
+expect_output_contains = ["The rule 'add_call_with_pack' declares a pack parameter on the operator", "which is commutative"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.pack_inner_call_runs"
+desc = "A pack written in a call that is an operand of the rule's head reads that call's own argument list (`graph.cn.md` 3.1): `bump_call` is a law over `h(...xs) + 1` and `h` is a function parameter of the pack `...P`, so the run is `h`'s arguments -- none in `zero()`, one in `one(5)` and three in `three(1, 2, 3)` -- and the one law makes a zero-, one- and three-member instance of the pack. Each `+ 1` is rewritten to `+ 2` beside its call, so the program prints `6 7 8` and reports three rewrites. The pack is not written in the `+`, so the head's commutativity is no obstacle."
+case = "../../../cases/modules/rules/rule_pack_inner_call_target.cml"
+args = ["${case}", "rule_pack_inner_call_law::apply", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["rewrites 3\n", "6 7 8\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.pack_root_call_runs"
+desc = "A pack spread over a whole call (`h(...xs) => ...`) takes the call's own argument list as its run: `zero()`, `one(7)` and `three(1, 2, 3)` give a zero-, one- and three-member pack, which the condition's `len(xs) == 0`, `== 1` and `== 3` tell apart; each of the three laws rewrites its call to the static call around the same pack, hand in hand with the call it replaces. The program prints `4 7 6` and reports three rewrites. The condition keeps the law to real calls: a call pattern whose callee is a function parameter also binds to an operator application, and a call-root rewrite hands a call back where the call stood."
+case = "../../../cases/modules/rules/rule_pack_root_call_target.cml"
+args = ["${case}", "rule_pack_root_call_law::apply", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["rewrites 3\n", "4 7 6\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
 name = "rules.pack_const_refused"
 desc = "A `const` parameter written with a pack type (`const xs: ...P`) is refused where it is written (RuleConstPackParam): a `const` parameter matches one constant value and the condition reads it as that value, while a pack parameter matches a run of nodes and reads them as one tuple."
 kind = "negative"
@@ -2052,19 +2108,6 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RuleConstPackParam"
 expect_diagnostic_line = 7
 expect_output_contains = ["The `const` parameter 'xs' of the rule 'const_run' is written as a pack"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
-name = "rules.pack_on_commutative_operator_refused"
-desc = "A rule that declares a pack parameter for a commutative operator is refused where it is written (RulePackOnCommutativeOperator): `add_with_pack` has a `+` head on fixed `x` and `y` and declares `...xs: ...P`, and the operands of a commutative operator are a multiset with no order to read a run against. The rule that matches a run writes its head as a call (`h(...xs)`), which is no operator."
-kind = "negative"
-case = "../../../cases/modules/rules/err_rule_pack_commutative.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::RulePackOnCommutativeOperator"
-expect_diagnostic_line = 9
-expect_output_contains = ["The rule 'add_with_pack' declares a pack parameter on the operator", "which is commutative"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
@@ -2111,3 +2154,5 @@ expect_output_not_contains = ["zero_to_two", "GC counts leak:", "GC counts prema
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+

@@ -1,0 +1,62 @@
+// `each` inside an action block re-applies a rule set on every round: `reapply`'s block runs four
+// rounds, each applying `inner_bump` to `innerA`, and answers its argument only when the four
+// rounds answer 13. A second worker applies `inner_bump` to `innerB` at the same time.
+//
+// A rule value that applies its own set is refused by the module cycle rule
+// (`SemanticDiag::ModuleValueCycle`), so the set the block re-applies is a set of its own. The
+// rounds of an `each` are plan events of its graph and run one after another in the node VM that
+// runs the block (src/stdlib/std/nvm/nodevm.cpp#onEach).
+//
+// `each` keeps the rounds' answers in index order, so nvm, fvm, jit and prl answer the same list.
+
+import { is_constant } from graph
+import { rewrite } from rewrite
+
+rule inner_bump(x: int) when is_constant(x) {
+    x + 0 => x + 10
+}
+
+func nested_bump() => int {
+    let p = innerA
+    match p->rewrite<[inner_bump]> {
+        case error e => 0
+        case g => g(0)
+    }
+}
+
+rule reapply(x: int) when is_constant(x) {
+    { let m = x + 0; m } => edit {
+        let seen = each for k in 0 .. 4 do {
+            nested_bump()
+        }
+        if len(seen) == 4 && seen[3] == 13 then { x } else { m }
+    }
+}
+
+func targetC(a: int) => int {
+    let c = 9
+    return c + 0
+}
+
+func innerA(a: int) => int {
+    let k = 3
+    return k + 0
+}
+
+func innerB(a: int) => int {
+    let j = 7
+    return j + 0
+}
+
+func main() sync {
+    let answers = each for k in 0 .. 8 do {
+        if k % 2 == 0 then {
+            let g = targetC->rewrite<[reapply]> !! targetC
+            g(1)
+        } else {
+            let g = innerB->rewrite<[inner_bump]> !! innerB
+            g(1)
+        }
+    }
+    println(answers)
+}
