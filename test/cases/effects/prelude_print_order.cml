@@ -1,0 +1,10 @@
+/**
+ * Two calls of the prelude's own `print` overload write the console and no value passes between
+ * them: the first call is written before the second, so the prelude body that writes runs in the
+ * program and the two calls are ordered by control. The prelude is ambient: no import names it.
+ */
+
+func main() sync {
+    (0 .. 1)->print()
+    (0 .. 2)->print()
+}

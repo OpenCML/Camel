@@ -532,6 +532,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
 
   private:
     struct ModuleUnit;
+    struct EffectAnalysis;
+    struct GroupCaptures;
 
   public:
     /// Takes the interface the unit's declarations have, where the module's signatures are frozen
@@ -1293,6 +1295,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
             std::uint32_t topGraphId = 0;
         };
         TopGraphInfo topGraphInfo;
+        // The import-graph component this module belongs to: its leader holds the group's one
+        // effect analysis, and every member names that leader.
+        ModuleUnit *groupLeader = nullptr;
+        std::unique_ptr<EffectAnalysis> effects;
+        // The capture sites and value sites of the group's members, linked once the group's
+        // bodies are built by the group leader.
+        std::unique_ptr<GroupCaptures> captures;
     };
 
   public:
@@ -2106,6 +2115,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // Whether the node is a static function constant: the first capture that arrives after it
         // was made turns it into a BIND node closed over the target's captures.
         bool constant = false;
+    };
+    // The capture sites of one import-graph component: the calls and function values its
+    // members made while their bodies were being built, linked together once the component is
+    // built. A component's leader owns the state; a builder outside every component keeps its own.
+    struct GroupCaptures {
+        std::vector<CaptureSite> sites;
+        std::vector<ValueSite> values;
     };
     /// The value of `origin` as `graph` sees it: `origin` when it is a node of `graph`;
     /// otherwise the capture port of `graph` bound to it, made (with the ports of the graphs
@@ -6329,37 +6345,46 @@ class Builder : public std::enable_shared_from_this<Builder> {
     void checkDeclaredReturn(
         const compile_graph_ptr_t &graph, camel::core::type::Type *resultType, uint64_t origin,
         const GCT::node_ptr_t &value = nullptr);
-    /// The effect facts one program's build keeps: what each body reaches, which graphs are
-    /// effectful, what an atomic block locks, and the walk that answers those questions. One
-    /// analysis belongs to one program; every unit builder reaches it through ProgramState, and
-    /// the builder's own queries forward here. Temporary readings a build makes while a body is
-    /// still open stay visible per builder; after the settle no temporary reading is read.
+    /// The effect facts one unit keeps: what each body of the unit's import-graph component
+    /// reaches, which of its graphs are effectful, what an atomic block locks, and the walk that
+    /// answers those questions. One analysis belongs to one strongly connected component; every
+    /// member's builder reaches it through the component's leader. What a caller outside the
+    /// component reads -- effectful and freely arranged graphs, body facts a record left, unit
+    /// footprints and the group table -- is published on the program's tables, so no group enters
+    /// another's bodies. Temporary readings a build makes while a body is still open stay visible
+    /// per builder; after the settle no temporary reading is read.
     struct EffectAnalysis {
         using InProgressMap =
             std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature>;
 
+        explicit EffectAnalysis(ProgramState &program);
+
         Builder *host_ = nullptr;
 
-        // The builders whose body is open right now, each with its own reading of the bodies it
-        // has entered: a recursive build reads its cycle's current value, and two builders of two
-        // units do not lend each other that reading. A settle clears only its own builder's map.
-        std::unordered_map<const Builder *, InProgressMap> inProgressReachByHost_;
-        std::unordered_set<DraftGraphBuilder *> effectfulGraphs_;
-        std::unordered_map<runtime::gc_node_ref_t, bool> regionWrites_;
-        std::unordered_map<DraftGraphBuilder *, bool> freelyArrangedGraphs_;
+        // The published facts of the program's units, shared by every unit's analysis: a group
+        // settles its own bodies and writes its answers here; a caller reads them instead of
+        // entering a body another group measured.
+        std::unordered_set<DraftGraphBuilder *> &effectfulGraphs_;
+        std::unordered_map<DraftGraphBuilder *, bool> &freelyArrangedGraphs_;
         // Where the result of a graph a cache hit left without a body comes from, what it
         // allocates and whether it reaches an atomic region, as its record carries them: the body
         // facts a caller reads before the body is loaded. A hit installs an entry for every
         // declared graph its record named; a placeholder without one is the compiler's own
         // defect, reported where the facts are read. A graph with no body and no entry is a
         // native function's declaration, which answers unknown (never fresh).
-        std::unordered_map<DraftGraphBuilder *, runtime::GraphBodyFacts> bodyFactsGraphs_;
+        std::unordered_map<DraftGraphBuilder *, runtime::GraphBodyFacts> &bodyFactsGraphs_;
         // What each graph of a settled unit reaches, read by a caller in another unit instead of
         // entering a body that unit already measured. The group a unit belongs to says whether a
         // graph is a callee from outside its import component or a member still being measured
         // with the caller.
-        std::unordered_map<DraftGraphBuilder *, runtime::GraphFootprint> unitFootprints_;
-        std::unordered_map<const ModuleUnit *, std::size_t> unitGroupOf_;
+        std::unordered_map<DraftGraphBuilder *, runtime::GraphFootprint> &unitFootprints_;
+        std::unordered_map<const ModuleUnit *, std::size_t> &unitGroupOf_;
+
+        // The builders whose body is open right now, each with its own reading of the bodies it
+        // has entered: a recursive build reads its cycle's current value, and two builders of two
+        // units do not lend each other that reading. A settle clears only its own builder's map.
+        std::unordered_map<const Builder *, InProgressMap> inProgressReachByHost_;
+        std::unordered_map<runtime::gc_node_ref_t, bool> regionWrites_;
         std::unordered_set<DraftGraphBuilder *> freelyArrangedActive_;
         std::unordered_set<DraftGraphBuilder *> inferredSignatures_;
         bool measuredThroughOpenCallee_ = false;
@@ -6967,9 +6992,23 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // These are the build tables a graph, a declaration, a type or a body names: a unit's build
         // reads what another unit's build wrote and the link reads what every unit wrote, so they
         // live in the program's one state (the aliases at the foot of Builder reach them).
-        // The program's one effect analysis: the walk, the inferred sets and the effectful
-        // graphs live here and are reached by every unit builder.
-        EffectAnalysis effects_;
+        // The facts a unit's effect analysis publishes for callers outside its import component:
+        // which graphs are effectful, which are freely arranged, what a cache record left for a
+        // graph, what a settled unit's graphs reach, and which group each unit belongs to. They
+        // live here because they are the program's interface between units, not one group's
+        // measurement; a unit's own bodies, needed nodes and region writes stay in its analysis.
+        std::unordered_set<DraftGraphBuilder *> effectfulGraphs_;
+        std::unordered_map<DraftGraphBuilder *, bool> freelyArrangedGraphs_;
+        std::unordered_map<DraftGraphBuilder *, runtime::GraphBodyFacts> bodyFactsGraphs_;
+        std::unordered_map<DraftGraphBuilder *, runtime::GraphFootprint> unitFootprints_;
+        std::unordered_map<const ModuleUnit *, std::size_t> unitGroupOf_;
+        std::vector<ModuleUnit *> groupLeaders_;
+        // The analysis of a builder that stands in no unit's context (a declaration check made
+        // outside a unit): it reads and writes the same published tables and has no unit bodies.
+        std::unique_ptr<EffectAnalysis> standaloneEffects_;
+        // The capture sites of a builder outside every unit's context; a unit's sites live in its
+        // group leader's capture state.
+        std::unique_ptr<GroupCaptures> standaloneCaptures_;
         std::unordered_set<node_handle_t> topLevelEffectsReported_;
         std::unordered_set<const void *> failedBodies_;
         std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> capturedValues_;
@@ -6986,8 +7025,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::unordered_map<node_handle_t, std::string> originNames_;
         std::unordered_map<node_handle_t, std::string> moduleVariableResources_;
         std::unordered_map<node_handle_t, node_handle_t> machinePortOrigin_;
-        std::vector<CaptureSite> captureSites_;
-        std::vector<ValueSite> valueSites_;
         std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> decoratedOf_;
         std::unordered_map<std::string, compile_graph_ptr_t> operatorValueGraphs_;
         std::unordered_map<node_handle_t, std::vector<Argument>> boundWithArgs_;
@@ -7112,8 +7149,26 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::unordered_map<const ModuleUnit *, CacheUnit> cacheUnits_;
     };
 
-    EffectAnalysis &effects() { return program_->effects_; }
-    const EffectAnalysis &effects() const { return program_->effects_; }
+    EffectAnalysis &effects() {
+        // The analysis of the import-graph component the builder stands in. A builder that
+        // stands in a unit without one keeps the analysis that reads only the published tables,
+        // as does the builder of a program's root outside every unit's context.
+        if (ModuleUnit *unit = currentUnit()) {
+            if (unit->groupLeader != nullptr && unit->groupLeader->effects != nullptr) {
+                return *unit->groupLeader->effects;
+            }
+        } else if (
+            assembly_ != nullptr && assembly_->entryUnit != nullptr &&
+            assembly_->entryUnit->groupLeader != nullptr &&
+            assembly_->entryUnit->groupLeader->effects != nullptr) {
+            return *assembly_->entryUnit->groupLeader->effects;
+        }
+        if (!program_->standaloneEffects_) {
+            program_->standaloneEffects_ = std::make_unique<EffectAnalysis>(*program_);
+        }
+        return *program_->standaloneEffects_;
+    }
+    EffectAnalysis &effects() const { return const_cast<Builder *>(this)->effects(); }
 
     // ---- The program's tables, reached through the one state the builders share ----
     // Each is the member of the same name in ProgramState: a unit builder and the builder that
@@ -7130,8 +7185,32 @@ class Builder : public std::enable_shared_from_this<Builder> {
         program_->moduleVariableResources_;
     std::unordered_map<node_handle_t, node_handle_t> &machinePortOrigin_ =
         program_->machinePortOrigin_;
-    std::vector<CaptureSite> &captureSites_ = program_->captureSites_;
-    std::vector<ValueSite> &valueSites_                    = program_->valueSites_;
+    // A group's capture state is held by its leader; a builder outside every unit keeps its own.
+    GroupCaptures &captures() {
+        if (ModuleUnit *unit = currentUnit(); unit != nullptr && unit->groupLeader != nullptr) {
+            ModuleUnit &leader = *unit->groupLeader;
+            if (!leader.captures) {
+                leader.captures = std::make_unique<GroupCaptures>();
+            }
+            return *leader.captures;
+        }
+        if (!program_->standaloneCaptures_) {
+            program_->standaloneCaptures_ = std::make_unique<GroupCaptures>();
+        }
+        return *program_->standaloneCaptures_;
+    }
+    std::vector<CaptureSite> &captureSites() { return captures().sites; }
+    std::vector<ValueSite> &valueSites() { return captures().values; }
+    template <typename Body> void forEachGroupCaptures(Body &&body) {
+        for (ModuleUnit *leader : program_->groupLeaders_) {
+            if (leader != nullptr && leader->captures) {
+                body(*leader->captures);
+            }
+        }
+        if (program_->standaloneCaptures_) {
+            body(*program_->standaloneCaptures_);
+        }
+    }
     std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> &decoratedOf_ =
         program_->decoratedOf_;
     std::unordered_map<std::string, compile_graph_ptr_t> &operatorValueGraphs_ =

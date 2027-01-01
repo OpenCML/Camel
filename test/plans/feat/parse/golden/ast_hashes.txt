@@ -3870,6 +3870,7 @@ e4e6f1383ba47265 ok test/cases/effects/ok_capture_local_var.cml
 b4c42bd5b00559ac ok test/cases/effects/ok_capture_local_var_as_value.cml
 abb7b3fe0241da7f ok test/cases/effects/ok_recursive_pure.cml
 76b4837483037340 ok test/cases/effects/overcounted_writer_keeps_the_value.cml
+706e27dca6f59698 ok test/cases/effects/prelude_print_order.cml
 7e01d951b2c3c5dd ok test/cases/effects/print_only_after_fault_exit.cml
 912ac9b850813131 ok test/cases/effects/print_only_clause_and_inferred.cml
 d873d96d589badca ok test/cases/effects/pure_parameter_takes_lambda.cml
@@ -3887,6 +3888,7 @@ b8f65c2e04cc17f4 ok test/cases/effects/read_write_entries.cml
 fad168d50123b401 ok test/cases/effects/sleep_call_is_not_an_unused_wait.cml
 fa6fc7ef7a8bff68 ok test/cases/effects/sleep_is_held_not_spun.cml
 1a45b5c0a02a8438 ok test/cases/effects/sleep_waits_in_order.cml
+6b22545a3c4c3c52 ok test/cases/effects/star_write_before_handle_write.cml
 63266ee11c3b940f ok test/cases/effects/star_write_read_waits.cml
 28626c07a6de5a60 ok test/cases/effects/sync_block_inline_fault.cml
 b803ab3dea89ce82 ok test/cases/effects/sync_block_inline_named_value.cml
