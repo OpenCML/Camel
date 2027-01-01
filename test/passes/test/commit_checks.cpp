@@ -890,17 +890,26 @@ const Function *CamelCommitChecksTestPass::apply(const camel::runtime::Program *
     out << "CAMEL_CHECKS the pass boundary asks the effect containment of a Camel pass in every "
            "build\n"
         << std::flush;
-    const PassRunResult got =
-        applyRegisteredPass(uncontained, kCamelPassUnderTest, context_, out, this);
-    if (got.program == nullptr) {
-        // Refused: the diagnostic is the reading, and the run stops there.
-        out << "CAMEL_CHECKS refused at the boundary\n" << std::flush;
+    try {
+        const PassRunResult got =
+            applyRegisteredPass(uncontained, kCamelPassUnderTest, context_, out, this);
+        if (got.program == nullptr) {
+            // Refused, and the run went on far enough for the pass to say what it saw.
+            out << "CAMEL_CHECKS refused at the boundary\n" << std::flush;
+            return passResultFunction(program);
+        }
+        // Accepted: the diagnostic the boundary owes is missing. Say so with the line the plans
+        // reject instead of ending quietly: a check that has stopped refusing has to be red
+        // somewhere.
+        out << "CAMEL_CHECKS accepted the program the pass handed back\n" << std::flush;
         return passResultFunction(program);
+    } catch (const camel::core::error::DiagnosticsLimitExceededBaseException &) {
+        // The run's runtime diagnostics stop at their first error, so the boundary's diagnostic is
+        // recorded and thrown: the refusal crosses this pass as that unwind. Say it before handing
+        // the diagnostic on; the plan reads both the line and the diagnostic's name.
+        out << "CAMEL_CHECKS refused at the boundary\n" << std::flush;
+        throw;
     }
-    // Accepted: the diagnostic the boundary owes is missing. Say so with the line the plans reject
-    // instead of ending quietly: a check that has stopped refusing has to be red somewhere.
-    out << "CAMEL_CHECKS accepted the program the pass handed back\n" << std::flush;
-    return passResultFunction(program);
 }
 
 const Function *CommitOrderTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {

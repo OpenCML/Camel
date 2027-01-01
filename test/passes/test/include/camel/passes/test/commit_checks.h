@@ -353,8 +353,10 @@ class CommitEditTakesIntTestPass : public RuntimeGraphRewritePass {
  * stopped refusing leaves, and it is red on purpose. Neither line depends on the build:
  * `test/plans/feat/opt/commit_checks.plan.toml` runs the entry once, in the release build.
  *
- * A refusal records its diagnostic and returns; it does not throw. The run ends at it one step
- * later, where the pipeline reads the recorded errors after this pass (`applyPassesDetailed`).
+ * The run's runtime diagnostics stop at their first error (`context.cpp`, an error limit of 0), so
+ * the boundary's diagnostic is recorded and thrown: the refusal reaches this pass as that unwind,
+ * and the pass notes it before handing the diagnostic on. A sink that returned instead would reach
+ * the `got.program == nullptr` branch and note the same line there.
  *
  * This pass returns the program it was given, not the one the fold made: an uncontained program is
  * what the fixture puts in front of the pass under test, and handing it on would have the boundary
