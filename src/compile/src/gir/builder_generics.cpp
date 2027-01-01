@@ -5179,23 +5179,6 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             tt::as_ptr<FunctionType>(concrete),
             valueOverrides());
     }
-    // The copy's concrete type is the type its bindings make: the record's identity names one
-    // instance, and a disagreement between the two answers is the compiler's own error, not a
-    // reason to build a different instance. The record states the resources the checker inferred
-    // for the declaration (a clause the declaration did not write is its inferred `pure`), while
-    // the bindings alone leave an unwritten clause open: the two agree in their types and
-    // parameters, and the record's own clause is the one the instance carries.
-    if (recordedInstance != nullptr && recordedInstance->type != nullptr && concrete != nullptr &&
-        !camel::core::type::typeEqualsIgnoringResources(recordedInstance->type, concrete)) {
-        reportInternalError(
-            call,
-            std::format(
-                "the checker's record of the instance of '{}' gives the type '{}' while the "
-                "bindings it states make '{}'",
-                tmpl->name,
-                recordedInstance->type->toString(),
-                concrete->toString()));
-    }
     if (TupleType *repeated = findRepeatedMark(concrete)) {
         diags_->of(SemanticDiag::TaggedTypeNesting)
             .atOrigin(call->origin())
@@ -5638,6 +5621,33 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         // checker's type is the record's: the changes below are made to a signature of this
         // instance, never to the one the record holds.
         FunctionType *concreteType = instantiateFunctionType(tmpl->funcType, bindings, &extents);
+        // The record's type is the instance's signature: the declaration's type at the bindings,
+        // with no `constas` parameter (a compile-time value, not a port) and the receiver's
+        // generic-function parameters already concrete. A disagreement between it and the
+        // signature the bindings make is the compiler's own error, not a reason to build another
+        // instance. The record carries the resources the checker inferred for the declaration (a
+        // clause the declaration did not write is its inferred `pure`), while the bindings alone
+        // leave an unwritten clause open: the two agree in their types and parameters, and the
+        // record's own clause is the one the instance carries.
+        if (recordedInstance != nullptr && recordedInstance->type != nullptr) {
+            FunctionType *bindingsType = concreteType;
+            if (recordedOverrides != nullptr ||
+                (genericValueParameters != nullptr && !genericValueParameters->empty())) {
+                bindingsType = withConcreteGenericValueParameters(bindingsType, valueOverrides());
+            }
+            if (!camel::core::type::typeEqualsIgnoringResources(
+                    recordedInstance->type,
+                    bindingsType)) {
+                reportInternalError(
+                    call,
+                    std::format(
+                        "the checker's record of the instance of '{}' gives the type '{}' while "
+                        "the bindings it states make '{}'",
+                        tmpl->name,
+                        recordedInstance->type->toString(),
+                        bindingsType->toString()));
+            }
+        }
         const bool fromRecordedType =
             recordedInstance != nullptr && recordedInstance->type != nullptr;
         FunctionType *funcType =
