@@ -31,9 +31,9 @@ done = "命中读侧根因写清；依赖改按模块名+内容记、预生成�
 
 [[card]]
 id = "C-1216-1409"
-do = "1405 余项（D-0101-26）：命中单元用记录里的小结定序/结算——groups 只收本次从源码建了体的单元；命中无体单元用 cache 记录小结（info.effects/UnitGraphEffect）接进 layRegionWriteEdges/settleEffects，只对源码建体连边结算；命中函数无小结时调用处按\"读写一切\"。"
-done = "命中单元按记录小结定序、不建体不重算；冷/热两编顺序边与输出相同例四后端绿；点名计划四后端；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree；随 1370 排。"
-after = ["C-1216-1370"]
+do = "记录写被调图的事实本身：四项（external/writesVariables/mayFault/mayNotTerminate）+链位+足迹，由算它的函数直接写出、读回即同一份事实，不另立缩写；格式直接升版、不留旧读法；命中单元用这些事实定序/结算，不建体不重算（1405 余项 D-0101-26）；命中无事实时调用处按读写一切。"
+done = "冷/热两编同图同边同输出例四后端绿；命中无体单元用记录事实接进 layRegionWriteEdges/settleEffects；命中无事实按读写一切；点名计划四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数；随 1437 后。"
+after = ["C-1216-1437"]
 
 [[card]]
 id = "C-1216-1437"
