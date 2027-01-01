@@ -1314,14 +1314,8 @@ namespace {
 /// (`transforms::jvp<F>`'s body is the `transforms:reinterp` reading of `F`).
 bool liftLeavesTransformWrapper(const camel::runtime::GCGraph &graph);
 
-/// The function value a node carries, followed along value edges in a graph: a static function
-/// constant, a closure capture, a gate, a member taken from a static or captured tuple (or a
-/// tuple fill whose member is such a value). One reader for every form of known actual. Empty
-/// when the edge leads to no function value. `closureSlots` and `closureTypes`, when given, are
-/// the closure a value of this graph carries; a capture port is read there.
-const ::Function *knownFunctionValueInGraph(
-    const camel::runtime::GCGraph &graph, const ::Tuple *closureSlots,
-    const TupleType *closureTypes, gc_node_ref_t ref);
+std::vector<bool> movingValuesOf(
+    const rt::GCGraph &function, const std::function<bool(gc_node_ref_t)> &portMoves = {});
 
 struct MovingClosureCode {
     GraphId lifted;
@@ -2338,8 +2332,7 @@ struct JvpLift {
             if (graphProgram == nullptr || !sequenceFacts.has_value()) {
                 return camel::core::SequenceUse::None;
             }
-            const rt::GCGraph *calleeGraph =
-                graphProgram->calleeOf(graphProgram->enclosingTable(function), function, ref);
+            const rt::GCGraph *calleeGraph = calleeGraphOf(function, graphProgram, ref);
             if (calleeGraph == nullptr) {
                 return camel::core::SequenceUse::None;
             }
@@ -3165,47 +3158,11 @@ struct JvpLift {
         if (at != implCalleeAt.end()) {
             return at->second;
         }
-        if (const rt::GCNode *node = function.node(ref);
-            node != nullptr && node->kind == rt::GCNodeKind::Func) {
-            const camel::runtime::Program *const graphProgram = programOfGraph();
-            if (graphProgram != nullptr) {
-                if (const rt::GCGraph *target = graphProgram->calleeOf(
-                        graphProgram->enclosingTable(function),
-                        function,
-                        ref)) {
-                    return target->id();
-                }
-            }
+        if (const rt::GCGraph *target =
+                calleeGraphOf(function, programOfGraph(), ref, nullptr, &implCalleeAt)) {
+            return target->id();
         }
         return function.calleeIdOf(ref);
-    }
-    /// The callee code a `Func` node names, resolved the way `calleeIdAt` resolves it. A graph a
-    /// specialization made is held in a program whose tables name its callees; `calleeGraphOf` on
-    /// the graph alone does not read those tables and answers null for such a node, though the
-    /// graph's own program can name the code it calls.
-    const rt::GCGraph *calleeCodeAt(gc_node_ref_t ref) {
-        if (const rt::Program *const graphProgram = programOfGraph(); graphProgram != nullptr) {
-            if (const rt::GCGraph *target =
-                    graphProgram->calleeOf(graphProgram->enclosingTable(function), function, ref);
-                target != nullptr) {
-                return target;
-            }
-        }
-        const GraphId id = calleeIdAt(ref);
-        if (!rt::isValid(id)) {
-            return nullptr;
-        }
-        if (const rt::Program *const graphProgram = programOfGraph(); graphProgram != nullptr) {
-            if (const rt::GCGraph *target = graphProgram->graph(id); target != nullptr) {
-                return target;
-            }
-        }
-        if (state.program() != nullptr) {
-            if (const rt::GCGraph *target = state.program()->graph(id); target != nullptr) {
-                return target;
-            }
-        }
-        return nullptr;
     }
     std::optional<GraphId> liftedCalleeFor(
         GraphId calleeId, const rt::GCGraph &callee, uint32_t moving,
@@ -3655,12 +3612,6 @@ struct JvpLift {
     /// The function value a node is, when the node is a DATA constant of function type: the
     /// constant's own value carries the code graph, so its lift is known at the lift.
     const ::Function *constantFunctionOf(gc_node_ref_t ref) const;
-    /// The function value a node carries, followed along value edges: a static constant, a
-    /// closure capture, a gate, a member taken from a static or captured tuple (or a tuple fill
-    /// whose member is such a value). One resolver for every form of known actual; it names no
-    /// new mechanism and reads only what the graph already holds. Empty when the edge leads to
-    /// no function value.
-    const ::Function *knownFunctionValueOf(gc_node_ref_t ref) const;
     /// The lifted value for a captured function value: the lift of its code graph (a member of
     /// this build, keyed by the code and the function members it carries), bound over the captures
     /// that code closes over and their directions. A capture whose value the enclosing closure
@@ -5150,171 +5101,6 @@ const ::Function *JvpLift::constantFunctionOf(gc_node_ref_t ref) const {
         return nullptr;
     }
     return value;
-}
-
-const ::Function *knownFunctionValueInGraph(
-    const rt::GCGraph &graph, const ::Tuple *closureSlots, const TupleType *closureTypes,
-    gc_node_ref_t ref) {
-    std::unordered_set<gc_node_ref_t> resolveSeen;
-    std::unordered_set<gc_node_ref_t> tupleSeen;
-    using TupleView = std::pair<const ::Tuple *, const TupleType *>;
-    std::function<std::optional<TupleView>(gc_node_ref_t)> tupleView;
-    std::function<const ::Function *(gc_node_ref_t)> resolve;
-
-    const auto captureIndex = [&](gc_node_ref_t node) -> std::optional<size_t> {
-        if (closureSlots == nullptr || closureTypes == nullptr) {
-            return std::nullopt;
-        }
-        const auto captures = graph.view().ports(camel::graph::PortGroup::Capture);
-        for (size_t at = 0; at < captures.size(); ++at) {
-            if (captures[at] == node) {
-                return at;
-            }
-        }
-        return std::nullopt;
-    };
-    const auto constantAt = [&](gc_node_ref_t at) -> const ::Function * {
-        if (nodeOf(graph, at) == nullptr || nodeOf(graph, at)->kind != rt::GCNodeKind::Data) {
-            return nullptr;
-        }
-        const std::optional<slot_t> constant = graph.view().constantOf(at);
-        Type *const type                     = const_cast<Type *>(graph.view().typeOf(at));
-        if (!constant.has_value() || type == nullptr || type->code() != TypeCode::Function) {
-            return nullptr;
-        }
-        const ::Function *const value =
-            camel::core::rtdata::fromSlot<const ::Function *>(*constant);
-        return value != nullptr && value->graph() != nullptr ? value : nullptr;
-    };
-    const auto capturedAt = [&](gc_node_ref_t at) -> const ::Function * {
-        const auto index = captureIndex(at);
-        if (!index.has_value() || *index >= closureTypes->size() ||
-            *index >= closureSlots->size()) {
-            return nullptr;
-        }
-        Type *const type = closureTypes->typeAt(*index);
-        if (type == nullptr || type->code() != TypeCode::Function) {
-            return nullptr;
-        }
-        const ::Function *const value =
-            camel::core::rtdata::fromSlot<const ::Function *>(closureSlots->slotAt(*index));
-        return value != nullptr && value->graph() != nullptr ? value : nullptr;
-    };
-
-    tupleView = [&](gc_node_ref_t at) -> std::optional<TupleView> {
-        if (!tupleSeen.insert(at).second) {
-            return std::nullopt;
-        }
-        const rt::GCNode *const node = nodeOf(graph, at);
-        if (node == nullptr) {
-            return std::nullopt;
-        }
-        if (node->kind == rt::GCNodeKind::Gate) {
-            const auto norm = graph.normInputsOf(at);
-            return norm.empty() ? std::nullopt : tupleView(norm.front());
-        }
-        if (node->kind == rt::GCNodeKind::Data) {
-            const std::optional<slot_t> constant = graph.view().constantOf(at);
-            Type *const type                     = const_cast<Type *>(graph.view().typeOf(at));
-            if (constant.has_value() && type != nullptr && type->code() == TypeCode::Tuple) {
-                const auto *const tupleType = static_cast<const TupleType *>(type);
-                const ::Tuple *const tuple =
-                    camel::core::rtdata::fromSlot<const ::Tuple *>(*constant);
-                if (tuple != nullptr) {
-                    return TupleView{tuple, tupleType};
-                }
-            }
-            return std::nullopt;
-        }
-        if (node->kind == rt::GCNodeKind::Port) {
-            const auto index = captureIndex(at);
-            if (index.has_value() && *index < closureTypes->size()) {
-                Type *const type = closureTypes->typeAt(*index);
-                if (type != nullptr && type->code() == TypeCode::Tuple) {
-                    const auto *const tupleType = static_cast<const TupleType *>(type);
-                    const ::Tuple *const tuple  = camel::core::rtdata::fromSlot<const ::Tuple *>(
-                        closureSlots->slotAt(*index));
-                    if (tuple != nullptr) {
-                        return TupleView{tuple, tupleType};
-                    }
-                }
-            }
-            return std::nullopt;
-        }
-        const auto read = memberReadOf(graph, at);
-        if (read.has_value() && read->kind == camel::runtime::MemberKind::TupleIndex) {
-            const auto base = tupleView(read->value);
-            if (!base.has_value() || read->place >= base->second->size()) {
-                return std::nullopt;
-            }
-            Type *const memberType = base->second->typeAt(read->place);
-            if (memberType != nullptr && memberType->code() == TypeCode::Tuple) {
-                const ::Tuple *const member = camel::core::rtdata::fromSlot<const ::Tuple *>(
-                    base->first->slotAt(read->place));
-                if (member != nullptr) {
-                    return TupleView{member, static_cast<const TupleType *>(memberType)};
-                }
-            }
-        }
-        return std::nullopt;
-    };
-
-    resolve = [&](gc_node_ref_t at) -> const ::Function * {
-        if (!resolveSeen.insert(at).second) {
-            return nullptr;
-        }
-        const rt::GCNode *const node = nodeOf(graph, at);
-        if (node == nullptr) {
-            return nullptr;
-        }
-        if (const ::Function *value = constantAt(at)) {
-            return value;
-        }
-        if (const ::Function *value = capturedAt(at)) {
-            return value;
-        }
-        if (node->kind == rt::GCNodeKind::Gate) {
-            const auto norm = graph.normInputsOf(at);
-            return norm.empty() ? nullptr : resolve(norm.front());
-        }
-        const auto read = memberReadOf(graph, at);
-        if (!read.has_value() || read->kind != camel::runtime::MemberKind::TupleIndex) {
-            return nullptr;
-        }
-        // A tuple fill names its members as nodes; the member is the value the fill writes at the
-        // place (a construction states places in `with` arguments). The value may itself be a
-        // static constant, a captured closure or another member read.
-        if (const auto fill = fillPayloadOf(graph, read->value)) {
-            for (size_t k = 0; k < fill->size(); ++k) {
-                if (fill->slotOf(k) != read->place) {
-                    continue;
-                }
-                if (const ::Function *value = resolve(fill->values[k])) {
-                    return value;
-                }
-            }
-        }
-        // A static or captured tuple carries its members as slots; a function member names its
-        // code graph through its value.
-        if (const auto view = tupleView(read->value)) {
-            if (read->place < view->second->size() &&
-                view->second->typeAt(read->place) != nullptr &&
-                view->second->typeAt(read->place)->code() == TypeCode::Function) {
-                const ::Function *const value = camel::core::rtdata::fromSlot<const ::Function *>(
-                    view->first->slotAt(read->place));
-                if (value != nullptr && value->graph() != nullptr) {
-                    return value;
-                }
-            }
-        }
-        return nullptr;
-    };
-
-    return resolve(ref);
-}
-
-const ::Function *JvpLift::knownFunctionValueOf(gc_node_ref_t ref) const {
-    return knownFunctionValueInGraph(function, closureSlots, closureTypes, ref);
 }
 
 std::optional<gc_node_ref_t>
@@ -7244,7 +7030,12 @@ std::optional<bool> JvpLift::liftOper(
                     if (nodeBodyOrNull<rt::GCOperBody>(function, inner) == nullptr) {
                         break;
                     }
-                    const rt::GCGraph *const wrapper = calleeCodeAt(inner);
+                    const rt::GCGraph *const wrapper = calleeGraphOf(
+                        function,
+                        programOfGraph(),
+                        inner,
+                        state.program(),
+                        &implCalleeAt);
                     if (wrapper == nullptr || !liftLeavesTransformWrapper(*wrapper)) {
                         break;
                     }
@@ -7825,7 +7616,12 @@ std::optional<bool> JvpLift::liftOper(
                         // argument is a known function value, that lift is built here and its
                         // forward split is what the BIND closes over. The wrapper itself is not
                         // evaluated.
-                        const rt::GCGraph *const calledCode = calleeCodeAt(operands.front());
+                        const rt::GCGraph *const calledCode = calleeGraphOf(
+                            function,
+                            programOfGraph(),
+                            operands.front(),
+                            state.program(),
+                            &implCalleeAt);
                         if (calledCode != nullptr && liftLeavesTransformWrapper(*calledCode)) {
                             const auto args = function.normInputsOf(operands.front());
                             // The wrapper takes the function and its closure tuple as two normal
@@ -7835,7 +7631,11 @@ std::optional<bool> JvpLift::liftOper(
                             // argument is known here (its Bind names its code and closes over
                             // nothing) and the lift can make the BIND itself.
                             if (!args.empty()) {
-                                const ::Function *g = knownFunctionValueOf(args.front());
+                                const ::Function *g = knownFunctionValueInGraph(
+                                    function,
+                                    closureSlots,
+                                    closureTypes,
+                                    args.front());
                                 if (g != nullptr && g->graph() != nullptr) {
                                     // A known closure carries its captured values. A closure-bound
                                     // graph writes those values as constants and erases the capture
@@ -7992,7 +7792,12 @@ std::optional<bool> JvpLift::liftOper(
                             return std::nullopt;
                         }
                         if (calledCode == nullptr || !liftLeavesTransformWrapper(*calledCode)) {
-                            const rt::GCGraph *code  = calleeCodeAt(operands.front());
+                            const rt::GCGraph *code = calleeGraphOf(
+                                function,
+                                programOfGraph(),
+                                operands.front(),
+                                state.program(),
+                                &implCalleeAt);
                             const rt::Program *owner = nullptr;
                             if (code != nullptr) {
                                 const auto hasCode = [&](const rt::Program *program) -> bool {
@@ -8047,7 +7852,12 @@ std::optional<bool> JvpLift::liftOper(
                     if (operandFace->kind != rt::GCNodeKind::Func) {
                         return false;
                     }
-                    const rt::GCGraph *const wrapper = calleeCodeAt(operands.front());
+                    const rt::GCGraph *const wrapper = calleeGraphOf(
+                        function,
+                        programOfGraph(),
+                        operands.front(),
+                        state.program(),
+                        &implCalleeAt);
                     if (wrapper == nullptr || !liftLeavesTransformWrapper(*wrapper)) {
                         return false;
                     }
@@ -9062,37 +8872,15 @@ bool JvpLift::run() {
         JvpLift &lift;
         ~DiscardOnExit() { lift.discardBranches(); }
     } discardOnExit{*this};
-    mayMove   = std::vector<bool>(function.nodeCount(), false);
+    mayMove   = movingValuesOf(function, [&](gc_node_ref_t port) {
+        return parameterOf.contains(port) ||
+               (!withPortOf.contains(port) && !capturePortOf.contains(port)) ||
+               captureTangentPortOf.contains(port);
+    });
     walkOrder = dependencyOrderOf(function);
     rankOf    = std::vector<size_t>(function.nodeCount(), 0);
     for (size_t at = 0; at < walkOrder.size(); ++at) {
         rankOf[walkOrder[at]] = at;
-    }
-    for (const gc_node_ref_t ref : walkOrder) {
-        if (nodeOf(function, ref) == nullptr) {
-            continue;
-        }
-        if (nodeCaseOf(function, ref) == NodeCase::Port) {
-            mayMove[ref] = parameterOf.contains(ref) ||
-                           (!withPortOf.contains(ref) && !capturePortOf.contains(ref)) ||
-                           captureTangentPortOf.contains(ref);
-            continue;
-        }
-        const auto reads = [&](std::span<const gc_node_ref_t> inputs) {
-            for (gc_node_ref_t input : inputs) {
-                if (input < function.nodeCount() && rankOf[input] < rankOf[ref] && mayMove[input]) {
-                    return true;
-                }
-            }
-            return false;
-        };
-        bool moves = reads(function.normInputsOf(ref)) || reads(function.withInputsOf(ref));
-        for (const camel::graph::NodeRef edge :
-             function.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
-            moves = moves ||
-                    (edge < function.nodeCount() && rankOf[edge] < rankOf[ref] && mayMove[edge]);
-        }
-        mayMove[ref] = moves;
     }
     for (const camel::graph::NodeRef ref : function.view().nodes()) {
         const auto bound = bindOf(function, ref);
@@ -10086,11 +9874,10 @@ bool answersItself(const rt::GCGraph &callee, const rt::Program *program) {
     if (program == nullptr) {
         return false;
     }
-    const auto *table = program->enclosingTable(&callee);
     for (gc_node_ref_t node = 0; node < callee.nodeCount(); ++node) {
         const rt::GCNode *face = callee.node(node);
         if (face != nullptr && face->kind == rt::GCNodeKind::Func &&
-            program->calleeOf(table, callee, node) == &callee) {
+            calleeGraphOf(callee, program, node) == &callee) {
             return true;
         }
     }
@@ -10109,26 +9896,26 @@ std::string answersNameOf(const rt::GCGraph &callee, const rt::Program *program)
     return std::string(callee.name());
 }
 
-/// The values of `function` a direction has to reach: its norm parameters and every value computed
-/// from one -- `mayMove` of the lift's walk, read before the walk. A `with` value and a captured
-/// value do not move; a captured direction does.
-std::vector<bool> movingValuesOf(const rt::GCGraph &function) {
+std::vector<bool>
+movingValuesOf(const rt::GCGraph &function, const std::function<bool(gc_node_ref_t)> &portMoves) {
     std::vector<bool> moves(function.nodeCount(), false);
     const std::vector<gc_node_ref_t> order = dependencyOrderOf(function);
     std::vector<size_t> rankOf(function.nodeCount(), 0);
     for (size_t at = 0; at < order.size(); ++at) {
         rankOf[order[at]] = at;
     }
-    std::unordered_set<gc_node_ref_t> parameters;
-    for (const gc_node_ref_t port : function.normPorts()) {
-        parameters.insert(port);
+    std::unordered_set<gc_node_ref_t> movingPorts;
+    if (!portMoves) {
+        for (const gc_node_ref_t port : function.normPorts()) {
+            movingPorts.insert(port);
+        }
     }
     for (const gc_node_ref_t ref : order) {
         if (function.node(ref) == nullptr) {
             continue;
         }
         if (nodeCaseOf(function, ref) == NodeCase::Port) {
-            moves[ref] = parameters.contains(ref);
+            moves[ref] = portMoves ? portMoves(ref) : movingPorts.contains(ref);
             continue;
         }
         const auto reads = [&](std::span<const gc_node_ref_t> inputs) {
@@ -10170,7 +9957,6 @@ std::vector<AnswerCallSite> answerCallsOf(
     if (program == nullptr || function.funcType() == nullptr) {
         return sites;
     }
-    const auto *table = program->enclosingTable(&function);
     for (gc_node_ref_t call = 0; call < function.nodeCount(); ++call) {
         const rt::GCNode *face = function.node(call);
         if (face == nullptr || face->kind != rt::GCNodeKind::Call) {
@@ -10190,7 +9976,7 @@ std::vector<AnswerCallSite> answerCallsOf(
             answerFace->dataType()->code() != TypeCode::Function) {
             continue;
         }
-        const rt::GCGraph *callee = program->calleeOf(table, function, answer);
+        const rt::GCGraph *callee = calleeGraphOf(function, program, answer);
         if (callee == nullptr || callee == &function || callee->funcType() == nullptr ||
             callee->funcType()->exitType() == nullptr ||
             callee->funcType()->exitType()->code() != TypeCode::Function) {
@@ -10421,10 +10207,7 @@ bool liftGraph(
             }
             camel::runtime::GraphId directCallee = camel::runtime::kInvalidGraphId;
             if (at->kind == camel::runtime::GCNodeKind::Func) {
-                const camel::runtime::GCGraph *callee =
-                    ownProgram != nullptr
-                        ? ownProgram->calleeOf(ownProgram->enclosingTable(function), function, ref)
-                        : nullptr;
+                const camel::runtime::GCGraph *callee = calleeGraphOf(function, ownProgram, ref);
                 directCallee = callee != nullptr ? callee->id() : function.calleeIdOf(ref);
             }
             if (directCallee == source) {

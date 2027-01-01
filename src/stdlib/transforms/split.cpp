@@ -458,12 +458,16 @@ struct ExitHalves {
     }
 };
 
-/// The operand of an operator that lifts a function value: `jvp(v)` writes the lifted self
-/// (`liftedValueTypeOf(v)`) where a function value is read. The reader recognizes the lift by the
-/// value's type, not by the operator's name.
+/// The operand of `jvp(v)`: the operator must read its function operand's graph and have the lifted
+/// type.
 std::optional<gc_node_ref_t> functionLiftOperandOf(const rt::GCGraph &graph, gc_node_ref_t value) {
     const rt::GCNode *face = graph.node(value);
     if (face == nullptr || face->kind != rt::GCNodeKind::Oper || face->dataType() == nullptr) {
+        return std::nullopt;
+    }
+    const auto *oper = graph.nodeBodyAs<rt::GCOperBody>(value);
+    if (oper == nullptr || oper->oper == camel::core::kNoOper ||
+        !camel::core::OperatorTable::instance().readsGraphs(oper->oper)) {
         return std::nullopt;
     }
     const std::span<const gc_node_ref_t> operands = graph.normInputsOf(value);
@@ -482,8 +486,9 @@ std::optional<gc_node_ref_t> functionLiftOperandOf(const rt::GCGraph &graph, gc_
     return operands.front();
 }
 
-const rt::GCGraph *
-calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
+const rt::GCGraph *calleeGraphOf(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref,
+    const rt::Program *fallback, const std::unordered_map<gc_node_ref_t, GraphId> *overrides);
 
 /// The function values the reader has asked on the chain it is following. A value asked again is a
 /// cycle; the chain is reported rather than a length cap, so a legitimate chain has no bound. The
@@ -607,9 +612,168 @@ functionReadChainText(const FunctionReadPath &path, const rt::GCGraph &graph, gc
     return chain;
 }
 
+const ::Function *runtimeFunctionValueOf(
+    const rt::GCGraph &graph, const ::Tuple *closureSlots,
+    const camel::core::type::TupleType *closureTypes, gc_node_ref_t ref) {
+    std::unordered_set<gc_node_ref_t> resolveSeen;
+    std::unordered_set<gc_node_ref_t> tupleSeen;
+    using TupleView = std::pair<const ::Tuple *, const camel::core::type::TupleType *>;
+    std::function<std::optional<TupleView>(gc_node_ref_t)> tupleView;
+    std::function<const ::Function *(gc_node_ref_t)> resolve;
+    const auto captureIndex = [&](gc_node_ref_t node) -> std::optional<size_t> {
+        if (closureSlots == nullptr || closureTypes == nullptr) {
+            return std::nullopt;
+        }
+        const auto captures = graph.view().ports(camel::graph::PortGroup::Capture);
+        for (size_t at = 0; at < captures.size(); ++at) {
+            if (captures[at] == node) {
+                return at;
+            }
+        }
+        return std::nullopt;
+    };
+    const auto constantAt = [&](gc_node_ref_t at) -> const ::Function * {
+        const rt::GCNode *node = graph.node(at);
+        if (node == nullptr || node->kind != rt::GCNodeKind::Data) {
+            return nullptr;
+        }
+        const std::optional<slot_t> constant = graph.view().constantOf(at);
+        Type *const type                     = const_cast<Type *>(graph.view().typeOf(at));
+        if (!constant.has_value() || type == nullptr || type->code() != TypeCode::Function) {
+            return nullptr;
+        }
+        const ::Function *const value =
+            camel::core::rtdata::fromSlot<const ::Function *>(*constant);
+        return value != nullptr && value->graph() != nullptr ? value : nullptr;
+    };
+    const auto capturedAt = [&](gc_node_ref_t at) -> const ::Function * {
+        const auto index = captureIndex(at);
+        if (!index.has_value() || *index >= closureTypes->size() ||
+            *index >= closureSlots->size()) {
+            return nullptr;
+        }
+        Type *const type = closureTypes->typeAt(*index);
+        if (type == nullptr || type->code() != TypeCode::Function) {
+            return nullptr;
+        }
+        const ::Function *const value =
+            camel::core::rtdata::fromSlot<const ::Function *>(closureSlots->slotAt(*index));
+        return value != nullptr && value->graph() != nullptr ? value : nullptr;
+    };
+    tupleView = [&](gc_node_ref_t at) -> std::optional<TupleView> {
+        if (!tupleSeen.insert(at).second) {
+            return std::nullopt;
+        }
+        const rt::GCNode *const node = graph.node(at);
+        if (node == nullptr) {
+            return std::nullopt;
+        }
+        if (node->kind == rt::GCNodeKind::Gate) {
+            const auto norm = graph.normInputsOf(at);
+            return norm.empty() ? std::nullopt : tupleView(norm.front());
+        }
+        if (node->kind == rt::GCNodeKind::Data) {
+            const std::optional<slot_t> constant = graph.view().constantOf(at);
+            Type *const type                     = const_cast<Type *>(graph.view().typeOf(at));
+            if (constant.has_value() && type != nullptr && type->code() == TypeCode::Tuple) {
+                const auto *const tupleType =
+                    static_cast<const camel::core::type::TupleType *>(type);
+                const ::Tuple *const tuple =
+                    camel::core::rtdata::fromSlot<const ::Tuple *>(*constant);
+                if (tuple != nullptr) {
+                    return TupleView{tuple, tupleType};
+                }
+            }
+            return std::nullopt;
+        }
+        if (node->kind == rt::GCNodeKind::Port) {
+            const auto index = captureIndex(at);
+            if (index.has_value() && *index < closureTypes->size()) {
+                Type *const type = closureTypes->typeAt(*index);
+                if (type != nullptr && type->code() == TypeCode::Tuple) {
+                    const auto *const tupleType =
+                        static_cast<const camel::core::type::TupleType *>(type);
+                    const ::Tuple *const tuple = camel::core::rtdata::fromSlot<const ::Tuple *>(
+                        closureSlots->slotAt(*index));
+                    if (tuple != nullptr) {
+                        return TupleView{tuple, tupleType};
+                    }
+                }
+            }
+            return std::nullopt;
+        }
+        const auto read = memberReadOf(graph, at);
+        if (read.has_value() && read->kind == camel::runtime::MemberKind::TupleIndex) {
+            const auto base = tupleView(read->value);
+            if (!base.has_value() || read->place >= base->second->size()) {
+                return std::nullopt;
+            }
+            Type *const memberType = base->second->typeAt(read->place);
+            if (memberType != nullptr && memberType->code() == TypeCode::Tuple) {
+                const ::Tuple *const member = camel::core::rtdata::fromSlot<const ::Tuple *>(
+                    base->first->slotAt(read->place));
+                if (member != nullptr) {
+                    return TupleView{
+                        member,
+                        static_cast<const camel::core::type::TupleType *>(memberType)};
+                }
+            }
+        }
+        return std::nullopt;
+    };
+    resolve = [&](gc_node_ref_t at) -> const ::Function * {
+        if (!resolveSeen.insert(at).second) {
+            return nullptr;
+        }
+        const rt::GCNode *const node = graph.node(at);
+        if (node == nullptr) {
+            return nullptr;
+        }
+        if (const ::Function *value = constantAt(at)) {
+            return value;
+        }
+        if (const ::Function *value = capturedAt(at)) {
+            return value;
+        }
+        if (node->kind == rt::GCNodeKind::Gate) {
+            const auto norm = graph.normInputsOf(at);
+            return norm.empty() ? nullptr : resolve(norm.front());
+        }
+        const auto read = memberReadOf(graph, at);
+        if (!read.has_value() || read->kind != camel::runtime::MemberKind::TupleIndex) {
+            return nullptr;
+        }
+        if (const auto fill = fillPayloadOf(graph, read->value);
+            fill.has_value() && fill->fillKind == rt::GCFillKind::Tuple) {
+            for (size_t k = 0; k < fill->values.size(); ++k) {
+                if (fill->slotOf(k) != read->place) {
+                    continue;
+                }
+                if (const ::Function *value = resolve(fill->values[k])) {
+                    return value;
+                }
+            }
+        }
+        if (const auto view = tupleView(read->value)) {
+            if (read->place < view->second->size() &&
+                view->second->typeAt(read->place) != nullptr &&
+                view->second->typeAt(read->place)->code() == TypeCode::Function) {
+                const ::Function *const value = camel::core::rtdata::fromSlot<const ::Function *>(
+                    view->first->slotAt(read->place));
+                if (value != nullptr && value->graph() != nullptr) {
+                    return value;
+                }
+            }
+        }
+        return nullptr;
+    };
+    return resolve(ref);
+}
+
 bool resolveFunctionValueIn(
     const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t value,
-    ResolvedFunctionValue &out, FunctionReadPath &path);
+    ResolvedFunctionValue &out, FunctionReadPath &path, const ::Tuple *closureSlots = nullptr,
+    const camel::core::type::TupleType *closureTypes = nullptr, bool runtimeValues = false);
 bool resolveMemberFunctionIn(
     const rt::GCGraph &graph, const rt::Program *program, const MemberRead &read,
     ResolvedFunctionValue &out, FunctionReadPath &path);
@@ -694,7 +858,17 @@ bool resolveMemberFunctionIn(
 
 bool resolveFunctionValueIn(
     const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t value,
-    ResolvedFunctionValue &out, FunctionReadPath &path) {
+    ResolvedFunctionValue &out, FunctionReadPath &path, const ::Tuple *closureSlots,
+    const camel::core::type::TupleType *closureTypes, bool runtimeValues) {
+    if (runtimeValues) {
+        if (const ::Function *const known =
+                runtimeFunctionValueOf(graph, closureSlots, closureTypes, value);
+            known != nullptr) {
+            out.source = value;
+            out.value  = known;
+            return true;
+        }
+    }
     value                  = ungated(&graph, value);
     const rt::GCNode *face = graph.node(value);
     if (face == nullptr) {
@@ -879,6 +1053,32 @@ bool resolveFunctionValue(
     ResolvedFunctionValue &out) {
     FunctionReadPath path;
     return resolveFunctionValueIn(graph, program, value, out, path);
+}
+
+bool resolveFunctionValue(
+    const rt::GCGraph &graph, const rt::Program *program, const ::Tuple *closureSlots,
+    const camel::core::type::TupleType *closureTypes, gc_node_ref_t value,
+    ResolvedFunctionValue &out) {
+    FunctionReadPath path;
+    return resolveFunctionValueIn(
+        graph,
+        program,
+        value,
+        out,
+        path,
+        closureSlots,
+        closureTypes,
+        true);
+}
+
+const ::Function *knownFunctionValueInGraph(
+    const rt::GCGraph &graph, const ::Tuple *closureSlots,
+    const camel::core::type::TupleType *closureTypes, gc_node_ref_t value) {
+    ResolvedFunctionValue resolved;
+    if (!resolveFunctionValue(graph, nullptr, closureSlots, closureTypes, value, resolved)) {
+        return nullptr;
+    }
+    return resolved.value;
 }
 
 bool resolveMemberFunction(
@@ -1507,25 +1707,83 @@ bool memberCallSiteOf(
     return true;
 }
 
-/// The graph a call node names, or null when it names none (or the program does not have it).
-const rt::GCGraph *
-calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref) {
-    if (program == nullptr) {
+std::string graphLeafNameOf(const std::string &filed) {
+    const size_t start = filed.rfind("::");
+    std::string leaf   = start == std::string::npos ? filed : filed.substr(start + 2);
+    const size_t cut   = leaf.find_first_of("<$(");
+    if (cut != std::string::npos) {
+        leaf.resize(cut);
+    }
+    return leaf;
+}
+
+rt::GCGraph *
+calleeGraphNamedOf(const rt::Program *program, const std::string &name, std::string *why) {
+    if (program == nullptr || name.empty()) {
+        if (why != nullptr) {
+            *why = program == nullptr ? "the rule has no right side to read"
+                                      : "the rule's right side calls no named function";
+        }
         return nullptr;
     }
-    // The splitter is handed generated halves whose graph the program does not hold yet, so the
-    // call is resolved from the graph's own reference rather than through Program::calleeOf,
-    // which answers only for a graph the program holds. A by-value reference keeps the id
-    // resolution the splitter used before calls could carry a name; a named one is looked up in
-    // the program's environment tables.
-    const auto resolve = [&](gc_node_ref_t node) -> const rt::GCGraph * {
+    for (auto *graph : program->graphs()) {
+        if (graph != nullptr && (graph->name() == name || graphLeafNameOf(graph->name()) == name)) {
+            return graph;
+        }
+    }
+    if (why != nullptr) {
+        *why = "no graph of the rule's instance is named `" + name + "`";
+    }
+    return nullptr;
+}
+
+const rt::GCGraph *calleeGraphOf(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref,
+    const rt::Program *fallback, const std::unordered_map<gc_node_ref_t, GraphId> *overrides) {
+    if (program == nullptr && fallback == nullptr) {
+        return nullptr;
+    }
+    const auto resolveIn = [&](const rt::Program *p, gc_node_ref_t node) -> const rt::GCGraph * {
+        if (p == nullptr) {
+            return nullptr;
+        }
+        if (p->holds(graph)) {
+            if (const rt::GCGraph *target = p->calleeOf(p->enclosingTable(&graph), graph, node);
+                target != nullptr) {
+                return target;
+            }
+        }
         if (const camel::core::SymId name = graph.calleeNameOf(node);
             name != camel::core::kEmptySym) {
-            return program->calleeOfName(program->rootTable(), name);
+            if (const rt::GCGraph *target = p->calleeOfName(p->rootTable(), name);
+                target != nullptr) {
+                return target;
+            }
         }
         const GraphId id = graph.calleeIdOf(node);
-        return rt::isValid(id) ? program->graph(id) : nullptr;
+        return rt::isValid(id) ? p->graph(id) : nullptr;
     };
+    const auto resolve = [&](gc_node_ref_t node) -> const rt::GCGraph * {
+        if (const rt::GCGraph *target = resolveIn(program, node); target != nullptr) {
+            return target;
+        }
+        return resolveIn(fallback, node);
+    };
+    if (overrides != nullptr) {
+        if (const auto at = overrides->find(ref);
+            at != overrides->end() && rt::isValid(at->second)) {
+            if (const rt::Program *p = program; p != nullptr) {
+                if (const rt::GCGraph *target = p->graph(at->second); target != nullptr) {
+                    return target;
+                }
+            }
+            if (const rt::Program *p = fallback; p != nullptr) {
+                if (const rt::GCGraph *target = p->graph(at->second); target != nullptr) {
+                    return target;
+                }
+            }
+        }
+    }
     if (const auto shape = closureCallShapeOf(graph.view(), ref)) {
         // The code of the closure with its captures as parameters: the graph the cut reads.
         const rt::GCGraph *code = resolve(shape->bind);

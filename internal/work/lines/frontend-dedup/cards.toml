@@ -24,3 +24,13 @@ id = "C-1216-1432"
 do = "effect_analysis.cpp 两处「命中/占位且无摘要就当读写一切」（约 804 取资源处与约 1455 isEffectNode）收成一个函数、两处都问；1370 落地后记录都带摘要，加计数读数（命中的程序里该分支为 0；非 0 即记录漏写，按缺陷查）。"
 done = "判断只剩一处（grep 两处变一处）；计数读数交出（命中程序里为 0，非 0 按缺陷报）；-Changed NEW 0；guards/AST/traces；树净/底尖/merge-tree。"
 after = ["C-1216-1409"]
+
+[[card]]
+id = "C-1216-1462"
+do = "1406 后 instantiateGeneric 两条退回自算的路：甲 键对不上丢记录副本（recordedCopy=nullptr）等 1431 事实层，先计数；乙 按轮副本实例表查不到键自算→记录已有 copyKey 直接读。归零后删建图器代换与比较、typedInstanceFunction 旧路，减回 1406 净增 391 行。"
+done = "甲、乙归零（甲在 1431 落后归零并记数与进位）；旧代换/比较/typedInstanceFunction 旧路删；净行数减回；-Changed NEW 0；点名四后端；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1463"
+do = "重载决议与 when 求值只留检查器一处（P155 并入）：列出仍落到建图器自选的调用（编译器自造调用、库单位原生组、类型变量上的条件）逐类计数；逐类在检查器补记录、补一类删建图器一支；最后缺记录报内部错；when 求值只留检查阶段一处、结果进记录；Range 进数组位置 rangeEntersArray 两份合一。"
+done = "建图器里不再有候选选择与 when 求值；两套决议收成一套（估删约 1300 行，报实删）；when 逻辑运算符按身份认；缺记录报内部错；-Changed NEW 0；点名四后端；R29/30；guards/AST/traces；树净/底尖/merge-tree；净行数。"

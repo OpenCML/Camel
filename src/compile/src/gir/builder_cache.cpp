@@ -9853,7 +9853,7 @@ void Builder::writeUnitsToCache(
             contiguous = contiguous && graphNumber(declared[i]) == first + i;
         }
         // A body carries the unit's declared function graphs (segment 0, in declaration order) and
-        // the graphs of the generic instances the unit built (segment 1, in the order of their
+        // the graphs of the generic instances those graphs need (segment 1, in the order of their
         // instance keys). A unit that owns a graph of neither kind is not cached.
         struct BodyInstance {
             std::string key;
@@ -9890,6 +9890,14 @@ void Builder::writeUnitsToCache(
         if (!shaped) {
             shapeWhy = "its declared function graphs are not in one stretch";
         }
+        // An instance graph belongs to the body of the unit whose code needs it: the declared
+        // function graphs and what they reach -- directly or through the instances they name --
+        // are the unit's own. An instance the unit owns but none of its declared graphs reaches
+        // was asked for by a program while it instantiated this unit's rules (or checked a guard),
+        // and belongs to that program's build: the program makes it for its own graphs, and a
+        // record that carried it would change with every program that uses the module, though the
+        // module's own code is the same.
+        std::unordered_set<std::uint32_t> ownedNumbers;
         for (const DraftGraphBuilder *graph : owned) {
             if (!shaped) {
                 break;
@@ -9899,37 +9907,26 @@ void Builder::writeUnitsToCache(
                 shapeWhy = "it owns a graph with no number";
                 break;
             }
+            ownedNumbers.insert(graphNumber(graph->graphId()));
             if (declaredNumbers.contains(graphNumber(graph->graphId()))) {
                 continue;
             }
-            const ProgramState::GenericInstanceRecord *record = nullptr;
+            bool isInstance = false;
             if (program_->genericInstanceGraphs_.contains(const_cast<DraftGraphBuilder *>(graph))) {
                 for (const ProgramState::GenericInstanceRecord &candidate :
                      program_->genericInstances_) {
                     if (candidate.owner == unit && candidate.graph.get() == graph) {
-                        record = &candidate;
+                        isInstance = true;
                         break;
                     }
                 }
             }
-            if (record == nullptr) {
+            if (!isInstance) {
                 shaped   = false;
                 shapeWhy = "it owns graph " + std::to_string(graphNumber(graph->graphId())) +
                            ", which is neither a declared function graph nor a generic instance";
                 break;
             }
-            // An instance graph the program does not hold is not part of the unit's body. The build
-            // asked the template only to answer a guard (a `when` or a `match type` condition) and
-            // folded the answer into the graph that asked, so nothing in the program reaches the
-            // instance. The body carries the instance graphs the program holds: the present check
-            // below names the same set, and a load places those on the program's instance table.
-            if (program.graph(graph->graphId()) == nullptr) {
-                continue;
-            }
-            BodyInstance row;
-            row.key    = instanceKeyOf(*record);
-            row.record = record;
-            instances.push_back(std::move(row));
         }
         for (const std::uint32_t number : declaredNumbers) {
             if (!shaped) {
@@ -9944,38 +9941,12 @@ void Builder::writeUnitsToCache(
                 shapeWhy = "it does not own its declared function graph " + std::to_string(number);
             }
         }
-        // A by-name callee names an environment-table entry, and that entry may be a generic
-        // instance another unit asked for: its graph is in the program, but it belongs to the unit
-        // that built it and is carried in that unit's body. A program that loads this unit without
-        // that one would have no entry for the name, so the body carries the instance graph too;
-        // the instance table shares one graph for a key, so whichever body loads first registers
-        // it and the other holds it. An instance this unit asked for is already in `instances`.
-        if (const camel::runtime::EnvTableSet *tables = program.envTables();
-            shaped && tables != nullptr) {
-            std::unordered_set<std::string> known;
-            for (const BodyInstance &row : instances) {
-                known.insert(row.key);
-            }
-            std::unordered_set<std::uint32_t> seen;
-            std::vector<const camel::runtime::GCGraph *> work;
-            for (const camel::runtime::GraphId id : declared) {
-                if (const camel::runtime::GCGraph *graph = program.graph(id); graph != nullptr) {
-                    work.push_back(graph);
-                }
-            }
-            for (const BodyInstance &row : instances) {
-                if (const camel::runtime::GCGraph *graph =
-                        program.graph(row.record->graph->graphId());
-                    graph != nullptr) {
-                    work.push_back(graph);
-                }
-            }
-            // A graph writes inside itself the graphs its source built as its own, and the
-            // runtime graph's `subGraphs()` answer (role-0 references) leaves out a nested graph
-            // the graph also calls. Walk the compile graphs' lists of the unit's graphs and of
-            // every instance the program made, so a nested graph naming another unit's instance
-            // is scanned too.
-            std::unordered_map<std::uint32_t, const DraftGraphBuilder *> draftOf;
+        // A graph writes inside itself the graphs its source built as its own, and the runtime
+        // graph's `subGraphs()` answer (role-0 references) leaves out a nested graph the graph
+        // also calls. Walk the compile graphs' lists of the unit's graphs and of every instance
+        // the program made, so a nested graph naming another unit's instance is scanned too.
+        std::unordered_map<std::uint32_t, const DraftGraphBuilder *> draftOf;
+        {
             std::vector<const DraftGraphBuilder *> draftWork;
             for (const DraftGraphBuilder *candidate : owned) {
                 if (candidate != nullptr) {
@@ -10000,6 +9971,47 @@ void Builder::writeUnitsToCache(
                     }
                 }
             }
+        }
+        // The instance table holds one graph per key, and the program's graph for an instance is
+        // what a body reference names; index the records by that graph.
+        std::unordered_map<std::uint32_t, const ProgramState::GenericInstanceRecord *> instanceOf;
+        for (const ProgramState::GenericInstanceRecord &candidate : program_->genericInstances_) {
+            if (candidate.graph != nullptr &&
+                program.graph(candidate.graph->graphId()) != nullptr) {
+                instanceOf.emplace(graphNumber(candidate.graph->graphId()), &candidate);
+            }
+        }
+        // The instance graph `graph` names, if the program holds it as a generic instance of any
+        // unit (this one or the one that built it for a program's names).
+        const auto instanceRecordOf = [&](const camel::runtime::GCGraph *graph)
+            -> const ProgramState::GenericInstanceRecord * {
+            if (graph == nullptr) {
+                return nullptr;
+            }
+            const auto found = instanceOf.find(graphNumber(graph->id()));
+            if (found == instanceOf.end() ||
+                program.graph(found->second->graph->graphId()) != graph) {
+                return nullptr;
+            }
+            return found->second;
+        };
+        std::unordered_set<std::string> known;
+        std::unordered_set<std::uint32_t> seen;
+        std::vector<const camel::runtime::GCGraph *> work;
+        for (const camel::runtime::GraphId id : declared) {
+            if (const camel::runtime::GCGraph *graph = program.graph(id); graph != nullptr) {
+                work.push_back(graph);
+            }
+        }
+        // A by-name callee (or function value, or rule entry) names an environment-table entry;
+        // the table holds the graph the name was bound to in this program. An entry naming a
+        // generic instance is followed: the body carries that instance graph so a program that
+        // loads this unit without the unit that built it still has the name. A by-value reference
+        // to an instance of this unit's graphs is the same need, one step earlier. A reference to
+        // a declared graph of this unit is already a root; a reference to another unit's graph
+        // that is not an instance is none of this body's business.
+        if (shaped) {
+            const camel::runtime::EnvTableSet *tables = program.envTables();
             while (!work.empty()) {
                 const camel::runtime::GCGraph *graph = work.back();
                 work.pop_back();
@@ -10008,32 +10020,39 @@ void Builder::writeUnitsToCache(
                 }
                 for (std::size_t ref = 0; ref < graph->refs().size(); ++ref) {
                     const camel::core::SymId name = graph->refName(ref);
-                    if (name == camel::core::kEmptySym) {
-                        continue;
-                    }
-                    // The key declares the module whose table owns the entry.
-                    const std::string_view entryModule =
-                        camel::runtime::envEntryKeyModule(camel::core::symbolText(name));
-                    const camel::runtime::EnvTable *ownerTable =
-                        entryModule.empty() ? nullptr : tables->table(entryModule);
-                    const camel::runtime::EnvEntry *entry =
-                        ownerTable != nullptr ? ownerTable->findOwn(camel::core::symbolText(name))
-                                              : nullptr;
-                    if (entry == nullptr || entry->graph == nullptr) {
-                        continue;
-                    }
-                    const ProgramState::GenericInstanceRecord *record = nullptr;
-                    for (const ProgramState::GenericInstanceRecord &candidate :
-                         program_->genericInstances_) {
-                        if (candidate.graph != nullptr &&
-                            graphNumber(candidate.graph->graphId()) ==
-                                graphNumber(entry->graph->id()) &&
-                            program.graph(candidate.graph->graphId()) == entry->graph) {
-                            record = &candidate;
-                            break;
+                    const camel::runtime::GCGraph *target = nullptr;
+                    bool byValue                          = false;
+                    if (name != camel::core::kEmptySym) {
+                        if (tables == nullptr) {
+                            continue;
                         }
+                        // The key declares the module whose table owns the entry.
+                        const std::string_view entryModule =
+                            camel::runtime::envEntryKeyModule(camel::core::symbolText(name));
+                        const camel::runtime::EnvTable *ownerTable =
+                            entryModule.empty() ? nullptr : tables->table(entryModule);
+                        const camel::runtime::EnvEntry *entry =
+                            ownerTable != nullptr
+                                ? ownerTable->findOwn(camel::core::symbolText(name))
+                                : nullptr;
+                        if (entry == nullptr || entry->graph == nullptr) {
+                            continue;
+                        }
+                        target = entry->graph;
+                    } else {
+                        target  = graph->refs()[ref];
+                        byValue = true;
                     }
-                    if (record == nullptr || record->owner == unit) {
+                    if (target == nullptr) {
+                        continue;
+                    }
+                    const ProgramState::GenericInstanceRecord *record = instanceRecordOf(target);
+                    if (record == nullptr) {
+                        // A by-value reference to another graph of this unit: a declared graph is
+                        // a root already, and a nested graph is walked with its parent.
+                        if (byValue && ownedNumbers.contains(graphNumber(target->id()))) {
+                            work.push_back(target);
+                        }
                         continue;
                     }
                     std::string key = instanceKeyOf(*record);
@@ -10044,13 +10063,9 @@ void Builder::writeUnitsToCache(
                     row.key    = std::move(key);
                     row.record = record;
                     instances.push_back(std::move(row));
-                    // The carried instance graph may itself name other units' instances; scan it
-                    // the same way, so the closure of named instances is carried.
-                    if (const camel::runtime::GCGraph *carried =
-                            program.graph(record->graph->graphId());
-                        carried != nullptr) {
-                        work.push_back(carried);
-                    }
+                    // The instance graph may itself name other units' instances; scan it the
+                    // same way, so the closure of named instances is carried.
+                    work.push_back(target);
                 }
                 const auto nested = draftOf.find(graphNumber(graph->id()));
                 if (nested != draftOf.end()) {

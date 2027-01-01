@@ -1460,7 +1460,7 @@ camel::runtime::DraftInlineResult inlineCallInOrder(
     // that ordering nor has an effect of its own to hang it on (a recursion's base
     // case, a constant result), nothing else keeps the predecessor reachable, and a
     // write the program made was silently dropped.
-    auto argSources = camel::passes::generic::orderedSources(transaction, funcNodeId);
+    auto argSources = camel::runtime::orderedSources(transaction, funcNodeId);
     // And the other way round: the call ran after the ordered sources of ALL its
     // arguments, so the body must too, also where it does not read the argument
     // that carried the ordering (a read of a variable feeding an argument the

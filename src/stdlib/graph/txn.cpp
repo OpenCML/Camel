@@ -54,6 +54,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/effects.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/graph_replace.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/program_graph_hold.h"
@@ -377,7 +378,7 @@ slot_t replaceKernel(ArgsView &, ArgsView &norm, Context &) {
             "the replacement is not a node of the same graph");
     }
     const auto toRef = to->index();
-    if (fromRef == toRef || camel::passes::generic::reaches(transaction, fromRef, toRef)) {
+    if (fromRef == toRef || camel::runtime::reaches(transaction, fromRef, toRef)) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             "graph.replace",
@@ -386,64 +387,30 @@ slot_t replaceKernel(ArgsView &, ArgsView &norm, Context &) {
     // A node the graph anchors is not deleted by a replacement: which node the graph hands out is a
     // read of the node it hands out, so a replacement re-points that read and leaves both nodes in
     // the graph -- `replace(exit(d)!, v)` changes what the function gives without taking the exit
-    // away, and a value that was the result before is still a node of the graph. Deleting an anchor
-    // is a different question and stays refused; `erase` asks it (`isReplaceable`).
-    if (!camel::passes::generic::isReplaceable(transaction, fromRef)) {
-        // The graph names the value it hands out in one of two ways: an exit `GATE` forwards it
-        // (a `sync` body), or the exit is the value node itself (a plain body). The gate hands on
-        // its first normal input; a value node that is the exit hands on itself. The graph's name
-        // for the value is a reader of it (design graph-editing 7, 15.3), so a replacement
-        // re-points the value's readers -- and when the value node itself is the exit, also moves
-        // the exit, output and return names off it. The value node and the exit gate stay in the
-        // graph; erasing either is a different question and stays refused (`erase`,
-        // `isReplaceable`).
-        gc_node_ref_t handed                                = kInvalidNodeRef;
+    // away, and a value that was the result before is still a node of the graph. A value node that
+    // is the exit hands on itself; an exit GATE hands on its first normal input (the ones after it
+    // are the region's reads). Deleting an anchor is a different question and stays refused;
+    // `erase` asks it (`isReplaceable`).
+    if (!camel::runtime::isReplaceable(transaction, fromRef)) {
         const camel::runtime::DraftNodeHeader *const anchor = draft.header(fromRef);
-        if (anchor != nullptr && anchor->kind == GCNodeKind::Gate) {
-            // A gate forwards its first normal input; the ones after it are the region's reads
-            // and are not what it hands on.
-            const std::span<const gc_node_ref_t> forwarded = draft.normInputsOf(fromRef);
-            if (!forwarded.empty()) {
-                handed = forwarded.front();
-            }
-        } else {
-            handed = fromRef;
-        }
-        if (handed == kInvalidNodeRef) {
+        const bool handsOne = anchor == nullptr || anchor->kind != GCNodeKind::Gate ||
+                              !draft.normInputsOf(fromRef).empty();
+        if (!handsOne) {
             err::throwRuntimeFault(
                 err::RuntimeDiag::InvalidArgument,
                 "graph.replace",
                 "the node anchors its graph and hands out no one value to point at another node");
         }
-        const camel::runtime::GraphDraft::NamedEdit named(
-            draft,
-            camel::runtime::EditKind::Replace,
-            draft.nodeOrigin(fromRef));
-        if (handed == fromRef) {
-            if (draft.exitNode() == fromRef) {
-                draft.setExitNode(toRef);
-            }
-            if (draft.outputNode() == fromRef) {
-                draft.setOutputNode(toRef);
-            }
-            if (draft.returnNode() == fromRef) {
-                draft.setReturnNode(toRef, draft.returnKind());
-            }
-        }
-        // The node that was handed out before stays a node of the graph: nothing is erased here,
-        // and `from` (the anchor) keeps the place it had.
-        draft.replaceAllValueUses(handed, toRef);
-        return NullSlot;
     }
     // A named edit of the table (docs/design/evaluation/effect-facts.cn.md 4), whose answer to the
-    // effect and the order checks is a theorem about `replace` itself: the nodes this touches are
-    // therefore not the low-level changes that would make the commit answer for them
-    // (`GraphDraft::NamedEdit`).
-    const camel::runtime::GraphDraft::NamedEdit named(
-        draft,
-        camel::runtime::EditKind::Replace,
-        draft.nodeOrigin(fromRef));
-    camel::passes::generic::replaceNode(transaction, fromRef, toRef);
+    // effect and the order checks is a theorem about `replace` itself: the transaction makes the
+    // edit and records it as one named edit (`GraphDraft::NamedEdit`).
+    if (!transaction.replace(fromRef, toRef)) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.replace",
+            "the replacement is the node itself or is computed from it");
+    }
     return NullSlot;
 }
 
@@ -481,7 +448,7 @@ slot_t replaceInputKernel(ArgsView &, ArgsView &norm, Context &) {
             "the new value is the input that is replaced: replace_input moves a read to another "
             "value, and this one already reads it");
     }
-    if (newRef == readerRef || camel::passes::generic::reaches(transaction, readerRef, newRef)) {
+    if (newRef == readerRef || camel::runtime::reaches(transaction, readerRef, newRef)) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             site,
@@ -606,7 +573,7 @@ slot_t equateKernel(ArgsView &, ArgsView &norm, Context &) {
             "the place of any other, and a value of one arm cannot stand for a value read outside "
             "it");
     }
-    if (camel::passes::generic::reaches(transaction, aRef, bRef)) {
+    if (camel::runtime::reaches(transaction, aRef, bRef)) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             site,
@@ -702,7 +669,7 @@ slot_t eraseKernel(ArgsView &, ArgsView &norm, Context &) {
     auto [transaction, ref] = draftOf(norm.get<Handle *>(0), "graph.erase");
     auto &draft             = transaction.edit();
     refuseInSaturateAction(norm.get<Handle *>(0), "graph.erase", "erase");
-    if (!camel::passes::generic::isReplaceable(transaction, ref)) {
+    if (!camel::runtime::isReplaceable(transaction, ref)) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             "graph.erase",
@@ -714,13 +681,14 @@ slot_t eraseKernel(ArgsView &, ArgsView &norm, Context &) {
             "graph.erase",
             "the value of the node is still read");
     }
-    // A named edit: what `erase` re-sequences is the erase's, not a low-level change of the graph
-    // (see replaceKernel above).
-    const camel::runtime::GraphDraft::NamedEdit named(
-        draft,
-        camel::runtime::EditKind::Erase,
-        draft.nodeOrigin(ref));
-    camel::passes::generic::replaceNode(transaction, ref, kInvalidNodeRef);
+    // A named edit: what `erase` re-sequences is the erase's, not a low-level change of the graph.
+    // The transaction makes the edit and records it as one named edit.
+    if (!transaction.erase(ref)) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.erase",
+            "the node cannot be taken out of the graph");
+    }
     return NullSlot;
 }
 
@@ -1709,7 +1677,7 @@ slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
             "the function value has no result type");
     }
     const bool takesPlace = camel::runtime::occupiesChainPlace(draft, atRef);
-    if (takesPlace && !camel::passes::generic::isReplaceable(transaction, atRef)) {
+    if (takesPlace && !camel::runtime::isReplaceable(transaction, atRef)) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             site,

@@ -286,16 +286,22 @@ static bytecode_vec_t compileRuntimeGraph(
     }
 
     // An arm runs from its entry to its tail and then must leave for the merge rather than fall
-    // into the next arm: every arm tail laid out between its head and merge gets a JUMP to the
-    // merge after it (the one before the merge itself is folded away by the optimizer). An arm
-    // with nothing to run has the merge for its tail. Keyed by the position of the tail.
+    // into the next arm: every arm whose tail is laid out before its merge gets a JUMP to the
+    // merge, and an arm with nothing to run has the merge for its tail. The arm's nodes belong to
+    // the arm: its exit stands at the place after the arm's tail, after the ENDCHAIN marks of the
+    // chains that end with the arm and before the marks that open the next arm, so a chain taken
+    // by a worker stops at its ENDCHAIN and never runs the exit, the owner that joined the chain
+    // goes on at the pc after that ENDCHAIN and runs the exit, and a PICK that selects another arm
+    // lands on that arm's own marks, not on the exit of the arm before it. An arm whose tail is the
+    // place before the merge falls through to the merge and needs no jump. Keyed by the place the
+    // exit stands at.
     unordered_map<size_t, vector<size_t>> armExitMerges;
     for (const camel::runtime::ExecBranch &branch : plan.branches) {
         for (const size_t tail : plan.armTailsOf(branch)) {
-            if (tail <= branch.head || tail >= branch.merge) {
+            if (tail <= branch.head || tail >= branch.merge || tail + 1 == branch.merge) {
                 continue;
             }
-            auto &merges = armExitMerges[tail];
+            auto &merges = armExitMerges[tail + 1];
             if (std::find(merges.begin(), merges.end(), branch.merge) == merges.end()) {
                 merges.push_back(branch.merge);
             }
@@ -406,22 +412,33 @@ static bytecode_vec_t compileRuntimeGraph(
     //
     //   ENDCHAIN ...   chain segments that end here, innermost first, so the marker of each
     //                  segment is the one on top of its stack when its end is met
+    //   arm exit ...   the jump to its merge of each arm that ends at this place, after the chains
+    //                  that end with the arm and before the marks that open the next arm
     //   JOINCHAIN ...  chains that start here, waiting for or running the next chain
     //   FORK ...       chains ready at a head the thread reaches itself, offered before it runs
     //                  the chain there; a chain the thread joins carries no FORK at its head
     //
     // A thread that waited for a taken chain goes to the pc just after that chain's own ENDCHAIN
     // (so an enclosing segment's ENDCHAIN at the same place still runs after it), and a worker
-    // that took a chain starts just after the joins of its head. Called at the top of the walk for
-    // each place, and once more after the last place: a fork point at a region's exit stands
-    // before the exit's instruction, which is RETN's.
-    const auto emitChainMarksAt = [&](size_t place) {
+    // that took a chain starts just after the joins of its head. An arm's nodes belong to the arm:
+    // its chain marks stop before the arm's exit, so a worker never runs the exit, and the arm's
+    // exit stands before the next arm's marks, so a PICK that selects another arm never runs it.
+    // Called at the top of the walk for each place, and once more after the last place: a fork
+    // point at a region's exit stands before the exit's instruction, which is RETN's.
+    //
+    // Returns the pc a jump into this place lands on: after the arm exits and the chains that
+    // stop here, before the joins and forks that open the chains starting here.
+    const auto emitChainMarksAt = [&](size_t place) -> size_t {
         const auto found = chainMarksAt.find(place);
-        if (found == chainMarksAt.end()) {
-            return;
+        const auto exits = armExitMerges.find(place);
+        if (found == chainMarksAt.end() && exits == armExitMerges.end()) {
+            return bytecodes.size();
         }
-        vector<ChainMark> &marks = found->second;
-        const auto category      = [](OpCode op) {
+        vector<ChainMark> marks;
+        if (found != chainMarksAt.end()) {
+            marks = std::move(found->second);
+        }
+        const auto category = [](OpCode op) {
             return op == OpCode::ENDCHAIN ? 0 : op == OpCode::JOINCHAIN ? 1 : 2;
         };
         std::stable_sort(marks.begin(), marks.end(), [&](const ChainMark &a, const ChainMark &b) {
@@ -457,6 +474,16 @@ static bytecode_vec_t compileRuntimeGraph(
                 bytecodes[join->second].fastop[0] = as_index(cont);
             }
         }
+        // The arm's own exit, after the chains that end with the arm and before the marks that
+        // open the next arm (an arm chosen by the PICK lands on its own marks, not on this exit).
+        if (exits != armExitMerges.end()) {
+            for (const size_t merge : exits->second) {
+                joinTargetMap[merge].push_back(bytecodes.size());
+                appendBytecode(bytecodes, OpCode::JUMP, 0, {0});
+            }
+            armExitMerges.erase(exits);
+        }
+        const size_t marksEntryPc = bytecodes.size();
         for (const ChainMark &mark : marks) {
             if (mark.op != OpCode::JOINCHAIN) {
                 continue;
@@ -497,7 +524,10 @@ static bytecode_vec_t compileRuntimeGraph(
                 forkInstructions[mark.column].push_back(index);
             }
         }
-        chainMarksAt.erase(found);
+        if (found != chainMarksAt.end()) {
+            chainMarksAt.erase(found);
+        }
+        return marksEntryPc;
     };
 
     // The graph is the same for every place of the loop: ask its table once.
@@ -511,9 +541,9 @@ static bytecode_vec_t compileRuntimeGraph(
         // the pcs that name this place (a fork naming the head of the chain it offers here, a join
         // naming the place it goes on at). An arm or merge jump lands on the marks too: an arm's
         // chains are offered at its entry, and a merge can be the end or the head of an enclosing
-        // chain.
-        const size_t placeStart = bytecodes.size();
-        emitChainMarksAt(i);
+        // chain. It lands after the arm exits and chain ends of the place: an arm's exit is not
+        // part of the arm before it and not part of the arm after it.
+        const size_t marksEntryPc = emitChainMarksAt(i);
 
         size_t currIdx             = bytecodes.size();
         const auto nodeOrigin      = graph->view().originOf(runtimeNodeIndex);
@@ -521,7 +551,7 @@ static bytecode_vec_t compileRuntimeGraph(
         if (auto it = pickTargetMap.find(i); it != pickTargetMap.end()) {
             for (size_t jumpIndex : it->second) {
                 auto &header     = bytecodes[jumpIndex];
-                header.fastop[0] = as_index(placeStart);
+                header.fastop[0] = as_index(marksEntryPc);
             }
             pickTargetMap.erase(it);
         }
@@ -837,7 +867,7 @@ static bytecode_vec_t compileRuntimeGraph(
 
             if (joinTargetMap.find(i) != joinTargetMap.end()) {
                 for (const size_t jumpIdx : joinTargetMap[i]) {
-                    bytecodes[jumpIdx].fastop[0] = as_index(placeStart);
+                    bytecodes[jumpIdx].fastop[0] = as_index(marksEntryPc);
                 }
                 joinTargetMap.erase(i);
             }
@@ -1097,21 +1127,15 @@ static bytecode_vec_t compileRuntimeGraph(
             (*localPcNodes)[currIdx] = runtimeNodeIndex;
         }
         mapFaultNode(currIdx, bytecodes.size(), runtimeNodeIndex);
-
-        if (auto exits = armExitMerges.find(i); exits != armExitMerges.end()) {
-            for (const auto mergePosition : exits->second) {
-                joinTargetMap[mergePosition].push_back(bytecodes.size());
-                appendBytecode(bytecodes, OpCode::JUMP, 0, {0});
-            }
-        }
     }
 
     // A fork point at the last item of a region that also ends the graph: its exit instruction is
     // RETN, so the mark stands just before it.
     emitChainMarksAt(topoSortedIndices.size());
     GUARD(
-        chainMarksAt.empty() && forkInstructions.empty(),
-        "A chain mark names a place the walk never reaches: the fork point would run wrong.");
+        chainMarksAt.empty() && forkInstructions.empty() && armExitMerges.empty(),
+        "A chain mark or arm exit names a place the walk never reaches: the fork point would run "
+        "wrong.");
 
     appendBytecode(
         bytecodes,
