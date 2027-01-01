@@ -484,24 +484,19 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
         for (const JoinPiece &piece : pieces) {
             segments.push_back(runtime::JoinSegment{nodeIdOf(piece.node), true});
         }
+        std::vector<uint32_t> segmentRegions(pieces.size(), 0);
         const runtime::gc_node_ref_t joinRef = currGraph_->transaction().join(
             runtime::At{.region = outerRegion, .origin = 0},
             segments,
-            streamType);
+            streamType,
+            segmentRegions);
         GUARD(
             joinRef != runtime::kInvalidNodeRef,
             "The JOIN of an array literal with a spread is written.");
         node_handle_t joinNode = draft.ref(joinRef);
         registerNodeOrigin(context_, joinNode, gct, "gir.join");
         stampPermissions(joinNode);
-        std::vector<uint32_t> segmentRegions(pieces.size(), 0);
         std::vector<std::unordered_set<uint32_t>> segmentNodes(pieces.size());
-        for (uint32_t region = 1; region < draft.regionCount(); ++region) {
-            const runtime::GCRegion &owned = draft.region(region);
-            if (owned.owner == joinRef && owned.kind == runtime::GCRegionKind::JoinSegment) {
-                segmentRegions[owned.index] = region;
-            }
-        }
         for (size_t k = 0; k < pieces.size(); ++k) {
             GUARD(segmentRegions[k] != 0, "A segment of the JOIN has its region.");
             for (const auto &[first, last] : pieces[k].spans) {

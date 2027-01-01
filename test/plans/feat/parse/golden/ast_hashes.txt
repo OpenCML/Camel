@@ -1307,6 +1307,7 @@ e427c30e5eda3bad ok test/cases/compile/fstring/lambda_spec_format.cml
 ba4ee91b4290c78e ok test/cases/compile/fstring/spec_matches_format.cml
 fe49156bdbd1177e ok test/cases/compile/function_values/called_value_is_not_a_function.cml
 6e853a4b576a28ff ok test/cases/compile/function_values/capture_operator_name.cml
+ec5c8d33f6372dcc ok test/cases/compile/function_values/grad_value_partial.cml
 cde7ca1ce4ab4d69 ok test/cases/compile/function_values/let_named_function.cml
 3758fd769c5a2f25 ok test/cases/compile/function_values/literal_operator_name.cml
 e5859a630cd3d2e0 ok test/cases/compile/function_values/literal_unknown_name.cml

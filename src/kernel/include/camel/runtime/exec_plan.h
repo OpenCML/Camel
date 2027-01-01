@@ -1330,6 +1330,10 @@ class ExecPlan {
                     // elements): whole action, both full before it, the run's slot empties and the
                     // holder keeps its own; a run of more than one reference keeps the run and
                     // copies each member instead (`unpackCopies`), as Unpack does
+        Word = 7,   // a plain value's word: the target takes the word the source holds as it
+                    // stands; no reference is counted and the source slot keeps its word. The
+                    // check only asks the source slot was written and the target slot is valid;
+                    // the word is not a reference, so it records no fullness
     };
     /// Where a row reads from or writes to. `FrameSlot` is a data slot of this plan's frame; the
     /// other holders are outside the frame's slot table: a graph constant (source only), a callee's
@@ -1417,6 +1421,18 @@ class ExecPlan {
     SlotCheck checkSlotOwnership(
         const GCGraph &graph, std::span<const SlotRow> rows,
         std::span<const SlotRowSegment> segments) const;
+    /// The all-cases reading of the table beside the check above: it walks the same paths over the
+    /// counted slots and the plain words and names, for each graph, the classes of edge the table
+    /// leaves unanswered -- a read of a slot before it was written, a counted value read after it
+    /// was given back, a target no row installs into or more than one row does. `classes` holds the
+    /// distinct class words the reading found, empty for a table that answers every edge. This is
+    /// a reading that the sweep groups, not a rule the build answers to.
+    struct SlotAudit {
+        bool checked = false;
+        std::vector<std::string> classes;
+        std::string reason;
+    };
+    SlotAudit auditSlotTable(const GCGraph &graph) const;
     /// By data slot: the position in `topo` of the node whose rows run where the instruction that
     /// writes the slot runs, and `kNotInPlan` for a slot no such node writes. A back end that runs
     /// bytecode has the instruction's destination slot where the node-form back ends have the
