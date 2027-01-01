@@ -993,3 +993,10 @@
 - 1411：p6-audit 把 `605e3a31cb` rebase 到现尖 `ecc0ebe87d`（只多 docs+1442），新底重取 `-Changed`+点名+两基线后交回（旧底上 2 条 warm 新红应消、NEW 0）。
 ## 2027-01-02T00:58+08:00 434 快层新红 2 条（1370 旧预期类）：instance_arg_order.declaration_order、defun.wrap_order
 - 434（pin `47e4f889e9`）快层新红 2（432 均 PASS）：`instance_arg_order.declaration_order`（cold 留 0 prelude container，期望 1）、`defun.wrap_order`（warm 期望无重编；warm rows `cache.hit types (decls=0/47)`、`cache.pending types`、`cache.pending.parse types`…）。均似 1370 ①"记录写整份/私有根 prelude 0/8 不写记录"的旧预期（与 1442 同族）；D-0101-77：新红不许落卡表换发布，等 DM 定修/撤；432 安装单跑由 seat-1 做。
+## 2027-01-02T01:02+08:00 D-0101-78：两新红改预期不撤 1370；1455 清扫全查；1456 用户模块缓存读数；1437 加"建完未建函数"；boxOf 要 50 连跑
+- 434 两条新红处置：**修预期、不撤 1370**；434 不发、GPU 段跑完当读数，随后钉含清扫笔的新尖重起（若 GPU 段有别的新红先报 DM 再起）。
+- ① `instance_arg_order`：冷编按"整份或不写"留 0 prelude container，旧预期 1 → 改；`defun.wrap_order`：检查是"热编没有 miss"、types 是 hit（pending 行不算 miss），红应是 prelude 那条 miss → 先贴 cache.miss 原文：只 prelude 一条→改预期，还有别的模块→行为错回 DM。
+- ② **1455 一遍查全**：`test/` 下凡用 `--cache-root-only` 或自建缓存目录、又断言 prelude 命中/容器数/"没有 miss" 的（快/慢/显卡计划）全列，逐个在 434 安装上点名跑，一笔改完走快车道；口径收成**共用一个小函数**：除入口与 prelude 的"未在此建体"外不许有 miss；别每个测试各写一段。→ 派 stream（暂放 1437，先 1455→1456→回 1437）。
+- ③ 434 GPU 段跑完、无别的新红 → 钉含 1455 的新尖重起；有别的新红先报再起。
+- ④ **1456 读数（今天要）**：用户模块 `helper.cml` 声明两函数、程序只用一个（冷编写记录否、二次 hit 否）；只声明泛型函数、程序未实例化一例；规矩=用户自己的模块一律能缓存；若因 `n of m built` 写不出是 1370 退步 → **进 1437 修：写记录前把没建的函数建完，不是不写**。1437 卡面已加 ATTR + 建完未建函数。
+- ⑤ boxOf：history 里"432 该例过、现成新红，卡表由协调者落"那句**不对**——须在 432 安装上把 `callback.write_through_parameter_opt.prl` **连跑 50 次**，同签名红过才许按既有认领；红不出来就是新红、等 1438；**不预落卡表**（D-140/D-0101-77）。
