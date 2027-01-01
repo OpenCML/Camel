@@ -369,3 +369,6 @@
 - **1391 读法对**，另要求："按 `Draft<F>` 类型识别、三处"**收成一处问**，不在类型检查/建图器/提交三处各认一次（已转 lane-pack-params）。
 - **1375** `test/tools/spelling/check.py` 那一行（`rows[-1:]=`→`append`）决策者同意。
 ## 2027-01-01T20:48+08:00 关卡 C-1216-1394（450bab9295）：图编辑余项：① replace_input 把 reader 对 old 的全部读一起换（普通与 with 两端口；x+x 与同值两端口例）；② equate 在 saturate 动作块按名拒+例，equate 的 pureValue 改用 shapeTakesPart（原地写槽/不可重算算子也挡，var x 改写前后各算 x+1 例）；两处四后端绿、例先红后绿；guards/AST/traces、树净。
+
+## 2027-01-01T21:36+08:00 1371 泛型 callee 规则头读数（不属 pack；另报）
+- 泛型 named callee 规则头（`func twice::<T>` + `rule collect_args::<T> { twice(x) => x + 1 }`）：rule 侧模板 `funcType` 无 exit（hasExit=0）；实例化 lhs 值结点是裸 `Func twice<int>`（0 入边）非 Call → `SideReader::term()` 拒（`RuleInvalid: ... not an operator, a constant or a parameter`）。裁：不属 pack 位置（D-191① ①），不降级验收；1371 按普通具名函数头 + pack 落例；泛型 callee 规则头另报决策者/另开卡。exec-unify：先落 ③+tuple/inner，再 body/where，换底 `128b8ccbdd5`。
