@@ -4129,6 +4129,61 @@ void planRefRows(
             plan.refFrameHeldBase.push_back((valueIsProduced(value) || incoming) ? 1 : 0);
         }
     }
+    // A repetition over a stream takes each round's element into its body port with a reference of
+    // its own (`ownPulledStreamElement`): the producer keeps its own and the element outlives the
+    // round. That port is a loop table slot, not a value the graph makes or a call formal, so the
+    // walk above gives it no base row. It is still a base this frame holds, and the frame's own
+    // table is where a base comes back when the next round replaces the port and when the frame
+    // ends; left out, every round's element keeps one count. Only a pulled element owns such a
+    // reference: an array iteration's element is the array's, borrowed by the port, and the
+    // counted components of a tuple space are read at the round's number rather than pulled.
+    const auto typeAtFrameSlot = [&](gc_data_idx_t slot) -> const camel::core::type::Type * {
+        for (size_t ref = 0; ref < plan.dataIndexByRef.size(); ++ref) {
+            if (plan.dataIndexByRef[ref] != slot) {
+                continue;
+            }
+            const camel::core::type::Type *type =
+                graph.view().typeOf(static_cast<gc_node_ref_t>(ref));
+            if (type != nullptr) {
+                return type;
+            }
+        }
+        return nullptr;
+    };
+    for (const ExecLoop &loop : plan.loops) {
+        if (!loop.iterates || loop.cursorSlot == UINT32_MAX || loop.slots == nullptr) {
+            continue;
+        }
+        const camel::core::type::Type *space = typeAtFrameSlot(loop.iterableSlot);
+        const bool tupleSpace =
+            space != nullptr && space->code() == camel::core::type::TypeCode::Tuple;
+        // A single stream's element is the body's first port. A tuple space writes the round's
+        // number there and one port per stream component after it -- a LOOP has no index port, an
+        // EACH has both the number and the index before its components.
+        uint32_t first = loop.bodyPortsOffset;
+        if (tupleSpace) {
+            first += loop.join == camel::runtime::ExecLoop::Join::Loop ? 1u : 2u;
+        }
+        for (uint32_t component = 0; component < loop.cursorCount; ++component) {
+            const gc_data_idx_t port = loop.slots[first + component];
+            if (port == 0) {
+                continue;
+            }
+            const camel::core::type::Type *portType = typeAtFrameSlot(port);
+            if (portType == nullptr || !camel::runtime::isCountedType(portType)) {
+                continue;
+            }
+            const bool held =
+                std::find(plan.refFrameHeldSlots.begin(), plan.refFrameHeldSlots.end(), port) !=
+                plan.refFrameHeldSlots.end();
+            if (held) {
+                continue;
+            }
+            plan.refFrameHeldSlots.push_back(port);
+            plan.refFrameHeldKept.push_back(0);
+            plan.refFrameHeldBase.push_back(1);
+        }
+    }
 
     // The slot-to-node half of the same table, for the back ends that run bytecode: an instruction
     // has a destination slot where the node form has the node. The entry is the node whose rows run
