@@ -186,8 +186,9 @@ bool encodeResourceBytes(
     if (!appendCount(out, resources.anyOf.size(), detail)) {
         return false;
     }
-    for (const auto cls : resources.anyOf) {
-        appendByte(out, static_cast<std::uint8_t>(cls));
+    for (const sem::AnyUse &use : resources.anyOf) {
+        appendByte(out, static_cast<std::uint8_t>(use.cls));
+        appendByte(out, static_cast<std::uint8_t>(use.mode));
     }
     appendByte(out, resources.anyResource.has_value() ? 1 : 0);
     if (resources.anyResource.has_value()) {
@@ -279,12 +280,17 @@ bool decodeResourceBytes(
         return false;
     }
     for (std::uint32_t index = 0; index < count; ++index) {
-        std::uint8_t cls = 0;
+        std::uint8_t cls  = 0;
+        std::uint8_t mode = 0;
         if (!takeByte(in, cls) || cls > static_cast<std::uint8_t>(ResourceClass::Handle)) {
             detail = "an `any` resource class is not one this encoding writes";
             return false;
         }
-        resources.anyOf.push_back(static_cast<ResourceClass>(cls));
+        if (!takeByte(in, mode) || mode > static_cast<std::uint8_t>(AccessMode::AtomicUpdate)) {
+            detail = "an `any` resource access is not one this encoding writes";
+            return false;
+        }
+        resources.anyOf.push_back({static_cast<ResourceClass>(cls), static_cast<AccessMode>(mode)});
     }
     std::uint8_t anyStar = 0;
     if (!takeByte(in, anyStar) || anyStar > 1) {

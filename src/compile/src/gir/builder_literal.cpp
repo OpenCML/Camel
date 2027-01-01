@@ -566,9 +566,9 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
                 }
             }
             if (resource.empty()) {
-                for (sem::ResourceClass cls : from.anyOf) {
-                    if (!sem::onlyAllowsAccess(only, false, cls, {})) {
-                        resource = std::format("any {}", sem::resourceClassName(cls));
+                for (const sem::AnyUse &use : from.anyOf) {
+                    if (!sem::onlyAllowsAccess(only, sem::writes(use.mode), use.cls, {})) {
+                        resource = std::format("any {}", sem::resourceClassName(use.cls));
                         break;
                     }
                 }

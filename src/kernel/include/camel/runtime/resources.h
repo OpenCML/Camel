@@ -81,7 +81,7 @@ struct NodeAccess {
     gc_node_ref_t value = kInvalidNodeRef;
     /// The resource cannot be told: any resource of its class the node can reach (an
     /// undeclared operator's operand of unknown origin, an element of a loop's array, a call
-    /// through a value).
+    /// through a value). Its class is the class it may reach; the mode is the access it makes.
     bool anyValue = false;
     /// What the resource's declaration says about it (design principles 3.3, the resource effect
     /// system): the words a `resource` declaration wrote, empty for a resource no declaration
@@ -149,7 +149,7 @@ class FunctionArgumentSink {
     virtual void openArgument()                                            = 0;
     virtual void ambientUse(const sem::ResourceSignature::AmbientUse &use) = 0;
     virtual void parameterUse(const sem::ResourceSignature::ParamUse &use) = 0;
-    virtual void anyOf(sem::ResourceClass cls)                             = 0;
+    virtual void anyOf(const sem::AnyUse &use)                             = 0;
     /// The value's clause wrote `*`: every resource, with this access.
     virtual void anyResource(sem::AccessMode mode)                         = 0;
     virtual void external(bool value)                                      = 0;
@@ -196,8 +196,9 @@ std::optional<FunctionValueAt> functionValueAt(
 struct GraphFootprint {
     std::vector<sem::ResourceAccess> accesses;
     /// It touches resources it cannot name (an undeclared operator on a value of unknown origin,
-    /// a call through a value): any resource of the classes listed may be read and written.
-    std::vector<sem::ResourceClass> anyOf;
+    /// a call through a value): any resource of the classes listed may be read and written, with
+    /// the access each entry carries. One entry per class, the modes united.
+    std::vector<sem::AnyUse> anyOf;
     /// It reaches every resource, with this access: a call of a `uses *`/`uses var *` function or
     /// operator, and the conservative reading of an operator that declares nothing (`[*, var *]`).
     /// The access is the "global" one of `NodeAccess::global`, kept as one entry of its own so its
@@ -224,12 +225,12 @@ struct GraphFootprint {
     bool unknownOpen = false;
     /// The classes of `anyOf` that stand for a value the graph's caller supplies (`unknownAll`
     /// with `unknownOpen`), and the part of `external` that stands for one.
-    std::vector<sem::ResourceClass> openAnyOf;
+    std::vector<sem::AnyUse> openAnyOf;
     bool openExternal = false;
     /// The part of `anyOf` and `external` that is the graph's own: what its body reaches itself,
     /// not what a value supplied by its caller brings (the declaration check reads this part for a
     /// body with an open callback parameter).
-    std::vector<sem::ResourceClass> ownAnyOf;
+    std::vector<sem::AnyUse> ownAnyOf;
     bool ownExternal = false;
 
     bool operator==(const GraphFootprint &) const = default;

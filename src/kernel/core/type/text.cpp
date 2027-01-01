@@ -339,8 +339,9 @@ std::string resourceClause(const sem::ResourceSignature &sig, const FunctionType
             out += "a" + std::to_string(static_cast<int>(use.mode)) +
                    std::to_string(use.name.size()) + use.name;
         }
-        for (sem::ResourceClass cls : sig.anyOf) {
-            out += "y" + std::to_string(static_cast<int>(cls));
+        for (const sem::AnyUse &use : sig.anyOf) {
+            out += "y" + std::to_string(static_cast<int>(use.cls)) +
+                   std::to_string(static_cast<int>(use.mode));
         }
         // `*` is one entry of its own: the access mode is part of the promise. A signature that
         // wrote none writes nothing, so the mangled form of every other signature is unchanged.
