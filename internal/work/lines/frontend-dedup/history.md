@@ -369,3 +369,6 @@
 - **位置/成因**：丢副本只有 `src/compile/src/gir/builder_generics.cpp#Builder::instantiateGeneric` 的 `bodyKey != recordedInstance->key` 支（5873 计数、5874 `recordedCopy = nullptr`）；键差来自 `instantiateForCallBinding`→`addOpenResourceBinding`（4351–4383）把实参资源子句作 `$resources:<arg>` 加进 `bindings` 并被 `instanceKeyOf` 计入，而检查器侧无 `kClauseBindingPrefix`（全 src 只在本文件）→ 正是 1431 事实层要补的段（甲在 1431 后归零）。逐模板/逐调用点归属未量（需 kernel-tidy 实现时加 INFO）。
 - **丢副本后果**：该实例不复用检查器按旧（开口）键查好的副本，改建图器用记录 bindings 推新键重新取副本并建图（取不到退从 `tmpl::func` 建体）；记录里旧键 `checkedBody`/`instanceKey` 快照不再用、仍在记录里供别处读 → 图与诊断对而记录仍是开口那份。
 - **交付**：枝 `lane/C-1216-1462-instantiate-fallbacks` @ `73daa6d9e3`（base `bb5e097cf8`；diff 仅 `builder_generics.cpp +5/-0`；树净）；探针 plan/脚本未提交已删；R29 无改动；guards 0。**留给 kernel-tidy**：乙计数/删除、甲归零与进位（1431 后）、两路删除、1406 净增 391 减回、-Changed/四后端。**nvm-residual 待 kernel-tidy 绑上 1462 后回 1364**（枝 `99dda312fe` 保留，回后先换底再实现）。
+## 2027-01-02T02:40+08:00 开卡 C-1216-1473：1441 前置因（1301 的 6e3d9f4c0f 丢效应实参后缀）
+- 1441 锁定见 architecture history 02:40：前置因 `6e3d9f4c0f`（1301 线）→ `warm_steps` 实例名丢 `<pure>`/`uses var fs` 效应实参 → 查不到被调者摘要降级 anyValue/class-any → 1354 的 `5891201762` 按其声明模式等前驱写 → 15 违规。
+- **C-1216-1473**：按 D-0102-15 四修 ① 实例名带效应实参 ② 名字只由检查器记录身份产出、建图器不拼 ③ 缺摘要当场内部错。归 fmt（1367 后接）。1441 留 architecture 归 5891201762 一侧（graph-fuse）。

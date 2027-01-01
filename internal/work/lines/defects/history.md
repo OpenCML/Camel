@@ -1451,3 +1451,6 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T02:24+08:00 D-0102-20：fusion_group.profile.none 并入 1467；profile-only = 33 条/8 计划
 - `fusion_group.profile.none` 不另开卡（1472 已撤），并入 1467：报告与期望逐行对、写明每处不同的来源提交、对的才更新期望（不整份重录）、看不出来由的单报。
 - profile-only 用例：**33 条 / 8 份计划**；`["release","profile"]` 4 条（2 份计划）另计；和 profile 构建有关的 37 条/10 份计划。点名分钟数由 seat-2 实测报回。
+## 2027-01-02T03:02+08:00 开 C-1216-1474：profile-only 慢红两条（para.handoff）
+- 来源：D-0102-20 的 profile33 按名跑（`-Tier all`，run `20270102_024313_47096_jnap`，尖 2effb42f3c）：33 条 29 pass / 4 fail；4 红里 2 条 stream counts 属 1467，另 2 条为 `para.handoff` slow+build=profile：`runtime_graph_appended.jit`（编译报 `jit_append.cml:9:17` `The context arguments <float> cannot be bound to 'the function' as a value: its type is '<x: float> (y: float) => float pure'. 'f<w>' used as a value…`；`grad(f)`，f 带 `with <x: float>`）与 `commit_made_no_append`（`[prl] bytecode: graphs=5 … appended=4`，期望 0；验证失败）。
+- 两条例自 `95a5612de86`（2026-12-16）在树（7b6d 与 2eff 都含）；slow+build=profile → 436/437 fast 红表与 daily-all（release）都从未跑；7b6d..2eff 用例/计划 diff 空。**旧/新未知**。已开卡：先核 7b6d9a78aa 的 profile 构建是否已红；再归因修或按规格改期望单列。
