@@ -709,3 +709,5 @@
 - ④ 434 收尾：`verdict: new red`；11226 例、17 红、2 新、0 新崩；GPU 0 红/0 新；`[known]` 20（nested.guard_*）；`gpu-plans exit 0`；published 空、develop 未动。434 安装=`/home/zjwei/retained/tree-2724191469/latest`@47e4f889e9（另 `retained/promotion/47e4f889e9…`）。
 - ⑤ `daily-all` 新慢红 `tools.debugger/debugger.http_gateway` 由 **1407**（开着，defects）认领，不另开卡。
 - ⑥ 1455 进展：共用小函数 `test/tools/module-cache-expectations.mjs`（unitOfDetail/isEntryMiss/isPreludeNotBuiltMiss/unexplainedMisses）写好，defun/instance_arg_order/declaration-hits/array_read 四处改用它；在 434 安装点名 ~30 个用缓存根/自建缓存目录的用例（pending、stdlib_imports、invalidation、graph_compare、impl_body 等），并在 pre-1370 `650fb5acd4` 对照跑同表；跑完一笔提交。1437 WIP 已提交 `f4cf4ae33d` 在 1437 枝。
+## 2027-01-02T01:25+08:00 D-0101-79 二：boxOf 需按 46ada71aec 重建安装 50 连跑；该安装留作 develop 对照
+- 三对照均晚于 432（`44e21ae375` 比 develop 多 136 笔）→ 不可说既有。按 develop `46ada71aec` 重建安装、跑 `callback.write_through_parameter_opt.prl` 50 次：同签名红过 → 432 就有、按证据认领 1438；不红 → 区间引入、**1438 进 434**（不等后一批）。安装留作 develop 对照直到下一发布，不手删（工具侧 DM 改）。

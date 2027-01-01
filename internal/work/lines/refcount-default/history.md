@@ -533,3 +533,6 @@
 - `opt::cse`（two_loops_lang_cse）count leak=1 → **1453**；`fvm_and_full_pipeline` leak=76（含 ArraySlots）→ **1454**；均 1436 修后仍漏，默认切换前清零。1440 R 已起（c1b 绑 1440）；1436 留枝等批二十一点换底交回。
 ## 2027-01-02T01:20+08:00 c1b：1440 段一交后暂转 1453（opt::cse leak=1），再 1454
 - 1440 R 段一 `0eacc536dc` 留枝（transpose 等 1439 S 动作：transaction(GraphId)、延后类型/name 来源、§2 动作；已报 DM）；c1b 绑 1453（枝 `lane/C-1216-1453-cse-count-leak` 自 `f975912e0f`，树 free-recorded）；1454 随后；1436 等批二十一点换底。
+## 2027-01-02T01:28+08:00 1453 基：f975 无 1436（8 行未落）→ f975 上 nvm leak=5/无遍 4、two_loops 7；卡面改为"在 1436 落点上"
+- c1b 实测 f975（tree-2724191469 install）`loop_collect_two_loops.cml opt::cse std::nvm --gc kind=count --gc-check counts` leak=5（ArrayData×2+Tuple×3）、`std::nvm` 无遍 leak=4、`loop_collect_twice.cml opt::cse` leak=7；卡上"1436 修后仍漏=1"在 f975 复现不了。c1b 把 `0a78105c07`（8 行 loop_frame.h）cherry-pick 到 1453 枝成临时基 `28b2ca9b3d`（f975 上干净落）。
+- 裁：1453/1454 都是"在 1436 落点上"的余留（卡面已改）；c1b 先以 `28b2ca9b3d` 复现 leak=1 定位；**最终交回按 1436 落点 rebase、把这笔 cherry-pick 掉**（1436 先落，1453 后落）；交回里写明基与依赖。
