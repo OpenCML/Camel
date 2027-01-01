@@ -6178,70 +6178,26 @@ bool addWithPorts(Half &half, const camel::graph::GraphView &view) {
 /// of the graph the cut reads, and the captures the lifted code reads are the inlined graph's
 /// closure ports -- the layer's, or the lifts of its function captures (`transforms:jvp`) the
 /// inlined body makes for itself.
-/// Whether a function type is a lifted signature: either the nominal `Jvp<F>` a source `jvp(f)`
-/// has, or the lifted form a closure layer builds (`liftSignature`), whose parameters are the
-/// values and their user tangents and whose exit is the lifted pair. A nullary lifted closure --
-/// one whose only moving values are its captures -- has no parameter pair to read; its lifted exit
-/// and its `(values, directions)` closure are what name it.
-bool liftedSignatureShapeOf(const FunctionType *type) {
-    if (type == nullptr || !type->hasExitType()) {
+/// Whether the captures of the lifted signature `signature` move: the captures bit of the label
+/// `liftSignature` wrote (`Jvp<F, m>`, `kCapturesMoveLabel`). The label is the one fact a reader of
+/// a moved closure asks — whether its closure is `(values, directions)` and its lifted form is the
+/// source's shape — and nothing is inferred from the shape of its exit or of its closure.
+bool capturesMoveOf(const FunctionType *signature) {
+    if (signature == nullptr || !signature->isInstanceOfTypeFunction("Jvp")) {
         return false;
     }
-    if (isLiftedCalleeType(type)) {
-        return true;
-    }
-    const Type *exit = type->exitType();
-    if (exit == nullptr || exit->code() != TypeCode::Tuple) {
-        return false;
-    }
-    const auto *pair = tt::as_ptr<TupleType>(const_cast<Type *>(exit));
-    if (pair == nullptr || pair->size() != 2 || pair->typeAt(0) == nullptr ||
-        pair->typeAt(1) == nullptr) {
-        return false;
-    }
-    if (liftTangentOf(const_cast<Type *>(pair->typeAt(0))) != pair->typeAt(1)) {
-        return false;
-    }
-    const size_t count = type->normTypesCount();
-    if (count == 0) {
-        return true;
-    }
-    if (count % 2 != 0) {
-        return false;
-    }
-    for (size_t i = 0; i < count / 2; ++i) {
-        if (type->normTypeAt(i) == nullptr ||
-            liftTangentOf(const_cast<Type *>(type->normTypeAt(i))) !=
-                type->normTypeAt(count / 2 + i)) {
-            return false;
-        }
-    }
-    return true;
+    const auto &label = signature->nominalValueArguments();
+    return !label.empty() && label.front().isInt() &&
+           (label.front().number & kCapturesMoveLabel) != 0;
 }
 
 /// The direction types of a lifted closure laid out as `(values, directions)`, in that order, or
-/// empty when the closure is not that layout. The second half is paired with the first by the
-/// parameter law (`lift.h#liftTangentOf`): this is the closure a lift makes when the captures move,
-/// and the one the forward half of its cut must halve into the values it closes over and the
-/// directions its backward half takes. A closure whose halves are not that pair (an ordinary set of
-/// captures a hand-written graph closed over) is left whole on the forward half.
+/// empty when the closure is not a moved one. The captures bit of the label says the captures
+/// move; the closure then halves into the values it closes over and the directions its backward
+/// half takes (`liftedCaptureLayoutOf`).
 std::vector<Type *> pairedCaptureDirectionsOf(const rt::GCGraph *function) {
     std::vector<Type *> directions;
-    if (function == nullptr || !liftedSignatureShapeOf(function->funcType())) {
-        return directions;
-    }
-    // A nominal lifted type says by its label whether the captures move. When they do not, its
-    // closure is an ordinary set of captured values (two floats, say) and halving would take the
-    // second for a direction and leave the forward body reading a port it never declared. A plain
-    // lifted layer that carries no label is the nullary closure layer, whose only moving values
-    // are its captures.
-    if (isLiftedCalleeType(function->funcType())) {
-        const auto &moving = function->funcType()->nominalValueArguments();
-        if (moving.empty() || !moving.front().isInt() ||
-            (moving.front().number & kCapturesMoveLabel) == 0) {
-            return directions;
-        }
-    } else if (function->funcType()->normTypesCount() != 0) {
+    if (function == nullptr || !capturesMoveOf(function->funcType())) {
         return directions;
     }
     const std::span<const gc_node_ref_t> captures = function->closureNodes();
@@ -6249,14 +6205,11 @@ std::vector<Type *> pairedCaptureDirectionsOf(const rt::GCGraph *function) {
         return directions;
     }
     const size_t half = captures.size() / 2;
+    directions.reserve(half);
     for (size_t i = 0; i < half; ++i) {
-        const rt::GCNode *valueNode     = function->node(captures[i]);
-        const rt::GCNode *directionNode = function->node(captures[half + i]);
-        Type *valueType                 = valueNode != nullptr ? valueNode->dataType() : nullptr;
-        Type *directionType = directionNode != nullptr ? directionNode->dataType() : nullptr;
-        Type *expected      = valueType != nullptr ? liftTangentOf(valueType) : nullptr;
-        if (valueType == nullptr || directionType == nullptr || expected == nullptr ||
-            !directionType->equals(expected)) {
+        const rt::GCNode *const directionNode = function->node(captures[half + i]);
+        Type *const directionType = directionNode != nullptr ? directionNode->dataType() : nullptr;
+        if (directionType == nullptr) {
             directions.clear();
             return directions;
         }
@@ -6561,13 +6514,6 @@ const rt::GCGraph *buildClosureCodeAsParams(ClosureScope &scope, const rt::GCGra
             layout->valuesFunction->hasExitType()) {
             sourceExit = const_cast<Type *>(layout->valuesFunction->exitType());
             namedLift  = true;
-        } else if (own->hasExitType() && own->exitType()->code() == TypeCode::Tuple) {
-            const auto *pair = tt::as_ptr<TupleType>(const_cast<Type *>(own->exitType()));
-            if (pair != nullptr && pair->size() == 2 && pair->typeAt(0) != nullptr &&
-                pair->typeAt(1) != nullptr &&
-                liftTangentOf(const_cast<Type *>(pair->typeAt(0))) == pair->typeAt(1)) {
-                sourceExit = const_cast<Type *>(pair->typeAt(0));
-            }
         }
         if (sourceExit != nullptr) {
             const size_t valueCount = half + captures;
@@ -6613,11 +6559,7 @@ const rt::GCGraph *buildClosureCodeAsParams(ClosureScope &scope, const rt::GCGra
                 FunctionType *const sourceFunction =
                     FunctionType::create(withs, sourceParams, sourceExit)
                         ->withResources(own->resources());
-                const auto &label       = own->nominalValueArguments();
-                const bool capturesMove = namedLift
-                                              ? (!label.empty() && label.front().isInt() &&
-                                                 (label.front().number & kCapturesMoveLabel) != 0)
-                                              : captures != 0;
+                const bool capturesMove = capturesMoveOf(own);
                 FunctionType *const rebuilt =
                     liftSignature(sourceFunction, capturesMove ? kMovingCaptures : 0U);
                 const auto paramMatches = [&](const FunctionType *candidate) -> bool {
