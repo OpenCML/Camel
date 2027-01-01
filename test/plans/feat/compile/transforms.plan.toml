@@ -622,7 +622,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 [[tests]]
 name = "transpose_no_tangent.function_value_is_refused"
-desc = "A function value in a differentiable graph, `g2(x) = let h = (y: float) => y*x; h(2)`, is REFUSED by name, and the refusal is about a value the call does not carry: it first prints 2.0; skeleton 6.1's closure-call rule reads `h(2.0)` as the closure's code with the capture `x` as its leading parameter, so the walk builds the expanded member `__g_567____closure` (`type=(float, float, float) => (float, float) nodes=3 arms=0 rhs=mul_t` -- capture value, parameter value, cotangent in; cotangents out), starts `g2`'s member (`type=(float, float) => (float,) nodes=4 arms=0 rhs=-`), and refuses at `ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float`: the expanded member reads the value of the capture's source `x`, `transpose(g2)`'s signature written from the function's type alone has no port for it, and the built callee's type has no parameter for that value."
+desc = "A function value in a differentiable graph, `g2(x) = let h = (y: float) => y*x; h(2)`, is REFUSED by name, and the refusal is about a value the call does not carry: it first prints 2.0; skeleton 6.1's closure-call rule reads `h(2.0)` as the closure's code with the capture `x` as its leading parameter, so the walk builds the expanded member `__g_567____closure` (`type=(float, float, float) => (float, float) nodes=3 arms=0 rhs=mul_t` -- capture value, parameter value, cotangent in; cotangents out), starts `g2`'s member (`type=(float, float) => (float,) pure nodes=4 arms=0 rhs=-`), and refuses at `ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float`: the expanded member reads the value of the capture's source `x`, `transpose(g2)`'s signature written from the function's type alone has no port for it, and the built callee's type has no parameter for that value."
 kind = "negative"
 case = "../../../cases/compile/transforms/transpose_no_tangent_closure.cml"
 backends = ["nvm"]
@@ -640,7 +640,7 @@ const pin = (stream, line) => {
 }
 const lines = input.normalized.stderr.split('\n')
 const member = pin(input.normalized.stderr, 'TRANSPOSE function=__g_<>____closure graph=<> type=(float, float, float) => (float, float) nodes=3 arms=0 rhs=mul_t')
-const caller = pin(input.normalized.stderr, 'TRANSPOSE function=g2 graph=<> type=(float, float) => (float,) nodes=4 arms=0 rhs=-')
+const caller = pin(input.normalized.stderr, 'TRANSPOSE function=g2 graph=<> type=(float, float) => (float,) pure nodes=4 arms=0 rhs=-')
 const refusal = pin(input.normalized.stderr, 'TRANSPOSE function=g2 ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float')
 assert(lines.indexOf(member) < lines.indexOf(caller), 'the expanded member is built before the member of the function that calls it')
 assert(lines.indexOf(caller) < lines.indexOf(refusal), 'the caller is built before it refuses at its unstated parameter')
@@ -672,7 +672,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 [[tests]]
 name = "transpose_no_tangent.a_refusal_is_a_diagnostic_not_the_programs_output"
-desc = "The channel a refusal is spoken on: the `g2(x)` shape of `function_value_is_refused`, asserted `expect_stdout_starts_with = 2.0` -- one program line, nothing from the transform -- with the refusal on the diagnostic side: the expanded closure member is printed as `TRANSPOSE function=__g_567____closure graph=<> type=(float, float, float) => (float, float) nodes=3 arms=0 rhs=mul_t`, `g2`'s member as `TRANSPOSE function=g2 graph=<> type=(float, float) => (float,) nodes=4 arms=0 rhs=-`, and the refusal as `TRANSPOSE function=g2 ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float` -- the expanded member reads the value of the capture's source `x`, and the operator's type has no port for it. It also reaches the reader as `transpose has no transpose for this function`."
+desc = "The channel a refusal is spoken on: the `g2(x)` shape of `function_value_is_refused`, asserted `expect_stdout_starts_with = 2.0` -- one program line, nothing from the transform -- with the refusal on the diagnostic side: the expanded closure member is printed as `TRANSPOSE function=__g_567____closure graph=<> type=(float, float, float) => (float, float) nodes=3 arms=0 rhs=mul_t`, `g2`'s member as `TRANSPOSE function=g2 graph=<> type=(float, float) => (float,) pure nodes=4 arms=0 rhs=-`, and the refusal as `TRANSPOSE function=g2 ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float` -- the expanded member reads the value of the capture's source `x`, and the operator's type has no port for it. It also reaches the reader as `transpose has no transpose for this function`."
 kind = "negative"
 case = "../../../cases/compile/transforms/a_refusal_keeps_stdout_to_the_program.cml"
 backends = ["nvm"]
@@ -692,7 +692,7 @@ const pin = (stream, line) => {
 }
 const lines = input.normalized.stderr.split('\n')
 const member = pin(input.normalized.stderr, 'TRANSPOSE function=__g_<>____closure graph=<> type=(float, float, float) => (float, float) nodes=3 arms=0 rhs=mul_t')
-const caller = pin(input.normalized.stderr, 'TRANSPOSE function=g2 graph=<> type=(float, float) => (float,) nodes=4 arms=0 rhs=-')
+const caller = pin(input.normalized.stderr, 'TRANSPOSE function=g2 graph=<> type=(float, float) => (float,) pure nodes=4 arms=0 rhs=-')
 const refusal = pin(input.normalized.stderr, 'TRANSPOSE function=g2 ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float')
 assert(lines.indexOf(member) < lines.indexOf(caller), 'the expanded member is built before the member of the function that calls it')
 assert(lines.indexOf(caller) < lines.indexOf(refusal), 'the caller is built before it refuses at its unstated parameter')
@@ -836,8 +836,8 @@ const pin = (stream, line) => {
   return hits[0]
 }
 const lines = input.normalized.stderr.split('\n')
-const law = pin(input.normalized.stderr, 'TRANSPOSE function=laws::mul_tangent<float> graph=<> type=(float, float, float, float, float) => (float, float, float, float) nodes=7 arms=0 rhs=add_t,mul_t')
-const member = pin(input.normalized.stderr, 'TRANSPOSE function=mt graph=<> type=(float, float, float, float, float) => (float, float, float, float) nodes=5 arms=0 rhs=-')
+const law = pin(input.normalized.stderr, 'TRANSPOSE function=laws::mul_tangent<float> graph=<> type=(float, float, float, float, float) => (float, float, float, float) pure nodes=7 arms=0 rhs=add_t,mul_t')
+const member = pin(input.normalized.stderr, 'TRANSPOSE function=mt graph=<> type=(float, float, float, float, float) => (float, float, float, float) pure nodes=5 arms=0 rhs=-')
 const refusal = pin(input.normalized.stderr, 'TRANSPOSE function=__g_<>__ skip=call-value-missing param=3 node=4 arg=1')
 assert(lines.indexOf(law) < lines.indexOf(member), 'the law member is built before the member that calls it')
 assert(lines.indexOf(member) < lines.indexOf(refusal), 'the member is built before the call that cannot carry the value')
