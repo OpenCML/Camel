@@ -17,6 +17,7 @@
 #include "camel/core/type.h"
 #include "camel/core/type/typevalue.h"
 
+#include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
@@ -24,6 +25,9 @@
 
 namespace camel::parse::ast {
 struct RuleMatchShape;
+}
+namespace camel::core::context {
+class Context;
 }
 
 namespace camel::compile::gct {
@@ -54,9 +58,18 @@ std::string ruleSetNameOf(const camel::parse::ast::RuleMatchShape &shape);
 /// The value a rule set stands for. `names` are the rule names of the set in source order
 /// (`ruleSetNameOf`), `single` says the set was written as one rule instead of an array. The
 /// canonical key is by the resolved rules, so `Match<rule>` and `Match<[rule]>` are one type;
-/// `text` is how the use wrote the set and is not part of its identity.
-camel::core::type::TypeValue
-ruleSetValue(std::span<const std::string> names, bool single, const std::string &text = {});
+/// `text` is how the use wrote the set and is not part of its identity. `context` is the context
+/// the use is compiled in (`matchTableTokenOf`): a `Match` record holds the Node/Graph types of the
+/// context that built it, so its key is the context's and two contexts never share one record.
+camel::core::type::TypeValue ruleSetValue(
+    std::span<const std::string> names, bool single, const std::string &text,
+    std::uint64_t context = 0);
+
+/// The table of `Match` records of `ctx`, made on first use and owned by the context (its
+/// `libraryState`): a record holds types declared by this context, so the table goes out of the
+/// world with it and another context builds its own. Answers the number the context's records are
+/// keyed by (`ruleSetValue`'s `context`).
+std::uint64_t matchTableTokenOf(camel::core::context::Context &ctx);
 
 /// The type built for a rule-set value, or nullptr when none has been built. The GCT builds it
 /// where the use writes a literal rule set; the GIR resolves a deferred declaration through here.

@@ -18,12 +18,14 @@
 #include "instantiation.h"
 #include "overload.h"
 
+#include "../const_eval.h"
 #include "camel/compile/gct/node.h"
 #include "camel/compile/gct/tree.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gct/types.h"
 #include "camel/compile/template.h"
 #include "camel/core/data/primary.h"
+#include "camel/core/error/abort.h"
 #include "camel/core/module/module.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
@@ -206,7 +208,11 @@ inline gct::node_ptr_t requestCheckedInstance(
         InstanceRequestScope requestScope(InstanceRequestOrigin::Checker);
         InstanceWalkScope walkScope(guardKey, tmpl);
         return request(source);
-    } catch (...) {
+    } catch (const camel::core::error::BuildAbortException &) {
+        // The check reported what it refused and stopped this copy.
+        return nullptr;
+    } catch (const camel::compile::const_eval::EvalFailure &) {
+        // A value the check cannot evaluate at build time settles nothing here.
         return nullptr;
     }
 }

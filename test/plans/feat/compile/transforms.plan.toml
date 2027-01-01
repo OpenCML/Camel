@@ -3173,3 +3173,13 @@ expect_exit = 0
 expect_output_contains = ["g(8.0)= 4.5078125", "jvp= 4.5078125 0.0009765625"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+
+[[tests]]
+name = "vmap_call_is_the_declaration_it_names"
+desc = "A call under `vmap` is answered by the declaration it names, not by the last word of its name: the program's own `select_choice` and `index_into` are lifted row by row, not answered by the batching ruleset's functions of those names."
+case = "../../../cases/compile/transforms/vmap_call_is_the_declaration_it_names.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "-1.0\n22.0\n32.0\n102.0\n202.0\n302.0\n"
+timeout_ms = 20000

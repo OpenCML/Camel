@@ -153,10 +153,14 @@ RuleFamily::rulesOf(const std::string &uri, std::optional<size_t> operandCount) 
 }
 
 RuleMatch RuleFamily::ruleByHead(const std::string &head, uint32_t arity) const {
+    // The head is the declaration a call names, not its last name segment: the index answers only
+    // with a law that names this very declaration, so a call of a program's `len` is not answered
+    // by a ruleset's `len` that some operator's tail lookup also names.
     // Every way this can answer is the index's: `NoSuchFamily` (the family's module is not loaded),
-    // `NoRuleForPrimitive` (it holds no law for a call to that name at that count) and `Found`. A
-    // caller reports the first two differently, so they are handed on rather than folded.
-    return lookupRule(name_, head, arity);
+    // `NoRuleForPrimitive` (it holds no law for a call to that declaration at that count) and
+    // `Found`. A caller reports the first two differently, so they are handed on rather than
+    // folded.
+    return lookupDeclarationRule(name_, head, arity);
 }
 
 } // namespace camel::core

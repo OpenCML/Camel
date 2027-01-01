@@ -1455,7 +1455,12 @@ Type *Builder::matchTypeForRuleSet(
     for (const camel::parse::ast::RuleMatchShape *shape : shapes) {
         elements.push_back(ruleSetNameOf(*shape));
     }
-    const camel::core::type::TypeValue value = ruleSetValue(elements, shapes.size() == 1, text);
+    // A `Match` record holds this context's `Node` and `Graph` types: it is looked up in the table
+    // the context owns, by the table's token.
+    const std::uint64_t table =
+        context_ != nullptr ? matchTableTokenOf(*context_) : std::uint64_t{0};
+    const camel::core::type::TypeValue value =
+        ruleSetValue(elements, shapes.size() == 1, text, table);
     if (Type *existing = findMatchType(value); existing != nullptr) {
         return existing;
     }
