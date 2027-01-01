@@ -105,55 +105,50 @@ const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked) {
     if (asked != nullptr) {
         *asked = false;
     }
-    // Two loads on the steady path: the record's borrow, already filled, and the environment-table
-    // generation it was read under. A by-name call's target is a table entry a commit replaces;
-    // when the generation moves, the plan this version borrowed names a callee the tables no
-    // longer bind to, so the fact is asked for again and the new share replaces the borrow. The
-    // old share is kept in `execPlanRetired` rather than released under a reader that may have
-    // loaded it a moment earlier.
-    const std::uint64_t epoch = environmentTableEpoch();
-    const void *borrowed      = layout.execPlan.load(std::memory_order_acquire);
-    const bool current =
-        borrowed != nullptr && layout.execPlanEpoch.load(std::memory_order_acquire) == epoch;
-    if (!current) [[unlikely]] {
-        static std::mutex filling;
-        std::lock_guard<std::mutex> guard(filling);
-        borrowed = layout.execPlan.load(std::memory_order_acquire);
-        if (borrowed == nullptr || layout.execPlanEpoch.load(std::memory_order_acquire) != epoch) {
+    // Two loads on the steady path: the environment-table generation and the version's plan
+    // record, which holds the plan and the generation it was read under. A by-name call's target
+    // is a table entry a commit replaces; when the generation moves, the record's plan was read
+    // under an earlier generation, so the fact is asked for again and a new record replaces the
+    // version's. The record a reader loaded is its answer for the whole ask: the plan and the
+    // generation come from one publication and cannot be combined across two.
+    const std::uint64_t epoch         = environmentTableEpoch();
+    const FrameExecPlanRecord *record = layout.execPlan.load(std::memory_order_acquire);
+    if (record == nullptr || record->epoch != epoch) [[unlikely]] {
+        std::lock_guard<std::mutex> guard(layout.execPlanFillMutex);
+        record = layout.execPlan.load(std::memory_order_acquire);
+        if (record == nullptr || record->epoch != epoch) {
             GCGraph *graph = layout.graph;
             if (graph == nullptr) [[unlikely]] {
                 throw std::logic_error(
                     "a frame asked for its version's plan before the version named its graph");
             }
             std::shared_ptr<const ExecPlan> owner = execPlanOf(*graph);
-            // The share is taken under this lock and nobody reads it outside it: a call site asks
-            // this record whether its plan is there by reading `execPlan` below, which is published
-            // after this line with a release store and is only ever read. That is why the share
-            // needs no atomic of its own -- a `shared_ptr` copied here while another thread read it
-            // would be a race, and `std::prl` runs these calls on several threads. A previous share
-            // is moved to `execPlanRetired` before the borrow moves, so that a reader which loaded
-            // the old borrow keeps a live plan until this version dies.
-            if (layout.execPlanOwner) {
-                layout.execPlanRetired.push_back(std::move(layout.execPlanOwner));
-            }
-            layout.execPlanOwner = owner;
-            borrowed             = owner.get();
-            layout.execPlanEpoch.store(epoch, std::memory_order_relaxed);
+            // The record carries the fact store's share and the generation the plan was read
+            // under, and the release store below publishes both. A previous record stays in
+            // `execPlanRecords` until the version dies, so a reader that loaded it just before
+            // this publication keeps a live plan. The fill lock is the version's own, the way the
+            // state's fill lock is (`frame_layout.h`): one version's fill never waits on another's.
+            auto next                            = std::make_unique<FrameExecPlanRecord>();
+            next->owner                          = std::move(owner);
+            next->epoch                          = epoch;
+            const FrameExecPlanRecord *published = next.get();
+            layout.execPlanRecords.push_back(std::move(next));
             if (const ExecPlanPublishObserver observer =
                     execPlanPublishObserverCell().load(std::memory_order_acquire);
                 observer != nullptr) {
                 observer();
             }
-            layout.execPlan.store(borrowed, std::memory_order_release);
+            layout.execPlan.store(published, std::memory_order_release);
+            record = published;
             if (asked != nullptr) {
                 *asked = true;
             }
         }
     }
-    // The cast the record's `const void` borrow is for: `execPlanAtVersion` is the only code that
-    // fills the field, it fills it with an `ExecPlan`, and it is the reason frame_layout.h can name
-    // the plan only as `const void` (that header cannot include this one).
-    return *static_cast<const ExecPlan *>(borrowed);
+    // The cast the record's `const void` share is for: `execPlanAtVersion` is the only code that
+    // fills it, it fills it with an `ExecPlan`, and it is the reason frame_layout.h can name the
+    // plan only as `const void` (that header cannot include this one).
+    return *static_cast<const ExecPlan *>(record->owner.get());
 }
 
 std::optional<StorageReuse> ExecPlan::storageReuseOf(gc_node_ref_t ref) const {

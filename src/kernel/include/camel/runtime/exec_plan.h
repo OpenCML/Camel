@@ -1521,10 +1521,14 @@ std::shared_ptr<const ExecPlan> execPlanOf(const GCGraph &graph);
 std::shared_ptr<const ExecPlan> execPlanForScan(const GCGraph &graph);
 
 /// The plan of the version `layout` describes, borrowed from the version's own record
-/// (`camel/core/frame_layout.h`) instead of asked of the store on every call: the first ask for
-/// a version stores the store's share in the record and answers a borrow, and every later ask is
-/// two loads and no count. The record is made with the graph, freed in `~GCGraph` and never moved
-/// by a collection, so the borrow lives as long as every frame of the version does -- which is what
+/// (`camel/core/frame_layout.h`) instead of asked of the store on every call: an immutable record
+/// holds the fact store's share of the plan and the environment-table generation the plan was read
+/// under, and is published by one release store once the plan is decided. An ask loads that record
+/// and answers its plan while the generation still matches, so a version's plan is never paired
+/// with a generation it was not read under; when the generation moved, the ask fills a new record
+/// under the layout's fill lock and publishes it, keeping the earlier records alive until the
+/// version dies. The layout is made with the graph, freed in `~GCGraph` and never moved by a
+/// collection, so the borrow lives as long as every frame of the version does -- which is what
 /// lets a call site hold a reference and no owner. `asked`, when given, is set to true exactly on
 /// the ask that filled the record; a caller counts asks and reaches with it
 /// (camel/execute/operator_call.h, `printExecPlanCountsIfWanted`).
