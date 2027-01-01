@@ -375,3 +375,11 @@
 ## 2027-01-02T03:56+08:00 关卡 C-1216-1348（59aeac10fb）：现尖验读无新提交交回：1279 五笔+fix 已随 1406 落（e29b25c61a/b80a90f19e 为 c62679b5f1 第二父链上、is-ancestor rc=0）；B16 四计划+nested 336=304/0/32 known、nested slow 16 例 50 条全过、D-151① fast 929=909/0/20；`benchmark_gradients_vs_torch` 为 1441/1385 旧慢红；AST 6850/0、guards 0、R29/30 空。
 
 ## 2027-01-02T03:56+08:00 关卡 C-1216-1406（59aeac10fb）：落于 c62679b5f1（批?）；其 done 所挂"1348 重放后 B16 四计划四后端绿"已由 1348 现尖验读确认（B16 0 fail、two_loops 四后端 PASS、nested slow 全过）→ 关。
+
+## 2027-01-02T04:12+08:00 D-0102-38：exec-unify 改接 1463（前端线第二席）、1475 转 pack-params；850A 拆法批准 + 未选臂打印例；1439 第二段照交
+- **D-0102-38（frontend-dedup）**：前端线只一条三小时 → **exec-unify 不接 1475，直接接 C-1216-1463 留前端线**（第二席，自绑 dev/1463、树 wait-fallback、枝 `lane/C-1216-1463-…`）；**1475 只读排查交 pack-params**（1466 已交回排队后先做 1475 只读、再 1452、再 1392）。
+- **850A**：诊断与拆法同意——先交"生成器与静态核对"一笔（从 e943^ 另切一枝，旧执行不变、全图静态 0 错、-Changed NEW 0），行走器 (A)(B) 随第二笔；**第二笔补一个不看计数的例：未选中的臂带一次打印，四后端都不许打出来**；JOIN 那处 437 已有已认；macro 崩溃必修、failed_depth 单列 R29。
+- **1439 第二段**：并后净 −61 符合要求，**照交、不用再等 DM 看三样**；p6 等 run155 绿 → 落 seg2 一笔 → 终尖 -Changed → 交回（批二十八）。
+- **p6 三问回执已转 DM**（净 −61、helpers 5 个 168 行、rewriteLoop −129 / rewriteLoopPlaces −94 / loopToEachOf −7、缺动作=元数据接续、缺共用函数=loopSpaceOf/copyRound/coneOrdered/eraseWhenUnread/入口样板、两处重复已并、换旧循环保留各自 1 处、行为不变处已写明）。
+- **exec-unify 1348 交回已收**：B16+nested 336=304/0/32、two_loops 四后端 PASS、nested slow 50 条全过、D-151① 929=909/0/20、`benchmark_gradients_vs_torch`=1441/1385 旧慢红；1348/1406 已关。
+- **1466 交回合格**（`d9787d5c36`，换底 59ae，-Changed NEW 0、14 红全 known、atomic 45/0、onnx 72/0、model_run_mlp/ast_record_changed PASS）→ 批二十七。
