@@ -185,6 +185,13 @@ bool isChainStatement(const graph::Graph &graph, graph::NodeRef node, const Chai
     return statementRule(graph.view(), node);
 }
 
+bool graphIsFreelyArranged(const graph::Graph &graph, const ChainCalleeOf &callee) {
+    ChainPlaceReader reader;
+    reader.resolve = callee;
+    camel::runtime::ChainStatementWalk<ChainPlaceReader> walk(reader);
+    return walk.calleeIsFreelyArranged(&graph);
+}
+
 bool isBlockValue(
     const graph::GraphView &view, graph::NodeRef node,
     std::initializer_list<graph::NodeRef> bodyValues) {

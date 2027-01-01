@@ -535,6 +535,13 @@ class GraphDraft : public camel::graph::Graph {
             ((static_cast<uint8_t>(behavior) << camel::runtime::kGraphFlagExitBehaviorShift) &
              camel::runtime::kGraphFlagExitBehaviorMask));
     }
+    /// Whether a cache hit left this declaration graph a placeholder without a body, and the unit
+    /// whose hit did. The mark lives on the runtime graph so every reader of the graph -- the
+    /// compiler's own body judgment, the fact layer walking a call -- sees the same "the body is
+    /// not here" fact; a fact computed over the empty declaration is not a fact about the body.
+    bool isCachedPlaceholder() const { return !cachedPlaceholderUnit_.empty(); }
+    const std::string &cachedPlaceholderUnit() const { return cachedPlaceholderUnit_; }
+    void markCachedPlaceholder(std::string unit) { cachedPlaceholderUnit_ = std::move(unit); }
     /// The part of a rule declaration this graph is (kGraphFlagRuleSideMask), kept in the draft's
     /// flags beside kGraphFlagHasWritings and kGraphFlagImplBody so that it travels with the graph
     /// through encoding and decoding.
@@ -1856,6 +1863,10 @@ class GraphDraft : public camel::graph::Graph {
     GraphId typeSpecializationRoot_ = kInvalidGraphId;
     uint8_t flags_                  = 0;
     std::string implKernelUri_;
+    /// The unit whose cache hit left this declaration graph without a body (see
+    /// `markCachedPlaceholder`): empty until a hit marks it, and never cleared, since a hit unit's
+    /// graph is never built from source in this program.
+    std::string cachedPlaceholderUnit_;
     bool nameComesFromSource_                  = true;
     uint32_t declarationFacts_                 = 0; // see declarationFacts()
     camel::core::type::FunctionType *funcType_ = nullptr;

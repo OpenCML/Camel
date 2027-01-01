@@ -4488,6 +4488,16 @@ const camel::graph::Graph *calleeForFact(
     return nullptr;
 }
 
+std::string_view calleeNameForFact(const camel::graph::Graph &graph, gc_node_ref_t node) {
+    if (const GraphDraft *draft = draftGraphOf(graph)) {
+        return camel::core::symbolText(draft->calleeNameOf(node));
+    }
+    if (const GCGraph *frozen = frozenGraphOf(graph)) {
+        return camel::core::symbolText(frozen->calleeNameOf(node));
+    }
+    return {};
+}
+
 const camel::graph::Graph *functionTargetForFact(
     const Program *program, const GraphDraft *editing, const camel::graph::Graph &graph,
     gc_node_ref_t node) {
@@ -4509,6 +4519,23 @@ const camel::graph::GraphView *graphViewOf(const camel::graph::Graph &graph) {
 }
 
 bool graphIsDraft(const camel::graph::Graph &graph) { return draftGraphOf(graph) != nullptr; }
+
+bool graphIsCachedPlaceholder(const camel::graph::Graph &graph) {
+    if (const GraphDraft *draft = draftGraphOf(graph)) {
+        return draft->isCachedPlaceholder();
+    }
+    return false;
+}
+
+GraphExitBehavior graphExitBehaviorOf(const camel::graph::Graph &graph) {
+    if (const GCGraph *frozen = frozenGraphOf(graph)) {
+        return frozen->exitBehavior();
+    }
+    if (const GraphDraft *draft = draftGraphOf(graph)) {
+        return draft->exitBehavior();
+    }
+    return GraphExitBehavior::PassOn;
+}
 
 GraphId graphIdentity(const camel::graph::Graph &graph) {
     // The two representations answer the same question, each from its own member: a graph's id is

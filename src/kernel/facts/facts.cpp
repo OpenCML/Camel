@@ -43,6 +43,8 @@
 
 #include "camel/core/loop_kind.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/resource_types.h"
+#include "camel/core/symbol.h"
 
 #include "camel/graph/graph.h"
 #include "camel/graph/graph_placement.h"
@@ -701,7 +703,7 @@ draftGraphsFor(const runtime::Program *program, const runtime::GraphDraft *editi
             graph,
             static_cast<runtime::gc_node_ref_t>(node));
     };
-    return GraphAccess{
+    GraphAccess access{
         // The owner's view; a bound block is refused here as it is for a frozen graph.
         .view = [](const graph::Graph &graph) { return runtime::graphViewOf(graph); },
         // A draft is a graph too: its id is the identity of the version line the session is
@@ -716,7 +718,13 @@ draftGraphsFor(const runtime::Program *program, const runtime::GraphDraft *editi
         // The callee and the function value a draft node names are its program's graphs, when the
         // program holds them; a draft has no `Program` of its own to hand the facts layer, so the
         // draft answers from the one it was opened from.
-        .callee         = callee,
+        .callee = callee,
+        // A cache hit's declaration placeholder carries its mark on the draft (`GraphDraft`,
+        // camel/runtime/draft.h), so the fact layer walking a call reads "the body is not here"
+        // from
+        // the same question the compiler's body judgment asks.
+        .bodyAbsent =
+            [](const graph::Graph &graph) { return runtime::graphIsCachedPlaceholder(graph); },
         .functionTarget = functionTarget,
         .setSlot        = [](const graph::Graph &graph,
                              KindId kind,
@@ -726,6 +734,11 @@ draftGraphsFor(const runtime::Program *program, const runtime::GraphDraft *editi
                 runtime::setNodeFactSlotOf(graph, kind, node, value);
             },
     };
+    // A higher-order operator's function slot is read through the owner's function-target answer,
+    // so the clause and the body the slot states are the same the resource analysis reads: the
+    // runtime's lookup installed here is the one the compiler's draft store installs too.
+    access.functionSlotClause = runtime::functionSlotClauseLookup(access);
+    return access;
 }
 
 GraphAccess draftGraphs() { return draftGraphsFor(nullptr); }
@@ -947,7 +960,8 @@ std::vector<VersionMark> Store::versionsOfLocked(std::span<const Anchor> anchors
     return versions;
 }
 
-bool Store::graphReadsHoldLocked(const Reads &reads) const {
+bool Store::graphReadsHoldLocked(
+    const Reads &reads, std::span<const VersionMark> closureVersions) const {
     if (reads.graphs.empty()) {
         return true;
     }
@@ -957,6 +971,21 @@ bool Store::graphReadsHoldLocked(const Reads &reads) const {
     for (const VersionMark &mark : reads.graphs) {
         if (mark.identity == 0) {
             return false;
+        }
+        // The closure the stamp holds already names this read at the same version: the anchor's
+        // closure covers it, which is what a store that keeps no line for the graph it was read
+        // from (a session's store, told only about the draft) has to go on. The closure is walked
+        // on every check for such a store, so a graph that moved or left the closure is caught
+        // here by the mark not being named any more.
+        bool covered = false;
+        for (const VersionMark &version : closureVersions) {
+            if (version == mark) {
+                covered = true;
+                break;
+            }
+        }
+        if (covered) {
+            continue;
         }
         const auto line = lines_.find(mark.identity);
         if (line == lines_.end() || line->second.empty()) {
@@ -987,18 +1016,47 @@ bool Store::nameReadsHoldLocked(const Reads &reads) const {
         if (read.in == nullptr) {
             return false;
         }
-        const graph::Graph *current = graphs_.name(*read.in, read.name);
-        if (read.holds == nullptr) {
-            if (current != nullptr) {
-                return false;
+        // The name is asked again through the graph still alive on the read graph's identity
+        // line: a pass that publishes the same content under a new object leaves the fact about
+        // the content standing while the object the read named has ended. With no line to read
+        // -- a store told nothing of its graphs, a read recorded without an identity -- the
+        // object the read named answers.
+        std::vector<const graph::Graph *> holders{read.in};
+        if (read.inIdentity != 0) {
+            if (const auto line = lines_.find(read.inIdentity); line != lines_.end()) {
+                std::vector<const graph::Graph *> successors;
+                for (const graph::Graph *candidate : line->second) {
+                    if (candidate != read.in) {
+                        successors.push_back(candidate);
+                    }
+                }
+                if (!successors.empty()) {
+                    holders = std::move(successors);
+                }
             }
-            continue;
         }
-        if (current == nullptr || read.holdsIdentity == 0) {
-            return false;
+        bool holds = false;
+        if (read.holds == nullptr) {
+            // A name bound to nothing: every live version of the graph must still leave it
+            // unbound, or something now answers the name and the fact is stale.
+            holds = true;
+            for (const graph::Graph *holder : holders) {
+                if (graphs_.name(*holder, read.name) != nullptr) {
+                    holds = false;
+                    break;
+                }
+            }
+        } else if (read.holdsIdentity != 0) {
+            for (const graph::Graph *holder : holders) {
+                const graph::Graph *current = graphs_.name(*holder, read.name);
+                if (current != nullptr && graphs_.identity(*current) == read.holdsIdentity &&
+                    graphs_.version(*current) == read.holdsRevision) {
+                    holds = true;
+                    break;
+                }
+            }
         }
-        if (graphs_.identity(*current) != read.holdsIdentity ||
-            graphs_.version(*current) != read.holdsRevision) {
+        if (!holds) {
             return false;
         }
     }
@@ -1234,9 +1292,10 @@ Store::find(KindId kind, std::span<const Anchor> anchors, std::uint64_t target, 
     // that state is not this fact, even when the hashes happen to match: a scope's answer is the
     // one its fixed point used, and a different scope may have made the same function's parameter
     // unknown for a reason the hash mentions only as the scope's input.
-    const KindInfo &info      = kindInfo(kind);
-    const bool graphReadsHold = graphReadsHoldLocked(it->reads) && nameReadsHoldLocked(it->reads);
+    const KindInfo &info = kindInfo(kind);
     if (info.dependence == Dependence::CallStructure) {
+        const bool graphReadsHold =
+            graphReadsHoldLocked(it->reads, {}) && nameReadsHoldLocked(it->reads);
         std::shared_ptr<ProgramState> state = pinnedStateFor(*this, identity);
         if (!state) {
             const auto solved = programs_.find(identity);
@@ -1272,7 +1331,9 @@ Store::find(KindId kind, std::span<const Anchor> anchors, std::uint64_t target, 
     // graph that graph reaches, invalidates it even though the anchored graph stood still.
     const bool closure  = info.dependence == Dependence::Anchors || !it->reads.graphs.empty();
     const auto versions = versionsOfLocked(anchors, closure);
-    bool current        = graphReadsHold && versions.size() == it->versions.size();
+    const bool graphReadsHold =
+        graphReadsHoldLocked(it->reads, versions) && nameReadsHoldLocked(it->reads);
+    bool current = graphReadsHold && versions.size() == it->versions.size();
     for (size_t i = 0; current && i < versions.size(); ++i) {
         current = it->versions[i] == versions[i];
     }
@@ -1605,7 +1666,7 @@ std::optional<bool> Store::verify(KindId kind, std::span<const Anchor> anchors) 
             state = it->second;
         }
         if (!state || state->dead || state->root != entry->programRoot || !state->fresh(graphs_) ||
-            !state->readsHold(entry->reads) || !graphReadsHoldLocked(entry->reads) ||
+            !state->readsHold(entry->reads) || !graphReadsHoldLocked(entry->reads, {}) ||
             !nameReadsHoldLocked(entry->reads)) {
             return std::nullopt;
         }
@@ -1905,53 +1966,169 @@ Arrangeable termsOfOperator(camel::ops::OperId oper) {
     return terms;
 }
 
-/// Whether the fifth term holds at the node `node` of `view`: does the clause state a read of a
-/// resource, and does **this value** -- the graph `node` belongs to -- carry a write that resource
-/// reaches? The scope is the value and not the operator table: a clause that reads a draft's
-/// writable `Handle` is defeated by a write in *its own* program, not by the fact that some other
-/// program in the process writes a resource of the same name. That difference is the cut.
-///
-/// `log` takes every node and operator the walk read, because how the answer was reached is what
-/// the stamp has to carry (`Dependence::Reported`, the kind's registration below): a write set that
-/// is computed and not reported would be a fact that stops being re-asked when it should.
-bool readKeyIsWrittenInThisValue(const graph::GraphView &view, NodeId node, ReadLog &log) {
-    const graph::NodeRef ref                = static_cast<graph::NodeRef>(node);
-    const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
-    const camel::ops::OperId oper           = view.operatorOf(ref);
-    const camel::ops::Record *record        = table.recordOf(oper);
-    if (record == nullptr || !record->uses.stated()) {
-        // A clause nobody stated is not a read of anything this answers about; a node with no
-        // record states nothing at all (`termsOfOperator` fills no term for it either).
+namespace sem = camel::core::sem;
+
+/// Whether two declaration-level resources are one resource for the fifth term. A resource of class
+/// `Unknown` is the top of a class (or of every class) and meets whatever it is compared with; a
+/// variable cell, an object changed in place and a handle are named by their class alone (a
+/// declaration names an ambient or a foreign resource, `camel/core/resource_types.h`), so a read
+/// and a write of one class meet; an ambient and a foreign resource are one resource only under
+/// one name. The matching is deliberately coarse: it can call two handles of one declaration one
+/// resource and order them, and it cannot miss a conflict the declarations name.
+bool resourcesMeet(const sem::Resource &left, const sem::Resource &right) {
+    const bool leftAny  = left.cls == sem::ResourceClass::Unknown;
+    const bool rightAny = right.cls == sem::ResourceClass::Unknown;
+    if (leftAny || rightAny) {
+        return true;
+    }
+    if (left.cls != right.cls) {
         return false;
     }
-    for (const camel::core::sem::ResourceAccess &access : record->uses.value.accesses) {
-        if (camel::core::sem::writes(access.mode)) {
-            // Its own write is not what this answers: the term is about the reads this value
-            // carries, and a clause that writes a resource is ordered by that write itself.
-            continue;
-        }
-        for (std::uint32_t slot = 0; slot < view.nodeSlotCount(); ++slot) {
-            const graph::NodeRef other = static_cast<graph::NodeRef>(slot);
-            if (other == ref || !view.contains(other) ||
-                view.kindOf(other) != graph::NodeKind::Oper) {
-                continue;
-            }
-            const camel::ops::OperId otherOper = view.operatorOf(other);
-            if (otherOper == camel::ops::kNoOper) {
-                continue;
-            }
-            const camel::ops::Record *otherRecord = table.recordOf(otherOper);
-            if (otherRecord == nullptr || !otherRecord->declaresWrite(&access.resource)) {
-                continue;
-            }
-            // The walk's reading is what the stamp carries: the node whose write defeated the
-            // read, and its operator.
-            log.node(static_cast<NodeId>(slot));
-            log.record(otherOper);
+    if (left.cls == sem::ResourceClass::Ambient || left.cls == sem::ResourceClass::Foreign) {
+        return left.name.empty() || right.name.empty() || left.name == right.name;
+    }
+    return true;
+}
+
+/// The resources one side of the fifth term states: what a node reads, or what a node writes.
+/// `any` is "every resource" -- an undeclared operator, a call through a value, a declaration that
+/// states nothing: no answer is not evidence of no access.
+struct ResourceSet {
+    bool any = false;
+    std::vector<sem::Resource> resources;
+
+    void add(sem::Resource resource) { resources.push_back(std::move(resource)); }
+    bool empty() const { return !any && resources.empty(); }
+    bool meets(const ResourceSet &other) const {
+        if (any || other.any) {
             return true;
         }
+        for (const sem::Resource &mine : resources) {
+            for (const sem::Resource &theirs : other.resources) {
+                if (resourcesMeet(mine, theirs)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
-    return false;
+};
+
+/// The reads and the writes a function type's clause states, at a call site. `Generic` is a type
+/// that promises nothing; a `uses f` parameter takes its accesses from the callback the call hands
+/// it, which a declaration does not name; a closure's captures are not in the signature. Each of
+/// them is read as every resource, the conservative side. A read-modify-write access is both a
+/// read and a write.
+ResourceSet readsOfSignature(const sem::ResourceSignature *signature) {
+    ResourceSet out;
+    if (signature == nullptr || signature->mode != sem::ResourceSignature::Mode::Concrete) {
+        out.any = true;
+        return out;
+    }
+    // An external reach that names no ambient resource (`uses *` and the bare external word name
+    // none) reaches what the program cannot name.
+    if (signature->external && signature->ambient.empty() && signature->anyOf.empty() &&
+        !signature->anyResource.has_value()) {
+        out.any = true;
+        return out;
+    }
+    if (!signature->captures.empty()) {
+        out.any = true;
+        return out;
+    }
+    for (const sem::ResourceSignature::ParamUse &use : signature->params) {
+        if (use.kind == sem::ResourceSignature::ParamKind::Function) {
+            out.any = true;
+            return out;
+        }
+        if (!sem::writes(use.mode)) {
+            out.add(sem::Resource{use.cls, use.name});
+        }
+    }
+    for (const sem::ResourceSignature::AmbientUse &use : signature->ambient) {
+        if (!sem::writes(use.mode)) {
+            out.add(sem::Resource{sem::ResourceClass::Ambient, use.name});
+        }
+    }
+    for (const sem::AnyUse &use : signature->anyOf) {
+        if (!sem::writes(use.mode)) {
+            out.add(sem::Resource{use.cls, {}});
+        }
+    }
+    if (signature->anyResource.has_value() && !sem::writes(*signature->anyResource)) {
+        out.any = true;
+    }
+    return out;
+}
+
+ResourceSet writesOfSignature(const sem::ResourceSignature *signature) {
+    ResourceSet out;
+    if (signature == nullptr || signature->mode != sem::ResourceSignature::Mode::Concrete) {
+        out.any = true;
+        return out;
+    }
+    if (signature->external && signature->ambient.empty() && signature->anyOf.empty() &&
+        !signature->anyResource.has_value()) {
+        out.any = true;
+        return out;
+    }
+    if (!signature->captures.empty()) {
+        out.any = true;
+        return out;
+    }
+    for (const sem::ResourceSignature::ParamUse &use : signature->params) {
+        if (use.kind == sem::ResourceSignature::ParamKind::Function) {
+            out.any = true;
+            return out;
+        }
+        if (sem::writes(use.mode)) {
+            out.add(sem::Resource{use.cls, use.name});
+        }
+    }
+    for (const sem::ResourceSignature::AmbientUse &use : signature->ambient) {
+        if (sem::writes(use.mode)) {
+            out.add(sem::Resource{sem::ResourceClass::Ambient, use.name});
+        }
+    }
+    for (const sem::AnyUse &use : signature->anyOf) {
+        if (sem::writes(use.mode)) {
+            out.add(sem::Resource{use.cls, {}});
+        }
+    }
+    if (signature->anyResource.has_value() && sem::writes(*signature->anyResource)) {
+        out.any = true;
+    }
+    return out;
+}
+
+/// What an operator's record states as reads and as writes: the one statement of its clause, read
+/// the way the table's readers read it. A record that states no clause is every resource.
+ResourceSet readsOfOperatorRecord(const camel::ops::Record *record) {
+    ResourceSet out;
+    if (record == nullptr || !record->uses.stated()) {
+        out.any = true;
+        return out;
+    }
+    for (const sem::ResourceAccess &access : record->uses.value.accesses) {
+        if (!sem::writes(access.mode)) {
+            out.add(access.resource);
+        }
+    }
+    return out;
+}
+
+ResourceSet writesOfOperatorRecord(const camel::ops::Record *record) {
+    ResourceSet out;
+    if (record == nullptr || !record->uses.stated()) {
+        out.any = true;
+        return out;
+    }
+    for (const sem::ResourceAccess &access : record->uses.value.accesses) {
+        if (sem::writes(access.mode)) {
+            out.add(access.resource);
+        }
+    }
+    return out;
 }
 
 /// The four terms of an OPER node: the operator's four (`termsOfOperator` above), with the fault
@@ -1962,8 +2139,8 @@ bool readKeyIsWrittenInThisValue(const graph::GraphView &view, NodeId node, Read
 /// cannot see the graph the node is in, so it gets the operator's answer ("does any declaration in
 /// the process write a resource this clause reads"). A reader holding the node -- which is every
 /// reader of this kind -- gets the value's answer: the write has to be in **this** program, because
-/// that is what can reach the read when the node moves (`readKeyIsWrittenInThisValue`). The scope
-/// is the value and not the process, which is the whole point of the cut.
+/// that is what can reach the read when the node moves. The scope is the value and not the process,
+/// which is the whole point of the cut.
 ///
 /// Whether a conversion fails is a property of the pair of types it converts between and not of the
 /// operator, and `:op/cast` states the operator's half only: its record says "a cast may fault",
@@ -1980,65 +2157,303 @@ bool readKeyIsWrittenInThisValue(const graph::GraphView &view, NodeId node, Read
 /// operation the view reports (`GraphView::shapeOf`), because a construction and an access are
 /// operations the four terms state in full and an operator record is not what decides them
 /// (`graph_view.h`).
-Arrangeable termsOfOperNode(
-    const graph::GraphView &view, graph::NodeRef ref, camel::ops::OperId oper, ReadLog &log) {
-    Arrangeable terms = termsOfOperator(oper);
-    // The fifth term, asked of the value: the operator's answer above is the one for a caller that
-    // has no graph to ask about (see `termsOfOperator`). Here there is one, so the question is
-    // "does this value write what this clause reads" -- and the walk reports what it read.
-    terms.noAccessToWrittenResource =
-        !readKeyIsWrittenInThisValue(view, static_cast<NodeId>(ref), log);
-    if (camel::runtime::shapeOfOperator(oper) != camel::ops::OperShape::Conversion) {
-        return terms;
-    }
-    const std::span<const graph::NodeRef> norm = view.inputs(ref, graph::PortGroup::Normal);
-    const bool oneInput                        = norm.size() == 1;
-    if (oneInput) {
-        // The input's type is part of the pair this answer reads, so the input is one of the nodes
-        // the computation read: the store prints these beside the fact (`Reads`, facts.h).
-        log.node(static_cast<NodeId>(norm[0]));
-    }
-    terms.cannotFault = !camel::runtime::nodeMayFault(
-        camel::runtime::GCNodeKind::Oper,
-        oper,
-        view.typeOf(ref),
-        oneInput ? view.typeOf(norm[0]) : nullptr);
-    return terms;
-}
-
+///
 /// Walks the nodes one node stands for. A branch and a loop carry what runs inside them, so their
 /// terms are the conjunction over the nodes of their arms and of their regions: a branch with an
 /// effect in one arm is not freely arrangeable.
 ///
-/// A **call** is not one of those. A `Call` and a `Func` node name a callee, and walking the
-/// callee's body answers a question about *another graph* -- "may a pass arrange the nodes of that
-/// body anywhere?" -- which is not the question this kind asks ("may a pass arrange **this node**
-/// anywhere?"). The two answers were read as one and they disagreed with the predicate a pass
-/// asks: on `test/cases/tools/facts/two_functions.cml` the node that calls `f` was answered 1111
-/// (the body of `f` is pure, cannot fail and ends) while the predicate a pass asked answered 0,
-/// because a call is an anchor that may be an effect and nothing in this graph says otherwise
-/// (`docs/design/graph-model/model.cn.md` 5.2). That is the same reading
-/// `graph::is_chain_statement` takes on purpose -- "a call runs a graph: what it does is not in the
-/// operator table, and nothing says it cannot fail. Naming the callee directly changes neither its
-/// effects nor its faults" (camel/runtime/graph.cpp) -- and the two readers of one question cannot
-/// answer differently.
+/// A **call** is different. A `Call` and a `Func` node name a callee, and what the node does is
+/// what the callee's body does: the effect walk already reads a callee's graph, and the question
+/// "may a pass arrange this node anywhere?" is answered by the same facts of that body. The walk
+/// therefore reads the callee's graph through the owner's `GraphAccess::callee`, ANDs the terms
+/// over the callee's nodes, and guards the recursion with a per-walk active set: a body that
+/// reaches itself may not end (the one term the recursion states; every node of the cycle is ANDed
+/// by the walk under way). A per-graph answer computed while another graph is active is not
+/// memoised, because it is the answer for the cycle it was asked from and not for the graph on its
+/// own. The facts a call node carries are its own fifth term -- the call's declaration reads a
+/// resource this value writes -- beside the callee's.
 ///
-/// So this kind declines at a call, in the sense the four terms have for a node they cannot state:
-/// all false, "it does not answer for this node" (`Arrangeable`, arrangedable.h). It is not "the
-/// call may fault": the terms are not a claim, and a placement decision that acts on the answer
-/// keeps the call where the program wrote it, which is what every other reader of the graph does.
-/// The consequence is that this kind does not read a callee, so it needs no `GraphAccess::callee`
-/// and no recursion guard: what a call runs stays a fact of the graph the callee is anchored on.
+/// A call the owner cannot name is declined, in the sense the five terms have for a node they
+/// cannot state: all false, "it does not answer for this node" (`Arrangeable`, arrangeable.h). A
+/// call through a function value names its callee only at run time, and a cache hit leaves a
+/// declaration placeholder whose body and facts are not in this store; both are declined. It is not
+/// "the call may fault": the terms are not a claim, and a placement decision that acts on the
+/// answer keeps the call where the program wrote it.
 class ArrangeWalk {
   public:
     explicit ArrangeWalk(ReadLog &log) : log_(log) {}
+    ArrangeWalk(ReadLog &log, const GraphAccess *graphs, const graph::Graph *anchor)
+        : log_(log), graphs_(graphs), anchor_(anchor) {}
 
-    Arrangeable at(const graph::GraphView &view, NodeId node) {
+    /// The answer for a node of the graph the walk is anchored on.
+    Arrangeable at(const graph::GraphView &view, NodeId node) { return atIn(nullptr, view, node); }
+    /// The answer for a node of `graph`, reading callees through the access this walk holds.
+    Arrangeable atGraph(const graph::Graph *graph, const graph::GraphView &view, NodeId node) {
+        return atIn(graph, view, node);
+    }
+
+  private:
+    bool bodyAbsent(const graph::Graph *graph) const {
+        return graphs_ != nullptr && graphs_->bodyAbsent && graphs_->bodyAbsent(*graph);
+    }
+
+    void reportCallee(const graph::Graph *callee) {
+        if (callee != nullptr && graphs_ != nullptr && graphs_->identity && graphs_->version) {
+            // The callee's declaration is another graph's content: the read is reported so the
+            // stamp holds the callee's identity and revision (and the closure it reaches).
+            log_.graph(*callee);
+        }
+    }
+
+    /// The environment name a direct call names, reported when the owner validates names: the
+    /// call is a dependency on the binding the table holds for that name. A call that resolved
+    /// nowhere -- the program that holds the graph is not readable yet, a name the table does not
+    /// bind -- is a read of the absent binding as well, so the fact is not kept once the name binds
+    /// (a fact computed while a program is not yet an answer must not outlive its publication). An
+    /// owner that validates no names (a draft, a test) has no answer to ask again, and a name read
+    /// there would leave the fact unkeepable (`nameReadsHoldLocked`), so nothing is reported for
+    /// it; the callee's own graph is stamped instead.
+    void reportCalleeName(const graph::Graph *graph, NodeId node, const graph::Graph *callee) {
+        if (graph == nullptr || graphs_ == nullptr || !graphs_->name) {
+            return;
+        }
+        const std::string_view name =
+            runtime::calleeNameForFact(*graph, static_cast<runtime::gc_node_ref_t>(node));
+        if (!name.empty()) {
+            log_.name(*graph, name, callee);
+        }
+    }
+
+    /// Adds the accesses of the function values at the operator's declared function slots: a
+    /// higher-order operator's accesses are the callback's own clause (design principles 3.3), and
+    /// the operator's record names only the slot. The owner resolves the slot through its
+    /// `functionSlotClause` hook (`runtime::functionSlotClauseLookup`, the lookup the resource
+    /// analysis reads, `runtime::functionValueAt`). A slot whose value is absent, whose clause is
+    /// not stated, whose body cannot be resolved, or whose reader holds no graph (a view only)
+    /// adds every resource: no answer is not evidence of no access.
+    void addFunctionSlotClauses(
+        const graph::Graph *graph, graph::NodeRef ref, camel::ops::OperId oper, bool reads,
+        ResourceSet &out) {
+        if (out.any) {
+            return;
+        }
+        const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
+        const sem::OperatorSemantics *semantics = table.semantics(oper);
+        if (semantics == nullptr || !semantics->resources.has_value() ||
+            semantics->resources->functionSlots.empty()) {
+            return;
+        }
+        if (graph == nullptr || graphs_ == nullptr) {
+            out.any = true;
+            return;
+        }
+        if (!graphs_->functionSlotClause) {
+            out.any = true;
+            return;
+        }
+        for (const sem::ResourceBinding &slot : semantics->resources->functionSlots) {
+            const std::optional<FunctionSlotClause> at =
+                graphs_->functionSlotClause(*graph, static_cast<NodeId>(ref), slot);
+            if (!at.has_value()) {
+                out.any = true;
+                return;
+            }
+            reportCallee(at->body);
+            const sem::ResourceSignature *clause = at->clause;
+            const ResourceSet fromClause =
+                reads ? readsOfSignature(clause) : writesOfSignature(clause);
+            if (fromClause.any) {
+                out.any = true;
+                return;
+            }
+            for (const sem::Resource &resource : fromClause.resources) {
+                out.add(resource);
+            }
+        }
+    }
+
+    /// What the node's own footprint states as its reads, at declaration granularity: an operator's
+    /// record (and its function slots' clauses) and a call's callee declaration. A call through a
+    /// value is every resource; a region owner's own reading is its members', and those members are
+    /// scanned as nodes of the value themselves.
+    ResourceSet
+    readsOfNode(const graph::Graph *graph, const graph::GraphView &view, graph::NodeRef ref) {
+        const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
+        switch (view.kindOf(ref)) {
+        case graph::NodeKind::Oper: {
+            const camel::ops::OperId oper = view.operatorOf(ref);
+            ResourceSet out               = readsOfOperatorRecord(table.recordOf(oper));
+            addFunctionSlotClauses(graph, ref, oper, /*reads=*/true, out);
+            return out;
+        }
+        case graph::NodeKind::Func: {
+            if (graph == nullptr || graphs_ == nullptr || !graphs_->callee) {
+                ResourceSet any;
+                any.any = true;
+                return any;
+            }
+            const graph::Graph *callee = graphs_->callee(*graph, static_cast<NodeId>(ref));
+            reportCalleeName(graph, static_cast<NodeId>(ref), callee);
+            reportCallee(callee);
+            if (callee == nullptr || bodyAbsent(callee)) {
+                ResourceSet any;
+                any.any = true;
+                return any;
+            }
+            const core::type::FunctionType *type = callee->view().funcType();
+            return readsOfSignature(type != nullptr ? &type->resources() : nullptr);
+        }
+        case graph::NodeKind::Call: {
+            ResourceSet any;
+            any.any = true;
+            return any;
+        }
+        default:
+            // An owner of a region and a value: the members of the region are scanned as nodes of
+            // the value themselves and carry the question; neither writes or reads a resource of
+            // its own at this granularity.
+            return ResourceSet{};
+        }
+    }
+
+    /// What the node's own footprint states as its writes, at declaration granularity.
+    ResourceSet
+    writesOfNode(const graph::Graph *graph, const graph::GraphView &view, graph::NodeRef ref) {
+        const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
+        switch (view.kindOf(ref)) {
+        case graph::NodeKind::Oper: {
+            const camel::ops::OperId oper = view.operatorOf(ref);
+            ResourceSet out               = writesOfOperatorRecord(table.recordOf(oper));
+            addFunctionSlotClauses(graph, ref, oper, /*reads=*/false, out);
+            return out;
+        }
+        case graph::NodeKind::Func: {
+            if (graph == nullptr || graphs_ == nullptr || !graphs_->callee) {
+                ResourceSet any;
+                any.any = true;
+                return any;
+            }
+            const graph::Graph *callee = graphs_->callee(*graph, static_cast<NodeId>(ref));
+            reportCalleeName(graph, static_cast<NodeId>(ref), callee);
+            reportCallee(callee);
+            if (callee == nullptr || bodyAbsent(callee)) {
+                ResourceSet any;
+                any.any = true;
+                return any;
+            }
+            const core::type::FunctionType *type = callee->view().funcType();
+            return writesOfSignature(type != nullptr ? &type->resources() : nullptr);
+        }
+        case graph::NodeKind::Call: {
+            ResourceSet any;
+            any.any = true;
+            return any;
+        }
+        default:
+            // A region owner's writes are its members', each scanned as a node of the value; a
+            // bind, a value, a port and a gate write nothing themselves.
+            return ResourceSet{};
+        }
+    }
+
+    /// The fifth term asked of the value: does the node read a resource another node of **this**
+    /// graph writes? A writer's node and operator are reported (`log_`) -- how the answer was
+    /// reached is what its stamp carries.
+    bool readWrittenInThisValue(
+        const graph::Graph *graph, const graph::GraphView &view, graph::NodeRef ref) {
+        const ResourceSet reads = readsOfNode(graph, view, ref);
+        if (reads.empty()) {
+            return false;
+        }
+        for (std::uint32_t slot = 0; slot < view.nodeSlotCount(); ++slot) {
+            const graph::NodeRef other = static_cast<graph::NodeRef>(slot);
+            if (other == ref || !view.contains(other)) {
+                continue;
+            }
+            const ResourceSet writes = writesOfNode(graph, view, other);
+            if (writes.empty() || !reads.meets(writes)) {
+                continue;
+            }
+            log_.node(static_cast<NodeId>(slot));
+            if (view.kindOf(other) == graph::NodeKind::Oper) {
+                log_.record(view.operatorOf(other));
+            }
+            return true;
+        }
+        return false;
+    }
+
+    Arrangeable operTerms(
+        const graph::Graph *graph, const graph::GraphView &view, graph::NodeRef ref,
+        camel::ops::OperId oper) {
+        Arrangeable terms = termsOfOperator(oper);
+        // The fifth term, asked of the value: the operator's answer above is the one for a caller
+        // that has no graph to ask about (see `termsOfOperator`). Here there is one, so the
+        // question is "does this value write what this node reads" -- and the walk reports what it
+        // read.
+        terms.noAccessToWrittenResource = !readWrittenInThisValue(graph, view, ref);
+        if (camel::runtime::shapeOfOperator(oper) != camel::ops::OperShape::Conversion) {
+            return terms;
+        }
+        const std::span<const graph::NodeRef> norm = view.inputs(ref, graph::PortGroup::Normal);
+        const bool oneInput                        = norm.size() == 1;
+        if (oneInput) {
+            // The input's type is part of the pair this answer reads, so the input is one of the
+            // nodes the computation read: the store prints these beside the fact (`Reads`,
+            // facts.h).
+            log_.node(static_cast<NodeId>(norm[0]));
+        }
+        terms.cannotFault = !camel::runtime::nodeMayFault(
+            camel::runtime::GCNodeKind::Oper,
+            oper,
+            view.typeOf(ref),
+            oneInput ? view.typeOf(norm[0]) : nullptr);
+        return terms;
+    }
+
+    /// The terms of a body reached through a call: the conjunction over the nodes of the callee's
+    /// graph. A body that reaches itself (the active set) answers the one term the recursion
+    /// states; a graph answer is memoised only when it was computed as a root (no other graph was
+    /// active), because a body computed inside a cycle is the answer for that cycle and not for the
+    /// body on its own.
+    Arrangeable calleeTerms(const graph::Graph *callee) {
+        if (const auto found = graphDone_.find(callee); found != graphDone_.end()) {
+            return found->second;
+        }
+        if (!graphActive_.insert(callee).second) {
+            return Arrangeable{true, true, true, false, true};
+        }
+        const bool root = graphActive_.size() == 1;
+        reportCallee(callee);
+        const graph::GraphView &view = callee->view();
+        Arrangeable terms{true, true, true, true, true};
+        for (std::uint32_t slot = 0; slot < view.nodeSlotCount(); ++slot) {
+            const graph::NodeRef node = static_cast<graph::NodeRef>(slot);
+            if (!view.contains(node)) {
+                continue;
+            }
+            terms = andTerms(terms, atIn(callee, view, static_cast<NodeId>(slot)));
+            if (!terms.pure && !terms.noExternalEffect && !terms.cannotFault && !terms.terminates &&
+                !terms.noAccessToWrittenResource) {
+                break;
+            }
+        }
+        graphActive_.erase(callee);
+        if (root) {
+            graphDone_.emplace(callee, terms);
+        }
+        return terms;
+    }
+
+    Arrangeable atIn(const graph::Graph *graph, const graph::GraphView &view, NodeId node) {
         const graph::NodeRef ref = static_cast<graph::NodeRef>(node);
         if (!view.contains(ref)) {
             return Arrangeable{};
         }
-        log_.node(node);
+        const bool anchored = graph == nullptr || graph == anchor_;
+        if (anchored) {
+            log_.node(node);
+        }
         switch (view.kindOf(ref)) {
         case graph::NodeKind::Oper: {
             const camel::ops::OperId oper = view.operatorOf(ref);
@@ -2065,7 +2480,7 @@ class ArrangeWalk {
                     return Arrangeable{};
                 }
             }
-            return termsOfOperNode(view, ref, oper, log_);
+            return operTerms(graph, view, ref, oper);
         }
         case graph::NodeKind::Bind:
             // A bind makes a function value out of values it reads: nothing to write, reach,
@@ -2090,11 +2505,10 @@ class ArrangeWalk {
             // "GATE node without a wait"): a sync predecessor, or the values it hands on beside the
             // value itself -- a region's exit gate reads what the region wrote after the value it
             // hands out (`Builder::layRegionWriteEdges`). Only the first is an `EdgeKind::Wait`, so
-            // a reader that asked that edge kind alone answered "carries nothing" for a region's
-            // gate and called it freely arrangeable; a gate that carries none of the two is the
-            // seal's internal error and is not a node a program can run, so refusing it costs
-            // nothing, while answering it "yes" would be one answer in one place and a refusal in
-            // every other (every reader refuses a gate: a gate is the anchor
+            // a gate that carries none of the two is the seal's internal error and is not a node a
+            // program can run, so refusing it costs nothing, while answering it "yes" would be one
+            // answer in one place and a refusal in every other (every reader refuses a gate: a gate
+            // is the anchor
             // an order sits on, and a pass that moved it would move the order with it --
             // docs/design/graph-model/model.cn.md 5.2, 5.3).
             return Arrangeable{};
@@ -2105,7 +2519,7 @@ class ArrangeWalk {
             // as well, not a refusal made before the walk begins.
             Arrangeable terms{true, true, true, true, true};
             for (const RegionId region : view.regionsOwnedBy(ref)) {
-                terms = andRegions(view, region, terms);
+                terms = andRegions(graph, view, region, terms);
             }
             return terms;
         }
@@ -2120,15 +2534,50 @@ class ArrangeWalk {
             const camel::facts::LoopEffectTerms own = camel::facts::loopFormEffect(view, ref);
             Arrangeable terms{true, true, !own.mayFault, !own.mayNotTerminate, true};
             for (const RegionId region : view.regionsOwnedBy(ref)) {
-                terms = andRegions(view, region, terms);
+                terms = andRegions(graph, view, region, terms);
             }
             return terms;
         }
         case graph::NodeKind::Call:
-        case graph::NodeKind::Func:
-            // A call stands for the body it runs, and that body is another graph's content: the
-            // file comment says why this kind declines instead of answering with it.
+            // A call through a function value: the program names no body for the target here, so
+            // the call's terms are not facts of this value and the node declines.
             return Arrangeable{};
+        case graph::NodeKind::Func: {
+            if (graph == nullptr || graphs_ == nullptr || !graphs_->callee) {
+                return Arrangeable{};
+            }
+            const graph::Graph *callee = graphs_->callee(*graph, static_cast<NodeId>(ref));
+            reportCalleeName(graph, static_cast<NodeId>(ref), callee);
+            if (callee == nullptr || bodyAbsent(callee)) {
+                // A call that names no graph the store holds, or a cache hit's placeholder whose
+                // facts are not here: the body's terms are not known and none is stated.
+                reportCallee(callee);
+                return Arrangeable{};
+            }
+            Arrangeable terms = calleeTerms(callee);
+            // The node's own declaration terms. What a caller knows of a call's writes and of its
+            // reach outside the program is the promise the callee's type makes, held whatever the
+            // body does: a `uses` clause that names a write, and a signature that reaches outside
+            // the program or names captures, clear the two terms even when the body says nothing.
+            // A signature that is not closed leaves both open.
+            const core::type::FunctionType *callType = callee->view().funcType();
+            const sem::ResourceSignature *declared =
+                callType != nullptr ? &callType->resources() : nullptr;
+            if (!writesOfSignature(declared).empty()) {
+                terms.pure = false;
+            }
+            if (declared == nullptr || declared->mode != sem::ResourceSignature::Mode::Concrete ||
+                declared->external || !declared->captures.empty()) {
+                terms.noExternalEffect = false;
+            }
+            // The node's own fifth term: the call's footprint is the callee's declaration, and a
+            // resource that declaration reads and this value writes is a conflict the call site
+            // carries; the callee's own fifth terms are about the callee's value.
+            if (terms.noAccessToWrittenResource && readWrittenInThisValue(graph, view, ref)) {
+                terms.noAccessToWrittenResource = false;
+            }
+            return terms;
+        }
         default:
             // An EACH is here. Refusing is the
             // safe answer: a node this fact says nothing about is not moved, and an each's
@@ -2145,45 +2594,31 @@ class ArrangeWalk {
         }
     }
 
-  private:
-    Arrangeable andRegions(const graph::GraphView &view, RegionId region, Arrangeable terms) {
-        log_.region(region);
+    Arrangeable andRegions(
+        const graph::Graph *graph, const graph::GraphView &view, RegionId region,
+        Arrangeable terms) {
+        if (graph == nullptr || graph == anchor_) {
+            log_.region(region);
+        }
         for (const graph::NodeRef ref : view.regionNodes(region)) {
-            terms = andTerms(terms, at(view, ref));
+            terms = andTerms(terms, atIn(graph, view, static_cast<NodeId>(ref)));
         }
         return terms;
     }
 
     ReadLog &log_;
+    const GraphAccess *graphs_  = nullptr;
+    const graph::Graph *anchor_ = nullptr;
+    /// A graph answer computed as a root (complete over its reachable set), by graph.
+    std::unordered_map<const graph::Graph *, Arrangeable> graphDone_;
+    /// The bodies whose walk is under way, for the recursion the walk states as "may not end".
+    std::unordered_set<const graph::Graph *> graphActive_;
 };
 
 } // namespace
 
 Arrangeable operatorArrangeable(camel::ops::OperId oper) { return termsOfOperator(oper); }
 
-bool operatorHasResourceAccesses(camel::ops::OperId oper) {
-    if (oper == camel::ops::kNoOper) {
-        return false;
-    }
-    const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
-    // The declaration (`declaresAccesses`), not `accessList()` alone: an operator that declares
-    // nothing touches nothing, while `accessList()` fills in the conservative read-modify-write of
-    // the global resource for it.
-    // The answer is "it declares an access", not "the resource is written": that second answer has
-    // one place in the model (`Record::accessesWritableResource`) and is not computed here. An
-    // `observed` access is not one for order: it enters no resource set and orders nothing
-    // (design principles 3.1; docs/design/evaluation/resources.cn.md 3), so it keeps no place in a
-    // chain.
-    if (!table.declaresAccesses(oper)) {
-        return false;
-    }
-    for (const camel::core::sem::ResourceAccess &access : table.accessList(oper)) {
-        if (!access.modifiers.observed) {
-            return true;
-        }
-    }
-    return false;
-}
 Arrangeable nodeArrangeable(const graph::GraphView &view, NodeId node, ReadLog &log) {
     ArrangeWalk walk{log};
     return walk.at(view, node);
@@ -2333,7 +2768,10 @@ CAMEL_FACT_KIND(
             if (view == nullptr) {
                 return std::nullopt;
             }
-            return nodeArrangeable(*view, anchors[0].node, log);
+            // The graph itself, not only its view: a call node is answered from the callee's own
+            // facts, which the owner's `GraphAccess::callee` names (`ArrangeWalk`).
+            ArrangeWalk walk{log, &graphs, anchors[0].graph};
+            return walk.atGraph(anchors[0].graph, *view, anchors[0].node);
         },
         // The answer for a union of places is the conjunction of the answers for the parts: a
         // place is freely arrangeable when every place it is made of is. Adding nodes can turn

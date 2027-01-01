@@ -12,8 +12,9 @@
  * entry points in `graph_placement.h`, `runtime/draft.h` and `graph.h`.
  *
  * The callee of a direct call is resolved by the caller: a frozen graph resolves it in its
- * `Program`, and a draft resolves it in the program the draft holds. The reader below reads only
- * the shared view and the graph's stored kinds; the resolver is the one piece each representation
+ * `Program`, and a draft resolves it through the program's fact store (`GraphAccess::callee`),
+ * which while the builder builds answers from the drafts' owners. The reader below reads only the
+ * shared view and the graph's stored kinds; the resolver is the one piece each representation
  * still supplies.
  */
 
@@ -64,6 +65,15 @@ bool standsForItsRegion(const graph::GraphView &view, graph::NodeRef node);
 /// The chain-place answer for `node`, following a direct call through `callee`. A node that does
 /// not exist in `graph` is not a statement.
 bool isChainStatement(const graph::Graph &graph, graph::NodeRef node, const ChainCalleeOf &callee);
+
+/// Whether the body of `graph` holds no chain statement: the answer for a body, node by node
+/// (`isChainStatement` is the node's answer, and a branch or a gate that stands for its region is
+/// not a statement of the body -- `ChainStatementWalk`, camel/graph/graph_placement.h). A direct
+/// call is followed through `callee`: a callee the resolver does not name, or one whose body is not
+/// ready (a resolver that answers null for it), carries the chain, and a body that reaches itself
+/// is not free. This is the fact a unit's record keeps as `freelyArranged`, so a caller body lays
+/// the same graph whether the callee was built in this run or loaded from the cache.
+bool graphIsFreelyArranged(const graph::Graph &graph, const ChainCalleeOf &callee);
 
 /// Whether `node` is a value a block hands on: the graph's exit, one of `bodyValues`, or the
 /// result of a region.

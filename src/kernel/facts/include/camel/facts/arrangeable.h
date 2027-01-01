@@ -26,9 +26,19 @@
  * graph's own regions (a branch's arms, a loop's regions); the termination term from the node's
  * own form (`camel/core/loop_kind.h`) and, for a loop, from its iteration space and the fault a
  * pulled stream brings (`camel/facts/loop_effect.h`, `loopFormEffect` -- the same reading the
- * effect walk takes), never from what encloses it. A call is the one node this kind does
- * not answer for: the body it runs is another graph's, and `nodeArrangeable` says why walking it
- * would answer a different question.
+ * effect walk takes), never from what encloses it. A `Func` node (a direct call) is answered by
+ * its declaration and the facts of the callee's body: the walk reads the callee's graph through
+ * `GraphAccess::callee`, ANDs its nodes' terms, and states a body that reaches itself as "may not
+ * end"; the call node's own `pure` and `noExternalEffect` terms also read the callee's signature,
+ * whose writes clear `pure` and whose reach outside the program, captures or open type clear
+ * `noExternalEffect` -- what a caller knows of the call's writes and outside reach is the promise
+ * the declaration makes, held whatever the body says. A `Call` node (a call through a function
+ * value, whose target the program names only at run time) is the one node this kind does not
+ * answer for, and so is a call to a cache-hit declaration placeholder whose body and facts this
+ * store does not hold. The fifth term is asked of the value: the node's own reads (its clause and
+ * its function slots' clauses, or for a call the callee's declaration) against the writes of
+ * every other node of this graph (their clauses, the callee declarations of their calls, a call
+ * through a value as every resource).
  *
  * The fault term has one exception, and it is the node's and not the operator's: a **conversion**
  * fails or does not fail by the pair of types it converts between (`runtime::castMayFault`), and
@@ -70,11 +80,16 @@ struct Arrangeable {
     bool cannotFault = false;
     /// Running it is known to end (design principles 3.4, 4.3).
     bool terminates = false;
-    /// Its accesses name no resource that a write reaches: a read of a resource nobody writes (a
-    /// frozen `graph`, a `spelling`) still holds, a read of a resource some operator writes (a
-    /// draft's writable `Handle`) does not. This is the footprint bit and not the promise: the
-    /// promise (`pure`, `operator_record.h`) says the clause declared no write, and a clause can
-    /// declare no write while reading a resource another operator writes.
+    /// Its accesses name no resource that a write in this value reaches: a read of a resource no
+    /// node of the same graph writes still holds, a read of one another node writes does not. This
+    /// is the scope the value gives and not the operator table: a program with a reader and no
+    /// writer has no conflict, while a program with both does. Both sides are the declaration-level
+    /// resources the clauses and declarations name (class, and an ambient or foreign name); a
+    /// writer's access is its clause's write, or for a call its callee's declaration; a call
+    /// through a function value writes every resource, and a declaration that states nothing reads
+    /// and writes every resource. This is the footprint bit and not the promise: the promise
+    /// (`pure`, `operator_record.h`) says the clause declared no write, and a clause can declare no
+    /// write while reading a resource another node writes.
     bool noAccessToWrittenResource = false;
 
     /// The conjunction: what every reader of this fact asks.
@@ -100,21 +115,14 @@ Arrangeable operatorArrangeable(camel::ops::OperId oper);
 /// regions together with the two bits its own form and its iteration space add
 /// (`camel/facts/loop_effect.h`, `loopFormEffect`): a `for` over a stream is kept for the fault
 /// pulling its element may raise and for the end nobody promised, a `while` for the end nobody
-/// promised. A
-/// `Call` and a `Func` node do **not**: what a call runs is another graph's content, and walking
-/// the callee's body answers about that body rather than about this node, so the kind declines
-/// there (all four terms false, "it does not answer for this node"). That is the answer
-/// `nodeIsFreelyArrangeable` gives -- a call is an anchor that may be an effect, and
-/// naming the callee directly changes neither its effects nor its faults -- and the two readers of
-/// one question answer it the same way.
-/// Whether `oper` declares an access to a resource at all. The builder asks this when it decides
-/// whether a node takes an order edge: a node that reads a resource keeps the place the program
-/// wrote it in among the accesses of that resource (design principles 3.3, "读是依赖，不是效应";
-/// 9.12, "读图是对只读资源的一次访问……不影响 pure"), and `pure` -- "writes nothing", a
-/// promise a read of a handle resource keeps -- cannot answer that question. Whether a resource may
-/// be *written* is a different answer and has one place in the model
-/// (`Record::accessesWritableResource`); this one only says the node declares an access.
-bool operatorHasResourceAccesses(camel::ops::OperId oper);
+/// promised. A `Func` node is the conjunction over the nodes of the callee's body, read through
+/// the owner's `GraphAccess::callee`, with the call node's own fifth term (the callee's
+/// declaration reads a resource this value writes) beside it; a body that reaches itself through
+/// its calls states the one term that fails, "may not end". A `Call` node -- a call through a
+/// function value, whose target the program names only at run time -- and a call to a cache-hit
+/// placeholder whose facts this store does not hold are declined: all five terms false, "it does
+/// not answer for this node". The graph-level entry `nodeIsFreelyArrangeable` asks this through
+/// the store `graph` belongs to, so a pass and the builder read one answer.
 Arrangeable nodeArrangeable(const graph::GraphView &view, NodeId node, ReadLog &log);
 
 /// Whether running `node` is a run the program observes for its effect: an operator that writes an
@@ -145,14 +153,17 @@ bool nodeRunsForItsEffect(const graph::GraphView &view, NodeId node, camel::ops:
 /// asks this and a caller holding only an operator asks `operatorArrangeable`.
 ///
 /// False for a graph no store holds: an answer nobody kept is not one a pass may act on, and a node
-/// this kind declines for (a call, a gate) is not freely arrangeable either.
+/// this kind declines for (a call through a function value, a call whose callee's body and facts
+/// the store does not hold, a gate) is not freely arrangeable either.
 bool nodeIsFreelyArrangeable(const graph::Graph &graph, NodeId node);
 
 /// Whether `node` is a statement of the program rather than a computation: it writes something,
 /// is seen from outside, or reads a resource something writes. A fault and a possible
 /// non-termination are not statements (design principles 3.4, 3.6): an order edge an inline writes
 /// on a node that may fault keeps the fault where the program wrote it, and says nothing about an
-/// effect. A node this fact declines for -- a call, a gate -- is not answered here: false.
+/// effect. A node this fact declines for -- a call through a function value, a gate -- is not
+/// answered here: false. The view has no owner, so a direct call is not answered here either: the
+/// reader that holds the graph asks `nodeIsFreelyArrangeable`.
 bool nodeIsStatement(const graph::GraphView &view, NodeId node);
 
 /// The four terms as one line: "freely arrangeable", or what fails.

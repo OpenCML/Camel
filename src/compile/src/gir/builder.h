@@ -46,6 +46,10 @@ class GCGraph;
 struct EnvEntryKey;
 } // namespace camel::runtime
 
+namespace camel::facts {
+class Store;
+} // namespace camel::facts
+
 namespace camel::core::type {
 struct StableTypeContext;
 class StaticErrorType;
@@ -4592,29 +4596,28 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // The access node of part `part` of the value a call hands on: the pack of a function with
     // `var` parameters, its result first.
     node_handle_t callValuePartOf(node_handle_t call, uint32_t part);
-    // Whether running `node` of `graph` is an effect: an operator that is neither pure nor
-    // state-only, a call of a function whose clause names a resource or whose exit depends on one,
-    // a branch with such an arm. A `var` parameter is not one (design principles 3.1 and 3.5):
-    // what it writes is handed back where the call stands. An assignment is
-    // that shape and is declared state-only, for the same reason.
+    // Whether running `node` of `graph` is an effect: the fact layer's answer for the node
+    // (`runtime::nodeEffects`): an operator that is neither pure nor state-only, a call of a
+    // function whose clause names a resource or whose body holds an effect, a loop's form, a
+    // branch with such an arm. A `var` parameter is not one (design principles 3.1 and 3.5): what
+    // it writes is handed back where the call stands. An assignment is that shape and is declared
+    // state-only, for the same reason. A node the fact layer cannot answer for (no store, no
+    // graph entry) is read as an effect.
     bool isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const;
     // Whether running `node` of `graph` **writes**: the narrower question a module's top level asks
-    // of its own initializers (design principles 14.1). It is `isEffectNode` for a call, a
-    // loop and a branch -- what runs there is a body, and a body that writes is a write -- and it
-    // is the kernel's own "is this a write a region owes" for an operator
-    // (`sem::writesForTheRegion`): a write of a resource that reaches outside the program or of a
-    // `Handle`, and not a read, and not the allocation of a fresh one. `state::ref` allocates and
-    // writes nothing, `state::get` reads, and both pass; `state::set` writes the box and is
-    // refused.
+    // of its own initializers (design principles 14.1). It is the kernel's own "is this a write a
+    // region owes" read over the node's footprint (`runtime::footprintOwesWrite`): a write of a
+    // resource that reaches outside the program or of a `Handle`, and not a read, and not the
+    // allocation of a fresh one. `state::ref` allocates and writes nothing, `state::get` reads, and
+    // both pass; `state::set` writes the box and is refused. A loop, a branch or an each owns a
+    // region: its footprint is the region's, so a write in an arm is the node's write.
     bool writesOutsideAtLoad(DraftGraphBuilder *graph, node_handle_t node) const;
-    // Whether a call built as `node` is a statement of the `sync` block it is written in: the chain
-    // carries what has an effect or may fault, and a call is one of those by what its callee turns
-    // out to be (design principles 3.4: "调用按被调函数推出的事实判" -- a body that holds a
-    // computation able to fault, or that is recursive, is a call that may fault). The clause on the
-    // declaration is read first and is the whole truth a call site has (3.3): a call a clause says
-    // reaches a resource is a statement whatever its body does. Everything else here -- an operator
-    // that is not pure, a cast that may fail, a branch or loop with a region -- is asked of the
-    // node itself by `runtime::isChainStatement`.
+    // Whether a call built as `node` is a statement of the `sync` block it is written in: the fact
+    // layer's chain-place answer (`facts::isChainStatement`), with a direct call followed into the
+    // body the resolver names (`draftCalleeReadyFor`): a callee that is not built yet, or that the
+    // resolver cannot name, carries the chain. The clause on the declaration is the whole truth a
+    // call site has (design principles 3.3); a body that holds an effect, may fault, or reaches
+    // itself is a statement (3.4).
     bool callIsChainStatement(node_handle_t node);
     // Once the body of `graph` is built and the effect analysis has settled its facts: reports a
     // value nobody uses (a write to a `var` that no read takes, a `fail` on a line of its own).
@@ -4632,11 +4635,35 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // (camel/runtime/region_roots.h).
     void layRegionWriteEdges(const std::vector<ModuleUnit *> &units);
     // Whether `node` of `graph` is a write the region that runs it owes, in the one sense the edge
-    // below and the region's roots share: an operator whose declaration writes outside the program
-    // or to a handle (`writesForTheRegion`). A write to a `var` is not one of them,
-    // and neither is a call, a branch or a loop: what a *statement* runs is asked by
-    // the region's roots (camel/runtime/region_roots.h), and an edge would run it instead.
+    // below and the region's roots share: the node's footprint owes a write
+    // (`runtime::footprintOwesWrite`). A write to a `var` is not one of them, and neither is a
+    // call, a branch or a loop: what a *statement* runs is asked by the region's roots
+    // (camel/runtime/region_roots.h), and an edge would run it instead.
     bool writesForRegionOf(DraftGraphBuilder *graph, node_handle_t node) const;
+    // ---- The fact layer's answers while the program is built ----
+    // The builder's drafts are read by one fact store, opened when the builder is made
+    // (`openDraftFacts`) and told every draft as its constructor registers it
+    // (`DraftOwners::setDraftFacts`, `DraftGraphBuilder`): its `callee` and `functionTarget` hooks
+    // resolve a direct call through the drafts' owners (`DraftOwners::find`, `funcTarget`), one
+    // resolver for both, and its `bodyAbsent` hook names a body the builder has not built. A
+    // callee is answered by the target graph even before its body is built; the closure walk
+    // anchors the target's revision, so the fact is computed again once the body is built.
+    void openDraftFacts();
+    // The target draft a direct call (or function value) at `node` of `body` names, or null when
+    // the node names no draft this builder holds.
+    const camel::graph::Graph *draftCalleeFor(const camel::graph::Graph &body, uint32_t node) const;
+    // The same answer only while the target's body is ready to read; a caller that must not claim
+    // anything about a body still being built (the chain's reader) gets null and reads the
+    // conservative answer.
+    const camel::graph::Graph *
+    draftCalleeReadyFor(const camel::graph::Graph &body, uint32_t node) const;
+    // Whether the draft `graph` names has no body to read: a cache hit's placeholder, or a body
+    // the builder has not finished (`ProgramState::draftBodyReady`).
+    bool draftBodyAbsent(const camel::graph::Graph &graph) const;
+    // Whether the body of `callee` holds no chain statement (`facts::graphIsFreelyArranged`),
+    // through the same ready-only resolver the chain's reader uses: the `freelyArranged` fact the
+    // cache writes and checks. A body not built yet or recursive is not free.
+    bool calleeIsFreelyArranged(DraftGraphBuilder *callee);
     // What one node's ordering keys came with: the resource a value access names
     // (`docs/design/evaluation/resources.cn.md` 1), the mode and the law the declaration wrote for
     // it (6.3), and the reference value it went through. A signature names resources by parameter
@@ -6433,11 +6460,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
 
         Builder *host_ = nullptr;
 
-        // The published facts of the program's units, shared by every unit's analysis: a group
-        // settles its own bodies and writes its answers here; a caller reads them instead of
-        // entering a body another group measured.
-        std::unordered_set<DraftGraphBuilder *> &effectfulGraphs_;
-        std::unordered_map<DraftGraphBuilder *, bool> &freelyArrangedGraphs_;
         // Where the result of a graph a cache hit left without a body comes from, what it
         // allocates and whether it reaches an atomic region, as its record carries them: the body
         // facts a caller reads before the body is loaded. A hit installs an entry for every
@@ -6456,8 +6478,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // has entered: a recursive build reads its cycle's current value, and two builders of two
         // units do not lend each other that reading. A settle clears only its own builder's map.
         std::unordered_map<const Builder *, InProgressMap> inProgressReachByHost_;
-        std::unordered_map<runtime::gc_node_ref_t, bool> regionWrites_;
-        std::unordered_set<DraftGraphBuilder *> freelyArrangedActive_;
         std::unordered_set<DraftGraphBuilder *> inferredSignatures_;
         bool measuredThroughOpenCallee_ = false;
         std::vector<ResourceConflict> resourceConflicts_;
@@ -6467,8 +6487,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::unordered_map<
             DraftGraphBuilder *, std::unordered_map<uint32_t, std::vector<runtime::gc_node_ref_t>>>
             blockTailEffectsByGraph_;
-        // The bodies the effect settle asks and the nodes each graph's exit depends on.
-        std::vector<DraftGraphBuilder *> bodies_;
+        // The nodes each graph's exit depends on, computed once and kept as a fact.
         std::unordered_map<DraftGraphBuilder *, std::unordered_set<draft_node_ref_t>> neededNodes_;
 
         EffectAnalysis &withHost(const Builder &host) {
@@ -6480,7 +6499,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         }
         InProgressMap &inProgressReach() { return inProgressReachFor(*host_); }
         bool &measuredThroughOpenCallee() { return measuredThroughOpenCallee_; }
-        std::unordered_map<runtime::gc_node_ref_t, bool> &regionWrites() { return regionWrites_; }
         std::unordered_set<DraftGraphBuilder *> &inferredSignatures() {
             return inferredSignatures_;
         }
@@ -6610,37 +6628,19 @@ class Builder : public std::enable_shared_from_this<Builder> {
         bool settleRepetitionStreamNode(
             const compile_graph_ptr_t &graph, node_handle_t node, bool early);
 
-        // The builder's effect queries forward here; these are the rules themselves, with the
-        // current graph passed in where a chain question needs it.
-        bool isEffectNode(DraftGraphBuilder *graph, node_handle_t node);
-        bool writesOutsideAtLoad(DraftGraphBuilder *graph, node_handle_t node);
-        bool callIsChainStatement(DraftGraphBuilder *currentGraph, node_handle_t node);
-        bool writesForRegionOf(DraftGraphBuilder *graph, node_handle_t node);
+        // A callee the compiler holds no recorded or measured summary for although its unit came
+        // from the cache: an instance or subgraph of a hit unit, or a placeholder the record left
+        // without facts. Its call is read as touching every resource, never as pure. Both readers
+        // of the callee's summary ask this one question, and each ask counts under
+        // `cache.hit.no-summary`: a record names every fact for every graph it carries, so a hit
+        // program is expected to count none, and a count is a gap in the record to report.
+        bool cachedGraphWithoutSummary(DraftGraphBuilder *callee);
         bool recordResourceConflict(
             const camel::core::type::Type &left, const camel::core::type::Type &right);
 
-        // Whether a `sync` block's chain may pass a call of `callee` by: the body holds nothing a
-        // chain carries -- no effect, nothing that may fault, no call that is itself not free --
-        // and it is not recursive, because a recursion may go deeper than the depth limit and so
-        // counts as able to fault (design principles 3.4). Such a callee is one of "the
-        // computations the compiler arranges freely", and a call of it is arranged freely too.
-        // The rule itself is not here: it is the shared `ChainStatementWalk`
-        // (`camel/graph/graph_placement.h`), which `callIsChainStatement` and this wrapper both
-        // instantiate with `CompilerChainReader` (`effect_analysis.cpp`) over this analysis's
-        // `freelyArrangedGraphs_`, `freelyArrangedActive_` and `effectfulGraphs_` facts. This entry
-        // stays for the `freelyArranged` cache (`builder_cache.cpp`), which asks the same walk.
-        bool calleeIsFreelyArranged(DraftGraphBuilder *callee);
         // The nodes a graph's exit depends on through data, control and sync edges, computed once
         // and kept as a fact: the dropped-effect report reads it instead of walking the graph.
         const std::unordered_set<draft_node_ref_t> &neededNodesOf(DraftGraphBuilder *graph);
-        // Whether a graph holds an effect that runs, read against the effectful set as it stands:
-        // the least fixpoint of the call graph is found by reopening the callers of a graph when
-        // that graph becomes effectful.
-        bool graphIsEffectful(DraftGraphBuilder *graph);
-        // Once every body of the program is built and the region GATEs are laid: closes which
-        // graphs are effectful along the call graph, from the needed nodes of every graph. A callee
-        // may be written after its caller, in another module.
-        void settleEffects();
         /// Settles one atomic block of the unit being reported: the walk, its diagnostics and the
         /// lock set written into the block's region.
         void settleAtomicBlock(AtomicBlock &block);
@@ -6664,9 +6664,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // signature, result origin, allocation and atomic reach -- as the summary a caller in
         // another unit reads without walking the body again.
         void recordUnitFootprints(ModuleUnit &unit);
-        // The bodies the effect settle and the dropped-effect report read: every body of the
-        // module unit group, which is settled as one unit.
-        void setBodies(const std::vector<ModuleUnit *> &group);
     };
 
     /// The state a program's build keeps, apart from the state of the unit being built: the modules
@@ -6782,6 +6779,29 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // ---- The declarations the whole program shares: what its modules build ----
         // The top-level functions of every module by their graphs.
         std::unordered_map<DraftGraphBuilder *, TopLevelDeclaration *> topLevelFunctions_;
+        // The fact store of the program's drafts (`Builder::openDraftFacts`): opened when the
+        // first builder is made, told every draft as its constructor registers it, and asked for
+        // the effects, arrangeable, chain place and footprint of the graphs being built. Its
+        // `callee` and `functionTarget` hooks resolve a call through the drafts' owners, so the
+        // graph a call names is answered before its body is built; `draftBodyAbsent` below says
+        // that the body is not ready yet, and the closure walk anchors the target's revision so
+        // the answer is computed again once it is built.
+        std::shared_ptr<camel::facts::Store> draftFactsStore_;
+        // Whether the body of a draft is done: a top-level function when its declaration is
+        // `BuildState::Built`; any other body when its `bodyStates_` entry is `BodyState::Built`,
+        // and a body with no entry here (a rule's draft, a graph built outside the walk) is ready
+        // to read. A function being built (`Building`), or a declaration not built yet, is not.
+        bool draftBodyReady(const DraftGraphBuilder *graph) const {
+            if (graph == nullptr) {
+                return false;
+            }
+            if (const auto known = topLevelFunctions_.find(const_cast<DraftGraphBuilder *>(graph));
+                known != topLevelFunctions_.end()) {
+                return known->second != nullptr && known->second->state == BuildState::Built;
+            }
+            const auto state = bodyStates_.find(const_cast<DraftGraphBuilder *>(graph));
+            return state == bodyStates_.end() || state->second == BodyState::Built;
+        }
         // The semantic bodies of the `#impl` functions of every module, by their graphs (design
         // principles 8.8): a direct call of the function is a call of the kernel instead; the
         // graph is kept for what asks to look inside (autodiff, fusion, export, a rule).
@@ -7074,12 +7094,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // reads what another unit's build wrote and the link reads what every unit wrote, so they
         // live in the program's one state (the aliases at the foot of Builder reach them).
         // The facts a unit's effect analysis publishes for callers outside its import component:
-        // which graphs are effectful, which are freely arranged, what a cache record left for a
-        // graph, what a settled unit's graphs reach, and which group each unit belongs to. They
-        // live here because they are the program's interface between units, not one group's
-        // measurement; a unit's own bodies, needed nodes and region writes stay in its analysis.
-        std::unordered_set<DraftGraphBuilder *> effectfulGraphs_;
-        std::unordered_map<DraftGraphBuilder *, bool> freelyArrangedGraphs_;
+        // what a cache record left for a graph, what a settled unit's graphs reach, and which
+        // group each unit belongs to. They live here because they are the program's interface
+        // between units, not one group's measurement; a unit's own needed nodes stay in its
+        // analysis.
         std::unordered_map<DraftGraphBuilder *, runtime::GraphBodyFacts> bodyFactsGraphs_;
         std::unordered_map<DraftGraphBuilder *, runtime::GraphFootprint> unitFootprints_;
         std::unordered_map<const ModuleUnit *, std::size_t> unitGroupOf_;

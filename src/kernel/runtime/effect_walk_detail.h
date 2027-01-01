@@ -234,6 +234,15 @@ struct ProgramReader {
     OperandClause callClauseOf(const Graph &graph, gc_node_ref_t ref) const {
         return callClause(graph, ref);
     }
+    /// A frozen graph is never a cache-hit placeholder: the program holds every body a hit left
+    /// out (it loads them at the declarations' numbers before any reader asks).
+    bool bodyAbsent(const Graph *) const { return false; }
+    /// Whether running the graph as a call turns the faults that arise in it into error values: a
+    /// `try` block's body (GraphExitBehavior). The walk that reads the nodes inside still reports
+    /// their faults; the graph's summary is what its caller can see.
+    bool faultsBecomeErrors(const Graph *graph) const {
+        return graph->exitBehavior() == GraphExitBehavior::FaultsBecomeErrors;
+    }
     /// The two bits a LOOP adds itself, for its form and its iteration space (`loopFormEffect`,
     /// `camel/facts/loop_effect.h`): a `while` may not end, and a `for` over a stream may fault
     /// and may not end.
@@ -274,9 +283,10 @@ template <class Reader> struct EffectWalkT {
     std::unordered_set<const typename Reader::Graph *> active;
 
     EffectSummary of(const typename Reader::Graph *graph) {
-        if (graph == nullptr) {
-            // A callee the walk cannot resolve is unknown, not a graph with no nodes: its effects
-            // are what the walk cannot see, so it answers the conservative summary.
+        if (graph == nullptr || reader.bodyAbsent(graph)) {
+            // A callee the walk cannot resolve, or a cache hit's declaration placeholder whose body
+            // is not here, is unknown, not a graph with no nodes: its effects are what the walk
+            // cannot see, so it answers the conservative summary.
             return unknownSummary();
         }
         if (auto it = done.find(graph); it != done.end()) {
@@ -289,7 +299,14 @@ template <class Reader> struct EffectWalkT {
             recursion.mayNotTerminate = true;
             return recursion;
         }
-        const EffectSummary summary = ofNodes(graph, 0);
+        EffectSummary summary = ofNodes(graph, 0);
+        // Running a `try` block's graph turns the faults that arise in it into error values at its
+        // exit, so its summary -- what its caller can see -- says it cannot fault. The nodes inside
+        // still fault where they stand (`ofNode`), and the walk that reaches this graph through a
+        // call reports what the call can see.
+        if (reader.faultsBecomeErrors(graph)) {
+            summary.mayFault = false;
+        }
         active.erase(graph);
         done.emplace(graph, summary);
         return summary;
@@ -322,17 +339,21 @@ template <class Reader> struct EffectWalkT {
             case EffectContribution::Operator:
                 summary |= reader.operatorEffect(graph, ref);
                 break;
-            case EffectContribution::Call:
+            case EffectContribution::Call: {
                 // A call through a function value: its reach is the value's clause, read the same
                 // way `Resolver::call` reads it for the footprint (design principles 3.3). `pure`
                 // is the clause that names nothing, so a call through a pure value is not an
                 // external effect. A reader that answers from no type at all calls every call
                 // "external", `pure` included, which is what makes a pure call look like a write
-                // nobody can name.
-                summary.external |= reader.callClauseOf(*graph, ref).external;
+                // nobody can name. A clause that writes a `var` (or an object changed in place)
+                // writes state, the same `writesVariables` the footprint carries for it.
+                const OperandClause clause = reader.callClauseOf(*graph, ref);
+                summary.external |= clause.external;
+                summary.writesVariables |= clause.writesVariables;
                 summary.mayFault        = true;
                 summary.mayNotTerminate = true;
                 break;
+            }
             case EffectContribution::Callee:
                 summary |= of(reader.calleeOf(*graph, ref));
                 break;
@@ -414,13 +435,17 @@ EffectSummary ofNode(Reader reader, const typename Reader::Graph *graph, gc_node
         // The one reading of an operator's effect, at this node (`effectSummaryOfOperator`).
         summary |= reader.operatorEffect(graph, ref);
         break;
-    case EffectContribution::Call:
+    case EffectContribution::Call: {
         // A call through a function value: its reach is the value's clause (design principles 3.3),
-        // and nothing says what it runs may end or cannot fault.
-        summary.external |= reader.callClauseOf(*graph, ref).external;
+        // and nothing says what it runs may end or cannot fault. The clause's write of a `var` is
+        // state the call writes, as it is for the graph's own summary.
+        const detail::OperandClause clause = reader.callClauseOf(*graph, ref);
+        summary.external |= clause.external;
+        summary.writesVariables |= clause.writesVariables;
         summary.mayFault        = true;
         summary.mayNotTerminate = true;
         break;
+    }
     case EffectContribution::Callee:
         return ofGraph(reader, reader.calleeOf(*graph, ref));
     case EffectContribution::Loop: {

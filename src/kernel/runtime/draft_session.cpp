@@ -2298,6 +2298,12 @@ const Program *RuntimeGraphDraftSession::runCommit(
     encodeChangedGraphs(committed, base, closure, encoding);
     inheritDeliveredRevisions(encoding);
 
+    // The checks below read facts about the program this commit encoded, and those facts are
+    // answered through the program being checked -- its graphs and tables, not the published
+    // version it replaces. The resolution is scoped to the checks: a refused commit withdraws it
+    // with the stack, and the program is neither published nor marked readable to other readers.
+    camel::core::context::ScopedFactsProgram checkedProgram(committed);
+
     if (!staged) {
         // The staged program is what `prepared` handed its caller; this run made its own, and
         // lets the staged one go only after the encode: the counts its pool holds of the values
@@ -3810,6 +3816,11 @@ void GraphDraftGroup::encode() {
     if (!order_.empty()) {
         program_->setRoot(member(order_.front()).encoded);
     }
+    // The checks below read facts about the members' graphs, and those facts are answered through
+    // the group's program being checked. The resolution is scoped to the checks: a refused encode
+    // withdraws it with the stack, and the program is neither published nor marked readable to
+    // other readers.
+    camel::core::context::ScopedFactsProgram checkedMembers(program_.get());
     for (GraphId id : order_) {
         camel::runtime::validateGraphForEdit(
             *program_,
@@ -3884,10 +3895,6 @@ void GraphDraftGroup::encode() {
         member(id).transaction->edit().releaseStaticSlotCounts();
     }
     encoded_ = true;
-    // The group's program is finished and read-only now, and the facts store resolves facts about
-    // the graphs a transform built in it through this program. It is not committed: this is the
-    // facts-only visibility, not `programOf`.
-    camel::core::context::ContextRuntimeFacts(*context_).noteFactsRuntimeProgram(program_.get());
 }
 
 GCGraph *GraphDraftGroup::encoded(GraphId id) const {
