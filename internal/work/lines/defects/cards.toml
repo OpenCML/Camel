@@ -230,3 +230,8 @@ done = "拒绝是按名错误不是崩溃；四后端编辑块提交拒例绿；
 id = "C-1216-1452"
 do = "多写法草稿上 `replace`/`erase`/`order`/`inline` 仍走 `GraphDraft::requireOneWriting` 报 `PassInternalError`，未收进按名拒（1394 的 `replace_input` 有前置守卫可照做）；1391 记，留待卡。"
 done = "改为可捕拒并提示先 extract；例四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
+
+[[card]]
+id = "C-1216-1460"
+do = "fold 折臂/链位失序（grad-slow，非 0b7a 回归）：`benchmarks/mini6.cml` 的 `report` 带臂循环例在 `std::opt` 报 `PassEffectOrder` __root__ 1 vs 22；父 3519 也红、第二轮 fold commit 就红；与 1441/1385 无关；例与日志 grad-slow 存。"
+done = "最小例先红；定位 fold 折臂/链位哪一步丢序；修好四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
