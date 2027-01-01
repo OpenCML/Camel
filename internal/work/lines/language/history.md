@@ -343,3 +343,7 @@
 - 枝 `lane/C-1216-1353-edit-layer`，尖 `558ccd71bf`（底 T15 `d8b95a32e3`），4 笔、13 文件 +539/−19、树净；换底 T15 干净、AST 0 stale、`-Generate` 5 同。
 - 读数：点名四后端 graph_edits 15→57 + frontend 8 = **65/65**；checks 4/4 绿；`-Changed` 23 plans/4877=4846/14/17，**NEW 1 = 1389 的 `autodiff.fold_with_a_function_parameter_is_refused_not_zeroed.nvm`（T15 底红、非本枝）**；guards 0、traces 0、merge-tree 对 T15 与 `d30c25aef9` 均 rc=0。G7/G14 留项另开卡。进批十四。
 ## 2027-01-01T17:42+08:00 关卡 C-1216-1353（df929a4033）：批十四（df929a4033cc）落：编辑层 G6/G7/G8/G5/G15/G14 与第二笔 G9/G11/G12/G13（四后端绿、新例与期望单列）；余 P182。
+
+## 2027-01-01T18:05+08:00 D-0101-15：图编辑余项开 C-1216-1394（language，交 lane-pack-params 收完 1390 接）；1362 余项开 C-1216-1395（defects，交 lane-tools-cleanup 收完 1350 接）
+- **1394（language）**：① `replace_input` 把 reader 对 old 的全部读一起换、普通与 with 两端口都换（`mutatedInputs` draft_construct.cpp:63 现只换同端口等值；x+x→y+y；同值两端口各读一次），文档照写；② `equate` 在 saturate 动作块里照 `refuseInSaturateAction` 按名拒+例；`equate` 的 `pureValue` 改用 `shapeTakesPart`（原地写槽/不可重算算子也挡；`var x` 改写前后各算 `x+1` 的 equate 例）。不打断 1390，收完接 1394，再 1371、1391/1392。
+- **1395（defects，1362 余项）**：规则实例并发只补一半——`genericRuleCompiledState`（rule_templates.cpp:1176）锁里取引用、出锁返回；`rewrite/module.cpp` `instanceRules` 锁外建 state、resize perInstance 与 made、编译、返回元素引用。先写清两 worker 会否同程序同规则同时走到；会→编译好的规则放实例自身（建一次、地址不动）；不会→原因写进函数说明；另查持注册表锁下静态求值会否派给别 worker 再要同锁。交 lane-tools-cleanup，收完 1350 接。
