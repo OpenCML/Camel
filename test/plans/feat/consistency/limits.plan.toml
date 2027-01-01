@@ -435,7 +435,7 @@ assert(stopped || finished, `exit ${input.exit_code}: ${input.normalized.stdout.
 [[tests]]
 name = "limit.largest.value.no_crash"
 tier = "slow"
-desc = "The same through a function value."
+desc = "The same through a function value: 400000 levels of two open calls, with main's call into step and the last via, are 800002 open calls, under the largest limit (1000000). std::prl keeps calls through a function value on the bytecode interpreter's heap call stack and finishes; std::nvm nests them on the native stack and stops with MaxRecursionDepthExceeded when it is nearly full, or finishes where the stack holds it. Either way the process ends by itself with exit code 0 or 1, never by a signal."
 args = ["--max-recursion-depth", "1000000", "${case}", "${backend}"]
 backends = ["nvm", "prl"]
 case = "../../../cases/consistency/limits/depth_value.cml"
@@ -444,8 +444,14 @@ timeout_ms = 120000
 expect_exit = "script"
 verify_script = """
 assert(input.signal === null, `ended by signal ${input.signal}`)
-assert(input.exit_code === 1, `exit ${input.exit_code}`)
-assert(input.diagnostics.some((d) => d.name === 'RuntimeDiag::MaxRecursionDepthExceeded'), 'no MaxRecursionDepthExceeded')
+const stopped = input.exit_code === 1
+    && input.diagnostics.some((d) => d.name === 'RuntimeDiag::MaxRecursionDepthExceeded')
+const finished = input.exit_code === 0 && input.normalized.stdout === 'start\n400000\ndone\n'
+// std::prl keeps the calls of a function value on the heap, so the count decides: the 800002 open
+// calls (main's call into step and the last via included) are under the limit of 1000000 and it
+// finishes. std::nvm nests them on the native stack and the guard stops it before the count, or
+// the stack holds it and it finishes.
+assert(finished || (stopped && input.test_name.endsWith('.nvm')), `exit ${input.exit_code}: ${input.normalized.stdout.slice(0, 300)}`)
 """
 
 [[tests]]
