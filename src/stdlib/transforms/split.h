@@ -51,6 +51,7 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/draft_fwd.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program_hold.h"
 
 #include <iosfwd>
@@ -282,6 +283,14 @@ bool answersAPair(
 /// are the same value and neither states a count.
 camel::runtime::gc_node_ref_t buildLinearClosure(
     camel::runtime::GraphDraft &draft, const camel::runtime::Program *program,
+    camel::runtime::GraphId backwardId, const camel::core::type::TupleType *closure,
+    camel::core::type::FunctionType *linType,
+    std::span<const camel::runtime::gc_node_ref_t> residuals);
+
+/// The same closure written through the transaction that edits the graph: a BIND has no action of
+/// its own, so the node is written through the transaction's editing view.
+camel::runtime::gc_node_ref_t buildLinearClosure(
+    camel::runtime::GraphTransaction &transaction, const camel::runtime::Program *program,
     camel::runtime::GraphId backwardId, const camel::core::type::TupleType *closure,
     camel::core::type::FunctionType *linType,
     std::span<const camel::runtime::gc_node_ref_t> residuals);

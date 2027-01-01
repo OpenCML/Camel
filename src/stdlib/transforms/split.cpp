@@ -2406,6 +2406,15 @@ gc_node_ref_t buildLinearClosure(
     return draft.addBindNode(backwardId, linType, residuals);
 }
 
+gc_node_ref_t buildLinearClosure(
+    rt::GraphTransaction &transaction, const rt::Program *program, GraphId backwardId,
+    const camel::core::type::TupleType *closure, FunctionType *linType,
+    std::span<const gc_node_ref_t> residuals) {
+    (void)program;
+    (void)closure;
+    return transaction.edit().addBindNode(backwardId, linType, residuals);
+}
+
 bool typeNeedsAShapeWitness(const camel::core::type::Type *type) {
     if (type != nullptr && camel::core::isAggregate(type)) {
         // A model holding an array of unstated extent: the zero of that member needs its shape.
