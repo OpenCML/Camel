@@ -37,6 +37,10 @@
 #include <utility>
 #include <vector>
 
+namespace camel::core::context {
+class Context;
+}
+
 namespace camel::core::type {
 
 class TypeVarType : public Type {
@@ -191,10 +195,15 @@ class TypeFunctionType : public Type {
     /// instance then resolves (design principles 7.4, 7.6). The number of type arguments must
     /// equal `typeParamsCount()`; a value parameter the arguments do not bind stays a name in the
     /// body, so a use that leaves out a defaulted parameter is completed before it gets here.
-    /// Null when a form the body would have to take cannot be written into it.
-    Type *apply(const type_vec_t &typeArguments, const ExtentFormValues &valueArguments) const;
+    /// Null when a form the body would have to take cannot be written into it. `context` is the
+    /// context the application is evaluated in, handed to a value type function the declaration
+    /// leaves to a module (`TypeCallType::evaluateWithValues`).
+    Type *apply(
+        const type_vec_t &typeArguments, const ExtentFormValues &valueArguments,
+        camel::core::context::Context *context = nullptr) const;
     /// `apply` for a declaration whose parameters are all types.
-    Type *apply(const type_vec_t &arguments) const;
+    Type *
+    apply(const type_vec_t &arguments, camel::core::context::Context *context = nullptr) const;
 
     std::string toString() const override;
     std::string mangle() const override;
@@ -338,10 +347,12 @@ std::string typeBindingsToString(const type_bindings_t &bindings);
  * replaces the application with the type it selects and the reader would no longer see the one they
  * wrote. `used`, when given, receives each name and the value put in its place, in the order the
  * application writes them: that is what a report says beside the type (`k = true in this
- * instance`).
+ * instance`). `context` is the context the computed application is evaluated in; a `Match` record
+ * the application names is looked up in that context's table (`TypeCallType::evaluateWithValues`).
  */
 Type *substituteTypeValues(
     Type *type, const std::map<std::string, TypeValue> &values, bool compute = true,
-    std::vector<std::pair<std::string, TypeValue>> *used = nullptr);
+    std::vector<std::pair<std::string, TypeValue>> *used = nullptr,
+    camel::core::context::Context *context               = nullptr);
 
 } // namespace camel::core::type

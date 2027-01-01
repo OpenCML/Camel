@@ -3536,7 +3536,8 @@ struct TypeChecker::Impl {
                         break;
                     }
                     const camel::core::type::TypeValue &value = *resolution.withRuleSets[k];
-                    camel::core::type::Type *matchType        = gct::findMatchType(value);
+                    camel::core::type::Type *matchType =
+                        gct::findMatchType(value, module.context().get());
                     if (matchType == nullptr) {
                         break;
                     }
@@ -4236,8 +4237,12 @@ struct TypeChecker::Impl {
                 std::optional<ConstasGuardScope> guardScope;
                 if (!constasValues.empty()) {
                     guardScope.emplace(constasValues);
-                    if (Type *substituted =
-                            camel::core::type::substituteTypeValues(exitType, constasValues);
+                    if (Type *substituted = camel::core::type::substituteTypeValues(
+                            exitType,
+                            constasValues,
+                            true,
+                            nullptr,
+                            module.context().get());
                         substituted != nullptr) {
                         exitType = substituted;
                     }

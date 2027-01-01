@@ -205,7 +205,7 @@ bool TypeCallType::hasValueTypeFunction(std::string_view name) {
 
 Type *TypeCallType::evaluateWithValues(
     std::string_view name, std::span<Type *const> arguments, std::span<const TypeValue> values,
-    std::string &error) {
+    std::string &error, camel::core::context::Context *context) {
     if (name == kTypeApplyName) {
         // A source type function is evaluated by the application that holds its declaration.
         error = "a source type function is evaluated from its declaration";
@@ -220,7 +220,7 @@ Type *TypeCallType::evaluateWithValues(
         return nullptr;
     }
     if (auto evaluator = registeredValueEvaluator(name)) {
-        Type *result = evaluator(arguments, values, error);
+        Type *result = evaluator(arguments, values, context, error);
         // The application's identity is its type function, its type arguments and its compile-time
         // values; an application of a value type function that expands to a function type keeps
         // all three (`Jvp<F, m>`).
@@ -533,14 +533,15 @@ TypeCallType::makeVariableApplication(Type *function, std::span<Type *const> arg
     return create(kTypeApplyName, deferred);
 }
 
-Type *TypeCallType::evaluateWithValues(std::span<const TypeValue> values) const {
+Type *TypeCallType::evaluateWithValues(
+    std::span<const TypeValue> values, camel::core::context::Context *context) const {
     if (*name_ != kTypeApplyName) {
         // A type function a module computes from compile-time values (`Match<[rules]>`): its
         // evaluator is registered under the name it is written with, and receives the type
-        // arguments and the values the application keeps.
+        // arguments, the values the application keeps, and the context the type is built in.
         std::string error;
         if (Type *computed =
-                TypeCallType::evaluateWithValues(*name_, paramsSpan(), values, error)) {
+                TypeCallType::evaluateWithValues(*name_, paramsSpan(), values, error, context)) {
             return computed;
         }
         return nullptr;
@@ -566,7 +567,7 @@ Type *TypeCallType::evaluateWithValues(std::span<const TypeValue> values) const 
     for (size_t i = 1; i < paramCount_; ++i) {
         typeArguments.push_back(params_[i]);
     }
-    Type *applied = function->apply(typeArguments, forms);
+    Type *applied = function->apply(typeArguments, forms, context);
     if (applied != nullptr && applied->code() == StaticErrorType::typeCode()) {
         // The body gave a `static error`: the failure names the application the program wrote,
         // after the applications the body itself reached (reference/types.cn.md 8.3).

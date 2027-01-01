@@ -4233,15 +4233,13 @@ std::optional<TypeValue> ruleSetValueOfArg(const ArgView &arg, const ResolveEnv 
         }
         display += "]";
     }
-    // The value is the one the compile's own context builds `Match` records into: its key names
-    // the context's table, so the record a use asks for is the record that context built and not
-    // one another context of this process built for a module of the same identity.
+    // The value names the rule set alone; the record a use asks for is the one the compile's own
+    // context built, looked up in that context's table and not one another context of this process
+    // built for a module of the same identity.
     camel::core::context::Context *context =
         env.user != nullptr ? env.user->context().get() : nullptr;
-    const std::uint64_t table = context != nullptr ? gct::matchTableTokenOf(*context) : 0;
-    const TypeValue value =
-        gct::ruleSetValue(ruleElements, ruleElements.size() == 1, display, table);
-    if (gct::findMatchType(value) == nullptr) {
+    const TypeValue value = gct::ruleSetValue(ruleElements, ruleElements.size() == 1, display);
+    if (gct::findMatchType(value, context) == nullptr) {
         return std::nullopt;
     }
     return value;
@@ -4274,21 +4272,38 @@ applyRuleSetValues(FunctionType *signature, const UseSite &site, const ResolveEn
     if (values.empty()) {
         return signature;
     }
+    camel::core::context::Context *context =
+        env.user != nullptr ? env.user->context().get() : nullptr;
     FunctionType *result = signature;
     for (size_t i = 0; i < signature->withTypesCount(); ++i) {
-        Type *next = camel::core::type::substituteTypeValues(signature->withTypeAt(i), values);
+        Type *next = camel::core::type::substituteTypeValues(
+            signature->withTypeAt(i),
+            values,
+            true,
+            nullptr,
+            context);
         if (next != signature->withTypeAt(i)) {
             result = result->withWithTypeAt(i, next);
         }
     }
     for (size_t i = 0; i < signature->normTypesCount(); ++i) {
-        Type *next = camel::core::type::substituteTypeValues(signature->normTypeAt(i), values);
+        Type *next = camel::core::type::substituteTypeValues(
+            signature->normTypeAt(i),
+            values,
+            true,
+            nullptr,
+            context);
         if (next != signature->normTypeAt(i)) {
             result = result->withNormTypeAt(i, next);
         }
     }
     if (signature->hasExitType()) {
-        Type *next = camel::core::type::substituteTypeValues(signature->exitType(), values);
+        Type *next = camel::core::type::substituteTypeValues(
+            signature->exitType(),
+            values,
+            true,
+            nullptr,
+            context);
         if (next != signature->exitType()) {
             result = result->withExitType(next);
         }

@@ -1456,12 +1456,9 @@ Type *Builder::matchTypeForRuleSet(
         elements.push_back(ruleSetNameOf(*shape));
     }
     // A `Match` record holds this context's `Node` and `Graph` types: it is looked up in the table
-    // the context owns, by the table's token.
-    const std::uint64_t table =
-        context_ != nullptr ? matchTableTokenOf(*context_) : std::uint64_t{0};
-    const camel::core::type::TypeValue value =
-        ruleSetValue(elements, shapes.size() == 1, text, table);
-    if (Type *existing = findMatchType(value); existing != nullptr) {
+    // this builder's context owns, by the rule set alone.
+    const camel::core::type::TypeValue value = ruleSetValue(elements, shapes.size() == 1, text);
+    if (Type *existing = findMatchType(value, context_.get()); existing != nullptr) {
         return existing;
     }
 
@@ -1541,7 +1538,7 @@ Type *Builder::matchTypeForRuleSet(
         declaration->define(std::move(variants));
         result = camel::core::type::EnumType::get(declaration, std::span<Type *const>());
     }
-    rememberMatchType(value, result);
+    rememberMatchType(value, result, context_.get());
     return result;
 }
 
@@ -2056,7 +2053,7 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
                     }
                     return foldGuard(source->second, guardValues);
                 });
-            applied = typeFunc->apply(types, valueArguments);
+            applied = typeFunc->apply(types, valueArguments, context_.get());
             if (applied == nullptr) {
                 // A declaration without a body that a module answers with value parameters
                 // (`Jvp<F, m>`) is answered only where that module is loaded. The evaluator

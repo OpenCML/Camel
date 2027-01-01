@@ -744,8 +744,11 @@ void registerOperatorMetadata() {
     // keeps the identity it had before the count existed.
     camel::core::type::TypeCallType::registerValueTypeFunction(
         "Jvp",
-        [](std::span<Type *const> arguments, std::span<const TypeValue> values, std::string &error)
-            -> Type * {
+        [](std::span<Type *const> arguments,
+           std::span<const TypeValue>
+               values,
+           camel::core::context::Context *,
+           std::string &error) -> Type * {
             if (arguments.size() != 1 || arguments[0] == nullptr ||
                 arguments[0]->code() != TypeCode::Function) {
                 error = "it takes one function type";
@@ -784,8 +787,11 @@ void registerOperatorMetadata() {
         });
     camel::core::type::TypeCallType::registerValueTypeFunction(
         "JvpTangent",
-        [](std::span<Type *const> arguments, std::span<const TypeValue> values, std::string &error)
-            -> Type * {
+        [](std::span<Type *const> arguments,
+           std::span<const TypeValue>
+               values,
+           camel::core::context::Context *,
+           std::string &error) -> Type * {
             if (arguments.size() != 2 || arguments[0] == nullptr || arguments[1] == nullptr ||
                 arguments[0]->code() != TypeCode::Function ||
                 arguments[1]->code() != TypeCode::Tuple) {
