@@ -208,3 +208,8 @@ done = "p6/p7/p10 count 出口 leak=0、premature=0、四后端 rc=0；其余计
 id = "C-1216-1389"
 do = "T13 新红：`autodiff.fold_with_a_function_parameter_is_refused_not_zeroed.nvm` 报 std::nvm internal error（函数值当普通实参传给 fold；该拒未拒，期望 split 无此函数规则）。T12→T13 新出（并 3257066682/baa00ae092）；查归因修到绿。"
 done = "点名转绿（规则 29 单列）；T13 后尖 NEW 0，四后端一致；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1390"
+do = "T15 Debug 基座回归：解析含 `rule` 声明的模块在 `Builder::visitRuleDecl` 撞断言 `tree.h(66) node->parent_ == nullptr`，Debug `std::nvm` RC=134（T12 a438 Debug 过，T13/T15 才出现）；查归因（先单退 1337/1347A/1366）修到 Debug 绿。"
+done = "含 rule 模块 Debug 解析/计数绿（leak=0）；四后端；点名；-Changed NEW 0；树净/底尖/merge-tree。"
