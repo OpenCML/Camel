@@ -109,3 +109,13 @@ done = "归因写明（首红提交或旧红）；例绿或按规格改期望单
 id = "C-1216-1448"
 do = "P18：jvp 建在共用走法上（1434 落点后起），先交分段清单：把 jvp 建图收成共用走法/事务动作、列分段与每段判据，再按段迁；每段报草稿词数+src 净行数。"
 done = "分段清单先交；按段迁完、旧路删净；点名/B16/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
+
+[[card]]
+id = "C-1216-1457"
+do = "1439 前置（D-0101-79 三.3）：设计 §2 未做动作 oper/constant/closure/project/pick/each/join/parameter/result/exit 由 S 先加、单独一笔先落：只加动作、各带一个现成调用处换过去，不等 S 其余迁移；R（1440）只等这一笔。"
+done = "九动作齐、各一处换用；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1458"
+do = "D-0101-62 两处改问同一读者：`callCalleeIsCarriedWithParameter`、`liftedClosureAt`/`split_loop_cut.cpp liftedFromRecursion`——1434 基 `33d8770002` 不含 1401/1413；在 1401/1413 落点后/整合时指派改问同一读者并点名。"
+done = "两处改问同一读者；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
