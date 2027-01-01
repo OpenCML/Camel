@@ -4135,6 +4135,32 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// facts, or when the source does not read back. The declaration's identity (its module, its
     /// ordinal, its node) is left as it is: the graph the unit's body mapped to it is not touched.
     const GCT::Node *evaluatedBodyOf(const GCT::TypedTree::ResolutionRecord &resolution);
+    /// The body one of a unit's fact rows writes in the unit's source: the declaration text the
+    /// row's span names, parsed into a tree of its own, checked on diagnostics of its own and kept
+    /// with the unit's evaluation store. `what` names the reading in the phase counters and in
+    /// the log: an evaluation's read or a rule condition's. Null when the text does not read back.
+    GCT::node_ptr_t sourceBodyAtRow(
+        ModuleUnit &unit, std::size_t rowIndex, const std::string &functionName, const char *what);
+    /// The body a function's declaration writes in the unit's own source: the declaration's row,
+    /// read as a row the cache left to its text, parsed, checked on diagnostics of its own and
+    /// kept with the unit's evaluation store. The declaration's row is the one the declaration
+    /// stands at; the facts tree of a unit the cache served has the row cells beside it. Null
+    /// when the unit holds no such row or the text does not read back.
+    GCT::node_ptr_t bodyFromSourceForDiagnostic(const TopLevelDeclaration &declaration);
+    /// A function a rule's condition calls whose unit the cache served: the declaration graph the
+    /// hit left without a body is answered with a body built from the function's declaration in
+    /// its source, so that the report reads the write, the function it is in and its position as
+    /// the cold compile reads them. The graph is a draft of its own: the hit's declaration graph
+    /// stays without a body, and neither the unit's scopes nor its declarations take the draft.
+    /// Null when the body cannot be read or built; the report then keeps the call node.
+    compile_graph_ptr_t conditionCalleeBody(const compile_graph_ptr_t &placeholder);
+    /// Builds the source body of one declaration the cache served into a draft of its own, named
+    /// after the declaration's graph: the reading `conditionCalleeBody` makes once per callee.
+    compile_graph_ptr_t
+    buildConditionCalleeBody(const TopLevelDeclaration &declaration, const GCT::node_ptr_t &body);
+    /// The drafts `conditionCalleeBody` made, by the placeholder they answer: a body read from
+    /// source is one per callee for the program, as a cold body is.
+    std::unordered_map<const void *, compile_graph_ptr_t> conditionCalleeBodies_;
     /// Settles a call the program marked `static` while the graph is built. A pure call whose
     /// arguments are all compile-time constants becomes a constant node; a call that keeps an
     /// effect, or has an argument the build does not know, keeps its ordinary build (the
@@ -4912,7 +4938,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // it is reported at the call.
     node_handle_t effectOfGraph(
         const compile_graph_ptr_t &graph, std::unordered_set<const void *> &visited,
-        compile_graph_ptr_t &inside) const;
+        compile_graph_ptr_t &inside);
     // What an effect of a generic rule's condition is, and where it is written: the body of a
     // template is built once per type tuple, so at the declaration only the tree the declaration
     // wrote can be read. `found` false: the rule's own writing has no effect, and only the
