@@ -1443,3 +1443,5 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T02:12+08:00 D-0102-16 裁定：1467 开卡（prl）；34 条 profile-only 用例；fusion 先辨格式
 - stream 计数红归因为 `e096d15e5d`（12-27，e096 本身对，不退回）；修法拆两个判断：预取用可自由安排；**共用用事实层"无外部效应"**、prl 不自算；按需拉、谁先要谁拉、结果/错误记同一位置供第二消费者读；期望 9/1/0 与 8320/1/1 不改；加两例（第 k 元素出错只读前 k-1 者不出错；无穷流两处各取前 n 个能结束）。`fusion_group.profile.none` 先看是不是打印格式变了（格式就更新并写明哪笔改的；真未融合另报）。**卡 C-1216-1467（prl 线，不挡 437）**。
 - profile-only 用例：**34 条 / 8 份计划**（stream 6、graph_space 3、array_reduction_kernels 2、tiles 1、writings 1、handoff 6、wait 13、cost_probes_profile 2（计划级 build=profile））；点名跑时长 437 后 seat-2 实测。这 34 条自 12-27 起在 profile 构建里红/坏、CI 看不到。
+## 2027-01-02T02:15+08:00 1441：`d28685f7c4` 真（88 边）；`51240cb37a` 不碰 builder；批内锁单笔
+- `cb8db0a6d9`（1352-delete-view）假（80 边 sync=[21]）；`df929a4033`（1353/1362 批）假；`d28685f7c4`（18:56 批）**真**（88 边 sync=[5,6,8,15,21]）；`51240cb37a`（revert-1280）只动 transforms/split/jvp（+20/−274）、不碰 builder/effect → 跃迁在 `d28685f7c4` 批内；正测 `882d814570`（1354-chain-place 线尖，真则该线 5–6 笔内锁单笔），假则 `afd3d2f9db`（one-builder-s5 线尖）。前置因 `6e3d9f4c0f`/1301 单列，两处都修（D-0102-18 二）。
