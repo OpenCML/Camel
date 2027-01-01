@@ -1,0 +1,9 @@
+[[card]]
+id = "C-1216-1467"
+do = "profile-only stream 计数红（e096 不退回）：预取仍按可自由安排；共用按事实层"
+done = "共享例回 9/1/0 与 8320/1/1（期望不改）；两新例（第 k 元素出错只读前 k-1 者不出错、无穷流两处各取前 n 个能结束）四后端绿；fusion 两类有结论；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
+
+[[card]]
+id = "C-1216-1471"
+do = "debug plan_refs 余 10 图/5 类（audit5 既有、Release 不可见）：missing:member 5、missing:formal 4、drop-empty/missing:return/round-state-disagree 各 1；9 图同根（循环体 loop-owned 时 formal、Bind/Fill member 无行）。"
+done = "rescan SLOTS_BADSLOT=0、无新类、10 图清零；四后端/guards/AST/traces；树净/底尖/merge-tree；R29/30；src 净行数。"
