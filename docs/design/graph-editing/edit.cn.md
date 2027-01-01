@@ -28,7 +28,7 @@
 高层是这些编辑算子，给 Camel 代码用：
 
 - `replace`、`erase`、`inline`、`outline`、`order`、`eval` 的语义见 [参考：图](../../reference/graph.cn.md) 第 5.2 节；`replace(n, m)` 只改接 `n` 的读者到 `m`，`m` 自身上游对 `n` 的读不改接。
-- `replace_input(读者, 旧, 新)`：只改接一条边，读者对旧值的那一次读改成读新值。
+- `replace_input(读者, 旧, 新)`：只改一个读者，它对旧值的每一次读都改成读新值，别的读者不动。
 - `equate(a, b)`：断言纯值 `a` 的值等于 `b`，把 `b` 作为 `a` 的另一种写法并进同一类（`writings.cn.md` 第 4 节）。
 - 出口与形参端口是草稿的字段，改它们就是普通的路径赋值：`d.exit = c`；增删形参端口写成对 `d.ports` 的路径更新。
 
@@ -50,7 +50,7 @@ export func log_result(f: (x: float) => float) => ((x: float) => float uses var 
 ```camel
 edit d from f {
     let c = inline(a, func (x: float) => float { log(x) }, a)   // 新节点 c 读 a，体里只有一次调用
-    replace_input(b, a, c)         // 只把 b 对 a 的那一次读改接到 c
+    replace_input(b, a, c)         // 只把 b 对 a 的读改接到 c
 }
 ```
 
