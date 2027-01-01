@@ -195,5 +195,5 @@ done = "Release 下同输入不再静默挪父（GUARD 或按名拒，诊断指�
 
 [[card]]
 id = "C-1216-1400"
-do = "1374 根因（D-0101-17 转报）：opt::generic joinBlockFragments（pruneBranch 调）把纯值写链位 → 坏 sync 边 298→300（canEndSyncEdge 拒）；49e48 收紧前被 inlinedEffectWait 掩盖。修在 join（候选 B：链尾接 Gate waits、armChainHead 指 gate）。"
+do = "1374 根因（裁 B，D-0101-18）：generic joinBlockFragments 把纯值当链位。只有语句与接位 GATE 占链位，纯值不占（只作 GATE 等的值）；段头尾取首个/末个占位节点，接链时链位前驱=298、对 300 等待保留，armChainHead=308；无占位节点不接链；占位判据改在 occupiesChainPlace；armTail 同；新例+两慢例。"
 done = "join 不再向纯值头写链位/坏边；export_gated_gru_step 与 ort_gated_gru_step 绿；1373 七 S1/fs 不回归；-Changed NEW 0；规则 29/30；四后端/点名；guards/AST/traces；树净/底尖/merge-tree。"
