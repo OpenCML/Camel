@@ -3160,7 +3160,19 @@ void Builder::fillUnitManifest(
                                   : 0);
     for (const auto &record : instances) {
         const bool loadedInstance = record.graph == nullptr;
-        if (record.owner != &unit) {
+        // An instance a loaded body carries belongs to the program that loads it: the body names
+        // the instance by its key and the load places its graph, so the program's tables have to
+        // name it, whichever unit's body the cache first carried it in. A program of its own holds
+        // only the units it chose, and the unit that asked for the instance need not be the one
+        // the record was made under (`requesters` names every unit that asked): a loaded record
+        // is this unit's row when this unit asked for it. A record the build made in this program
+        // stands under its owner, whose subgraphs carry its graph.
+        const bool requestedByUnit =
+            record.owner == &unit ||
+            (loadedInstance &&
+             std::find(record.requesters.begin(), record.requesters.end(), moduleKey) !=
+                 record.requesters.end());
+        if (!requestedByUnit) {
             continue;
         }
         if (loadedInstance && record.loadedGraphNumber == 0) {
@@ -3186,7 +3198,7 @@ void Builder::fillUnitManifest(
         row.expandedArgs          = record.expandedArgs;
         row.declarationIdentity   = record.declarationIdentity;
         row.enclosingInstance     = record.enclosingInstance;
-        row.ownerModule           = record.owner != nullptr && record.owner->module != nullptr
+        row.ownerModule           = record.owner == &unit && record.owner->module != nullptr
                                         ? identityOfModule(record.owner->module.get(), moduleKey)
                                         : moduleKey;
         row.localId               = static_cast<std::uint32_t>(nextInstanceLocal++);

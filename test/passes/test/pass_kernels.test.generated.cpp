@@ -129,6 +129,7 @@ std::size_t installAll() {
     camelRegisterPass_planChainsCounterexampleKernel();
     camelRegisterPass_planChainsKernel();
     camelRegisterPass_planForkWritesKernel();
+    camelRegisterPass_planPublishKernel();
     camelRegisterPass_planRefsKernel();
     camelRegisterPass_poolCaptureCycleKernel();
     camelRegisterPass_poolCaptureExternalKernel();
@@ -168,6 +169,7 @@ std::size_t installAll() {
     camelRegisterPass_tangentSpaceKernel();
     camelRegisterPass_testSaturateKernel();
     camelRegisterPass_throwBadAllocKernel();
+    camelRegisterPass_treeReparentGuardKernel();
     camelRegisterPass_undoSelfCheckKernel();
     camelRegisterPass_unitGraphsPairKernel();
     camelRegisterPass_valueRetypeTwiceKernel();

@@ -1,0 +1,20 @@
+// A path update names a place in the draft's ordinary port list: place 5 of a one-parameter draft
+// is outside it, and the write faults with the place and the list's length.
+func inc(x: int) => int {
+    return x + 1
+}
+
+func out_of_range(f: (x: int) => int) => ((x: int) => int)! {
+    let g = edit d from f => ((x: int) => int) {
+        let p = d.ports[0]
+        d.ports[5] = p
+    }
+    return g
+}
+
+func main() sync {
+    println(match out_of_range(inc) {
+        case error e => `[ports-range] refused: ${e}`
+        case h => `[ports-range] committed`
+    })
+}

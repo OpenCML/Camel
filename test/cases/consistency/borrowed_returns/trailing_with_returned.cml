@@ -1,0 +1,33 @@
+/**
+ * A function value handed on keeps the returned reference its graph borrowed.
+ *
+ * `get` closes over `a` and returns it unchanged. `apply` receives `get` as a function value and
+ * calls it; the closure's captured `a` reaches `get` as its trailing `with` argument, borrowed from
+ * `apply`'s frame, so the graph that returns it takes the caller's reference at its return. The
+ * result goes to `touch`, whose `var` parameter updates the array in place only when the array's
+ * count says no one else holds it: with the reference in place `touch` copies and `a` reads as it
+ * was.
+ *
+ * Run: camel test/cases/consistency/borrowed_returns/trailing_with_returned.cml std::nvm
+ *      camel --gc kind=count test/cases/consistency/borrowed_returns/trailing_with_returned.cml std::prl
+ */
+func make(k: int) => int[] {
+    return [k, k + 1, k + 2]
+}
+
+func touch(var b: int[]) => int {
+    b[1] = 9
+    return 0
+}
+
+func apply(f: (x: int) => int[], x: int) => int[] {
+    return f(x)
+}
+
+func main() sync {
+    let a = make(1)
+    let get = func (x: int) => int[] { return a }
+    var b = apply(get, 1)
+    touch(b)
+    println("a", a, "b", b)
+}

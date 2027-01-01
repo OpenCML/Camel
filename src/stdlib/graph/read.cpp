@@ -429,6 +429,73 @@ slot_t exitKernel(ArgsView &, ArgsView &norm, Context &) {
     return answer;
 }
 
+/// The draft a field operator reads: the handle it is handed names a draft (`Draft<F>`, and not the
+/// published graph it commits to), and that draft is open. Whether a handle is a draft is the
+/// type's own answer (`OtherType::isGraphDraft`, through `isGraphDraftType`), the one question the
+/// checker, the graph builder and these field operators ask: a published graph has no field an edit
+/// reads.
+camel::runtime::GraphTransaction &draftFieldTransaction(ArgsView &norm, const char *site) {
+    if (!camel::core::type::isGraphDraftType(norm.type(0))) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the handle is no draft: the exit and the parameter ports are a draft's fields");
+    }
+    const auto *handle = norm.get<Handle *>(0);
+    if (handle->transaction() == nullptr) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the graph is a published one, and its fields are a draft's");
+    }
+    requireOpenDraft(handle, site);
+    return *handle->mutableTransaction();
+}
+
+/// The draft's exit node as its own field: `d.exit` is a `Node`, not the `Node?` `exit(d)`
+/// answers, so a draft that hands nothing out (a function of `void`) faults here instead of
+/// answering null. The read is the draft's, as `exit(d)`'s is: a draft that is committed or
+/// aborted already faults, and the field belongs to a draft only.
+slot_t draftExitKernel(ArgsView &, ArgsView &norm, Context &) {
+    static const char *site = "graph.draft_exit";
+    const auto *handle      = norm.get<Handle *>(0);
+    auto &transaction       = draftFieldTransaction(norm, site);
+    auto &draft             = transaction.graph();
+    const auto *declared    = draft.funcType();
+    if (declared == nullptr || declared->exitType() == nullptr ||
+        declared->exitType()->code() == camel::core::type::TypeCode::Void) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            std::format(
+                "the graph '{}' hands nothing out, so it has no exit node to read",
+                graphOf(handle, site).name()));
+    }
+    const auto out = draft.exitNode();
+    if (out == kInvalidNodeRef || !draft.alive(out)) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            std::format("the graph '{}' has no exit node", graphOf(handle, site).name()));
+    }
+    return toSlot(nodeHandle(handle, out));
+}
+
+/// The draft's ordinary parameter ports as its own field: the list `params(d)` answers, read as
+/// `d.ports` of a draft only.
+slot_t draftPortsKernel(ArgsView &, ArgsView &norm, Context &) {
+    static const char *site = "graph.draft_ports";
+    const auto *handle      = norm.get<Handle *>(0);
+    auto &transaction       = draftFieldTransaction(norm, site);
+    const auto ports        = transaction.graph().normPorts();
+    std::vector<Handle *> items;
+    items.reserve(ports.size());
+    for (const auto ref : ports) {
+        items.push_back(nodeHandle(handle, ref));
+    }
+    return handleArray(HandleKind::Node, items);
+}
+
 // ---- a node ----
 
 slot_t inputsOf(ArgsView &norm, const char *site, int group) {
@@ -2288,6 +2355,8 @@ const std::vector<ReadOp> &readOps() {
         {"graphs", graphsKernel},
         {"params", paramsKernel},
         {"exit", exitKernel},
+        {"draft_exit", draftExitKernel},
+        {"draft_ports", draftPortsKernel},
         {"inputs", inputsKernel},
         {"with_inputs", withInputsKernel},
         {"sync_inputs", syncInputsKernel},

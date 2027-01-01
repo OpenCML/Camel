@@ -301,3 +301,215 @@ expect_output_contains = ["An edit block yields a function (the new type of the 
 expect_diagnostic_name = "SemanticDiag::EditBlockTypeNotAFunction"
 expect_diagnostic_file = "block_type_not_a_function.cml"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "editview.draft_exit_read_replaces_the_return"
+desc = "A draft's `exit` field is the node the draft hands its value out of, read as a `Node` without unpacking: the block inlines a node computed from it and makes that the return, so the committed function answers the opened body's value plus ten."
+case = "../../../cases/compile/edit_view/draft_exit_read_replaces_the_return.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[exit-read] 16"]
+
+[[tests]]
+name = "editview.draft_exit_write_constant"
+desc = "`d.exit = c` makes `c` the node the draft returns: the constant the block adds is what the committed function answers, not what the opened body computed."
+case = "../../../cases/compile/edit_view/draft_exit_write_constant.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[exit-write] 41"]
+
+[[tests]]
+name = "editview.draft_ports_read_count"
+desc = "`d.ports` is the ordinary parameter port list: the block reads its length and hands that number out as the new return."
+case = "../../../cases/compile/edit_view/draft_ports_read_count.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[ports-read] 2"]
+
+[[tests]]
+name = "editview.draft_ports_add_param_head"
+desc = "`add_param` adds a parameter port, `d.ports = [p, q]` states the list the draft holds, and the block's head writes the widened declaration: the commit publishes `(x: int, y: int) => int` and the caller's second argument reaches the port the block added."
+case = "../../../cases/compile/edit_view/draft_ports_add_param_head.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[ports-add] 12"]
+
+[[tests]]
+name = "editview.draft_ports_reorder_head"
+desc = "`d.ports = [q, p]` states the port order of the next version: the body still computes `p - q`, and the caller's first argument now reaches `q` and its second `p`, so `(5, 3)` reads `-2`."
+case = "../../../cases/compile/edit_view/draft_ports_reorder_head.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[ports-reorder] -2"]
+
+[[tests]]
+name = "editview.draft_ports_element_update"
+desc = "`d.ports[i] = p` is a path update of the port list: the place `i` names becomes `p` and the places around it stay. The block adds a port, drops it from the list, makes the new return read it, and puts it back at place 1, so the caller's second argument reaches the node the block added."
+case = "../../../cases/compile/edit_view/draft_ports_element_update.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[ports-element] 8"]
+
+[[tests]]
+name = "editview.draft_ports_drop_head"
+desc = "`d.ports = []` drops every ordinary parameter port and the block's head writes the declaration the commit publishes, `() => int`: the caller passes no argument and reads the constant the block made the return."
+case = "../../../cases/compile/edit_view/draft_ports_drop_head.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[ports-drop] 7"]
+
+[[tests]]
+name = "editview.draft_head_return_type"
+desc = "The block's head writes the declaration the commit publishes, return type included: the block makes a float constant the return and states `(x: int) => float`, so the caller reads `2.5`."
+case = "../../../cases/compile/edit_view/draft_head_return_type.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[head-return] committed: 2.5"]
+
+[[tests]]
+name = "editview.draft_exit_read_void_graph"
+desc = "A graph that hands nothing out has no exit node, so reading `d.exit` faults where `exit(d)` answers `null`; the block catches the fault as its error value and the fault names the graph."
+case = "../../../cases/compile/edit_view/draft_exit_read_void_graph.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[exit-void] refused", "InvalidArgument", "hands nothing out, so it has no exit node to read"]
+
+[[tests]]
+name = "editview.draft_ports_index_out_of_range"
+desc = "A path update names a place in the draft's ordinary port list: place 5 of a one-parameter draft is outside it, and the write faults with the place and the list's length."
+case = "../../../cases/compile/edit_view/draft_ports_index_out_of_range.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[ports-range] refused", "the place 5 is outside the draft's 1 parameter port(s)"]
+
+[[tests]]
+name = "editview.draft_ports_list_not_ports"
+desc = "`d.ports` holds parameter ports, the nodes `add_param` and `params` answer: the exit node is a node of the draft but no parameter port, so a list naming it is refused."
+case = "../../../cases/compile/edit_view/draft_ports_list_not_ports.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[ports-nonport] refused", "the node is not a parameter port"]
+
+[[tests]]
+name = "editview.draft_ports_duplicate"
+desc = "One parameter port stands at one place: a list naming the same port twice is refused and names the rule."
+case = "../../../cases/compile/edit_view/draft_ports_duplicate.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[ports-dup] refused", "the list names the same port twice"]
+
+[[tests]]
+name = "editview.draft_exit_write_multi_writing"
+desc = "An exit change is a change of the graph's shape, and a draft that carries values with several writings has no defined shape change: after `equate` makes one class of two equal computations, `d.exit = c` fails where it is written, naming extraction, and the block carries the refusal as its error value."
+case = "../../../cases/compile/edit_view/draft_exit_write_multi_writing.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[mw-exit] refused", "extract first", "the exit is the graph's shape"]
+
+[[tests]]
+name = "editview.draft_ports_write_multi_writing"
+desc = "The parameter port list is the graph's shape as well: after `equate`, `d.ports = []` fails where it is written, naming extraction, and the block carries the refusal as its error value."
+case = "../../../cases/compile/edit_view/draft_ports_write_multi_writing.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[mw-ports] refused", "extract first", "the parameter ports are the graph's shape"]
+
+[[tests]]
+name = "editview.draft_ports_add_multi_writing"
+desc = "Adding a parameter port is the graph's shape as well: after `equate`, `add_param` fails where it is written, naming extraction, and the block carries the refusal as its error value."
+case = "../../../cases/compile/edit_view/draft_ports_add_multi_writing.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[mw-add] refused", "extract first", "a new parameter port is the graph's shape"]
+
+[[tests]]
+name = "editview.draft_head_ports_mismatch"
+desc = "The block's head writes the declaration the commit publishes, and the draft holds one port more than that declaration names: the commit refuses with the declared-signature diagnostic rather than publishing a graph the caller was not told about."
+case = "../../../cases/compile/edit_view/draft_head_ports_mismatch.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_stdout_contains = ["[head-mismatch] refused", "GraphInvalid", "signature is not the one the edit block declares", "the published graph is not usable where the block's declaration is used"]
+
+[[tests]]
+name = "editview.draft_field_unknown"
+desc = "A draft's fields are `exit` and `ports`: any other name is not a field of the draft handle, and the access is refused where the field is resolved."
+kind = "negative"
+case = "../../../cases/compile/edit_view/draft_field_unknown.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_stdout_exact = ""
+expect_output_contains = ["Invalid access index: 'tail'"]
+expect_diagnostic_name = "SemanticDiag::InvalidAccessIndex"
+expect_diagnostic_file = "draft_field_unknown.cml"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "editview.draft_field_write_type"
+desc = "`d.exit` holds a node: writing an `int` to it is refused where the value is checked, and the refusal names the field's own type."
+kind = "negative"
+case = "../../../cases/compile/edit_view/draft_field_write_type.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_stdout_exact = ""
+expect_output_contains = ["No matching function found for argument types: int.", "'=' takes a value of the draft field's own type: Node"]
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_file = "draft_field_write_type.cml"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "editview.draft_field_element_type"
+desc = "`d.ports[i] = p` writes a node into the port list: `1` is not a node, so the element update is refused where the value is checked."
+kind = "negative"
+case = "../../../cases/compile/edit_view/draft_field_element_type.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_stdout_exact = ""
+expect_output_contains = ["No matching function found for argument types: int.", "'=' takes a value of the draft field's own type: Node"]
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_file = "draft_field_element_type.cml"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "editview.draft_field_ports_type"
+desc = "`d.ports` is a node list: assigning the exit node alone is refused where the value is checked."
+kind = "negative"
+case = "../../../cases/compile/edit_view/draft_field_ports_type.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_stdout_exact = ""
+expect_output_contains = ["No matching function found for argument types: Node.", "'=' takes a value of the draft field's own type: Node[]"]
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_file = "draft_field_ports_type.cml"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "editview.draft_field_compound_exit"
+desc = "The statement table writes `d.exit` and `d.ports` by plain path assignment: no operator combines a `Node` with `+=`, and the compound assignment is refused where the operator is looked up."
+kind = "negative"
+case = "../../../cases/compile/edit_view/draft_field_compound_exit.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_stdout_exact = ""
+expect_output_contains = ["operator '+=' is not defined for these operand types", "Node, Node"]
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_file = "draft_field_compound_exit.cml"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "editview.draft_field_compound_ports"
+desc = "`d.ports` is written by plain assignment as well: `+=` is not defined for `Node[]` operands either, and the compound form is refused at compile time."
+kind = "negative"
+case = "../../../cases/compile/edit_view/draft_field_compound_ports.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_stdout_exact = ""
+expect_output_contains = ["operator '+=' is not defined for these operand types", "Node[], Node[]"]
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_file = "draft_field_compound_ports.cml"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

@@ -1,0 +1,23 @@
+// `d.exit` is the node the draft hands its value out of. The field is a `Node` -- no `exit(d)`
+// unpacking -- and a node computed from it is what the next version returns.
+import { inline } from graph
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func extended(f: (x: int) => int) => ((x: int) => int)! {
+    let g = edit d from f {
+        let out = d.exit
+        let s = inline(out, func (y: int) => int { y + 10 }, out)
+        d.exit = s
+    }
+    return g
+}
+
+func main() sync {
+    println(match extended(inc) {
+        case error e => `[exit-read] refused: ${e}`
+        case h => `[exit-read] ${h(5)}`
+    })
+}

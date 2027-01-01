@@ -1,0 +1,30 @@
+/**
+ * A declared `with` parameter returned by the callee carries the caller's reference already.
+ *
+ * `a` is the graph's declared `with` formal, which the caller hands off to the call (it retains a
+ * copy of the argument for the handoff), so `get` owns what it returns and its return takes no
+ * reference. After `touch` the original `a` still reads as it was.
+ *
+ * Run: camel test/cases/consistency/borrowed_returns/with_parameter_returned.cml std::nvm
+ *      camel --gc kind=count test/cases/consistency/borrowed_returns/with_parameter_returned.cml std::prl
+ */
+func make(k: int) => int[] {
+    return [k, k + 1, k + 2]
+}
+
+func touch(var b: int[]) => int {
+    b[1] = 9
+    return 0
+}
+
+with <a: int[]>
+func get(x: int) => int[] {
+    return a
+}
+
+func main() sync {
+    let a = make(1)
+    var b = get<a>(1)
+    touch(b)
+    println("a", a, "b", b)
+}

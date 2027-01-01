@@ -1,0 +1,24 @@
+// `d.ports = []` drops every ordinary parameter port; the block's head writes the declaration the
+// commit publishes, `() => int`, so the caller passes no argument and reads the constant the block
+// made the return.
+import { add_constant } from graph
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func dropped(f: (x: int) => int) => (() => int)! {
+    let g = edit d from f => (() => int) {
+        let c = add_constant(d, 7)
+        d.exit = c
+        d.ports = []
+    }
+    return g
+}
+
+func main() sync {
+    println(match dropped(inc) {
+        case error e => `[ports-drop] refused: ${e}`
+        case h => `[ports-drop] ${h()}`
+    })
+}

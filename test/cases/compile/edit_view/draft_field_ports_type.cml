@@ -1,0 +1,18 @@
+// `d.ports` is a node list: assigning the exit node alone is refused where the value is checked.
+func inc(x: int) => int {
+    return x + 1
+}
+
+func edited(f: (x: int) => int) => ((x: int) => int)! {
+    let g = edit d from f {
+        d.ports = d.exit
+    }
+    return g
+}
+
+func main() sync {
+    println(match edited(inc) {
+        case error e => `[ports-type] refused: ${e}`
+        case h => `[ports-type] committed: ${h(5)}`
+    })
+}

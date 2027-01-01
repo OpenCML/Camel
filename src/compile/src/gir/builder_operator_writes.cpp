@@ -12,6 +12,7 @@
 #include "builder_support.h"
 #include "typecheck/report.h"
 
+#include "camel/compile/draft_fields.h"
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/context/context_fwd.h"
 #include "camel/core/data/primary.h"
@@ -381,6 +382,136 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     return visitAssignNode(rebinding);
 }
 
+node_handle_t Builder::draftFieldAssignmentOf(const GCT::node_ptr_t &gct) {
+    // `d.exit = c`, `d.ports = ps`, `d.ports[i] = p` (docs/design/graph-editing/edit.cn.md 3): the
+    // exit node and the parameter ports are a draft's own fields, so the write is an edit of the
+    // draft -- the graph module's field operator -- and not a value's field being rebuilt. The
+    // draft is the `var` the block binds, the field is the member name the program wrote, and the
+    // value enters the field's type (`Node` for the exit and one place of the port list, `Node[]`
+    // for the list). A compound assignment is not this: `d` has no `+`/`+=` of its own, and the
+    // operator it names is the one that refuses it. Anything else is a write this does not answer.
+    if (gct == nullptr || gct->type() != GCT::NodeKind::ASSIGN ||
+        gct->assignmentForm() != GCT::AssignmentForm::Plain) {
+        return nullptr;
+    }
+    const GCT::node_ptr_t &target  = gct->assignmentTarget();
+    const GCT::node_ptr_t &written = gct->assignmentValue();
+    if (target == nullptr || written == nullptr) {
+        return nullptr;
+    }
+    std::vector<GCT::node_ptr_t> path;
+    GCT::node_ptr_t root = target;
+    while (root != nullptr && root->type() != GCT::NodeKind::DREF) {
+        const bool element = isElementPlace(root);
+        if (root->type() != GCT::NodeKind::ACCS && !element) {
+            return nullptr;
+        }
+        path.push_back(root);
+        root = element ? root->at(1) : root->at(0);
+    }
+    if (root == nullptr || root->type() != GCT::NodeKind::DREF || path.empty()) {
+        return nullptr;
+    }
+    const std::string name = moduleLevelName(root->name());
+    if (!isWritableNameRoot(name)) {
+        return nullptr;
+    }
+    const SsaEnv::Entry *ssaTarget = ssa_.find(nodeScope_, name);
+    if (ssaTarget == nullptr || !isDraftHandleType(ssaTarget->type)) {
+        return nullptr;
+    }
+    std::reverse(path.begin(), path.end());
+    const GCT::node_ptr_t &field = path.front();
+    if (field->type() != GCT::NodeKind::ACCS || field->accessByIndex()) {
+        return nullptr;
+    }
+    const std::optional<DraftField> named = draftFieldOf(field->accessKey());
+    if (!named.has_value()) {
+        return nullptr;
+    }
+    DraftField place = *named;
+    if (place == DraftField::Ports && path.size() == 2 && isElementPlace(path[1])) {
+        place = DraftField::Port;
+    } else if (path.size() != 1) {
+        return nullptr;
+    }
+    Type *placeType = draftFieldType(place);
+    if (placeType == nullptr) {
+        return nullptr;
+    }
+    const camel::core::ConstructedOperators &constructed = camel::core::constructedOperators();
+    const camel::core::OperId oper = place == DraftField::Exit    ? constructed.graphDraftSetExit
+                                     : place == DraftField::Ports ? constructed.graphDraftSetPorts
+                                                                  : constructed.graphDraftSetPort;
+    // The draft the write names: the value the name holds where the write stands.
+    const node_handle_t draft = ssa_.valueOf(ssaTarget);
+    if (draft == nullptr) {
+        return nullptr;
+    }
+    // The value written stands in the field's type, as a `var`'s value stands in the variable's
+    // (`ssaAssignmentOf`): a value of another type is refused where the write is written.
+    node_handle_t value{};
+    {
+        ExpectedValueScope valueScope(expectedValueType_, placeType);
+        value = argumentNodeOf(visit(written), written);
+    }
+    GUARD(value != nullptr, "The value a draft field write writes is built.");
+    Type *have = valueTypeOf(nodeTypeOf(value));
+    if (have == nullptr || !placeType->equals(have)) {
+        node_handle_t entered = have != nullptr ? checkValue(value, placeType, written) : nullptr;
+        if (entered == nullptr) {
+            camel::compile::typecheck::reportNoMatchingFunction(
+                *diags_,
+                gct->origin(),
+                have != nullptr ? have->toString() : std::string("void"),
+                "'=' takes a value of the draft field's own type: " + placeType->toString());
+            throw BuildAbortException();
+        }
+        value = entered;
+    }
+    // The place of a port list is an int: `d.ports[i]` names a place the list holds now.
+    node_handle_t index{};
+    if (place == DraftField::Port) {
+        const GCT::node_ptr_t &indexAt = path[1]->at(2);
+        index                          = visitOperand(indexAt, path[1]);
+        if (isDrefNode(index) || boundWithArgs_.contains(index)) {
+            rejectNameWithoutValue(index, "the index", indexAt);
+        }
+        Type *indexType = index != nullptr ? valueTypeOf(nodeTypeOf(index)) : nullptr;
+        if (indexType == nullptr || indexType->code() != TypeCode::Int64) {
+            node_handle_t entered =
+                indexType != nullptr ? checkValue(index, Type::Int64(), indexAt) : nullptr;
+            if (entered == nullptr) {
+                camel::compile::typecheck::reportNoMatchingFunction(
+                    *diags_,
+                    indexAt->origin(),
+                    indexType != nullptr ? indexType->toString() : std::string("void"),
+                    "'[]' takes an int index: " + Type::Int64()->toString());
+                throw BuildAbortException();
+            }
+            index = entered;
+        }
+    }
+    // The field operator takes the values the write gives it: the draft, the place of a port list,
+    // and the value. Each is already a value of this graph, so it enters as the name a temporary
+    // binds; the call is built the way a written call is, so its statement order and its operands
+    // are the builder's own (`Builder::visitLinkNode`).
+    const std::string draftName = bindTemporary(draft);
+    const std::string valueName = bindTemporary(value);
+    std::string indexName;
+    if (place == DraftField::Port) {
+        indexName = bindTemporary(index);
+    }
+    GCT::node_ptr_t call = tree_->makeLink(place == DraftField::Port ? 3 : 2);
+    call->setOrigin(gct->origin());
+    *call << internalOperatorDref(oper) << tree_->makeDRef(draftName);
+    if (place == DraftField::Port) {
+        *call << tree_->makeDRef(indexName);
+    }
+    *call << tree_->makeDRef(valueName);
+    return visitLinkNode(call);
+}
+
 node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
     // `x = e` where `x` is a `var` built as a value. The name
     // stands for a value, so the write is the value: `e` is built where the store would have put
@@ -480,6 +611,12 @@ node_handle_t Builder::visitAssignNode(const GCT::node_ptr_t &gct) {
     ENTER("ASSIGN");
     ExpectedValueScope assignScope(expectedValueType_, nullptr);
     const UnusedStatementScope unusedScope(unusedStatement_, nullptr);
+    // A draft's own fields are written as the draft's edit, not as a value's field being rebuilt:
+    // `d.exit = c`, `d.ports = ps`, `d.ports[i] = p` are the graph module's field operators.
+    if (node_handle_t assigned = draftFieldAssignmentOf(gct)) {
+        LEAVE("ASSIGN");
+        return assigned;
+    }
     if (node_handle_t rebound = pathAssignmentOf(gct)) {
         LEAVE("ASSIGN");
         return rebound;

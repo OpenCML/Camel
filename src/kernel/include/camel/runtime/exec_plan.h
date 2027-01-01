@@ -1521,14 +1521,26 @@ std::shared_ptr<const ExecPlan> execPlanOf(const GCGraph &graph);
 std::shared_ptr<const ExecPlan> execPlanForScan(const GCGraph &graph);
 
 /// The plan of the version `layout` describes, borrowed from the version's own record
-/// (`camel/core/frame_layout.h`) instead of asked of the store on every call: the first ask for
-/// a version stores the store's share in the record and answers a borrow, and every later ask is
-/// two loads and no count. The record is made with the graph, freed in `~GCGraph` and never moved
-/// by a collection, so the borrow lives as long as every frame of the version does -- which is what
+/// (`camel/core/frame_layout.h`) instead of asked of the store on every call: an immutable record
+/// holds the fact store's share of the plan and the environment-table generation the plan was read
+/// under, and is published by one release store once the plan is decided. An ask loads that record
+/// and answers its plan while the generation still matches, so a version's plan is never paired
+/// with a generation it was not read under; when the generation moved, the ask fills a new record
+/// under the layout's fill lock and publishes it, keeping the earlier records alive until the
+/// version dies. The layout is made with the graph, freed in `~GCGraph` and never moved by a
+/// collection, so the borrow lives as long as every frame of the version does -- which is what
 /// lets a call site hold a reference and no owner. `asked`, when given, is set to true exactly on
 /// the ask that filled the record; a caller counts asks and reaches with it
 /// (camel/execute/operator_call.h, `printExecPlanCountsIfWanted`).
 const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked = nullptr);
+
+/// Test-only point inside the publication of a version's plan: when set, the thread that decides
+/// the new plan calls it while it holds the layout's fill lock, just before the plan is published.
+/// The observer runs on the filling thread and may wait for another thread; nothing in the engine
+/// sets it, and a caller that sets it clears it before its program continues (the test pass that
+/// uses it is `test::plan_publish`, test/passes/test/plan_publish.cpp).
+using ExecPlanPublishObserver = void (*)();
+void setExecPlanPublishObserverForTest(ExecPlanPublishObserver observer);
 
 /// The `core.sequenceUse` fact of a function graph: what its result asks of its first sequence
 /// parameter (`camel/core/sequence_use.h`). The plan asks it for a call that consumes a loop's

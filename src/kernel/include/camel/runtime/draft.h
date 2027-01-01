@@ -1627,6 +1627,11 @@ class GraphDraft : public camel::graph::Graph {
     void setNodeName(gc_node_ref_t id, uint32_t name);
     void rewriteNode(gc_node_ref_t id, const DraftNodeInit &init);
     void appendNormPort(gc_node_ref_t id);
+    /// The ordinary parameter ports as one list: the write a block makes of `d.ports`, whole
+    /// (`d.ports = [...]`) or with one entry put (`d.ports[i] = p`). The signature is not written
+    /// here, for the reason `appendNormPort` gives: a parameter is two statements about one
+    /// thing, and the block's own head states the declaration the commit publishes.
+    void setNormPorts(std::span<const gc_node_ref_t> ports);
     void appendWithPort(gc_node_ref_t id);
     void appendClosureNode(gc_node_ref_t id);
     void removeNormPort(gc_node_ref_t id);

@@ -1,0 +1,19 @@
+// `d.ports[i] = p` writes a node into the port list: `1` is not a node, so the element update is
+// refused where the value is checked.
+func inc(x: int) => int {
+    return x + 1
+}
+
+func edited(f: (x: int) => int) => ((x: int) => int)! {
+    let g = edit d from f {
+        d.ports[0] = 1
+    }
+    return g
+}
+
+func main() sync {
+    println(match edited(inc) {
+        case error e => `[element-type] refused: ${e}`
+        case h => `[element-type] committed: ${h(5)}`
+    })
+}

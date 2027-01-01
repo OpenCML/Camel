@@ -1,0 +1,26 @@
+// `add_param` adds a parameter port and `d.ports = [p, q]` states the list the draft holds; the
+// block's head writes the widened declaration, so the commit publishes `(x: int, y: int) => int`
+// and the caller's second argument reaches the port the block added.
+import { inline, add_param } from graph
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func widened(f: (x: int) => int) => ((x: int, y: int) => int)! {
+    let g = edit d from f => ((x: int, y: int) => int) {
+        let p = d.ports[0]
+        let q = add_param(p)
+        let s = inline(d.exit, func (a: int, b: int) => int { a + b }, p, q)
+        d.exit = s
+        d.ports = [p, q]
+    }
+    return g
+}
+
+func main() sync {
+    println(match widened(inc) {
+        case error e => `[ports-add] refused: ${e}`
+        case h => `[ports-add] ${h(5, 7)}`
+    })
+}

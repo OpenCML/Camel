@@ -1,0 +1,12 @@
+// The case of `test::plan_publish`: the pass fills the plan of `step`, moves the environment-table
+// generation and asks for the plan again from two threads while the filling thread stands inside
+// the publication (test/passes/test/plan_publish.cpp). What the program itself does is run `step`
+// on the backend the plan entry names, so the run says the plan still answers its call.
+
+func step(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    println('answer=', step(41))
+}

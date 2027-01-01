@@ -131,6 +131,7 @@ void camelRegisterPass_pcOriginImagesKernel(); // test/passes/test/pc_origin_ima
 void camelRegisterPass_planChainsCounterexampleKernel(); // test/passes/test/plan_chains_counterexample.cpp
 void camelRegisterPass_planChainsKernel(); // test/passes/test/plan_chains.cpp
 void camelRegisterPass_planForkWritesKernel(); // test/passes/test/plan_fork_writes.cpp
+void camelRegisterPass_planPublishKernel(); // test/passes/test/plan_publish.cpp
 void camelRegisterPass_planRefsKernel(); // test/passes/test/plan_refs.cpp
 void camelRegisterPass_poolCaptureCycleKernel(); // test/passes/test/pool_roots.cpp
 void camelRegisterPass_poolCaptureExternalKernel(); // test/passes/test/pool_roots.cpp
@@ -170,6 +171,7 @@ void camelRegisterPass_tagsKernel(); // test/passes/test/tags.cpp
 void camelRegisterPass_tangentSpaceKernel(); // test/passes/test/tangent_space.cpp
 void camelRegisterPass_testSaturateKernel(); // test/passes/test/saturate.cpp
 void camelRegisterPass_throwBadAllocKernel(); // test/passes/test/throw_bad_alloc.cpp
+void camelRegisterPass_treeReparentGuardKernel(); // test/passes/test/tree_reparent_guard.cpp
 void camelRegisterPass_undoSelfCheckKernel(); // test/passes/test/undo_selfcheck.cpp
 void camelRegisterPass_unitGraphsPairKernel(); // test/passes/test/unit_graphs_pair.cpp
 void camelRegisterPass_valueRetypeTwiceKernel(); // test/passes/test/commit_checks.cpp
@@ -183,7 +185,7 @@ namespace test {
 /// The number of kernels this table carries.
 /// A kernel the source writes under `#ifndef NDEBUG` is in a debug build only, so a release
 /// build registers one fewer than this counts.
-constexpr std::size_t kernelCount() { return 159; }
+constexpr std::size_t kernelCount() { return 161; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the test module's load entry (camel_module_create_test()); the kernels register nothing while the library loads.
