@@ -1356,3 +1356,9 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
   **③ 187 missing:formal 首例结论**：`str::trim_start` 审计 missing 落 Func 17（循环条件区域 `is_space(s[i])`），该位置一条行都没有；同图 13（len）/28（->last）各有 1 条 Move→formal → **发射器在循环区域（条件/体）内被调用时少发实参 formal 行，不是审计算多**（异常值 16 完整行 dump 在核）。**14 拒发 + 3 失败**：换底重扫收完报数。
 - **1441 归因新证**（grad-slow）：tip 干净 `e574eabd54`（无 1385 改动/无 guard-off）跑 `benchmarks/train.py --check --models gru/lenet`（`std::macro std::opt std::nvm`）**两条都红**，即 1441 的 15 条边不变量（run `20270102_004605_44904_h6m9`）；base-0b7a 干净时 check_lenet 绿（check_gru 红在 PassEffectOrder）→ **1441 是 0b7a→尖的回归，非 1385**。候选：1411 `70cb13209b` 把 replaceNode/eraseNode 判据搬进 kernel `graph_replace.cpp` 并在手写移交块改了 `orderInputsOf→orderedAfterOf`、加多效果重挂/链前驱搬移（0b7a 时在 `stdlib/.../rewrite.cpp` 无此段）。kernel-tidy 先 bisect check_lenet；锁 1411 则 1441 由 p6-audit/kernel-tidy 在原块修，1438② 不背 1441 账。
 - **1459**：A（规则值携带顶层值：根图装配追加 `__rule_values(rule, keys, values...)`、`RuleObject` 捕获表、publish 记 CLOSURE_PORT 声明身份、instanceRules 造带闭包 when、`callWhen`→`callFunction`；排除与规则相互依赖的顶层值防 count 环；跑 `--gc kind=count --gc-check counts`）按默认开工并报 DM。
+## 2027-01-02T04:40+08:00 D-0102-7：850A 次序改（先修发射器循环区 formal 行 + defun 无效槽号，再重扫）；1441 二分缩到 `eb7f095d7e`/`56c2e02a98`；1450 三项；1459 以 D-0102-6 为准
+- **850A 次序**：① 先修发射器在循环区域（条件、体）里少发实参行；② 修 defun 无效槽号；修完**立刻重扫 296+233**（viewOf/字符串/聚合几大类可能是同一根，先逐类追白干）；**执行器读空行当场内部错、点名节点与槽**（不能当长度/句柄往下用）；重扫后余类 >2 再分人，**1453 车道（c1b）先接**。
+- **1441 二分**：DM 逐行比过，1411 的 `graph_replace.cpp` 对 `b749f2ff31` 的 `rewrite.cpp` 是原样搬移（只差命名空间/排版）→ 排除；同文件 0b7a 后只有 `eb7f095d7e`（改用 `orderInputsOf`/`orderedAfterOf` 访问器）与 `56c2e02a98`（折叠链保留结尾语句）两笔，kernel-tidy 二分这两笔两侧。
+- **1450 三项**（D-0102-7 三；1371 余项一起收）：甲 `rule_templates.cpp` `packSitePath.size()==1` 支对根两层以下剩余参数静默不匹配 → 按路径逐层走到底或声明处报错，不许静默；乙 `nodeTypesAt` 对每节点每操作数造 `RuleNodeSite`（含字符串+数组）→ 只有剩余参数的规则才取、操作名存 `OperId`；丙 `packSite` 七散字段+十一位置参数 → 一个结构，解析/规则索引/实例求解共用。
+- **1459** 以 D-0102-6 为准；stream 若已写追加版停下改。
+- **437** 约 02:30 起；批二十四照排。
