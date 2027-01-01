@@ -40,7 +40,7 @@
 - 调用记录：被调图编号（`directCallTargetIds`）、实参槽（`directCallArgSlotsOf`）、形参槽（`calleePortSlots`）、`isTailCallAt`、是否越过故障边界（`crossesFaultBoundaryAt`、`exitTypeAt`）、形参是否接收失败值（`directCallParamIsFallibleAt`）。被调者的信息经建计划时交入的 `calleeOf` 取，计划的计算只锚在一张图上。
 - `ExecLoop`（第 5 节）；区域与分叉点（`plan_regions.cpp`、`fork_points.cpp`，只给并行后端读）；内存部分（`StorageReuse`、`lastUseOf`、`refEntriesAt` 等，计数行的规则与静态核对见 [slot-ownership.cn.md](slot-ownership.cn.md)）；`operatorUriFor`；`ExecNode`/`nodesOfTopo` 按需交出，由后端自己持有。
 
-**缓存**：程序版本是图连同环境表；环境表换了绑定，读过它的计划与代码要重新链接，其余沿用。计划第一次有人要时从冻结的图算出，随图版本保存。热路径用 `execPlanAtVersion` 借用帧布局记录（`src/kernel/include/camel/core/frame_layout.h`）里的一份，不加锁不计数；环境表代数变了重新取。后端键在地址上的表（`FastVmVersionState`、`ResolvedOpers`）项持计划的弱引用，因为地址会被图空间交给下一个版本。
+**缓存**：程序版本是图连同环境表；环境表换了绑定，读过它的计划与代码要重新链接，其余沿用。计划第一次有人要时从冻结的图算出，随图版本保存。热路径用 `execPlanAtVersion` 读帧布局记录（`src/kernel/include/camel/core/frame_layout.h`）里的一份不可变发布：计划的一份共享与读它时的环境表代数放在同一条记录里，整条一次原子发布，读者只读一次记录指针、计划和代数都从这条记录取，不会把旧代数的计划配到新代数上；环境表代数变了在每布局一把的填充锁下重新取一份，旧记录随版本留到图释放。后端键在地址上的表（`FastVmVersionState`、`ResolvedOpers`）项持计划的弱引用，因为地址会被图空间交给下一个版本。
 
 **`positionValueAt`**：`Own`（节点自己的槽）、`Forwarded`（`GATE`，值是第一个普通输入的槽）、`AtAnotherStep`（分支头，值在汇合处写进它的槽）、`NoSlot`（`PORT`，槽属于绑定它的区域，位置不执行）。后端与字节码编译器问它，不按种类列举。`rowsRunAtRegionExit(kind)`：`LOOP`、`EACH` 的引用计数行在重复离开时执行一次，其余在节点执行之后执行。
 
