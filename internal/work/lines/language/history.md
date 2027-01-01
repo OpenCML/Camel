@@ -402,3 +402,7 @@
 - **补充三**：删开关后发布构建会多查 → 报读数：opt 流水线优化一次，改前改后各几毫秒。
 - **1451 排 1452 前**：编辑块提交被拒必须是一条按名错误、不能是崩溃（1451 即修 fvm/jit/prl 拒绝时崩），这正是补充一要走的路。1391 照进批二十一。
 - 次序（pack-params）：1445 乙（批二十一）→ 1451 → 1392 → 1452。
+## 2027-01-02T01:45+08:00 1371 交回尖改 `be64679fa8`（两笔）；补 AST 记录+camel-for-ai 诊断表；终跑中
+- commit 1 `95e2f3e881` 后实测红：`frontend.ast_record_changed`（AST 记录缺 8 个新用例）与 `camel-for-ai`（诊断表缺 `RuleFunctionPackCount` 行与计数）→ 第二笔 `be64679fa8`（仅 AST 记录 +8/−1 与 camel-for-ai 诊断表 284→285，树净）；**交回尖 `be64679fa8`**（两笔）。四后端临时计划（inner/root/commutative/fixed × fvm/jit/prl）12/12 PASS（run `20270101_230645_39596_hbrv`）。
+- 终跑 `-Changed -ChangedBase 128b8ccbdd5 -Check all`（约 23:06 起）进行中；首轮 96 红里 82 条是 1428 缓存命中族在旧底 128b8 的红（tiles 70、tiles_shapes 3、compile.tags 8、placement_fact 1，`#on(tiles::gpu(0))` 报 TagArgumentNotConstant；433 未发同族），其余 13 条旧已知红；本枝唯一红 AST 已修。**1371 批二十二**；到点 rebase 到当时尖重取 `-Changed`+点名（旧底 128b8 在新底之前很多笔，旧底红不作数）；之后 exec-unify 开 **1450**（body/where）。
+- **1459**（language）已开：泛型规则条件嵌套 `rewrite` SIGSEGV。
