@@ -213,5 +213,5 @@ done = "首红批次/提交写明；点名 `modules.placement_fact`、`-Changed`
 
 [[card]]
 id = "C-1216-1438"
-do = "defun 未选中臂在 prl 下不等 PICK 就执行 `state:set(NullSlot)`（state/module.cpp:74 boxOf 断言）；dropped-void 调用的臂尾效应未链到完成点；最小例：两个同型闭包经 apply、效应结果没人读、后句打印（底 44e21 已有，stress 2/32；尖 3/32）。"
-done = "臂根等 PICK（defunctionalize 臂构造/prl 臂门控）+ dropped-void 臂尾效应链到完成点；最小例进用例四后端绿；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
+do = "两个错：① prl 执行未选中臂——修在 prl 派发：属某区域的节点就绪要等区域主人选中它，从归属推出、共用执行计划算一次；不靠各遍补等 PICK 边；改后报建图器那类边是否还有用。② 内联丢返回值调用：体里写没接回链、写读失先后——修在内联，被换调用的链位由体效应链首尾接上、结构语句占一站；与 1385 共用移交函数。另数最新尖优化图\"有写无出边\"效应节点（只读）。"
+done = "未选中臂写别的句柄后读应为原值；两次 apply 各写一次再读按序；prl 两条连跑 50 次；探针原例进正式用例；四后端；与 1385 共用移交函数；报建图器等 PICK 边去留；读数一张图个数；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
