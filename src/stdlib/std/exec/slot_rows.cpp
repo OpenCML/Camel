@@ -2941,9 +2941,12 @@ void planSlotRows(
                             handoverAt);
                     }
                     // The round's end: the body's result is the next state tuple, made in the
-                    // round's value slot -- the slot the next round starts from.
-                    makesAt[resultPos].push_back(
-                        Row{.kind = Kind::Make, .to = slotRef(home), .scope = roundScope});
+                    // round's value slot -- the slot the next round starts from. A branch's value
+                    // is installed by its arms at their merge; it is not made again here.
+                    if (!graph.view().isBranchValue(resultNode)) {
+                        makesAt[resultPos].push_back(
+                            Row{.kind = Kind::Make, .to = slotRef(home), .scope = roundScope});
+                    }
                     // The path that leaves: the tuple the rounds left comes back to the frame.
                     if (loopIterableOf[loopNode] == 0) {
                         dropsAt[loop.position].push_back(

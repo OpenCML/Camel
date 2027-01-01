@@ -1,0 +1,17 @@
+// A delivering loop whose states are a tuple and whose body result is a branch: the rounds append
+// to the array state and count, and an `if` chooses which value is appended. The last state is the
+// array and the round count; the plan's slot rows have to let the branch's arms install the next
+// tuple where the round begins again, without a second make into the same slot.
+func run(limit: int) => (int[], int) {
+    let states = loop xs: int[] = [0], count: int = 0 while len(xs) < limit do {
+        if len(xs) % 2 == 0 then (xs->append<1>, len(xs) + 1)
+        else (xs->append<2>, len(xs) + 1)
+    }
+    return states->last_or<([0] as int[], 0)>
+}
+
+func main() sync {
+    let r = run(4)
+    println(r.0)
+    println(r.1)
+}
