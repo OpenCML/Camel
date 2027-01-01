@@ -6857,13 +6857,10 @@ bool Builder::declareUnitFromCatalogueFacts(
     }
     declareModule(module, *built, user->diagnostics());
     tree = std::move(built);
-    // The unit's declarations are the record's facts; the warnings the same compile wrote are
-    // replayed here so this run reports what a compile from source would have reported. The body
-    // read of the same unit sees the flag and does not add the documents a second time.
-    if (const auto slot = program_->units_.find(module.get());
-        slot != program_->units_.end() && slot->second != nullptr) {
-        replayRecordWarnings(*slot->second, record);
-    }
+    // The unit's declarations are the record's facts. The warnings the record carries are
+    // replayed where the unit's body is taken from the record (the body hit); a unit whose
+    // functions are built from their declarations on demand reports the warnings of the bodies
+    // it builds, as the cold build does.
     if (pendingRowCountKept != 0) {
         CAMEL_LOG_INFO_S(
             "Module",
@@ -7327,33 +7324,6 @@ std::vector<compile_graph_ptr_t> Builder::declaredFunctionGraphsOf(const ModuleU
     return graphs;
 }
 
-bool Builder::replayRecordWarnings(
-    ModuleUnit &unit, const camel::compile::cache::UnitRecord &record) {
-    if (record.warnings.empty()) {
-        return true;
-    }
-    auto &info = program_->cacheUnits_[&unit];
-    if (info.warningsReplayed) {
-        return true;
-    }
-    std::vector<camel::core::error::Diagnostic> warnings;
-    warnings.reserve(record.warnings.size());
-    for (const std::string &document : record.warnings) {
-        camel::core::error::Diagnostic warning;
-        if (!camel::compile::cache::decodeWarningDocument(document, warning)) {
-            return false;
-        }
-        warnings.push_back(std::move(warning));
-    }
-    if (unit.diags != nullptr) {
-        for (camel::core::error::Diagnostic &warning : warnings) {
-            unit.diags->add(std::move(warning));
-        }
-    }
-    info.warningsReplayed = true;
-    return true;
-}
-
 bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     if (program_ == nullptr || context_ == nullptr || unit.module == nullptr) {
         return false;
@@ -7680,9 +7650,8 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     info.graphShape             = true;
     info.hit                    = true;
     // Declarations taken on their own (a declaration-only record or the ambient prelude) bring
-    // the record's warnings with them, the same way a body hit replays its own: the record was
-    // written for declarations this run reports as a compile from source would.
-    replayRecordWarnings(unit, record);
+    // no warning from the record: the functions the record warned about are built from their
+    // declarations when they are called, as the cold build builds them, and warn there.
     // The ambient prelude's body is never taken: its record's graphs are the declaration stubs
     // of the same declarations, and its functions are built from the declarations on demand.
     info.loaded                 = ambientPrelude || !declared.empty();
@@ -8107,15 +8076,13 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
             // A hit says what the compile that filled the cache said: the warnings the record
             // carries go back into the unit's diagnostics as the diagnostics they were, so the
             // warning policy and the report format of this run apply to them exactly as they do
-            // to a unit compiled from its source. A unit whose declarations were already taken
-            // from the record had them replayed there; the flag keeps them to one report.
-            if (!info.warningsReplayed) {
-                if (unit.diags != nullptr) {
-                    for (camel::core::error::Diagnostic &warning : replayedWarnings) {
-                        unit.diags->add(std::move(warning));
-                    }
+            // to a unit compiled from its source. This is the only place a record's warnings are
+            // replayed: a unit whose declarations are taken on their own builds the bodies it
+            // warns about from those declarations, and warns when it builds them.
+            if (unit.diags != nullptr) {
+                for (camel::core::error::Diagnostic &warning : replayedWarnings) {
+                    unit.diags->add(std::move(warning));
                 }
-                info.warningsReplayed = true;
             }
             // The unit's function graphs are in the body, not in the draft: a caller that names one
             // must not build its body from the source tree when it reaches for a function node.

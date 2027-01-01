@@ -559,11 +559,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// that declares no function graph is taken from the cache here; a unit whose declared graphs
     /// are built on demand is not, and its record is written again as before.
     bool readDeclarationRecord(ModuleUnit &unit);
-    /// Replays the warnings a record carries into the unit's diagnostics, in the order the
-    /// record stored them, once per unit: a record taken for the unit's declarations and a body
-    /// read back for the same unit carry the same documents, and each is the compile's warning.
-    /// Returns false when a document is not one this build can read; nothing was added then.
-    bool replayRecordWarnings(ModuleUnit &unit, const camel::compile::cache::UnitRecord &record);
     /// Notes that the source of `module` is about to be read. When it is the entry module of the
     /// program this context builds, the cache is in force from here: the records of the units
     /// the program imports are read before their source is parsed.
@@ -7164,10 +7159,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
             // of (the ambient prelude) is answered at its declaration from this: the rows are its
             // declarations, and no body is taken.
             bool declaredFromCatalogue = false;
-            // The record's warnings are already in the unit's diagnostics: a read that took the
-            // record for its declarations or its body replayed them, and a later read of the same
-            // unit does not add them again.
-            bool warningsReplayed = false;
             /// How many of the unit's declaration rows were parsed from its source text, and how
             /// many the record lists, as its `cache.hit` row says (`decls=K/M`). A unit declared
             /// from the record's catalogue parses its rows as slices except the rows that state

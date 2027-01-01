@@ -2203,6 +2203,12 @@ bool Builder::buildFrom(ModuleUnit &unit) {
     // (the imports were built before it, so their interfaces are fingerprints the key can use). A
     // hit does not open the per-unit `gir` row: no function body of the unit is built.
     if (readUnitFromTheCache(unit)) {
+        // A hit whose body the program did not take -- a declarations-only hit, an imported
+        // prelude, a unit whose functions are built on demand from its pending rows -- still
+        // owes its top-level values to the program's root. They are built from their
+        // declarations here, as a body hit builds them (`buildUnitWithTakenBody`), so the
+        // prelude imported by name puts its values in the root as the ambient one does.
+        buildTopLevelValues(unit);
         unit.servedFromCache = true;
         unit.built = true;
         return true;
