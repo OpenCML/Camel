@@ -71,3 +71,8 @@ done = "try 边界装箱 count 模 leak=0；字过分配点有根（在途断言
 id = "C-1216-1359"
 do = "来自 786 盘点：macro/eval.cpp 的 NodePolicy::onShaped 直调 runShapedOperator，外面无 ReturnedValueFrameScope，而宏帧池记为自持计数。先写例：编译期求值里从元组/结构体/枚举读成员并多次使用、开计数核对有无提前归零；走得到就经 786 同一入口不另写，走不到写明原因关卡。排 786 后、不并进它。"
 done = "例开计数核对结论明确（提前归零修到无，或写明走不到并关卡）；经 786 同一入口不另写；guards/AST/traces；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1471"
+do = "例外清单余 14 图（8 类）逐类读清、每类删行；body-port 10 图已交回。两车道：reds-448 状态族 6 图（deliver-states/state-slots/components-use），graph-fuse deliver 族 8 图（filter/value-branch/value-slots/collect-entry/install-word）；不改同一段。"
+done = "例外清单 24 行全清（SLOTS_BADSLOT=0、无新类、24 图全读清）；每类点名四后端/guards/AST/traces；树净/底尖/merge-tree；R29/30；清单余 0 行。"
