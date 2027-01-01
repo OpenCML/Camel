@@ -5172,8 +5172,9 @@ db514888d12570b3 ok test/cases/modules/rules/err_requires_on_func.cml
 83e1fdb193a25cf6 ok test/cases/modules/rules/err_rule_generic_two_way.cml
 f4d3f928fef5d9db no test/cases/modules/rules/err_rule_in_body.cml
 0d78ae2db29e6b61 ok test/cases/modules/rules/err_rule_maker_lhs.cml
-71e57f8589a52eb5 ok test/cases/modules/rules/err_rule_pack_commutative.cml
+4ccc8202bd087277 ok test/cases/modules/rules/err_rule_pack_commutative_call.cml
 c083b1470a635a28 no test/cases/modules/rules/err_rule_pack_const.cml
+d051f4247b51fd74 no test/cases/modules/rules/err_rule_pack_function_two.cml
 de39e91aece75dcb no test/cases/modules/rules/err_rule_pack_two.cml
 7ea19745ece33df6 ok test/cases/modules/rules/err_rule_rhs_closure_let_prints.cml
 0cde8eb0f32622ac ok test/cases/modules/rules/err_rule_rhs_closure_prints.cml
@@ -5250,8 +5251,14 @@ de957aab625aafeb ok test/cases/modules/rules/requires_nd_target.cml
 7e448a1bfdfb8414 ok test/cases/modules/rules/requires_target.cml
 26ab0a5e4eda8453 ok test/cases/modules/rules/rule_both_heads.cml
 c8dc1526b8ff98a1 ok test/cases/modules/rules/rule_decl_debug_counts.cml
+71d5b1a33ccf4ec9 ok test/cases/modules/rules/rule_pack_commutative_law.cml
+21bc2231186f7d5d ok test/cases/modules/rules/rule_pack_commutative_target.cml
 20e4fa7b0057d85c ok test/cases/modules/rules/rule_pack_fixed_law.cml
 0dc311231baf3833 ok test/cases/modules/rules/rule_pack_fixed_target.cml
+5d90e3f64c4e6980 ok test/cases/modules/rules/rule_pack_inner_call_law.cml
+77cef386a10fee85 ok test/cases/modules/rules/rule_pack_inner_call_target.cml
+ef0db30f9c654c56 ok test/cases/modules/rules/rule_pack_root_call_law.cml
+8fe7267554a40c59 ok test/cases/modules/rules/rule_pack_root_call_target.cml
 862c932f9490a84d ok test/cases/modules/rules/rule_rhs_closure.cml
 21d27df4cca9499a ok test/cases/modules/rules/rule_rhs_fail.cml
 b0cd0a3cfad4810b ok test/cases/modules/rules/rule_rhs_static_access.cml
