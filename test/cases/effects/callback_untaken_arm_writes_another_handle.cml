@@ -1,0 +1,43 @@
+/**
+ * Two function values write different boxes, and each closure body reaches its own box through a
+ * module function, so neither closure carries a handle: the arm of the dispatch that was not
+ * picked must write nothing, and the box of the closure that was not called keeps its value both
+ * at the read between the two calls and at the read after them.
+ *
+ * The first call runs the arm that writes `first`; the other arm of its dispatch writes `second`,
+ * and if that arm runs as well the read between the calls takes `40` instead of `2`. The second
+ * call runs the arm that writes `second`; its other arm writes `first`, and if that arm runs the
+ * read after both calls takes `50` instead of `40`. The program prints `2 50 40` whichever arm the
+ * dispatch picks: each call writes its box once.
+ *
+ * This is the arm that writes a handle which is not a null one: only the value the program reads
+ * tells that it ran.
+ */
+
+import state
+
+let first = state::ref::<int>(1)
+let second = state::ref::<int>(2)
+
+func put_first(v: int) sync {
+    state::set(first, v)
+}
+
+func put_second(v: int) sync {
+    state::set(second, v)
+}
+
+func apply(f: (x: int) => void, v: int) {
+    f(v)
+}
+
+func main() sync {
+    apply(func (x: int) {
+        put_first(x * 10)
+    }, 4)
+    let after_first_call = state::get(second)
+    apply(func (x: int) {
+        put_second(x * 10)
+    }, 5)
+    println(after_first_call, state::get(second), state::get(first))
+}

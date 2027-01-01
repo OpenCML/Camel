@@ -3824,7 +3824,9 @@ c9cfd6e27392bcd1 ok test/cases/effects/atomic_update_result_used.cml
 fe9557386945a578 ok test/cases/effects/call_write_is_not_covered.cml
 6a569ba96a998f01 ok test/cases/effects/callback_captured_handle_opt.cml
 d18f4e95304d35a4 ok test/cases/effects/callback_resource_checks_pass.cml
+e0c3446e82e9505b ok test/cases/effects/callback_untaken_arm_writes_another_handle.cml
 f017cba98ab57416 ok test/cases/effects/callback_write_through_parameter.cml
+71e264fc20f3b922 ok test/cases/effects/callback_write_through_two_closures.cml
 5adaed1396bf3939 ok test/cases/effects/clock_clause_is_a_write.cml
 c49083cc41e66045 ok test/cases/effects/clock_clause_read_is_refused.cml
 6ad4b34ec2e04c4b ok test/cases/effects/clock_clause_write_only_is_refused.cml
