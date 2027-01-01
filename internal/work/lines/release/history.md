@@ -646,3 +646,17 @@
 - 落点 **`650fb5acd45465e7e0ed1b1e99fcef7bba0a25d0`**（20:55:07，exit 0）：p1 `9119c2588f`（我 docs 批，push 被拒后自动重并入，re-merge 后只跑 check-doc-links、跳过生成/计划字段检查）、p2 `30a77d6a44`（合并/构建提交）；`30a77d^2`=`a7517f96e9`（1405 尖）；ancestors 450bab9295/9119c2588f/a7517f96e9/68e0e8f82e 全 rc=0。
 - build：1 merged / 0 skipped；1 / 222.6 s；total 532.1 s；guards 全 0 above baseline（internal-files 296/300、internal-lines 80153/85000、child-process-imports 0/0 等）；moved 9304→9307（+3：`compile.effects_syntax/resource.prelude_print_order`、`compile.effects_syntax/resource.star_before_handle_write`、`compile.module_cache_effect_order/effect_order.cold_and_warm`）；traces 7 commits / 5 read / 2 merges not read / 0 with traces。
 - 关 1405 卡（落点 sha）。**433 起**（钉 `650fb5acd4`，含 1405 与 1235-2；daily-all/profile 段 `--no-cache` 因 1370 未落；`--publish`）。
+## 2027-01-02T00:10+08:00 1235 卡关（S5 批十五 + 1235-2 批十八）；1427 开；433 起跑与 profile 口径
+- **1235 关**：S5 部分 `1d046df6f1` 随批十五落 `d28685f7c4`；余项 1235-2 `1dc3fb664a` 随 1405 落 `650fb5acd4`（批十八）→ 按落点 sha 关；`frontend-dedup` next 去掉 1235。
+- **1427 开**（defects，after 1418，D-0101-38）：见 defects/history 00:00 段。
+- **433 起跑**：seat-1 job `20270101-130007-650fb5ac`，钉 `650fb5acd4`（20:58 起，`--publish`）；**profile 口径取 (C) 照 432 原样**（钉点含 1405，缓存误判已修；432 实证 10 pass/1 旧 fail `gpu.hotspot/rodinia_hotspot_recurrence` 无 Tag 红）；(A) 丢 11 例、(B) 多建与冻结失效风险 → 不取；新红“只因缓存”也报、不重跑。
+- docs 批 `9198d638a1` 落（批十八落点记录 + 1427 卡；只 internal/）；下一步 docs 批记 1235 关、433 与 profile 口径。
+## 2027-01-01T21:20+08:00 433 未发：新红 `modules.placement_fact/placement.body_agrees_with_its_fact`
+- **433**（seat-1，job `20270101-130007-650fb5ac`，钉 `650fb5acd4`，21:00:07 起，21:14:31 done，verdict **new red**，未推 develop）：无新崩溃（`newCrashes: []`）；1 新红 `modules.placement_fact/placement.body_agrees_with_its_fact`（exit 1，432 表无）；`#on(tiles::gpu(0))` 报 `TagArgumentNotConstant`。缺 4 例 `replace_input_moves_one_read_of_a_reader.{fvm,jit,nvm,prl}`=1394 改名（按 `missing_cases` 收）；pin 处无卡表（`no-table`）。develop 仍 `46ada71aec`。
+- **归属**：432（`46ada71aec`）不含批十五–十八且绿、`650fb5acd4` 红 → 红在批十五–十八；`builder_tags.cpp` 与用例/计划在区间内未动；`tagArgumentConstant` → `compileTimeExpression` 的 EvalFailure。开卡 **1428**（defects），交 lane-rule-engine-b（先于 1284B）：单跑 `modules.placement_fact` 定首红批次再二分提交；修随**批二十**落。**不重跑碰运气**；下一趟晋级钉含修复的落点、仍对 432 表。
+### 433 取证补（seat-1，21:26）
+- 15 个 21:06 缓存 vs build-0 21:01 缓存：语义相同、仅路径不同（`tiles.cmc` 内嵌 types.cml 绝对路径；imports 指纹含导入单元绝对路径 → 构建槽/安装路径不同 → 15 个有导入核心单元 miss 重写、其余 36 命中）。改写的 15 个安装缓存随后被 gpu 观测与 `placement_fact` 命中 → 94 gpu 红 + 1 层红；`--no-cache` 绿。**命中路径缺陷**：1351 `ownedGraphs(unit)` 改 `unit.topGraph->subGraphs()`，`unit.topGraph` 懒建（`builder.cpp:170`），命中还原未 ensure 则空 → 声明/常量丢。归 1428（挡发布）；路径依赖另开 1429（module-cache，长年既有）。
+## 2027-01-01T21:36+08:00 D-0101-39 落：433 held；1428→1370；批十九等 1370+1400
+- 决策者 D-0101-39：433 不发、不重跑（同意）；不另起根因线——`placement.body_agrees_with_its_fact` 与 1376–1384 同症状，1370 正修它；1351 不撤；1428 并入 1370（待两条验证），1429 撤并；1370 必进批十九、批十九等它；晋级钉含 1370 落点、各段正常缓存不清不关；归属只读不占构建。
+- 批十九现状：已齐 1418 `fe4069fbf5`、1375 `3766780908`、1396 `ead0552bbf`、1400 `334e9d926c`；等 1370（必进）、1399；1398/1367/1371/1391 到点搭；1427/1401/1413/1408 不进。
+- 回决策者两数：433 除该根因外 0 条新红（`new_reds=1`、`new_crashes=0`、attributed 0；unread 4、vanished 13）；缺 4 例改名对得上（1394 拆为两条 plan 条目）。rule-engine-b 对照：新缓存（20:52 全 46）命中绿，红只在 21:06 改写缓存——已转 1370 车道。
