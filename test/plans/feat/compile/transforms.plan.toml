@@ -3142,3 +3142,11 @@ expect_stdout_exact = "(2.012432638203464, [[-0.9786673, 0.9786673], [-0.4843140
 expect_output_not_contains = ["Warning", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "transforms.user_operator_same_lifted_type"
+desc = "A user operator `-(f)` answers a closure it builds, not a lift of `f`. The same-type function has an ordinary parameter, so `liftedValueTypeOf(F)` is not `F` and the old one-function-operand-and-lifted-result-type reading does not mistake the operator call for a lift: `h(y) = (-y^2 + y) * x` answers `-2.0` for the slope in `x` at `x = 3, y = 2` (the operator body's `-f(y) + y`, not `f(y)` alone which would answer `4.0`)."
+case = "../../../cases/compile/transforms/user_operator_same_lifted_type.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_output_contains = ["-2.0"]

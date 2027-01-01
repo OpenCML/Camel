@@ -12,6 +12,7 @@
 #include "jvp.h"
 #include "loop_to_each.h"
 #include "reinterp_walk.h"
+#include "split_internal.h"
 
 #include "camel/graph/graph_view.h"
 
@@ -252,59 +253,6 @@ std::optional<camel::core::RuleMatch> chooseRuleOfUri(
 // The lifting of a constant is a lambda beside the draft it writes through, not a free function:
 // naming the draft's type in a signature would be one more transaction-external reference to it.
 // The draft is written the same either way.
-
-/// The name a graph is filed under, without its module qualifier and its type arguments: the leaf a
-/// declaration writes. `rulesets.vmap::vmap_mul<float>` answers `vmap_mul`.
-std::string leafNameOf(const std::string &filed) {
-    size_t start     = filed.rfind("::");
-    std::string leaf = start == std::string::npos ? filed : filed.substr(start + 2);
-    const size_t cut = leaf.find_first_of("<$(");
-    if (cut != std::string::npos) {
-        leaf.resize(cut);
-    }
-    return leaf;
-}
-
-/// The function a rule's right side names, as a graph of the instance's program. The name is the
-/// one the rule's syntax writes (`rhsCallee`, read by the same walk that files the rule); the graph
-/// is what a function value is made from, and the instance is the program to make it in. A generic
-/// function is filed under its declared name, so the graph is the one with that name.
-rt::GCGraph *calleeGraphOf(
-    const camel::compile::gir::GenericRuleInstance &instance, const std::string &name,
-    std::string &why) {
-    if (instance.program == nullptr) {
-        why = "the rule has no right side to read";
-        return nullptr;
-    }
-    if (name.empty()) {
-        why = "the rule's right side calls no named function";
-        return nullptr;
-    }
-    for (auto *graph : instance.program->graphs()) {
-        if (graph != nullptr && graph->name() == name) {
-            return graph;
-        }
-    }
-    // A function of a module is filed under its qualified name, with the type arguments of a
-    // generic instance after its own name: `rulesets.vmap::vmap_mul<float>` is the graph the rule's
-    // right side names by `vmap_mul`. So the leaf of the filed name, without its qualifier and its
-    // type arguments, is what the rule's syntax writes.
-    for (auto *graph : instance.program->graphs()) {
-        if (graph != nullptr && leafNameOf(graph->name()) == name) {
-            return graph;
-        }
-    }
-    std::string listed;
-    size_t shown = 0;
-    for (auto *graph : instance.program->graphs()) {
-        if (graph == nullptr || shown++ >= 12) {
-            continue;
-        }
-        listed += (listed.empty() ? "" : ", ") + graph->name();
-    }
-    why = "no graph of the rule's instance is named `" + name + "` (it holds: " + listed + ")";
-    return nullptr;
-}
 
 /// Whether a node is written inside a branch's arm. An arm is a region of the body like any other,
 /// and a node of it is in an arm when an arm region is an ancestor of the node's own -- the walk
@@ -659,7 +607,7 @@ class VmapHost final : public WalkHost {
         bool &handled) override {
         const rt::GCGraph &function = walk.source();
         WalkStop &stop              = st_.stop;
-        const std::string name      = leafNameOf(filed);
+        const std::string name      = graphLeafNameOf(filed);
         const size_t operands       = function.normInputsOf(ref).size();
         // A call is asked about like a primitive, by the key the family files a function under:
         // the callee's name and how many arguments the call passes. A family may hold a rule for a
@@ -1239,10 +1187,7 @@ class VmapHost final : public WalkHost {
             return made;
         }
         if (node->kind == rt::GCNodeKind::Func) {
-            const rt::Program *const program = walk.program();
-            const rt::GCGraph *const named =
-                program != nullptr ? program->calleeOf(program->enclosingTable(source), source, ref)
-                                   : nullptr;
+            const rt::GCGraph *const named = calleeGraphOf(source, walk.program(), ref);
             if (named == nullptr) {
                 return rt::kInvalidNodeRef;
             }
@@ -1500,11 +1445,7 @@ class VmapHost final : public WalkHost {
                 if (node->kind == rt::GCNodeKind::Data || node->kind == rt::GCNodeKind::Oper) {
                     plainNodes_.insert(x);
                 } else if (node->kind == rt::GCNodeKind::Func) {
-                    const rt::Program *const program = walk.program();
-                    const rt::GCGraph *const named =
-                        program != nullptr
-                            ? program->calleeOf(program->enclosingTable(source), source, x)
-                            : nullptr;
+                    const rt::GCGraph *const named = calleeGraphOf(source, walk.program(), x);
                     const Type *const type = node->dataType();
                     const bool valueNode = type != nullptr && type->code() == TypeCode::Function &&
                                            (named == nullptr || type->equals(named->funcType()));
@@ -2110,10 +2051,7 @@ class VmapHost final : public WalkHost {
             return made;
         }
         if (node->kind == rt::GCNodeKind::Func) {
-            const rt::Program *const program = walk.program();
-            const rt::GCGraph *const named =
-                program != nullptr ? program->calleeOf(program->enclosingTable(source), source, ref)
-                                   : nullptr;
+            const rt::GCGraph *const named = calleeGraphOf(source, walk.program(), ref);
             if (named == nullptr) {
                 return fail("a call of the round names no callee the program holds");
             }
@@ -2322,7 +2260,7 @@ class VmapHost final : public WalkHost {
     rt::GCGraph *ruleCalleeOf(
         const camel::compile::gir::GenericRuleInstance &instance, const std::string &name,
         std::string &why) {
-        auto *callee = calleeGraphOf(instance, name, why);
+        auto *callee = calleeGraphNamedOf(instance.program, name, &why);
         if (callee != nullptr && instance.program != nullptr) {
             st_.group.adopt(*instance.program);
         }

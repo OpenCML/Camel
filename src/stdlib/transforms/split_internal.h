@@ -290,8 +290,15 @@ std::pair<size_t, bool>
 parameterOfPort(const camel::core::type::FunctionType *liftedType, size_t port);
 
 /// The graph a call node names, or null when it names none (or the program does not have it).
-const rt::GCGraph *
-calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
+const rt::GCGraph *calleeGraphOf(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref,
+    const rt::Program *fallback                                 = nullptr,
+    const std::unordered_map<gc_node_ref_t, GraphId> *overrides = nullptr);
+
+std::string graphLeafNameOf(const std::string &filed);
+
+rt::GCGraph *
+calleeGraphNamedOf(const rt::Program *program, const std::string &name, std::string *why = nullptr);
 
 /// Whether the `Bind` at `ref` is a lifted closure over moving captures: its code is a lifted graph
 /// (a graph with a lineage), and its context inputs are the captures. One criterion, asked by the
@@ -3348,6 +3355,7 @@ struct ResolvedFunctionValue {
     gc_node_ref_t source    = rt::kInvalidNodeRef;
     gc_node_ref_t boundNode = rt::kInvalidNodeRef;
     std::optional<rt::BindPayload> bound;
+    const ::Function *value = nullptr;
     /// A code graph reached by a lifted closure port whose captures are not nodes of the graph
     /// being read: the code is known, the captures are not.
     const rt::GCGraph *codeOnly     = nullptr;
@@ -3371,6 +3379,15 @@ std::optional<gc_node_ref_t> functionLiftOperandOf(const rt::GCGraph &graph, gc_
 bool resolveFunctionValue(
     const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t value,
     ResolvedFunctionValue &out);
+
+bool resolveFunctionValue(
+    const rt::GCGraph &graph, const rt::Program *program, const ::Tuple *closureSlots,
+    const camel::core::type::TupleType *closureTypes, gc_node_ref_t value,
+    ResolvedFunctionValue &out);
+
+const ::Function *knownFunctionValueInGraph(
+    const rt::GCGraph &graph, const ::Tuple *closureSlots,
+    const camel::core::type::TupleType *closureTypes, gc_node_ref_t value);
 
 /// Reads the function value a tuple member of a call's answer carries, following the answer call to
 /// its callee's code graph. `read.value` is the call or value the member is read from.
