@@ -619,3 +619,8 @@
 - **1438 修法判对**（D-0102-1 三）：臂的出口归臂，别的臂落不到它上面；② 照做（kernel-tidy 已起）。
 - **批二十三起**（seat-2，基 `e574eabd54`）：1371 `be64679fa8`、1427 `e9247338b7`、1436 `75a7a95b8e`（c1b 读数：1 文件 loop_frame.h +8、loop_collect_copy 7/7、四后端 count opt::fold RC=0/premature=0/leak=0、`-Changed` base 05cd 2253=2230/0/23/21 **NEW 0 对 435**、AST 6832/0 stale、guards 0、traces 0 in commit、doc-links pass、merge-tree `38fdd370b2` rc0；R29 无旧改、R30 无 src/compile 编辑）。
 - **1459 根因**（stream）：泛型规则实例 when 编进独立程序 P1（`rule_templates.cpp::publish`）；when 图对顶层运行时值（`drop_one` 这种 Rule 值、顶层 let 值/函数值）的闭包捕获留 **CLOSURE_PORT**，P1 无模块根图填；`module.cpp::callWhen` 实例路 `callGraph(whenProgram, whenGraph, args)` 不传 closure（注释以为实例出来时已绑）；普通规则路 `callFunction(rule->when(), args)` 带闭包所以绿。GIR：`N0D drop_one CLOSURE_PORT (capture, index 0)`、`std:op/fill [drop_one]`。SIGSEGV 是条件里 `[drop_one]` 数组 null 元素的次生；非嵌套则条件恒 false（e 探针）/null Function callee（f 探针）。修法：发布实例时绑条件捕获或 `callGraph` 带闭包（一处）；最小例两形态 + `rules_conditions.plan.toml` 四后端。
+## 2027-01-02T01:28+08:00 关卡 C-1216-1411（7b6d9a78aa）：落 7b6d9a78aa（批二十二/436 晋级）；交回与读数见 architecture history
+
+## 2027-01-02T01:28+08:00 关卡 C-1216-1434（7b6d9a78aa）：落 7b6d9a78aa（批二十二/436 晋级）；交回与读数见 architecture history
+
+## 2027-01-02T01:28+08:00 关卡 C-1216-1440（7b6d9a78aa）：落 7b6d9a78aa（批二十二/436 晋级）；交回与读数见 architecture history
