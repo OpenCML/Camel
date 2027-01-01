@@ -3882,6 +3882,19 @@ struct PendingUnits {
         /// the rows holding it and the rows its stated relations (`deps`, `calls`, `kernels`,
         /// `rule`) and shared spans add, as `cataloguePendingGroup` reads them.
         std::shared_ptr<const std::string> source;
+        /// The rows the record declared from facts, with their spans. A fact function's function
+        /// node in the unit's tree has no body; the body an evaluation asks for is the declaration
+        /// text this row's span names in the unit's source.
+        std::vector<CatalogueRow> factRowCells;
+        /// The check of one declaration read from the unit's source for an evaluation, kept from
+        /// the record read: it checks on a diagnostics of its own, as the fact check does, so a
+        /// declaration that does not read back leaves the unit's diagnostics untouched.
+        std::function<bool(camel::compile::gct::Tree &)> evaluationCheck;
+        /// The bodies evaluations asked for, by declaration ordinal, and the Trees that hold the
+        /// checked records of their bodies. Each declaration is read at most once.
+        std::unordered_map<std::uint32_t, const camel::compile::gct::Node *> evaluationBodies;
+        std::vector<std::unique_ptr<camel::compile::gct::Tree>> evaluationTrees;
+        std::unordered_set<std::uint32_t> evaluationTried;
         bool built    = false;
         bool building = false;
     };
@@ -4380,6 +4393,244 @@ void Builder::ensurePending(const camel::core::module::Module &module, const std
             name,
             why);
     }
+}
+
+const GCT::Node *Builder::evaluatedBodyOf(const GCT::TypedTree::ResolutionRecord &resolution) {
+    if (resolution.checkedBody != nullptr &&
+        resolution.checkedBody->type() == GCT::NodeKind::FUNC &&
+        resolution.checkedBody->size() >= 2) {
+        return resolution.checkedBody;
+    }
+    if (resolution.checkedBody != nullptr) {
+        CAMEL_LOG_INFO_S(
+            "Module",
+            "Module '{}': the resolved body of '{}' is not a function with a body ({} node, {} "
+            "child(ren)); the record's declaration is read from its source.",
+            module_ != nullptr ? module_->name() : std::string(),
+            resolution.selectedModule != nullptr ? resolution.selectedModule->name()
+                                                 : std::string(),
+            resolution.checkedBody->type() == GCT::NodeKind::FUNC ? "FUNC" : "other",
+            resolution.checkedBody->size());
+    }
+    // A declaration the record selected by its stable identity is one the unit's name table
+    // holds: a fact row's declaration, whose function node in the unit's tree carries no body. A
+    // generic instance copy is the checker's own body and is never read here.
+    if (resolution.selectedModule == nullptr ||
+        resolution.selectedDeclarationOrdinal ==
+            GCT::TypedTree::ResolutionRecord::kNoDeclarationOrdinal ||
+        !resolution.instanceKey.empty()) {
+        return nullptr;
+    }
+    if (program_ == nullptr || program_->pendingUnits_ == nullptr) {
+        return nullptr;
+    }
+    PendingUnits &store = *static_cast<PendingUnits *>(program_->pendingUnits_.get());
+    const auto held     = store.units.find(resolution.selectedModule);
+    if (held == store.units.end()) {
+        return nullptr;
+    }
+    PendingUnits::Unit &pending = held->second;
+    const std::uint32_t ordinal = resolution.selectedDeclarationOrdinal;
+    if (const auto body = pending.evaluationBodies.find(ordinal);
+        body != pending.evaluationBodies.end()) {
+        return body->second;
+    }
+    if (pending.evaluationTried.contains(ordinal)) {
+        return nullptr;
+    }
+    const auto slot = program_->units_.find(resolution.selectedModule);
+    if (slot == program_->units_.end() || slot->second == nullptr ||
+        slot->second->tree == nullptr) {
+        return nullptr;
+    }
+    // The unit's own builder reads the declaration from its source: the declaration check it
+    // keeps on the front end is the one the record read left it.
+    Builder &target = builderFor(*slot->second);
+    if (&target != this) {
+        return target.evaluatedBodyOf(resolution);
+    }
+    if (!pending.evaluationTried.insert(ordinal).second) {
+        return nullptr;
+    }
+    ModuleUnit &unit                               = *slot->second;
+    const camel::compile::name::ModuleNames *names = nameTableFor(*unit.module);
+    const std::string functionName = names != nullptr && ordinal < names->declarations.size() &&
+                                             names->declarations[ordinal] != nullptr
+                                         ? names->declarations[ordinal]->name
+                                         : std::string();
+    const auto miss                = [&](const char *stage, const std::string &why) {
+        noteCacheMiss("evaluation", stage);
+        CAMEL_LOG_INFO_S(
+            "Module",
+            "Module '{}' keeps its record's declaration: the fact function '{}' is not read from "
+            "its source ({}: {}).",
+            unit.module->name(),
+            functionName,
+            stage,
+            why);
+        return nullptr;
+    };
+    if (names == nullptr || ordinal >= names->declarations.size()) {
+        return miss("declaration", "the name table holds no declaration at the selected ordinal");
+    }
+    const camel::compile::name::Declaration *decl = names->declarations[ordinal].get();
+    if (decl == nullptr || decl->kind != camel::compile::NameKind::Function ||
+        decl->node == nullptr || decl->node->type() != GCT::NodeKind::DECL ||
+        !decl->node->isFunc() || unit.tree == nullptr || unit.tree->root() == nullptr) {
+        return miss("declaration", "the selected declaration is not a function declaration");
+    }
+    if (decl->definition != nullptr && decl->definition->type() == GCT::NodeKind::FUNC &&
+        decl->definition->size() >= 2) {
+        return decl->definition;
+    }
+    // The function's row is the row its declaration node stands at: the declaration nodes of the
+    // facts tree are built in the source order of the function and type rows, so the row is the
+    // one of the same name at the same position among the declaration nodes of that name.
+    std::size_t sameBefore                     = 0;
+    bool foundDecl                             = false;
+    const camel::compile::gct::node_ptr_t root = unit.tree->root();
+    for (std::size_t i = 0; i < root->size(); ++i) {
+        const camel::compile::gct::node_ptr_t &child = root->at(i);
+        if (child == nullptr || child->type() != GCT::NodeKind::DECL) {
+            continue;
+        }
+        if (child == decl->node) {
+            foundDecl = true;
+            break;
+        }
+        if (child->isFunc() && child->name() == decl->name) {
+            ++sameBefore;
+        }
+    }
+    if (!foundDecl || pending.factRowCells.empty()) {
+        return miss(
+            "row",
+            !foundDecl ? "the declaration node is not a child of the unit's tree root"
+                       : "the unit holds no fact row cells");
+    }
+    std::vector<std::size_t> functionRows;
+    for (std::size_t r = 0; r < pending.factRowCells.size(); ++r) {
+        const CatalogueRow &row = pending.factRowCells[r];
+        if (row.kind == "function" && !row.namesList.empty() &&
+            row.namesList.front() == decl->name) {
+            functionRows.push_back(r);
+        }
+    }
+    std::sort(
+        functionRows.begin(),
+        functionRows.end(),
+        [&](const std::size_t left, const std::size_t right) {
+            const CatalogueRow &a = pending.factRowCells[left];
+            const CatalogueRow &b = pending.factRowCells[right];
+            if (a.start != b.start) {
+                return a.start < b.start;
+            }
+            if (a.end != b.end) {
+                return a.end < b.end;
+            }
+            return left < right;
+        });
+    if (sameBefore >= functionRows.size()) {
+        return miss("row", "no fact row of the unit's function kind stands at this declaration");
+    }
+    const std::size_t rowIndex = functionRows[sameBefore];
+    // The unit's source, read once for this and for any pending row asked later: the spans are
+    // offsets into the text the record was written from.
+    if (pending.source == nullptr) {
+        if (context_ == nullptr) {
+            return miss("source-context", "the module has no source context");
+        }
+        std::string text;
+        if (const auto override = context_->sourceOverride(unit.module->path());
+            override.has_value()) {
+            text = *override;
+        } else {
+            std::ifstream input(camel::utils::pathFromUtf8(unit.module->path()), std::ios::binary);
+            if (!input.good()) {
+                return miss("source-context", "the source file cannot be read");
+            }
+            text.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+        }
+        pending.source = std::make_shared<const std::string>(std::move(text));
+    }
+    // The declaration's text is the one the row's span names, read the way a pending row is: its
+    // namespace blocks and `using namespace` written in, its head's hash checked, its body taken
+    // to the brace that closes it.
+    std::vector<CatalogueSlice> parsedSlices;
+    std::vector<camel::parse::ast::node_ptr_t> sliceAsts;
+    std::string why;
+    const auto parseMiss = [&](const char *reason, const std::string &detail) {
+        why = std::string(reason) + ": " + detail;
+    };
+    if (!parseCatalogueSlices(
+            context_,
+            unit.module,
+            *pending.source,
+            pending.factRowCells,
+            {rowIndex},
+            parsedSlices,
+            sliceAsts,
+            parseMiss,
+            "cache.evaluation.parse")) {
+        return miss("parse", why);
+    }
+    std::vector<camel::parse::ast::node_ptr_t> slices;
+    slices.reserve(sliceAsts.size());
+    for (auto &ast : sliceAsts) {
+        slices.push_back(std::move(ast));
+    }
+    // The body is lowered and checked on a tree of its own, on diagnostics of its own: the unit's
+    // declarations are already declared and its diagnostics are not this read's to report on.
+    auto trial = std::make_shared<camel::core::error::Diagnostics>(
+        unit.module->name(),
+        unit.diags != nullptr ? unit.diags->modulePath() : std::string(),
+        unit.diags != nullptr ? unit.diags->sourceContext() : nullptr);
+    if (unit.diags != nullptr) {
+        trial->setConfig(unit.diags->getConfig());
+        trial->setModuleIdentity(unit.diags->moduleIdentity());
+    }
+    std::unique_ptr<camel::compile::gct::Tree> scratch;
+    try {
+        scratch =
+            camel::compile::gct::Builder(context_, unit.module).buildSlices(slices, {}, trial);
+    } catch (const camel::core::error::BuildAbortException &) {
+        scratch.reset();
+    } catch (const camel::core::error::Diagnostic &) {
+        scratch.reset();
+    }
+    if (scratch == nullptr || scratch->root() == nullptr) {
+        std::string firstError;
+        const std::vector<const camel::core::error::Diagnostic *> errors = trial->errors();
+        if (!errors.empty() && errors.front() != nullptr) {
+            firstError = errors.front()->name + ": " + errors.front()->message;
+        }
+        return miss("gct", firstError.empty() ? "the slice tree is not built" : firstError);
+    }
+    if (!pending.evaluationCheck || !pending.evaluationCheck(*scratch)) {
+        return miss("check", "the checker does not accept the body read from its source");
+    }
+    // The checked body is the function node the check recorded its body under; the tree holds its
+    // records and stays alive with the store.
+    const camel::compile::gct::node_ptr_t checkedRoot = scratch->root();
+    const GCT::Node *body                             = nullptr;
+    for (std::size_t i = 0; i < checkedRoot->size(); ++i) {
+        const camel::compile::gct::node_ptr_t &child = checkedRoot->at(i);
+        if (child != nullptr && child->type() == GCT::NodeKind::FUNC &&
+            child->name() == decl->name && child->size() >= 2) {
+            body = child;
+            break;
+        }
+    }
+    if (body == nullptr) {
+        return miss("body", "the checked tree holds no function node of that name with a body");
+    }
+    const GCT::Tree *retained = scratch.get();
+    pending.evaluationTrees.push_back(std::move(scratch));
+    program_->evaluationTreeModules_[retained] = unit.module.get();
+    // The body read is the declaration's body for every later evaluation of the same selection:
+    // the check has run once and the tree that holds its records stays with the store.
+    pending.evaluationBodies[ordinal] = body;
+    return body;
 }
 
 bool Builder::declareUnitBeforeParse(
@@ -6575,6 +6826,23 @@ bool Builder::declareUnitFromCatalogueFacts(
         declaredInterface.interfaceFingerprint   = record.interfaceFingerprint;
         declaredInterface.arrangementFingerprint = arrangementFingerprintOf(record.effects);
         program_->pendingDeclaredInterfaces_[module.get()] = std::move(declaredInterface);
+    }
+    // Every unit the record declared keeps the rows it declared from facts, with their spans, and
+    // the declaration check kept from the record read: an evaluation that runs a function the
+    // record states as facts reads the function's body from the unit's source through them. The
+    // pending store of a unit that left rows to its text already holds the same rows and check;
+    // a unit of facts only gets the entry here so its fact functions are reached the same way.
+    if (program_->pendingUnits_ == nullptr) {
+        program_->pendingUnits_ = std::make_shared<PendingUnits>();
+    }
+    {
+        PendingUnits &store      = *static_cast<PendingUnits *>(program_->pendingUnits_.get());
+        PendingUnits::Unit &held = store.units[module.get()];
+        if (!hasPendingRows) {
+            held.factRows = declared.declarations.rows.size();
+        }
+        held.factRowCells    = rows;
+        held.evaluationCheck = typeCheck;
     }
     // The pending rows of a name that also has fact rows are read with the declaration: a lookup
     // of the name finds the fact declaration and does not ask the pending store, and the group of

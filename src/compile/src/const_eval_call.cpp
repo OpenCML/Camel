@@ -313,6 +313,31 @@ recordOf(const ConstEvalScope &scope, const GCT::node_ptr_t &node) {
     return scope.records->find(id);
 }
 
+const GCT::Node *checkedBodyOf(
+    const ConstEvalScope &scope, const GCT::TypedTree::ResolutionRecord &resolution,
+    const GCT::TypedTree::ResolutionRecord::RoundAnswer *roundAnswer) {
+    const GCT::Node *checked =
+        roundAnswer != nullptr ? roundAnswer->checkedBody : resolution.checkedBody;
+    // The record's own checked body is the body of a declaration written in Camel: a function
+    // node with its body statement. A declaration the module cache declared from facts carries a
+    // body-less function node here; only the stage's source entry can give the body its unit
+    // wrote, so it is asked for that selection, once.
+    if (checked != nullptr && checked->type() == GCT::NodeKind::FUNC && checked->size() >= 2) {
+        return checked;
+    }
+    // A round's own answer stands for the copy the checker made for it: when it names no body the
+    // checker has not made the copy yet and a template's declaration body is not that copy.
+    if (roundAnswer != nullptr && roundAnswer->checkedBody != nullptr) {
+        return checked;
+    }
+    if (scope.checkedBodyFor) {
+        if (const GCT::Node *supplied = scope.checkedBodyFor(resolution); supplied != nullptr) {
+            return supplied;
+        }
+    }
+    return checked;
+}
+
 data_ptr_t evaluateCall(
     const GCT::node_ptr_t &call, const std::string &name, const GCT::TypedTree::TypedNode *target,
     const std::vector<data_ptr_t> &arguments, const std::vector<data_ptr_t> &withArguments,
@@ -382,8 +407,7 @@ data_ptr_t evaluateCall(
     const type_bindings_t &boundVars =
         roundAnswer != nullptr ? (roundAnswer->bindings.empty() ? vars : roundAnswer->bindings)
                                : (resolution.bindings.empty() ? vars : resolution.bindings);
-    const GCT::Node *checked =
-        roundAnswer != nullptr ? roundAnswer->checkedBody : resolution.checkedBody;
+    const GCT::Node *checked = checkedBodyOf(scope, resolution, roundAnswer);
     if (checked == nullptr) {
         // A native declaration and an operator rule have no body written in Camel to run here:
         // those are the only selections that legitimately carry no checked body. A declaration

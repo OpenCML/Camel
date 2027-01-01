@@ -4107,6 +4107,15 @@ class Builder : public std::enable_shared_from_this<Builder> {
         const GCT::node_ptr_t &call, bool allowComposite = false,
         EvalNameSource dataNames = EvalNameSource::None, bool lexicalScope = false,
         EvalNameSource argumentNames = EvalNameSource::None, bool staticStep = false);
+    /// The body an evaluation runs for a selection: the record's own checked body when it is a
+    /// function with a body, else -- for a declaration the module cache declared from facts, whose
+    /// function node in the unit's tree has no body -- the body read from the unit's own source,
+    /// parsed and checked the way the module cache reads a row it left to the text, once per
+    /// declaration. Null when the selection legitimately has no body here (a native function, an
+    /// operator rule), when the declaration is not a top-level function the cache declared from
+    /// facts, or when the source does not read back. The declaration's identity (its module, its
+    /// ordinal, its node) is left as it is: the graph the unit's body mapped to it is not touched.
+    const GCT::Node *evaluatedBodyOf(const GCT::TypedTree::ResolutionRecord &resolution);
     /// Settles a call the program marked `static` while the graph is built. A pure call whose
     /// arguments are all compile-time constants becomes a constant node; a call that keeps an
     /// effect, or has an argument the build does not know, keeps its ordinary build (the
@@ -6935,6 +6944,12 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // name in (builder_cache.cpp, `PendingUnits`). The rows are the record's, carried as the
         // cache's own row type, which this header does not name.
         std::shared_ptr<void> pendingUnits_;
+        // The trees an evaluation read a cached fact function's body into, each with the unit that
+        // declared the function: a selected node in such a tree was written in that unit's module,
+        // and the declaration-scope switch reads its names there as it does for a node of the
+        // unit's own tree.
+        std::unordered_map<const GCT::Tree *, const camel::core::module::Module *>
+            evaluationTreeModules_;
         // The declared interface the record states for a unit whose declaration rows were left
         // pending (units.cn.md 6): the interface the unit froze while its rows are unread, so the
         // body build answers from the record's interface. The record's declared interface bytes
