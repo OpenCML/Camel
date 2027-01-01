@@ -2155,4 +2155,12 @@ expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
-
+[[tests]]
+name = "rules.fact_family_is_the_registered_one"
+desc = "A fact case matches the operator table's registered family: an `int(x)` case is about `int` conversions, and a `float` conversion is another family, so a rule that keeps an `int` conversion's redex leaves a `float` product alone."
+case = "../../../cases/modules/rules/fact_family_is_the_registered_one.cml"
+args = ["${case}", "fact_family_is_the_registered_one::apply", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "6.0\n"
+timeout_ms = 20000

@@ -1829,10 +1829,31 @@ std::vector<camel::core::RuleObject> Builder::computeResolvedRuleHeads(const Mod
         // that operator. The name, its operand count and the operator are the declaration's
         // own statement, kept where declarations are kept; this is the one place that
         // reading is used, and the count is the law's own -- not the operator's fewest.
+        bool operatorNamed = false;
         if (const auto named =
                 camel::core::OperatorTable::instance().uriOfCallForm(rule.head, rule.arity);
             named.has_value()) {
             rule.lhsOperatorUris.push_back(*named);
+            operatorNamed = true;
+        }
+        if (!operatorNamed) {
+            // No operator is placed for the head, so it names a function -- a helper the ruleset
+            // itself declares or one its imports bring. The law is about that declaration: its
+            // identity is filed beside the written head, and a call is answered by the identity of
+            // the function it calls, never by the last segment of a name two declarations share.
+            const auto declaringModuleOf = [&](const std::string &name) -> std::string {
+                for (const auto &source : unit.module->namedImportSourcesOf(Reference(name))) {
+                    if (source == nullptr) {
+                        continue;
+                    }
+                    if (program_->exports_->exportedEntity(*source, Reference(name)).has_value() ||
+                        source->getNativeEntity(Reference(name)).has_value()) {
+                        return source->name();
+                    }
+                }
+                return unit.module->name();
+            };
+            rule.declaredHead = declaringModuleOf(rule.head) + "::" + rule.head;
         }
         // A head the tables place nothing for is filed under the name it was written with:
         // that is the key the operators whose law states them as a function are answered by

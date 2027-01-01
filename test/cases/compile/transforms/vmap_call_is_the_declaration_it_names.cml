@@ -1,0 +1,25 @@
+// A call under `vmap` is answered by the declaration it names, not by the last word of its name:
+// the program's own `select_choice` and `index_into` are functions of this module, and the laws
+// the batching ruleset writes for its own functions of those names are about another declaration.
+// A call no law of the family names is a call of the program's function, lifted row by row.
+import { vmap } from transforms
+
+func select_choice(c: bool, a: float, b: float) => float {
+    return if c then a * 10.0 + b else a - b
+}
+
+func index_into(x: float, i: float) => float {
+    return x * 100.0 + i
+}
+
+func main() sync {
+    let xs: float[] = [1.0, 2.0, 3.0]
+    let ys = vmap(func (x: float) { select_choice(x > 1.5, x, 2.0) })(xs)
+    println(ys[0])
+    println(ys[1])
+    println(ys[2])
+    let zs = vmap(func (x: float) { index_into(x, 2.0) })(xs)
+    println(zs[0])
+    println(zs[1])
+    println(zs[2])
+}

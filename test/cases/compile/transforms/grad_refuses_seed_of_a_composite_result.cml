@@ -1,0 +1,15 @@
+// `grad` reads its gradient at the seed `seed_of(value)`. A function whose result is a pair of
+// continuous values has a cotangent of ones, which the seed cannot write: the call is refused by
+// name instead of seeding the pair with zeros, which would report a gradient of zero for a value
+// that moves.
+import { grad } from vjp
+
+with <w: float>
+func pair(x: float) => (float, float) {
+    return (w * x, w + x)
+}
+
+func main() sync {
+    let d = grad(pair)<3.0>(2.0)
+    println(d)
+}

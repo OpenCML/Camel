@@ -59,7 +59,6 @@
  * which transforms answer it is the library's business.
  */
 
-import { zero_tangent } from laws
 import rulesets.transpose
 import { first_with_as_param, jvp, split_transpose } from transforms
 import { is_function, Gradient, GradientAndAux, Tangent, ValueAndGradient, ValueAndGradientAndAux, Vjp } from types
@@ -120,18 +119,25 @@ export func vjp::<F>(f: F) => Vjp<F> when is_function::<F>() {
         (y, lin_t)
     }
 }
-/// The cotangent a gradient is read at, for a result `value`: 1 for a result that is a continuous number,
-/// and the zero of its own type for any other -- a discrete result (an integer, a boolean) is a step
-/// function, whose gradient is the zero whatever the seed (design principles 12.1). The seed has the
-/// type of the cotangent the transposed function takes, `Tangent<T>`; the discrete arms are
-/// `zero_tangent`'s, so a type it learns to answer is answered here too.
+/// The cotangent a gradient is read at, for a result `value`: 1 for a result that is one continuous
+/// number, and the zero of its own type for a discrete result (an integer, a boolean) -- a discrete
+/// result is a step function, whose gradient is the zero whatever the seed (design principles 12.1).
+/// The seed has the type of the cotangent the transposed function takes, `Tangent<T>`. A result that
+/// is neither is refused by name: an array, tuple or record of continuous values has a cotangent of
+/// ones, not of zeros, and this seed cannot write it; seeding it with zero would report a gradient
+/// of zero for a value that moves.
 func seed_of::<T>(value: T) => Tangent<T> {
     return match type T {
         case float => 1.0
         case f32 => f32(1.0)
         case bf16 => bf16(1.0)
         case f16 => f16(1.0)
-        case _ => zero_tangent(value)
+        case int => 0
+        case i32 => i32(0)
+        case bool => false
+        case _ => fail(
+            'InvalidArgument',
+            'seed_of reads a gradient at 1 only for a result that is one continuous number and at 0 only for a discrete one; a composite or other result has no seed')
     }
 }
 /// The gradient of a function with respect to its first `with` parameter (design principles 12.1):

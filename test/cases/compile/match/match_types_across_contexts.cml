@@ -1,0 +1,23 @@
+// A `Match` record is built for a rule set in the context that names it. `--timeit` compiles this
+// program in a fresh context per iteration: the second iteration's record must be the second
+// context's own, not the first one's, and the program must run both times.
+import { Graph, Node } from graph
+import { rewrite } from rewrite
+
+rule add_const(x: int, const k: int) { x + k => x + 1000 }
+
+export func pick_const::<F>(f: F) => F! sync {
+    return f->rewrite<[add_const],
+        score: func (m: Match<add_const>) => int {
+            if m.k == 42 then 1 else 0
+        },
+        budget: 1>
+}
+
+func id(x: int) => int {
+    return x
+}
+
+func main() sync {
+    println(id(2) + 42)
+}

@@ -11545,9 +11545,11 @@ struct TypeChecker::Impl {
                                      ? funcType->exitType()
                                      : nullptr;
             walkFunctionBody(node, funcType, declaredExit, false, false, node, true, nullptr);
-        } catch (...) {
+        } catch (const camel::core::error::BuildAbortException &) {
             // The body's types are the builder's while they are open; only its captures are read
-            // here, so a type this walk cannot settle is not a report of its own.
+            // here, so a build that refuses a type it cannot settle is not a report of its own.
+        } catch (const camel::compile::const_eval::EvalFailure &) {
+            // A value the walk cannot evaluate at build time settles nothing here.
         }
         typeBindings_ = outerBindings;
     }
