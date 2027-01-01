@@ -166,6 +166,35 @@ expect_stdout_contains = ["seen 2 live 0"]
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
 expect_output_not_contains = ["GC counts leak:"]
 
+# A fault boundary boxes the array its `try` body returns. The body's exit takes the array's word
+# and the one reference its slot held out of that slot, and the box is made by an allocation while
+# the word is in flight: the word is put under a temporary root for the box's making and its own
+# reference is given back once the box holds the array. The counts check must read zero premature
+# and zero leaks: the box's hold is the array's one count. A boxing path that only added the box's
+# retain would read `leak=1` with one `ArrayData` at exit and abort the run.
+[[tests]]
+name = "blocks.try_boundary_box.check"
+desc = "A `try` block's exit hands an array out and the boundary boxes it, under `--gc-check counts --gc-stress alloc=1,safepoint=1`: the word is rooted while the box is made and the box's own retain is the one count left, so the marking collector's check reads `premature=0 leak=0` on nvm, fvm and jit."
+case = "../../../cases/compile/ref/ref_try_boundary_box.cml"
+backends = ["nvm", "fvm", "jit"]
+args = ["--gc-check", "counts", "--gc-stress", "alloc=1,safepoint=1", "${case}", "${backend}"]
+expect_stdout_contains = ["[0, 1]"]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["GC counts leak:", "GC counts premature:"]
+
+# The same case in count mode, where the count alone decides when a value is released: the box's
+# hold is the array's one count and the array's own word reference is gone, so the end-of-run
+# check reads zero premature and zero leaks.
+[[tests]]
+name = "blocks.try_boundary_box.count"
+desc = "The same `try` boundary boxing under `--gc kind=count --gc-check counts --gc-stress alloc=1,safepoint=1`: the box's hold is the array's one count, so the count collector's end-of-run check reads `premature=0 leak=0` on nvm, fvm and jit, and the run ends normally."
+case = "../../../cases/compile/ref/ref_try_boundary_box.cml"
+backends = ["nvm", "fvm", "jit"]
+args = ["--gc", "kind=count", "--gc-check", "counts", "--gc-stress", "alloc=1,safepoint=1", "${case}", "${backend}"]
+expect_stdout_contains = ["[0, 1]"]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["GC counts leak:", "GC counts premature:"]
+
 # A value read out of a record -- an optional member, and a range's two optional ends read by the
 # prelude -- is held by the reader as long as the read answers, and the plan's rows give back the
 # hold the read made. Each record here lives across a collection between two reads, so a read that

@@ -2168,6 +2168,7 @@ aa61b2e7ecdde97f ok test/cases/compile/ref/ref_member_read_in_arm_and_after.cml
 2c2fb9d79ad27bd3 ok test/cases/compile/ref/ref_round_fault_held.cml
 de36f6e7f75d1841 ok test/cases/compile/ref/ref_struct.cml
 5a73b9e670beb14d ok test/cases/compile/ref/ref_struct_field_read_twice.cml
+b96277d5dc8540bf ok test/cases/compile/ref/ref_try_boundary_box.cml
 ba64a5b5ebecda38 ok test/cases/compile/ref/ref_tuple_member_read_twice.cml
 cf3eb17546070ae0 ok test/cases/compile/ref/ref_two_tuples_one_box.cml
 85127d745d60168b ok test/cases/compile/ref/ref_unselected_arm_use.cml
