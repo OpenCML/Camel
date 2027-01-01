@@ -1309,7 +1309,6 @@ camel::compile::gir::RuleNodeTypes solvedNodeTypes(const camel::runtime::RuleNod
     solved.callee       = node.callee;
     const auto copySite = [](auto &self, auto &into, const auto &from) -> void {
         into.kind     = from.kind;
-        into.oper     = from.oper;
         into.operands = from.operands;
         into.sites.resize(from.sites.size());
         for (size_t i = 0; i < from.sites.size(); ++i) {

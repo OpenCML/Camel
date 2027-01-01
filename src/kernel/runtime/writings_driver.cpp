@@ -100,7 +100,6 @@ RuleNodeSite siteAt(const GraphDraft &draft, gc_node_ref_t node, int depth) {
     }
     if (header->kind == GCNodeKind::Oper) {
         const auto *body = reinterpret_cast<const GCOperBody *>(draft.payloadOf(node).data());
-        site.oper        = body->oper;
         if (body->oper == camel::core::constructedOperators().fill) {
             site.kind = 2;
             if (!site.operands.empty()) {

@@ -538,31 +538,6 @@ camel::core::RulePackSite packSiteHeadOf(syntax::Node left) {
         if (!left) {
             return site;
         }
-        // A block that names its value with a `let` (`{ let m = h(...xs) + 1; m }`) is filed under
-        // the head of what the name was bound to (`leftHeadOf`); the pack site is read from that
-        // expression for the same reason.
-        for (int depth = 0; depth < 8; ++depth) {
-            syntax::Node expr = left;
-            while (expr && expr->childCount() == 1) {
-                const syntax::Child only = expr->child(0);
-                if (!only->isNode()) {
-                    break;
-                }
-                expr = only->node();
-            }
-            if (!expr || std::string_view(syntax::nodeKindName(expr->kind())) != "RefData") {
-                break;
-            }
-            const std::string name = expr->text();
-            if (name.empty()) {
-                break;
-            }
-            syntax::Node bound = letInitializerOf(block, name);
-            if (!bound) {
-                break;
-            }
-            left = bound;
-        }
     }
     // The layers that hold one expression (the precedence levels) are not a site of their own.
     if (!packSiteOf(left, site)) {

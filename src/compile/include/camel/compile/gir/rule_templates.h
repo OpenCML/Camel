@@ -21,7 +21,6 @@
 #include "types.h"
 
 #include "camel/core/data/base.h"
-#include "camel/core/oper_id.h"
 #include "camel/core/rule_index.h"
 #include "camel/core/slot.h"
 #include "camel/core/source/ids.h"
@@ -475,10 +474,6 @@ struct RuleNodeSite {
     /// How the node is written: 0 = other/unknown, 1 = call or function (arguments), 2 = aggregate
     /// construction (tuple, members without the template), 3 = operator (operands).
     uint8_t kind = 0;
-    /// The operator the node is, by its id rather than its name; `kNoOper` for a call or a node
-    /// that is no operator. Read by nothing in the solver yet: the pack run is cut from the
-    /// operands alone, and the id is what a later reader of the site can ask the operator table.
-    camel::core::OperId oper = camel::core::kNoOper;
     std::vector<camel::core::type::Type *> operands;
     /// The sites of the operands this node is written with, in the order of `operands`; each
     /// carries its own operand sites down the pack's path. Built only for a rule that writes a

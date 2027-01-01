@@ -331,9 +331,6 @@ struct RuleNodeSite {
     /// How the node is written: 0 = other/unknown, 1 = call or function (arguments), 2 = aggregate
     /// construction (tuple, members without the template), 3 = operator (operands).
     uint8_t kind = 0;
-    /// The operator the node is, by its id rather than its written name; `kNoOper` when the node is
-    /// a call or anything else that is no operator.
-    camel::core::OperId oper = camel::core::kNoOper;
     std::vector<camel::core::type::Type *> operands;
     /// The sites of the operands this node is written with, in the order of `operands`: a pack
     /// spread deeper than one operand below the root is reached by walking these along the
