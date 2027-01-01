@@ -95,11 +95,13 @@ identList          : identDef (',' identDef)*
 parentIdents       : '(' identList? ','? ')'
 bracedIdents       : '{' identList? ','? '}'
 bracketIdents      : '[' identList? ','? ']'
+bodyParam          : 'body' identDef parentParams? '=>' typeExpr resourceClause?
 keyParamPair       : ('var' | 'const')? identDef (':' typeExpr ('=' dataExpr)?)?
                      | 'var'? identDef (':' typeExpr ('=' dataExpr)?)?
                      | '...' identDef (':' typeExpr)?
                      | '...' typeExpr
                      | 'constas' identDef (':' typeExpr ('=' dataExpr)?)?
+                     | bodyParam
 pairedParams       : keyParamPair (',' keyParamPair)*
 parentParams       : '(' pairedParams? ','? ')'
 angledParams       : '<' pairedParams? ','? '>'
@@ -131,6 +133,8 @@ memberAccess       : '.' (IDENTIFIER | INTEGER | REAL | '[' dataExpr ']')
 enumVariantKey     : '::' '[' dataExpr ']'
 accessExpr         : primaryData ('.' (IDENTIFIER | INTEGER | REAL | '[' dataExpr ']'))*
 shapeComp          : typeExpr '{' staticForExpr '}'
+whereExpr          : identRef 'where' whereBinding (',' whereBinding)*
+whereBinding       : identDef '=' dataExpr
 primaryData        : identRef | constasData | literal | arrayData | structData | tupleData
                      | funcData
 constasData        : 'constas' identDef
@@ -169,10 +173,13 @@ staticLoopHeader   : 'for' (identDef | '_') (',' (identDef | '_'))* 'in'
 typeCasePattern    : ('struct' | 'tuple' | 'func' | 'array' | 'nullable' | 'fallible' | 'map'
                      | 'set') | '#' identRef | '_' | typeExpr
 matchCase          : 'case' pattern ('|' pattern)* whenClause? '=>' blockExpr
+funcPattern        : 'func' parentParams? '{' (funcPatternLet | bodyParam)* '}'
+funcPatternLet     : 'let' identDef '=' dataExpr
 pattern            : 'error' identDef?
                      | identRef (enumVariantKey? (enumTuplePattern | enumStructPattern)?)
                      | literal
                      | '_'
+                     | funcPattern
 fieldPattern       : identRef | '_'
 enumTuplePattern   : '(' (fieldPattern (',' fieldPattern)*)? ','? ')'
 enumStructPattern  : '{' (IDENTIFIER (':' fieldPattern)? ','?)* '}'

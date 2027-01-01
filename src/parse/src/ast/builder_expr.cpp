@@ -147,6 +147,15 @@ fieldPattern
 */
 Value Builder::visitPattern(cst::Pattern context) {
     ENTER("Pattern");
+    if (context->get<cst::FuncPattern>()) {
+        // A `case func` arm's pattern is read by `visitMatchCase`, which builds the arm and
+        // refuses it by name (`FunctionMatchUnavailable`); as a pattern node it is the wildcard,
+        // since nothing that reads a pattern is reached for the arm.
+        node_ptr_t wildcard = createNodeAs<NullLoad>();
+        setNodeTokenRangeByContext(wildcard, context);
+        LEAVE("Pattern");
+        return wildcard;
+    }
     node_ptr_t res;
     if (context->get<cst::Literal>()) {
         Literal literal = value_cast<Literal>(visitLiteral(context->get<cst::Literal>()));
@@ -210,13 +219,29 @@ Value Builder::visitMatchCase(cst::MatchCase context) {
     // body (not only the first pattern is read). An alternative that is the wildcard
     // matches everything: the whole case is then the wildcard arm.
     std::vector<node_ptr_t> patterns;
+    std::vector<cst::Pattern> patternContexts;
     for (const auto patternContext : context->all<cst::Pattern>()) {
-        node_ptr_t pattern = any2node(visitPattern(patternContext));
+        node_ptr_t pattern;
+        if (patternContext->get<cst::FuncPattern>()) {
+            // A `case func` arm's pattern is a function-value pattern (graph.cn.md 3.7.2,
+            // graph-editing design 2.5): its block names the values the body computes and the
+            // body variables the arm declares. Those are read below; the arm itself is refused
+            // by name there (`FunctionMatchUnavailable`), and the pattern node kept for it is
+            // the wildcard, since nothing that reads a pattern is reached for the arm.
+            pattern = createNodeAs<NullLoad>();
+            setNodeTokenRangeByContext(pattern, patternContext);
+            patterns.push_back(pattern);
+            patternContexts.push_back(patternContext);
+            continue;
+        }
+        pattern = any2node(visitPattern(patternContext));
         if (pattern->type() == LoadType::Null) {
             patterns.assign(1, pattern);
+            patternContexts.assign(1, patternContext);
             break;
         }
         patterns.push_back(pattern);
+        patternContexts.push_back(patternContext);
     }
     // The guard of the case, built once per arm as the body is: each arm builds its own copy of
     // it, in the scope of that arm's pattern, so the names the pattern binds are the ones it
@@ -225,13 +250,102 @@ Value Builder::visitMatchCase(cst::MatchCase context) {
     // cannot hang the node its neighbour already hung.
     const auto whenClause = context->get<cst::WhenClause>();
     std::vector<node_ptr_t> caseNodes;
-    for (const node_ptr_t &pattern : patterns) {
+    for (size_t arm = 0; arm < patterns.size(); ++arm) {
+        const node_ptr_t &pattern = patterns[arm];
+        const cst::Pattern patternContext =
+            arm < patternContexts.size() ? patternContexts[arm] : cst::Pattern();
         node_ptr_t caseNode = createNodeAs<MatchCaseLoad>();
         setNodeTokenRangeByContext(caseNode, context);
-        node_ptr_t exprNode = any2node(visitBlockExpr(context->lastChild().node()));
-        *caseNode << pattern << exprNode;
-        if (whenClause) {
-            *caseNode << any2node(visitExpr(whenClause->expr()));
+        node_ptr_t exprNode;
+        if (patternContext && patternContext->get<cst::FuncPattern>()) {
+            // `case func (m: Model, d: Batch) { let k = 0.01; body e(m: Model, d: Batch, k: float)
+            // => Model } => func (m: Model, d: Batch, lr: float) => Model { e where k = lr }`: the
+            // pattern's parameter list names the values the call passes, its `let`s the values the
+            // body computes, and its body variables are placed on the right side as a rule's are,
+            // their entries connected to the names bound there and `where` substituting entries.
+            // Matching the function value by its body needs the region matcher, which is not
+            // built, so the arm is read and refused here, at its `case`.
+            const auto funcPattern = patternContext->get<cst::FuncPattern>();
+            const auto outerBodies = bodyVars_;
+            const size_t outerBase = bodyVarScopeBase_;
+            // The pattern's own names -- the parameters of the matched value's call and the
+            // values its body computes -- are in scope in its `let` values and in the arm's
+            // condition. They are not bindings of the arm's right side: the right side is a
+            // function value of its own, and the entries of the arm's body variables connect to
+            // the bindings where the placement stands there (`func (m, d, lr) => ... { e where k
+            // = lr }`), or take a `where` value.
+            pushValueScope();
+            if (const auto params = funcPattern->get<cst::ParentParams>()) {
+                if (const auto pairs = params->get<cst::PairedParams>()) {
+                    for (const auto pair : pairs->all<cst::KeyParamPair>()) {
+                        if (const auto ident = pair->get<cst::IdentDef>()) {
+                            bindValueName(std::string(ident->text()));
+                        }
+                    }
+                }
+            }
+            for (const auto let : funcPattern->all<cst::FuncPatternLet>()) {
+                if (const auto ident = let->get<cst::IdentDef>()) {
+                    bindValueName(std::string(ident->text()));
+                }
+                // The value the body computes is an expression of the pattern and is read as
+                // one: a placement written in it is checked at the definition.
+                if (let->expr()) {
+                    (void)visitExpr(let->expr());
+                }
+            }
+            node_ptr_t guardNode;
+            if (whenClause) {
+                guardNode = any2node(visitExpr(whenClause->expr()));
+            }
+            popValueScope();
+            bodyVars_.clear();
+            for (const auto bodyParam : funcPattern->all<cst::BodyParam>()) {
+                BodyVarDecl decl;
+                const auto ident = bodyParam->get<cst::IdentDef>();
+                decl.name        = ident ? std::string(ident->text()) : std::string();
+                if (const auto entries = bodyParam->get<cst::ParentParams>()) {
+                    if (const auto pairs = entries->get<cst::PairedParams>()) {
+                        for (const auto pair : pairs->all<cst::KeyParamPair>()) {
+                            if (const auto entryIdent = pair->get<cst::IdentDef>()) {
+                                decl.entries.emplace_back(entryIdent->text());
+                            }
+                        }
+                    }
+                }
+                bodyVars_.push_back(std::move(decl));
+            }
+            bodyVarScopeBase_ = valueScopes_.size();
+            exprNode          = any2node(visitBlockExpr(context->lastChild().node()));
+            *caseNode << pattern << exprNode;
+            if (guardNode) {
+                *caseNode << guardNode;
+            }
+            std::string names;
+            for (const auto &decl : bodyVars_) {
+                if (!names.empty()) {
+                    names += ", ";
+                }
+                names += "'" + decl.name + "'";
+            }
+            if (diags_ != nullptr) {
+                diags_->of(SemanticDiag::FunctionMatchUnavailable)
+                    .at(rangeOf(context->tok(TK::KwCase), context->tok(TK::KwCase)))
+                    .commit(names.empty() ? std::string("none") : names);
+            }
+            bodyVars_         = outerBodies;
+            bodyVarScopeBase_ = outerBase;
+        } else {
+            // The names the arm's pattern binds are the value names its condition and its body
+            // read: a body variable placed there connects its entries to them (graph.cn.md 3.6).
+            pushValueScope();
+            bindPatternNames(patternContext);
+            exprNode = any2node(visitBlockExpr(context->lastChild().node()));
+            *caseNode << pattern << exprNode;
+            if (whenClause) {
+                *caseNode << any2node(visitExpr(whenClause->expr()));
+            }
+            popValueScope();
         }
         registerAstSemanticBundle(
             caseNode,
@@ -284,10 +398,17 @@ Value Builder::visitStaticForExpr(cst::StaticForExpr context) {
     node_ptr_t forNode =
         createNodeAs<StaticForLoad>(valueName, typeName, tagsName, byIndices, bindings.size());
     setNodeTokenRangeByContext(forNode, context);
+    // The header's names are bound in the body (and the walked shape is read in the same scope):
+    // a body variable placed inside the generator connects its entries to them.
+    pushValueScope();
+    bindValueName(valueName);
+    bindValueName(typeName);
+    bindValueName(tagsName);
     node_ptr_t shapeNode =
         byIndices ? any2node(visitExpr(context->expr())) : any2node(visitType(context->type()));
     *forNode << shapeNode;
     node_ptr_t bodyNode = any2node(visitBlockExpr(context->lastChild().node()));
+    popValueScope();
     *forNode << bodyNode;
     registerAstSemanticBundle(
         forNode,
@@ -360,10 +481,20 @@ Value Builder::visitStaticLoopExpr(cst::StaticLoopExpr context) {
         stateTypes);
     setNodeTokenRangeByContext(loopNode, context);
     *loopNode << inits;
+    // The states, and the names the head calls the round's value, type and tags, are bound in
+    // the body and the walked shape: a body variable placed there connects entries to them.
+    pushValueScope();
+    for (const Reference &stateRef : state) {
+        bindValueName(stateRef.ident());
+    }
+    bindValueName(valueName);
+    bindValueName(typeName);
+    bindValueName(tagsName);
     node_ptr_t shapeNode = byIndices || bySequence ? any2node(visitExpr(context->expr()))
                                                    : any2node(visitType(context->type()));
     *loopNode << shapeNode;
     node_ptr_t bodyNode = any2node(visitBlockExpr(context->lastChild().node()));
+    popValueScope();
     *loopNode << bodyNode;
     registerAstSemanticBundle(
         loopNode,
@@ -520,6 +651,17 @@ Value Builder::visitCtrlExpr(syn::Node context) {
                     .commit();
                 continue;
             }
+            // A `case func` arm's pattern is a function-value pattern, not the wildcard: it
+            // matches only a function value that computes the arm's body (graph.cn.md 3.7.2).
+            // The arm is refused by name where it is built, and a case that holds one is never
+            // the wildcard case an arm after it -- or a match of one arm alone -- is read as.
+            bool caseHasFuncArm = false;
+            for (const auto patternCtx : matchCase->all<cst::Pattern>()) {
+                if (patternCtx->get<cst::FuncPattern>()) {
+                    caseHasFuncArm = true;
+                    break;
+                }
+            }
             // One node per pattern of the case (see visitMatchCase).
             for (const node_ptr_t &caseNode :
                  value_cast<std::vector<node_ptr_t>>(visitMatchCase(matchCase))) {
@@ -529,7 +671,7 @@ Value Builder::visitCtrlExpr(syn::Node context) {
             // guarded wildcard is not a wildcard: `case _ when c` is not taken when `c` is
             // false, so the cases written after it are still reached (and the guarded case
             // does not cover the match by itself).
-            if (casesNode->size() > 0) {
+            if (casesNode->size() > 0 && !caseHasFuncArm) {
                 const node_ptr_t &lastCase = casesNode->at(casesNode->size() - 1);
                 if (lastCase->front()->type() == LoadType::Null && lastCase->size() <= 2) {
                     wildcardCase = matchCase;
@@ -1468,7 +1610,13 @@ Value Builder::visitAnnoExpr(cst::AnnoExpr context) {
         LEAVE("AnnoExpr");
         return noNode;
     }
+    // As the callee of a call (`e(args)`, `e { ... }`) a body variable is the function value the
+    // side or arm received, not a placement of it: the call keeps the name as the value it reads.
+    const bool called    = context->get<cst::ParentArgues>() || context->get<cst::StructData>();
+    const bool wasCallee = bodyVarAsCallee_;
+    bodyVarAsCallee_     = wasCallee || called;
     node_ptr_t lhsNode = any2node(visitExpr(context->expr()));
+    bodyVarAsCallee_     = wasCallee;
     for (size_t i = 1; i < context->childCount(); i++) {
         auto child = context->child(i);
         if (child.isNode()) {
@@ -1943,6 +2091,15 @@ Value Builder::visitLoopExpr(cst::LoopExpr context) {
     node_ptr_t loopNode = createNodeAs<LoopExprLoad>(state, binders, stateTypes);
     setNodeTokenRangeByContext(loopNode, context);
     *loopNode << inits;
+    // The loop's states and the names its `for` head binds are in scope in the walked sequence,
+    // the conditions and the body: a body variable placed there connects its entries to them.
+    pushValueScope();
+    for (const Reference &stateRef : state) {
+        bindValueName(stateRef.ident());
+    }
+    for (const Reference &binder : binders) {
+        bindValueName(binder.ident());
+    }
     node_ptr_t sequence = createNodeAs<OptionalLoad>("Data");
     if (forClause) {
         setNodeTokenRangeByContext(sequence, forClause);
@@ -1966,6 +2123,7 @@ Value Builder::visitLoopExpr(cst::LoopExpr context) {
     }
     // The expression after `do`, read as the arm of an `if` is: always a block on the AST.
     *loopNode << any2node(visitBlockExpr(context->lastChild().node()));
+    popValueScope();
     return loopNode;
 }
 
@@ -2005,6 +2163,16 @@ Value Builder::visitEachExpr(cst::EachExpr context) {
         createNodeAs<EachExprLoad>(names, arrived, headPattern, byName, byDefined);
     setNodeTokenRangeByContext(eachNode, context);
     *eachNode << spaces;
+    // The names the head binds -- the leaves of its pattern and the `by` key -- are in scope in
+    // the filter, the body and the key's value: a body variable placed there connects its entries
+    // to them.
+    pushValueScope();
+    for (const Reference &name : names) {
+        bindValueName(name.ident());
+    }
+    if (byClause) {
+        bindValueName(byName);
+    }
     node_ptr_t condition = createNodeAs<OptionalLoad>("Data");
     if (const auto clause = context->get<cst::EachIf>()) {
         setNodeTokenRangeByContext(condition, clause);
@@ -2038,6 +2206,7 @@ Value Builder::visitEachExpr(cst::EachExpr context) {
         }
         *eachNode << key;
     }
+    popValueScope();
     LEAVE("EachExpr");
     return eachNode;
 }
@@ -2138,6 +2307,10 @@ Value Builder::visitBlockHeaded(syn::Node context, DataType type) {
     // writes itself -- the operators are of the module rather than items a list can be asked for,
     // so such an import does not answer this head.
     ensureGraphImport(context);
+    // The head's name is the block's root: it is in scope in the source expression and the body,
+    // so a body variable placed there connects an entry to it.
+    pushValueScope();
+    bindValueName(root.ident());
     // [0] the source the block is over. [1] the body: a StmtBlock whether the source wrote
     // statements or a single expression, as the arm of an `if` is. A head that lost a piece to a
     // syntax error is built with the pieces it kept.
@@ -2213,6 +2386,7 @@ Value Builder::visitBlockHeaded(syn::Node context, DataType type) {
             *node << any2node(visitType(writtenType));
         }
     }
+    popValueScope();
     LEAVE(kindName);
     return node;
 }

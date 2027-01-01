@@ -1467,11 +1467,20 @@ Type *Builder::matchTypeForRuleSet(
 
     Type *nodeType         = nullptr;
     Type *graphType        = nullptr;
+    Type *regionType       = nullptr;
     const auto handleTypes = [&]() {
         if (nodeType == nullptr) {
             nodeType  = lookupType(Reference("Node"), ast);
             graphType = lookupType(Reference("Graph"), ast);
         }
+    };
+    // The `Region` handle is asked for only where a body field reads it: a rule without a body
+    // formal does not make its module import the region handle.
+    const auto handleRegionType = [&]() -> Type * {
+        if (regionType == nullptr) {
+            regionType = lookupType(Reference("Region"), ast);
+        }
+        return regionType;
     };
     const auto recordOf = [&](const camel::parse::ast::RuleMatchShape &shape) -> Type * {
         handleTypes();
@@ -1482,6 +1491,11 @@ Type *Builder::matchTypeForRuleSet(
                 // A pack field holds the handles the run's members matched, one per member
                 // (`Node[]`, graph.cn.md 3.1); a zero-member run is the empty array.
                 fieldType = ArrayType::create(nodeType);
+            } else if (field.kind == camel::parse::ast::RuleFieldKind::Body) {
+                // A body variable is a handle of the region its code is: the field is a `Region`
+                // whatever the entries and value of the code are, generic or not (graph.cn.md
+                // 3.6, graph-editing design 2.2).
+                fieldType = handleRegionType();
             } else if (shape.generic) {
                 fieldType =
                     field.kind == camel::parse::ast::RuleFieldKind::Function ? graphType : nodeType;
@@ -1544,6 +1558,22 @@ void Builder::buildRuleMatchTypes(const AST::node_ptr_t &ast) {
     }
     if (!module_->importedSource(Reference("Node")) ||
         !module_->importedSource(Reference("Graph"))) {
+        return;
+    }
+    // A `Match` record whose rule declares a body formal holds a `Region` handle (graph.cn.md
+    // 3.6). A module that does not import the region handle cannot name that record: the record
+    // is not built here, and a mention of `Match<...>` in the module is answered where it stands
+    // -- an unresolved `Region` type -- instead of a build that stops with no diagnostic.
+    const auto hasBodyField = [](const camel::parse::ast::RuleMatchShape *shape) {
+        return std::any_of(
+            shape->fields.begin(),
+            shape->fields.end(),
+            [](const camel::parse::ast::RuleMatchField &field) {
+                return field.kind == camel::parse::ast::RuleFieldKind::Body;
+            });
+    };
+    if (std::any_of(shapes.begin(), shapes.end(), hasBodyField) &&
+        !module_->importedSource(Reference("Region"))) {
         return;
     }
     for (const camel::parse::ast::RuleMatchShape *shape : shapes) {

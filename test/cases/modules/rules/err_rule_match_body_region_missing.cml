@@ -1,0 +1,20 @@
+/**
+ * A module that names `Match<[r]>` for a rule with a body formal without importing `Region`: the
+ * body variable's field in the record is a `Region` handle, and the type mention is refused where
+ * it is written as an unresolved name, `Region`, rather than left to crash the compiler when the
+ * record is laid out.
+ */
+
+import { rewrite } from rewrite
+import { Graph, Node } from graph
+
+rule r(x: int, body e(s: int) => int) {
+    x + 0 => {
+        let s = x;
+        e
+    }
+}
+
+func run(f: (x: int) => int) => (x: int) => int {
+    return f->rewrite<[r], score: func (m: Match<[r]>) => int { 0 }> !! f
+}

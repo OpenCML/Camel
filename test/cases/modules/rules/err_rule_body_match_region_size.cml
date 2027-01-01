@@ -1,0 +1,15 @@
+/**
+ * The body variable's field in a `Match<[r]>` record is a `Region` handle, not a graph: the
+ * graph-reading `size` has no candidate for it, while a handle's own question (`region_kind`)
+ * applies. The score is read at the field's type and refused before the rule's declaration is
+ * reached (graph.cn.md 3.6, 3.7).
+ */
+
+import { rewrite } from rewrite
+import { Graph, Node, Region, size } from graph
+
+rule r(x: int, body e(s: int) => int) { x + 0 => x }
+
+func run(f: (x: int) => int) => (x: int) => int {
+    return f->rewrite<[r], score: func (m: Match<[r]>) => int { size(m.e) }> !! f
+}
