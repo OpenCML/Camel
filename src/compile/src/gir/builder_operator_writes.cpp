@@ -142,9 +142,6 @@ node_handle_t Builder::compoundAssignmentByRebinding(
     // `a`'s type as the operator of `a op b` sees it: the two are compared where the operator
     // is resolved, so the comparison asks about one and the same reading of the type.
     Type *target = valueTypeOf(normTypes[0]);
-    if (target == nullptr) {
-        return nullptr;
-    }
     const auto make = [&](GCT::node_ptr_t node) {
         node->setOrigin(gct->origin());
         return node;
@@ -190,7 +187,16 @@ node_handle_t Builder::compoundAssignmentByRebinding(
     } compoundGuard(inCompoundAssignment_);
     const node_handle_t plain = visitLinkNode(value);
     Type *result              = valueTypeOf(nodeTypeOf(plain));
-    if (result == nullptr || !target->assignableFrom(result)) {
+    // A compound write is the `a = a op b` assignment: the operator's value has to fit the place
+    // the write rebinds. The checker asked that of the type it read the target with -- the type a
+    // `var` holds -- and recorded the answer at the assignment; the builder reads it there and
+    // does not compare a second reading of the types (a `var`'s held type is open while its
+    // present value's shape is fixed, so the two readings can differ). Without such a record the
+    // group was asked here, and the answer is made here too.
+    const bool fits = recorded != nullptr ? recorded->resolution->compoundResultFitsTarget
+                                          : target != nullptr && result != nullptr &&
+                                                target->assignableFrom(result);
+    if (!fits) {
         return nullptr;
     }
     // The value the plain operator gave is named for the assignment, so that it is computed
