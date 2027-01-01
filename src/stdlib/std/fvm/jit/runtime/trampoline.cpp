@@ -82,31 +82,6 @@ class TailArgStorage {
     slot_t *data_ = nullptr;
 };
 
-inline void copyOperandsToBuffer(slot_t *dst, Frame *frame, const Bytecode &bc, size_t argsCnt) {
-    for (size_t i = 0; i < argsCnt; ++i) {
-        dst[i] = frame->get<slot_t>(bc.directCallSrcArgs()[i]);
-    }
-}
-
-inline void writeDirectCallArgsToFrame(
-    Frame *frame, data_arr_t dstSlots, data_arr_t argTypes, const slot_t *args, size_t argsCnt) {
-    GUARD(frame != nullptr, "JIT trampoline target frame is null.");
-    GUARD(argsCnt == dstSlots.size(), "JIT encoded direct-call layout is arity-mismatched.");
-    GUARD(
-        argTypes.size() == dstSlots.size(),
-        "JIT encoded direct-call layout has no declared type for every destination slot.");
-    for (size_t argIndex = 0; argIndex < argsCnt; ++argIndex) {
-        // The slot's declaration decides how the argument is written (rtdata/base.h,
-        // narrowSlotByType): a word the caller happened to hold is not the slot's value until it
-        // is the encoding the declaration names.
-        frame->set(
-            dstSlots[argIndex],
-            camel::runtime::formalSlotValue(
-                static_cast<camel::core::type::TypeCode>(argTypes[argIndex]),
-                args[argIndex]));
-    }
-}
-
 } // namespace
 
 // Comment normalized during runtime-graph refactor.

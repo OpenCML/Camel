@@ -536,7 +536,7 @@ class CmlPrinter {
     /// `:var/new` operand and the read, and only the variable's name says that. See `expression`.
     std::unordered_map<gc_node_ref_t, gc_node_ref_t> cellOfValue_;
     /// The cells the text has already written. The name of a variable means "the version the text
-    /// has written so far" (`materialiseRead` says the same for a read the text has not reached),
+    /// has written so far" (and so does a read the text has not reached),
     /// so after a write to the cell the value it was created with is no longer what the name reads.
     std::unordered_set<gc_node_ref_t> writtenCells_;
     /// A call of a function with `var` parameters, read back as the source wrote it. Such a
@@ -3714,47 +3714,6 @@ class CmlPrinter {
     ///
     /// No version number enters the text: the position of the `let` is what carries the order, and
     /// a printed program is a program -- it has to answer the same values, and it does.
-    /// Answers true when the read should be written by the generic statement logic as a `let`: the
-    /// source named it, and the variable's name would not say the version it reads.
-    bool materialiseRead(gc_node_ref_t ref) {
-
-        const auto inputs = graph_->normInputsOf(ref);
-        if (inputs.size() != 1) {
-            return false;
-        }
-        // The order edge to the write it must see past is what makes the read's version older than
-        // the text at the place the read stands. A read whose value path already carries that order
-        // (`n + 1` reading `n` before writing it) has no such edge, and the variable's name says
-        // it.
-        //
-        // An arm's or a loop body's nodes are in the block's own graph -- `controlOf` says which
-        // region lays them out, not which graph records their versions -- so a read inside an arm
-        // and the write it must see past are the same two nodes of the same graph as a read and a
-        // write of the block (verified on `arm_inner`: `N0C -> N10 [ORDER]`, both `controlOf` the
-        // PICK), and the same `recordWrite` wrote the edge. That is why this rule reads
-        // `orderUsersOf` and not "the read is in a region": the fact is one, and its spelling in
-        // the text is one: the `let` goes inside the arm where the read stands.
-        if (graph_->view().successors(ref, camel::graph::EdgeKind::Order).empty()) {
-            return false;
-        }
-        if (declared_.contains(ref)) {
-            return false;
-        }
-        if (!sourceName(ref).empty()) {
-            return true;
-        }
-        const camel::runtime::GCNode *node = graph_->node(ref);
-        const std::string name             = freshName();
-        declared_[ref]                     = name;
-        emit(
-            std::format(
-                "{}let {}{} = {}",
-                indent_,
-                name,
-                annotationOf(node->dataType()),
-                cellName(cellOf(inputs.front()))));
-        return false;
-    }
     void emitAssignment(gc_node_ref_t ref, std::string_view uri) {
         if (isRoot_) {
             fail(ref, "a top-level assignment");
@@ -3837,23 +3796,6 @@ class CmlPrinter {
         const std::string name = freshName();
         cells_[ref]            = name;
         return name;
-    }
-
-    /// The cell a read of `ref` reads. A write's product is the version of the variable it wrote
-    /// (`:op/assn*` returns this version's cell; design principles 2.1):
-    /// the cell a write stores into is that same variable, so a read whose data port is a write
-    /// reads the variable itself and is written with the variable's own name. Every other data port
-    /// is the cell it names, and one that has no name yet is named by `cellName` as before.
-    gc_node_ref_t cellReadBy(gc_node_ref_t ref) const {
-        const camel::runtime::GCNode *node = graph_->node(ref);
-        if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Oper) {
-            return ref;
-        }
-        if (!isAssignment(operOf(*graph_, ref))) {
-            return ref;
-        }
-        const auto inputs = graph_->normInputsOf(ref);
-        return inputs.empty() ? ref : inputs.front();
     }
 
     // ---- expressions ---------------------------------------------------------------------
