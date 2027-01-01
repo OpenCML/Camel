@@ -517,3 +517,7 @@
 
 ## 2027-01-01T21:40+08:00 1418 落 5cb0c6d242
 - `C-1216-1418`（lane-tools-cleanup）：批十九落 `5cb0c6d242`（p2 链 `152d6d528a`→1400 前的 1418 合并 `4516e6798d`）；vmap 分支对元组成员逐成员选、函数值成员按名拒；点名 9/9；`-Changed` 1577=868/1/703 NEW 0；AST 6801/0、guards 0、traces 0、merge-tree rc0。卡已关。
+## 2027-01-01T21:45+08:00 D-0101-42 开三卡：1431（建图器效应/可换序事实层，先交设计）、1432（命中无摘要收一处+计数）、1433（求导三判断收一处+functionLiftOperandOf 例）
+- **1431**（architecture，D-0101-42①）：建图器 `Builder::EffectAnalysis`（settleEffects/isEffectNode/writesForRegionOf/calleeIsFreelyArranged）与 `core.effects/nodeEffects/arrangeable` 两算；做：图建完由事实层答一次、顺序边按它落，删建图器走查与缓存；**先交设计**（递归/互递归次序、哪些现有顺序边会消失）；判据：打印/统计/建图同一份答案、净行数为负；排 855、863 后（两卡已落）。派 lane-tools-cleanup 先只读设计。
+- **1432**（frontend-dedup，D-0101-42②）：`effect_analysis.cpp` 两处"命中/占位且无摘要=读写一切"（~804 取资源处与 ~1455 isEffectNode）收一个函数两处都问；1370 落地后记录带摘要，加计数读数（命中程序里应为 0，非 0 即记录漏写按缺陷查）；排 1409 后（同文件）→ nvm-residual 1409 后接。
+- **1433**（defects，D-0101-42③）：1177/1123 已落，现开。求导三判断各收一处（①jvp knownFunctionValueInGraph + split resolveFunctionValueIn 合一，答值或 BIND；②jvp calleeCodeAt + split/vmap calleeGraphOf 三合一；③movingValuesOf 与 mayMove 合一、inlinedAnswerCallsOf 被特化覆盖的删）+ ④`functionLiftOperandOf` 只凭"一个函数操作数+结果类型=提升后"认 jvp 提升→先写用户同类型算子例，会给错数就先修（按声明事实认，不按名/不只按类型）并**立刻**报。判据：①②③各一处（附 grep）、净行数为负、④例进用例、求导计划点名四后端无新红。派 lane-fact-query（空槽，1408 等 1419/1411 期间接）。

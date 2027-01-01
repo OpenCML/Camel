@@ -1225,3 +1225,5 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **1367 裁 B**（lane-fmt）：按卡面严格——建图器只读记录、缺记录报内部错、`builder_control.cpp` 旧 `joinTypes` 删净；**不许回退旧合**（规则 30）。-Changed 152 红暴露检查器 coverage 缺口（edit/view/`!!` subject、match 成功臂调用、loop 状态、pipe-of-fallible、未声明返回泛型递归、match case-chain 每级后缀、static for 语句位）→ 逐项补记录；1367 排批二十二+；若超一天量列清单+估时，拆卡也不回退旧合。A/B 已报 DM（默认 B）。
 - **1398**：`84e226e351` 换底；`-Changed -Backends all` NEW 1 `callback.write_through_parameter_opt.prl` SIGABRT（`state/module.cpp:74 boxOf`）定位中（底/批十九落点对照）；非 1398 则属批新红、SIGABRT 434 前必认领。
 - **1370**（D-0101-41 写侧）：命中态绿、46/46 缓存 0 改写（见 module-cache 同日条）；写侧根因=declaration-only 覆盖全份。
+## 2027-01-01T21:45+08:00 D-0101-42 开 1433（求导三判断收一处 + functionLiftOperandOf 同类型算子例）
+- **1433**（defects）：见 architecture 同日条；派 lane-fact-query 空槽接（1408 等 1419/1411；④给错数先报）。1177（`b49e86a7ac`，批 63）与 1123（`4c0b0e7399`，批 47）均已落。
