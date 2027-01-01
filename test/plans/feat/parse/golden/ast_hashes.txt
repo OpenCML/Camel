@@ -2940,6 +2940,7 @@ f3155ad7468e0e86 ok test/cases/compile/transforms/pow_gradient_through_the_libra
 348e1d8439b1b42e ok test/cases/compile/transforms/recursion_not_in_tail_position.cml
 45e8d0633946deed ok test/cases/compile/transforms/recursion_refused_mutual.cml
 09a9c05b8464adca ok test/cases/compile/transforms/recursion_refused_two_calls.cml
+6a38a31f1167666a ok test/cases/compile/transforms/recursion_with_loop_gradient.cml
 d62a827719934717 ok test/cases/compile/transforms/refuse_each_arrived_jvp.cml
 78945f6932b9a75b ok test/cases/compile/transforms/refuse_each_arrived_vjp.cml
 de0fa91e1afc5d65 ok test/cases/compile/transforms/refuse_each_arrived_vmap.cml
@@ -3171,6 +3172,7 @@ c832d0fff1723709 ok test/cases/compile/type_packs/pack_taken_apart_empty.cml
 8363c67aac159c4f ok test/cases/compile/type_packs/tangent_space.cml
 4cb6b2457191c4cb ok test/cases/compile/type_packs/zip_not_array.cml
 eef9ca01c47a2e21 ok test/cases/compile/type_packs/zip_values.cml
+093bc086ecf1f2ba ok test/cases/compile/unit_graphs/shared_unit_programs.cml
 4272d05f34f0db3f ok test/cases/compile/unused_values/called_fallible.cml
 c2f6bf678f25ea48 ok test/cases/compile/unused_values/called_fallible_pipeline.cml
 be53d206a9f3ab13 ok test/cases/compile/unused_values/effect_body.cml
@@ -3908,6 +3910,7 @@ c431ae2cfd02949e ok test/cases/effects/uses_bracket_entries.cml
 da91f8af882205fa ok test/cases/effects/uses_function_entries.cml
 55fb0a67396d43bb ok test/cases/effects/uses_only_fs.cml
 76ebb75f82d1f322 ok test/cases/effects/uses_only_selectors.cml
+c06322a99dd649dd ok test/cases/effects/uses_star_reads_every_resource.cml
 845ec73c43a73faf ok test/cases/effects/uses_var_handle_writes_without_reading.cml
 cd84508756a5b0a5 ok test/cases/effects/var_parameter_write_outside_sync.cml
 f48d3799af823ada ok test/cases/effects/virtual_clock_past_and_negative_sleep.cml
@@ -5237,6 +5240,7 @@ b9a93bfb1ef08b52 ok test/cases/modules/rules/requires_nd.cml
 de957aab625aafeb ok test/cases/modules/rules/requires_nd_target.cml
 7e448a1bfdfb8414 ok test/cases/modules/rules/requires_target.cml
 26ab0a5e4eda8453 ok test/cases/modules/rules/rule_both_heads.cml
+c8dc1526b8ff98a1 ok test/cases/modules/rules/rule_decl_debug_counts.cml
 20e4fa7b0057d85c ok test/cases/modules/rules/rule_pack_fixed_law.cml
 0dc311231baf3833 ok test/cases/modules/rules/rule_pack_fixed_target.cml
 862c932f9490a84d ok test/cases/modules/rules/rule_rhs_closure.cml

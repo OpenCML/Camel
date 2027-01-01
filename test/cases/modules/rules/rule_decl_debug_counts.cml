@@ -1,0 +1,14 @@
+/**
+ * A rule with a pack parameter, declared and never applied: reading the rule's own parameter
+ * table is what this program exercises, and the run prints the value its function returns. The
+ * declaration is the rule `rule_pack_fixed_law.cml` applies, so it is not a test-only shape.
+ */
+import { NodeKind, kind, callee } from graph
+
+rule trim_middle::<...P, R>(first: int, ...xs: ...P, last: float, h: (first: int, ...P, last: float) => R) when kind(h) != NodeKind::Oper && callee(h) != null {
+    h(first, ...xs, last) => static h(first, ...xs, last)
+}
+
+func main() sync {
+    println(7)
+}

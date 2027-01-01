@@ -1616,6 +1616,14 @@ class EncodeSession {
             // A graph encoded without the graph it is written in (a function of a library
             // encoded on its own, camel/runtime/definitions.h) has no outer graph at runtime.
             auto *outerPrepared = findPreparedGraph(outer);
+            if (outerPrepared == nullptr && rootGraph_ != nullptr &&
+                rootGraph_->outerGraph() == nullptr) {
+                // A top-level graph's outer graph is its unit's top graph, which is no graph of
+                // any program and is not encoded: at the run the graph it is written in is the
+                // program's root, so its outer is the root of this encode. A program of its own
+                // whose root is not the program's root (a rule instance's sides) has none.
+                outerPrepared = findPreparedGraph(rootGraph_);
+            }
             CAMEL_LOG_INFO_S(
                 "GIREncode",
                 "Resolve outer graph for '{}': outer='{}' prepared={}.",

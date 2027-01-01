@@ -879,9 +879,13 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         if (!params) {
             return list;
         }
+        // The pairs come from `written`, a list this lambda only reads from: a node belongs to the
+        // container that lists it and to no other (tree.h, `operator<<`), so each pair is taken
+        // out of `written` before it is attached to `list` or `expanded`, and the type node a
+        // pack's expanded pair reuses is taken out of its pair before it is attached again.
         const node_ptr_t written = any2node(visitParentParams(params));
-        for (size_t i = 0; i < written->size(); ++i) {
-            const node_ptr_t pair          = written->at(i);
+        while (!written->empty()) {
+            const node_ptr_t pair          = written->takeAt(0);
             const auto named               = pair->loadAs<NamedPairLoad>();
             const std::string packTypeName = astPackTypeParam(pair);
             // A pack is the parameter table's rest form (`...xs: ...P`) or a parameter of a pack
@@ -896,7 +900,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
             expanded->load()->setTokenRange(pair->load()->tokenRange());
             expanded->load()->setOrigin(pair->load()->origin());
             if (!packTypeName.empty() && !pair->empty()) {
-                *expanded << pair->at(0);
+                *expanded << pair->takeAt(0);
             } else {
                 node_ptr_t node = createNodeAs<RefTypeLoad>(Reference("Node"));
                 setNodeTokenRangeByContext(node, context);

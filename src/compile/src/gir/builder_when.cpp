@@ -185,6 +185,9 @@ class Builder::ConditionContext {
           nodeScope_(builder.nodeScope_), graphScope_(builder.graphScope_),
           decoratedScope_(builder.decoratedScope_), templateScope_(builder.templateScope_),
           namespacePath_(builder.namespacePath_), usingFrames_(builder.usingFrames_) {
+        // What this condition's predicates instantiate answers the guard: it is detached, not a
+        // graph the program holds, wherever the condition is read from.
+        ++builder.conditionGuardDepth_;
         ModuleUnit *target = const_cast<ModuleUnit *>(contextUnit);
         if (target == nullptr && declaring != nullptr) {
             const auto found = builder.program_->units_.find(declaring->module.get());
@@ -229,6 +232,7 @@ class Builder::ConditionContext {
     }
 
     ~ConditionContext() {
+        --self_.conditionGuardDepth_;
         if (!active_) {
             return;
         }
@@ -259,8 +263,7 @@ class Builder::ConditionContext {
 };
 
 auto Builder::unitOfFunction(const compile_graph_ptr_t &graph) const -> const ModuleUnit * {
-    const auto owner = program_->rootSubGraphOwners_.find(graph.get());
-    return owner == program_->rootSubGraphOwners_.end() ? nullptr : owner->second;
+    return ownerUnitOfGraph(graph.get());
 }
 
 bool Builder::whenPredicateAmbiguous(const std::string &written, WhenResult &problem) {

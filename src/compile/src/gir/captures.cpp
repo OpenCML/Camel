@@ -37,16 +37,9 @@ using camel::compile::typecheck::CaptureCoverage;
 namespace camel::compile::gir {
 
 std::string Builder::captureNameOf(node_handle_t origin, const std::string &fallback) const {
-    auto it = program_->topLevelValues_.find(origin);
-    if (it == program_->topLevelValues_.end()) {
-        // The name table is keyed by the root's copy of the value (`spliceUnitTopGraphs`); a
-        // lookup that named the unit's own node still finds the value through the copy the latest
-        // splice made.
-        const auto copy = program_->topNodeRoots_.find(origin);
-        if (copy != program_->topNodeRoots_.end()) {
-            it = program_->topLevelValues_.find(copy->second);
-        }
-    }
+    // The table is keyed by the unit's own node of the top-level value: the node the shared tables
+    // name, in every program that shares the unit.
+    const auto it = program_->topLevelValues_.find(origin);
     if (it == program_->topLevelValues_.end()) {
         return fallback;
     }
@@ -74,25 +67,20 @@ node_handle_t Builder::captureInto(
     // whatever the outermost frame was otherwise. It is not `currGraph_`: a call site captures
     // on a callee's behalf while the builder stands in another graph (`linkCaptureSites`).
     DraftGraphBuilder *const capturingGraph = capturing != nullptr ? capturing : graph.get();
+    // A value of a unit's top level is one node in the unit's own top graph. The tables a unit
+    // shares name that node; the current program's root holds a copy of it. A capture the root
+    // makes binds the root's copy of the value; every other graph captures the unit's node, and
+    // the walk up ends at the unit's top graph (for a value of that unit) or at its root copy.
+    origin = canonicalTopNode(origin);
     if (nodeGraphOf(origin) == graph.get()) {
         return origin;
     }
-    // A value of a unit's top level is shared by every program: the shared tables name the unit's
-    // own node, and the copies a program made of it live in that program's root. A capture made
-    // while one program builds binds the value of the program being built -- the root's copy of
-    // this program, not the unit's node and not a copy another program's root made. A capture
-    // the build makes before the splice still names the unit's node; the splice maps it.
-    if (const auto top = canonicalTopNode(origin);
-        top != origin || program_->rootTopNodes_.contains(top)) {
-        origin = top;
-        if (const compile_graph_ptr_t &root = programAssembly().root;
-            root != nullptr && nodeGraphOf(top) != root.get()) {
-            for (const auto &[rootNode, unitNode] : program_->rootTopNodes_) {
-                if (unitNode == top && nodeGraphOf(rootNode) == root.get()) {
-                    origin = rootNode;
-                    break;
-                }
-            }
+    if (assembly_ != nullptr && assembly_->root != nullptr &&
+        graph.get() == assembly_->root.get()) {
+        const auto copy = assembly_->topNodeRoots.find(origin);
+        if (copy != assembly_->topNodeRoots.end() &&
+            nodeGraphOf(copy->second) == assembly_->root.get()) {
+            return copy->second;
         }
     }
     if (!name.empty()) {
@@ -105,77 +93,35 @@ node_handle_t Builder::captureInto(
             }
         }
     }
-    // The origin is a node of a graph that encloses this one (the root graph for a value of
-    // the top level of a module): the enclosing graphs between them capture it as well, so
-    // that whoever calls or makes the value of this graph can pass it on.
-    // The reading names the three graphs the walk had in hand, by name and by id. Five of this
-    // function's six callers hand it an origin taken from a table -- the call's written captures
-    // (`builder_operators.cpp`), a function value's captures (`builder_calls.cpp`),
-    // `capturedUsesOf` (`builder_diagnostics.cpp`), name resolution (`builder.cpp`),
-    // `linkCaptureSites` -- and ask no enclosure question first; only the name-lookup path
-    // (`builder_expr.cpp`, `RestFunctionNeedsExpansion`) walks the ancestors itself. So when one of
-    // the five meets a value its graph cannot reach, this report is everything a release build
-    // says, and a sentence without the graphs cannot be followed. Printed:
-    //   * the origin's graph -- where the captured node really lives;
-    //   * the *capturing* graph, `capturingGraph`, which is the graph the port had to be made in
-    //     and is *not* `currGraph_` when the caller captured on a callee's behalf;
-    //   * `graph` -- where the walk stopped, the one with no enclosing graph;
-    // and `currGraph_` as well, because when it differs from `capturingGraph` it names the code
-    // that asked. The ids are what a graph is looked up by in a build that prints nothing else:
-    // a name repeats (`__sync__`), an id does not.
-    // Every reading is safe here: `nodeGraphOf(origin)` was answered earlier in this call, so the
-    // handle names a live draft by the time this line is reached, and the node id lives in the
-    // handle rather than in the draft.
-    // The root is the program's top level: it has no enclosing graph to hand a capture on to.
-    // Its port stands for a value of a unit's top graph and the splice makes it a root node.
-    // A declaration check's graph is detached by design -- no owner, no subgraph link, no
-    // manifest row -- and no emitted graph reads it: the walk ends there too, and the port it
-    // makes stands for the captured value while the checked body is built and goes when the
-    // check does. The body the check builds, and the helper instances it carries (`jvp`'s lift,
-    // with the ruleset that lift names), read a top-level value of a module this way. The graph
-    // a parameter default is evaluated in is detached the same way: the value the declaration
-    // keeps is a datum (or the default is refused as not constant), the nodes are no graph of
-    // the program, and a default that names a top-level value reads it through a port of it.
+    // The origin is a node of a graph that encloses this one (a unit's top graph for a value of
+    // the unit's top level, the root for the program's): the enclosing graphs between them
+    // capture it as well, so that whoever calls or makes the value of this graph can pass it on.
+    // The walk ends at a graph with no outer graph: a unit's top graph (whose capture port the
+    // splice resolves to the program root's copy of the value) or the root itself. The root has
+    // no outer graph to hand a capture on to, and its top values are the copies the splice made;
+    // a value the root cannot reach this way is a capture error. A declaration check's graph and
+    // the graph a parameter default is evaluated in are detached by design -- no owner, no
+    // subgraph link, no manifest row -- and no emitted graph reads them: the walk ends there too,
+    // and the port it makes stands for the captured value while the checked body is built and
+    // goes when the check does.
     if (const compile_graph_ptr_t outer = graph->outerGraph(); outer != nullptr) {
         (void)captureInto(outer, origin, name, capturingGraph);
     } else {
-        std::string chain;
-        for (const DraftGraphBuilder *step = capturingGraph; step != nullptr;
-             step                          = step->outerGraph().get()) {
-            chain += std::format(
-                "{}'{}' (#{})",
-                program_->rootSubGraphOwners_.contains(const_cast<DraftGraphBuilder *>(step))
-                    ? "owned "
-                    : "",
-                step->name(),
-                static_cast<uint32_t>(step->graphId()));
-            if (step->outerGraph() != nullptr) {
-                chain += " -> ";
-            }
-        }
+        const DraftGraphBuilder *originGraph = nodeGraphOf(origin);
         GUARD(
-            graph.get() == programAssembly().root.get() || isDeclarationCheckGraph(graph) ||
-                graph == program_->defaultsGraph_,
+            isDeclarationCheckGraph(graph) || graph == program_->defaultsGraph_ ||
+                (isTopLevelGraph(graph.get()) && isTopLevelGraph(originGraph)),
             std::format(
                 "A captured value must belong to a graph that encloses the capturing one: node {} "
                 "of graph '{}' (#{}) is captured into graph '{}' (#{}), and the walk up from it "
-                "reached '{}' (#{}), which has no enclosing graph. The builder stands in graph "
-                "'{}' (#{}), and its program's root is '{}' (#{}). The chain: {}.",
+                "reached '{}' (#{}), which has no enclosing graph.",
                 nodeIdOf(origin),
-                nodeGraphOf(origin)->name(),
-                static_cast<uint32_t>(nodeGraphOf(origin)->graphId()),
+                originGraph->name(),
+                static_cast<uint32_t>(originGraph->graphId()),
                 capturingGraph->name(),
                 static_cast<uint32_t>(capturingGraph->graphId()),
                 graph->name(),
-                static_cast<uint32_t>(graph->graphId()),
-                currGraph_ != nullptr ? currGraph_->name() : std::string("<no current graph>"),
-                currGraph_ != nullptr ? static_cast<uint32_t>(currGraph_->graphId()) : 0u,
-                programAssembly().root != nullptr ? programAssembly().root->name()
-                                                  : std::string("<no root>"),
-                programAssembly().root != nullptr
-                    ? static_cast<uint32_t>(programAssembly().root->graphId())
-                    : 0u,
-                chain));
+                static_cast<uint32_t>(graph->graphId())));
     }
 
     const std::string shown = captureNameOf(origin, name.empty() ? originNames_[origin] : name);

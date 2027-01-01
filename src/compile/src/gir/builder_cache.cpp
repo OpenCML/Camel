@@ -859,21 +859,35 @@ void freezeSlotTypes(camel::runtime::GraphTransaction &transaction) {
 } // namespace
 
 std::vector<compile_graph_ptr_t>
-Builder::rootSubgraphsInProgram(const ProgramAssembly &assembly) const {
+Builder::programTopSubgraphs(const ProgramAssembly &assembly) const {
+    // The program's top-level graphs are the top-level graphs of the units it is made of, in
+    // unit order: a unit's top graph's children, which a top-level declaration, an instance and
+    // a rule side all hang from. The splice copies this list into the root's own child list at
+    // the time it runs; reading the units here as well names a graph a later build hung from a
+    // unit's top graph (an instance asked for while the entry call was built), which the root's
+    // snapshot does not hold. The root owns the list, no graph in it hangs from the root.
+    if (assembly.root == nullptr) {
+        return {};
+    }
     std::vector<compile_graph_ptr_t> graphs;
-    if (program_ == nullptr || assembly.root == nullptr) {
-        return graphs;
+    std::unordered_set<const DraftGraphBuilder *> taken;
+    const auto take = [&](const compile_graph_ptr_t &graph) {
+        if (graph != nullptr && taken.insert(graph.get()).second) {
+            graphs.push_back(graph);
+        }
+    };
+    if (program_ != nullptr) {
+        for (const ModuleUnit *unit : programUnits(assembly)) {
+            if (unit == nullptr || !unit->topGraph || unit->topGraph == assembly.root) {
+                continue;
+            }
+            for (const compile_graph_ptr_t &child : unit->topGraph->subGraphs()) {
+                take(child);
+            }
+        }
     }
     for (const compile_graph_ptr_t &graph : assembly.root->subGraphs()) {
-        if (graph == nullptr) {
-            continue;
-        }
-        const auto owner = program_->rootSubGraphOwners_.find(graph.get());
-        if (owner != program_->rootSubGraphOwners_.end() && owner->second != nullptr &&
-            !isProgramUnit(owner->second, assembly)) {
-            continue;
-        }
-        graphs.push_back(graph);
+        take(graph);
     }
     return graphs;
 }
@@ -1029,9 +1043,13 @@ std::vector<const DraftGraphBuilder *> Builder::ownedGraphs(const ModuleUnit &un
     if (program_ == nullptr) {
         return graphs;
     }
-    for (const auto &ownership : program_->rootSubGraphOwners_) {
-        if (ownership.first != nullptr && ownership.second == &unit) {
-            graphs.push_back(ownership.first);
+    // A unit's top-level graphs are the graphs hanging from its own top graph: the ownership is
+    // the outer link, and a graph hangs from the top graph of the unit that asked for it.
+    if (unit.topGraph != nullptr) {
+        for (const compile_graph_ptr_t &graph : unit.topGraph->subGraphs()) {
+            if (graph != nullptr) {
+                graphs.push_back(graph.get());
+            }
         }
     }
     std::sort(
@@ -1040,6 +1058,7 @@ std::vector<const DraftGraphBuilder *> Builder::ownedGraphs(const ModuleUnit &un
         [](const DraftGraphBuilder *a, const DraftGraphBuilder *b) {
             return graphNumber(a->graphId()) < graphNumber(b->graphId());
         });
+    graphs.erase(std::unique(graphs.begin(), graphs.end()), graphs.end());
     return graphs;
 }
 

@@ -2090,10 +2090,10 @@ Builder::BodyKey Builder::bodyKeyOf(const DraftGraphBuilder *graph) const {
     // The unit is part of the body's name for the reason `UnitGraphKey` is: a compile per unit
     // names each unit's graphs from that unit's own counter, so a body's id alone does not say
     // whose it is.
-    const auto owner = program_->rootSubGraphOwners_.find(const_cast<DraftGraphBuilder *>(graph));
+    const ModuleUnit *owner = ownerUnitOfGraph(graph);
     return BodyKey{
         false,
-        owner != program_->rootSubGraphOwners_.end() ? owner->second : currentUnit(),
+        owner != nullptr ? owner : currentUnit(),
         camel::runtime::toValue(graph->graphId())};
 }
 

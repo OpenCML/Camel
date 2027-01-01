@@ -2887,7 +2887,14 @@ struct JvpLift {
             if (shape.pair) {
                 Type *valueType   = nullptr;
                 Type *tangentType = nullptr;
-                if (info.terminalType != nullptr &&
+                // The record's terminal is one lifted state per loop state: a loop with one state
+                // keeps that state's pair, so its two members are the reader's value and tangent.
+                // A loop with several states keeps the tuple of their pairs -- for states that all
+                // pair, the same type as the pair of the state tuple lifted as a whole, but the
+                // other reading (state 0's pair where the whole value goes, state 1's pair where
+                // its tangent goes). Only the one-state record is read by its two members; with
+                // more states, each state's own pair is read out by `pairOfAggregateMembers`.
+                if (info.stateCount == 1 && info.terminalType != nullptr &&
                     (info.terminalType == shape.type || shape.type->equals(info.terminalType))) {
                     const auto *pair            = static_cast<const TupleType *>(shape.type);
                     valueType                   = const_cast<Type *>(pair->typeAt(0));
@@ -7135,6 +7142,47 @@ std::optional<bool> JvpLift::liftEach(
     return std::nullopt;
 }
 
+/// The function value `value` applies `first_with_as_param` to, or `kInvalidNodeRef` when `value`
+/// is not an application of it to one function. The wrapper only promotes a parameter; a reader
+/// that wants the function behind it (the lift's refusal place, a direct call of a closure, the
+/// split of a promoted code) asks here, and does not look the operator up by its name.
+gc_node_ref_t firstWithAsParamOperandOf(const rt::GCGraph &function, gc_node_ref_t value) {
+    if (value == rt::kInvalidNodeRef) {
+        return rt::kInvalidNodeRef;
+    }
+    const auto *const body = nodeBodyOrNull<rt::GCOperBody>(function, value);
+    if (body == nullptr ||
+        body->oper != camel::transforms::primalOperator(
+                          camel::transforms::LiftedOperatorKind::FirstWithAsParam)) {
+        return rt::kInvalidNodeRef;
+    }
+    const auto args = function.normInputsOf(value);
+    return args.size() == 1 ? args.front() : rt::kInvalidNodeRef;
+}
+
+/// Holds the function value `value` — a `::Function::create` whose reference the caller hands over
+/// — across `body`, then releases that reference and answers what `body` answered. Every site that
+/// makes a function value for a lift (create, hold, lift or run a primal kernel, release) holds it
+/// through here, so the hold and the release are written once.
+template <typename Body>
+auto heldFunction(::Function *value, const char *holdName, Body &&body) -> decltype(body(value)) {
+    mm::RootHandle root(mm::autoSpace(), value, value->graph()->funcType(), holdName);
+    auto result = body(root.getAs<::Function>());
+    root.getAs<::Function>()->releaseCount();
+    return result;
+}
+
+/// Lifts the function value `value` the lift itself made (`::Function::create`), held by a root
+/// through the lift's safepoints and released as the helper answers.
+JvpGraph liftCreatedFunction(
+    const camel::core::context::context_ptr_t &context, ::Function *value, std::ostream &os,
+    const camel::core::RuleFamily &family, bool movingCaptures, uint32_t movingWith,
+    const char *holdName) {
+    return heldFunction(value, holdName, [&](::Function *held) {
+        return buildJvpGraph(context, held, os, family, movingCaptures, movingWith);
+    });
+}
+
 std::optional<bool> JvpLift::liftOper(
     [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
     [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase) {
@@ -7188,19 +7236,13 @@ std::optional<bool> JvpLift::liftOper(
                 }
                 gc_node_ref_t inner = operands.front();
                 for (int depth = 0; depth < 3; ++depth) {
-                    const auto *const gb =
-                        nodeBodyOrNull<camel::runtime::GCOperBody>(function, inner);
-                    if (gb == nullptr) {
-                        break;
-                    }
-                    if (gb->oper == camel::transforms::primalOperator(
-                                        camel::transforms::LiftedOperatorKind::FirstWithAsParam)) {
-                        const auto args = function.normInputsOf(inner);
-                        if (args.size() != 1) {
-                            break;
-                        }
-                        inner = args.front();
+                    const gc_node_ref_t promoted = firstWithAsParamOperandOf(function, inner);
+                    if (promoted != rt::kInvalidNodeRef) {
+                        inner = promoted;
                         continue;
+                    }
+                    if (nodeBodyOrNull<rt::GCOperBody>(function, inner) == nullptr) {
+                        break;
                     }
                     const rt::GCGraph *const wrapper = calleeCodeAt(inner);
                     if (wrapper == nullptr || !liftLeavesTransformWrapper(*wrapper)) {
@@ -7464,22 +7506,14 @@ std::optional<bool> JvpLift::liftOper(
                         // forward already carries the directions beside the values and is lifted
                         // with its captures standing still (`pairedCaptureDirectionsOf`).
                         const bool movingForward = captureNodes.size() != forwardClosure->size();
-                        const JvpGraph liftedForward = [&]() {
-                            mm::RootHandle root(
-                                mm::autoSpace(),
-                                forwardValue,
-                                forwardValue->graph()->funcType(),
-                                "transforms.jvp.split_forward");
-                            JvpGraph built = buildJvpGraph(
-                                context,
-                                root.getAs<::Function>(),
-                                os,
-                                state.family,
-                                movingForward,
-                                0);
-                            root.getAs<::Function>()->releaseCount();
-                            return built;
-                        }();
+                        const JvpGraph liftedForward = liftCreatedFunction(
+                            context,
+                            forwardValue,
+                            os,
+                            state.family,
+                            movingForward,
+                            0,
+                            "transforms.jvp.split_forward");
                         if (liftedForward.graph == nullptr &&
                             carryNestedRefusal(liftedForward.stop)) {
                             return false;
@@ -7588,15 +7622,8 @@ std::optional<bool> JvpLift::liftOper(
                     // A transform applied to a function value: the value carrying the transform's
                     // argument, with `first_with_as_param` unwrapped where it wraps the binding.
                     const auto appliedFunctionNode = [&](gc_node_ref_t g) -> gc_node_ref_t {
-                        if (const auto *wrapper = function.nodeBodyAs<rt::GCOperBody>(g);
-                            wrapper != nullptr &&
-                            wrapper->uri() == "transforms:first_with_as_param") {
-                            const auto inner = function.normInputsOf(g);
-                            if (inner.size() == 1) {
-                                return inner.front();
-                            }
-                        }
-                        return g;
+                        const gc_node_ref_t promoted = firstWithAsParamOperandOf(function, g);
+                        return promoted != rt::kInvalidNodeRef ? promoted : g;
                     };
                     const auto appliedFunctionBinding =
                         [&](gc_node_ref_t g) -> std::optional<rt::BindPayload> {
@@ -7632,22 +7659,14 @@ std::optional<bool> JvpLift::liftOper(
                             gCode->closureTupleType(),
                             mm::autoSpace(),
                             gOwner->enclosingTable(gCode));
-                        const JvpGraph sourceLift = [&]() {
-                            mm::RootHandle root(
-                                mm::autoSpace(),
-                                gValue,
-                                gValue->graph()->funcType(),
-                                "transforms.jvp.split_source_closure");
-                            JvpGraph built = buildJvpGraph(
-                                context,
-                                root.getAs<::Function>(),
-                                os,
-                                state.family,
-                                true,
-                                0);
-                            root.getAs<::Function>()->releaseCount();
-                            return built;
-                        }();
+                        const JvpGraph sourceLift = liftCreatedFunction(
+                            context,
+                            gValue,
+                            os,
+                            state.family,
+                            true,
+                            0,
+                            "transforms.jvp.split_source_closure");
                         if (sourceLift.graph == nullptr && carryNestedRefusal(sourceLift.stop)) {
                             return false;
                         }
@@ -7687,39 +7706,27 @@ std::optional<bool> JvpLift::liftOper(
                         for (size_t i = 0; i < gCaptures.size(); ++i) {
                             original->tuple()->set<slot_t>(i, 0, closureType);
                         }
-                        ::Function *applied = nullptr;
-                        {
-                            mm::RootHandle root(
-                                mm::autoSpace(),
-                                original,
-                                original->graph()->funcType(),
-                                "transforms.jvp.split_first_with_as_param");
-                            SplitOneOperandView view(
-                                camel::core::rtdata::toSlot<::Function *>(root.getAs<::Function>()),
-                                original->graph()->funcType());
-                            applied = camel::core::rtdata::fromSlot<::Function *>(
-                                primal(view, view, *context));
-                            root.getAs<::Function>()->releaseCount();
-                        }
+                        ::Function *applied = heldFunction(
+                            original,
+                            "transforms.jvp.split_first_with_as_param",
+                            [&](::Function *held) {
+                                SplitOneOperandView view(
+                                    camel::core::rtdata::toSlot<::Function *>(held),
+                                    held->graph()->funcType());
+                                return camel::core::rtdata::fromSlot<::Function *>(
+                                    primal(view, view, *context));
+                            });
                         if (applied == nullptr || applied->graph() == nullptr) {
                             return false;
                         }
-                        JvpGraph lifted;
-                        {
-                            mm::RootHandle root(
-                                mm::autoSpace(),
-                                applied,
-                                applied->graph()->funcType(),
-                                "transforms.jvp.split_first_with_as_param");
-                            lifted = buildJvpGraph(
-                                context,
-                                root.getAs<::Function>(),
-                                os,
-                                state.family,
-                                true,
-                                0);
-                            root.getAs<::Function>()->releaseCount();
-                        }
+                        const JvpGraph lifted = liftCreatedFunction(
+                            context,
+                            applied,
+                            os,
+                            state.family,
+                            true,
+                            0,
+                            "transforms.jvp.split_first_with_as_param");
                         if (lifted.graph == nullptr && carryNestedRefusal(lifted.stop)) {
                             return false;
                         }
@@ -7776,22 +7783,14 @@ std::optional<bool> JvpLift::liftOper(
                                                     empty,
                                                     mm::autoSpace(),
                                                     gOwner->enclosingTable(gCode));
-                                                const JvpGraph sourceLift = [&]() {
-                                                    mm::RootHandle root(
-                                                        mm::autoSpace(),
-                                                        gValue,
-                                                        gValue->graph()->funcType(),
-                                                        "transforms.jvp.split_source");
-                                                    JvpGraph built = buildJvpGraph(
-                                                        context,
-                                                        root.getAs<::Function>(),
-                                                        os,
-                                                        state.family,
-                                                        false,
-                                                        0);
-                                                    root.getAs<::Function>()->releaseCount();
-                                                    return built;
-                                                }();
+                                                const JvpGraph sourceLift = liftCreatedFunction(
+                                                    context,
+                                                    gValue,
+                                                    os,
+                                                    state.family,
+                                                    false,
+                                                    0,
+                                                    "transforms.jvp.split_source");
                                                 if (sourceLift.graph == nullptr &&
                                                     carryNestedRefusal(sourceLift.stop)) {
                                                     return false;
@@ -7881,23 +7880,14 @@ std::optional<bool> JvpLift::liftOper(
                                                         camel::runtime::holderTableOf(
                                                             *program,
                                                             graph));
-                                                    const auto liftBound = [&]() {
-                                                        mm::RootHandle root(
-                                                            mm::autoSpace(),
-                                                            value,
-                                                            value->graph()->funcType(),
-                                                            "transforms.jvp.known_closure");
-                                                        JvpGraph built = buildJvpGraph(
-                                                            context,
-                                                            root.getAs<::Function>(),
-                                                            os,
-                                                            state.family,
-                                                            false,
-                                                            0);
-                                                        root.getAs<::Function>()->releaseCount();
-                                                        return built;
-                                                    };
-                                                    sourceLift = liftBound();
+                                                    sourceLift = liftCreatedFunction(
+                                                        context,
+                                                        value,
+                                                        os,
+                                                        state.family,
+                                                        false,
+                                                        0,
+                                                        "transforms.jvp.known_closure");
                                                 }
                                             }
                                         }
@@ -7938,22 +7928,14 @@ std::optional<bool> JvpLift::liftOper(
                                                     empty,
                                                     mm::autoSpace(),
                                                     gOwner->enclosingTable(gCode));
-                                                const JvpGraph sourceLift = [&]() {
-                                                    mm::RootHandle root(
-                                                        mm::autoSpace(),
-                                                        gValue,
-                                                        gValue->graph()->funcType(),
-                                                        "transforms.jvp.split_jsource");
-                                                    JvpGraph built = buildJvpGraph(
-                                                        context,
-                                                        root.getAs<::Function>(),
-                                                        os,
-                                                        state.family,
-                                                        false,
-                                                        0);
-                                                    root.getAs<::Function>()->releaseCount();
-                                                    return built;
-                                                }();
+                                                const JvpGraph sourceLift = liftCreatedFunction(
+                                                    context,
+                                                    gValue,
+                                                    os,
+                                                    state.family,
+                                                    false,
+                                                    0,
+                                                    "transforms.jvp.split_jsource");
                                                 if (sourceLift.graph == nullptr &&
                                                     carryNestedRefusal(sourceLift.stop)) {
                                                     return std::optional<bool>(false);
@@ -7987,14 +7969,9 @@ std::optional<bool> JvpLift::liftOper(
                                             const std::vector<gc_node_ref_t> captureNodes =
                                                 liftedCaptureNodesOf(
                                                     appliedFunctionNode(args.front()));
-                                            const bool firstAsParam = [&]() {
-                                                const auto *wrapper =
-                                                    function.nodeBodyAs<rt::GCOperBody>(
-                                                        args.front());
-                                                return wrapper != nullptr &&
-                                                       wrapper->uri() ==
-                                                           "transforms:first_with_as_param";
-                                            }();
+                                            const bool firstAsParam =
+                                                firstWithAsParamOperandOf(function, args.front()) !=
+                                                rt::kInvalidNodeRef;
                                             emitted = firstAsParam ? splitFirstWithAsParamLift(
                                                                          gCode,
                                                                          gOwner,
@@ -8079,15 +8056,9 @@ std::optional<bool> JvpLift::liftOper(
                         return false;
                     }
                     gc_node_ref_t g = args.front();
-                    if (const auto *gb = function.nodeBodyAs<rt::GCOperBody>(g);
-                        gb != nullptr &&
-                        gb->oper == camel::transforms::primalOperator(
-                                        camel::transforms::LiftedOperatorKind::FirstWithAsParam)) {
-                        const auto inner = function.normInputsOf(g);
-                        if (inner.size() != 1) {
-                            return false;
-                        }
-                        g = inner.front();
+                    if (const gc_node_ref_t promoted = firstWithAsParamOperandOf(function, g);
+                        promoted != rt::kInvalidNodeRef) {
+                        g = promoted;
                     }
                     const auto bound = rt::bindOf(function, g);
                     return bound.has_value() && !bound->captures.empty();
@@ -10752,14 +10723,7 @@ std::optional<JvpGraph> specializeKnownFunctionCallsBeforeLift(
         specializedGraph,
         camel::core::mm::autoSpace(),
         camel::runtime::holderTableOf(*specializedProgram, specializedGraph));
-    camel::core::mm::RootHandle root(
-        camel::core::mm::autoSpace(),
-        specializedFunction,
-        specializedFunction->graph()->funcType(),
-        "transforms.jvp.specialized_function");
-    JvpGraph built = liftPrepared(root.getAs<::Function>());
-    root.getAs<::Function>()->releaseCount();
-    return built;
+    return heldFunction(specializedFunction, "transforms.jvp.specialized_function", liftPrepared);
 }
 
 } // namespace
