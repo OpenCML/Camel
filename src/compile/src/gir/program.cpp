@@ -2321,16 +2321,15 @@ Builder::ProgramAssembly &Builder::assembleProgram(
         assembly.entryFunction = *entryFunction;
     }
     UnitContext context(*this, entryUnit);
-    // The captures a call in a top graph is still owed are linked there first: the root holds
-    // copies of those nodes, made after the link, so a late capture or a reordered `with` input
-    // is in the copied node.
-    linkCaptureSites();
     // The top graphs are copies of the units' top-level nodes: the root is the program's top
     // graph, no unit's. They are copied in unit order (imports first, the entry last), so a
-    // reference to a top value of another unit meets that unit's root node.
+    // reference to a top value of another unit meets that unit's root node. Each group linked
+    // its captures when it was built, before its top graph was copied here.
     spliceUnitTopGraphs(spliceUnits);
     if (callEntry) {
         buildEntryCall(entryFunction, expected, problem);
+        // The entry call may pass captures through calls of the entry's group: its own sites are
+        // linked here, after the call that made them exists.
         linkCaptureSites();
     }
     return assembly;
@@ -2435,12 +2434,24 @@ bool Builder::buildUnits(
         order.insert(order.end(), group.begin(), group.end());
     }
     // A group is the unit whose bodies are measured together: the summary a graph publishes is
-    // read only by a caller outside its group, never by one still measuring alongside it.
-    effects().unitGroupOf_.clear();
-    effects().unitFootprints_.clear();
+    // read only by a caller outside its group, never by one still measuring alongside it. One
+    // member leads the group and holds its one effect analysis; every member names that leader.
+    program_->groupLeaders_.clear();
+    program_->groupLeaders_.reserve(groups.size());
+    for (const auto &group : groups) {
+        ModuleUnit *leader  = group.front();
+        leader->groupLeader = leader;
+        leader->effects     = std::make_unique<EffectAnalysis>(*program_);
+        program_->groupLeaders_.push_back(leader);
+        for (ModuleUnit *unit : group) {
+            unit->groupLeader = leader;
+        }
+    }
+    program_->unitGroupOf_.clear();
+    program_->unitFootprints_.clear();
     for (std::size_t index = 0; index < groups.size(); ++index) {
         for (ModuleUnit *unit : groups[index]) {
-            effects().unitGroupOf_[unit] = index;
+            program_->unitGroupOf_[unit] = index;
         }
     }
 
@@ -2517,7 +2528,7 @@ bool Builder::buildUnits(
     // A group is one unit: every member's bodies are built before the group's inferred resources
     // are published and its record is taken, so a measurement that closes over a cycle of modules
     // reads the whole cycle. A member served from its record has no bodies to publish or record.
-    effects().setBodies({});
+    builderFor(entry).effects().setBodies({});
     for (const auto &group : groups) {
         std::vector<ModuleUnit *> sourceUnits;
         for (ModuleUnit *unit : group) {
@@ -2529,18 +2540,25 @@ bool Builder::buildUnits(
                 sourceUnits.push_back(unit);
             }
         }
-        if (sourceUnits.empty()) {
-            continue;
+        if (!sourceUnits.empty()) {
+            builderFor(*group.front()).effects().setBodies(group);
+            for (ModuleUnit *unit : sourceUnits) {
+                Builder &unitBuilder = builderFor(*unit);
+                GuardScope guardScope(unitBuilder);
+                TagScope tagScope(unitBuilder);
+                ResourceConflictScope conflictScope(unitBuilder);
+                UnitContext context(unitBuilder, *unit);
+                unitBuilder.effects().withHost(unitBuilder).publishInferredResources(*unit);
+                unitBuilder.finishUnitCache(*unit);
+            }
         }
-        effects().setBodies(group);
-        for (ModuleUnit *unit : sourceUnits) {
-            Builder &unitBuilder = builderFor(*unit);
-            GuardScope guardScope(unitBuilder);
-            TagScope tagScope(unitBuilder);
-            ResourceConflictScope conflictScope(unitBuilder);
-            UnitContext context(unitBuilder, *unit);
-            unitBuilder.effects().withHost(unitBuilder).publishInferredResources(*unit);
-            unitBuilder.finishUnitCache(*unit);
+        // The captures this group's calls and function values still owe are linked here, once
+        // the group's bodies are built: every callee they can name is in this group or an
+        // earlier one, and the entry call's captures are linked after it is built.
+        if (std::none_of(group.begin(), group.end(), inError)) {
+            Builder &groupBuilder = builderFor(*group.front());
+            UnitContext groupContext(groupBuilder, *group.front());
+            groupBuilder.linkCaptureSites();
         }
     }
     bool ok = std::none_of(spliceUnits.begin(), spliceUnits.end(), inError);
@@ -2576,13 +2594,16 @@ bool Builder::buildUnits(
     // its group's, read over the bodies of its member modules: they run here, where every body
     // of the group has its measurement. Link only wires captures and makes the entry call.
     if (ok) {
-        UnitContext context(*this, entry);
         for (const auto &group : groups) {
-            effects().setBodies(group);
-            effects().withHost(*this);
-            layRegionWriteEdges(group);
-            effects().withHost(*this).settleEffects();
-            orderEffectsOnOneResource(group);
+            ModuleUnit *leader    = group.front();
+            Builder &groupBuilder = builderFor(*leader);
+            UnitContext groupContext(groupBuilder, *leader);
+            EffectAnalysis &groupEffects = groupBuilder.effects();
+            groupEffects.setBodies(group);
+            groupEffects.withHost(groupBuilder);
+            groupBuilder.layRegionWriteEdges(group);
+            groupEffects.withHost(groupBuilder).settleEffects();
+            groupBuilder.orderEffectsOnOneResource(group);
             for (ModuleUnit *unit : group) {
                 // The unit's graphs answer for it once its effects have settled: every later
                 // group reads the summary, and this one takes it where the bodies were built.
@@ -2592,7 +2613,6 @@ bool Builder::buildUnits(
                 ResourceConflictScope conflictScope(unitBuilder);
                 UnitContext context(unitBuilder, *unit);
                 unitBuilder.effects().withHost(unitBuilder).recordUnitFootprints(*unit);
-                unitBuilder.effects().withHost(*this);
             }
             for (ModuleUnit *unit : group) {
                 // A unit's diagnostics, bodies and per-build readings are its builder's: run the

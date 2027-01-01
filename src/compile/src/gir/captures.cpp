@@ -9,8 +9,9 @@
  * node of the root graph, so every function of every module can capture it. Where a graph is
  * called directly (a FUNC node), the caller passes each capture of the callee as a With
  * input; where it becomes a function value, the captures are filled into the value. A capture
- * the callee takes after the call or the value was made is added to the call or the value at
- * the link step (`linkCaptureSites`), in the same least fixpoint. In every case the caller
+ * the callee takes after the call or the value was made is added to the call or the value when
+ * the component's sites are linked (`linkCaptureSites`), in the same least fixpoint. In every
+ * case the caller
  * supplies the value of the same origin as the caller sees it, which may give the caller a
  * capture port of its own: captures travel up the call chain to the graph the value is computed
  * in, the root graph for a top-level value. A graph a declaration check builds is detached from
@@ -262,7 +263,7 @@ void Builder::addCaptureSite(node_handle_t call, const compile_graph_ptr_t &call
         linkNodes(LinkType::With, captureValueOf(value), call);
         ++site.linked;
     }
-    captureSites_.push_back(std::move(site));
+    captureSites().push_back(std::move(site));
 }
 
 void Builder::linkCaptureSites() {
@@ -274,7 +275,7 @@ void Builder::linkCaptureSites() {
     // (captureWriteMaskOf reads the written versions out of the same one). Placed once, before
     // anything reads these inputs: the link step is the last thing the build does before the
     // resource and linearity passes run.
-    for (CaptureSite &site : captureSites_) {
+    for (CaptureSite &site : captureSites()) {
         if (site.placed) {
             continue;
         }
@@ -337,7 +338,7 @@ void Builder::linkCaptureSites() {
     // passes on.
     for (bool changed = true; changed;) {
         changed = false;
-        for (CaptureSite &site : captureSites_) {
+        for (CaptureSite &site : captureSites()) {
             const std::vector<CapturedValue> captured = capturedValues_[site.callee.get()];
             for (size_t k = site.linked; k < captured.size(); ++k) {
                 const size_t before = capturedValues_[site.caller.get()].size();
@@ -355,7 +356,7 @@ void Builder::linkCaptureSites() {
                 ++site.linked;
             }
         }
-        for (ValueSite &site : valueSites_) {
+        for (ValueSite &site : valueSites()) {
             const std::vector<CapturedValue> captured = capturedValues_[site.target.get()];
             if (site.linked >= captured.size()) {
                 continue;
@@ -415,7 +416,7 @@ void Builder::linkCaptureSites() {
     // start, so that a capture arriving later could be added to it. One that still has none has
     // no closure to hold: it is the static function constant it would have been, and the old
     // node's uses are the constant's.
-    for (ValueSite &site : valueSites_) {
+    for (ValueSite &site : valueSites()) {
         if (site.constant || site.linked != 0) {
             continue;
         }
@@ -560,16 +561,18 @@ void Builder::pruneUnusedCaptures(const compile_graph_ptr_t &graph) {
             kept.begin() + static_cast<std::ptrdiff_t>(std::min(linked, kept.size())),
             uint8_t{1}));
     };
-    for (CaptureSite &site : captureSites_) {
-        if (site.callee.get() == graph.get() && site.linked != 0) {
-            site.linked = remainingBefore(site.linked);
+    forEachGroupCaptures([&](GroupCaptures &group) {
+        for (CaptureSite &site : group.sites) {
+            if (site.callee.get() == graph.get() && site.linked != 0) {
+                site.linked = remainingBefore(site.linked);
+            }
         }
-    }
-    for (ValueSite &site : valueSites_) {
-        if (site.target.get() == graph.get() && site.linked != 0) {
-            site.linked = remainingBefore(site.linked);
+        for (ValueSite &site : group.values) {
+            if (site.target.get() == graph.get() && site.linked != 0) {
+                site.linked = remainingBefore(site.linked);
+            }
         }
-    }
+    });
 }
 
 bool Builder::decoratedBlockGraph(const compile_graph_ptr_t &graph) const {
