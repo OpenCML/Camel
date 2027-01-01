@@ -73,16 +73,6 @@ do = "来自 786 盘点：macro/eval.cpp 的 NodePolicy::onShaped 直调 runShap
 done = "例开计数核对结论明确（提前归零修到无，或写明走不到并关卡）；经 786 同一入口不另写；guards/AST/traces；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1436"
-do = "`--gc kind=count --gc-check counts` 在 loop_collect_copy 四后端退出 SIGSEGV（stdout 已出完；plain `--gc kind=count` 4/4 PASS；旧保留 650fb5acd4 同崩，checkCountsAtExit→markPhase→markObject）→ 既有、非 1422 引入。"
-done = "定位并修：--gc kind=count --gc-check counts 四后端退出正常（loop_collect_copy 四后端）；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1453"
-do = "计数线余留：`opt::cse`（two_loops_lang_cse）count leak=1（`--gc kind=count --gc-check counts`；**在 1436 落点上**；f975 无 1436 时 nvm 5/无遍 4）；归计数线，默认切换前清零。"
-done = "例先红后绿；四后端 counts 0/0；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
-
-[[card]]
 id = "C-1216-1454"
 do = "计数线余留：`fvm_and_full_pipeline` count leak=76（含 ArraySlots，**在 1436 落点上**）；归计数线，默认切换前清零；先定位是 CSE 还是流水线哪处。"
 done = "例先红后绿；四后端 counts 0/0；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"

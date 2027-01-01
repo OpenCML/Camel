@@ -538,3 +538,6 @@
 - 裁：1453/1454 都是"在 1436 落点上"的余留（卡面已改）；c1b 先以 `28b2ca9b3d` 复现 leak=1 定位；**最终交回按 1436 落点 rebase、把这笔 cherry-pick 掉**（1436 先落，1453 后落）；交回里写明基与依赖。
 ## 2027-01-02T02:00+08:00 c1b：1453 定位=exec_plan 可失败链/PICK 尾臂 kept-arm release 漏 1 Tuple（非 CSE 逻辑）
 - 发现：`opt::cse` = `f->saturate<[]>->extract<nodes>`；在**返回 `F!` 的函数**里这条可失败链漏 1 个 Tuple；`saturate`/`extract` 单用或 `saturate->saturate` 也只漏链的中间 `saturate` Result；main 直链或 infallible 函数 `!!` 后不漏。f975 上 `cse_subject.cml`（无循环）`opt::cse` leak=1、`std::cxx::cse` 0、`rewrite::extract` 单跑 0；gdb 看漏的是 `saturate` 的 Result Tuple；`test::plan_refs` 该值 `kept 1`、PICK 尾臂未选时未见 arm release → 疑 exec_plan 尾 PICK 的 kept-arm release 漏（值被 `tag_is_error`/`tag_error_value` 先读、同时作 error arm）。**归 1453（就是这张卡的 leak=1 根因，不另开卡）**；继续修；1454 随后重测。**1453 交回按 1436 落点 rebase 掉 `28b2ca9b3d` 那笔 cherry-pick**。
+## 2027-01-02T01:45+08:00 关卡 C-1216-1436（ffcc47ca7b）：批二十三落 ffcc47ca7b（merge lane/C-1216-1436-count-gc-exit）；交回读数齐、NEW 0
+
+## 2027-01-02T01:45+08:00 关卡 C-1216-1453（cfb035b1f5）：批二十四落 cfb035b1f5（merge lane/C-1216-1453-cse-count-leak）；交回读数齐、NEW 0
