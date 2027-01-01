@@ -1,0 +1,29 @@
+id = "compile.module_cache_record_canonicality"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "Two programs that both import `graph`, one declaring the rules of `rulesets.transpose` and one importing `vjp`, write cache containers on `std::nvm` and `std::fvm`: the four `graph` containers are byte for byte the same, every unit the runs share has the same record and the same body once a generated graph's name is read as `__g_#__`, the rule-declaring unit `jvp`, which the `vjp` entry reaches, carries no instance graph, and each warm run hits the units its entry wrote and leaves the containers as they were."
+build = ["release"]
+
+# The case is `test/tools/module-cache-record-canonicality.test.mjs`; it builds its two entries
+# itself. The record is the unit's own: the block writes no process-local region origin (the origin
+# column is 0 and the body carries the region origins as its own list), the node attribute column
+# and a region's attr record index the block's attribute-set table instead of holding the writing
+# process's interned set number (format version 3.7), and the unit body writes only the graphs its
+# declared graphs reach -- the declared graphs and the instances of its own generic functions they
+# need -- so another program's instances stay in that program. The `transpose` entry writes `graph`
+# and `transpose`; the `vjp` entry also writes `jvp`, whose declared rules no graph of the entry
+# instantiates. A generated graph's name still counts the graphs its run built before it
+# (`__g_517__`), which is why the bodies are compared with that counter written as `__g_#__`;
+# everything else in a shared container is the same.
+
+[[tests]]
+name = "record_canonicality.cold_and_warm"
+desc = "the four `graph` containers the two entries wrote on the two back ends are byte for byte the same; every unit the runs share has the same record and body (the body after a generated graph's counter is read as `__g_#__`; `jvp` is compared between the two `vjp` runs); `jvp` carries no instance graph; each warm run hits the units its entry wrote without a miss and leaves every container unchanged"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-record-canonicality.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-record-canonicality: ok"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 1800000
