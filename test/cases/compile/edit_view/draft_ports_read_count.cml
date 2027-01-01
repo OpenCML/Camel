@@ -1,0 +1,23 @@
+// `d.ports` is the list of ordinary parameter ports `params(d)` answers. The block reads its
+// length and hands that number out as the new return, so a caller sees the draft's port count.
+import { add_constant } from graph
+
+func sub(x: int, y: int) => int {
+    return x - y
+}
+
+func counted(f: (x: int, y: int) => int) => ((x: int, y: int) => int)! {
+    let g = edit d from f => ((x: int, y: int) => int) {
+        let n = len(d.ports)
+        let c = add_constant(d, n)
+        d.exit = c
+    }
+    return g
+}
+
+func main() sync {
+    println(match counted(sub) {
+        case error e => `[ports-read] refused: ${e}`
+        case h => `[ports-read] ${h(5, 3)}`
+    })
+}

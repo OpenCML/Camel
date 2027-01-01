@@ -1,0 +1,22 @@
+// `d.exit = c` makes `c` the node the draft returns: the constant the block adds is what the
+// committed function answers, not what the opened body computed.
+import { add_constant } from graph
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func replaced(f: (x: int) => int) => ((x: int) => int)! {
+    let g = edit d from f {
+        let c = add_constant(d, 41)
+        d.exit = c
+    }
+    return g
+}
+
+func main() sync {
+    println(match replaced(inc) {
+        case error e => `[exit-write] refused: ${e}`
+        case h => `[exit-write] ${h(5)}`
+    })
+}

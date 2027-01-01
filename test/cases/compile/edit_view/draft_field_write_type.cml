@@ -1,0 +1,19 @@
+// `d.exit` holds a node: writing an `int` to it is refused where the value is checked, and the
+// refusal names the field's own type.
+func inc(x: int) => int {
+    return x + 1
+}
+
+func edited(f: (x: int) => int) => ((x: int) => int)! {
+    let g = edit d from f {
+        d.exit = 1
+    }
+    return g
+}
+
+func main() sync {
+    println(match edited(inc) {
+        case error e => `[write-type] refused: ${e}`
+        case h => `[write-type] committed: ${h(5)}`
+    })
+}

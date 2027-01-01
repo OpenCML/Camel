@@ -1,0 +1,20 @@
+// `d.ports` holds parameter ports, the nodes `add_param` and `params` answer: the exit node is a
+// node of the draft but no parameter port, so a list naming it is refused.
+func inc(x: int) => int {
+    return x + 1
+}
+
+func non_port(f: (x: int) => int) => ((x: int) => int)! {
+    let g = edit d from f => ((x: int) => int) {
+        let e = d.exit
+        d.ports = [e]
+    }
+    return g
+}
+
+func main() sync {
+    println(match non_port(inc) {
+        case error e => `[ports-nonport] refused: ${e}`
+        case h => `[ports-nonport] committed`
+    })
+}

@@ -1,0 +1,29 @@
+// `d.ports[i] = p` is a path update of the port list: the place `i` names becomes `p`, and the
+// ports around it stay. The block adds a port, drops it from the list again, makes the new return
+// read it, and puts it back at place 1, so the caller's second argument reaches the node the block
+// added while the opened port at place 1 is no longer listed.
+import { inline, add_param } from graph
+
+func sub(x: int, y: int) => int {
+    return x - y
+}
+
+func updated(f: (x: int, y: int) => int) => ((x: int, y: int) => int)! {
+    let g = edit d from f => ((x: int, y: int) => int) {
+        let a = d.ports[0]
+        let b = d.ports[1]
+        let c = add_param(a)
+        d.ports = [a, b]
+        let s = inline(d.exit, func (u: int, v: int) => int { u + v }, a, c)
+        d.exit = s
+        d.ports[1] = c
+    }
+    return g
+}
+
+func main() sync {
+    println(match updated(sub) {
+        case error e => `[ports-element] refused: ${e}`
+        case h => `[ports-element] ${h(5, 3)}`
+    })
+}
