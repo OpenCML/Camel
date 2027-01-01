@@ -211,5 +211,5 @@ done = "点名转绿（规则 29 单列）；T13 后尖 NEW 0，四后端一致�
 
 [[card]]
 id = "C-1216-1390"
-do = "T15 Debug 基座回归：解析含 `rule` 声明的模块在 `Builder::visitRuleDecl` 撞断言 `tree.h(66) node->parent_ == nullptr`，Debug `std::nvm` RC=134（T12 a438 Debug 过，T13/T15 才出现）；查归因（先单退 1337/1347A/1366）修到 Debug 绿。"
+do = "T15 Debug：`builder_rule.cpp packExpandedOwnParams` 里 pair 仍在 written 就 `*list << pair`、包支又 `*expanded << pair->at(0)` → 同节点两父；改每次 `written->takeAt(0)`、包支 `pair->takeAt(0)`；验收含 rule 模块 Debug 编过+计数例。"
 done = "含 rule 模块 Debug 解析/计数绿（leak=0）；四后端；点名；-Changed NEW 0；树净/底尖/merge-tree。"
