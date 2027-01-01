@@ -40,7 +40,9 @@
 #include "camel/runtime/draft_types.h"
 #include "camel/runtime/draft_writes.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/resources.h"
 #include "camel/utils/log.h"
 
 #include "draft_node_map.h"
@@ -3282,6 +3284,12 @@ DraftInlineResult inlineCallableInDraft(
     }
     draft.setRegionResult(inlineRegion, result.valueExit);
 
+    // Whether the caller reads the call's value: a call written as a statement drops it. The
+    // dropped value is what lets the body's effect chain take the call's place in the block's
+    // chain; a call whose value is read keeps the value gate as the carrier of its completion, and
+    // its body's statements stay reached through that gate.
+    const bool callValueDropped =
+        draft.normUsersOf(funcNodeId).empty() && draft.withUsersOf(funcNodeId).empty();
     // Value users and control users observing the call result now observe the
     // inlined output/completion anchor instead.
     draft.replaceAllValueUses(funcNodeId, result.valueExit);
@@ -3492,95 +3500,139 @@ DraftInlineResult inlineCallableInDraft(
         bodyExits.push_back(id);
     }
     if (callHasChainPlace && !bodyHasChain) {
-        // A call declared `void` drops the value its body gives, and the value it hands on is then
-        // an empty constant (`callDropsBodyValue`); what the call stands for in its block's chain
-        // is the body's completion. Anchoring the call's place on the dropped constant left the
-        // body's write ordered beside the chain instead of on it, so a reader after the call
-        // followed the constant and did not wait for the write. The completion takes the place.
-        const gc_node_ref_t anchorValue = callDropsBodyValue && result.ctrlExit != kInvalidNodeRef
-                                              ? result.ctrlExit
-                                              : result.valueExit;
-        const gc_node_ref_t chainAnchor = spliceChainAnchor(
-            transaction,
-            slotsBefore,
-            anchorValue,
-            draft.nodeRegion(funcNodeId),
-            callValueType);
-        // The anchor may be the bridge gate the splice wrote: it waits for what the call waited for
-        // and for the effects of arguments the body never read. It takes the call's place like any
-        // node that holds none, so its waits are set aside while the place is written and joined
-        // to the place's predecessors after, which keeps every one of them waited for.
-        std::vector<gc_node_ref_t> anchorWaits;
-        if (draft.header(chainAnchor)->kind == GCNodeKind::Gate) {
-            anchorWaits = draft.view().predecessors(chainAnchor, camel::graph::EdgeKind::Sync);
-            if (!anchorWaits.empty()) {
-                draft.setSyncInputs(chainAnchor, {});
-            }
-        }
-        // The reads that wait on the call's write are moved to the body's exits once the body
-        // stands in the block (`redirectWaitsOver` at the end of the splice); the place handover
-        // here moves the call's waiters to what takes its place, so the anchor is not bypassed.
-        draft.takeStatementPlace(funcNodeId, chainAnchor);
-        if (!anchorWaits.empty()) {
-            std::vector<gc_node_ref_t> waits =
-                draft.view().predecessors(chainAnchor, camel::graph::EdgeKind::Sync);
-            for (gc_node_ref_t wait : anchorWaits) {
-                if (wait != chainAnchor && draft.alive(wait) &&
-                    std::ranges::find(waits, wait) == waits.end()) {
-                    waits.push_back(wait);
+        // A call whose value the caller drops -- declared `void`, or written as a statement --
+        // stands in its block's chain for the body's effect chain, not for a value. Anchoring the
+        // call's place on the dropped constant left the body's writes ordered beside the chain
+        // instead of on it: a reader after the call followed the constant and did not wait for the
+        // write, and a write with no follower at all hung with no edge out of it. The body's
+        // statements take the place -- each structural statement one station
+        // (docs/design/evaluation/evaluation.cn.md 4) -- the chain before the call reaches the
+        // first and what followed the call follows the last. A call whose value is read keeps the
+        // value gate `spliceChainAnchor` builds: its body's effects are reached through the value
+        // it produces.
+        // The effects of the body's own block stand on the block's chain; a statement inside a
+        // region the body holds (an arm, a loop part, a `sync` block of its own) is reached through
+        // that region's owner, which is the station the chain names. A value the body computes (a
+        // tag read, a field projection, an arithmetic result) is no station: the body's values
+        // order it where it is read, and a block's chain names what is done, not what is computed.
+        std::vector<gc_node_ref_t> blockExits;
+        if (callValueDropped) {
+            const Program *const effectProgram = draft.program();
+            const ResourceOwner effectOwner =
+                effectProgram != nullptr ? camel::runtime::frozenResourceOwner(*effectProgram)
+                                         : ResourceOwner{};
+            for (gc_node_ref_t effect : bodyExits) {
+                const DraftNodeHeader *effectHeader = draft.header(effect);
+                if (effectHeader == nullptr || !sameSyncBlock(draft, effect, funcNodeId)) {
+                    continue;
+                }
+                const bool station =
+                    effectProgram == nullptr || effectHeader->kind == GCNodeKind::Func ||
+                    effectHeader->kind == GCNodeKind::Call ||
+                    ownsControlRegions(effectHeader->kind) ||
+                    footprintOfNodes(effectOwner, draft, std::span<const gc_node_ref_t>(&effect, 1))
+                        .writes;
+                if (station) {
+                    blockExits.push_back(effect);
                 }
             }
-            if (waits.size() !=
-                draft.view().predecessors(chainAnchor, camel::graph::EdgeKind::Sync).size()) {
-                draft.setSyncInputs(chainAnchor, waits);
-            }
         }
-        // 5.7: the caller's chain reaches the body's result by a sync edge. The body's statements
-        // are reached from the graph's result through that chain (2), so the place the call had is
-        // handed to the tail of the body's chain -- the statement the body's value reads, or the
-        // last statement that stands in the body's chain -- rather than closed over the call.
-        // Closing it over the call steps over the body, and a body whose value nothing reads (a
-        // call whose result is unused) then keeps its statements reached by nothing.
-        const auto inBody  = [&](gc_node_ref_t n) { return n >= slotsBefore; };
-        const auto related = [&](gc_node_ref_t n) {
-            return draft.regionWithin(draft.nodeRegion(n), draft.nodeRegion(funcNodeId)) ||
-                   draft.regionWithin(draft.nodeRegion(funcNodeId), draft.nodeRegion(n));
-        };
-        // The body's result reads the tail of the body's chain: with the value standing in a chain
-        // of its own, the caller's chain reaches the value itself and the body's tail stays on it
-        // (docs/design/graph-model/model.cn.md 5.3). A value that carries no chain (a constant)
-        // leaves the chain ending at the body's last statement, so that statement takes the place
-        // instead.
-        gc_node_ref_t bodyTail = kInvalidNodeRef;
-        bool valueInChain      = false;
-        for (gc_node_ref_t pred : draft.waitInputsOf(result.valueExit)) {
-            if (inBody(pred) && related(pred)) {
-                valueInChain = true;
-                break;
+        if (!blockExits.empty()) {
+            draft.handEffectChainOver(funcNodeId, blockExits);
+        } else {
+            // A body with no statement of its own to stand in the block's chain keeps the value
+            // gate `spliceChainAnchor` builds: what the call stands for in its block's chain is the
+            // body's completion. Anchoring the call's place on the dropped constant left the body's
+            // write ordered beside the chain instead of on it, so a reader after the call followed
+            // the constant and did not wait for the write. The completion takes the place.
+            const gc_node_ref_t anchorValue =
+                callDropsBodyValue && result.ctrlExit != kInvalidNodeRef ? result.ctrlExit
+                                                                         : result.valueExit;
+            const gc_node_ref_t chainAnchor = spliceChainAnchor(
+                transaction,
+                slotsBefore,
+                anchorValue,
+                draft.nodeRegion(funcNodeId),
+                callValueType);
+            // The anchor may be the bridge gate the splice wrote: it waits for what the call waited
+            // for and for the effects of arguments the body never read. It takes the call's place
+            // like any node that holds none, so its waits are set aside while the place is written
+            // and joined to the place's predecessors after, which keeps every one of them waited
+            // for.
+            std::vector<gc_node_ref_t> anchorWaits;
+            if (draft.header(chainAnchor)->kind == GCNodeKind::Gate) {
+                anchorWaits = draft.view().predecessors(chainAnchor, camel::graph::EdgeKind::Sync);
+                if (!anchorWaits.empty()) {
+                    draft.setSyncInputs(chainAnchor, {});
+                }
             }
-        }
-        if (valueInChain) {
-            bodyTail = result.valueExit;
-        }
-        for (gc_node_ref_t n = static_cast<gc_node_ref_t>(slotsBefore);
-             bodyTail == kInvalidNodeRef && n < draft.nodeSlotCount();
-             ++n) {
-            if (!draft.alive(n) || !related(n) || !occupiesChainPlace(draft, n)) {
-                continue;
+            // The reads that wait on the call's write are moved to the body's exits once the body
+            // stands in the block (`redirectWaitsOver` at the end of the splice); the place
+            // handover here moves the call's waiters to what takes its place, so the anchor is not
+            // bypassed.
+            draft.takeStatementPlace(funcNodeId, chainAnchor);
+            if (!anchorWaits.empty()) {
+                std::vector<gc_node_ref_t> waits =
+                    draft.view().predecessors(chainAnchor, camel::graph::EdgeKind::Sync);
+                for (gc_node_ref_t wait : anchorWaits) {
+                    if (wait != chainAnchor && draft.alive(wait) &&
+                        std::ranges::find(waits, wait) == waits.end()) {
+                        waits.push_back(wait);
+                    }
+                }
+                if (waits.size() !=
+                    draft.view().predecessors(chainAnchor, camel::graph::EdgeKind::Sync).size()) {
+                    draft.setSyncInputs(chainAnchor, waits);
+                }
             }
-            bool followed = false;
-            for (gc_node_ref_t user : draft.syncUsersOf(n)) {
-                if (inBody(user)) {
-                    followed = true;
+            // 5.7: the caller's chain reaches the body's result by a sync edge. The body's
+            // statements are reached from the graph's result through that chain (2), so the place
+            // the call had is handed to the tail of the body's chain -- the statement the body's
+            // value reads, or the last statement that stands in the body's chain -- rather than
+            // closed over the call. Closing it over the call steps over the body, and a body whose
+            // value nothing reads (a call whose result is unused) then keeps its statements reached
+            // by nothing.
+            const auto inBody  = [&](gc_node_ref_t n) { return n >= slotsBefore; };
+            const auto related = [&](gc_node_ref_t n) {
+                return draft.regionWithin(draft.nodeRegion(n), draft.nodeRegion(funcNodeId)) ||
+                       draft.regionWithin(draft.nodeRegion(funcNodeId), draft.nodeRegion(n));
+            };
+            // The body's result reads the tail of the body's chain: with the value standing in a
+            // chain of its own, the caller's chain reaches the value itself and the body's tail
+            // stays on it (docs/design/graph-model/model.cn.md 5.3). A value that carries no chain
+            // (a constant) leaves the chain ending at the body's last statement, so that statement
+            // takes the place instead.
+            gc_node_ref_t bodyTail = kInvalidNodeRef;
+            bool valueInChain      = false;
+            for (gc_node_ref_t pred : draft.waitInputsOf(result.valueExit)) {
+                if (inBody(pred) && related(pred)) {
+                    valueInChain = true;
                     break;
                 }
             }
-            if (!followed) {
-                bodyTail = n;
+            if (valueInChain) {
+                bodyTail = result.valueExit;
             }
-        }
-        if (bodyTail != kInvalidNodeRef) {
-            draft.handChainPlaceTo(funcNodeId, bodyTail);
+            for (gc_node_ref_t n = static_cast<gc_node_ref_t>(slotsBefore);
+                 bodyTail == kInvalidNodeRef && n < draft.nodeSlotCount();
+                 ++n) {
+                if (!draft.alive(n) || !related(n) || !occupiesChainPlace(draft, n)) {
+                    continue;
+                }
+                bool followed = false;
+                for (gc_node_ref_t user : draft.syncUsersOf(n)) {
+                    if (inBody(user)) {
+                        followed = true;
+                        break;
+                    }
+                }
+                if (!followed) {
+                    bodyTail = n;
+                }
+            }
+            if (bodyTail != kInvalidNodeRef) {
+                draft.handChainPlaceTo(funcNodeId, bodyTail);
+            }
         }
     }
     // The statements written directly after the call keep their place in the chain of the block
