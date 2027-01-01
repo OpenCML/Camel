@@ -131,7 +131,7 @@ const Function *OrderOnlyEffectTestPass::apply(const camel::runtime::Program *pr
             if (header == nullptr || header->kind != GCNodeKind::Oper) {
                 continue;
             }
-            const auto uri = camel::passes::generic::operUriOf(transaction, id);
+            const auto uri = camel::runtime::operUriOf(transaction, id);
             // Not an effect: the strip is about what an effect stands on. `:io/` is the family of
             // operators whose running is observed (a print, a save); the others compute values.
             if (!uri.starts_with(camel::core::kCoreOperatorIoNamespace)) {

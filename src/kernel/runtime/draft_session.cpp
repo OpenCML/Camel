@@ -3640,6 +3640,24 @@ GraphDraftGroup::reserve(std::string mangledName, std::string name, bool nameCom
     return id;
 }
 
+GraphId GraphDraftGroup::openVersion(const GCGraph &graph) {
+    const GraphId id    = context_->graphIds().allocate();
+    auto member         = std::make_unique<Member>();
+    member->transaction = GraphTransaction::decode(*program_, &graph);
+    member->transaction->edit().setId(id);
+    member->transaction->edit().setProgram(program_.get());
+    // The version stands for the graph: its static values are the graph's, so the static data type
+    // is derived from the graph and the graph itself is named for diagnostics and versioning.
+    member->identity = RuntimeDraftIdentity{
+        .sourceGraph = const_cast<GCGraph *>(&graph),
+        .mangledName = std::string(graph.mangledName()),
+        .name        = std::string(graph.name()),
+    };
+    members_.emplace(id, std::move(member));
+    order_.push_back(id);
+    return id;
+}
+
 GraphTransaction &GraphDraftGroup::transaction(GraphId id) { return *member(id).transaction; }
 
 void GraphDraftGroup::define(GraphId id, std::unique_ptr<GraphTransaction> transaction) {

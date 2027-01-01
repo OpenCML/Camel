@@ -2,20 +2,29 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * A left fold as a loop (`fold_loop.h`). The new graph is written with the same copy `split` uses
- * for the halves of a cut (`Half`), the way `tail_loop.cpp` writes the loop form of a recursion:
- * the function's own nodes are copied with the fold's node standing for the loop, so everything
- * around the fold is the function's, not a second reading of it.
+ * A left fold as a loop (`fold_loop.h`). The function's new version is opened and edited in place:
+ * the loop is built where the fold stands, the fold's function is spliced into the loop's round,
+ * and the fold is replaced by the loop. Every other node is the function's own, in its region and
+ * with its waits; nothing is copied.
  */
 
 #include "fold_loop.h"
 
-#include "camel/runtime/env_table.h"
+#include "camel/core/rtdata/func.h"
+#include "camel/runtime/graph_session.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"
-#include "split_internal.h"
+#include "statement_facts.h"
+
+#include <array>
+#include <span>
+#include <string>
+#include <vector>
 
 namespace camel::transforms {
+
+using rt::gc_node_ref_t;
+using rt::GraphId;
 
 namespace {
 
@@ -97,135 +106,39 @@ FoldLoop foldLoopOf(
     if (holdsAStatement(*callee)) {
         return notRewritten("the fold's function has an effect");
     }
-    Type *stateType    = function.node(fold)->dataType();
-    Type *sequenceType = function.node(sequence)->dataType();
-    if (stateType == nullptr || sequenceType == nullptr ||
-        sequenceType->code() != camel::core::type::TypeCode::Array) {
-        return notRewritten("the fold's sequence is not an array");
-    }
-    Type *elementType = tt::as_ptr<ArrayType>(sequenceType)->elemType();
-    if (elementType == nullptr) {
-        return notRewritten("the fold's sequence has no element type");
-    }
 
-    const camel::graph::GraphView &view            = function.view();
-    const std::span<const gc_node_ref_t> normPorts = function.normPorts();
-    rt::GraphDraftGroup group(context, program);
-    const std::string name = "fold_of_" + std::string(function.name());
-    const GraphId member   = group.reserve(name, name, function.nameComesFromSource());
-    auto &draft            = group.transaction(member).edit();
-    draft.setFuncType(function.funcType());
-    Half root(draft, &function, program, false);
-    if (!addWithPorts(root, view)) {
-        return notRewritten("a `with` parameter of the function has no type");
-    }
-    for (size_t i = 0; i < normPorts.size(); ++i) {
-        Type *type               = function.funcType()->normTypeAt(i);
-        const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
-        draft.appendNormPort(port);
-        root.portOf[i] = port;
-    }
-    SplitGraph refusal;
-    const auto stop = [&](const char *where) {
-        return notRewritten(
-            std::string("the ") + where + " cannot be copied: " + refusal.stop.construct + " (" +
-            refusal.stop.why + ")");
-    };
-
-    // What the loop starts from: the sequence and the first value, as the function computes them.
-    if (!root.copyHalf(sequence, refusal)) {
-        return stop("sequence");
-    }
-    if (!root.copyHalf(initial, refusal)) {
-        return stop("first value");
-    }
-
-    rt::GCLoopBody loopBody{};
-    loopBody.kind            = camel::core::LoopKind::For;
-    loopBody.iterableForm    = camel::core::LoopIterableForm::Array;
-    loopBody.collectionCount = 0;
-    const gc_node_ref_t loop = draft.addLoopNode(loopBody, stateType);
-
-    // The body region: the round's element and the state in, `f(state, element)` out.
-    const uint32_t bodyRegion = draft.addRegion(rt::GCRegionKind::LoopBody, 0, loop, 1);
-    draft.setInsertRegion(bodyRegion);
-    const gc_node_ref_t elementPort =
-        draft.addPortNode(elementType, draft.allocateRuntimeSlot(elementType));
-    const gc_node_ref_t statePort =
-        draft.addPortNode(stateType, draft.allocateRuntimeSlot(stateType));
-    // `f(state, element)` is the function's own body, copied into the round with its two parameters
-    // standing for the round's ports, so the round is plain nodes and not a call the cut would have
-    // to make a half of.
-    Half roundHalf(draft, callee, program, false);
-    roundHalf.seed(callee->normPorts()[0], statePort);
-    roundHalf.seed(callee->normPorts()[1], elementPort);
-    const gc_node_ref_t stepExit = valueBehindGates(*callee, callee->exitNodeRef());
-    if (!roundHalf.copyHalf(stepExit, refusal)) {
-        draft.setInsertRegion(0);
-        return stop("fold's function");
-    }
-    const gc_node_ref_t call = roundHalf.copyOf[stepExit];
-    draft.setInsertRegion(0);
-    const std::array<gc_node_ref_t, 2> bodyPorts{elementPort, statePort};
-    draft.setRegionPorts(bodyRegion, std::span<const gc_node_ref_t>(bodyPorts.data(), 2));
-    draft.setRegionResult(bodyRegion, call);
-
-    // The loop: it walks the sequence from the first value, and its value is the state it ends in.
-    const std::array<gc_node_ref_t, 2> starts{root.copyOf[sequence], root.copyOf[initial]};
-    draft.setNormInputs(loop, std::span<const gc_node_ref_t>(starts.data(), starts.size()));
-    const gc_node_ref_t round =
-        draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
-    const std::array<gc_node_ref_t, 2> loopWith{call, round};
-    draft.setWithInputs(loop, std::span<const gc_node_ref_t>(loopWith.data(), loopWith.size()));
-    if (function.nodeOrigin(fold) != 0) {
-        draft.setNodeOrigin(loop, function.nodeOrigin(fold));
-    }
-
-    // Everything around the fold is the function's own, reading the loop where it read the fold.
-    root.seed(fold, loop);
-    // What the fold waited for (the order an inline wrote on it, behind a node that may fault) is
-    // what the loop waits for, so a fault ahead of the fold is still reported ahead of the loop.
-    // Those nodes are copies in the same block as the loop, and a node a data edge does not reach
-    // is copied for the edge.
-    const StatementPreds waits = statementPredsOf(function, fold);
-    for (const std::vector<gc_node_ref_t> *list : {&waits.order, &waits.sync}) {
-        for (const gc_node_ref_t pred : *list) {
-            if (root.copyOf[pred] == rt::kInvalidNodeRef && !root.copyHalf(pred, refusal)) {
-                return stop("statement the fold waits for");
+    // The new version of the function, with the loop built where the fold stands and the fold's
+    // function spliced into the loop's round.
+    rt::GraphBuildSession session(context, program);
+    rt::GraphTransaction &tx = session.open(function);
+    const rt::At where       = tx.at(fold);
+    const gc_node_ref_t loop = tx.loop(
+        where,
+        sequence,
+        initial,
+        [&tx, calleeId](const rt::LoopRound &round) -> gc_node_ref_t {
+            const std::array<gc_node_ref_t, 2> arguments{round.state, round.element};
+            const gc_node_ref_t call = tx.call(round.at, calleeId, arguments);
+            if (call == rt::kInvalidNodeRef) {
+                return rt::kInvalidNodeRef;
             }
-        }
+            return tx.inlineCall(call);
+        });
+    if (loop == rt::kInvalidNodeRef) {
+        return notRewritten("the fold is not a loop over a collection");
     }
-    const auto copiesOf = [&root](const std::vector<gc_node_ref_t> &preds) {
-        std::vector<gc_node_ref_t> copies;
-        for (const gc_node_ref_t pred : preds) {
-            copies.push_back(root.copyOf[pred]);
-        }
-        return copies;
-    };
-    if (!waits.order.empty()) {
-        draft.setOrderInputs(loop, copiesOf(waits.order));
+    if (!tx.replace(fold, loop)) {
+        return notRewritten("the fold cannot be replaced by its loop");
     }
-    if (!waits.sync.empty()) {
-        draft.setSyncInputs(loop, copiesOf(waits.sync));
+    // A fold the graph hands out keeps its node when it is replaced (the graph's name for the value
+    // moves to the loop); the fold is taken out so the graph holds its loop alone.
+    if (!tx.erase(fold)) {
+        return notRewritten("the fold stays in the graph beside its loop");
     }
-    const gc_node_ref_t exit = valueBehindGates(function, function.exitNodeRef());
-    if (!root.copyHalf(exit, refusal)) {
-        return stop("rest of the function");
-    }
-    const gc_node_ref_t answer = root.copyOf[exit];
-    for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
-        if (root.copyOf[ref] != rt::kInvalidNodeRef && function.node(ref) != nullptr &&
-            function.nodeOrigin(ref) != 0 && ref != fold) {
-            draft.setNodeOrigin(root.copyOf[ref], function.nodeOrigin(ref));
-        }
-    }
-    draft.setExitNode(answer);
-    draft.setOutputNode(answer);
-    draft.setReturnNode(answer, rt::GCReturnKind::Self);
-    group.encode();
+    const rt::Program *committed = session.commit();
     FoldLoop made;
-    made.graph   = const_cast<rt::GCGraph *>(group.encoded(member));
-    made.program = rt::ProgramHold(*context, group.program());
+    made.graph   = session.graph(tx.id());
+    made.program = rt::ProgramHold(*context, committed);
     return made;
 }
 

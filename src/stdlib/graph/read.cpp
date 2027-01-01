@@ -1626,7 +1626,7 @@ slot_t ungatedKernel(ArgsView &, ArgsView &norm, Context &) {
 
 /// Whether the second node is computed from the first: a path runs from the first to the second
 /// over the edges a value and an order travel (the value edges, and the control and sync edges that
-/// order it). The relation is `passes::generic::reaches`'s; the walk here goes up the inputs of the
+/// order it). The relation is `camel::runtime::reaches`'s; the walk here goes up the inputs of the
 /// second node because that is the cheap side of a graph a sweep asks about while it keeps the
 /// candidate a later node would be merged into -- a sweep keeps the node that was written first, so
 /// the second node is the one whose inputs are near. Both answer one relation.

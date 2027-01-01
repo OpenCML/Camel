@@ -552,6 +552,11 @@ class GraphDraftGroup {
     /// member's answer to `GraphView::nameComesFromSource`: a reserved graph has no source graph
     /// to inherit it from, so it is given here.
     GraphId reserve(std::string mangledName, std::string name, bool nameComesFromSource);
+    /// Reserves a member that is a new version of `graph`: the version has an identity of its
+    /// own, while its name, mangled name, name-completion fact and signature are the graph's, and
+    /// its draft is decoded from the graph, so the nodes the edit leaves alone keep the numbers and
+    /// the static values they had. `graph` is a graph of the program the group is made over.
+    GraphId openVersion(const GCGraph &graph);
     /// The member's transaction, to build the graph in.
     GraphTransaction &transaction(GraphId id);
     /// Replaces the graph of a member.

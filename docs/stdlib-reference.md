@@ -10094,7 +10094,7 @@ reaches: (a: Node, b: Node) => bool uses graph
 ```
 
 Whether the second node is computed from the first: a path runs from the first to the second
-over the edges a value and an order travel (`passes::generic::reaches`). A rewrite never puts
+over the edges a value and an order travel (`camel::runtime::reaches`). A rewrite never puts
 the value of a node in the place of a node it is computed from -- a transaction refuses that
 (`replace`) -- so a pass asks this before it replaces, and skips the candidate it holds when
 the answer says the node it would remove is one the candidate is computed from.
