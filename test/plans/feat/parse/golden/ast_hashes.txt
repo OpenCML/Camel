@@ -5233,6 +5233,7 @@ b9a93bfb1ef08b52 ok test/cases/modules/rules/requires_nd.cml
 de957aab625aafeb ok test/cases/modules/rules/requires_nd_target.cml
 7e448a1bfdfb8414 ok test/cases/modules/rules/requires_target.cml
 26ab0a5e4eda8453 ok test/cases/modules/rules/rule_both_heads.cml
+c8dc1526b8ff98a1 ok test/cases/modules/rules/rule_decl_debug_counts.cml
 20e4fa7b0057d85c ok test/cases/modules/rules/rule_pack_fixed_law.cml
 0dc311231baf3833 ok test/cases/modules/rules/rule_pack_fixed_target.cml
 862c932f9490a84d ok test/cases/modules/rules/rule_rhs_closure.cml

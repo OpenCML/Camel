@@ -2067,3 +2067,47 @@ expect_diagnostic_line = 9
 expect_output_contains = ["The rule 'add_with_pack' declares a pack parameter on the operator", "which is commutative"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+
+# A rule's parameter table in a Debug build: the pack expansion once attached the written pairs
+# to two containers at once, which the tree's parent check refuses in Debug and which silently
+# moved a node's parent under Release. The module is read and its pass runs on the target.
+[[tests]]
+name = "rules.rule_module_under_debug"
+desc = "`explain_target.cml` read by `explain_pass::two_rules` in a Debug build prints the proof and the value the Release run prints: reading a rule module's own parameters into its sides leaves each written pair with one parent."
+build = ["debug"]
+case = "../../../cases/modules/rules/explain_target.cml"
+args = ["${case}", "explain_pass::two_rules", "std::nvm"]
+expect_stdout_contains = ["by zero_to_one", "\n6\n"]
+expect_output_not_contains = ["zero_to_two"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+# The count collector over a rule declaration: the pack rule is read (its expanded parameter
+# table is the shape that once gave a node two parents) and never applied, so the run is the
+# program's own and the collector checks its counts at the end.
+[[tests]]
+name = "rules.rule_decl_under_debug_counts"
+desc = "A module declaring a pack rule, never applied, in a Debug build under `--gc kind=count --gc-check counts`: the run prints the function's value and the collector reads `premature=0 leak=0`."
+build = ["debug"]
+case = "../../../cases/modules/rules/rule_decl_debug_counts.cml"
+args = ["--gc", "kind=count", "--gc-check", "counts", "${case}", "std::nvm"]
+expect_stdout_exact = "7\n"
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["GC counts leak:", "GC counts premature:"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+# The count collector over a rule pass: `rewrite::run` rebuilds a graph from the rule application
+# and returns its result in a struct; the run's value is rooted while that struct is made, and
+# the collector checks its counts at the end of the run.
+[[tests]]
+name = "rules.rewrite_run_under_debug_counts"
+desc = "`explain_target.cml` rewritten by `explain_pass::two_rules` in a Debug build under `--gc kind=count --gc-check counts`: the proof and the value print as in the Release run and the collector reads `premature=0 leak=0`."
+build = ["debug"]
+case = "../../../cases/modules/rules/explain_target.cml"
+args = ["--gc", "kind=count", "--gc-check", "counts", "${case}", "explain_pass::two_rules", "std::nvm"]
+expect_stdout_contains = ["by zero_to_one", "\n6\n"]
+expect_output_not_contains = ["zero_to_two", "GC counts leak:", "GC counts premature:"]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
