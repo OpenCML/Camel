@@ -11036,10 +11036,10 @@ Adds a parameter to the draft's graph and gives the port node it is: a node of t
 body, of the same type as `like`, whose value is what a caller passes. A parameter is two
 statements about one thing -- this node, which the body computes with, and the entry of the
 function type a caller is told about -- and this operator writes the first alone: the second is
-the declaration, and the block head that carries a new signature is what writes it
-(docs/design/graph-editing/edit.cn.md 1). Until that head exists the declaration is written
-by a caller that states the widened signature for itself, and a commit of a graph whose port list
-is one entry longer than its signature is refused, naming the port node.
+the declaration, and the block head `=> T` (or the type expected where the block stands) is
+what states it and the commit publishes it. A commit of a graph whose port list is one entry
+longer than its signature, or whose ports do not match the declared parameters, is refused,
+naming the port node.
 
 The type is the type of a node and not a name: a graph edited through this interface says what
 its new parameter is by naming a value of that type, which is the statement a caller can make

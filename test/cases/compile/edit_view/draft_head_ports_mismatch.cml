@@ -1,0 +1,24 @@
+// The block's head writes the declaration the commit publishes, and the draft holds one port more
+// than that declaration names: the commit refuses with the declared-signature diagnostic rather
+// than publishing a graph the caller was not told about.
+import { add_param } from graph
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func edited(f: (x: int) => int) => ((x: int) => int)! {
+    let g = edit d from f => ((x: int) => int) {
+        let p = d.ports[0]
+        let q = add_param(p)
+        let _ = q
+    }
+    return g
+}
+
+func main() sync {
+    println(match edited(inc) {
+        case error e => `[head-mismatch] refused: ${e}`
+        case h => `[head-mismatch] committed: ${h(5)}`
+    })
+}

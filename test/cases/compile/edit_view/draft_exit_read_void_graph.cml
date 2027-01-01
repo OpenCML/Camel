@@ -1,0 +1,18 @@
+// A graph that hands nothing out has no exit node, so reading `d.exit` faults where `exit(d)`
+// answers `null`. The block catches the fault as its error value.
+func nothing() => void {}
+
+func read_void(f: () => void) => (() => void)! {
+    let g = edit d from f {
+        let out = d.exit
+        out
+    }
+    return g
+}
+
+func main() sync {
+    println(match read_void(nothing) {
+        case error e => `[exit-void] refused: ${e}`
+        case h => `[exit-void] committed`
+    })
+}

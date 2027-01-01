@@ -13,6 +13,7 @@
 #include "camel/core/trace.h"
 #include <format>
 
+#include "camel/compile/draft_fields.h"
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/numeric_convert.h"
@@ -321,6 +322,35 @@ node_handle_t Builder::visitAccsNode(const GCT::node_ptr_t &gct) {
     const auto *accsTree   = GCT::Tree::of(gct);
     const size_t names     = accsTree != nullptr ? accsTree->unpackCount(gct) : 0;
     const bool firstAnswer = names == 0 || gct->accessIndex() == 0;
+    if (isDraftHandleType(nodeTypeOf(tgtNode))) {
+        // A draft's own fields (`d.exit`, `d.ports`): the graph module's field operators, which
+        // read the draft the handle names. The field is the member name the program wrote; a name
+        // the draft does not have, or a place taken by index, is not one of its fields.
+        const std::optional<DraftField> field =
+            gct->accessByIndex() ? std::nullopt : draftFieldOf(gct->accessKey());
+        if (!field.has_value()) {
+            if (firstAnswer) {
+                diags_->of(SemanticDiag::InvalidAccessIndex)
+                    .atOrigin(gct->origin())
+                    .commit(
+                        gct->accessByIndex() ? std::to_string(gct->accessIndex())
+                                             : gct->accessKey());
+            }
+            throw BuildAbortException();
+        }
+        // The draft is the value the target was built as: the field operator reads that handle.
+        GCT::node_ptr_t call = tree_->makeLink(1);
+        call->setOrigin(gct->origin());
+        *call << internalOperatorDref(
+                     *field == DraftField::Exit
+                         ? camel::core::constructedOperators().graphDraftExit
+                         : camel::core::constructedOperators().graphDraftPorts)
+              << tree_->makeDRef(bindTemporary(tgtNode));
+        node_handle_t read = visitLinkNode(call);
+        registerNodeOrigin(context_, read, gct, "gir.accs");
+        LEAVE("ACCS");
+        return read;
+    }
     if (EnumType *enumType = asEnumType(nodeTypeOf(tgtNode))) {
         // A value of an enum has the fields of the variant it is, and which one that is the
         // compiler does not know (design principles 3.7, 7.3): they are taken out by matching.

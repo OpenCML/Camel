@@ -1,0 +1,21 @@
+// `d.ports = [q, p]` states the port order of the next version: the body still computes `p - q`,
+// and the caller's first argument now reaches `q` and its second `p`, so `(5, 3)` reads `3 - 5`.
+func sub(x: int, y: int) => int {
+    return x - y
+}
+
+func swapped(f: (x: int, y: int) => int) => ((x: int, y: int) => int)! {
+    let g = edit d from f => ((x: int, y: int) => int) {
+        let p = d.ports[0]
+        let q = d.ports[1]
+        d.ports = [q, p]
+    }
+    return g
+}
+
+func main() sync {
+    println(match swapped(sub) {
+        case error e => `[ports-reorder] refused: ${e}`
+        case h => `[ports-reorder] ${h(5, 3)}`
+    })
+}
