@@ -963,3 +963,5 @@
 - **fast-lane 守护（pid 45508 `fast-lane.mjs` 06:34:36 自动起 merge-batch）把 `fsh-dev@89fafcaf3e` 收成 `6654cd9756`（06:35）**：p1 `9ff5c6b128` + p2 `89fafcaf3e`；`is-ancestor` 89fa/9ff5/7437/6654 全 rc=0；tip==6654 核过。现尖 `6654cd9756`。内容 = `scripts/lib/git-network.mjs`（挂起修法：对端两分钟无回应放弃、按网络失败重试）+ 其测试（+27/−3）；fsh-dev 现尖即此。
 - **批二十九底 = `6654cd9756`**（候选 rebase 在 7437 的读数等价：6654 只多 docs 与工具两文件、无构建输入；起批前现核 merge-tree rc0 vs 6654）。
 - **438**：仍在 measure（06:36 时 10m13s），pin 7437、log 正常、reports 未出；判词预计 ~06:55–07:00，seat-1 报我+seat-2。
+## 2027-01-02T06:50+08:00 1409 记录形状页（给 1488 对接）；记录格式版本对接安排
+- 见 frontend-dedup history 06:50 节。**结论**：若 1488 赶在 1409 落前完成则并入同一 v4（记录留 4、容器留 8）；否则 1488 升 4→5（容器形状不变留 8）；两卡共用一份版本说明；接口/body 版本由 lane-fmt 定；碰 `src/kernel/facts` 才撞 1431。
