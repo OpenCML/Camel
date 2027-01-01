@@ -539,3 +539,9 @@
 
 ## 2027-01-01T23:55+08:00 1449（P193）转 tools-cleanup
 - P193（删无人调用代码）从 exec-unify 转 tools-cleanup（1427 交回后接）；exec-unify 交回 1371 后接 1450（body/where）。
+## 2027-01-02T01:45+08:00 1427 交回（`e9247338b7`，批二十二候选）；顺带发现泛型规则 nested rewrite 崩溃→1459
+- `lane/C-1216-1427-when-vm-pool`@`e9247338b7`（1 笔，树净；底 `35b545f06d`；与上游 `ead0552bbf` 在 `module.cpp` 冲突手解，保留 `WhenCall` = `HeldRule`+`WhenPool`；现尖仅多 docs，merge-tree 干净）。
+- 例一证伪/例二不成立如实回（互等死锁/同套自可达无合法写法，环检查先拒；泛型动作规则被 `RuleActionUnsupported` 拒；泛型条件嵌套 rewrite SIGSEGV=另开卡 1459）；旧代码真实存在的是同套条件/动作共用一台 VM 排队——本枝去掉的正是它。
+- 落地：`WhenPool`（空闲 ≤8，`take` 锁下取/锁外新造，`put` 锁下放回/满锁外销毁，等池锁 `BlockingWaitScope`）+ `WhenLease`；删 `WhenVM::mutex`/`lockWhenVM`；`WhenCall::vm`→`pool` 五处；池锁不跨用户代码；`compiledRuleSetsOf` static `making`→`Context::libraryTable<CompiledRuleSets>`；`call.graph` 不写图值（`execPlanAtVersion` 自有 `static filling` 锁，已改 1395 注释）。新测 3 例+3 计划条目+3 行 AST（四后端 30s）；R29 0 条；`src/compile` 0 行。
+- 读数：换底后四后端定向 18/18（run `20270101_230013_45756_uu11`）；ast-hashes 0 stale；doc-links 0；`-Changed -ChangedBase 35b545f06d` 8445=4751/6/3688，**NEW 1 = `defun::defun.wrap_order`**——底 `35b545f06d` 单跑同红（`FAIL warm…`、`types (decls=0/47)`+pending），属 module-cache 预热期望、**1455 已改（`8dbcd017ff`）**，非本枝；换底前对照 NEW 0；stress 64 轮三套并发 `std::prl` exit 0；guards 0、citations 980/980、traces-commits 0；树净、探针删。→ **批二十二候选**；到点时 base 已变（多 1455 等），按规则 16 rebase 到当时尖重取点名/-Changed。
+- 接着接 **1449**（P193，tools 线）：先扫清单交协调者再删。
