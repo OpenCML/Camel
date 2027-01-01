@@ -100,6 +100,11 @@ struct GenericRuleInstance {
     const camel::runtime::GCGraph *when  = nullptr;
     /// The number of parameters of the condition, which is the arity of its node list.
     uint32_t whenArity = 0;
+    /// For each capture port of the condition graph, in the order the captures were taken, the
+    /// declaration identity (module key, name of the top-level value) of the value it stands for:
+    /// the pair the rule value's captures answer, and the rule value the instance is made from must
+    /// carry each of them. Empty when the condition captures no top-level value.
+    std::vector<std::pair<std::string, std::string>> whenCaptureIdentities;
     /// How many ports each of the rule's own parameters takes on the instance's left side, in the
     /// order the declaration writes them: one for an ordinary parameter, and one per member for a
     /// pack parameter (`...xs: ...P`), whose run was expanded into that many ports when the

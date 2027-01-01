@@ -1360,6 +1360,29 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::unordered_map<node_handle_t, node_handle_t> topNodeRoots;
     };
 
+    /// One top-level value a rule declaration's templates read, as the rule value carries it: the
+    /// declaration identity (the module it is declared in, the name it is declared with) and the
+    /// value's node in the graph that read it.
+    struct RuleCaptureRef {
+        std::string module;
+        std::string name;
+        node_handle_t value = nullptr;
+    };
+
+    /// The top-level values the templates of one rule declaration read, each once, in the order
+    /// they were found: what the templates' bodies read by name, directly and through the functions
+    /// and generic functions they name (every overload). The value nodes are the module's own
+    /// top-level nodes; the caller passes them to the rule's maker as the rule value's captures.
+    std::vector<RuleCaptureRef> ruleCapturesOf(
+        const std::vector<generic_template_ptr_t> &templates,
+        const std::vector<compile_graph_ptr_t> &graphs);
+
+    /// The declaration identity of each capture of `graph`, in capture order: the pair the rule
+    /// value's captures answer with. A capture of a value that is not a module top-level value has
+    /// no declaration identity and is left out.
+    std::vector<std::pair<std::string, std::string>>
+    captureIdentitiesOf(const compile_graph_ptr_t &graph) const;
+
     /// A program's assembly kept current while the build or the encode of it runs: the deep
     /// graph-building helpers (`ensureRootGraph`, `atTopLevel`, the bodies the encode builds for
     /// named function targets) read the program through `programAssembly()`, and the scope

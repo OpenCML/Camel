@@ -55,6 +55,30 @@ std::string Builder::captureNameOf(node_handle_t origin, const std::string &fall
     return std::format("{}::{}", value.module->name(), value.name);
 }
 
+std::vector<std::pair<std::string, std::string>>
+Builder::captureIdentitiesOf(const compile_graph_ptr_t &graph) const {
+    std::vector<std::pair<std::string, std::string>> identities;
+    if (graph == nullptr) {
+        return identities;
+    }
+    const auto found = capturedValues_.find(graph.get());
+    if (found == capturedValues_.end()) {
+        return identities;
+    }
+    identities.reserve(found->second.size());
+    for (const CapturedValue &captured : found->second) {
+        // The capture of a graph stands for the top-level value of a module it reads. Its
+        // declaration identity names the value in a rule value's captures: the identity the
+        // module's own declaration gives it, not the name the reading graph writes.
+        const auto top = program_->topLevelValues_.find(captured.origin);
+        if (top == program_->topLevelValues_.end()) {
+            continue;
+        }
+        identities.emplace_back(context_->moduleIdentity(*top->second.module), top->second.name);
+    }
+    return identities;
+}
+
 node_handle_t Builder::captureInto(
     const compile_graph_ptr_t &graph,
     node_handle_t origin,

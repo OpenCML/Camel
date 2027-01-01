@@ -51,7 +51,7 @@ RuleObject *RuleObject::create(
     camel::core::SymId name, bool twoWay, camel::core::sem::PermissionMask needs,
     uint64_t constParams, ::Function *lhs, ::Function *rhs, ::Function *when,
     mm::IAllocator &allocator, uint64_t ruleId, std::vector<data::data_ptr_t> withValues,
-    bool action) {
+    bool action, std::vector<RuleCapture> captures) {
     void *mem = allocator.alloc(sizeof(RuleObject), alignof(RuleObject));
     if (mem == nullptr) {
         throw std::bad_alloc();
@@ -66,7 +66,8 @@ RuleObject *RuleObject::create(
         when,
         ruleId,
         std::move(withValues),
-        action);
+        action,
+        std::move(captures));
 }
 
 bool RuleObject::equals(const rtdata::Object *other, const Type *, bool) const {
@@ -119,7 +120,8 @@ rtdata::Object *RuleObject::clone(mm::IAllocator &allocator, const Type *, bool)
         allocator,
         ruleId_,
         withValues_,
-        action_);
+        action_,
+        captures_);
     // The copy stands for the same declaration, so what was compiled for the value it copies is
     // what holds for it too.
     copy->serial_ = serial_;
@@ -151,6 +153,32 @@ void RuleObject::updateRefs(const rtdata::Object::RefRelocator &relocate, const 
     trace(lhs_, "lhs");
     trace(rhs_, "rhs");
     trace(when_, "when");
+    // The top-level values the templates read: the rule holds them the way it holds its sides, so
+    // the collector moves each one and the instance's condition closure reads it at its new place.
+    for (size_t i = 0; i < captures_.size(); ++i) {
+        RuleCapture &capture = captures_[i];
+        if (capture.type == nullptr || !type::isGCTraced(capture.type->code())) {
+            continue;
+        }
+        auto *object = rtdata::fromSlot<rtdata::Object *>(capture.value);
+        if (object == nullptr) {
+            continue;
+        }
+        rtdata::Object *moved = relocate(
+            object,
+            capture.type,
+            rtdata::RefTraceInfo{
+                .owner     = this,
+                .ownerType = type,
+                .slotType  = capture.type,
+                .ownerKind = "Rule",
+                .slotName  = capture.name.c_str(),
+                .slotIndex = i,
+            });
+        if (moved != object) {
+            capture.value = rtdata::toSlot(moved);
+        }
+    }
 }
 
 void RuleObject::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {
@@ -166,6 +194,14 @@ void RuleObject::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {
     }
     if (when_ != nullptr) {
         rtdata::dropCountedReference(when_, queue);
+    }
+    for (const RuleCapture &capture : captures_) {
+        if (capture.type == nullptr || !type::isGCTraced(capture.type->code())) {
+            continue;
+        }
+        if (auto *object = rtdata::fromSlot<rtdata::Object *>(capture.value)) {
+            rtdata::dropCountedReference(object, queue);
+        }
     }
 }
 

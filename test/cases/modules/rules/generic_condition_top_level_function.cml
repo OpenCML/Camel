@@ -1,0 +1,26 @@
+/**
+ * A generic rule whose condition calls a top-level function value directly: `picker` is bound to
+ * a function when the module loads, and the condition calls it to decide whether the rule
+ * applies. The condition of an instance of the rule holds `picker` the way an ordinary rule's
+ * condition does, so the call reaches the function the value was bound to and the rule applies.
+ */
+
+import { rewrite } from rewrite
+
+let picker = make_picker()
+
+func make_picker() => (x: int) => bool { return picks }
+
+func picks(x: int) => bool { return x > 2 }
+
+rule bump_zero::<T>(x: T) when picker(4) { x + 0 => x + 10 }
+
+func redex(x: int) => int { return x + 0 }
+
+func main() sync {
+    let p = redex
+    match p->rewrite<[bump_zero]> {
+        case error e => sync { println('outer error value: ', e.kind); 1 }
+        case q => sync { println('rewritten'); println(q(7)); 0 }
+    }
+}
