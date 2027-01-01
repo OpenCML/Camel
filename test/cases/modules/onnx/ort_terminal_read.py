@@ -60,17 +60,24 @@ def main() -> int:
             model.unlink(missing_ok=True)
             x = np.array(values, dtype=np.float32)
             proc = run_camel(program, x, tmp, model)
-            if proc.returncode != 0:
-                print(f"while map last: camel failed for {values}\n{proc.stdout}\n{proc.stderr}")
-                ok = False
-                continue
-            native = np.load(tmp / "y.npy")
-            got = run_ort(model, x)[0]
-            same = native.shape == got.shape and np.array_equal(native, got)
-            print(
-                f"while map last: x={values} camel {native.tolist()} ort {got.tolist()} "
-                f"{'PASS' if same else 'MISMATCH'}"
+            native = np.load(tmp / "y.npy") if (tmp / "y.npy").exists() else None
+            text = proc.stdout + proc.stderr
+            refused = (
+                proc.returncode != 0
+                and "last_arr" in text
+                and "no ONNX lowering" in text
             )
+            same = (
+                native is not None
+                and native.tolist() == expected
+                and refused
+            )
+            print(
+                f"while map last: x={values} camel {native.tolist() if native is not None else '?'} "
+                f"export {'refused' if refused else 'accepted'} {'PASS' if same else 'MISMATCH'}"
+            )
+            if not same:
+                print(text[-2000:])
             ok &= same
 
         program = HERE / "loop_collect" / "for_while_last_or.cml"

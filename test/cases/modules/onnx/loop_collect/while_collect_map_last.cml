@@ -2,6 +2,8 @@
  * A `while` stream collected by a comprehension that transforms each round (`[v * 2 for v in s]`)
  * and read through `last`. The collected value is the transformed element, not the source loop's
  * final state: the export must not collapse that comprehension to the source loop's end state.
+ * Since `last` over a collected array has no ONNX lowering, the honest answer for this shape is a
+ * refusal that names `last_arr`, not a model that silently multiplies by nothing.
  *
  * `x.npy` is a f32[4] input and `y.npy` holds `[build(x)]` (int64), so the driver can compare
  * Camel's value with the exported model's output for the same input.

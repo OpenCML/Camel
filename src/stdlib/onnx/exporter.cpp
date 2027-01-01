@@ -5279,34 +5279,42 @@ Value Evaluator::applyOper(
                 // whose index is the empty flag: the model runs it only where `last` is chosen
                 // (`last_or` asks `is_empty` first), and it fails the run only when there was no
                 // round. When emptiness is already false, there is nothing to guard.
-                const bool emptyIsFalse = empty.isConstant() && empty.ty != nullptr &&
-                                          !tensor::scalarToBool(empty.ty->code(), empty.slot);
-                if (emptyIsFalse) {
-                    return last;
-                }
-                const std::string guardData = emitter_.node(
-                    "Unsqueeze",
-                    {int64ScalarOperand(emitter_, 0)},
-                    {Attribute::makeInts("axes", {0})},
-                    "last_guard_data");
-                const std::string guardIndex = emitter_.node(
-                    "Cast",
-                    {emitter_.operand(empty, TypeCode::Bool)},
-                    {Attribute::makeInt("to", static_cast<int64_t>(elemTypeOf(TypeCode::Int64)))},
-                    "last_guard_index");
-                const std::string guardAt = emitter_.node(
-                    "Gather",
-                    {guardData, guardIndex},
-                    {Attribute::makeInt("axis", 0)},
-                    "last_guard");
-                const std::string guardFull =
-                    emitter_.node("Equal", {guardAt, guardAt}, {}, "last_guard_nonempty");
-                const auto guardLeaf = [&](auto &&self, const Value &leaf) -> Value {
+                const auto guardFor = [&](const Value &emptyFor) -> std::optional<std::string> {
+                    if (emptyFor.isConstant() && emptyFor.ty != nullptr &&
+                        !tensor::scalarToBool(emptyFor.ty->code(), emptyFor.slot)) {
+                        return std::nullopt;
+                    }
+                    const std::string guardData = emitter_.node(
+                        "Unsqueeze",
+                        {int64ScalarOperand(emitter_, 0)},
+                        {Attribute::makeInts("axes", {0})},
+                        "last_guard_data");
+                    const std::string guardIndex = emitter_.node(
+                        "Cast",
+                        {emitter_.operand(emptyFor, TypeCode::Bool)},
+                        {Attribute::makeInt(
+                            "to",
+                            static_cast<int64_t>(elemTypeOf(TypeCode::Int64)))},
+                        "last_guard_index");
+                    const std::string guardAt = emitter_.node(
+                        "Gather",
+                        {guardData, guardIndex},
+                        {Attribute::makeInt("axis", 0)},
+                        "last_guard");
+                    return emitter_.node("Equal", {guardAt, guardAt}, {}, "last_guard_nonempty");
+                };
+                // A last state can itself be a terminal (a loop inside a loop): unwrap it to the
+                // value its own `last` names, and guard with its own emptiness.
+                const auto guardLeaf =
+                    [&](auto &&self, const Value &leaf, const Value &emptyFor) -> Value {
+                    if (leaf.isTerminal()) {
+                        return self(self, leaf.fields[0], leaf.fields[1]);
+                    }
                     if (leaf.isAggregate()) {
                         std::vector<Value> fields;
                         fields.reserve(leaf.fields.size());
                         for (const Value &field : leaf.fields) {
-                            fields.push_back(self(self, field));
+                            fields.push_back(self(self, field, emptyFor));
                         }
                         return Value::aggregate(leaf.camelType, std::move(fields));
                     }
@@ -5318,11 +5326,15 @@ Value Evaluator::applyOper(
                             "guard for an empty sequence");
                     }
                     const std::string input = emitter_.operand(leaf, facts.dtype);
+                    const std::optional<std::string> guardFull = guardFor(emptyFor);
+                    if (!guardFull.has_value()) {
+                        return leaf;
+                    }
                     const std::string name =
-                        emitter_.node("Where", {guardFull, input, input}, {}, "last_round");
+                        emitter_.node("Where", {*guardFull, input, input}, {}, "last_round");
                     return placeholderLike(leaf, name);
                 };
-                return guardLeaf(guardLeaf, last);
+                return guardLeaf(guardLeaf, last, empty);
             }
             if (uri == camel::core::uri::StructIsEmptyArr) {
                 return norm.front().fields[1];
