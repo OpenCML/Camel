@@ -1448,3 +1448,6 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T02:20+08:00 stream 计数红归因收口（`e096d15e5d`）；fusion_group.profile.none 并入 1467（D-0102-20）
 - `e096^`=`b9e891b680` profile（run `20270102_020041_16468_wrtn`）：stream 两例 PASS（9/1/0、8320/1/1）→ 红起于 `e096d15e5d`（12-27，`core.arrangeable` 把 stream for 判不可自由安排 → `producerMayRunFirst` 的 `nodeIsFreelyArrangeable` → `sharesProducer=false`）；e096 本身对、不退回；修法＝拆预取/共用两判（D-0102-16），卡 1467。
 - `fusion_group.profile.none` 在 `b9e891` 同样 FAIL（文本/JSON golden；非融合缺失）→ 与 `e096` 不同源、早于它；**并入 1467 一起收（D-0102-20：不另开卡）**：报告与期望逐行对、写明每处不同的来源提交、对的才更新期望，看不出来由的单报。
+## 2027-01-02T02:24+08:00 D-0102-20：fusion_group.profile.none 并入 1467；profile-only = 33 条/8 计划
+- `fusion_group.profile.none` 不另开卡（1472 已撤），并入 1467：报告与期望逐行对、写明每处不同的来源提交、对的才更新期望（不整份重录）、看不出来由的单报。
+- profile-only 用例：**33 条 / 8 份计划**；`["release","profile"]` 4 条（2 份计划）另计；和 profile 构建有关的 37 条/10 份计划。点名分钟数由 seat-2 实测报回。
