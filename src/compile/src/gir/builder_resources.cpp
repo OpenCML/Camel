@@ -168,14 +168,11 @@ ResourceKeys resourceKeysOf(
                 .cls       = sem::ResourceClass::Ambient});
     }
     for (const sem::AnyUse &use : reach.anyOf) {
-        // The class top is every resource: `any unknown` is the same reading as the `*` entry and
-        // is ordered as one. Any other class is "any one of this class", ordered only against
-        // accesses of that class.
+        // An unnamed class is not a class a declaration wrote: the walk could not name what the
+        // effect reaches, so it is the unpinned write of every resource, not a read of one class.
+        // Any other class is "any one of this class", ordered only against accesses of that class.
         if (use.cls == sem::ResourceClass::Unknown) {
-            out.classAnyUnknown = true;
-            out.anyResource = out.anyResource.has_value()
-                                  ? sem::uniteAccess(*out.anyResource, use.mode)
-                                  : std::optional<sem::AccessMode>(use.mode);
+            out.unnamed = true;
             continue;
         }
         auto found = std::find_if(out.anyOf.begin(), out.anyOf.end(), [&](const sem::AnyUse &own) {
@@ -199,9 +196,7 @@ ResourceKeys resourceKeysOf(
 /// Adds a class-any access to a node's keys: one entry per class, the modes united.
 void addAnyUse(ResourceKeys &keys, sem::ResourceClass cls, sem::AccessMode mode) {
     if (cls == sem::ResourceClass::Unknown) {
-        keys.classAnyUnknown = true;
-        keys.anyResource = keys.anyResource.has_value() ? sem::uniteAccess(*keys.anyResource, mode)
-                                                        : std::optional<sem::AccessMode>(mode);
+        keys.unnamed = true;
         return;
     }
     auto found = std::find_if(keys.anyOf.begin(), keys.anyOf.end(), [&](const sem::AnyUse &own) {
