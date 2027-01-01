@@ -91,8 +91,8 @@ done = "三例 known_fail_owner/known_fail_reason 与现拒点逐字相符（sea
 
 [[card]]
 id = "C-1216-1373"
-do = "1280 后续（D-1231-191 二）：split_loop_cut.cpp:449 liftedFromRecursion 不看 lineage，改看本处（被调是否本图函数形参、有无线性半）；补自递归函数里普通循环调可导函数的例；split.cpp:5100 与 :4922 同一判断合一，线性半空一律拒。并入 1368 同批。"
-done = "按本处判断、lineage 路删净；新例四后端绿；两处判断合一且线性半空一律拒；-Changed NEW 0；规则 29/30/guards/AST/traces；树净/底/尖/merge-tree。"
+do = "1280 后续（D-0101-17 改道）：caller 侧按「这个函数实参降不回源函数」一条拒（不看 fold/名字）；open_shape 六 S1 保持绿；补自递归函数里普通循环调可导函数的例；split.cpp:5100 与 :4922 同一判断合一、线性半空一律拒。liftedFromRecursion 不在本卡，另卡 1401。"
+done = "caller 侧拒=一个事实；1389 按名拒仍红；六 S1 四后端+新例绿；两处判断合一、线性半空一律拒；-Changed NEW 0；规则 29/30/guards/AST/traces；树净/底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1374"
@@ -197,3 +197,8 @@ done = "Release 下同输入不再静默挪父（GUARD 或按名拒，诊断指�
 id = "C-1216-1400"
 do = "1374 根因（裁 B，D-0101-18）：generic joinBlockFragments 把纯值当链位。只有语句与接位 GATE 占链位，纯值不占（只作 GATE 等的值）；段头尾取首个/末个占位节点，接链时链位前驱=298、对 300 等待保留，armChainHead=308；无占位节点不接链；占位判据改在 occupiesChainPlace；armTail 同；新例+两慢例。"
 done = "join 不再向纯值头写链位/坏边；export_gated_gru_step 与 ort_gated_gru_step 绿；1373 七 S1/fs 不回归；-Changed NEW 0；规则 29/30；四后端/点名；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1401"
+do = "1373 余项（D-0101-17 后）：split_loop_cut.cpp#liftedFromRecursion（1280 原文·末尾递归 loop 豁免）仍在；按 caller 侧拒后它是否还需要未定。查它覆盖哪些例与规格（tail-recursion 类），清后同批点名仍绿，或写明为何留；先报决策者定再改。"
+done = "覆盖例与规格写清；裁后清（tail-recursion/自递归例仍绿）或写明保留依据；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree。"
