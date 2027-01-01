@@ -1,0 +1,30 @@
+/**
+ * A graph that returns a value it borrowed gives its caller a reference of its own.
+ *
+ * `get` closes over `a` and hands `a` back unchanged; `get` reads `a` but does not own it, so the
+ * caller of `get` owns the result only if the graph took a reference for it at its return. The
+ * caller hands the result to `touch`, whose `var` parameter updates the array in place only when
+ * the array's count says no one else holds it. With the reference in place `touch` copies, so `a`
+ * reads as it was; a missing one leaves the count at one and `touch` writes into `a`.
+ *
+ * Run: camel test/cases/consistency/borrowed_returns/capture_returned.cml std::nvm
+ *      camel --gc kind=count test/cases/consistency/borrowed_returns/capture_returned.cml std::fvm
+ */
+func make(k: int) => int[] {
+    return [k, k + 1, k + 2]
+}
+
+func touch(var b: int[]) => int {
+    b[1] = 9
+    return 0
+}
+
+func main() sync {
+    let a = make(1)
+    func get(x: int) => int[] {
+        return a
+    }
+    var b = get(1)
+    touch(b)
+    println("a", a, "b", b)
+}

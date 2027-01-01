@@ -1,0 +1,32 @@
+/**
+ * A graph that returns a loop element it borrowed takes the caller's reference at its return.
+ *
+ * The repetition walks `rows`; each round's element `x` is borrowed from the space the loop walks.
+ * The closure `get` inside the round closes over `x` and returns it unchanged, so the returned
+ * value is borrowed from the loop's element port. `touch` updates its `var` parameter in place
+ * only when the array's count says no one else holds it: with the reference in place it copies and
+ * the round's `x` reads as it was.
+ *
+ * Run: camel test/cases/consistency/borrowed_returns/loop_element_returned.cml std::nvm
+ *      camel --gc kind=count test/cases/consistency/borrowed_returns/loop_element_returned.cml std::fvm
+ */
+func make(k: int) => int[] {
+    return [k, k + 1, k + 2]
+}
+
+func touch(var b: int[]) => int {
+    b[1] = 9
+    return 0
+}
+
+func main() sync {
+    let rows = [make(1), make(2)]
+    loop for x in rows do {
+        func get(y: int) => int[] {
+            return x
+        }
+        var b = get(1)
+        touch(b)
+        println("x", x, "b", b)
+    }
+}

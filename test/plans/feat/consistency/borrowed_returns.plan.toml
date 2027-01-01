@@ -1,0 +1,78 @@
+id = "consistency.borrowed_returns"
+order = 368
+tier = "fast"
+tags = ["feat", "consistency", "refcount", "borrowed_return"]
+desc = "A graph that returns a value it borrowed takes a reference for its caller: a closure's captured value, a function value's trailing with argument, a branch arm and a loop element each reach the caller owned, under the marking collector and under count mode"
+
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "borrowed_returns.capture"
+desc = "A closure that returns its captured array unchanged: the caller hands the result to a `var` parameter that updates only an array no one else holds, so the original still reads as it was"
+case = "../../../cases/consistency/borrowed_returns/capture_returned.cml"
+expect_stdout_exact = "a [1, 2, 3] b [1, 9, 3]\n"
+
+[[tests]]
+name = "borrowed_returns.capture.count"
+desc = "The same program under `--gc kind=count`: the returned reference is counted too, so the array's count is above one at the update and the update copies"
+case = "../../../cases/consistency/borrowed_returns/capture_returned.cml"
+args = ["--gc", "kind=count", "${case}", "${backend}"]
+expect_stdout_exact = "a [1, 2, 3] b [1, 9, 3]\n"
+
+[[tests]]
+name = "borrowed_returns.trailing_with"
+desc = "A function value called through another graph returns its captured array: the capture arrives as the callee's trailing `with` argument, borrowed from the caller's frame, and the returned reference keeps the original unchanged at the update"
+case = "../../../cases/consistency/borrowed_returns/trailing_with_returned.cml"
+expect_stdout_exact = "a [1, 2, 3] b [1, 9, 3]\n"
+
+[[tests]]
+name = "borrowed_returns.trailing_with.count"
+desc = "The same program under `--gc kind=count`: the reference the graph took at its return is what keeps the array above count one at the update"
+case = "../../../cases/consistency/borrowed_returns/trailing_with_returned.cml"
+args = ["--gc", "kind=count", "${case}", "${backend}"]
+expect_stdout_exact = "a [1, 2, 3] b [1, 9, 3]\n"
+
+[[tests]]
+name = "borrowed_returns.branch_arm"
+desc = "A graph whose returned value is picked by a branch, the chosen arm returning the captured array: the branch's value is the graph's borrowed return and takes the caller's reference"
+case = "../../../cases/consistency/borrowed_returns/branch_arm_returned.cml"
+expect_stdout_exact = "a [1, 2, 3] b [1, 9, 3]\n"
+
+[[tests]]
+name = "borrowed_returns.branch_arm.count"
+desc = "The same program under `--gc kind=count`: the chosen arm's borrowed value is counted at the return, so the update copies"
+case = "../../../cases/consistency/borrowed_returns/branch_arm_returned.cml"
+args = ["--gc", "kind=count", "${case}", "${backend}"]
+expect_stdout_exact = "a [1, 2, 3] b [1, 9, 3]\n"
+
+[[tests]]
+name = "borrowed_returns.loop_element"
+desc = "A graph inside a repetition that returns the round's element: the element is borrowed from the space the loop walks, the returned reference keeps the round's element unchanged at the update, and every round reads its own row"
+case = "../../../cases/consistency/borrowed_returns/loop_element_returned.cml"
+expect_stdout_exact = "x [1, 2, 3] b [1, 9, 3]\nx [2, 3, 4] b [2, 9, 4]\n"
+
+[[tests]]
+name = "borrowed_returns.loop_element.count"
+desc = "The same program under `--gc kind=count`: each round's returned element reference is counted, so the update copies in every round"
+case = "../../../cases/consistency/borrowed_returns/loop_element_returned.cml"
+args = ["--gc", "kind=count", "${case}", "${backend}"]
+expect_stdout_exact = "x [1, 2, 3] b [1, 9, 3]\nx [2, 3, 4] b [2, 9, 4]\n"
+
+[[tests]]
+name = "borrowed_returns.with_parameter"
+desc = "A declared `with` parameter returned by the callee: the caller hands the argument off already, so the return takes no reference and the original still reads as it was"
+case = "../../../cases/consistency/borrowed_returns/with_parameter_returned.cml"
+expect_stdout_exact = "a [1, 2, 3] b [1, 9, 3]\n"
+
+[[tests]]
+name = "borrowed_returns.with_parameter.count"
+desc = "The same program under `--gc kind=count`: the caller's retained copy for the handoff is the second holder the update sees"
+case = "../../../cases/consistency/borrowed_returns/with_parameter_returned.cml"
+args = ["--gc", "kind=count", "${case}", "${backend}"]
+expect_stdout_exact = "a [1, 2, 3] b [1, 9, 3]\n"
