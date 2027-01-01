@@ -64,3 +64,8 @@ id = "C-1216-1426"
 do = "删 fold_loop 与 `prelude::fold<` 名字特例：导出器遇无 ONNX 对应且有函数体的库函数一律内联其体、不认名字；内联后得每轮收集状态、只被 last_or 读的循环，接已有只取末轮状态路径；空序列取初值=循环初始状态、不要 Equal/If。export_array_fold/ort_array_fold 绿、节点≤6、用户同形可导出；接不上先回差哪步。"
 done = "fold_loop.cpp 与 `prelude::fold<` 前缀特例删净、无按名路径；export_array_fold+ort_array_fold 绿、模型节点≤6、用户自写同形函数可导出；四后端/点名；-Changed NEW 0；R29 期望改动列 old→new+依据；R30；guards/AST/traces；树净/底尖/merge-tree。"
 after = ["C-1216-1411"]
+
+[[card]]
+id = "C-1216-1431"
+do = "建图器效应与可换序改由事实层答：EffectAnalysis（settleEffects/isEffectNode/writesForRegionOf/calleeIsFreelyArranged）与 core.effects/nodeEffects/arrangeable 各算一遍；图建完由事实层答一次、顺序边按它落，删建图器走查与缓存。先交设计：递归/互递归次序、哪些现有顺序边会消失。"
+done = "设计先交（递归/互递归次序、消失的顺序边清单）；打印/统计/建图同一份答案；建图器走查与缓存删净；净行数为负；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
