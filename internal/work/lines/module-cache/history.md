@@ -949,3 +949,8 @@
 ## 2027-01-01T21:40+08:00 1370：命中态绿（0 改写）；写侧根因=declaration-only 覆盖全份
 - 命中态（尖 `8fbbb905b5`，新装 46 件缓存）：`placement_fact` rc=0、15 行 TILES_PLACEMENT；46/46 缓存 sha/mtime 0 改写；types/prelude/tiles/tensor 均 facts 命中无 decline；`tiles::gpu(0)` 折叠成功。新命名（依赖按模块名/单位相对路径，记录内无安装路径）下 **433 重写链不复现**。
 - 写侧根因（D-0101-41 第二问答案方向）：**facts/声明命中但未建体的单位被 `writeUnitsToCache` 写成 declaration-only 记录覆盖全份**（`declareUnitFromCatalogueFacts` 未置 hit）；prelude 201887 vs 437618（−54%）即此形状；修：只在未命中时写、写就整份、写不全不写、临时文件改名、两入口×两后端四份逐字节相同。→ 1370 批二十；434 前必须过。
+## 2027-01-01T21:57+08:00 D-0101-44：写侧两处都在 builder_cache.cpp
+- ① **先去 `declarationOnly`**（单独一笔）：`cacheRecordRefusal` 给出 declarationOnly（本程序没建它的函数体就写只有声明行的记录）→ `writeUnitsToCache` 盖掉安装好的整份（prelude 201887/437618 形状）；改为 `builtFunctions != declaredFunctions` 或还有未读函数行即**拒写**、理由写清，删出参与各处分支；真无函数模块 0/0 照常整份；用户模块若因此永远写不出=没建全，报决策者、不加回半份。这一笔即让 434 不再出这批红。
+- ② **transpose +75KB**：先核是否把本程序要的泛型实例写进声明它的模块；记录只该有本模块自己代码所需实例，别的程序要的归用它的程序。
+- ③ **不命中**：导入指纹按 1370 已有"模块名+相对路径"，装别处仍 51/51 命中。
+- 验收：两入口×两后端各写一次→四份逐字节相同；快层后安装 51 份 sha 不变（一次读数、不加闸门）。
