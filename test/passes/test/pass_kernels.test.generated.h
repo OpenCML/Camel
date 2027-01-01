@@ -63,6 +63,7 @@ void camelRegisterPass_eachNodeKernel(); // test/passes/test/each.cpp
 void camelRegisterPass_eachStreamComponentsKernel(); // test/passes/test/each_stream_components.cpp
 void camelRegisterPass_edgeUsersKernel(); // test/passes/test/edges.cpp
 void camelRegisterPass_edgesChainCallsKernel(); // test/passes/test/edges.cpp
+void camelRegisterPass_edgesChainWaitDeleteKernel(); // test/passes/test/edges.cpp
 void camelRegisterPass_edgesCommitDifferentialKernel(); // test/passes/test/edges.cpp
 void camelRegisterPass_edgesCycleKernel(); // test/passes/test/edges.cpp
 void camelRegisterPass_edgesDeliveryCheckKernel(); // test/passes/test/edges.cpp

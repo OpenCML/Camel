@@ -474,7 +474,14 @@ joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t 
         for (;;) {
             gc_node_ref_t next = kInvalidNodeRef;
             for (gc_node_ref_t user : draft.syncUsersOf(tail)) {
-                if (!inBlock(user)) {
+                if (!inBlock(user) || draft.header(user) == nullptr) {
+                    continue;
+                }
+                // What follows the fragment is the chain link recorded on the next statement, or
+                // a GATE that carries the place on. A wait beside the chain is not a successor:
+                // several waits on a write are not a fork of the chain.
+                if (draft.header(user)->kind != GCNodeKind::Gate &&
+                    draft.chainPrevOf(user) != tail) {
                     continue;
                 }
                 if (next != kInvalidNodeRef) {
@@ -502,10 +509,16 @@ joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t 
     if (!joinable || tails.size() != heads.size()) {
         return none;
     }
-    // Does `from` wait on `target`, directly or through any edge kind? A join is written only where
-    // the answer is no; the answer is exact (`GraphDraft::waitsOn`).
+    // Does `from` wait on `target`, directly or through any edge kind? The fragments are ordered by
+    // the data and sync edges that run before what, as the block's chain says. A join is written
+    // only where no path at all runs from the tail to the next head: an order edge a splice left
+    // between the arm's effects says the call follows the effect, and chaining the effect after the
+    // call's place (the tail a join reaches) would close a cycle the commit check then drops.
     const auto waitsOn = [&](gc_node_ref_t from, gc_node_ref_t target) {
         return draft.waitsOn(from, target, camel::runtime::GraphDraft::WaitEdges::DataAndSync);
+    };
+    const auto waitsOnAnyPath = [&](gc_node_ref_t from, gc_node_ref_t target) {
+        return draft.waitsOn(from, target, camel::runtime::GraphDraft::WaitEdges::All);
     };
     // The fragments in the order they can be chained: a fragment that waits on another follows it.
     // A fragment may wait on any node of another, not only on its head, and the wait can be through
@@ -583,7 +596,7 @@ joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t 
                 }
             }
         }
-        if (waitsOn(chainTail, head)) {
+        if (waitsOnAnyPath(chainTail, head)) {
             return none;
         }
         if (head != heads[i]) {
@@ -1895,8 +1908,7 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
             continue;
         }
         const gc_node_ref_t only[1] = {id};
-        draft.setSyncInputs(next, only);
-        camel::runtime::appendWait(transaction, id, next);
+        draft.setChainInputs(next, only);
     }
     return plan.size();
 }

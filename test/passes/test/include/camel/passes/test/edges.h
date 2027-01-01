@@ -19,6 +19,7 @@ inline constexpr const char *kEdgesSyncGateTestPass      = "test:edges_sync_gate
 inline constexpr const char *kEdgesSyncForkTestPass      = "test:edges_sync_fork";
 inline constexpr const char *kEdgesSyncForkGateTestPass  = "test:edges_sync_fork_gate";
 inline constexpr const char *kEdgesSyncGateManyTestPass  = "test:edges_sync_gate_many";
+inline constexpr const char *kEdgesChainWaitDeleteTestPass = "test:edges_chain_wait_delete";
 inline constexpr const char *kEdgesSyncCycleTestPass     = "test:edges_sync_cycle";
 inline constexpr const char *kEdgeUsersTestPass          = "test:edge_users";
 inline constexpr const char *kEdgesEditOnlyTestPass      = "test:edges_edit_only";
@@ -122,6 +123,18 @@ class EdgesSyncForkGateTestPass : public RuntimeGraphRewritePass {
 };
 // A GATE that ends its chain waits for several nodes; a statement of the chain follows one.
 class EdgesSyncGateManyTestPass : public RuntimeGraphRewritePass {
+  public:
+    using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
+    const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
+};
+
+// A chain link can also be a wait: a statement that reads what the statement before it wrote has
+// one sync edge that is both its place in the chain and its wait on that write. The pass builds
+// such a pair, erases the predecessor, and prints the chain place and the waits before and after:
+// the follower takes the erased statement's place in the chain and its wait is recomputed on the
+// statement the erased one followed. The edge is judged from the recorded place, not by guessing
+// the chain from the shape of the sync edges.
+class EdgesChainWaitDeleteTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
     const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;

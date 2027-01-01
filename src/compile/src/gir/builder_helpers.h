@@ -990,9 +990,7 @@ inline bool isFailCall(node_handle_t node) {
 }
 
 /// The chain link itself.
-inline void writeSyncLink(node_handle_t from, node_handle_t to) {
-    linkNodes(LinkType::Sync, from, to);
-}
+inline void writeSyncLink(node_handle_t from, node_handle_t to) { linkChainNodes(from, to); }
 
 /// A wait that only orders (docs/design/evaluation/evaluation.cn.md 2): `to` runs after `from` when
 /// both run, and neither runs because of it. A read of a `var` is ordered after the write that

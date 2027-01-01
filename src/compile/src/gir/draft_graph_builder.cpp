@@ -418,6 +418,27 @@ void DraftGraphBuilder::link(
     refreshOperRecord(to);
 }
 
+void DraftGraphBuilder::linkChain(
+    runtime::DraftEdgeKind kind, runtime::DraftNodeRef from, runtime::DraftNodeRef to,
+    runtime::PortRole role) {
+    link(kind, from, to, role);
+    if (kind != runtime::DraftEdgeKind::Sync) {
+        return;
+    }
+    auto &draft          = this->draft();
+    const auto *toHeader = draft.header(to.id);
+    // A chain link can end at a value, not only at another statement: the tail `return v`, a body
+    // whose last statement is `v` and a block whose value is taken reach the value by a sync edge
+    // (`writeSyncStatement`). That value holds no chain place (evaluation 4), so it records no
+    // predecessor; only a statement of the chain does.
+    if (toHeader == nullptr || toHeader->kind == runtime::GCNodeKind::Gate ||
+        !runtime::isChainStatement(draft, to.id) ||
+        draft.chainPrevOf(to.id) != runtime::kInvalidNodeRef) {
+        return;
+    }
+    draft.setChainPrev(to.id, from.id);
+}
+
 bool DraftGraphBuilder::unlink(
     runtime::DraftEdgeKind kind, runtime::DraftNodeRef from, runtime::DraftNodeRef to,
     runtime::PortRole role) {

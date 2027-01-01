@@ -1594,7 +1594,7 @@ void checkFunctionConstants(const std::filesystem::path &root) {
             camel::runtime::loadGraphBlock(oldVersion, loadContext);
         check(
             !refused.loaded &&
-                refused.detail.find("block version 3.2; this build reads 3.7") != std::string::npos,
+                refused.detail.find("block version 3.2; this build reads 3.8") != std::string::npos,
             "a block written by the version before the function value is refused as another "
             "version");
         std::cout << "     the version-3.2 block said: " << refused.detail << '\n';

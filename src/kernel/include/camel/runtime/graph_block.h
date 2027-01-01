@@ -161,24 +161,27 @@ inline constexpr std::string_view kGraphBlockMagic = "\x89"
                                                      "CGB"
                                                      "\r\n\x1a\n";
 
-/// The block format this build writes and reads. Version 3.7 is the current-column block
+/// The block format this build writes and reads. Version 3.8 is the current-column block
 /// described above; it is not the target block of the graph model's section 4.1. It names types by
 /// local index in its unit body's type table and captures as text. A block written for a unit body
 /// also names its operators by local index in the body's operator URI table; a bare block keeps
-/// the process-local operator id. Version 3.7 writes the node and region attribute sets as their
-/// key/value entries and names a set by its index in the block's set table, so a reader rebuilds
-/// the set in its own process; version 3.6 wrote the declaration facts the same way, with graph
-/// references as unit-local tokens or environment-table keys; before it a block wrote the writing
-/// process's interned set number. Version 3.5 added the enum constant (tag 8) and wrote an empty
-/// slot (tag 0) before the slot's type is read, so an empty slot of any type is carried; version
-/// 3.4 let a function constant (tag 7) name its graph by a by-name static reference entry (its
+/// the process-local operator id. Version 3.8 writes each node's chain predecessor (the recorded
+/// place in its block's chain, kInvalidNodeRef when none), so a reader no longer infers the place
+/// from the sync edges; before it the node record carried only the sync predecessor counts.
+/// Version 3.7 writes the node and region attribute sets as their key/value entries and names a set
+/// by its index in the block's set table, so a reader rebuilds the set in its own process; version
+/// 3.6 wrote the declaration facts the same way, with graph references as unit-local tokens or
+/// environment-table keys; before it a block wrote the writing process's interned set number.
+/// Version 3.5 added the enum constant (tag 8) and wrote an empty slot (tag 0) before the slot's
+/// type is read, so an empty slot of any type is carried; version 3.4 let a function constant
+/// (tag 7) name its graph by a by-name static reference entry (its
 /// environment-table key) instead of a by-value entry; version 3.3 added the function constant,
 /// version 3.2 wrote the static area without function values, version 3.1 wrote the static area
 /// as scalar slots only and refused every object constant, version 3.0 wrote captures as
 /// process-local symbol ids, version 2 wrote the tangent-argument mask, and version 1 wrote raw
 /// process TypeIds.
 inline constexpr std::uint16_t kGraphBlockMajorVersion = 3;
-inline constexpr std::uint16_t kGraphBlockMinorVersion = 7;
+inline constexpr std::uint16_t kGraphBlockMinorVersion = 8;
 
 /// A graph-scoped reference in the block's metadata: a local graph of the unit, the unit root, or
 /// no graph.

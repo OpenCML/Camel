@@ -503,8 +503,10 @@ const Function *EdgesSyncForkTestPass::apply(const camel::runtime::Program *prog
     const gc_node_ref_t second        = chainAnchorNode(transaction);
     const gc_node_ref_t third         = chainAnchorNode(transaction);
     const gc_node_ref_t afterFirst[1] = {first};
-    draft.setSyncInputs(second, afterFirst);
-    draft.setSyncInputs(third, afterFirst);
+    // Both statements record `first` as their chain predecessor: the draft takes the fork, and the
+    // commit is where it is refused (docs/design/graph-model/model.cn.md 5.2).
+    draft.setChainInputs(second, afterFirst);
+    draft.setChainInputs(third, afterFirst);
     os << "SYNCFORK fork=" << first << ">" << second << ", " << first << ">" << third << "\n";
     try {
         const Program *next = session.commit();
@@ -616,6 +618,60 @@ const Function *EdgesSyncGateManyTestPass::apply(const camel::runtime::Program *
         }
         os << "EDGES accepted\n";
         os << "SYNCMANY frozen_widest_gate=" << widest << "\n";
+        return passResultFunction(next);
+    } catch (const std::exception &error) {
+        os << "EDGES refused: " << error.what() << "\n";
+        return passResultFunction(program);
+    }
+}
+
+// A statement that reads what the statement before it wrote has one sync edge that is both its
+// place in the chain and its wait on that write. Erasing the statement before it hands the place to
+// the follower and recomputes the wait on what the erased statement followed: the follower's one
+// sync edge is both again, now from the earlier writer.
+const Function *EdgesChainWaitDeleteTestPass::apply(
+    const camel::runtime::Program *program, std::ostream &os) {
+    using namespace camel::runtime;
+    if (program == nullptr || program->root() == nullptr) {
+        return passResultFunction(program);
+    }
+    const GraphId rootId = program->root()->id();
+    RuntimeGraphDraftSession session(context_, program);
+    auto &transaction             = session.edit(program->root());
+    auto &draft                   = transaction.edit();
+    const gc_node_ref_t before    = chainAnchorNode(transaction);
+    const gc_node_ref_t removed   = chainAnchorNode(transaction);
+    const gc_node_ref_t reader    =
+        draft.addOperNode(camel::core::type::Type::Bool(), nullptr, "io:has_input");
+    const gc_node_ref_t after     = chainAnchorNode(transaction);
+    draft.setChainInputs(removed, std::span<const gc_node_ref_t>(&before, 1));
+    draft.setChainInputs(reader, std::span<const gc_node_ref_t>(&removed, 1));
+    draft.setChainInputs(after, std::span<const gc_node_ref_t>(&reader, 1));
+    const auto contains = [](const std::vector<gc_node_ref_t> &nodes, gc_node_ref_t node) {
+        return std::find(nodes.begin(), nodes.end(), node) != nodes.end();
+    };
+    const std::vector<gc_node_ref_t> waitsBefore = draft.writeWaitsOf(reader);
+    const bool placeBefore                       = draft.chainPrevOf(reader) == removed;
+    const bool waitBefore                        = contains(waitsBefore, removed);
+    draft.eraseNode(removed);
+    const std::vector<gc_node_ref_t> waitsAfter = draft.writeWaitsOf(reader);
+    const bool placeAfter                       = draft.chainPrevOf(reader) == before;
+    const bool waitAfter                        = contains(waitsAfter, before);
+    const auto predsAfter                       = draft.view().predecessors(reader, camel::graph::EdgeKind::Sync);
+    os << "CHAINWAIT before_place=" << (placeBefore ? 1 : 0)
+       << " before_wait=" << (waitBefore ? 1 : 0) << " after_place=" << (placeAfter ? 1 : 0)
+       << " after_wait=" << (waitAfter ? 1 : 0) << " after_preds=" << predsAfter.size() << "\n";
+    try {
+        const std::vector<gc_node_ref_t> committedRefs = session.committedNodeRefs(program->root());
+        const Program *next                            = session.commit();
+        const auto *root                               = next->graph(rootId);
+        const gc_node_ref_t beforeRef                  = committedRefs[before];
+        const gc_node_ref_t readerRef                  = committedRefs[reader];
+        const auto frozenPreds =
+            root->view().predecessors(readerRef, camel::graph::EdgeKind::Sync);
+        os << "EDGES accepted\n";
+        os << "CHAINWAIT frozen_place=" << (root->view().chainPrevOf(readerRef) == beforeRef ? 1 : 0)
+           << " frozen_preds=" << frozenPreds.size() << "\n";
         return passResultFunction(next);
     } catch (const std::exception &error) {
         os << "EDGES refused: " << error.what() << "\n";
@@ -1417,6 +1473,7 @@ CAMEL_PASS_KERNEL(edgesSyncGateKernel, kEdgesSyncGateTestPass, camel::execute::m
 CAMEL_PASS_KERNEL(edgesSyncForkKernel, kEdgesSyncForkTestPass, camel::execute::makePass<EdgesSyncForkTestPass>());
 CAMEL_PASS_KERNEL(edgesSyncForkGateKernel, kEdgesSyncForkGateTestPass, camel::execute::makePass<EdgesSyncForkGateTestPass>());
 CAMEL_PASS_KERNEL(edgesSyncGateManyKernel, kEdgesSyncGateManyTestPass, camel::execute::makePass<EdgesSyncGateManyTestPass>());
+CAMEL_PASS_KERNEL(edgesChainWaitDeleteKernel, kEdgesChainWaitDeleteTestPass, camel::execute::makePass<EdgesChainWaitDeleteTestPass>());
 CAMEL_PASS_KERNEL(edgesSyncCycleKernel, kEdgesSyncCycleTestPass, camel::execute::makePass<EdgesSyncCycleTestPass>());
 CAMEL_PASS_KERNEL(edgesEditOnlyKernel, kEdgesEditOnlyTestPass, camel::execute::makePass<EdgesEditOnlyTestPass>());
 CAMEL_PASS_KERNEL(edgesCommitDifferentialKernel, kEdgesCommitDiffTestPass, camel::execute::makePass<EdgesCommitDifferentialTestPass>());

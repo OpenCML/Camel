@@ -367,6 +367,19 @@ std::span<const NodeRef> DraftGraphAdapter::users(NodeRef ref, PortGroup group) 
     }
 }
 
+NodeRef DraftGraphAdapter::chainPrevOf(NodeRef ref) const {
+    const GraphDraft &draft = *graph_;
+    if (!holdsPlace(ref)) {
+        return kNoNode;
+    }
+    const DraftNodeHeader *header = draft.header(sourceOf(ref));
+    if (header == nullptr || header->kind == GCNodeKind::Gate ||
+        header->chainPrev == camel::runtime::kInvalidNodeRef) {
+        return kNoNode;
+    }
+    return viewIdOf(header->chainPrev);
+}
+
 std::vector<NodeRef> DraftGraphAdapter::predecessors(NodeRef ref, EdgeKind kind) const {
     const GraphDraft &draft = *graph_;
     std::vector<NodeRef> preds;

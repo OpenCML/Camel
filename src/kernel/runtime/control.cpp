@@ -254,8 +254,11 @@ size_t reduceOrderingEdges(
         }
         std::vector<gc_node_ref_t> syncKeep;
         if (considerSync) {
+            const gc_node_ref_t chainPrev = draft.chainPrevOf(user);
             for (gc_node_ref_t predecessor : sync) {
-                if (implied(predecessor)) {
+                // The recorded chain predecessor is graph content, not an edge another path can
+                // imply away: keep it even when the pass would drop the other edge as redundant.
+                if (implied(predecessor) && predecessor != chainPrev) {
                     ++removed;
                     continue;
                 }

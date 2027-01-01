@@ -119,6 +119,13 @@ expect_stdout_contains = ["SYNCMANY statement_two_preds_refused=0", "SYNCMANY st
 expect_output_not_contains = ["fork_accepted"]
 
 [[tests]]
+name = "a_chain_place_and_wait_survive_deleting_its_predecessor"
+desc = "A statement that reads what the statement before it wrote has one sync edge that is both its place in the chain and its wait on that write. Erasing the statement before it hands the place to the follower and recomputes the wait on what the erased statement followed: the follower's one sync edge is both again, now from the earlier writer, in the draft and in the frozen graph."
+case = "../../../cases/opt/effects/chain_wait_delete.cml"
+args = ["${case}", "test::edges_chain_wait_delete"]
+expect_stdout_contains = ["CHAINWAIT before_place=1 before_wait=1 after_place=1 after_wait=1 after_preds=1", "EDGES accepted", "CHAINWAIT frozen_place=1 frozen_preds=1"]
+
+[[tests]]
 name = "two_edits_of_one_graph_are_independent"
 desc = "Three sessions on one program, two of them editing the same graph: each commit returns a program of its own and none is refused, because no program is shared for the commits to race for. The two programs differ from each other and from the one they started from, which still has its graph as it was, and a graph the third session did not edit is the one the others hold."
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"

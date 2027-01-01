@@ -329,6 +329,12 @@ class DraftGraphBuilder {
     void link(
         runtime::DraftEdgeKind kind, runtime::DraftNodeRef from, runtime::DraftNodeRef to,
         runtime::PortRole role = runtime::PortRole::Normal);
+    /// The chain link itself: like `link`, and records `from` as the chain predecessor of a
+    /// non-GATE `to` (docs/design/graph-model/model.cn.md 5.2). A chain link into a GATE is the
+    /// GATE's wait, which records none.
+    void linkChain(
+        runtime::DraftEdgeKind kind, runtime::DraftNodeRef from, runtime::DraftNodeRef to,
+        runtime::PortRole role = runtime::PortRole::Normal);
     bool unlink(
         runtime::DraftEdgeKind kind, runtime::DraftNodeRef from, runtime::DraftNodeRef to,
         runtime::PortRole role = runtime::PortRole::Normal);

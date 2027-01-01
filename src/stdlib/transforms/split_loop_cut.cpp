@@ -2117,6 +2117,11 @@ bool LoopSubCut::buildForward(
         if (!sync.empty()) {
             draft.setSyncInputs(forwardLoop, sync);
         }
+        const camel::graph::NodeRef loopChainPrev = function->view().chainPrevOf(cut.loop);
+        if (loopChainPrev != camel::graph::kNoNode && loopChainPrev < forward.copyOf.size() &&
+            forward.copyOf[loopChainPrev] != rt::kInvalidNodeRef) {
+            draft.setChainPrev(forwardLoop, forward.copyOf[loopChainPrev]);
+        }
     }
     std::vector<gc_node_ref_t> forwardWith{forwardBodyResult};
     if (condResult != rt::kInvalidNodeRef) {

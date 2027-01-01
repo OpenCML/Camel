@@ -231,8 +231,8 @@ void documentOrdering() {
         check(reduceDocumentOrdering(*owner) == 1, "a data path did not cover an order edge");
         check(draft.view().predecessors(write, camel::graph::EdgeKind::Order).empty(), "the covered order edge was kept");
     }
-    // A `sync` edge a data path covers: a document reads the chain link the same way, and the pass
-    // never considers a sync edge.
+    // A recorded chain link is graph content: a data path that covers it does not make the link
+    // redundant, so neither reading drops it.
     {
         auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
         auto &draft = owner->edit();
@@ -241,9 +241,25 @@ void documentOrdering() {
         const auto next = node(*owner);
         draft.setNormInputs(next, std::span<const gc_node_ref_t>(&step, 1));
         check(draft.setSyncPredecessor(next, first), "a node did not take a sync predecessor");
-        check(reduceOrderDependencies(*owner) == 0, "the pass touched a sync edge");
-        check(reduceDocumentOrdering(*owner) == 1, "a data path did not cover a sync edge");
-        check(draft.view().predecessors(next, camel::graph::EdgeKind::Sync).empty(), "the covered sync edge was kept");
+        check(reduceOrderDependencies(*owner) == 0, "the pass touched a chain link");
+        check(reduceDocumentOrdering(*owner) == 0, "a data path dropped a recorded chain link");
+        check(
+            draft.view().predecessors(next, camel::graph::EdgeKind::Sync).size() == 1,
+            "the recorded chain link was dropped");
+    }
+    // A sync edge no node records is a wait; a data path that covers it orders the two ends, so the
+    // document drops it and the pass never considers a sync edge.
+    {
+        auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
+        auto &draft = owner->edit();
+        const auto first = node(*owner), step = node(*owner);
+        draft.setNormInputs(step, std::span<const gc_node_ref_t>(&first, 1));
+        const auto next = node(*owner);
+        draft.setNormInputs(next, std::span<const gc_node_ref_t>(&step, 1));
+        draft.setSyncInputs(next, std::span<const gc_node_ref_t>(&first, 1));
+        check(reduceOrderDependencies(*owner) == 0, "the pass touched a wait");
+        check(reduceDocumentOrdering(*owner) == 1, "a data path did not cover a wait");
+        check(draft.view().predecessors(next, camel::graph::EdgeKind::Sync).empty(), "the covered wait was kept");
     }
     // What nothing implies stays: a direct pair is one ordering, and the reduction needs a path of
     // at least two edges to drop one.

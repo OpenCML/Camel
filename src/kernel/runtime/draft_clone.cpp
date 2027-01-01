@@ -252,10 +252,12 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
     std::vector<std::vector<gc_node_ref_t>> pendingWithInputs;
     std::vector<std::vector<gc_node_ref_t>> pendingOrderInputs;
     std::vector<std::vector<gc_node_ref_t>> pendingSyncInputs;
+    std::vector<gc_node_ref_t> pendingChainPreds;
     pendingNormInputs.reserve(sourceGraph->nodeCount());
     pendingWithInputs.reserve(sourceGraph->nodeCount());
     pendingOrderInputs.reserve(sourceGraph->nodeCount());
     pendingSyncInputs.reserve(sourceGraph->nodeCount());
+    pendingChainPreds.reserve(sourceGraph->nodeCount());
     // The two orderings that are groups of a frozen node's inputs (GCGraph::orderInputsOf,
     // GCGraph::syncInputsOf) travel with the nodes they join: a clone is the same code, so the
     // statements of a copied block keep the chain they were written in
@@ -294,6 +296,9 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
             sourceView.predecessors(sourceRef, camel::graph::EdgeKind::Sync);
         pendingOrderInputs.push_back(remappedPreds(orderPreds));
         pendingSyncInputs.push_back(remappedPreds(syncPreds));
+        // The chain predecessor is graph content, so the copy records the copied node it names.
+        pendingChainPreds.push_back(
+            remapNodeRef(sourceView.chainPrevOf(sourceRef), result.sourceToCloned));
         CAMEL_LOG_INFO_S("DraftClone", "Clone remapped inputs for sourceRef={}.", sourceRef);
 
         CAMEL_LOG_INFO_S("DraftClone", "Clone payload for sourceRef={}.", sourceRef);
@@ -342,6 +347,9 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
         owner.setWithInputs(clonedId, pendingWithInputs[i]);
         owner.setOrderInputs(clonedId, pendingOrderInputs[i]);
         owner.setSyncInputs(clonedId, pendingSyncInputs[i]);
+        if (pendingChainPreds[i] != kInvalidNodeRef) {
+            owner.setChainPrev(clonedId, pendingChainPreds[i]);
+        }
     }
     CAMEL_LOG_INFO_S("DraftClone", "Clone patched cloned node inputs.");
 
@@ -466,10 +474,12 @@ DraftGraphCloneResult cloneDraftGraphIntoDraftImpl(
     std::vector<std::vector<gc_node_ref_t>> pendingWithInputs;
     std::vector<std::vector<gc_node_ref_t>> pendingOrderInputs;
     std::vector<std::vector<gc_node_ref_t>> pendingSyncInputs;
+    std::vector<gc_node_ref_t> pendingChainPreds;
     pendingNormInputs.reserve(ordinal);
     pendingWithInputs.reserve(ordinal);
     pendingOrderInputs.reserve(ordinal);
     pendingSyncInputs.reserve(ordinal);
+    pendingChainPreds.reserve(ordinal);
 
     for (gc_node_ref_t sourceRef = 0; sourceRef < sourceDraft.nodeSlotCount(); ++sourceRef) {
         if (options != nullptr && options->skipNodes != nullptr &&
@@ -497,6 +507,8 @@ DraftGraphCloneResult cloneDraftGraphIntoDraftImpl(
             sourceView.predecessors(sourceRef, camel::graph::EdgeKind::Sync);
         pendingOrderInputs.push_back(remapNodeSpan(orderPreds, result.sourceToCloned));
         pendingSyncInputs.push_back(remapNodeSpan(syncPreds, result.sourceToCloned));
+        pendingChainPreds.push_back(
+            remapNodeRef(sourceDraft.chainPrevOf(sourceRef), result.sourceToCloned));
 
         const std::vector<std::byte> payload =
             clonePayloadBytes(target, source, sourceRef, result.sourceToCloned);
@@ -559,6 +571,9 @@ DraftGraphCloneResult cloneDraftGraphIntoDraftImpl(
         owner.setWithInputs(clonedId, pendingWithInputs[i]);
         owner.setOrderInputs(clonedId, pendingOrderInputs[i]);
         owner.setSyncInputs(clonedId, pendingSyncInputs[i]);
+        if (pendingChainPreds[i] != kInvalidNodeRef) {
+            owner.setChainPrev(clonedId, pendingChainPreds[i]);
+        }
     }
 
     auto remapDraftRefs = [&](std::span<const gc_node_ref_t> refs,

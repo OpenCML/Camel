@@ -237,6 +237,18 @@ inline void linkNodes(LinkType type, node_handle_t from, node_handle_t to) {
     nodeGraphOf(from)->link(toDraftEdgeKind(type), from, to, toPortRole(type));
 }
 
+/// A chain link: like `linkNodes`, and the destination records its chain predecessor (unless it is
+/// a GATE, whose sync predecessor is a wait and which records none).
+inline void linkChainNodes(node_handle_t from, node_handle_t to) {
+    GUARD(from != nullptr && to != nullptr, "Cannot link null draft nodes.");
+    GUARD(
+        nodeGraphOf(from) == nodeGraphOf(to),
+        "Compile-time link must stay within one graph: an edge belongs to the graph that owns "
+        "both of its ends, and a link into another graph outlives the graph it was built in");
+    nodeGraphOf(from)
+        ->linkChain(toDraftEdgeKind(LinkType::Sync), from, to, toPortRole(LinkType::Sync));
+}
+
 inline bool linkCheek(node_handle_t from, node_handle_t to) {
     // prevent linking a node to itself
     if (!from || !to || from == to) {

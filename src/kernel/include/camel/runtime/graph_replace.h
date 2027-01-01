@@ -393,9 +393,9 @@ class EffectAfter {
 
 /// Hand a wait a removed node carried through a `sync` block's chain to a consumer, in the kind it
 /// had. Written only where the chain can take it: the predecessor is a statement exit or a chain
-/// head, the consumer is a statement entry or the block's value, and the link cannot fork.
-/// Returns whether the wait was written; a caller that gets `false` keeps its conservative
-/// fallback.
+/// head, the consumer is a statement entry or a GATE holding the block's value, and the link
+/// cannot fork. Returns whether the wait was written; a caller that gets `false` keeps its
+/// conservative fallback.
 inline bool handOverSyncWait(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t pred, gc_node_ref_t user) {
     auto &draft = transaction.edit();
@@ -409,16 +409,18 @@ inline bool handOverSyncWait(
     }
     const bool entryCanFollow =
         camel::runtime::isChainStatement(draft, user) ||
-        (!draft.view().isBranchValue(user) && draft.syncUsersOf(user).empty() &&
+        (draft.view().kindOf(user) == camel::graph::NodeKind::Gate &&
+         !draft.view().isBranchValue(user) && draft.syncUsersOf(user).empty() &&
          camel::runtime::isBlockValue(draft, user));
     const bool exitCanPrecede = camel::runtime::isChainStatement(draft, pred) ||
-                                (!draft.view().isBranchValue(pred) && !draft.hasWaits(pred));
+                                (draft.view().kindOf(pred) == camel::graph::NodeKind::Gate &&
+                                 !draft.view().isBranchValue(pred));
     if (!entryCanFollow || !exitCanPrecede || draft.hasWaits(user) ||
         !draft.syncUsersOf(pred).empty() || draft.nodeRegion(pred) != draft.nodeRegion(user)) {
         return false;
     }
     const gc_node_ref_t only[1] = {pred};
-    draft.setSyncInputs(user, only);
+    draft.setChainInputs(user, only);
     return true;
 }
 

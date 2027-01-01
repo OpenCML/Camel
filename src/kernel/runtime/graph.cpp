@@ -1472,6 +1472,19 @@ void emitDraftPayload(
         record.syncOff  = static_cast<uint16_t>(syncAt - record.inBegin);
         record.orderOff = static_cast<uint16_t>(orderAt - record.inBegin);
         record.payload = planned.payload;
+        // The chain predecessor is graph content: emitted where it was recorded and renumbered with
+        // the node (a predecessor left behind is no predecessor in this graph).
+        record.setChainPrev(kInvalidNodeRef);
+        const gc_node_ref_t chainPrevDraft = draft.chainPrevOf(planned.draftId);
+        if (chainPrevDraft != kInvalidNodeRef) {
+            ASSERT(
+                chainPrevDraft < plan.runtimeRefsByDraftId.size(),
+                "Draft chain predecessor outside the payload plan.");
+            const gc_node_ref_t runtimePrev = plan.runtimeRefsByDraftId[chainPrevDraft];
+            if (runtimePrev != kInvalidNodeRef) {
+                record.setChainPrev(runtimePrev);
+            }
+        }
         ASSERT(origin <= std::numeric_limits<uint32_t>::max(), "Origin id beyond 32 bits.");
         payload.origins[planned.ref] = static_cast<uint32_t>(origin);
         if (payload.permissions) {
@@ -1966,13 +1979,7 @@ bool occupiesChainPlace(const GraphDraft &draft, gc_node_ref_t id) {
     if (header == nullptr || !draft.alive(id)) {
         return false;
     }
-    return camel::facts::occupiesChainPlace(
-        draft,
-        id,
-        draftChainCalleeOf(draft),
-        [](const camel::graph::Graph &graph, gc_node_ref_t pred, gc_node_ref_t user) {
-            return readsWaitOnWrite(static_cast<const GraphDraft &>(graph), pred, user);
-        });
+    return camel::facts::occupiesChainPlace(draft, id, draftChainCalleeOf(draft));
 }
 
 bool isBlockValue(const GraphDraft &draft, gc_node_ref_t id) {
@@ -3824,13 +3831,16 @@ uint64_t GCGraph::nodeContentHash(gc_node_ref_t ref) const {
     for (gc_node_ref_t pred : orderPreds) {
         mixValue(pred);
     }
-    // The sync predecessor: the statement this one is written after, which is part of what the
-    // node is, exactly as the order predecessors are.
+    // The sync predecessors: the statements this one waits for, which are part of what the node
+    // is, exactly as the order predecessors are.
     const auto syncPreds = syncInputsOf(ref);
     mixValue(static_cast<uint64_t>(syncPreds.size()));
     for (gc_node_ref_t pred : syncPreds) {
         mixValue(pred);
     }
+    // The chain predecessor is graph content of its own (docs/design/graph-model/model.cn.md 5.2):
+    // two nodes with the same sync predecessors can place themselves differently in the chain.
+    mixValue(n->chainPrev());
     // A scalar constant's value lives in the static area, outside the node's record: the node is
     // the same node only when the value it names is the same one. An object's slot holds an address
     // the collector moves, so it is not a version; a reader of an object constant says so

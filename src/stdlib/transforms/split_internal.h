@@ -2513,6 +2513,11 @@ struct Half {
         if (!sync.empty()) {
             draft.setSyncInputs(copyOf[ref], sync);
         }
+        const camel::graph::NodeRef chainPrev = source->view().chainPrevOf(ref);
+        if (chainPrev != camel::graph::kNoNode && chainPrev < copyOf.size() &&
+            copyOf[chainPrev] != rt::kInvalidNodeRef) {
+            draft.setChainPrev(copyOf[ref], copyOf[chainPrev]);
+        }
         return true;
     }
 

@@ -73,6 +73,7 @@ template <class Draft> DraftNodeInit snapshotOf(const Draft &draft, gc_node_ref_
     init.withInputs   = draft.withInputsOf(id);
     init.orderInputs  = draft.orderInputsOf(id);
     init.syncInputs   = draft.syncInputsOf(id);
+    init.chainPrev    = header->chainPrev;
     return init;
 }
 

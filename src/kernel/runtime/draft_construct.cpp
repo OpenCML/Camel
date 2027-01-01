@@ -574,6 +574,10 @@ bool GraphDraft::unlinkInput(
     group = mutableInputs(draftNode, slot);
     if (std::find(group.begin(), group.end(), inputId) == group.end()) {
         removeUserRef(inputId, userId, slot);
+        if (slot == DraftEdgeSlot::Sync && h.chainPrev == inputId) {
+            // A chain predecessor the node no longer waits on is no place in its chain either.
+            h.chainPrev = kInvalidNodeRef;
+        }
     }
     return true;
 }
@@ -588,6 +592,14 @@ void GraphDraft::replaceInput(
     const auto inputs =
         mutatedInputs(inputsOf(userId, kind, role), oldInputId, false, true, newInputId);
     setInputs(userId, kind, role, inputs);
+    if (kind == DraftEdgeKind::Sync) {
+        DraftNode *draftNode = node(userId);
+        if (draftNode != nullptr && draftNode->header.kind != GCNodeKind::Gate &&
+            draftNode->header.chainPrev == oldInputId) {
+            // A replaced chain predecessor is renumbered with the edge it stood on.
+            draftNode->header.chainPrev = newInputId;
+        }
+    }
 }
 
 void GraphDraft::setNodeDataType(gc_node_ref_t id, camel::core::type::Type *type) {

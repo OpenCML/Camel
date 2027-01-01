@@ -102,6 +102,7 @@ class ThreeNodeView final : public g::GraphView {
         }
         return kindOf(ref);
     }
+    g::NodeRef chainPrevOf(g::NodeRef) const override { return g::kNoNode; }
     const camel::core::type::Type *typeOf(g::NodeRef) const override { return nullptr; }
     std::optional<::slot_t> constantOf(g::NodeRef) const override { return std::nullopt; }
     std::optional<std::uint32_t> staticIndexOf(g::NodeRef) const override { return std::nullopt; }
