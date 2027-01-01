@@ -518,7 +518,8 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                         }
                     }
                     // A write of "any one resource of this class" may be this one: the read waits
-                    // on it too, and only on writes of its class.
+                    // on it too, and only on writes of its class, when the runtime reading
+                    // certifies the wait; an unpinned one is ordered after instead.
                     for (const auto &entry : block.classWrites) {
                         if (!classMatches(key.cls, entry.first)) {
                             continue;
@@ -534,7 +535,7 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                             if (write.covered && direct) {
                                 continue;
                             }
-                            addBefore(write.node, true);
+                            addBefore(write.node, write.sync);
                         }
                     }
                 }
