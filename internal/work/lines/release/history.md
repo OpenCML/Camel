@@ -695,3 +695,7 @@
 - D-0101-77：相对 432 表的新红**不许**落卡表换发布（D-140 不变）；只有 432 同例同签名已红才补卡认领；有新红就不发；先报名单+每行失败原文+432 安装单跑结果，再定修或撤；不等显卡段。
 - **434 快层（`47e4f889e9`）vs 432 表：新红 2**（432 worker.log 两例 `[PASS]`）：① `feat.modules.instance_arg_order :: declaration_order`——`failed: the cold run left 0 prelude container(s), not 1`（expected exit 0 got 1；缺 `instance-arg-order: ok`、`keys fold=1 flipped=1 both=1 scan=1 segments=1`）；② `feat.opt.defun :: defun.wrap_order`——`FAIL  warm: the cached units come from the cache and none is recompiled`（warm rows `cache.hit types (decls=0/47)`、`cache.pending types`、`cache.pending.parse types`…；12 检查 1 失败）。其余 17 红全在 432 表；无一新崩；`callback.write_through_parameter_opt.prl` 本趟 PASS；1442 两条 warm 已绿。
 - 来源判断：两条均似 1370"记录写整份/私有根 prelude 0/8 不写记录"的旧预期类（与 1442 同族）：① cold 应留 1 prelude container 现 0；② warm 应无重编但 types 在 prelude 拒写后重解析。已令 seat-1 在 432 安装上单跑两例并回完整 fail 日志；**434 不 publish，GPU 段照跑当读数**。等 DM 定修/撤。
+## 2027-01-02T01:02+08:00 D-0101-78：434 不撤 1370、改预期；不 publish、跑完当读数，重起等 1455 落地
+- 两条新红（`instance_arg_order.declaration_order`、`defun.wrap_order`）按旧预期改（与 1442 同族）；`defun.wrap_order` 先贴 cache.miss 原文确认只 prelude 一条；清扫由 stream 做 1455（test/ 全查、共用小函数、434 安装点名、快车道一笔）；434 GPU 段跑完、无别的新红→钉含 1455 的新尖重起，有别的新红先报 DM。
+- **更正（D-0101-78 五）**：此前"boxOf 432 该例过、现成新红，卡表由协调者落"那句不对——须在 432 安装上把 `callback.write_through_parameter_opt.prl` 连跑 50 次，同签名红过才许按既有认领；红不出来即新红、等 1438；不预落卡表。
+- 1456（用户模块缓存读数）今天交；若 `n of m built` 拒写属 1370 退步 → 1437 修（先建完未建函数再写记录）。
