@@ -5853,7 +5853,17 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             recordedInstance != nullptr ? recordedInstance->body : nullptr;
         std::string bodyKey;
         if (recordedInstance != nullptr && !recordedInstance->key.empty()) {
-            bodyKey = recordedInstance->key;
+            // The record's identity is the bindings it states: a function value's resource clause
+            // is published only when the builder has built that value's graph, which can be after
+            // the checker walked this call. The key the walk wrote then names the instance with the
+            // clause still open, while the bindings the record carries name the instance the call
+            // actually asks for; the builder reads the key from those bindings, so one identity
+            // names one copy (the copy the checker made at the open clause is not this identity's).
+            const std::string identity = instanceKeyOf(tmpl, bindings, &constas);
+            bodyKey                    = identity.empty() ? recordedInstance->key : identity;
+            if (bodyKey != recordedInstance->key) {
+                recordedCopy = nullptr;
+            }
         } else if (recordedCopy != nullptr) {
             // A round's copy: the record keeps one key, for the last round it walked, and the
             // copy is in the instance table under the key that round made it with. The key the
