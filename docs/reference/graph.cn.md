@@ -385,11 +385,7 @@ export func fold_zero_adds::<F>(f: F) => F! when is_function::<F>() {
   }
   ```
 
-  节点按规范顺序排，互相用下标指。下标是这份数据里的位置，不是节点的身份：编辑算子只收节点，不收下标；图改过之后再问一次。单项的问题用单项的函数（`size`、`recursive`、`effects`、`same(f, g)`：两个函数的图内容是否相同，与各自怎样造出来无关），不为一个数取整份。
-
-  ```camel
-  let adds = describe(f).graphs[0].nodes->filter<func (n: NodeFact) => bool { n.op == 'std:op/add_l' }>->len
-  ```
+  节点按规范顺序排，互相用下标指。下标是这份数据里的位置，不是节点的身份：编辑算子只收节点，不收下标；图改过之后再问一次。单项的问题用单项的函数（`size`、`recursive`、`effects`、`same(f, g)`：两个函数的图内容是否相同，与各自怎样造出来无关），不为一个数取整份。例如 `describe(f).graphs[0].nodes->filter<func (n: NodeFact) => bool { n.op == 'std:op/add_l' }>->len` 数出函数自己的图里有几个整数加法。
 - **`f->why_not<规则>` 与 `explain` 交回报告**，报告里用下标与源码位置指节点，块外可用；`matches` 交回匹配，只在块里用。
 - **图接口默认看不见拼写**：默认的查询按规范顺序返回，`==` 比结构；读拼写（创建编号、名字、源码位置、显示文本）是对只读资源 `spelling` 的访问，要在类型里声明。规范顺序只由图的结构定出，与节点的创建顺序无关。
 

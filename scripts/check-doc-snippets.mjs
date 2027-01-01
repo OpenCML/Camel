@@ -295,11 +295,6 @@ const PENDING_ALL = [
     },
     {
         file: 'docs/reference/graph.cn.md',
-        key: 'e89d235a96a3964b',
-        reason: 'a page fragment, not a program: `f` and the imports of the `graph` module are in the text around the fence',
-    },
-    {
-        file: 'docs/reference/graph.cn.md',
         key: '535462ad115589d5',
         reason: 'a page fragment, not a program: the `when` predicate `is_function` is the `types` module\'s name; the fence does not import it',
     },
