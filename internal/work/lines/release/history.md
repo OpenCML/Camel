@@ -739,3 +739,8 @@
 - 读数：`[records] 2027-01-01-promotion-435: 11226 cases, 15 red, 0 new, 0 new crash, 0/0 re-run timeouts green`；GPU `check=gpu-plans total=212 pass=200 fail=0 skip=12 refused=0 red=[]`（exit 0）；`[gpu] 0 red, 0 new against promotion 432`；`[known] 20 nested.guard_*`；profile compile check exit 0 99s；**15 红全部对 432 表旧红**。1455 两例 PASS：`declaration_order 630.59ms`、`defun.wrap_order 420.26ms`；`array_read.cold_and_warm`、`same_name.cold_and_warm` PASS。boxOf 本轮红表未出（D-140 未触发；46ada 50× 2/50 同签名、已认领 1438）。
 - **daily-all**（默认、正常缓存）：`[daily-all] not due: the newest daily-all record 2027-01-01-daily-all-46ada71aec.record.json was measured 5.0 h ago (< 20 h)`；exit 0；无新 daily-all 读数。
 - 清理：删合并进 integration 且无工作树占着的本地 lane 枝 29 条（`-d` 7 + 核 ancestor 后 `-D` 22，全验过是 integration 祖先）；其余 5 条由工作树占着（1216/1286/1301/1348/1352）不动。
+## 2027-01-02T02:28+08:00 D-0101-84：批二十一现在编（不等 1411）；批二十二 = 1411/1440 段一/1438/1436/1437/1371/1427；新规矩"齐三条就编"
+- **批二十一现在就编**：1399、1401+1413、1398、1299、1422、1391、1444（7 条；1411 移批二十二）；**1445 若能直接并也带上**（冲突留 22）。两个合并位空着、六七条从 22 点多等到现在，只为一条的基线 → 不再等。
+- **批二十二**：1411、1440 段一 `1eb1d52052`（底=1411 尖）、1438（先好先进，不等别的）、1436（要的 1422 在 21 里）、1437、1371、1427；**批二十一一落就编**；1445 若没进 21 也带上；齐 3 条就编，没齐的进下一批。
+- **新规矩**（照此办）：齐的条数够三条、合并位空着，就编；没齐的进下一批，不让一批等一条。
+- 已通知 seat-1、seat-2、p6-audit（1411 读数齐即报；之后起 1457）。

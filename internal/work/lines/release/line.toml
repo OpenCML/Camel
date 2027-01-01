@@ -2,5 +2,5 @@ title = "发版与文档"
 kind  = "normal"
 rank  = 1
 done  = ["0.3.0 的语言参考、手册、教程写的都是已定设计", "特性表 68 项逐项有依据"]
-next = "432 已发；1455 落 8dbcd017ff=435（develop 8dbcd017ff）；批二十一 8 条；1436/1445 落 22；daily-all not due"
+next = "432 已发；1455 落 8dbcd017ff=435；批二十一（7+1445 若净）编中；批二十二（1411/1440/1438/1436/1437/1371/1427）；daily-all not due"
 pause = ""
