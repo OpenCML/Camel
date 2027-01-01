@@ -15,9 +15,27 @@
 
 #include "camel/runtime/draft.h"
 
+#include <functional>
 #include <memory>
+#include <span>
 
 namespace camel::runtime {
+
+/// Where a node is made: the region it stands in and the source origin it carries.
+struct At {
+    uint32_t region = 0;
+    uint64_t origin = 0;
+};
+
+/// The round of a loop being built: the place its nodes stand in and the two values it is handed.
+struct LoopRound {
+    At at;
+    /// The element: a port of the body region reading one element of the collection, in order.
+    gc_node_ref_t element = kInvalidNodeRef;
+    /// The state the round starts from: a port of the body region carrying the state the last round
+    /// handed on, and the initial value in the first round.
+    gc_node_ref_t state = kInvalidNodeRef;
+};
 
 class GraphTransaction {
   public:
@@ -47,6 +65,53 @@ class GraphTransaction {
     /// absent from the shared library unless it is exported, and every module built against the
     /// inline form then fails to load with an undefined symbol.
     GraphId id() const { return graph().id(); }
+
+    /// The place the node `node` of this graph holds: the region it stands in and the source origin
+    /// it carries. A node made at that place stands in the same region with the same origin.
+    At at(gc_node_ref_t node) const;
+
+    /// Builds a loop over a collection, the state carried through the round `round`: the elements
+    /// of `sequence` in order from the first, the state starting at `initial` and the value the
+    /// loop ends at being the state after the last round. The node stands at `at`, its type is the
+    /// type of `initial`, and `round` builds the round in the body region it is handed, answering
+    /// the state the next round starts from. A value of `kInvalidNodeRef` says the construction was
+    /// refused: a sequence that is not a collection, or a round that answered no value.
+    ///
+    /// The loop is the shape the graph model states (camel/runtime/loop.h): a `FOR` over the
+    /// collection's elements, its body region owning the element and state ports and yielding the
+    /// round's state, its `with` input the round port the backend advances.
+    gc_node_ref_t loop(
+        const At &at, gc_node_ref_t sequence, gc_node_ref_t initial,
+        const std::function<gc_node_ref_t(const LoopRound &round)> &round);
+
+    /// Builds a call of the graph `callee` at `at`: a direct `FUNC` node, its value the callee's
+    /// result, its normal inputs `args` (the callee's parameters by position) and its `with` inputs
+    /// `with` (the callee's context parameters). A value of `kInvalidNodeRef` says the construction
+    /// was refused: an unknown callee, or a number of arguments the callee does not take.
+    gc_node_ref_t call(
+        const At &at, GraphId callee, std::span<const gc_node_ref_t> args,
+        std::span<const gc_node_ref_t> with = {});
+
+    /// Replaces the node `from` by `to`, which computes what `from` did: every reader of `from`
+    /// reads `to`, what `from` waited for is handed on, and `from` is taken out of the graph. A
+    /// node that anchors the graph (its exit, output or return) is not taken out: the name it holds
+    /// moves to `to` and the anchored node stays for `erase` to ask about. Refused (false) when
+    /// `to` is `from` itself or is computed from it, or when `from` belongs to no graph this
+    /// transaction holds.
+    bool replace(gc_node_ref_t from, gc_node_ref_t to);
+
+    /// Takes the node `node` out of the graph: refused (false) when the graph anchors it (an exit,
+    /// an output, a return) or its value is still read, and when it belongs to no graph this
+    /// transaction holds. What it waited for, and the place it held in its block's chain, are
+    /// handed on to those its removal leaves carrying them.
+    bool erase(gc_node_ref_t node);
+
+    /// Splices the direct call `call` where it stands: the callee's graph is brought into the
+    /// region the call is in, its parameters bound to the arguments, and the node the callee's
+    /// value became is answered. A call of the graph being edited, a call of a graph that turns
+    /// faults into errors, and a call of a callee no lowering can expand are refused: the answer is
+    /// `kInvalidNodeRef` and the call stands.
+    gc_node_ref_t inlineCall(gc_node_ref_t call);
 
   private:
     explicit GraphTransaction(std::unique_ptr<GraphDraft> graph) : graph_(std::move(graph)) {}

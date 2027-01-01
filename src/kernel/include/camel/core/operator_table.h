@@ -390,7 +390,7 @@ struct OperatorTraits {
     /// (beside `elementwise`, for shapes the type states in full), and `core.arrangeable` hands
     /// that answer to whoever may drop, move or recompute a node -- a node the program observes
     /// is kept alive by a `GATE` when a removal takes its last read
-    /// (`src/stdlib/std/cxx/opt/generic/rewrite.cpp#isObservedRun`, `#keepThroughValue`).
+    /// (`src/kernel/runtime/graph_replace.cpp#isObservedRun`, `#keepThroughValue`).
     bool mayFault = true;
     /// Running it may not end (design principles 3.4: a node a pass may arrange is pure, cannot
     /// fault and ends; a loop, or a call that may recurse, is the other case). Beside `mayFault`
