@@ -5,7 +5,7 @@
 // The whole-tree daily reading of the slow layer, after a promotion has published.
 //
 // One script owns the whole reading: whether it is due, the two slow passes the 30-minute test-time
-// cap can need, the eleven profile cases that only a profile build can run, the red table and its
+// cap can need, the cases that only a profile build can run, the red table and its
 // record, and landing the pair on integration. `promote.mjs` only starts this script after a
 // successful publish; a script that cannot start costs the promotion one log line and nothing else.
 //
@@ -18,8 +18,9 @@
 // plans. If the runner's 30-minute test-time cap leaves
 // cases unrun, the next pass names exactly those entries, at 16 jobs, on the same commit. The two
 // passes are one table and one record, said as two runs; what the second pass still cannot run is
-// named individually in the record and is not a pass. The eleven profile cases follow by name on a
-// profile build.
+// named individually in the record and is not a pass. The cases whose plan asks for the profile build
+// and no other follow by name on that build; they are read from the plans of the measured commit, so
+// a case declared there is run here without being listed anywhere else.
 //
 // The table and record are written by `scripts/slow-reds.mjs`; the comparison (`slow-reds` plus
 // `known-reds`) names the new reds and the turned-green rows. The files are committed above the
@@ -46,6 +47,8 @@ import { splitCommand } from './lib/job.mjs'
 import { fetchedSince, hostNameOfLog, runNameOfLog, summaryOfRun } from './lib/fetched.mjs'
 import { DAILY_RECORD, DAILY_REDS_TABLE, newestDailyRecord, recordNameOf } from './lib/known-reds.mjs'
 import { landRecords, mergeRecordsOntoTip } from './lib/records-landing.mjs'
+import { excludedFromWholeTree } from '../test/tools/plan-kinds.mjs'
+import { parseTomlFile } from '../test/tools/toml-lite.mjs'
 
 /** How long a daily record may stand before another reading is due. */
 export const DEFAULT_MIN_HOURS = 20
@@ -56,22 +59,35 @@ export const DEFAULT_APPROVED_BY = 'D-1216-30'
 export const DEFAULT_JOBS = 16
 
 /**
- * The eleven profile cases the 392 skip ledger names: only a profile build runs them, so a release
- * whole-tree reading skips them and this follow-up names them explicitly.
+ * The cases under `worktree`'s plans that only a profile build runs: the entry, or its plan when the
+ * entry says nothing, declares `build = ["profile"]`, or its device question asks for a profile
+ * build (`have-cuda-device.mjs ... --profile`). A whole-tree release reading skips them, so
+ * the follow-up names them. Kinds and layers the whole-tree reading leaves out are left out here too.
  */
-export const PROFILE_CASES = [
-    'scope.one_compilation_for_two_calls',
-    'where_broadcast_and_shape_fill',
-    'recursive_resident_input',
-    'returned_closure_shares_demanded_upload',
-    'nested_closure_shares_demanded_upload',
-    'incremental_batch_and_loss',
-    'readonly_scalar_cache',
-    'type_only_parameter_upload',
-    'forward_input_exports',
-    'rodinia_hotspot_recurrence',
-    'implicit_host_cast_and_required_device_cast',
-]
+export function profileCasesOf(worktree) {
+    const root = path.join(worktree, 'test', 'plans')
+    const names = new Set()
+    const walk = (dir) => {
+        for (const one of fs.readdirSync(dir, { withFileTypes: true })) {
+            const file = path.join(dir, one.name)
+            if (one.isDirectory()) {
+                walk(file)
+                continue
+            }
+            if (!one.name.endsWith('.plan.toml') || excludedFromWholeTree(file, root)) continue
+            const plan = parseTomlFile(file)
+            for (const entry of plan.tests ?? []) {
+                const tier = entry.tier ?? plan.tier
+                if (tier !== 'fast' && tier !== 'slow') continue
+                const build = [entry.build ?? plan.defaults?.build ?? plan.build ?? []].flat()
+                const question = [entry.skip_unless ?? plan.defaults?.skip_unless ?? []].flat()
+                if ((build.length === 1 && build[0] === 'profile') || question.includes('--profile')) names.add(entry.name)
+            }
+        }
+    }
+    if (fs.existsSync(root)) walk(root)
+    return [...names].sort()
+}
 
 export const DEFAULT_SLOW_COMMAND =
     'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" ' +
@@ -94,14 +110,14 @@ const USAGE = [
     '  --remote <name>        the git remote (default: origin)',
     '  --records-ref <ref>    the ref the landed records are read from (default: <remote>/integration)',
     '  --no-fetch             do not fetch the remote before reading the records; tests and offline runs',
-    '  --no-profile           skip the eleven profile cases',
+    '  --no-profile           skip the cases only a profile build runs',
     '  --no-land              write the table and record but do not commit, push or land them',
     '  --dry-run              decide whether the reading is due and stop; write nothing',
     '  --verbose              print each pass\'s output as it is read',
     '  --slow-run <name>      read this already fetched run as the first slow pass instead of running it',
     '  --slow-command <c>     the slow-pass command; {worktree}, {jobs}, {entries}, {approvedBy}, {repo}, {remote} and {sha}',
     '  --profile-command <c>  the profile follow-up command; {worktree}, {jobs}, {profileEntries}, {approvedBy}, {repo}, {remote} and {sha}',
-    '  --profile-entries <a,b>  the profile case names (default: the eleven in the 392 skip ledger)',
+    '  --profile-entries <a,b>  the profile case names (default: every case whose plan asks for the profile build alone)',
     '  --slow-reds-script <path>  the slow-reds writer (default: <worktree>/scripts/slow-reds.mjs)',
     '  --record-branch <name> the record branch to commit on (default: record/daily-all-<date>-<sha12>-<run>)',
     '  --help                 print this text',
@@ -130,7 +146,7 @@ function parseArgs(argv) {
         slowRun: null,
         slowCommand: DEFAULT_SLOW_COMMAND,
         profileCommand: DEFAULT_PROFILE_COMMAND,
-        profileEntries: PROFILE_CASES,
+        profileEntries: null,
         slowRedsScript: null,
         recordBranch: null,
         jobs: DEFAULT_JOBS,
@@ -653,7 +669,7 @@ function walkFiles(dir) {
 }
 
 function profileFollowUp({ args, worktree, logDir, tip, host }) {
-    if (args.noProfile) return { skipped: true, entries: args.profileEntries, results: [] }
+    if (args.noProfile || args.profileEntries.length === 0) return { skipped: true, entries: [], results: [] }
     try {
         const pass = runReading({
             label: 'profile',
@@ -783,6 +799,7 @@ async function main(argv = process.argv.slice(2)) {
     const outDir = path.resolve(args.outDir || path.join(worktree, reportsRel))
     const logDir = path.resolve(args.logDir || path.join(os.tmpdir(), 'camel-daily-all', `${new Date(nowMs).toISOString().replace(/[:.]/g, '-')}-${tip.slice(0, 10)}`))
     const recordsRef = args.recordsRef || `${args.remote}/integration`
+    if (!args.noProfile) args.profileEntries ??= profileCasesOf(worktree)
 
     if (!args.noFetch) {
         const fetched = git(worktree, ['fetch', '--quiet', '--no-tags', args.remote, 'integration'], true)
@@ -862,6 +879,9 @@ async function main(argv = process.argv.slice(2)) {
     else if (!profile.skipped) {
         const counts = countByStatus(profile.rows || [])
         console.log(`[daily-all] profile run ${profile.run}: named ${profile.entries.length}, pass ${counts.pass}, fail ${counts.fail}, skip ${counts.skip}`)
+        for (const one of profile.results.filter((row) => row.status !== 'pass' && row.status !== 'skip')) {
+            console.log(`[daily-all] profile ${one.status}: ${one.plan ?? '-'}/${one.test ?? one.entry}`)
+        }
     }
 
     const pad = (n) => String(n).padStart(2, '0')

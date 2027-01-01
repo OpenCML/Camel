@@ -13,7 +13,7 @@
  *     named in the record and are not rows or passes;
  *   - the table and record come from `slow-reds.mjs` and compare with the previous landed table through
  *     `known-reds`: one new red, one turned-green row, unchanged reds listed as neither;
- *   - the eleven profile cases run afterwards by name on a profile build and are recorded separately;
+ *   - the cases only a profile build runs follow by name on a profile build and are recorded separately;
  *   - the reading writes no state file and no extra ref; a second dry-run with the same landed record
  *     is still due by that record's own time.
  *
@@ -31,7 +31,7 @@ import {
     dailyFilesToDrop,
     dueOf,
     mergeSlowPasses,
-    PROFILE_CASES,
+    profileCasesOf,
 } from '../../scripts/daily-all.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -48,6 +48,8 @@ function check(name, holds, detail) {
 // below stands in for it, so the real command lines are read here.
 check('the slow command names the release build', / -Build release /.test(DEFAULT_SLOW_COMMAND), DEFAULT_SLOW_COMMAND)
 check('the profile command names the profile build', / -Build profile /.test(DEFAULT_PROFILE_COMMAND), DEFAULT_PROFILE_COMMAND)
+
+check('the repository\'s own plans give the follow-up cases to name', profileCasesOf(REPO_ROOT).length > 0)
 
 function finish() {
     const failed = checks.filter((one) => !one.holds)
@@ -149,6 +151,21 @@ git(wt, ['config', 'user.name', 'daily-test'])
 git(wt, ['config', 'user.email', 'daily-test@example.invalid'])
 git(wt, ['config', 'core.autocrlf', 'false'])
 fs.writeFileSync(path.join(wt, 'seed.txt'), 'seed\n')
+// The cases the profile follow-up names are read from the measured tree's own plans.
+const planFile = (kind, name, text) => {
+    fs.mkdirSync(path.join(wt, 'test', 'plans', kind), { recursive: true })
+    fs.writeFileSync(path.join(wt, 'test', 'plans', kind, `${name}.plan.toml`), text)
+}
+planFile('feat', 'mixed', [
+    'id = "mixed"', 'tier = "fast"',
+    '[[tests]]', 'name = "counts"', 'build = ["profile"]',
+    '[[tests]]', 'name = "both"', 'build = ["release", "profile"]',
+    '[[tests]]', 'name = "plain"',
+    '[[tests]]', 'name = "device"', 'skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]',
+    '[[tests]]', 'name = "device_plain"', 'skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]', '',
+].join('\n'))
+planFile('feat', 'whole', ['id = "whole"', 'tier = "slow"', 'build = ["profile"]', '[[tests]]', 'name = "inherits"', ''].join('\n'))
+planFile('stress', 'left_out', ['id = "stress.left_out"', 'tier = "slow"', 'build = ["profile"]', '[[tests]]', 'name = "stress_counts"', ''].join('\n'))
 git(wt, ['add', '.'])
 git(wt, ['commit', '--quiet', '-m', 'seed'])
 const tip = git(wt, ['rev-parse', 'HEAD'])
@@ -274,10 +291,10 @@ if (kind === 'profile') {
         plan_path: 'test/plans/gpu/profile.plan.toml',
         test: entry,
         tier: 'slow',
-        status: entry === 'readonly_scalar_cache' ? 'fail' : 'pass',
+        status: entry === 'device' ? 'fail' : 'pass',
         cpu_ms: 5 + i,
         wall_ms: 6 + i,
-        ...(entry === 'readonly_scalar_cache' ? { red_reason: 'profile-only assertion failed' } : {}),
+        ...(entry === 'device' ? { red_reason: 'profile-only assertion failed' } : {}),
     })), [])
 } else if (rest.includes('-Entry')) {
     const names = String(rest[rest.indexOf('-Entry') + 1] || '').split(',').filter(Boolean)
@@ -349,9 +366,8 @@ function calls() {
         JSON.stringify(slow.map((one) => one.args)),
     )
     check(
-        'the profile follow-up names all eleven profile cases',
-        profile.length === 1 && profile[0].args[0].split(',').length === 11 &&
-            PROFILE_CASES.every((name) => profile[0].args[0].split(',').includes(name)),
+        'the profile follow-up names exactly the cases the plans give to the profile build alone',
+        profile.length === 1 && profile[0].args[0] === 'counts,device,inherits',
         JSON.stringify(profile[0]?.args),
     )
 
@@ -370,7 +386,7 @@ function calls() {
     check(
         'the table carries only the failed slow rows, and a capped row is not one of them',
         body.length === 2 && body.some((line) => line.startsWith('p\ta\t')) && body.some((line) => line.startsWith('q\tkept\t')) &&
-            !body.some((line) => line.includes('p/c') || line.includes('p/d') || line.includes('readonly_scalar_cache')),
+            !body.some((line) => line.includes('p/c') || line.includes('p/d') || line.includes('device')),
         body.join('\n'),
     )
     check(
@@ -381,7 +397,7 @@ function calls() {
             /# turned-green\tq\tgone/.test(table),
         table.split('\n').filter((line) => /new|green|failed in this layer/.test(line)).join('\n'),
     )
-    check('the profile follow-up is a separate section, not rows of the slow table', /# profile follow-up: 11 named case\(s\)/.test(table) && /# profile\tfail\tgpu\.profile\treadonly_scalar_cache/.test(table))
+    check('the profile follow-up is a separate section, not rows of the slow table', /# profile follow-up: 3 named case\(s\)/.test(table) && /# profile\tfail\tgpu\.profile\tdevice/.test(table))
 
     const recordFile = tableFile.replace(/-reds\.tsv$/, '.record.json')
     let record = null
@@ -416,9 +432,9 @@ function calls() {
         )
         check(
             'the record carries the profile follow-up as its own object with the single profile failure',
-            record.profile?.entries?.length === 11 && record.profile?.results?.length === 11 &&
+            record.profile?.entries?.length === 3 && record.profile?.results?.length === 3 &&
                 record.profile.results.filter((one) => one.status === 'fail').length === 1 &&
-                record.profile.results.find((one) => one.status === 'fail')?.test === 'readonly_scalar_cache' &&
+                record.profile.results.find((one) => one.status === 'fail')?.test === 'device' &&
                 record.profile.error === null,
             JSON.stringify({ entries: record.profile?.entries?.length, results: record.profile?.results, error: record.profile?.error }),
         )
