@@ -182,3 +182,8 @@ done = "该例 plan-slots 绿（或例按规则 29 更新并给依据）；四�
 id = "C-1216-1395"
 do = "1362 余项（D-0101-15 三）：规则实例并发只补一半——genericRuleCompiledState 锁里取引用出锁返回；instanceRules 锁外建 state、resize、编译、返回元素引用。写清两 worker 会否同程序同规则同时走到：会→编译好规则放实例自身（建一次、地址不动），不会→原因写进函数说明；另查注册表锁下静态求值会否派给别 worker 再要同锁。"
 done = "写清并发判据并照做（放实例自身或写明原因）；补测（双 worker 同程序同规则）；四后端、-Changed、guards/AST/traces/merge-tree；树净。"
+
+[[card]]
+id = "C-1216-1397"
+do = "850 A 过渡退场（D-0101-16）：发射按行各自作用域走（一处位置同时有轮次与出口两 scope 的行也要能发射），切默认前 rows-segment-paths 退回旧路的图数必须=0；发射期断言保留；报 613 新计数时单列退回图数。先修 loops.outer_ref 错值，再补发射。"
+done = "发射按行作用域：8 SIGABRT 例走新路发射不再退回（退回数=0）；断言仍留；-Changed 对 430 报 NEW 与退回图数分列；四后端、guards/AST/traces/merge-tree；树净。"
