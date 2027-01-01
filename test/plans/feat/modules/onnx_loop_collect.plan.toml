@@ -128,6 +128,18 @@ expect_stdout_contains = ["camel [4] [1, 2, 3, 4] ort [4] [1, 2, 3, 4]", "camel 
 timeout_ms = 120000
 
 [[tests]]
+name = "loop_collect_terminal_read_ort"
+# Slow layer: ONNX Runtime sessions plus several Camel runs.
+tier = "slow"
+desc = "Terminal reads of a loop sequence keep the source's answers on ONNX Runtime: a comprehension that transforms each collected round and takes `last` must not collapse to the source loop's final state; a `for ... while` read through `last_or` must take the replacement on an empty run; and the same loop read through `last` must fault on an empty run instead of returning its initial state."
+tool = "python"
+case = "../../../cases/modules/onnx/ort_terminal_read.py"
+args = ["${case}", "--camel", "${camel}"]
+skip_unless = ["${python}", "-c", "import numpy, onnxruntime"]
+expect_stdout_contains = ["while map last: x=[2.0, 0.0, 0.0, 0.0] camel [4] ort [4] PASS", "while map last: x=[4.0, 0.0, 0.0, 0.0] camel [8] ort [8] PASS", "for while last_or: x=[] camel [-1] ort [-1] PASS", "for while last_or: x=[1.0, 2.0] camel [2] ort [2] PASS", "for while last: non-empty camel 1 1 ort [0] 1 PASS", "for while last: empty camel rc ", "ort faults PASS", "ort terminal read: PASS"]
+timeout_ms = 240000
+
+[[tests]]
 name = "loop_collect_while_ort"
 # Slow layer: an ONNX Runtime session plus two Camel runs.
 tier = "slow"

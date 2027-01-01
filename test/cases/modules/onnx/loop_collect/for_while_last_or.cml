@@ -1,0 +1,27 @@
+/**
+ * A `for ... while` loop read through `last_or`: its delivered sequence is the sequence of its
+ * states, and an input that runs no round must take the replacement `-1` instead of the initial
+ * state. `x.npy` is f32[?] and `y.npy` holds `[build(x)]` (int64).
+ */
+import { get_env } from env
+import { model, save } from onnx
+import { load_npy, save_npy } from tensor
+
+func build(x: f32[?]) => int {
+    return (loop n = 0 for v in x while n < 100 do n + 1)->last_or<-1>
+}
+
+func main() => string! sync {
+    let x = (load_npy::<f32>('x.npy')) as f32[?]
+    save_npy([build(x)], 'y.npy')
+    let out = get_env('ONNX_OUT') ?? ''
+    return if out == '' then '0'
+    else match model<dynamic_axes: [0]>(func (x: f32[?]) => int[] {
+        [build(x)]
+    }, (x))->save<out: out> {
+        case error e => {
+            return e
+        }
+        case v => '1'
+    }
+}
