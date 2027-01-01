@@ -1584,6 +1584,75 @@ void planSlotRows(
     };
     {
         const uint32_t armCount = static_cast<uint32_t>(plan.branchArmEntries.size());
+        // A delivering repetition's recipe holds every graph parameter (the recipe's parameter
+        // list), so its rows read each counted parameter where the repetition stands and give it
+        // back on the path that leaves it. Record those reads before any repetition's rows: a
+        // repetition that reads the same value as its space then sees it held outside the rounds,
+        // whichever repetition stands first.
+        {
+            std::vector<gc_node_ref_t> recipeParameters;
+            for (const gc_node_ref_t port : graph.normPorts()) {
+                recipeParameters.push_back(port);
+            }
+            for (const gc_node_ref_t port : graph.withPorts()) {
+                recipeParameters.push_back(port);
+            }
+            for (size_t li = 0; li < plan.loops.size(); ++li) {
+                const ExecLoop &delivering = plan.loops[li];
+                if (!delivering.delivers || delivering.guard || delivering.position >= count ||
+                    delivering.position >= plan.topo.size()) {
+                    continue;
+                }
+                const auto norm = graph.normInputsOf(plan.topo[delivering.position]);
+                if (norm.empty()) {
+                    continue;
+                }
+                const size_t lead = delivering.iterates ? 1u : 0u;
+                const size_t bounds =
+                    delivering.join != ExecLoop::Join::Loop && delivering.intervalIterates ? 2u
+                                                                                           : 0u;
+                if (norm.size() < lead + bounds + delivering.stateCount) {
+                    continue;
+                }
+                const size_t bound           = norm.size() - lead - bounds - delivering.stateCount;
+                const gc_node_ref_t iterable = valueBehindGates(graph, norm.front());
+                const auto isStateInitial    = [&](gc_node_ref_t value) {
+                    for (size_t j = 0; j < delivering.stateCount; ++j) {
+                        if (valueBehindGates(graph, norm[lead + bound + j]) == value) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+                const uint32_t exitScope = 1u + armCount + 3u * static_cast<uint32_t>(li) + 2u;
+                for (const gc_node_ref_t value : recipeParameters) {
+                    if (value >= nodeCount || value == iterable || isStateInitial(value) ||
+                        !valueIsCounted(graph.view(), value)) {
+                        continue;
+                    }
+                    const gc_data_idx_t slot =
+                        value < plan.dataIndexByRef.size() ? plan.dataIndexByRef[value] : 0;
+                    if (slot <= 0) {
+                        continue;
+                    }
+                    bool recorded = false;
+                    for (const Use &use : usesOf[value]) {
+                        if (use.position == delivering.position && use.scope == exitScope &&
+                            !use.install) {
+                            recorded = true;
+                            break;
+                        }
+                    }
+                    if (!recorded) {
+                        usesOf[value].push_back(
+                            Use{.position = delivering.position,
+                                .install  = false,
+                                .target   = {},
+                                .scope    = exitScope});
+                    }
+                }
+            }
+        }
         for (size_t li = 0; li < plan.loops.size(); ++li) {
             const ExecLoop &loop         = plan.loops[li];
             if (loop.guard) {
@@ -2092,45 +2161,6 @@ void planSlotRows(
                     refuseDeliver("loop-deliver-inputs");
                     return;
                 }
-                // The values the recipe keeps and the frame holds: read once where the repetition
-                // stands, and given back on the path that leaves it. The space is the one the
-                // repetition's own rows above read and give back, so it is not taken twice.
-                // The state's first values are the repetition's own: the state's rows write their
-                // holder, so the recipe's captures do not take them a second time.
-                const auto isStateInitial = [&](gc_node_ref_t value) {
-                    for (size_t j = 0; j < loop.stateCount; ++j) {
-                        if (lead + bound + j < norm.size() &&
-                            valueBehindGates(graph, norm[lead + bound + j]) == value) {
-                            return true;
-                        }
-                    }
-                    return false;
-                };
-                const auto capture = [&](const gc_node_ref_t value) {
-                    if (value >= nodeCount || value == iterableNode || isStateInitial(value) ||
-                        !valueIsCounted(graph.view(), value)) {
-                        return;
-                    }
-                    // A value the frame does not hold in a slot of its own -- a constant of the
-                    // static area, whose index names no frame cell -- is kept by the holder the
-                    // recipe names for it, and the frame writes no row for it.
-                    const gc_data_idx_t slot =
-                        value < plan.dataIndexByRef.size() ? plan.dataIndexByRef[value] : 0;
-                    if (slot <= 0) {
-                        return;
-                    }
-                    for (const Use &use : usesOf[value]) {
-                        if (use.position == loop.position && use.scope == exitScope &&
-                            !use.install) {
-                            return;
-                        }
-                    }
-                    usesOf[value].push_back(
-                        Use{.position = loop.position,
-                            .install  = false,
-                            .target   = {},
-                            .scope    = exitScope});
-                };
                 // A state the count owns is a value like any other, and this repetition's node slot
                 // is the recipe of the sequence it delivers: the state is kept in the round's value
                 // slot (the body's result slot) while the rounds run. It starts there from the
@@ -3265,12 +3295,6 @@ void planSlotRows(
                     if (condStatePort != kInvalidNodeRef) {
                         ownLoopPort(condStatePort);
                     }
-                }
-                for (const gc_node_ref_t port : graph.normPorts()) {
-                    capture(port);
-                }
-                for (const gc_node_ref_t port : graph.withPorts()) {
-                    capture(port);
                 }
                 // The condition's nodes: this frame has no round of its own, so none of them is
                 // the walk's to place. The body's nodes are the walk's for a repetition that does
