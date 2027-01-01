@@ -1436,3 +1436,7 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T01:45+08:00 关卡 C-1216-1427（ffcc47ca7b）：批二十三落 ffcc47ca7b（merge lane/C-1216-1427-when-vm-pool）；交回读数齐、NEW 0
 
 ## 2027-01-02T01:45+08:00 关卡 C-1216-1451（cfb035b1f5）：批二十四落 cfb035b1f5（merge lane/C-1216-1451-edit-block-commit）；交回读数齐、NEW 0
+
+## 2027-01-02T02:05+08:00 D-0102-13 二：stream 12vs9 不是 1436/1410/b23/b24；落在 12-27 `e096d15e5d`（arrangeable→producerMayRunFirst）
+- c1b（run `20270102_013555_44916_cyjd` @2a18 profile）：map_pair `producer_elements=12 shared_attaches=0 detached=0`、detach_counts `8320/0/0`、fusion_group.profile.none 2 条 golden 失败。只在尖去掉 `loop_frame.h` 8 行（临时提交 `b5d67784af`，未动其他）重编 profile（run `20270102_015025_38700_gdcj`）：**12/0/0 与 8320/0/0 完全不变**，fusion 同两条失败 → **不是 1436（b23）**。seat-1 已在无 1410 的尖（`2a181974a2`，run `20270102_013549_28564_6tb1`）得同两条红 → 不是 1410。
+- 定位：共享测试 `cf1da6dc91`（12-25 加）之后，`e096d15e5d`（12-27）让 `core.arrangeable` 把 stream 的 for 判不可自由安排；`exec_plan::producerMayRunFirst` 读 `nodeIsFreelyArrangeable` → `sharesProducer` false → 不共享；84e3（12-30）已含它。c1b 正用 `e096^`=`b9e891b680` profile 验回 9/1；证实后报 DM 开卡（profile-only 红，gate 看不到；source 12-27 回归）。
