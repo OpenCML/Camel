@@ -309,6 +309,12 @@ void publish(
     if (when != nullptr) {
         instance.when      = encoded[at++];
         instance.whenArity = static_cast<uint32_t>(when->funcType()->normTypesCount());
+        // The condition reads the top-level values its declaration captured: the rule value the
+        // instance is asked for carries them by declaration identity, and the names are recorded
+        // here, in capture order, so that the instance's condition closure is filled from it.
+        if (owner != nullptr) {
+            instance.whenCaptureIdentities = owner->captureIdentitiesOf(when);
+        }
     }
     // The graphs an instance is made of are the context's from here on, like the definition
     // graphs of an operator: nothing of the pass that asked for them is left in them.

@@ -1,0 +1,25 @@
+/**
+ * The ordinary rule beside `generic_condition_top_level_function.cml`: a rule with no type
+ * parameters whose condition calls a top-level function value directly. `picker` is bound to a
+ * function when the module loads, the call reaches it, and the rule applies to the matched value.
+ */
+
+import { rewrite } from rewrite
+
+let picker = make_picker()
+
+func make_picker() => (x: int) => bool { return picks }
+
+func picks(x: int) => bool { return x > 2 }
+
+rule bump_zero(x: int) when picker(4) { x + 0 => x + 10 }
+
+func redex(x: int) => int { return x + 0 }
+
+func main() sync {
+    let p = redex
+    match p->rewrite<[bump_zero]> {
+        case error e => sync { println('outer error value: ', e.kind); 1 }
+        case q => sync { println('rewritten'); println(q(7)); 0 }
+    }
+}

@@ -1,0 +1,28 @@
+/**
+ * A generic rule whose condition calls a function, and the function calls a top-level function
+ * value: `over_limit` returns `picker(4)`, and `picker` is bound to a function when the module
+ * loads. The condition of the instance is closed over `picker`, so the call reaches the function
+ * the value was bound to and the rule applies.
+ */
+
+import { rewrite } from rewrite
+
+let picker = make_picker()
+
+func make_picker() => (x: int) => bool { return picks }
+
+func picks(x: int) => bool { return x > 2 }
+
+rule bump_zero::<T>(x: T) when over_limit() { x + 0 => x + 10 }
+
+func over_limit() => bool { return picker(4) }
+
+func redex(x: int) => int { return x + 0 }
+
+func main() sync {
+    let p = redex
+    match p->rewrite<[bump_zero]> {
+        case error e => sync { println('err ', e.kind); 1 }
+        case q => sync { println('rewritten'); println(q(7)); 0 }
+    }
+}

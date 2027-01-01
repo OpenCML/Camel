@@ -1,0 +1,24 @@
+/**
+ * A generic rule whose condition reads a top-level value directly: `limit` is bound to 4 when the
+ * module loads, so `limit > 2` holds and the rule applies to the matched value. The condition of
+ * an instance of the rule is closed over `limit` the way an ordinary rule's condition is, and the
+ * run prints the rewritten value.
+ */
+
+import { rewrite } from rewrite
+
+let limit = make_limit()
+
+func make_limit() => int { return 4 }
+
+rule bump_zero::<T>(x: T) when limit > 2 { x + 0 => x + 10 }
+
+func redex(x: int) => int { return x + 0 }
+
+func main() sync {
+    let p = redex
+    match p->rewrite<[bump_zero]> {
+        case error e => sync { println('outer error value: ', e.kind); 1 }
+        case q => sync { println('rewritten'); println(q(7)); 0 }
+    }
+}

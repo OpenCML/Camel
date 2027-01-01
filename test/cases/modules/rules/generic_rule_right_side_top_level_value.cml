@@ -1,0 +1,23 @@
+/**
+ * A generic rule whose right side reads a top-level value (`step`). A side of a rule is a term
+ * over what the rule matched, so a read of a port that is not a parameter is refused: the
+ * rewrite answers with the error value `RuleInvalid` and the run does not print a rewritten
+ * value. This is the right-side half of the lock, with `generic_rule_left_side_top_level_value`
+ * for the left side and their two ordinary-rule controls. Sides do not capture top-level values.
+ */
+
+import { rewrite } from rewrite
+
+let step = 10
+
+rule bump_zero::<T>(x: T) { x + 0 => x + step }
+
+func redex(x: int) => int { return x + 0 }
+
+func main() sync {
+    let p = redex
+    match p->rewrite<[bump_zero]> {
+        case error e => sync { println('err ', e.kind, ' | ', e.message); 1 }
+        case q => sync { println('rewritten'); println(q(7)); 0 }
+    }
+}

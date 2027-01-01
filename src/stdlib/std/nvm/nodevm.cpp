@@ -2970,11 +2970,14 @@ slot_t NodeVMSchedPass::callGraph(
         frame->set(graph->node(withPorts[i])->dataIndex, withArguments[i]);
     }
     // What the body captured where it was written. The frame's closure nodes are the only place
-    // they are read from, and nothing else writes them, so a caller that does not know them (it
-    // has the graph and not the function value) leaves them empty.
+    // they are read from, and nothing else writes them: a graph whose body captured values is
+    // handed its closure, or it is not run at all. A caller that has the graph and not the
+    // function value (a rule's condition was once such a caller) must close the graph into a
+    // function value first; running it on empty closure slots would be a condition that reads a
+    // value the rule never carried.
     const auto closureNodes = graph->closureNodes();
     GUARD(
-        closure.empty() || closureNodes.size() == closure.size(),
+        closure.size() == closureNodes.size(),
         "callGraph needs one closure value per capture of the graph.");
     for (size_t i = 0; i < closureNodes.size() && i < closure.size(); ++i) {
         frame->set(graph->node(closureNodes[i])->dataIndex, closure[i]);
