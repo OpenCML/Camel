@@ -202,12 +202,6 @@ done = "std::opt 下六条报告全序正确（含未读 let 的调用）；c12 
 after = ["C-1216-1460"]
 
 [[card]]
-id = "C-1216-1466"
-do = "CI 独有红 2 条（不设闸）：atomic.nested_through_a_function_value_faults（linux+win；期望 exit1 实 exit0；“在原子块里”用 thread_local，工作线程看不到外块，优先）+ model_run_mlp（linux；verify 把 stderr 的 onnx 警告行当第 6 个数）。"
-done = "atomic 修成\"在原子块里\"随派出活走（非 thread_local）+指定线程数稳定红例+四后端+同锁死锁例；model_run_mlp verify 只读 stdout、五读数不变；点名读数；guards/AST/traces；树净/底尖/merge-tree。"
-after = ["C-1216-1465"]
-
-[[card]]
 id = "C-1216-1465"
 do = "CI win-x64 独占 16 红（84e3→8dbcd 新增；不设闸）：16 条一根=退出期 AV（静态析构，早于 stdio flush；输出 4096/32768B 截断；4 条 python 子进程同码；label_loss 非值错）。12-30 CI(84e3) win 绿→窗口 84e3..8dbcd。先不编译；乙读销毁次序。"
 done = "16 条根因+修好（或按根拆卡点名）；win 点名读数；不设闸；guards/AST/traces；树净/底尖/merge-tree。"
@@ -232,3 +226,13 @@ done = "① 红→绿读数+净减 ② 两耗时数 ③ 不改现有期望（R29
 id = "C-1216-1481"
 do = "docs.links 4 条慢红（docs.snippets 四例，见 repo/docs_links fixture）：GIR dump 摘录对不上当前 std::gir 输出（:io/println 在 21 行 dump 里找不到）；46ad daily-all 无、reader 片段过。先在 46ad..dec1a 归因判 dump 变还是 fixture 旧，再改该改一处。"
 done = "归因写明引入提交与是否意外；改后 docs_links 整份绿（其它 snippets 用例不回归）；R29 单列改动说明；点名读数写底/尖；guards/AST/traces；树净/merge-tree；若属 dump 回归另报决策者、不动语义。"
+
+[[card]]
+id = "C-1216-1482"
+do = "带 `const`/`with` 参数规则的规则行冷写缓存时被记成 `kind=value`，暖读记录被拒（\"lists the rule ... does not declare\"），`match_lib::dependent_checks` 不能从记录声明（1476 层二发现，既有缓存局限、超出 1476）。先复现计数：哪些规则形态/多少；归因记 kind 那处；给修法或定为局限写进文档。"
+done = "复现例入计划（红→绿）或局限写进 history/文档；修法一处、旧读法不留；点名四后端；R29/30；guards/AST/traces；树净/底尖/merge-tree；层二 fixture 改动是否保留由决策者定。"
+
+[[card]]
+id = "C-1216-1487"
+do = "1431 暴露出 `modules.onnx/export_fold`、`pass_export_fold`：`std::opt` 后 node 42 为纯节点却带旧顺序边（无东西排它）；旧可见性下 core.arrangeable 保守占序放过，现按被检查程序答暴露真不变式破坏。查边哪步铺（建图/pass 改写；改写中事实仍读旧可见程序→补进 1431 作用域，否则归落边处）；两例修绿。"
+done = "根因与来源步写明；两例四后端绿；点名 modules.onnx、opt/camel_inline_order_edge、graph_facts 等；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"

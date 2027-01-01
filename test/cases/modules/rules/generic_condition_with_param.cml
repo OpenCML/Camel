@@ -1,0 +1,25 @@
+/**
+ * A generic rule with a `with` parameter (`k`, default `10`) whose condition reads a top-level
+ * value (`when limit > 2`). The rule value is made from its `with` values and its captures, so
+ * the condition of the instance is closed over `limit` and the rewrite uses `k`: the run prints
+ * `17`.
+ */
+
+import { rewrite } from rewrite
+
+let limit = make_limit()
+
+func make_limit() => int { return 4 }
+
+with <k: int = 10>
+rule bump_zero::<T>(x: T) when limit > 2 { x + 0 => x + k }
+
+func redex(x: int) => int { return x + 0 }
+
+func main() sync {
+    let p = redex
+    match p->rewrite<[bump_zero]> {
+        case error e => sync { println('outer error value: ', e.kind); 1 }
+        case q => sync { println('rewritten'); println(q(7)); 0 }
+    }
+}

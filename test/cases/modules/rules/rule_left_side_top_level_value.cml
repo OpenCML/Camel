@@ -1,0 +1,21 @@
+/**
+ * The ordinary rule beside `generic_rule_left_side_top_level_value.cml`: a rule with no type
+ * parameters whose left side reads a top-level value. The side reader refuses the read the same
+ * way, so the lock shows the refusal does not depend on the rule having type parameters.
+ */
+
+import { rewrite } from rewrite
+
+let want = 0
+
+rule bump_zero(x: int) { x + want => x + 1 }
+
+func redex(x: int) => int { return x + 0 }
+
+func main() sync {
+    let p = redex
+    match p->rewrite<[bump_zero]> {
+        case error e => sync { println('err ', e.kind, ' | ', e.message); 1 }
+        case q => sync { println('rewritten'); println(q(7)); 0 }
+    }
+}

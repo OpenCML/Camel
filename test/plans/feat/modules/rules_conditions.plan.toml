@@ -131,3 +131,157 @@ desc = "The other interleaving, with no rule condition and no rule's right side 
 case = "../../../cases/modules/rules/interleaved_commit.cml"
 expect_exit = 0
 expect_stdout_exact = "interleaved ok\n"
+
+[[tests]]
+name = "rules.generic_condition_reads_top_level_value"
+desc = "A generic rule whose condition reads a top-level value directly (`limit > 2`). The condition of an instance is closed over the top-level values its declaration read, the way an ordinary rule's condition is, so the rule applies and the run prints `17`."
+case = "../../../cases/modules/rules/generic_condition_top_level_value.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "rewritten\n17\n"
+expect_output_not_contains = ["RewriteConflict", "PassInternalError", "outer error value"]
+
+[[tests]]
+name = "rules.generic_condition_reads_top_level_function"
+desc = "A generic rule whose condition calls a top-level function value (`picker(4)`). The condition of an instance is closed over the value its declaration read, so the call reaches the function the value was bound to, the rule applies and the run prints `17`."
+case = "../../../cases/modules/rules/generic_condition_top_level_function.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "rewritten\n17\n"
+expect_output_not_contains = ["RewriteConflict", "PassInternalError", "outer error value"]
+
+[[tests]]
+name = "rules.generic_condition_reads_top_level_value_through_callee"
+desc = "A generic rule whose condition calls a function, and the function reads a top-level value (`over_limit` returns `limit > 2`). The read belongs to the condition of the instance, which is closed over every top-level value its declaration reads through the functions it names, so the condition holds and the run prints `17`."
+case = "../../../cases/modules/rules/generic_condition_value_in_callee.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "rewritten\n17\n"
+expect_output_not_contains = ["RewriteConflict", "PassInternalError", "err "]
+
+[[tests]]
+name = "rules.generic_condition_reads_top_level_function_through_callee"
+desc = "A generic rule whose condition calls a function, and the function calls a top-level function value (`over_limit` returns `picker(4)`). The read belongs to the condition of the instance, which is closed over the value, so the call reaches the function the value was bound to and the run prints `17`."
+case = "../../../cases/modules/rules/generic_condition_function_in_callee.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "rewritten\n17\n"
+expect_output_not_contains = ["RewriteConflict", "PassInternalError", "err "]
+
+[[tests]]
+name = "rules.generic_condition_runs_nested_rewrite"
+desc = "A generic rule whose condition calls a function that runs a nested `p->rewrite<[drop_one]>`: the nested rewrite reads the graph and writes nothing, so the condition is allowed, and the rule values the condition reads (`drop_one`) are carried by the rule value the instance is made from. The module loads, the rule applies and the run prints `17`."
+case = "../../../cases/modules/rules/generic_condition_nested_rewrite.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "rewritten\n17\n"
+expect_output_not_contains = ["RewriteConflict", "PassInternalError", "outer error value"]
+
+[[tests]]
+name = "rules.generic_condition_runs_inline_nested_rewrite"
+desc = "A generic rule whose condition is itself a nested `p->rewrite<[drop_one]>`, written inline and naming a rule declared after it: the nested rewrite reads the graph and writes nothing, so the condition is allowed, and the rule value the rule set names (`drop_one`) is a top-level value the condition of the instance reads, carried by the rule value the instance is made from. The module loads, the rule applies and the run prints `17`."
+case = "../../../cases/modules/rules/generic_condition_nested_rewrite_inline.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "rewritten\n17\n"
+expect_output_not_contains = ["RewriteConflict", "PassInternalError", "outer error value"]
+
+[[tests]]
+name = "rules.generic_condition_reads_imported_top_level_value"
+desc = "A generic rule whose condition reads a top-level value another module exports (`import { limit } from pkg.lib`, `when limit > 2`). The value is carried by the rule value under the identity of the module that declares it, so the condition of an instance is closed over it, the rule applies and the run prints `17`."
+case = "../../../cases/modules/rules/capture_cross_module/main.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "rewritten\n17\n"
+expect_output_not_contains = ["RewriteConflict", "PassInternalError", "outer error value"]
+
+[[tests]]
+name = "rules.generic_condition_reads_top_level_value_with_param"
+desc = "A generic rule with a `with` parameter (`k`, default `10`) whose condition reads a top-level value (`when limit > 2`). The rule value is made from its `with` values and its captures, so the condition of the instance is closed over `limit` and the rewrite uses `k`: the rule applies and the run prints `17`."
+case = "../../../cases/modules/rules/generic_condition_with_param.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "rewritten\n17\n"
+expect_output_not_contains = ["RewriteConflict", "PassInternalError", "outer error value"]
+
+[[tests]]
+name = "rules.condition_reads_top_level_value"
+desc = "The ordinary rule beside `generic_condition_reads_top_level_value`: a rule with no type parameters whose condition reads a top-level value directly. The condition is closed over the value the declaration read, the rule applies and the run prints `17`."
+case = "../../../cases/modules/rules/rule_condition_top_level_value.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "rewritten\n17\n"
+expect_output_not_contains = ["RewriteConflict", "PassInternalError", "outer error value"]
+
+[[tests]]
+name = "rules.condition_reads_top_level_function"
+desc = "The ordinary rule beside `generic_condition_reads_top_level_function`: a rule with no type parameters whose condition calls a top-level function value directly. The condition is closed over the value the declaration read, the rule applies and the run prints `17`."
+case = "../../../cases/modules/rules/rule_condition_top_level_function.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "rewritten\n17\n"
+expect_output_not_contains = ["RewriteConflict", "PassInternalError", "outer error value"]
+
+[[tests]]
+name = "rules.generic_left_side_top_level_value_is_refused"
+desc = "A generic rule whose left side reads a top-level value: a side of a rule is a term over what the rule matched, so a read of a port that is not a parameter is refused with the error value `RuleInvalid` and the run ends without a rewritten value. Sides do not capture top-level values; this is the left-side half of the lock, with the right-side case and their ordinary-rule controls."
+case = "../../../cases/modules/rules/generic_rule_left_side_top_level_value.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["RuleInvalid", "Rule 'bump_zero<int>'", "the left side reads a port that is not a parameter"]
+expect_output_not_contains = ["rewritten", "17", "RewriteConflict"]
+
+[[tests]]
+name = "rules.generic_right_side_top_level_value_is_refused"
+desc = "A generic rule whose right side reads a top-level value: the side reader refuses the read with `RuleInvalid` the same way it does on the left, naming the right side and the rule, and the run ends without a rewritten value."
+case = "../../../cases/modules/rules/generic_rule_right_side_top_level_value.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["RuleInvalid", "Rule 'bump_zero<int>'", "the right side reads a port that is not a parameter"]
+expect_output_not_contains = ["rewritten", "17", "RewriteConflict"]
+
+[[tests]]
+name = "rules.left_side_top_level_value_is_refused"
+desc = "The ordinary rule beside `generic_left_side_top_level_value_is_refused`: a rule with no type parameters whose left side reads a top-level value. The side reader refuses it with `RuleInvalid` the same way, naming the left side and the rule, so the refusal does not depend on the rule having type parameters."
+case = "../../../cases/modules/rules/rule_left_side_top_level_value.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["RuleInvalid", "Rule 'bump_zero'", "the left side reads a port that is not a parameter"]
+expect_output_not_contains = ["rewritten", "17", "RewriteConflict"]
+
+[[tests]]
+name = "rules.right_side_top_level_value_is_refused"
+desc = "The ordinary rule beside `generic_right_side_top_level_value_is_refused`: a rule with no type parameters whose right side reads a top-level value, refused with `RuleInvalid` the same way, naming the right side and the rule."
+case = "../../../cases/modules/rules/rule_right_side_top_level_value.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["RuleInvalid", "Rule 'bump_zero'", "the right side reads a port that is not a parameter"]
+expect_output_not_contains = ["rewritten", "17", "RewriteConflict"]

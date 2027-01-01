@@ -1274,6 +1274,26 @@ class GraphDraft : public camel::graph::Graph {
     /// region outlives the rewrite, and it says so with `PlaceHandover`.
     void handChainPlaceTo(
         gc_node_ref_t id, gc_node_ref_t tail, PlaceHandover how = PlaceHandover::KeepsItsBlock);
+    /// Hands the chain place `gone` had in its block over to the effect chain `effects`, given in
+    /// the order the effects run (source order is creation order). The effects become one chain of
+    /// the block: each is written after the one before it; an effect of another sync block, or one
+    /// computed after the one before it, keeps its own place and is not chained. The chain `gone`
+    /// stood in reaches the first effect and the statements written after `gone`, or the block's
+    /// value, follow the last; what `gone` was ordered after orders the last effect as well. A
+    /// structural statement -- a branch or a loop that owns a region -- is one station of the
+    /// chain, and the effects inside its regions are not members of `effects`
+    /// (docs/design/evaluation/evaluation.cn.md 4: the block sees the region's owner). Waits on
+    /// writes stay beside the place (docs/design/evaluation/resources.cn.md 7).
+    ///
+    /// A caller that removes a node and keeps the effects that ran for it hands them here: the
+    /// effects `gone` was the last reader of (a gate being dissolved, a node replaced by a
+    /// constant), or the statements of the body of a call it replaces (an inline splice). `how`
+    /// says whether the effects keep a block of their own (`KeepsItsBlock`, an inlined body) or the
+    /// same rewrite dissolves it (`DissolvedIntoIdsBlock`, a pruned branch). Returns the last
+    /// effect that took the place, or `kInvalidNodeRef` when no effect was handed over.
+    gc_node_ref_t handEffectChainOver(
+        gc_node_ref_t gone, std::span<const gc_node_ref_t> effects,
+        PlaceHandover how = PlaceHandover::KeepsItsBlock);
     /// The node `newId` takes the place `oldId` had in its block's chain: the statements written
     /// after `oldId` are written after `newId`, and `newId` is written after what `oldId` followed
     /// (docs/design/evaluation/evaluation.cn.md 7: a replacement transfers the replaced node's

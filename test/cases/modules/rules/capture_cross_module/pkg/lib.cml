@@ -1,0 +1,12 @@
+/**
+ * The module whose top-level value a generic rule's condition reads through an import: `limit`
+ * is a value of this module (`4`), made by a function of this module.
+ */
+
+let limit = make_limit()
+
+func make_limit() => int {
+    return 4
+}
+
+export { limit }

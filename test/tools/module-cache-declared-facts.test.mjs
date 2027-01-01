@@ -23,7 +23,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseRecord, readContainer } from './unit-cache-record.mjs'
+import { parseRecord, readContainer, replaceRecord } from './unit-cache-record.mjs'
 
 const repoRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
 const camel =
@@ -90,7 +90,7 @@ function cacheRowsOf(stderr, unit) {
     )
 }
 
-/** Whether a run refused `unit`'s record: no hit row, and a miss or key-mismatch row for it. */
+/** Whether a run refused `unit`'s record: no hit row, and a miss, key-mismatch or bad-record row. */
 function refusedRun(stderr, unit) {
     const rows = cacheRowsOf(stderr, unit)
     return (
@@ -100,12 +100,13 @@ function refusedRun(stderr, unit) {
             (row) =>
                 row.name === 'cache.miss' ||
                 row.name.startsWith('cache.miss.') ||
-                row.name === 'cache.keymismatch'
+                row.name === 'cache.keymismatch' ||
+                row.name === 'cache.badrecord'
         )
     )
 }
 
-/** Whether a run took `unit` from its record only: its hit, no miss, no source row for it. */
+/** Whether a run took `unit` from its record only: its hit, no miss, no bad record, no source row. */
 function healedRun(stderr, unit) {
     const rows = cacheRowsOf(stderr, unit)
     return (
@@ -113,6 +114,7 @@ function healedRun(stderr, unit) {
         rows.some((row) => row.name === 'cache.hit') &&
         !rows.some((row) => row.name.startsWith('cache.miss')) &&
         !rows.some((row) => row.name === 'cache.keymismatch') &&
+        !rows.some((row) => row.name === 'cache.badrecord') &&
         (phaseRowsOf(stderr, 'parse', unit) ?? []).length === 0 &&
         (phaseRowsOf(stderr, 'gct', unit) ?? []).length === 0 &&
         (reportOf(stderr)?.counters?.['cache.miss.facts.declined'] ?? 0) === 0 &&
@@ -251,8 +253,7 @@ function replaceRowField(text, rowName, field, value) {
     if (one.value.length !== value.length) {
         throw new Error(`the patch would change the digit count of ${rowName}.${field}`)
     }
-    const from = `${field}=${one.value}`
-    return text.slice(0, one.at) + `${field}=${value}` + text.slice(one.at + from.length)
+    return text.slice(0, one.at) + value + text.slice(one.at + one.value.length)
 }
 
 /**
@@ -308,6 +309,125 @@ function replaceBodyTypeEntry(file, targetRow, targetField, sourceRow, sourceFie
     )
 }
 
+/** The declared rows text of one record file, as one latin1 string. */
+function rowsTextOf(file) {
+    return parseRecord(readContainer(fs.readFileSync(file)).record)
+        .declaredInterface.toString('latin1')
+}
+
+/** The type-table entry a named variant field of a named enum names in its row's `variants=` text. */
+function enumVariantEntry(text, rowName, variantName) {
+    const rowAt = text.indexOf(`decl names=${rowName} `)
+    if (rowAt < 0) throw new Error(`the rows have no row for ${rowName}`)
+    const valueAt = text.indexOf(' variants=', rowAt)
+    if (valueAt < 0) throw new Error(`the row for ${rowName} states no variants`)
+    const variants = /^ variants=([^ ]+)/.exec(text.slice(valueAt))
+    if (variants === null) throw new Error(`the row for ${rowName} states no variants text`)
+    for (const item of variants[1].split(';')) {
+        const at = item.indexOf(':')
+        if (at < 0 || item.slice(0, at) !== variantName) continue
+        const rest = item.slice(at + 1)
+        if (rest.length < 3 || rest[1] !== ':') continue
+        const one = rest.slice(2).split(',')[0]
+        const equal = one.indexOf('=')
+        const indexText = equal < 0 ? one : one.slice(equal + 1)
+        if (/^\d+$/.test(indexText)) return indexText
+    }
+    throw new Error(`the variant ${variantName} of ${rowName} names no field type entry`)
+}
+
+/**
+ * Flip the tag byte of one type-table entry of the unit body, in place: the entry keeps its
+ * length, and the row text and the record's fingerprints stay as the run wrote them.
+ */
+function flipTypeEntryTag(file, entry, fromTag, toTag) {
+    const bytes = fs.readFileSync(file)
+    const container = readContainer(bytes)
+    const body = container.body
+    const magicAt = body.indexOf('CAMELCMB')
+    if (magicAt < 0) throw new Error('the container body is not a unit body')
+    let at = magicAt + 8 + 4 + 4 + 4
+    for (let field = 0; field < 2; field += 1) {
+        at += 4 + body.readUInt32LE(at)
+    }
+    const count = body.readUInt32LE(at)
+    at += 4
+    if (entry < 1 || entry > count) {
+        throw new Error(`the body's type table (${count} entries) has no entry ${entry}`)
+    }
+    for (let i = 1; i < entry; i += 1) {
+        at += 4 + body.readUInt32LE(at)
+    }
+    const tagAt = container.bodyStart + at + 4
+    if (bytes[tagAt] !== fromTag) {
+        throw new Error(`type-table entry ${entry} has tag ${bytes[tagAt]}, not ${fromTag}`)
+    }
+    bytes[tagAt] = toTag
+    fs.writeFileSync(file, bytes)
+}
+
+/**
+ * Put one more fact word into an operator row of the record, in the place the writer writes the
+ * defaults (`def=`): the row, the declarations string and the record grow by it, and the row text
+ * and the record's fingerprints keep the facts they had.
+ */
+function addOperatorDefault(file, rowName, fact) {
+    const bytes = fs.readFileSync(file)
+    const container = readContainer(bytes)
+    const record = parseRecord(container.record)
+    const di = record.declaredInterface
+    const at = di.indexOf('CAMELCMD')
+    if (at < 0) throw new Error('the record holds no declaration facts')
+    const count = di.readUInt32LE(at + 12)
+    const rows = []
+    let pos = at + 16
+    for (let i = 0; i < count; i += 1) {
+        const length = di.readUInt32LE(pos)
+        pos += 4
+        rows.push({ start: pos, length })
+        pos += length
+    }
+    const found = rows.find((one) =>
+        di
+            .subarray(one.start, one.start + one.length)
+            .toString('latin1')
+            .startsWith(`decl names=${rowName} kind=operator `)
+    )
+    if (found === undefined) throw new Error(`the record has no operator row for ${rowName}`)
+    const row = di.subarray(found.start, found.start + found.length).toString('latin1')
+    if (row.includes(' def=')) throw new Error(`the operator row ${rowName} already states defaults`)
+    const depsAt = row.indexOf(' deps=')
+    const newRow =
+        depsAt < 0 ? `${row} ${fact}` : `${row.slice(0, depsAt)} ${fact}${row.slice(depsAt)}`
+    const lengthAt = found.start - 4
+    const changed = Buffer.concat([
+        di.subarray(0, lengthAt),
+        Buffer.from([
+            newRow.length & 0xff,
+            (newRow.length >> 8) & 0xff,
+            (newRow.length >> 16) & 0xff,
+            (newRow.length >> 24) & 0xff
+        ]),
+        Buffer.from(newRow, 'latin1'),
+        di.subarray(found.start + found.length)
+    ])
+    // The declarations string's own length prefix sits eight bytes before its magic; the rows are
+    // after the magic, so the prefix stays where it is while the rows grow.
+    changed.writeUInt32LE(di.readUInt32LE(at - 8) + newRow.length - found.length, at - 8)
+    record.declaredInterface = changed
+    fs.writeFileSync(file, replaceRecord(bytes, record))
+}
+
+/** Whether a run refused `unit`'s record as a bad record naming `reason`, with no hit row. */
+function badRecordRun(stderr, unit, reason) {
+    const rows = cacheRowsOf(stderr, unit)
+    return (
+        rows !== null &&
+        rows.some((row) => row.name === 'cache.badrecord' && row.detail.includes(reason)) &&
+        !rows.some((row) => row.name === 'cache.hit')
+    )
+}
+
 const redDir = path.join(work, 'declined')
 writeFiles(redDir, { lib: LIB, main: MAIN })
 const redCold = runIn(redDir, ['--time-phases'])
@@ -326,7 +446,7 @@ if (redRows !== null) {
 }
 const redWarm = patched ? runIn(redDir, ['-vv', '--time-phases']) : null
 check(
-    'a record whose declaration facts do not read back is declined with its reason and the unit is rebuilt from its source',
+    'a record whose declaration facts do not read back is a bad record and the unit is rebuilt from its source',
     patched &&
         redWarm !== null &&
         redWarm.status === 0 &&
@@ -335,22 +455,25 @@ check(
     `cold ${redCold.status}, patch ${patchProblem}, warm ${redWarm === null ? 'not run' : `exit ${redWarm.status}, stdout ${JSON.stringify(redWarm.stdout)}, stderr tail ${JSON.stringify(String(redWarm.stderr).slice(-900))}`}`
 )
 check(
-    'the decline names the reason it could not take the facts, and the source path opens the parse and gct rows the facts path does not',
+    'the bad record names the reason it does not read back, and the source path opens the parse and gct rows the facts path does not',
     patched &&
         redWarm !== null &&
-        redWarm.stderr.includes(`Module 'lib' is not declared from the facts in its record: `) &&
+        String(redWarm.stderr).includes(
+            "Module 'lib' is not declared from its record: the record does not read back: the constant of the value 'factor' is not of the type the row states."
+        ) &&
+        (reportOf(redWarm.stderr)?.counters?.['cache.miss.read.badrecord'] ?? 0) === 1 &&
         (phaseRowsOf(redWarm.stderr, 'parse', 'lib') ?? []).length > 0 &&
         (phaseRowsOf(redWarm.stderr, 'gct', 'lib') ?? []).length > 0,
     patched && redWarm !== null
         ? `stderr tail ${JSON.stringify(String(redWarm.stderr).slice(-1200))}`
         : `patch ${patchProblem}`
 )
-// The bad record is no record for the body read either: the run that declined its facts also
+// The bad record is no record for the body read either: the run that refused its facts also
 // misses its body, compiles the unit from its source and writes the record again, so the run
-// after it takes the unit from the record with no decline.
+// after it takes the unit from the record with no miss.
 const redAgain = patched ? runIn(redDir, ['--time-phases']) : null
 check(
-    'a record whose row does not match its declared interface misses both reads once and the next run is a hit',
+    'a bad record misses both reads once and the next run is a hit',
     patched &&
         redWarm !== null &&
         redAgain !== null &&
@@ -358,6 +481,8 @@ check(
         redAgain.stdout === '42\n' &&
         Array.isArray(cacheRowsOf(redWarm.stderr, 'lib')) &&
         refusedRun(redWarm.stderr, 'lib') &&
+        (reportOf(redWarm.stderr)?.counters?.['cache.miss.read.badrecord'] ?? 0) === 1 &&
+        (reportOf(redWarm.stderr)?.counters?.['cache.source.badrecord'] ?? 0) === 1 &&
         healedRun(redAgain.stderr, 'lib'),
     patched && redAgain !== null
         ? `warm rows ${JSON.stringify(cacheRowsOf(redWarm === null ? '' : redWarm.stderr, 'lib'))}, again exit ${redAgain.status}, rows ${JSON.stringify(cacheRowsOf(redAgain.stderr, 'lib'))}, parse ${JSON.stringify(phaseRowsOf(redAgain.stderr, 'parse', 'lib'))}, counters ${JSON.stringify(reportOf(redAgain.stderr)?.counters)}`
@@ -365,8 +490,8 @@ check(
 )
 
 // A fact function row whose signature entry in the unit's type table is not a function type names
-// no closed signature the interface entry could be checked against: the record is no hit, the
-// facts are declined with that reason, and the unit is declared and compiled from its source.
+// no closed signature the interface entry could be checked against: the record is a bad record,
+// and the unit is declared and compiled from its source.
 const missingSigDir = path.join(work, 'missing-signature')
 writeFiles(missingSigDir, { lib: LIB, main: MAIN })
 const missingSigCold = runIn(missingSigDir, ['--time-phases'])
@@ -389,16 +514,16 @@ if (missingSigRows !== null) {
 }
 const missingSigWarm = missingSigPatched ? runIn(missingSigDir, ['-vv', '--time-phases']) : null
 check(
-    'a fact function row whose signature entry is not a function type is refused and the source is compiled',
+    'a fact function row whose signature entry is not a function type is a bad record and the source is compiled',
     missingSigCold.status === 0 &&
         missingSigPatched &&
         missingSigWarm !== null &&
         missingSigWarm.status === 0 &&
         missingSigWarm.stdout === '42\n' &&
         String(missingSigWarm.stderr).includes(
-            "Module 'lib' is not declared from the facts in its record: the signature of the function 'twice' is not a closed function type."
+            "Module 'lib' is not declared from its record: the record does not read back: the signature of the function 'twice' is not a closed function type."
         ) &&
-        (reportOf(missingSigWarm.stderr)?.counters?.['cache.miss.facts.record'] ?? 0) >= 1 &&
+        (reportOf(missingSigWarm.stderr)?.counters?.['cache.miss.read.badrecord'] ?? 0) === 1 &&
         (phaseRowsOf(missingSigWarm.stderr, 'parse', 'lib') ?? []).length > 0 &&
         (phaseRowsOf(missingSigWarm.stderr, 'gct', 'lib') ?? []).length > 0,
     missingSigWarm === null
@@ -427,7 +552,7 @@ check(
         Array.isArray(cacheRowsOf(missingSigWarm.stderr, 'lib')) &&
         cacheRowsOf(missingSigWarm.stderr, 'lib').some(
             (row) =>
-                (row.name === 'cache.miss' || row.name === 'cache.keymismatch') &&
+                row.name === 'cache.badrecord' &&
                 row.detail.includes("signature of the function 'twice'")
         ) &&
         healedRun(missingSigAgain.stderr, 'lib'),
@@ -438,9 +563,9 @@ check(
 
 // Another part of the record corrupted: the type-table entry a value row names is put to the
 // entry a function's signature names, so the constant and the declared type disagree while the
-// row text and the fingerprints stay as the run wrote them. The record is no hit for either
-// read, the facts read names the value's constant, the unit compiles from its source, and the
-// run after the rewrite is a hit.
+// row text and the fingerprints stay as the run wrote them. The record is a bad record for both
+// reads, the reason names the value's constant, the unit compiles from its source, and the run
+// after the rewrite is a hit.
 const valueTypeDir = path.join(work, 'value-type')
 writeFiles(valueTypeDir, { lib: LIB, main: MAIN })
 const valueTypeCold = runIn(valueTypeDir, ['--time-phases'])
@@ -468,7 +593,7 @@ const valueTypeAgain = valueTypePatched
     ? runIn(valueTypeDir, ['--time-phases'])
     : null
 check(
-    'a value row whose type entry is not its constant type is refused by both reads, once, and the rewritten record is a hit',
+    'a value row whose type entry is not its constant type is a bad record, missing both reads once, and the rewritten record is a hit',
     valueTypeCold.status === 0 &&
         valueTypePatched &&
         valueTypeWarm !== null &&
@@ -476,15 +601,16 @@ check(
         valueTypeWarm.status === 0 &&
         valueTypeWarm.stdout === '42\n' &&
         String(valueTypeWarm.stderr).includes(
-            "Module 'lib' is not declared from the facts in its record: the constant of the value 'factor' is not of the type the row states."
+            "Module 'lib' is not declared from its record: the record does not read back: the constant of the value 'factor' is not of the type the row states."
         ) &&
         Array.isArray(cacheRowsOf(valueTypeWarm.stderr, 'lib')) &&
         cacheRowsOf(valueTypeWarm.stderr, 'lib').some(
             (row) =>
-                (row.name === 'cache.miss' || row.name === 'cache.keymismatch') &&
+                row.name === 'cache.badrecord' &&
                 row.detail.includes("constant of the value 'factor'")
         ) &&
-        (reportOf(valueTypeWarm.stderr)?.counters?.['cache.miss.facts.record'] ?? 0) >= 1 &&
+        (reportOf(valueTypeWarm.stderr)?.counters?.['cache.miss.read.badrecord'] ?? 0) === 1 &&
+        (reportOf(valueTypeWarm.stderr)?.counters?.['cache.source.badrecord'] ?? 0) === 1 &&
         (phaseRowsOf(valueTypeWarm.stderr, 'parse', 'lib') ?? []).length > 0 &&
         valueTypeAgain.status === 0 &&
         valueTypeAgain.stdout === '42\n' &&
@@ -576,6 +702,250 @@ check(
         (phaseRowsOf(graphWarm.stderr, 'parse', 'lib') ?? []).length === 0 &&
         (phaseRowsOf(graphWarm.stderr, 'gct', 'lib') ?? []).length === 0,
     `cold exit ${graphCold.status}, cold rows ${JSON.stringify(graphColdRows)}, warm exit ${graphWarm.status}, warm rows ${JSON.stringify(graphWarmRows)}, stderr tail ${JSON.stringify(String(graphWarm.stderr).slice(-900))}`
+)
+
+// ---- The record's own facts are decoded once, and a record that does not read back is a bad
+// record: both reads miss it with the one reason, the unit compiles from its source and the
+// rewritten record is taken. The four cases below corrupt one record-own fact each: the shape of
+// an enum's variant field type, an operator's defaults, an aggregate constant's type, and a tag's
+// condition facts. A library of types, values, a tag and one generic function has facts rows and
+// no function graph in its body, so the body read has no body to try; a graph unit has a body and
+// an operator row whose defaults normally read back. The row text and the fingerprints stay as
+// the run wrote them: only the decoded facts differ, which the record's verdict did not judge.
+const NO_BODY_LIB = `type Point = { x: int, y: int }
+type Pair = { a: int, b: int }
+type Shape = enum { Empty, Dot(Point) }
+export tag rule::<F>(f: F) on func when is_function::<F>()
+export let origin: Point = { x: 1, y: 2 }
+export let other: Pair = { a: 4, b: 5 }
+export func id::<T>(x: T) => T { return x }
+`
+const NO_BODY_MAIN = `import { origin, other } from lib
+
+func main() sync {
+    println(origin.x + other.a)
+}
+`
+/** Runs a library cold, patches one fact of its record, and reports the warm and next runs. */
+function corruptRecord(dir, files, patch, extraArgs = []) {
+    writeFiles(dir, files)
+    const cold = runIn(dir, [...extraArgs, '--time-phases'])
+    let patched = false
+    let problem = ''
+    if (cold.status === 0) {
+        try {
+            patch(dir)
+            patched = true
+        } catch (error) {
+            problem = String(error)
+        }
+    }
+    const warm = patched ? runIn(dir, [...extraArgs, '-vv', '--time-phases']) : null
+    const again = patched ? runIn(dir, [...extraArgs, '--time-phases']) : null
+    return { cold, patched, problem, warm, again }
+}
+
+const enumDir = path.join(work, 'enum-variant-entry')
+const enumCase = corruptRecord(
+    enumDir,
+    { lib: NO_BODY_LIB, main: NO_BODY_MAIN },
+    (dir) => {
+        const file = path.join(dir, '__cmc__', 'lib.cmc')
+        const entry = Number(enumVariantEntry(rowsTextOf(file), 'Shape', 'Dot'))
+        flipTypeEntryTag(file, entry, 24, 26)
+    }
+)
+check(
+    'a record whose enum variant field entry names another kind of type is a bad record, missing both reads once, and the rewritten record is a hit',
+    enumCase.cold.status === 0 &&
+        enumCase.cold.stdout === '5\n' &&
+        enumCase.patched &&
+        enumCase.warm !== null &&
+        enumCase.again !== null &&
+        enumCase.warm.status === 0 &&
+        enumCase.warm.stdout === '5\n' &&
+        badRecordRun(
+            enumCase.warm.stderr,
+            'lib',
+            "a field type of a variant of the enum type 'Shape' does not read back"
+        ) &&
+        String(enumCase.warm.stderr).includes(
+            "Module 'lib' is not declared from its record: the record does not read back: a field type of a variant of the enum type 'Shape' does not read back."
+        ) &&
+        (phaseRowsOf(enumCase.warm.stderr, 'parse', 'lib') ?? []).length > 0 &&
+        enumCase.again.status === 0 &&
+        enumCase.again.stdout === '5\n' &&
+        healedRun(enumCase.again.stderr, 'lib'),
+    enumCase.warm === null || enumCase.again === null
+        ? `cold ${enumCase.cold.status}, patch ${enumCase.problem}, not run`
+        : `cold ${enumCase.cold.status}, patch ${enumCase.problem}, warm exit ${enumCase.warm.status}, stdout ${JSON.stringify(enumCase.warm.stdout)}, rows ${JSON.stringify(cacheRowsOf(enumCase.warm.stderr, 'lib'))}, counters ${JSON.stringify(reportOf(enumCase.warm.stderr)?.counters)}, log ${JSON.stringify(String(enumCase.warm.stderr).slice(-1100))}, again exit ${enumCase.again.status}, rows ${JSON.stringify(cacheRowsOf(enumCase.again.stderr, 'lib'))}, parse ${JSON.stringify(phaseRowsOf(enumCase.again.stderr, 'parse', 'lib'))}, counters ${JSON.stringify(reportOf(enumCase.again.stderr)?.counters)}`
+)
+
+const aggregateDir = path.join(work, 'aggregate-constant-type')
+const aggregateCase = corruptRecord(
+    aggregateDir,
+    { lib: NO_BODY_LIB, main: NO_BODY_MAIN },
+    (dir) => {
+        const file = path.join(dir, '__cmc__', 'lib.cmc')
+        patchRowsInPlace(file, (text) =>
+            replaceRowField(text, 'origin', 'type', rowField(text, 'other', 'type').value)
+        )
+    }
+)
+check(
+    'a record whose aggregate constant is not of the type its value row states is a bad record, missing both reads once, and the rewritten record is a hit',
+    aggregateCase.cold.status === 0 &&
+        aggregateCase.cold.stdout === '5\n' &&
+        aggregateCase.patched &&
+        aggregateCase.warm !== null &&
+        aggregateCase.again !== null &&
+        aggregateCase.warm.status === 0 &&
+        aggregateCase.warm.stdout === '5\n' &&
+        badRecordRun(
+            aggregateCase.warm.stderr,
+            'lib',
+            "the constant of the value 'origin' is not of the type the row states"
+        ) &&
+        String(aggregateCase.warm.stderr).includes(
+            "Module 'lib' is not declared from its record: the record does not read back: the constant of the value 'origin' is not of the type the row states."
+        ) &&
+        (phaseRowsOf(aggregateCase.warm.stderr, 'parse', 'lib') ?? []).length > 0 &&
+        aggregateCase.again.status === 0 &&
+        aggregateCase.again.stdout === '5\n' &&
+        healedRun(aggregateCase.again.stderr, 'lib'),
+    aggregateCase.warm === null || aggregateCase.again === null
+        ? `cold ${aggregateCase.cold.status}, patch ${aggregateCase.problem}, not run`
+        : `cold ${aggregateCase.cold.status}, patch ${aggregateCase.problem}, warm exit ${aggregateCase.warm.status}, stdout ${JSON.stringify(aggregateCase.warm.stdout)}, rows ${JSON.stringify(cacheRowsOf(aggregateCase.warm.stderr, 'lib'))}, counters ${JSON.stringify(reportOf(aggregateCase.warm.stderr)?.counters)}, log ${JSON.stringify(String(aggregateCase.warm.stderr).slice(-1100))}, again exit ${aggregateCase.again.status}, rows ${JSON.stringify(cacheRowsOf(aggregateCase.again.stderr, 'lib'))}, parse ${JSON.stringify(phaseRowsOf(aggregateCase.again.stderr, 'parse', 'lib'))}, counters ${JSON.stringify(reportOf(aggregateCase.again.stderr)?.counters)}`
+)
+
+const tagDir = path.join(work, 'tag-condition-facts')
+const tagCase = corruptRecord(
+    tagDir,
+    { lib: NO_BODY_LIB, main: NO_BODY_MAIN },
+    (dir) => {
+        patchRowsInPlace(path.join(dir, '__cmc__', 'lib.cmc'), (text) =>
+            replaceRowField(text, 'rule', 'whenroot', '1')
+        )
+    }
+)
+check(
+    'a record whose tag row states a condition the tag facts do not read back is a bad record, missing both reads once, and the rewritten record is a hit',
+    tagCase.cold.status === 0 &&
+        tagCase.cold.stdout === '5\n' &&
+        tagCase.patched &&
+        tagCase.warm !== null &&
+        tagCase.again !== null &&
+        tagCase.warm.status === 0 &&
+        tagCase.warm.stdout === '5\n' &&
+        badRecordRun(tagCase.warm.stderr, 'lib', "row 7 'rule' kind tag states a condition") &&
+        String(tagCase.warm.stderr).includes(
+            "Module 'lib' is not declared from its record: the record does not read back: row 7 'rule' kind tag states a condition."
+        ) &&
+        (phaseRowsOf(tagCase.warm.stderr, 'parse', 'lib') ?? []).length > 0 &&
+        tagCase.again.status === 0 &&
+        tagCase.again.stdout === '5\n' &&
+        healedRun(tagCase.again.stderr, 'lib'),
+    tagCase.warm === null || tagCase.again === null
+        ? `cold ${tagCase.cold.status}, patch ${tagCase.problem}, not run`
+        : `cold ${tagCase.cold.status}, patch ${tagCase.problem}, warm exit ${tagCase.warm.status}, stdout ${JSON.stringify(tagCase.warm.stdout)}, rows ${JSON.stringify(cacheRowsOf(tagCase.warm.stderr, 'lib'))}, counters ${JSON.stringify(reportOf(tagCase.warm.stderr)?.counters)}, log ${JSON.stringify(String(tagCase.warm.stderr).slice(-1100))}, again exit ${tagCase.again.status}, rows ${JSON.stringify(cacheRowsOf(tagCase.again.stderr, 'lib'))}, parse ${JSON.stringify(phaseRowsOf(tagCase.again.stderr, 'parse', 'lib'))}, counters ${JSON.stringify(reportOf(tagCase.again.stderr)?.counters)}`
+)
+
+// The graph unit: a body and operator rows whose `def=` facts the record states; the defaults of
+// `__eq__` are put to a value of its own signature the facts cannot read back.
+const OPERATOR_LIB = `import { Graph } from graph
+
+export func graphSize(g: Graph) => int {
+    return 0
+}
+`
+const OPERATOR_MAIN = `import { graphSize } from lib
+
+func main() sync {
+    println(1)
+}
+`
+const operatorDir = path.join(work, 'operator-defaults')
+const operatorCache = path.join(operatorDir, 'cache')
+const operatorArgs = ['--cache-root-only', '--cache-dir', operatorCache]
+const operatorCase = corruptRecord(
+    operatorDir,
+    { lib: OPERATOR_LIB, main: OPERATOR_MAIN },
+    (dir) => {
+        const file = fs
+            .readdirSync(operatorCache)
+            .map((name) => path.join(operatorCache, name))
+            .find((one) => /[\\/]graph-[^\\/]*\.cmc$/.test(one))
+        if (file === undefined) {
+            throw new Error(
+                `the cache root holds no graph record: ${JSON.stringify(fs.readdirSync(operatorCache))}`
+            )
+        }
+        addOperatorDefault(file, '__eq__', 'def=n1=i64:x')
+    },
+    operatorArgs
+)
+check(
+    'a record whose operator defaults do not read back is a bad record, missing both reads once, and the rewritten record is a hit',
+    operatorCase.cold.status === 0 &&
+        operatorCase.cold.stdout === '1\n' &&
+        operatorCase.patched &&
+        operatorCase.warm !== null &&
+        operatorCase.again !== null &&
+        operatorCase.warm.status === 0 &&
+        operatorCase.warm.stdout === '1\n' &&
+        badRecordRun(
+            operatorCase.warm.stderr,
+            'graph',
+            "the defaults of the operator '__eq__' do not read back"
+        ) &&
+        String(operatorCase.warm.stderr).includes(
+            "Module 'graph' is not declared from its record: the record does not read back: the defaults of the operator '__eq__' do not read back."
+        ) &&
+        (phaseRowsOf(operatorCase.warm.stderr, 'parse', 'graph') ?? []).length > 0 &&
+        operatorCase.again.status === 0 &&
+        operatorCase.again.stdout === '1\n' &&
+        healedRun(operatorCase.again.stderr, 'graph'),
+    operatorCase.warm === null || operatorCase.again === null
+        ? `cold ${operatorCase.cold.status}, patch ${operatorCase.problem}, not run`
+        : `cold ${operatorCase.cold.status}, patch ${operatorCase.problem}, warm exit ${operatorCase.warm.status}, stdout ${JSON.stringify(operatorCase.warm.stdout)}, rows ${JSON.stringify(cacheRowsOf(operatorCase.warm.stderr, 'graph'))}, counters ${JSON.stringify(reportOf(operatorCase.warm.stderr)?.counters)}, log ${JSON.stringify(String(operatorCase.warm.stderr).slice(-1100))}, again exit ${operatorCase.again.status}, rows ${JSON.stringify(cacheRowsOf(operatorCase.again.stderr, 'graph'))}, parse ${JSON.stringify(phaseRowsOf(operatorCase.again.stderr, 'parse', 'graph'))}, counters ${JSON.stringify(reportOf(operatorCase.again.stderr)?.counters)}`
+)
+
+// A function exported as an operator (`export func operator +`): its declaration row states its
+// facts as an ordinary function's, and its export names the operator group the declaration belongs
+// to. The record reads back: the warm run declares the type, the operator and the maker from the
+// record's facts, opens no row of the unit and names no bad record.
+const OPERATOR_FUNCTION_LIB = `export type P = { n: int }
+
+export func operator +(x: P, y: P) => P {
+    return { n: x.n + y.n }
+}
+
+export func mk(n: int) => P {
+    return { n: n }
+}
+`
+const OPERATOR_FUNCTION_MAIN = `import { mk } from lib
+
+func main() sync {
+    let p = mk(1) + mk(2)
+    println(p.n)
+}
+`
+const operatorFunctionDir = path.join(work, 'operator-function')
+writeFiles(operatorFunctionDir, { lib: OPERATOR_FUNCTION_LIB, main: OPERATOR_FUNCTION_MAIN })
+const operatorFunctionCold = runIn(operatorFunctionDir, ['--time-phases'])
+const operatorFunctionWarm = runIn(operatorFunctionDir, ['-vv', '--time-phases'])
+check(
+    'a function exported as an operator is declared from its record facts: the warm run parses none of its rows and names no bad record',
+    operatorFunctionCold.status === 0 &&
+        operatorFunctionCold.stdout === '3\n' &&
+        operatorFunctionWarm.status === 0 &&
+        operatorFunctionWarm.stdout === '3\n' &&
+        healedRun(operatorFunctionWarm.stderr, 'lib') &&
+        (cacheRowsOf(operatorFunctionWarm.stderr, 'lib') ?? []).some(
+            (row) => row.name === 'cache.hit' && row.detail === 'lib (decls=3/3)'
+        ),
+    `cold exit ${operatorFunctionCold.status}, stdout ${JSON.stringify(operatorFunctionCold.stdout)}, warm exit ${operatorFunctionWarm.status}, stdout ${JSON.stringify(operatorFunctionWarm.stdout)}, rows ${JSON.stringify(cacheRowsOf(operatorFunctionWarm.stderr, 'lib'))}, parse ${JSON.stringify(phaseRowsOf(operatorFunctionWarm.stderr, 'parse', 'lib'))}, gct ${JSON.stringify(phaseRowsOf(operatorFunctionWarm.stderr, 'gct', 'lib'))}, counters ${JSON.stringify(reportOf(operatorFunctionWarm.stderr)?.counters)}`
 )
 
 fs.rmSync(work, { recursive: true, force: true })
