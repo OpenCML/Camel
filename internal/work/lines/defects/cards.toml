@@ -210,8 +210,3 @@ after = ["C-1216-1418"]
 id = "C-1216-1428"
 do = "433 新红（432 表无）：`modules.placement_fact/placement.body_agrees_with_its_fact` exit 1，`#on(tiles::gpu(0))` 报 `TagArgumentNotConstant`。先单跑该计划定首红（432/批十五/十六/十七/十八；432 绿、批十八红），再二分到提交并修；改期望须按 R29 单列。"
 done = "首红批次/提交写明；点名 `modules.placement_fact`、`-Changed` 对 432 表 NEW 0、guards/AST/traces、树净/底尖/merge-tree；R29/30。"
-
-[[card]]
-id = "C-1216-1433"
-do = "求导三判断各收一处：①函数值是谁（jvp/split 两读者合一，答值或 BIND）；②代码图是哪张（三份合一）；③会不会动（movingValuesOf 与 mayMove 合一，inlinedAnswerCallsOf 余项删）；④functionLiftOperandOf 只凭函数操作数+结果类型认提升：先写用户同类型算子例，给错数先修（按声明事实认）并立刻报。"
-done = "①②③各剩一处（交回附 grep）；净行数为负；④例进用例（给错数先修）；求导计划点名四后端无新红；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
