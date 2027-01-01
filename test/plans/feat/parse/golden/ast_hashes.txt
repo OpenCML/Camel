@@ -1308,6 +1308,7 @@ ba4ee91b4290c78e ok test/cases/compile/fstring/spec_matches_format.cml
 2b33a0ee3b549a97 ok test/cases/compile/function_type_clause/clause_parameter_not_a_function.cml
 55066a445afa0cf2 ok test/cases/compile/function_type_clause/derived_from_console_writer.cml
 7556d50e4a8b0adb ok test/cases/compile/function_type_clause/derived_from_pure.cml
+5dc38de51ccd339c ok test/cases/compile/function_type_clause/pass_over_an_inferred_clause_keeps_it.cml
 fe49156bdbd1177e ok test/cases/compile/function_values/called_value_is_not_a_function.cml
 6e853a4b576a28ff ok test/cases/compile/function_values/capture_operator_name.cml
 ec5c8d33f6372dcc ok test/cases/compile/function_values/grad_value_partial.cml
