@@ -5,5 +5,5 @@ done = "共享例回 9/1/0 与 8320/1/1（期望不改）；两新例（第 k �
 
 [[card]]
 id = "C-1216-1471"
-do = "debug plan_refs 余 10 图/5 类（audit5 既有、Release 不可见）：missing:member 5、missing:formal 4、drop-empty/missing:return/round-state-disagree 各 1；9 图同根（循环体 loop-owned 时 formal、Bind/Fill member 无行）。"
-done = "rescan SLOTS_BADSLOT=0、无新类、10 图清零；四后端/guards/AST/traces；树净/底尖/merge-tree；R29/30；src 净行数。"
+do = "debug plan_refs 余 10 图/5 类（missing:member 5、missing:formal 4、drop-empty/missing:return/round-state-disagree 各 1；9 图同根）。24 图（10 类错+14 拒）图名/形状/缺行逐张见 prl/history.md 2027-01-02T06:20 节（=850 切枝例外表，只减不增）；body-port 族先做。"
+done = "rescan SLOTS_BADSLOT=0、无新类、24 图全读清（名单只减不增）；body-port 族先；四后端/guards/AST/traces；树净/底尖/merge-tree；R29/30；src 净行数。"
