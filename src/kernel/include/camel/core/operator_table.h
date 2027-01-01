@@ -319,6 +319,14 @@ struct ConstructedOperators {
     OperId graphOpen;
     OperId graphCommit;
     OperId graphOf;
+    /// `graph:draft_exit`, `graph:draft_ports`, `graph:set_draft_exit`, `graph:set_draft_ports`
+    /// and `graph:set_draft_port`: the reads and writes of a draft's own fields (`d.exit`,
+    /// `d.ports`), which a program spells as a field and the compiler writes as these calls.
+    OperId graphDraftExit;
+    OperId graphDraftPorts;
+    OperId graphDraftSetExit;
+    OperId graphDraftSetPorts;
+    OperId graphDraftSetPort;
     /// `rewrite:rule`, `rewrite:rule_when`, `rewrite:rule_generic` and `rewrite:fact`: the
     /// makers the compiler calls for a rule or fact written as a value.
     OperId ruleMaker;

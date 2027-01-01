@@ -4590,8 +4590,12 @@ std::optional<CommitViolation> commitViolation(
         violation.editOrigin = editOriginOf(edits, editCount, graph, violation);
         return violation;
     };
+    // The note belongs to the commit's own effect refusal, whose sentence carries the body and the
+    // clause the type declares; a declaration refusal's text is the resource the block's
+    // declaration leaves out, which the sentence quotes whole (`DeclaredEffectExceeded`), so the
+    // note has no place there: the refusal already says the declaration is what does not cover it.
     const auto withSignatureNote = [&](CommitViolation violation) {
-        if (signatureChanged) {
+        if (signatureChanged && violation.check == CommitCheck::Effect) {
             violation.text += std::format(
                 "; the graph's signature changed at this commit: it declared {} and now declares "
                 "{}",
@@ -4672,14 +4676,26 @@ std::optional<CommitViolation> commitViolation(
                         before->name(),
                         beforeBeyond->text));
             }
-            // The order of the questions is the order of the promises: the commit first answers
-            // for the edit -- the published body against the type the graph itself declares, which
-            // is the function that was opened -- and only a commit that passed that is asked the
-            // question the block's declaration adds (`DeclaredEffect`): the body against the type
-            // the block's position wrote. The first reading is not the declaration's and the
-            // declaration's is not the first: a body that reaches past the function it was opened
-            // on is a broken edit whatever the block declares, and a body within it may still
-            // reach past a narrower declaration.
+            // The order of the questions is the order of the promises. A block that states a
+            // declaration publishes the type it states (the commit writes it onto the root draft,
+            // `graph-editing` 1), so the commit's own effect question -- the published body against
+            // the type graph itself declares -- and the declaration's question are one question
+            // about one clause, and the block wrote that clause: the refusal reported is the
+            // declaration's (`DeclaredEffect`), naming the resource the block's declaration leaves
+            // out. A block that states no type publishes the function it opened, whose own type is
+            // the clause the commit answers for, and the own-type wording is the one that answers.
+            if (asksDeclaration) {
+                if (auto effect = effectBeyondDeclaration(
+                        program,
+                        graph,
+                        walk,
+                        table,
+                        EffectReader::Publishing,
+                        declaration,
+                        /*asDeclaration=*/true)) {
+                    return withSignatureNote(*effect);
+                }
+            }
             if (auto effect = effectBeyondDeclaration(
                     program,
                     graph,
@@ -4702,6 +4718,20 @@ std::optional<CommitViolation> commitViolation(
             }
         }
     } else if (asksEffects) {
+        // The same order as above: a stated declaration's question is asked first, because it is
+        // the clause the published graph now declares.
+        if (asksDeclaration) {
+            if (auto effect = effectBeyondDeclaration(
+                    program,
+                    graph,
+                    walk,
+                    table,
+                    EffectReader::Publishing,
+                    declaration,
+                    /*asDeclaration=*/true)) {
+                return withSignatureNote(*effect);
+            }
+        }
         if (auto effect =
                 effectBeyondDeclaration(program, graph, walk, table, EffectReader::Publishing)) {
             return withSignatureNote(*effect);

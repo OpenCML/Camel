@@ -77,6 +77,11 @@ class HandleType final : public type::OtherType {
     /// 2).
     bool isGraphHandle() const override;
 
+    /// A draft is the graph handle an edit block opens on a function and commits (`Draft<F>`):
+    /// the one handle kind whose own fields (`d.exit`, `d.ports`) a program reads and writes.
+    /// `Graph` is a graph handle and not a draft, and no other handle kind is either.
+    bool isGraphDraft() const override { return draft_; }
+
     /// A node's argument is the type of the value it stands for, so the algebra reads it (design
     /// principles 7.9): `Node<T>` against `Node<int>` binds `T` to `int`. A draft's argument is the
     /// type of the function it commits, for the same reason: the algebra reads it off the parameter

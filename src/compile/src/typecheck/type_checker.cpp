@@ -44,6 +44,7 @@
 #include "argument_positions.h"
 #include "body_reader.h"
 #include "camel/compile/block_position.h"
+#include "camel/compile/draft_fields.h"
 #include "camel/compile/gct/literal_entering.h"
 #include "camel/compile/gct/stream_read.h"
 #include "camel/compile/gct/typed_tree.h"
@@ -6281,6 +6282,22 @@ struct TypeChecker::Impl {
         }
         walk(target, Place{});
         Type *targetType = recordedTypeOf(target);
+        // A draft's own fields (`d.exit`, `d.ports`; `Builder::visitAccsNode`): the node the graph
+        // hands its value out of and the ordinary parameter ports are the draft's, not members of
+        // a composite value, and the builder reads them through the module's field operators. The
+        // read stands in the field's type (`Node`, `Node[]`); a name the draft does not have is
+        // the builder's report to make, so nothing is recorded for it here.
+        if (isDraftHandleType(targetType)) {
+            if (!node->accessByIndex()) {
+                if (const std::optional<DraftField> field = draftFieldOf(node->accessKey());
+                    field.has_value()) {
+                    if (Type *fieldType = draftFieldType(*field); fieldType != nullptr) {
+                        recordType(node, fieldType);
+                    }
+                }
+            }
+            return;
+        }
         // A destructuring declaration (`let (a, b) = x`, a with argument unpacked the same way)
         // writes one access node per name, all carrying the declaration's written slot count and
         // the same target type. The first slot records the layout and answers a count mismatch;
@@ -6643,9 +6660,45 @@ struct TypeChecker::Impl {
             const std::string &name = moduleLevelName(root->name());
             const Binding *binding  = lookupValueBinding(name);
             Type *rootType          = binding != nullptr ? binding->type : nullptr;
+            std::reverse(path.begin(), path.end());
+            // A draft's own fields (`d.exit = c`, `d.ports = ps`, `d.ports[i] = p`; `Builder::
+            // draftFieldAssignmentOf`): the field is the draft's and not a member of a composite
+            // value, the value stands in the field's type, and the write's own value is the draft
+            // the root holds. The index of a port place stands in no position. A draft the block
+            // does not write, or a place that is none of its fields, is left to the builder.
+            if (binding != nullptr && binding->record.writable && isDraftHandleType(rootType) &&
+                path.front()->type() == gct::NodeKind::ACCS && !path.front()->accessByIndex()) {
+                const std::optional<DraftField> named = draftFieldOf(path.front()->accessKey());
+                DraftField field                      = DraftField::Exit;
+                bool typed                            = false;
+                if (named.has_value()) {
+                    if (path.size() == 1) {
+                        field = *named;
+                        typed = true;
+                    } else if (
+                        *named == DraftField::Ports && path.size() == 2 &&
+                        isElementPlace(path[1])) {
+                        field = DraftField::Port;
+                        typed = true;
+                    }
+                }
+                Type *fieldType = typed ? draftFieldType(field) : nullptr;
+                if (fieldType != nullptr) {
+                    walk(root, Place{});
+                    if (field == DraftField::Port && path[1]->at(2) != nullptr) {
+                        walk(path[1]->at(2), Place{});
+                    }
+                    recordExpected(written, fieldType);
+                    walk(
+                        written,
+                        Place{fieldType, place.atFunctionBody, place.declaredExit, false});
+                    recordArgumentExpectation(written, fieldType);
+                    recordType(node, rootType);
+                    return true;
+                }
+            }
             if (binding != nullptr && binding->record.writable && rootType != nullptr &&
                 isConcrete(rootType)) {
-                std::reverse(path.begin(), path.end());
                 Type *placeType = rootType;
                 bool typed      = true;
                 for (const gct::node_ptr_t &step : path) {

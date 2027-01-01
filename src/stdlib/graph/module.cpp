@@ -210,6 +210,10 @@ class GraphModule final : public BuiltinModule {
                 {"nodes_before_edits", true},
                 {"params", true},
                 {"exit", true},
+                // A draft's own fields are read the way the graph they are fields of is: reading
+                // one changes nothing.
+                {"draft_exit", true},
+                {"draft_ports", true},
                 {"inputs", true},
                 {"with_inputs", true},
                 {"sync_inputs", true},
@@ -297,6 +301,11 @@ class GraphModule final : public BuiltinModule {
                 // question `inline_call` refuses a recursive call over. It changes no draft.
                 {"callee_is_self", true},
                 {"add_constant", false},
+                // A draft's own fields are written the way its nodes are: `d.exit = n` and
+                // `d.ports = ps` change the draft and nothing outside the program.
+                {"set_draft_exit", false},
+                {"set_draft_ports", false},
+                {"set_draft_port", false},
             });
         // What an edit touches (docs/design/graph-editing/edit.cn.md 3): the draft, whose
         // value the node it names belongs to. The draft is not an argument of an edit -- a handle
@@ -341,6 +350,13 @@ class GraphModule final : public BuiltinModule {
                     {"fuse", drafts({0})},
                     {"add_param", drafts({0})},
                     {"add_constant", drafts({0})},
+                    // A draft's own fields: `d.exit = n` writes the draft through the node it names
+                    // and the draft it is a node of; `d.ports = ps` and `d.ports[i] = n` write the
+                    // draft through the draft's handle and the node they name (the list's nodes
+                    // are values the caller already read from the draft).
+                    {"set_draft_exit", drafts({0, 1})},
+                    {"set_draft_ports", drafts({0})},
+                    {"set_draft_port", drafts({0, 2})},
                     {"commit", drafts({0})},
                 });
             // What `open` touches: the draft it makes, which is the graph handle the edits above
@@ -394,6 +410,10 @@ class GraphModule final : public BuiltinModule {
                     {"nodes_before_edits", readsDraft},
                     {"params", readsDraft},
                     {"exit", readsDraft},
+                    // A draft's own fields are reads of the draft its handle names, the same read
+                    // `exit` and `params` make: they keep their place before the commit.
+                    {"draft_exit", readsDraft},
+                    {"draft_ports", readsDraft},
                     {"inputs", readsDraft},
                     {"with_inputs", readsDraft},
                     {"sync_inputs", readsDraft},

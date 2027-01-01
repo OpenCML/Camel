@@ -898,6 +898,24 @@ export native func add_constant::<T>(g: Graph, value: T) => Node uses [g, var g]
 
 native func commit::<F, G>(d: Draft<F>) => G! when is_function::<F>() from 'graph:commit'
 
+// A draft's own fields (graph-editing design 3: the exit node and the parameter ports are fields
+// of the draft, and a block reads and writes them by path assignment). A field expression is not
+// a call a program can write, so these operators are body-less natives the graph module exports
+// to no one and the compiler writes by id (`ConstructedOperators`).
+//
+// The reads: `d.exit` is the node the draft hands its value out of -- a `Node`, not the `Node?`
+// `exit(d)` answers, so a graph that hands nothing out faults when the field is read -- and
+// `d.ports` is the ordinary parameter port list `params(d)` answers.
+native func draft_exit(d: Graph) => Node uses [d, graph] from 'graph:draft_exit'
+native func draft_ports(d: Graph) => Node[] uses [d, graph] from 'graph:draft_ports'
+// The writes: `d.exit = n` makes `n` the exit node, `d.ports = ps` makes `ps` the ordinary port
+// list and `d.ports[i] = n` puts `n` at `i`. None of them writes a signature: a parameter is the
+// port node the body computes with and the entry of the function type a caller is told about, and
+// the block head states the declaration the commit publishes (`d.ports` names the first).
+native func set_draft_exit(d: Graph, n: Node) => void from 'graph:set_draft_exit'
+native func set_draft_ports(d: Graph, ps: Node[]) => void from 'graph:set_draft_ports'
+native func set_draft_port(d: Graph, i: int, n: Node) => void from 'graph:set_draft_port'
+
 /// Thaws a draft for an `edit` block over a function value: the draft starts as a copy of the
 /// function's graphs, and the block's edits go to that copy. This is the function type's
 /// `operator edit`; a reference's draft is state's (state.cml).

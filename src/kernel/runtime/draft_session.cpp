@@ -2216,6 +2216,17 @@ const Program *RuntimeGraphDraftSession::runCommit(
     if (!runtimeRoot_) {
         return nullptr;
     }
+    // A declaration the caller states is the signature this commit publishes (design
+    // `graph-editing` 1: the block head writes the type its value makes; docs/design/
+    // graph-editing/edit.cn.md, the declaration of an edit). The draft's root graph takes it from
+    // here on, so the encode publishes that type and the commit's checks -- ports, returned value,
+    // effects, order -- judge the body against it. The declaration's own question is still asked
+    // below (`asksDeclaration`), and it is the type whose clause the reading names: a body that
+    // reaches past the type the block stated is refused against that type. A caller that states no
+    // declaration, or the type the graph already holds, writes nothing here.
+    if (!staged && declarationStated && declaration != nullptr) {
+        rootDraft().edit().setFuncType(const_cast<camel::core::type::FunctionType *>(declaration));
+    }
     // The "commit" part of the phase table: how long a graph version takes to become a Program,
     // timed where every commit starts and not per call site. A profile build reports it as the
     // phase `commit`, which `--time-phases` writes beside the other phases; a Release build

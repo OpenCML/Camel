@@ -103,6 +103,14 @@ class OtherType : public Type {
     /// name.
     virtual bool isGraphHandle() const { return false; }
 
+    /// Whether a value of this type is a draft: the graph handle an edit block opens on a
+    /// function and commits (`Draft<F>`), whose own fields -- the exit node and the parameter
+    /// ports -- an edit block reads and writes by path assignment. A published graph's handle is
+    /// a graph handle and not a draft. Which types are drafts is the type's own answer, not its
+    /// name: the compiler asks this one question where it reads or writes a draft's field, and
+    /// the graph module's field operators ask the same of the draft they are handed.
+    virtual bool isGraphDraft() const { return false; }
+
     /// The type as a program writes it, for diagnostics that suggest source text (`x as T`).
     /// toString() is the default; a type whose printed form is not its source form overrides.
     virtual std::string spelling() const { return toString(); }
@@ -144,6 +152,16 @@ class OtherType : public Type {
     size_t paramCount_;
     Type **params_;
 };
+
+/// Whether `type` is a draft handle (`Draft<F>`). The answer is the type's own (`OtherType::
+/// isGraphDraft`), never its name or a kind: a draft and a published graph are one handle kind,
+/// and only a draft has the fields (`d.exit`, `d.ports`) the compiler reads and writes and the
+/// graph module's field operators read and write. The checker, the graph builder and the field
+/// operators ask this one function.
+inline bool isGraphDraftType(const Type *type) {
+    return type != nullptr && type->isOtherType() &&
+           static_cast<const OtherType *>(type)->isGraphDraft();
+}
 
 /// Whether `type` is or holds a graph handle: a value of the graph module's handle type, or a
 /// type built from one -- a tuple or record field (named records by their fields), an array

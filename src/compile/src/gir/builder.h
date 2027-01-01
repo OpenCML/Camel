@@ -5934,6 +5934,14 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// and nothing downstream learns that a field or an element was written. Returns nullptr when
     /// `gct` is not such a write.
     node_handle_t pathAssignmentOf(const GCT::node_ptr_t &gct);
+    /// A write of a draft's own field (`d.exit = c`, `d.ports = ps`, `d.ports[i] = p`;
+    /// `docs/design/graph-editing/edit.cn.md` 3): the draft is the `var` the edit block binds, the
+    /// field is the member name written, and the write is the graph module's field operator
+    /// (`draft_exit`/`draft_ports` read them, `set_draft_exit`/`set_draft_ports`/`set_draft_port`
+    /// write them). The value enters the field's type (`Node`, `Node[]`), and a value of another
+    /// type is refused with the write's own report. Returns nullptr when `gct` is not such a write
+    /// (another target, a field of another type, a compound assignment).
+    node_handle_t draftFieldAssignmentOf(const GCT::node_ptr_t &gct);
     /// The operator group the name `name` stands for here when it is an operator a module
     /// brings (the built-in module or an imported one) that nothing of the program shadows (the
     /// lookup order of visitDRefNode); nullptr otherwise.

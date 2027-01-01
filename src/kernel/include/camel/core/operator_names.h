@@ -264,6 +264,18 @@ inline constexpr std::string_view kGraphOpenOperatorUri   = "graph:open";
 inline constexpr std::string_view kGraphCommitOperatorUri = "graph:commit";
 inline constexpr std::string_view kGraphOfOperatorUri     = "graph:graph_of";
 
+/// The graph operators the compiler writes for a draft's own fields (`d.exit`, `d.ports`): the
+/// reads of the field a field expression stands for and the writes a path assignment to it makes.
+/// The graph module declares them as body-less natives (not exported: a program writes the field,
+/// not the call); the compiler writes these calls by the ids `constructedOperators` holds. A
+/// draft's field is the draft's, so the field read of `exit` answers a `Node` (a graph that hands
+/// nothing out faults when it is read) and the read of `ports` the `Node[]` of `params(d)`.
+inline constexpr std::string_view kGraphDraftExitUri     = "graph:draft_exit";
+inline constexpr std::string_view kGraphDraftPortsUri    = "graph:draft_ports";
+inline constexpr std::string_view kGraphDraftSetExitUri  = "graph:set_draft_exit";
+inline constexpr std::string_view kGraphDraftSetPortsUri = "graph:set_draft_ports";
+inline constexpr std::string_view kGraphDraftSetPortUri  = "graph:set_draft_port";
+
 /// The rule and fact making operators the compiler writes for a rule written as a value. A rule
 /// with a guard is made by `rewrite:rule_when`, one without by `rewrite:rule`, a generic rule by
 /// `rewrite:rule_generic`, and a fact by `rewrite:fact`; the rewrite module declares them, and the
