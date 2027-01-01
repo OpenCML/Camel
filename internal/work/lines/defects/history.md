@@ -1061,3 +1061,7 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - 原例 `fs_copies_order`：T15+#1 与 T15 无 #1 均红同 node 361 → B 的生产者（`cross_entropy->opt::cse` 丢 pure→Generic），#1/T15 均不修，按裁原样交。
 - AST exit 0；guards/traces/doc-links 0；merge-tree rc=0 `7547da106dde17c55f0c7f6fba0cd6d965cac1e2`；`tmp/t15-affirm` 已删；规则 29 三处 plan 钉（6 行）与规则 30 已在交回列（`split.cpp:4148`、`transpose/signature.cpp:309` 各一处）。
 - 进批十四；车道继续 B（`lane/C-1216-1284-value-clause`，`6baa634fc5` WIP；生产者修法已定位：单写 `(g->opt::cse)!` 或 `c=(g->opt::cse)!; c->with_grad` 保留 pure），B 后 1375。
+### C-1216-1361 交回收下（lane-exec-unify，2027-01-01 18:50）
+- 枝 `lane/C-1216-1361-grad-effects-keep` @ `56c2e02a98`（底 `68e6f8473f` = origin/integration；树净）；diff 仅 `src/stdlib/std/cxx/opt/generic/rewrite.cpp` +42/−15、`rewrite.h` +25/−7；merge-tree 树 `cb8a1155d1f1`。
+- 归因：1154 读依赖批 `366da7fe78`（`49e48a55f0` 起六笔）后 inline 把梯度结果 print 的等待从 sum 挪到 body 出口 gate，sum 处链尾无 sync 后继；fold 替换 sum 时 `keepThroughValue` 只认 `orderedSources`（值来源）不算链上它前面那句 print → print 掉出可达集（13 行 vs 期望 15 行）。修在 opt fold：`lastReadsGoingOut/keepThroughValue` 增 `places`（链位），仅 `replaceNode` 在无 sync 后继且被删节点是链尾语句时传入；keeper GATE 用 `appendWait` 挂链位。未触读等待四文件，与 1374 零重叠。
+- 读数：`grad_effects_kept.macro.simplify` 四后端绿；合并点名集（transforms+6 autodiff 计划+opt+effects+gate+parse/frontend，`-Tier all` 四后端 Jobs 8）干净 3130/3084/12 → 带修 3130/3085/11（差恰本卡一例；其余 11 红=底红：benchmark、1389、9 个 opt 慢红）；guards 0、doc-links 0、traces 0；规则 29 不适用、30 已列。进批十四；1389+1373 紧随（ETA 18:50–19:05 / ~19:30）。
