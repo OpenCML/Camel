@@ -30,6 +30,15 @@ backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_stdout_exact = "true\ntrue\ntrue\nnoisy\nnoisy\nnoisy value=true gradient=true pullback=true\n"
 
 [[tests]]
+name = "function_type_clause.a_pass_over_an_inferred_pure_clause_keeps_it"
+desc = "A pass applied to a function whose `pure` clause is inferred, `g->opt::cse->with_grad`, keeps the inferred clause through the chain: the arg position's expected open function type does not solve the pass instance back to `g`'s declared, clauseless type. The derived closure is the pure `ValueAndGradient<F>`, so a pure function builds and calls it and the derived type is the pure one. Four schedulers."
+case = "../../../cases/compile/function_type_clause/pass_over_an_inferred_clause_keeps_it.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_stdout_exact = "true\nchained value=true gradient=true\n"
+
+[[tests]]
 name = "function_type_clause.clause_parameter_not_a_function"
 desc = "`uses F` is read where `F` is substituted: `Wrap<int>` binds the type parameter to `int`, which is no function type, so the application is refused by the name the clause wrote (SemanticDiag::StaticError), not left open and not refused where the clause is declared."
 kind = "negative"

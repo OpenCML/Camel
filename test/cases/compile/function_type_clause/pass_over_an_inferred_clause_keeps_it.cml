@@ -1,0 +1,30 @@
+/// A pass over a function whose `pure` clause is inferred keeps that clause when the pass is
+/// itself the argument of another call: `g->opt::cse->with_grad` derives `ValueAndGradient<F>`
+/// from the pass instance, which is `pure` because `g` is; the expected open function type at the
+/// argument position does not widen the instance back to the declared, clauseless type of `g`.
+/// The derived closure is pure, so a pure function builds and calls it, and the derived type is
+/// the pure one.
+import opt
+import { with_grad } from vjp
+import { is_same, ValueAndGradient } from types
+
+with <m: float>
+func g(x: float) => float {
+    return m * x
+}
+
+// The pass chain: `opt::cse` makes the pass instance and `with_grad` derives the closure over it.
+// Both sides of the pick are the pure derived type; the left one is the chain.
+let step = g->opt::cse->with_grad !! with_grad(g)
+
+// A pure function calls the derived closure: the closure's type is `pure` only if the pass
+// instance kept the clause the argument `g` carried.
+func trained(x: float) => (float, float) pure {
+    return step<2.0>(x)
+}
+
+func main() sync {
+    println(is_same::<ValueAndGradient<<m: float> (x: float) => float pure>, <m: float> (x: float) => (float, float) pure>())
+    let (value, gradient) = trained(3.0)
+    println(`chained value=${value == 6.0} gradient=${gradient == 3.0}`)
+}

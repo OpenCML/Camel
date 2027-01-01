@@ -2283,12 +2283,27 @@ void collectTypeVars(Type *type, std::vector<std::string> &names) {
     }
 }
 
-bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
+namespace {
+bool unifyTypeVarsImpl(
+    Type *pattern, Type *actual, type_bindings_t &bindings, bool actualIsPosition) {
     if (pattern == nullptr || actual == nullptr) {
         return true;
     }
     if (const TypeVarType *var = asVar(pattern)) {
-        if (findTypeBinding(bindings, var->name()) == nullptr && !containsTypeVar(actual)) {
+        Type *bound = findTypeBinding(bindings, var->name());
+        if (actualIsPosition) {
+            // The type a call stands in is a requirement, not a value: it fills a variable no
+            // argument solved and leaves a solution the arguments gave as it stands. An open
+            // position takes the value the arguments gave (and so keeps the clause the instance
+            // may promise); a position that writes a clause is held to the result by the check at
+            // that position. Weakening the solution here would make an expected open function type
+            // erase the clause a pass instance inferred from its argument.
+            if (bound == nullptr && !containsTypeVar(actual)) {
+                bindings.emplace_back(var->name(), actual);
+            }
+            return true;
+        }
+        if (bound == nullptr && !containsTypeVar(actual)) {
             bindings.emplace_back(var->name(), actual);
             return true;
         }
@@ -2298,7 +2313,6 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
         // way round, so this occurrence becomes the solution where the other wrote a clause and
         // this one writes none. A clause written in one argument is then not a requirement the
         // others have to keep, and the call's result promises no more than the arguments stated.
-        Type *bound = findTypeBinding(bindings, var->name());
         // Two occurrences that are one type in every part but their resources: the variable would
         // have to be two types at once, and which of the two it is taken for is not a question the
         // place they meet may answer -- that would let a use decide what the callee reaches. The
@@ -2368,14 +2382,14 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
             if (tagged->isNullable() && actual->code() == TypeCode::Void) {
                 return true;
             }
-            return unifyTypeVars(tagged->payloadType(), actual, bindings);
+            return unifyTypeVarsImpl(tagged->payloadType(), actual, bindings, actualIsPosition);
         }
     }
     if (pattern->code() != actual->code()) {
         // The same edge `bindTypeVars` takes above: `T[..]` includes rank 0 and a rank-zero array
         // is that element (design principles 7.4).
         if (Type *zero = rankZeroBindTarget(pattern, actual); zero != nullptr) {
-            return unifyTypeVars(zero, actual, bindings);
+            return unifyTypeVarsImpl(zero, actual, bindings, actualIsPosition);
         }
         return false;
     }
@@ -2386,14 +2400,15 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
         if (isUntypedArrayType(actual)) {
             return true;
         }
-        return unifyTypeVars(
+        return unifyTypeVarsImpl(
             static_cast<ArrayType *>(pattern)->elemType(),
             static_cast<ArrayType *>(actual)->elemType(),
-            bindings);
+            bindings,
+            actualIsPosition);
     case TypeCode::Stream: {
         auto *want = static_cast<StreamType *>(pattern);
         auto *have = static_cast<StreamType *>(actual);
-        if (!unifyTypeVars(want->elemType(), have->elemType(), bindings)) {
+        if (!unifyTypeVarsImpl(want->elemType(), have->elemType(), bindings, actualIsPosition)) {
             return false;
         }
         if (want->terminalType() == nullptr) {
@@ -2402,7 +2417,11 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
         if (have->terminalType() == nullptr) {
             return false;
         }
-        return unifyTypeVars(want->terminalType(), have->terminalType(), bindings);
+        return unifyTypeVarsImpl(
+            want->terminalType(),
+            have->terminalType(),
+            bindings,
+            actualIsPosition);
     }
     case TypeCode::Tuple: {
         auto *want = static_cast<TupleType *>(pattern);
@@ -2413,7 +2432,8 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
         }
         bool ok = true;
         for (size_t i = 0; i < want->size(); ++i) {
-            ok = unifyTypeVars(want->typeAt(i), have->typeAt(i), bindings) && ok;
+            ok = unifyTypeVarsImpl(want->typeAt(i), have->typeAt(i), bindings, actualIsPosition) &&
+                 ok;
         }
         return ok;
     }
@@ -2426,7 +2446,12 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
                 return false;
             }
             for (size_t i = 0; i < want->typeArgCount(); ++i) {
-                ok = unifyTypeVars(want->typeArgAt(i), have->typeArgAt(i), bindings) && ok;
+                ok = unifyTypeVarsImpl(
+                         want->typeArgAt(i),
+                         have->typeArgAt(i),
+                         bindings,
+                         actualIsPosition) &&
+                     ok;
             }
             return ok;
         }
@@ -2435,20 +2460,29 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
             if (!field.has_value()) {
                 return false;
             }
-            ok = unifyTypeVars(want->typeAt(i), have->typeAt(*field), bindings) && ok;
+            ok = unifyTypeVarsImpl(
+                     want->typeAt(i),
+                     have->typeAt(*field),
+                     bindings,
+                     actualIsPosition) &&
+                 ok;
         }
         return ok;
     }
     case TypeCode::Function: {
         auto *want      = static_cast<FunctionType *>(pattern);
         auto *have      = static_cast<FunctionType *>(actual);
-        const auto pair = [&](Type *w, Type *h) { return unifyTypeVars(w, h, bindings); };
+        const auto pair = [&](Type *w, Type *h) {
+            return unifyTypeVarsImpl(w, h, bindings, actualIsPosition);
+        };
         if (!matchParameterList(want->withTypesSpan(), have->withTypesSpan(), bindings, pair)) {
             return false;
         }
         bool ok = matchParameterList(want->normTypesSpan(), have->normTypesSpan(), bindings, pair);
         if (want->hasExitType() && have->hasExitType()) {
-            ok = unifyTypeVars(want->exitType(), have->exitType(), bindings) && ok;
+            ok =
+                unifyTypeVarsImpl(want->exitType(), have->exitType(), bindings, actualIsPosition) &&
+                ok;
         }
         return ok;
     }
@@ -2462,11 +2496,25 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
         }
         bool ok = true;
         for (size_t i = 0; i < want->paramCount(); ++i) {
-            ok = unifyTypeVars(want->params()[i], have->params()[i], bindings) && ok;
+            ok = unifyTypeVarsImpl(
+                     want->params()[i],
+                     have->params()[i],
+                     bindings,
+                     actualIsPosition) &&
+                 ok;
         }
         return ok;
     }
     return true;
+}
+} // namespace
+
+bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
+    return unifyTypeVarsImpl(pattern, actual, bindings, false);
+}
+
+bool unifyTypeVarsWithPosition(Type *pattern, Type *actual, type_bindings_t &bindings) {
+    return unifyTypeVarsImpl(pattern, actual, bindings, true);
 }
 
 void collectBindableTypeVars(Type *pattern, std::vector<std::string> &names) {
