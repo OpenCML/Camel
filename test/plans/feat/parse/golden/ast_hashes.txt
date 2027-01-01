@@ -662,7 +662,7 @@ c19567558a98bee2 ok src/stdlib/autodiff.cml
 7b61f78adc63464e ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
 aef85591e2419516 ok src/stdlib/fs.cml
-90afa7233a7118ac ok src/stdlib/graph.cml
+6e1adb6eddaf8193 ok src/stdlib/graph.cml
 309e77e50262463e ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 9231b05da44c091d ok src/stdlib/io.cml
