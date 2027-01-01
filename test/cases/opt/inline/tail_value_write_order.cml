@@ -1,0 +1,27 @@
+/**
+ * A function whose last value is a call with a write effect, inlined into a caller that writes
+ * before and after it: the effect call remains on the statement chain the program wrote, so the
+ * caller's two writes keep their order around it.
+ *
+ * `tail`'s body is one call whose value is the call's answer; the body hands that value out
+ * through its exit gate. `main` writes before and after calling `tail`; inlining `tail` (and the
+ * call it ends with) places the write of `inner` between `before` and `after` on the statement
+ * chain. Ordinary functions and one console write each: no generic instance name takes part.
+ *
+ * Expected output: before, inner, after, 7.
+ */
+func inner() => int sync {
+    'inner'->println
+    return 7
+}
+
+func tail() => int sync {
+    return inner()
+}
+
+func main() sync {
+    'before'->println
+    let x = tail()
+    'after'->println
+    'x={}'->format<x>->println
+}

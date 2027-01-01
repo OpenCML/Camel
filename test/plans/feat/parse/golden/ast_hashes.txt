@@ -6251,6 +6251,7 @@ e9975d3894227f82 ok test/cases/opt/inline/specialized_arg_keeps_order.cml
 eacbd96b93033049 ok test/cases/opt/inline/strategy_small_non_arm.cml
 df0eee84d01ab294 ok test/cases/opt/inline/tagged_block_body_between_effects.cml
 677674d7a3968463 ok test/cases/opt/inline/tagged_block_inlined_into_sync.cml
+3aa36e005a64e45a ok test/cases/opt/inline/tail_value_write_order.cml
 f59f79bfee45de08 ok test/cases/opt/inline/value_ctrl_gate_anchor.cml
 0b26ea2b23db757e ok test/cases/opt/inline/var_array_loop_then_write.cml
 0800fe588b4a81bb ok test/cases/opt/inline_cycle/seed23_fold_inline.cml

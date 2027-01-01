@@ -9,6 +9,7 @@
 #include "camel/core/resource_semantics.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/typevar.h"
 
 #include <cstdint>
 #include <unordered_set>
@@ -134,6 +135,42 @@ inline const gct::Node *bodyFunctionOf(
         return found;
     };
     return follow(follow, node);
+}
+
+/// Whether the body of `func` reads the parameter named `name`: a `DREF` of that name anywhere
+/// below the body. A parameter the body never reads has no resource that could reach the
+/// function's own footprint or its exit, so the resources a call gives its position need not
+/// enter the instance. A declaration with no body (a native implementation, or a node that
+/// carries no body child) does not say what it reads, so it is treated as reading every
+/// parameter. The walk skips the signature child (the declaration's type); a name a nested
+/// declaration shadows can only make it say "read", never "unread".
+inline bool bodyReadsParameter(const gct::Node *func, const std::string &name) {
+    if (name.empty()) {
+        return false;
+    }
+    if (func == nullptr || func->nativeDeclaration() || func->size() <= 1) {
+        return true;
+    }
+    const std::function<bool(const gct::Node *)> visit = [&](const gct::Node *node) {
+        if (node == nullptr) {
+            return false;
+        }
+        if (node->type() == gct::NodeKind::DREF && node->name() == name) {
+            return true;
+        }
+        for (size_t i = 0; i < node->size(); ++i) {
+            if (visit(node->at(i))) {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (size_t i = 1; i < func->size(); ++i) {
+        if (visit(func->at(i))) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /// `complete` is false when the walk meets a call whose resources the records do not state, or a
@@ -263,7 +300,7 @@ class BodyReader {
 
     /// A function value handed to a parameter whose clause says its own resources are the call's:
     /// the body the argument names is read here as well.
-    bool takeFunctionArgument(const gct::Node *arg) {
+    bool takeFunctionArgument(const gct::Node *arg, bool execute = true) {
         const gct::Node *func = bodyFunctionOf(tree_, arg, recordLookup_, recordContext_);
         if (func == nullptr) {
             return false;
@@ -273,7 +310,9 @@ class BodyReader {
         if (!inner.read(func)) {
             return false;
         }
-        reach(inner);
+        if (execute) {
+            reach(inner);
+        }
         return inner.complete();
     }
 
@@ -287,8 +326,11 @@ class BodyReader {
     void readCall(const gct::Node *node) {
         const gct::TypedTree::TypedNode *record =
             detail::recordOf(tree_, node, recordLookup_, recordContext_);
-        const camel::core::type::FunctionType *signature =
-            record != nullptr ? record->selected.signature : nullptr;
+        const camel::core::type::FunctionType *signature = nullptr;
+        if (record != nullptr) {
+            signature = record->selected.graphSignature != nullptr ? record->selected.graphSignature
+                                                                   : record->selected.signature;
+        }
         std::string selectedNativeUri =
             record != nullptr ? record->selected.nativeUri : std::string();
         // A native candidate the fit left open has no selected declaration, but the checker
@@ -299,7 +341,81 @@ class BodyReader {
             signature         = record->resolution->openNative->signature;
             selectedNativeUri = record->resolution->openNative->uri;
         }
-        if (record == nullptr || signature == nullptr) {
+        // The signature the graph reads is the checker's recorded graph signature; a selected
+        // call's `signature` is its source signature, which may lack the clause the graph gives
+        // it. Read the graph's signature when the record states one.
+        if (signature == nullptr && record != nullptr &&
+            record->selected.graphSignature != nullptr) {
+            signature = record->selected.graphSignature;
+        }
+        // A call through a generic function value (`dim<0>(xs)` with the axis bound in the value)
+        // states the selected declaration's source signature and the type bindings the call fixed,
+        // but not a selected signature: the selected signature is that source signature with the
+        // record's bindings applied, the same substitution the graph builder makes for the call.
+        if (signature == nullptr && record != nullptr && record->resolution != nullptr &&
+            record->resolution->selectedSourceSignature != nullptr &&
+            !record->resolution->bindings.empty()) {
+            signature = camel::core::type::substituteFunctionType(
+                const_cast<camel::core::type::FunctionType *>(
+                    record->resolution->selectedSourceSignature),
+                record->resolution->bindings);
+        }
+        // A call the checker records only by its type, inside a with-argument expression, is a
+        // call in a constant extent expression: the build folds the extent and refuses a call
+        // with effects, so the call contributes no runtime effect. The checker leaves its
+        // selection empty (it did not choose a runtime candidate); the extent's value comes from
+        // the fold, not from a callee's resource summary.
+        if (withArgumentDepth_ > 0 && signature == nullptr && record != nullptr &&
+            record->resolution != nullptr && record->resolution->selectedNode == nullptr &&
+            record->resolution->selectedTemplate == nullptr &&
+            record->resolution->selectedSourceSignature == nullptr &&
+            record->resolution->typeBindings.empty() && record->resolution->bindings.empty()) {
+            return;
+        }
+        // A call through a value (`with_grad(loss)<m>(x)`, `step(m, x)`) has no selected
+        // declaration: its callee is a function value whose own type states the clause. Read the
+        // callee's type, and when that type's clause is still open, read the body the callee value
+        // names. This is the same body the graph builder reads for the value.
+        bool throughCallee      = false;
+        const gct::Node *callee = node->size() > 0 ? node->at(0) : nullptr;
+        if (signature == nullptr && callee != nullptr) {
+            // A call through a with-applied value (`dim<0>(xs)`) writes the application as a
+            // WITH node around the name; that node carries no record of its own, so read the
+            // application's operand name when the applied value states no type.
+            const gct::Node *calleeValue = callee;
+            for (int depth = 0; calleeValue != nullptr && depth < 4; ++depth) {
+                const gct::TypedTree::TypedNode *calleeRecord =
+                    detail::recordOf(tree_, calleeValue, recordLookup_, recordContext_);
+                if (calleeRecord != nullptr) {
+                    const camel::core::type::FunctionType *called =
+                        calleeRecord->selected.graphSignature != nullptr
+                            ? calleeRecord->selected.graphSignature
+                            : calleeRecord->selected.signature;
+                    if (calleeValue->type() == gct::NodeKind::LINK && called != nullptr &&
+                        called->exitType() != nullptr) {
+                        // The callee is the result of a call that gives a function
+                        // (`with_grad(loss)<m>(x)`): what is applied is the call's exit type,
+                        // not the call's own signature.
+                        signature = camel::core::type::asFunctionType(called->exitType());
+                    } else if (called != nullptr && calleeValue->type() != gct::NodeKind::LINK) {
+                        signature = called;
+                    } else {
+                        signature = camel::core::type::asFunctionType(calleeRecord->type);
+                    }
+                    throughCallee = signature != nullptr;
+                    if (signature != nullptr) {
+                        break;
+                    }
+                }
+                if (calleeValue->type() == gct::NodeKind::TAPP ||
+                    calleeValue->type() == gct::NodeKind::WITH) {
+                    calleeValue = calleeValue->size() > 0 ? calleeValue->at(0) : nullptr;
+                    continue;
+                }
+                break;
+            }
+        }
+        if (signature == nullptr) {
             complete_ = false;
             return;
         }
@@ -312,7 +428,7 @@ class BodyReader {
         if (selectedClause->mode != sem::ResourceSignature::Mode::Concrete ||
             !selectedClause->anyOf.empty()) {
             std::string uri = selectedNativeUri;
-            if (uri.empty() && record->selected.resolvedOperator.native) {
+            if (uri.empty() && record != nullptr && record->selected.resolvedOperator.native) {
                 uri = record->selected.resolvedOperator.uri;
             }
             const camel::core::OperatorTable &operators = camel::core::OperatorTable::instance();
@@ -336,7 +452,8 @@ class BodyReader {
             // The selected call may be a Camel declaration whose signature is still open only
             // because the clause is inferred from the body the record names. Read that body with
             // this walk, the same body the build reads, instead of leaving the call unknown.
-            if (record->resolution != nullptr && record->resolution->checkedBody != nullptr &&
+            if (record != nullptr && record->resolution != nullptr &&
+                record->resolution->checkedBody != nullptr &&
                 record->resolution->checkedBody->type() == gct::NodeKind::FUNC) {
                 BodyReader inner(tree_, recordLookup_, recordContext_);
                 inner.reading_ = reading_;
@@ -345,6 +462,110 @@ class BodyReader {
                     if (inner.complete()) {
                         return;
                     }
+                }
+            }
+            // A call through a function value has no selected declaration; the body its value
+            // names is the body this call reads, the same body the graph builder reads when it
+            // builds the value.
+            if (throughCallee && callee != nullptr) {
+                const gct::Node *body =
+                    bodyFunctionOf(tree_, callee, recordLookup_, recordContext_);
+                if (body != nullptr) {
+                    BodyReader inner(tree_, recordLookup_, recordContext_);
+                    inner.reading_ = reading_;
+                    if (inner.read(body)) {
+                        reach(inner);
+                        if (inner.complete()) {
+                            return;
+                        }
+                    }
+                }
+            }
+            // A call the record leaves with an open clause, whose arguments are function values,
+            // is a transform of those values: a native generic such as `with_grad(loss)` or
+            // `grad(loss)`, or the application of the function such a transform gave
+            // (`with_grad(loss)<m>(x)`). The transform's result carries the arguments' resources:
+            // constructing it only captures them (`complete`, no effect yet), while applying it
+            // executes them (`reach`). Read each function argument's body, the same body the
+            // graph builds the transform from; the application also reads the function arguments
+            // of the transform call its callee result came from.
+            if (record != nullptr || throughCallee) {
+                bool readAny            = false;
+                bool allComplete        = true;
+                const auto readArgument = [&](const gct::Node *arg,
+                                              const camel::core::type::FunctionType *callSignature,
+                                              size_t at,
+                                              bool with,
+                                              bool execute) {
+                    if (arg == nullptr) {
+                        return;
+                    }
+                    const camel::core::type::Type *argType = nullptr;
+                    if (callSignature != nullptr) {
+                        const size_t count = with ? callSignature->withTypesCount()
+                                                  : callSignature->normTypesCount();
+                        if (at < count) {
+                            argType = with ? callSignature->withTypeAt(at)
+                                           : callSignature->normTypeAt(at);
+                        }
+                    }
+                    if (argType == nullptr ||
+                        camel::core::type::asFunctionType(argType) == nullptr) {
+                        const gct::TypedTree::TypedNode *argRecord =
+                            detail::recordOf(tree_, arg, recordLookup_, recordContext_);
+                        argType = argRecord != nullptr ? argRecord->type : nullptr;
+                    }
+                    if (argType == nullptr ||
+                        camel::core::type::asFunctionType(argType) == nullptr) {
+                        return;
+                    }
+                    readAny = true;
+                    if (!takeFunctionArgument(arg, execute)) {
+                        allComplete = false;
+                    }
+                };
+                const auto readCallArguments = [&](const gct::Node *callNode,
+                                                   const camel::core::type::FunctionType
+                                                       *callSignature,
+                                                   bool execute) {
+                    if (callNode == nullptr) {
+                        return;
+                    }
+                    for (size_t i = 1; i < callNode->size(); ++i) {
+                        readArgument(callNode->at(i), callSignature, i - 1, false, execute);
+                    }
+                    const gct::Node *calleeNode = callNode->size() > 0 ? callNode->at(0) : nullptr;
+                    if (calleeNode != nullptr && calleeNode->type() == gct::NodeKind::WITH) {
+                        for (size_t i = 1; i < calleeNode->size(); ++i) {
+                            readArgument(calleeNode->at(i), callSignature, i - 1, true, execute);
+                        }
+                    }
+                };
+                const bool currentGivesFunction =
+                    signature->exitType() != nullptr &&
+                    camel::core::type::asFunctionType(signature->exitType()) != nullptr;
+                readCallArguments(node, signature, !currentGivesFunction);
+                const gct::Node *innerCall = callee;
+                while (innerCall != nullptr && (innerCall->type() == gct::NodeKind::WITH ||
+                                                innerCall->type() == gct::NodeKind::TAPP)) {
+                    innerCall = innerCall->size() > 0 ? innerCall->at(0) : nullptr;
+                }
+                if (innerCall != nullptr && innerCall->type() == gct::NodeKind::LINK &&
+                    innerCall != node) {
+                    const gct::TypedTree::TypedNode *innerRecord =
+                        detail::recordOf(tree_, innerCall, recordLookup_, recordContext_);
+                    const camel::core::type::FunctionType *innerSignature = nullptr;
+                    if (innerRecord != nullptr) {
+                        innerSignature = innerRecord->selected.graphSignature != nullptr
+                                             ? innerRecord->selected.graphSignature
+                                             : innerRecord->selected.signature;
+                    }
+                    // The callee is the value an inner call gives; the application runs the
+                    // function arguments that value carries.
+                    readCallArguments(innerCall, innerSignature, true);
+                }
+                if (readAny && allComplete) {
+                    return;
                 }
             }
             complete_ = false;
@@ -412,6 +633,20 @@ class BodyReader {
         case gct::NodeKind::LINK:
             readCall(node);
             break;
+        case gct::NodeKind::WITH:
+            // The with arguments are the application's compile-time arguments: a call inside one
+            // is an extent expression the build folds (`reshape<[dim<0>(xs), -1]>`), not a
+            // runtime call of this body.
+            for (size_t i = 0; i < node->size(); ++i) {
+                if (i == 0) {
+                    walk(node->at(i));
+                } else {
+                    ++withArgumentDepth_;
+                    walk(node->at(i));
+                    --withArgumentDepth_;
+                }
+            }
+            return;
         case gct::NodeKind::ASSIGN:
             readWrite(node);
             break;
@@ -432,6 +667,8 @@ class BodyReader {
     std::vector<const gct::Node *> reading_;
     bool complete_ = true;
     bool writes_   = false;
+    /// Greater than zero inside a with argument of an application (an extent expression).
+    int withArgumentDepth_ = 0;
     sem::ResourceSignature reached_;
 };
 
