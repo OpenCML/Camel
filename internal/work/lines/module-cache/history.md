@@ -1011,3 +1011,6 @@
 - 434 安装点名：defun `12 checks, 0 failed/ok`；instance `keys fold=1 flipped=1 both=1 scan=1 segments=1 | container=6 record=1 | flipped key=[string,int] / ok`；declaration-hits `15 checks, 0 failed/ok`；array_read `12 checks, 0 failed/ok`。R29：5 条（两例旧→新+依据 1370"整份或不写"/434 原文；declaration-hits 现在要求 prelude 的 miss 必须是 refusal 细节；array_read 同；新函数）。
 - **1456 读数（434 安装，新 cache 根，std::nvm）**：`helper.cml` 声明 2 个普通函数、只调 1 个 → cold 写 `helper-*.cmc`、warm `cache.hit helper (decls=2/2)`；变体（私有未用函数、import 不用、只用值、只用类型、只声明泛型未实例化、泛型用 1 未用 1）都写、都 hit（decls 0/2、3/3、2/2）；对照 pre-1370 同样写/hit，差别只在 prelude（pre-1370 写 `prelude-*.cmc`、warm hit 559/563）。→ **用户自己的模块一律写整份、二次 hit；无 1370 退步**；`n of m built` 拒写只在 ambient prelude（declared-only、never built 的 8 个 `export func` 体不建）。
 - **1437 加项裁 A**：只对"已 build 的单元"（已 build 单元若有声明函数未建完，写记录前建完；当前 `buildModuleBody` 已 built==declared、无触发点，作防线/说明）；**prelude 保持拒写、1455 预期不动**（B 会把新根行为退回 pre-1370 且要再改 1455，不做）。1437 WIP `f4cf4ae33d` 在 1437 枝。
+## 2027-01-02T01:50+08:00 D-0101-80：1456 收（关）；1437 加项 A 撤（只三处）；1455 已落 8dbcd017ff→434 重起
+- 1456 读数收，用户模块一律能写能命中，问题关。**1437 加项 A 撤**：自己写了"当前无触发点"→无触发点分支=死代码，不加。**1437 只做三处：实例归属、块来源编号、属性编号**；交回报净行数（WIP `f4cf4ae33d` 在 1437 枝）。
+- 1455 收：落 `8dbcd017ff`；434 钉该尖重起（boxOf 50× 只拦发布、不拦起跑）。

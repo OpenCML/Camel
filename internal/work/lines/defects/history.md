@@ -1275,3 +1275,14 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T00:25+08:00 D-0101-75：1451 先于 1452；1392 两例须发布构建按名拦
 - 1451（编辑块提交被拒在 fvm/jit/prl 崩）排 1452 前；拒绝须一条按名错误、不能崩。1451 done 已改：四后端编辑块提交拒例绿。
 - pack-params 次序：1445 → 1451 → 1392 → 1452（1392 的"同资源两访问未排先后"例依赖拒绝不崩）。
+## 2027-01-02T01:58+08:00 1444（甲）交回 `c794b7d64d` → 批二十一第 8 条；1447 起（六项先，⑥等 1434）
+- `lane/C-1216-1444-borrowed-return-retain`@`c794b7d64d`（底 `9e1df02a5e`，一笔；src 只 `exec_plan.cpp` +12/−11，净 +1；树净未推；merge-tree 对 `6deb4db1fc` exit 0——现尖只多 docs）。
+- 修：`plan->tailReturnMayBeBorrowed` 挪到 `planStorageReuse(...)` 之后（`refBorrowedAt` 由它/`planRefRows` 填）；`retainBorrowedGraphReturn` 不再提前返回。
+- 例先红（底树 `9e1df02a5e` 的 retained 构建；四后端×两模式）：闭包捕获原样返回（`make(1)`→`get` 捕获→`var b=get(1)`→`touch(b)` 写）、分支一臂返回、循环元素返回：全红（`a [1,9,3]` 应 `[1,2,3]`）；trailing `with` 捕获：count 四后端红、mark-sweep 四后端绿；声明式 `with <a:int[]>` 基上绿（阳性对照）。旧 `returned_values.cml` 测不出（只读/比较，未交给会原地写的 `var` 形参）。
+- 例后绿：新 `test/plans/feat/consistency/borrowed_returns.plan.toml` 5 例×2 模式（每条四后端）run `20270101_231522_46752_xswh` 40/40 PASS；`-Changed -ChangedBase 9e1df02a5e -Backends all` run `20270101_231617_42556_xgm4` 2398=2375/0/23 **NEW 0**；ast-hashes 0（+5）、guards 0；R29 无改期望；R30 不在 compile、一处算、无旧路；850 的 296 红待 850 换底到含 1444 的尖再重扫（不在本卡）。
+- **批二十一 = 8 条**：1391、1398、1399、1401+1413、1299、1422、1411、1444（1442 已落、1455 已落）；**1440 段一 → 批二十二**（c1b rebase 重取后交回）。
+- **1447 起**（reds-448，枝 `lane/C-1216-1447-audit-seven` 自现尖 `d5e0722c32`）：七项先做 ①②③④⑤⑦；**⑥ `jvp.cpp holdsADifferentiable` 等 1434 落点**（1434 在改 jvp.cpp）；六项完 1434 未落则报协调者定。
+## 2027-01-02T02:00+08:00 1460 开卡：fold 折臂/链位失序（mini6；grad-slow 发现，非 0b7a 回归）
+- grad-slow 更正：mini6 父提交 3519 同样红（`base-35197093ff`，同一条 `PassEffectOrder` __root__ 1 vs 22）；逐遍在第 2 轮 fold 的 commit 就红（R1=defun+ENG×3+fold/cse/algebra/dce 后 + fold 即红）→ 3519 前就有的 fold 折臂/链位缺陷，与 0b7a 的 dce 直溶无关。此前"现尖同红=0b7a 活缺陷"只证明尖上还红、不能证 0b7a 起 → 已更正（转述 kernel-tidy 同改）。
+- 已开 **1460**（defects）：`benchmarks/mini6.cml`（带效应循环体内 `let logged = report(i)` 不读、report 带 `return if i>=0 then sync {println;0} else 0`）`std::opt` 报 `PassEffectOrder` __root__ 1 vs 22；父 3519 也红；与 1441/1385 无关。
+- **1385 最小例改从 gru 慢入口真实形状收窄**：0b7a 上 `train.py --check --models gru` 红（node 86 train_loop call vs node 120 println，graph train_stateful），3519 该入口绿；现用 defun+ENG×3+fold/cse/algebra/dce 逐遍模拟在 0b7a 基线上复现并抓 train_stateful 中间图，目标"dce 直溶后下一遍 commit 抓到"。本地去掉 `replaceNode` `!waitsHoldItsLastReads` 跳过：unread_gate/entering/logical_branch 全绿但 mini6 不绿（mini6 是 fold 问题）→ 对真形状验证待抓；临时改动留着等真形状验证。已通知 kernel-tidy 别拿 mini6 当 1385 移交验证例。1385 仍批二十二。
