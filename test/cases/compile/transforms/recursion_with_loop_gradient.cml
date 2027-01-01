@@ -1,0 +1,31 @@
+/**
+ * An ordinary loop inside a self-recursive function that calls a differentiable function.
+ *
+ * `accumulate(x, n)` is `base + total`: `base` is `x` raised to `n` by the recursion
+ * (`x * accumulate(x, n - 1)`), and `total` is an ordinary loop over `[1.0, 2.0, 3.0]` whose
+ * round calls the differentiable `bump(t) = t * t` at `x * k`. The loop is not a recursion and
+ * its round calls a function written where the loop is, so the round's tape carries that call's
+ * linear half; the loop itself is an outer loop of the cut, and the recursive call is the cut's
+ * own forward and backward half.
+ *
+ * At `x = 2, n = 2`: with `T(x) = 14 x^2` the recursion reads `A(x, 0) = x + T(x)` and
+ * `A(x, n) = x * A(x, n - 1) + T(x)`, so `A(x, 2) = 14 x^4 + 15 x^3 + 14 x^2`; `A(2, 2) = 400`
+ * and `A'(2) = 684`. `n` is an integer: its cotangent is the zero of an empty tangent space.
+ */
+import { vjp } from vjp
+
+func bump(t: float) => float {
+    return t * t
+}
+
+func accumulate(x: float, n: int) => float {
+    let base = if n == 0 then x else x * accumulate(x, n - 1)
+    let total = (loop s = 0.0 for k in [1.0, 2.0, 3.0] do s + bump(x * k))->last
+    return base + total
+}
+
+func main() sync {
+    let (value, pullback) = vjp(accumulate)(2.0, 2)
+    println(value)
+    println(pullback(1.0))
+}
