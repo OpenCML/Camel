@@ -20,6 +20,7 @@
 #include "camel/runtime/draft_fwd.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_session.h"
 
 #include <ostream>
 #include <string>
@@ -40,12 +41,8 @@ TransposeGraph buildTransposeGraph(
     if (program == nullptr || function == nullptr) {
         return TransposeGraph{};
     }
-    camel::runtime::GraphDraftGroup group(context, program);
-    const GraphId member = group.reserve(
-        "transpose_of_" + std::string(function->name()),
-        "transpose_of_" + std::string(function->name()),
-        function->nameComesFromSource());
-    TransposeState state{group, program, {}, context, family};
+    camel::runtime::GraphBuildSession session(context, program);
+    TransposeState state{&session, &session.ruleGroup(), program, {}, context, family};
     state.origin = origin;
     // What the member takes and what it answers is the signature's (`transposeSignature`, which
     // reads the lift law), and this entrance adds nothing to it: the ports are the value places the
@@ -55,13 +52,14 @@ TransposeGraph buildTransposeGraph(
     // test here deciding that such a graph has no values at all; and a lift of a function that eats
     // only tangents comes out with no value port and one answer per place, because that lift is
     // linear in both halves (`transposedPlacesOf`).
-    if (!buildTransposeMember(state, function, member, os, {}, nullptr)) {
+    TransposeMember member;
+    if (!ensureTransposeMember(state, function, {}, os, false, nullptr, &member)) {
         // The cause the walk recorded, not a reading of the log: a null graph and the reason it is
         // null are one answer, handed back together.
         return TransposeGraph{state.refusal};
     }
-    group.encode();
-    const auto *made                    = group.encoded(member);
+    const auto *built = session.commit();
+    const auto *made  = session.graph(member.id);
     // The graph must take exactly what the operator's own type says it takes. `transpose(f)` is
     // resolved by `transposeOperatorSignature`, which reads `f`'s type and no body, so the call
     // site is told `(ct) => (cotangents)` -- one port, the cotangent. A member that needs a value
@@ -130,7 +128,7 @@ TransposeGraph buildTransposeGraph(
             return TransposeGraph{refusal};
         }
     }
-    return TransposeGraph{*context, group.program(), const_cast<camel::runtime::GCGraph *>(made)};
+    return TransposeGraph{*context, built, const_cast<camel::runtime::GCGraph *>(made)};
 }
 
 TransposeGraph buildTransposeGraph(
@@ -139,7 +137,7 @@ TransposeGraph buildTransposeGraph(
     if (function == nullptr || function->graph() == nullptr) {
         return TransposeGraph{};
     }
-    camel::runtime::GraphDraftGroup closure(
+    camel::runtime::GraphBuildSession closure(
         context,
         function,
         camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(

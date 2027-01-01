@@ -73,6 +73,7 @@ std::string_view graphNameOf(const rt::GCGraph *graph) {
 
 bool MemberWalk::nodeClosureCall(
     const ClosureCallSite &call, gc_node_ref_t ref, std::string_view calleeName) {
+    auto &draft = transaction.edit();
     // Skeleton 6.1: a call of a closure is a call of its **code with the captures as leading
     // ordinary parameters**. The call site (`call`) names, for every parameter of that expanded
     // graph, the source value it stands for -- the captures first (the values the closure
@@ -89,22 +90,24 @@ bool MemberWalk::nodeClosureCall(
            << " sources=" << call.sources.size() << '\n';
         return false;
     }
-    GraphId transposed = rt::kInvalidGraphId;
+    TransposeMember transposedMember;
     {
         const auto known = state.callees.find({code, call.participates});
         if (known == state.callees.end()) {
-            transposed = group.reserve(
-                "transpose_of_" + std::string(code->name()),
-                "transpose_of_" + std::string(code->name()),
-                code->nameComesFromSource());
-            state.callees.emplace(TransposeState::MemberKey{code, call.participates}, transposed);
             // The expanded graph lives in a program of its own (`closure_expand.cpp`): the walk
             // reads the code's names there while it builds the member, and the member itself is a
-            // member of this group, so the program is put back before anything else is reserved.
+            // member of this transposition, so the program is put back before anything else is
+            // declared.
             const rt::Program *const reading = state.program;
             state.program                    = call.program;
-            const bool built =
-                buildTransposeMember(state, code, transposed, os, call.participates, nullptr, true);
+            const bool built                 = ensureTransposeMember(
+                state,
+                code,
+                call.participates,
+                os,
+                true,
+                nullptr,
+                &transposedMember);
             state.program = reading;
             if (!built) {
                 // The callee's own refusal is the answer: keep its cause, and name the call that
@@ -125,9 +128,10 @@ bool MemberWalk::nodeClosureCall(
                 return false;
             }
         } else {
-            transposed = known->second;
+            transposedMember = known->second;
         }
     }
+    const GraphId transposed = transposedMember.id;
     std::vector<size_t> answersOf;
     FunctionType *const transposedType = transposeSignature(
         codeType,
@@ -205,9 +209,8 @@ bool MemberWalk::nodeClosureCall(
     Type *const answerType    = transposedType->exitType();
     gc_node_ref_t calleeValue = rt::kInvalidNodeRef;
     if (call.calleeValue) {
-        auto *const closureType = camel::core::type::TupleType::create(std::vector<Type *>{});
         calleeValue =
-            group.materializeFunctionValue(walkCtx.member, transposed, transposedType, closureType);
+            transaction.closure(rt::At{draft.insertRegion(), 0}, transposed, {}, transposedType);
     }
     std::vector<gc_node_ref_t> withArguments;
     if (calleeValue != rt::kInvalidNodeRef) {
@@ -259,6 +262,7 @@ bool MemberWalk::nodeClosureCall(
 
 bool MemberWalk::nodeCallFunc(
     gc_node_ref_t ref, NodeCase nodeCase, const camel::runtime::GCNode *node) {
+    auto &draft = transaction.edit();
     // A call reaches its callee one of two ways in this graph model: a CALL node whose
     // first input is the callee's value, or a FUNC node that is the call itself, with
     // the arguments as its norm inputs. Both are one fact -- a graph is called here --
@@ -817,7 +821,7 @@ bool MemberWalk::nodeCallFunc(
         const std::function<void(gc_node_ref_t, gc_node_ref_t)> handOver =
             [&](gc_node_ref_t target, gc_node_ref_t value) { addCotangent(target, value); };
         std::string whyPair;
-        if (!transposePairCall(state, draft, pairCall, forward, handOver, os, whyPair)) {
+        if (!transposePairCall(state, transaction, pairCall, forward, handOver, os, whyPair)) {
             refuse(TransposeRefusalCause::CallNoTranspose);
             os << " node=" << ref << " callee=" << callee->name() << " pair=1 why=" << whyPair
                << '\n';
@@ -997,20 +1001,14 @@ bool MemberWalk::nodeCallFunc(
         }
     }
     // The member, built as the shape the participating set names -- the same build the
-    // arm path asks for, one graph per callee. It is built **before** the signature is
-    // asked for, because the build is what discovers the values the member needs
-    // (the shared requirements table, from the probe the build runs first) and those
-    // values are capture ports of the signature: a type written before the discovery
-    // would name a member that is one argument short.
+    // arm path asks for, one graph per callee. Its plan runs the probe first, so the
+    // signature (and the values the body needs, as capture ports) is known before the
+    // member is declared and created.
     {
         const auto known = state.callees.find({callee, participates});
         if (known == state.callees.end()) {
-            transposed = group.reserve(
-                "transpose_of_" + std::string(callee->name()),
-                "transpose_of_" + std::string(callee->name()),
-                callee->nameComesFromSource());
-            state.callees.emplace(TransposeState::MemberKey{callee, participates}, transposed);
-            if (!buildTransposeMember(state, callee, transposed, os, participates, nullptr, true)) {
+            TransposeMember member;
+            if (!ensureTransposeMember(state, callee, participates, os, true, nullptr, &member)) {
                 // A callee that stopped because its family holds no rule for one of its operators
                 // is refused at that operator, not at this call: the caller's reader has to be
                 // told which operator has no transpose, and this call's only fault is that it
@@ -1032,8 +1030,9 @@ bool MemberWalk::nodeCallFunc(
                 os << " node=" << ref << " callee=" << callee->name() << '\n';
                 return false;
             }
+            transposed = member.id;
         } else {
-            transposed = known->second;
+            transposed = known->second.id;
         }
     }
     FunctionType *transposedType = transposeSignature(
@@ -1194,14 +1193,11 @@ bool MemberWalk::nodeCallFunc(
             // would have to take the captured values as parameters of its own -- and
             // refusing that is the next question this shape asks, not one this step
             // answers.
-            auto *closureType = camel::core::type::TupleType::create(std::vector<Type *>{});
-            // The transposed member's graph exists only once the group encodes: the value takes
-            // a static slot here and the group fills in the graph it holds then.
-            calleeValue = group.materializeFunctionValue(
-                walkCtx.member,
+            calleeValue = transaction.closure(
+                rt::At{draft.insertRegion(), 0},
                 transposed,
-                transposedType,
-                closureType);
+                {},
+                transposedType);
         }
     }
     callArgs.insert(callArgs.end(), arguments.begin(), arguments.end());

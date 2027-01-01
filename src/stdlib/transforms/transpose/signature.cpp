@@ -23,8 +23,8 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/text.h"
-#include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_txn.h"
 #include "camel/utils/type.h"
 
 #include <optional>
@@ -398,7 +398,8 @@ camel::core::type::ArrayType *intArrayTypeOf() {
 /// Nothing when the type leaves an extent open: then the shape is written down nowhere, and the
 /// caller refuses by name instead of inventing one.
 
-gc_node_ref_t statedExtentsNodeOf(camel::runtime::GraphDraft &draft, Type *type) {
+gc_node_ref_t statedExtentsNodeOf(camel::runtime::GraphTransaction &transaction, Type *type) {
+    auto &draft                                       = transaction.edit();
     const std::optional<std::vector<int64_t>> extents = camel::core::type::statedExtentsOf(type);
     if (!extents.has_value()) {
         return rt::kInvalidNodeRef;

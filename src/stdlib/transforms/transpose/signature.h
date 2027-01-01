@@ -18,6 +18,7 @@
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/draft_fwd.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_txn.h"
 
 #include <cstddef>
 #include <optional>
@@ -34,8 +35,8 @@ camel::core::type::ArrayType *intArrayTypeOf();
 
 /// The extents a type states, written into `draft` as the `int[]` value `extent_of::<A>()` would
 /// answer; `kInvalidNodeRef` when the type leaves one of them open.
-camel::runtime::gc_node_ref_t statedExtentsNodeOf(
-    camel::runtime::GraphDraft &draft, camel::core::type::Type *type);
+camel::runtime::gc_node_ref_t
+statedExtentsNodeOf(camel::runtime::GraphTransaction &transaction, camel::core::type::Type *type);
 
 /// The parameter whose declaration states no shape and whose value a law has to read, found by
 /// walking back from `value` to a port of `function`; nothing when no such parameter answers. The

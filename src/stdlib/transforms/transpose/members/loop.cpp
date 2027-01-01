@@ -43,6 +43,7 @@ using camel::runtime::gc_node_ref_t;
 using camel::runtime::GraphId;
 
 bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node) {
+    auto &draft = transaction.edit();
     // A loop is rounds of a region, and the state it carries is the port the loop
     // hands its own body -- so the k-th round's value has no name in the graph, and
     // the round count is a value (the loop's first norm input), not a constant. The
@@ -192,7 +193,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // reverse side a `for` over the tape, and a `for` iterates), and replaying the body to find
     // the count is the loop's own tangent's work (S4). A cotangent answered from a count that is
     // not the loop's is worse than a refusal: it would be another loop's count.
-    const auto transaction   = rt::GraphTransaction::borrow(draft);
+    const auto borrowed      = rt::GraphTransaction::borrow(draft);
     gc_node_ref_t firstRound = rt::kInvalidNodeRef;
     if (!iterates) {
         refuse(TransposeRefusalCause::State);
@@ -362,7 +363,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         // it (`header`), not off the old graph at the same number: the two graphs number their
         // nodes independently, and the old node with this ref is usually some other value (for a
         // reversed loop, the fill of the answer this whole was taken from).
-        const camel::runtime::DraftNodeHeader *const wholeHeader = draft.header(ctLoop);
+        const auto *const wholeHeader = draft.header(ctLoop);
         const Type *const wholeType = wholeHeader != nullptr ? wholeHeader->dataType : nullptr;
         if (!loopValueCounted) {
             refuse(TransposeRefusalCause::State);
@@ -826,7 +827,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // type exactly. The conversion checks the extents where the answer enters the
     // state, which is the check a stated type owes.
     const auto enterStateType = [&](gc_node_ref_t value, Type *stateType) {
-        const camel::runtime::DraftNodeHeader *const answered = draft.header(value);
+        const auto *const answered = draft.header(value);
         if (stateType == nullptr || answered == nullptr || answered->dataType == nullptr ||
             answered->dataType->equals(stateType)) {
             return value;
@@ -938,7 +939,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         // per component. So its ports are exactly the types of those states -- the
         // round is already the first of them, and is not added again here.
         std::vector<Type *> reverseStateTypes(componentTypes.begin(), componentTypes.end());
-        camel::transforms::buildReverseCondRegion(*transaction, condRegion, reverseStateTypes);
+        camel::transforms::buildReverseCondRegion(*borrowed, condRegion, reverseStateTypes);
         draft.setRegionOwner(condRegion, loopNode, 0);
     }
     draft.setNodeOrigin(loopNode, static_cast<uint32_t>(function->region(bodyRegionOld)->origin));
@@ -971,14 +972,15 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         const gc_node_ref_t slot = slots != memberCotangents.end() && i < slots->second.size()
                                        ? slots->second[i]
                                        : rt::kInvalidNodeRef;
-        gc_node_ref_t seed = slot == rt::kInvalidNodeRef
-                                 ? zeroOfSpaceOf(draft, member.cotangentType, rt::kInvalidNodeRef)
-                                 : slot;
+        gc_node_ref_t seed =
+            slot == rt::kInvalidNodeRef
+                ? zeroOfSpaceOf(transaction, member.cotangentType, rt::kInvalidNodeRef)
+                : slot;
         if (slot == rt::kInvalidNodeRef && seed == rt::kInvalidNodeRef &&
             member.cotangentType != nullptr) {
             seed = zeroOfType(member.cotangentType, member.cotangentType);
             if (seed == rt::kInvalidNodeRef) {
-                seed = zeroOfOpenRankSum(draft, member.cotangentType);
+                seed = zeroOfOpenRankSum(transaction, member.cotangentType);
             }
         }
         // A seed the walk cannot build is a refusal and not a hole in the list: pushing
@@ -1012,11 +1014,11 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             escapedParameter.has_value()) {
             if (const gc_node_ref_t witness = shapeWitnessOfParameter(*escapedParameter);
                 witness != rt::kInvalidNodeRef) {
-                componentZero = zeroOfSpaceOf(draft, componentType, witness);
+                componentZero = zeroOfSpaceOf(transaction, componentType, witness);
             }
         }
         if (componentZero == rt::kInvalidNodeRef) {
-            componentZero = zeroOfSpaceOf(draft, componentType, rt::kInvalidNodeRef);
+            componentZero = zeroOfSpaceOf(transaction, componentType, rt::kInvalidNodeRef);
         }
         if (componentZero == rt::kInvalidNodeRef && roundsOfLoop != rt::kInvalidNodeRef &&
             componentType != nullptr &&
@@ -1108,7 +1110,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             if (componentZero == rt::kInvalidNodeRef) {
                 // A sum carried across the rounds starts at the rank-zero zero when
                 // the type states no rank: its shape is what the rounds contribute.
-                componentZero = zeroOfOpenRankSum(draft, componentType);
+                componentZero = zeroOfOpenRankSum(transaction, componentType);
             }
         }
         // The same answer as above for the sums: a component whose zero the walk cannot

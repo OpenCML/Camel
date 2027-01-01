@@ -62,9 +62,9 @@ namespace {
 
 gc_node_ref_t
 operOf(WalkContext &ctx, Type *type, std::string_view uri, std::vector<gc_node_ref_t> inputs) {
-    const gc_node_ref_t made = ctx.draft->addOperNode(type, nullptr, uri);
+    const gc_node_ref_t made = ctx.transaction->edit().addOperNode(type, nullptr, uri);
     if (!inputs.empty()) {
-        ctx.draft->setNormInputs(made, std::span<const gc_node_ref_t>(inputs));
+        ctx.transaction->edit().setNormInputs(made, std::span<const gc_node_ref_t>(inputs));
     }
     return made;
 }
@@ -90,7 +90,7 @@ bool sameType(Type *a, Type *b) {
 gc_node_ref_t projectionEach(
     WalkContext &ctx, gc_node_ref_t source, uint32_t parentRegion, Type *sourceElemType,
     Type *partType, const std::vector<Type *> &partTypes, uint32_t index) {
-    auto &draft              = *ctx.draft;
+    auto &draft              = ctx.transaction->edit();
     const gc_node_ref_t node = draft.addEachNode(
         rt::GCEachBody{.join = rt::EachJoin::Collect, .spaceForm = 0},
         ArrayType::create(partType));
@@ -131,7 +131,7 @@ gc_node_ref_t projectionEach(
 /// and the caller refuses with the cause it names.
 gc_node_ref_t
 sumOverRounds(WalkContext &ctx, gc_node_ref_t array, Type *elemType, gc_node_ref_t zero) {
-    auto &draft                   = *ctx.draft;
+    auto &draft                   = ctx.transaction->edit();
     Type *const arrayType         = draft.header(array)->dataType;
     const gc_node_ref_t zeroIndex = intConstantNode(ctx, 0);
     const gc_node_ref_t one       = intConstantNode(ctx, 1);
@@ -282,6 +282,7 @@ gc_node_ref_t zeroOfEscapedValue(
 } // namespace
 
 bool MemberWalk::nodeEach(gc_node_ref_t ref, const camel::runtime::GCNode *node) {
+    auto &draft = transaction.edit();
     const uint32_t regionOrigin =
         static_cast<uint32_t>(function->region(function->nodeRegion(ref))->origin);
     const rt::GCEachBody each = function->eachBodyOf(ref);
