@@ -646,3 +646,8 @@
 - 落点 **`650fb5acd45465e7e0ed1b1e99fcef7bba0a25d0`**（20:55:07，exit 0）：p1 `9119c2588f`（我 docs 批，push 被拒后自动重并入，re-merge 后只跑 check-doc-links、跳过生成/计划字段检查）、p2 `30a77d6a44`（合并/构建提交）；`30a77d^2`=`a7517f96e9`（1405 尖）；ancestors 450bab9295/9119c2588f/a7517f96e9/68e0e8f82e 全 rc=0。
 - build：1 merged / 0 skipped；1 / 222.6 s；total 532.1 s；guards 全 0 above baseline（internal-files 296/300、internal-lines 80153/85000、child-process-imports 0/0 等）；moved 9304→9307（+3：`compile.effects_syntax/resource.prelude_print_order`、`compile.effects_syntax/resource.star_before_handle_write`、`compile.module_cache_effect_order/effect_order.cold_and_warm`）；traces 7 commits / 5 read / 2 merges not read / 0 with traces。
 - 关 1405 卡（落点 sha）。**433 起**（钉 `650fb5acd4`，含 1405 与 1235-2；daily-all/profile 段 `--no-cache` 因 1370 未落；`--publish`）。
+## 2027-01-02T00:10+08:00 1235 卡关（S5 批十五 + 1235-2 批十八）；1427 开；433 起跑与 profile 口径
+- **1235 关**：S5 部分 `1d046df6f1` 随批十五落 `d28685f7c4`；余项 1235-2 `1dc3fb664a` 随 1405 落 `650fb5acd4`（批十八）→ 按落点 sha 关；`frontend-dedup` next 去掉 1235。
+- **1427 开**（defects，after 1418，D-0101-38）：见 defects/history 00:00 段。
+- **433 起跑**：seat-1 job `20270101-130007-650fb5ac`，钉 `650fb5acd4`（20:58 起，`--publish`）；**profile 口径取 (C) 照 432 原样**（钉点含 1405，缓存误判已修；432 实证 10 pass/1 旧 fail `gpu.hotspot/rodinia_hotspot_recurrence` 无 Tag 红）；(A) 丢 11 例、(B) 多建与冻结失效风险 → 不取；新红“只因缓存”也报、不重跑。
+- docs 批 `9198d638a1` 落（批十八落点记录 + 1427 卡；只 internal/）；下一步 docs 批记 1235 关、433 与 profile 口径。
