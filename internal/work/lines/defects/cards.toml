@@ -202,3 +202,9 @@ done = "A 例四后端绿（47.25=fd）或按规格按名拒单列（含依据�
 id = "C-1216-1405"
 do = "1235 副作用定序四件：④layRegionWriteEdges/settleEffects/orderEffectsOnOneResource 只走 groups 丢 prelude → prelude 及只经它导入的模块作最先一组进 groups；⑤类别写支不查 writes 星号表 → 同具名支；⑥组内边发布边记缓存 → 先全组发布再逐个记录；⑦卡不关：推断仍在建图器写清。"
 done = "④⑤各先例看红再绿；⑥改发布/记录顺序并知会 1370；⑦卡面写清余下段并收回净增行；规则29/30；-Changed 对届时表 NEW 0；guards/AST/traces；树净/底尖/merge-tree；修不及先撤 1235 那笔并报我；D-0101-26：命中无小结函数当读写一切、冷/热两编顺序边与输出同例。"
+
+[[card]]
+id = "C-1216-1413"
+do = "D-0101-28 ①②：① split.cpp readsLiftedClosure 与 Half::reducesFunctions 收一处；② callPassesUnreducedFunction 两处漏拒：自递归 go(f,f(x),n-1) 传提升函数给自己被 continue 跳过；元组 h((f,x)) 不看——先写例；按名拒就回，错就挪到 continue 前看进元组。"
+done = "两处收一处；两例先写红或证明已拒；修后四后端；点名计划；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+after = ["C-1216-1401"]
