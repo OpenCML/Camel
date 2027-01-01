@@ -1477,3 +1477,9 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **D-0102-42（refcount-default）**：850A 按 (a)。一、第一笔新表无执行器读 → **只在调试构建与点名核对时生成**，发布构建不多花时间；交回附**发布构建计划构建耗时未变**之数。二、**24 张图（10 类错、14 拒）逐张写进 1471 的卡/记录**（图名、形状、缺哪一行）；**核对脚本遇名单外任何一张即失败，名单只减不增，不写"大约"**；reds-448 交可机读 tsv（图名/形状/缺行），脚本 allow-list 与之逐字一致。三、**四个后端切新表以 1471 清 0 为前提**；**第二笔先交行走器修复**（`290d1fbeff` (A)(B)(C)，现有缺陷，不必等切表）；**若在旧执行路也成立就单独先落**（未选臂被执行 437 就有）。
 - **1471 另开一条车道**：不让 reds-448 串着做；d10a 正忙 1431，故定 **lane-stream-s3-fuse 在 1459 交回后接 1471**（body-port 族先做，占大头）；reds-448 把 24 图清单与 body-port 位置/修法（counted region 参数 use 被 `noteAt` 丢掉、`placePort`/`scanStatePort` 落点、补 Call CalleeFormal/Fill member 行）交给我转 1471 车道；1471 卡面 done：rescan SLOTS_BADSLOT=0、无新类、24 图清零、四后端/guards/AST/traces、树净/底尖/merge-tree、R29/30、src 净行数。
 - **1471 现卡**：debug plan_refs 余 10 图/5 类（audit5 既有、Release 不可见）：missing:member 5、missing:formal 4、drop-empty/missing:return/round-state-disagree 各 1；9 图同根（循环体 loop-owned 时 formal、Bind/Fill member 无行）→ 待补 24 图逐张清单（10 类+14 拒）后再更新 card/history。
+
+## 2027-01-02T04:52+08:00 关卡 C-1216-1401（0fc8e8201a）：1401+1413 随批二十一落 0fc8e8201a（liftedFromRecursion 删净、按名拒共用）；卡关，余无
+
+## 2027-01-02T07:35+08:00 1401 卡关（批二十一 0fc8e8201a）；1284B 枝从存档标签恢复（清场误删）
+- **1401 关**：1401+1413 随批二十一落 `0fc8e8201a`（liftedFromRecursion 删净、按名拒共用）→ 卡 `C-1216-1401` 关；`lane/C-1216-1401-baseline` 的采集/探针 2 笔在 `wip/C-1216-1401-baseline` 标签。
+- **1284B**：先前清场把 `lane/C-1216-1284-value-clause`@`e79cef8aaf` 当旧枝存档删除；核实 1284B 交回未合（依赖 1398 已在批二十一落）→ 从 `wip/C-1216-1284-value-clause` 恢复为分支；排低优先候选（换底 801a、点名再读、merge-tree）。`1284` 卡仍开。

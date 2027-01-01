@@ -670,3 +670,8 @@
 - **1476/438/批二十八分工**：seat-1 起 **1476 单批**（只 1476；绿→起）→ 落点后 seat-1 起 **438**（pin=届时尖；1473 前后脚到则等一起）；**批二十八由 seat-2 起**：arm-skip `91247a72c1` → 850-rows `a1c66f373f` → 1466（换底后）→ 1459 `0550ab1e2a` → 齐者（1439 `2974c2acb7`、1470 `8740e0ae50`、1364 `2c37c03987`、1443、1410、1431、1473；cap 8）；seat-1 预检报 lanes 提案。**1463 暂不进候选**（(a)(b) 在写、尖 af4f013a79 只前一笔读数）。
 - **fsh-dev 2 笔（72cbd5ae17 oversight 只数代码提交 + bef475a068 design editing.cn.md）** 由 seat-2 走快车道先合。
 - **D-0102-45 落卡**：新开 **C-1216-1478**（language，排 1477 后；do 164 字/done 180 字）；细节见 language/history 2027-01-02T07:05 节。
+## 2027-01-02T04:52+08:00 关卡 C-1216-1347（b1ed1e0510）：1347 单元2（082d00f25adf）+1347C（b1ed1e0510）已合；余项（①draft.h…④收窄包含、②graph.h 等 850A）另开 1480
+
+## 2027-01-02T07:35+08:00 1347 卡关（单元2+1347C 已合）；开 1480 接 1347 余项；1284B 恢复说明
+- **1347 关**：单元2 `082d00f25adf`（批十二 T12）与 1347C `b1ed1e0510`（`lane/C-1216-1347-context-runtime-facts`，已 in integration）为已合部分；`C-1216-1347` 卡关。余项（①draft.h/program.h/resources.h/context.h 未收包含；②graph.h 分读接口/布局（等 850A）；③gir/builder.h 私有成员；④收窄包含至 layer-includes 归零）**新开 C-1216-1480**（architecture，do 181/done 143），line next 由"1347 存档待重起"改"1480（1347 余项…等待派）"。
+- **1284B 枝恢复**（见 defects/release）：`lane/C-1216-1284-value-clause`@`e79cef8aaf` 已从标签恢复；清场仅留 `wip/C-1216-1341-vmap-stateful-loops`（9 笔 vmap 未落）、`1347-header-stage-2`、`1348-adapt`、`1348-generic-call-fix`、`1401-baseline`、`1405-red` 标签。

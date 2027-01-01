@@ -9,11 +9,6 @@ do = "vmap 认带状态循环：①shape/sum_stated/full 批量规则用 .cml；
 done = "两例四后端与逐行一致；补零轮、两状态各一例；EACH 老例输出不变；①各最小例；③点名拒；④删后结果不变或报慢数；若 ② 要改 loop_to_each 停下说清；规则 29/30；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1347"
-do = "头文件牵连第二段：①draft.h/program.h/resources.h/context.h 先列包含者按只用句柄/接口/布局三类数，窄头/挪 .cpp；②graph.h 分读接口与布局两头（等 850 合）；③gir/builder.h 私有成员单用者移 .cpp；④收窄公开包含目录、layer-includes 归零后删检查；净行数不涨。"
-done = "前十各降一半或写理由；layer-includes 归零并删检查；改 graph.h 一处后构建机增量编译快一倍以上；fvm 热路径不慢（偏差一成内）；每步单独可合、报单元数；不用 C++20 模块/PCH；净行数不涨。"
-
-[[card]]
 id = "C-1216-1410"
 do = "1354 余项：克隆融合重建解码搬运、进散列/规范形、图块版本升一次；链位前驱记在节点上、判据改读字段；删 chainPlaceOf/chainPredsOf 推断、后继过滤与 joinBlockFragments 取链头那几行（遇非语句顺到接位 GATE；执行计划/后端不读）；编辑块先写后读一例四后端仍对；链位检查过；内联折叠+read_dependency+edges 全绿；删前一条后重算。"
 done = "源码净减；analysis/opt 的 op_text、ports_of 有读的边；编辑块先写后读一例四后端仍对；链位检查通过；内联折叠+read_dependency+edges 全绿；删前一条后等待重算一例；joinBlockFragments 猜法已删、标准库全编零失败；四后端、规则 29/30；树净/底/尖/merge-tree。"
@@ -114,3 +109,8 @@ done = "transpose 无 draft/旧 Session 词；点名/B16 四计划/四后端绿�
 id = "C-1216-1441"
 do = "benchmark 红：std::cxx::small/inline/opt 下 stateless_training 断边 15 条（红在 5891201762 后）；建图器与运行期检查对同一访问给两个答案——1473 修后仍有剩则两边共用 1431 事实层，不删边不放宽；另加最小例：真按类声明访问，前有同类写、后有同类读，两边一致、四后端同结果（不依赖 LeNet）。"
 done = "GRU、LeNet 两检查整体绿、stateless_training 该例绿（1473/1438②/1385 谁补最后一段写清）；最小例四后端同结果；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1480"
+do = "1347 余项（头文件牵连第二段剩余）：①draft.h/program.h/resources.h/context.h 未收的包含（只用句柄/接口/布局三类数，窄头/挪 .cpp）；②graph.h 分读接口与布局两头（等 850A）；③gir/builder.h 私有成员单用者移 .cpp；④收窄公开包含目录至 layer-includes 归零后删检查。"
+done = "每次一步单独可合；改 graph.h 后构建机增量编译快一倍以上、fvm 热路径不慢（偏差一成内）；layer-includes 归零并删检查；净行数不涨；-Changed NEW 0（整层则点名）；四后端；R29/30；guards/AST/traces；树净/merge-tree。"
