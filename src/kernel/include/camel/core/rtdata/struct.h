@@ -443,7 +443,14 @@ class Struct : public rtdata::Object {
     }
 
     void releaseReferences(rtdata::ReleaseQueue *queue) noexcept override {
-        if (isView() || type_ == nullptr) {
+        if (isView()) {
+            return;
+        }
+        ASSERT(
+            type_ != nullptr,
+            "A Struct reached release without a type: the field types, and so the counted children "
+            "it holds, are unknown");
+        if (type_ == nullptr) {
             return;
         }
         const size_t members = size();
