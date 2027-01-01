@@ -84,6 +84,13 @@ export const CONTEXT_KEYWORDS = [
         evidence: ['if (atWord(0, "by") && !panic_) {'],
     },
     {
+        word: 'where',
+        group: 'expr',
+        zh: '体变量的代入后缀：写在体变量名之后（`e where s = first, i = 2 * j`），把列出的入口换成右边写的值；只在规则与对函数值的 `match` 里、名字是已声明的体变量时读，其他位置是普通名字',
+        en: 'the substitution suffix of a body variable: written after the body variable\'s name (`e where s = first, i = 2 * j`), giving the entries it lists the values written on the right; read only in a rule and a `match` on a function value, where the name is a declared body variable, and an ordinary name everywhere else',
+        evidence: ['if (peek(1) == TK::Identifier && atWord(1, "where")) {'],
+    },
+    {
         word: 'tag',
         group: 'declaration',
         zh: '标签声明：`tag` 后面跟名字，再跟 `::`、`(`、`=` 或 `on`（`tag leaf on type`、`tag finite = [...]`）',
@@ -325,6 +332,16 @@ export const CONTEXT_KEYWORDS = [
         zh: '资源声明里，名字之后的 `observed`（`resource trace observed`：只有写，且语义上等于什么都没做——不进函数的资源集、不排序，但遍不能删除或合并它，程序也不能读它）',
         en: 'in a resource declaration, after the name: `observed` (`resource trace observed`: writes only, and in the semantics nothing at all -- it is not in the resource set of a function and orders nothing, yet a pass may neither drop nor merge it and the program cannot read it)',
         evidence: ['for (const std::string_view word : ast::kResourceModifierWords) {'],
+    },
+    {
+        word: 'body',
+        group: 'type',
+        zh: '体形参：写在规则的形参表里（`body e(s: S, x: X) => S`），或 `match` 里 `case func` 的块里（`body e(m: Model, d: Batch, k: float) => Model`），声明一段代码的入口与值；`body` 后面跟名字，再跟 `(` 或 `=>` 时按体形参读，其他位置是普通名字',
+        en: 'a body formal: written in a rule\'s parameter table (`body e(s: S, x: X) => S`) or in the block of a `case func` arm of a `match` (`body e(m: Model, d: Batch, k: float) => Model`), declaring the entries and the value of a piece of code; read as a body formal where a name followed by `(` or `=>` stands after `body`, and as an ordinary name everywhere else',
+        evidence: [
+            'if (allowBody && atWord(0, "body") && peek(1) == TK::Identifier &&',
+            '} else if (atWord(0, "body") && peek(1) == TK::Identifier &&',
+        ],
     },
     {
         word: 'field',

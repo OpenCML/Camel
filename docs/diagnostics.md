@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-397 diagnostics: 371 errors, 26 warnings. 15 carry a machine-applicable edit, 382 say why they carry none.
+403 diagnostics: 377 errors, 26 warnings. 16 carry a machine-applicable edit, 387 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -337,6 +337,12 @@ prints one entry.
 | `0x0300025A` | [SemanticDiag::RuleConstPackParam](#ruleconstpackparam) | Error | no |
 | `0x0300025B` | [SemanticDiag::RulePackOnCommutativeOperator](#rulepackoncommutativeoperator) | Error | no |
 | `0x0300025C` | [SemanticDiag::RuleFunctionPackCount](#rulefunctionpackcount) | Error | no |
+| `0x0300025D` | [SemanticDiag::RuleBodyFormalUnavailable](#rulebodyformalunavailable) | Error | no |
+| `0x0300025E` | [SemanticDiag::BodyEntryNotBound](#bodyentrynotbound) | Error | no |
+| `0x0300025F` | [SemanticDiag::WhereBaseNotBodyVariable](#wherebasenotbodyvariable) | Error | no |
+| `0x03000260` | [SemanticDiag::WhereEntryNotDeclared](#whereentrynotdeclared) | Error | no |
+| `0x03000261` | [SemanticDiag::WhereEntryRepeated](#whereentryrepeated) | Error | yes |
+| `0x03000262` | [SemanticDiag::FunctionMatchUnavailable](#functionmatchunavailable) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10999,6 +11005,138 @@ rule two_packs_in_function::<...P, ...Q, R>(...xs: ...P, h: (...P, ...Q) => R) {
     h(...xs) => static h(...xs)
 }
 ```
+
+### RuleBodyFormalUnavailable
+
+`0x0300025D` · Error · `SemanticDiag::RuleBodyFormalUnavailable`
+
+**Fix**
+
+None: context: the body formal is a language form this compiler does not compile yet
+
+**Message**
+
+```text
+The rule '{0}' declares the body variable(s) {1}; a rule with a body formal is not available yet.
+```
+
+**Help**
+
+```text
+A body formal (`body e(s: S, x: X) => S`, `graph.cn.md` 3.6, graph-editing design 2.4) is a parameter whose value is a region of code: a function from its entries to its value, with the resources written in the type. Matching a call to the rule against the region its argument computes needs the region matcher, which is not built. The declaration is read as written -- a side's placements, their `where` values and the missing-entry reports are checked where they are written -- and the rule is refused here, at its declaration. A rule with no body formal runs unchanged.
+```
+
+*No example: no test small enough to show raises it.*
+
+### BodyEntryNotBound
+
+`0x0300025E` · Error · `SemanticDiag::BodyEntryNotBound`
+
+**Fix**
+
+None: choice: whether to bind the name by its own name or give the entry a `where` value is the writer's
+
+**Message**
+
+```text
+The body variable '{0}' is placed here with no value for its entry '{1}'.
+```
+
+**Help**
+
+```text
+A placement of a body variable connects each entry of its function type to the binding of the entry's name where the placement stands: `let k = inv; e` gives `e`'s entry `k` the binding `k`, and `e where s = first` gives `s` the value `first` instead (`graph.cn.md` 3.6). At this placement no binding of `{1}` is in scope and no `where` gives it a value. Bind `{1}` where the placement stands, or write `{0} where {1} = ...`.
+```
+
+*No example: no test small enough to show raises it.*
+
+### WhereBaseNotBodyVariable
+
+`0x0300025F` · Error · `SemanticDiag::WhereBaseNotBodyVariable`
+
+**Fix**
+
+None: context: whether the name is a placement or a function value follows from where it is written
+
+**Message**
+
+```text
+`where` can only follow a body variable placed here, and '{0}' is not one.
+```
+
+**Help**
+
+```text
+`where` substitutes entries of a body variable at a placement (`e where s = first`, `graph.cn.md` 3.6). A body variable is placed only on the two sides of the rule that declares it and on the right side of a `case func` arm; in a rule's `when` clause, or in a function that declares no body variable, the same name is the function value itself and a `where` after it gives entries to nothing. Remove the `where`, or place the body variable on a rule side.
+```
+
+*No example: no test small enough to show raises it.*
+
+### WhereEntryNotDeclared
+
+`0x03000260` · Error · `SemanticDiag::WhereEntryNotDeclared`
+
+**Fix**
+
+None: choice: which entry the value was meant for is the writer's
+
+**Message**
+
+```text
+The body variable '{0}' has no entry '{1}'; its entries are {2}.
+```
+
+**Help**
+
+```text
+A `where` gives values to the entries the body formal declares: `body e(s: S, i: int) => S` has the entries `s` and `i`, and `e where s = first, i = 2 * j` gives those two. The name `{1}` is not one of them: it is a misspelling, or an entry of another body variable. Give a value to an entry the formal declares (`{2}`), or add the entry to the formal's parameter list.
+```
+
+*No example: no test small enough to show raises it.*
+
+### WhereEntryRepeated
+
+`0x03000261` · Error · `SemanticDiag::WhereEntryRepeated`
+
+**Fix**
+
+A machine-applicable edit is attached where the report knows the text to write: `data.fixes` of `--diag-format json` carries the range and the replacement.
+
+**Message**
+
+```text
+The `where` gives the entry '{1}' of the body variable '{0}' more than once.
+```
+
+**Help**
+
+```text
+Each entry of a body variable takes one value in a `where`: `e where s = a, s = b` leaves no answer to which value `s` takes. Write the entry once.
+```
+
+*No example: no test small enough to show raises it.*
+
+### FunctionMatchUnavailable
+
+`0x03000262` · Error · `SemanticDiag::FunctionMatchUnavailable`
+
+**Fix**
+
+None: context: the function-value match is a language form this compiler does not compile yet
+
+**Message**
+
+```text
+A `match` arm written `case func` is not available yet (body variable(s): {0}).
+```
+
+**Help**
+
+```text
+A `case func` arm matches a function value by the body it computes: its parameter list names the values the call passes, its block names the values the body computes (`let k = 0.01`) and the body variables it declares (`body e(m: Model, d: Batch, k: float) => Model`), and the arm's value is matched when the function value computes that body (`graph.cn.md` 3.7.2, graph-editing design 2.5). Matching a function value that way needs the region matcher, which is not built. The arm is read as written -- its patterns, its body variables and their `where` values -- and the program is refused here.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### ExitInUnusedBranch
 

@@ -139,6 +139,18 @@ primaryData : identRef | literal | arrayData | structData | tupleData | funcData
 The tree has no node for the rule. A name as an operand is a RefData node, a literal a Literal.
 */
 Value Builder::visitRefData(cst::RefData context) {
+    // A body variable written by its name where a piece of code stands is a placement of it
+    // (`body e(...) => T` in the rule's parameter table, `e` in a side or an arm): `e where ...`
+    // is read by visitWhereExpr. As the callee of a call (`e(args)`) the name is the function
+    // value itself, and inside the rule's `when` clause body variables are not placements at all
+    // (bodyVars_ is empty there).
+    const std::string name = std::string(context->text());
+    // A binding of the same name inside the placement's own scope shadows the body variable: the
+    // name is then that binding (`let e = ...; e` reads the binding), not a placement.
+    if (const BodyVarDecl *bodyVar = bodyVarNamed(name);
+        bodyVar && !bodyVarAsCallee_ && !valueNameBoundLocally(name)) {
+        return buildBodyPlacement(*bodyVar, cst::WhereExpr(), context, context);
+    }
     Reference ref(context->text());
     node_ptr_t res = createNodeAs<RefDataLoad>(ref);
     setNodeTokenRangeByContext(res, context);

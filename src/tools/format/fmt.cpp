@@ -1305,7 +1305,7 @@ any Formatter::visitPairedParams(cst::PairedParams context) {
     const bool onePerLine = std::exchange(paramsOnePerLine, false);
     std::vector<syn::Node> params;
     for (const syn::Node child : context->nodes()) {
-        if (child.is(NK::KeyParamPair) || child.is(NK::TupleParam)) {
+        if (child.is(NK::KeyParamPair) || child.is(NK::TupleParam) || child.is(NK::BodyParam)) {
             params.push_back(child);
         }
     }
@@ -1455,6 +1455,11 @@ pattern
     ;
 */
 any Formatter::visitPattern(cst::Pattern context) {
+    if (const auto funcPattern = context->get<cst::FuncPattern>()) {
+        // A `case func` arm's pattern: `func (m: Model, d: Batch) { let k = 0.01; body e(...) =>
+        // Model }`.
+        return any_cast<string>(visit(funcPattern));
+    }
     if (context->get<cst::IdentRef>()) {
         // `error e`: the bound name is part of the pattern. A variant path may carry the
         // field patterns of the variant: `Shape::Circle(r)`, `Shape::Rect { w, h }`.
@@ -2761,6 +2766,64 @@ any Formatter::dispatch(syn::Node context) {
     case NK::RefData:
     case NK::RefType:
         return context.text();
+    case NK::WhereExpr: {
+        // `e where s = first, i = 2 * j`: a body variable placed with some entries substituted.
+        string result;
+        for (const syn::Node child : context.nodes()) {
+            if (child.is(NK::RefData)) {
+                result = any_cast<string>(visit(child)) + " where ";
+                break;
+            }
+        }
+        bool first = true;
+        for (const auto binding : context.all<cst::WhereBinding>()) {
+            if (!first) {
+                result += ", ";
+            }
+            first = false;
+            result += any_cast<string>(visit(binding));
+        }
+        return result;
+    }
+    case NK::WhereBinding: {
+        return any_cast<string>(visitIdentDef(context.get<cst::IdentDef>())) + " = " +
+               any_cast<string>(visit(context.expr()));
+    }
+    case NK::BodyParam: {
+        // `body e(s: S, x: X) => S uses ...`: a rule's body formal, or a body variable named in
+        // a `case func` block.
+        string result = "body " + any_cast<string>(visitIdentDef(context.get<cst::IdentDef>()));
+        if (const auto parentParams = context.get<cst::ParentParams>()) {
+            result += any_cast<string>(visitParentParams(parentParams));
+        }
+        result += " => " + any_cast<string>(visitType(context.type()));
+        if (const auto clause = context.get<cst::ResourceClause>()) {
+            result += " " + any_cast<string>(visitResourceClause(clause));
+        }
+        return result;
+    }
+    case NK::FuncPattern: {
+        // `func (m: Model, d: Batch) { let k = 0.01; body e(m: Model, d: Batch, k: float) => Model
+        // }`.
+        string result = "func";
+        if (const auto parentParams = context.get<cst::ParentParams>()) {
+            result += any_cast<string>(visitParentParams(parentParams));
+        }
+        string body;
+        for (const syn::Node child : context.nodes()) {
+            if (child.is(NK::FuncPatternLet) || child.is(NK::BodyParam)) {
+                if (!body.empty()) {
+                    body += "; ";
+                }
+                body += any_cast<string>(visit(child));
+            }
+        }
+        return result + (body.empty() ? " { }" : " { " + body + " }");
+    }
+    case NK::FuncPatternLet: {
+        return "let " + any_cast<string>(visitIdentDef(context.get<cst::IdentDef>())) + " = " +
+               any_cast<string>(visit(context.expr()));
+    }
     case NK::ParenType:
         return "(" + any_cast<string>(visit(context.type())) + ")";
     case NK::PackType:

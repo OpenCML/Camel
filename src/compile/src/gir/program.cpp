@@ -55,6 +55,7 @@
 #include "camel/core/error/diagnostics/messages/internal.h"
 #include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
+#include "camel/parse/ast/rule_match.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1950,6 +1951,32 @@ void Builder::fileRuleHeads(ModuleUnit &unit) {
         // primitive and the table the transform will ask is the table built here -- one place,
         // not a table built to be thrown away.
         for (camel::core::RuleObject &rule : rules) {
+            // A body formal (`body e(s: S, x: X) => S`, graph.cn.md 3.6, graph-editing design
+            // 2.4) is a parameter whose value is a region of code; matching a call to the rule
+            // needs the region matcher, which is not built. The declaration was read and its
+            // placements and `where` were checked where they were written; the rule is refused
+            // here, at its declaration, before its sides are compiled or a head is filed, so a
+            // program that would need the region matcher does not run without it. The body
+            // variables are read from the shape the declaration filed (they are the fields of
+            // kind `Body`), which is also what a `Match<rule>` reads them as: `Region` handles.
+            if (const auto *shape = camel::parse::ast::findRuleMatchShape(moduleKey, rule.name)) {
+                std::string bodyVars;
+                for (const auto &field : shape->fields) {
+                    if (field.kind != camel::parse::ast::RuleFieldKind::Body) {
+                        continue;
+                    }
+                    if (!bodyVars.empty()) {
+                        bodyVars += ", ";
+                    }
+                    bodyVars += "'" + field.name + "'";
+                }
+                if (!bodyVars.empty()) {
+                    auto diag = unit.diags->of(SemanticDiag::RuleBodyFormalUnavailable);
+                    diag.at(TokenRange{rule.tokenStart, rule.tokenEnd});
+                    diag.commit(rule.name, bodyVars);
+                    continue;
+                }
+            }
             // What the declaration *compiled to*, filed with it: the types of its parameters
             // and its condition's signature, read off the sides the maker registered for this
             // very rule a moment ago. A rule's parameter types are types -- the text the

@@ -2294,6 +2294,54 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::RuleBodyFormalUnavailable,
+            {
+                "RuleBodyFormalUnavailable",
+                "The rule '{0}' declares the body variable(s) {1}; a rule with a body formal is not available yet.",
+                "A body formal (`body e(s: S, x: X) => S`, `graph.cn.md` 3.6, graph-editing design 2.4) is a parameter whose value is a region of code: a function from its entries to its value, with the resources written in the type. Matching a call to the rule against the region its argument computes needs the region matcher, which is not built. The declaration is read as written -- a side's placements, their `where` values and the missing-entry reports are checked where they are written -- and the rule is refused here, at its declaration. A rule with no body formal runs unchanged.",
+            },
+        },
+        {
+            SemanticDiag::BodyEntryNotBound,
+            {
+                "BodyEntryNotBound",
+                "The body variable '{0}' is placed here with no value for its entry '{1}'.",
+                "A placement of a body variable connects each entry of its function type to the binding of the entry's name where the placement stands: `let k = inv; e` gives `e`'s entry `k` the binding `k`, and `e where s = first` gives `s` the value `first` instead (`graph.cn.md` 3.6). At this placement no binding of `{1}` is in scope and no `where` gives it a value. Bind `{1}` where the placement stands, or write `{0} where {1} = ...`.",
+            },
+        },
+        {
+            SemanticDiag::WhereBaseNotBodyVariable,
+            {
+                "WhereBaseNotBodyVariable",
+                "`where` can only follow a body variable placed here, and '{0}' is not one.",
+                "`where` substitutes entries of a body variable at a placement (`e where s = first`, `graph.cn.md` 3.6). A body variable is placed only on the two sides of the rule that declares it and on the right side of a `case func` arm; in a rule's `when` clause, or in a function that declares no body variable, the same name is the function value itself and a `where` after it gives entries to nothing. Remove the `where`, or place the body variable on a rule side.",
+            },
+        },
+        {
+            SemanticDiag::WhereEntryNotDeclared,
+            {
+                "WhereEntryNotDeclared",
+                "The body variable '{0}' has no entry '{1}'; its entries are {2}.",
+                "A `where` gives values to the entries the body formal declares: `body e(s: S, i: int) => S` has the entries `s` and `i`, and `e where s = first, i = 2 * j` gives those two. The name `{1}` is not one of them: it is a misspelling, or an entry of another body variable. Give a value to an entry the formal declares (`{2}`), or add the entry to the formal's parameter list.",
+            },
+        },
+        {
+            SemanticDiag::WhereEntryRepeated,
+            {
+                "WhereEntryRepeated",
+                "The `where` gives the entry '{1}' of the body variable '{0}' more than once.",
+                "Each entry of a body variable takes one value in a `where`: `e where s = a, s = b` leaves no answer to which value `s` takes. Write the entry once.",
+            },
+        },
+        {
+            SemanticDiag::FunctionMatchUnavailable,
+            {
+                "FunctionMatchUnavailable",
+                "A `match` arm written `case func` is not available yet (body variable(s): {0}).",
+                "A `case func` arm matches a function value by the body it computes: its parameter list names the values the call passes, its block names the values the body computes (`let k = 0.01`) and the body variables it declares (`body e(m: Model, d: Batch, k: float) => Model`), and the arm's value is matched when the function value computes that body (`graph.cn.md` 3.7.2, graph-editing design 2.5). Matching a function value that way needs the region matcher, which is not built. The arm is read as written -- its patterns, its body variables and their `where` values -- and the program is refused here.",
+            },
+        },
+        {
             SemanticDiag::ExitInUnusedBranch,
             {
                 "ExitInUnusedBranch",

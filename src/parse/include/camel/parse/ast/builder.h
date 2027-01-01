@@ -15,6 +15,7 @@
 #pragma once
 
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -129,6 +130,52 @@ class Builder {
     std::map<std::string, std::string> ruleWhenNodeParams_;
     /// The rule whose condition is being built, for the refusal above.
     std::string ruleWhenName_;
+
+    // ---- Body variables and where their entries are bound (graph.cn.md 3.6) ----
+    // A body formal (`body e(s: S, x: X) => S`) is the piece of code a rule's sides write by the
+    // name `e`; a placement of it (`e`, `e where s = ...`) connects each entry to the binding of
+    // its name where the placement stands, or to the value `where` gives it. The builder lowers a
+    // placement into a call of the body variable with one argument per entry, the entries in
+    // declaration order, so the type checker reads it as the ordinary call it means (design 2.4:
+    // in meaning it is a function). Which names are bound where a placement stands is known here,
+    // at the definition, so a placement whose entry has no binding is reported there.
+    struct BodyVarDecl {
+        std::string name;
+        std::vector<std::string> entries;
+    };
+    std::vector<BodyVarDecl> bodyVars_;
+    /// The value names in scope at the node being built, innermost last: blocks, function and
+    /// lambda bodies, loops, match arms. A name is bound when it is in one of these scopes or is
+    /// a module-level value. It is an over-approximation on purpose (a name bound in a scope
+    /// counts everywhere inside it): it lets a placement through to the type checker, which
+    /// answers an unbound name or a value of the wrong type; it never turns a bound name into a
+    /// missing entry.
+    std::vector<std::set<std::string>> valueScopes_;
+    std::set<std::string> moduleValueNames_;
+    /// True while the base name of a call is being built (`e(...)`): the body variable is then
+    /// the function value being called, not a placement.
+    bool bodyVarAsCallee_ = false;
+    /// The depth of `valueScopes_` where the body variables now active were placed (the scope
+    /// that holds the rule's parameter names, or the `case func` arm's own scope). A binding in a
+    /// scope pushed above it is nearer than the body variable and shadows its name.
+    size_t bodyVarScopeBase_ = 0;
+    void collectModuleValueNames(syntax::cst::Program context);
+    void pushValueScope();
+    void popValueScope();
+    void bindValueName(const std::string &name);
+    bool valueNameBound(const std::string &name) const;
+    /// Whether a binding nearer than the body variables in scope has this name (a block binding
+    /// above the scope that holds the rule's parameters, or that arm's names).
+    bool valueNameBoundLocally(const std::string &name) const;
+    const BodyVarDecl *bodyVarNamed(const std::string &name) const;
+    /// The placement of `bodyVar` at `at`: `where` is the `whereExpr` (null for a bare name),
+    /// and `base` is the name the placement starts at, which its diagnostics point at.
+    node_ptr_t buildBodyPlacement(
+        const BodyVarDecl &bodyVar, syntax::cst::WhereExpr where, syntax::Node base,
+        syntax::Node at);
+    /// Binds the names a pattern binds (`x`, the fields of a variant pattern) into the current
+    /// scope, for the placements written under it.
+    void bindPatternNames(syntax::Node pattern);
     Value visitBlockStmt(syntax::cst::BlockStmt context);
     Value visitStmtBlock(syntax::cst::StmtBlock context);
     Value visitFuncData(syntax::cst::FuncData context);
@@ -186,6 +233,13 @@ class Builder {
     Value visitKeyValuePair(syntax::cst::KeyValuePair context);
     Value visitKeyParamPair(syntax::cst::KeyParamPair context);
     Value visitTupleParam(syntax::cst::TupleParam context);
+    /// `body e(s: S, x: X) => S resources` as the function-typed parameter it stands for: the
+    /// entries are the parameters of the function type, the value its result, the resource
+    /// clause its effect (graph.cn.md 3.6, graph-editing design 2.4).
+    Value visitBodyParam(syntax::cst::BodyParam context);
+    /// The function type a body formal denotes on its own (the `Match<rule>` shape keeps it as
+    /// written; the field itself is a `Region` handle).
+    node_ptr_t bodyParamTypeNode(syntax::cst::BodyParam context);
 
     /// How many destructured lambda parameters this file has had: the internal name of the next
     /// one.
@@ -262,6 +316,7 @@ class Builder {
     /// `T { static for ... }`: the rounds' values under the field names and kind of `T`.
     Value visitShapeComp(syntax::cst::ShapeComp context);
     Value visitRefData(syntax::cst::RefData context);
+    Value visitWhereExpr(syntax::cst::WhereExpr context);
     Value visitConstasData(syntax::cst::ConstasData context);
     Value visitLiteralData(syntax::cst::Literal context);
     /// A formatted string (`FString`): `'...'->format<...>`, built here as that same tree.

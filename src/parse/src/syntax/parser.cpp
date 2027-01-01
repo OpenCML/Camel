@@ -1702,14 +1702,40 @@ void ParserImpl::parseBracketedIdents(TK closer, NK kind, bool wildcards) {
     close(m, kind);
 }
 
+/// bodyParam : 'body' identDef parentParams? '=>' typeExpr resourceClause?
+/// A body formal (graph.cn.md 3.6, graph-editing design 2.4): the region a rule's sides write by
+/// its name, its entries the names in the parameter list before `=>`, its value the type after
+/// it. `body inv => V` has no entries. `body` is not a keyword: a parameter named `body`
+/// (`body: int`) is the ordinary form, and the word starts a body formal only where a name,
+/// `(` or `=>` follows it. The parser reads a body formal only in a rule's parameter list
+/// (`parseKeyParamPair` with `allowBody`); no other parameter list takes one.
+void ParserImpl::parseBodyParam() {
+    const size_t m = mark();
+    bump(); // `body`
+    parseIdentDef();
+    if (cur_ == TK::LParen) {
+        parseParentParams(false, false, false, false);
+    }
+    if (!panic_ && expect(TK::FatArrow)) {
+        parseType();
+        if (atWord(0, "uses") || atWord(0, "pure") || atWord(0, "panic") || atWord(0, "spelling")) {
+            parseResourceClause();
+        }
+    }
+    close(m, NK::BodyParam);
+}
+
 /// keyParamPair : ('var' | 'const')? identDef (':' typeExpr ('=' dataExpr)?)?
 ///              | 'var'? identDef (':' typeExpr ('=' dataExpr)?)?
 ///              | '...' identDef (':' typeExpr)?
 ///              | '...' typeExpr
 ///              | 'constas' identDef (':' typeExpr ('=' dataExpr)?)?
+///              | bodyParam
 /// The first alternative is a rule's or a fact's parameter, where `const` says the left side
 /// matches a constant there (design principles 11.2); everywhere else a parameter writes `var`,
-/// `constas` or nothing, and `const` is not a word a parameter takes.
+/// `constas` or nothing, and `const` is not a word a parameter takes. A body formal
+/// (`bodyParam`) is read in a rule's parameter list only and stands among its ordinary
+/// parameters; a function, a lambda or a function type takes none.
 /// A rest parameter is written untyped and last in a function declaration's parameter list
 /// (design principles 7.5). A `constas` parameter may stand at any position in that list -- the
 /// ordinary one or the `with` one, which are an ordinary parameter and a context parameter of
@@ -1718,8 +1744,14 @@ void ParserImpl::parseBracketedIdents(TK closer, NK kind, bool wildcards) {
 /// (`with <constas stride: int = 1>`, `f(x: int, constas n: int = 1)`). A type written after a
 /// rest parameter, or left out of a `constas` one, is parsed so that the semantic stage can
 /// report it; the parameter lists of a lambda, a function type and a rule take neither.
-void ParserImpl::parseKeyParamPair(bool allowRest, bool allowConstas, bool allowConst) {
+void ParserImpl::parseKeyParamPair(
+    bool allowRest, bool allowConstas, bool allowConst, bool allowBody) {
     const size_t m = mark();
+    if (allowBody && atWord(0, "body") && peek(1) == TK::Identifier &&
+        (peek(2) == TK::LParen || peek(2) == TK::FatArrow)) {
+        parseBodyParam();
+        return;
+    }
     if (lambdaParams_ && cur_ == TK::LParen) {
         // A lambda parameter destructured as a tuple: `((a, b)) => ...`. The rule is the one of
         // `let (a, b) = p`: the names take the elements of the tuple the position passes.
@@ -1794,18 +1826,20 @@ void ParserImpl::parseKeyParamPair(bool allowRest, bool allowConstas, bool allow
 }
 
 /// pairedParams : keyParamPair (',' keyParamPair)*
-void ParserImpl::parsePairedParams(TK closer, bool allowRest, bool allowConstas, bool allowConst) {
+void ParserImpl::parsePairedParams(
+    TK closer, bool allowRest, bool allowConstas, bool allowConst, bool allowBody) {
     const size_t m = mark();
-    parseKeyParamPair(allowRest, allowConstas, allowConst);
+    parseKeyParamPair(allowRest, allowConstas, allowConst, allowBody);
     while (cur_ == TK::Comma && peek(1) != closer && !panic_) {
         bump();
-        parseKeyParamPair(allowRest, allowConstas, allowConst);
+        parseKeyParamPair(allowRest, allowConstas, allowConst, allowBody);
     }
     close(m, NK::PairedParams);
 }
 
 /// parentParams : '(' pairedParams? ','? ')'
-void ParserImpl::parseParentParams(bool allowRest, bool allowConstas, bool allowConst) {
+void ParserImpl::parseParentParams(
+    bool allowRest, bool allowConstas, bool allowConst, bool allowBody) {
     const size_t m = mark();
     if (!expect(TK::LParen)) {
         return;
@@ -1816,7 +1850,7 @@ void ParserImpl::parseParentParams(bool allowRest, bool allowConstas, bool allow
             (lambdaParams_ && cur_ == TK::LParen) ||
             (allowRest && (cur_ == TK::DotDot || cur_ == TK::Ellipsis)) ||
             (allowConstas && cur_ == TK::KwConstas)) {
-            parsePairedParams(TK::RParen, allowRest, allowConstas, allowConst);
+            parsePairedParams(TK::RParen, allowRest, allowConstas, allowConst, allowBody);
         } else if (cur_ != TK::RParen && cur_ != TK::Comma) {
             unexpected(
                 {e(TK::Comma), e(TK::RParen), e(TK::KwVar), e(TK::KwConstas), e(TK::Identifier)});

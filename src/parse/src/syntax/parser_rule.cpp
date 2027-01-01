@@ -72,7 +72,9 @@ void ParserImpl::parseRuleDeclRest(size_t m) {
     // A rule's parameter table may write one pack parameter (`...xs: ...P`): the other form of
     // the rest marker, whose parameter is an ordinary named parameter of a pack type. The
     // declaration builder reads which spelling it is and refuses the forms that are not a pack.
-    parseParentParams(true, false, true);
+    // It is also the one parameter table that writes body formals (`body e(s: S) => S`): the
+    // region a side writes by name (graph.cn.md 3.6).
+    parseParentParams(true, false, true, /*allowBody=*/true);
     // The applicability condition, between the parameters and the body: it is part of the
     // signature (design principles 6.4), written in the same position a function writes it in.
     if (atWord(0, "when")) {
