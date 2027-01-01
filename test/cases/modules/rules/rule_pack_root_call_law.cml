@@ -1,0 +1,39 @@
+/**
+ * Packs spread over a whole call (`graph.cn.md` 3.1, rules.cn.md section 2): the head is
+ * `h(...xs)` and the run is the call's own argument list. `zero()`, `one(7)` and
+ * `three(1, 2, 3)` give a zero-, one- and three-member pack, which the condition's `len(xs)`
+ * tells apart.
+ *
+ * A call pattern whose callee is a function parameter binds that parameter to the operator
+ * application beside a real call, and a call-root rewrite hands a call back where the call stood:
+ * the condition keeps the law to the calls `h` names (a function value's call has no callee), and
+ * the right side writes the static call around the same pack.
+ */
+
+import { NodeKind, kind, callee } from graph
+import { Rule, rewrite, run } from rewrite
+
+rule root_zero::<...P>(...xs: ...P, h: (...P) => int) when kind(h) != NodeKind::Oper && callee(h) != null && len(xs) == 0 {
+    h(...xs) => static h(...xs)
+}
+
+rule root_one::<...P>(...xs: ...P, h: (...P) => int) when kind(h) != NodeKind::Oper && callee(h) != null && len(xs) == 1 {
+    h(...xs) => static h(...xs)
+}
+
+rule root_three::<...P>(...xs: ...P, h: (...P) => int) when kind(h) != NodeKind::Oper && callee(h) != null && len(xs) == 3 {
+    h(...xs) => static h(...xs)
+}
+
+/// Applies the laws to the target and reports how many rewrites it made; the program then runs.
+export func apply::<F>(f: F) => F! spelling sync {
+    return match f->run<[root_zero, root_one, root_three], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            println('rewrites', r.rewrites)
+            return r.result
+        }
+    }
+}

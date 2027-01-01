@@ -20,6 +20,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace camel::parse::syntax {
 class Node;
@@ -35,6 +36,21 @@ namespace camel::parse::ast {
 /// empty, when the left side is none of the three (a literal, a tuple, an operator chain at one
 /// level): the caller reports it, and the shape's name says what was written.
 std::string leftHeadOf(syntax::Node left, std::string &shape, uint32_t &arity);
+
+/// Where the left side writes a pack parameter's spread (`...xs`): the call, tuple or operator
+/// node that holds it, read as the head it answers by (`h` for `h(...xs)`, `__add__` for
+/// `__add__(x, ...xs)`, the operator token for `a + b`), how many operands it is written with,
+/// whether it is a tuple, and whether the head is an operator token; `path` is the operand/argument
+/// indices from the expression's root down to that node (empty when the spread is in the root), and
+/// `before`/`after` say how many fixed arguments/members the list writes before and after the
+/// spread. The head is empty and the path empty when the left side writes no spread at all.
+///
+/// `graph.cn.md` 3.1: the pack matches a run in the argument list or tuple it is written in; the
+/// fixed arguments before and after it are those of that list. A rule whose head is `+` but whose
+/// pack is written inside `h(...xs)` writes the pack in `h`'s argument list, not in the `+`.
+std::string packSiteHeadOf(
+    syntax::Node left, uint32_t &arity, bool &tuple, bool &token, std::vector<uint32_t> &path,
+    uint32_t &before, uint32_t &after);
 
 /// The function a rule's right side calls, e.g. `add_tangent` for `x + w => (dx, dw) =>
 /// add_tangent(x, w, dx, dw)`, or empty when the right side calls nothing (it is a value).

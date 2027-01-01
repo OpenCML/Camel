@@ -1,0 +1,26 @@
+/**
+ * A rule for `+` that declares a pack it spreads nowhere (`graph.cn.md` 3.1, rules.cn.md
+ * section 2): the operands of a commutative operator are matched as a multiset, so a pack cannot
+ * be read out of a `+` call; but the pack here is not written in the `+` call at all -- the left
+ * side is `x + y`, and `xs` stays the empty run. The commutative question is asked of the call the
+ * pack is written in, so this law is accepted, and its empty pack matches two fixed operands once.
+ */
+
+import { Rule, rewrite, run } from rewrite
+
+rule add_with_pack::<...P>(x: int, y: int, ...xs: ...P) {
+    x + y => x
+}
+
+/// Applies the law to the target and reports how many rewrites it made; the program then runs.
+export func apply::<F>(f: F) => F! spelling sync {
+    return match f->run<[add_with_pack], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            println('rewrites', r.rewrites)
+            return r.result
+        }
+    }
+}

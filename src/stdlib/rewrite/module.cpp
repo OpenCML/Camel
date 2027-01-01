@@ -1261,6 +1261,25 @@ std::string ruleSetKey(Context &ctx, ArgsView &norm, size_t argument) {
     return key;
 }
 
+/// The compile-side copy of the types and node shapes the engine hands the materializer.
+camel::compile::gir::RuleNodeTypes solvedNodeTypes(const camel::runtime::RuleNodeTypes &node) {
+    camel::compile::gir::RuleNodeTypes solved;
+    solved.result       = node.result;
+    solved.operands     = node.operands;
+    solved.callee       = node.callee;
+    const auto copySite = [](auto &into, const auto &from) {
+        into.kind        = from.kind;
+        into.operatorUri = from.operatorUri;
+        into.operands    = from.operands;
+    };
+    copySite(solved.root, node.root);
+    solved.sites.resize(node.sites.size());
+    for (size_t i = 0; i < node.sites.size(); ++i) {
+        copySite(solved.sites[i], node.sites[i]);
+    }
+    return solved;
+}
+
 /// The engine's rules for the rule values of an array, compiled now.
 ///
 /// Compiling a rule makes constants and can collect: the array is read again from the argument,
@@ -1353,10 +1372,7 @@ std::vector<camel::runtime::Rule> buildEngineRules(
                             "Rule '{}' is no longer held where its instances are made",
                             name));
                 }
-                camel::compile::gir::RuleNodeTypes solved;
-                solved.result   = node.result;
-                solved.operands = node.operands;
-                solved.callee   = node.callee;
+                const camel::compile::gir::RuleNodeTypes solved = solvedNodeTypes(node);
                 std::vector<std::vector<Type *>> tuples;
                 std::string unsupported;
                 if (!camel::compile::gir::ruleNodeTypeTuples(
@@ -3642,10 +3658,7 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             writings.setStaticCallExpander(
                 makeStaticCallExpander(ctx, session, transaction, writings));
             const camel::runtime::RuleNodeTypes nodeTypes = writings.nodeTypes(*draftNode);
-            camel::compile::gir::RuleNodeTypes solved;
-            solved.result   = nodeTypes.result;
-            solved.operands = nodeTypes.operands;
-            solved.callee   = nodeTypes.callee;
+            const camel::compile::gir::RuleNodeTypes solved = solvedNodeTypes(nodeTypes);
             std::vector<std::vector<Type *>> candidates;
             std::string unsupported;
             if (!camel::compile::gir::ruleNodeTypeTuples(

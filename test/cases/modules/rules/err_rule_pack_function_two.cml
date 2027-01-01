@@ -1,0 +1,9 @@
+/**
+ * A rule's function parameter (`h: (...P, ...Q) => R`) takes one pack in its parameter list: the
+ * arguments it matches have no one place to split into two runs, so the parameter is refused where
+ * it is written (graph.cn.md 3.1, rules.cn.md section 2).
+ */
+
+rule two_packs_in_function::<...P, ...Q, R>(...xs: ...P, h: (...P, ...Q) => R) {
+    h(...xs) => static h(...xs)
+}

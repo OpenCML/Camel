@@ -276,6 +276,23 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         // The names the left side binds, read here for the same reason as the head: the tuple both
         // sides of the rule take is written in this expression and nowhere else.
         std::string variables = variableNamesOf(sides[0]);
+        // Where the left side writes a pack's spread, read here for the same reason: the call or
+        // tuple that holds it is written in this expression and nowhere else, and whether a
+        // commutative operator is the pack's call (the refusal) is asked of that call alone.
+        uint32_t packArity  = 0;
+        bool packTuple      = false;
+        bool packToken      = false;
+        uint32_t packBefore = 0;
+        uint32_t packAfter  = 0;
+        std::vector<uint32_t> packPath;
+        std::string packHead = packSiteHeadOf(
+            sides[0],
+            packArity,
+            packTuple,
+            packToken,
+            packPath,
+            packBefore,
+            packAfter);
         // Which of the pattern's names the right side writes: a family whose transform calls only
         // the name the right side names has nothing to bind them with, so the index refuses such a
         // rule where it is written (the rule is wrong here, not at the call that would use it).
@@ -301,7 +318,14 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
             std::move(outerUses),
             arity,
             range.start,
-            range.end);
+            range.end,
+            std::move(packHead),
+            packArity,
+            packTuple,
+            packToken,
+            packBefore,
+            packAfter,
+            std::move(packPath));
     }
     const bool twoWay = body->has(TK::Equiv);
     const auto params = context->get<cst::ParentParams>();
@@ -410,6 +434,40 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
                 // and the first pack is where the writer starts reading.
                 diags_->of(SemanticDiag::RulePackCount).at(at).commit(name);
             }
+        }
+    }
+    if (paired && diags_ != nullptr) {
+        // A function parameter matches a call whose callee it is (`h: (...P) => R`): the run of
+        // arguments comes from the pack its function type writes in its parameter list. Two packs
+        // there leave no one place for the run to begin, so the parameter is refused where it is
+        // written; the match that calls it never has to guess a split (graph.cn.md 3.1,
+        // rules.cn.md section 2).
+        for (const auto pair : paired->all<cst::KeyParamPair>()) {
+            if (isPackParam(pair)) {
+                continue;
+            }
+            const auto written = pair->type();
+            if (!written || !written.is(NK::FuncType)) {
+                continue;
+            }
+            uint32_t packs = 0;
+            if (const auto params = written.get<cst::ParentParams>()) {
+                if (const auto list = params->get<cst::PairedParams>()) {
+                    for (const auto inner : list->all<cst::KeyParamPair>()) {
+                        if (isPackParam(inner)) {
+                            ++packs;
+                        }
+                    }
+                }
+            }
+            if (packs < 2) {
+                continue;
+            }
+            const auto ident = pair->get<cst::IdentDef>();
+            const std::string writtenName(ident ? ident->text() : std::string("..."));
+            diags_->of(SemanticDiag::RuleFunctionPackCount)
+                .at(rangeOf(pair->firstToken(), pair->lastToken()))
+                .commit(writtenName, name);
         }
     }
     {
@@ -1127,6 +1185,10 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         node_ptr_t whenType = createNodeAs<FuncTypeLoad>();
         setNodeTokenRangeByContext(whenType, when);
         unwrapNodeAs<FuncTypeLoad>(whenType)->setTypeParams(typeParamDecls);
+        // A type parameter written in the sides or the parameters is written across the rule: the
+        // condition reads it there even when its own signature never names it (a pack written only
+        // as `...xs: ...P` reaches the condition as `Node[]`), so it is not an unused variable.
+        unwrapNodeAs<FuncTypeLoad>(whenType)->setTypeParamsWrittenElsewhere(writtenAcrossTheRule);
         // The condition is a function of the rule's `with` parameters as the sides are, so it
         // reads them by name (`when m % tile == 0`) and they are `constas` parameters of it too.
         *whenType << createNodeAs<RepeatedLoad>("NamedPair");

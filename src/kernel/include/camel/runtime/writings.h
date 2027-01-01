@@ -327,10 +327,23 @@ struct RuleActionOutcome {
 /// the concrete instances that can match a node of these types, and the concrete matcher still
 /// decides whether one does. A node whose operand or result type the materializer cannot read is
 /// not matched by an instance of that shape.
+struct RuleNodeSite {
+    /// How the node is written: 0 = other/unknown, 1 = call or function (arguments), 2 = aggregate
+    /// construction (tuple, members without the template), 3 = operator (operands).
+    uint8_t kind = 0;
+    std::string operatorUri;
+    std::vector<camel::core::type::Type *> operands;
+};
 struct RuleNodeTypes {
     camel::core::type::Type *result = nullptr;
     std::vector<camel::core::type::Type *> operands;
     camel::core::type::Type *callee = nullptr;
+    /// The root node's own shape and the shape of each operand (`sites` follows `operands`), so a
+    /// pack written in an argument list or tuple reads that list's actual members (`graph.cn.md`
+    /// 3.1): `h(...xs) + 1` takes the run from the arguments of the `h` call at operand 0, and
+    /// `(a, ...xs)` from the tuple's members.
+    RuleNodeSite root;
+    std::vector<RuleNodeSite> sites;
 };
 
 struct RuleBatch;

@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-396 diagnostics: 370 errors, 26 warnings. 15 carry a machine-applicable edit, 381 say why they carry none.
+397 diagnostics: 371 errors, 26 warnings. 15 carry a machine-applicable edit, 382 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -336,6 +336,7 @@ prints one entry.
 | `0x03000259` | [SemanticDiag::RulePackTypeNotParameter](#rulepacktypenotparameter) | Error | no |
 | `0x0300025A` | [SemanticDiag::RuleConstPackParam](#ruleconstpackparam) | Error | no |
 | `0x0300025B` | [SemanticDiag::RulePackOnCommutativeOperator](#rulepackoncommutativeoperator) | Error | no |
+| `0x0300025C` | [SemanticDiag::RuleFunctionPackCount](#rulefunctionpackcount) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10970,6 +10971,28 @@ rule add_with_pack::<...P>(x: int, y: int, ...xs: ...P) when len(xs) == 0 {
     x + y => x
 }
 ```
+
+### RuleFunctionPackCount
+
+`0x0300025C` · Error · `SemanticDiag::RuleFunctionPackCount`
+
+**Fix**
+
+None: choice: which run the pack is, and where the fixed parameters go around it, is the writer's
+
+**Message**
+
+```text
+The function parameter '{0}' of the rule '{1}' writes more than one pack in its parameter list: the arguments it takes have no one place to split.
+```
+
+**Help**
+
+```text
+A function parameter that matches a run of arguments (`h: (...P) => R`) takes one pack, with the fixed parameters before and after it saying where the run begins and ends (`graph.cn.md` 3.1, `rules.cn.md` section 2). Two packs in its parameter list leave the split between their runs open; write one pack, or a function type whose parameters are all fixed.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### ExitInUnusedBranch
 

@@ -2286,6 +2286,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::RuleFunctionPackCount,
+            {
+                "RuleFunctionPackCount",
+                "The function parameter '{0}' of the rule '{1}' writes more than one pack in its parameter list: the arguments it takes have no one place to split.",
+                "A function parameter that matches a run of arguments (`h: (...P) => R`) takes one pack, with the fixed parameters before and after it saying where the run begins and ends (`graph.cn.md` 3.1, `rules.cn.md` section 2). Two packs in its parameter list leave the split between their runs open; write one pack, or a function type whose parameters are all fixed.",
+            },
+        },
+        {
             SemanticDiag::ExitInUnusedBranch,
             {
                 "ExitInUnusedBranch",
