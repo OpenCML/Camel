@@ -527,3 +527,6 @@
 - **gpu 观测**（层内 `--tier fast,slow --backends all`）：read 212、reds 0、new 0、skipped 12——新装（`retained/tree-2724191469`）上 gpu 族全绿，TagArgumentNotConstant 族未在层内出现。
 - **D-192 小跑**（seat-1）：用读数安装副本 `/home/zjwei/tmp/d192/latest`、9 个 gpu 计划 + `nofallback.supported_runs_on_device` 各 1 条：`--no-cache` 一次 → 不带连跑两次；待报。另据 430 daily-all 日志：**54/54 条 gpu 慢红含 `TagArgumentNotConstant`**（49 条首行含；5 条 python harness 首行是 Traceback、诊断在 AssertionError 文本）。
 - **下一步（给决策者的默认）**：等 exec-unify 的 1389+1373 修 + 批十四落 integration → 以新尖起 432（431 读数作废不重发）；若修 ETA 超过 ~19:15 则先撤 1280 `baa00ae092`。
+## 2027-01-01T19:35+08:00 1322 交回收下（进批十四/十五候选）；开 1393（plan-slots 全扫唯一 fail）
+- **1322**（lane-fact-query）收下：尖 `15643d4dba`（底 `7f5aa30fef`，树净），两笔（新例 `state_tuple_branch.cml`+计划+AST；`slot_rows.cpp` 6+/3−：stateTuple 路径只在 `!isBranchValue(resultNode)` 时 Make，旧无条件 Make 删）；红灯 4/4 make-into-full-slot → 绿灯 4/4（四后端）；loops 计划 `-Tier all` 201/195/2/4（2 fail = 既有 onnx_exported 慢例）；`-Changed` 2358/2335/0/23 **NEW 0**；AST 0 stale；traces 0、doc-links 0；merge-tree 对 `b6c180fd5c` rc=0。规则 29 无旧期望改动（新例）；规则 30 旧路删。**进批十四（如 seat-2 未起可作第 8 条）否则批十五。**
+- **1393（defects，开）**：named-only `plan-slots` 全扫（6107 cases / 370204 graphs）唯一 fail：`test/cases/modules/graph_facts/draft_four_facts.cml` subject: slot 1 still full at the graph's end；T15 既有、非 1322/1347C；交 lane-fact-query 查（例期望还是缺归还）。
