@@ -1,0 +1,22 @@
+// A partial application of a computed function value: `grad(f)` is a call's result of function
+// type whose `with` parameter `x` is still open, and `<3.0>` binds it as a value. Binding the
+// value to a name and calling that name, and applying the `with` argument at a call, are the same
+// function (reference expressions 3.2: `f<w>` without parentheses is a value). `f(y) = x*x*y + x`
+// at x = 3 is `9*y + 3`, so the gradient with respect to x is `2*x*y + 1`: 13 at y = 2 and 19 at
+// y = 3.
+
+import { grad } from autodiff
+
+with <x: float>
+func f(y: float) => float {
+    return x * x * y + x
+}
+
+func main() sync {
+    let g = grad(f)<3.0>
+    let d1 = g(2.0)
+    let d2 = g(2.0)
+    let d3 = g(3.0)
+    let d4 = grad(f)<3.0>(2.0)
+    'grad_value_partial bound={} {} {} direct={}'->format<d1, d2, d3, d4>->println
+}
