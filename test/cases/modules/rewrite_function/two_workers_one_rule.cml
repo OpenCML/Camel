@@ -1,0 +1,27 @@
+// One rule set, one function, eight rounds applying it at once: each round asks the program for
+// the instance of the same generic rules at `int` and for the compiled form of that instance. The
+// parallel scheduler runs the rounds on several workers, so the asks meet; each rule is
+// instantiated and compiled once and every round answers the same rewrite.
+//
+//   (x + 0) * 1 + (x + 0)  ->  x + x
+//
+// `each` keeps the rounds' results in index order, so the answers are the same on every back end.
+
+import { rewrite } from rewrite
+import { is_integer } from types
+
+rule add_zero::<T>(x: T) when is_integer::<T>() { x + 0 => x }
+rule mul_one::<T>(x: T) when is_integer::<T>() { x * 1 => x }
+
+func target(x: int) => int {
+    return (x + 0) * 1 + (x + 0)
+}
+
+func main() sync {
+    let answers = each for k in 0 .. 8 do {
+        let rules = [add_zero, mul_one]
+        let g = target->rewrite<rules> !! target
+        g(k + 3)
+    }
+    println(answers)
+}

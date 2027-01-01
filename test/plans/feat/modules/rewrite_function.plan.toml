@@ -18,6 +18,15 @@ case = "../../../cases/modules/rewrite_function/apply.cml"
 expect_stdout_exact = "10 12\n1 true 12\n10\ntrue\n1\nfixpoint 12 10\noptional 12 10\nfirst 12 NotSupported\n"
 
 [[tests]]
+name = "rewrite_function.two_workers_one_rule"
+desc = "Eight `each` rounds apply one rule set to one function at once on the parallel scheduler: every round asks for the `int` instance of the same generic rules and for its compiled rule, and every round answers `x + x` for `(x + 0) * 1 + (x + 0)`."
+case = "../../../cases/modules/rewrite_function/two_workers_one_rule.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "[6, 8, 10, 12, 14, 16, 18, 20]\n"
+
+[[tests]]
 name = "rewrite_function.pipeline_pass"
 desc = "A pass of the rules library runs on the root function of the program on the pipeline: `(x + 0) * 1` in a function is its argument."
 case = "../../../cases/modules/rewrite_function/simp_target.cml"
