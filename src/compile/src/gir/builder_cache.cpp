@@ -40,6 +40,7 @@
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/primary.h"
+#include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/operator_names.h"
@@ -67,6 +68,7 @@
 #include "camel/parse/syntax/parser.h"
 #include "camel/parse/syntax/report.h"
 #include "camel/utils/env.h"
+#include "camel/utils/path.h"
 #include "camel/utils/phase_timer.h"
 #include "core/module/entity_internal.h"
 #include "src/compile/src/gct/builder.h"
@@ -1192,6 +1194,115 @@ void Builder::freezeStoredTypes() {
     }
 }
 
+namespace {
+/// One module-search root as a record names the modules found under it. Every root that holds
+/// the standard library is named `stdlib` -- the label `Context::identityPaths` gives it -- so an
+/// install and a copy of it name the same module alike; every other root only places a module
+/// relative to the unit it is imported from.
+struct CachePathRoot {
+    std::string path;
+    std::string label;
+    bool stdlib = false;
+};
+
+/// The roots a record's module paths are written against, in search order, the way
+/// `Context::identityPaths` builds them from the context's entry directory and `CAMEL_STD_LIB`.
+std::vector<CachePathRoot> cachePathRootsOf(const camel::core::context::Context &context) {
+    namespace fs = std::filesystem;
+    std::vector<CachePathRoot> roots;
+    const fs::path entryDir =
+        context.entryDir().empty()
+            ? fs::path()
+            : fs::absolute(camel::utils::pathFromUtf8(context.entryDir())).lexically_normal();
+    fs::path stdlibEnv;
+    if (const std::string raw = getEnv("CAMEL_STD_LIB"); !raw.empty()) {
+        fs::path path = camel::utils::pathFromUtf8(raw);
+        if (path.is_relative() && !entryDir.empty()) {
+            path = entryDir / path;
+        }
+        stdlibEnv = fs::absolute(path).lexically_normal();
+    }
+    std::unordered_set<std::string> seen;
+    std::unordered_map<std::string, int> nameCount;
+    for (const std::string &raw : context.searchPaths()) {
+        fs::path root = camel::utils::pathFromUtf8(raw);
+        if (root.is_relative() && !entryDir.empty()) {
+            root = entryDir / root;
+        }
+        root                  = fs::absolute(root).lexically_normal();
+        const std::string key = camel::utils::genericPathToUtf8(root);
+        if (!seen.insert(key).second) {
+            continue;
+        }
+        CachePathRoot item;
+        item.path                  = key;
+        const std::string baseName = camel::utils::genericPathToUtf8(root.filename()).empty()
+                                         ? std::string("root")
+                                         : camel::utils::genericPathToUtf8(root.filename());
+        item.stdlib = baseName == "stdlib" || (!stdlibEnv.empty() && root == stdlibEnv);
+        // Every standard-library root is named `stdlib`, whichever of the search-order positions
+        // carries it: the install's own root and a copy another run was pointed at are the same
+        // root to a record, and the number of roots in front of one is a property of the run, not
+        // of the library. Any other root keeps its directory's name, numbered when two share it.
+        if (item.stdlib) {
+            item.label = "stdlib";
+        } else {
+            const int nth = ++nameCount[baseName];
+            item.label    = baseName + (nth > 1 ? "#" + std::to_string(nth) : "");
+        }
+        roots.push_back(std::move(item));
+    }
+    return roots;
+}
+
+/// A path under `root` as `path` relative to it, when it is one; `rel` is left holding it.
+bool relativeUnderRoot(
+    const std::filesystem::path &path, const std::filesystem::path &root,
+    std::filesystem::path &rel) {
+    rel = path.lexically_relative(root);
+    if (rel.empty() || rel == ".") {
+        return false;
+    }
+    const std::filesystem::path first = *rel.begin();
+    return first != "..";
+}
+
+/// The path a unit's record writes for a module of its import closure. A standard-library module
+/// is named by its root's label and its path inside it, so every copy of the install names it the
+/// same way; any other module is named by its path relative to the unit's source file, so a user
+/// tree may be renamed or moved whole; a module the compiler carries without a path is `builtin`.
+/// The read side computes the same name from the unit's source file and the module it resolved,
+/// so the two compares are between names, not between the directories the two runs happened to sit
+/// in. An absolute path is only written for a module on another drive, which no relative name can
+/// reach.
+std::string cacheRecordPathOf(
+    const std::vector<CachePathRoot> &roots, const std::string &unitPath,
+    const std::string &modulePath) {
+    namespace fs = std::filesystem;
+    if (modulePath.empty()) {
+        return "builtin";
+    }
+    const fs::path module = fs::absolute(camel::utils::pathFromUtf8(modulePath)).lexically_normal();
+    for (const CachePathRoot &root : roots) {
+        if (!root.stdlib) {
+            continue;
+        }
+        fs::path rel;
+        if (relativeUnderRoot(module, fs::path(camel::utils::pathFromUtf8(root.path)), rel)) {
+            return root.label + ":" + camel::utils::genericPathToUtf8(rel);
+        }
+    }
+    if (!unitPath.empty()) {
+        const fs::path unit = fs::absolute(camel::utils::pathFromUtf8(unitPath)).lexically_normal();
+        const fs::path rel  = module.lexically_relative(unit.parent_path());
+        if (!rel.empty()) {
+            return "unit:" + camel::utils::genericPathToUtf8(rel);
+        }
+    }
+    return "abs:" + camel::utils::genericPathToUtf8(module);
+}
+} // namespace
+
 bool Builder::importsClosureOf(const ModuleUnit &unit, std::vector<ImportClosureRow> &rows) const {
     rows.clear();
     // A unit's key names every unit whose interface its compile can depend on, not only the units
@@ -1200,6 +1311,9 @@ bool Builder::importsClosureOf(const ModuleUnit &unit, std::vector<ImportClosure
     // against. Every unit in that closure must have its interface and arrangement facts
     // fingerprinted before this unit's key can be computed; a closure member that has none yet
     // leaves the key unavailable and the unit compiles from its source.
+    const std::vector<CachePathRoot> pathRoots =
+        context_ != nullptr ? cachePathRootsOf(*context_) : std::vector<CachePathRoot>{};
+    const std::string unitPath = unit.module != nullptr ? unit.module->path() : std::string();
     std::vector<const camel::core::module::Module *> pending;
     std::unordered_set<const camel::core::module::Module *> visited;
     const auto enqueue = [&](const camel::core::module::Module *module) {
@@ -1226,7 +1340,7 @@ bool Builder::importsClosureOf(const ModuleUnit &unit, std::vector<ImportClosure
             }
             rows.push_back(
                 {module->name(),
-                 module->path(),
+                 cacheRecordPathOf(pathRoots, unitPath, module->path()),
                  found->second.interfaceFingerprint,
                  found->second.arrangementFingerprint});
             for (const camel::core::module::Module *dependency : module->dependencyModules()) {
@@ -1236,11 +1350,8 @@ bool Builder::importsClosureOf(const ModuleUnit &unit, std::vector<ImportClosure
             // A module the compiler is built with, not one of this program's units: its identity
             // is the module's, and the compiler's build fingerprint already covers the binary that
             // carries it and the modules it imports in turn.
-            rows.push_back(
-                {module->name(),
-                 module->path(),
-                 "module:" + module->name() + ":" + module->path(),
-                 {}});
+            const std::string path = cacheRecordPathOf(pathRoots, unitPath, module->path());
+            rows.push_back({module->name(), path, "module:" + module->name() + ":" + path, {}});
         }
     }
     std::sort(rows.begin(), rows.end(), [](const ImportClosureRow &a, const ImportClosureRow &b) {
@@ -1289,6 +1400,31 @@ std::string hexTextOf(std::string_view bytes) {
         out[2 * i + 1]   = digits[value & 0x0f];
     }
     return out;
+}
+
+// The facts an interface fingerprint text is built from, split back out: `<length>:<fact>;`.
+// Read only to name the first facts that differ when a settled interface is not the record's.
+std::vector<std::string> fingerprintFactsOf(const std::string &text) {
+    std::vector<std::string> facts;
+    std::size_t at = 0;
+    while (at < text.size()) {
+        const std::size_t colon = text.find(':', at);
+        if (colon == std::string::npos || colon == at) {
+            break;
+        }
+        std::size_t length = 0;
+        try {
+            length = static_cast<std::size_t>(std::stoul(text.substr(at, colon - at)));
+        } catch (...) {
+            break;
+        }
+        if (colon + 1 + length > text.size()) {
+            break;
+        }
+        facts.push_back(text.substr(colon + 1, length));
+        at = colon + 1 + length + 1;
+    }
+    return facts;
 }
 
 } // namespace
@@ -2602,7 +2738,14 @@ bool parseCatalogueSlices(
             asts.push_back(std::move(ast));
         }
         if (diagnostics->hasErrors() || asts.size() != sliceList.size()) {
-            miss("parse-errors", "the declaration slices did not parse");
+            std::string detail = "the declaration slices did not parse";
+            if (diagnostics->hasErrors()) {
+                const auto errors = diagnostics->errors();
+                if (!errors.empty()) {
+                    detail += ": " + errors.front()->name + ": " + errors.front()->message;
+                }
+            }
+            miss("parse-errors", detail);
             return false;
         }
     }
@@ -2610,6 +2753,86 @@ bool parseCatalogueSlices(
 }
 
 } // namespace
+
+std::string Builder::importsDriftDetail(
+    const ModuleUnit &unit, const camel::compile::cache::UnitRecord &record) const {
+    std::vector<ImportClosureRow> current;
+    if (!importsClosureOf(unit, current)) {
+        return "the closure is not available yet";
+    }
+    std::vector<ImportClosureRow> stored;
+    for (const std::string &line : record.importUnits) {
+        ImportClosureRow row;
+        if (!parseCatalogueClosureRow(
+                line,
+                row.name,
+                row.path,
+                row.interfaceKey,
+                row.arrangementKey)) {
+            return "the record's closure rows do not read back";
+        }
+        stored.push_back(std::move(row));
+    }
+    const auto before = [](const ImportClosureRow &left, const ImportClosureRow &right) {
+        if (left.name != right.name) {
+            return left.name < right.name;
+        }
+        if (left.interfaceKey != right.interfaceKey) {
+            return left.interfaceKey < right.interfaceKey;
+        }
+        return left.arrangementKey < right.arrangementKey;
+    };
+    std::sort(current.begin(), current.end(), before);
+    std::sort(stored.begin(), stored.end(), before);
+    const auto shortOf = [](const std::string &text) {
+        constexpr std::size_t shown = 28;
+        return text.size() > shown ? text.substr(0, shown) + "..." : text;
+    };
+    std::string drift;
+    const auto add = [&drift](const std::string &text) {
+        if (!drift.empty()) {
+            drift += "; ";
+        }
+        drift += text;
+    };
+    // The rows are sorted by name, then by the keys, and a unit's closure names each module once:
+    // walking both lists by name names what was added, what is gone and which key of a member the
+    // read now computes differently from the row its record kept.
+    std::size_t now = 0;
+    std::size_t was = 0;
+    while (now < current.size() || was < stored.size()) {
+        if (was == stored.size() ||
+            (now < current.size() && current[now].name < stored[was].name)) {
+            add("'" + current[now].name + "' is in the closure now and not in the record");
+            ++now;
+        } else if (now == current.size() || stored[was].name < current[now].name) {
+            add("'" + stored[was].name + "' is in the record and not in the closure now");
+            ++was;
+        } else {
+            if (current[now].path != stored[was].path ||
+                current[now].interfaceKey != stored[was].interfaceKey ||
+                current[now].arrangementKey != stored[was].arrangementKey) {
+                std::string row = "'" + current[now].name + "'";
+                if (current[now].path != stored[was].path) {
+                    row +=
+                        " path " + shortOf(stored[was].path) + " -> " + shortOf(current[now].path);
+                }
+                if (current[now].interfaceKey != stored[was].interfaceKey) {
+                    row += " interface " + shortOf(stored[was].interfaceKey) + " -> " +
+                           shortOf(current[now].interfaceKey);
+                }
+                if (current[now].arrangementKey != stored[was].arrangementKey) {
+                    row += " arrangement " + shortOf(stored[was].arrangementKey) + " -> " +
+                           shortOf(current[now].arrangementKey);
+                }
+                add(row);
+            }
+            ++now;
+            ++was;
+        }
+    }
+    return drift;
+}
 
 bool Builder::takeContextUnitBodyHit(ModuleUnit &unit) {
     if (program_ == nullptr || context_ == nullptr || unit.module == nullptr ||
@@ -5224,14 +5447,23 @@ bool Builder::declareUnitFromCatalogueFacts(
         record.interfaceFingerprint.empty()) {
         return decline("the record carries no declaration facts", "no-record");
     }
-    if (!record.warnings.empty()) {
-        return decline("the record carries warnings", "warnings");
-    }
     // The record's one verdict (see `recordProblem`): the rows, the type table and the fingerprints
     // were judged when the record was first read in, and a record that failed it is no record this
     // read takes, whether its rows would have read back or not.
     if (const std::string &problem = recordVerdict(*module, reading); !problem.empty()) {
         return decline(problem, "record");
+    }
+    // The warnings the compile wrote are the documents its diagnostics were (see
+    // `warningsToReplay`). One this build cannot read is a field the record cannot state, and the
+    // unit is declared from its source; the warnings a record does carry are replayed when its
+    // declarations are taken.
+    for (const std::string &document : record.warnings) {
+        camel::core::error::Diagnostic warning;
+        if (!camel::compile::cache::decodeWarningDocument(document, warning)) {
+            return decline(
+                "a recorded warning is not a document this build can replay",
+                "warnings");
+        }
     }
     UnitInterface declared;
     std::string why;
@@ -6357,6 +6589,13 @@ bool Builder::declareUnitFromCatalogueFacts(
     }
     declareModule(module, *built, user->diagnostics());
     tree = std::move(built);
+    // The unit's declarations are the record's facts; the warnings the same compile wrote are
+    // replayed here so this run reports what a compile from source would have reported. The body
+    // read of the same unit sees the flag and does not add the documents a second time.
+    if (const auto slot = program_->units_.find(module.get());
+        slot != program_->units_.end() && slot->second != nullptr) {
+        replayRecordWarnings(*slot->second, record);
+    }
     if (pendingRowCountKept != 0) {
         CAMEL_LOG_INFO_S(
             "Module",
@@ -6605,6 +6844,8 @@ bool Builder::prepareCatalogueImports(
     // agree, and the interface and arrangement fingerprints keyed on are that record's.
     std::vector<ImportClosureRow> current;
     {
+        const std::vector<CachePathRoot> pathRoots = cachePathRootsOf(*context_);
+        const std::string unitPath = module != nullptr ? module->path() : std::string();
         std::vector<const camel::core::module::Module *> pending;
         std::unordered_set<const camel::core::module::Module *> visited;
         const auto enqueue = [&](const camel::core::module::Module *member) {
@@ -6632,7 +6873,7 @@ bool Builder::prepareCatalogueImports(
                     known->second.arrangementReady) {
                     current.push_back(
                         {member->name(),
-                         member->path(),
+                         cacheRecordPathOf(pathRoots, unitPath, member->path()),
                          known->second.interfaceFingerprint,
                          known->second.arrangementFingerprint});
                     for (const camel::core::module::Module *dependency :
@@ -6651,16 +6892,18 @@ bool Builder::prepareCatalogueImports(
                 if (unit != program_->units_.end()) {
                     return false;
                 }
+                const std::string memberPath =
+                    cacheRecordPathOf(pathRoots, unitPath, member->path());
                 current.push_back(
                     {member->name(),
-                     member->path(),
-                     "module:" + member->name() + ":" + member->path(),
+                     memberPath,
+                     "module:" + member->name() + ":" + memberPath,
                      {}});
                 continue;
             }
             current.push_back(
                 {member->name(),
-                 member->path(),
+                 cacheRecordPathOf(pathRoots, unitPath, member->path()),
                  memberReading.record.interfaceFingerprint,
                  arrangementFingerprintOf(memberReading.record.effects)});
             for (const camel::core::module::Module *dependency : member->dependencyModules()) {
@@ -6816,6 +7059,33 @@ std::vector<compile_graph_ptr_t> Builder::declaredFunctionGraphsOf(const ModuleU
     return graphs;
 }
 
+bool Builder::replayRecordWarnings(
+    ModuleUnit &unit, const camel::compile::cache::UnitRecord &record) {
+    if (record.warnings.empty()) {
+        return true;
+    }
+    auto &info = program_->cacheUnits_[&unit];
+    if (info.warningsReplayed) {
+        return true;
+    }
+    std::vector<camel::core::error::Diagnostic> warnings;
+    warnings.reserve(record.warnings.size());
+    for (const std::string &document : record.warnings) {
+        camel::core::error::Diagnostic warning;
+        if (!camel::compile::cache::decodeWarningDocument(document, warning)) {
+            return false;
+        }
+        warnings.push_back(std::move(warning));
+    }
+    if (unit.diags != nullptr) {
+        for (camel::core::error::Diagnostic &warning : warnings) {
+            unit.diags->add(std::move(warning));
+        }
+    }
+    info.warningsReplayed = true;
+    return true;
+}
+
 bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     if (program_ == nullptr || context_ == nullptr || unit.module == nullptr) {
         return false;
@@ -6849,23 +7119,52 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     // for a body, and no read that needs one takes it.
     const bool preludeUnit    = context_->preludeModule().get() == unit.module.get();
     const bool ambientPrelude = preludeUnit && info.declaredFromCatalogue;
-    if ((reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit &&
-         reading.outcome != camel::compile::cache::UnitCacheOutcome::RecordOnly) ||
-        !reading.recordPresent || (!reading.bodyPresent && !ambientPrelude)) {
+    const auto declined       = [&](const std::string &why) {
+        CAMEL_LOG_INFO_S(
+            "Module",
+            "Module '{}' is not read from its declaration record: {}.",
+            unit.module->name(),
+            why);
         return false;
+    };
+    if (reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit &&
+        reading.outcome != camel::compile::cache::UnitCacheOutcome::RecordOnly) {
+        std::string detail = reading.detail;
+        if (reading.recordPresent && detail == "an imported unit's interface moved") {
+            if (const std::string drift = importsDriftDetail(unit, reading.record);
+                !drift.empty()) {
+                detail += " (" + drift + ")";
+            }
+        }
+        if (reading.recordPresent ||
+            reading.outcome != camel::compile::cache::UnitCacheOutcome::NoFile) {
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not read from its declaration record: {} ({}).",
+                unit.module->name(),
+                camel::compile::cache::outcomeName(reading.outcome),
+                detail);
+        }
+        return false;
+    }
+    if (!reading.recordPresent) {
+        return declined("the container carries no record");
+    }
+    if (!reading.bodyPresent && !ambientPrelude) {
+        return declined("the record carries no body and the unit is not the ambient prelude");
     }
     const camel::compile::cache::UnitRecord &record = reading.record;
     // The record's one verdict: a record that failed it answers no declaration read either, and
     // the unit is declared from its source and its body read misses the record on the same ground.
     if (const std::string &problem = recordVerdict(*unit.module, reading); !problem.empty()) {
-        return false;
+        return declined(problem);
     }
     // The rules the module declares were filed with its declarations, and the record carries
     // them by identity: a record that lists a rule the module does not declare as it describes
     // it, or lacks one it declares, is no answer for the declarations. Nothing is taken and the
     // source build repeats the declaration and files the rules again.
     if (const std::string ruleWhy = ruleRecordDetail(unit, record); !ruleWhy.empty()) {
-        return false;
+        return declined("the record's rules are not the module's: " + ruleWhy);
     }
     // The ambient prelude declared from its record's catalogue rows: the rows are its declarations
     // (the declared interface derived from them is checked against the record's below), its
@@ -6877,12 +7176,12 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     // declarations, and the body a caller needs is built from them where the function is called.
     // Only a record whose body carries no graph is answered here. A unit whose function graphs
     // are in the record is read at its build, when the units it imports have been built.
-    if ((!reading.body.graphs.empty() && !ambientPrelude) || !record.warnings.empty()) {
-        return false;
+    if (!reading.body.graphs.empty() && !ambientPrelude) {
+        return declined("the record carries a body; the unit's graphs are read at its build");
     }
     if (record.declaredInterfaceFingerprint != info.declaredInterfaceFingerprint ||
         record.declaredInterface != info.declaredInterfaceBytes) {
-        return false;
+        return declined("the declarations this run made are not the record's");
     }
     const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
     const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(unit);
@@ -6893,7 +7192,15 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     // no effect summary to a graph either: its function rows are read from their text.
     if (!ambientPrelude && record.hasBody &&
         (owned.size() != declared.size() || record.effects.size() != declared.size())) {
-        return false;
+        return declined("the record's effect rows do not match the unit's declared graphs");
+    }
+    // The ambient prelude's record carries the effect rows of the bodies the writer built; this
+    // read builds none of the prelude's bodies, so those rows are the record's settled facts and
+    // are not compared with the declared stubs. Each declared graph and its exit type are still
+    // checked below.
+    const bool compareEffects = !ambientPrelude && record.hasBody;
+    if (ambientPrelude && record.hasBody && record.effects.size() != declared.size()) {
+        return declined("the record's effect rows do not match the prelude's declared graphs");
     }
     // The effect each declared graph has now, from its declaration alone, is the one the record
     // holds for it: a unit whose declared graphs its body built would differ, and its record is
@@ -6908,11 +7215,11 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
             }
         }
         if (graph == nullptr) {
-            return false;
+            return declined("a declared function graph is not built in this run");
         }
         const camel::core::type::FunctionType *type = graph->funcType();
         if (type == nullptr) {
-            return false;
+            return declined("a declared function graph has no signature");
         }
         camel::compile::cache::UnitGraphEffect effect;
         effect.localId = static_cast<std::uint32_t>(i);
@@ -6921,10 +7228,13 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
                 type->resources(),
                 effect.resources,
                 resourceDetail)) {
-            return false;
+            return declined("a declared function graph's resources cannot be encoded");
         }
         if (exitMangleOf(type) != info.declaredExitMangles[i]) {
-            return false;
+            return declined("a declared function graph's exit type moved");
+        }
+        if (!compareEffects) {
+            continue;
         }
         effect.signature = type->closed()->toString();
         effect.freelyArranged =
@@ -6934,7 +7244,35 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
             recorded.freelyArranged != effect.freelyArranged || recorded.exitTypeChanged ||
             !recorded.exitType.empty() || recorded.signature != effect.signature ||
             recorded.resources != effect.resources) {
-            return false;
+            const auto cut = [](const std::string &text) {
+                return text.size() > 80 ? text.substr(0, 80) + "..." : text;
+            };
+            std::string detail = "graph " + std::to_string(i) + ":";
+            if (recorded.localId != effect.localId) {
+                detail += " localId " + std::to_string(recorded.localId) + "/" +
+                          std::to_string(effect.localId);
+            }
+            if (recorded.freelyArranged != effect.freelyArranged) {
+                detail += std::string(" freelyArranged ") +
+                          (recorded.freelyArranged ? "true" : "false") + "/" +
+                          (effect.freelyArranged ? "true" : "false");
+            }
+            if (recorded.exitTypeChanged) {
+                detail += " exitTypeChanged true";
+            }
+            if (!recorded.exitType.empty()) {
+                detail += " exitType '" + cut(recorded.exitType) + "'";
+            }
+            if (recorded.signature != effect.signature) {
+                detail +=
+                    " signature '" + cut(recorded.signature) + "'/'" + cut(effect.signature) + "'";
+            }
+            if (recorded.resources != effect.resources) {
+                detail += " resources differ";
+            }
+            return declined(
+                "the record's effect row of a declared graph is not the one this build states (" +
+                detail + ")");
         }
     }
     if (!ambientPrelude) {
@@ -6946,7 +7284,7 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
                 declared,
                 settled,
                 detail)) {
-            return false;
+            return declined("the settled interface cannot be built: " + detail);
         }
         // A unit whose declared graphs the record carries no body for (the ambient prelude): the
         // settled interface holds the function facts of those graphs, read from the declared graphs
@@ -6954,7 +7292,7 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
         if (!declared.empty()) {
             const std::vector<compile_graph_ptr_t> declaredGraphs = declaredFunctionGraphsOf(unit);
             if (declaredGraphs.size() != declared.size()) {
-                return false;
+                return declined("a declared function graph is not owned by the unit");
             }
             functionInterfaceFacts(
                 unit,
@@ -6964,12 +7302,87 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
                 settled.declarations.rows,
                 settled.declarations.inferred);
         }
-        if (camel::compile::cache::interfaceFingerprintOf(settled) != record.interfaceFingerprint) {
-            return false;
+        // A unit declared from its record states its templates in the record's declaration
+        // surface: its generic rows may stand pending, so the tree has registered no template of
+        // them yet, and the settled interface takes the record's templates -- the declarations
+        // themselves are the record's.
+        if (info.declaredFromCatalogue) {
+            camel::compile::cache::UnitInterface declaredRecord;
+            std::string decodeWhy;
+            if (!camel::compile::cache::decodeUnitInterface(
+                    record.declaredInterface,
+                    declaredRecord,
+                    decodeWhy)) {
+                return declined("the record's declared interface does not read back: " + decodeWhy);
+            }
+            settled.templates = declaredRecord.templates;
+        }
+        const std::string settledFingerprint =
+            camel::compile::cache::interfaceFingerprintOf(settled);
+        if (settledFingerprint != record.interfaceFingerprint) {
+            const auto cut = [](const std::string &text) {
+                return text.size() > 110 ? text.substr(0, 110) + "..." : text;
+            };
+            std::string detail = "settled " + std::to_string(settled.entries.size()) +
+                                 " entries, " + std::to_string(settled.templates.size()) +
+                                 " templates, " + std::to_string(settled.declarations.rows.size()) +
+                                 " rows, " + std::to_string(settled.declarations.inferred.size()) +
+                                 " inferred, " + settledFingerprint + " vs record " +
+                                 record.interfaceFingerprint;
+            camel::compile::cache::UnitInterface declaredIface;
+            std::string decodeWhy;
+            if (camel::compile::cache::decodeUnitInterface(
+                    record.declaredInterface,
+                    declaredIface,
+                    decodeWhy)) {
+                const std::vector<std::string> declaredFacts = fingerprintFactsOf(
+                    camel::compile::cache::interfaceFingerprintText(declaredIface));
+                const std::vector<std::string> settledFacts =
+                    fingerprintFactsOf(camel::compile::cache::interfaceFingerprintText(settled));
+                const std::unordered_set<std::string> declaredSet(
+                    declaredFacts.begin(),
+                    declaredFacts.end());
+                const std::unordered_set<std::string> settledSet(
+                    settledFacts.begin(),
+                    settledFacts.end());
+                std::string onlySettled;
+                std::string onlyDeclared;
+                std::size_t shownSettled  = 0;
+                std::size_t shownDeclared = 0;
+                for (const std::string &fact : settledFacts) {
+                    if (declaredSet.contains(fact)) {
+                        continue;
+                    }
+                    if (shownSettled < 2) {
+                        onlySettled += (onlySettled.empty() ? "" : " | ") + cut(fact);
+                    }
+                    ++shownSettled;
+                }
+                for (const std::string &fact : declaredFacts) {
+                    if (settledSet.contains(fact)) {
+                        continue;
+                    }
+                    if (shownDeclared < 2) {
+                        onlyDeclared += (onlyDeclared.empty() ? "" : " | ") + cut(fact);
+                    }
+                    ++shownDeclared;
+                }
+                detail += "; declared " + std::to_string(declaredIface.entries.size()) +
+                          " entries, " + std::to_string(declaredIface.templates.size()) +
+                          " templates, " + std::to_string(declaredIface.declarations.rows.size()) +
+                          " rows, " + std::to_string(declaredIface.declarations.inferred.size()) +
+                          " inferred; only settled(" + std::to_string(shownSettled) +
+                          "): " + (onlySettled.empty() ? "none" : onlySettled) +
+                          "; only declared(" + std::to_string(shownDeclared) +
+                          "): " + (onlyDeclared.empty() ? "none" : onlyDeclared);
+            } else {
+                detail += "; declared interface undecodable: " + decodeWhy;
+            }
+            return declined("the settled interface is not the record's (" + detail + ")");
         }
     }
     if (declared.empty() && reading.body.interfaceBytes.empty()) {
-        return false;
+        return declined("the unit declares nothing and the record's body states no interface");
     }
     reading.declarations = "decls=" + std::to_string(info.declarationsParsed) + "/" +
                            std::to_string(info.declarationsTotal);
@@ -6998,6 +7411,10 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     info.interfaceReady         = true;
     info.graphShape             = true;
     info.hit                    = true;
+    // Declarations taken on their own (a declaration-only record or the ambient prelude) bring
+    // the record's warnings with them, the same way a body hit replays its own: the record was
+    // written for declarations this run reports as a compile from source would.
+    replayRecordWarnings(unit, record);
     // The ambient prelude's body is never taken: its record's graphs are the declaration stubs
     // of the same declarations, and its functions are built from the declarations on demand.
     info.loaded                 = ambientPrelude || !declared.empty();
@@ -7151,6 +7568,30 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
     keys.graphFormatVersion = camel::compile::cache::graphFormatVersion();
     reading                 = camel::compile::cache::readUnitCache(keys, &unitCacheImages());
     info.keys               = keys;
+    // An imports key that moved is one hash to the read; the rows it is written over name the
+    // member that moved and which of its keys did, so the miss row states it.
+    if (reading.recordPresent &&
+        reading.outcome == camel::compile::cache::UnitCacheOutcome::KeyMismatch &&
+        reading.detail == "an imported unit's interface moved") {
+        if (const std::string drift = importsDriftDetail(unit, reading.record); !drift.empty()) {
+            reading.detail += " (" + drift + ")";
+        }
+    } else if (
+        reading.outcome == camel::compile::cache::UnitCacheOutcome::KeyMismatch &&
+        reading.detail == "an imported unit's interface moved") {
+        // A key mismatch answers before the record is decoded, so the closure rows are read from
+        // the container without its imports key: the same read the declaration made.
+        camel::compile::cache::UnitCacheKeys driftKeys = keys;
+        driftKeys.importsFingerprint.clear();
+        const camel::compile::cache::UnitCacheReading withRecord =
+            camel::compile::cache::readUnitCacheBeforeImports(driftKeys, &unitCacheImages());
+        if (withRecord.recordPresent) {
+            if (const std::string drift = importsDriftDetail(unit, withRecord.record);
+                !drift.empty()) {
+                reading.detail += " (" + drift + ")";
+            }
+        }
+    }
     // The rules a record lists are read before the record's rules are checked against the
     // module's: the check reads the module's rule heads, and a rule whose row the record leaves to
     // its text states its head only when the row is read. The rule's family of rows is read with
@@ -7398,11 +7839,15 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
             // A hit says what the compile that filled the cache said: the warnings the record
             // carries go back into the unit's diagnostics as the diagnostics they were, so the
             // warning policy and the report format of this run apply to them exactly as they do
-            // to a unit compiled from its source.
-            if (unit.diags != nullptr) {
-                for (camel::core::error::Diagnostic &warning : replayedWarnings) {
-                    unit.diags->add(std::move(warning));
+            // to a unit compiled from its source. A unit whose declarations were already taken
+            // from the record had them replayed there; the flag keeps them to one report.
+            if (!info.warningsReplayed) {
+                if (unit.diags != nullptr) {
+                    for (camel::core::error::Diagnostic &warning : replayedWarnings) {
+                        unit.diags->add(std::move(warning));
+                    }
                 }
+                info.warningsReplayed = true;
             }
             // The unit's function graphs are in the body, not in the draft: a caller that names one
             // must not build its body from the source tree when it reaches for a function node.

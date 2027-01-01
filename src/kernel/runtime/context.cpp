@@ -1156,11 +1156,18 @@ const Context::IdentityPaths &Context::identityPaths() const {
         const bool isStdlib =
             rootName == "stdlib" ||
             (!paths.stdlibEnv.empty() && root == camel::utils::pathFromUtf8(paths.stdlibEnv));
-        const std::string baseLabel = isStdlib ? "stdlib" : rootName;
-        const std::size_t count     = ++labelCounts[baseLabel];
-        std::string label           = baseLabel;
-        if (count > 1) {
-            label += "#" + std::to_string(count);
+        // The standard library is one name wherever it is found: the install's own root and a copy
+        // an install was pointed at are the same library, and the number of roots a run searches
+        // before the one that holds a module is a property of the run, not of the module. Any
+        // other root keeps its directory's name, numbered when two of them share one.
+        std::string label = rootName;
+        if (isStdlib) {
+            label = "stdlib";
+        } else {
+            const std::size_t count = ++labelCounts[rootName];
+            if (count > 1) {
+                label += "#" + std::to_string(count);
+            }
         }
         paths.roots.push_back(IdentityRoot{camel::utils::pathToUtf8(root), label, isStdlib});
     }
