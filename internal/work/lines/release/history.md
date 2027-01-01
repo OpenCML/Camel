@@ -727,3 +727,7 @@
 ## 2027-01-02T01:58+08:00 批二十一 = 8 条（加 1444）；1440 段一 → 批二十二
 - 批二十一：1391、1398、1399、1401+1413、1299、1422、1411、1444；等 1411 读数齐即起；1440 段一落批二十二（不占 21 名额）；1445（乙）未齐 → 批二十二。
 - 434 重起 job `20270101-151818-8dbcd017` 跑中（23:18 起，pin `8dbcd017ff`）；`46ada` 50× 同签名红 2/50 → 可认领 1438、不拦发布。
+## 2027-01-02T02:00+08:00 seat-1：46ada 安装 retain-promotion（keep=3）；host-slots self-test `21 checks, 0 failed`
+- `host-slots.sh retain-promotion 46ada71aec… /home/zjwei/retained/merge-seat-1-3550450849/latest 3` → `retained/promotion/` 三份均在：`46ada71aec9e…`（develop 对照）、`47e4f889e9…`（434）、`650fb5acd4…`（433）；keep=3 为不挤掉 433/434 的、默认 2 会收走 650fb5。
+- `-Check host-slots`（树 `8dbcd017ff`，run `20270101_231914_44756_pvf5`）：**`selftest: 21 checks, 0 failed`**（exit 0；含"promotion installs are kept by revision, the newest two…"与"making room lets go of the oldest retained install first…"）；日志 `D:\Temp\merge-seat-1\self-test-host-slots.log`。该趟在 host 上顺带用 `8dbcd017ff` 重编了 merge-seat-1 槽树（184.4s），46ada 安装已独立收在 `retained/promotion/46ada…`。
+- 434 跑中（23:18 起，预计 ~23:36 verdict）。

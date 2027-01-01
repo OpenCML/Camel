@@ -585,3 +585,7 @@
 - **1434**（fact-query）：D-0101-62 两处（`callCalleeIsCarriedWithParameter`、`liftedClosureAt`/`split_loop_cut.cpp liftedFromRecursion`）在 1434 基 `33d8770002` 不存在（1401/1413 未落）→ 不搬、1434 继续 ①②③+④；**开卡 1458**（architecture，1401/1413 落点后/整合时指派改问同一读者）。
 ## 2027-01-02T01:50+08:00 D-0101-80：1431 旧底红裁与 `modules.resources::core` 口径
 - 1431 旧底（`33d8770002`，1370 落地前）10 红：9 条 432 红表、`modules.resources::core` 432 PASS；434 整趟（`8dbcd017ff`）`modules.resources::core` 没红 → **换到现尖必须绿，还红即 1431 引入、要修**；其余 9 按旧底既有。1431 批二十三+，到点 rebase 重取 `-Changed`+点名+两基线。第二笔按 D-0101-76 设计照做。
+## 2027-01-02T02:00+08:00 1440 段一交回 `1eb1d52052`（底 1411 尖 `70cb13209b`；批二十二）；c1b 转 1453
+- 枝 `lane/C-1216-1440-graph-edit-reverse` 尖 **`1eb1d52052`**，基 **`70cb13209b`**（=1411 换底后尖；不能在 `1ae3aeba15` 上 build——缺 `graph_session.h`，1440 依赖 1411，故叠 1411 后进批 22）。改动：`autodiff/rules.cpp` 2/2（`draft_session.h`→`graph_session.h`、`GraphDraftGroup closure`→`GraphBuildSession closure`）；`transforms/reverse_loop.h` 10/12（去 draft 头、`transaction.edit()`→`edit`、`draft.`→`edit.`）；`git diff --numstat 70cb..HEAD` 仅两文件。p6：draft-type 词 0；`GraphBuildSession` 余 1 处是 session 调用（允许）。
+- 读数（tip `1eb1d52052`，二进制 sha256 da1c65ecfc1a）：`rules_quant` run `20270101_231900_40440_bkmd` 11=6/0/5（nvm 未选 5），6 条点名全 PASS；`vjp_loop` run `20270101_232048_8228_gzei` 159=4/0/155，`vjp_loop.rounds_are_undone_in_reverse.nvm`、`vjp_loop_gradient.fvm/.jit/.prl` 4/4 PASS；树净。
+- 卡 1440 仍开：transpose 等 1457（§2 动作），1457 落点后 c1b 回来做；c1b 现转 **1453**（从 `28b2ca9b3d` 起，待 1436 落点 rebase 掉 cherry-pick）。
