@@ -197,3 +197,13 @@ done = "覆盖例与规格写清；裁后清（tail-recursion/自递归例仍绿
 id = "C-1216-1402"
 do = "1373 原形状本就不切：loop 在分支外、只在臂内被读，loopsBehind 按 region 跳过、armOutsideOf 遇 Loop 跳过，两处都不计划它。核规格它该不该切；该切→修并补例，不该切→写明依据并记。"
 done = "规格依据；该切→四后端绿+例；不该切→写明；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1404"
+do = "1283 ONNX 导出三处给错（433 前必修）：①收集循环走终态支须核追加值=本轮元素且无 while/提前结束；②空判定 for+while 相或（现漏轮数 0：xs 空时 last_or<-1> 得 0 应 -1）；③终态取 last 空序列须失败/按名拒（last_or 无碍）。三处各先写例看红。"
+done = "三处各一例先红后绿；四后端读数；证伪的回读数；规则29/30；-Changed 对届时表 NEW 0；guards/AST/traces；树净/底尖/merge-tree；修不及先撤 exporter 部分并报我。"
+
+[[card]]
+id = "C-1216-1405"
+do = "1235 副作用定序四件：④layRegionWriteEdges/settleEffects/orderEffectsOnOneResource 只走 groups 丢 prelude → prelude 及只经它导入的模块作最先一组进 groups；⑤类别写支不查 writes 星号表 → 同具名支；⑥组内边发布边记缓存 → 先全组发布再逐个记录；⑦卡不关：推断仍在建图器写清。"
+done = "④⑤各先例看红再绿；⑥改发布/记录顺序并知会 1370；⑦卡面写清余下段并收回净增行；规则29/30；-Changed 对届时表 NEW 0；guards/AST/traces；树净/底尖/merge-tree；修不及先撤 1235 那笔并报我。"
