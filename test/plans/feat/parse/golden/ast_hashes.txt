@@ -2983,6 +2983,7 @@ f39a1c6bd5a6afb7 ok test/cases/compile/transforms/rsqrt_gradient_both_legs.cml
 0e73b848f5cc7ea1 ok test/cases/compile/transforms/same_name_callees.cml
 e4e7b89cab3769ee ok test/cases/compile/transforms/scalar_extremum_gradient.cml
 b7873fd1b314fc9d ok test/cases/compile/transforms/scalar_extremum_library.cml
+6643cd4ae586982a ok test/cases/compile/transforms/self_passed_function_recursion.cml
 37e2204388433c99 ok test/cases/compile/transforms/sigmoid_gradient_of_a_stated_shape.cml
 9a2dd326127d6a6c ok test/cases/compile/transforms/sigmoid_gradient_through_the_engine.cml
 568f98a690a7a26c ok test/cases/compile/transforms/sigmoid_gradient_through_the_library.cml
@@ -3024,6 +3025,7 @@ a925f1af87cc2ae7 ok test/cases/compile/transforms/struct_member_by_index.cml
 e8132e6f2f7ee851 ok test/cases/compile/transforms/sum_axis_in_a_training_step.cml
 a97232a572e4eea1 ok test/cases/compile/transforms/sum_axis_lane_derivative.cml
 8195523e2ab286cc ok test/cases/compile/transforms/tail_recursion_branch_gradient.cml
+6c531712317ebeb2 ok test/cases/compile/transforms/tail_recursion_function_value_loop_call.cml
 197139d788e59ffa ok test/cases/compile/transforms/tail_recursion_scalar_gradient.cml
 f13b0e60486460b9 ok test/cases/compile/transforms/tail_recursion_tensor_gradient.cml
 60aa9f19e0349e74 ok test/cases/compile/transforms/tangent_of_a_pack_keeps_every_parameter.cml
@@ -3090,6 +3092,7 @@ d8350dd83878e910 ok test/cases/compile/transforms/transpose_tuple_nested.cml
 03799a6af40db368 ok test/cases/compile/transforms/transpose_unread_parameter_answers_zero.cml
 9e4d7866e7710845 ok test/cases/compile/transforms/transpose_unread_parameters.cml
 880fc4527fcc3d98 ok test/cases/compile/transforms/transpose_unread_state_answers_zero.cml
+8da204d2a00c5098 ok test/cases/compile/transforms/tuple_passed_function_call.cml
 600fc260652fb65f ok test/cases/compile/transforms/unread_parameter_zero_after_keepdims.cml
 af3342da4163d4a4 ok test/cases/compile/transforms/value_call_with_a_function_parameter.cml
 fb16d36de9b92630 ok test/cases/compile/transforms/var_parameter_is_refused_by_name.cml
