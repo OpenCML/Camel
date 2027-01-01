@@ -230,6 +230,6 @@ after = ["C-1216-1451"]
 
 [[card]]
 id = "C-1216-1466"
-do = "CI 独有红 2 条（宿主 436 PASS、12-30 CI 已红；不设闸）：atomic.nested_through_a_function_value_faults（linux+win；期望 exit1 实 exit0；疑工作线程下 holdsAtomic 线程局部不见外块，优先）+ model_run_mlp（linux；verify 把 onnx 警告行当第 6 个数）。"
-done = "两条根因分明（缺依赖/核数/真次序）；atomic 修好或按并发口径处理；model_run_mlp 归元层/verify 或按名拒；点名读数；guards/AST/traces；树净/底尖/merge-tree。"
+do = "CI 独有红 2 条（不设闸）：atomic.nested_through_a_function_value_faults（linux+win；期望 exit1 实 exit0；“在原子块里”用 thread_local，工作线程看不到外块，优先）+ model_run_mlp（linux；verify 把 stderr 的 onnx 警告行当第 6 个数）。"
+done = "atomic 修成\"在原子块里\"随派出活走（非 thread_local）+指定线程数稳定红例+四后端+同锁死锁例；model_run_mlp verify 只读 stdout、五读数不变；点名读数；guards/AST/traces；树净/底尖/merge-tree。"
 after = ["C-1216-1465"]
