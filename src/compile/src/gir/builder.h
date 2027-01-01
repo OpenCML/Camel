@@ -563,6 +563,12 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// program this context builds, the cache is in force from here: the records of the units
     /// the program imports are read before their source is parsed.
     void noteSourceRead(const camel::core::module::Module &module);
+    /// Notes that a module is being compiled as a program of its own (`compileAsProgram`), or that
+    /// that compile has returned. Such a program takes no body from a record at its build (see
+    /// `buildClosure`), so while it compiles a record whose functions are its facts cannot declare
+    /// the unit: the unit is declared from its source, where its functions have their bodies, as a
+    /// record that states none of its function facts is.
+    void noteOwnProgramCompiling(bool compiling);
     /// Notes that the cache declined to state `module`'s declarations, and at which stage: a key
     /// refused the container (`keymismatch`), the container could not be read or is not one this
     /// build reads (`unreadable`), the record's declaration facts declined (`facts`), or its
@@ -6802,6 +6808,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // library compiled afterwards, as a program of its own or into the program's tables,
         // reads its source as before.
         bool cacheEntryCompiling_ = false;
+        // A program of its own is being compiled (compileAsProgram): the build that follows reads
+        // no record, so a record whose functions are stated as facts cannot declare them its
+        // functions have no declaration text. The unit is declared from its source instead.
+        bool cacheOwnProgramCompiling_ = false;
         // Why a unit's declaration fell back to its source after the cache was asked, by the
         // stage that declined last (`cache.source.<why>`, cache.cn.md §4). Set by the declaration
         // readers and counted once when the source is read; a module no container answered for
@@ -7311,6 +7321,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     bool &cacheReadEnabled_                                = program_->cacheReadEnabled_;
     bool &cacheProgram_                                    = program_->cacheProgram_;
     bool &cacheEntryCompiling_                             = program_->cacheEntryCompiling_;
+    bool &cacheOwnProgramCompiling_                        = program_->cacheOwnProgramCompiling_;
 };
 
 } // namespace camel::compile::gir

@@ -61,6 +61,14 @@ class SourceModuleLoader {
     /// during it may be declared from its record is decided from this moment on.
     virtual void beginEntryProgram(const Module &module) { (void)module; }
 
+    /// Called when the module starts to compile as a program of its own (`compileAsProgram`) --
+    /// the entry module or a library's -- and again when that compile returns. Such a program's
+    /// build takes no body from a record (see `Builder::buildClosure`), so the modules its reading
+    /// reaches are declared from their sources: a record whose functions are its facts does not
+    /// declare them for a build that reads no body.
+    virtual void beginProgramOfItsOwn(const Module &module) { (void)module; }
+    virtual void endProgramOfItsOwn(const Module &module) { (void)module; }
+
     /// Reads the module's source into its parse tree. False when the file is not there or does
     /// not parse; the module's diagnostics say which.
     virtual bool readSource(UserDefinedModule &module) = 0;

@@ -1560,6 +1560,8 @@ void Builder::noteSourceRead(const camel::core::module::Module &module) {
     cacheEntryCompiling_ = true;
 }
 
+void Builder::noteOwnProgramCompiling(bool compiling) { cacheOwnProgramCompiling_ = compiling; }
+
 void Builder::noteCacheDecline(const camel::core::module::Module &module, std::string_view why) {
     if (program_ == nullptr || why.empty()) {
         return;
@@ -5747,6 +5749,17 @@ bool Builder::declareUnitFromCatalogueFacts(
                 break;
             }
         }
+    }
+    // A function whose row states its facts is declared from them, and its body is the record's:
+    // those functions have no declaration text to build bodies from. A record can declare a unit
+    // whose functions are its facts only when the program's build reads that body. A program of
+    // its own reads no record at its build (see `buildClosure`), so the unit is declared from its
+    // source, as it is when the record's facts are declined.
+    if (functionsFromFacts && cacheOwnProgramCompiling_) {
+        return decline(
+            "the record states its functions as facts, and a program of its own reads no body "
+            "from a record",
+            "body");
     }
     std::size_t functionRows = 0;
     // A row the record states no facts of is left pending: its declaration is read from the row's
