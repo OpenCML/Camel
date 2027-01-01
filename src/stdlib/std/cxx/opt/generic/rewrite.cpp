@@ -344,12 +344,18 @@ bool carriesObservedRunning(
 /// (an effect, a call, a computation that may fault) that its value is computed from, that nothing
 /// else reads. Reads by a node `alsoGoing` names do not count: they are about to go away as well
 /// (a dissolved branch and its join, the code of an arm that is not taken).
+///
+/// `places` names the statements `removed` follows in its block's chain (`keepThroughValue`'s
+/// chain place): a statement the chain ends at is read by nothing else, so removing it takes that
+/// read too, and the value its readers take is what keeps the statement before it running.
 std::vector<gc_node_ref_t> lastReadsGoingOut(
     const camel::runtime::GraphTransaction &transaction, gc_node_ref_t removed,
-    const std::function<bool(gc_node_ref_t)> &alsoGoing) {
+    const std::function<bool(gc_node_ref_t)> &alsoGoing, std::span<const gc_node_ref_t> places) {
     const auto &draft = transaction.graph();
     std::vector<gc_node_ref_t> lastRead;
-    for (gc_node_ref_t source : orderedSources(transaction, removed)) {
+    std::vector<gc_node_ref_t> sources = orderedSources(transaction, removed);
+    sources.insert(sources.end(), places.begin(), places.end());
+    for (gc_node_ref_t source : sources) {
         if (!draft.alive(source) || (alsoGoing && alsoGoing(source)) ||
             !carriesObservedRunning(transaction, source)) {
             continue;
@@ -385,7 +391,7 @@ bool holdsChainPlace(const camel::runtime::GraphTransaction &transaction, gc_nod
 }
 gc_node_ref_t keepThroughValue(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t removed, gc_node_ref_t value,
-    const std::function<bool(gc_node_ref_t)> &alsoGoing) {
+    const std::function<bool(gc_node_ref_t)> &alsoGoing, std::span<const gc_node_ref_t> places) {
     auto &draft = transaction.edit();
     // A value that is invalid is the removal with nothing in its place: the node going away is read
     // by no one, so there is no reader to hand the node's own wait to, and the keeper reads that
@@ -394,7 +400,7 @@ gc_node_ref_t keepThroughValue(
     if (carried && !draft.alive(value)) {
         return value;
     }
-    const auto lastRead = lastReadsGoingOut(transaction, removed, alsoGoing);
+    const auto lastRead = lastReadsGoingOut(transaction, removed, alsoGoing, places);
     if (lastRead.empty()) {
         return value;
     }
@@ -437,7 +443,15 @@ gc_node_ref_t keepThroughValue(
         }
         const gc_node_ref_t input[1] = {passed};
         draft.setNormInputs(node, input);
-        if (!draft.setSyncPredecessor(node, source)) {
+        // A chain place is the statement the removed node followed: the removed node is still its
+        // follower until it is erased below, so the keeper waits on it through a GATE's wait
+        // (`appendWait`) and not by taking the place in the chain (`setSyncPredecessor`), which a
+        // chain that ends at the removed node has no successor to hand on. The erasure leaves the
+        // keeper its only reader.
+        const bool holdsPlace = std::ranges::find(places, source) != places.end();
+        const bool waited =
+            holdsPlace ? draft.appendWait(node, source) : draft.setSyncPredecessor(node, source);
+        if (!waited) {
             // The node already stands in the chain of a `sync` block: its place keeps it running,
             // so there is no read to take away and nothing to keep. Leave the value as it was.
             draft.eraseNode(node);
@@ -612,8 +626,24 @@ void replaceNode(
         // is what keeps an effect, or a computation that may fault, running, and an order edge is
         // not one (3.3 as amended, 9.7). A statement of a `sync` block is not this case: the
         // block's chain hands it a place below, and that path is left as it is.
+        //
+        // The chain place is a last read too when no statement follows the node: the chain ends
+        // where the node stood, so the statement before it has no successor to hand its place to,
+        // and the value the removed node's readers take is what keeps it running. A pure
+        // computation reading that value waits for nothing (`GraphDraft::appendWait`), so the read
+        // goes through a keeper on the value (`keepThroughValue`), as a last read the value was
+        // computed from does. `keepThroughValue`'s own callers keep their places by other means:
+        // a branch hands its place to the taken arm's tail (`handChainPlaceTo`).
+        std::vector<gc_node_ref_t> keepPlace;
+        const camel::runtime::DraftNodeHeader *removedHeader = draft.header(id);
+        if (syncUsers.empty() && removedHeader != nullptr &&
+            removedHeader->kind != GCNodeKind::Gate &&
+            camel::runtime::isChainStatement(draft, id)) {
+            keepPlace = chainPlace;
+        }
         const gc_node_ref_t stood =
-            syncUsers.empty() ? keepThroughValue(transaction, id, replacement) : replacement;
+            syncUsers.empty() ? keepThroughValue(transaction, id, replacement, {}, keepPlace)
+                              : replacement;
         draft.replaceAllValueUses(id, stood);
         // A value computed elsewhere (a constant, a forwarded input) now stands for this node's
         // source: diagnostics on it point where the replaced node came from.
