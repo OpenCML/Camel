@@ -108,6 +108,14 @@ backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_stdout_exact = "a\na\nb\nb\n[a, a, b, b]\n"
 
 [[tests]]
+name = "unselected_arm_print"
+desc = "A branch whose chosen arm ends in a delivering JOIN runs that arm and no other: the arm it did not take prints, and the print is not in the output on any back end, so a walk that skips the join and lands on the other arm's nodes is seen in the output and not just in a count."
+case = "../../../../cases/compile/join/unselected_arm_print.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_stdout_exact = "[1, 2, 3, 4, 5, 6]\n"
+
+[[tests]]
 name = "fibs_depth"
 desc = "A million draws from the infinite recursive stream `fibs` complete: the last segment's consumption is replaced by its child, so the depth of the run does not grow with the number of elements."
 tier = "slow"
