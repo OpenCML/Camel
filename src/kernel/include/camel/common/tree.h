@@ -63,7 +63,19 @@ class AbstractTreeNode : public std::enable_shared_from_this<AbstractTreeNode<lo
 
     node_t &operator<<(const node_ptr_t &node) {
         if (node != nullptr) {
-            ASSERT(node->parent_ == nullptr, "Node already has a parent");
+            // A node belongs to one parent. Refusing the second attach has to outlive `NDEBUG`:
+            // in a release build an `ASSERT` is `((void)0)` and this line would give the node the
+            // new parent while the old one still lists it, leaving the two containers disagreeing
+            // about who owns it. The report names the node and the parent it already has, so the
+            // caller that attached it twice can be found.
+            GUARD(
+                node->parent_ == nullptr,
+                std::format(
+                    "node \"{}\" already belongs to parent \"{}\"; attaching it to \"{}\" would "
+                    "give it two parents",
+                    node->toString(),
+                    node->parent_->toString(),
+                    static_cast<node_t *>(this)->toString()));
             node->parent_ = static_cast<node_t *>(this);
             children_.push_back(node);
         }

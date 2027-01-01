@@ -40,3 +40,14 @@ args = ["${case}", "test::no_value_return_run", "std::nvm"]
 expect_signal = "SIGABRT"
 expect_stdout_contains = ["NO_VALUE declares_value=1", "NO_VALUE accepted return="]
 expect_stderr_contains = ["Camel Invariant Violation", "declares a value and has no value return node", "the front end rejects a body that gives none"]
+# A node belongs to the parent that lists it. `operator<<` refuses a second attach in every build,
+# not only under a debug assertion, and names the node, the parent it already has and the one it
+# was offered to: moving the node silently leaves the first parent still listing it.
+
+[[tests]]
+name = "runtime.invariants.a_node_with_a_parent_is_refused_a_second_one"
+desc = "Hanging a node that already has a parent on a second one stops the process and names the node and the parent it already has, in the debug build and in the release build that ships."
+args = ["${case}", "test::tree_reparent_guard"]
+expect_signal = "SIGABRT"
+expect_stderr_contains = ["Camel Invariant Violation", "node \"the child\" already belongs to parent \"the first parent\"", "attaching it to \"the second parent\" would give it two parents"]
+expect_output_not_contains = ["TREE_REPARENT second="]

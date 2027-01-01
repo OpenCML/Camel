@@ -168,6 +168,7 @@ std::size_t installAll() {
     camelRegisterPass_tangentSpaceKernel();
     camelRegisterPass_testSaturateKernel();
     camelRegisterPass_throwBadAllocKernel();
+    camelRegisterPass_treeReparentGuardKernel();
     camelRegisterPass_undoSelfCheckKernel();
     camelRegisterPass_unitGraphsPairKernel();
     camelRegisterPass_valueRetypeTwiceKernel();
