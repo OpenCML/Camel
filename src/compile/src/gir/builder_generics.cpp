@@ -3745,19 +3745,6 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     // round's, or the round the walk is in is on the record.
     const bool recordedHere = recordedTemplate && (roundPath.empty() ? recorded->rounds.empty()
                                                                      : recordedRound != nullptr);
-    const type_bindings_t *recordedBindings = nullptr;
-    if (recordedHere) {
-        // The bindings the walk that made the record's copy bound, whole. A record made before
-        // the copy identity was recorded (no copy bindings) still states the resolver's bindings;
-        // a call that answers with a copy is held to the copy's identity below.
-        if (recordedRound != nullptr) {
-            recordedBindings = !recordedRound->copyBindings.empty() ? &recordedRound->copyBindings
-                                                                    : &recordedRound->bindings;
-        } else {
-            recordedBindings =
-                !recorded->copyBindings.empty() ? &recorded->copyBindings : &recorded->bindings;
-        }
-    }
     // The checker's copy of the instance. A resource-generic template's record names the
     // declaration's body (the checker checks that body once; the builder makes the per-resource
     // instance), and a call without a key has no copy; only a key with a body, or a round's copy
@@ -3770,30 +3757,32 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                            ? recordedRound->checkedBody
                            : (recorded->instanceKey.empty() ? nullptr : recorded->checkedBody);
     }
-    // A record that names a copy for this walk names the instance the builder builds: the
-    // bindings the copy was made at and the key and concrete type it is kept under. A record
-    // that carries the copy but not its identity does not say which instance the checker checked,
-    // and the builder does not bind the declaration again and choose another instance: that is
-    // the compiler's own error. (A round answer may name the declaration's body, which is not a
-    // copy and states no instance identity; only a copy is held to it.)
-    if (recordedHere && recordedBody != nullptr) {
-        const bool hasCopyIdentity =
-            recordedRound != nullptr
-                ? !recordedRound->copyBindings.empty() && !recordedRound->copyKey.empty() &&
-                      recordedRound->copyType != nullptr
-                : !recorded->copyBindings.empty() && !recorded->instanceKey.empty() &&
-                      recorded->instanceType != nullptr;
-        if (!hasCopyIdentity) {
-            reportInternalError(
-                call,
-                std::format(
-                    "the checker's record of the generic call to '{}' names a checked copy of the "
-                    "instance without the identity it was checked at",
-                    tmpl->name));
-        }
+    // A record that names a copy for this walk names the instance the builder builds: the key
+    // and concrete type it is kept under. A copy of a template with no type variable (only
+    // `constas` or `with` parameters) has no bindings: its key alone names it. A record that
+    // carries the copy but not its identity does not say which instance the checker checked, and
+    // the builder does not bind the declaration again and choose another instance: that is the
+    // compiler's own error.
+    const bool hasCopyIdentity =
+        recordedHere && recordedBody != nullptr &&
+        (recordedRound != nullptr
+             ? !recordedRound->copyKey.empty() && recordedRound->copyType != nullptr
+             : !recorded->instanceKey.empty() && recorded->instanceType != nullptr);
+    if (recordedHere && recordedBody != nullptr && !hasCopyIdentity) {
+        reportInternalError(
+            call,
+            std::format(
+                "the checker's record of the generic call to '{}' names a checked copy of the "
+                "instance without the identity it was checked at",
+                tmpl->name));
     }
-    const bool recordedBindingsUsed = recordedHere && recordedBody != nullptr &&
-                                      recordedBindings != nullptr && !recordedBindings->empty();
+    // The bindings the walk that made the copy bound, whole; an instance with no type variable
+    // has none, and the builder takes them as the record states them.
+    const type_bindings_t *recordedBindings =
+        hasCopyIdentity
+            ? (recordedRound != nullptr ? &recordedRound->copyBindings : &recorded->copyBindings)
+            : nullptr;
+    const bool recordedBindingsUsed                        = recordedBindings != nullptr;
     type_bindings_t bindings  = explicitTypes;
     boundSoFar                = &bindings;
     const std::function<bool(Type *, Type *)> bindEntering = [&](Type *pattern, Type *actual) {
