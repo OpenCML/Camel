@@ -218,11 +218,6 @@ do = "daily-all profile 段 12-31、01-01 连续红：gpu.hotspot/rodinia_hotspo
 done = "首红/旧红写明；绿或按规格改期望单列；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1476"
-do = "1447 两处：① ruleSetValue 的 key 去上下文流水号（身份只由规则集定），查表传 Context、Match 求值下传，删 matchTables/instanceSerial/ruleSetNamesOf；两上下文编同一 Match 模块字节相同、第二个命中缓存。② sameFamily 按登记时记的组编号比（不再每次扫全表），量 match/rewrite 计划改前后耗时。"
-done = "① 红→绿读数+净减 ② 两耗时数 ③ 不改现有期望（R29 报告）；点名四后端；-Changed NEW 0；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
-
-[[card]]
 id = "C-1216-1481"
 do = "docs.links 4 条慢红（docs.snippets 四例，见 repo/docs_links fixture）：GIR dump 摘录对不上当前 std::gir 输出（:io/println 在 21 行 dump 里找不到）；46ad daily-all 无、reader 片段过。先在 46ad..dec1a 归因判 dump 变还是 fixture 旧，再改该改一处。"
 done = "归因写明引入提交与是否意外；改后 docs_links 整份绿（其它 snippets 用例不回归）；R29 单列改动说明；点名读数写底/尖；guards/AST/traces；树净/merge-tree；若属 dump 回归另报决策者、不动语义。"

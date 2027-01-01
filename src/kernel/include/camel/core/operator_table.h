@@ -931,6 +931,15 @@ class OperatorTable {
     /// growing while modules load.
     std::string groupOf(std::string_view uri) const;
 
+    /// The group `id` was declared in, as the index `groups_` gives it, or -1 when no group holds
+    /// the operator's URI. The same answer `groupOf` gives, kept on the entry when the group is
+    /// declared (and when the URI is interned after its group), so a reader comparing two
+    /// operators by family compares two numbers without taking the lock or scanning the groups.
+    /// Lock-free.
+    std::int32_t groupIdOf(OperId id) const {
+        return entries_[id].group.load(std::memory_order_acquire);
+    }
+
     /// How an operator is written when it is called by name rather than by a sign: the name, the
     /// number of ordinary arguments, and how many of its parameters are `with` parameters. An
     /// operator of this kind (`println`, `tensor:sum`, `jvp`) is a declaration of a function, and
@@ -1210,6 +1219,12 @@ class OperatorTable {
     struct Entry {
         SymId uri      = kEmptySym;
         uint8_t family = 0;
+        /// The group this operator's URI was declared in (`declareGroup`), as the index `groups_`
+        /// gives it, or -1 while no group holds it. Chosen as `groupOf` chooses -- a group with a
+        /// symbol first, the first declared group otherwise -- so `groupIdOf` answers what
+        /// `groupOf` answers. Written under mutex_ when the group is declared and when the URI is
+        /// interned after its group; read lock-free (`sameFamily`).
+        std::atomic<std::int32_t> group{-1};
         /// The operator's id in the operator registry (`camel/ops/operator_record.h`), seated when
         /// the URI is interned and never changed after: `recordOf` reads this. A node holds an
         /// `OperId` and the record is keyed by its own id, so this is the one place the two are
@@ -1276,6 +1291,10 @@ class OperatorTable {
 
     /// intern() for callers that already hold mutex_ exclusively.
     OperId internLocked(std::string_view uri);
+
+    /// The index `groups_` gives the group `uri` answers in `groupOf` with, or -1 when no group
+    /// holds it. Callers hold mutex_ exclusively.
+    std::int32_t chosenGroupLocked(std::string_view uri) const;
 
     mutable std::shared_mutex mutex_;
     std::unordered_map<SymId, OperId> ids_; // URI symbol -> entry index

@@ -2309,8 +2309,12 @@ std::string Builder::describeTypeForReport(
     // standing (`compute` false): computing it would answer the arm it selects and the reader would
     // no longer see the type they wrote.
     std::vector<std::pair<std::string, camel::core::type::TypeValue>> settled;
-    const auto *concrete =
-        camel::core::type::substituteTypeValues(const_cast<Type *>(type), values, false, &settled);
+    const auto *concrete = camel::core::type::substituteTypeValues(
+        const_cast<Type *>(type),
+        values,
+        false,
+        &settled,
+        context_.get());
     const std::string text = camel::core::type::describeTypeWithValues(concrete);
     if (bindingNote != nullptr) {
         bindingNote->clear();

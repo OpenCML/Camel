@@ -189,7 +189,7 @@ FunctionType *Builder::resolveDependentSignature(
         const TypeValue value = *record->ruleSetValue;
         // A set the program writes as a type somewhere has its record built already; one it only
         // hands to a call whose metrics never read it needs no type yet.
-        Type *matchType = camel::compile::gct::findMatchType(value);
+        Type *matchType = camel::compile::gct::findMatchType(value, context_.get());
         if (matchType == nullptr) {
             continue;
         }
@@ -209,21 +209,21 @@ FunctionType *Builder::resolveDependentSignature(
     FunctionType *result = funcType;
     for (size_t i = 0; i < funcType->withTypesCount(); ++i) {
         Type *held = funcType->withTypeAt(i);
-        Type *next = substituteTypeValues(held, values);
+        Type *next = substituteTypeValues(held, values, true, nullptr, context_.get());
         if (next != held) {
             result = result->withWithTypeAt(i, next);
         }
     }
     for (size_t i = 0; i < funcType->normTypesCount(); ++i) {
         Type *held = funcType->normTypeAt(i);
-        Type *next = substituteTypeValues(held, values);
+        Type *next = substituteTypeValues(held, values, true, nullptr, context_.get());
         if (next != held) {
             result = result->withNormTypeAt(i, next);
         }
     }
     if (funcType->hasExitType()) {
         Type *held = funcType->exitType();
-        Type *next = substituteTypeValues(held, values);
+        Type *next = substituteTypeValues(held, values, true, nullptr, context_.get());
         if (next != held) {
             result = result->withExitType(next);
         }

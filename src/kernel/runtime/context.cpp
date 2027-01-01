@@ -76,10 +76,6 @@ namespace {
 /// The `Context` objects alive right now, for liveContextCount(): a reading that builds a context
 /// in a scope reads it on both sides of that scope to see whether the context was destroyed.
 std::atomic<size_t> gLiveContexts{0};
-/// The last number a context was given (see `Context::instanceSerial`): a context is numbered once,
-/// when it is made, and the number is never reused, so a table named by it cannot meet a later
-/// context's table under the same name.
-std::atomic<std::uint64_t> gContextSerials{0};
 
 } // namespace
 
@@ -322,7 +318,6 @@ Context::Context(const EntryConfig &entryConf, const DiagsConfig &diagConf)
     : arrivalTable_(std::make_unique<camel::execute::ArrivalTable>()),
       frameActivities_(std::make_unique<FrameActivities>()), entryConfig_(entryConf),
       diagConfig_(diagConf), resolver_(entryConf.entryDir, entryConf.searchPaths) {
-    instanceSerial_ = gContextSerials.fetch_add(1, std::memory_order_relaxed) + 1;
     gLiveContexts.fetch_add(1, std::memory_order_acq_rel);
 }
 

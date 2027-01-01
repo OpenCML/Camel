@@ -215,8 +215,6 @@ class Context : public std::enable_shared_from_this<Context> {
     /// the graphs the manager frees, for one) ends before the manager does.
     std::mutex libraryStateMutex_;
     std::unordered_map<std::string, std::shared_ptr<void>> libraryState_;
-    /// See instanceSerial: handed out once, from a counter that never repeats a number.
-    std::uint64_t instanceSerial_ = 0;
     /// The lookup of a module name: the one order it is searched in, what counts as a module file,
     /// and the directory listings that answer it (include/camel/core/context/module_resolver.h).
     /// It is built from the entry directory and the module roots of this context, and re-rooting a
@@ -506,12 +504,6 @@ class Context : public std::enable_shared_from_this<Context> {
     /// module, and read by the block's operator when it runs.
     camel::runtime::BlockPrograms &blockPrograms();
     const ExecutorManager &execMgr() const { return *exeMgr_; }
-
-    /// The number this context was created with: unique among the contexts of one process. A
-    /// table a compiler keeps per context (the `Match<rules>` records a rule set is built into) is
-    /// owned by the context and reachable by this number, so it is a table of the context and goes
-    /// out of the world with it: two contexts of one process never share one.
-    std::uint64_t instanceSerial() const { return instanceSerial_; }
 
     /// Sets the entry module and gives it its identity, which is computed once here (an entry
     /// module is not passed through acceptModule).
