@@ -50,5 +50,10 @@ after = ["C-1216-1415"]
 
 [[card]]
 id = "C-1216-1417"
-do = "1341 通用规则改动（单列，先报决策者）：① 38737bbe32 split：被半读到的重复=EACH 在那半里复制（自己的端口/body/cond 区；forward 半取 pair 的 value 分支）；② a02971989d vmap：分支产出 tuple（jvp 的 pair）时 closeBranch 按成员各做一次 elementwise choice 再拼回；标量分支原样。"
-done = "决策者认后单枝或随 1414-1416 各自带上并单列；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+do = "split 的 EACH 残差（D-0101-30 ①）：EACH 同循环——后一半读到的前一半的值都作残差越过切口、不重算；前一半 EACH 算原值并把每轮残差作为收集输出交出；后一半另一个 EACH 只含线性部分、第 t 轮读第 t 个残差；不是同一份的两个副本；做法同 cutLoopGraph，能共用的共用；单独成枝，排 1414 前。"
+done = "EACH 体里昂贵/带打印前向步骤求导后只执行一次（四后端对有限差分）；点名例；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；单独一枝。"
+
+[[card]]
+id = "C-1216-1418"
+do = "vmap closeBranch 元组分支逐成员选择（D-0101-30 ②）：分支产出 tuple（jvp 的 值/切向）时按成员各做一次 elementwise choice 再拼回；递归到叶子（元组套元组、结构体成员）用现成的按结构展开函数、不另写；不能逐元素选的成员（函数值等）按名拒绝；单独成枝，不随 1414/1415；例：jvp 的 值/切向 与嵌套元组各一条。"
+done = "两例四后端绿；按名拒例；点名计划；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；单独一枝。"
