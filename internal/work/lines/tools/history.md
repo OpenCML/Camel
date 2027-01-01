@@ -545,3 +545,5 @@
 - 落地：`WhenPool`（空闲 ≤8，`take` 锁下取/锁外新造，`put` 锁下放回/满锁外销毁，等池锁 `BlockingWaitScope`）+ `WhenLease`；删 `WhenVM::mutex`/`lockWhenVM`；`WhenCall::vm`→`pool` 五处；池锁不跨用户代码；`compiledRuleSetsOf` static `making`→`Context::libraryTable<CompiledRuleSets>`；`call.graph` 不写图值（`execPlanAtVersion` 自有 `static filling` 锁，已改 1395 注释）。新测 3 例+3 计划条目+3 行 AST（四后端 30s）；R29 0 条；`src/compile` 0 行。
 - 读数：换底后四后端定向 18/18（run `20270101_230013_45756_uu11`）；ast-hashes 0 stale；doc-links 0；`-Changed -ChangedBase 35b545f06d` 8445=4751/6/3688，**NEW 1 = `defun::defun.wrap_order`**——底 `35b545f06d` 单跑同红（`FAIL warm…`、`types (decls=0/47)`+pending），属 module-cache 预热期望、**1455 已改（`8dbcd017ff`）**，非本枝；换底前对照 NEW 0；stress 64 轮三套并发 `std::prl` exit 0；guards 0、citations 980/980、traces-commits 0；树净、探针删。→ **批二十二候选**；到点时 base 已变（多 1455 等），按规则 16 rebase 到当时尖重取点名/-Changed。
 - 接着接 **1449**（P193，tools 线）：先扫清单交协调者再删。
+## 2027-01-02T01:50+08:00 D-0101-80 四：构建机核 host-slots self-test；46ada 安装 retain-promotion
+- `8e694e886d` 起已发布版本安装不再被后来未发布的晋级挤掉；待 seat-1：经 camel-remote 在构建机跑 `host-slots.sh self-test` 回一行通过数；46ada71aec 重建安装用 `retain-promotion` 收下留作 develop 对照。
