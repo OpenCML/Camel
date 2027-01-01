@@ -11,7 +11,7 @@
  * Run with `node test/tools/module-cache-effect-order.test.mjs`.
  */
 
-import { spawnSync } from 'node:child_process'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
