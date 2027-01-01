@@ -339,3 +339,6 @@
 
 ## 2026-12-31T22:50+08:00 关卡 C-1216-1337（3257066682）：随批十三落 T13（7c3b5de1cb）；规则包形参主体（opt 17 条 unfold 合 1）。余下三条（包长按实参表/元组实际段、`h: (...P, ...Q) => R` 定义处按名拒、可交换只看包所在调用按实例定的重载）承接 1371（D-191①）。
 ## 2026-12-31T22:50+08:00 关卡 C-1216-1352（8f1ecd42f6）：笔一随批十三落 T13（7c3b5de1cb）；余下 笔二首笔=1372（`same` 规范内容比 + 四改名），笔二余=1387，笔三=1388。
+### C-1216-1353 交回收下（lane-pack-params，2027-01-01 17:45）
+- 枝 `lane/C-1216-1353-edit-layer`，尖 `558ccd71bf`（底 T15 `d8b95a32e3`），4 笔、13 文件 +539/−19、树净；换底 T15 干净、AST 0 stale、`-Generate` 5 同。
+- 读数：点名四后端 graph_edits 15→57 + frontend 8 = **65/65**；checks 4/4 绿；`-Changed` 23 plans/4877=4846/14/17，**NEW 1 = 1389 的 `autodiff.fold_with_a_function_parameter_is_refused_not_zeroed.nvm`（T15 底红、非本枝）**；guards 0、traces 0、merge-tree 对 T15 与 `d30c25aef9` 均 rc=0。G7/G14 留项另开卡。进批十四。

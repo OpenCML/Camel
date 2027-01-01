@@ -509,3 +509,6 @@
 - **1362**（lane-tools-cleanup）交回收下：尖 `5d8aa88f81`（T15），`-Changed` 6472=6457/3/12 NEW 0、hessian 4/4、compositions 38=26/0/12、AST/traces/guards 0、merge-tree rc=0；r19/r20 等 slot 后补。进批十四；车道转 1349（慢层红 triage：consistency.runner/runner.backend_matrix；再 1350、1310–1313、1287、1299）。
 - **1390**：D-0101-9 已转 lane-pack-params（`packExpandedOwnParams` 先 takeAt 再挂、包支 takeAt(0)、查同文件 `<< …->at(`；Release 也算缺陷；验收含 rule 模块 Debug 编过 + 一条 Debug 计数例）。卡面 `aad49e0fe5`；history 记根因 `a90d553da7`。
 - **431**（钉 `7f5aa30fef`）：fast 层读完（plan 完成、summary 已定）、进入 checks/gpu 观测；develop 仍 `9da9f85ca2`。
+## 2027-01-01T17:55+08:00 1353 交回收下（进批十四）；431 进 gpu 观测阶段
+- **1353**（lane-pack-params）收下：`558ccd71bf`（T15）；65/65 点名四后端、`-Changed` 23 plans/4877=4846/14/17（**NEW 1 = 1389 的 autodiff 例，T15 底红非本枝**）、guards/traces 0、merge-tree rc=0 → 进批十四。G7/G14 留项另开卡；车道转 **1390**（`packExpandedOwnParams` 双父修，枝起自现尖；完再 1371）。
+- **431**（钉 `7f5aa30fef`）：fast 层读完、doc-links 0；gpu-plans 观测阶段（`test/plans/gpu --tier fast,slow --backends all`，jobs 8），已等 2 分钟、无新行；develop 仍 `9da9f85ca2`。
