@@ -170,20 +170,23 @@ check(
         !warmLib.some((row) => row.name === 'cache.miss' || row.name === 'cache.keymismatch'),
     `lib rows ${JSON.stringify(warmLib)}`
 )
+// The ambient prelude is a unit no program names: in a cache root of its own it declares its
+// functions and builds none of their bodies, so it writes no record there (a record of declarations
+// alone would not carry the bodies an installed prelude record has), and every run of this root
+// compiles it from source and names the refusal. The helper is the only unit this fixture caches.
+const warmRows = phaseRows(warm.stderr).filter(
+    (row) => row.name === 'gir' || row.name === 'cache.miss' || row.name === 'cache.keymismatch'
+)
+const warmPreludeRefusal = (row) =>
+    row.name === 'cache.miss' &&
+    row.detail.startsWith('prelude (') &&
+    row.detail.includes('its declared function graphs have bodies the unit did not build here')
 check(
-    'warm: no unit but the entry is built from source',
-    phaseRows(warm.stderr)
-        .filter(
-            (row) =>
-                row.name === 'gir' || row.name === 'cache.miss' || row.name === 'cache.keymismatch'
-        )
-        .every((row) => row.detail === 'main' || row.detail.startsWith('main ')),
-    `rows ${JSON.stringify(
-        phaseRows(warm.stderr).filter(
-            (row) =>
-                row.name === 'gir' || row.name === 'cache.miss' || row.name === 'cache.keymismatch'
-        )
-    )}`
+    'warm: the helper is taken from the cache and only the entry and the ambient prelude are built from source',
+    warmRows.filter(
+        (row) => row.detail === 'main' || row.detail.startsWith('main ') || warmPreludeRefusal(row)
+    ).length === warmRows.length && warmRows.some(warmPreludeRefusal),
+    `rows ${JSON.stringify(warmRows)}`
 )
 check(
     'warm: no cache entry of the program was refused and recompiled from source',
