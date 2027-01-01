@@ -485,3 +485,31 @@
 - **1417 按裁重写**（原"每半各复制一份 EACH"**不收**）：`skeleton.cn.md` 第 4 节只有一条规则——后一半读到的前一半的值都作为残差越过切口、不重算；EACH 那一行写明与循环相同，每轮一个元素的数组。整份复制会让后一半重算前向、体里有效应时多做一次。**对的形状**：前一半的 EACH 算原值并把每轮残差作为收集输出交出；后一半另一个 EACH 只含线性部分、第 t 轮读第 t 个残差；两个 EACH 可以，但不是同一份的两个副本；做法同 `cutLoopGraph` 对循环做的一致、能共用共用、不另起一套；**单独一枝一卡，排 1414 前**（依赖：第二遍 eachOf_ 要见的是"前向 EACH+残差"形状）。例：EACH 体里昂贵或带打印的前向步骤求导后只执行一次；四后端对有限差分。
 - **1418 新开**（② 收）：vmap `closeBranch` 对元组分支逐成员选择——递归到叶子（元组套元组、结构体成员用现成按结构展开的函数，不另写）；不能逐元素选的成员（函数值等）按名拒绝；**单独一枝、单独成卡，不随 1414/1415**；例：jvp 的 (值,切向) 与嵌套元组各一条。
 - 1414/1415/1416 照旧（eachOf_ → 提升只收标量/数对 → swap_rounds_rows）；p6-audit 顺序：1408（在办）→1411→1417→1414→1415→1416→1418。
+## 2027-01-01T22:42+08:00 D-0101-31：1419 排 1411 后；裁为"结果成员表"
+- 1419 规则：后一半结果成员表由 `cut.states` 与出口取成员算一次，类型与出口元组同表同序；整数切空间为自身类型、值为零（离散零，不丢位）；三种出口（循环节点/投影/元组重组）都走此表，不为尾递归单写支；bump/vjp_loop 逐位不变。**排在 1411 后**（1411 在办，p6-audit）；1419 完回 1408 取 A 例，再 1417→1414→1415→1416→1418。
+- 1408 WIP 枝 `lane/C-1216-1408-loop-call-calldef`@`07b37179c63` 留证不并批。
+## 2027-01-01T22:50+08:00 1410 卡面加"谁占链位"字段化
+- D-0101-32：1410 加一条——链位前驱记在节点上后判据读那个字段，`joinBlockFragments` 取链头那几行（遇非语句顺到接位 GATE）随之删；"谁占链位"不再靠 sync 边猜。1400 收窄后 1410 可早接（不用等 21:40）。
+## 2027-01-01T23:05+08:00 1411 开工：基线与三处页缺口；1423 开（fold_loop+Half）
+- p6-audit 1411 基线（底 `3917c2c143`，release，构建机）：优化流水线总时间 `measure.plan.toml -Jobs 1`（`20270101_202422_4400_wkq3`）cpu ms：nvm ref 701.7 / opt 2415.8（1792.4）/ opt_twice 7244.5（1665.9+4981.8）；fvm 6977.8（6719.5）、jit 6920.1（6708.7）、prl 7004.5（6682.5）。大模块建图 `--time-phases --no-cache mnist.cml std::nvm`（`20270101_203341_36500_ttj9`）：gir CPU 54.1 ms（wall 94.0）、compile(d0) 275.5 ms、total 680 ms；缓存开 gir ~8 ms（取 `--no-cache` 趟）。
+- **缺口一**（vmap walk 增量建区：`writeIn`/`copyRegions`/Pick 开合/`setArmResult`/`closeBranch`/`discardBranch`/`setRegionOwner`/`retireRegion`/`repointInputsIn`）：默认 (a) 页加"已开区 `at` 填 + retire/改属/repoint 动作"、walk 直迁；(b) 改回调另开卡。判据：试点文件 `GraphDraft`/`GraphDraftGroup`/`Draft<>`/`draft.h` 为 0；walk 窄面经 `DraftAdapter`、vmap.cpp 不直接出现；`reinterp_walk` 机件不动。
+- **缺口二**（fold_loop 走 `Half`：`split_internal.h`，4 处共用 357 处 `draft.`，`setInsertRegion` 逐节点写、不设出处）：默认**先只飞 vmap.cpp**；fold_loop + Half 迁移开 **1423**（architecture，after 1417/1419；页补照源造/`setFuncType`/`open`/`exit`/`result`/loop `with` 与等待边）。**1411 卡面改**"先 vmap、fold_loop 见 1423"。
+- **缺口三**（会话）：默认同意 `GraphBuildSession` 包 `GraphDraftGroup`（30 文件在用、不重命名）；页列动作：预留图 id、开事务、`adopt`、成员持有函数值物化、提交、取程序/图。
+- 已报决策者请裁/改 `editing.cn.md`；未裁前按默认开工（会话门面 + vmap.cpp 去 GraphDraftGroup/draft 头，WIP）。
+- 批十七 4 条（1404/1394/1405/1395）从 `3917c2c143` 起编（seat-2，顺序模拟树 `ec51f9162d`，41 文件 +1496/−354）；1399/1396 批十八。
+## 2027-01-01T20:36+08:00 不做 C-1216-1423：D-0101-35：试点先做 fold_loop 且不用 Half；Half 留给 split 线以后迁；vmap walk 迁回调另开 1424
+
+## 2027-01-01T23:12+08:00 D-0101-35：1411 改向——先 fold_loop、不用 Half；1423 取消；1424 开
+- ① 区域保持回调一次建成，不加"已开区再填/retire/改属/repoint"；vmap 的 walk 迁回调另开 **1424**（architecture，after 1411）——在回调里走源图对应区域，排 fold_loop 之后。
+- ② **试点先做 fold_loop、不用 Half**：现把整个函数抄一遍只为换一个节点 → 改编辑：`open(function)`；`tx.loop(at(fold), 序列与初值, 回调)`，回调里造 `call(step, 状态, 元素)` 再 `inlineCall`；`tx.replace(fold, loop)`；没动的节点留原处，出处/类型/等待由 replace 移交；`Half`、`setNodeOrigin` 循环、`statementPredsOf` 几段删。结论看代码短多少、动作够不够。**1423 取消**（`--drop`：D-0101-35，Half 留给 split 线以后迁）；split 两半现在不抄出处、不在这里改。
+- ③ 会话门面同意，六个动作：`open`、`create`、`declare`、`adopt`、`attempt`、`commit`（页 3.1）；函数值物化由 commit 做、不单列；`GraphDraftGroup` 30 处以后逐个迁、迁完删；vmap.cpp 已写会话 WIP 留。
+- ④ 名字特例：fold_loop 按 `prelude::fold<` 认函数，试点先照旧；决策者要一句"去掉这一遍、让库里 fold 直接内联成它自己那个循环再求导，差在哪、哪条例红"——已让 p6-audit 回。
+- 基线（优化一遍约 1.7 s、再来一遍 5 s 偏大）只记录、不在本卡查。
+- 1411 卡面改为 fold_loop 试点（不外露草稿类型=试点文件里 GraphDraft/GraphDraftGroup/Draft<>/draft.h 为 0）；vmap walk 窄面归 1424。
+## 2027-01-01T23:42+08:00 fold 按名特例的结论；1411 会话三问默认
+- **`prelude::fold<` 按名特例去掉后差在哪、哪条例红**（p6-audit 回）：求导数**不变**——库 `fold` 内联后就是它自己那个 `loop acc=initial for x in xs do f(acc,x)` 收集轮次状态再 `last_or<initial>`（空序列取初值）；求导线本来走这条（jvp 按 `tail_loop` 规则内联轮里 `f` 再提升该 loop；`foldLoopOf` 只有 onnx/exporter 调，`autodiff.fold_is_lifted_as_the_loop_it_is` 即此）。差的只是被导图多出收集数组与 `last_or`（及空序列 Equal/If）、模型节点数对不上。**红的是 ONNX 导出**：`test/plans/feat/modules/onnx.plan.toml` 的 `export_array_fold`（及 slow `ort_array_fold`）——导出不内联 `prelude::fold`，图里留一次对 fold 实例的调用，没这一遍就被当"无 ONNX 对应的算子"拒（案 `export_array_fold.cml` 原话"Before this, a forward pass that folds was refused ... no ONNX form"）；`fold_loop` 把它换成只带状态、不收集的 loop（6 节点模型 Loop+Shape/Gather+Equal/If+输出，Loop 体无 collected 输出）。
+- **1411 会话三问默认**（页 3.1 已随 fsh-dev 进 integration `b18c99de`）：① `create`/`declare` **按页两参**（门面内 `mangled=display=name`、`nameComesFromSource=false`；vmap 现 display 本就是 `vmap_of_x`；fold_loop `fold_of_x` flag 由 `function.nameComesFromSource()` 变 false，若图 debug 记录/golden 因它变先报读数）；② `open(graph)` = 保留身份的新版本（新 id，继承名字/类型/出处/flag），门面名 `GraphBuildSession`，试点文件不出现 `RuntimeGraphDraftSession`；③ **`attempt` 先不立**（不给组加 savepoint/撤回机件，试点不用；页六动作留着等第一个调用方）。
+## 2027-01-01T23:48+08:00 D-0101-37：1411 三问照裁；1426 开（删 fold_loop 与名字特例，ONNX 导出内联库函数体）
+- (a) 同意：**fold_loop 走 `open` 不走 `create`**，名字与 flag 继承原图、不再造 `fold_of_x`；导出图名若因此变，改期望并说明。(b) 同意："保留身份"=名字、类型、出处与**未动节点的编号**都不变，版本 id 是新的。(c) 同意：`attempt` 等第一个调用方。
+- fold 结论：`foldLoopOf` 只有 ONNX 导出在调 → 不应是一遍；试点照做用来判断动作够不够。**新卡 1426**（architecture，after 1411）：删 `fold_loop` 与 `prelude::fold<` 名字前缀；导出器遇**没有 ONNX 对应、又有函数体**的库函数一律内联其体、不认名字；内联后得到"收集每轮状态、只被 `last_or` 读"的循环，接导出器**已有**只取末轮状态路径，空序列取初值=循环初始状态、不要 Equal/If。完成：`export_array_fold` 与 `ort_array_fold` 绿、模型节点数不多于现在 6 个、加用户自写同形函数也能导出；现有路径接不上先回差哪步、不先写新的一遍。
+- 1405 单条批十八紧跟、落点起 433：对；1399 第三笔同枝：同意。
