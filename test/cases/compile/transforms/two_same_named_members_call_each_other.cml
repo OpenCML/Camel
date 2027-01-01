@@ -1,0 +1,26 @@
+// Two members of one name call each other: `f` of one argument calls it of two arguments, and
+// `f` of two arguments calls it of one. The two are one overload set and two graphs, and the
+// forward transform lifts each of them into a member of its own -- the two lifted members show
+// the name `jvp_of_f` alike, and each call either makes names the identity of the member it
+// calls, not its name. The calls halve the value every round and end below 0.01: `g(8.0)` is
+// 4.5 plus the last round's 0.0078125, and `g'(8.0)` is ten halvings, 1/1024.
+import rulesets.jvp
+import { jvp } from transforms
+
+func f(x: float) => float {
+    return f(x * 0.5, 0.5)
+}
+
+func f(x: float, step: float) => float {
+    return if x < 0.01 then x else f(x) + step
+}
+
+func g(x: float) => float {
+    return f(x)
+}
+
+func main() sync {
+    println('g(8.0)=', g(8.0))
+    let (value, tangent) = jvp(g)(8.0, 1.0)
+    println('jvp=', value, tangent)
+}

@@ -299,9 +299,8 @@ DraftOutlineResult outlineDraftNodes(
     // (`readRuntimeGraphReturn`, src/stdlib/std/exec) is an invariant violation rather than a value
     // of 0. A program does not reach either: a body that declares a value and gives none is
     // rejected where it is written (`SemanticDiag::BodyGivesNoValue`).
-    made.setExitNode(copyOf.at(boundary.result));
-    made.setOutputNode(copyOf.at(boundary.result));
-    made.setReturnNode(copyOf.at(boundary.result), GCReturnKind::Self);
+    madeTransaction->exit(copyOf.at(boundary.result));
+    madeTransaction->result(copyOf.at(boundary.result));
     // The group moved out of this graph, and the caller names it after this graph, so it answers
     // about its name the way the graph it came out of does.
     made.setNameComesFromSource(draft.nameComesFromSource());

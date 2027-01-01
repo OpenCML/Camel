@@ -3150,3 +3150,26 @@ case = "../../../cases/compile/transforms/user_operator_same_lifted_type.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_output_contains = ["-2.0"]
+
+[[tests]]
+name = "two_same_named_members_call_each_other"
+desc = "Two members of one name call each other: `f` of one argument calls it of two and `f` of two calls it of one, halving the value every round until it is below 0.01. `jvp(g)` lifts each member into a member of its own, both showing the name `jvp_of_f`; the lifted graph of one calls the lifted graph of the other by identity. The value is 4.5 plus the last round's 0.0078125, and the tangent is ten halvings, 1/1024."
+case = "../../../cases/compile/transforms/two_same_named_members_call_each_other.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["g(8.0)= 4.5078125", "jvp= 4.5078125 0.0009765625"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "two_same_named_members_call_each_other"
+tier = "slow"
+desc = "The same case on the JIT and the parallel scheduler: the lifted member graphs of the two same-named members are two graphs, and the calls between them keep their identities on both back ends."
+case = "../../../cases/compile/transforms/two_same_named_members_call_each_other.cml"
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
+expect_exit = 0
+expect_output_contains = ["g(8.0)= 4.5078125", "jvp= 4.5078125 0.0009765625"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

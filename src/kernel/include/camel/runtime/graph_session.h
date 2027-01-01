@@ -21,7 +21,6 @@
 
 #include <memory>
 #include <string>
-#include <unordered_map>
 
 class Function;
 
@@ -51,11 +50,13 @@ class GraphBuildSession {
     /// graph's, and the nodes the edit leaves alone keep the numbers and the static values they
     /// had. `graph` is a graph of the program the session is made over.
     GraphTransaction &open(const GCGraph &graph);
-    /// Creates a graph named `name` with signature `type` and answers the transaction it is built
-    /// in. The name is the caller's, not the source's.
-    GraphTransaction &create(const std::string &name, camel::core::type::FunctionType *type);
+    /// Creates the graph `id` — the identity `declare` gave for it — and answers the transaction it
+    /// is built in. A graph is created by its identity, never by its name: two graphs of one name
+    /// are two graphs, each created by the identity it was declared with.
+    GraphTransaction &create(GraphId id);
     /// The identity of a graph named `name` with signature `type`, before it is built: graphs that
-    /// call one another name it here, and it has to be created (`create`) before commit.
+    /// call one another name it here, and it has to be created (`create`) before commit. Every call
+    /// answers an identity of its own; `name` is the graph's display name and names no identity.
     GraphId declare(const std::string &name, camel::core::type::FunctionType *type);
     /// Makes the graphs of `program` that the session's program lacks visible to the graphs it
     /// builds as graphs they may call (the specializations and copies a transformation made on
@@ -73,9 +74,6 @@ class GraphBuildSession {
 
   private:
     std::unique_ptr<GraphDraftGroup> group_;
-    /// The identities `declare` and `create` gave, by name, so a graph built under a declared name
-    /// is the graph the callers already named.
-    std::unordered_map<std::string, GraphId> named_;
 };
 
 } // namespace camel::runtime
