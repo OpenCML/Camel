@@ -1362,3 +1362,12 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **1450 三项**（D-0102-7 三；1371 余项一起收）：甲 `rule_templates.cpp` `packSitePath.size()==1` 支对根两层以下剩余参数静默不匹配 → 按路径逐层走到底或声明处报错，不许静默；乙 `nodeTypesAt` 对每节点每操作数造 `RuleNodeSite`（含字符串+数组）→ 只有剩余参数的规则才取、操作名存 `OperId`；丙 `packSite` 七散字段+十一位置参数 → 一个结构，解析/规则索引/实例求解共用。
 - **1459** 以 D-0102-6 为准；stream 若已写追加版停下改。
 - **437** 约 02:30 起；批二十四照排。
+## 2027-01-02T01:00+08:00 关卡 C-1216-1299（0fc8e8201a）：慢层红 limit.largest.value.no_crash.prl 期望按 29 核规格更新（枝 add63e974e：test/plans/feat/consistency/limits.plan.toml +9/-3，R29 单列）；慢层点名读数/原文见 language history 1299 交回；随批二十一落 0fc8e8201a。
+
+## 2027-01-02T01:00+08:00 关卡 C-1216-1399（0fc8e8201a）：Release 下 tree operator<< 对已有父亲节点静默改父：加 Release 侧 GUARD/按名拒 + 例（tree_reparent_guard 等，枝 c890de99a7）；两构建均验；随批二十一落 0fc8e8201a。
+
+## 2027-01-02T01:00+08:00 关卡 C-1216-1422（0fc8e8201a）：Debug 旁支 loop_collect_copy 停 slot_contract.cpp:270 Tuple vs Stream：loop_frame.h +9/-7（61c0f0ac83）；Debug 7/7、四后端 4/4、-Changed NEW 0；随批二十一落 0fc8e8201a。
+
+## 2027-01-02T01:00+08:00 关卡 C-1216-1444（0fc8e8201a）：返回借来的值不补计数：tailReturnMayBeBorrowed 计算挪到 planStorageReuse 后（exec_plan.cpp +12/-11，c794b7d64d）；850 的 296 红重扫由 850A 接；随批二十一落 0fc8e8201a。
+
+## 2027-01-02T01:00+08:00 关卡 C-1216-1445（0fc8e8201a）：execPlanAtVersion 发布次序：指针与代次进一个不可变记录原子发布、每布局一把锁 + 例（枝 3eea651676）；随批二十一落 0fc8e8201a。

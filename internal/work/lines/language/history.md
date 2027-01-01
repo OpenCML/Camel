@@ -423,3 +423,8 @@
 - `callGraph` 收到有捕获端口的图而无闭包 → 当场内部错（只在入口查一次/或 WhenCall 处；不进热路径）。
 - 左右侧模板若也能读顶层值走同一份捕获；先例证左右侧是否同样错。
 - 验收：三红例+非泛型对照+左右侧各一例，四后端；引用计数零泄漏；第 2 条声明体拿不全则停下把缺的写法报 DM，不退追加绑定。
+## 2027-01-02T01:00+08:00 关卡 C-1216-1391（0fc8e8201a）：edit 块 d.exit/d.ports 读写与块头 => T 写入 + 声明签名发布（枝 dcff41b31f，含 19 例/文档/生成物）；随批二十一落 0fc8e8201a；读数见 language history 1391 交回。
+
+## 2027-01-02T05:05+08:00 1459 左右侧事实：泛型/非泛型 rule 左右侧读顶层值都被既有规则拒（RuleInvalid）
+- 实测（stream）：`let want = 0; let step = 10; rule bump_zero::<T>(x: T) { x + want => x + 1 }` → `RuleInvalid: Rule 'bump_zero<int>': the left side reads a port that is not a parameter`；rhs `{ x + 0 => x + step }` → `the right side reads a port that is not a parameter`；非泛型 `rule bump_zero(x: int) { x + want => x + 1 }` 同形同样 `RuleInvalid`。→ 不是本次闭包漏传，左右两侧一致拒绝。**默认**（已报 DM）：验收"左右侧各一例"改为四后端 `RuleInvalid` 锁定例（泛型左右各一 + 非泛型对照）；不改 sides 语义，sides 支持顶层值捕获另开卡/另笔。
+- 捕获走查做法（stream）：按 `type_checker.cpp:10045 collectDrefNames` 的 GCT 走查：模板 GCT 收 DREF 名 → 模板声明 scope 解析（nodeScope 顶层值→`(module,name)`；graphScope/templateScope 函数/泛型→递归其 GCT/体，重载全取）→ maker 调用参数尾部追加 `(moduleKey,name,value)` 三元组；取不到造实例时内部错点名。正改 `RuleObject` 捕获表 + maker kernel + 实例 when/lhs/rhs 闭包化 + `callGraph` 入口校验。
