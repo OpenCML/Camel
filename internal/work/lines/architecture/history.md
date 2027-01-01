@@ -455,3 +455,7 @@
 ## 2026-12-31T21:28+08:00 1354 第一步：缓存命中路径未修好（预生成缓存被路径拒→源码重编）；1347 并入 1216 的 graph.h 四函数
 - **1354 第一步（lane-graph-fuse）**：见 release 同日条——预生成 	iles.cmc 因 record 依赖路径≠安装路径被 cache 拒→源码重编；同一安装运行期写 __cmc__ 后 	iles::gpu(0) 命中即红。-Changed 与合并核对等缓存结论后再发；本提交内补缓存命中路径（若与 step1 同根因：声明模式/访问在记录读回丢了→记录里带上并在读回用）；读数须含「运行期写 __cmc__ 后二次 supported 绿」；22:00 前补不动须报根因+范围。seat-1 查 20:14 F 绿是否有运行期写缓存记录。
 - **1347 并入 1216 余留（D-1231-184 三）**：1216 往 graph.h 加的四函数只 acts.cpp 用→挪单独小头文件，并进 1347（已告 lane-stream-s3-fuse；交回单列/下一单元）。
+
+### C-1216-1347C 交回收下（lane-stream-s3-fuse，2027-01-01 18:05）
+- 枝 `lane/C-1216-1347-context-runtime-facts`，尖 `b1ed1e0510`（基 T15 `d8b95a32e3`），43 文件 +384/−209 净 +175，树净。
+- 读数：run `20270101_165107_29904_vg5i` exit 1；503 plans/10511：10427 pass / 23 fail / 41 skip / 23 skipped-by-build / known 20 / re-run 3/3 passed；**23 红 = 22 条在 430 表 + 1 条 T13 底红 1389（C 的 NEW 0）**；AST run `20270101_171455_37116_ckyh` exit 0；guards 0/0/0/0、traces 0、headers 0、doc-links 0；merge-tree 对 T15 rc=0 树 `56919e6d...`；点名 compositions 四后端 + `autodiff.two_loops` 四后端 PASS。页已更新（T15 读数/换底/1389 单列）。进批十四；车道转 1370，D 单元 `a69df79053` 排在 1370 之后。
