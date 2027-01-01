@@ -165,3 +165,23 @@ assert(stderr === '', `no warning for a rule that applied: ${stderr}`)
 """
 expect_stdout_exact = "operand rewrites 1 value 1\nconstant rewrites 1 value 2\n"
 timeout_ms = 15000
+
+[[tests]]
+name = "rules.action_block_equate_is_refused_in_a_saturation"
+desc = "`equate` is the author's declaration of an equivalence, not a writing the rule's right side adds: a saturation's action block refuses it by name and drops the application with that reason, so the rule adds nothing and the saturation finishes with the function as it was. A rewrite's block may use `equate`: the rule applies, the root is replaced by `x`, and the new writing of `x` joins its class."
+kind = "behavior"
+case = "../../../cases/modules/rules/actions/equate_action_block.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized", "stderr_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[rewrite] rewrites=1 value=1\n[saturate] value=2\n"
+verify_script = """
+({ input, assert }) => {
+const stderr = input.stderr
+assert(stderr.includes('name=RuntimeDiag::RuleActionVoided, code=0x0410001A'), `no action-rule warning: ${stderr}`)
+assert(/Action rule 'join_param' during saturate: 0 applied, [1-9]\\d* dropped \\(Invalid argument of 'graph\\.equate': 'equate' is not defined on a saturation's action block/.test(stderr), `equate in the saturation's action block is not reported with its reason: ${stderr}`)
+assert(!stderr.includes("Action rule 'join_param' during rewrite"), `equate is allowed in a rewrite's action block: ${stderr}`)
+}
+"""
+timeout_ms = 15000

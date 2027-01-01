@@ -138,3 +138,15 @@ desc = "`equate` refuses a new writing computed from the value it would be a wri
 case = "../../../cases/modules/graph_edits/equate_refusals.cml"
 args = ["${case}", "${backend}"]
 expect_stdout_contains = ["[reads] Invalid argument of 'graph.equate': the new writing is computed from the value it is a writing of", "[type] Invalid argument of 'graph.equate': the two values have different types", "[input] Invalid argument of 'graph.replace_input': the old value is not a value input of the reader"]
+
+[[tests]]
+name = "replace_input_moves_every_read_of_old_on_both_ports"
+desc = "`replace_input(reader, old, new)` moves every read the reader has of `old`: the addition that reads `x` twice reads the new value twice, and a loop whose initial state and carried next state are both `x` reads the new value on the normal port and on the context port, so both functions compute with the new value."
+case = "../../../cases/modules/graph_edits/replace_input_all_reads.cml"
+expect_stdout_exact = "[twice] left=true right=true\n[twice] run 60\n[carried] normal=true context=true\n[carried] run 20\n"
+
+[[tests]]
+name = "equate_refuses_values_that_read_a_slot_written_in_place"
+desc = "The two `x + 1` computations on either side of a write to a `var x` read different values of a slot written in place: each is alone in its class, so `equate` refuses them with the reason it names and the block returns the error value with the function unchanged."
+case = "../../../cases/modules/graph_edits/equate_written_slot.cml"
+expect_stdout_contains = ["[written] found=2\n", "[written] refused: Invalid argument of 'graph.equate': only a value that may have another writing has writings:"]
