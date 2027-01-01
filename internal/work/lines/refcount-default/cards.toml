@@ -71,8 +71,3 @@ done = "try 边界装箱 count 模 leak=0；字过分配点有根（在途断言
 id = "C-1216-1359"
 do = "来自 786 盘点：macro/eval.cpp 的 NodePolicy::onShaped 直调 runShapedOperator，外面无 ReturnedValueFrameScope，而宏帧池记为自持计数。先写例：编译期求值里从元组/结构体/枚举读成员并多次使用、开计数核对有无提前归零；走得到就经 786 同一入口不另写，走不到写明原因关卡。排 786 后、不并进它。"
 done = "例开计数核对结论明确（提前归零修到无，或写明走不到并关卡）；经 786 同一入口不另写；guards/AST/traces；树净/底/尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1454"
-do = "计数线余留：`fvm_and_full_pipeline` count leak=76（含 ArraySlots，**在 1436 落点上**）；归计数线，默认切换前清零；先定位是 CSE 还是流水线哪处。"
-done = "例先红后绿；四后端 counts 0/0；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"

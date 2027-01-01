@@ -186,11 +186,6 @@ do = "433 新红（432 表无）：`modules.placement_fact/placement.body_agrees
 done = "首红批次/提交写明；点名 `modules.placement_fact`、`-Changed` 对 432 表 NEW 0、guards/AST/traces、树净/底尖/merge-tree；R29/30。"
 
 [[card]]
-id = "C-1216-1447"
-do = "补审查第三份七项（各例先红；tools-cleanup 接，①②先做）：①vmap 按声明身份认规则非末段名；②vjp seed_of 连续值结果按名拒；③fact sameFamily 用登记族；④graph_encode 删同名兜底走 GUARD；⑤吞异常两处只接 BuildAbort/已知求值失败；⑦matchTypes 归上下文；⑥去深度 4 见 1461。"
-done = "七项各例先红后绿（jvp/transpose 同查按名）；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
-
-[[card]]
 id = "C-1216-1452"
 do = "多写法草稿上 `replace`/`erase`/`order`/`inline` 仍走 `GraphDraft::requireOneWriting` 报 `PassInternalError`，未收进按名拒（1394 的 `replace_input` 有前置守卫可照做）；1391 记，留待卡。"
 done = "改为可捕拒并提示先 extract；例四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
