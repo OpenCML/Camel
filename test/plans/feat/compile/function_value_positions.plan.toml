@@ -50,6 +50,18 @@ assert(out === want, `unexpected output: ${out}`)
 timeout_ms = 20000
 
 [[tests]]
+name = "grad_value_partial"
+desc = "A partial application of a computed function value: `grad(f)` is a call's result of function type, `<3.0>` binds its `with` parameter as a value (`let g = grad(f)<3.0>`), and `g(2.0)` gives the same value as `grad(f)<3.0>(2.0)` on std::nvm, std::fvm, std::jit and std::prl."
+kind = "behavior"
+case = "../../../cases/compile/function_values/grad_value_partial.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_contains = ["grad_value_partial bound=13.0 13.0 19.0 direct=13.0"]
+
+[[tests]]
 name = "literal_unknown_name"
 desc = "An unknown name in an array literal is an unresolved reference located at the literal, not at the enclosing function."
 case = "../../../cases/compile/function_values/literal_unknown_name.cml"

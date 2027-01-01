@@ -444,9 +444,10 @@ node_handle_t Builder::partialApplicationOf(node_handle_t target, const GCT::nod
             throw BuildAbortException();
         }
     }
-    // The checker selected the one declaration whose signature takes these `with` arguments,
-    // with the position's expected type applied (design principles 6.4, 7.1). The graph builder
-    // reads that choice here; it fits no candidate of its own.
+    // A name's binding is chosen by the checker: it selected the one declaration whose signature
+    // takes these `with` arguments, with the position's expected type applied (design principles
+    // 6.4, 7.1), and the graph builder reads that choice here rather than fitting candidates of
+    // its own.
     const GCT::TypedTree::TypedNode *typed = typedRecordOf(where);
     const GCT::TypedTree::ResolutionRecord *resolution =
         typed != nullptr ? typed->resolution.get() : nullptr;
@@ -457,7 +458,20 @@ node_handle_t Builder::partialApplicationOf(node_handle_t target, const GCT::nod
             ? typed->selected.signature
             : nullptr;
     if (selected == nullptr) {
-        return nullptr;
+        // A binding of a computed function value (`grad(f)<3.0>`): the target is a call's result or
+        // another value of function type, not a name, so the checker names no declaration for it.
+        // The signature is the one a call through a computed value reads for the same target
+        // (`signatureForArgumentContext`), the value's own function type; a name the checker could
+        // not choose among is still refused.
+        if (isDrefNode(target)) {
+            return nullptr;
+        }
+        FunctionType *valueSignature = signatureForArgumentContext(target);
+        if (valueSignature == nullptr ||
+            valueSignature->withTypesCount() < boundIt->second.size()) {
+            return nullptr;
+        }
+        return partialApplicationValue(target, valueSignature, boundIt->second, where);
     }
     if (resolution->filledDefaults.empty()) {
         return partialApplicationValue(
