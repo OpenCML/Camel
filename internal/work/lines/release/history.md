@@ -497,3 +497,7 @@
 - **归因先查 1280（`baa00ae092`）**：拼出的图名带 `split_of_jvp`、函数值当实参，正是 1280 的“调用的线性半放进切口”路把应落到 `split has no rule` 的情形放过去；先对 1280 与 1337 两笔各自单独回退各验一次。改法按 D-1231-191 第二项（看被调者是不是本图的函数形参、有没有线性半，没有就按名拒绝），**与 1373 同一处，交 lane-exec-unify 同枝做**，不给 lane-pack-params。
 - 6 计划小读数复核：468 行 reds 0；14 名里 11 个在读数中 pass，2 个（`autodiff.grad_after_inline.nvm/.jit`）因默认后端未展开未选上（红在 std::opt 阶段、后端无关，`.fvm` 绿已覆盖），seat-1 用 `-Backends all` 补跑凑齐。
 - 卡表尖 `3d2b01a62e` 作废；431 钉 `9fdb43df51`。
+## 2027-01-01T17:25+08:00 1358 T15 重读遇 T15 Debug 基座断言（卡 1390）；1358 按 T15 Release 读数 + 旧底 Debug 计数收；850 挂点归因 850 引入（限时查修）
+- **T15 Debug 基座回归（卡 1390）**：c1b 在 T15 Debug 上跑 `explain_target.cml explain_pass::two_rules std::nvm --gc kind=count --gc-check counts` → RUN_RC=134，断言 `tree.h(66) node->parent_ == nullptr`（`AbstractTreeNode<shared_ptr<parse::ast::Load>>::operator<<` ← `Builder::visitRuleDecl` ← `visitDecl` ← `visitProgram`），在解析 rule 声明时就撞、尚未进 rewrite；`quant_int8.cml std::nvm` 同栈；不含 rule 的 `explain_target.cml std::nvm` RC=0、leak=0。a438(T12) Debug counts 曾 leak=0 → T13/T15 才出现，疑 1337 规则包参数/1347A；先单退归因。开卡 1390（defects，归 lane-pack-params，先于 1371）。
+- **1358 入批十四**：接受 T15 Release 四样 + a438 旧底 Debug 计数 leak=0（交回写明 T15 Debug 被基座断言挡住、待 1390 修后补）；merge-tree 对 T15 rc=0。
+- **850**：`stream.fault_collect_counts.cml` T15 基础 `plan_refs` rc=0 / fvm rc=0，枝尖 `57f33b1320` fvm 240s 超时、plan_refs 45s 未完 → 850 引入；限时 30 分钟查修，不够则开残卡、850 按残项只减不增收口。
