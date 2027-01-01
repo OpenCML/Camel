@@ -3,5 +3,5 @@ kind  = "standing"
 seats = 2
 rank  = 1
 done  = ["建图器里没有推类型、选重载、查名字的代码", "同一条诊断只在检查器里报"]
-next = "1235 S5 余项→1405；1348 适配新底；动 builder_resources/resources/effect_analysis 的枝跑 B16 四计划；再 1367/1398/1372"
+next = "1235 S5→1405（vmap_grad_f 崩溃在修）；1398→1406（1348 待重放）；动 builder_resources/resources/effect_analysis 的枝跑 B16 四计划"
 pause = ""
