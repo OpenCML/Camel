@@ -135,12 +135,16 @@ expect_stdout_exact = "result = 9.0\n[call] 9.0\n[untouched] 9.0\n"
 
 # The other half: the writes a splice adds carry no order against the writes already there, so the
 # commit refuses the graph that cannot show one -- with the order check's own wording, not a rule
-# invented for splices.
+# invented for splices. The refusal is the block's error value in every build; the release build
+# runs the program the refusal leaves behind on all four back ends, and they agree.
 [[tests]]
 name = "graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses"
-desc = "The same splice into a function that already prints: both writes reach the console, nothing makes one wait for the other, so the commit is refused and the refusal is the block's value."
+desc = "The same splice into a function that already prints: both writes reach the console, nothing makes one wait for the other, so the commit is refused and the refusal is the block's value, named GraphInvalid and worded by the order check; the four back ends run the program it leaves behind and agree on what it printed."
+build = ["release"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "stderr_normalized"]
 case = "../../../cases/modules/graph_function/inline_leaves_the_writes_unordered_and_the_commit_refuses.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
 expect_stdout_exact = "[refused] GraphInvalid: 'graph::commit' committed a graph whose conflicting effects are not ordered: node 4 of graph 'square' (std:io/println), in one region of graph 'square', has no order against node 10 of graph 'square' (std:io/println), and at least one of the two writes (write console / write console): no data edge, no sync edge, no order edge and no region's GATE input makes one wait for the other, so the commit would publish two effects on one resource that the program leaves free to happen in either order\nsquare 9.0\n[untouched] 9.0\n"
 
 # `fuse`: the for consumer and the stream loop it ranges over become one loop. The case pins the

@@ -120,9 +120,9 @@ class ValueRetypeTwiceTestPass : public RuntimeGraphRewritePass {
  *   the diagnostic must name the branch node and the outer write.
  *
  *   `test::commit_tier` reads the tier itself: the same two drafts, one that adds an access and one
- *   that does not, under both answers the one build cell can hold. The two drafts answer different
- *   things and the cell changes neither -- the rule read as a number rather than
- *   asserted: the tier is what the draft added, and no build can move it.
+ *   that does not. The two drafts answer different things -- the tier is what the draft added, and
+ *   no build moves it -- and the second draft also shows the signature as the other side of the
+ *   same comparison: a graph republished under a narrower type is refused with no node added.
  */
 inline constexpr const char *kCommitExitRegionTestPass = "test:commit_exit_region";
 class CommitExitRegionTestPass : public RuntimeGraphRewritePass {
@@ -342,27 +342,19 @@ class CommitEditTakesIntTestPass : public RuntimeGraphRewritePass {
 };
 
 /**
- * Reads the same defect through the exemption every pass written in Camel has, in one run:
- * the program the fold above makes is handed to a pass written in Camel (`opt::cse`) with the
- * commit checks asked of such a pass exactly as this build asks them, and -- when that answer was
- * "not asked" -- once more with them asked regardless
- * (`camel::execute::setCamelPassCommitChecksEnabled`, declared in camel/execute/pass/base.h).
- *
- * The two readings are one pair and neither stands alone. A shipped build prints
- * `CAMEL_CHECKS build asks=0`, then `CAMEL_CHECKS accepted, asked=0`, then `CAMEL_CHECKS released:
- * ...` (the run went on past the pass, so nothing was checked), then `CAMEL_CHECKS asked=1 -> the
- * same program, the same pass`, and then the containment diagnostic and no third line: at once
- * that the check is skipped where it is not paid for, that it is not vacuous where it is asked,
- * and that the only difference between the two is the request. The debug build asks by itself, so
- * its first line is `CAMEL_CHECKS build asks=1` and the first run is refused, which is the whole
- * reading there; `test/plans/feat/opt/commit_checks.plan.toml` holds the entry that reads it, and
- * `build = ["debug"]` is what says a Release run skips it.
+ * Reads the same defect at the pass boundary of a pass written in Camel, in one run: the program
+ * the fold above makes is handed to a pass written in Camel (`opt::cse`), which edits none of its
+ * graphs, so the program the pass hands back holds a graph no commit read and the boundary is what
+ * reads it. The boundary asks the effect containment of every pass in every build, so the pass
+ * prints `CAMEL_CHECKS the pass boundary asks the effect containment of a Camel pass in every
+ * build`, then runs `opt::cse` over the uncontained program, and the run ends at the containment
+ * diagnostic. The line `CAMEL_CHECKS refused at the boundary` says the boundary came back with no
+ * program; `CAMEL_CHECKS accepted the program the pass handed back` is the line a check that has
+ * stopped refusing leaves, and it is red on purpose. Neither line depends on the build:
+ * `test/plans/feat/opt/commit_checks.plan.toml` runs the entry once, in the release build.
  *
  * A refusal records its diagnostic and returns; it does not throw. The run ends at it one step
- * later, where the pipeline reads the recorded errors after this pass (`applyPassesDetailed`), so
- * the second answer is announced before the second run and not confirmed after it: the third line
- * is printed only when the second run came back with a program. A check that has stopped refusing
- * therefore leaves `CAMEL_CHECKS asked=1 -> accepted` as its trace, which is red on purpose.
+ * later, where the pipeline reads the recorded errors after this pass (`applyPassesDetailed`).
  *
  * This pass returns the program it was given, not the one the fold made: an uncontained program is
  * what the fixture puts in front of the pass under test, and handing it on would have the boundary

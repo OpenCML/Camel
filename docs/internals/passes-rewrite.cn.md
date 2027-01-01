@@ -12,7 +12,7 @@
 
 ## 2. 边界与接口
 
-- 遍的基类与三类：`src/kernel/include/camel/execute/pass/base.h#GraphIRPass`（`apply(program, os)`，消费了程序返回 `nullptr`）、`src/kernel/include/camel/execute/pass/opt.h#RuntimeGraphRewritePass`、`pass/trans.h#GraphTranslatePass`、`pass/sched.h#GraphSchedulePass`（另有 `applyFrom`、`executesTheProgram`，答"否"的是 `NopPass`）。能力声明：`acceptsWritings`、`rewritesThroughTheGraphModuleOnly`、`parameterGraphIds`。
+- 遍的基类与三类：`src/kernel/include/camel/execute/pass/base.h#GraphIRPass`（`apply(program, os)`，消费了程序返回 `nullptr`）、`src/kernel/include/camel/execute/pass/opt.h#RuntimeGraphRewritePass`、`pass/trans.h#GraphTranslatePass`、`pass/sched.h#GraphSchedulePass`（另有 `applyFrom`、`executesTheProgram`，答"否"的是 `NopPass`）。能力声明：`acceptsWritings`、`parameterGraphIds`。
 - 解析与施加：`src/kernel/execute/pass.cpp` 的 `resolvePass`、`operatorUriOf`、`requireKnownPasses`、`applyPassesDetailed`、`applyRegisteredPass`、`checkPassBoundary`；执行器层接线 `src/kernel/execute/executor.cpp#installExecutorLayer`；读文本的接口 `pass_declarations.h#PassSourceReader`（实现 `src/parse/src/pass_declarations.cpp`）。
 - Camel 遍：`src/kernel/execute/camel_pass_applier.cpp#makeCamelPassApplier`、`camel_pass_tools.h#CamelParam`。
 - 写法与规则：`src/kernel/include/camel/runtime/writings.h`（`WritingStore`、`DraftWritings`、`CostModel`、`RewriteLog`）、`runtime/rules.h#compileRule`、`runtime/draft.h`、`src/stdlib/rewrite/`（声明 `src/stdlib/rewrite.cml`）。
@@ -29,7 +29,7 @@
 4. 编译在遍之前结束，流动的只有运行时程序；遍的前提只能是图的性质，驱动不补插步骤。
 5. 内核不依赖解析层与执行器层的实现：接口在内核声明，实现在装载时装入；装上之前问内核是接线错误，不给默认。
 6. 遍后快照同步调用，图指针只在调用期间有效；同一警告在同一位置在一条流水线里只发一次。
-7. Camel 遍只经 `graph` 模块改图，提交检查是否仍问由构建档位定（`camelPassCommitChecksEnabled`）。
+7. 遍边界在每种构建里对每个遍都问效应包含（`passBoundaryViolation` 的效应包含一项）：Camel 遍与原生遍一样被问，没有构建档位豁免。Camel 遍只经 `graph` 模块改图，但 `inline` 能拼进带访问的节点，且交回的图未必经过提交，所以"样样都不用问"不成立。
 
 写法与规则：
 

@@ -8,10 +8,10 @@
  * test refused the program -- so a reader can tell "the pass ran and the graph it handed back is the
  * one that was refused" from "the pass did nothing".
  *
- * The second one exists because the check is not asked of every pass in every build: a pass written
- * in Camel is exempt by the theorem, and the builds that
- * can afford it read the theorem anyway. A reading of that rule needs a program the check
- * refuses and a pass the exemption applies to, which is what the two halves of this file are.
+ * The second one exists because the pass boundary asks that check of every pass in every build,
+ * a pass written in Camel included. A reading of that rule needs a program the check refuses and a
+ * pass written in Camel that hands it back without editing it, which is what the two halves of this
+ * file are.
  */
 
 #include "camel/passes/test/commit_checks.h"
@@ -60,9 +60,9 @@ void noInjectionPoint(std::ostream &out, const char *check, std::string_view why
     out << check << ": no injection point: " << why << '\n' << std::flush;
 }
 
-/// The Camel pass the exemption is read on: `opt::cse`, the library's common-subexpression sweep
-/// (`stdlib/opt.cml`), whose only rewriting interface is the graph module's. Its native twin is
-/// `std::cxx::cse`, which is a C++ pass and is checked in every build.
+/// The Camel pass the boundary check is read on: `opt::cse`, the library's common-subexpression
+/// sweep (`stdlib/opt.cml`). It edits none of the graphs of the program it is handed, so the
+/// program it answers with is read at the boundary and not by a commit of its own.
 constexpr const char *kCamelPassUnderTest = "opt::cse";
 
 /// Whether running `graph` writes a resource outside the program -- a print, a file, the clock. The
@@ -298,9 +298,9 @@ SplicedPair spliceUnorderedPrintPair(GraphTransaction &transaction) {
 }
 
 /// Says what the draft added, on the record, before the commit is asked: the tier of the checks is
-/// what the draft added and not what the build is ( `commitAddsAccess` in
+/// what the draft added and not what the build is (`commitAddsAccess` in
 /// camel/runtime/resources.h), so a run that was not asked cannot look like one that was. The line
-/// is a claim the plan can compare, and the one field it does not read is the build's cell.
+/// is a claim the plan can compare.
 void sayWhatTheDraftAdded(std::ostream &out, const char *who, std::string_view added) {
     out << who << ": the draft " << added << '\n'
         << who << ": it adds an access, so the commit asks the effect and order checks in every "
@@ -883,40 +883,23 @@ const Function *CamelCommitChecksTestPass::apply(const camel::runtime::Program *
         return passResultFunction(program);
     }
     const Program *uncontained = foldTypeOf(context_, program, pair, out);
-    // What the build itself answers, printed before any run: the answer has to be on the record
-    // before the run that reads it.
-    const bool asked = camelPassCommitChecksEnabled();
-    out << "CAMEL_CHECKS build asks=" << (asked ? 1 : 0) << '\n' << std::flush;
-    // One run of a pass written in Camel over that program, with the commit checks asked of such a
-    // pass exactly as this build asks them.
+    // One run of a pass written in Camel over that program: `opt::cse` edits no graph here, so the
+    // program the pass hands back holds a graph no commit read, and the pass boundary is what
+    // reads it. The boundary asks the effect containment of every pass in every build, so the
+    // program the boundary receives is refused in a release build as it is in a debug one.
+    out << "CAMEL_CHECKS the pass boundary asks the effect containment of a Camel pass in every "
+           "build\n"
+        << std::flush;
     const PassRunResult got =
         applyRegisteredPass(uncontained, kCamelPassUnderTest, context_, out, this);
     if (got.program == nullptr) {
-        // Asked, and refused: the diagnostic is the reading, and the run stops there.
+        // Refused: the diagnostic is the reading, and the run stops there.
+        out << "CAMEL_CHECKS refused at the boundary\n" << std::flush;
         return passResultFunction(program);
     }
-    out << "CAMEL_CHECKS accepted, asked=" << (asked ? 1 : 0) << '\n' << std::flush;
-    if (asked) {
-        // This build asked and the check did not fire. Say so with the line the plans reject
-        // instead of ending quietly: a check that has stopped refusing has to be red somewhere.
-        out << "CAMEL_CHECKS asked=1 -> accepted\n";
-        return passResultFunction(program);
-    }
-    // Not asked, and the run went on past an accepted program: that is what the shipped build's
-    // answer buys, and the line is here so that "it accepted" cannot be read as "it was checked".
-    out << "CAMEL_CHECKS released: the run continued past " << kCamelPassUnderTest
-        << " with the checks off\n";
-    setCamelPassCommitChecksEnabled(true);
-    // The expectation is announced before the run and not confirmed after it: a refusal records
-    // its diagnostic and comes back with no program, so the line below is printed only when the
-    // second run did produce one. A check that has stopped refusing leaves it as the only trace,
-    // and it is red on purpose.
-    out << "CAMEL_CHECKS asked=1 -> the same program, the same pass\n" << std::flush;
-    const PassRunResult again =
-        applyRegisteredPass(got.program, kCamelPassUnderTest, context_, out, this);
-    if (again.program != nullptr) {
-        out << "CAMEL_CHECKS asked=1 -> accepted\n";
-    }
+    // Accepted: the diagnostic the boundary owes is missing. Say so with the line the plans reject
+    // instead of ending quietly: a check that has stopped refusing has to be red somewhere.
+    out << "CAMEL_CHECKS accepted the program the pass handed back\n" << std::flush;
     return passResultFunction(program);
 }
 
@@ -1280,34 +1263,30 @@ const Function *CommitTierTestPass::apply(const camel::runtime::Program *program
         noInjectionPoint(out, "commit_tier", "no two functions of one shape to tell apart");
         return passResultFunction(program);
     }
-    const bool wasAsked = camel::runtime::commitChecksEnabled();
-    // The cell is the one answer a build can give. It is set to each of its two values here, and the
-    // two drafts -- one that adds an access and one that moves the signature -- are read under both:
-    // what the commit asks follows the draft and does not move when the cell does. Were it to follow
-    // the cell, the first draft would have been published with the cell off; that is the reading
+    // Two drafts, one commit: one adds an access and one only moves the signature. What the commit
+    // asks follows what the draft did and does not follow the build; the tier is a fact about the
+    // draft, and the signature is the other side of the same comparison. Were the tier to follow
+    // the build, the first draft would have been published in a release build; that is the reading
     // this pass exists to make impossible.
-    int refusedWithCellOff = 0;
+    int refusedAnAccess = 0;
     int narrowedWasRefused = 0;
-    camel::runtime::setCommitChecksEnabled(false);
     {
         RuntimeGraphDraftSession session(context_, program);
         auto &transaction = session.edit(const_cast<GCGraph *>(pair.noisy));
         const SplicedPair spliced = spliceUnorderedPrintPair(transaction);
-        out << "commit_tier: cell=0, draft adds an access (nodes " << spliced.first << " and "
+        out << "commit_tier: draft adds an access (nodes " << spliced.first << " and "
             << spliced.second << " write stdout)\n"
             << std::flush;
         try {
             session.commit();
-            out << "commit_tier: cell=0, the commit published it, so the tier followed the build\n";
+            out << "commit_tier: the commit published it, so the tier did not follow the draft\n";
         } catch (const GraphCommitRefused &refused) {
-            refusedWithCellOff = 1;
-            out << "commit_tier: cell=0, refused, check="
-                << commitCheckName(refused.violation().check)
-                << " -- the tier is the draft's, not the build's\n"
+            refusedAnAccess = 1;
+            out << "commit_tier: refused, check=" << commitCheckName(refused.violation().check)
+                << " -- the draft adds an access, so the commit asks\n"
                 << std::flush;
         }
     }
-    camel::runtime::setCommitChecksEnabled(true);
     {
         // The other draft makes no node at all: it republishes one graph under the other's type,
         // which is a body that reaches past the type it is published under. Nothing was added and
@@ -1316,27 +1295,26 @@ const Function *CommitTierTestPass::apply(const camel::runtime::Program *program
         // asked, and refuses the body the new clause no longer covers.
         RuntimeGraphDraftSession session(context_, program);
         session.edit(const_cast<GCGraph *>(pair.noisy)).edit().setFuncType(pair.quiet->funcType());
-        out << "commit_tier: cell=1, draft adds no access (no node made; graph '"
-            << pair.noisy->name() << "' takes the type of graph '" << pair.quiet->name() << "')\n"
+        out << "commit_tier: draft adds no access (no node made; graph '" << pair.noisy->name()
+            << "' takes the type of graph '" << pair.quiet->name() << "')\n"
             << std::flush;
         try {
             session.commit();
-            out << "commit_tier: cell=1, the commit published it, so a signature that narrowed was "
+            out << "commit_tier: the commit published it, so a signature that narrowed was "
                    "not read\n"
                 << std::flush;
         } catch (const GraphCommitRefused &refused) {
             narrowedWasRefused = 1;
-            out << "commit_tier: cell=1, refused, check="
-                << commitCheckName(refused.violation().check)
+            out << "commit_tier: refused, check=" << commitCheckName(refused.violation().check)
                 << " -- the signature moved and the body was read against the new one\n"
-                << "commit_tier: cell=1, the refusal says: " << refused.violation().text << "\n"
+                << "commit_tier: the refusal says: " << refused.violation().text << "\n"
                 << std::flush;
         }
     }
-    camel::runtime::setCommitChecksEnabled(wasAsked);
-    out << "commit_tier: cell=0 add-an-access -> refused=" << refusedWithCellOff
-        << ", cell=1 narrows-the-signature -> refused=" << narrowedWasRefused
-        << "; the tier is the draft's, and the signature is the other side of the same comparison\n"
+    out << "commit_tier: add-an-access -> refused=" << refusedAnAccess
+        << ", narrows-the-signature -> refused=" << narrowedWasRefused
+        << "; the tier follows what the draft did, and the signature is the other side of the same "
+           "comparison\n"
         << std::flush;
     // The program is handed back unchanged: the two commits above are the reading, and what the
     // boundary check reads next must be the fixture, not the graph they published.

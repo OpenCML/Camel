@@ -5313,6 +5313,22 @@
           "plan": "test/plans/feat/modules/graph_facts.plan.toml",
           "split": false,
           "derived": true
+        },
+        {
+          "old": "opt.commit_checks/commit_checks.camel_pass_is_asked_when_the_build_asks",
+          "new": "opt.commit_checks/commit_checks.camel_pass_is_asked_in_every_build",
+          "plan": "test/plans/feat/opt/commit_checks.plan.toml",
+          "split": false,
+          "derived": true,
+          "merged": true
+        },
+        {
+          "old": "opt.commit_checks/commit_checks.camel_pass_asked_by_the_build",
+          "new": "opt.commit_checks/commit_checks.camel_pass_is_asked_in_every_build",
+          "plan": "test/plans/feat/opt/commit_checks.plan.toml",
+          "split": false,
+          "derived": true,
+          "merged": true
         }
       ]
 }

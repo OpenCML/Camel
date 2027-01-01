@@ -2322,18 +2322,16 @@ std::string introducedGraphsViolation(
 /// only when selected: by the optimizer's internal checks or graph::check_pass_boundary.
 /// A function-to-function type does not select preservation by itself.
 ///
-/// The commit checks of docs/design/evaluation/effect-facts.cn.md 4 are asked when `commitChecks`
-/// is set: a pass that rewrites through the graph module alone cannot build an effectful node, so
-/// for it "no extra effect, no lost order" is a theorem(see
-/// GraphIRPass::rewritesThroughTheGraphModuleOnly). Whether that theorem is read as a theorem or
-/// checked is the caller's answer and it is a build's: `commitChecksAskedOf` below. Effect
-/// containment is the item of 4.1 this commit lands; order completeness is the other one and is not
-/// here yet.
+/// Analysis 4.1's effect containment (docs/design/evaluation/effect-facts.cn.md 4) is asked of
+/// every pass in every build -- docs/reference/graph.cn.md 5.4 and edit 4: no mode skips a check.
+/// A pass written in Camel is asked it like any other: the graph module's edits can splice a node
+/// that carries an access (`inline`), and the program a pass returns may hold graphs no commit
+/// read. Order completeness is the other item of 4.1 and is not at the boundary yet.
 ///
 /// Returns true when it refused: the diagnostic is recorded, and the caller fails the run.
 bool passBoundaryViolation(
     const context_ptr_t &ctx, const std::string &spec, const camel::runtime::Program &program,
-    const ProgramEffects &effectsBefore, bool preserveEffects = false, bool commitChecks = true,
+    const ProgramEffects &effectsBefore, bool preserveEffects = false,
     const GraphIdsHeld *given = nullptr) {
     // The graphs the pass brought with it, before anything about their content: a pass that hands
     // back a program holding graphs it was not given has already answered the wrong question, and
@@ -2399,62 +2397,59 @@ bool passBoundaryViolation(
         CAMEL_LOG_INFO_S("Pass", "run | passes | FAIL {} (effect credential)", spec);
         return true;
     }
-    if (commitChecks) {
-        // Analysis 4.1, effect containment: at each call site the footprint of the function value
-        // called must not exceed what the type at the call site declares. The message names the
-        // call node and the accesses beyond its type, because those two are what a reader has to
-        // look at: the type is the promise a caller relies on. When the footprint reaches a
-        // resource no clause can name, the message names the node inside the body that makes that
-        // reading too, and says why it cannot be named: that reading is refused rather than
-        // counted, so the node is what the reader has to go and fix.
-        //
-        // The check also says what it declined to judge. That reading is a diagnostic line on the
-        // `Pass` scope and not an environment switch, because a count decides only how much is
-        // printed: the log threshold is a command-line flag (`-vv`, or `--log-include Pass` for the
-        // one scope), and the environment is not where a run's settings come from -- the same rule
-        // as pass settings being pass parameters (AGENTS.md). A count is how "I looked and it is
-        // fine" is told apart from "I refused to look": a decline is the analysis saying it cannot
-        // name the resource, and a number that only ever grows is how that shows up. A run that
-        // does not ask pays nothing for it, because the arguments are not formatted unless the line
-        // is emitted. The `any unknown` component is a refusal, not a decline -- the run stops on
-        // it -- and it is still printed so that a refused run's summary says how many such
-        // readings the refusal was about.
-        camel::runtime::EffectContainmentReport report;
-        const camel::runtime::GCGraph *refused = nullptr;
-        std::optional<camel::runtime::EffectContainment> violation;
-        const camel::runtime::ResourceOwner owner = camel::runtime::frozenResourceOwner(program);
-        for (const camel::runtime::GCGraph *graph : program.graphs()) {
-            if (graph == nullptr) {
-                continue;
-            }
-            auto found = camel::runtime::effectContainmentViolation(owner, *graph, &report);
-            if (found.has_value() && !violation.has_value()) {
-                refused   = graph;
-                violation = std::move(found);
-            }
+    // Analysis 4.1, effect containment: at each call site the footprint of the function value
+    // called must not exceed what the type at the call site declares. The message names the
+    // call node and the accesses beyond its type, because those two are what a reader has to
+    // look at: the type is the promise a caller relies on. When the footprint reaches a
+    // resource no clause can name, the message names the node inside the body that makes that
+    // reading too, and says why it cannot be named: that reading is refused rather than
+    // counted, so the node is what the reader has to go and fix.
+    //
+    // The check also says what it declined to judge. That reading is a diagnostic line on the
+    // `Pass` scope and not an environment switch, because a count decides only how much is
+    // printed: the log threshold is a command-line flag (`-vv`, or `--log-include Pass` for the
+    // one scope), and the environment is not where a run's settings come from -- the same rule
+    // as pass settings being pass parameters (AGENTS.md). A count is how "I looked and it is
+    // fine" is told apart from "I refused to look": a decline is the analysis saying it cannot
+    // name the resource, and a number that only ever grows is how that shows up. The `any
+    // unknown` component is a refusal, not a decline -- the run stops on it -- and it is still
+    // printed so that a refused run's summary says how many such readings the refusal was
+    // about.
+    camel::runtime::EffectContainmentReport report;
+    const camel::runtime::GCGraph *refused = nullptr;
+    std::optional<camel::runtime::EffectContainment> containment;
+    const camel::runtime::ResourceOwner owner = camel::runtime::frozenResourceOwner(program);
+    for (const camel::runtime::GCGraph *graph : program.graphs()) {
+        if (graph == nullptr) {
+            continue;
         }
-        // A reading of the effect-containment summary, on the run's tracing channel
-        // (`--trace effects`) and not on a log scope: one kind of reading, one way to ask for it.
-        // The text is that of a log line, down to the trailing newline.
-        camel::core::trace(camel::core::TraceArea::Effects) << std::format(
-            "run | passes | effect containment: checked {} call site(s), declined {} reading(s) "
-            "(any unknown {} / any object {} / any handle {} / variable cell {} / unresolved {} / "
-            "other {})\n",
-            report.checked,
-            report.declined(),
-            report.anyUnknown,
-            report.anyObject,
-            report.anyHandle,
-            report.variableCell,
-            report.unresolved,
-            report.other);
-        if (violation.has_value()) {
-            ctx->rtmDiags()
-                ->of(RuntimeDiag::PassEffectContainment)
-                .commit(spec, effectContainmentText(program, *refused, *violation));
-            CAMEL_LOG_INFO_S("Pass", "run | passes | FAIL {} (effect containment)", spec);
-            return true;
+        auto found = camel::runtime::effectContainmentViolation(owner, *graph, &report);
+        if (found.has_value() && !containment.has_value()) {
+            refused     = graph;
+            containment = std::move(found);
         }
+    }
+    // A reading of the effect-containment summary, on the run's tracing channel
+    // (`--trace effects`) and not on a log scope: one kind of reading, one way to ask for it.
+    // The text is that of a log line, down to the trailing newline.
+    camel::core::trace(camel::core::TraceArea::Effects) << std::format(
+        "run | passes | effect containment: checked {} call site(s), declined {} reading(s) "
+        "(any unknown {} / any object {} / any handle {} / variable cell {} / unresolved {} / "
+        "other {})\n",
+        report.checked,
+        report.declined(),
+        report.anyUnknown,
+        report.anyObject,
+        report.anyHandle,
+        report.variableCell,
+        report.unresolved,
+        report.other);
+    if (containment.has_value()) {
+        ctx->rtmDiags()
+            ->of(RuntimeDiag::PassEffectContainment)
+            .commit(spec, effectContainmentText(program, *refused, *containment));
+        CAMEL_LOG_INFO_S("Pass", "run | passes | FAIL {} (effect containment)", spec);
+        return true;
     }
     return false;
 }
@@ -2525,37 +2520,6 @@ std::unique_ptr<GraphIRPass> constructPass(const context_ptr_t &ctx, const std::
 }
 
 } // namespace
-
-namespace {
-
-/// Whether the commit checks of analysis 4.1 are asked of a pass that rewrites through the graph
-/// module alone. The pass answers a fact (`rewritesThroughTheGraphModuleOnly`, true for every pass
-/// written in Camel, src/kernel/execute/camel_pass.cpp); whether the two checks are asked of it is
-/// this question, and it is a build question: such a pass cannot build the defect, so the saving is
-/// kept only where it is
-/// paid for -- a shipped build does not ask, a debug build asks, and a test asks
-/// (`setCamelPassCommitChecksEnabled`). The theorem is why the shipped build may skip; reading it
-/// in the builds that have the suite is how anyone knows the theorem is still true.
-///
-/// The answer itself is one cell for both commit paths, and it lives in the runtime beside the
-/// reading it asks for (camel/runtime/resources.h, `commitChecksEnabled`); this is the pass
-/// layer's name for it, and `camelPassCommitChecksEnabled` below is the same cell.
-bool commitChecksAskedOf(const GraphIRPass &pass) {
-    return !pass.rewritesThroughTheGraphModuleOnly() || camelPassCommitChecksEnabled();
-}
-
-} // namespace
-
-bool camelPassCommitChecksEnabled() {
-    // One cell with the runtime's, because it is one question: `std::nvm`-time commits ask it too
-    // (camel/runtime/resources.h, `commitChecksEnabled`), and a pass driver whose switch answered
-    // differently from the commit under it would make "asked" mean two things in one run.
-    return camel::runtime::commitChecksEnabled();
-}
-
-void setCamelPassCommitChecksEnabled(bool enabled) {
-    camel::runtime::setCommitChecksEnabled(enabled);
-}
 
 namespace {
 
@@ -2751,7 +2715,6 @@ PassRunResult applyRegisteredPass(
                               *produced,
                               effectsBefore,
                               false,
-                              commitChecksAskedOf(*pass),
                               program != nullptr ? &givenGraphs : nullptr)) {
         return {nullptr, {}, nullptr, true, false};
     }
@@ -3515,7 +3478,6 @@ PassApplyResult applyPassesDetailed(
                     *program,
                     effectsBefore,
                     false,
-                    commitChecksAskedOf(*pass),
                     &given)) {
                 return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
             }

@@ -27,14 +27,15 @@ expect_exit = 0
 expect_stdout_contains = ["fold_function_type: no injection point: no two functions of one shape to fold", "3"]
 
 [[tests]]
-name = "commit_checks.camel_pass_is_asked_when_the_build_asks"
-desc = "A pass written in Camel is not asked for the commit checks in a shipped build, and is refused by them the moment they are asked: the same program the fold made, handed to `opt::cse` twice in one run."
-build = ["release", "profile"]
+name = "commit_checks.camel_pass_is_asked_in_every_build"
+desc = "A pass written in Camel is asked the commit checks in every build: the program the fold made, whose call site declares `pure` over a body that prints, is handed to `opt::cse`; the pass hands it back without editing its graph, so the pass boundary is what reads it, and the release build refuses it with the containment diagnostic that names the call site and the access the type leaves out."
 case = "../../../cases/opt/commit_checks/fold_function_type.cml"
 args = ["${case}", "test::camel_commit_checks", "std::nvm"]
 expect_exit = 1
+timeout_ms = 60000
 expect_diagnostic_name = "RuntimeDiag::PassEffectContainment"
-expect_output_contains = ["fold_function_type: the call site at node", "now declares '(x: int) => int pure'", "while the body it runs is 'announced'", "CAMEL_CHECKS build asks=0", "CAMEL_CHECKS accepted, asked=0", "CAMEL_CHECKS released: the run continued past opt::cse with the checks off", "CAMEL_CHECKS asked=1 -> the same program, the same pass", "Pass 'opt::cse' returned a program whose call site reaches past the type it declares", "write console"]
+expect_output_contains = ["fold_function_type: the call site at node", "now declares '(x: int) => int pure'", "while the body it runs is 'announced'", "CAMEL_CHECKS the pass boundary asks the effect containment of a Camel pass in every build", "CAMEL_CHECKS refused at the boundary", "Pass 'opt::cse' returned a program whose call site reaches past the type it declares", "write console"]
+expect_output_not_contains = ["CAMEL_CHECKS accepted the program the pass handed back"]
 
 [[tests]]
 name = "commit_checks.counts_what_it_declines"
@@ -98,15 +99,3 @@ const value = fs.readFileSync(input.test_tmp + '/entry.txt', 'utf8').trim()
 assert(value === '3', `the value main returns, read from -o: ${value}`)
 }
 """
-
-[[tests]]
-name = "commit_checks.camel_pass_asked_by_the_build"
-desc = "The Debug build asks the commit checks of a pass written in Camel, so the uncontained program the fixture made is refused without any request: `CAMEL_CHECKS build asks=1`, and then the containment diagnostic that names the call site and the access the type leaves out."
-build = ["debug"]
-case = "../../../cases/opt/commit_checks/fold_function_type.cml"
-args = ["${case}", "test::camel_commit_checks", "std::nvm"]
-expect_exit = 1
-timeout_ms = 60000
-expect_diagnostic_name = "RuntimeDiag::PassEffectContainment"
-expect_output_contains = ["fold_function_type: the call site at node", "now declares '(x: int) => int pure'", "while the body it runs is 'announced'", "CAMEL_CHECKS build asks=1", "Pass 'opt::cse' returned a program whose call site reaches past the type it declares", "write console"]
-expect_output_not_contains = ["CAMEL_CHECKS accepted,", "CAMEL_CHECKS released:", "CAMEL_CHECKS asked=1 ->"]
