@@ -1513,3 +1513,4 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **1487**（defects）：`modules.onnx/export_fold`、`pass_export_fold`：`std::opt` 后 node 42 为纯节点却带旧顺序边（`order edge 30 -> 42 is on a pure node, which nothing orders`）；旧可见性下 `core.arrangeable` decline 保守占序放过、现按被检查程序答才暴露真不变式破坏。查边哪步铺（建图/pass 改写；改写中事实仍读旧可见程序→补进 1431 作用域，否则归落边处）；两例修绿。见 release history 06:55 节 1431 段。
 - **1486**（architecture，1438② `computedAfter` 8192 步上限；D-0102-52）：已派 kernel-tidy，先于 1480 余项；先答例子、不会→删查找、会→一次走完无上限、报数百语句内联前后耗时。
 - 1473 进展、850-rows 静态读数、1483 卡面改、1463 (a1) 待 handback：见 release history 06:55 节。
+## 2027-01-02T06:25+08:00 关卡 C-1216-1476（7437ccae95）：规则集身份两缺陷：Match 类型按规则集命名 + 事实族比注册组编号；18 src +243/−237 净 +6、无测试 fixture；57 点名四后端 1248=1225/0/3 skip known 20、NEW 0、reds 0；merge 7437ccae95；R29 无；guards/AST/traces 净
