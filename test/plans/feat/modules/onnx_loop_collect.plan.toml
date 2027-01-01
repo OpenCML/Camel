@@ -81,7 +81,7 @@ assert(dims && dims.length === 1 && typeof dims[0] === 'string', `the array's le
 
 [[tests]]
 name = "loop_collect_for_while_stops_early"
-desc = "A `for ... while` that collects over an input of stated length whose condition stops it early: the model must not state the input's length for the array, because the run collected fewer values than that. The loop's value is the sequence of its states and `last` asks for the state it ended at, so the export writes the Loop's final state. Known difference at zero rounds: Camel's `last` over the empty sequence faults, while ONNX Loop hands back its initial state and the model has no fault value to return with it (named in the case and `docs/design/targets/export.cn.md`)."
+desc = "A `for ... while` that collects over an input of stated length whose condition stops it early: the model must not state the input's length for the array, because the run collected fewer values than that. The loop's value is the sequence of its states and `last` asks for the state it ended at, so the export writes the Loop's final state. At zero rounds Camel's `last` over the empty sequence faults, and the model's guarded `last` fails the run too rather than returning the initial state (named in the case and `docs/design/targets/export.cn.md`)."
 case = "../../../cases/modules/onnx/loop_collect/for_while_collect.cml"
 envs = ["ONNX_OUT=${test_tmp}/loop_collect_for_while.onnx"]
 verify_script = """
@@ -126,6 +126,18 @@ args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnxruntime"]
 expect_stdout_contains = ["camel [4] [1, 2, 3, 4] ort [4] [1, 2, 3, 4]", "camel [6] [10, 20, 30, 40, 50, 60] ort [6] [10, 20, 30, 40, 50, 60]", "ort loop collect: PASS"]
 timeout_ms = 120000
+
+[[tests]]
+name = "loop_collect_terminal_read_ort"
+# Slow layer: ONNX Runtime sessions plus several Camel runs.
+tier = "slow"
+desc = "Terminal reads of a loop sequence keep the source's answers on ONNX Runtime: a comprehension that transforms each collected round and takes `last` must not collapse to the source loop's final state (the export refuses by name because `last_arr` has no lowering); a `for ... while` read through `last_or` must take the replacement on an empty run; and the same loop read through `last` must fault on an empty run instead of returning its initial state."
+tool = "python"
+case = "../../../cases/modules/onnx/ort_terminal_read.py"
+args = ["${case}", "--camel", "${camel}"]
+skip_unless = ["${python}", "-c", "import numpy, onnxruntime"]
+expect_stdout_contains = ["while map last: x=[2.0, 0.0, 0.0, 0.0] camel [4] export refused PASS", "while map last: x=[4.0, 0.0, 0.0, 0.0] camel [8] export refused PASS", "for while last_or: x=[] camel [-1] ort [-1] PASS", "for while last_or: x=[1.0, 2.0] camel [2] ort [2] PASS", "for while last: non-empty camel 1 1 ort [0] 1 PASS", "for while last: empty camel rc ", "ort faults PASS", "ort terminal read: PASS"]
+timeout_ms = 240000
 
 [[tests]]
 name = "loop_collect_while_ort"

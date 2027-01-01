@@ -1,0 +1,31 @@
+/**
+ * A `for ... while` loop read through `last`: the last state is a tuple that includes the array it
+ * collected. On an input that runs no round, Camel's `last` faults; the exported model must not
+ * hand out the initial state silently. `x.npy` is f32[4]; the program prints the two fields of
+ * the non-empty result so the driver can compare them with the model's outputs.
+ */
+import { get_env } from env
+import { model, save } from onnx
+import { load_npy } from tensor
+import { sum } from tensor
+
+func build(x: f32[4]) => (int[], int) {
+    return (loop acc = [] as int[], k = 0 for v in x while k < int(sum(x)) do (acc->append<k>, k + 1))->last
+}
+
+func main() => string! sync {
+    let x = (load_npy::<f32>('x.npy')) as f32[4]
+    let (xs, k) = build(x)
+    println(len(xs))
+    println(k)
+    let out = get_env('ONNX_OUT') ?? ''
+    return if out == '' then '0'
+    else match model(func (x: f32[4]) => (int[], int) {
+        build(x)
+    }, (x))->save<out: out> {
+        case error e => {
+            return e
+        }
+        case v => '1'
+    }
+}

@@ -1,0 +1,33 @@
+/**
+ * A `while` stream collected by a comprehension that transforms each round (`[v * 2 for v in s]`)
+ * and read through `last`. The collected value is the transformed element, not the source loop's
+ * final state: the export must not collapse that comprehension to the source loop's end state.
+ * Since `last` over a collected array has no ONNX lowering, the honest answer for this shape is a
+ * refusal that names `last_arr`, not a model that silently multiplies by nothing.
+ *
+ * `x.npy` is a f32[4] input and `y.npy` holds `[build(x)]` (int64), so the driver can compare
+ * Camel's value with the exported model's output for the same input.
+ */
+import { get_env } from env
+import { model, save } from onnx
+import { load_npy, save_npy, sum } from tensor
+
+func build(x: f32[4]) => int {
+    let s = loop v = 0 while v < int(sum(x)) do v + 1
+    return ([v * 2 for v in s])->last
+}
+
+func main() => string! sync {
+    let x = (load_npy::<f32>('x.npy')) as f32[4]
+    save_npy([build(x)], 'y.npy')
+    let out = get_env('ONNX_OUT') ?? ''
+    return if out == '' then '0'
+    else match model(func (x: f32[4]) => int[] {
+        [build(x)]
+    }, (x))->save<out: out> {
+        case error e => {
+            return e
+        }
+        case v => '1'
+    }
+}
