@@ -256,11 +256,12 @@ slot_t nodeArrayOf(const std::vector<Handle *> &items) {
     return toSlot(array);
 }
 
-/// An operation a saturation's action block may not write (graph-editing README 16.2): a
-/// saturation's block adds writings and merges classes, and an operation that would erase, rewire,
-/// reorder or splice is not one of its operations. It fails on the spot, and the engine takes the
-/// whole application back and reports why. A rewrite's block does any of them, as an `edit` block
-/// does.
+/// An operation a saturation's action block must not perform (graph-editing README 16.2): a
+/// saturation's block adds writings of the matched value, and merges classes with the rule's right
+/// side, so an operation that would erase, rewire, reorder or splice, and `equate`, which declares
+/// an equivalence of its own, are not its operations. It fails on the spot, and the engine takes
+/// the whole application back and reports why. A rewrite's block does any of them, as an `edit`
+/// block does.
 void refuseInSaturateAction(const Handle *node, const char *site, const char *operation) {
     auto *transaction = node != nullptr ? node->mutableTransaction() : nullptr;
     if (transaction == nullptr ||
@@ -427,12 +428,13 @@ slot_t replaceKernel(ArgsView &, ArgsView &norm, Context &) {
     return NullSlot;
 }
 
-/// Replaces the one value read `old` of `reader` by `new`, leaving every other input and reader
-/// as it was: the reader's one read of `old` becomes its read of `new`. The edge kind and port
-/// role the input has are read off the reader, so an input on the context port is rewired on the
-/// context port and one on the normal port stays there. The edit is the draft's own primitive
-/// (`GraphDraft::replaceInput`), recorded by it as a low-level edit, so the commit asks the
-/// effect and order checks of what the edge now carries.
+/// Replaces every read the reader has of `old` by `new`, leaving every other input and reader as
+/// it was: each read of `old` in the normal and in the context port of `reader` becomes a read of
+/// `new`, on the port it was on. A read on the context port is rewired on the context port and
+/// one on the normal port stays there; the waits and the order inputs beside them are order and
+/// stay as they are. The edit is the draft's own primitive (`GraphDraft::replaceInput`), recorded
+/// by it as a low-level edit, so the commit asks the effect and order checks of what the edges
+/// now carry.
 slot_t replaceInputKernel(ArgsView &, ArgsView &norm, Context &) {
     static const char *site       = "graph.replace_input";
     const auto *reader            = norm.get<Handle *>(0);
@@ -470,20 +472,17 @@ slot_t replaceInputKernel(ArgsView &, ArgsView &norm, Context &) {
     // Only a value read is a `replace_input`: moving a read of a value is what the operator
     // promises. The waits and the ordering beside the value inputs are order, not read, and
     // rewiring one of them is a different edit no row of the edit table states.
-    const auto normInputs         = draft.normInputsOf(readerRef);
-    const auto withInputs         = draft.withInputsOf(readerRef);
-    camel::runtime::PortRole role = camel::runtime::PortRole::Normal;
+    const auto normInputs = draft.normInputsOf(readerRef);
+    const auto withInputs = draft.withInputsOf(readerRef);
     const bool onNormal =
         std::find(normInputs.begin(), normInputs.end(), oldRef) != normInputs.end();
-    if (!onNormal && std::find(withInputs.begin(), withInputs.end(), oldRef) == withInputs.end()) {
+    const bool onWith = std::find(withInputs.begin(), withInputs.end(), oldRef) != withInputs.end();
+    if (!onNormal && !onWith) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             site,
-            "the old value is not a value input of the reader: replace_input rewires the one read "
+            "the old value is not a value input of the reader: replace_input rewires the reads "
             "of a value, and the waits and order inputs beside it are not such a read");
-    }
-    if (!onNormal) {
-        role = camel::runtime::PortRole::Context;
     }
     if (draft.carriesSeveralWritings()) {
         err::throwRuntimeFault(
@@ -492,17 +491,40 @@ slot_t replaceInputKernel(ArgsView &, ArgsView &norm, Context &) {
             "the draft has values with several writings; extract first: which writing a reader "
             "reads is the extraction's choice, so its edge is not rewired here");
     }
-    draft.replaceInput(camel::runtime::DraftEdgeKind::Data, readerRef, oldRef, newRef, role);
+    // Every read of `old` is a read of the value: the reads on the normal port and the reads on
+    // the context port both move to `new`. The draft's primitive replaces each occurrence of
+    // `old` in the port it is handed, so each port that reads `old` is rewired.
+    if (onNormal) {
+        draft.replaceInput(
+            camel::runtime::DraftEdgeKind::Data,
+            readerRef,
+            oldRef,
+            newRef,
+            camel::runtime::PortRole::Normal);
+    }
+    if (onWith) {
+        draft.replaceInput(
+            camel::runtime::DraftEdgeKind::Data,
+            readerRef,
+            oldRef,
+            newRef,
+            camel::runtime::PortRole::Context);
+    }
     return NullSlot;
 }
 
-/// Declares that the pure value `b` is another writing of the value `a`, in the one class of
-/// writings the draft already keeps (`GraphDraft::setWritings`): the engine's own equivalence
-/// store (`DraftWritings`) is what records it, so a `saturate` and an `equate` are one table of
+/// Declares that the value `b` is another writing of the value `a`, in the one class of writings
+/// the draft already keeps (`GraphDraft::setWritings`): the engine's own equivalence store
+/// (`DraftWritings`) is what records it, so a `saturate` and an `equate` are one table of
 /// classes. The conditions are the ones an equivalence recorded by saturation is held to: one
-/// draft, both values pure and of one type, the same numeric permissions, one control region, and
-/// `b` computes nothing from `a`. `a` may itself read `b`; placing a writing that reads the value
-/// it writes is extraction's acyclicity to refuse, as it is for a saturation.
+/// draft, both values that may have writings (a parameter, a constant whose type the collector
+/// does not trace, or an operator that may be recomputed and is neither written in place nor
+/// reading a slot written in place), one type, the same numeric permissions, one control region,
+/// and `b`
+/// computes nothing from `a`. A saturation's action block refuses `equate` by name: that block
+/// adds the matched value's writings, and its classes come from the rule's right side. `a` may
+/// itself read `b`; placing a writing that reads the value it writes is extraction's acyclicity
+/// to refuse, as it is for a saturation.
 slot_t equateKernel(ArgsView &, ArgsView &norm, Context &) {
     static const char *site   = "graph.equate";
     const auto *a             = norm.get<Handle *>(0);
@@ -516,35 +538,21 @@ slot_t equateKernel(ArgsView &, ArgsView &norm, Context &) {
             "the two values are not of one draft");
     }
     auto &draft = transaction.edit();
+    refuseInSaturateAction(a, site, "equate");
     if (aRef == bRef) {
         return NullSlot;
     }
-    // A value a class can hold: a pure computation reading nothing outside the program, or a
-    // constant or a parameter. A call through a function value, an access, a write or a control
-    // node is no such value, and declaring it equal to one would let extraction choose it for the
-    // value's readers without the edit record asking the effect and order checks of that choice.
-    const auto pureValue = [&](gc_node_ref_t ref) -> bool {
-        const auto *header = draft.header(ref);
-        if (header == nullptr) {
-            return false;
-        }
-        switch (header->kind) {
-        case GCNodeKind::Data:
-            return header->dataIndex < 0;
-        case GCNodeKind::Port:
-            return true;
-        case GCNodeKind::Oper: {
-            const auto bytes = draft.payloadOf(ref);
-            if (bytes.size() < sizeof(GCOperBody)) {
-                return false;
-            }
-            return camel::runtime::declaredEffectsOfOperator(
-                       reinterpret_cast<const GCOperBody *>(bytes.data())->oper)
-                .pure();
-        }
-        default:
-            return false;
-        }
+    // A value a class can hold: a parameter, or a value that takes part in congruence -- a
+    // constant whose type the collector does not trace, or an operator that may be recomputed and
+    // is neither written in place nor reading a slot written in place. A saturation asks the same
+    // question of every node it matches or joins (`DraftWritings::takesPart`), so a call, an
+    // access, a write, a control node, a slot written in place and an operator that may not be
+    // recomputed are refused here as they are there; declaring one of them equal to a value would
+    // let extraction choose it for the value's readers without the edit record asking the effect
+    // and order checks of that choice.
+    camel::runtime::DraftWritings writings(transaction);
+    const auto hasWritings = [&](gc_node_ref_t ref) -> bool {
+        return draft.header(ref)->kind == GCNodeKind::Port || writings.takesPart(ref);
     };
     if (!sameCanonicalType(draft.header(aRef)->dataType, draft.header(bRef)->dataType)) {
         err::throwRuntimeFault(
@@ -552,12 +560,16 @@ slot_t equateKernel(ArgsView &, ArgsView &norm, Context &) {
             site,
             "the two values have different types: writings of one value have one type");
     }
-    if (!pureValue(aRef) || !pureValue(bRef)) {
+    if (!hasWritings(aRef) || !hasWritings(bRef)) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             site,
-            "only pure values have writings: a value that reads or writes a resource, calls a "
-            "function or drives control is not a computation with another writing");
+            "only a value that may have another writing has writings: a parameter, a constant "
+            "whose type the collector does not trace, or an operator that may be recomputed and "
+            "is not written in place nor reads a slot written in place; a value that reads or "
+            "writes a resource, calls a function or drives control, a value written in place, a "
+            "value reading a slot written in place and an operator that may not be recomputed are "
+            "not such computations");
     }
     if (draft.nodePermissions(aRef) != draft.nodePermissions(bRef)) {
         err::throwRuntimeFault(
@@ -582,7 +594,6 @@ slot_t equateKernel(ArgsView &, ArgsView &norm, Context &) {
             "the new writing is computed from the value it is a writing of: a writing of `a` "
             "reads nothing of `a`");
     }
-    camel::runtime::DraftWritings writings(transaction);
     writings.assertEqual(aRef, bRef);
     writings.save();
     return NullSlot;

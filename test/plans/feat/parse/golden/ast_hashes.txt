@@ -662,7 +662,7 @@ c19567558a98bee2 ok src/stdlib/autodiff.cml
 7b61f78adc63464e ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
 aef85591e2419516 ok src/stdlib/fs.cml
-547228861a9b76f1 ok src/stdlib/graph.cml
+f4821c6b61e42061 ok src/stdlib/graph.cml
 309e77e50262463e ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 9231b05da44c091d ok src/stdlib/io.cml
@@ -4656,7 +4656,7 @@ c9a646161e34e4a9 ok test/cases/modules/graph_edits/replace_exit_plain_two_inputs
 038568ddc208b960 ok test/cases/modules/graph_edits/replace_exit_sync_one_input.cml
 fcf4ba309699ef9b ok test/cases/modules/graph_edits/replace_exit_sync_other_readers.cml
 50668c77b48b6cb4 ok test/cases/modules/graph_edits/replace_input_all_reads.cml
-3e8a5a2eaa9ac6e6 ok test/cases/modules/graph_edits/replace_input_mul.cml
+69016f7620ac7fea ok test/cases/modules/graph_edits/replace_input_mul.cml
 b0dbb1d9960598f2 ok test/cases/modules/graph_facts/draft_facts.cml
 387e4a2e7c12fc38 ok test/cases/modules/graph_facts/draft_four_facts.cml
 f41e504dbfc9993a ok test/cases/modules/graph_facts/footprint.cml

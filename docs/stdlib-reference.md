@@ -10760,15 +10760,15 @@ ordered stays ordered. Both nodes are of the draft, and `new` is normally a node
 replace_input: (reader: Node, old: Node, new: Node) => void
 ```
 
-Moves the one read `reader` has of the value `old` to the value `new`: the reader's input is
-rewired where it is and every other reader of `old`, every other input of `reader` and both
-nodes stay where they were. `old` names a value input of `reader` -- on the normal port
-(`inputs`) or on the context port (`with_inputs`) -- and stays on that port; the waits and
-order inputs beside it are order and not a read of a value, so a node that is only one of
-those is refused. The edit is the draft's own primitive (`GraphDraft::replaceInput`) and the
-commit answers for what the moved edge now carries.
+Moves every read `reader` has of the value `old` to the value `new`: each read of `old` on
+the normal port (`inputs`) and on the context port (`with_inputs`) of `reader` is rewired in
+place to read `new`, on the port it was on; every other reader of `old`, every other input of
+`reader` and both nodes stay where they were. The waits and order inputs beside the value
+inputs are order and not a read of a value, so a node that is only one of those is refused.
+The edit is the draft's own primitive (`GraphDraft::replaceInput`) and the commit answers for
+what the moved edges now carry.
 
-- Failure: fault `InvalidArgument` when `old` is not a value input of `reader`, when `new` is the reader or is computed from it, when the nodes are not of one draft, or when the draft has values with several writings (extract first).
+- Failure: fault `InvalidArgument` when `old` is not a value input of `reader` on either port, when `new` is the reader or is computed from it, when the nodes are not of one draft, or when the draft has values with several writings (extract first).
 - Example (a fragment, not compiled): `replace_input(reader, old, new)`
 - Why it is not compiled: reader, old and new are nodes of the surrounding draft
 
@@ -10778,20 +10778,27 @@ commit answers for what the moved edge now carries.
 equate: (a: Node, b: Node) => void
 ```
 
-Declares that the pure value `b` is another writing of the value `a`: the two join one class
+Declares that the value `b` is another writing of the value `a`: the two join one class
 of writings, and extraction chooses among the class's writings. `b` computes nothing from
-`a`; both are pure values of one type, in one control region and with the same numeric
-permissions. The class is the one a saturation records (`saturate`): the equivalence goes in
-the same store of writings, so `writings`, `same` and later saturation and extraction read it
-as they read any class, and no second table of equivalences exists. Nothing is removed or
-rewired here: `a` and `b` both stay in the draft and every reader reads the class.
-`equate` is the author's declaration that the two values are one, the same contract a rule's
-right side has; `check` samples that a claim holds, and the commit's acyclicity and effect
-checks still answer for the graph the class is extracted into.
+`a`; both are values that may have writings -- a parameter, a constant the collector does not
+trace, or an operator that may be recomputed and is neither written in place nor reading a
+slot written in place -- of one type, in one control region and with the same numeric
+permissions. A saturation asks the same question of every value it matches or joins
+(`DraftWritings::takesPart`), so a value written in place or reading a slot written in place
+and an operator that may not be recomputed are refused here too. The class is the one a
+saturation records (`saturate`): the equivalence goes in the same store of writings, so
+`writings`, `same` and later saturation and extraction read it as they read any class, and no
+second table of equivalences exists. Nothing is removed or rewired here: `a` and `b` both stay
+in the draft and every reader reads the class. `equate` is the author's declaration that the
+two values are one, the same contract a rule's right side has; `check` samples that a claim
+holds, and the commit's acyclicity and effect checks still answer for the graph the class is
+extracted into. A saturation's action block refuses `equate` by name: that block adds the
+matched value's writings, and its classes come from the rule's right side; a rewrite's or an
+apply's block may use it.
 
-- Failure: fault `InvalidArgument` when a value is not pure, when the two types, numeric permissions or control regions differ, when `b` is computed from `a`, or when a node is of a published graph.
+- Failure: fault `InvalidArgument` when a value may not have writings (a call, a write, an access, a control node, a value written in place or reading a slot written in place, or an operator that may not be recomputed), when the two types, numeric permissions or control regions differ, when `b` is computed from `a`, when a node is of a published graph, or when the block is a saturation's action block.
 - Example (a fragment, not compiled): `equate(a, b)`
-- Why it is not compiled: a and b are pure values of the surrounding draft
+- Why it is not compiled: a and b are values of the surrounding draft
 
 #### `writings`
 
