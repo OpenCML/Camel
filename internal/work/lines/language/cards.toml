@@ -46,11 +46,6 @@ do = "提交边界（发布构建两例）：inline 出超出声明访问、同�
 done = "两例发布构建先红后绿（按名错误非崩溃）；开关与死路删净；Camel 遍交出每图都过提交；opt 流水线一次优化改前改后毫秒；四后端绿；R29/30；guards/AST/traces；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1391"
-do = "edit 块：`d.exit` 是返回值出口节点（`Node`；`exit(d)` 仍 `Node?`）、`d.ports` 是形参端口列表，可读写（含路径更新/复合赋值，按语句表），写后草稿进下一版；块头 `=> T` 把签名写进发布图，`add_param` 加端口后提交端口与声明一致（`declared_signature_*` 类例过）。"
-done = "`d.exit`/`d.ports` 读写与块头 `=> T` 写入生效，新例与期望单列；四后端绿；规则 29/30；guards/AST/traces；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1430"
 do = "泛型具名被调方的规则头：`rule collect_args::<T>(x: T) { twice(x) => x + 1 }`（`func twice::<T>`）实例化后 lhs 值结点是裸 `Func`（0 入边）非 Call → `SideReader::term()` 拒；rule 侧模板 funcType 无 exit；先写红例；修成调用被实例化函数或按名拒单列。"
 done = "红例在案；修成实例化调用或按名拒单列；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"

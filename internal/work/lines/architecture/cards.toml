@@ -26,11 +26,6 @@ done = "量数（两例图数/建图毫秒）；只挂可达或注释改对；ow
 after = ["C-1216-1398"]
 
 [[card]]
-id = "C-1216-1411"
-do = "图编辑：构造层与高层动作转给草稿；试点 fold_loop.cpp：open(function)、tx.loop(at(fold), 序列与初值, 回调) 回调造 call(step, 状态, 元素) 后 inlineCall、tx.replace(fold, loop)；删 Half/setNodeOrigin/statementPredsOf；不外露草稿类型；结论：短多少/动作够不够；前后量"
-done = "两文件定向用例全绿；优化流水线总时间与大模块建图时间前后量；无新增扫源码检查；动作够不够的结论；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1414"
 do = "1341 重起①（D-0101-29）：二次 vmap 含 EACH 图在元素层拒绝——eachOf_ 未命中（node kind EACH has no reading in the elementwise tier）；查 calleeToLift/eachOf_ 的 SourcePlace 或二次 lifts；先写红例；单独成枝，不混 1415/1416 与两处通用规则改动。"
 done = "该步红例→绿；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；单独一枝。"
@@ -71,19 +66,9 @@ do = "建图器效应与可换序改由事实层答：EffectAnalysis（settleEff
 done = "设计先交（递归/互递归次序、消失的顺序边清单）；打印/统计/建图同一份答案；建图器走查与缓存删净；净行数为负；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1434"
-do = "求导三判断各收一处：①函数值是谁（jvp/split 两读者合一，答值或 BIND）；②代码图是哪张（三份合一）；③会不会动（movingValuesOf 与 mayMove 合一，inlinedAnswerCallsOf 余项删）；④functionLiftOperandOf 只凭函数操作数+结果类型认提升：先写用户同类型算子例，给错数先修（按声明事实认）并立刻报。"
-done = "①②③各剩一处（交回附 grep）；净行数为负；④例进用例（给错数先修）；求导计划点名四后端无新红；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1439"
 do = "1411 后 transforms 其余迁 graph-edit 事务（共用件+split 族+tail_loop+jvp+loop 建图；次序见 history）；Half 随 split 段（1434 后，补 copy 动作）；vmap 归 1424；1434 落前不动 jvp/split；内核动作面本车道统一加。"
 done = "草稿词归零（交回附数）；helper 换事务、edit() 桥只在两车道交界、交回报余几处、第 5 步归零；split/jvp/Half 在 1434 落点后；每段报草稿词数几到几+src 净行数（不降停报）；点名/B16 四计划/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1440"
-do = "1411 后反向簇迁 graph-edit 事务：autodiff/rules.cpp、reverse_loop.h、transpose/*（含 reverse_rule.cpp）；pullback.cpp 不迁（旧求导路，grad 换库版后整块删）；次序见 history。"
-done = "草稿词归零（交回附数）；helper 换事务、edit() 桥只在两车道交界、交回报余几处、第 5 步归零；每段报草稿词数几到几+src 净行数（不降停报）；点名/B16 四计划/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1443"

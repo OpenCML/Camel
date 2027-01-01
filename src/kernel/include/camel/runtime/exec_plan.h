@@ -1034,10 +1034,15 @@ class ExecPlan {
         uint32_t count      = 0;               // how many references come back there (1 today)
         /// This is the last reference the value's frame slot holds for a value the graph does not
         /// keep: the give-back returns the slot's hold as well as the use's, so the owning frame
-        /// clears the slot after applying it. A value the program keeps is not marked: its
-        /// reference is the graph's result, still read from the slot the gate/port forwards, so the
-        /// slot stays for the transfer.
+        /// clears the slot after applying it. A value the program keeps is not marked, except a
+        /// kept arm result of a tail branch: its last give-back clears the arm slot after the
+        /// merge's result slot holds the answer (`keptRelease`).
         bool releasesSlot = false;
+        /// The last row of a kept arm result of a tail branch clears the arm's slot after the
+        /// merge has carried the answer on. The kept reference itself is not the use the row
+        /// counts: the row returns its copies, and the producing reference stays with the merge's
+        /// result. This is not `returnsBase`; the row gives back uses, not the slot's base.
+        bool keptRelease = false;
     };
     /// By topo index: the node makes the value the plan counts (it is neither a port, nor a
     /// constant, nor a node that only forwards).
@@ -1177,6 +1182,7 @@ class ExecPlan {
         gc_node_ref_t value = kInvalidNodeRef; // the value the reference belongs to
         uint32_t count      = 0;
         bool releasesSlot   = false; // this give-back also returns the value's frame-slot hold
+        bool keptRelease    = false; // a kept tail arm result clears its slot at its last row
         bool preCall        = false; // run before the call at this position (handoff / call retain)
         // A handoff that moves the caller's own base reference (a produced or incoming value) to
         // the callee's formal; every other handoff moves a copy the caller retained for the call.
@@ -1238,8 +1244,11 @@ class ExecPlan {
     /// values the plan lays down before the branch, and the arm that was not chosen would have
     /// used or delivered. A kept arm result the chosen arm cannot deliver is released together
     /// with the use rows only its unselected arm would have run; a value whose rows all lie in
-    /// that arm is released row by row. A row that will still run after the selection is not in
-    /// the list, so a selected arm's reads keep their value.
+    /// that arm is released row by row. A kept arm result whose later rows still run is reduced by
+    /// its kept reference here without clearing the slot: those rows keep their value, and the last
+    /// row empties the arm slot after the merge has carried the answer on. A row of another value
+    /// that will still run after the selection is not in the list, so a selected arm's reads keep
+    /// their value.
     std::vector<uint32_t> armReleaseOffsets;
     std::vector<RefAction> armReleaseActions;
     std::span<const RefAction> armReleasesAt(const ExecBranch &branch, size_t chosen) const {

@@ -13444,7 +13444,7 @@ None: choice: build the declared function, or declare the function the edits bui
 An `edit` block is a declaration position: the type it writes is the whole promise its value makes, and the proof that the promise holds belongs to the commit that publishes it. A commit that publishes another function does not keep that promise, so the message names the signature the draft produced and the one the block declares.
 ```
 
-**Example** (`test/cases/compile/edit_view/declared_signature_mismatch.cml`, run as `camel test/cases/compile/edit_view/declared_signature_mismatch.cml std::nvm`)
+**Example** (`test/cases/compile/edit_view/declared_signature_mismatch.cml`, run as `camel test/cases/compile/edit_view/declared_signature_mismatch.cml std::fvm`)
 
 ```camel
 // Design `docs/design/graph-editing/edit.cn.md` section 4, the signature half: the declaration

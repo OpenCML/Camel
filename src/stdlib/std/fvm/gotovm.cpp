@@ -1429,10 +1429,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     // A branch whose arm faulted has no arm value: its merge is marked with the
                     // branch and its dependants are gated by the fault. Running the merge would
                     // read the arm slot the fault never wrote; skip it like any other node whose
-                    // value a fault took. A merge none of whose inputs can carry a failure cannot
-                    // be marked by one, so that merge skips the question.
-                    if ((bc->flags & BytecodeHeader::kNoInputFailure) == 0 &&
-                        camel::execute::frameHasFaults(*currFrame)) {
+                    // value a fault took. The mark is the frame's own: a fault raised at a node
+                    // in an arm takes the merge whatever the merge's input types are, so the
+                    // question is asked on every faulted frame, not only where an input may hold
+                    // a failure value (kNoInputFailure speaks of error values, not of faults).
+                    if (camel::execute::frameHasFaults(*currFrame)) {
                         const auto merge =
                             camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame));
                         if (camel::execute::nodeIsFaulted(*currFrame, merge.node)) {
