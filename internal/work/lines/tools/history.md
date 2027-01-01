@@ -536,3 +536,6 @@
 - 读数：26 计划 run `20261231_200833_43632_pw1u` **41=38/0/3 skip**（container_readback 13.38s、imports.three_runs 40.97s、unitcache 2/2）；`-Changed` run `20261231_202302_48536_j4wa` **6464=6446/5/12、`[NEW] 0`** vs 427（5 红全 427 旧已知且逐名在 430 表 → 对 430 亦 NEW 0；非 1356 族）；`-Check` run `20261231_203226_8092_zogj` exit 0（ast 6764/0、doc-links 0、process-traces exit 1 report-only 1083 既有）；guards 0 above baseline（294/300、84612/85000）；热命中 RUNS=7 交错：clean 墙钟基→尖 64.5→64.1 / 264.9→264.8 / 164.6→164.3 / 64.1→65.0 / 114.3→114.3（±1ms 不升），hot CPU +3.7~+8.8ms（读进一次判读），off 持平。
 - 规则 29（无放宽）：`cache.miss.facts.declined >= 1` → `cache.miss.facts.record >= 1`（依据 cache.cn.md:59、modules-units.cn.md:62）；新增 4 check（坏记录两路一次未命中→下一跑 hit；bad signature 同上；value row 类型不匹配两路 refuse once + 重写后 hit；helpers `cacheRowsOf`/`refusedRun`/`healedRun` 加严），依据 cache.cn.md:59、modules-units.cn.md:68。规则 30：判读从多处收进 `recordProblem` 一处、旧路删净、产出不变（26 计划与 -Changed 对照无 golden 变化）。D-145 无 -Cancel/截断。
 - 残余：导入前不可判类型（Other/Native 钩子）跳过该行类型判断；body 路独有失败（trial load/exitType/操作数）仍自愈不进 verdict。**入批十三（seat-1 起）**；`D:\Projects\Camel-wt\cache-verdict-base` 临时检出留着（不删目录，按规则回收）。
+
+## 2027-01-01T23:55+08:00 1449（P193）转 tools-cleanup
+- P193（删无人调用代码）从 exec-unify 转 tools-cleanup（1427 交回后接）；exec-unify 交回 1371 后接 1450（body/where）。
