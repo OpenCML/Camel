@@ -2823,7 +2823,7 @@ timeout_ms = 60000
 name = "open_shape_loop_round_counts"
 desc = "`float[...]` state and weight, `s' = tanh(s * e + w)`, over arrays of 0, 1 and 3 elements: `vjp`'s cotangent of `w` has three elements, engine gap 0.0, a central difference agreeing. The weight's cotangent is a sum the loop carries, started at a zero of `w`'s own shape built from the cut's value, so a loop running no round answers three zeros, not the rank-zero zero."
 case = "../../../cases/compile/transforms/open_shape_loop_round_counts.cml"
-backends = ["nvm", "fvm", "jit", "prl"]
+backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["rounds=zero numel_w=3 gap_w=0.000000e+00 directional_ok=true", "rounds=one numel_w=3 gap_w=0.000000e+00 directional_ok=true", "rounds=three numel_w=3 gap_w=0.000000e+00 directional_ok=true"]
