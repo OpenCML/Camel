@@ -2489,6 +2489,14 @@ loop_start: {
                     currRuntimeGraph,
                     false);
                 tillPos = static_cast<size_t>(join->position) + 1;
+                // The arm the walk was in may end at the join itself: the skip to past the join
+                // then jumped over the arm's tail, where the walk turns to the branch's merge. The
+                // positions past the join up to the merge are the arms that were not chosen, so
+                // the walk goes on at the merge instead of running them.
+                if (skipPos != NodeWalk::kNoPosition && skipPos <= join->position) {
+                    skipPos = NodeWalk::kNoPosition;
+                    tillPos = mergePos;
+                }
                 continue;
             }
         }
