@@ -399,6 +399,30 @@ backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["[ports-dup] refused", "the list names the same port twice"]
 
 [[tests]]
+name = "editview.draft_exit_write_multi_writing"
+desc = "An exit change is a change of the graph's shape, and a draft that carries values with several writings has no defined shape change: after `equate` makes one class of two equal computations, `d.exit = c` fails where it is written, naming extraction, and the block carries the refusal as its error value."
+case = "../../../cases/compile/edit_view/draft_exit_write_multi_writing.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[mw-exit] refused", "extract first", "the exit is the graph's shape"]
+
+[[tests]]
+name = "editview.draft_ports_write_multi_writing"
+desc = "The parameter port list is the graph's shape as well: after `equate`, `d.ports = []` fails where it is written, naming extraction, and the block carries the refusal as its error value."
+case = "../../../cases/compile/edit_view/draft_ports_write_multi_writing.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[mw-ports] refused", "extract first", "the parameter ports are the graph's shape"]
+
+[[tests]]
+name = "editview.draft_ports_add_multi_writing"
+desc = "Adding a parameter port is the graph's shape as well: after `equate`, `add_param` fails where it is written, naming extraction, and the block carries the refusal as its error value."
+case = "../../../cases/compile/edit_view/draft_ports_add_multi_writing.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_contains = ["[mw-add] refused", "extract first", "a new parameter port is the graph's shape"]
+
+[[tests]]
 name = "editview.draft_head_ports_mismatch"
 desc = "The block's head writes the declaration the commit publishes, and the draft holds one port more than that declaration names: the commit refuses with the declared-signature diagnostic rather than publishing a graph the caller was not told about."
 case = "../../../cases/compile/edit_view/draft_head_ports_mismatch.cml"

@@ -276,6 +276,25 @@ void refuseInSaturateAction(const Handle *node, const char *site, const char *op
             "matched value and merges classes");
 }
 
+/// An edit that changes the graph's shape -- its exit, its parameter ports, a new parameter port --
+/// is not defined on a draft that carries values with several writings: the equality of a class was
+/// found under conditions the shape states, and a class keeps no ground for another shape
+/// (`docs/design/graph-editing/writings.cn.md` 2, 3). The edit fails on the spot and points at
+/// extraction, the way `replace_input` does; a rule application around it drops that application.
+void refuseWhenSeveralWritings(
+    const camel::runtime::GraphDraft &draft, const char *site, const char *operation,
+    const char *reason) {
+    if (!draft.carriesSeveralWritings()) {
+        return;
+    }
+    err::throwRuntimeFault(
+        err::RuntimeDiag::InvalidArgument,
+        site,
+        std::string("'") + operation +
+            "' is not defined on a draft with values that have several writings; extract first: " +
+            reason);
+}
+
 /// The function a commit makes: the one the transaction was opened on, over the committed graphs.
 /// Its closure is the opened function's, so the values it captured are captured still and a
 /// function that captures values commits like one that does not.
@@ -720,6 +739,12 @@ slot_t addParamKernel(ArgsView &, ArgsView &norm, Context &) {
     auto [transaction, likeRef] = draftOf(likeHandle, site);
     auto &draft                 = transaction.edit();
     refuseInSaturateAction(likeHandle, site, "add_param");
+    refuseWhenSeveralWritings(
+        draft,
+        site,
+        "add_param",
+        "a new parameter port is the graph's shape, and a class's equality is not kept by changing "
+        "the shape");
     // The type the new parameter takes is the type of a value of the graph: a parameter is a value
     // the body computes with, and the value the caller hands in is what a call site checks against
     // the port's type (`EdgeChecker::checkCall`).
@@ -837,6 +862,11 @@ slot_t setDraftExitKernel(ArgsView &, ArgsView &norm, Context &) {
     auto &transaction       = draftFieldTransaction(norm, site);
     refuseInSaturateAction(handle, site, "d.exit = ...");
     auto &draft             = transaction.edit();
+    refuseWhenSeveralWritings(
+        draft,
+        site,
+        "d.exit = ...",
+        "the exit is the graph's shape, and a class's equality is not kept by changing the exit");
     const gc_node_ref_t ref = writtenNodeOf(norm.get<Handle *>(1), transaction, site);
     const camel::runtime::DraftNode *const node = draft.node(ref);
     if (node == nullptr || node->header.dataType == nullptr) {
@@ -874,6 +904,12 @@ slot_t setDraftPortsKernel(ArgsView &, ArgsView &norm, Context &) {
     auto &transaction       = draftFieldTransaction(norm, site);
     refuseInSaturateAction(handle, site, "d.ports = ...");
     auto &draft       = transaction.edit();
+    refuseWhenSeveralWritings(
+        draft,
+        site,
+        "d.ports = ...",
+        "the parameter ports are the graph's shape, and a class's equality is not kept by changing "
+        "them");
     const auto *array = norm.get<Array *>(1);
     if (array == nullptr) {
         err::throwRuntimeFault(
@@ -914,6 +950,12 @@ slot_t setDraftPortKernel(ArgsView &, ArgsView &norm, Context &) {
     auto &transaction       = draftFieldTransaction(norm, site);
     refuseInSaturateAction(handle, site, "d.ports[i] = ...");
     auto &draft      = transaction.edit();
+    refuseWhenSeveralWritings(
+        draft,
+        site,
+        "d.ports[i] = ...",
+        "the parameter ports are the graph's shape, and a class's equality is not kept by changing "
+        "them");
     const auto index = static_cast<int64_t>(norm.get<Int64>(1));
     const auto held  = draft.normPorts();
     if (index < 0 || static_cast<uint64_t>(index) >= held.size()) {
