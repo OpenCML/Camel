@@ -3386,6 +3386,11 @@ c60235fffa37a59b ok test/cases/consistency/attempt/places.cml
 b113963382328533 ok test/cases/consistency/attempt/refuse_translate.cml
 97707f6d853fe542 ok test/cases/consistency/attempt/resource_release.cml
 53f00583dffe227a ok test/cases/consistency/attempt/siblings.cml
+8a1d9756b0ad722b ok test/cases/consistency/borrowed_returns/branch_arm_returned.cml
+83bf9f364ade0504 ok test/cases/consistency/borrowed_returns/capture_returned.cml
+c8aa1e2915a1c498 ok test/cases/consistency/borrowed_returns/loop_element_returned.cml
+0522733f7d1f5f61 ok test/cases/consistency/borrowed_returns/trailing_with_returned.cml
+44003421bb5bf517 ok test/cases/consistency/borrowed_returns/with_parameter_returned.cml
 8b90ed06ba94a33f ok test/cases/consistency/cleanup/exit_in_map.cml
 a4e7b9a1858521fb ok test/cases/consistency/cleanup/exit_zero.cml
 0742a97700a39042 ok test/cases/consistency/cleanup/file_written_before_exit.cml
