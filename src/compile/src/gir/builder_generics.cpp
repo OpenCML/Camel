@@ -5309,7 +5309,7 @@ Type *Builder::resolveConstasValueApplications(
         return type;
     }
     GuardValueScope scope(*this, std::move(forGuards));
-    return substituteTypeValues(type, bound);
+    return substituteTypeValues(type, bound, true, nullptr, context_.get());
 }
 
 std::map<std::string, camel::core::type::TypeValue> Builder::constasValueBindings(

@@ -36,6 +36,10 @@
 #include <utility>
 #include <vector>
 
+namespace camel::core::context {
+class Context;
+}
+
 namespace camel::core::type {
 
 class TypeFunctionType;
@@ -69,18 +73,22 @@ class TypeCallType final : public OtherType {
     static void registerTypeFunction(std::string_view name, TypeFunctionEvaluator evaluator);
     /// A type function that reads compile-time values as well as types (`Match<[rules]>`): given
     /// the concrete type arguments and the values in the order the declaration writes them, it
-    /// answers the type, or nullptr with `error` set. Registered beside the type-only evaluators;
-    /// a type function whose application keeps values reaches this one through
-    /// `evaluateWithValues`.
+    /// answers the type, or nullptr with `error` set. `context` is the context the type is
+    /// evaluated in; a record the value names (`Match`) belongs to that context's table, so the
+    /// evaluator is handed the context instead of reading one out of the value's key. Registered
+    /// beside the type-only evaluators; a type function whose application keeps values reaches
+    /// this one through `evaluateWithValues`.
     using ValueTypeFunctionEvaluator = std::function<Type *(
-        std::span<Type *const> arguments, std::span<const TypeValue> values, std::string &error)>;
+        std::span<Type *const> arguments, std::span<const TypeValue> values,
+        camel::core::context::Context *context, std::string &error)>;
     static void
     registerValueTypeFunction(std::string_view name, ValueTypeFunctionEvaluator evaluator);
-    /// The type a registered value function computes from concrete arguments and values; nullptr
-    /// with `error` set when no such function is registered or it does not accept them.
+    /// The type a registered value function computes from concrete arguments and values in
+    /// `context`; nullptr with `error` set when no such function is registered or it does not
+    /// accept them.
     static Type *evaluateWithValues(
         std::string_view name, std::span<Type *const> arguments, std::span<const TypeValue> values,
-        std::string &error);
+        std::string &error, camel::core::context::Context *context = nullptr);
     /// Whether a module registered a value evaluator under `name`. A declaration without a body
     /// that leaves value parameters to a module (`Jvp<F, m>`) is answered only where that module
     /// is loaded; both the declaration's use and its application ask this one question.
@@ -103,9 +111,11 @@ class TypeCallType final : public OtherType {
     /// declaration it holds (`makeTypeFunctionCall`) applied to the type arguments it keeps and to
     /// `values`, in the order the declaration writes its value parameters. A number reaches the
     /// body where an extent stands; a bool reaches it as the answer of a case's guard, which the
-    /// build gives while the case is selected (`typevar.h`, `typeCaseGuardEvaluator`). Null when
-    /// this is not a deferred application, or when the declaration does not accept the arguments.
-    Type *evaluateWithValues(std::span<const TypeValue> values) const;
+    /// build gives while the case is selected (`typevar.h`, `typeCaseGuardEvaluator`). `context`
+    /// is the context the type is evaluated in (see `ValueTypeFunctionEvaluator`). Null when this
+    /// is not a deferred application, or when the declaration does not accept the arguments.
+    Type *evaluateWithValues(
+        std::span<const TypeValue> values, camel::core::context::Context *context = nullptr) const;
 
     /// Type packs (design principles 7.6, program transforms): a pack is the application
     /// `$pack<T1, T2, ...>` of its members, what `ParamsOf<F>` and `WithOf<F>` compute and what a

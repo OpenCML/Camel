@@ -58,23 +58,22 @@ std::string ruleSetNameOf(const camel::parse::ast::RuleMatchShape &shape);
 /// The value a rule set stands for. `names` are the rule names of the set in source order
 /// (`ruleSetNameOf`), `single` says the set was written as one rule instead of an array. The
 /// canonical key is by the resolved rules, so `Match<rule>` and `Match<[rule]>` are one type;
-/// `text` is how the use wrote the set and is not part of its identity. `context` is the context
-/// the use is compiled in (`matchTableTokenOf`): a `Match` record holds the Node/Graph types of the
-/// context that built it, so its key is the context's and two contexts never share one record.
-camel::core::type::TypeValue ruleSetValue(
-    std::span<const std::string> names, bool single, const std::string &text,
-    std::uint64_t context = 0);
+/// `text` is how the use wrote the set and is not part of its identity, and neither is the
+/// context the use is compiled in: a type's key and bytes are the same in every context.
+camel::core::type::TypeValue
+ruleSetValue(std::span<const std::string> names, bool single, const std::string &text);
 
-/// The table of `Match` records of `ctx`, made on first use and owned by the context (its
-/// `libraryState`): a record holds types declared by this context, so the table goes out of the
-/// world with it and another context builds its own. Answers the number the context's records are
-/// keyed by (`ruleSetValue`'s `context`).
-std::uint64_t matchTableTokenOf(camel::core::context::Context &ctx);
-
-/// The type built for a rule-set value, or nullptr when none has been built. The GCT builds it
-/// where the use writes a literal rule set; the GIR resolves a deferred declaration through here.
-camel::core::type::Type *findMatchType(const camel::core::type::TypeValue &value);
-void rememberMatchType(const camel::core::type::TypeValue &value, camel::core::type::Type *type);
+/// The type built for a rule-set value in `context`, or nullptr when none has been built there
+/// (or the caller has no context to ask). A `Match` record holds the `Node` and `Graph` types of
+/// the context that built it, so the table the record lives in is kept by that context (`Context`
+/// `libraryState`), made on first use and let go with it: two contexts of one process never share
+/// a record while the value they look it up by is the same. The GCT builds the record where the
+/// use writes a literal rule set; the GIR resolves a deferred declaration through here.
+camel::core::type::Type *
+findMatchType(const camel::core::type::TypeValue &value, camel::core::context::Context *context);
+void rememberMatchType(
+    const camel::core::type::TypeValue &value, camel::core::type::Type *type,
+    camel::core::context::Context *context);
 
 /// The names a rule-set value's key carries, for a report or a lookup.
 bool ruleSetNamesOf(

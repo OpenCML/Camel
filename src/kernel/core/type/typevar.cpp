@@ -303,7 +303,8 @@ const TypeValueParam *TypeFunctionType::valueParam(const std::string &name) cons
 }
 
 Type *TypeFunctionType::apply(
-    const type_vec_t &typeArguments, const ExtentFormValues &valueArguments) const {
+    const type_vec_t &typeArguments, const ExtentFormValues &valueArguments,
+    camel::core::context::Context *context) const {
     GUARD(
         typeArguments.size() == typeParamsCount(),
         "Type function applied to a wrong number of type arguments.");
@@ -353,7 +354,7 @@ Type *TypeFunctionType::apply(
         if (!anyNonZero) {
             return TypeCallType::evaluate(name_, typeArguments, error);
         }
-        return TypeCallType::evaluateWithValues(name_, typeArguments, values, error);
+        return TypeCallType::evaluateWithValues(name_, typeArguments, values, error, context);
     }
     // A value parameter is what the body reads where an extent stands. A value the use resolves
     // to a number is substituted as that number; a value the use writes as the name an enclosing
@@ -394,8 +395,9 @@ Type *TypeFunctionType::apply(
     return substituteTypeVars(applied, bindings);
 }
 
-Type *TypeFunctionType::apply(const type_vec_t &arguments) const {
-    return apply(arguments, ExtentFormValues{});
+Type *
+TypeFunctionType::apply(const type_vec_t &arguments, camel::core::context::Context *context) const {
+    return apply(arguments, ExtentFormValues{}, context);
 }
 
 std::string TypeFunctionType::toString() const {
@@ -2406,7 +2408,7 @@ std::string typeBindingsToString(const type_bindings_t &bindings) {
 
 Type *substituteTypeValues(
     Type *type, const std::map<std::string, TypeValue> &values, bool compute,
-    std::vector<std::pair<std::string, TypeValue>> *used) {
+    std::vector<std::pair<std::string, TypeValue>> *used, camel::core::context::Context *context) {
     if (type == nullptr || values.empty()) {
         return type;
     }
@@ -2446,7 +2448,7 @@ Type *substituteTypeValues(
             return type;
         }
         if (complete && compute) {
-            if (Type *computed = call->evaluateWithValues(resolved)) {
+            if (Type *computed = call->evaluateWithValues(resolved, context)) {
                 return computed;
             }
         }
@@ -2455,15 +2457,16 @@ Type *substituteTypeValues(
     switch (type->code()) {
     case TypeCode::Array: {
         auto *array = static_cast<ArrayType *>(type);
-        Type *elem  = substituteTypeValues(array->elemType(), values, compute, used);
+        Type *elem  = substituteTypeValues(array->elemType(), values, compute, used, context);
         return elem == array->elemType() ? type : array->withElementType(elem);
     }
     case TypeCode::Stream: {
         auto *stream   = static_cast<StreamType *>(type);
-        Type *elem     = substituteTypeValues(stream->elemType(), values, compute, used);
-        Type *terminal = stream->terminalType() != nullptr
-                             ? substituteTypeValues(stream->terminalType(), values, compute, used)
-                             : nullptr;
+        Type *elem     = substituteTypeValues(stream->elemType(), values, compute, used, context);
+        Type *terminal =
+            stream->terminalType() != nullptr
+                ? substituteTypeValues(stream->terminalType(), values, compute, used, context)
+                : nullptr;
         return elem == stream->elemType() && terminal == stream->terminalType()
                    ? type
                    : StreamType::create(elem, stream->resources(), terminal);
@@ -2476,21 +2479,21 @@ Type *substituteTypeValues(
         FunctionType *result = function;
         for (size_t i = 0; i < function->withTypesCount(); ++i) {
             Type *held = function->withTypeAt(i);
-            Type *next = substituteTypeValues(held, values, compute, used);
+            Type *next = substituteTypeValues(held, values, compute, used, context);
             if (next != held) {
                 result = result->withWithTypeAt(i, next);
             }
         }
         for (size_t i = 0; i < function->normTypesCount(); ++i) {
             Type *held = function->normTypeAt(i);
-            Type *next = substituteTypeValues(held, values, compute, used);
+            Type *next = substituteTypeValues(held, values, compute, used, context);
             if (next != held) {
                 result = result->withNormTypeAt(i, next);
             }
         }
         if (function->hasExitType()) {
             Type *held = function->exitType();
-            Type *next = substituteTypeValues(held, values, compute, used);
+            Type *next = substituteTypeValues(held, values, compute, used, context);
             if (next != held) {
                 result = result->withExitType(next);
             }
@@ -2503,7 +2506,7 @@ Type *substituteTypeValues(
         std::vector<Type *> types;
         types.reserve(tuple->size());
         for (Type *elem : tuple->types()) {
-            types.push_back(substituteTypeValues(elem, values, compute, used));
+            types.push_back(substituteTypeValues(elem, values, compute, used, context));
             changed |= types.back() != elem;
         }
         if (!changed) {
@@ -2525,7 +2528,7 @@ Type *substituteTypeValues(
         std::vector<Type *> params;
         params.reserve(applied->paramsSpan().size());
         for (Type *param : applied->paramsSpan()) {
-            params.push_back(substituteTypeValues(param, values, compute, used));
+            params.push_back(substituteTypeValues(param, values, compute, used, context));
             changed |= params.back() != param;
         }
         return changed ? applied->cloneWithParams(params) : type;

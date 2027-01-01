@@ -182,7 +182,36 @@ OperId OperatorTable::internLocked(std::string_view uri) {
         entry.record = record;
     });
     ids_.emplace(symbol, id);
+    // A group may already have been declared for this URI before it was interned; the entry takes
+    // the group it stands in, chosen as `groupOf` chooses.
+    entries_[id].group.store(chosenGroupLocked(uri), std::memory_order_release);
     return id;
+}
+
+std::int32_t OperatorTable::chosenGroupLocked(std::string_view uri) const {
+    // The group `groupOf` answers, by its index: a group with a symbol is the source spelling and
+    // wins, and the first declared group otherwise.
+    std::int32_t first = -1;
+    for (std::size_t i = 0; i < groups_.size(); ++i) {
+        const auto &[name, declared] = groups_[i];
+        bool holds                   = false;
+        for (const std::string &member : declared) {
+            if (member == uri) {
+                holds = true;
+                break;
+            }
+        }
+        if (!holds) {
+            continue;
+        }
+        if (operatorSymbolOf(name) != nullptr) {
+            return static_cast<std::int32_t>(i);
+        }
+        if (first < 0) {
+            first = static_cast<std::int32_t>(i);
+        }
+    }
+    return first;
 }
 
 const camel::ops::Record *OperatorTable::recordOf(OperId id) const {
@@ -556,18 +585,37 @@ OperId OperatorTable::checkResolver(std::string_view uri, const type::resolver_p
 
 void OperatorTable::declareGroup(std::string_view group, const std::vector<std::string> &uris) {
     std::unique_lock lock(mutex_);
-    for (auto &[name, declared] : groups_) {
-        if (name != group) {
+    std::size_t index = groups_.size();
+    for (std::size_t i = 0; i < groups_.size(); ++i) {
+        if (groups_[i].first != group) {
             continue;
         }
+        auto &declared = groups_[i].second;
         for (const std::string &uri : uris) {
             if (std::ranges::find(declared, uri) == declared.end()) {
                 declared.push_back(uri);
             }
         }
-        return;
+        index = i;
+        break;
     }
-    groups_.emplace_back(std::string(group), uris);
+    if (index == groups_.size()) {
+        groups_.emplace_back(std::string(group), uris);
+    }
+    // The entry keeps the group it stands in, so a reader comparing two operators by family reads
+    // two numbers instead of taking the lock and scanning the groups: `groupOf` prefers a group
+    // with a symbol, so a group declared after another may take an operator from it.
+    for (const std::string &uri : uris) {
+        const auto symbol = SymbolTable::instance().find(uri);
+        if (!symbol) {
+            continue;
+        }
+        const auto entry = ids_.find(*symbol);
+        if (entry == ids_.end()) {
+            continue;
+        }
+        entries_[entry->second].group.store(chosenGroupLocked(uri), std::memory_order_release);
+    }
 }
 
 std::vector<std::string> OperatorTable::groups() const {
@@ -704,21 +752,9 @@ std::string OperatorTable::groupOf(std::string_view uri) const {
     // this": it depends on registration order, and a module that registers the exported name
     // first hid the language's symbol from the printer, which then refused every `@` node. A
     // group with a symbol is the source spelling, so it is preferred; the first group otherwise.
-    std::string first;
-    for (const auto &[name, declared] : groups_) {
-        for (const std::string &member : declared) {
-            if (member == uri) {
-                if (operatorSymbolOf(name) != nullptr) {
-                    return name;
-                }
-                if (first.empty()) {
-                    first = name;
-                }
-                break;
-            }
-        }
-    }
-    return first;
+    // The same choice is kept on each entry when the group is declared (`chosenGroupLocked`).
+    const std::int32_t index = chosenGroupLocked(uri);
+    return index < 0 ? std::string() : groups_[static_cast<std::size_t>(index)].first;
 }
 
 std::vector<type::Type *> OperatorTable::registeredTypes(
