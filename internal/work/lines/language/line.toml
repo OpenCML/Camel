@@ -2,5 +2,5 @@ title = "语言特性"
 kind  = "normal"
 rank  = 2
 done  = ["讨论定下的语言特性在四个引擎上都能用"]
-next = "1450（exec-unify）；1459（stream）；1457（p6）；1451（pack-params）；1447"
+next = "1450（exec-unify）；1459（stream）；1452（pack-params）；1392（pack-params）；1477（草稿字段判断只留检查器一处，车道空出接）"
 pause = ""
