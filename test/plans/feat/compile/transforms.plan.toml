@@ -3183,3 +3183,34 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "-1.0\n22.0\n32.0\n102.0\n202.0\n302.0\n"
 timeout_ms = 20000
+
+[[tests]]
+name = "transforms.user_operator_moving_capture"
+desc = "A user operator over a closure whose captures move keeps the capture's direction, whether the closure reaches the operator directly, through another call, through a struct field, or through an array element; the forward and reverse readings of `x*x + 1.0` at `x = 2.0` are `(5.0, 4.0)` and `(5.0, 4.0)`."
+case = "../../../cases/compile/transforms/user_operator_moving_capture.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = """moving_capture fwd_h=(5.0,4.0)
+moving_capture fwd_direct=(4.0,4.0)
+moving_capture grad_h=4.0
+moving_capture grad_direct=4.0
+moving_capture grad_viaApply=4.0
+moving_capture grad_viaStruct=4.0
+moving_capture grad_viaArray=4.0
+moving_capture vjp_h=(5.0,4.0)
+moving_capture vjp_viaStruct=(5.0,4.0)
+moving_capture vjp_viaArray=(5.0,4.0)
+"""
+timeout_ms = 60000
+
+[[tests]]
+name = "transforms.jvp_deep_answer_holds_a_value"
+desc = "A value six aggregate levels deep that holds a `float` under `int` members is still seen as holding something a direction can flow through: reading a `(int, (int, (int, (int, (int, (int, float))))))` element out of an array whose element type has no tangent space is refused by name instead of being copied and losing the direction."
+kind = "negative"
+case = "../../../cases/compile/transforms/jvp_deep_answer_holds_a_value.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::RuntimeError"
+expect_stderr_contains = ["an operator whose answer holds a value that moves", "std:op/idx_arr"]
+timeout_ms = 60000

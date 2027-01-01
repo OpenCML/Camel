@@ -1,0 +1,88 @@
+/**
+ * A user operator that takes a closure with a moving capture keeps the capture's direction.
+ *
+ * `-` is a user-defined unary operator over a closure; `make(x)` builds a closure over the moving
+ * `with` value `x`, and `h` passes that closure through the operator's parameter and calls the
+ * closure the operator answers. The operator's parameter is a function value, not a lifted
+ * operator; its captures are what moves, so the direction must travel with them rather than be
+ * dropped at the operator call.
+ *
+ * `grad(h)<2.0>()` reads the derivative of `x*x + 1.0` at `x = 2.0`, which is `4.0`. Calling the
+ * closure `g()` directly is the same derivative and reads `4.0` too; `0.0` would mean the
+ * capture's direction was lost on the way through the operator.
+ */
+
+import { first_with_as_param, jvp } from transforms
+import { grad, vjp } from vjp
+
+func operator -(f: (() => float pure)) => (() => float pure) {
+    return func () {
+        f() + 1.0
+    };
+}
+
+func make(x: float) => (() => float pure) {
+    return func () {
+        x * x
+    };
+}
+
+func apply(f: (() => float pure)) => (() => float pure) {
+    return func () {
+        f() + 1.0
+    };
+}
+
+with <x: float>
+func h() => float {
+    let g = make(x);
+    let k = -g;
+    return k();
+}
+
+with <x: float>
+func direct() => float {
+    let g = make(x);
+    return g();
+}
+
+with <x: float>
+func viaApply() => float {
+    let g = make(x);
+    let k = apply(g);
+    return k();
+}
+
+type Box = { f: () => float pure }
+
+with <x: float>
+func viaStruct() => float {
+    let box = { f: make(x) };
+    let k = -box.f;
+    return k();
+}
+
+with <x: float>
+func viaArray() => float {
+    let arr = [make(x)];
+    let k = -arr[0];
+    return k();
+}
+
+func main() sync {
+    let (hv, ht) = jvp(first_with_as_param(h))(2.0, 1.0)
+    'moving_capture fwd_h=({},{})'->format<hv, ht>->println
+    let (dv, dt) = jvp(first_with_as_param(direct))(2.0, 1.0)
+    'moving_capture fwd_direct=({},{})'->format<dv, dt>->println
+    'moving_capture grad_h={}'->format<grad(h)<2.0>()>->println
+    'moving_capture grad_direct={}'->format<grad(direct)<2.0>()>->println
+    'moving_capture grad_viaApply={}'->format<grad(viaApply)<2.0>()>->println
+    'moving_capture grad_viaStruct={}'->format<grad(viaStruct)<2.0>()>->println
+    'moving_capture grad_viaArray={}'->format<grad(viaArray)<2.0>()>->println
+    let (vv, vp) = vjp(first_with_as_param(h))(2.0)
+    'moving_capture vjp_h=({},{})'->format<vv, vp(1.0).0>->println
+    let (sv, sp) = vjp(first_with_as_param(viaStruct))(2.0)
+    'moving_capture vjp_viaStruct=({},{})'->format<sv, sp(1.0).0>->println
+    let (av, ap) = vjp(first_with_as_param(viaArray))(2.0)
+    'moving_capture vjp_viaArray=({},{})'->format<av, ap(1.0).0>->println
+}

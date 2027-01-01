@@ -1,0 +1,39 @@
+/**
+ * A call whose answer hides a moving value deeper than four aggregate levels is refused by name.
+ *
+ * `T6` is a tuple whose first component is an `int` at every level, so none of the six tuples has
+ * a tangent space of its own; the `float` at the bottom is the only direction in it. `outer` calls
+ * `make_deep(x)` with the moving argument `x` and reads the bottom float back. A lift that asked
+ * only the first four levels would call the value discrete, copy the call without a tangent and
+ * answer `0.0`; the direction is dropped without a word. The refusal names the call and the type.
+ */
+
+import { grad } from vjp
+
+type T1 = (int, float)
+type T2 = (int, T1)
+type T3 = (int, T2)
+type T4 = (int, T3)
+type T5 = (int, T4)
+type T6 = (int, T5)
+
+func make_deep(x: float) => T6 {
+    let t1: T1 = (0, x);
+    let t2: T2 = (0, t1);
+    let t3: T3 = (0, t2);
+    let t4: T4 = (0, t3);
+    let t5: T5 = (0, t4);
+    let t6: T6 = (0, t5);
+    return t6;
+}
+
+with <x: float>
+func outer(arr: T6[1]) => float {
+    let t = arr[0];
+    return t.1.1.1.1.1.1;
+}
+
+func main() sync {
+    let arr: T6[1] = [make_deep(2.0)];
+    'deep_grad={}'->format<grad(outer)<2.0>(arr)>->println
+}
