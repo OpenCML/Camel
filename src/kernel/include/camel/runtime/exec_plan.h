@@ -1530,6 +1530,14 @@ std::shared_ptr<const ExecPlan> execPlanForScan(const GCGraph &graph);
 /// (camel/execute/operator_call.h, `printExecPlanCountsIfWanted`).
 const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked = nullptr);
 
+/// Test-only point inside the publication of a version's plan: when set, the thread that decides
+/// the new plan calls it while it holds the layout's fill lock, just before the plan is published.
+/// The observer runs on the filling thread and may wait for another thread; nothing in the engine
+/// sets it, and a caller that sets it clears it before its program continues (the test pass that
+/// uses it is `test::plan_publish`, test/passes/test/plan_publish.cpp).
+using ExecPlanPublishObserver = void (*)();
+void setExecPlanPublishObserverForTest(ExecPlanPublishObserver observer);
+
 /// The `core.sequenceUse` fact of a function graph: what its result asks of its first sequence
 /// parameter (`camel/core/sequence_use.h`). The plan asks it for a call that consumes a loop's
 /// collection slot, so a reader that is a function reading only the sequence's end stays a

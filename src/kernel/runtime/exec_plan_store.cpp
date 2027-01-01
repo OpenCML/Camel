@@ -52,10 +52,22 @@ std::atomic<facts::KindId> &installedExecPlanKind() {
     return kind;
 }
 
+/// Where a test leaves the observer of a plan's publication (exec_plan.h,
+/// `setExecPlanPublishObserverForTest`). A function-local static like the one above: the setter
+/// may run before any plan is filled, and a path with no test in it reads one null.
+std::atomic<ExecPlanPublishObserver> &execPlanPublishObserverCell() {
+    static std::atomic<ExecPlanPublishObserver> observer{nullptr};
+    return observer;
+}
+
 } // namespace
 
 void setExecPlanKind(facts::KindId kind) {
     installedExecPlanKind().store(kind, std::memory_order_release);
+}
+
+void setExecPlanPublishObserverForTest(ExecPlanPublishObserver observer) {
+    execPlanPublishObserverCell().store(observer, std::memory_order_release);
 }
 
 facts::KindId execPlanKind() {
@@ -127,6 +139,11 @@ const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked) {
             layout.execPlanOwner = owner;
             borrowed             = owner.get();
             layout.execPlanEpoch.store(epoch, std::memory_order_relaxed);
+            if (const ExecPlanPublishObserver observer =
+                    execPlanPublishObserverCell().load(std::memory_order_acquire);
+                observer != nullptr) {
+                observer();
+            }
             layout.execPlan.store(borrowed, std::memory_order_release);
             if (asked != nullptr) {
                 *asked = true;
