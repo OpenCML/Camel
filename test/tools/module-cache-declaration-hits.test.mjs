@@ -37,6 +37,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isPreludeNotBuiltMiss, unexplainedMisses } from './module-cache-expectations.mjs'
 
 const repoRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
 const camel =
@@ -185,15 +186,8 @@ for (const [label, warm] of [
 ]) {
     const prelude = cacheRowsOf(warm.stderr, 'prelude')
     const lib = cacheRowsOf(warm.stderr, 'lib')
-    const misses = phaseRows(warm.stderr).filter(
-        (row) => row.name === 'cache.miss' || row.name === 'cache.keymismatch'
-    )
-    const preludeRefusal = (rows) =>
-        rows.some(
-            (row) =>
-                row.name === 'cache.miss' &&
-                row.detail.includes('its declared function graphs have bodies the unit did not build here')
-        )
+    const unexplained = unexplainedMisses(phaseRows(warm.stderr))
+    const preludeRefusal = (rows) => rows.some(isPreludeNotBuiltMiss)
     check(
         `${label}: the program prints the cold run’s answer`,
         warm.status === 0 && warm.stdout === want && warm.stdout === cold.stdout,
@@ -223,10 +217,8 @@ for (const [label, warm] of [
     )
     check(
         `${label}: no unit other than the entry and the prelude is named as a miss, and none is a key mismatch`,
-        misses.every((row) => unitOf(row) === 'main' || unitOf(row) === 'prelude') &&
-            misses.every((row) => row.name !== 'cache.keymismatch') &&
-            preludeRefusal(prelude),
-        `misses ${JSON.stringify(misses)}`
+        unexplained.length === 0 && preludeRefusal(prelude),
+        `misses ${JSON.stringify(unexplained)}`
     )
     check(
         `${label}: no cache entry was refused and recompiled from source`,

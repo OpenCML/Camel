@@ -25,6 +25,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseRecord, readContainer } from '../../../tools/unit-cache-record.mjs'
+import { isPreludeNotBuiltMiss } from '../../../tools/module-cache-expectations.mjs'
 
 const fixtureDir = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(fixtureDir, '..', '..', '..', '..')
@@ -177,15 +178,11 @@ check(
 const warmRows = phaseRows(warm.stderr).filter(
     (row) => row.name === 'gir' || row.name === 'cache.miss' || row.name === 'cache.keymismatch'
 )
-const warmPreludeRefusal = (row) =>
-    row.name === 'cache.miss' &&
-    row.detail.startsWith('prelude (') &&
-    row.detail.includes('its declared function graphs have bodies the unit did not build here')
 check(
     'warm: the helper is taken from the cache and only the entry and the ambient prelude are built from source',
     warmRows.filter(
-        (row) => row.detail === 'main' || row.detail.startsWith('main ') || warmPreludeRefusal(row)
-    ).length === warmRows.length && warmRows.some(warmPreludeRefusal),
+        (row) => row.detail === 'main' || row.detail.startsWith('main ') || isPreludeNotBuiltMiss(row)
+    ).length === warmRows.length && warmRows.some(isPreludeNotBuiltMiss),
     `rows ${JSON.stringify(warmRows)}`
 )
 check(
