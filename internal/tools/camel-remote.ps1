@@ -7071,7 +7071,7 @@ case "`$freekb" in
         if [ "`$freekb" -lt '$($ReclaimBelowGb * 1048576)' ]; then
             echo "[camel-remote] NOTICE: host free space is below the '$($ReclaimBelowGb)' GB line; kept installs and idle readings may be reclaimed before a build"
         fi
-        build_room_gib=`${CAMEL_BUILD_FREE_GIB:-60}
+        build_room_gib=`${CAMEL_BUILD_FREE_GIB:-45}
         if [ "`$freekb" -lt "`$((build_room_gib * 1048576))" ] && [ '$($DryRun.ToString())' != True ]; then
             for room_tool in "`$R/internal/tools/host-slots.sh" "`$HOME/$($cfg.hostWorkRoot)"/*/internal/tools/host-slots.sh; do
                 [ -f "`$room_tool" ] || continue
@@ -8481,7 +8481,7 @@ build_started_s=`$(date +%s)
     # The disk is shared by every slot, every retained install and the cache, and a build writes
     # several gigabytes: room is made before it starts, by letting go of the retained installs kept
     # longest ago (not one a reading holds, not a promotion's), rather than found missing minutes in.
-    build_room_gib=`${CAMEL_BUILD_FREE_GIB:-60}
+    build_room_gib=`${CAMEL_BUILD_FREE_GIB:-45}
     if ! bash "`$install_lock_tool" make-room "`$R" "`$(( build_room_gib * 1024 * 1024 ))"; then
         echo "[camel-remote] WARNING: the disk holding `$R has less than `$build_room_gib GiB free even after letting go of every retained install no reading holds; this build may fail for room"
         df -h -- "`$R" 2>/dev/null | tail -n 1

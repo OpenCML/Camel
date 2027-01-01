@@ -772,6 +772,7 @@ avail_kib() {
 
 # make_room <path> <kib>: let go of retained installs, oldest first, until <path>'s file system has
 # <kib> free. Returns 0 when it has, 1 when every install that could go has gone and it still has not.
+# Each install let go is named on stderr, so a lane whose kept install is gone finds which run took it.
 make_room() {
     need_flock
     local path="${1:-}" need="${2:-}" root d f have
@@ -786,7 +787,9 @@ make_room() {
         [ -n "$d" ] || continue
         case "$(basename -- "$d")" in *.buildtree|*.buildtree.new|*.new.[0-9]*) continue;; esac
         [ "$(basename -- "$(dirname -- "$d")")" = "$PROMOTION_KEY" ] && continue
-        try_drop_kept "$d" || true
+        if try_drop_kept "$d"; then
+            echo "[host-slots] make-room: let go of $(basename -- "$(dirname -- "$d")")/$(basename -- "$d")" >&2
+        fi
         have=$(avail_kib "$path")
         [ "$have" -ge "$need" ] && return 0
     done < <(
