@@ -350,3 +350,8 @@
 
 ## 2027-01-01T21:45+08:00 D-0101-42 开 1432（命中无摘要判断收一处 + 计数；排 1409 后）
 - **1432**（frontend-dedup）：见 architecture 同日条；1409 后 nvm-residual 接。
+## 2027-01-01T22:05+08:00 D-0101-63：1406 给空席 nvm-residual；1398 boxOf 按竞争查；1385 补快层最小例
+- **1406**（D-0101-63）：不退回排队；空席 lane-nvm-residual 立刻接（绑定 1406，枝 `lane/C-1216-1406-identity-records`@`9163883ce3`，树 `tools-buildcheck`；前手 kernel-tidy 4 笔：`a247a38a91`+replay `7fcee5da80`+fix `0880be3f07`+`9163883ce3`，笔记 `D:\Temp\c1406-notes.md`：B16 230=194/24/12、24 红全 nested-grad 族；checker 的 fullBindings/instanceType 无 pure vs builder callBindings 有 pure → 同 key 文本选错；1348 fix 曾剥 signature 资源子句）；1409 暂后置。
+- **1398**：kernel-tidy 留任；boxOf **按竞争查**（不记"负载偶发"）：prl `write_through_parameter` 优化后两调用间是否仍有先后边、状态单元是否两 worker 共用/写后读；若边丢，与 1385 同族，报决策者；`-Changed` 复跑 NEW 0、单例 5 次绿，仍按批二十一候选备着。
+- **1385**：补快层最小例（带效应循环、结果没人读、后句打印；四后端）+ 查同一处"没人读的 GATE 直溶"是否还让别的两句失序；432 里已有、不挡 434，赶得上就带。
+- **1299**：交回已记录（见 language 同日条）；批二十一候选。
