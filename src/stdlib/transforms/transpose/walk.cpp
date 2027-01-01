@@ -761,7 +761,13 @@ bool buildTransposeMember(
                 function->funcType() != nullptr ? function->funcType()->withTypesCount() : 0;
             const std::span<const gc_node_ref_t> sourceWith = function->withPorts();
             const size_t captureCount                       = function->captureNames().size();
-            if (sourceWith.size() < captureCount || withCount != sourceWith.size() - captureCount) {
+            // Capture ports are either the with-ports past the declared ones (a lifted graph, a
+            // graph the runtime closed over values) or closure nodes of their own (a closure the
+            // front end built): both place the declared with-ports first. Any count that is
+            // neither the declared ones nor the declared ones plus the captures would build
+            // fewer `with` ports than the signature states.
+            if (sourceWith.size() < withCount ||
+                (sourceWith.size() > withCount && sourceWith.size() != withCount + captureCount)) {
                 refuse(TransposeRefusalCause::Signature);
                 os << " with=" << withCount << " ports=" << sourceWith.size()
                    << " captures=" << captureCount
