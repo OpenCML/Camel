@@ -324,19 +324,6 @@ bool callAnswerLiftsByComponent(
 std::vector<gc_node_ref_t>
 tangentArgumentsOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
 
-/// The type of the function value a call names: a call through a value or a call to a named graph.
-/// Null when the call names no type the cut can read.
-const camel::core::type::FunctionType *
-calleeTypeOfCall(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t value);
-
-/// The type of the linear half of a call to a function that answers the pair: the callee's own
-/// backward half, `(tangents) => tangent`. Null when the call has no linear half.
-Type *linearHalfTypeOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t call);
-
-/// Whether a call to `calleeType` answers in the pair form `(R, Tangent<R>)` rather than the
-/// component-wise form a result that holds a function lifts to.
-bool callAnswerIsPairForm(const camel::core::type::FunctionType *calleeType);
-
 /// The type a call's linear half answers: the tangent its backward half computes, which a nested
 /// cut's answer gives as the internal pair's second member (`(float, float)` where the source's
 /// tangent read is declared `(float,)`).
@@ -1917,13 +1904,6 @@ struct Half {
                 }
                 const size_t values      = inputs.size() - withCount;
                 const SplitHalves halves = splitHalvesOf(valueType);
-                // What the `transforms:split` node answers: the forward half itself, whose type is
-                // the value the operator hands on (`halves.pair`, the forward half with the
-                // source's resources). Not the operator's own signature `(f: F) => forward`: that
-                // is the type of the *value* `split` stands for before it is applied, and a node
-                // carrying it would tell a reader (the effect analysis, the run-time call) that the
-                // value it builds is the operator instead of the half the cut is about to call.
-                Type *splitAnswer = halves.forward;
                 if (halves.forward == nullptr) {
                     return refuseAt(
                         refusal,
@@ -1987,11 +1967,9 @@ struct Half {
                         liftedCallee,
                         std::span<const gc_node_ref_t>(&placed[values], size_t(1)));
                     placed[values] = liftedCallee;
-                    const SplitHalves liftedHalves = splitHalvesOf(
+                    splitType      = splitOperatorType(
                         tt::as_ptr<FunctionType>(const_cast<Type *>(liftedCalleeType)));
-                    splitType = splitOperatorType(
-                        tt::as_ptr<FunctionType>(const_cast<Type *>(liftedCalleeType)));
-                    if (splitType == nullptr || liftedHalves.forward == nullptr) {
+                    if (splitType == nullptr) {
                         return refuseAt(
                             refusal,
                             source->view(),
@@ -1999,10 +1977,9 @@ struct Half {
                             "a call through a function value",
                             "the lift of the function the call reads has no `split` to call");
                     }
-                    splitAnswer = liftedHalves.forward;
                 }
                 const gc_node_ref_t splitValue =
-                    draft.addOperNode(splitAnswer, nullptr, "transforms:split");
+                    draft.addOperNode(splitType, nullptr, "transforms:split");
                 draft.setNormInputs(
                     splitValue,
                     std::span<const gc_node_ref_t>(&placed[values], size_t(1)));
@@ -2385,28 +2362,20 @@ struct Half {
                 // the backward half calls the linear half the cut carries -- the residual `lin` --
                 // and does not recompute the call: its answer is a tuple with a lifted function
                 // member, and a tuple that holds a function has no cotangent space to join.
-                gc_node_ref_t lin = rt::kInvalidNodeRef;
-                if (linearFields.contains(call) && copyOf[call] != rt::kInvalidNodeRef) {
-                    // A call made inside the round being built: its `lin` is the tape field the
-                    // loop cut seeded this half with.
-                    lin = copyOf[call];
-                } else {
-                    const auto index = residualIndexOf->find(call);
-                    if (index == residualIndexOf->end()) {
-                        return refuseAt(
-                            refusal,
-                            source->view(),
-                            ref,
-                            "a tangent of a value member",
-                            "the cut does not carry the linear half of this call, so the second "
-                            "half "
-                            "has "
-                            "no function to call");
-                    }
-                    lin = projectResidual(index->second, refusal);
-                    if (lin == rt::kInvalidNodeRef) {
-                        return false;
-                    }
+                const auto index = residualIndexOf->find(call);
+                if (index == residualIndexOf->end()) {
+                    return refuseAt(
+                        refusal,
+                        source->view(),
+                        ref,
+                        "a tangent of a value member",
+                        "the cut does not carry the linear half of this call, so the second half "
+                        "has "
+                        "no function to call");
+                }
+                const gc_node_ref_t lin = projectResidual(index->second, refusal);
+                if (lin == rt::kInvalidNodeRef) {
+                    return false;
                 }
                 const gc_node_ref_t made = draft.addCallNode(node->dataType());
                 if (!inputs.empty()) {
@@ -3053,19 +3022,6 @@ struct LoopCut {
     uint32_t bodyRegion = 0;
     /// A branch of the round whose enum rides in the tape: its Join -> the enum's type.
     std::unordered_map<gc_node_ref_t, Type *> branchEnum;
-    /// A call of the round whose answer is the pair (value, tangent) and whose tangent the round's
-    /// tangent side reads: the call node -> the type of its linear half (`linearHalfTypeOf`). The
-    /// forward round tapes the call's copy, which answers `(result, lin)`, and the backward round
-    /// seeds the call with member 1 of that field so a read of the call's tangent is the call of
-    /// `lin` on the round's tangents -- the law `residualsOf` carries across a straight cut.
-    std::unordered_map<gc_node_ref_t, Type *> linearCalls;
-    /// The values the round's tangent side reads from outside the body region, before the cut
-    /// picks the invariants among them: what is not in `outside` is rebuilt by the backward half.
-    /// An enclosing cut walks these (with the tangent iterable and the initial tangents) to find a
-    /// branch the rebuild reads that its own arms never name -- a branch behind the loop's tangent
-    /// chain needs its enum across that enclosing cut, the law `residualsOf` follows in a straight
-    /// body.
-    std::vector<gc_node_ref_t> tangentOutside;
     /// The ports of this loop that carry a tangent (the states' and the element's): the tangent side
     /// of an arm of a branch in a round reads them.
     std::unordered_set<gc_node_ref_t> tangentPorts;

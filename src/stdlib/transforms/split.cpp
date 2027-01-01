@@ -5066,102 +5066,6 @@ SplitGraph cutBranchGraph(
         }
         mergeLoopResiduals(outerLoops, cuts, loopTapeAt);
     }
-    // A value the backward half rebuilds from an outer loop's tangent chain -- outside the loop's
-    // own body -- can be a branch the arms never name: the tangent of the next loop's iterable
-    // (`xs = rounds->last_or<seed>` hands the backward round the tangent `xs` carries, not a value
-    // an arm reads). The backward half's walk reaches that branch and asks for its enum, so the cut
-    // carries it the way `residualsOf` carries a branch the tangent side of a straight body reads:
-    // the enum the forward branch makes, with what its arms read from outside itself walked beside
-    // it. Only the graph's own region is stepped -- inside a loop body the loop's tape carries the
-    // enum, inside an arm the branch's; a value of a loop's own closure is the loop's residual.
-    {
-        std::vector<gc_node_ref_t> stack;
-        for (const LoopCut &cut : outerLoops.cuts) {
-            for (gc_node_ref_t outside : cut.tangentOutside) {
-                stack.push_back(outside);
-            }
-            if (cut.tangentIterable != rt::kInvalidNodeRef) {
-                stack.push_back(cut.tangentIterable);
-            }
-            for (size_t j : cut.paired) {
-                stack.push_back(cut.states[j].initialTangent);
-            }
-        }
-        std::unordered_set<gc_node_ref_t> visited;
-        const auto carried = [&cuts](gc_node_ref_t node) {
-            return std::any_of(cuts.begin(), cuts.end(), [node](const Residual &known) {
-                return known.node == node;
-            });
-        };
-        while (!stack.empty()) {
-            const gc_node_ref_t ref = stack.back();
-            stack.pop_back();
-            if (ref >= function->nodeCount() || function->node(ref) == nullptr ||
-                function->nodeRegion(ref) != 0 || !visited.insert(ref).second) {
-                continue;
-            }
-            const rt::GCNodeKind kind = function->node(ref)->kind;
-            if (kind == rt::GCNodeKind::Port || kind == rt::GCNodeKind::Data ||
-                kind == rt::GCNodeKind::Loop) {
-                continue;
-            }
-            if (const gc_node_ref_t call = pairTangentReadOf(*function, program, ref);
-                call != rt::kInvalidNodeRef) {
-                // The tangent of a call that answers the pair: what the second half reads there is
-                // the call's linear half, so the cut carries it the way it carries one before the
-                // arms (`armPlan.linearOutside`).
-                Type *linType = linearHalfTypeOf(*function, program, call);
-                if (linType == nullptr) {
-                    for (gc_node_ref_t input : dataInputsOf(function->view(), call)) {
-                        stack.push_back(input);
-                    }
-                    continue;
-                }
-                if (!carried(call)) {
-                    Residual one;
-                    one.node       = call;
-                    one.parameter  = Residual::kNotAParameter;
-                    one.linearHalf = true;
-                    one.type       = linType;
-                    cuts.push_back(one);
-                }
-                continue;
-            }
-            if (function->view().isBranchValue(ref)) {
-                BranchPlan plan;
-                std::string planWhy;
-                if (!planBranch(function, program, ref, plan, planWhy)) {
-                    os << "REINTERP split function=" << function->name()
-                       << " skip=" << refusalCauseName(RefusalCause::Branch)
-                       << " (a branch the backward half reads is not one the cut can carry: "
-                       << planWhy << ")\n";
-                    noteRefusal(RefusalReading("split", function->name(), RefusalCause::Branch));
-                    return built;
-                }
-                if (plan.shape == BranchShape::Pure) {
-                    for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
-                        stack.push_back(input);
-                    }
-                    continue;
-                }
-                if (!carried(ref)) {
-                    Residual one;
-                    one.node      = ref;
-                    one.parameter = Residual::kNotAParameter;
-                    one.branch    = true;
-                    one.type      = plan.residualType;
-                    cuts.push_back(one);
-                }
-                for (gc_node_ref_t outside : plan.outside) {
-                    stack.push_back(outside);
-                }
-                continue;
-            }
-            for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
-                stack.push_back(input);
-            }
-        }
-    }
     std::vector<Type *> cutTypes;
     cutTypes.reserve(cuts.size());
     for (const Residual &one : cuts) {
@@ -5274,14 +5178,6 @@ SplitGraph cutBranchGraph(
     }
     for (gc_node_ref_t outside : armPlan.outside) {
         addBranchRoot(outside);
-    }
-    // The residuals the outer loops' tangent chains put in the cut: a call whose linear half
-    // crosses is a call this forward half copies, and a branch that crosses as an enum has what its
-    // arms read copied, so their roots join the walk the arms' roots already are.
-    for (const Residual &one : cuts) {
-        if (one.node != rt::kInvalidNodeRef && (one.linearHalf || one.branch)) {
-            addBranchRoot(one.node);
-        }
     }
     // The callee cuts this branch's forward half needs, rooted at those nodes; the programs they
     // stand on are adopted below so a call this forward half writes resolves at run time.
