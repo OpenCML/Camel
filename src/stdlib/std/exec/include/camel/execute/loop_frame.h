@@ -140,10 +140,12 @@ roundValueSlotOf(const camel::runtime::ExecLoop &loop) {
         return loop.roundValueSlot;
     }
     if (loop.stateComponents) {
-        // A loop whose state is its components keeps its one value tuple in the state slot: the
-        // value a collecting one leaves with, and the state tuple a delivering one hands out a
-        // round (the tuple moves with the components, never made a round).
-        return loop.stateSlot;
+        // A loop whose state is its components keeps its one value tuple in the state slot when
+        // it does not deliver: that slot is its value. A delivering loop's node slot is the
+        // stream recipe in the frame that holds it, so the state tuple lives in the round's value
+        // slot, whose type is the state's; keeping it in the stream slot would put a tuple where
+        // the slot declares a stream.
+        return loop.delivers && loop.roundValueSlot != 0 ? loop.roundValueSlot : loop.stateSlot;
     }
     return loop.delivers && loop.roundValueSlot != 0 ? loop.roundValueSlot : loop.stateSlot;
 }
@@ -1466,7 +1468,7 @@ inline void loopBegin(
         // in the state slot — it is the loop's value, and what the collector traces — and is
         // brought up to date from the components: at the end of every round of a loop that
         // delivers its state as the round's position, and when the loop ends (loopEnd).
-        const slot_t state                       = frame.get<slot_t>(loop.stateSlot);
+        const slot_t state = frame.get<slot_t>(detail::roundValueSlotOf(loop));
         const camel::runtime::ExecPlan *heldPlan = frame.holdsCounts() ? &plan : nullptr;
         for (size_t j = 0; j < loop.stateCount; ++j) {
             const camel::runtime::gc_data_idx_t slot = loop.stateSlots[j];
@@ -2174,7 +2176,7 @@ inline bool loopEnd(
             // left (a loop that delivers brought it up to date at that round's end). It is the
             // loop's own value, so it is written where it is.
             const auto shape = detail::loopShapeOf(loop);
-            auto *value      = fromSlot<::Tuple *>(frame.get<slot_t>(loop.stateSlot));
+            auto *value = fromSlot<::Tuple *>(frame.get<slot_t>(detail::roundValueSlotOf(loop)));
             ASSERT(value != nullptr, "A loop of components has its value tuple.");
             for (size_t j = 0; j < loop.stateCount; ++j) {
                 value->set(j, frame.get<slot_t>(loop.stateSlots[j]), shape.valueType);
@@ -2289,7 +2291,7 @@ inline bool loopEnd(
         // loop's value tuple.
         if (loop.delivers) {
             const auto shape = detail::loopShapeOf(loop);
-            auto *value      = fromSlot<::Tuple *>(frame.get<slot_t>(loop.stateSlot));
+            auto *value = fromSlot<::Tuple *>(frame.get<slot_t>(detail::roundValueSlotOf(loop)));
             ASSERT(value != nullptr, "A loop of components has its value tuple.");
             for (size_t j = 0; j < loop.stateCount; ++j) {
                 value->set(j, frame.get<slot_t>(loop.stateSlots[j]), shape.valueType);
