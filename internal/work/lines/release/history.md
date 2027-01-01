@@ -680,3 +680,7 @@
 - **434 起**：pin `33ec49b30e`，promote --publish 默认（正常缓存、不传 daily-all-command、不接 daily431）；不等 1438（boxOf 432 已有，排 434 后第一批，D-0101-65 口径）。
 - **批二十一**：1411（换底 `02f66a3c9d`，新尖 `605e3a31cb`，重取中）、1398（换底 `33ec49b30e` 重取）、1399、1401+1413、1299、1422、1391（交回读数未到） + **1444（甲）、1445（乙）** = 9 条；`1442` 纯测试单独走快车道（不编整树），赶 434 后、批二十一前。
 - D-0101-65 口径确认：1438 修 prl 派发（区域归属、共用执行计划），defunctionalize 不补边；链位移交与 1385 共用函数；1437 的 ATTR 原始编号同类一并改。
+## 2027-01-01T23:55+08:00 D-0101-74：434 钉点缺 1442，已停；1442 快车道落后重起
+- D-0101-74：434 钉 `33ec49b30e` 不含 `1442`；1370 `-Changed` 的 2 条新红（`module_cache_array_read.cold_and_warm`、`module_cache_same_name.cold_and_warm`）靠 1442 改预期；**新红"有卡"不让过闸（D-140）**→ 必判不发。已令 seat-1 停 434（记跑到哪；大半则照跑当读数，重起不等）；seat-2 立刻把 1442 走纯测试快车道落；**在含 1442 的新尖重起 434**（默认参数、正常缓存、不接 daily431、src 未变复用安装）。
+- 两条新红旧新（已回 DM）：array_read.cold_and_warm——旧 warm 行只许 main（无 unit 命中）；新许 main*+恰一条 `cache.miss` detail 以 `prelude (` 开头含 `its declared function graphs have bodies the unit did not build here`（helper 命中 1，命中数不减）。same_name.cold_and_warm——旧 prelude 命中；新 prelude 私有根不写记录、带 refusal 的 miss（lib/one 命中不变）；无命中数变少。均"记录写整份"后正解。
+- 批二十一 9 条照排。

@@ -59,3 +59,8 @@ done = "红例在案；修成实例化调用或按名拒单列；四后端/点�
 id = "C-1216-1435"
 do = "给语言加 tuple spread：(a, ...xs) 语法（parser）、GCT/GIR 构建（visitTupleData 认 SpreadArg）、含包 tuple 字面量类型检查（(int, ...P)）、规则管线 tuple 根/内层 tuple 例；现况 (a, ...xs) 直接语法错。拆自 1371/D-191① ① 的 tuple 位置。"
 done = "tuple 根规则与 inner tuple 例（零/一/三个）四后端绿；与 graph.cn.md 3.1 对齐；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1450"
+do = "1371 余项 body/where（3.6 前端 slice）：parser 的 body 形参、后缀 where 与 `case func … { … body e }`、AST/类型/Match 形状（函数类型、资源按函数记、Match 区域句柄）、formatter/checker、每处放置缺入口定义处报错、无第三段前规则按名拒；区域匹配/搬抄/效应另算。"
+done = "语法/AST/checker/formatter 齐；定义处报错例；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
