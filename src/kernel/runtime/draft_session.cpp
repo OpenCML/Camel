@@ -1693,6 +1693,22 @@ GraphTransaction &RuntimeGraphDraftSession::ensureDraft(GCGraph *graph) {
             graph->name());
         entry->transaction = GraphTransaction::decode(*work_, graph);
         entry->transaction->edit().setRefsEpoch(refsEpoch_.get());
+        // A call of this draft to a graph the session is also rewriting reads the callee's draft,
+        // not the frozen version the work program last held: the facts about the call then answer
+        // for the version the commit delivers, the same answer the seal check reads off the
+        // committed graph (camel/runtime/graph.cpp, `calleeForFact`).
+        entry->transaction->edit().setDraftOfTarget(
+            [this](const camel::graph::Graph &target) -> const GraphDraft * {
+                const auto *frozen = dynamic_cast<const GCGraph *>(&target);
+                if (frozen == nullptr) {
+                    return nullptr;
+                }
+                const auto found = drafts_.find(const_cast<GCGraph *>(frozen));
+                return found != drafts_.end() && found->second != nullptr &&
+                               found->second->transaction != nullptr
+                           ? &found->second->transaction->graph()
+                           : nullptr;
+            });
         // The program's root is the module root: the graph whose nested graphs are the functions
         // the module declares. Every other draft of this session is over a graph the root names,
         // and a graph another graph holds keeps only what still names its nested graphs.

@@ -461,6 +461,20 @@ class GraphDraft : public camel::graph::Graph {
     const Program *program() const { return program_; }
     void setProgram(const Program *program) { program_ = program; }
 
+    /// The draft the owner holds for graph `target`, which a call of this draft names: a session
+    /// that rewrites several graphs holds a draft for each, and the facts of a call read the
+    /// callee's draft -- the version the commit will deliver -- and not the frozen version the
+    /// program last held. Empty when the owner holds no draft for the target (the front end's
+    /// drafts, a draft decoded on its own): the call then answers from the graph the program
+    /// holds, as it did before.
+    void setDraftOfTarget(std::function<const GraphDraft *(const camel::graph::Graph &)> lookup) {
+        draftOfTarget_ = std::move(lookup);
+    }
+    /// The draft `setDraftOfTarget` answers for `target`, or null when the owner holds none.
+    const GraphDraft *draftOfTarget(const camel::graph::Graph &target) const {
+        return draftOfTarget_ ? draftOfTarget_(target) : nullptr;
+    }
+
     /// Whether this draft is the module root's: the graph the program it was decoded from is
     /// rooted at (`Program::root`). A module root keeps every nested graph it holds -- the
     /// functions the module declares, kept whether a call names them or not (`Program::holders`,
@@ -1859,7 +1873,10 @@ class GraphDraft : public camel::graph::Graph {
     GraphId outerGraphId_ = kInvalidGraphId;
     // program-holder-exempt: kept-by-another-root -- the group's program is the session's
     // (ProgramHold work_) or the pass's own; the draft is a view inside it.
-    const Program *program_         = nullptr;
+    const Program *program_ = nullptr;
+    /// The owner's answer for the draft of a graph this draft's calls name (`draftOfTarget`): the
+    /// session that made the draft supplies it, and a draft made outside one holds none.
+    std::function<const GraphDraft *(const camel::graph::Graph &)> draftOfTarget_;
     GraphId typeSpecializationRoot_ = kInvalidGraphId;
     uint8_t flags_                  = 0;
     std::string implKernelUri_;
