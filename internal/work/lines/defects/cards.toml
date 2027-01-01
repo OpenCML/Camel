@@ -85,11 +85,6 @@ do = "慢层新红（12-31 daily-all 新 59 之一，430 表无、无卡）：mo
 done = "归因写明（首红提交）；两例绿或按规格改期望单列；-Changed NEW 0；规则 29/30；四后端/点名计划绿；guards/AST/traces；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1375"
-do = "慢层新红（12-31 daily-all 新 59 之一，430 表无、无卡）：trans.source_spelling every_generator_writes_source_the_parser_reads。核自哪笔起、归因（检查器/建图器/移植）还是期望；修或按规格改期望并单列。"
-done = "归因写明（首红提交）；例绿或按规格改期望单列；-Changed NEW 0；规则 29/30；四后端/点名计划绿；guards/AST/traces；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1376"
 do = "daily-all 12-31 新慢层红 gpu.tiles 32 条（430 表无；行表 internal/reports/2026-12-31-daily-all-9da9f85ca2-reds.tsv）：先核是否 GPU 观测行/例外表口径（规则 11，晋级跳过）；真回归定位修到绿，转绿关并记读数。"
 done = "归因写明（观测行/例外表 或 首红提交）；真红转绿、观测行登记例外表；点名读数与记录；树净/底/尖/merge-tree。"
@@ -162,11 +157,6 @@ done = "发射按行作用域：8 SIGABRT 例走新路发射不再退回（退�
 id = "C-1216-1399"
 do = "Release 缺陷（1390 附带）：tree 的 operator<< 在 Release 下对已有父亲的节点静默改父（Debug 才 ASSERT）；1337 起 Release 解析含 pack 的 rule 模块静默挪父无错。加 Release 侧 GUARD 或按名拒（不靠 Debug 断言）；写例：含 pack 的 rule 模块 Release 下应拒/报错而非静默。"
 done = "Release 下同输入不再静默挪父（GUARD 或按名拒，诊断指名节点与原父）；例两构建都验；规则 29/30；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1400"
-do = "1374 根因（裁 B，D-0101-18）：generic joinBlockFragments 把纯值当链位。只有语句与接位 GATE 占链位，纯值不占（只作 GATE 等的值）；段头尾取首个/末个占位节点，接链时链位前驱=298、对 300 等待保留，armChainHead=308；无占位节点不接链；占位判据改在 occupiesChainPlace；armTail 同；新例+两慢例。"
-done = "join 不再向纯值头写链位/坏边；export_gated_gru_step 与 ort_gated_gru_step 绿；1373 七 S1/fs 不回归；-Changed NEW 0；规则 29/30；四后端/点名；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1402"

@@ -54,11 +54,6 @@ do = "split 的 EACH 残差（D-0101-30 ①）：EACH 同循环——后一半�
 done = "EACH 体里昂贵/带打印前向步骤求导后只执行一次（四后端对有限差分）；点名例；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；单独一枝。"
 
 [[card]]
-id = "C-1216-1418"
-do = "vmap closeBranch 元组分支逐成员选择（D-0101-30 ②）：分支产出 tuple（jvp 的 值/切向）时按成员各做一次 elementwise choice 再拼回；递归到叶子（元组套元组、结构体成员）用现成的按结构展开函数、不另写；不能逐元素选的成员（函数值等）按名拒绝；单独成枝，不随 1414/1415；例：jvp 的 值/切向 与嵌套元组各一条。"
-done = "两例四后端绿；按名拒例；点名计划；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；单独一枝。"
-
-[[card]]
 id = "C-1216-1424"
 do = "vmap 的 walk 迁回调（1411 后，D-0101-35）：walk 窄面按可变插入区（writeIn/copyRegions/Pick/closeBranch/setRegionOwner/retireRegion/repointInputsIn 等）→ 回调里走源图对应区域、区域回调一次建成、设置方法不上接口；vmap.cpp 不外露草稿类型。"
 done = "walk 经回调走源图对应区域、设置方法不上接口；vmap.cpp 不外露草稿类型；vmap 定向用例全绿；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
