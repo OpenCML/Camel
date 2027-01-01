@@ -59,3 +59,8 @@ done = "最小例先红后绿；四后端点名；-Changed NEW 0；R29/R30；gua
 id = "C-1216-1477"
 do = "草稿字段判断只留检查器一处（1391 三处重复）：type_checker 选中的内建/字段写进记录、错在检查期报完，builder_operator_writes 只照记录造；端口与声明一致性并入 EdgeChecker::checkPortTypes、删 txn portsMatchDeclaration；draftFieldTransaction 留一份。"
 done = "三处各只剩一处（给行）；记录带选中的内建与字段；错误检查期报完；-Changed NEW 0；点名四后端；R29/30；guards/AST/traces；树净/底尖/merge-tree；净行。"
+
+[[card]]
+id = "C-1216-1478"
+do = "规则引擎第三阶段（区域匹配）第一段：名字解析只留检查器一处——解析器只记写了什么（引用 e、where 的入口与值）不查作用域；e 是 body 形参时检查器按入口顺序补齐参数、缺入口用平常名字解析报现有 BodyEntryNotBound；where 三错也归检查器；删 valueScopes_ 及登记处，错误码与期望不变。"
+done = "valueScopes_ 及全部登记处（含 collectModuleValueNames 走查）删净；解析器不判名字在不在作用域；检查器按入口顺序补齐/缺入口报 BodyEntryNotBound/where 三错一处报；错误码与现有用例期望不变；先答“声明处拒绝挪到两边检查之后”可行否、可行则单独一笔；-Changed NEW 0；四后端；R29/30；guards/AST/traces；树净/merge-tree；净行数。"
