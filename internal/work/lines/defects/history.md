@@ -1236,3 +1236,6 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **1385**（D-0101-63）：train_loop/println 失先后是会悄悄换顺序的错，不是慢层小红；修时把形状写成快层最小例（带效应循环、结果没人读、后句打印；四后端），查同一处"没人读的 GATE 直接溶掉"是否让别的两句失序并列形状；432 里已有、不挡 434，赶得上就带。
 - **1299**（lane-rule-engine-b）：交回 `add63e974e`（底 `5cb0c6d242`，1 文件 test plan；规则 29 两条见 language history）；slow 点名 23/26（3 红=1287 既有）、`-Changed` 116/116 NEW 0；批二十一候选。
 - **1433→1434**：P158 归 architecture（见 architecture 同日条）。
+## 2027-01-01T22:08+08:00 1398 交回（批二十一候选）；boxOf 转竞争查
+- 1398 交回 `84e226e351`（详见 frontend-dedup 同日条）；进批前换底到批二十落点重取点名/`-Changed`。
+- kernel-tidy 转查 boxOf 竞争：prl `write_through_parameter` 优化后两调用间先后边是否还在、状态单元是否两 worker 共用/写后读；确认缺边则与 1385 同族，报决策者。

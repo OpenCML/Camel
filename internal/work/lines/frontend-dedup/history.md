@@ -355,3 +355,9 @@
 - **1398**：kernel-tidy 留任；boxOf **按竞争查**（不记"负载偶发"）：prl `write_through_parameter` 优化后两调用间是否仍有先后边、状态单元是否两 worker 共用/写后读；若边丢，与 1385 同族，报决策者；`-Changed` 复跑 NEW 0、单例 5 次绿，仍按批二十一候选备着。
 - **1385**：补快层最小例（带效应循环、结果没人读、后句打印；四后端）+ 查同一处"没人读的 GATE 直溶"是否还让别的两句失序；432 里已有、不挡 434，赶得上就带。
 - **1299**：交回已记录（见 language 同日条）；批二十一候选。
+## 2027-01-01T22:08+08:00 1398 交回（批二十一候选）；kernel-tidy 转 boxOf 竞争查
+- 枝 `lane/C-1216-1398-inner-instances`@`84e226e351`（底 `44e21ae375`，单笔 "Name a loaded instance under the unit of the program that asked for it"，仅 `src/compile/src/gir/program.cpp` `fillUnitManifest` +14/−2；树净未推）。
+- `-Changed -ChangedBase 44e21ae375 -Tier fast -Backends all -Jobs 8` run `20270101_214904_2644_27e8`：**6484 = 6466/3/15，NEW 0**（3 红=已知：transpose_loop_condition_reads_state、fs_copies_order exit1、gpu_scope.placement_without_a_device）；前一次 NEW 1（`callback.write_through_parameter_opt.prl` SIGABRT）按决策者裁继续查竞争。
+- 1284B 点名：红 run `20270101_215546_19036_ife6`@`6d8c7290a0`（44e21+1284B 尖 e79cef8aaf 合并）=13=12/1（`fs_copies_order` SIGABRT）；再并入 1398 的 `35c544c1ee`=13/13 绿。`camel_inline_order_edge` 我尖 12/1 与裸底同（旧红 fs_copies_order）。guards 0、traces 0、doc-links 54/0、merge-tree rc0（树 `bbe9b64d15`）、porcelain 空。
+- R29 无改期望；R30："loaded 实例行归谁"收一处 `requestedByUnit`（`record.owner==&unit || (loadedInstance && moduleKey ∈ requesters)`，program.cpp:3146-3156），`row.ownerModule` 三元改 `record.owner==&unit`，旧"只认 owner 单元"路径已无。
+- 1406 已交接 nvm-residual（5 笔、卡面现状、24 红定位与修复方向、1348 枝/sha/重放注意）。kernel-tidy 下一步按 ①②③ 查 boxOf 竞争（→ defects 同日条）。
