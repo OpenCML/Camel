@@ -6,9 +6,8 @@
  * first_with_as_param_operator.h).
  *
  * The wiring is `jvp`'s: a type resolver, a kernel and the three registrations. What the kernel
- * does is what a graph-copying transform does -- clone `f`'s graph into a member of a
- * `GraphDraftGroup` and answer a function value over the copy -- with one difference that is the
- * whole of the transform:
+ * does is what a graph-copying transform does -- clone `f`'s graph into a graph of a session and
+ * answer a function value over the copy -- with one difference that is the whole of the transform:
  * the clone's first declared `with` port is registered as an ordinary port, in front of the ones
  * the source graph had, and the copied signature says the same thing.
  *
@@ -32,9 +31,9 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
 #include "camel/runtime/draft_clone.h"
-#include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_refs.h"
+#include "camel/runtime/graph_session.h"
 #include "camel/utils/type.h"
 
 #include <format>
@@ -247,7 +246,7 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             "transforms: first_with_as_param needs a function with a first `with` parameter that "
             "is a value");
     }
-    rt::GraphDraftGroup group(
+    rt::GraphBuildSession session(
         ctx.shared_from_this(),
         function,
         function->graph() != nullptr
@@ -257,22 +256,21 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             : nullptr);
     const std::string name = std::format("{}__first_with_as_param", source->name());
     // Named after the graph it is built from, so it answers about its name the way that graph does.
-    const rt::GraphId made = group.reserve(name, name, source->nameComesFromSource());
+    const rt::GraphId made = session.declare(name, reinterpreted);
     {
-        auto &transaction = group.transaction(made);
-        auto &draft       = transaction.edit();
-        draft.setFuncType(reinterpreted);
-        const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphIntoDraft(transaction, source);
+        rt::GraphTransaction &transaction = session.create(made);
+        // The copy is the source's nodes, ports, captures and exit as they are. What no action
+        // covers yet -- a graph's signature, its ports' classification, its captures' names, a call
+        // retargeted at this graph -- is written through the transaction's editing bridge.
+        auto &edit = transaction.edit();
+        edit.setNameComesFromSource(source->nameComesFromSource());
+        edit.setFuncType(reinterpreted);
+        const auto cloned = rt::cloneRuntimeGraphWhole(transaction, source);
         // A copy of a function keeps the names of the variables it captures: a later lift of this
         // copy names a capture it refuses by that name (`guard_capture_closure`: `g`), and the
         // clone itself carries only the nodes (port numbers). The closure ports are the source's,
         // in the source's order, so the names are the source's capture table.
-        draft.setCaptureNames(source->captureNames());
-        // The reinterpretation: the first declared `with` port is registered as the first ordinary
-        // port, and the `with` ports after it keep the order they had. A draft node is reclassified
-        // by registering it in one list only -- `appendNormPort` refuses a node that is already a
-        // `with` port -- and the clone has registered neither yet, so the two lists are written
-        // here once, in the order the new signature names them.
+        edit.setCaptureNames(source->captureNames());
         if (cloned.withPorts.empty()) {
             throwRuntimeFault(
                 RuntimeDiag::RuntimeError,
@@ -283,62 +281,44 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         // them is the first ordinary argument: the call names the copy, so a recursion stays a
         // recursion of the function the transform answers (and a tail recursion is still one).
         for (const rt::gc_node_ref_t node : cloned.clonedNodes) {
-            const rt::DraftNodeHeader *header = draft.header(node);
+            const auto *header = edit.header(node);
             if (header == nullptr || header->kind != rt::GCNodeKind::Func) {
                 continue;
             }
-            const rt::GCGraph *callee = draft.calleeGraphOf(node);
+            const rt::GCGraph *callee = edit.calleeGraphOf(node);
             if (callee == nullptr || callee->id() != source->id()) {
                 continue;
             }
             const std::vector<rt::gc_node_ref_t> withArgs(
-                draft.withInputsOf(node).begin(),
-                draft.withInputsOf(node).end());
+                edit.withInputsOf(node).begin(),
+                edit.withInputsOf(node).end());
             const std::vector<rt::gc_node_ref_t> normArgs(
-                draft.normInputsOf(node).begin(),
-                draft.normInputsOf(node).end());
+                edit.normInputsOf(node).begin(),
+                edit.normInputsOf(node).end());
             if (withArgs.size() != cloned.withPorts.size() || withArgs.empty()) {
                 continue;
             }
             std::vector<rt::gc_node_ref_t> norm{withArgs.front()};
             norm.insert(norm.end(), normArgs.begin(), normArgs.end());
             const std::vector<rt::gc_node_ref_t> with(withArgs.begin() + 1, withArgs.end());
-            draft.setNormInputs(node, norm);
-            draft.setWithInputs(node, with);
-            draft.setCalleeGraph(node, made);
+            edit.setNormInputs(node, norm);
+            edit.setWithInputs(node, with);
+            edit.setCalleeGraph(node, made);
         }
-        draft.appendNormPort(cloned.withPorts.front());
-        for (size_t i = 1; i < cloned.withPorts.size(); ++i) {
-            draft.appendWithPort(cloned.withPorts[i]);
-        }
-        for (rt::gc_node_ref_t port : cloned.normPorts) {
-            draft.appendNormPort(port);
-        }
-        // The captures of the source graph are ports too, and the copy has to declare them or a
-        // call through the reinterpreted value binds nothing: a copy that declared none binds
-        // nothing for a call through the value and answers the zero of every capture's slot.
-        for (rt::gc_node_ref_t port : cloned.closureNodes) {
-            draft.appendClosureNode(port);
-        }
-        if (cloned.entryNode != rt::kInvalidNodeRef) {
-            draft.setEntryNode(cloned.entryNode);
-        }
-        if (cloned.exitNode != rt::kInvalidNodeRef) {
-            draft.setExitNode(cloned.exitNode);
-        }
-        if (cloned.outputNode != rt::kInvalidNodeRef) {
-            draft.setOutputNode(cloned.outputNode);
-        }
-        if (cloned.returnNode != rt::kInvalidNodeRef) {
-            draft.setReturnNode(cloned.returnNode, cloned.returnKind);
-        }
-        draft.setFlags(source->flags());
+        // The reinterpretation: the first declared `with` port is registered as the first ordinary
+        // port, and the `with` ports after it keep the order they had. The clone has registered
+        // the ports as the source has them, so the first `with` port is taken out of the `with`
+        // list first, and the ordinary list is written in the order the new signature names.
+        edit.removeWithPort(cloned.withPorts.front());
+        std::vector<rt::gc_node_ref_t> norm{cloned.withPorts.front()};
+        norm.insert(norm.end(), cloned.normPorts.begin(), cloned.normPorts.end());
+        edit.setNormPorts(norm);
         // The copy is the same function with one port reclassified, so it declares what the source
         // declares: a rule written for the function (`#vjp(rule)`) is still its rule.
-        draft.setDeclarationFacts(source->declarationFacts());
+        edit.setDeclarationFacts(source->declarationFacts());
         for (const rt::GCGraph *rule : source->ruleGraphs()) {
             if (rule != nullptr) {
-                draft.addRuleGraphRef(rule->id());
+                edit.addRuleGraphRef(rule->id());
             }
         }
         // A rule argument the environment tables name is a by-name rule entry of the source: the
@@ -346,12 +326,12 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         // runs, the same answer a by-name direct call gets.
         for (size_t i = 0; i < source->refs().size(); ++i) {
             if (source->isNamedRef(i) && (source->refRoles(i) & rt::kGraphRefRule) != 0) {
-                draft.addRuleGraphNameRef(source->refName(i));
+                edit.addRuleGraphNameRef(source->refName(i));
             }
         }
     }
-    group.encode();
-    auto *reinterpretedGraph = group.encoded(made);
+    session.commit();
+    auto *reinterpretedGraph = session.graph(made);
     if (reinterpretedGraph == nullptr) {
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,
@@ -418,8 +398,8 @@ void registerFirstWithAsParamOperatorMetadata() {
     // so it is declared as not pure, like the module's other transforms.
     camel::core::OperatorTable::instance().declare(
         "transforms", {{"first_with_as_param", false}});
-    // The kernel clones `f`'s graph into a draft and registers the moved port: it reads a graph and
-    // builds one, and touches no resource while it does. Its declaration in
+    // The kernel clones `f`'s graph into a graph of its own and registers the moved port: it reads
+    // a graph and builds one, and touches no resource while it does. Its declaration in
     // stdlib/signatures/transforms.cml writes no `uses` clause, which is the same claim; the
     // reading it prints goes to the diagnostic side. So the resource claim is the pure one, and not
     // a foldable one -- the compiler cannot compute a call of it ahead of time (`foldable` false;
