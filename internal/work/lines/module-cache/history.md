@@ -1015,3 +1015,12 @@
 - 1456 读数收，用户模块一律能写能命中，问题关。**1437 加项 A 撤**：自己写了"当前无触发点"→无触发点分支=死代码，不加。**1437 只做三处：实例归属、块来源编号、属性编号**；交回报净行数（WIP `f4cf4ae33d` 在 1437 枝）。
 - 1455 收：落 `8dbcd017ff`；434 钉该尖重起（boxOf 50× 只拦发布、不拦起跑）。
 ## 2027-01-02T00:15+08:00 关卡 C-1216-1455（8dbcd017ff）：1455 修与两例期望随快车道落 integration 8dbcd017ff（晋级 435）：点名 PASS（declaration_order 630.59 ms、defun.wrap_order 420.26 ms、array_read/same_name cold+warm）；清扫清单与共用小函数见 module-cache history。
+
+## 2027-01-02T04:05+08:00 D-0102-4：1364 先收完（回 1364，1462 后）；1459 修法定 = 实例条件同普通规则带闭包 callFunction
+- **D-0102-4**：1364 不停——nvm-residual 回 `lane/C-1216-1364-cache-record-decoded`（换底到现尖 `871cf596b3`，WIP 测试改动 cherry-pick 为 `99dda312fe`，树净），先把 1364 收完（四例红归因、热命中毫秒、重构），再接 1462（空枝 `lane/C-1216-1462-instantiate-fallbacks` @ `e574eabd54` 留着未动）；两张里 1364 先交回。frontend-dedup 第 2 条暂时空缺，kernel-tidy 交回 ②+1441 后补（D-0102-3）。
+- **1459 修法定**（D-0102-4）：泛型规则实例条件与普通规则走同一条路——**带闭包的 `callFunction`，捕获在造实例时绑好**；不在 `callWhen` 里给实例另开一支填捕获。例子必须含**非嵌套、读顶层 `let`、条件应为真却恒 false** 的静默错形态（另有嵌套 SIGSEGV 例、顶层函数值 null callee 例）；`rules_conditions.plan.toml` 四后端，批二十四。
+- **D-0102-2 记**：开 `C-1216-1463`（frontend-dedup，P155 并入）重载决议与 when 求值只留检查器一处；按线序 1462 后接（nvm-residual）。
+- **D-0102-3 记**：frontend-dedup 不从别线抽人；P194=1462 由 1406 原车道接；1347 存档标签只留本地、不推公开仓库（`git ls-remote origin 'refs/tags/wip/C-1216-1347*'` 空，已核）。
+## 2027-01-02T04:08+08:00 D-0102-5：名额规则不绕——nvm-residual 暂驻 1462（只做甲项计数），kernel-tidy 交回②后先绑 1462、1441 排后
+- 撤 1364 的 force 换绑；nvm-residual 绑回 **1462**（frontend-dedup 第 2 条填上），**只做 1462 甲项计数**（键对不上丢记录副本 `recordedCopy=nullptr` 次数/位置；短活、只读数、不动 1364 C++/测试），结果成一笔交回交 kernel-tidy 接手。1364 树保留（换底 `871cf596b3`、WIP `99dda312fe`）。
+- **kernel-tidy 交回 1438② 后先绑 1462，1441 排它后面**；它一绑上，nvm-residual 立刻回 1364 收尾（1364 先完）。
