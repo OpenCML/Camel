@@ -1,8 +1,8 @@
 // `add_param` writes one of the two statements a parameter is: the port node the body computes
 // with, of the type of the value named. The other one -- the entry of the function type a caller is
-// told about -- is the declaration, and no operator writes it (the block head of design
-// graph-editing 8.4, which the tree does not have). So a graph edited this way holds one more port
-// node than its signature declares, and the commit refuses to publish it.
+// told about -- is the declaration, which the block head `=> T` (or the type expected where the
+// block stands) states and the commit publishes. This block states no new signature, so the graph
+// holds one more port node than its signature declares and the commit refuses to publish it.
 //
 // The reading is the two counts around the commit: the draft's new port is a node of the graph's
 // body of type `int` (the type of the parameter it was copied from), and the graph the program keeps
