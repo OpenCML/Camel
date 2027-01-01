@@ -47,8 +47,8 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/resource_types.h"
 #include "camel/graph/graph_view.h"
-#include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/sync_wait.h"
 
 #include <cstdint>
 #include <functional>
@@ -481,10 +481,11 @@ ResourceConflict resourceConflict(
 bool readsWaitOnWrite(const NodeResources &earlier, const NodeResources &later);
 
 /// The kind of the sync edge `earlier -> later` of `graph`, asked of `owner`'s tables: the one
-/// answer to which kind the edge is (`SyncWaitKind`, draft.h): `InlinedBody` when the later node is
-/// code an inline splice moved into the block and the earlier node is the statement it waits on
-/// (the regions' answer, no table consulted); otherwise `ReadOnWrite` or `None` by the pair reading
-/// below. `readsWaitOnWrite` is this answer being not `None`; a caller that means a read of a write
+/// answer to which kind the edge is (`SyncWaitKind`, sync_wait.h): `InlinedBody` when the later
+/// node is code an inline splice moved into the block and the earlier node is the statement it
+/// waits on (the regions' answer, no table consulted); otherwise `ReadOnWrite` or `None` by the
+/// pair reading below. `readsWaitOnWrite` is this answer being not `None`; a caller that means a
+/// read of a write
 /// -- the inliner carrying a call's waits to the body's code that takes its place -- asks this for
 /// `ReadOnWrite` exactly.
 SyncWaitKind syncWaitOf(
@@ -872,18 +873,12 @@ enum class CommitCheck : uint8_t {
 std::string_view commitCheckName(CommitCheck check);
 
 /// One region one edit changed, with its kind and the position it was written at: the draft's
-/// record (`camel::runtime::EditNote`), defined once in `camel/runtime/draft.h` and included by
-/// this header. The include is what puts the definition before `commitViolation`'s declaration: a
-/// parameter of type `std::span<const EditNote>` instantiates the span where the declaration is
-/// written, and MSVC's `<span>` builds its iterator there -- `const_reverse_iterator` is
-/// `const_iterator<reverse_iterator>`, whose concept check reaches `_Span_iterator::operator--`,
-/// pointer arithmetic that needs the complete element type. libstdc++'s `<span>` does that
-/// construction later, if at all, so an implementation that does not needs only the name.
-///
-/// The parameter that carries the record (`commitViolation` below) is a pointer and a count rather
-/// than a `std::span<const EditNote>`, so the declaration stands on the name alone: a pointer to an
+/// record (`camel::runtime::EditNote`), defined once in `camel/runtime/draft.h`. The parameter that
+/// carries the record (`commitViolation` below) is a pointer and a count rather than a
+/// `std::span<const EditNote>`, so this header stands on the name alone: a pointer to an
 /// incomplete type carries no arithmetic, and `const EditNote *edits = nullptr` is a default
-/// argument this header can write without the record's definition.
+/// argument this header can write without the record's definition. A reader that needs the record
+/// itself includes `camel/runtime/draft.h`.
 struct EditNote;
 
 /// A commit that must be refused: which of the two checks, the graph, the nodes the reading names,

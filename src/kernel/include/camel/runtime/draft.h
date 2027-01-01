@@ -34,6 +34,7 @@
 #include "camel/runtime/graph_refs.h"
 #include "camel/runtime/node_ref.h"
 #include "camel/runtime/program_fwd.h"
+#include "camel/runtime/sync_wait.h"
 #include "camel/utils/assert.h"
 
 #include <cstddef>
@@ -2174,16 +2175,6 @@ camel::ops::OperShape draftOperationShape(const GraphDraft &draft, gc_node_ref_t
 /// (`draft.calleeGraphOf`, `draft.program()`). A draft with no program, or a callee the program
 /// does not hold, answers true for a direct call.
 bool isChainStatement(const GraphDraft &draft, gc_node_ref_t id);
-/// Which kind a sync edge `pred -> user` is, the one question about the edge's kind (model.cn.md
-/// 5.2): `None` for the chain link of a statement or a GATE's wait on its block, `ReadOnWrite` for
-/// a read waiting on a write it reads (resources.cn.md 7), `InlinedBody` for an effect, may-fault
-/// node or chain-place GATE of a body an inline splice moved into the block waiting on the
-/// statement written before the call (docs/design/evaluation/evaluation.cn.md 4).
-enum class SyncWaitKind : std::uint8_t {
-    None        = 0,
-    ReadOnWrite = 1,
-    InlinedBody = 2,
-};
 /// The kind of the sync edge `pred -> user` of a draft: one answer, asked of the draft's own
 /// regions and of what its program stands for, or of the operator table while the draft holds no
 /// program yet (the front end is still building it). `inlinedEffectWait` is the `InlinedBody` half
