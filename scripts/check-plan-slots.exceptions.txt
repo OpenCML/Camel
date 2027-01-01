@@ -1,0 +1,40 @@
+# Graphs whose slot-row table is still open (docs/internals/slot-ownership.cn.md section 9 and the
+# all-cases reading of the table). The rows below are the graphs the sweep is allowed to read as
+# unanswered, and how it must read each one; every other graph must read clean, and a row whose
+# reading is not the one written here fails the sweep. The list only shrinks: once a graph reads
+# clean its row comes out, and a row that stays after the graph is answered fails the sweep.
+#
+# One entry per line: the case (relative to the repository root), a tab, the graph's name, a tab,
+# the reading, a tab, and the shape that leaves the rows open with the row it misses. The reading is
+#   <class>[,<class>...]   the audit classes the table left unanswered (`PLAN_SLOTS_CLASS`)
+#   ;table-failed          and the table fails the section 9 check (`PLAN_SLOTS passed no`)
+#   refuse:<reason>        the generator refuses the graph by name (`PLAN_SLOTS_REFUSED`)
+# The reason is read by a human; a line without one is refused, so an entry cannot be added just to
+# make the count zero.
+#
+# --- the classes the edge reading found (the table is built; an edge is unanswered) ---
+test/cases/compile/collections/macro_constant_trees.cml	span_operations<pure, pure>	drop-empty;table-failed	a repetition over a range whose body ends in a delivering JOIN: the rows at the JOIN's position read and drop the segment's result slot in the outer frame, where the join's segment walk already emptied it (drop of empty slot 9)
+test/cases/compile/join/dfs.cml	dfs	missing:formal,missing:member	delivering each (at 12, state 0, iterates 1, collection 1, bodyResult at 10 in the body): the body has a CALL of the counted element port inside a spread FILL; the element port is a region parameter, the edge scan drops a counted region parameter's use and this loop path lists no body-port uses, so the CALL's formal install row and the spread FILL's member install row are both missing
+test/cases/compile/join/loop_array_space_spread_stream.cml	main	missing:member	delivering each (at 10, state 0, iterates 1, collection 1): the body builds an array FILL that takes a counted stream value (the loop's element value), and the FILL's member install row is missing
+test/cases/compile/join/loop_spread_stream_run.cml	main	missing:member	delivering loop (at 8, state 1, hasCond 1; at 18, state 0, iterates 1, collection 1): a counted value spread into an array FILL has no member install row
+test/cases/consistency/cleanup/file_written_before_exit.cml	main	missing:formal,missing:return	a counted argument's formal install row (CalleeFormal) and the end-of-graph Return transfer (Move to the return holder) are missing
+test/cases/linear/loops/tuple_destructure.cml	main	round-state-disagree;table-failed	delivering repetition at 28 (state 2, components 0, hasCond 1): a round of the repetition disagrees with its round entry on slot(s) 32 (the round's state tuple is written on one path and not the other)
+test/cases/modules/std/fs/write_lines.cml	prelude::map<string!, string, pure, uses fs>	missing:formal	delivering each over map (at 5, state 0, iterates 1, bodyPortCount 1): the body is a CALL f(x) whose argument is the counted element port x; the port is a region parameter and the CALL's CalleeFormal install row is missing
+test/cases/modules/std/fs/basic.cml	prelude::map<string!, string, pure, uses fs>	missing:formal	the same map graph reached from this case: body CALL f(x), the counted element port's CalleeFormal install row is missing
+test/cases/modules/stream/library.cml	prelude::zip<int, string>	missing:member	delivering each over zip (at 11, state 0, iterates 1, bodyPortCount 4, bodyResult 8): the body builds the (int, string) tuple in a FILL and the counted string element port is a member; its Aggregate member install row is missing
+test/cases/modules/stream/zip_streams_unqualified.cml	prelude::zip<int, string>	missing:member	the same zip graph reached from this case: the counted string element port's Aggregate member install row at the body FILL is missing
+# --- the shapes the generator refuses by name (no rows at all) ---
+test/cases/compile/join/read_lines_order.cml	lines	refuse:loop-deliver-value-slots	delivering each (at 7, state 0, collection 0, join 1): the body's result slot is not the repetition's round value slot; the rows for a delivering round with a join are refused
+test/cases/compile/stream/followed_by.cml	main	refuse:install-word: node 4294967295 -> holder 2 0	delivering loop with a condition (at 8, state 1, hasCond 1): a plain value's Word install finds no node behind the value (an absent node ref into a CalleeFormal holder)
+test/cases/compile/stream/loop_filter.cml	main	refuse:loop-deliver-filter	delivering loop with a filter (at 14, state 1, hasCond 1, hasFilter 1, filterPortCount 2; three more filtered repetitions at 27, 36, 53, 70, 81): the filter's delivering shape is refused
+test/cases/compile/transforms/loop_terminal_ending.cml	showDelivered	refuse:loop-deliver-filter	delivering loop with a filter (at 21, state 2, hasFilter 1, filterPortCount 3): the filter's delivering shape is refused
+test/cases/compile/transforms/transpose_loop_condition_reads_state.cml	halve	refuse:loop-deliver-states	delivering loop with a condition carrying 3 states (at 18, state 3, iterates 0, hasCond 1): the delivering condition's state shape is refused
+test/cases/compile/var/append_after_a_snapshot.cml	tape_of_states	refuse:loop-components-use	delivering loop whose states are kept as components (at 16, state 2, components 1, hasCond 1): the component shape is refused
+test/cases/compile/var/loop_phi_two_sources.cml	main	refuse:loop-deliver-states	delivering loop with a condition carrying 2 states (at 16, state 2, iterates 0, hasCond 1): the delivering condition's state shape is refused
+test/cases/compile/var/loop_in_arm_carries_var.cml	f	refuse:loop-collect-entry	collecting repetition inside an arm (at 28, state 1, iterates 1, collection 1, delivers 0): the collection's entry shape is refused
+test/cases/modules/autodiff/loop_stream_readers.cml	endingRead	refuse:loop-deliver-states	delivering loop with a condition carrying 2 states (at 12, state 2, iterates 0, hasCond 1): the delivering condition's state shape is refused
+test/cases/modules/stream/merge_values.cml	prelude::merge<int, pure, pure>	refuse:loop-deliver-value-branch	delivering each whose body result is a branch value (at 12, state 0, iterates 1, join 3): the delivering round's branch result is refused
+test/cases/modules/stream/merge_early_stop_pulls.cml	prelude::merge<int>	refuse:loop-deliver-value-branch	the same merge graph reached from this case: delivering each with a branch body result (at 12, state 0, iterates 1, join 3)
+test/cases/modules/stream/merge_controlled_arrival.cml	prelude::merge<int>	refuse:loop-deliver-value-branch	the same merge graph reached from this case: delivering each with a branch body result (at 12, state 0, iterates 1, join 3)
+test/cases/opt/e9/rc03_seed56.cml	e22<pure>	refuse:loop-deliver-states	delivering loop with a condition carrying 2 states (at 16, state 2, iterates 0, hasCond 1): the delivering condition's state shape is refused
+test/cases/opt/generic/owner_refused.cml	owner_read	refuse:loop-deliver-state-slots	delivering loop with a condition (at 9, state 1, hasCond 1): the state/port slots the round hands over do not line up
