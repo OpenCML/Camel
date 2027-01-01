@@ -169,11 +169,24 @@ class GraphTransaction {
         camel::core::type::Type *type = nullptr);
 
     /// A join at `at`: one segment region per `segments` entry, in their order, each yielding its
-    /// value (or a run of elements, when the entry spreads). The value's type is `type`; when the
-    /// caller names none it is the first segment's value's type.
+    /// value (or a run of elements, when the entry spreads). `segmentRegions`, when given, receives
+    /// the region each segment was made in, in the same order, so a caller that writes the
+    /// segments' content does not have to find the regions again. The value's type is `type`; when
+    /// the caller names none it is the first segment's value's type.
     gc_node_ref_t join(
         const At &at, std::span<const JoinSegment> segments,
-        camel::core::type::Type *type = nullptr);
+        camel::core::type::Type *type = nullptr, std::span<uint32_t> segmentRegions = {});
+
+    /// A copy of the node `node` of `source` at `at`: what operator it calls, its type, labels,
+    /// origin, permissions and runtime flags are the copied node's, each input is the node
+    /// `mapping` answers for the source node it reads, and a region the node owns is made along
+    /// with the ports and the nodes in it. The copy stands in `at.region`; its origin is the
+    /// source's, not `at.origin`. Refused (kInvalidNodeRef) when the node is not a live node of
+    /// `source`, when `at.region` is no region of this graph, or when an input reads a source node
+    /// the mapping has none for; a refused copy makes nothing.
+    gc_node_ref_t copy(
+        const At &at, const GCGraph &source, gc_node_ref_t node,
+        const std::function<gc_node_ref_t(gc_node_ref_t)> &mapping);
 
     /// A parameter of the function: a port in the graph's root region, appended to its parameter
     /// list. The port takes the place a parameter takes; `name` is its display name, empty when it

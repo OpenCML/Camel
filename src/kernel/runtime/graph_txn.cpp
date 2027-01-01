@@ -21,6 +21,11 @@
 #include "camel/utils/type.h"
 
 #include <array>
+#include <cstring>
+#include <limits>
+#include <optional>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace camel::runtime {
@@ -51,6 +56,356 @@ std::unique_ptr<GraphTransaction> GraphTransaction::borrow(GraphDraft &draft) {
 At GraphTransaction::at(gc_node_ref_t node) const {
     const GraphDraft &draft = graph();
     return At{.region = draft.nodeRegion(node), .origin = draft.nodeOrigin(node)};
+}
+
+namespace {
+
+/// The type of a frozen node's value: its own, or the slot's when the node records none.
+camel::core::type::Type *sourceNodeType(const GCGraph &source, const GCNode *node) {
+    if (node->dataType() != nullptr) {
+        return node->dataType();
+    }
+    if (node->dataIndex > 0) {
+        const auto *const runtimeTypes = source.runtimeDataType();
+        if (runtimeTypes != nullptr &&
+            static_cast<size_t>(node->dataIndex) < runtimeTypes->size()) {
+            return runtimeTypes->typeAt(static_cast<size_t>(node->dataIndex));
+        }
+    } else if (node->dataIndex < 0) {
+        const auto *const staticTypes = source.staticDataType();
+        const size_t staticIndex      = static_cast<size_t>(-node->dataIndex);
+        if (staticTypes != nullptr && staticIndex < staticTypes->size()) {
+            return staticTypes->typeAt(staticIndex);
+        }
+    }
+    return nullptr;
+}
+
+/// Copies one node of a frozen graph into a draft, with the regions it owns and the nodes in them.
+///
+/// The nodes the copy makes are `top_` and every port and node of every region it owns, region
+/// after region. Every input is either a node of that set -- copied with it -- or a node the
+/// caller's mapping answers for. Whether the mapping has an answer for each of them is asked
+/// before anything is made, so a refused copy leaves the draft as it was.
+class NodeCopier {
+  public:
+    NodeCopier(
+        GraphDraft &draft, const GCGraph &source,
+        const std::function<gc_node_ref_t(gc_node_ref_t)> &mapping)
+        : draft_(draft), source_(source), mapping_(mapping) {}
+
+    gc_node_ref_t copyAt(gc_node_ref_t node, uint32_t region) {
+        top_       = node;
+        topRegion_ = region;
+        if (!collect(node) || !everyInputMapped()) {
+            return kInvalidNodeRef;
+        }
+        return copyOne(node, region);
+    }
+
+  private:
+    /// The nodes the copy makes and the regions they are owned by, read from the source.
+    bool collect(gc_node_ref_t top) {
+        std::vector<gc_node_ref_t> work{top};
+        while (!work.empty()) {
+            const gc_node_ref_t ref = work.back();
+            work.pop_back();
+            if (!subtree_.insert(ref).second) {
+                continue;
+            }
+            const GCNode *const node = source_.node(ref);
+            if (node == nullptr || node->kind == GCNodeKind::Dead) {
+                return false;
+            }
+            for (uint32_t r = 1; r < source_.regionCount(); ++r) {
+                const GCRegion *const region = source_.region(r);
+                if (region == nullptr || region->owner != ref || !owned_.insert(r).second) {
+                    continue;
+                }
+                for (const gc_node_ref_t port : source_.regionPorts(r)) {
+                    work.push_back(port);
+                }
+                for (auto it = source_.nodes().begin(); it != source_.nodes().end(); ++it) {
+                    if (source_.nodeRegion(it.ref()) == r) {
+                        work.push_back(it.ref());
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /// Whether every input the copy reads from outside the nodes it makes has a node in the
+    /// mapping. The answers are kept, so the copy itself reads the mapping once per source node.
+    bool everyInputMapped() {
+        const auto check = [&](gc_node_ref_t in) -> bool {
+            if (subtree_.contains(in)) {
+                return true;
+            }
+            if (external_.contains(in)) {
+                return true;
+            }
+            const gc_node_ref_t image = mapping_(in);
+            if (image == kInvalidNodeRef || !draft_.alive(image)) {
+                return false;
+            }
+            external_.emplace(in, image);
+            return true;
+        };
+        for (const gc_node_ref_t ref : subtree_) {
+            if (!checkInputs(ref, check)) {
+                return false;
+            }
+        }
+        for (const uint32_t r : owned_) {
+            const GCRegion *const region = source_.region(r);
+            if (region != nullptr && region->result != kInvalidNodeRef && !check(region->result)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    template <typename Check> bool checkInputs(gc_node_ref_t ref, const Check &check) const {
+        for (const auto group :
+             {std::span<const gc_node_ref_t>(source_.normInputsOf(ref)),
+              std::span<const gc_node_ref_t>(source_.withInputsOf(ref)),
+              std::span<const gc_node_ref_t>(source_.orderInputsOf(ref)),
+              std::span<const gc_node_ref_t>(source_.syncInputsOf(ref))}) {
+            for (const gc_node_ref_t in : group) {
+                if (!check(in)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /// The node of this graph that stands for `ref`: the copy, a copy still to be made, or the
+    /// mapping's answer.
+    gc_node_ref_t imageOf(gc_node_ref_t ref) {
+        const auto made = made_.find(ref);
+        if (made != made_.end()) {
+            return made->second;
+        }
+        if (subtree_.contains(ref)) {
+            uint32_t region = topRegion_;
+            if (ref != top_) {
+                const auto at = regions_.find(source_.nodeRegion(ref));
+                if (at == regions_.end()) {
+                    return kInvalidNodeRef;
+                }
+                region = at->second;
+            }
+            return copyOne(ref, region);
+        }
+        const auto external = external_.find(ref);
+        return external != external_.end() ? external->second : kInvalidNodeRef;
+    }
+
+    gc_node_ref_t copyOne(gc_node_ref_t ref, uint32_t region) {
+        const auto already = made_.find(ref);
+        if (already != made_.end()) {
+            return already->second;
+        }
+        const GCNode *const node = source_.node(ref);
+        if (node == nullptr || node->kind == GCNodeKind::Dead) {
+            return kInvalidNodeRef;
+        }
+        const gc_slot_idx_t dataIndex = copyDataIndex(ref, node);
+        if (dataIndex == kInvalidDataIndex) {
+            return kInvalidNodeRef;
+        }
+        const std::vector<std::byte> payload = copyPayload(ref, node);
+        const DraftNodeInit init{
+            .dataIndex    = dataIndex,
+            .dataType     = sourceNodeType(source_, node),
+            .kind         = node->kind,
+            .runtimeFlags = node->flags,
+            .origin       = source_.nodeOrigin(ref),
+            .permissions  = source_.nodePermissions(ref),
+            .attrs        = source_.nodeAttrs(ref),
+            .region       = region,
+            .payload      = payload,
+        };
+        const gc_node_ref_t made = draft_.addNode(init);
+        if (made == kInvalidNodeRef) {
+            return kInvalidNodeRef;
+        }
+        made_.emplace(ref, made);
+        // The regions the node owns, each made under the region the node stands in. A node in a
+        // region is made after its region; its own regions are made under it in the same way.
+        std::vector<uint32_t> owned;
+        for (uint32_t r = 1; r < source_.regionCount(); ++r) {
+            const GCRegion *const ownedRegion = source_.region(r);
+            if (ownedRegion != nullptr && ownedRegion->owner == ref && owned_.contains(r)) {
+                owned.push_back(r);
+            }
+        }
+        for (const uint32_t r : owned) {
+            const GCRegion *const ownedRegion = source_.region(r);
+            regions_.emplace(
+                r,
+                draft_.addRegion(ownedRegion->kind, region, made, ownedRegion->index));
+        }
+        for (const uint32_t r : owned) {
+            const GCRegion *const ownedRegion = source_.region(r);
+            const uint32_t target             = regions_.at(r);
+            for (const gc_node_ref_t port : source_.regionPorts(r)) {
+                if (copyOne(port, target) == kInvalidNodeRef) {
+                    return kInvalidNodeRef;
+                }
+            }
+            for (auto it = source_.nodes().begin(); it != source_.nodes().end(); ++it) {
+                if (it.ref() != ref && source_.nodeRegion(it.ref()) == r &&
+                    copyOne(it.ref(), target) == kInvalidNodeRef) {
+                    return kInvalidNodeRef;
+                }
+            }
+            if (ownedRegion->result != kInvalidNodeRef) {
+                const gc_node_ref_t result = imageOf(ownedRegion->result);
+                if (result == kInvalidNodeRef) {
+                    return kInvalidNodeRef;
+                }
+                draft_.setRegionResult(target, result);
+            }
+            draft_.setRegionExit(target, ownedRegion->exit);
+            if (ownedRegion->origin != 0) {
+                draft_.setRegionOrigin(target, ownedRegion->origin);
+            }
+            if (ownedRegion->attrs != 0) {
+                draft_.setRegionAttrs(target, ownedRegion->attrs);
+            }
+            if (ownedRegion->params != nullptr) {
+                draft_.setRegionParams(target, ownedRegion->params);
+            }
+        }
+        return setInputs(ref, made) ? made : kInvalidNodeRef;
+    }
+
+    /// The slot the copy reads and writes: a runtime slot of this graph for a runtime slot, the
+    /// source's static value borrowed into a slot of this graph for a constant.
+    gc_slot_idx_t copyDataIndex(gc_node_ref_t ref, const GCNode *node) {
+        if (node->dataIndex > 0) {
+            auto [it, inserted] = runtimeSlots_.try_emplace(node->dataIndex, 0);
+            if (inserted) {
+                camel::core::type::Type *const type = sourceNodeType(source_, node);
+                if (type == nullptr) {
+                    runtimeSlots_.erase(it);
+                    return kInvalidDataIndex;
+                }
+                it->second = draft_.allocateRuntimeSlot(type);
+            }
+            return it->second;
+        }
+        if (node->dataIndex < 0) {
+            auto [it, inserted] = staticSlots_.try_emplace(node->dataIndex, 0);
+            if (inserted) {
+                const size_t index      = static_cast<size_t>(-node->dataIndex);
+                const auto slots        = source_.staticSlots();
+                const auto *const types = source_.staticDataType();
+                if (types == nullptr || index >= slots.size() || index >= types->size()) {
+                    staticSlots_.erase(it);
+                    return kInvalidDataIndex;
+                }
+                const size_t slot =
+                    draft_.appendStaticSlot(slots[index], types->typeAt(index), true);
+                it->second = static_cast<gc_slot_idx_t>(-static_cast<int32_t>(slot));
+            }
+            return it->second;
+        }
+        return node->dataIndex;
+    }
+
+    /// The payload of the copy: the source's, with a callee or a loop's parts written in this
+    /// graph's reference table.
+    std::vector<std::byte> copyPayload(gc_node_ref_t ref, const GCNode *node) const {
+        if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind) {
+            const camel::core::SymId name = source_.calleeNameOf(ref);
+            const GCFuncRef callee{
+                .ref = name != camel::core::kEmptySym
+                           ? draft_.payloadNameIndexOf(name)
+                           : draft_.payloadGraphIndexOf(source_.calleeIdOf(ref))};
+            std::vector<std::byte> bytes(sizeof(callee));
+            std::memcpy(bytes.data(), &callee, sizeof(callee));
+            return bytes;
+        }
+        if (node->kind == GCNodeKind::Loop) {
+            const GCLoopBody loop = loopBodyOf(source_, ref);
+            const GCLoopRef plain{
+                .kind            = loop.kind,
+                .iterableForm    = loop.iterableForm,
+                .collectionCount = loop.collectionCount};
+            std::vector<std::byte> bytes(sizeof(plain));
+            std::memcpy(bytes.data(), &plain, sizeof(plain));
+            return bytes;
+        }
+        const auto body = source_.nodePayloadBytes(ref);
+        return std::vector<std::byte>(body.begin(), body.end());
+    }
+
+    bool setInputs(gc_node_ref_t ref, gc_node_ref_t made) {
+        const auto images =
+            [&](std::span<const gc_node_ref_t> ins) -> std::optional<std::vector<gc_node_ref_t>> {
+            std::vector<gc_node_ref_t> out;
+            out.reserve(ins.size());
+            for (const gc_node_ref_t in : ins) {
+                const gc_node_ref_t image = imageOf(in);
+                if (image == kInvalidNodeRef) {
+                    return std::nullopt;
+                }
+                out.push_back(image);
+            }
+            return out;
+        };
+        const auto norm  = images(source_.normInputsOf(ref));
+        const auto with  = images(source_.withInputsOf(ref));
+        const auto order = images(source_.orderInputsOf(ref));
+        const auto sync  = images(source_.syncInputsOf(ref));
+        if (!norm || !with || !order || !sync) {
+            return false;
+        }
+        if (!norm->empty()) {
+            draft_.setNormInputs(made, *norm);
+        }
+        if (!with->empty()) {
+            draft_.setWithInputs(made, *with);
+        }
+        if (!order->empty()) {
+            draft_.setOrderInputs(made, *order);
+        }
+        if (!sync->empty()) {
+            draft_.setSyncInputs(made, *sync);
+        }
+        return true;
+    }
+
+    static constexpr gc_slot_idx_t kInvalidDataIndex = std::numeric_limits<gc_slot_idx_t>::min();
+
+    GraphDraft &draft_;
+    const GCGraph &source_;
+    const std::function<gc_node_ref_t(gc_node_ref_t)> &mapping_;
+    gc_node_ref_t top_  = kInvalidNodeRef;
+    uint32_t topRegion_ = 0;
+    std::unordered_set<gc_node_ref_t> subtree_;
+    std::unordered_set<uint32_t> owned_;
+    std::unordered_map<gc_node_ref_t, gc_node_ref_t> made_;
+    std::unordered_map<uint32_t, uint32_t> regions_;
+    std::unordered_map<gc_node_ref_t, gc_node_ref_t> external_;
+    std::unordered_map<gc_slot_idx_t, gc_slot_idx_t> runtimeSlots_;
+    std::unordered_map<gc_slot_idx_t, gc_slot_idx_t> staticSlots_;
+};
+
+} // namespace
+
+gc_node_ref_t GraphTransaction::copy(
+    const At &at, const GCGraph &source, gc_node_ref_t node,
+    const std::function<gc_node_ref_t(gc_node_ref_t)> &mapping) {
+    GraphDraft &draft = edit();
+    if (at.region >= draft.regionCount() || source.node(node) == nullptr) {
+        return kInvalidNodeRef;
+    }
+    return NodeCopier(draft, source, mapping).copyAt(node, at.region);
 }
 
 gc_node_ref_t GraphTransaction::loop(
@@ -412,6 +767,17 @@ gc_node_ref_t GraphTransaction::each(
     if (at.origin != 0) {
         draft.setNodeOrigin(countPort, at.origin);
     }
+    // A refused repetition leaves the node it made beside its body: the count port is the one
+    // node of the repetition that stands outside the body region, so the body's nodes go with
+    // the region and the port is erased with them.
+    const auto refuse = [&]() -> gc_node_ref_t {
+        draft.retireRegion(bodyRegion);
+        if (draft.alive(countPort)) {
+            draft.eraseNode(countPort);
+        }
+        draft.setInsertRegion(outer);
+        return kInvalidNodeRef;
+    };
     draft.setInsertRegion(bodyRegion);
     const gc_node_ref_t value = round(
         EachRound{
@@ -421,26 +787,20 @@ gc_node_ref_t GraphTransaction::each(
         });
     draft.setInsertRegion(at.region);
     if (value == kInvalidNodeRef || !draft.alive(value)) {
-        draft.retireRegion(bodyRegion);
-        draft.setInsertRegion(outer);
-        return kInvalidNodeRef;
+        return refuse();
     }
     if (type == nullptr) {
         // A collecting repetition of an array space answers the array of the round's value.
         const DraftNodeHeader *const header      = draft.header(value);
         camel::core::type::Type *const roundType = header != nullptr ? header->dataType : nullptr;
         if (roundType == nullptr) {
-            draft.retireRegion(bodyRegion);
-            draft.setInsertRegion(outer);
-            return kInvalidNodeRef;
+            return refuse();
         }
         type = camel::core::type::ArrayType::create(roundType);
     }
     const gc_node_ref_t each = draft.addEachNode(body, type);
     if (each == kInvalidNodeRef) {
-        draft.retireRegion(bodyRegion);
-        draft.setInsertRegion(outer);
-        return kInvalidNodeRef;
+        return refuse();
     }
     if (at.origin != 0) {
         draft.setNodeOrigin(each, at.origin);
@@ -455,9 +815,11 @@ gc_node_ref_t GraphTransaction::each(
 }
 
 gc_node_ref_t GraphTransaction::join(
-    const At &at, std::span<const JoinSegment> segments, camel::core::type::Type *type) {
+    const At &at, std::span<const JoinSegment> segments, camel::core::type::Type *type,
+    std::span<uint32_t> segmentRegions) {
     GraphDraft &draft = edit();
-    if (at.region >= draft.regionCount() || segments.empty()) {
+    if (at.region >= draft.regionCount() || segments.empty() ||
+        (!segmentRegions.empty() && segmentRegions.size() < segments.size())) {
         return kInvalidNodeRef;
     }
     for (const JoinSegment &segment : segments) {
@@ -488,6 +850,9 @@ gc_node_ref_t GraphTransaction::join(
             draft.setRegionResult(region, segments[k].value);
             if (segments[k].spread) {
                 draft.setRegionExit(region, GCRegionExit::Spread);
+            }
+            if (!segmentRegions.empty()) {
+                segmentRegions[k] = region;
             }
         }
     }
