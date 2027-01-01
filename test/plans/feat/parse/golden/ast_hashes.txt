@@ -3087,6 +3087,8 @@ f8a83a0e71d28158 ok test/cases/compile/transforms/vjp_loop_gradient.cml
 dc8a026a971be456 ok test/cases/compile/transforms/vjp_split_halves.cml
 ba0eb1c10767a34e ok test/cases/compile/transforms/vmap_argmax.cml
 6d484c4624153ef9 ok test/cases/compile/transforms/vmap_array_sum.cml
+1b0a365104da6f5d ok test/cases/compile/transforms/vmap_branch_nested.cml
+739f3637b9988250 ok test/cases/compile/transforms/vmap_branch_pair.cml
 0677546e701520ec ok test/cases/compile/transforms/vmap_call_batched.cml
 3dca44bc9f778403 ok test/cases/compile/transforms/vmap_call_of_an_unruled_primitive.cml
 b6fd69c6abe5c988 ok test/cases/compile/transforms/vmap_calls_a_function.cml
@@ -3112,6 +3114,7 @@ d789aab07a4307e1 ok test/cases/compile/transforms/vmap_loop_to_each_pair.cml
 0c72ad31074fdeec ok test/cases/compile/transforms/vmap_n2_batch_vs_loop.cml
 152badbc5713ed6c ok test/cases/compile/transforms/vmap_over_a_branch.cml
 7f54381709c7c64c ok test/cases/compile/transforms/vmap_reductions.cml
+d5889a7e2a1f3ae7 ok test/cases/compile/transforms/vmap_refuse_branch_function_member.cml
 f2ff18f719eee750 ok test/cases/compile/transforms/vmap_refuse_loop_branch.cml
 e810063313749b64 ok test/cases/compile/transforms/vmap_refuse_loop_condition.cml
 a84f5543314b3d86 ok test/cases/compile/transforms/vmap_refuse_loop_effect.cml

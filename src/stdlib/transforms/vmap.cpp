@@ -38,6 +38,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/extent.h"
+#include "camel/core/type/tree.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/env_table.h"
@@ -731,6 +732,53 @@ class VmapHost final : public WalkHost {
                 out = Lift{};
                 return false;
             }
+            // What a branch yields is a value of its own type lifted the way this rule set lifts
+            // every value (`liftedTypeOf`): a tuple is the tuple of its members' batches, and a
+            // member that is not a tuple is one batch. The choice is made member by member down
+            // that structure's leaves, which is the tree `camel::core::type::tree` defines.
+            const rt::GCNode *const branch = walk.source().node(ref);
+            Type *const valueType =
+                branch != nullptr ? const_cast<Type *>(branch->dataType()) : nullptr;
+            Type *const liftedValue = liftedTypeOf(valueType);
+            if (liftedValue == nullptr) {
+                walk.stopAt(
+                    ref,
+                    "a branch",
+                    "select",
+                    "the value the branch yields has no lifted type, so the two arms cannot be "
+                    "chosen between element by element");
+                out = Lift{};
+                return false;
+            }
+            // A leaf that is not a batch of rows -- a function value, which lifts to a function on
+            // batches rather than to a batch -- has no row to choose between: the branch is
+            // refused, naming the member and its type rather than a sentence true of every
+            // failure.
+            if (const auto rejected =
+                    camel::core::type::tree::firstRejectedLeaf(liftedValue, [](Type *leaf) {
+                        return leaf != nullptr && leaf->code() == TypeCode::Array;
+                    })) {
+                const std::string leafType =
+                    rejected->second != nullptr ? rejected->second->toString() : std::string("?");
+                const std::string where =
+                    rejected->first.empty()
+                        ? std::string("the value the branch yields")
+                        : "member `" + rejected->first + "` of the value the branch yields";
+                const bool function =
+                    rejected->second != nullptr && rejected->second->code() == TypeCode::Function;
+                walk.stopAt(
+                    ref,
+                    "a branch",
+                    "select",
+                    std::format(
+                        "{} is {}`{}`, which is not a batch of rows: the two arms cannot be chosen "
+                        "between element by element",
+                        where,
+                        function ? "a function value " : "",
+                        leafType));
+                out = Lift{};
+                return false;
+            }
             // The arms are the branch's regions of the source graph, in the order the branch
             // writes them (`GCRegion::index`, not the region number): the values to choose between
             // are what each of them lifted, which is what `setArmResult` was given a line ago.
@@ -752,13 +800,13 @@ class VmapHost final : public WalkHost {
                 armRegions.begin(),
                 armRegions.end(),
                 [](const auto &left, const auto &right) { return left.first < right.first; });
-            std::vector<gc_node_ref_t> arguments;
-            arguments.push_back(chosen.chain);
+            std::vector<gc_node_ref_t> armValues;
+            armValues.reserve(armRegions.size());
             for (const auto &entry : armRegions) {
-                arguments.push_back(walk.lifted(source.region(entry.second)->result).chain);
+                armValues.push_back(walk.lifted(source.region(entry.second)->result).chain);
             }
             const gc_node_ref_t made =
-                batchChoiceRule(walk, ref, match, arguments, armRegions.size());
+                chooseMembers(walk, ref, match, chosen.chain, liftedValue, armValues);
             if (made == rt::kInvalidNodeRef) {
                 out = Lift{};
                 return false;
@@ -769,6 +817,74 @@ class VmapHost final : public WalkHost {
         // A condition that does not vary with the batch: the branch is the body's own branch, on
         // the lifted type of the value it yields.
         return WalkHost::closeBranch(walk, ref, condition, arms, out);
+    }
+
+    /// The elementwise choice of the arms' values, member by member down the tree of what the
+    /// branch yields (`camel::core::type::tree`): `values` holds the same place of every arm, and
+    /// `type` is that place's lifted type. An inner node -- a tuple, since a struct's lift is a
+    /// batch of rows and so a leaf -- is chosen member by member under the same mask and put back
+    /// together into the same structure; every other type is a leaf, a batch, chosen once at the
+    /// element of its array. A leaf that is not an array is not a row of a batch, and
+    /// `closeBranch` refuses it by name before the choice begins.
+    gc_node_ref_t chooseMembers(
+        ReinterpWalk &walk, gc_node_ref_t ref, const camel::core::RuleMatch &match,
+        gc_node_ref_t mask, Type *type, const std::vector<gc_node_ref_t> &values) {
+        WalkDraft &draft = walk.draft();
+        if (!camel::core::type::tree::isInternal(type)) {
+            std::vector<gc_node_ref_t> arguments;
+            arguments.reserve(values.size() + 1);
+            arguments.push_back(mask);
+            arguments.insert(arguments.end(), values.begin(), values.end());
+            return batchChoiceRule(walk, ref, match, arguments, ruleElementTypeOf(type), type);
+        }
+        const auto count = camel::core::type::tree::arity(type);
+        if (!count.has_value()) {
+            walk.stopAt(
+                ref,
+                "a branch",
+                "select",
+                "the value the branch yields is not a structure whose members can be chosen");
+            return rt::kInvalidNodeRef;
+        }
+        std::vector<gc_node_ref_t> members;
+        members.reserve(*count);
+        for (size_t i = 0; i < *count; ++i) {
+            std::vector<gc_node_ref_t> reads;
+            reads.reserve(values.size());
+            for (gc_node_ref_t value : values) {
+                const gc_node_ref_t read = draft.memberRead(type, i);
+                if (read == rt::kInvalidNodeRef) {
+                    walk.stopAt(
+                        ref,
+                        "a branch",
+                        "select",
+                        "a member of the value the branch yields was not read");
+                    return rt::kInvalidNodeRef;
+                }
+                draft.setNormInputs(read, std::span<const gc_node_ref_t>(&value, 1));
+                reads.push_back(read);
+            }
+            const gc_node_ref_t member = chooseMembers(
+                walk,
+                ref,
+                match,
+                mask,
+                camel::core::type::tree::childType(type, i),
+                reads);
+            if (member == rt::kInvalidNodeRef) {
+                return member;
+            }
+            members.push_back(member);
+        }
+        const gc_node_ref_t built = draft.construct(type, members);
+        if (built == rt::kInvalidNodeRef) {
+            walk.stopAt(
+                ref,
+                "a branch",
+                "select",
+                "the chosen members were not put back into a value");
+        }
+        return built;
     }
 
     bool acceptsAnswer(ReinterpWalk &walk, gc_node_ref_t node, const Lift &lift) override {
@@ -2330,17 +2446,15 @@ class VmapHost final : public WalkHost {
     /// call and has no operands to be a call's arguments.
     gc_node_ref_t batchChoiceRule(
         ReinterpWalk &walk, gc_node_ref_t ref, const camel::core::RuleMatch &match,
-        const std::vector<gc_node_ref_t> &arguments, size_t armCount) {
-        (void)armCount;
+        const std::vector<gc_node_ref_t> &arguments, Type *elementType, Type *resultType) {
         const rt::GCGraph *function = &walk.source();
         WalkDraft &draft            = walk.draft();
         WalkStop &refused           = st_.stop;
         const auto &context         = st_.context;
         const std::string uri("select_choice");
-        // The rule is generic in the element of the arrays it chooses between: the arms are those
-        // arrays, and their lifted values are the arguments past the mask, so the type the rule is
-        // instantiated at is the element of what the branch yields.
-        Type *elementType = ruleElementTypeOf(const_cast<Type *>(function->view().typeOf(ref)));
+        // The rule is generic in the element of the arrays it chooses between: the arguments past
+        // the mask are those arrays, and `elementType` is the element the rule is instantiated at
+        // -- the element of what the branch yields, or the element of the member chosen.
         const uint64_t ruleId = ruleIdOf(*context, match.rule.name);
         if (ruleId == 0) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
@@ -2389,7 +2503,6 @@ class VmapHost final : public WalkHost {
             toSlot<::Function *>(functionValue),
             const_cast<FunctionType *>(callee->funcType()),
             false);
-        Type *resultType = liftedTypeOf(function->node(ref)->dataType());
         return draft.call(resultType, arguments, std::span<const gc_node_ref_t>(&named, 1));
     }
 

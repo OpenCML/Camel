@@ -1,0 +1,42 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
+# `transforms::vmap` on a branch whose condition is a batch: the arms are computed and the value is
+# chosen between them element by element (`docs/design/transforms/library.cn.md` section 4). When
+# the value the branch yields is a tuple -- the pair (value, tangent) `jvp` makes of a branch, or a
+# tuple of tuples -- each member is chosen by its own `select_choice` down the tree of the value,
+# and the chosen members are put back into the same shape: the batched answer equals the row-wise
+# function of the same type on rows that take both arms. A member that is not a batch of rows (a
+# function value) is refused by its name, rather than batched as a row. The refusal is raised before
+# a back end is chosen, so one back end answers it; the choices run on all four.
+
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "vmap_branch.pair"
+desc = "The value the branch yields is the pair (value, tangent) `jvp` makes: `vmap` chooses the value's batch and the tangent's batch each by its own `select_choice` and puts the chosen batches back into a pair; `vmap(jvp(f))` equals the row-wise `jvp(f)` of the same function on rows of both arms (`maxdiff 0.0 0.0`), on all four backends."
+case = "../../../cases/compile/transforms/vmap_branch_pair.cml"
+expect_stdout_contains = ["values 2.0 2.0 6.0", "tangents 4.0 -0.5 2.0", "maxdiff 0.0 0.0"]
+
+[[tests]]
+name = "vmap_branch.nested"
+desc = "The value the branch yields is a tuple of a tuple: `vmap` chooses the batch down both levels and puts the chosen members back into the same shape; the batched value equals the row-wise function of the same type (`maxdiff 0.0 0.0 0.0`), on all four backends."
+case = "../../../cases/compile/transforms/vmap_branch_nested.cml"
+expect_stdout_contains = ["inner0 1.0 2.0 3.0", "inner1 2.0 -2.0 6.0", "outer 2.0 -3.0 4.0", "maxdiff 0.0 0.0 0.0"]
+
+[[tests]]
+name = "vmap_branch.refuses.function_member"
+desc = "A member of the value the branch yields is a function value: a function value has no row to choose between element by element, so `vmap` refuses the branch by name, naming the member and its type."
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+case = "../../../cases/compile/transforms/vmap_refuse_branch_function_member.cml"
+backends = ["nvm"]
+expect_output_contains = ["transforms: vmap does not batch a branch yet", "member `1` of the value the branch yields is a function value", "the two arms cannot be chosen between element by element"]
+expect_output_not_contains = ["vmap has no batching for this function", "a port"]

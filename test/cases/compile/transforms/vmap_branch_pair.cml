@@ -1,0 +1,29 @@
+// A branch read through `jvp`: the value the branch yields is the pair (value, tangent), so `vmap`
+// chooses the pair member by member -- the value's batch and the tangent's batch, each chosen by
+// its own `select_choice` -- and puts the two chosen batches back into a pair. The batched pair of
+// `jvp(f)` is the row-wise `jvp(f)` of the same function, for rows on both sides of the branch.
+import { max } from array
+import rulesets.vmap
+import { vmap, jvp } from transforms
+
+func f(x: f32) => f32 {
+    return if x > 0.0 then x * 2.0 else 0.0 - x
+}
+
+func main() sync {
+    let xs: f32[3] = [1.0, -2.0, 3.0]
+    let dxs: f32[3] = [2.0, 0.5, 1.0]
+    let pairs = vmap(jvp(f))(xs, dxs)
+    let ys = pairs.0
+    let dys = pairs.1
+    let one = [jvp(f)(xs[i], dxs[i]) for i in 0..3]
+    let dv: f32[] = [
+        (ys[i] - one[i].0) * (ys[i] - one[i].0) for i in 0..3
+    ]
+    let dt: f32[] = [
+        (dys[i] - one[i].1) * (dys[i] - one[i].1) for i in 0..3
+    ]
+    println(`values ${ys[0]} ${ys[1]} ${ys[2]}`)
+    println(`tangents ${dys[0]} ${dys[1]} ${dys[2]}`)
+    println(`maxdiff ${max(dv)} ${max(dt)}`)
+}

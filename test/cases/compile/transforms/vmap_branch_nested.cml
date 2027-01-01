@@ -1,0 +1,30 @@
+// A branch that yields a tuple of a tuple: `vmap` chooses the batch down the whole tree of the
+// value -- a tuple is chosen by choosing each of its members, and a member that is a tuple is
+// chosen member by member in turn -- then puts the chosen members back into the same shape. The
+// answer equals the row-wise function of the same type, on rows that take both arms.
+import { max } from array
+import rulesets.vmap
+import { vmap } from transforms
+
+func g(x: f32) => ((f32, f32), f32) {
+    return if x > 0.0 then ((x, x * 2.0), x + 1.0) else ((0.0 - x, x), x - 1.0)
+}
+
+func main() sync {
+    let xs: f32[3] = [1.0, -2.0, 3.0]
+    let rows = vmap(g)(xs)
+    let one = [g(xs[i]) for i in 0..3]
+    let a: f32[] = [
+        (rows.0.0[i] - one[i].0.0) * (rows.0.0[i] - one[i].0.0) for i in 0..3
+    ]
+    let b: f32[] = [
+        (rows.0.1[i] - one[i].0.1) * (rows.0.1[i] - one[i].0.1) for i in 0..3
+    ]
+    let c: f32[] = [
+        (rows.1[i] - one[i].1) * (rows.1[i] - one[i].1) for i in 0..3
+    ]
+    println(`inner0 ${rows.0.0[0]} ${rows.0.0[1]} ${rows.0.0[2]}`)
+    println(`inner1 ${rows.0.1[0]} ${rows.0.1[1]} ${rows.0.1[2]}`)
+    println(`outer ${rows.1[0]} ${rows.1[1]} ${rows.1[2]}`)
+    println(`maxdiff ${max(a)} ${max(b)} ${max(c)}`)
+}
