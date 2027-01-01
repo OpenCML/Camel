@@ -1076,3 +1076,12 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-01T17:42+08:00 关卡 C-1216-1322（df929a4033）：批十四（df929a4033cc）落：stateTuple 路径 branch 结果不再 Make、旧无条件路删；四后端绿、-Changed NEW 0。
 
 ## 2027-01-01T17:42+08:00 关卡 C-1216-1361（df929a4033）：批十四（df929a4033cc）落：opt fold 链位 keep 补 1154 批盲点（只认值来源）；四后端点名绿、合并点名集 3130/3085/11 差恰本卡一例。
+
+## 2027-01-01T17:45+08:00 关卡 C-1216-1366（d8b95a32e3）：单枝批落 T15（d8b95a32e3，16:44）：effect_walk_detail of() 遇空图按未知（外部效应/可能故障/可能不终止）；补草稿调解析不到函数的例；-Changed 对 430 NEW 0。
+
+## 2027-01-01T18:05+08:00 D-0101-15：图编辑余项开 C-1216-1394（language，交 lane-pack-params 收完 1390 接）；1362 余项开 C-1216-1395（defects，交 lane-tools-cleanup 收完 1350 接）
+- **1394（language）**：① `replace_input` 把 reader 对 old 的全部读一起换、普通与 with 两端口都换（`mutatedInputs` draft_construct.cpp:63 现只换同端口等值；x+x→y+y；同值两端口各读一次），文档照写；② `equate` 在 saturate 动作块里照 `refuseInSaturateAction` 按名拒+例；`equate` 的 `pureValue` 改用 `shapeTakesPart`（原地写槽/不可重算算子也挡；`var x` 改写前后各算 `x+1` 的 equate 例）。不打断 1390，收完接 1394，再 1371、1391/1392。
+- **1395（defects，1362 余项）**：规则实例并发只补一半——`genericRuleCompiledState`（rule_templates.cpp:1176）锁里取引用、出锁返回；`rewrite/module.cpp` `instanceRules` 锁外建 state、resize perInstance 与 made、编译、返回元素引用。先写清两 worker 会否同程序同规则同时走到；会→编译好的规则放实例自身（建一次、地址不动）；不会→原因写进函数说明；另查持注册表锁下静态求值会否派给别 worker 再要同锁。交 lane-tools-cleanup，收完 1350 接。
+## 2027-01-01T17:50+08:00 关卡 C-1216-1349（7a4f536ad8）：快车道落 7a4f536ad8（merge babb855a5f）：consistency runner.plan timeout_ms 400000→900000+注释；修后点名首跑 PASS 384.70 s、无 rerun；只改测试计划、不编不跑。
+
+## 2027-01-01T17:50+08:00 关卡 C-1216-1350（6cc30e2fd1）：现尖慢层点名重跑转绿不修：agree_with_fvm 首跑 PASS 121.34 s、无 timeout/rerun；归因 d0cecfcc81（Bytes 独立表示、u8[] 文本分开，12-30 树后落）；12-30 是 exit 1 非 timeout、未复现。

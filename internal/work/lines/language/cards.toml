@@ -59,3 +59,8 @@ done = "G14 一例结果明确，开关已删；新例与期望单列；四后�
 id = "C-1216-1391"
 do = "edit 块：`d.exit` 是返回值出口节点（`Node`；`exit(d)` 仍 `Node?`）、`d.ports` 是形参端口列表，可读写（含路径更新/复合赋值，按语句表），写后草稿进下一版；块头 `=> T` 把签名写进发布图，`add_param` 加端口后提交端口与声明一致（`declared_signature_*` 类例过）。"
 done = "`d.exit`/`d.ports` 读写与块头 `=> T` 写入生效，新例与期望单列；四后端绿；规则 29/30；guards/AST/traces；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1394"
+do = "图编辑余项（D-0101-15 一、二）：① replace_input 把 reader 对 old 的全部读一起换（普通与 with 两端口都换；x+x 与同值两端口例）；② equate 在 saturate 动作块里按名拒+例；equate 的 pureValue 改用 shapeTakesPart（原地写槽/不可重算算子也挡；var x 改写前后各算 x+1 例）。"
+done = "两处修到四后端绿、例子先红后绿；文档/期望改动按规则 29 列 old→new+依据；guards/AST/traces/merge-tree；树净。"

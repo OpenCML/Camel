@@ -70,24 +70,9 @@ do = "阶段⑤：Make 变真动作，行表建循环槽壳；收集/状态槽�
 done = "Make 建壳、行表独立建槽、refused 计划 0、手写路径删；四后端；对 425 表 NEW 0；规则 29/30；树净/底/尖/merge-tree；不推。"
 
 [[card]]
-id = "C-1216-1349"
-do = "daily-all 12-30（84e3abcefc）新慢层红：consistency.runner/runner.backend_matrix exit 1（原表无）。先在届时尖慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
-done = "先在届时尖/develop 慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
-
-[[card]]
-id = "C-1216-1350"
-do = "daily-all 12-30（84e3abcefc）新慢层红：trans.cpp/agree_with_fvm exit 1（原表无）。先在届时尖慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
-done = "先在届时尖/develop 慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
-
-[[card]]
 id = "C-1216-1355"
 do = "泛型 helper 类型参数在第二位（如 fill_rows::<T>(shape:int[], value:T[])）时 T 实例化错落 f16：库内四律（float/f32/bf16/f16 调用者同模块共用一个 helper）中；普通代码同形态（同模块四种类型四函数共用+换书写顺序）也要验；最小例复现后修，或按规格拒并写明。"
 done = "最小例按规格绿/拒；规则与四后端行为正确；规则 29/30、guards/AST/traces、树净/底/尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1366"
-do = "1216 余留（D-1231-184 二）：effect_walk_detail.h of() 遇空图返空摘要（=无效应、无故障、必终止），draft.cpp calleeGraphOf 多处返空正好走它→规则条件 movable 一类误放行；解析不到改按未知：有外部效应、可能故障、可能不终止；单节点那条路同改；补一例：草稿调解析不到的函数，条件查询应为假。"
-done = "两路（空图 of() 与单节点）未解析被调者按未知摘要；新例（草稿调解析不到的函数→条件查询假）四后端绿；1216 原点名计划绿；-Changed 对届时表 NEW 0；规则 29/30/guards/AST/traces/树净/底尖/merge-tree；431 起跑前交。"
 
 [[card]]
 id = "C-1216-1368"
@@ -197,3 +182,8 @@ done = "含 rule 模块 Debug 解析/计数绿（leak=0）；四后端；点名�
 id = "C-1216-1393"
 do = "plan-slots 全扫唯一 fail：`graph_facts/draft_four_facts.cml` subject: slot 1 still full at the graph's end（1322 旁证扫出，T15 既有、非 1322/1347C）；核是例的期望还是缺归还（叶/出口/collect），修到该例 plan-slots 绿；named-only 检查、不跑整层。"
 done = "该例 plan-slots 绿（或例按规则 29 更新并给依据）；四后端；点名；guards/AST/traces；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1395"
+do = "1362 余项（D-0101-15 三）：规则实例并发只补一半——genericRuleCompiledState 锁里取引用出锁返回；instanceRules 锁外建 state、resize、编译、返回元素引用。写清两 worker 会否同程序同规则同时走到：会→编译好规则放实例自身（建一次、地址不动），不会→原因写进函数说明；另查注册表锁下静态求值会否派给别 worker 再要同锁。"
+done = "写清并发判据并照做（放实例自身或写明原因）；补测（双 worker 同程序同规则）；四后端、-Changed、guards/AST/traces/merge-tree；树净。"
