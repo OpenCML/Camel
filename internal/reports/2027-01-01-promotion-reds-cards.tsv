@@ -1,0 +1,12 @@
+# The card that owns a red
+#
+# Three columns, tab separated: plan, entry, item. item is the work item that owns the fix
+# (a C-... card), never a decision number.
+#
+# The T13 red the 1366 landing exposed (1347C read on deed80209d, T12 was green): a function value
+# reaches an ordinary argument of fold and split has no rule for it; the four back-end copies of the
+# case are one defect, owned by C-1216-1389.
+modules.autodiff_library_forward	autodiff.fold_with_a_function_parameter_is_refused_not_zeroed.nvm	C-1216-1389
+modules.autodiff_library_forward	autodiff.fold_with_a_function_parameter_is_refused_not_zeroed.fvm	C-1216-1389
+modules.autodiff_library_forward	autodiff.fold_with_a_function_parameter_is_refused_not_zeroed.jit	C-1216-1389
+modules.autodiff_library_forward	autodiff.fold_with_a_function_parameter_is_refused_not_zeroed.prl	C-1216-1389
