@@ -940,8 +940,6 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         // variables its head names: the description states them, and a reader's own table holds
         // the same variable, so the row is the declaration's open signature too.
         std::string factFields;
-        const bool preludeUnit = context_ != nullptr && context_->preludeModule() != nullptr &&
-                                 context_->preludeModule().get() == unit.module.get();
         if ((kind == "operator" || kind == "pass") && rowNames.size() == 1 && node != nullptr &&
             node->type() == camel::compile::gct::NodeKind::DECL && node->nativeDeclaration()) {
             camel::core::type::FunctionType *funcType =
@@ -970,7 +968,7 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
             // and the checker's candidate hold. A rule a reader builds from the row publishes the
             // operator's record's resources over it (declareCatalogueNativeOperators), the
             // signature declareNativeOperator publishes from the source declaration.
-            if (usable && preludeUnit && kind == "operator") {
+            if (usable && kind == "operator") {
                 try {
                     const TagFacts tagFacts = tagFactsOf(node, camel::core::tag::Func);
                     usable = tagFacts.permissions == 0 &&

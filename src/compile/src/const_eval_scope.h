@@ -16,6 +16,7 @@
 #include "camel/core/data/base.h"
 
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -97,6 +98,13 @@ struct ConstEvalScope {
     /// Whether a call result may be a composite compile-time value (a struct or a tuple of
     /// constants), as a tag argument's position accepts.
     bool allowComposite = false;
+    /// The body an evaluation runs for a selected declaration whose record carries none: a body
+    /// the module cache declared from facts (the declaration is written in Camel, its checked body
+    /// is not in the record's tree) is read from the unit's own source here, once per declaration.
+    /// The stage that owns the source and the declaration check supplies it; the evaluator reaches
+    /// it through `checkedBodyOf`, the one place a call's body is read for evaluation. Null when
+    /// the stage has no source entry: a selection without a body is then read as the record says.
+    std::function<const GCT::Node *(const GCT::TypedTree::ResolutionRecord &)> checkedBodyFor;
 };
 
 } // namespace camel::compile::const_eval

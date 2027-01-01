@@ -66,7 +66,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "declaration_hit.records_kept"
-desc = "a program run twice on one cache: the warm runs take the prelude unit and the imported unit from their records -- the prelude's declarations read from its record, the type library's pending rows counted as a pending read, not a miss -- name no unit but the entry as a miss, and leave every record file the bytes and the modification time the first run wrote"
+desc = "a program run twice in a private cache root that starts empty: the warm runs take the imported unit and the type library from their records -- the type library's pending rows counted as a pending read, not a miss -- compile the ambient prelude from its source and write no container for it (it is declared, never built here, and a record is written whole or not at all: its refusal is the `cache.miss` row saying its declared function graphs have bodies the unit did not build), name no unit other than the entry and the prelude as a miss, and leave every record file the bytes and the modification time the first run wrote"
 tool = "node"
 case = "../../../../test/tools/module-cache-declaration-hits.test.mjs"
 args = ["${case}"]

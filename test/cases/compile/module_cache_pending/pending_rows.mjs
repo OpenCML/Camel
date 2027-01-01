@@ -6,7 +6,8 @@
  * and generic functions) is declared from its record with those rows pending, and the first lookup
  * of a name they hold reads its group: the warm run opens no parse, gct or declare row for the
  * unit, reads the group once inside `cache.pending`, parses none of them at the declaration
- * (`decls=2/3` after the read), and prints the same answer as the cold run. The pass library
+ * (`decls=0/3` on the hit row, which counts the rows read at the hit; the lookup then reads 2
+ * of the 3 rows), and prints the same answer as the cold run. The pass library
  * program of a pass (`std::opt` builds `rules` as a program of its own) declares the same unit
  * again from its tree, and must run.
  *
@@ -231,14 +232,21 @@ const pendingParse = (phaseRowsOf(warm.stderr, 'cache.pending.parse', 'shapes') 
 const warmCounters = reportOf(warm.stderr)?.counters ?? {}
 // The lookup of `Pair` reads the group of that name: the type's row and the row of `first`,
 // whose declaration names Pair. `is_integer` is a group of its own and stays pending, so 2 of the
-// 3 rows are read, one of them a template, and the hit row counts 2 rows of the 3.
+// 3 rows are read, one of them a template. The hit row is written where the hit is, when the
+// declarations stand and no row has been read from the source: it counts none of the 3 rows,
+// and the lookup reads its 2 after it. Other hit rows count the same way (`types (decls=0/47)`).
 check(
     'a warm run declares the library from its record, reads its rows on the first lookup, and prints the same answer',
     warm.status === 0 &&
         warm.stdout === '2\n' &&
-        warm.stderr.includes(`shapes (decls=2/${rows === null ? 3 : rows.length})`) &&
+        warm.stderr.includes(`shapes (decls=0/${rows === null ? 3 : rows.length})`) &&
         warm.stderr.includes(`Module 'shapes' reads 2 of its ${rows === null ? 3 : rows.length} pending declaration row(s) (1 template(s)) on the first lookup of 'Pair'.`),
-    `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, stderr ${JSON.stringify(warm.stderr).slice(-1200)}`
+    `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, stderr ${JSON.stringify(
+        String(warm.stderr)
+            .split('\n')
+            .filter((line) => !line.startsWith('{"schema"') && /shapes|Pair|decls=/.test(line))
+            .slice(-8)
+    ).slice(-1400)}`
 )
 check(
     'a warm run opens no parse, gct or declare row for the unit declared from its record',
