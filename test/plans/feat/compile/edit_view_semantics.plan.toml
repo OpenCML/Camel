@@ -40,24 +40,24 @@ expect_no_diagnostics = true
 name = "editview.edit_value_is_not_the_body"
 desc = "The counter-proof, first half: the body's last expression is `report(42)`, which runs and says so, and the block's value is still the function. Its twin writes `report(43)` in that place; the answer is the function's in both, only the body's own line differs."
 case = "../../../cases/compile/edit_view/body_last_expression_42.cml"
-args = ["${case}", "std::nvm"]
-backends = ["nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["body last expression= 42", "answer= 6"]
 
 [[tests]]
 name = "editview.edit_value_is_not_the_body_twin"
 desc = "The counter-proof, second half: the same block with `report(43)` as the body's last expression. Read beside its twin: what the body's tail changes is the body's own line, and what it does not change is the answer, so the block's value is the function and not that tail."
 case = "../../../cases/compile/edit_view/body_last_expression_43.cml"
-args = ["${case}", "std::nvm"]
-backends = ["nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["body last expression= 43", "answer= 6"]
 
 [[tests]]
 name = "editview.body_fault_keeps_function"
 desc = "An edit block whose body faults: the block's value is the error the fault became, and the function the head was given answers as it did before -- the changes of an edit block are all in or not at all."
 case = "../../../cases/compile/edit_view/body_fault_keeps_function.cml"
-args = ["${case}", "std::nvm"]
-backends = ["nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["block= -1", "old= 6"]
 
 [[tests]]
@@ -76,8 +76,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 name = "editview.head_evaluated_once"
 desc = "An edit block's head expression is evaluated once though the lowering reads the function it gives twice -- `open(f)` opens its draft and the commit is given the same function as witness: a head whose evaluation can be seen prints once, the whole output is compared, and the answer is the committed function's."
 case = "../../../cases/compile/edit_view/head_evaluated_once.cml"
-args = ["${case}", "std::nvm"]
-backends = ["nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_exact = "head called\nblock= 10\n"
 
 [[tests]]
@@ -161,8 +161,8 @@ expect_stdout_contains = ["graph_of"]
 name = "editview.if_without_else"
 desc = "An edit block's body with nothing to change writes no edit: its `if` has no `else`, the `then` path is not taken and the body reaches its end, so the commit runs on the function the body was given. What is asserted is what a caller can see: the count of nodes a `view` block reads from the returned function and the answer that function gives."
 case = "../../../cases/compile/edit_view/if_without_else.cml"
-args = ["${case}", "std::nvm"]
-backends = ["nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["nodes= 1", "answer= 5"]
 
 [[tests]]
@@ -203,31 +203,32 @@ expect_stderr_contains = ["((x: float) => float)!"]
 name = "editview.edit_head_writes_the_committed_type"
 desc = "An `edit` block's head writes the function type `G`, naming the `console` effect while the function the block opens reaches nothing and nothing outside the block writes a type. A body that writes nothing fits where `console` is allowed, so the head's wider declaration is a promise the commit publishes the function under; the block's value is that committed function, and the program calls it."
 case = "../../../cases/compile/edit_view/edit_head_writes_the_committed_type.cml"
-args = ["${case}", "std::nvm"]
-backends = ["nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["[head] committed: 3.5"]
 
 [[tests]]
 name = "editview.edit_head_type_wins_over_position"
 desc = "The head's written type is the declaration over the position's type: the position allows `console`, the head promises `pure`, and the edited function writes `console`. A commit reading the position would publish it; the head's promise makes the commit refuse and name the resource the declaration does not cover."
 case = "../../../cases/compile/edit_view/edit_head_type_wins_over_position.cml"
-args = ["${case}", "std::nvm"]
-backends = ["nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["[head-wins] refused", "GraphInvalid", "console"]
 
 [[tests]]
 name = "editview.view_head_writes_the_body_type"
 desc = "A `view` block's head writes the type its body delivers. The body's `1` is an integer by itself, and the written `float` is the only type the block and the function's return have to go on, so the block's value is a `float` and the function returns it."
 case = "../../../cases/compile/edit_view/view_head_writes_the_body_type.cml"
-args = ["${case}", "std::nvm"]
-backends = ["nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["[view] 1.0"]
 
 [[tests]]
 name = "editview.sec2_log_effect_exceeds_declared"
 desc = "The head declares no effect while the body inlines a printing closure, so the commit refuses the block with the check every commit owes (`reaches past the effect its own type declares`): the block states no type. The program catches the refusal and prints it, exit 0, since a caught refusal is a value and exit 1 with stderr is for one that leaves through `!` or `main`."
 case = "../../../cases/compile/edit_view/sec2_log_effect_exceeds_declared.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["refused", "GraphInvalid", "reaches past the effect its own type declares"]
 
 [[tests]]
@@ -256,35 +257,40 @@ expect_stderr_contains = ["SemanticDiag::GenericArgumentsMismatch"]
 name = "editview.declared_effect_exceeds_block_type"
 desc = "The block states `uses var console` while the function it opens reaches `fs`, and the type is written outside the block, so the declaration the commit answers for is that type: the refusal is the declared-side one, the graph touches `fs` which the declaration does not name. The program catches the refusal and prints it, exit 0, and fails if the body commits silently."
 case = "../../../cases/compile/edit_view/declared_effect_exceeds_block_type.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["GraphInvalid", "touches resource 'fs'", "declaration does not name"]
 
 [[tests]]
 name = "editview.declared_signature_mismatch"
 desc = "The block's type states two parameters while the function it opens takes one, so the declaration the commit answers for is not the function it publishes and the commit refuses with `RuntimeDiag::DeclaredSignatureMismatch`, not a crash or a silent publication. The program catches and prints the refusal, exit 0; a publication would print neither `refused` nor the rule."
 case = "../../../cases/compile/edit_view/declared_signature_mismatch.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["refused", "GraphInvalid", "signature is not the one the edit block declares"]
 
 [[tests]]
 name = "editview.declared_signature_fewer_resources"
 desc = "The block declares `uses var console` and the function it opens reaches nothing: fewer resources fit where more are allowed, so the commit goes through and the program prints `committed` and the call's number."
 case = "../../../cases/compile/edit_view/declared_signature_fewer_resources.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["[fewer] committed"]
 
 [[tests]]
 name = "editview.declared_signature_more_resources"
 desc = "The block declares `pure` and the function it opens writes `console`: the published graph is not usable where the declaration promises `pure`, so the commit refuses and names `console`; the program catches and prints the refusal, exit 0, and a publication would print `committed` instead."
 case = "../../../cases/compile/edit_view/declared_signature_more_resources.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["[more] refused", "GraphInvalid", "console"]
 
 [[tests]]
 name = "editview.generic_block"
 desc = "A block inside a generic function (`F` a type parameter, the function it opens known only at the instance) does not reach its commit's resolution: at the instance `relabel<(x: int) => int pure>` the type checker reports `No matching function found for argument types: <> (Draft<(x: int) => int pur...`, reading a call that states no type arguments."
 case = "../../../cases/compile/edit_view/generic_block.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["published"]
 
 [[tests]]
@@ -426,8 +432,8 @@ expect_stdout_contains = ["[mw-add] refused", "extract first", "a new parameter 
 name = "editview.draft_head_ports_mismatch"
 desc = "The block's head writes the declaration the commit publishes, and the draft holds one port more than that declaration names: the commit refuses with the declared-signature diagnostic rather than publishing a graph the caller was not told about."
 case = "../../../cases/compile/edit_view/draft_head_ports_mismatch.cml"
-args = ["${case}", "std::nvm"]
-backends = ["nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_stdout_contains = ["[head-mismatch] refused", "GraphInvalid", "signature is not the one the edit block declares", "the published graph is not usable where the block's declaration is used"]
 
 [[tests]]
