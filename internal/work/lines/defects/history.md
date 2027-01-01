@@ -1047,3 +1047,5 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - 1366 枝 `lane/C-1216-1366-unknown-effect`（基 `9ecc42a36c`，已绑 `C-1216-1366`）：`06d88d162f` effect walk 空图/单节点/区域空图 → unknown（external/writes/mayFault/mayNotTerminate）+ 新例 `draft_unknown_callee`（`outline` 在草稿造解析不到的被调，断言 terminates=false 与四标志；首跑 fixture 因 outline 的 add 是出口直接生产者未执行，subject 改 `(x+1)*2` 重跑）；`b110c3eee4` 1369：`nested.plan.toml` 三例 `known_fail_owner`/`reason` 改到现拒点（`lift_split_transpose` 运行期选码；`jvp has no forward transform for this function`），期望/known_fail/ends_when/note 未动。余：run2 绿→AST 重录→1216 点名 `rules`/`graph_facts` 四后端→nested 三例取证→`-Changed`；ETA ~22:15–22:20。
 - 1351（nvm-residual）：读数 ~21:50（批十三 21:46 起编未含）；留下一批。1283（c1b）：新尖 `f656a1fa3c76`、读数 ~21:53；上一批。1283 换底 `9ecc42a36c`、merge-tree rc=0；1358 Debug 计数 `premature=0 leak=0`（`088bd42485`），稍后 rebase 现尖重读。
 - 1368（1269 收拢）排 1361 后（exec-unify）；1367 lane-fmt（1235 S5 第一笔在跑，随后接）；1347 四函数挪小头（184 三(b)）按「C 后新单元、独自一枝」（stream-s3-fuse）。
+
+## 2026-12-31T22:50+08:00 关卡 C-1216-1280（baa00ae092）：随批十三落 T13（7c3b5de1cb）；split 循环梯度按线性半切（6 条慢红），-Changed NEW 0；跟进项（`liftedFromRecursion` 不看 lineage、`split.cpp:5100/:4922` 合一、线性半空拒）新卡 1373。

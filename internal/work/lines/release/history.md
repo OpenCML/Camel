@@ -480,3 +480,8 @@
 - 1354 新尖 `993c4b3044`（在 2adf9a3b6d 上两处修：builder 恢复 WriteAccess.sync/unpinnedUnnamed 区分 + 记 star/classAnyUnknown；runtime readsWaitOnWrite handle 写读按 builder 交出的 handle 值认证、不要求声明名同）；诊断 effects_syntax 148/148，净树正跑 -Changed/四后端/AST/merge-tree 对 `640e82bcf2`。
 - 850：根抓到修了（slot_exec installOperator Move 行 releaseSlot→takeSlot）；p15 count 四后端零漏、三自有例 12/12 leak=0、mark-sweep 线性（p10 n=2000 1.27s→0.087s）、两例 rc=0、plan_refs 扫描 174/10184/refused 54/timeouts 2/failures 0；残余 p6/p7/p10 count leak=1（base 2）→ 新卡 1386；余 -Changed/AST/blocks 收尾后交回。
 - 1361：exec-unify 根=1154 批把 print 等待挪到链位、inline 丢（keepThroughValue 加 places，+55/−16）；四后端 15 行 PASS；交回后顺序 1361→1365→1368(+1373)。1351 nvm-residual 22:28 重跑 12 计划、22:50 或 22:35 交回。1374/1385 → lane-grad-slow（1197 已交回）；1353 换底中；1371→lane-pack-params；1372→lane-kernel-tidy（1355 22:44 报）。
+## 2027-01-01T16:55+08:00 复工（D-0101-1）；已合待关三卡收口（1280/1337/1352）；1351 读数、1362/1354/1366 进度
+- 12-31 22:22 起会话全断；01-01 16:30 复工。现尖仍 `d09e73cf57`（22:26 docspush-14），develop 仍 `9da9f85ca2`（430），431 未起。快车道守望重起；两合并位+14 车道按 D-0101-1 次序唤醒。
+- 五棵带未提交改动的树：`call-record`（1348 上 1355(a) WIP 17 项）、`fmt`（1235 WIP 4 项）、`header-stage3`（1341 WIP 9 项，已由车道提交 `212ec055f3`+tmp plan 未提交）、`prl-each`（1284 B WIP 1 项）、`tools-buildcheck`（18 项=昨夜 T12 基线测量 checkout 残留，车道已还原，非改动）。
+- **已合待关三卡收口**：1280（`baa00ae092` 随 T13，跟进项 1373）、1337（`3257066682` 随 T13，余三条承接 1371）、1352（`8f1ecd42f6` 笔一随 T13；笔二首笔 1372、笔二余 1387、笔三 1388）。
+- 1351：`53951b6511`；T12 基线三计划四后端只红 `autodiff.two_loops.nvm/fvm`（T12 自带），尖上多 `graph_compare.readback`、`all_stdlib.rows` 两红（1351 引起，NEW 56 已修 54 余 2）；按“归属＝要它的单位”回改后重跑，ETA 60–75 分钟。1362 修后 12/16 全绿，续跑 r13–16 + 四样。1354 `993c4b3044`、1366 `9d42d7277f` 待查宿主昨夜 run 或重跑，四样齐即单枝批（seat-1），然后 431（GPU/慢层 `--no-cache`，D-192）。

@@ -31,16 +31,6 @@ do = "慢层老红 S4：ONNX 导出 7 条。is_empty_arr/last_arr 补 lowering�
 done = "7 条全绿，含 ort_while_collect 与 ort_forward_collect 两份比数（零轮差别写明）；-Changed NEW 0（16 底红剔除）；规则 29/30；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1337"
-do = "P175：规则包形参，把 opt.cml 17 条 unfold 并成 1 条。按 fsh-dev 的 rules.cn.md 第 2 节、graph.cn.md 3.1、calls.cn.md 第 2 节：个数在类型元组建实例时已知，两边 ...xs 当场摊开；Match 包字段 Node[]；定义处拒绝两张包、可交换算子写包、const 写包。"
-done = "现有内联计划输出不变；>16 实参也内联；17 条 unfold 合 1（score、charge 各剩一臂）；零/一/二十实参各内联一次、固定项一例、三条拒绝；报 std::opt 建规则集编译毫秒；graph.cn.md 的 check-doc-snippets 登记等 tagged::<noinline> 解析后删；-Changed 对 426 表 NEW 0；规则 29/30；树净。"
-
-[[card]]
-id = "C-1216-1352"
-do = "按 D-149/158 删 view 分三笔：一=乙(无改 edit 返原函数)+describe(f)+same(f,g)单测；二=std 删五预查、same_function→same、parallelism→describe、141 处读 describe(共用)；三=explain/why_not 交回、spelling、删 view 语法至诊断、C 删、edit d=f 缺 from。"
-done = "仓库 .cml view 块 0；四后端绿；describe 逐节点一次原生遍历；清单接不住项已裁；-Changed 对当时红表 NEW 0；规则 29/30；树净/底/尖/merge-tree；净行为负。"
-
-[[card]]
 id = "C-1216-1353"
 do = "按 D-164 分四处：一笔=G6 replace_input、G7 d.exit/d.ports/块头=>类型、G8 writings/same（块内）、G5 equate（saturate 写法表）、G15 三遍去 uses graph、G14 发布构建 inline 超声明访问一例；二笔=G9 rules 两写法、G11 within、G12 五性质、G13 先一例；余归 P182/后做。"
 done = "两笔各自可合：四后端绿、新例与期望单列；G14 一例结果明确（拦下/补上）；G15 去 uses graph 后行为不变；G10 不加 call（设计页已改）；规则 29/30；guards/AST/traces；树净/底/尖/merge-tree。"
@@ -54,3 +44,13 @@ done = "类型检查通过；P175 既有内联输出不变；零/一/三例各�
 id = "C-1216-1372"
 do = "same：指针相同即真，否则按规范内容比（canonical.h 摘要，含两边可达图与捕获值；只差名字/位置为真、差常量为假、改回为真），让不动点遍能停；四个 decodeRegionFactType 类函数改名为 regionFactType 一类。并进 1352 笔二。"
 done = "same 四例（同字面函数/只差名与位置/差一常量/改回）通过；改名处无残留；四后端绿；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1387"
+do = "1352 笔二余（1372 之后同车道）：std 删五预查、same_function→same、parallelism→describe、141 处读 describe(共用)。"
+done = "仓库 .cml 无 same_function/parallelism 组；141 处读 describe 共用（一处做）；四后端绿；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1388"
+do = "1352 笔三：explain/why_not 交回、spelling、删 view 语法至诊断、C 删、edit d=f 缺 from。"
+done = "仓库 .cml view 块 0；view 语法/诊断/C/edit 缺 from 各有拒绝例；explain/why_not 交回；四后端绿；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"

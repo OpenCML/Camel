@@ -336,3 +336,6 @@
 - **笔二范围已确认**（答 lane-fact-query）：笔二只卡面四项（std 删五预查、same_function→same、nalysis.parallelism→describe、141 处读 describe 共用一份）；141 = D:\Temp\view-retire\D-149-view-inventory.md 第 1 节 .cml 测试 D1 缺事实 141 块/156 文件（明细 iew-replacement.tsv 的 D1-missing-fact），非 prep.md 的 160 文件；共用 helper 放 .cml 测试模块（跟家族走或中立模块），不动 	est/tools、只一份；xplain/why_not、spelling、graph_of 等删除、docs/基准模板、A/B/C/D-hard 测试迁移归笔三；D1 接不住的块笔二交回单列。
 - **排队**：fact-query 交完笔一 → 先做 **D-1231-184 二（卡 1366，1216 余留）**（431 前要落）；1352 笔二等 1366 交回后从新尖起。
 - 1353（lane-pack-params）第一笔仍需：换底 T12 + AST 重录 + graph_edits 15/15 + -Changed 四样（排下一批）；1337 读数在跑（批十三）。
+
+## 2026-12-31T22:50+08:00 关卡 C-1216-1337（3257066682）：随批十三落 T13（7c3b5de1cb）；规则包形参主体（opt 17 条 unfold 合 1）。余下三条（包长按实参表/元组实际段、`h: (...P, ...Q) => R` 定义处按名拒、可交换只看包所在调用按实例定的重载）承接 1371（D-191①）。
+## 2026-12-31T22:50+08:00 关卡 C-1216-1352（8f1ecd42f6）：笔一随批十三落 T13（7c3b5de1cb）；余下 笔二首笔=1372（`same` 规范内容比 + 四改名），笔二余=1387，笔三=1388。
