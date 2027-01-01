@@ -18,3 +18,14 @@ id = "C-1216-1410"
 do = "1354 余项（1400 后）：克隆融合重建解码搬运、进散列/规范形、图块版本升一次；删 chainPlaceOf/chainPredsOf 推断与后继过滤；执行计划/后端不读；analysis/opt 的 op_text、ports_of 无读的边；编辑块先写后读一例四后端仍对；链位检查通过；内联折叠+read_dependency+edges 全绿；删前一条后等待重算例。"
 done = "源码净减；analysis/opt 的 op_text、ports_of 无读等读的边；编辑块先写后读一例四后端仍对；链位检查通过；内联折叠+read_dependency+edges 全绿；删前一条后等待重算一例；标准库全编零失败；四后端、规则 29/30；树净/底/尖/merge-tree。"
 after = ["C-1216-1400"]
+
+[[card]]
+id = "C-1216-1412"
+do = "D-0101-28 ③④（1351 审后余项）：程序根子图表现挂每个单元全部子图（program.cpp ~1268）与注释（~2653）不符——量：导入只在顶层写未用 lambda 的模块后编出的图多不多；拿导入标准库较多的程序比改动前后图数与建图毫秒；多了就挂时只挂可达（不在编码器补滤）；没多改注释；builder.h ownerUnitOfGraph 注释（说根属入口单元、实现返空）改对。"
+done = "量数（两例图数/建图毫秒）；只挂可达或注释改对；ownerUnitOfGraph 注释改对；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+after = ["C-1216-1398"]
+
+[[card]]
+id = "C-1216-1411"
+do = "D-0101-27 图编辑接口第一步：GraphTransaction 上立构造层与高层动作、内部转给草稿；只立试点用得到的；试点 fold_loop.cpp 与 vmap.cpp（transforms），改后文件不外露草稿类型；先读 editing.cn.md 与 graph-edit-interface.cn.md；动作不够停下报来改设计页；开工前量优化流水线总时间、大模块建图时间。"
+done = "两文件定向用例全绿；优化流水线总时间与大模块建图时间前后量；无新增扫源码检查；动作够不够的结论；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
