@@ -699,3 +699,6 @@
 - 两条新红（`instance_arg_order.declaration_order`、`defun.wrap_order`）按旧预期改（与 1442 同族）；`defun.wrap_order` 先贴 cache.miss 原文确认只 prelude 一条；清扫由 stream 做 1455（test/ 全查、共用小函数、434 安装点名、快车道一笔）；434 GPU 段跑完、无别的新红→钉含 1455 的新尖重起，有别的新红先报 DM。
 - **更正（D-0101-78 五）**：此前"boxOf 432 该例过、现成新红，卡表由协调者落"那句不对——须在 432 安装上把 `callback.write_through_parameter_opt.prl` 连跑 50 次，同签名红过才许按既有认领；红不出来即新红、等 1438；不预落卡表。
 - 1456（用户模块缓存读数）今天交；若 `n of m built` 拒写属 1370 退步 → 1437 修（先建完未建函数再写记录）。
+## 2027-01-02T01:12+08:00 434 完结：`new red`（17 红，2 新，0 新崩；GPU 0 新）；不 publish；等 1455
+- 434（pin `47e4f889e9`）verdict `new red`：11226 例、17 红、2 新、0 新崩；GPU 0 红、对 432 0 新；`known` 20 例（`nested.guard_*`）；missing 4 例 `modules.graph_edits/replace_input_moves_one_read_of_a_reader.{fvm,jit,nvm,prl}`（缺席按 missing_cases，不挡）。2 新 = `instance_arg_order.declaration_order`、`defun.wrap_order`（1455 改预期）。
+- **不 publish**（D-0101-77/78）；GPU 段已收。**重起条件**：1455 落点出来 + 无别的新红 → 钉含 1455 的新尖重起 434。
