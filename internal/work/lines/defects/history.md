@@ -1371,3 +1371,12 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T01:00+08:00 关卡 C-1216-1444（0fc8e8201a）：返回借来的值不补计数：tailReturnMayBeBorrowed 计算挪到 planStorageReuse 后（exec_plan.cpp +12/-11，c794b7d64d）；850 的 296 红重扫由 850A 接；随批二十一落 0fc8e8201a。
 
 ## 2027-01-02T01:00+08:00 关卡 C-1216-1445（0fc8e8201a）：execPlanAtVersion 发布次序：指针与代次进一个不可变记录原子发布、每布局一把锁 + 例（枝 3eea651676）；随批二十一落 0fc8e8201a。
+
+## 2027-01-02T05:10+08:00 C-1216-1465 开卡（CI win-only 16 红）；三例原文与 macos 取消原因；nvm-residual 回 1364
+- **卡 C-1216-1465**（defects，after C-1216-1451；D-0102-8 二）：CI win-x64 独占 16 红，范围 `84e3abcefc→8dbcd017ff`（linux 同例绿；不设闸、不挡晋级）；不编译先取三例原文判同根。**16 条与 verdict**（`53161001715` win job `164621309720`）：
+  - **exit 3221225477（0xC0000005，stderr 空）12 条**：gpu_scope.{benchmark_reads_the_segments_a_pass_cut,inspect_segments,report_reads_the_segments_a_pass_cut,unsupported_operator_is_a_compile_error(expected exit 1),view_operators_compile_and_read_the_operand}、placement.{query,shared_callee_is_one_device_unit,shared_direct_callees,staged_library_pullback}、i64_slice_plan_and_values、literal.tensor_element_type_is_a_segment、resident_cpu_block。
+  - **exit 1（expected 0）4 条**：adam_tree、f32_gemm_dispatch_plans、label_loss_reference、table.readback_invalidation（58s）。
+  - **三例原文**（DM 点名）：`placement.query` → `expected exit 0, got exit 3221225477`，stderr `(empty)`，stdout 打出 TILES_PLACEMENT/TILES_RESIDENCY（prelude::len 后、omitted 13 lines above）后崩；`gpu_scope.inspect_segments` → 同 verdict，stdout 打出 pair/empty/accumulated/kept 四个计划与 `value 57.0` 后崩；`i64_slice_plan_and_values` → 同 verdict，stdout 打出 TILES_RESIDENCY 与切片 `[9007199254740993, -9007199254740995, -7]`、`[-9007199254740995, -7]` 后崩。→ 三例同一句 verdict（access violation，stderr 空，无报错文本可再分）；**判为同一类**（同根待编译复现）；另 4 条 exit 1 非崩溃。
+- **macos-arm64 取消**：job `164621309673` 15:46:50→16:01:51 cancelled，runner 空、无日志/无 steps；check-run annotation：`The job was not acquired by Runner of type hosted even after multiple attempts` + `Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.` → **无 hosted macOS runner 接走（容量）**，不是超时/并发规则/人为取消；run 是 `workflow_dispatch` on develop，15:46Z 起，无同组新 run。
+- **nvm-residual**：按 D-0102-8 三即回 1364；`oversight_bind` 成功（dev / `lane/C-1216-1364-cache-record-decoded` / `tools-buildcheck` / `C-1216-1364`），**未绕名额、未新开车道**；1462 枝 `73daa6d9e3` 留 kernel-tidy 交回 ② 后接。
+- **1459 左右侧**（D-0102-8 一）：维持拒绝，落 RuleInvalid 锁定例（泛型左右各一+非泛型对照），不开新卡；`callGraph` 入口校验若热路径移到造 WhenCall 处。
