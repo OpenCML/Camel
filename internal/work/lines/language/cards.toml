@@ -63,4 +63,4 @@ done = "三处各只剩一处（给行）；记录带选中的内建与字段；
 [[card]]
 id = "C-1216-1478"
 do = "规则引擎第三阶段（区域匹配）第一段：名字解析只留检查器一处——解析器只记写了什么（引用 e、where 的入口与值）不查作用域；e 是 body 形参时检查器按入口顺序补齐参数、缺入口用平常名字解析报现有 BodyEntryNotBound；where 三错也归检查器；删 valueScopes_ 及登记处，错误码与期望不变。"
-done = "valueScopes_/collectModuleValueNames 等登记处删净；解析器不判名字在不在作用域；检查器按入口顺序补齐、缺入口报现有 BodyEntryNotBound、where 三错一处报；错误码与现有期望不变；先答“声明处拒绝挪到两边检查之后”可行否，可行则单独一笔；-Changed NEW 0；四后端；R29/30；guards/AST/traces；树净/merge-tree。"
+done = "valueScopes_ 等登记处删净；解析器不判名字在不在作用域；检查器按入口顺序补齐、缺入口报现有 BodyEntryNotBound、where 三错一处报；错误码与现有期望不变；先答“声明处拒绝挪到两边检查之后”可行否，可行则单独一笔；-Changed NEW 0；四后端；R29/30；guards/AST/traces；树净/merge-tree。"
