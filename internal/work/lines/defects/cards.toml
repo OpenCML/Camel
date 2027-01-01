@@ -80,11 +80,6 @@ do = "1269 收拢（D-1231-184 三）：净增 1400 行里四份剥 first_with_a
 done = "三处各一处、旧路删净；读 jvp 记录标签（不从类型形状反推）；点名计划四后端绿；-Changed 对届时表 NEW 0；规则 29/30/guards/AST/traces/树净/底尖/merge-tree；本枝净行数为负（对 1269 落点）。"
 
 [[card]]
-id = "C-1216-1365"
-do = "转 C++ 的流类型局部值（D-1231-177）：narrow_argmax 旧红——array::find_index 的 while-only 循环交出流，std::cpp 按名拒流类型值；只取末项时应按既有融合规则变成普通循环+末态变量再翻译；真逃出仍按名拒。先查 std::cpp 前是否已跑融合，没跑就接上，不在翻译器里另写展开。"
-done = "narrow_argmax 绿；一条流逃出函数的反例仍被拒；-Changed 对届时表 NEW 0；规则 29/30；四后端/点名计划绿；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1369"
 do = "1269 三例 known_fail 理由改对（D-1231-184 一）：现拒点是 lift_split_transpose 的「函数值运行期选码」（jvp has no forward transform for this function…）；改 nested.plan.toml 三例 known_fail_owner/known_fail_reason，期望与 known_fail 不动。"
 done = "三例 known_fail_owner/known_fail_reason 与现拒点逐字相符（seat-2 12 跑原句，md5 10fb8fa8…）；期望与 known_fail 未动（仍按名拒）；只动 nested.plan.toml；随 1366 合入；树净/底尖/merge-tree。"
@@ -172,11 +167,6 @@ done = "p6/p7/p10 count 出口 leak=0、premature=0、四后端 rc=0；其余计
 id = "C-1216-1390"
 do = "T15 Debug：`builder_rule.cpp packExpandedOwnParams` 里 pair 仍在 written 就 `*list << pair`、包支又 `*expanded << pair->at(0)` → 同节点两父；改每次 `written->takeAt(0)`、包支 `pair->takeAt(0)`；验收含 rule 模块 Debug 编过+计数例。"
 done = "含 rule 模块 Debug 解析/计数绿（leak=0）；四后端；点名；-Changed NEW 0；树净/底尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1393"
-do = "plan-slots 全扫唯一 fail：`graph_facts/draft_four_facts.cml` subject: slot 1 still full at the graph's end（1322 旁证扫出，T15 既有、非 1322/1347C）；核是例的期望还是缺归还（叶/出口/collect），修到该例 plan-slots 绿；named-only 检查、不跑整层。"
-done = "该例 plan-slots 绿（或例按规则 29 更新并给依据）；四后端；点名；guards/AST/traces；树净/底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1395"
