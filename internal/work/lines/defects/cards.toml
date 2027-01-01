@@ -224,6 +224,6 @@ after = ["C-1216-1460"]
 
 [[card]]
 id = "C-1216-1465"
-do = "CI win-x64 独占 16 红（84e3abcefc→8dbcd017ff；linux 绿；不设闸）：12 条 exit 3221225477（0xC0000005，stderr 空，stdout 出完崩；gpu_scope 5、placement 4、其余 3）+4 条 exit 1。先不编译，三例原文判同根：同根一并修，否则按根拆。"
+do = "CI win-x64 独占 16 红（84e3abcefc→8dbcd017ff；不设闸）：12 崩（0xC0000005，stderr 空，输出完后崩，全在 tiles，疑退出期 AV）+4 条 exit 1（table.readback 暖 fvm 同码，label_loss 另根）。先不编译取三例原文判同根：同根一并修，否则按根拆。"
 done = "16 条根因+修好（或按根拆卡点名）；win 点名读数；不设闸；guards/AST/traces；树净/底尖/merge-tree。"
 after = ["C-1216-1451"]
