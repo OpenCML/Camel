@@ -24,7 +24,7 @@
 #   * is owned by another account,
 #   * names a protected component (`.slots`, `.readings`, `retained`, `Camel.git`), or
 #   * is not strictly under a cleanup root -- the host temporary root (`/tmp`) or the run
-#     temporary root (`$HOME/camel-work/tmp`) -- including being that root itself.
+#     temporary root (`$HOME/camel-work/.tmp`) -- including being that root itself.
 #
 # A refusal names the line number. Two lines with the same path are a refusal too.
 #
@@ -65,7 +65,7 @@ hc_selftest() {
     [ -f "$S" ] || { echo "FAIL the script was not shipped"; echo "0 checks, 1 failed"; return 1; }
     T=$(mktemp -d)
     H=$T/home
-    R=$H/camel-work/tmp
+    R=$H/camel-work/.tmp
     TR=$T/tmp
     TAB=$(printf '\t')
     mkdir -p "$R/lane-old/sub" "$R/lane-keep" "$TR/old-scratch" "$TR/other-keep" "$TR/s-snap" "$TR/crlf-dir" "$TR/ro"
@@ -322,7 +322,7 @@ if [ ! -d "$tmp_root" ]; then
     exit 3
 fi
 tmp_canon=$(readlink -f -- "$tmp_root") || { hc_say "[host-cleanup-list] refused: cannot resolve the temporary root: $tmp_root"; exit 3; }
-run_root="$home_canon/camel-work/tmp"
+run_root="$home_canon/camel-work/.tmp"
 if [ ! -d "$run_root" ]; then
     hc_say "[host-cleanup-list] refused: the run temporary root is not a directory: $run_root"
     exit 3
