@@ -2216,16 +2216,23 @@ const Program *RuntimeGraphDraftSession::runCommit(
     if (!runtimeRoot_) {
         return nullptr;
     }
-    // A declaration the caller states is the signature this commit publishes (design
-    // `graph-editing` 1: the block head writes the type its value makes; docs/design/
-    // graph-editing/edit.cn.md, the declaration of an edit). The draft's root graph takes it from
-    // here on, so the encode publishes that type and the commit's checks -- ports, returned value,
-    // effects, order -- judge the body against it. The declaration's own question is still asked
-    // below (`asksDeclaration`), and it is the type whose clause the reading names: a body that
-    // reaches past the type the block stated is refused against that type. A caller that states no
+    // A declaration the caller states writes the signature its value makes into the graph this
+    // commit publishes (design `graph-editing` 1: the block head writes the type its value makes;
+    // docs/design/graph-editing/edit.cn.md, the declaration of an edit). The signature the
+    // declaration names -- its parameters, their types and the exit type -- is what the draft's
+    // root graph takes from here on, so the encode publishes that function type and the commit's
+    // port and returned-value checks judge the body against it. Its effect clause is not taken:
+    // the published graph keeps the clause the function it was opened on declares, because the
+    // commit's own effect question is asked of that function whatever the block states
+    // (`resources.cpp`, `effectBeyondDeclaration`), and the declaration's clause is the promise
+    // the block's value makes, asked as its own question (`asksDeclaration`). Writing the whole
+    // declared type would turn the block's wider clause into the published graph's and let a body
+    // reach past the function it edits; a declared graph stays within the opened function's
+    // effects, and the two questions are still asked of two clauses. A caller that states no
     // declaration, or the type the graph already holds, writes nothing here.
     if (!staged && declarationStated && declaration != nullptr) {
-        rootDraft().edit().setFuncType(const_cast<camel::core::type::FunctionType *>(declaration));
+        rootDraft().edit().setFuncType(
+            declaration->withResources(rootDraft().edit().funcType()->resources()));
     }
     // The "commit" part of the phase table: how long a graph version takes to become a Program,
     // timed where every commit starts and not per call site. A profile build reports it as the
