@@ -14,7 +14,6 @@
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/runtime/draft_clone.h"
-#include "camel/runtime/draft_session.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"
@@ -164,19 +163,19 @@ TailLoop tailLoopOf(
         return notRewritten("the call changes no parameter");
     }
 
-    rt::GraphDraftGroup group(context, program);
+    rt::GraphBuildSession session(context, program);
     const std::string name = "loop_of_" + std::string(function.name());
-    const GraphId member   = group.reserve(name, name, function.nameComesFromSource());
-    auto &draft            = group.transaction(member).edit();
-    draft.setFuncType(function.funcType());
-    Half root(draft, &function, program, false);
+    const GraphId member              = session.declare(name, function.funcType());
+    rt::GraphTransaction &transaction = session.create(member);
+    auto &edit                        = transaction.edit();
+    Half root(transaction, &function, program, false);
     if (!addWithPorts(root, view)) {
         return notRewritten("a `with` parameter of the function has no type");
     }
     for (size_t i = 0; i < normPorts.size(); ++i) {
         Type *type               = function.funcType()->normTypeAt(i);
-        const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
-        draft.appendNormPort(port);
+        const gc_node_ref_t port = edit.addPortNode(type, edit.allocateRuntimeSlot(type));
+        edit.appendNormPort(port);
         root.portOf[i] = port;
     }
     // One copy per region, each seeded with what that region's ports stand for.
@@ -188,7 +187,7 @@ TailLoop tailLoopOf(
         for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
             if (half.copyOf[ref] != rt::kInvalidNodeRef && function.node(ref) != nullptr &&
                 function.nodeOrigin(ref) != 0) {
-                draft.setNodeOrigin(half.copyOf[ref], function.nodeOrigin(ref));
+                edit.setNodeOrigin(half.copyOf[ref], function.nodeOrigin(ref));
             }
         }
     };
@@ -209,24 +208,24 @@ TailLoop tailLoopOf(
     loopBody.kind            = camel::core::LoopKind::While;
     loopBody.iterableForm    = camel::core::LoopIterableForm::Array;
     loopBody.collectionCount = 0;
-    const gc_node_ref_t loop = draft.addLoopNode(loopBody, loopType);
+    const gc_node_ref_t loop = edit.addLoopNode(loopBody, loopType);
 
     // The condition region: keeps going while the function would recurse.
-    const uint32_t condRegion = draft.addRegion(rt::GCRegionKind::LoopCond, 0, loop, 0);
-    draft.setInsertRegion(condRegion);
-    Half condHalf(draft, &function, program, false);
+    const uint32_t condRegion = edit.addRegion(rt::GCRegionKind::LoopCond, 0, loop, 0);
+    edit.setInsertRegion(condRegion);
+    Half condHalf(transaction, &function, program, false);
     copyInto(condHalf);
-    condHalf.branchHook    = plainBranchHook(draft, condHalf, &function, program);
+    condHalf.branchHook    = plainBranchHook(transaction, condHalf, &function, program);
     condHalf.inlineCallees = true;
     std::vector<gc_node_ref_t> condPorts;
     for (size_t k : states) {
         Type *type               = function.funcType()->normTypeAt(k);
-        const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+        const gc_node_ref_t port = edit.addPortNode(type, edit.allocateRuntimeSlot(type));
         condPorts.push_back(port);
         condHalf.seed(normPorts[k], port);
     }
     if (!condHalf.copyHalf(selector, refusal)) {
-        draft.setInsertRegion(0);
+        edit.setInsertRegion(0);
         return stop("condition");
     }
     gc_node_ref_t keepGoing = condHalf.copyOf[selector];
@@ -234,44 +233,46 @@ TailLoop tailLoopOf(
         // The `if` takes the first arm when its condition holds, so a function that recurses in the
         // second arm keeps going while the condition does not.
         const gc_node_ref_t negated =
-            draft.addOperNode(Type::Bool(), nullptr, camel::core::uri::Not);
-        draft.setNormInputs(negated, std::span<const gc_node_ref_t>(&keepGoing, 1));
+            edit.addOperNode(Type::Bool(), nullptr, camel::core::uri::Not);
+        edit.setNormInputs(negated, std::span<const gc_node_ref_t>(&keepGoing, 1));
         keepGoing = negated;
     }
-    draft.setInsertRegion(0);
-    draft.setRegionPorts(condRegion, condPorts);
-    draft.setRegionResult(condRegion, keepGoing);
+    edit.setInsertRegion(0);
+    edit.setRegionPorts(condRegion, condPorts);
+    edit.setRegionResult(condRegion, keepGoing);
     carryOrigins(condHalf);
 
     // The body region: the call's arguments for the parameters that change.
-    const uint32_t bodyRegion = draft.addRegion(rt::GCRegionKind::LoopBody, 0, loop, 1);
-    draft.setInsertRegion(bodyRegion);
-    Half bodyHalf(draft, &function, program, false);
+    const uint32_t bodyRegion = edit.addRegion(rt::GCRegionKind::LoopBody, 0, loop, 1);
+    edit.setInsertRegion(bodyRegion);
+    Half bodyHalf(transaction, &function, program, false);
     copyInto(bodyHalf);
-    bodyHalf.branchHook    = plainBranchHook(draft, bodyHalf, &function, program);
+    bodyHalf.branchHook    = plainBranchHook(transaction, bodyHalf, &function, program);
     bodyHalf.inlineCallees = true;
     std::vector<gc_node_ref_t> bodyPorts;
     for (size_t k : states) {
         Type *type               = function.funcType()->normTypeAt(k);
-        const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+        const gc_node_ref_t port = edit.addPortNode(type, edit.allocateRuntimeSlot(type));
         bodyPorts.push_back(port);
         bodyHalf.seed(normPorts[k], port);
     }
     std::vector<gc_node_ref_t> next;
     for (size_t k : states) {
         if (!bodyHalf.copyHalf(passed[k], refusal)) {
-            draft.setInsertRegion(0);
+            edit.setInsertRegion(0);
             return stop("step");
         }
         next.push_back(bodyHalf.copyOf[passed[k]]);
     }
     const gc_node_ref_t bodyResult =
-        states.size() == 1
-            ? next.front()
-            : fillTuple(draft, loopType, std::span<const gc_node_ref_t>(next.data(), next.size()));
-    draft.setInsertRegion(0);
-    draft.setRegionPorts(bodyRegion, bodyPorts);
-    draft.setRegionResult(bodyRegion, bodyResult);
+        states.size() == 1 ? next.front()
+                           : fillTuple(
+                                 transaction,
+                                 loopType,
+                                 std::span<const gc_node_ref_t>(next.data(), next.size()));
+    edit.setInsertRegion(0);
+    edit.setRegionPorts(bodyRegion, bodyPorts);
+    edit.setRegionResult(bodyRegion, bodyResult);
     carryOrigins(bodyHalf);
 
     // The loop: it starts from the parameters, runs while the function would recurse, and its
@@ -280,23 +281,23 @@ TailLoop tailLoopOf(
     for (size_t k : states) {
         starts.push_back(root.portOf[k]);
     }
-    draft.setNormInputs(loop, std::span<const gc_node_ref_t>(starts.data(), starts.size()));
+    edit.setNormInputs(loop, std::span<const gc_node_ref_t>(starts.data(), starts.size()));
     const gc_node_ref_t round =
-        draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
+        edit.addPortNode(Type::Int64(), edit.allocateRuntimeSlot(Type::Int64()));
     const std::array<gc_node_ref_t, 3> loopWith{bodyResult, keepGoing, round};
-    draft.setWithInputs(loop, std::span<const gc_node_ref_t>(loopWith.data(), loopWith.size()));
+    edit.setWithInputs(loop, std::span<const gc_node_ref_t>(loopWith.data(), loopWith.size()));
 
     // After the loop: the other arm's value, with the parameters read as the state the loop ended
     // in.
-    Half afterHalf(draft, &function, program, false);
+    Half afterHalf(transaction, &function, program, false);
     copyInto(afterHalf);
-    afterHalf.branchHook    = plainBranchHook(draft, afterHalf, &function, program);
+    afterHalf.branchHook    = plainBranchHook(transaction, afterHalf, &function, program);
     afterHalf.inlineCallees = true;
     for (size_t at = 0; at < states.size(); ++at) {
         gc_node_ref_t ended = loop;
         if (states.size() > 1) {
-            ended = draft.addMemberReadNode(stateTypes[at], static_cast<uint32_t>(at));
-            draft.setNormInputs(ended, std::span<const gc_node_ref_t>(&loop, 1));
+            ended = edit.addMemberReadNode(stateTypes[at], static_cast<uint32_t>(at));
+            edit.setNormInputs(ended, std::span<const gc_node_ref_t>(&loop, 1));
         }
         afterHalf.seed(normPorts[states[at]], ended);
     }
@@ -305,13 +306,13 @@ TailLoop tailLoopOf(
     }
     const gc_node_ref_t answer = afterHalf.copyOf[arms[base].result];
     carryOrigins(afterHalf);
-    draft.setExitNode(answer);
-    draft.setOutputNode(answer);
-    draft.setReturnNode(answer, rt::GCReturnKind::Self);
-    group.encode();
+    edit.setExitNode(answer);
+    edit.setOutputNode(answer);
+    edit.setReturnNode(answer, rt::GCReturnKind::Self);
+    session.commit();
     TailLoop made;
-    made.graph      = const_cast<rt::GCGraph *>(group.encoded(member));
-    made.program    = rt::ProgramHold(*context, group.program());
+    made.graph      = session.graph(member);
+    made.program    = rt::ProgramHold(*context, session.program());
     made.states     = states.size();
     made.invariants = normPorts.size() - states.size();
     return made;
@@ -343,18 +344,17 @@ bool insideRepetitionRegion(const rt::GCGraph &function, gc_node_ref_t ref) {
 TailLoop inlinedLoopHelpersOf(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
     const rt::GCGraph &function) {
-    rt::RuntimeGraphDraftSession session(context, program, const_cast<rt::GCGraph *>(&function));
-    rt::GraphDraftGroup group(context, program);
+    rt::GraphBuildSession session(context, program);
     const std::string name            = function.name();
-    const GraphId member              = group.reserve(name, name, function.nameComesFromSource());
-    rt::GraphTransaction &transaction = group.transaction(member);
+    const GraphId member                   = session.declare(name, function.funcType());
+    rt::GraphTransaction &transaction      = session.create(member);
     const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphWhole(transaction, &function);
     if (cloned.exitNode == rt::kInvalidNodeRef) {
         return notRewritten("");
     }
-    auto &draft = transaction.edit();
-    draft.setFuncType(function.funcType());
-    draft.setDeclarationFacts(function.declarationFacts());
+    auto &edit = transaction.edit();
+    edit.setFuncType(function.funcType());
+    edit.setDeclarationFacts(function.declarationFacts());
     bool inlinedAny = false;
     for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
         const rt::GCNode *face = function.node(ref);
@@ -364,7 +364,7 @@ TailLoop inlinedLoopHelpersOf(
             continue;
         }
         const gc_node_ref_t call = cloned.sourceToCloned[ref];
-        if (call == rt::kInvalidNodeRef || !draft.alive(call)) {
+        if (call == rt::kInvalidNodeRef || !edit.alive(call)) {
             continue;
         }
         if (!insideRepetitionRegion(function, ref)) {
@@ -388,30 +388,30 @@ TailLoop inlinedLoopHelpersOf(
                 calleeGraph = known->graph();
             }
         }
-        const auto actuals = draft.normInputsOf(call);
+        const auto actuals = edit.normInputsOf(call);
         std::vector<gc_node_ref_t> inputs(actuals.begin(), actuals.end());
-        Half splice(draft, &function, program, false);
+        Half splice(transaction, &function, program, false);
         splice.inlineCallees = true;
-        draft.setInsertRegion(draft.nodeRegion(call));
+        edit.setInsertRegion(edit.nodeRegion(call));
         if (!splice.inlineCall(ref, inputs, calleeGraph) ||
             splice.copyOf[ref] == rt::kInvalidNodeRef) {
-            draft.setInsertRegion(0);
+            edit.setInsertRegion(0);
             continue;
         }
         const gc_node_ref_t result = splice.copyOf[ref];
-        draft.setInsertRegion(0);
-        draft.replaceAllValueUses(call, result);
-        draft.eraseNode(call);
+        edit.setInsertRegion(0);
+        edit.replaceAllValueUses(call, result);
+        edit.eraseNode(call);
         inlinedAny = true;
     }
     if (!inlinedAny) {
         return notRewritten("");
     }
-    group.adopt(session.work());
-    group.encode();
+    session.adopt(*program);
+    session.commit();
     TailLoop made;
-    made.graph   = const_cast<rt::GCGraph *>(group.encoded(member));
-    made.program = rt::ProgramHold(*context, group.program());
+    made.graph   = session.graph(member);
+    made.program = rt::ProgramHold(*context, session.program());
     return made;
 }
 
@@ -459,23 +459,23 @@ TailLoop inlinedHelpersOf(
         return notRewritten("");
     }
     const camel::graph::GraphView &view = function.view();
-    rt::GraphDraftGroup group(context, program);
+    rt::GraphBuildSession session(context, program);
     const std::string name = function.name();
-    const GraphId member   = group.reserve(name, name, function.nameComesFromSource());
-    auto &draft            = group.transaction(member).edit();
-    draft.setFuncType(function.funcType());
-    Half root(draft, &function, program, false);
+    const GraphId member              = session.declare(name, function.funcType());
+    rt::GraphTransaction &transaction = session.create(member);
+    auto &edit                        = transaction.edit();
+    Half root(transaction, &function, program, false);
     if (!addWithPorts(root, view)) {
         return notRewritten("");
     }
     const std::span<const gc_node_ref_t> normPorts = function.normPorts();
     for (size_t i = 0; i < normPorts.size(); ++i) {
         Type *type               = function.funcType()->normTypeAt(i);
-        const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
-        draft.appendNormPort(port);
+        const gc_node_ref_t port = edit.addPortNode(type, edit.allocateRuntimeSlot(type));
+        edit.appendNormPort(port);
         root.portOf[i] = port;
     }
-    root.branchHook    = plainBranchHook(draft, root, &function, program);
+    root.branchHook    = plainBranchHook(transaction, root, &function, program);
     root.inlineCallees = true;
     SplitGraph refusal;
     const gc_node_ref_t exit = valueBehindGates(function, function.exitNodeRef());
@@ -484,13 +484,13 @@ TailLoop inlinedHelpersOf(
         return notRewritten("");
     }
     const gc_node_ref_t answer = root.copyOf[exit];
-    draft.setExitNode(answer);
-    draft.setOutputNode(answer);
-    draft.setReturnNode(answer, rt::GCReturnKind::Self);
-    group.encode();
+    edit.setExitNode(answer);
+    edit.setOutputNode(answer);
+    edit.setReturnNode(answer, rt::GCReturnKind::Self);
+    session.commit();
     TailLoop made;
-    made.graph   = const_cast<rt::GCGraph *>(group.encoded(member));
-    made.program = rt::ProgramHold(*context, group.program());
+    made.graph   = session.graph(member);
+    made.program = rt::ProgramHold(*context, session.program());
     return made;
 }
 

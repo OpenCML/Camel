@@ -278,6 +278,23 @@ StagedSplit stageSplitPullback(Context &ctx, const SplitGraph &built) {
         transaction.constant(rt::At{.region = 0}, camel::core::rtdata::toSlot(empty), pairType);
     edit.setNormInputs(pair, inputs);
     edit.setFuncType(forwardType);
+    // The stage inlines the callees its captures name into the forward half, and an inline leaves
+    // behind what a rewrite leaves: a gate that waits on nothing (an order-only gate the inlined
+    // graph carried) and an order edge whose ends sit in different control regions. A commit of a
+    // rewritten draft closes those before encoding (src/kernel/runtime/draft_session.cpp,
+    // closeDrafts); the session commits the graphs as it built them, so the stage closes what it
+    // wrote before committing. A member the stage did not touch is the graph it was opened from.
+    for (const rt::GraphId id : session.ruleGroup().ids()) {
+        auto &draft = session.ruleGroup().transaction(id).edit();
+        if (draft.mutations() == 0) {
+            continue;
+        }
+        if (draft.writings().empty()) {
+            (void)draft.normalizeChainPlaces();
+        }
+        (void)draft.dissolveUnorderedGates();
+        (void)draft.rehomeOrderEdges();
+    }
     session.commit();
     StagedSplit made;
     made.forward = session.graph(transaction.id());

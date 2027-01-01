@@ -48,6 +48,7 @@
 #include "camel/core/type/resolver.h"
 
 #include "camel/runtime/draft.h"
+#include "camel/runtime/draft_clone.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph_txn.h"
@@ -1314,7 +1315,8 @@ bool liftDeclaredReverse(
     }
     FunctionType *signature  = liftSignature(function.funcType());
     const LiftedShape answer = liftedShapeOf(function.funcType()->exitType());
-    auto &draft              = state.group.transaction(member).edit();
+    rt::GraphTransaction &transaction = state.group.transaction(member);
+    auto &draft                       = transaction.edit();
     draft.setFuncType(signature);
     std::vector<gc_node_ref_t> ports;
     for (size_t i = 0; i < signature->normTypesCount(); ++i) {
@@ -1335,7 +1337,7 @@ bool liftDeclaredReverse(
     draft.setNormInputs(direction, ports);
     draft.addDependency(*stub);
     const std::array<gc_node_ref_t, 2> halves{value, direction};
-    const gc_node_ref_t pair = fillTuple(draft, answer.type, halves);
+    const gc_node_ref_t pair = fillTuple(transaction, answer.type, halves);
     draft.setExitNode(pair);
     draft.setOutputNode(pair);
     draft.setReturnNode(pair, rt::GCReturnKind::Self);
@@ -8981,9 +8983,10 @@ bool JvpLift::run() {
                 capturePortOf[original] = port;
             }
             // The captures keep the names the source graph gave them: the closure ports are the
-            // capture table a later split copies (`half.draft.setCaptureNames(source's)`) and a
-            // refusal on a capture reads (`guard_capture_closure`: `g`). A lift that dropped the
-            // names left the next lift able to say only `#0` for the capture it refused.
+            // capture table a later split copies
+            // (`half.transaction.edit().setCaptureNames(source's)`) and a refusal on a capture
+            // reads (`guard_capture_closure`: `g`). A lift that dropped the names left the next
+            // lift able to say only `#0` for the capture it refused.
             if (!captures.empty() && originalWith.size() <= withCount &&
                 function.captureNames().size() <= captures.size()) {
                 transaction.edit().setCaptureNames(function.captureNames());

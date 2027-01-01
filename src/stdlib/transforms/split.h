@@ -282,7 +282,7 @@ bool answersAPair(
 /// pair-answering callee uses it to close the same graph over the values it stands on, so the two
 /// are the same value and neither states a count.
 camel::runtime::gc_node_ref_t buildLinearClosure(
-    camel::runtime::GraphDraft &draft, const camel::runtime::Program *program,
+    camel::runtime::GraphDraft &view, const camel::runtime::Program *program,
     camel::runtime::GraphId backwardId, const camel::core::type::TupleType *closure,
     camel::core::type::FunctionType *linType,
     std::span<const camel::runtime::gc_node_ref_t> residuals);
