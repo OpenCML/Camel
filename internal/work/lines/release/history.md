@@ -492,3 +492,8 @@
 - **1354 归类**（graph-fuse，报 D-0101-6）：14=1354 两笔引入；13 条 = 11 条一处（`builder_resources.cpp :: orderEffectsOnOneResourceIn` classWrites 补 `.sync = !unpinnedUnnamed`，已改一行、5 plans 绿）+ 2 条未归清（std::macro：两个 sync 前驱落同一 Call，Oper 写 ambient console + Gate；候 `builder_call.cpp:4880-4883 chainStatement/linkSyncStatement` 或 macro `applyMacroRewrite`/`bridgeMacroRewriteControl` + `takeStatementPlace`）；node_kinds 金样差解释为 class-any 改 Handle 类后跨类 order 边消失 tie-break 换位（输出不变），待边证后按规则 29 更新。
 - **10/8 划给校园以太网**（D-0101-5，负责人同意）：加永久路由 `10.0.0.0/8` 经校园以太网网关 metric 5（不绑 if 号）；核对 Find-NetRoute 全部 10 段走以太网、默认出口未变、ssh ×3 通；撤座1 临时 /24 后 ssh ×3 仍通。网关地址不入记录。
 - 批十四：候选在 T15 重读（1353 `c8ab02b69d`、1284#1 `b9f79e5895`、1358 `5a1ec4d12d`、1362 `5d8aa88f81`、1347C `b1ed1e0510`、1283、1197、1341、1235、850、1351），6–8 条齐即起编，不等 431 落点。
+## 2027-01-01T17:50+08:00 更正（D-0101-7）：1389 不登记为 431 已知红；归 1280，转 lane-exec-unify 与 1373 同处
+- **1389 是相对 430 新出的红**（按名拒绝退成内部错误），按 D-140 **不写进 431 的卡表**：已撤 `internal/reports/2027-01-01-promotion-reds-cards.tsv`（尖 `9fdb43df51`）。431 照起照读；读完若只差它，等修复或撤掉引入它的那一笔（1280 `baa00ae092`）再发，不靠登记过关。卡 1374–1385 属慢层，不受影响。
+- **归因先查 1280（`baa00ae092`）**：拼出的图名带 `split_of_jvp`、函数值当实参，正是 1280 的“调用的线性半放进切口”路把应落到 `split has no rule` 的情形放过去；先对 1280 与 1337 两笔各自单独回退各验一次。改法按 D-1231-191 第二项（看被调者是不是本图的函数形参、有没有线性半，没有就按名拒绝），**与 1373 同一处，交 lane-exec-unify 同枝做**，不给 lane-pack-params。
+- 6 计划小读数复核：468 行 reds 0；14 名里 11 个在读数中 pass，2 个（`autodiff.grad_after_inline.nvm/.jit`）因默认后端未展开未选上（红在 std::opt 阶段、后端无关，`.fvm` 绿已覆盖），seat-1 用 `-Backends all` 补跑凑齐。
+- 卡表尖 `3d2b01a62e` 作废；431 钉 `9fdb43df51`。
