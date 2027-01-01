@@ -22,10 +22,17 @@
 
 namespace camel::runtime {
 
-/// Where a node is made: the region it stands in and the source origin it carries.
+/// Where a node is made: the region it stands in, the source origin it carries and the node of this
+/// graph it is made to stand for.
 struct At {
     uint32_t region = 0;
     uint64_t origin = 0;
+    /// The node this graph already holds that the node made here stands for, `kInvalidNodeRef` when
+    /// it stands for nothing. A node made to stand for another takes that node's origin, labels
+    /// (its attributes), permissions and runtime flags: what it says about itself is the node's it
+    /// stands for. `origin` is the origin of a node that stands for nothing; the region is
+    /// `region` either way, since what a node stands in is the caller's to say.
+    gc_node_ref_t standsFor = kInvalidNodeRef;
 };
 
 /// The round of a loop being built: the place its nodes stand in and the two values it is handed.
