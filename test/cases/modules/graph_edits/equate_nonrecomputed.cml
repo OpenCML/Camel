@@ -1,0 +1,41 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// `transpose` is declared pure and is a macro: it builds the value it stands for when it is
+// called, so the engine may not recompute it and cannot swap one such value for another at
+// extraction. `equate` refuses the two transposed values with the reason it names, as a
+// saturation does not take them in its matches.
+import { Node, nodes, op, op_name, equate } from graph
+import { ends_with } from str
+import { transpose } from transforms
+
+func two_terms(x: float, y: float) => float {
+    return 2.0 * x + 3.0 * y
+}
+
+func is_transpose(n: Node) => bool {
+    return match op(n) {
+        case null => false
+        case o => op_name(o)->ends_with<'transpose'>
+    }
+}
+
+func subject(a: float) => float {
+    let first = transpose(two_terms)
+    let second = transpose(two_terms)
+    let (gx, gy) = first(1.0)
+    let (hx, hy) = second(1.0)
+    return a + gx + gy + hx + hy
+}
+
+func main() sync {
+    let made = edit d from subject {
+        let transposed = nodes(d)->filter<is_transpose>
+        println(`[macro] found=${len(transposed)}`)
+        equate(transposed[0], transposed[1])
+    }
+    match made {
+        case error e => println(`[macro] refused: ${e.message}`)
+        case g => println('[macro] accepted')
+    }
+}
