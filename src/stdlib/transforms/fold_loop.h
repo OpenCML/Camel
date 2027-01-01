@@ -34,9 +34,10 @@ struct FoldLoop {
 
 /// `function` with its first call of the library's `fold` over an array replaced by the loop above,
 /// when the function folds with a function value that captures nothing and the function holds no
-/// statement and captures nothing itself. Every other node is the function's own, copied.
-/// `function` is read, never changed; a function with several folds loses one per call, and the
-/// caller asks again of the result.
+/// statement and captures nothing itself. The new version of the function is edited in place, so
+/// every other node is the function's own, in its region and with its waits. `function` is read,
+/// never changed; a function with several folds loses one per call, and the caller asks again of
+/// the result.
 FoldLoop foldLoopOf(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     const camel::runtime::GCGraph &function);

@@ -17,6 +17,8 @@
 #include "split.h"
 #include <functional>
 
+#include "statement_facts.h"
+
 #include "camel/runtime/node_operator_view.h"
 #include "jvp.h"
 #include "lift.h"
@@ -192,49 +194,6 @@ gc_node_ref_t memberCallCaptureArgument(
 /// call through a closure is the closure itself and not a value the callee takes.
 std::vector<gc_node_ref_t> callCarriesOf(const rt::GCGraph &graph, gc_node_ref_t ref);
 
-/// Whether the node waits for a statement: an order or sync edge.
-inline bool waitsOnAStatement(const rt::GCGraph &graph, gc_node_ref_t ref) {
-    return !graph.view().predecessors(ref, camel::graph::EdgeKind::Order).empty() ||
-           !graph.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty();
-}
-
-/// Whether the function holds a statement: a node with an effect of the program's own
-/// (`camel::facts::nodeIsStatement`). The order and sync edges an inline writes on a node that may
-/// fault, and the gates that carry them, order a fault and are not statements, so they do not
-/// count. A fold is as effectful as the function it folds, which the rewrite asks of that
-/// function. A call is answered by the wait it carries, because what it runs is another graph's.
-inline bool holdsAStatement(const rt::GCGraph &graph) {
-    for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
-        const rt::GCNode *node = graph.node(ref);
-        if (node == nullptr || node->kind == rt::GCNodeKind::Gate ||
-            node->kind == rt::GCNodeKind::Dead) {
-            continue;
-        }
-        // A branch or a loop stands for what runs in its regions, and those nodes are nodes of this
-        // graph and are read one by one: asked as a whole, a branch whose arm makes a call would
-        // be answered by the call, which the fact declines for.
-        if (rt::nodeStandsForItsRegion(graph, ref)) {
-            continue;
-        }
-        if (node->kind == rt::GCNodeKind::Call || node->kind == rt::GCNodeKind::Func) {
-            if (waitsOnAStatement(graph, ref)) {
-                return true;
-            }
-            continue;
-        }
-        // A fold is as effectful as the function it folds, which is asked of that function
-        // (`reduceLoopOf`) and not of the operator that hands the function on.
-        if (node->kind == rt::GCNodeKind::Oper &&
-            graph.nodeBodyAs<rt::GCOperBody>(ref)->uri() == camel::core::uri::ReduceArr) {
-            continue;
-        }
-        if (camel::facts::nodeIsStatement(graph.view(), ref)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /// The statements `ref` waits for: its order and sync predecessors, each list as the graph stores
 /// it. The two edge kinds are carried to a copy one by one (`setOrderInputs`, `setSyncInputs`), so
 /// they are kept apart.
@@ -290,8 +249,15 @@ std::pair<size_t, bool>
 parameterOfPort(const camel::core::type::FunctionType *liftedType, size_t port);
 
 /// The graph a call node names, or null when it names none (or the program does not have it).
-const rt::GCGraph *
-calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
+const rt::GCGraph *calleeGraphOf(
+    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref,
+    const rt::Program *fallback                                 = nullptr,
+    const std::unordered_map<gc_node_ref_t, GraphId> *overrides = nullptr);
+
+std::string graphLeafNameOf(const std::string &filed);
+
+rt::GCGraph *
+calleeGraphNamedOf(const rt::Program *program, const std::string &name, std::string *why = nullptr);
 
 /// Whether the `Bind` at `ref` is a lifted closure over moving captures: its code is a lifted graph
 /// (a graph with a lineage), and its context inputs are the captures. One criterion, asked by the
@@ -3348,6 +3314,7 @@ struct ResolvedFunctionValue {
     gc_node_ref_t source    = rt::kInvalidNodeRef;
     gc_node_ref_t boundNode = rt::kInvalidNodeRef;
     std::optional<rt::BindPayload> bound;
+    const ::Function *value = nullptr;
     /// A code graph reached by a lifted closure port whose captures are not nodes of the graph
     /// being read: the code is known, the captures are not.
     const rt::GCGraph *codeOnly     = nullptr;
@@ -3371,6 +3338,15 @@ std::optional<gc_node_ref_t> functionLiftOperandOf(const rt::GCGraph &graph, gc_
 bool resolveFunctionValue(
     const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t value,
     ResolvedFunctionValue &out);
+
+bool resolveFunctionValue(
+    const rt::GCGraph &graph, const rt::Program *program, const ::Tuple *closureSlots,
+    const camel::core::type::TupleType *closureTypes, gc_node_ref_t value,
+    ResolvedFunctionValue &out);
+
+const ::Function *knownFunctionValueInGraph(
+    const rt::GCGraph &graph, const ::Tuple *closureSlots,
+    const camel::core::type::TupleType *closureTypes, gc_node_ref_t value);
 
 /// Reads the function value a tuple member of a call's answer carries, following the answer call to
 /// its callee's code graph. `read.value` is the call or value the member is read from.

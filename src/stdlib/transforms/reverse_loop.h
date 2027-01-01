@@ -15,7 +15,6 @@
 
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/base.h"
-#include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
 
@@ -48,16 +47,15 @@ namespace reverse_loop_detail {
 inline camel::runtime::gc_node_ref_t addOperNode(
     camel::runtime::GraphTransaction &transaction, camel::core::type::Type *type,
     std::string_view uri, std::span<const camel::runtime::gc_node_ref_t> in) {
-    auto &draft                              = transaction.edit();
-    const camel::runtime::gc_node_ref_t node = draft.addOperNode(type, nullptr, uri);
-    draft.setNormInputs(node, in);
+    auto &edit                               = transaction.edit();
+    const camel::runtime::gc_node_ref_t node = edit.addOperNode(type, nullptr, uri);
+    edit.setNormInputs(node, in);
     return node;
 }
 
 inline camel::runtime::gc_node_ref_t
 addInt(camel::runtime::GraphTransaction &transaction, int64_t value) {
-    auto &draft = transaction.edit();
-    return draft.materializeStaticValue(
+    return transaction.edit().materializeStaticValue(
         camel::core::rtdata::toSlot<int64_t>(value),
         camel::core::type::Type::Int64());
 }
@@ -96,24 +94,24 @@ inline void buildReverseCondRegion(
     camel::runtime::GraphTransaction &transaction, uint32_t region,
     std::span<camel::core::type::Type *const> stateTypes) {
     using camel::core::type::Type;
-    auto &draft = transaction.edit();
-    draft.setInsertRegion(region);
+    auto &edit = transaction.edit();
+    edit.setInsertRegion(region);
     std::vector<camel::runtime::gc_node_ref_t> ports;
     for (Type *type : stateTypes) {
-        ports.push_back(draft.addPortNode(type, draft.allocateRuntimeSlot(type)));
+        ports.push_back(edit.addPortNode(type, edit.allocateRuntimeSlot(type)));
     }
-    draft.setRegionPorts(region, ports);
+    edit.setRegionPorts(region, ports);
     const std::array<camel::runtime::gc_node_ref_t, 2> compare{
         ports.front(),
         reverse_loop_detail::addInt(transaction, 0)};
-    draft.setRegionResult(
+    edit.setRegionResult(
         region,
         reverse_loop_detail::addOperNode(
             transaction,
             Type::Bool(),
             camel::core::uri::GreaterThanOrEqualInt64,
             compare));
-    draft.setInsertRegion(0);
+    edit.setInsertRegion(0);
 }
 
 } // namespace camel::transforms

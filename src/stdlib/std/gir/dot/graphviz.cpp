@@ -826,7 +826,7 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
     // into it -- the absence is the state, not a missing drawing.
     //
     // A pass that replaces the node a graph returns hands the name on to the node that stands for
-    // its value (src/stdlib/std/cxx/opt/generic/rewrite.cpp#replaceNode), so the removal of a node
+    // its value (src/kernel/runtime/graph_replace.cpp#replaceNode), so the removal of a node
     // no longer leaves a graph that runs but cannot be drawn. A graph that names no exit is a
     // different thing and does happen: the empty tuple and the field access of a static expansion
     // (test/cases/compile/static_expansion) are two, and they run.

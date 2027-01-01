@@ -2679,7 +2679,7 @@ void resolvePlaceForks(GraphDraft &draft) {
 }
 
 DraftInlineResult inlineCallableInDraft(
-    RuntimeGraphDraftSession &session, GraphTransaction &transaction, gc_node_ref_t funcNodeId,
+    GraphTransaction &transaction, gc_node_ref_t funcNodeId, const GraphTransaction *calleeDraft,
     bool asArm) {
     auto &draft = transaction.edit();
     DraftInlineResult result{.callNode = funcNodeId};
@@ -2733,7 +2733,7 @@ DraftInlineResult inlineCallableInDraft(
         return DraftInlineResult{};
     }
 
-    const auto *calleeTransaction = std::as_const(session).tryDraft(calleeGraph);
+    const GraphTransaction *calleeTransaction = calleeDraft;
     const std::vector<gc_node_ref_t> actualInputs =
         orderedFuncActualInputs(transaction, funcNodeId);
     const auto formalNodes = calleeTransaction ? orderedDirectCallFormalNodes(*calleeTransaction)
@@ -3809,4 +3809,12 @@ DraftInlineResult inlineCallableInDraft(
     return result;
 }
 
+DraftInlineResult inlineCallableInDraft(
+    RuntimeGraphDraftSession &session, GraphTransaction &transaction, gc_node_ref_t funcNodeId,
+    bool asArm) {
+    const GCGraph *calleeGraph = transaction.graph().calleeGraphOf(funcNodeId);
+    const GraphTransaction *calleeDraft =
+        calleeGraph != nullptr ? std::as_const(session).tryDraft(calleeGraph) : nullptr;
+    return inlineCallableInDraft(transaction, funcNodeId, calleeDraft, asArm);
+}
 } // namespace camel::runtime

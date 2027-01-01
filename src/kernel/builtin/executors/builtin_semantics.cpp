@@ -327,7 +327,7 @@ void declareBuiltinOperatorFaults() {
     // this table, and `core.arrangeable` hands that answer to whoever may drop, move or
     // recompute a node -- a computation left out of this table is a running the program
     // observes, so `std::opt` keeps it alive with `:op/keep` when a removal takes its last
-    // read (`src/stdlib/std/cxx/opt/generic/rewrite.cpp#isObservedRun`). Integer arithmetic wraps,
+    // read (`src/kernel/runtime/graph_replace.cpp#isObservedRun`). Integer arithmetic wraps,
     // floating-point arithmetic rounds and a comparison only compares; the predicates over a
     // collection walk one and build no value; `pow` of the scalar and complex types is the
     // library call of the same name, which returns inf or NaN outside its domain. Each entry

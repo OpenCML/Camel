@@ -183,11 +183,12 @@ bool simplify(
         }
         auto *ty = draft.header(node)->dataType;
         if (draft.header(inputs[0])->dataType != ty || draft.header(inputs[1])->dataType != ty ||
-            written(inputs[0]) || written(inputs[1]) || !isReplaceable(transaction, node)) {
+            written(inputs[0]) || written(inputs[1]) ||
+            !camel::runtime::isReplaceable(transaction, node)) {
             return false;
         }
         const auto a = inputs[0], b = inputs[1];
-        const auto op = operIdOf(transaction, node);
+        const auto op        = camel::runtime::operIdOf(transaction, node);
         const auto ca = constant<T>(transaction, a, ops, written),
                    cb = constant<T>(transaction, b, ops, written);
         const auto isNeutral = [](const std::optional<T> &c, const std::optional<uint64_t> &n) {
@@ -206,7 +207,7 @@ bool simplify(
         if (replacement == kInvalidNodeRef) {
             return false;
         }
-        replaceNode(transaction, node, replacement);
+        camel::runtime::replaceNode(transaction, node, replacement);
         return true;
     }
 }
@@ -233,10 +234,11 @@ size_t algebraDraft(camel::runtime::GraphTransaction &transaction, bool safeFp, 
         work.pop_front();
         queued[id]    = false;
         const auto *h = draft.header(id);
-        if (!h || !h->dataType || !isPureOper(transaction, id) || written(id)) {
+        if (!h || !h->dataType || !camel::runtime::isPureOper(transaction, id) || written(id)) {
             continue;
         }
-        const Arithmetic *ops = families->match(operIdOf(transaction, id), h->dataType);
+        const Arithmetic *ops =
+            families->match(camel::runtime::operIdOf(transaction, id), h->dataType);
         if (ops == nullptr) {
             continue;
         }

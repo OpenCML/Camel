@@ -22,7 +22,18 @@
  * its body and the unit's instance table names them (design principles 2.2: a top-level generic
  * instance is referenced by name through the environment table, not held by value; 71: a generic
  * function is a subgraph template, one subgraph per concrete call), so the warm shell's reference
- * table names fewer of them. The shell is therefore compared on its nodes, payload words, edges
+ * table names fewer of them. A unit's record carries the generic instances its declared function
+ * graphs reach (the instances the module's own code names; an instance a program asks for belongs
+ * to that program's build), so the read-back still holds every instance a carried graph names; a
+ * cold source build also builds instance graphs that no graph names --
+ * a call the compiler lowers to a kernel builds its instance to answer the type and then names
+ * the kernel -- and generated graphs, which a build makes only as part of the graph that owns
+ * them. Neither is carried by a record, so a hit does not build them: against the warm run a
+ * generic instance (its name carries its type arguments, `array::max<int>`) or a generated graph
+ * (`__g_#__`) may have descriptors only the cold build made, while every descriptor the hit did
+ * build for that name and every declared function graph are still compared. The build with no
+ * cache compiles every unit from source, so no such allowance is made against it. The shell is
+ * therefore compared on its nodes, payload words, edges
  * and static slots and on its emitted nodes, with the cold shell allowed the extra references,
  * and on its bytes whenever the two name the same number of references: a cold compile makes a
  * placeholder port for each value it captures from a unit's top graph -- for the rule module the
@@ -232,9 +243,13 @@ function runUnit(unit, dir, noCache = false) {
 /**
  * What a comparison run built against the cold run: for every other graph name the descriptor
  * sets are equal; for the entry program's shell the shell rule, or the whole descriptor when
- * `equalShell` is set (the build with no cache).
+ * `equalShell` is set (the build with no cache). With `coldOnlyInstances` set, a generic
+ * instance or generated graph may have descriptors only the cold build made: a record carries the
+ * instances its graphs name, not the ones a source build made at a call that names none of them,
+ * and a generated graph is the one its owner builds. Every descriptor the warm run built for
+ * such a name still has to be one the cold build made for it.
  */
-function differencesAgainst(coldGraphs, otherGraphs, equalShell) {
+function differencesAgainst(coldGraphs, otherGraphs, equalShell, coldOnlyInstances = false) {
     const coldByName = descriptorsByName(coldGraphs)
     const otherByName = descriptorsByName(otherGraphs)
     const names = [...new Set([...coldByName.keys(), ...otherByName.keys()])].sort()
@@ -255,9 +270,20 @@ function differencesAgainst(coldGraphs, otherGraphs, equalShell) {
         }
         const c = [...(coldByName.get(name) ?? [])].sort()
         const o = [...(otherByName.get(name) ?? [])].sort()
-        if (JSON.stringify(c) !== JSON.stringify(o)) {
-            bad.push({ name, cold: c, other: o })
+        if (JSON.stringify(c) === JSON.stringify(o)) {
+            continue
         }
+        if (coldOnlyInstances && (name.includes('<') || name === '__g_#__')) {
+            // A generic instance is one graph of its name and a generated graph is compared as a
+            // set: every one the hit built has to be a descriptor the cold build gave that name,
+            // and a descriptor only the cold build made (an instance no graph names, or a
+            // generated graph of one) is not a loss.
+            const coldSet = new Set(c)
+            if (o.every((descriptor) => coldSet.has(descriptor))) {
+                continue
+            }
+        }
+        bad.push({ name, cold: c, other: o })
     }
     return bad
 }
@@ -287,7 +313,10 @@ for (const unit of UNITS) {
     const warmGraphs = graphsOf(warm.stderr ?? '')
     const uncachedGraphs = graphsOf(uncached.stderr ?? '')
     const bad = [
-        ...differencesAgainst(coldGraphs, warmGraphs, false).map((one) => ({ ...one, label: 'warm' })),
+        ...differencesAgainst(coldGraphs, warmGraphs, false, true).map((one) => ({
+            ...one,
+            label: 'warm',
+        })),
         ...differencesAgainst(coldGraphs, uncachedGraphs, true).map((one) => ({
             ...one,
             label: 'no-cache',

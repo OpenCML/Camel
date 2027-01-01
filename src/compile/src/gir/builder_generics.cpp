@@ -3260,6 +3260,19 @@ bool Builder::rejectVarFunctionArgument(
     return false;
 }
 
+Type *Builder::recordedType(Type *recorded, const Type *publishedValue) {
+    // The record is the checker's type: its clauses are the ones the program wrote, and a
+    // function type it states with no clause is one the checker wrote no clause for. The value
+    // the type is read for states what the builder published at that position (the actual
+    // argument's type, the settled instance's signature); the open positions take those
+    // clauses, as the binding path that reads the actual type has always done. A position the
+    // published value leaves open stays open. The record's own type is never changed.
+    if (recorded == nullptr || publishedValue == nullptr) {
+        return recorded;
+    }
+    return fillOpenResources(recorded, publishedValue);
+}
+
 compile_graph_ptr_t Builder::resolveGenericCall(
     const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
     std::vector<Argument> &normInputs, type_vec_t &withTypes, type_vec_t &normTypes,
@@ -3698,25 +3711,100 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             paramName,
             shown);
     };
-    // 1. Each variable takes the type found at its first binding position. An argument that is
-    // not of the form of a `T?` / `T!` parameter enters it (design principles 3.7), so it
-    // binds the variables of the payload: `or_zero(5, 0)` with `x: T?` gives
-    // `T = int`. `null` binds nothing.
-    //
-    // The positions whose argument has a named type come first, and the ones whose argument is
-    // an unnamed struct second (isUnnamedStructArgument), as a call binds the signature's
-    // variables: a `T?` payload and a variable that a later named argument determines are bound
-    // the same way whichever of the two comes first in the signature.
-    // The explicit type arguments of the call are the first bindings: the signature was
-    // substituted with them above, so the positions that mention them no longer hold a variable
-    // and nothing below can give a different type to the same name.
-    type_bindings_t bindings = explicitTypes;
-    boundSoFar               = &bindings;
-    // Whether the argument at `i` is a literal written there — a number, a composite literal, or
-    // an expression of literals only that folds to one. A literal's own type is the default its
-    // kind has (design principles 7.1): the type of the position it is passed to is what it
-    // takes, so the position has its say before the literal is bound. A name is a value of its
-    // type, even when a `let` bound it to a constant, and keeps it: a value is not converted.
+    // The call's checker record. Where the record selected this declaration and kept the checked
+    // copy of the instance, the identity it states is what the instance is built from: the whole
+    // bindings the copy walk bound (the resolver's, the enclosing instance's and the hidden
+    // callable-template bindings), the tuples its receiver parameters' generic function values
+    // take, and the key and concrete type the copy is kept under. The binding plan below is kept
+    // for a call whose record states no copy (a resource-generic template, a form the checker
+    // leaves the builder to check), and a round the record has no answer for.
+    const GCT::TypedTree::TypedNode *const callTyped =
+        call != nullptr ? typedRecordOf(call) : nullptr;
+    const GCT::TypedTree::ResolutionRecord *const recorded =
+        callTyped != nullptr ? callTyped->resolution.get() : nullptr;
+    // The declaration the record names: the template when the candidate carried one, else its
+    // node (a native generic keeps the node, and a written signature alone does not name one
+    // declaration among two that write the same types).
+    const bool recordedTemplate =
+        recorded != nullptr &&
+        recorded->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
+        (recorded->selectedTemplate != nullptr
+             ? recorded->selectedTemplate == tmpl->decl.get()
+             : recorded->selectedNode != nullptr && recorded->selectedNode == tmpl->func);
+    // A node of a static expansion is walked once per round and the record keeps each round's
+    // answer by its round path; the record's own bindings, key, type and copy are the last round
+    // walked. A round's answer carries the bindings that round checked with and the copy it made.
+    const GCT::TypedTree::TypeOfRoundPath &roundPath                   = sharedRoundPath();
+    const GCT::TypedTree::ResolutionRecord::RoundAnswer *recordedRound = nullptr;
+    if (recorded != nullptr && !roundPath.empty()) {
+        if (const auto found = recorded->rounds.find(roundPath); found != recorded->rounds.end()) {
+            recordedRound = &found->second;
+        }
+    }
+    // The record answers this walk: the walk is outside every round and the record is not a
+    // round's, or the round the walk is in is on the record.
+    const bool recordedHere = recordedTemplate && (roundPath.empty() ? recorded->rounds.empty()
+                                                                     : recordedRound != nullptr);
+    // The checker's copy of the instance. A resource-generic template's record names the
+    // declaration's body (the checker checks that body once; the builder makes the per-resource
+    // instance), and a call without a key has no copy; only a key with a body, or a round's copy
+    // of an ordinary template, is the instance the checker checked.
+    const bool resourceTemplate =
+        tmpl->decl != nullptr && camel::compile::isResourceGenericTemplate(*tmpl->decl);
+    const GCT::Node *recordedBody = nullptr;
+    if (recordedHere && !resourceTemplate) {
+        recordedBody = recordedRound != nullptr
+                           ? recordedRound->checkedBody
+                           : (recorded->instanceKey.empty() ? nullptr : recorded->checkedBody);
+    }
+    // A record that names a copy for this walk names the instance the builder builds: the key
+    // and concrete type it is kept under. A copy of a template with no type variable (only
+    // `constas` or `with` parameters) has no bindings: its key alone names it. A record that
+    // carries the copy but not its identity does not say which instance the checker checked, and
+    // the builder does not bind the declaration again and choose another instance: that is the
+    // compiler's own error.
+    const bool hasCopyIdentity =
+        recordedHere && recordedBody != nullptr &&
+        (recordedRound != nullptr
+             ? !recordedRound->copyKey.empty() && recordedRound->copyType != nullptr
+             : !recorded->instanceKey.empty() && recorded->instanceType != nullptr);
+    if (recordedHere && recordedBody != nullptr && !hasCopyIdentity) {
+        reportInternalError(
+            call,
+            std::format(
+                "the checker's record of the generic call to '{}' names a checked copy of the "
+                "instance without the identity it was checked at",
+                tmpl->name));
+    }
+    // The bindings the walk that made the copy bound, whole; an instance with no type variable
+    // has none, and the builder takes them as the record states them.
+    const type_bindings_t *recordedBindings =
+        hasCopyIdentity
+            ? (recordedRound != nullptr ? &recordedRound->copyBindings : &recorded->copyBindings)
+            : nullptr;
+    const bool recordedBindingsUsed                        = recordedBindings != nullptr;
+    type_bindings_t bindings                               = explicitTypes;
+    boundSoFar                                             = &bindings;
+    const std::function<bool(Type *, Type *)> bindEntering = [&](Type *pattern, Type *actual) {
+        type_bindings_t attempt = bindings;
+        if (bindTypeVars(pattern, actual, attempt)) {
+            bindings = std::move(attempt);
+            return true;
+        }
+        TupleType *tagged = asTagged(pattern);
+        if (tagged == nullptr) {
+            return false;
+        }
+        if (tagged->isNullable() && actual->code() == TypeCode::Void) {
+            return true;
+        }
+        return bindEntering(tagged->payloadType(), actual);
+    };
+    // Whether the argument at `i` is a literal written there — a number, a composite literal, or an
+    // expression of literals only that folds to one. A literal's own type is the default its kind
+    // has (design principles 7.1): the type of the position it is passed to is what it takes, so
+    // the position has its say before the literal is bound. A name is a value of its type, even
+    // when a `let` bound it to a constant, and keeps it: a value is not converted.
     const auto literalArgument = [&](size_t i) {
         const GCT::node_ptr_t &expr = inputAt(i).expr;
         if (expr == nullptr) {
@@ -3737,123 +3825,152 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         const TypeCode code = expr->data()->type()->code();
         return code != TypeCode::Ref && code != TypeCode::Void;
     };
-    const std::function<bool(Type *, Type *)> bindEntering = [&](Type *pattern, Type *actual) {
-        type_bindings_t attempt = bindings;
-        if (bindTypeVars(pattern, actual, attempt)) {
-            bindings = std::move(attempt);
-            return true;
-        }
-        TupleType *tagged = asTagged(pattern);
-        if (tagged == nullptr) {
-            return false;
-        }
-        if (tagged->isNullable() && actual->code() == TypeCode::Void) {
-            return true;
-        }
-        return bindEntering(tagged->payloadType(), actual);
-    };
-    // 1. The arguments that have a type of their own bind the variables they mention first, as
-    // they always have: what a value says about a variable stands, and the position a call stands
-    // in never converts it (design principles 7.1). A literal argument is left to the position.
-    //
-    // A parameter whose type holds a type function of one of its own variables states a type only
-    // once that variable is bound: `f: (acc: U, item: FoldItem<T>) => U` cannot be compared with a
-    // function value until `T` is, since the position the value has to fit is the type the function
-    // computes (design principles 7.6). The call's `with` arguments stand before the ordinary ones,
-    // so that position is met before the argument that says what its `T` is, and binding in the
-    // order the parameters are written would read it as an argument that does not fit. It is
-    // therefore tried again after the arguments have bound what they say (step 4): a position that
-    // binds nothing there is the rejection it was -- the order says which argument a variable comes
-    // from, never whether a position binds.
-    const auto rejectPosition = [&](size_t i) {
-        std::string note;
-        reject(describe(i, &note) + " needs a type of that form to bind its type variables" + note);
-    };
-    // The positions whose parameter holds a type function of one of its variables, met before the
-    // argument that binds it: the variables their other positions state bind when they are met,
-    // and the position is tried again, below, once the arguments have said what the variables of
-    // the type function are (the array or range the call reduces, and then the literals).
-    std::vector<size_t> waitsForComputedType;
-    for (int pass = 0; pass < 2; ++pass) {
+    if (recordedBindingsUsed) {
+        bindings = *recordedBindings;
+        // The arguments are still unified against the positions so two values that write different
+        // resources are recorded and reported by this build: the record names the selected
+        // declaration and its instance, and the conflict between the two values is this build's
+        // report. The unification starts as the binding plan does and writes only a scratch copy:
+        // the bindings the instance is built from stay the record's, and a conflict it records is
+        // kept for the report.
+        type_bindings_t probe = explicitTypes;
         for (size_t i = 0; i < withCount + normCount; ++i) {
-            if (waiting[i] || literalArgument(i) ||
-                isUnnamedStructArgument(actualAt(i)) != (pass == 1)) {
-                continue;
+            if (!waiting[i] && !literalArgument(i)) {
+                unifyTypeVars(patternAt(i), bindingActualAt(i), probe);
             }
-            if (bindEntering(patternAt(i), bindingActualAt(i))) {
-                continue;
-            }
-            if (containsTypeCall(patternAt(i))) {
-                // A parameter that states a type function of a variable (`FoldItem<T>`) is
-                // compared only once that variable is bound, but the positions beside the type
-                // function state variables of their own (`f`'s `acc: U`), and this position is
-                // the first one that says what they are: the call binds its `with` positions in
-                // the declaration's order. Bind what the pattern states with the argument now,
-                // and leave the type function to the retry below.
-                Type *actual = bindingActualAt(i);
-                if (actual != nullptr && !containsTypeVar(actual) && !containsTypeCall(actual) &&
-                    !GCT::hasTypeOfPlaceholder(actual)) {
-                    bindTypeVars(patternAt(i), actual, bindings);
+        }
+        if (expectedResult != nullptr && expectedResult->code() != TypeCode::Void &&
+            signature->hasExitType()) {
+            unifyTypeVars(
+                substituteExtentValues(signature->exitType(), extents),
+                expectedResult,
+                probe);
+        }
+    }
+    if (!recordedBindingsUsed) {
+        // 1. Each variable takes the type found at its first binding position. An argument that is
+        // not of the form of a `T?` / `T!` parameter enters it (design principles 3.7), so it
+        // binds the variables of the payload: `or_zero(5, 0)` with `x: T?` gives
+        // `T = int`. `null` binds nothing.
+        //
+        // The positions whose argument has a named type come first, and the ones whose argument is
+        // an unnamed struct second (isUnnamedStructArgument), as a call binds the signature's
+        // variables: a `T?` payload and a variable that a later named argument determines are bound
+        // the same way whichever of the two comes first in the signature.
+        // The explicit type arguments of the call are the first bindings: the signature was
+        // substituted with them above, so the positions that mention them no longer hold a variable
+        // and nothing below can give a different type to the same name.
+        // 1. The arguments that have a type of their own bind the variables they mention first, as
+        // they always have: what a value says about a variable stands, and the position a call
+        // stands in never converts it (design principles 7.1). A literal argument is left to the
+        // position.
+        //
+        // A parameter whose type holds a type function of one of its own variables states a type
+        // only once that variable is bound: `f: (acc: U, item: FoldItem<T>) => U` cannot be
+        // compared with a function value until `T` is, since the position the value has to fit is
+        // the type the function computes (design principles 7.6). The call's `with` arguments stand
+        // before the ordinary ones, so that position is met before the argument that says what its
+        // `T` is, and binding in the order the parameters are written would read it as an argument
+        // that does not fit. It is therefore tried again after the arguments have bound what they
+        // say (step 4): a position that binds nothing there is the rejection it was -- the order
+        // says which argument a variable comes from, never whether a position binds.
+        const auto rejectPosition = [&](size_t i) {
+            std::string note;
+            reject(
+                describe(i, &note) + " needs a type of that form to bind its type variables" +
+                note);
+        };
+        // The positions whose parameter holds a type function of one of its variables, met before
+        // the argument that binds it: the variables their other positions state bind when they are
+        // met, and the position is tried again, below, once the arguments have said what the
+        // variables of the type function are (the array or range the call reduces, and then the
+        // literals).
+        std::vector<size_t> waitsForComputedType;
+        for (int pass = 0; pass < 2; ++pass) {
+            for (size_t i = 0; i < withCount + normCount; ++i) {
+                if (waiting[i] || literalArgument(i) ||
+                    isUnnamedStructArgument(actualAt(i)) != (pass == 1)) {
+                    continue;
                 }
-                waitsForComputedType.push_back(i);
-                continue;
-            }
-            rejectPosition(i);
-        }
-    }
-    // 2. A variable that its first binding position left open (the argument there is `null`, or a
-    // generic function that is still waiting) takes the type found at any other value occurrence:
-    // the constraints of all arguments are collected before any is held to its parameter.
-    for (size_t i = 0; i < withCount + normCount; ++i) {
-        if (!waiting[i] && !literalArgument(i)) {
-            unifyTypeVars(patternAt(i), bindingActualAt(i), bindings);
-        }
-    }
-    // 3. The callee's result type aligned with the type of the position the call stands in solves
-    // every variable it mentions (design principles 7.1, 7.5; the rule on
-    // `expected-type-through-literals-and-calls`): not only a variable that appears in the result
-    // alone, and not only one no value argument mentions. It stands before the literals, which
-    // take the type it gives them: `keep([1.0, 2.0], 2)` in an `f32[]` position is `T = f32` and
-    // the array is an `f32[]`, each element converted once from the value written, and a value
-    // that already has a type is the type error it was (an `f64` value in an `f32` position).
-    //
-    // A `void` position is the absence of a requirement, not one: a value written where nothing is
-    // wanted is discarded (`let x = <call>`), and it solves no variable — otherwise a
-    // result-only variable would be solved to `void` and the call would be an instance of `void`.
-    if (expectedResult != nullptr && expectedResult->code() != TypeCode::Void &&
-        signature->hasExitType()) {
-        unifyTypeVars(
-            substituteExtentValues(signature->exitType(), extents),
-            expectedResult,
-            bindings);
-    }
-    // 4. The literals: what they are written as fills a variable nothing else fixed and does not
-    // override the type the position gave it. The ordinary arguments' literals stand first: the
-    // array or range a call reduces is one of them, and what it says about the container is what
-    // the computed-type parameters are waiting for. The `with` arguments' literals come after the
-    // positions that read a value's own type, so a literal written for an accumulator takes the
-    // type the function value states for it (`0` in `fold<f, 0>` is the `float` `f` adds in).
-    const auto retryComputedType = [&](bool rejectIfStillWaiting) {
-        for (const size_t i : waitsForComputedType) {
-            if (!bindEntering(patternAt(i), bindingActualAt(i)) && rejectIfStillWaiting) {
+                if (bindEntering(patternAt(i), bindingActualAt(i))) {
+                    continue;
+                }
+                if (containsTypeCall(patternAt(i))) {
+                    // A parameter that states a type function of a variable (`FoldItem<T>`) is
+                    // compared only once that variable is bound, but the positions beside the type
+                    // function state variables of their own (`f`'s `acc: U`), and this position is
+                    // the first one that says what they are: the call binds its `with` positions in
+                    // the declaration's order. Bind what the pattern states with the argument now,
+                    // and leave the type function to the retry below.
+                    Type *actual = bindingActualAt(i);
+                    if (actual != nullptr && !containsTypeVar(actual) &&
+                        !containsTypeCall(actual) && !GCT::hasTypeOfPlaceholder(actual)) {
+                        bindTypeVars(patternAt(i), actual, bindings);
+                    }
+                    waitsForComputedType.push_back(i);
+                    continue;
+                }
                 rejectPosition(i);
             }
         }
-    };
-    const auto bindLiterals = [&](bool withPositions) {
+        // 2. A variable that its first binding position left open (the argument there is `null`, or
+        // a generic function that is still waiting) takes the type found at any other value
+        // occurrence: the constraints of all arguments are collected before any is held to its
+        // parameter.
         for (size_t i = 0; i < withCount + normCount; ++i) {
-            if (waiting[i] || !literalArgument(i) || (i < withCount) != withPositions) {
-                continue;
-            }
-            if (!bindEntering(patternAt(i), bindingActualAt(i))) {
-                rejectPosition(i);
+            if (!waiting[i] && !literalArgument(i)) {
+                unifyTypeVars(patternAt(i), bindingActualAt(i), bindings);
             }
         }
-    };
-    bindLiterals(false);
-    retryComputedType(false);
-    bindLiterals(true);
-    retryComputedType(true);
+        // 3. The callee's result type aligned with the type of the position the call stands in
+        // solves every variable it mentions (design principles 7.1, 7.5; the rule on
+        // `expected-type-through-literals-and-calls`): not only a variable that appears in the
+        // result alone, and not only one no value argument mentions. It stands before the literals,
+        // which take the type it gives them: `keep([1.0, 2.0], 2)` in an `f32[]` position is `T =
+        // f32` and the array is an `f32[]`, each element converted once from the value written, and
+        // a value that already has a type is the type error it was (an `f64` value in an `f32`
+        // position).
+        //
+        // A `void` position is the absence of a requirement, not one: a value written where nothing
+        // is wanted is discarded (`let x = <call>`), and it solves no variable — otherwise a
+        // result-only variable would be solved to `void` and the call would be an instance of
+        // `void`.
+        if (expectedResult != nullptr && expectedResult->code() != TypeCode::Void &&
+            signature->hasExitType()) {
+            unifyTypeVars(
+                substituteExtentValues(signature->exitType(), extents),
+                expectedResult,
+                bindings);
+        }
+        // 4. The literals: what they are written as fills a variable nothing else fixed and does
+        // not override the type the position gave it. The ordinary arguments' literals stand first:
+        // the array or range a call reduces is one of them, and what it says about the container is
+        // what the computed-type parameters are waiting for. The `with` arguments' literals come
+        // after the positions that read a value's own type, so a literal written for an accumulator
+        // takes the type the function value states for it (`0` in `fold<f, 0>` is the `float` `f`
+        // adds in).
+        const auto retryComputedType = [&](bool rejectIfStillWaiting) {
+            for (const size_t i : waitsForComputedType) {
+                if (!bindEntering(patternAt(i), bindingActualAt(i)) && rejectIfStillWaiting) {
+                    rejectPosition(i);
+                }
+            }
+        };
+        const auto bindLiterals = [&](bool withPositions) {
+            for (size_t i = 0; i < withCount + normCount; ++i) {
+                if (waiting[i] || !literalArgument(i) || (i < withCount) != withPositions) {
+                    continue;
+                }
+                if (!bindEntering(patternAt(i), bindingActualAt(i))) {
+                    rejectPosition(i);
+                }
+            }
+        };
+        bindLiterals(false);
+        retryComputedType(false);
+        bindLiterals(true);
+        retryComputedType(true);
+    }
     // A receiver parameter whose type is itself a generic function type (`p: Pass`): the
     // receiver's overall type arguments give that type a concrete function type (`Pass` at `F`
     // is `(f: F) => F!`), but the parameter does not carry that function type. It carries the
@@ -4129,7 +4246,22 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                 continue;
             }
         }
+        // The record's binding states the resources the checker measured for the variable; an
+        // argument whose type is the same in every part but its resources is the pair the resource
+        // conflict report judges, not the argument's fit. The unification above recorded that
+        // conflict with the two values, so the argument stands as its own type here.
+        if (recordedBindingsUsed && actualAt(i) != nullptr &&
+            typeEqualsIgnoringResources(wanted, actualAt(i))) {
+            continue;
+        }
         std::string note;
+        // The record fit against the checker's bindings may ask for the receiver with its tag
+        // taken apart, which is the pipe's other reading (design principles 3.6). Let the pipe
+        // try that reading before this refusal is reported; outside an asked pipe this is a
+        // no-op and the refusal stays the call's.
+        if (recordedBindingsUsed) {
+            yieldToPipe(call);
+        }
         reject(
             std::format(
                 "{} is '{}' here ({})",
@@ -4250,7 +4382,35 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             declaredWithCount + at);
     }
     for (auto &entry : valueBindings) {
+        // The checker's copy record states these value bindings too; the walk keeps one entry per
+        // name, the record's when it has one.
+        if (camel::core::type::findTypeBinding(bindings, entry.first) != nullptr) {
+            continue;
+        }
         bindings.push_back(std::move(entry));
+    }
+    // The instance the record names. Its key, its concrete type, the bindings it was checked at
+    // and the tuples of its receiver parameters are the checker's: the builder builds that copy
+    // instead of computing its own key and asking the checker for another, and it does not fit
+    // the declaration again to decide which instance the copy answers. A round's answer states
+    // its own copy and identity (the record's own are the last round's).
+    const bool hasRecordedInstance = recordedBindingsUsed && recordedBody != nullptr;
+    RecordedInstance recordedInstance;
+    if (hasRecordedInstance) {
+        recordedInstance.body = recordedBody;
+        if (recordedRound == nullptr) {
+            recordedInstance.key  = recorded->instanceKey;
+            recordedInstance.type = recorded->instanceType != nullptr
+                                        ? tt::as_ptr<FunctionType>(recorded->instanceType)
+                                        : nullptr;
+            recordedInstance.genericOverrides = recorded->copyGenericOverrides;
+        } else {
+            recordedInstance.key  = recordedRound->copyKey;
+            recordedInstance.type = recordedRound->copyType != nullptr
+                                        ? tt::as_ptr<FunctionType>(recordedRound->copyType)
+                                        : nullptr;
+            recordedInstance.genericOverrides = recordedRound->copyGenericOverrides;
+        }
     }
     return instantiateGeneric(
         tmpl,
@@ -4258,7 +4418,8 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         extents,
         constas,
         call,
-        genericValueParameters.empty() ? nullptr : &genericValueParameters);
+        genericValueParameters.empty() ? nullptr : &genericValueParameters,
+        hasRecordedInstance ? &recordedInstance : nullptr);
 }
 
 void Builder::settleGenericOperatorArguments(
@@ -4930,7 +5091,8 @@ GCT::node_ptr_t Builder::typedRestFunction(
 compile_graph_ptr_t Builder::instantiateGeneric(
     const generic_template_ptr_t &tmpl, const type_bindings_t &callBindings,
     const ExtentValues &extents, const ConstasValues &constas, const GCT::node_ptr_t &call,
-    const std::vector<GenericValueParameter> *genericValueParameters) {
+    const std::vector<GenericValueParameter> *genericValueParameters,
+    const RecordedInstance *recordedInstance) {
     ExpectedValueScope instanceScope(expectedValueType_, nullptr);
     // A predicate instance a guard reads is an answer folded into the graph that asked, not a
     // graph the program holds: it is built detached like a declaration check's helper.
@@ -4977,21 +5139,39 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             bindings.push_back(binding);
         }
     }
+    // The tuples a receiver parameter's generic function value takes in this instance: the
+    // checker's own when its copy is the instance, else the builder's reading of the passed
+    // value. The checker's tuples are part of the instance's identity; the builder takes them
+    // from the record instead of deriving the same values again.
+    const std::vector<std::pair<std::string, Type *>> *recordedOverrides =
+        recordedInstance != nullptr && !recordedInstance->genericOverrides.empty()
+            ? &recordedInstance->genericOverrides
+            : nullptr;
+    const auto valueOverrides = [&]() {
+        if (recordedOverrides != nullptr) {
+            return *recordedOverrides;
+        }
+        std::vector<std::pair<std::string, Type *>> overrides;
+        if (genericValueParameters != nullptr) {
+            overrides.reserve(genericValueParameters->size());
+            for (const GenericValueParameter &parameter : *genericValueParameters) {
+                overrides.emplace_back(parameter.name, parameter.parameterType);
+            }
+        }
+        return overrides;
+    };
     // All routes (inferred calls, function values and::<T>) enforce the same type rules.
     Type *concrete =
         substituteExtentValues(substituteFunctionType(tmpl->funcType, bindings), extents);
-    if (genericValueParameters != nullptr && !genericValueParameters->empty()) {
+    if (recordedOverrides != nullptr ||
+        (genericValueParameters != nullptr && !genericValueParameters->empty())) {
         // A receiver whose parameter is a generic function type: the parameter takes the tuple
         // of the passed template's bound `with` argument types in this instance. The hidden
         // binding the call added carries the template's identity in the key; the tuple is what
         // the checked copy and the graph of the instance both have at that position.
-        std::vector<std::pair<std::string, Type *>> overrides;
-        overrides.reserve(genericValueParameters->size());
-        for (const GenericValueParameter &parameter : *genericValueParameters) {
-            overrides.emplace_back(parameter.name, parameter.parameterType);
-        }
-        concrete =
-            withConcreteGenericValueParameters(tt::as_ptr<FunctionType>(concrete), overrides);
+        concrete = withConcreteGenericValueParameters(
+            tt::as_ptr<FunctionType>(concrete),
+            valueOverrides());
     }
     if (TupleType *repeated = findRepeatedMark(concrete)) {
         diags_->of(SemanticDiag::TaggedTypeNesting)
@@ -5427,7 +5607,47 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         genericCalleeAllowed_ = false;
         lastSyncedNode_       = {};
 
-        FunctionType *funcType = instantiateFunctionType(tmpl->funcType, bindings, &extents);
+        // The builder's own substitution of the template's signature at the call's bindings. A
+        // record's type is the checker's; a function type it writes with no clause takes the
+        // clause this concrete type carries at that position (the one published from the actual
+        // argument's value), so the instance made from the record and the one made from the
+        // bindings alone have the same signature. The read goes through `recordedType`. The
+        // checker's type is the record's: the changes below are made to a signature of this
+        // instance, never to the one the record holds.
+        FunctionType *concreteType = instantiateFunctionType(tmpl->funcType, bindings, &extents);
+        // The record's type is the instance's signature: the declaration's type at the bindings,
+        // with no `constas` parameter (a compile-time value, not a port) and the receiver's
+        // generic-function parameters already concrete. A disagreement between it and the
+        // signature the bindings make is the compiler's own error, not a reason to build another
+        // instance. The record carries the resources the checker inferred for the declaration (a
+        // clause the declaration did not write is its inferred `pure`), while the bindings alone
+        // leave an unwritten clause open: the two agree in their types and parameters, and the
+        // record's own clause is the one the instance carries.
+        if (recordedInstance != nullptr && recordedInstance->type != nullptr) {
+            FunctionType *bindingsType = concreteType;
+            if (recordedOverrides != nullptr ||
+                (genericValueParameters != nullptr && !genericValueParameters->empty())) {
+                bindingsType = withConcreteGenericValueParameters(bindingsType, valueOverrides());
+            }
+            if (!camel::core::type::typeEqualsIgnoringResources(
+                    recordedInstance->type,
+                    bindingsType)) {
+                reportInternalError(
+                    call,
+                    std::format(
+                        "the checker's record of the instance of '{}' gives the type '{}' while "
+                        "the bindings it states make '{}'",
+                        tmpl->name,
+                        recordedInstance->type->toString(),
+                        bindingsType->toString()));
+            }
+        }
+        const bool fromRecordedType =
+            recordedInstance != nullptr && recordedInstance->type != nullptr;
+        FunctionType *funcType =
+            fromRecordedType
+                ? tt::as_ptr<FunctionType>(recordedType(recordedInstance->type, concreteType))
+                : concreteType;
         if (const StaticErrorType *failure = findStaticErrorType(funcType); failure != nullptr) {
             // The signature the call gives the declaration is a type expression that failed
             // (reference/types.cn.md 8.3): the call is the application that reached it.
@@ -5441,7 +5661,11 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             if (Type *resolved =
                     resolveConstasValueApplications(funcType->exitType(), constas, tmpl->func);
                 resolved != funcType->exitType()) {
-                static_cast<OpenFunctionType *>(funcType)->setExitType(resolved);
+                if (fromRecordedType) {
+                    funcType = funcType->withExitType(resolved);
+                } else {
+                    static_cast<OpenFunctionType *>(funcType)->setExitType(resolved);
+                }
             }
         }
         // The instance is one per set of resources the call gives its parameters, and its own
@@ -5457,20 +5681,22 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         // promise the source never made. The check reports it instead (`checkInferredResources`).
         camel::core::sem::ResourceSignature adopted;
         funcType = adoptCallbackClauses(funcType, bindings, &adopted);
-        if (genericValueParameters != nullptr && !genericValueParameters->empty()) {
-            std::vector<std::pair<std::string, Type *>> overrides;
-            overrides.reserve(genericValueParameters->size());
-            for (const GenericValueParameter &parameter : *genericValueParameters) {
-                overrides.emplace_back(parameter.name, parameter.parameterType);
-            }
-            funcType =
-                withConcreteGenericValueParameters(tt::as_ptr<FunctionType>(funcType), overrides);
+        if (recordedOverrides != nullptr ||
+            (genericValueParameters != nullptr && !genericValueParameters->empty())) {
+            funcType = withConcreteGenericValueParameters(
+                tt::as_ptr<FunctionType>(funcType),
+                valueOverrides());
         }
         if (adopted.mode == camel::core::sem::ResourceSignature::Mode::Concrete &&
             funcType->resources().mode == camel::core::sem::ResourceSignature::Mode::Concrete &&
             !funcType->resources().pure()) {
-            static_cast<OpenFunctionType *>(funcType)->setResources(
-                camel::core::sem::both(funcType->resources(), adopted));
+            const camel::core::sem::ResourceSignature resources =
+                camel::core::sem::both(funcType->resources(), adopted);
+            if (fromRecordedType) {
+                funcType = funcType->withResources(resources);
+            } else {
+                static_cast<OpenFunctionType *>(funcType)->setResources(resources);
+            }
         }
         const auto graphId          = context_->graphIds().allocate();
         // A template written at the top level is a top-level template: its instances are top-level
@@ -5627,13 +5853,57 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             }
         }
         GuardValueScope bodyGuardScope(*this, std::move(bodyGuardValues));
-        const std::string bodyKey = instanceKeyOf(tmpl, bindings, &constas);
+        const GCT::Node *recordedCopy =
+            recordedInstance != nullptr ? recordedInstance->body : nullptr;
+        std::string bodyKey;
+        if (recordedInstance != nullptr && !recordedInstance->key.empty()) {
+            // The record's identity is the bindings it states: a function value's resource clause
+            // is published only when the builder has built that value's graph, which can be after
+            // the checker walked this call. The key the walk wrote then names the instance with the
+            // clause still open, while the bindings the record carries name the instance the call
+            // actually asks for; the builder reads the key from those bindings, so one identity
+            // names one copy (the copy the checker made at the open clause is not this identity's).
+            const std::string identity = instanceKeyOf(tmpl, bindings, &constas);
+            bodyKey                    = identity.empty() ? recordedInstance->key : identity;
+            if (bodyKey != recordedInstance->key) {
+                recordedCopy = nullptr;
+            }
+        } else if (recordedCopy != nullptr) {
+            // A round's copy: the record keeps one key, for the last round it walked, and the
+            // copy is in the instance table under the key that round made it with. The key the
+            // record names for the round is read from the table, not computed again.
+            const GCT::Tree *copyTree = GCT::Tree::of(recordedCopy);
+            if (camel::compile::typecheck::GenericsState *state = existingGenerics();
+                state != nullptr && copyTree != nullptr) {
+                if (const auto *entry =
+                        state->table.findByBody(copyTree, copyTree->idOf(recordedCopy));
+                    entry != nullptr && entry->bodyTree == copyTree &&
+                    entry->body == recordedCopy) {
+                    bodyKey = entry->key.text;
+                }
+            }
+            if (bodyKey.empty()) {
+                // The record names a copy the instance table does not hold: no key to read, so
+                // the call is built the way one without a checked copy is.
+                recordedCopy = nullptr;
+            }
+        }
+        if (bodyKey.empty()) {
+            bodyKey = instanceKeyOf(tmpl, bindings, &constas);
+        }
         // The declaration's own check graph is built from the declaration's body node; a helper
         // instance uses the checked copy the checker made for its key and reads through its record.
+        // An instance the call's record names is that copy: the builder does not ask the checker
+        // for another one.
         GCT::node_ptr_t bodyFunction = tmpl->func;
         std::optional<InstanceReadScope> instanceRead;
         if (!checkRoot) {
-            bodyFunction = typedInstanceFunction(tmpl, funcType, typeBindings_, bodyKey, &constas);
+            if (recordedCopy != nullptr) {
+                bodyFunction = const_cast<GCT::Node *>(recordedCopy);
+            } else {
+                bodyFunction =
+                    typedInstanceFunction(tmpl, funcType, typeBindings_, bodyKey, &constas);
+            }
             instanceRead.emplace(*this, bodyKey);
         }
         // The rounds a body's private records are keyed by belong to the body: an instance is

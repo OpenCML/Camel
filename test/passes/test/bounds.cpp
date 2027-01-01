@@ -121,7 +121,7 @@ const Function *BoundsFlipTestPass::apply(const camel::runtime::Program *program
             }
             const gc_node_ref_t read = draft.addOperNode(Type::Void(), nullptr, kReadUri);
             draft.setNormInputs(read, std::span<const gc_node_ref_t>(inputs.begin(), inputs.size()));
-            camel::passes::generic::replaceNode(transaction, print, read);
+            camel::runtime::replaceNode(transaction, print, read);
             ++flipped;
         }
     }

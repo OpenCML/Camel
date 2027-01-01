@@ -190,7 +190,7 @@ class Reader {
     explicit Reader(std::string_view bytes, std::string_view context = {})
         : bytes_(bytes), context_(context) {}
 
-    std::string_view fixed(std::size_t count, const char *what) {
+    std::string_view fixed(std::size_t count, std::string_view what) {
         if (bytes_.size() - at_ < count) {
             fail(std::format("{} ends before {}", context_, what));
         }
@@ -199,16 +199,16 @@ class Reader {
         return out;
     }
 
-    std::uint8_t u8(const char *what) { return static_cast<std::uint8_t>(fixed(1, what)[0]); }
+    std::uint8_t u8(std::string_view what) { return static_cast<std::uint8_t>(fixed(1, what)[0]); }
 
-    std::uint16_t u16(const char *what) {
+    std::uint16_t u16(std::string_view what) {
         const std::string_view bytes = fixed(2, what);
         return static_cast<std::uint16_t>(
             static_cast<std::uint8_t>(bytes[0]) |
             (static_cast<std::uint16_t>(static_cast<std::uint8_t>(bytes[1])) << 8));
     }
 
-    std::uint32_t u32(const char *what) {
+    std::uint32_t u32(std::string_view what) {
         const std::string_view bytes = fixed(4, what);
         return static_cast<std::uint32_t>(static_cast<std::uint8_t>(bytes[0])) |
                (static_cast<std::uint32_t>(static_cast<std::uint8_t>(bytes[1])) << 8) |
@@ -216,7 +216,7 @@ class Reader {
                (static_cast<std::uint32_t>(static_cast<std::uint8_t>(bytes[3])) << 24);
     }
 
-    std::uint64_t u64(const char *what) {
+    std::uint64_t u64(std::string_view what) {
         const std::string_view bytes = fixed(8, what);
         std::uint64_t value          = 0;
         for (int shift = 0; shift < 64; shift += 8) {
@@ -226,7 +226,7 @@ class Reader {
         return value;
     }
 
-    std::string text(const char *what) {
+    std::string text(std::string_view what) {
         const std::uint32_t length   = u32(what);
         const std::string_view bytes = fixed(length, what);
         return std::string(bytes);
@@ -372,10 +372,11 @@ refTokenForEncode(GraphId id, std::string_view what, const GraphBlockEncodeConte
             toText(id)));
 }
 
-// A declaration fact is written by its key's identity and shown name and its value's kind and
-// content; a graph value names a graph of the unit by its unit-local reference token, or a graph
-// the target program's environment tables name by that entry's key. The writer's graph number and
-// the interned set number are process-local and are never written (graph_block.h).
+// A declaration fact or a node or region attribute is written by its key's identity and shown name
+// and its value's kind and content; a graph value names a graph of the unit by its unit-local
+// reference token, or a graph the target program's environment tables name by that entry's key.
+// The writer's graph number and the interned set number are process-local and are never written
+// (graph_block.h).
 constexpr std::uint8_t kFactValueUnit   = 0;
 constexpr std::uint8_t kFactValueFlags  = 1;
 constexpr std::uint8_t kFactValueInt    = 2;
@@ -405,8 +406,12 @@ std::optional<std::uint32_t> localFactRefToken(GraphId id, const GraphBlockEncod
     return std::nullopt;
 }
 
-void encodeFactValue(
-    std::string &out, attr::AttrValueId id, const GraphBlockEncodeContext &context) {
+/// One attribute value as the block states it: the declaration facts and the node and region
+/// attribute sets share the encoding. The value's kind and content are written, never an interned
+/// id; `what` names the kind of entry the reader is looking at in a refusal.
+void encodeAttrValue(
+    std::string &out, attr::AttrValueId id, const GraphBlockEncodeContext &context,
+    std::string_view what) {
     const attr::Value value = attr::value(id);
     switch (value.kind) {
     case attr::ValueKind::Unit:
@@ -414,7 +419,7 @@ void encodeFactValue(
         return;
     case attr::ValueKind::Flags:
         if (value.words.size() > kCountCeiling) {
-            fail("a declaration fact's flags have more words than this block format counts");
+            fail(std::format("{}'s flags have more words than this block format counts", what));
         }
         appendU8(out, kFactValueFlags);
         appendU32(out, static_cast<std::uint32_t>(value.words.size()));
@@ -456,8 +461,9 @@ void encodeFactValue(
         if (key.empty()) {
             fail(
                 std::format(
-                    "a declaration fact names graph {}, which is neither a graph of the unit nor "
-                    "named by the environment tables",
+                    "{} names graph {}, which is neither a graph of the unit nor named by the "
+                    "environment tables",
+                    what,
                     toText(graph)));
         }
         appendU8(out, kFactGraphKey);
@@ -466,19 +472,16 @@ void encodeFactValue(
     }
     case attr::ValueKind::Tuple:
         if (value.items.size() > kCountCeiling) {
-            fail("a declaration fact's tuple has more items than this block format counts");
+            fail(std::format("{}'s tuple has more items than this block format counts", what));
         }
         appendU8(out, kFactValueTuple);
         appendU32(out, static_cast<std::uint32_t>(value.items.size()));
         for (const attr::AttrValueId item : value.items) {
-            encodeFactValue(out, item, context);
+            encodeAttrValue(out, item, context, what);
         }
         return;
     }
-    fail(
-        std::format(
-            "a declaration fact has value kind {}",
-            static_cast<std::uint32_t>(value.kind)));
+    fail(std::format("{} has value kind {}", what, static_cast<std::uint32_t>(value.kind)));
 }
 
 void encodeDeclarationFacts(
@@ -496,7 +499,27 @@ void encodeDeclarationFacts(
     for (const attr::Attr &fact : facts) {
         appendText(out, attr::keyIdentity(fact.key));
         appendText(out, attr::keyName(fact.key));
-        encodeFactValue(out, fact.value, context);
+        encodeAttrValue(out, fact.value, context, "a declaration fact");
+    }
+}
+
+/// One attribute set as its entries: the key's identity and the name a reader shows, and the
+/// value. A node or a region writes its set's index in the block's set table, never the set's
+/// interned number, which names no set in the process that reads the block.
+void encodeAttrSet(std::string &out, attr::AttrSetId id, const GraphBlockEncodeContext &context) {
+    if (id == attr::kNoAttrs) {
+        appendU32(out, 0);
+        return;
+    }
+    const std::vector<attr::Attr> entries = attr::entries(id);
+    if (entries.size() > kCountCeiling) {
+        fail("an attribute set has more entries than this block format counts");
+    }
+    appendU32(out, static_cast<std::uint32_t>(entries.size()));
+    for (const attr::Attr &entry : entries) {
+        appendText(out, attr::keyIdentity(entry.key));
+        appendText(out, attr::keyName(entry.key));
+        encodeAttrValue(out, entry.value, context, "an attribute");
     }
 }
 
@@ -795,7 +818,8 @@ std::string encodeNodes(
 
 std::string encodeRegions(
     const GCGraph &graph, const GraphBlockEncodeContext &context, TypeTable &types,
-    std::vector<std::uint32_t> &regionPorts) {
+    std::vector<std::uint32_t> &regionPorts,
+    const std::function<std::uint32_t(attr::AttrSetId)> &attrIndex) {
     const std::uint32_t regionCount = graph.regionCount();
     if (regionCount > kCountCeiling) {
         fail("the graph has more regions than this block format counts");
@@ -818,8 +842,11 @@ std::string encodeRegions(
         wire.result       = region->result;
         wire.portBegin    = region->portBegin;
         wire.portCount    = region->portCount;
-        wire.origin       = region->origin;
-        wire.attrs        = region->attrs;
+        // A region's origin names a source record of the writing process. The unit body carries
+        // its region origins and a load with body origins takes them from there, so the block
+        // writes no process-local id in this column (the format has no origin of its own).
+        wire.origin       = 0;
+        wire.attrs        = attrIndex(region->attrs);
         wire.inlineOf     = refTokenForEncode(region->inlineOf, "inline region source", context);
         wire.callSite     = region->callSite;
         wire.inlineName   = region->inlineName;
@@ -1256,11 +1283,31 @@ encodeGraphBlockImpl(const GCGraph &graph, const GraphBlockEncodeContext &contex
     std::vector<std::uint32_t> permissions;
     std::vector<std::uint32_t> attrs;
     std::vector<std::uint32_t> nodeRegions;
+    // The attribute sets the block's nodes and regions use, one per distinct set: the node
+    // column and a region's record index this table, 0 meaning no attributes.
+    std::vector<attr::AttrSetId> attrSets;
+    std::unordered_map<attr::AttrSetId, std::uint32_t> attrIndices;
+    const auto attrIndexOf = [&](attr::AttrSetId id) -> std::uint32_t {
+        if (id == attr::kNoAttrs) {
+            return 0;
+        }
+        const auto [found, inserted] =
+            attrIndices.emplace(id, static_cast<std::uint32_t>(attrSets.size() + 1));
+        if (inserted) {
+            attrSets.push_back(id);
+        }
+        return found->second;
+    };
     const std::string nodes =
         encodeNodes(graph, context, types, inputs, payloadWords, permissions, attrs, nodeRegions);
+    std::vector<std::uint32_t> nodeAttrIndices;
+    nodeAttrIndices.reserve(attrs.size());
+    for (const std::uint32_t id : attrs) {
+        nodeAttrIndices.push_back(attrIndexOf(id));
+    }
 
     std::vector<std::uint32_t> regionPorts;
-    const std::string regions = encodeRegions(graph, context, types, regionPorts);
+    const std::string regions = encodeRegions(graph, context, types, regionPorts, attrIndexOf);
 
     std::string inpt;
     appendU32(inpt, static_cast<std::uint32_t>(inputs.size()));
@@ -1320,10 +1367,16 @@ encodeGraphBlockImpl(const GCGraph &graph, const GraphBlockEncodeContext &contex
             appendU32(perm, value);
         }
     }
+    // The ATTR section always names the block's attribute sets; the node column follows only
+    // when the block has one. A region names its set's index in its own record.
+    appendU32(attr, static_cast<std::uint32_t>(attrSets.size()));
+    for (const attr::AttrSetId set : attrSets) {
+        encodeAttrSet(attr, set, context);
+    }
     if (graph.nodePayload()->hasAttrs) {
         appendU32(attr, static_cast<std::uint32_t>(attrs.size()));
-        for (const auto value : attrs) {
-            appendU32(attr, value);
+        for (const std::uint32_t index : nodeAttrIndices) {
+            appendU32(attr, index);
         }
     }
     if (graph.nodePayload()->hasRegions) {
@@ -2107,61 +2160,64 @@ splitSections(std::string_view bytes, std::uint32_t &flagsOut) {
     return sections;
 }
 
-attr::AttrValueId decodeFactValue(Reader &facts, const GraphBlockLoadContext &context) {
-    const std::uint8_t kind = facts.u8("a declaration fact's value kind");
+attr::AttrValueId
+decodeAttrValue(Reader &facts, const GraphBlockLoadContext &context, std::string_view what) {
+    const std::uint8_t kind = facts.u8(std::format("{}'s value kind", what));
     switch (kind) {
     case kFactValueUnit:
         return attr::unit();
     case kFactValueFlags: {
-        const std::uint32_t count = facts.u32("a declaration fact's flag word count");
+        const std::uint32_t count = facts.u32(std::format("{}'s flag word count", what));
         if (count > kCountCeiling) {
-            fail("a declaration fact's flags have more words than this block format counts");
+            fail(std::format("{}'s flags have more words than this block format counts", what));
         }
         std::vector<std::uint64_t> words;
         words.reserve(count);
         for (std::uint32_t i = 0; i < count; ++i) {
-            words.push_back(facts.u64("a declaration fact's flag word"));
+            words.push_back(facts.u64(std::format("{}'s flag word", what)));
         }
         return attr::flagWords(std::move(words));
     }
     case kFactValueInt:
-        return attr::integer(static_cast<std::int64_t>(facts.u64("a declaration fact's integer")));
+        return attr::integer(
+            static_cast<std::int64_t>(facts.u64(std::format("{}'s integer", what))));
     case kFactValueFloat:
-        return attr::real(std::bit_cast<double>(facts.u64("a declaration fact's float")));
+        return attr::real(std::bit_cast<double>(facts.u64(std::format("{}'s float", what))));
     case kFactValueSymbol:
-        return attr::symbol(facts.text("a declaration fact's symbol"));
+        return attr::symbol(facts.text(std::format("{}'s symbol", what)));
     case kFactValueGraph: {
-        const std::uint8_t where = facts.u8("a declaration fact's graph reference kind");
+        const std::uint8_t where = facts.u8(std::format("{}'s graph reference kind", what));
         switch (where) {
         case kFactGraphNone:
             return attr::graphRef(kInvalidGraphId);
         case kFactGraphLocal: {
-            const std::uint32_t token = facts.u32("a declaration fact's graph reference");
+            const std::uint32_t token = facts.u32(std::format("{}'s graph reference", what));
             if (token == kGraphBlockRefNone) {
                 return attr::graphRef(kInvalidGraphId);
             }
             if (token == kGraphBlockRefUnitRoot) {
                 if (!isValid(context.unitRoot)) {
-                    fail("a declaration fact names the unit root and this load has no unit root");
+                    fail(
+                        std::format("{} names the unit root and this load has no unit root", what));
                 }
                 return attr::graphRef(context.unitRoot);
             }
             if (token >= kGraphBlockRefExternal) {
-                fail(
-                    std::format("a declaration fact names the reserved graph reference {}", token));
+                fail(std::format("{} names the reserved graph reference {}", what, token));
             }
             const GraphId graph =
                 context.resolveLocal ? context.resolveLocal(token) : kInvalidGraphId;
             if (!isValid(graph)) {
                 fail(
                     std::format(
-                        "a declaration fact names local graph {}, which the unit does not hold",
+                        "{} names local graph {}, which the unit does not hold",
+                        what,
                         token));
             }
             return attr::graphRef(graph);
         }
         case kFactGraphKey: {
-            const std::string key = facts.text("a declaration fact's environment-table key");
+            const std::string key = facts.text(std::format("{}'s environment-table key", what));
             if (!context.resolveFunctionName) {
                 // A load without a resolver is a trial load that checks the block in a scratch
                 // program holding no tables (graph_block.h): the key names no graph the trial can
@@ -2179,28 +2235,29 @@ attr::AttrValueId decodeFactValue(Reader &facts, const GraphBlockLoadContext &co
             }
             fail(
                 std::format(
-                    "a declaration fact names the environment-table key '{}', which the target "
-                    "program does not hold",
+                    "{} names the environment-table key '{}', which the target program does not "
+                    "hold",
+                    what,
                     key));
         }
         default:
-            fail(std::format("a declaration fact names graph reference kind {}", where));
+            fail(std::format("{} names graph reference kind {}", what, where));
         }
     }
     case kFactValueTuple: {
-        const std::uint32_t count = facts.u32("a declaration fact's tuple count");
+        const std::uint32_t count = facts.u32(std::format("{}'s tuple count", what));
         if (count > kCountCeiling) {
-            fail("a declaration fact's tuple has more items than this block format counts");
+            fail(std::format("{}'s tuple has more items than this block format counts", what));
         }
         std::vector<attr::AttrValueId> items;
         items.reserve(count);
         for (std::uint32_t i = 0; i < count; ++i) {
-            items.push_back(decodeFactValue(facts, context));
+            items.push_back(decodeAttrValue(facts, context, what));
         }
         return attr::tuple(items);
     }
     default:
-        fail(std::format("a declaration fact has value kind {}", kind));
+        fail(std::format("{} has value kind {}", what, kind));
     }
 }
 
@@ -2218,7 +2275,7 @@ attr::AttrSetId decodeDeclarationFacts(Reader &facts, const GraphBlockLoadContex
             fail("a declaration fact's key has no identity or no name");
         }
         const attr::AttrKey key       = attr::key(identity, shown);
-        const attr::AttrValueId value = decodeFactValue(facts, context);
+        const attr::AttrValueId value = decodeAttrValue(facts, context, "a declaration fact");
         attrs.push_back(attr::Attr{key, value});
     }
     if (attrs.empty()) {
@@ -2228,6 +2285,35 @@ attr::AttrSetId decodeDeclarationFacts(Reader &facts, const GraphBlockLoadContex
         return attr::intern(attrs);
     } catch (const std::exception &error) {
         fail(std::format("the declaration facts cannot be read: {}", error.what()));
+    }
+}
+
+/// One attribute set from the block's set table, interned again in this process: the set's
+/// entries are read as key identity, key name and value, the same form a declaration fact has.
+attr::AttrSetId decodeAttrSet(Reader &sets, const GraphBlockLoadContext &context) {
+    const std::uint32_t count = sets.u32("an attribute set's entry count");
+    if (count > kCountCeiling) {
+        fail("an attribute set has more entries than this block format counts");
+    }
+    std::vector<attr::Attr> attrs;
+    attrs.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        const std::string identity = sets.text("an attribute's key identity");
+        const std::string shown    = sets.text("an attribute's key name");
+        if (identity.empty() || shown.empty()) {
+            fail("an attribute's key has no identity or no name");
+        }
+        const attr::AttrKey key       = attr::key(identity, shown);
+        const attr::AttrValueId value = decodeAttrValue(sets, context, "an attribute");
+        attrs.push_back(attr::Attr{key, value});
+    }
+    if (attrs.empty()) {
+        return attr::kNoAttrs;
+    }
+    try {
+        return attr::intern(attrs);
+    } catch (const std::exception &error) {
+        fail(std::format("the attributes cannot be read: {}", error.what()));
     }
 }
 
@@ -2338,6 +2424,41 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     readPortGroup(decoded.closurePorts, "the closure-node count");
     port.expectEnd("the form ports");
 
+    // The ATTR section names the attribute sets the block's nodes and regions use; the node
+    // column follows only when the block has one. Each set is read once here and interned again
+    // in this process, so nothing in the block names a set by another process's number.
+    std::vector<attr::AttrSetId> attrSets;
+    attrSets.push_back(attr::kNoAttrs);
+    {
+        Reader attr(sections[kAttrSection], "the ATTR section");
+        const std::uint32_t setCount = attr.u32("the attribute set count");
+        if (setCount > kCountCeiling) {
+            fail("the block has more attribute sets than this format counts");
+        }
+        attrSets.reserve(setCount + 1);
+        for (std::uint32_t i = 0; i < setCount; ++i) {
+            attrSets.push_back(decodeAttrSet(attr, context));
+        }
+        if ((decoded.flags & kBlockHasAttrs) != 0) {
+            if (attr.u32("the attr column count") != nodeCount) {
+                fail("the attr column does not hold the node count");
+            }
+            decoded.attrs.resize(nodeCount);
+            for (std::uint32_t i = 0; i < nodeCount; ++i) {
+                const std::uint32_t index = attr.u32("a node attr set");
+                if (index >= attrSets.size()) {
+                    fail(
+                        std::format(
+                            "node {} names attribute set {}, which is outside the block's table",
+                            i,
+                            index));
+                }
+                decoded.attrs[i] = attrSets[index];
+            }
+        }
+        attr.expectEnd("the attribute sets");
+    }
+
     Reader regx(sections[kRegionSection], "the REGX section");
     const std::uint32_t regionCount = regx.u32("the region count");
     if (regionCount > kCountCeiling) {
@@ -2370,7 +2491,17 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         region.portBegin              = regx.u32("a region port begin");
         region.portCount              = regx.u32("a region port count");
         region.origin                 = regx.u32("a region origin");
-        region.attrs                  = regx.u32("a region attr set");
+        {
+            const std::uint32_t attrSet = regx.u32("a region attr set");
+            if (attrSet >= attrSets.size()) {
+                fail(
+                    std::format(
+                        "region {} names attribute set {}, which is outside the block's table",
+                        i,
+                        attrSet));
+            }
+            region.attrs = attrSets[attrSet];
+        }
         region.inlineOf               = regx.u32("a region inline source");
         region.callSite               = regx.u32("a region call site");
         region.inlineName             = regx.u32("a region inline name");
@@ -2544,14 +2675,12 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
             r.expectEnd(what);
         };
     const bool hasPermissions = (decoded.flags & kBlockHasPermissions) != 0;
-    const bool hasAttrs       = (decoded.flags & kBlockHasAttrs) != 0;
     const bool hasRegions     = (decoded.flags & kBlockHasRegions) != 0;
     readNodeColumns(
         kPermissionSection,
         decoded.permissions,
         hasPermissions,
         "the permission column");
-    readNodeColumns(kAttrSection, decoded.attrs, hasAttrs, "the attr column");
     readNodeColumns(kNodeRegionSection, decoded.nodeRegions, hasRegions, "the node-region column");
 
     Reader meta(sections[kMetaSection], "the META section");

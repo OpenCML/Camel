@@ -662,7 +662,7 @@ c19567558a98bee2 ok src/stdlib/autodiff.cml
 7b61f78adc63464e ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
 aef85591e2419516 ok src/stdlib/fs.cml
-90afa7233a7118ac ok src/stdlib/graph.cml
+6e1adb6eddaf8193 ok src/stdlib/graph.cml
 309e77e50262463e ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 9231b05da44c091d ok src/stdlib/io.cml
@@ -3094,6 +3094,7 @@ d8350dd83878e910 ok test/cases/compile/transforms/transpose_tuple_nested.cml
 880fc4527fcc3d98 ok test/cases/compile/transforms/transpose_unread_state_answers_zero.cml
 8da204d2a00c5098 ok test/cases/compile/transforms/tuple_passed_function_call.cml
 600fc260652fb65f ok test/cases/compile/transforms/unread_parameter_zero_after_keepdims.cml
+2acd427a2217841d ok test/cases/compile/transforms/user_operator_same_lifted_type.cml
 af3342da4163d4a4 ok test/cases/compile/transforms/value_call_with_a_function_parameter.cml
 fb16d36de9b92630 ok test/cases/compile/transforms/var_parameter_is_refused_by_name.cml
 885bfa7548fdcb61 ok test/cases/compile/transforms/vector_matrix_product_gradient.cml
@@ -3824,7 +3825,9 @@ c9cfd6e27392bcd1 ok test/cases/effects/atomic_update_result_used.cml
 fe9557386945a578 ok test/cases/effects/call_write_is_not_covered.cml
 6a569ba96a998f01 ok test/cases/effects/callback_captured_handle_opt.cml
 d18f4e95304d35a4 ok test/cases/effects/callback_resource_checks_pass.cml
+e0c3446e82e9505b ok test/cases/effects/callback_untaken_arm_writes_another_handle.cml
 f017cba98ab57416 ok test/cases/effects/callback_write_through_parameter.cml
+71e264fc20f3b922 ok test/cases/effects/callback_write_through_two_closures.cml
 5adaed1396bf3939 ok test/cases/effects/clock_clause_is_a_write.cml
 c49083cc41e66045 ok test/cases/effects/clock_clause_read_is_refused.cml
 6ad4b34ec2e04c4b ok test/cases/effects/clock_clause_write_only_is_refused.cml

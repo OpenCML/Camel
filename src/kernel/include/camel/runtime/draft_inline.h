@@ -38,6 +38,13 @@ void resolvePlaceForks(GraphDraft &draft);
 DraftInlineResult inlineCallableInDraft(
     RuntimeGraphDraftSession &session, GraphTransaction &transaction, gc_node_ref_t funcNodeId,
     bool asArm = false);
+
+/// The splice where the caller names the callee's draft itself: `calleeDraft` is the transaction
+/// the session has open of the callee graph, or null to splice the graph the call names. The
+/// overload above answers the draft the session has; both splices are one implementation.
+DraftInlineResult inlineCallableInDraft(
+    GraphTransaction &transaction, gc_node_ref_t funcNodeId, const GraphTransaction *calleeDraft,
+    bool asArm = false);
 /// Runaway guard on the type-only specializations of one recursive function that a program may
 /// hold.
 ///
