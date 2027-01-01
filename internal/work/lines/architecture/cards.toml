@@ -77,10 +77,10 @@ done = "①②③各剩一处（交回附 grep）；净行数为负；④例进�
 
 [[card]]
 id = "C-1216-1439"
-do = "1411 后 transforms 其余迁 graph-edit 事务（共用件+split 族+tail_loop+jvp+loop 建图；次序见 history）；vmap 归 1424；Half 单列；1434 落前不动 jvp/split 段。"
-done = "草稿词归零（交回附数）；helper 换事务、edit() 桥随段删；split/jvp 在 1434 落点后；点名/B16 四计划/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
+do = "1411 后 transforms 其余迁 graph-edit 事务（共用件+split 族+tail_loop+jvp+loop 建图；次序见 history）；Half 随 split 段（1434 后，补 copy 动作）；vmap 归 1424；1434 落前不动 jvp/split；内核动作面本车道统一加。"
+done = "草稿词归零（交回附数）；helper 换事务、edit() 桥只在两车道交界、交回报余几处、第 5 步归零；split/jvp/Half 在 1434 落点后；每段报草稿词数几到几+src 净行数（不降停报）；点名/B16 四计划/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1440"
-do = "1411 后反向簇迁 graph-edit 事务：autodiff/rules.cpp、reverse_loop.h、transpose/*、reverse_rule.cpp（等 S split_internal.h）、pullback.cpp（次序见 history）。"
-done = "草稿词归零（交回附数）；helper 换事务、edit() 桥随段删；点名/B16 四计划/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
+do = "1411 后反向簇迁 graph-edit 事务：autodiff/rules.cpp、reverse_loop.h、transpose/*（含 reverse_rule.cpp）；pullback.cpp 不迁（旧求导路，grad 换库版后整块删）；次序见 history。"
+done = "草稿词归零（交回附数）；helper 换事务、edit() 桥只在两车道交界、交回报余几处、第 5 步归零；每段报草稿词数几到几+src 净行数（不降停报）；点名/B16 四计划/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"

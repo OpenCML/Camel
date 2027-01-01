@@ -1258,3 +1258,7 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **例子（四后端）**：未选中臂写另一个句柄，写后读它应是原值；两次 apply 各写一次、再读，值按顺序；**prl 两条连跑 50 次**；探针原例改成正式用例收进来。
 - **读数**：在最新尖上数优化后的图里"有写而没有任何出边"的效应节点有几张图、几个，只读数不加检查（派 kernel-tidy 随 1438 报）。
 - 排期：`1438` **排 434 后第一批**（批二十二起），kernel-tidy 接着做；**1398 照进批二十一**；434 在批二十一落点起。
+## 2027-01-01T23:10+08:00 1385 现尖红入口另属 splice/内联（5891/eb49）→ 开 1441；1385 仍为 benchmark 慢红总卡
+- grad-slow 实测（lenet，`benchmarks/probe_1385.py`）：`std::macro std::defunctionalize report=false std::gir std::nop` 绿；`std::cxx::arm` 绿；**`std::cxx::small` 红**（`Runtime graph 'camel_bench::stateless_training' breaks its edge invariants (15 violation(s))`，`sync edge 3/4/6/12/19→22`、`3/4/6→37` 等 "second predecessor of one statement"）；`std::cxx::inline` 红同处（`main` 15 条）；`std::macro std::opt` 红同处。预内联图 42 节点：`n10 FUNC __g_366__(step)`、`n27 warm_steps`、`n40 timed_steps` 的 access 均 `{class: unknown, anyValue: true, mode: rmw}`；`warm_steps` 的 `let warmed` 无人读。**红在 `5891201762c`（12-31 21:12 类任意访问保声明 mode）/`eb498893d28`（12-31 22:19 sync 边）之后**，与 0b7a 的"unread GATE 直溶失 order"或为两处（已请 kernel-tidy 确认 1438② 是否覆盖）。
+- 归属：1385 仍为 `benchmark_gradients_vs_torch` 慢红总卡（daily-all 46ada71aec 有、430 无；432 已有→不挡 434）；**开 `1441`**（defects，unowned，现尖 splice/内联断边不变量；修好的判据=`std::cxx::small`/`inline`/`opt` 后无 15 条断边）；两处都要绿该 benchmark 才算 1385 收。
+- 移交函数（D-0101-65）：grad-slow 赶不上批二十一 → 建议 kernel-tidy 先写、grad-slow 复用（两边对齐后报）。
