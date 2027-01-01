@@ -41,7 +41,7 @@ struct Value {
     /// the *element's*, and the length is the run's, so it changes from one round of a Loop to the
     /// next where a tensor's shape cannot. A collecting loop's growing array is the value this form
     /// exists for (`SequenceEmpty` / `SequenceInsert` / `ConcatFromSequence` in the emitted graph).
-    enum class Form { Tensor, Scalar, IntArray, Aggregate, Closure, Sequence };
+    enum class Form { Tensor, Scalar, IntArray, Aggregate, Closure, Sequence, Terminal };
     /// What a Closure value is (see the linear-recursion translation in exporter.cpp).
     enum class ClosureKind { Plain, Hole, Loop, Select };
 
@@ -121,6 +121,20 @@ struct Value {
     /// A value ONNX carries as a sequence of tensors (see `Form::Sequence`): `dtype` and `shape`
     /// describe one element, and nothing states how many elements there are.
     bool isSequence() const { return kind == Kind::Symbolic && form == Form::Sequence; }
+
+    /// A delivered sequence whose only readers ask for its last element or its emptiness: the
+    /// export has already lowered the loop to its final state and `fields[1]` says whether the
+    /// loop ran no round. `fields[0]` is the last element the sequence would have handed out.
+    bool isTerminal() const { return kind == Kind::Symbolic && form == Form::Terminal; }
+
+    static Value terminal(Value last, Value empty) {
+        Value v;
+        v.kind = Kind::Symbolic;
+        v.form = Form::Terminal;
+        v.fields.push_back(std::move(last));
+        v.fields.push_back(std::move(empty));
+        return v;
+    }
 
     /// A sequence of tensors whose elements all have `dtype` and `shape` (the element's shape; a
     /// sequence of scalars passes an empty one).

@@ -150,6 +150,7 @@ namespace uri {
 inline constexpr std::string_view StructAppendArr      = "std:struct/append_arr";
 inline constexpr std::string_view StructAppendArrOwned = "std:struct/append_arr_owned";
 inline constexpr std::string_view StructCopyArr        = "std:struct/copy_arr";
+inline constexpr std::string_view StructIsEmptyArr     = "std:struct/is_empty_arr";
 inline constexpr std::string_view StructLastArr        = "std:struct/last_arr";
 inline constexpr std::string_view StructLenArr         = "std:struct/len_arr";
 /// The length of a string's code points and the one character at a code point: the same pair of

@@ -101,7 +101,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "export_array_fold"
-desc = "A fold over an array is exported as the loop it is. The forward pass folds `xs` with `add` (`xs->fold<add, 0.0>`), which the export rewrites into the loop of it -- `foldLoopOf` (`transforms/fold_loop.h`), the one place a fold is read as a loop -- and translates: the model is one `Loop` whose trip count is the length of the array the model is given (a `Shape` and a `Gather` of the input, so the length is not baked in), and its only other node is the output. Before this, a forward pass that folds was refused as an impure operator no ONNX lowering covers, so a model whose body folds could not be exported at all."
+desc = "A fold over an array is exported as the loop it is. The forward pass folds `xs` with `add` (`xs->fold<add, 0.0>`), which the export rewrites into the loop of it -- `foldLoopOf` (`transforms/fold_loop.h`), the one place a fold is read as a loop -- and translates: the model is one `Loop` whose trip count is the length of the array the model is given (a `Shape` and a `Gather` of the input, so the length is not baked in). A fold with a non-empty accumulator asks for the sequence's last element or its initial value when the sequence is empty (`last_or`), so the model also compares the trip count with zero (`Equal`) and selects the initial state in an `If`; its other node is the output. Before this, a forward pass that folds was refused as an impure operator no ONNX lowering covers, so a model whose body folds could not be exported at all."
 case = "../../../cases/modules/onnx/export_array_fold.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_array_fold.onnx"]
@@ -113,7 +113,8 @@ const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cas
 const { model, count } = exported(input, 'export_array_fold')
 assert(count('Loop') === 1, `the fold is the loop it is, got ${model.ops}`)
 assert(count('Shape') === 1 && count('Gather') === 1, `the trip count is the array's length, read at run time, got ${model.ops}`)
-assert(model.ops.length === 4, `one loop, its trip count and its output, got ${model.ops}`)
+assert(count('Equal') === 1 && count('If') === 1, `the empty-sequence default is a compare and a select, got ${model.ops}`)
+assert(model.ops.length === 6, `one loop, its trip count, its empty-sequence default and its output, got ${model.ops}`)
 assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
 """
 timeout_ms = 10000

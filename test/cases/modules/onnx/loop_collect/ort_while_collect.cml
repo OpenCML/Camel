@@ -6,13 +6,20 @@
  * array holds, so the two inputs the driver feeds it collect two different counts. `x.npy` is
  * read from the working directory and the array the loop hands out is saved as `y.npy` (int64),
  * so the driver compares Camel's array with the model's output -- shape and values.
+ *
+ * The loop's value is the sequence of the states after its rounds (`docs/reference/repetition.cn.md`
+ * 2.1), so `last` is what asks for the state it ended at: the array `acc` and the counter `k` as the
+ * final `(int[], int)`. The body still appends `k * 10` every round; the array and counter the
+ * driver compares are unchanged. The export reads that sequence only through `last` and writes the
+ * loop's final state, the shape `docs/design/execution/scheduling.cn.md` (export) names for a
+ * loop whose collected output is its scan output.
  */
 import { get_env } from env
 import { model, save } from onnx
 import { load_npy, save_npy, sum } from tensor
 
 func build(x: f32[?]) => (int[], int) {
-    return loop acc = [] as int[], k = 0 while k < int(sum(x)) do (acc->append<k * 10>, k + 1)
+    return (loop acc = [] as int[], k = 0 while k < int(sum(x)) do (acc->append<k * 10>, k + 1))->last
 }
 
 func main() => string! sync {

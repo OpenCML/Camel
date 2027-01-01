@@ -34,16 +34,19 @@
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/sequence_use.h"
 #include "camel/core/source/manager.h"
 #include "camel/core/type/collection.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/execute/entry_args.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/shaped_operators.h"
+#include "camel/facts/facts.h"
 #include "camel/graph/graph_view.h"
 #include "camel/graph/oper_shape.h"
 #include "camel/passes/macro/macro.h"
@@ -62,9 +65,11 @@
 #include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
+#include "camel/runtime/terminal_readers.h"
 #include "camel/utils/assert.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <deque>
 #include <format>
@@ -440,7 +445,9 @@ class Evaluator {
     /// The source's LOOP node (design principles 4.3), emitted as an ONNX Loop through
     /// emitLoopScanning: the state is what the Loop carries, the sequence is the trip count, and
     /// the values the rounds are collected into are its scan outputs (see evalLoopNode).
-    Value evalLoopNode(Activation &act, gc_node_ref_t ref);
+    Value evalLoopNode(
+        Activation &act, gc_node_ref_t ref, Value *finalStateOut = nullptr,
+        Value *emptyOut = nullptr);
     /// The source's EACH node, whose rounds are the elements of the array it walks (a
     /// comprehension): every round's body is emitted once, on its own element, and the array that
     /// value is written into. See evalEachNode.
@@ -2760,24 +2767,10 @@ Evaluator::LoopEmission Evaluator::emitLoopScanning(
                         scan.slot + 1,
                         collected.ty->toString()));
             }
-            // Which tensor of the round's value this column is: `flattenValue` states the leaves
-            // and their order, so the column is its `ordinal`-th leaf -- the same statement that
-            // split the type into columns above, applied to the value the body hands back.
-            {
-                std::vector<Value> roundLeaves;
-                flattenValue(collected, roundLeaves);
-                if (scan.ordinal >= roundLeaves.size()) {
-                    unsupported(
-                        act,
-                        std::format(
-                            "a round collects {} in slot {}, which splits into fewer tensors than "
-                            "the loop's own type says (wanted field {} of it)",
-                            describe(collected),
-                            scan.slot + 1,
-                            scan.field.empty() ? std::string("the whole value") : scan.field));
-                }
-                collected = roundLeaves[scan.ordinal];
-            }
+            // The body has already split the round's value by the same statement
+            // (`flattenValue`) that split the slot's type into columns, so this value is the
+            // column's tensor itself. Splitting it a second time by `scan.ordinal` read past the
+            // end for every field but the first.
             const TensorFacts given = factsOf(collected);
 
             if (!given.dtype || !given.shape) {
@@ -3018,14 +3011,26 @@ bool collectionScansAsTensors(type::Type *element) {
 
 std::optional<AppendedArrayState> appendedArrayState(
     const GCGraph &g, const camel::runtime::LoopView &loop,
-    const std::vector<gc_node_ref_t> &components, const std::vector<Value> &init, size_t j) {
+    const std::vector<gc_node_ref_t> &components, const std::vector<Value> &init, size_t j,
+    bool anyElementType = false) {
     if (j >= components.size()) {
         return std::nullopt;
     }
-    const TensorFacts start = factsOf(init[j]);
-    if (!start.dtype || !start.shape || start.shape->size() != 1 ||
-        !(*start.shape)[0].has_value() || *(*start.shape)[0] != 0) {
-        return std::nullopt;
+    // A state grown from an empty array whose elements are not tensors (an array of tuples, for
+    // one) has no tensor facts; what the export still reads from it is the append shape alone.
+    if (anyElementType) {
+        const auto *arrayType = type::asArrayType(init[j].ty);
+        const auto *array =
+            init[j].slot != NullSlot ? rtdata::fromSlot<::Array *>(init[j].slot) : nullptr;
+        if (arrayType == nullptr || array == nullptr || array->size() != 0) {
+            return std::nullopt;
+        }
+    } else {
+        const TensorFacts start = factsOf(init[j]);
+        if (!start.dtype || !start.shape || start.shape->size() != 1 ||
+            !(*start.shape)[0].has_value() || *(*start.shape)[0] != 0) {
+            return std::nullopt;
+        }
     }
     const gc_node_ref_t node = components[j];
     if (node == camel::runtime::kInvalidNodeRef || g.node(node) == nullptr ||
@@ -3056,9 +3061,12 @@ std::optional<AppendedArrayState> appendedArrayState(
     if (element == nullptr) {
         return std::nullopt;
     }
-    const TensorFacts elementFacts = tensor::tensorFactsOf(element);
-    if (!elementFacts.dtype || *elementFacts.dtype != *start.dtype) {
-        return std::nullopt;
+    if (!anyElementType) {
+        const TensorFacts start        = factsOf(init[j]);
+        const TensorFacts elementFacts = tensor::tensorFactsOf(element);
+        if (!elementFacts.dtype || !start.dtype || *elementFacts.dtype != *start.dtype) {
+            return std::nullopt;
+        }
     }
     return AppendedArrayState{with.front(), element};
 }
@@ -3208,7 +3216,8 @@ Value concatFromSequence(const Value &sequence, Emitter &emitter) {
     return Value::symbolic(name, elem.dtype, shape);
 }
 
-Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
+Value Evaluator::evalLoopNode(
+    Activation &act, gc_node_ref_t ref, Value *finalStateOut, Value *emptyOut) {
     auto *g = act.graph;
     if (g->loopRegionOf(ref, camel::runtime::GCRegionKind::LoopFilter) != 0) {
         unsupported(act, "a loop with an if filter");
@@ -3216,6 +3225,29 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
     const camel::runtime::LoopView loop = camel::runtime::loopOf(*g, ref);
     const size_t states = loop.stateCount();
     const size_t scans  = loop.collectionCount();
+    const camel::runtime::Program &program = programOf(g);
+    camel::facts::Store *factStore         = camel::facts::storeHolding(*program.root());
+    const camel::runtime::terminal_readers_detail::SequenceFactReader factReader(
+        program.root(),
+        &program,
+        factStore);
+    const auto calleeOf = [&program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
+        return program.calleeOf(program.enclosingTable(at), at, node);
+    };
+    // Whether the sequence this loop hands out is only asked for its last element or its emptiness
+    // (or nobody reads it). The answer is the one the execution plan and the reverse pass read
+    // (terminal_readers.h). A sequence read as a whole keeps the old path, where each round's
+    // value is a scan output; a terminal-read sequence needs no per-round storage at all.
+    std::uint8_t sequenceQuestions = 0;
+    const bool deliveredTerminal =
+        states > 0 && camel::runtime::terminal_readers_detail::loopDeliveredSequenceIsReadWith(
+                          *g,
+                          calleeOf,
+                          factReader,
+                          ref,
+                          camel::runtime::terminal_readers_detail::kLastRoundOrCountQuestions,
+                          false,
+                          &sequenceQuestions);
     // The body's components, in the layout camel/runtime/loop.h states: the state values and then
     // one collected value per collection slot. A collecting loop's body gives them as one tuple,
     // and the export reads them one by one (below), because a state that is the collection is
@@ -3241,10 +3273,124 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
     for (size_t j = 0; j < states; ++j) {
         init[j] = eval(act, loop.initialState(j));
     }
+
+    // `collect(s)` over a loop that delivers a stream is a loop whose state is the array of the
+    // stream's elements. The last element of that array is the source loop's final state, and its
+    // emptiness is whether the source loop ran no round. When nothing else reads the collected
+    // array, the source loop is exported in final-state form and this collection loop is not
+    // emitted: `last` and `is_empty` read the source loop's end state directly. This is the shape
+    // the language writes for `(loop ... while ...)->last` in a function (prelude.cml, `last` of a
+    // stream), and it is the same road for `for` and `while`: the source loop's own value type
+    // decides whether it delivers a stream, not how the loop was spelled.
+    if (scans != 0 && states == 1 && deliveredTerminal) {
+        if (const std::optional<gc_node_ref_t> iterable = loop.iterable()) {
+            const gc_node_ref_t sourceRef = throughGatesOf(*g, *iterable);
+            const bool sourceIsStreamLoop =
+                g->view().kindOf(sourceRef) == camel::graph::NodeKind::Loop &&
+                g->node(sourceRef) != nullptr &&
+                type::asStreamType(g->node(sourceRef)->dataType()) != nullptr &&
+                camel::runtime::loopOf(*g, sourceRef).stateCount() > 0;
+            const auto appended = sourceIsStreamLoop
+                                      ? appendedArrayState(*g, loop, components, init, 0, true)
+                                      : std::nullopt;
+            bool readsOnlyLast  = appended.has_value();
+            // The collected array is read only through `access(..., 0)` and terminal readers of
+            // that access. Any other use of this loop's value (returning the whole array, reading
+            // a state component) is not this shape.
+            if (readsOnlyLast) {
+                const auto dataUsers = [&](gc_node_ref_t value) {
+                    std::vector<gc_node_ref_t> users;
+                    for (gc_node_ref_t user : g->uses().norm(value)) {
+                        users.push_back(user);
+                    }
+                    for (gc_node_ref_t user : g->uses().with(value)) {
+                        users.push_back(user);
+                    }
+                    return users;
+                };
+                for (gc_node_ref_t user : dataUsers(ref)) {
+                    if (operUriOf(g->view(), user) != camel::core::kAccessOperatorUri ||
+                        g->normInputsOf(user).size() != 1 || g->withInputsOf(user).size() != 1 ||
+                        g->normInputsOf(user).front() != ref) {
+                        readsOnlyLast = false;
+                        break;
+                    }
+                    const Value place = eval(act, g->withInputsOf(user).front());
+                    if (!place.isConstant() || place.ty == nullptr ||
+                        place.ty->code() != TypeCode::Int64 ||
+                        rtdata::fromSlot<int64_t>(place.slot) != 0) {
+                        readsOnlyLast = false;
+                        break;
+                    }
+                    bool sawReader = false;
+                    if (!camel::runtime::terminal_readers_detail::usesOfSequenceAreInWith(
+                            *g,
+                            calleeOf,
+                            factReader,
+                            user,
+                            camel::runtime::terminal_readers_detail::kLastRoundOrCountQuestions,
+                            sawReader,
+                            0) ||
+                        !sawReader) {
+                        readsOnlyLast = false;
+                        break;
+                    }
+                }
+            }
+            // The source loop has no data user other than the gate this collection loop reads its
+            // iterable through: a stream read anywhere else would need the per-round shape this
+            // final-state export does not build.
+            if (readsOnlyLast) {
+                for (gc_node_ref_t user : g->uses().norm(sourceRef)) {
+                    if (user == ref) {
+                        continue;
+                    }
+                    if (g->view().kindOf(user) != camel::graph::NodeKind::Gate) {
+                        readsOnlyLast = false;
+                        break;
+                    }
+                    const auto gateUsers = g->uses().norm(user);
+                    if (gateUsers.empty() ||
+                        std::ranges::any_of(gateUsers, [&](gc_node_ref_t u) { return u != ref; })) {
+                        readsOnlyLast = false;
+                        break;
+                    }
+                }
+                for (gc_node_ref_t user : g->uses().with(sourceRef)) {
+                    static_cast<void>(user);
+                    readsOnlyLast = false;
+                    break;
+                }
+            }
+            if (readsOnlyLast) {
+                Value sourceFinal, sourceEmpty;
+                evalLoopNode(act, sourceRef, &sourceFinal, &sourceEmpty);
+                if (sourceEmpty.camelType == nullptr) {
+                    unsupported(
+                        act,
+                        "the stream this collection reads is the value of a loop with neither a "
+                        "condition nor a stated trip count, so the export cannot say whether the "
+                        "collected sequence is empty");
+                }
+                std::vector<Value> fields;
+                fields.reserve(loop.valueComponentCount());
+                for (size_t i = 0; i < loop.valueComponentCount(); ++i) {
+                    fields.push_back(Value::terminal(sourceFinal, sourceEmpty));
+                }
+                if (!loop.valueIsTuple()) {
+                    return Value::terminal(std::move(sourceFinal), std::move(sourceEmpty));
+                }
+                return Value::aggregate(loop.valueType(), std::move(fields));
+            }
+        }
+    }
+
     // Which state is an array the loop collects into (see stateIsTheCollection): such a state is
-    // not carried, and the scan output is the value it has after the loop.
+    // not carried, and the scan output is the value it has after the loop. A terminal-read
+    // sequence is not scanned at all (see below): its final state arrives as the Loop's carried
+    // state or as the append-grown state's own scan slot, never as a collected state sequence.
     std::vector<std::optional<size_t>> fromScan(states);
-    for (size_t j = 0; j < states && scans != 0; ++j) {
+    for (size_t j = 0; j < states && scans != 0 && !deliveredTerminal; ++j) {
         for (size_t c = 0; c < scans; ++c) {
             if (stateIsTheCollection(*g, loop, components, init, j, c)) {
                 fromScan[j] = c;
@@ -3267,7 +3413,7 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
         }
     }
     std::vector<SyntheticCollection> synthetic;
-    if (!components.empty() && everyCollectionScans) {
+    if (!components.empty() && (everyCollectionScans || deliveredTerminal)) {
         for (size_t j = 0; j < states; ++j) {
             if (fromScan[j].has_value()) {
                 continue;
@@ -3313,7 +3459,7 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
     // slot it duplicated is not a Loop output at all: `fields` below is built at export time, so
     // that slot's field is the concatenation taken after the Loop. One array, one path.
     std::vector<std::optional<size_t>> sequenceCarried(states);
-    for (size_t j = 0; j < states && scans != 0; ++j) {
+    for (size_t j = 0; j < states && scans != 0 && !deliveredTerminal; ++j) {
         // Only an append can be the array's writer: any other component is one value of the round
         // that happens to sit in two places (a counter carried as a state and collected as a slot
         // is the ordinary case), and its scan slot stays a scan output.
@@ -3475,6 +3621,27 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
             Value::symbolicScalar(int64ScalarOperand(emitter_, 0), type::Type::Int64()));
         firstCond = emitter_.operand(eval(guard, loop.condResult()), TypeCode::Bool);
     }
+    // Whether the loop ran no round at all: the same question `is_empty` asks of the sequence it
+    // delivers. A loop with a condition asks it before its first round; a counted loop asks
+    // whether its trip count is zero. Both are answers the export has already computed above.
+    Value emptyValue;
+    if (loop.condRegion() != 0) {
+        emptyValue = Value::symbolicScalar(
+            emitter_.node("Not", {*firstCond}, {}, "loop_empty"),
+            type::Type::Bool());
+    } else if (trip) {
+        emptyValue = Value::symbolicScalar(
+            emitter_.node("Equal", {*trip, int64ScalarOperand(emitter_, 0)}, {}, "loop_empty"),
+            type::Type::Bool());
+    }
+    if (deliveredTerminal && emptyValue.camelType == nullptr &&
+        (sequenceQuestions & camel::runtime::terminal_readers_detail::sequenceQuestion(
+                                 camel::core::SequenceUse::Count))) {
+        unsupported(
+            act,
+            "a loop sequence is read for its emptiness, and the loop has neither a condition nor "
+            "a stated trip count the export can tell an empty run from a non-empty one by");
+    }
 
     const LoopBody body = [&](const Value &iter, const std::vector<Value> &state)
         -> std::pair<std::optional<std::string>, std::vector<Value>> {
@@ -3534,7 +3701,17 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
                     next.push_back(eval(round, components[j]));
                 }
             }
+            const auto appendColumns = [&](const Value &value) {
+                std::vector<Value> leaves;
+                flattenValue(value, leaves);
+                next.insert(next.end(), leaves.begin(), leaves.end());
+            };
             for (size_t c = 0; c < scans; ++c) {
+                // A terminal-read sequence is not scanned: its value after the loop is the final
+                // state, which is carried or comes from the append-grown state's own scan slot.
+                if (deliveredTerminal) {
+                    break;
+                }
                 // A slot whose node is a carried state's append is not collected: the append is the
                 // state's next value (a sequence), and the array that slot would collect has no one
                 // shape per round. The array is `ConcatFromSequence` of the state, after the Loop.
@@ -3543,12 +3720,12 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
                     })) {
                     continue;
                 }
-                next.push_back(eval(round, components[states + c]));
+                appendColumns(eval(round, components[states + c]));
             }
             // An outer var the graph grows by append contributes the element its append takes,
             // not the array itself: the array is the scan output the Loop stacks from these.
             for (const SyntheticCollection &collection : synthetic) {
-                next.push_back(eval(round, collection.element));
+                appendColumns(eval(round, collection.element));
             }
         }
         // The condition the next round is checked with: the source's condition on the state this
@@ -3587,7 +3764,7 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
     std::vector<size_t> scanColumnCount(collections, 0); // per slot: how many columns it owns
     std::vector<Value> scanStandIn(collections);         // per slot: the stand-in stating its split
     for (size_t c = 0; c < collections; ++c) {
-        if (c < scans && isSequenceSlot(c)) {
+        if (c < scans && (deliveredTerminal || isSequenceSlot(c))) {
             continue;
         }
         type::Type *element =
@@ -3657,11 +3834,45 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
         return rebuildValue(scanStandIn[c], columnValues, next);
     };
     std::vector<Value> fields(states + scans);
+    std::vector<Value> finalStates(states);
     for (size_t j = 0; j < states; ++j) {
-        fields[j] =
+        finalStates[j] =
             fromScan[j].has_value() ? scanSlotValue(*fromScan[j]) : emission.states[*carriedAt[j]];
+        fields[j] = finalStates[j];
     }
+    // The last element a collection would hand out: the state it collects (a sequence of that
+    // state's values) or the tuple of all states (a sequence of the rounds' rows). Both are the
+    // final states already computed above; no per-round scan is needed for a terminal read.
+    std::vector<type::Type *> stateTypes;
+    stateTypes.reserve(states);
+    for (size_t j = 0; j < states; ++j) {
+        stateTypes.push_back(loop.stateType(j));
+    }
+    const auto finalTupleValue = [&]() -> Value {
+        if (states == 1) {
+            return finalStates.front();
+        }
+        return Value::aggregate(type::TupleType::create(stateTypes), finalStates);
+    };
+    const auto collectionLastValue = [&](size_t c) -> Value {
+        type::Type *element = loop.collectionElemType(c);
+        if (element != nullptr) {
+            for (size_t j = 0; j < states; ++j) {
+                if (stateTypes[j] == element) {
+                    return finalStates[j];
+                }
+            }
+            if (stateTypes.size() > 1 && element == type::TupleType::create(stateTypes)) {
+                return finalTupleValue();
+            }
+        }
+        return finalTupleValue();
+    };
     for (size_t c = 0; c < scans; ++c) {
+        if (deliveredTerminal) {
+            fields[states + c] = Value::terminal(collectionLastValue(c), emptyValue);
+            continue;
+        }
         if (isSequenceSlot(c)) {
             for (size_t j = 0; j < states; ++j) {
                 if (sequenceCarried[j] == c) {
@@ -3672,6 +3883,13 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
             continue;
         }
         fields[states + c] = scanSlotValue(c);
+    }
+    if (finalStateOut != nullptr) {
+        *finalStateOut = finalTupleValue();
+        if (emptyOut != nullptr) {
+            *emptyOut = emptyValue;
+        }
+        return finalTupleValue();
     }
     if (!loop.valueIsTuple()) {
         return fields.front();
@@ -5021,6 +5239,33 @@ Value Evaluator::applyOper(
         if (auto folded = foldConstantOper(uri, norm, with, resultType)) {
             return *folded;
         }
+    }
+    // A terminal-read sequence is not a tensor either: the loop was exported to its final state
+    // and the only questions the program asks of the sequence are its last element and its
+    // emptiness, both already answers of that state. The carriers are the same two operators
+    // `last` and `last_or` use (prelude.cml), so a call that was not inlined asks here.
+    const auto isTerminalValue = [](const Value &v) { return v.isTerminal(); };
+    if (std::ranges::any_of(norm, isTerminalValue) || std::ranges::any_of(with, isTerminalValue)) {
+        if (norm.size() == 1 && with.empty() && norm.front().isTerminal()) {
+            if (uri == std::string(camel::core::uri::StructLastArr)) {
+                return norm.front().fields[0];
+            }
+            if (uri == camel::core::uri::StructIsEmptyArr) {
+                return norm.front().fields[1];
+            }
+            if (uri == std::string(camel::core::uri::StructLenArr)) {
+                unsupported(
+                    act,
+                    "the length of a loop's delivered sequence is not carried by its final state; "
+                    "the export carries the last round and its emptiness");
+            }
+        }
+        unsupported(
+            act,
+            std::format(
+                "operator '{}' receives a loop sequence read only for its last element or its "
+                "emptiness, which the export resolved to a final state",
+                uri));
     }
     // A value a Loop carries as a sequence (`sequenceCarried` in evalLoopNode) is not a tensor, and
     // the two operators that meet one are spelled here rather than as registry entries: they belong
