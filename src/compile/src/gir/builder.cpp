@@ -1579,7 +1579,10 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
                 throw BuildAbortException();
             }
             if (completion.signature != nullptr) {
-                funcType = completion.signature;
+                // The completion is the record's signature, the same object for every build of
+                // this lambda; this build's graph completes its own type in place (its result
+                // and the resources its body reaches), so it takes a signature of its own.
+                funcType = camel::core::type::OpenFunctionType::copyOf(completion.signature);
             }
         }
         // The position may hand back nothing (`with <f: (item: int) => void>`): the value the
