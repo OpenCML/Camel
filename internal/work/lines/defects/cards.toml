@@ -187,3 +187,8 @@ done = "写清并发判据并照做（放实例自身或写明原因）；补测
 id = "C-1216-1397"
 do = "850 A 过渡退场（D-0101-16）：发射按行各自作用域走（一处位置同时有轮次与出口两 scope 的行也要能发射），切默认前 rows-segment-paths 退回旧路的图数必须=0；发射期断言保留；报 613 新计数时单列退回图数。先修 loops.outer_ref 错值，再补发射。"
 done = "发射按行作用域：8 SIGABRT 例走新路发射不再退回（退回数=0）；断言仍留；-Changed 对 430 报 NEW 与退回图数分列；四后端、guards/AST/traces/merge-tree；树净。"
+
+[[card]]
+id = "C-1216-1399"
+do = "Release 缺陷（1390 附带）：tree 的 operator<< 在 Release 下对已有父亲的节点静默改父（Debug 才 ASSERT）；1337 起 Release 解析含 pack 的 rule 模块静默挪父无错。加 Release 侧 GUARD 或按名拒（不靠 Debug 断言）；写例：含 pack 的 rule 模块 Release 下应拒/报错而非静默。"
+done = "Release 下同输入不再静默挪父（GUARD 或按名拒，诊断指名节点与原父）；例两构建都验；规则 29/30；guards/AST/traces；树净/底尖/merge-tree。"
