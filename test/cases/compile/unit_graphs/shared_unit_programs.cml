@@ -1,0 +1,12 @@
+// A unit shared between programs of one context: an entry program and a pass library that both
+// import one library, and two pass libraries that share it.
+//
+// `test::unitgraphspair` (test/passes/test/unit_graphs_pair.cpp) builds its own modules in a
+// temporary directory and prints the root graph tables of the entry program and of the first pass
+// library before and after the other library is compiled, the entry's rule instance made after
+// that, and the semantic bodies the encoded programs hold. The case's own program is handed on
+// and prints the line below.
+func main() => int sync {
+    println('case=unit-graphs')
+    return 0
+}

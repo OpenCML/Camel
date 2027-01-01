@@ -1,0 +1,24 @@
+id = "compile.unit_graphs"
+order = 951
+tier = "fast"
+tags = ["feat", "compile"]
+
+[defaults]
+kind = "behavior"
+args = ["${case}", "test::unitgraphspair"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+# Two programs of one context that share a unit. `test::unitgraphspair` writes its own modules in a
+# temporary directory: a shared library (a top-level value whose body calls `array::sum`, a helper
+# and a rule), an entry program and a pass library that import it, and a second pass library.
+# The pass library's root table is the top-level graphs of the units its program is made of: the
+# shared library's declarations, the prelude's and its own pass function -- not a fixed count, so
+# the count is read as unchanged across the second program rather than pinned.
+[[tests]]
+name = "compile.unit_graphs.shared_unit_programs"
+desc = "An entry program and a pass library that both import one library: after the pass library is compiled, the entry root's subgraph table is unchanged and the entry's rule instance is made; the entry program, encoded after the pass library, holds the semantic body its top-level value's `array::sum` call needs, as it does when nothing was compiled before it. Two pass libraries sharing the library: compiling the second leaves the first root's table unchanged and the first library's program holds that same semantic body."
+case = "../../../cases/compile/unit_graphs/shared_unit_programs.cml"
+backends = ["nvm"]
+expect_stdout_matches = ["^UNITGRAPHS entry before=([0-9]+) after=\\1 lost=- gained=- rule_made=1 rule_graphs=4 ", "^UNITGRAPHS passes first_before=([0-9]+) first_after=\\1 lost=- gained=- ", "case=unit-graphs"]

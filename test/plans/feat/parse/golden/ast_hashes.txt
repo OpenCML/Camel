@@ -3172,6 +3172,7 @@ c832d0fff1723709 ok test/cases/compile/type_packs/pack_taken_apart_empty.cml
 8363c67aac159c4f ok test/cases/compile/type_packs/tangent_space.cml
 4cb6b2457191c4cb ok test/cases/compile/type_packs/zip_not_array.cml
 eef9ca01c47a2e21 ok test/cases/compile/type_packs/zip_values.cml
+093bc086ecf1f2ba ok test/cases/compile/unit_graphs/shared_unit_programs.cml
 4272d05f34f0db3f ok test/cases/compile/unused_values/called_fallible.cml
 c2f6bf678f25ea48 ok test/cases/compile/unused_values/called_fallible_pipeline.cml
 be53d206a9f3ab13 ok test/cases/compile/unused_values/effect_body.cml

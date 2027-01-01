@@ -88,12 +88,14 @@ class CacheBodyLoadFailure : public std::runtime_error {
     const CacheBodyLoadFailure &failure, camel::core::error::Diagnostics &diagnostics);
 
 /// The graph builder of a program (design principles 14.1, "模块"; the graph model,
-/// docs/design/modules/units.cn.md 4). One builder serves every module of the program:
-/// the functions of all modules are graphs of their own, and the values of the top level of
-/// every module are nodes of ONE root graph, `__root__`, whose exit is the call of the entry
-/// module's `main`. A function reaches a value of the top level of any module through a
-/// capture port bound to that value's node (captureInto), never by looking up its name where
-/// the function is called, so that a function keeps its meaning wherever it is used.
+/// docs/design/modules/units.cn.md 4). One builder serves every module of the program: the
+/// functions of all modules are graphs of their own, hanging under the top graph of the unit
+/// that declares them, and the values of the top level of every module are nodes of that unit's
+/// top graph (`kUnitTopGraphIdBase`). The program's root graph holds the copies it splices from
+/// the units' top graphs and, when the program is an entry program, the call of the entry
+/// module's `main`. A function reaches a value of the top level of any module through a capture
+/// port bound to that value's node (captureInto), never by looking up its name where the
+/// function is called, so that a function keeps its meaning wherever it is used.
 class Builder : public std::enable_shared_from_this<Builder> {
     friend class OverloadCandidates;
 
@@ -312,12 +314,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// the program whose closure units are offered and whose root's subgraphs are read.
     std::vector<compile_graph_ptr_t> unitGraphsToEncode(const ProgramAssembly &assembly);
 
-    /// The root graph's subgraphs that are this program's: the ones its closure units wrote (or
-    /// that no unit owns). The builder's root is shared with every program built on it; the
-    /// declarations a later program -- a tool's, a definition library's -- made on it are that
-    /// program's, and the encoder must neither reach nor encode them here. `assembly` is the
-    /// program whose closure units decide that; its root is the root read.
-    std::vector<compile_graph_ptr_t> rootSubgraphsInProgram(const ProgramAssembly &assembly) const;
+    /// The program's top-level graphs: the graphs hanging directly from the root and from each of
+    /// its units' top graphs. A unit's graphs stay under its own top graph; the root holds the
+    /// spliced copies of the units' top-level values and the entry call. `assembly` is the program
+    /// whose units are read.
+    std::vector<compile_graph_ptr_t> programTopSubgraphs(const ProgramAssembly &assembly) const;
 
     /// Builds in this program every top-level function the bodies this program's cache hits hold
     /// name by environment-table key, and returns the compile graphs those keys name. A name in
@@ -773,7 +774,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// order, each graph once. The writer reads the facts the functions settle to from them and
     /// the reader checks the record's facts of those same graphs against them.
     static std::vector<compile_graph_ptr_t> declaredFunctionGraphsOf(const ModuleUnit &unit);
-    /// The graphs the unit owns under the root, sorted by id.
+    /// The graphs the unit owns: the graphs hanging under its top graph (the unit top graph
+    /// itself is the outermost of them and belongs to the unit), sorted by id. The entry unit also
+    /// owns the root's subgraphs, which are the entry program's own.
     std::vector<const DraftGraphBuilder *> ownedGraphs(const ModuleUnit &unit) const;
     /// Checks the constants of the unit's output where the unit hands it over: every constant in
     /// the static area of a graph the unit owns is one the table in
@@ -1280,15 +1283,14 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // is one scope, so a name a later declaration gives is not a misspelling.
         std::unordered_set<std::string> sourceNames;
         bool sourceNamesRead = false;
-        // The unit's compile-time top graph. The entry's is the program root; another unit's holds
-        // only its top-level value nodes until the splice copies them into the root, and it is not
-        // one of the root's subgraphs.
+        // The unit's own top graph, every unit's including the entry's: the outermost graph of the
+        // unit's functions and its top-level values, hanging from no program in particular. Each
+        // program splices a copy of its nodes into its own root; the copies are the assembly's
+        // (`rootTopNodes`, `topNodeRoots`).
         compile_graph_ptr_t topGraph;
         struct TopGraphInfo {
             bool present             = false;
             std::uint32_t topGraphId = 0;
-            // (top graph node, root node) for each node the splice copied.
-            std::vector<std::pair<node_handle_t, node_handle_t>> nodeMap;
         };
         TopGraphInfo topGraphInfo;
     };
@@ -1312,8 +1314,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
         /// The unit the program calls its entry (the entry module's unit, or the module whose
         /// function is a library program's entry); null until a program with an entry is assembled.
         ModuleUnit *entryUnit = nullptr;
-        /// The root graph: the top-level values of every unit the program holds are its nodes, and
-        /// its exit is the call of the entry. Null until the program's declaration made it.
+        /// The root graph: the spliced copies of the units' top-level values and the entry call;
+        /// the units' own graphs hang from their own top graphs, never from the root. Null until
+        /// the program's declaration made it.
         compile_graph_ptr_t root;
         /// The entry function a library program runs; empty for a program whose entry is `main`.
         /// The encode of a library program of its own attaches the tables of the library's
@@ -1326,46 +1329,33 @@ class Builder : public std::enable_shared_from_this<Builder> {
         /// The same units as a set, for the closure questions asked once per graph.
         std::unordered_set<const ModuleUnit *> unitSet;
         /// The unit whose top level put each node of the root on it, by node id. A node of the root
-        /// that no unit owns is another program's top level or the entry call.
+        /// that no unit owns is the entry call.
         std::vector<const ModuleUnit *> rootNodeOwners;
+        /// The copies this program's root made of the units' top-level nodes: `rootTopNodes` maps
+        /// each copy the root holds to the unit's own node, and `topNodeRoots` the unit's node to
+        /// the copy. The units' graphs and the tables they share name the unit's node; only the
+        /// root holds the copy, and a reader of this program that needs the root's node asks here.
+        std::unordered_map<node_handle_t, node_handle_t> rootTopNodes;
+        std::unordered_map<node_handle_t, node_handle_t> topNodeRoots;
     };
 
     /// A program's assembly kept current while the build or the encode of it runs: the deep
     /// graph-building helpers (`ensureRootGraph`, `atTopLevel`, the bodies the encode builds for
     /// named function targets) read the program through `programAssembly()`, and the scope
     /// restores what the builder answered before when it ends. A scope surrounds each declaration,
-    /// build, encode and rule instance, and it hangs the shared units' graphs (their top graphs
-    /// and the graphs the root holds) from the root of the program it names; no reader outside such
-    /// a scope reaches a program through the builder.
+    /// build, encode and rule instance; no reader outside such a scope reaches a program through
+    /// the builder.
     class ProgramAssemblyScope {
       public:
-        ProgramAssemblyScope(Builder &builder, ProgramAssembly &assembly)
-            : builder_(builder), outer_(builder.assembly_) {
-            builder_.assembly_ = &assembly;
-            builder_.attachSharedGraphsToRoot();
-        }
-        ~ProgramAssemblyScope() { builder_.assembly_ = outer_; }
+        ProgramAssemblyScope(Builder &builder, ProgramAssembly &assembly);
+        ~ProgramAssemblyScope();
         ProgramAssemblyScope(const ProgramAssemblyScope &)            = delete;
         ProgramAssemblyScope &operator=(const ProgramAssemblyScope &) = delete;
 
       private:
         Builder &builder_;
+        ProgramAssembly *assembly_;
         ProgramAssembly *outer_;
-    };
-
-    /// The module whose program is being declared and built from an empty assembly: the shared
-    /// graphs moved under that program's root are only those of the module's unit closure, not of
-    /// every unit the context has declared for another program (the entry program's imports).
-    class ProgramClosureScope {
-      public:
-        ProgramClosureScope(Builder &builder, const camel::core::module::Module *module);
-        ~ProgramClosureScope();
-        ProgramClosureScope(const ProgramClosureScope &)            = delete;
-        ProgramClosureScope &operator=(const ProgramClosureScope &) = delete;
-
-      private:
-        Builder &builder_;
-        const camel::core::module::Module *outer_;
     };
 
   private:
@@ -1432,8 +1422,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
     SpeculativeInstantiation *&speculativeSlot() { return unitState_->speculative; }
     /// The state of `unit`, made on first use.
     UnitState &unitStateOf(ModuleUnit &unit);
-    /// The key of a graph: the unit that owns it (every graph has one: `rootSubGraphOwners_`) and
-    /// the id it was built with.
+    /// The unit a graph of this builder belongs to: the unit whose top graph is the outermost
+    /// graph around it; the root belongs to the program's entry unit. Null for a graph no unit of
+    /// this builder owns (a check graph, a default graph, another program's root).
+    const ModuleUnit *ownerUnitOfGraph(const DraftGraphBuilder *graph) const;
+    /// The key of a graph: the unit that owns it (`ownerUnitOfGraph`) and the id it was built with.
     UnitGraphKey unitGraphKeyOf(const compile_graph_ptr_t &graph) const;
     /// The units of the program `assembly` names, in the order `buildUnits` walks them: the entry
     /// unit's import closure and the prelude; a build that has not linked a closure yet leaves
@@ -1461,9 +1454,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
         return graphOriginOf(graph.get());
     }
     /// Which unit owns each graph the program holds and how many graphs each unit's segment holds:
-    /// the claim walk the readings cut on. A root subgraph belongs to the unit whose build made it
-    /// (`rootSubGraphOwners_`); a graph nested in one belongs to that one's unit, and the walk
-    /// hands the owner down, so a body's inner function is its body's unit's.
+    /// the claim walk the readings cut on. A graph belongs to the unit whose top graph encloses
+    /// it (`ownerUnitOfGraph`); a body's inner function is its body's unit's.
     struct SegmentOutline {
         /// The graphs each unit's segment holds, by unit.
         std::unordered_map<const ModuleUnit *, std::uint32_t> graphs;
@@ -1655,19 +1647,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
     bool isTopLevelGraph(const DraftGraphBuilder *graph) const;
     // Whether the builder stands in a module's top level: the root or a unit's top graph.
     bool atTopLevel() const;
-    // Copies each closure unit's top graph into the root in `order` and remaps every node-keyed
-    // table. Called by `assembleProgram` once every unit is built, so the copied top nodes and
-    // every reference to them become root nodes.
+    // Copies each closure unit's top graph into the root in `order` and records, on the assembly,
+    // the copy of every unit top node. The units' graphs keep naming their own nodes; the root
+    // holds the copies, and the entry call is built from the copies. Called by `assembleProgram`
+    // once every unit is built.
     void spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order);
-    // The units, their top graphs and the graphs the root holds are shared by every program of
-    // the context, while a graph hangs from the root of the program being built or encoded. A
-    // program's scope makes its root the one those graphs hang from: the top graph and the
-    // `rootSubGraphOwners_` graphs of the program's units get the assembly's root as their outer
-    // graph. A build names its entry's closure; a scope inside an assembled program reads its
-    // units. A graph keeps its nodes and its own subgraphs; only the outer link moves, back and
-    // forth with the program whose scope is current.
-    void
-    attachSharedGraphsToRoot(const std::unordered_set<const ModuleUnit *> *programUnits = nullptr);
     // The in-memory manifest of one unit in one program, filled once its graphs and the root's top
     // nodes are in their final places and kept on that program's assembly. Loading a cached body
     // changes none of its value fields -- the declared graphs' rows already say they come from the
@@ -2793,6 +2777,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // Helper instances a checked body calls are detached too and kept in
     // `declarationCheckInstances_` only, never in the template's ordinary instance memo.
     size_t declarationCheckDepth_                        = 0;
+    // A `when` or a `match type` guard answers by running its predicate's instance at the types it
+    // asks about. That instance is the guard's compile-time answer, folded into the graph that
+    // asked, not a graph the program holds: it is built detached like a declaration check's helper
+    // and kept in `declarationCheckInstances_` only. Nonzero while a guard's condition is read.
+    size_t conditionGuardDepth_ = 0;
     // The module whose table each graph this builder made reads its names in, recorded at the
     // graph's creation. A loaded body's graphs are not here; the manifest row names their table.
     const GenericTemplate *declarationCheckRootTemplate_ = nullptr;
@@ -6619,10 +6608,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // One build state per unit, made on first use and alive as long as the program: every
         // builder of the program reaches the same unit state.
         std::unordered_map<const ModuleUnit *, std::unique_ptr<UnitState>> unitStates_;
-        // The module whose program of its own is being declared and built from an empty assembly,
-        // while that declaration and build run: the shared graphs its scopes may move under its
-        // root are its closure's, not those of every unit another program declared.
-        const camel::core::module::Module *programClosureRoot_ = nullptr;
         // The modules in the order they were declared.
         std::vector<ModuleUnit *> unitOrder_;
         // The next id a compile-time unit top graph takes; its range is outside the program's.
@@ -6664,27 +6649,15 @@ class Builder : public std::enable_shared_from_this<Builder> {
             std::string loadedTemplateModuleKey;
         };
         std::vector<GenericInstanceRecord> genericInstances_;
-        // ---- Which unit owns which part of the root ----
-        // The root graph and its node ownership are the program's assembly
-        // (`ProgramAssembly`); a builder takes the assembly as a parameter or reads the one a
-        // build or an encode in progress works on.
+        // ---- Which unit owns which graph ----
+        // A graph belongs to the unit whose top graph encloses it: the unit top graph is its
+        // outermost graph, and the root is the program's alone (the spliced copies of the units'
+        // top-level values and the entry call). The ownership questions are answered by walking
+        // the outer chain (`ownerUnitOfGraph`, `unitIndexOf`); no table repeats it.
         // The detached graph a declaration's default values are evaluated in (evaluateDefaults):
         // its nodes are dead after the one evaluation, and no emitted graph may carry them.
         compile_graph_ptr_t defaultsGraph_;
-        // generic instance of one, a lambda at the top level): the root graph lists as its own
-        // functions only the entry module's, so that what the program does not use of the
-        // modules it imports is not part of it.
-        std::unordered_map<DraftGraphBuilder *, const ModuleUnit *> rootSubGraphOwners_;
-        // The unit whose source a root subgraph is written in, where that is not the unit whose
-        // build made it: the instance of a top-level generic is made by whoever asked for it and
-        // its nodes are written in the file the template is declared in. What the program keeps is
-        // read from here
-        // -- a program is the entry module's graphs plus what its calls reach, and a body an
-        // imported module declared is dropped as imported -- while the ownership table above
-        // answers which unit's output a graph belongs to, the reading a compile per unit starts
-        // from. A graph with no entry here is the build's own, so the table above answers for it.
-        std::unordered_map<DraftGraphBuilder *, const ModuleUnit *> rootSubGraphDeclarers_;
-        // The root subgraphs that are instances of a generic function. Their body is the
+        // The top-level graphs that are instances of a generic function. Their body is the
         // template's, so the unit they belong to is the one that asked for the instance and the
         // file their nodes are written in is the template's: a reader that compares the two has to
         // know them apart from a graph a unit wrote.
@@ -6750,14 +6723,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
             WhenResult>
             declaredWhenAnswers_;
         std::unordered_map<node_handle_t, TopLevelValue> topLevelValues_;
-        // The copies a root holds of the unit top nodes, by the root's node: the splice copies a
-        // unit's top graph into the program's root and records the pair. A shared table keeps a
-        // root's copy from the last program spliced; the next splice maps it to its unit top node
-        // and then to that root's copy, so a handle a unit shares never keeps a program's root.
-        std::unordered_map<node_handle_t, node_handle_t> rootTopNodes_;
-        // The other direction: a unit top node to the copy the latest splice put in a root, so a
-        // table read by the unit's own node still finds the entry the splice keyed by its copy.
-        std::unordered_map<node_handle_t, node_handle_t> topNodeRoots_;
         // What is being built on demand, outermost first: a top-level value or function. A value
         // asked for while it is in here depends on itself (ModuleValueCycle). It is the program's,
         // not a unit's: a value of one unit is built on demand while another unit's build asks for
