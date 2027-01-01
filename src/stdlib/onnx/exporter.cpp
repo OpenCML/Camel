@@ -5320,15 +5320,11 @@ Value Evaluator::applyOper(
                         return Value::aggregate(leaf.camelType, std::move(fields));
                     }
                     const TensorFacts facts = factsOf(leaf);
-                    if (!facts.dtype || leaf.ty == nullptr) {
+                    if (!facts.dtype) {
                         unsupported(
                             act,
-                            std::format(
-                                "the last element of a loop sequence has a field the model cannot "
-                                "guard for an empty sequence (form {}, kind {}, type {})",
-                                static_cast<int>(leaf.form),
-                                static_cast<int>(leaf.kind),
-                                leaf.ty != nullptr ? leaf.ty->toString() : std::string("none")));
+                            "the last element of a loop sequence has a field the model cannot "
+                            "guard for an empty sequence");
                     }
                     const std::string input = emitter_.operand(leaf, facts.dtype);
                     const std::optional<std::string> guardFull = guardFor(emptyFor);
