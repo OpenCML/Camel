@@ -543,6 +543,8 @@ std::string_view outcomeName(UnitCacheOutcome outcome) {
         return "keymismatch";
     case UnitCacheOutcome::KeyUnavailable:
         return "keyunavailable";
+    case UnitCacheOutcome::BadRecord:
+        return "badrecord";
     }
     return "unknown";
 }

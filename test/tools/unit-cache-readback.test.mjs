@@ -1090,12 +1090,14 @@ check(
 putCache(withBadTypeEntry(real))
 const badTypeEntry = run(['--time-phases'])
 check(
-    'a type table entry that is not a stable type description is a miss and the source is compiled instead',
+    'a type table entry that is not a stable type description is a bad record and the source is compiled instead',
     badTypeEntry.status === 0 &&
         badTypeEntry.stdout === EXPECTED_STDOUT &&
         !badTypeEntry.stderr.includes('internal error') &&
         cacheRows(badTypeEntry.stderr).some(
-            (row) => row.name === 'cache.keymismatch' && row.detail.includes('type table entry')
+            (row) =>
+                row.name === 'cache.badrecord' &&
+                row.detail.includes("the signature of the function 'twice' does not read back")
         ),
     `exit ${badTypeEntry.status}, stdout ${JSON.stringify(badTypeEntry.stdout)}, rows ${describe(cacheRows(badTypeEntry.stderr))}, stderr ${JSON.stringify(badTypeEntry.stderr.slice(-400))}`
 )

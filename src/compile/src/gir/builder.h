@@ -651,17 +651,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     bool noteCatalogueImports(
         const camel::core::module::module_ptr_t &module,
         const camel::compile::cache::UnitRecord &record);
-    /// Reads the tag and resource rows a record states as facts and holds the declarations they
-    /// state for `declareCatalogueAuxRows`. A row that states its facts completely is taken; a
-    /// row that states none stays a plain row its source span is parsed from. `typeAt` resolves
-    /// the entry of the unit's type table a tag row's Value parameter names; it is the caller's,
-    /// because the unit's own types are the caller's to resolve. Nothing is declared on the
-    /// module here: false, with `why` naming the row, when a stated row does not read back, so
-    /// the read that asked is left to its source before the module is touched.
-    bool installCatalogueAuxRows(
-        const camel::core::module::module_ptr_t &module, const std::vector<std::string> &rows,
-        const std::function<bool(std::size_t, camel::core::type::Type *&)> &typeAt,
-        std::string &why);
     /// Declares the tags and resources a unit's record states as facts: the declarations its
     /// catalogue rows carry outside their text. Called by the declaration of every unit whose
     /// record states them, after the root graph exists and before the module's names are read, and
@@ -678,21 +667,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// program's own units. Called by `declareModule` after the declarations and their interface
     /// are frozen; false when there is no such hit, or for the context's own builder.
     bool takeContextUnitBodyHit(ModuleUnit &unit);
-    /// The one verdict a unit's record gets in this program, taken when the record is first read
-    /// in: why the record's own parts do not agree with each other (its rows and the type table
-    /// they name, its declared interface and fingerprint, its body interface and fingerprint, the
-    /// graphs and effects it states, the imports key its closure rows give), or empty when they do.
-    /// A record that fails it is no record either the facts read or the body read uses: both miss
-    /// on the same verdict, the unit is compiled from its source, and the record is written again.
-    /// A record whose keys do not match is not read in at all, so it is never a verdict.
-    const std::string &recordVerdict(
-        const camel::core::module::Module &module,
-        const camel::compile::cache::UnitCacheReading &reading);
-    /// Takes the verdict above, reading the record's parts for it: every check the facts read and
-    /// the body read once made of the record's own parts is made here and nowhere else.
-    std::string recordProblem(
-        const camel::core::module::Module &module,
-        const camel::compile::cache::UnitCacheReading &reading);
+
     /// Finishes a unit whose body `takeContextUnitBodyHit` took: builds its top-level values, the
     /// captures its cached graphs record, and files its rules, as a hit in the context's program
     /// does. Called by `buildFrom` before the unit's build; false when the unit takes no body from
@@ -7027,16 +7002,15 @@ class Builder : public std::enable_shared_from_this<Builder> {
         };
         std::unordered_map<const camel::core::module::Module *, PendingDeclaredInterface>
             pendingDeclaredInterfaces_;
-        // The verdict of a unit's record, by module: taken when the record is first read in, read
-        // by the facts read and the body read alike. A record whose keys refused it is not read
-        // in and has no entry. Empty when the record's own parts agree.
-        std::unordered_map<const camel::core::module::Module *, std::string> recordVerdicts_;
-        // Stand-in declarations the record verdict makes for the named types a record's rows
-        // name: a type of the unit itself has no declaration yet when its record is read, so the
-        // verdict reads it as a declaration carrying only its name and parameter count. A type of
-        // another unit is read by the program's own types when it declares them already. Keyed by
-        // kind, identity, name and parameter count, so one named type answers one stand-in.
-        std::unordered_map<std::string, void *> recordStandIns_;
+        // The record's own facts, decoded once per module when its record is first read in: the
+        // rows, the types and signatures they state, the constants of the values, the defaults of
+        // the rules, the tag and resource facts, and the reason the record does not read back
+        // when one of its own parts fails. The facts read declares the unit from this decode and
+        // the body read takes only a record decoded here; the structure is defined beside the
+        // decode in builder_cache.cpp.
+        struct DecodedRecord;
+        std::unordered_map<const camel::core::module::Module *, std::shared_ptr<DecodedRecord>>
+            recordDecodes_;
         // A tag or resource row a record states as facts: the declaration it stands for, in the
         // form its row gives. The rows are read before the module's names are read and their
         // declarations made there (`declareCatalogueAuxRows`), the place the source path makes
@@ -7238,6 +7212,27 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::unordered_map<const ModuleUnit *, CacheUnit> cacheUnits_;
     };
 
+    /// The record's own facts decoded once per module, taken when the record is first read in:
+    /// the rows as written, the types, signatures, constants, defaults and tag and resource facts
+    /// they state, and the one reason the record does not read back when one of its own parts
+    /// fails. Both reads take only a record decoded here; a bad record is a miss neither of them
+    /// hits, the unit is compiled from its source and the record is written again. A record whose
+    /// keys do not match is not read in at all and has no entry.
+    const ProgramState::DecodedRecord &recordDecode(
+        camel::core::module::Module &module,
+        const camel::compile::cache::UnitCacheReading &reading);
+    /// Decodes the record for `recordDecode`: fills `decoded` and answers the reason the record's
+    /// own facts do not read back, empty when they do. Every check the facts read and the body
+    /// read once made of the record's own parts is made here and nowhere else.
+    std::string recordProblem(
+        camel::core::module::Module &module, const camel::compile::cache::UnitCacheReading &reading,
+        ProgramState::DecodedRecord &decoded);
+    /// Whether the record does not read back, reporting the bad record the first time it is seen:
+    /// the unit's declaration read then leaves the unit to its source and the body read misses the
+    /// record on the same ground, so the miss is counted and logged once.
+    bool recordBad(
+        camel::core::module::Module &module,
+        const camel::compile::cache::UnitCacheReading &reading);
     EffectAnalysis &effects() {
         // The analysis of the import-graph component the builder stands in. A builder that
         // stands in a unit without one keeps the analysis that reads only the published tables,
