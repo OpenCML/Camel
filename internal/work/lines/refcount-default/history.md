@@ -529,3 +529,5 @@
 - 换底裁：不以 `81c5a78ac0` 为底（批二十一含 1422 也改 loop_frame.h，会再变）；**c1b 现在先起 1440 R**（基 `605e3a31cb` = 1411 终树；避开 1434 文件）；1436 留枝，批二十一点（含 1422）出来后 rebase 到该落点、以落点为底重取 `-Changed`+点名再交回（批二十二）。
 ## 2027-01-02T00:45+08:00 1440 R 范围确认（对 1434 分界）：R=rules.cpp/transpose/*/reverse_loop.h；1434=jvp/split*
 - c1b 指出分界：1434 实际改 `transforms/jvp.cpp`、`split.cpp`、`split_internal.h` + transforms 计划/用例；R = `autodiff/rules.cpp`、`transpose/*`、`reverse_loop.h`（pullback.cpp 不迁）。裁：**R 做三项、避开 jvp/split**；新枝 `lane/C-1216-1440-graph-edit-reverse` 基 `605e3a31cb`、树 `free-recorded`，开工。R 判据：tx.edit 桥只在两车道文件边界、每段报剩余数（step 5 归零）；每段报草稿词数 X→Y 与 src 净行数，不降停下报。1436 留枝等批二十一点。
+## 2027-01-02T00:50+08:00 1436 余留 leak 开卡 1453/1454（归计数线，默认切换前清零）
+- `opt::cse`（two_loops_lang_cse）count leak=1 → **1453**；`fvm_and_full_pipeline` leak=76（含 ArraySlots）→ **1454**；均 1436 修后仍漏，默认切换前清零。1440 R 已起（c1b 绑 1440）；1436 留枝等批二十一点换底交回。
