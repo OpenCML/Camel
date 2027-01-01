@@ -212,3 +212,8 @@ done = "新例现状读数先报决策者；liftedFromRecursion 删净；按名�
 id = "C-1216-1407"
 do = "432 daily-all 新慢红（12-31 表无、432 晋级表无）：tools.debugger/debugger.http_gateway exit 1（expected exit 0）。自 9da9f85ca2 起未动 test/tools/debugger 与计划/用例；先在新尖单条重跑判偶发/稳定；稳定则二分首红提交；修或按规格改期望单列。"
 done = "偶发/首红提交写明；修好或改期望单列；点名计划四后端；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1408"
+do = "A 例：尾递归 go(n,v) 循环调非内联可微 bump(v) → cutLoopGraph forward Half 无 calleeCuts、collectCalleeCuts 未以轮次 pair call 为根 → split no rule；基线与 B1 后同拒。修：forward Half 传 calleeCuts、接 closureValue、adopt nested；或按名拒单列。"
+done = "A 例四后端绿（47.25=fd）或按规格按名拒单列（含依据行）；点名计划四后端；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree。"
