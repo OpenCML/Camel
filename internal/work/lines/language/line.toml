@@ -2,5 +2,5 @@ title = "语言特性"
 kind  = "normal"
 rank  = 2
 done  = ["讨论定下的语言特性在四个引擎上都能用"]
-next = "1371 在办（exec-unify）；1391/1392（pack-params，d.exit/d.ports）；1372 并 1352 笔二；1394 批十七；1387/1388"
+next = "1371（含 D-191① 三条）；1391（d.exit/d.ports，一处问）；1392；1372 并 1352 笔二；1387/1388"
 pause = ""
