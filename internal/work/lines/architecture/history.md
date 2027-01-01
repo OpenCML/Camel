@@ -550,3 +550,7 @@
 ## 2027-01-01T23:20+08:00 1443 开（算子收闭包参数丢捕获，fact-query ④ 复现）；1367 分段裁决
 - fact-query ④ 复现：`func operator -(f: () => float pure) => () => float pure` + `with <x> func h() { let g = make(x); let k = -g; return k() }`，`grad(h)<2.0>()` 干净基 `33d8770002` 读 `0.0`（阳性对照换 `g()` 读 `4.0`；加 readsGraphs 声明检查仍 `0.0`）→ 非 1434 旧类型读法，是用户算子收带移动捕获闭包参数时提升丢捕获方向，既有缺口；**不在 1434 修**，开 `1443`（architecture）记录并排 1434 后。
 - fmt 1367 中间回报：152→32 红（29 NEW vs 432、3 原已知）；1-4 项（with 泛型推断、pipe lambda subject、泛型递归诊断、literal_operator_name）约 2 天；第 5 项 transforms shape/rule-ranks ~12 红疑 base 既有（152 初始清单有）。**裁**：第 5 项先按 432 红表逐名核——在 432 表=base 旧红，不进 1367（记已知）；NEW 则另开卡。1367 只收 1-4，绿一笔交一笔；pen1+pen2 因同改 recordJoinType 合成一笔批准；旧 joinTypes 最后删净。不进批二十一（批二十二+）。
+## 2027-01-01T23:45+08:00 D-0101-72 三/五：迁移确认；1437 加 ATTR；P18/P193 放行
+- 迁移五问按 D-0101-66 办（卡 1439/1440 已改）；**1437 的 ATTR 节原始编号同类，一并改掉、别留一处**（已告知 stream）。
+- **P18→1448**（architecture：jvp 建在共用走法上，1434 落点后起，先交分段清单）；**P193→1449**（tools：删无人调用代码，放行；车道空出再接，exec-unify 1371 交回后接）。
+- 1443（算子收闭包参数丢捕获）排 1434 后；1441 归 1438 族、一并移 architecture。

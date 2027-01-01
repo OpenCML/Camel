@@ -39,3 +39,8 @@ done = "四份逐字节相同；51 份 sha 不变；graph.cmc 不再因程序不
 id = "C-1216-1442"
 do = "1370 ① 后两处旧预期与注释改为私有缓存根口径：`compile.module_cache_array_read :: array_read.cold_and_warm`、`compile.module_cache_same_name :: same_name.cold_and_warm`（prelude 私有根不落盘、warm 重建并带拒写原因）；1370 -Changed NEW 2。"
 done = "两处预期/注释/plan 描述同改；点名两条绿；纯测试笔（不入编译批）；-Changed 复核；树净/底尖/merge-tree；src 净行数。"
+
+[[card]]
+id = "C-1216-1446"
+do = "1370 后三件（builder_cache 过万行须净减，排 1437 后）：①记录路径直接用 context 模块身份，删 cachePathRootsOf/cacheRecordPathOf 重复归一化（缺\"相对单位文件\"补在 context）；②evaluatedBodyOf 命中还重读源码——先给读数再改图上求值、删旧路；③日志解释挪 cache/ 单独文件。"
+done = "①一处归一化；②读数（普通/mnist/tiles 各触发几次几毫秒）+命中不再解析源码路径删净；③类外移；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数（须净减）。"
