@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-1235"
-do = "资源推断移到检查阶段：函数类型在检查时一次定下、建图器不改，按调用图强连通分量推进；删掉建图器里给记录类型补推断资源那个函数（D-1230-111）。前置 one-builder S5（单位＝强连通分量，未开卡）。续 1209：先绑定替换再走普通形参入口（enterParameters）；recordedType 两处在 S5 落时删。"
-done = "检查阶段推出全部函数类型资源（含闭包/组合），记录类型自带；建图器补资源函数删除、grep 为 0；与 docs/design/types/README.cn.md 99–103 行一致；-Changed NEW 0；树净/枝底/尖。"
-
-[[card]]
 id = "C-1216-1367"
 do = "1339 余留（D-1231-184 三）：builder_control.cpp:2134 仍自 joinTypes 合臂类型，检查器 recordJoinType 已记一份；把「void 臂取所在位置类型」规则挪进检查器，建图器只读记录，缺记录报内部错误。"
 done = "合并类型只算一处（检查器）；void 臂取位置类型由检查器记录；建图器自 joinTypes 旧路删净、缺记录报内部错；点名计划四后端绿；-Changed 对届时表 NEW 0；规则 29/30/guards/AST/树净/底尖/merge-tree。"
