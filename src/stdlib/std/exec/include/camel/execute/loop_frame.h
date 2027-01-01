@@ -993,6 +993,14 @@ CAMEL_ALWAYS_INLINE void ownPulledStreamElement(
     }
     auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
     if (object != nullptr) {
+        // A delivering loop whose state is its components hands the same state tuple out every
+        // round. The port then already holds that object with the reference this frame took when
+        // it arrived; taking another would leave an extra count behind when the loop ends, because
+        // replacing the slot with the same value settles nothing. The port keeps the one base it
+        // took, and a genuinely different element replaces it and settles the old one as before.
+        if (frame.get<slot_t>(port) == value) {
+            return;
+        }
         camel::core::rtdata::retainTracedCount(object);
     }
 }
