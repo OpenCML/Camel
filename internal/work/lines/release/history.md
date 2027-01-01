@@ -501,3 +501,7 @@
 - **T15 Debug 基座回归（卡 1390）**：c1b 在 T15 Debug 上跑 `explain_target.cml explain_pass::two_rules std::nvm --gc kind=count --gc-check counts` → RUN_RC=134，断言 `tree.h(66) node->parent_ == nullptr`（`AbstractTreeNode<shared_ptr<parse::ast::Load>>::operator<<` ← `Builder::visitRuleDecl` ← `visitDecl` ← `visitProgram`），在解析 rule 声明时就撞、尚未进 rewrite；`quant_int8.cml std::nvm` 同栈；不含 rule 的 `explain_target.cml std::nvm` RC=0、leak=0。a438(T12) Debug counts 曾 leak=0 → T13/T15 才出现，疑 1337 规则包参数/1347A；先单退归因。开卡 1390（defects，归 lane-pack-params，先于 1371）。
 - **1358 入批十四**：接受 T15 Release 四样 + a438 旧底 Debug 计数 leak=0（交回写明 T15 Debug 被基座断言挡住、待 1390 修后补）；merge-tree 对 T15 rc=0。
 - **850**：`stream.fault_collect_counts.cml` T15 基础 `plan_refs` rc=0 / fvm rc=0，枝尖 `57f33b1320` fvm 240s 超时、plan_refs 45s 未完 → 850 引入；限时 30 分钟查修，不够则开残卡、850 按残项只减不增收口。
+## 2027-01-01T17:35+08:00 D-0101-9：1390 根因已明（builder_rule.cpp packExpandedOwnParams，1337），不单退
+- **根因（决策者读到的）**：`builder_rule.cpp` 的 `packExpandedOwnParams`（1337 引入）：pair 还挂在 `written` 上就 `*list << pair`（约 891 行），包那支又 `*expanded << pair->at(0)`（约 899 行），同一节点两个父亲。`tree.h` 约定先 `takeAt` 再挂（同文件 637/753/798 行写法）。
+- **改法**：循环改 `while (!written->empty())`，每次 `written->takeAt(0)`；包支用 `pair->takeAt(0)`（名字、记号范围先读再取）；顺手查本文件其余 `<< …->at(` 是否同写法。**Release 也悄悄改父指针，算 Release 缺陷**。
+- **验收**：含规则模块在 Debug 下编过；加一条 Debug 计数例。卡 1390 已改短卡面。1390 仍归 lane-pack-params（1353 交回后先做，先于 1371）。
