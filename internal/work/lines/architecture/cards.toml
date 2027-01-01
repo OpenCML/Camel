@@ -109,3 +109,8 @@ done = "GRU、LeNet 两检查整体绿、stateless_training 该例绿（1473/143
 id = "C-1216-1480"
 do = "1347 余项（头文件牵连第二段剩余）：①draft.h/program.h/resources.h/context.h 未收的包含（只用句柄/接口/布局三类数，窄头/挪 .cpp）；②graph.h 分读接口与布局两头（等 850A）；③gir/builder.h 私有成员单用者移 .cpp；④收窄公开包含目录至 layer-includes 归零后删检查。"
 done = "每次一步单独可合；改 graph.h 后构建机增量编译快一倍以上、fvm 热路径不慢（偏差一成内）；layer-includes 归零并删检查；净行数不涨；-Changed NEW 0（整层则点名）；四后端；R29/30；guards/AST/traces；树净/merge-tree。"
+
+[[card]]
+id = "C-1216-1486"
+do = "1438② 的 draft.cpp `computedAfter` 走到 8192 步就停、停下当\"不在它之后\"：大图会连上不该连的边、封图检查才报错、离因很远；用完步数不算答案。先答：效应按建图顺序排好时，同一块里前一个真会算在后一个之后吗（给一个例子）；不会→整个查找删掉；会→一次走完、结果用于整条链、无步数上限、不每对重走。另报体内数百语句函数内联前后耗时。小改、随批二十九。"
+done = "查找删除或改一次走完无上限（附依据/例子）；内联前后耗时；点名四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
