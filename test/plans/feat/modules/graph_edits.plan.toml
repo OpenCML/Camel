@@ -19,7 +19,9 @@ tags = ["feat", "modules", "graph", "edit"]
 
 [defaults]
 kind = "behavior"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 timeout_ms = 20000
 
@@ -28,6 +30,8 @@ name = "exit_is_the_node_the_function_hands_out"
 desc = "`exit` of the graph of `main` answers the addition the function returns: an operator node, of type `int`, an anchor, read by nothing -- and the same node an independent search for 'the addition that reads an addition' finds, which is what the query claims to be. Before this query existed a pass had to scan `nodes` and test `is_anchor` to name the node an edit that changes what the function gives has to put a value in the place of. The file `-o` names holds 55 -- the value on the node the pass read -- so the graph the pass read is the program that ran; the returned value is the function's own and gives no exit code."
 case = "../../../cases/modules/graph_pass/edits_exit.cml"
 args = ["-o", "${test_tmp}/edits_exit.txt", "${case}", "orderprobe::exit_shape", "std::nvm"]
+# The `-o` file is one path per run: copies on other back ends would share it.
+backends = ["nvm"]
 expect_stdout_exact = "NodeKind::Oper int true 0 2 1\ntrue\n"
 verify_script = """
 const text = fs.readFileSync(input.test_tmp + '/edits_exit.txt', 'utf8').trim()
@@ -38,14 +42,14 @@ assert(text === '55', JSON.stringify(text))
 name = "params_are_the_ports_the_declaration_states"
 desc = "`params` of the graph of `inc` answers the one port node its declaration `(x: int)` makes: one node, of type `int`, and the same node `nodes` lists -- a port is a node of the graph like any other, which is what lets `add_param` add one and `erase` take an unused one away. Before this query existed a pass that had to know the parameters of a function counted the ports itself."
 case = "../../../cases/modules/graph_pass/edits.cml"
-args = ["${case}", "orderprobe::params_of", "std::nvm"]
+args = ["${case}", "orderprobe::params_of", "${backend}"]
 expect_stdout_exact = "ports: 1 int\nin nodes: 1\n126\ntext\n"
 
 [[tests]]
 name = "order_adds_an_edge_and_the_program_still_computes"
 desc = "Two `println` statements of `main` write to the console and neither is ordered by an order edge: `order_read` sees no order edge reaching the second, `order_add` writes one from the first, and the `order_read` after it sees one edge that reaches that `println`. The program prints the same two values, because an order edge only orders and never makes a node run (design principles 3.1). A pure node would drop the edge instead: the encoder keeps an ordering only where the node it reaches arranges itself nowhere (`src/runtime/graph.cpp`)."
 case = "../../../cases/modules/graph_pass/edits_order.cml"
-args = ["${case}", "orderprobe::order_read", "orderprobe::order_add", "orderprobe::order_read", "std::nvm"]
+args = ["${case}", "orderprobe::order_read", "orderprobe::order_add", "orderprobe::order_read", "${backend}"]
 expect_stdout_exact = "0\nfalse\n1\ntrue\n28\n27\n"
 
 [[tests]]
@@ -53,7 +57,7 @@ name = "order_refuses_a_cycle"
 desc = "Ordering an addition that reads another addition before the one it reads would make the graph run `c` before `a` while `c` is computed from `a`. The operator refuses, naming itself and the cycle, and the pass stops before the commit has anything to say about the graph."
 kind = "negative"
 case = "../../../cases/modules/graph_pass/edits_order.cml"
-args = ["${case}", "orderprobe::order_cycle", "std::nvm"]
+args = ["${case}", "orderprobe::order_cycle", "${backend}"]
 expect_exit = 1
 expect_output_contains = ["graph.order", "the edge would form a cycle"]
 
@@ -118,19 +122,19 @@ expect_stdout_exact = "[eval] which=0 op=std:op/add_l operands=2\nsubject runs\n
 name = "equate_joins_a_new_writing_of_a_parameter"
 desc = "`equate` declares a pure value (`t + 0` on the parameter) another writing of the parameter: `writings` answers the class both nodes, `same` answers that they are one value, and the class holds both before and after the class is built. The commit keeps the Tabled state the equivalence puts the function in, the pass extracts one writing before handing the programme on, and the programme computes the same answer."
 case = "../../../cases/modules/graph_edits/equate_zero.cml"
-args = ["${case}", "editprobe::equate_zero", "std::nvm"]
+args = ["${case}", "editprobe::equate_zero", "${backend}"]
 expect_stdout_exact = "[equate] before=1 same_before=false same_after=true writings=2 first_is_x=true second_is_c=true\n[run] 2\n"
 
 [[tests]]
 name = "replace_input_moves_one_read_of_a_reader"
 desc = "`replace_input(reader, old, new)` moves the reader's one read of `old` to `new` and leaves its other read where it was: the addition reads the node computing `x * 10` and the constant `1`, and the function computes `x * 10 + 1`."
 case = "../../../cases/modules/graph_edits/replace_input_mul.cml"
-args = ["${case}", "editprobe::replace_input_mul", "std::nvm"]
+args = ["${case}", "editprobe::replace_input_mul", "${backend}"]
 expect_stdout_exact = "[replace_input] was_x=true now_c=true other_kept=true\n[run] 11\n"
 
 [[tests]]
 name = "equate_and_replace_input_refuse_what_they_cannot_state"
 desc = "`equate` refuses a new writing computed from the value it would be a writing of and a value of another type; `replace_input` refuses an old value that is no input of the reader. Each failed block returns the error value with the reason, and the function it opened is unchanged."
 case = "../../../cases/modules/graph_edits/equate_refusals.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
 expect_stdout_contains = ["[reads] Invalid argument of 'graph.equate': the new writing is computed from the value it is a writing of", "[type] Invalid argument of 'graph.equate': the two values have different types", "[input] Invalid argument of 'graph.replace_input': the old value is not a value input of the reader"]
