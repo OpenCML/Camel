@@ -2223,6 +2223,20 @@ const Program *RuntimeGraphDraftSession::runCommit(
     if constexpr (camel::profile::kProfile) {
         commitPhase.emplace("commit");
     }
+    // The state the validator judges the delivered graphs in follows the writings the graphs
+    // carry, whatever the caller said: a function is in the Tabled state exactly when a value of
+    // it has several writings (design `graph-editing`, writings 8), and an `equate` in an edit
+    // block or in a rule action makes the function carry some without the caller being a pass
+    // that knows about them. The session's default stays Executable for the callers that never
+    // write an equivalence; a draft that holds one is delivered in the state the writings say.
+    for (const auto &[graph, entry] : drafts_) {
+        if (entry != nullptr && entry->transaction != nullptr &&
+            entry->transaction->edit().carriesSeveralWritings()) {
+            graphState_ = GraphState::Tabled;
+            break;
+        }
+    }
+
     // A port written at a node the draft does not have cannot be encoded: the writer of the graph
     // version reads the node at that reference and there is none, which is a crash and not a
     // diagnostic. The check every pass ends with promises to refuse exactly this shape, and this is

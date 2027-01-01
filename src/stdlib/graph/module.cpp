@@ -278,6 +278,10 @@ class GraphModule final : public BuiltinModule {
                 // so reading a draft does not make an operator impure (design principles 3.3).
                 {"open", false},
                 {"replace", false},
+                {"replace_input", false},
+                {"equate", false},
+                {"writings", true},
+                {"same_value", true},
                 {"erase", false},
                 {"merge_attributes", false},
                 {"commit", false},
@@ -325,6 +329,8 @@ class GraphModule final : public BuiltinModule {
                 "graph",
                 {
                     {"replace", drafts({0, 1})},
+                    {"replace_input", drafts({0, 1, 2})},
+                    {"equate", drafts({0, 1})},
                     {"erase", drafts({0})},
                     {"merge_attributes", drafts({0, 1})},
                     {"eval", drafts({0})},
@@ -431,7 +437,9 @@ class GraphModule final : public BuiltinModule {
                     {"permissions", readsDraft},
                     {"range", readsDraft},
                     {"footprint", readsDraft},
+                    {"writings", readsDraft},
                     {"commute", readsDraftOfBoth},
+                    {"same_value", readsDraftOfBoth},
                     {"terminates", readsDraft},
                 });
             // The remaining queries and the graph a function value is: they read the readonly

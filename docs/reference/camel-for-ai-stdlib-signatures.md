@@ -1146,7 +1146,7 @@ overload_set: (s: string) => string
 zen: () => string pure
 ```
 
-**`graph`** — import { ... } from graph — 85 name(s)
+**`graph`** — import { ... } from graph — 89 name(s)
 
 ```text
 nodes: (d: Graph) => Node[] uses [d, graph]
@@ -1225,6 +1225,10 @@ range: (n: Node<T>) => Interval<T> uses [n, graph] when is_same::<T, i32>() || i
 range: (n: Node<Range>) => Interval<int> uses [n, graph]
 relative_cost: (n: Node) => float uses [n, graph]
 replace: (old: Node, new: Node) => void
+replace_input: (reader: Node, old: Node, new: Node) => void
+equate: (a: Node, b: Node) => void
+writings: (n: Node) => Node[] uses [n, graph]
+same: (a: Node, b: Node) => bool uses [a, b, graph]
 erase: (n: Node) => void uses [n, var n]
 merge_attributes: (kept: Node, other: Node) => bool uses [kept, var kept, other, var other]
 eval: (n: Node) => Node? uses [n, var n]
@@ -1256,14 +1260,14 @@ is_columns: () => bool
 **`rewrite`** — import { ... } from rewrite — 20 name(s)
 
 ```text
-rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null> (f: F) => F! panic uses graph when is_function::<F>()
+rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null> (f: F) => F! panic when is_function::<F>()
 matches: <rules: Rule[]> (d: Graph) => Match<rules>[] panic uses d
 matches: <rules: Rule> (d: Graph) => Match<rules>[] panic uses d
 apply: <rules: Rule[]> (n: Node) => bool panic uses [n, var n]
 apply: <rules: Rule[], by: (n: Node) => float> (n: Node) => bool panic uses [n, var n]
 apply: <rules: Rule> (n: Node) => bool panic uses [n, var n]
-saturate: <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic uses graph when is_function::<F>()
-extract: <cost: (n: Node) => float> (f: F) => F! uses graph when is_function::<F>()
+saturate: <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic when is_function::<F>()
+extract: <cost: (n: Node) => float> (f: F) => F! when is_function::<F>()
 run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node) => float)? = null> (f: F) => Run<F>! panic uses graph when is_function::<F>()
 fixpoint: <t: (f: F) => F!, n: int> (f: F) => F! when is_function::<F>()
 optional: <t: (f: F) => F!> (f: F) => F! when is_function::<F>()

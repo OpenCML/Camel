@@ -1,0 +1,13 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// `replace_input(reader, old, new)` moves the one read a reader has of a value: the addition's
+// read of `x` now reads the node computing `x * 10`, and its read of `1` stays where it was. The
+// function therefore computes `x * 10 + 1`.
+func inc(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    println(`[run] ${inc(1)}`)
+}
