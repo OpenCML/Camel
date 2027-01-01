@@ -29,3 +29,26 @@ after = ["C-1216-1398"]
 id = "C-1216-1411"
 do = "D-0101-27 图编辑接口第一步：GraphTransaction 上立构造层与高层动作、内部转给草稿；只立试点用得到的；试点 fold_loop.cpp 与 vmap.cpp（transforms），改后文件不外露草稿类型；先读 editing.cn.md 与 graph-edit-interface.cn.md；动作不够停下报来改设计页；开工前量优化流水线总时间、大模块建图时间。"
 done = "两文件定向用例全绿；优化流水线总时间与大模块建图时间前后量；无新增扫源码检查；动作够不够的结论；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1414"
+do = "1341 重起①（D-0101-29）：二次 vmap 含 EACH 图在元素层拒绝——eachOf_ 未命中（node kind EACH has no reading in the elementwise tier）；查 calleeToLift/eachOf_ 的 SourcePlace 或二次 lifts；先写红例；单独成枝，不混 1415/1416 与两处通用规则改动。"
+done = "该步红例→绿；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；单独一枝。"
+after = ["C-1216-1411"]
+
+[[card]]
+id = "C-1216-1415"
+do = "1341 重起②（D-0101-29）：vmap 循环提升只收标量与数对轮元素（a loop whose rounds take a value that is not a row of the batch，prepareLoop）——按 EACH 行式提升或让 loop_to_each 先处理该循环；先写红例；单独成枝。"
+done = "该步红例→绿；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；单独一枝。"
+after = ["C-1216-1414"]
+
+[[card]]
+id = "C-1216-1416"
+do = "1341 重起③（D-0101-29）：swap_rounds_rows 的 transpose 卡 call-value-computed-by-the-body（rows 为体算值）——让 helper 从自身实参 shape/长度取 rows，或让 transpose 能按值携带；不退回 flatten/reshape/permute 版；先写红例；单独成枝。"
+done = "该步红例→绿；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；单独一枝。"
+after = ["C-1216-1415"]
+
+[[card]]
+id = "C-1216-1417"
+do = "1341 通用规则改动（单列，先报决策者）：① 38737bbe32 split：被半读到的重复=EACH 在那半里复制（自己的端口/body/cond 区；forward 半取 pair 的 value 分支）；② a02971989d vmap：分支产出 tuple（jvp 的 pair）时 closeBranch 按成员各做一次 elementwise choice 再拼回；标量分支原样。"
+done = "决策者认后单枝或随 1414-1416 各自带上并单列；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
