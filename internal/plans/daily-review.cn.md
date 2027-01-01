@@ -335,3 +335,15 @@
 
 - 存储种类 `switch` 棘轮：本机没有编译命令表，读不到；交协调者在构建机上跑 `node scripts/check-node-kind-switch.mjs --compile-commands <构建目录>/compile_commands.json`，把 `guard-count` 那一行原样记进本页，与前一次比，涨了按涨的那几处派。
 - 认领红仍在一处：`scripts/promote.mjs` 不收 `--reds`（`test/tools/promote.test.mjs:696-699` 断言它被拒为未知参数），认领只在按日期的卡表。
+
+## 代码审查（integration 尖 `48e6b0c848`，自 `d5ca5198df` 起 17 天，三路只读，结论逐条对过代码）
+
+`src` 从 50.2 万行到 69.1 万行。增长最大的三块：模块缓存 1.9 万、检查器的遍历与重载决议 2.4 万、执行计划与槽位表 1.4 万。主因是判断搬进检查器或新表以后，旧的一份没有同笔删。
+
+会算错的（已派）：返回借来的值不补计数（`exec_plan.cpp` 先读后填）；`execPlanAtVersion` 发布次序；`vmap` 按函数末段名字套库规则；`seed_of` 对非标量浮点结果给零种子；`sameFamily` 按下划线截 URI；图编码按同名顶替；两处 `catch (...)` 吞内部错；`holdsADifferentiable` 的深度上限；`matchTypes` 进程级表。
+
+两份真相：重载决议与 `when` 求值在检查器、建图器各一套（等记录带实例标识后收）；`jvp` 自带一套走法，没用共用的 `ReinterpWalk`；`split` 的读集在直线、分支、循环各算一遍；槽位表与旧计数行并存（切换后删旧）。
+
+直接可删：测试专用核对器约 800 行，`x64_encoder.h` 与 `mir_builder.h` 无调用的方法约 1270 行，两套无读者的图哈希约 760 行，零散约 300 行。
+
+下次从 `48e6b0c848` 接着审。没细读的：parser 与 gct、effect_analysis、program.cpp、transpose/members、split_loop_cut、onnx lowering、tiles、tensor。
