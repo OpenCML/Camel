@@ -979,3 +979,8 @@
 - **1442 交回**：枝 `lane/C-1216-1442-warm-prelude-expect`，基 `3383d582e5`，尖 `b0b6fdb385`（cherry-pick `72885598b6`，3 文件、无源码改）；`-Plan module_cache_array_read,module_cache_same_name` run `20270101_223151_13236_4ezt`：2=2/0/0，exit 0；check-doc-links 0；R29 三条（array_read.mjs warm 行、module-cache-same-name.test.mjs warm 行+头注释、module_cache_same_name.plan.toml 两处 desc）随交回列全（依据 D-0101-44 ①：私有缓存根 prelude 0/8 建、不写记录、warm 重建并报 miss/refusal）。纯测试快车道赶 434 后、批二十一前落。
 - **1437 范围加 (c)**：ATTR 节/region.attrs 写 raw AttrSetId 无重映射、`schedule` 的 `tag … on nodes` 同类（跨程序必异、加载是外来 id）——与块 origin、seg1 实例归属一并改掉（D-0101-72 一：别留一处）。
 - **1446**（1370 后三件，排 1437 后）开卡：①记录路径直接用 context 模块身份、删两份重复归一化（缺"相对单位文件"补 context）；②`evaluatedBodyOf` 命中仍重读源码——先给读数（51 全命中下普通/mnist/tiles 各触发几次几毫秒），再定图上求值删旧路；③`importsDriftDetail`/`fingerprintFactsOf` 日志解释挪 `cache/` 单独文件。builder_cache 过万行，此件须净减。
+## 2027-01-01T22:39+08:00 关卡 C-1216-1442（47e4f889e9）：快车道落 47e4f889e9（3 测试文件 +34/-21，无源码；两计划 2/2；R29 三条）；434 改钉此尖重起
+
+## 2027-01-01T23:58+08:00 1442 快车道落 `47e4f889e9`；434 改钉此尖
+- `lane/C-1216-1442-warm-prelude-expect`@`b0b6f385` 经 seat-2 纯测试快车道落 `47e4f889e9`（父 `9669c08fe7` p1 + `b0b6f385` p2；`is-ancestor b0b6f385` rc0）；改动 3 个测试文件 +34/−21、无 src；未编整树；push hook moved 9311→9311。**1442 卡关**。
+- 434 改钉 `47e4f889e9` 重起（默认 promote --publish、正常缓存、不接 daily431；src 未变复用安装）。
