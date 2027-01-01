@@ -498,3 +498,8 @@
 - T15 Release 四样：`-Changed` fast run `20270101_165649_39568_nmk0`（camel sha `bda98230d582`）total 8258 / pass 4612 / fail 5 / skip 3641，`[NEW] 0`；5 红全在 430 表（runtime.block_scheduler、runtime.block_identity、inline_cycle.within_call_no_pass、camel_inline.fs_copies_order、transpose_loop_condition_reads_state）；AST exit 0、doc-links exit 0；traces exit 0（1 commit、0 traces）；guards exit 0。点名 `rules.explain_names_the_rule_that_fired` Release plan run PASS；手工四后端 `explain_pass::two_rules` 均 RC=0（输出含 `by zero_to_one` 与 `6`）。
 - Debug 计数按裁①：T15 Debug 被基座 1390 挡（`tree.h(66) node->parent_ == nullptr`，`visitRuleDecl`）；旧底 a438 Debug counts `premature=0 leak=0`（run `20261231_220957_17812_eoo5`）；待 1390 落补。
 - 规则 29 未改既有期望/金样；规则 30 只改 `run` 的构造/交回。进批十四；车道转 1283 T15 重读（ETA 35–45 分钟）。
+## 2027-01-01T18:10+08:00 关卡 C-1216-1358（df929a4033）：T14 Debug 补读：gc counts 下 explain_target 经 rewrite::run 路径 premature=0 leak=0（run 20270101_180159；修后 leak=2 消失、断言不触发）；常驻例 rules.rewrite_run_under_debug_counts 入 1390 枝；Release 已随批十四落。
+
+## 2027-01-01T18:15+08:00 关 1358（Debug 补读绿）；开 C-1216-1396（Debug gc-check counts exit SIGSEGV）
+- **1358 关**：T14 上 Debug + `--gc kind=count --gc-check counts`，`explain_target.cml` 经 `explain_pass::two_rules`（`rewrite::run` 路径）PASS、`premature=0 leak=0`（run `20270101_180159`；1358 修后 leak=2 消失、断言不触发）；Release 已随批十四落。常驻例 `rules.rewrite_run_under_debug_counts`（Debug）入 1390 枝（pack-params）。
+- **1396（refcount-default）**：Debug 下 `quant_int8.cml --arg tol=0.05 std::nvm --gc kind=count --gc-check counts` 打印 verdict=PASS 后 exit SIGSEGV rc=139（无 `GC counts:` 行）；只 `--gc kind=count` 或不加 gc 都 exit 0；像 `main` 末尾 `exit(0)` 与 exit 时计数检查的交互；非 1358 leak、非 1390 解析。排 c1b 1332 之后。
