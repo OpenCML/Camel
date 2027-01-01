@@ -1,0 +1,9 @@
+// The entry of the mutual-import effect probe: both functions write the console through each
+// other, and a caller reading either signature has to see that reach across the import cycle.
+import a
+import b
+
+func main() sync {
+    println(a::ping(3))
+    println(b::pong(2))
+}

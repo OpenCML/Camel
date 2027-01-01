@@ -81,7 +81,7 @@ assert(dims && dims.length === 1 && typeof dims[0] === 'string', `the array's le
 
 [[tests]]
 name = "loop_collect_for_while_stops_early"
-desc = "A `for ... while` that collects over an input of stated length whose condition stops it early: the model must not state the input's length for the array, because the run collected fewer values than that."
+desc = "A `for ... while` that collects over an input of stated length whose condition stops it early: the model must not state the input's length for the array, because the run collected fewer values than that. The loop's value is the sequence of its states and `last` asks for the state it ended at, so the export writes the Loop's final state. Known difference at zero rounds: Camel's `last` over the empty sequence faults, while ONNX Loop hands back its initial state and the model has no fault value to return with it (named in the case and `docs/design/targets/export.cn.md`)."
 case = "../../../cases/modules/onnx/loop_collect/for_while_collect.cml"
 envs = ["ONNX_OUT=${test_tmp}/loop_collect_for_while.onnx"]
 verify_script = """
@@ -131,7 +131,7 @@ timeout_ms = 120000
 name = "loop_collect_while_ort"
 # Slow layer: an ONNX Runtime session plus two Camel runs.
 tier = "slow"
-desc = "The exported `while`-collecting loop runs on ONNX Runtime: the condition, not the input's length, decides how many values it collects, and the array Camel computes and the model's output agree on shape and values for two inputs that ask for 10 and for 4 rounds."
+desc = "The exported `while`-collecting loop runs on ONNX Runtime: the condition, not the input's length, decides how many values it collects, and the array Camel computes and the model's output agree on shape and values for two inputs that ask for 10 and for 4 rounds. The case asks for the loop's last state (`->last`): the loop value is the sequence of its states, the array is still the scan output its appends build, and the export writes the Loop's final state."
 tool = "python"
 case = "../../../cases/modules/onnx/ort_while_collect.py"
 args = ["${case}", "--camel", "${camel}"]

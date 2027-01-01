@@ -1216,6 +1216,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // checks and its record. A unit builds once, whichever program of the builder asks; a
         // unit with no declarations to show for it is no unit that has built.
         bool built = false;
+        // Whether its bodies came from a record or a taken body. Such a unit is built already: its
+        // measurements are the record's, so no inference is published or recorded for it.
+        bool servedFromCache = false;
         // The body-less declarations of the module (step 1): per name, the
         // operator URI each rule declares and the rule itself. They are exported as one
         // operator group once every declaration of the module has been read.
@@ -4564,7 +4567,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // region that runs. This is the half of 3.1 the graph can carry; "does this region run, and
     // which arm does this statement belong to" is the region's roots
     // (camel/runtime/region_roots.h).
-    void layRegionWriteEdges();
+    void layRegionWriteEdges(const std::vector<ModuleUnit *> &units);
     // Whether `node` of `graph` is a write the region that runs it owes, in the one sense the edge
     // below and the region's roots share: an operator whose declaration writes outside the program
     // or to a handle (`writesForTheRegion`). A write to a `var` is not one of them,
@@ -4580,6 +4583,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     struct NodeOrdering {
         std::vector<std::string> keys;
         std::vector<camel::core::sem::AccessMode> modes;
+        std::vector<camel::core::sem::ResourceClass> classes;
         std::vector<camel::core::sem::ResourceModifiers> modifiers;
         // The reference value the access went through: the parameter or capture port, or the node
         // that made the handle; unset for an ambient resource and for a parameter the key already
@@ -4618,6 +4622,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::vector<std::string> valueKeys;
         /// The access each key was named by, in step with `valueKeys`.
         std::vector<camel::core::sem::AccessMode> valueModes;
+        /// The class of each key's resource, in step with `valueKeys`; a key the walk cannot pin
+        /// to one value is an "any one of this class" access.
+        std::vector<camel::core::sem::ResourceClass> valueClasses;
         /// The law of each key's access (6.3), in step with `valueKeys`: what a write covers
         /// (`overwriting`) is read from here.
         std::vector<camel::core::sem::ResourceModifiers> valueModifiers;
@@ -4697,7 +4704,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // is not known while the caller is being built. Only the block an effect is written in is
     // ordered: an effect in an arm and one outside it are separated by a region, and the ordering
     // across a region is the branch's, not this pair's.
-    void orderEffectsOnOneResource();
+    void orderEffectsOnOneResource(const std::vector<ModuleUnit *> &units);
     void orderEffectsOnOneResourceIn(DraftGraphBuilder *graph);
     // Then holds each declaration of the current module to the clause it wrote: the clause names
     // what the body's own statements reach, and a body that reaches past it is
@@ -6358,11 +6365,22 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // defect, reported where the facts are read. A graph with no body and no entry is a
         // native function's declaration, which answers unknown (never fresh).
         std::unordered_map<DraftGraphBuilder *, runtime::GraphBodyFacts> bodyFactsGraphs_;
+        // What each graph of a settled unit reaches, read by a caller in another unit instead of
+        // entering a body that unit already measured. The group a unit belongs to says whether a
+        // graph is a callee from outside its import component or a member still being measured
+        // with the caller.
+        std::unordered_map<DraftGraphBuilder *, runtime::GraphFootprint> unitFootprints_;
+        std::unordered_map<const ModuleUnit *, std::size_t> unitGroupOf_;
         std::unordered_set<DraftGraphBuilder *> freelyArrangedActive_;
         std::unordered_set<DraftGraphBuilder *> inferredSignatures_;
         bool measuredThroughOpenCallee_ = false;
         std::vector<ResourceConflict> resourceConflicts_;
-        std::unordered_map<runtime::gc_node_ref_t, uint32_t> blockTailEffects_;
+        // What each block's statements reach, by the graph that owns it and in the order the
+        // statements are written: the ordering pass takes the last as the block's end, and a node
+        // from another graph would order this one after something it does not hold.
+        std::unordered_map<
+            DraftGraphBuilder *, std::unordered_map<uint32_t, std::vector<runtime::gc_node_ref_t>>>
+            blockTailEffectsByGraph_;
         // The bodies the effect settle asks and the nodes each graph's exit depends on.
         std::vector<DraftGraphBuilder *> bodies_;
         std::unordered_map<DraftGraphBuilder *, std::unordered_set<draft_node_ref_t>> neededNodes_;
@@ -6381,8 +6399,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
             return inferredSignatures_;
         }
         std::vector<ResourceConflict> &resourceConflicts() { return resourceConflicts_; }
-        std::unordered_map<runtime::gc_node_ref_t, uint32_t> &blockTailEffects() {
-            return blockTailEffects_;
+        std::unordered_map<uint32_t, std::vector<runtime::gc_node_ref_t>> &
+        blockTailEffectsFor(DraftGraphBuilder *graph) {
+            return blockTailEffectsByGraph_[graph];
         }
 
         // The place `value` stands for when it is a value handed back for a `var` argument
@@ -6555,6 +6574,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // on an open callback parameter, leaves the signature as it is. This reports nothing: it
         // runs before the module-by-module reporting begins.
         void publishInferredResources(ModuleUnit &unit);
+        // Once a unit's effects have settled: keeps what each of its graphs reaches -- its
+        // signature, result origin, allocation and atomic reach -- as the summary a caller in
+        // another unit reads without walking the body again.
+        void recordUnitFootprints(ModuleUnit &unit);
+        // The bodies the effect settle and the dropped-effect report read: every body of the
+        // module unit group, which is settled as one unit.
+        void setBodies(const std::vector<ModuleUnit *> &group);
     };
 
     /// The state a program's build keeps, apart from the state of the unit being built: the modules

@@ -675,10 +675,10 @@ Builder::ensureGlobalResourceTemplateInstance(const generic_template_ptr_t &tmpl
     camel::core::sem::ResourceSignature global;
     global.mode  = camel::core::sem::ResourceSignature::Mode::Concrete;
     global.anyOf = {
-        camel::core::sem::ResourceClass::Object,
-        camel::core::sem::ResourceClass::Foreign,
-        camel::core::sem::ResourceClass::Ambient,
-        camel::core::sem::ResourceClass::Handle};
+        {camel::core::sem::ResourceClass::Object, camel::core::sem::AccessMode::ReadModifyWrite},
+        {camel::core::sem::ResourceClass::Foreign, camel::core::sem::AccessMode::ReadModifyWrite},
+        {camel::core::sem::ResourceClass::Ambient, camel::core::sem::AccessMode::ReadModifyWrite},
+        {camel::core::sem::ResourceClass::Handle, camel::core::sem::AccessMode::ReadModifyWrite}};
     global.external = true;
     type_bindings_t bindings;
     const size_t withCount = tmpl->funcType->withTypesCount();

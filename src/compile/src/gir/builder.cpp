@@ -2678,6 +2678,11 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
             // block inside a sync block continues the chain but has statements of its own.
             const bool unused = !gct->operands() && (valueDropped || hasValueAfter(i));
             unusedStatement_  = unused ? child : nullptr;
+            // The nodes that exist before the statement runs: a value the statement returns may
+            // have been made by an earlier one, and a node another statement made is not the
+            // effect this block ends with.
+            const draft_node_ref_t nodesBefore =
+                static_cast<draft_node_ref_t>(currGraph_->transaction().graph().nodeSlotCount());
             any result;
             // The body's value, in the position of the body (see visitBodyNode): the same
             // expected-type channel every other position uses, and checkValue converts a
@@ -2723,15 +2728,18 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
                 result = visit(child);
             }
             unusedStatement_ = nullptr;
-            // The last statement of the block is where the block ends: an effect there runs after
-            // everything else the block wrote, and the ordering pass needs to know which node that
-            // is rather than reading it off the node ids (`blockTailEffects_`).
-            if (!gct->operands() && i + 1 == gct->size() && result.has_value() &&
-                result.type() == typeid(node_handle_t)) {
-                const node_handle_t tail = any_cast<node_handle_t>(result);
-                if (tail != nullptr && isEffectNode(currGraph_.get(), tail)) {
-                    effects().blockTailEffects()[nodeIdOf(tail)] =
-                        nodeDraftOf(tail)->nodeRegion(nodeIdOf(tail));
+            // What each statement of a block reaches, in the order the statements are written:
+            // the ordering pass takes the last as the block's end rather than reading that boundary
+            // off the node ids. A block expanded in place (a static loop's statements) appends to
+            // the block it writes in, so the last statement it reaches is the block's; a statement
+            // that only hands back a node an earlier one made does not move that end.
+            if (!gct->operands() && result.has_value() && result.type() == typeid(node_handle_t)) {
+                const node_handle_t reached = any_cast<node_handle_t>(result);
+                if (reached != nullptr && nodeIdOf(reached) >= nodesBefore) {
+                    effects()
+                        .blockTailEffectsFor(
+                            currGraph_.get())[nodeDraftOf(reached)->nodeRegion(nodeIdOf(reached))]
+                        .push_back(nodeIdOf(reached));
                 }
             }
             if (!gct->operands() && child->type() == GCT::NodeKind::EXIT &&

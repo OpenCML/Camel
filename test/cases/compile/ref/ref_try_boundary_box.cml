@@ -1,0 +1,21 @@
+/**
+ * A fault boundary boxes the array its `try` body returns. The body's exit takes the array's word
+ * and the one reference its slot held out of that slot; the box is made by an allocation while the
+ * word is in flight, so the array is put under a temporary root for the box's making and the
+ * word's own reference is given back once the box holds the array. The run must print `[0, 1]`
+ * and, with `--gc-check counts`, read `premature=0 leak=0` on every back end: the box's hold is the
+ * array's one count, and the array is still reachable while the box is allocated. A boxing path
+ * that only added the box's retain would read `leak=1` (one ArrayData) and abort the run.
+ */
+func maybe(n: int) => int! {
+    if n > 0 then { return error('E', 'bad') } else { return n }
+}
+
+func main() sync {
+    let r = try {
+        let v = maybe(0)!
+        let a = [v, v + 1]
+        a
+    }
+    println(r)
+}

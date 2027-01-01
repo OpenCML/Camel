@@ -1,11 +1,12 @@
 """Runs the exported `while`-collecting loop on ONNX Runtime and compares with Camel's array.
 
 The model is `ort_while_collect.cml`: a `while` that collects one value per round into an array,
-exported as an ONNX Loop with no trip-count input and a scan output. The condition -- not the
-input's length -- decides how many values the array holds, so the two inputs below collect two
-different counts (10 values and 4). Camel writes the array it computes to `y.npy` (int64) and the
-counter it ended on to stdout; this runs the exported model on the same input and compares shape
-and values, and reads the model's declared output shape for a stated length it must not have.
+and the case asks for the loop's last state (`->last`), exported as an ONNX Loop with no trip-count
+input whose final state is the array and the counter. The condition -- not the input's length --
+decides how many values the array holds, so the two inputs below collect two different counts (10
+values and 4). Camel writes the array it computes to `y.npy` (int64) and the counter it ended on to
+stdout; this runs the exported model on the same input and compares shape and values, and reads the
+model's declared output shape for a stated length it must not have.
 
 Usage: python ort_while_collect.py   (needs numpy and onnxruntime)
 """

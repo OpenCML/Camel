@@ -1,0 +1,80 @@
+id = "opt.analysis_handle_any"
+order = 26
+tier = "fast"
+tags = ["opt", "analysis", "resources", "order"]
+desc = "A handle reached through a container is an access of the handle class in the mode the signature declares (`uses [any handle]` reads), not an unnamed write of every resource: the analysis functions that call `analysis::op_text` / `analysis::ports_of` over a graph keep no order or sync edge between the two reads."
+
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 60000
+
+[[tests]]
+name = "analysis.handle_any.no_read_waits"
+desc = "GIR of `analysis::rounds_by` and `analysis::rounds_through`: both graphs exist with the two reading calls, and neither has an ORDER or SYNC edge between `analysis::op_text` and `analysis::ports_of`, nor between `analysis::ports_of` and `PICK`. A class-any read waits on writes of its class only, so two reads of the handle class do not wait on each other."
+case = "../../../cases/opt/analysis/parallelism_counts.cml"
+args = ["${case}", "std::gir", "std::nop"]
+verify_script = '''
+({ input }) => {
+    const fail = (why) => { throw new Error("analysis.handle_any: " + why) }
+    const lines = input.normalized.stdout.split(/\r?\n/)
+    const stack = []
+    const nodeLabel = new Map()
+    const graphNodes = new Map()
+    const edges = []
+    const graphs = new Set()
+    for (const raw of lines) {
+        const s = raw.trim()
+        let m = s.match(/^subgraph cluster_\w+ \{$/)
+        if (m) { stack.push({ label: null }); continue }
+        m = s.match(/^label="([^"]+)";?$/)
+        if (m && stack.length && stack[stack.length - 1].label === null) {
+            stack[stack.length - 1].label = m[1]
+            graphs.add(m[1])
+            continue
+        }
+        if (s === '}' && stack.length) { stack.pop(); continue }
+        m = s.match(/^(N[0-9A-F]+) \[label="([^"]*)"/)
+        if (m) {
+            nodeLabel.set(m[1], m[2])
+            let g = null
+            for (let i = stack.length - 1; i >= 0; i--) {
+                if (stack[i].label && stack[i].label !== "ARGS") { g = stack[i].label; break }
+            }
+            if (g) {
+                if (!graphNodes.has(g)) graphNodes.set(g, new Set())
+                graphNodes.get(g).add(m[2])
+            }
+            continue
+        }
+        m = s.match(/^(N[0-9A-F]+) -> (N[0-9A-F]+) \[label="[^"]*", type="([^"]+)"\]/)
+        if (m && (m[3] === "ORDER" || m[3] === "SYNC")) {
+            let g = null
+            for (let i = stack.length - 1; i >= 0; i--) {
+                if (stack[i].label && stack[i].label !== "ARGS") { g = stack[i].label; break }
+            }
+            edges.push({ graph: g, from: m[1], to: m[2], type: m[3] })
+        }
+    }
+    const wanted = [
+        ["analysis::rounds_by", "analysis::op_text", "analysis::ports_of"],
+        ["analysis::rounds_through", "analysis::ports_of", "PICK"],
+    ]
+    for (const [graph, left, right] of wanted) {
+        if (!graphs.has(graph)) fail("the graph " + graph + " is missing from the GIR")
+        const nodes = graphNodes.get(graph) || new Set()
+        for (const name of [left, right]) {
+            if (!nodes.has(name)) fail("the graph " + graph + " has no " + name + " node")
+        }
+        for (const edge of edges) {
+            if (edge.graph !== graph) continue
+            const from = nodeLabel.get(edge.from) || edge.from
+            const to = nodeLabel.get(edge.to) || edge.to
+            const names = new Set([from, to])
+            if (names.has(left) && names.has(right)) {
+                fail(graph + " has a " + edge.type + " edge " + from + " -> " + to + " between two reads")
+            }
+        }
+    }
+}
+'''

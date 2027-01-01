@@ -69,6 +69,24 @@ using sem::AccessMode;
 using sem::ResourceClass;
 using sem::ResourceSignature;
 
+/// Adds one class-any reading to a reach: one entry per class, the modes united.
+void addAnyUse(std::vector<sem::AnyUse> &uses, ResourceClass cls, AccessMode mode) {
+    auto found = std::find_if(uses.begin(), uses.end(), [&](const sem::AnyUse &own) {
+        return own.cls == cls;
+    });
+    if (found == uses.end()) {
+        uses.push_back({cls, mode});
+    } else {
+        found->mode = sem::uniteAccess(found->mode, mode);
+    }
+}
+
+void sortAnyUses(std::vector<sem::AnyUse> &uses) {
+    std::sort(uses.begin(), uses.end(), [](const sem::AnyUse &left, const sem::AnyUse &right) {
+        return static_cast<uint8_t>(left.cls) < static_cast<uint8_t>(right.cls);
+    });
+}
+
 // What two readings of one body amount to: a resource either of them reaches is reached. The mode
 // widens the same way, and the parameter and ambient uses keep the wider access.
 ResourceSignature uniteReach(const ResourceSignature &a, const ResourceSignature &b) {
@@ -100,7 +118,9 @@ ResourceSignature uniteReach(const ResourceSignature &a, const ResourceSignature
         found->modifiers = sem::uniteModifiers(found->modifiers, use.modifiers);
     }
     united.captures.insert(united.captures.end(), b.captures.begin(), b.captures.end());
-    united.anyOf.insert(united.anyOf.end(), b.anyOf.begin(), b.anyOf.end());
+    for (const sem::AnyUse &use : b.anyOf) {
+        addAnyUse(united.anyOf, use.cls, use.mode);
+    }
     if (b.anyResource.has_value()) {
         // `*` is every resource: two readings of one body amount to the wider of the two
         // promises (`uses *` and `uses var *` together are the read-modify-write).
@@ -129,8 +149,7 @@ ResourceSignature uniteReach(const ResourceSignature &a, const ResourceSignature
     united.captures.erase(
         std::unique(united.captures.begin(), united.captures.end()),
         united.captures.end());
-    std::sort(united.anyOf.begin(), united.anyOf.end());
-    united.anyOf.erase(std::unique(united.anyOf.begin(), united.anyOf.end()), united.anyOf.end());
+    sortAnyUses(united.anyOf);
     return united;
 }
 
@@ -435,6 +454,7 @@ void Builder::EffectAnalysis::handleAccessKey(
                                          : handleKeyOf(walk, graph, transaction, value, key, &root);
     walk.valueKeys.push_back(keyed ? std::move(key) : std::string());
     walk.valueModes.push_back(mode);
+    walk.valueClasses.push_back(ResourceClass::Handle);
     walk.valueModifiers.push_back(modifiers);
     walk.valueRoots.push_back(
         keyed && !draftAccess ? std::optional<draft_node_ref_t>(root) : std::nullopt);
@@ -599,9 +619,9 @@ void Builder::EffectAnalysis::recordNodeResources(
         }
         if (access.anyValue) {
             if (access.open) {
-                walk.openCallbackReach.anyOf.push_back(access.resource.cls);
+                addAnyUse(walk.openCallbackReach.anyOf, access.resource.cls, access.mode);
             } else {
-                walk.reach.anyOf.push_back(access.resource.cls);
+                addAnyUse(walk.reach.anyOf, access.resource.cls, access.mode);
             }
             return;
         }
@@ -611,7 +631,7 @@ void Builder::EffectAnalysis::recordNodeResources(
         }
         draft_node_ref_t operand = access.value;
         if (operand == runtime::kInvalidNodeRef) {
-            walk.reach.anyOf.push_back(access.resource.cls);
+            addAnyUse(walk.reach.anyOf, access.resource.cls, access.mode);
             return;
         }
         if (draft_node_ref_t place = 0; placeOfHandedBack(transaction, operand, place)) {
@@ -634,6 +654,7 @@ void Builder::EffectAnalysis::recordNodeResources(
             const bool keyed      = handleKeyOf(walk, graph, transaction, operand, key, &root);
             walk.valueKeys.push_back(keyed ? std::move(key) : std::string());
             walk.valueModes.push_back(access.mode);
+            walk.valueClasses.push_back(ResourceClass::Variable);
             walk.valueModifiers.push_back(access.modifiers);
             walk.valueRoots.push_back(keyed ? std::optional<draft_node_ref_t>(root) : std::nullopt);
             return;
@@ -695,7 +716,7 @@ void Builder::EffectAnalysis::recordNodeResources(
                   sem::ResourceClass::Foreign,
                   sem::ResourceClass::Ambient,
                   sem::ResourceClass::Handle}) {
-                walk.openCallbackReach.anyOf.push_back(cls);
+                addAnyUse(walk.openCallbackReach.anyOf, cls, sem::AccessMode::ReadModifyWrite);
             }
             walk.openCallbackReach.external = true;
         } else if (
@@ -707,7 +728,10 @@ void Builder::EffectAnalysis::recordNodeResources(
             // promise"). It joins the open-callback reach, which the body's own part does not
             // include, and is named the way the walker names what it cannot name: `Unknown`, with
             // an effect outside the program not ruled out.
-            walk.openCallbackReach.anyOf.push_back(sem::ResourceClass::Unknown);
+            addAnyUse(
+                walk.openCallbackReach.anyOf,
+                sem::ResourceClass::Unknown,
+                sem::AccessMode::ReadModifyWrite);
             walk.openCallbackReach.external = true;
         } else {
             // The runtime's walk reads what it cannot name as one class, `Unknown`, with an effect
@@ -715,7 +739,10 @@ void Builder::EffectAnalysis::recordNodeResources(
             // nothing, an open stream's pull): the room for one class the clause language has no
             // word for, not a sum of four. A signature that wrote the four named classes instead
             // was refused against the very footprint it was measured from.
-            walk.reach.anyOf.push_back(sem::ResourceClass::Unknown);
+            addAnyUse(
+                walk.reach.anyOf,
+                sem::ResourceClass::Unknown,
+                sem::AccessMode::ReadModifyWrite);
             walk.reach.external = true;
         }
     }
@@ -824,6 +851,7 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::node
     if (ordering != nullptr) {
         ordering->keys           = std::move(walk.valueKeys);
         ordering->modes          = std::move(walk.valueModes);
+        ordering->classes        = std::move(walk.valueClasses);
         ordering->modifiers      = std::move(walk.valueModifiers);
         ordering->roots          = std::move(walk.valueRoots);
         ordering->paramModifiers = std::move(walk.paramModifiers);
@@ -832,24 +860,18 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::node
         walk.reach.ambient.begin(),
         walk.reach.ambient.end(),
         [](const auto &a, const auto &b) { return a.name < b.name; });
-    std::sort(walk.reach.anyOf.begin(), walk.reach.anyOf.end());
-    walk.reach.anyOf.erase(
-        std::unique(walk.reach.anyOf.begin(), walk.reach.anyOf.end()),
-        walk.reach.anyOf.end());
+    sortAnyUses(walk.reach.anyOf);
     std::sort(walk.reach.captures.begin(), walk.reach.captures.end());
     walk.reach.captures.erase(
         std::unique(walk.reach.captures.begin(), walk.reach.captures.end()),
         walk.reach.captures.end());
     if (!withoutOpenCallback &&
         (!walk.openCallbackReach.anyOf.empty() || walk.openCallbackReach.external)) {
-        for (sem::ResourceClass cls : walk.openCallbackReach.anyOf) {
-            walk.reach.anyOf.push_back(cls);
+        for (const sem::AnyUse &use : walk.openCallbackReach.anyOf) {
+            addAnyUse(walk.reach.anyOf, use.cls, use.mode);
         }
         walk.reach.external = walk.reach.external || walk.openCallbackReach.external;
-        std::sort(walk.reach.anyOf.begin(), walk.reach.anyOf.end());
-        walk.reach.anyOf.erase(
-            std::unique(walk.reach.anyOf.begin(), walk.reach.anyOf.end()),
-            walk.reach.anyOf.end());
+        sortAnyUses(walk.reach.anyOf);
     }
     return walk.reach;
 }
@@ -1147,6 +1169,15 @@ bool Builder::EffectAnalysis::recordResourceConflict(
     return true;
 }
 
+void Builder::EffectAnalysis::setBodies(const std::vector<ModuleUnit *> &group) {
+    bodies_.clear();
+    for (const ModuleUnit *unit : group) {
+        for (const compile_graph_ptr_t &graph : unit->builtBodies) {
+            bodies_.push_back(graph.get());
+        }
+    }
+}
+
 void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
     // What a body reaches is the runtime walk's answer (runtime/resources.cpp#FootprintWalk): its
     // fixpoint covers the callees of this unit and of earlier units, recursively. A body that
@@ -1158,10 +1189,6 @@ void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
     // body. A body with an open callback does not publish its caller-dependent reach.
     inProgressReach().clear();
     measuredThroughOpenCallee_ = false;
-    bodies_.clear();
-    for (const compile_graph_ptr_t &graph : unit.builtBodies) {
-        bodies_.push_back(graph.get());
-    }
     const runtime::ResourceOwner owner = host_->resourceOwner();
     for (const compile_graph_ptr_t &graph : unit.builtBodies) {
         if (graph == nullptr || !inferredSignatures_.contains(graph.get())) {
@@ -1260,6 +1287,16 @@ Builder::EffectAnalysis::neededNodesOf(DraftGraphBuilder *graph) {
     return needed;
 }
 
+void Builder::EffectAnalysis::recordUnitFootprints(ModuleUnit &unit) {
+    const runtime::ResourceOwner owner = host_->resourceOwner();
+    for (const compile_graph_ptr_t &graph : unit.builtBodies) {
+        if (graph == nullptr || graph->funcType() == nullptr) {
+            continue;
+        }
+        unitFootprints_[graph.get()] = runtime::footprintOf(owner, graph->view());
+    }
+}
+
 bool Builder::EffectAnalysis::graphIsEffectful(DraftGraphBuilder *graph) {
     const auto found = neededNodes_.find(graph);
     if (found == neededNodes_.end() || found->second.empty()) {
@@ -1285,9 +1322,8 @@ void Builder::EffectAnalysis::settleEffects() {
     for (DraftGraphBuilder *graph : bodies_) {
         neededNodesOf(graph);
     }
-    if (host_->program_ != nullptr && host_->programAssembly().root != nullptr) {
-        neededNodesOf(host_->programAssembly().root.get());
-    }
+    // The program root is not a unit body: its needed nodes are computed when the root is reported,
+    // after the link has filled it.
     for (;;) {
         bool grew = false;
         for (DraftGraphBuilder *graph : bodies_) {
