@@ -1445,3 +1445,6 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - profile-only 用例：**34 条 / 8 份计划**（stream 6、graph_space 3、array_reduction_kernels 2、tiles 1、writings 1、handoff 6、wait 13、cost_probes_profile 2（计划级 build=profile））；点名跑时长 437 后 seat-2 实测。这 34 条自 12-27 起在 profile 构建里红/坏、CI 看不到。
 ## 2027-01-02T02:15+08:00 1441：`d28685f7c4` 真（88 边）；`51240cb37a` 不碰 builder；批内锁单笔
 - `cb8db0a6d9`（1352-delete-view）假（80 边 sync=[21]）；`df929a4033`（1353/1362 批）假；`d28685f7c4`（18:56 批）**真**（88 边 sync=[5,6,8,15,21]）；`51240cb37a`（revert-1280）只动 transforms/split/jvp（+20/−274）、不碰 builder/effect → 跃迁在 `d28685f7c4` 批内；正测 `882d814570`（1354-chain-place 线尖，真则该线 5–6 笔内锁单笔），假则 `afd3d2f9db`（one-builder-s5 线尖）。前置因 `6e3d9f4c0f`/1301 单列，两处都修（D-0102-18 二）。
+## 2027-01-02T02:20+08:00 stream 计数红归因收口（`e096d15e5d`）；fusion_group.profile.none 并入 1467（D-0102-20）
+- `e096^`=`b9e891b680` profile（run `20270102_020041_16468_wrtn`）：stream 两例 PASS（9/1/0、8320/1/1）→ 红起于 `e096d15e5d`（12-27，`core.arrangeable` 把 stream for 判不可自由安排 → `producerMayRunFirst` 的 `nodeIsFreelyArrangeable` → `sharesProducer=false`）；e096 本身对、不退回；修法＝拆预取/共用两判（D-0102-16），卡 1467。
+- `fusion_group.profile.none` 在 `b9e891` 同样 FAIL（文本/JSON golden；非融合缺失）→ 与 `e096` 不同源、早于它；**并入 1467 一起收（D-0102-20：不另开卡）**：报告与期望逐行对、写明每处不同的来源提交、对的才更新期望，看不出来由的单报。
