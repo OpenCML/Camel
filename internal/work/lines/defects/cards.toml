@@ -26,11 +26,6 @@ do = "macOS-only CI 信号红 4 条：在 CI 的 macOS 腿给被信号杀死的�
 done = "CI macOS 腿信号用例取栈重跑落地（仅信号时）；4 条有栈/归因；修或按平台限定立卡；-Changed NEW 0；树净/底/尖。"
 
 [[card]]
-id = "C-1216-1280"
-do = "慢层老红 S1：split 拒绝 6 条（loop_gradient.struct_weight、autodiff.two_loops、open_shape_loop_round_counts 各两后端）。判读=合法应算出：补循环切线/分支残差/fold 的 split 规则（skeleton.cn.md:56,63,76,77,149；与 1226/1269）；四后端一致。"
-done = "6 条转绿（规则 29 单列）；四后端一致；-Changed NEW 0；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1284"
 do = "慢层老红 S5：opt.camel_inline_order_edge :: camel_inline.fs_copies_order——根因：with_grad 派生函数/反向闭包缺资源子句→any unknown→section_train 提交检查拒；不裁用例，修实现（D-141）。"
 done = "在造签名处给 with_grad（及同处造签名的 grad/vjp/jvp）派生函数与反向闭包写上源函数资源（反向闭包只列真正访问、重跑正向写不算）；不在提交检查放宽、不逐派生函数补；原例整份绿 + 新最小例（源函数 uses var console→with_grad 签名含它）四后端一致；两处以上停下报形状；-Changed NEW 0（16 底红剔除）；树净/底/尖/merge-tree。"
