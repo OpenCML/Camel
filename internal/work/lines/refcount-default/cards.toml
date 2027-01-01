@@ -79,10 +79,10 @@ done = "定位并修：--gc kind=count --gc-check counts 四后端退出正常�
 
 [[card]]
 id = "C-1216-1453"
-do = "计数线余留：`opt::cse`（two_loops_lang_cse）count 模式 leak=1（`--gc kind=count --gc-check counts`；1436 修后仍漏，疑 CSE 遍自身）；归计数线，默认切换前清零。"
+do = "计数线余留：`opt::cse`（two_loops_lang_cse）count leak=1（`--gc kind=count --gc-check counts`；**在 1436 落点上**；f975 无 1436 时 nvm 5/无遍 4）；归计数线，默认切换前清零。"
 done = "例先红后绿；四后端 counts 0/0；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
 
 [[card]]
 id = "C-1216-1454"
-do = "计数线余留：`fvm_and_full_pipeline` count 模式 leak=76（含 ArraySlots，1436 修后仍漏）；归计数线，默认切换前清零；先定位是 CSE 还是流水线哪处。"
+do = "计数线余留：`fvm_and_full_pipeline` count leak=76（含 ArraySlots，**在 1436 落点上**）；归计数线，默认切换前清零；先定位是 CSE 还是流水线哪处。"
 done = "例先红后绿；四后端 counts 0/0；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
