@@ -3094,6 +3094,7 @@ d8350dd83878e910 ok test/cases/compile/transforms/transpose_tuple_nested.cml
 880fc4527fcc3d98 ok test/cases/compile/transforms/transpose_unread_state_answers_zero.cml
 8da204d2a00c5098 ok test/cases/compile/transforms/tuple_passed_function_call.cml
 600fc260652fb65f ok test/cases/compile/transforms/unread_parameter_zero_after_keepdims.cml
+2acd427a2217841d ok test/cases/compile/transforms/user_operator_same_lifted_type.cml
 af3342da4163d4a4 ok test/cases/compile/transforms/value_call_with_a_function_parameter.cml
 fb16d36de9b92630 ok test/cases/compile/transforms/var_parameter_is_refused_by_name.cml
 885bfa7548fdcb61 ok test/cases/compile/transforms/vector_matrix_product_gradient.cml
