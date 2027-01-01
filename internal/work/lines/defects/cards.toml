@@ -203,3 +203,8 @@ done = "归因写明（首红提交或旧红）；例绿或按规格改期望单
 id = "C-1216-1386"
 do = "850 残余：count 出口 p6/p7/p10 仍 leak=1 Tuple rc=134（base 2→1，已减）；核旧 tuple leak 哪一处没还（叶/出口/collect），修到 count 零漏、四后端 rc=0。"
 done = "p6/p7/p10 count 出口 leak=0、premature=0、四后端 rc=0；其余计数红只减不增；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1389"
+do = "T13 新红：`autodiff.fold_with_a_function_parameter_is_refused_not_zeroed.nvm` 报 std::nvm internal error（函数值当普通实参传给 fold；该拒未拒，期望 split 无此函数规则）。T12→T13 新出（并 3257066682/baa00ae092）；查归因修到绿。"
+done = "点名转绿（规则 29 单列）；T13 后尖 NEW 0，四后端一致；树净/底/尖/merge-tree。"
