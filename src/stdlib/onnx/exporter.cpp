@@ -5285,7 +5285,7 @@ Value Evaluator::applyOper(
                         !tensor::scalarToBool(emptyFor.ty->code(), emptyFor.slot)) {
                         return std::nullopt;
                     }
-                    const std::string guardData  = emitter_.int64s({0});
+                    const std::string guardData  = emitter_.int64s(std::vector<int64_t>{0});
                     const std::string guardIndex = emitter_.node(
                         "Cast",
                         {emitter_.operand(emptyFor, TypeCode::Bool)},

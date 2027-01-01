@@ -81,7 +81,7 @@ assert(dims && dims.length === 1 && typeof dims[0] === 'string', `the array's le
 
 [[tests]]
 name = "loop_collect_for_while_stops_early"
-desc = "A `for ... while` that collects over an input of stated length whose condition stops it early: the model must not state the input's length for the array, because the run collected fewer values than that. The loop's value is the sequence of its states and `last` asks for the state it ended at, so the export writes the Loop's final state. Known difference at zero rounds: Camel's `last` over the empty sequence faults, while ONNX Loop hands back its initial state and the model has no fault value to return with it (named in the case and `docs/design/targets/export.cn.md`)."
+desc = "A `for ... while` that collects over an input of stated length whose condition stops it early: the model must not state the input's length for the array, because the run collected fewer values than that. The loop's value is the sequence of its states and `last` asks for the state it ended at, so the export writes the Loop's final state. At zero rounds Camel's `last` over the empty sequence faults, and the model's guarded `last` fails the run too rather than returning the initial state (named in the case and `docs/design/targets/export.cn.md`)."
 case = "../../../cases/modules/onnx/loop_collect/for_while_collect.cml"
 envs = ["ONNX_OUT=${test_tmp}/loop_collect_for_while.onnx"]
 verify_script = """
