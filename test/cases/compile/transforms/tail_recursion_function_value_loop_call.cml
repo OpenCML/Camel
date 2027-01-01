@@ -1,0 +1,40 @@
+/**
+ * A tail-recursive function that takes a function value and calls a differentiable helper.
+ *
+ * `go(f, n, v)` recurses while `n > 0` and feeds `v * 0.5 + f(v) + bump(v)` back, where
+ * `f(t) = 0.5 t + 1` and `bump(t) = 2 t^2` (a loop of its own). At `x = 1`: `v1 = 4`,
+ * `v2 = 37`, and `v2'(1) = (0.5 + 0.5 + 4 * 4) * (0.5 + 0.5 + 4) = 85`.
+ */
+import { grad } from vjp
+
+func bump(t: float) => float {
+    return (loop s = 0.0 for i in [0, 1] do s + t * t)->last
+}
+
+func half_plus_one(t: float) => float {
+    return t * 0.5 + 1.0
+}
+
+func go(f: (v: float) => float, n: int, v: float) => float {
+    return if n == 0 then v else go(f, n - 1, v * 0.5 + f(v) + bump(v))
+}
+
+with <x: float>
+func loss() => float {
+    return go(half_plus_one, 2, x)
+}
+
+func close(a: float, b: float) => bool {
+    let d = if a > b then a - b else b - a
+    let m = if b > 1.0 then b else if b < -1.0 then 0.0 - b else 1.0
+    return d <= 0.000001 * m
+}
+
+func main() sync {
+    let h = 0.000001
+    let g = grad(loss)<1.0>()
+    let fd = (go(half_plus_one, 2, 1.0 + h) - go(half_plus_one, 2, 1.0 - h)) / (2.0 * h)
+    println(g)
+    println(fd)
+    'tail_loop_value_call agrees={}'->format<close(g, fd)>->println
+}

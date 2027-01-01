@@ -293,6 +293,15 @@ parameterOfPort(const camel::core::type::FunctionType *liftedType, size_t port);
 const rt::GCGraph *
 calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
 
+/// Whether the `Bind` at `ref` is a lifted closure over moving captures: its code is a lifted graph
+/// (a graph with a lineage), and its context inputs are the captures. One criterion, asked by the
+/// cut (`readsLiftedClosure`) and by a half's `reducesFunctions`; a lift's graph that has no
+/// lineage is no lifted closure here, and a lifted Bind with no captures does not move a value.
+bool liftedClosureAt(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
+
+/// Whether the graph holds at least one lifted closure over moving captures (`liftedClosureAt`).
+bool readsLiftedClosure(const rt::GCGraph &graph, const rt::Program *program);
+
 /// Whether the value a call at `ref` passes is a function that answers a pair. It reads the graph
 /// through `GraphView`: the call's value signature is one query of that face (`callValueSignatureOf`)
 /// and nothing here asks the representation.
@@ -332,6 +341,14 @@ calleeTypeOfCall(const rt::GCGraph &graph, const rt::Program *program, gc_node_r
 /// The type of the linear half of a call to a function that answers the pair: the callee's own
 /// backward half, `(tangents) => tangent`. Null when the call has no linear half.
 Type *linearHalfTypeOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t call);
+
+/// The linear half of a call whose tangent a cut reads, or null when the cut cannot carry it:
+/// the call has no linear half, or the function value it names has no code the graph can read.
+/// A call to a graph the cut can name has code; a call through a value whose code is unknown has
+/// only a signature, and its linear half would be `split` of a value the cut has not read. The
+/// callers refuse such a call by name instead of recording a half they cannot build.
+Type *
+linearHalfCarriedByCut(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t call);
 
 /// Whether a call to `calleeType` answers in the pair form `(R, Tangent<R>)` rather than the
 /// component-wise form a result that holds a function lifts to.
@@ -2608,16 +2625,7 @@ struct Half {
         if (!tangent) {
             const size_t count = source->nodeCount();
             for (gc_node_ref_t r = 0; r < count && !reduces; ++r) {
-                const rt::GCNode *node = source->node(r);
-                if (node == nullptr || node->kind != rt::GCNodeKind::Bind) {
-                    continue;
-                }
-                if (liftedCodeOf(r, node) == nullptr) {
-                    continue;
-                }
-                if (!source->view().inputs(r, camel::graph::PortGroup::Context).empty()) {
-                    reduces = true;
-                }
+                reduces = liftedClosureAt(*source, program, r);
             }
         }
         reducesFunctionsMemo = reduces;

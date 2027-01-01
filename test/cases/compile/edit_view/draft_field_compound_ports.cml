@@ -1,0 +1,19 @@
+// `d.ports` is written by plain assignment as well: `+=` is not defined for `Node[]` operands
+// either, and the compound form is refused at compile time.
+func sub(x: int, y: int) => int {
+    return x - y
+}
+
+func edited(f: (x: int, y: int) => int) => ((x: int, y: int) => int)! {
+    let g = edit d from f {
+        d.ports += d.ports
+    }
+    return g
+}
+
+func main() sync {
+    println(match edited(sub) {
+        case error e => `[compound-ports] refused: ${e}`
+        case h => `[compound-ports] committed: ${h(5, 3)}`
+    })
+}

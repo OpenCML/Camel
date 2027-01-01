@@ -2810,9 +2810,12 @@ Type *Builder::applyTypeDecorators(Type *type, const std::vector<AST::node_ptr_t
             std::make_shared<AST::Node>(std::make_shared<AST::RepeatedLoad>("TypeOrData"));
         arguments->load()->setTokenRange(head->load()->tokenRange());
         arguments->load()->setOrigin(head->load()->origin());
+        // The head and its written arguments are children of the declaration's AST and stay there:
+        // the application read below is a temporary tree, so it takes copies of them. Attaching
+        // the originals would give each of them a second parent and move it out of the declaration.
         if (hasArguments) {
             for (const AST::node_ptr_t &written : *head->at(1)) {
-                *arguments << written;
+                *arguments << written->clone();
             }
         }
         AST::node_ptr_t target =
@@ -2824,7 +2827,7 @@ Type *Builder::applyTypeDecorators(Type *type, const std::vector<AST::node_ptr_t
             std::make_shared<AST::Node>(std::make_shared<AST::SpecTypeLoad>());
         application->load()->setTokenRange(head->load()->tokenRange());
         application->load()->setOrigin(head->load()->origin());
-        *application << base << arguments;
+        *application << base->clone() << arguments;
         scope_ptr_t<Reference, Type *> outer = typeScope_;
         pushScope();
         typeScope_->insert(targetRef, type);

@@ -142,15 +142,15 @@ inline void printExecPlanCountsIfWanted() {
 /// rows the plan laid out for the call, `node` is the node at that position (the node the failure
 /// question is asked of), and `frame` is the frame the call reads and writes.
 ///
-/// The site holds no owner of the plan: the frame's own record holds it. A plan is a fact of a
+/// The site holds no owner of the plan: the version's record holds it. A plan is a fact of a
 /// graph version and the store that answers it collects its entries while the program runs, so a
 /// plain reference taken before the call can outlive the entry it came from -- the call runs
 /// arbitrary code (nested calls, a fault, the graph space reclaiming a version) and the rows are
-/// applied after it returns. What keeps the answer to "which slot" alive is the share the version's
-/// record keeps
-/// (`FrameLayout::execPlanOwner`, filled once by `execPlanAtVersion`): the record is made with the
-/// graph, freed in `~GCGraph` and a collection never moves it, so a site that borrows from it needs
-/// no count of its own -- four words, a trivial destructor, no atomic on the hot path.
+/// applied after it returns. What keeps the answer to "which slot" alive is the share the record
+/// `execPlanAtVersion` publishes keeps (`FrameLayout::execPlan`, camel/core/frame_layout.h): the
+/// layout is made with the graph, freed in `~GCGraph` and a collection never moves it, so a site
+/// that borrows from it needs no count of its own -- four words, a trivial destructor, no atomic
+/// on the hot path.
 struct OperatorCallSite {
     const camel::runtime::ExecPlan &plan;
     camel::core::context::Frame &frame;
@@ -159,24 +159,24 @@ struct OperatorCallSite {
 };
 
 /// The plan of the frame's version, borrowed from the frame's own record: two loads on the steady
-/// path (the record's borrow pointer, once the first ask of the version filled it), and no
-/// thread-local slot to read, so an operator call costs no `__tls_get_addr` and no atomic count.
-/// The record is the version's, so a call into another version reaches that version's own plan
-/// rather than one cached under a graph address that may since have been reused.
+/// path (the generation and the version's record pointer, once the first ask of the version
+/// published one), and no thread-local slot to read, so an operator call costs no
+/// `__tls_get_addr` and no atomic count. The record is the version's, so a call into another
+/// version reaches that version's own plan rather than one cached under a graph address that may
+/// since have been reused.
 inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame) {
     const camel::runtime::FrameLayout *layout = frame.frameLayout();
     GUARD(layout != nullptr, "an operator ran in a frame that has no runtime graph");
-    // A record hands its share out on its first ask; a second fill of the same record would mean
-    // the record was reused for another version, and the count below is what makes such a run say
-    // so instead of leaving a number nobody reads. With the share on the version's record it stays
-    // 0.
+    // A plan is published once per environment-table generation: an ask that fills while the
+    // version already has a record is a plan the version had, and the count below says how many
+    // such asks there were. On a graph whose names never move it stays 0.
     //
-    // The question is asked of the borrow, not of the share: `execPlanOwner` is a `shared_ptr` the
-    // filling thread assigns under `execPlanAtVersion`'s lock, so a reader outside that lock would
-    // be reading an object another thread writes -- and a run on several threads (std::prl) does
-    // exactly that. `execPlan` is published once with a release store after the share is taken and
-    // is only ever read, so it answers the same question with no lock: non-null means this record
-    // already had its share before this ask.
+    // The question is asked of the record pointer, not of the share: the filling thread makes the
+    // plan record (the share and its generation) under `execPlanAtVersion`'s lock and publishes it
+    // with one release store; after that the pointer is only ever read, so a reader outside the
+    // lock can ask it -- and a run on several threads (std::prl) does exactly that. Non-null means
+    // this version already had a plan before this ask; the ask fills one only when the generation
+    // moved.
     const bool heldOwner = layout->execPlan.load(std::memory_order_acquire) != nullptr;
     bool asked           = false;
     const auto &plan     = camel::runtime::execPlanAtVersion(*layout, &asked);

@@ -276,6 +276,25 @@ void refuseInSaturateAction(const Handle *node, const char *site, const char *op
             "matched value and merges classes");
 }
 
+/// An edit that changes the graph's shape -- its exit, its parameter ports, a new parameter port --
+/// is not defined on a draft that carries values with several writings: the equality of a class was
+/// found under conditions the shape states, and a class keeps no ground for another shape
+/// (`docs/design/graph-editing/writings.cn.md` 2, 3). The edit fails on the spot and points at
+/// extraction, the way `replace_input` does; a rule application around it drops that application.
+void refuseWhenSeveralWritings(
+    const camel::runtime::GraphDraft &draft, const char *site, const char *operation,
+    const char *reason) {
+    if (!draft.carriesSeveralWritings()) {
+        return;
+    }
+    err::throwRuntimeFault(
+        err::RuntimeDiag::InvalidArgument,
+        site,
+        std::string("'") + operation +
+            "' is not defined on a draft with values that have several writings; extract first: " +
+            reason);
+}
+
 /// The function a commit makes: the one the transaction was opened on, over the committed graphs.
 /// Its closure is the opened function's, so the values it captured are captured still and a
 /// function that captures values commits like one that does not.
@@ -708,18 +727,24 @@ slot_t eraseKernel(ArgsView &, ArgsView &norm, Context &) {
 /// `add_param(like)`: the port node a new parameter is, of the type `like` has, in the graph `like`
 /// is a node of. The operator writes one of the two statements a parameter is -- the node its body
 /// computes with -- and not the other: the declaration is the entry of the function type a caller
-/// is told about, and nothing outside a block head can write a signature for an edit
-/// (docs/design/graph-editing/edit.cn.md 1 puts `add_param` after that head for exactly this
-/// reason). So the graph this leaves is a graph whose port list is one entry longer than its
-/// signature, which is what a commit refuses and names (`EdgeChecker::checkPortTypes`,
-/// src/kernel/runtime/graph_edges.cpp); a caller that also states the widened signature publishes,
-/// and `test::add_param` reads both halves.
+/// is told about, and the block head is what writes that entry (the commit publishes the type the
+/// block states, `commitKernel` below; docs/design/graph-editing/edit.cn.md 1 puts `add_param`
+/// after that head for exactly this reason). So a graph where the head names no new parameter is
+/// left with a port list one entry longer than its signature, which is what a commit refuses and
+/// names (`EdgeChecker::checkPortTypes`, src/kernel/runtime/graph_edges.cpp); a block that also
+/// states the widened signature at its head publishes, and `test::add_param` reads both halves.
 slot_t addParamKernel(ArgsView &, ArgsView &norm, Context &) {
     static const char *site     = "graph.add_param";
     const auto *likeHandle      = norm.get<Handle *>(0);
     auto [transaction, likeRef] = draftOf(likeHandle, site);
     auto &draft                 = transaction.edit();
     refuseInSaturateAction(likeHandle, site, "add_param");
+    refuseWhenSeveralWritings(
+        draft,
+        site,
+        "add_param",
+        "a new parameter port is the graph's shape, and a class's equality is not kept by changing "
+        "the shape");
     // The type the new parameter takes is the type of a value of the graph: a parameter is a value
     // the body computes with, and the value the caller hands in is what a call site checks against
     // the port's type (`EdgeChecker::checkCall`).
@@ -740,6 +765,222 @@ slot_t addParamKernel(ArgsView &, ArgsView &norm, Context &) {
     // parameter the declaration does not name.
     return toSlot(
         Handle::createInTransaction(transaction, port, likeHandle->draft(), mm::autoSpace()));
+}
+
+/// The draft a graph handle names, for the field writes (`d.exit = ...`, `d.ports = ...`): those
+/// write the draft's own graph, so the handle is a draft's and the draft is open. A graph of a
+/// published program has no field an edit writes.
+camel::runtime::GraphTransaction &draftTransactionOf(const Handle *handle, const char *site) {
+    if (handle->transaction() == nullptr) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the graph is a published one, and its fields are a draft's");
+    }
+    requireOpenDraft(handle, site);
+    return *handle->mutableTransaction();
+}
+
+/// The draft a field write writes: the handle it is handed names a draft (`Draft<F>`, and not the
+/// published graph it commits to). Whether a handle is a draft is the type's own answer
+/// (`OtherType::isGraphDraft`, through `isGraphDraftType`), the one question the checker, the graph
+/// builder and these field operators ask: a published graph has no field an edit writes.
+camel::runtime::GraphTransaction &draftFieldTransaction(ArgsView &norm, const char *site) {
+    if (!camel::core::type::isGraphDraftType(norm.type(0))) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the handle is no draft: the exit and the parameter ports are a draft's fields");
+    }
+    return draftTransactionOf(norm.get<Handle *>(0), site);
+}
+
+/// The node a field write puts into the draft, by its handle: a node of the same draft (the one
+/// `d` names). A node of a published program, of another draft, or of another graph is refused: a
+/// draft's field holds the nodes of the draft's own graph and nothing else.
+gc_node_ref_t writtenNodeOf(
+    const Handle *value, camel::runtime::GraphTransaction &transaction, const char *site) {
+    if (value == nullptr || value->kind() != HandleKind::Node) {
+        err::throwRuntimeFault(err::RuntimeDiag::InvalidArgument, site, "the value is no node");
+    }
+    auto *nodeTxn = value->mutableTransaction();
+    if (nodeTxn == nullptr) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the node is a node of a published program, and a draft's field holds the nodes of "
+            "the draft");
+    }
+    requireOpenDraft(value, site);
+    if (nodeTxn != &transaction) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the node is not a node of this draft: a field write names a node of the graph the "
+            "draft holds");
+    }
+    if (!transaction.graph().alive(value->index())) {
+        err::throwRuntimeFault(err::RuntimeDiag::InvalidArgument, site, "the node was removed");
+    }
+    return value->index();
+}
+
+/// The parameter port a `d.ports` write names: a port node (`GCNodeKind::Port`) of the draft, and
+/// not one of its capture (`with`) ports. A node the body computes with is no parameter port: the
+/// port list is the nodes a caller's arguments bind to, and only a port node is one.
+gc_node_ref_t
+portNodeOf(const Handle *value, camel::runtime::GraphTransaction &transaction, const char *site) {
+    const gc_node_ref_t ref                     = writtenNodeOf(value, transaction, site);
+    auto &draft                                 = transaction.graph();
+    const camel::runtime::DraftNode *const node = draft.node(ref);
+    if (node == nullptr || node->header.kind != GCNodeKind::Port) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the node is not a parameter port: `d.ports` holds the nodes `add_param` and `params` "
+            "answer");
+    }
+    const auto with = draft.withPorts();
+    if (std::find(with.begin(), with.end(), ref) != with.end()) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the node is a capture (`with`) port, and `d.ports` lists the ordinary parameters");
+    }
+    return ref;
+}
+
+/// `d.exit = c`: the node the graph hands its value out of, as an edit of the draft. The exit, the
+/// output and the value the graph returns are the one statement `setGraphReturnFromResult` lays
+/// down (compile/gir/builder_helpers.h), so the write moves all three together: a graph whose
+/// exit is `c` and whose returned value is still another node would read `exit(d)` as `c` and
+/// return the old value. For a graph that handed nothing out the returned value becomes `c` as
+/// well: whether the block declares a value its head writes, and the commit answers for it there.
+slot_t setDraftExitKernel(ArgsView &, ArgsView &norm, Context &) {
+    static const char *site = "graph.set_draft_exit";
+    const auto *handle      = norm.get<Handle *>(0);
+    auto &transaction       = draftFieldTransaction(norm, site);
+    refuseInSaturateAction(handle, site, "d.exit = ...");
+    auto &draft = transaction.edit();
+    refuseWhenSeveralWritings(
+        draft,
+        site,
+        "d.exit = ...",
+        "the exit is the graph's shape, and a class's equality is not kept by changing the exit");
+    const gc_node_ref_t ref = writtenNodeOf(norm.get<Handle *>(1), transaction, site);
+    const camel::runtime::DraftNode *const node = draft.node(ref);
+    if (node == nullptr || node->header.dataType == nullptr) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the node has no value, so it is not a node the graph can hand out");
+    }
+    if (draft.entryNode() != kInvalidNodeRef && ref == draft.entryNode()) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the node is the entry the graph runs from, and not a value it hands out");
+    }
+    const camel::runtime::GraphDraft::NamedEdit named(draft, camel::runtime::EditKind::ExitValue);
+    draft.setExitNode(ref);
+    draft.setOutputNode(ref);
+    draft.setReturnNode(
+        ref,
+        draft.returnKind() == camel::runtime::GCReturnKind::None
+            ? camel::runtime::GCReturnKind::Self
+            : draft.returnKind());
+    return NullSlot;
+}
+
+/// `d.ports = [...]`: the ordinary parameter ports as one list, as an edit of the draft. Every
+/// entry is a port node of the draft (the nodes `add_param` makes and `params(d)` answers), listed
+/// once; the list replaces the old one, so a parameter port the list leaves out is no longer one
+/// the graph takes from the caller. The signature is not written here: the block head states the
+/// declaration the commit publishes (`commitKernel`), and the commit answers whether the ports and
+/// that declaration are the one thing.
+slot_t setDraftPortsKernel(ArgsView &, ArgsView &norm, Context &) {
+    static const char *site = "graph.set_draft_ports";
+    const auto *handle      = norm.get<Handle *>(0);
+    auto &transaction       = draftFieldTransaction(norm, site);
+    refuseInSaturateAction(handle, site, "d.ports = ...");
+    auto &draft = transaction.edit();
+    refuseWhenSeveralWritings(
+        draft,
+        site,
+        "d.ports = ...",
+        "the parameter ports are the graph's shape, and a class's equality is not kept by changing "
+        "them");
+    const auto *array = norm.get<Array *>(1);
+    if (array == nullptr) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the parameter ports are no list of nodes");
+    }
+    std::vector<gc_node_ref_t> ports;
+    ports.reserve(array->size());
+    for (size_t i = 0; i < array->size(); ++i) {
+        const auto *item = array->get<Handle *>(i);
+        if (item == nullptr || item->kind() != HandleKind::Node) {
+            err::throwRuntimeFault(
+                err::RuntimeDiag::InvalidArgument,
+                site,
+                "the list holds a value that is no node");
+        }
+        const gc_node_ref_t ref = portNodeOf(item, transaction, site);
+        if (std::find(ports.begin(), ports.end(), ref) != ports.end()) {
+            err::throwRuntimeFault(
+                err::RuntimeDiag::InvalidArgument,
+                site,
+                "the list names the same port twice: a parameter port stands at one place");
+        }
+        ports.push_back(ref);
+    }
+    const camel::runtime::GraphDraft::NamedEdit named(draft, camel::runtime::EditKind::ParamPort);
+    draft.setNormPorts(ports);
+    return NullSlot;
+}
+
+/// `d.ports[i] = p`: one place of the ordinary parameter port list put to another port node. The
+/// index names the place in the list the draft holds now; a place the list does not have is
+/// refused, as is a node that is no parameter port.
+slot_t setDraftPortKernel(ArgsView &, ArgsView &norm, Context &) {
+    static const char *site = "graph.set_draft_port";
+    const auto *handle      = norm.get<Handle *>(0);
+    auto &transaction       = draftFieldTransaction(norm, site);
+    refuseInSaturateAction(handle, site, "d.ports[i] = ...");
+    auto &draft = transaction.edit();
+    refuseWhenSeveralWritings(
+        draft,
+        site,
+        "d.ports[i] = ...",
+        "the parameter ports are the graph's shape, and a class's equality is not kept by changing "
+        "them");
+    const auto index = static_cast<int64_t>(norm.get<Int64>(1));
+    const auto held  = draft.normPorts();
+    if (index < 0 || static_cast<uint64_t>(index) >= held.size()) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            std::format(
+                "the place {} is outside the draft's {} parameter port(s)",
+                index,
+                held.size()));
+    }
+    const gc_node_ref_t ref = portNodeOf(norm.get<Handle *>(2), transaction, site);
+    std::vector<gc_node_ref_t> ports(held.begin(), held.end());
+    for (size_t i = 0; i < ports.size(); ++i) {
+        if (i != static_cast<size_t>(index) && ports[i] == ref) {
+            err::throwRuntimeFault(
+                err::RuntimeDiag::InvalidArgument,
+                site,
+                "the list would name the same port twice: a parameter port stands at one place");
+        }
+    }
+    ports[static_cast<size_t>(index)] = ref;
+    const camel::runtime::GraphDraft::NamedEdit named(draft, camel::runtime::EditKind::ParamPort);
+    draft.setNormPorts(ports);
+    return NullSlot;
 }
 
 /// The operands of an operator whose values are static slots of the graph: the argument view a
@@ -1723,6 +1964,76 @@ slot_t outlineKernel(ArgsView &, ArgsView &norm, Context &) {
     }
 }
 
+/// Whether a declared parameter takes no port: it is typed `()`, the empty tuple. The count shape
+/// the commit's port check reads (`EdgeChecker::checkPortTypes`,
+/// src/kernel/runtime/graph_edges.cpp): a parameter of the empty tuple is an answer rather than an
+/// argument, and a graph that takes nothing for it holds no port.
+bool declaresNoPort(const camel::core::type::Type *type) {
+    if (type == nullptr || type->code() != TypeCode::Tuple) {
+        return false;
+    }
+    const auto *tuple = static_cast<const camel::core::type::TupleType *>(type);
+    return tuple->size() == 0;
+}
+
+/// Whether a port node carries the value of the type a declaration names for that place: both read
+/// by value (a `var` parameter holds the variable and is typed by its value), judged by the one
+/// relation a value and the place it goes into hold (`typesCompatible`).
+bool portCarriesType(
+    const camel::runtime::GraphDraft &draft, gc_node_ref_t port, const Type *declared) {
+    const camel::runtime::DraftNode *const node = draft.node(port);
+    if (node == nullptr || node->header.dataType == nullptr || declared == nullptr) {
+        return false;
+    }
+    return camel::runtime::typesCompatible(
+        camel::core::type::valueTypeOf(const_cast<Type *>(declared)),
+        camel::core::type::valueTypeOf(node->header.dataType));
+}
+
+/// Whether the ports the draft's root graph holds are the parameters the declaration the block
+/// states names: a port at every place a declared parameter takes one (a `()` parameter takes
+/// none), of the parameter's type, and a port for each declared `with` parameter. The block head is
+/// what writes the signature the commit publishes, so the ports the graph holds have to be the
+/// parameters that signature names; a declared parameter with no port node is the shape this
+/// refuses, because a caller handing an argument at that place would have nothing to bind it to.
+/// The commit's own port check answers the other direction after the fact (a graph taking more
+/// ports than its signature names, `EdgeChecker::checkPortTypes`).
+bool portsMatchDeclaration(
+    const camel::runtime::GraphDraft &draft, const camel::core::type::FunctionType &declaration) {
+    const auto with = draft.withPorts();
+    if (with.size() < declaration.withTypesCount()) {
+        return false;
+    }
+    for (size_t i = 0; i < declaration.withTypesCount(); ++i) {
+        if (!portCarriesType(draft, with[i], declaration.withTypeAt(i))) {
+            return false;
+        }
+    }
+    const auto norm = draft.normPorts();
+    size_t taken    = 0;
+    if (norm.size() == declaration.normTypesCount()) {
+        for (size_t i = 0; i < norm.size(); ++i) {
+            if (!portCarriesType(draft, norm[i], declaration.normTypeAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+    for (size_t i = 0; i < declaration.normTypesCount(); ++i) {
+        if (declaresNoPort(declaration.normTypeAt(i))) {
+            continue;
+        }
+        if (taken >= norm.size()) {
+            return false;
+        }
+        if (!portCarriesType(draft, norm[taken], declaration.normTypeAt(i))) {
+            return false;
+        }
+        ++taken;
+    }
+    return taken == norm.size();
+}
+
 /// The changed function (of the type that was opened, `F`), or the error value `GraphInvalid` when
 /// a graph it edited breaks an invariant (the message names it). The transaction is over either
 /// way. The commit is a value: it never installs the context's program, whoever the transaction
@@ -1760,10 +2071,42 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
         // opened on -- asking for the same type adds no question the commit does not already ask.
         // The whole type is compared, the resources it names included: a block whose position
         // writes the same parameters and another clause is stating the effect question, and that is
-        // the question its clause decides.
+        // the question its clause decides. A stated declaration is also the signature the commit
+        // publishes: the head writes the type its value makes (design `graph-editing` 1), so a
+        // block that adds a parameter port states the widened type there and the published graph
+        // is that function. The session writes the stated declaration onto the root draft
+        // (`RuntimeGraphDraftSession::commit`, src/kernel/runtime/draft_session.cpp), and the
+        // commit's own checks -- ports, the returned value, effects, order -- answer the body
+        // against it. The head is the one entry that writes a signature for an edit; no operator
+        // does.
         const bool declarationStated = payload != nullptr && state->functionType != nullptr &&
                                        !payload->equals(state->functionType);
+        // Before the commit publishes the stated type, the ports the draft holds must be the
+        // parameters that declaration names: a graph whose ports are not its declaration's
+        // parameters is not the function the block declares (`add_param` writes a port the
+        // declaration has to name, `d.ports` writes the list the declaration has to be the list
+        // of). The refusal is the declaration's, worded as the commit words the same question
+        // below; a graph that takes an argument no port binds is not a graph a commit can publish
+        // under the stated type.
         slot_t result;
+        if (declarationStated && declaration != nullptr &&
+            !portsMatchDeclaration(state->session.rootDraft().edit(), *declaration)) {
+            state->done = true;
+            result      = makeErrorAt(
+                std::source_location::current(),
+                "GraphInvalid",
+                camel::runtime::commitViolationMessage(
+                    "graph::commit",
+                    camel::runtime::CommitViolation{
+                        .check = camel::runtime::CommitCheck::DeclaredSignature,
+                        .text  = std::string(
+                                     "the published graph is not usable where the block's "
+                                     "declaration is used: ") +
+                                 camel::core::type::typeToString(state->functionType)}),
+                "<graph::commit>");
+            wrapper->dispose();
+            return result;
+        }
         try {
             if (state->function != nullptr && !state->session.hasEdits() && !declarationStated) {
                 // Nothing was edited and the block states no other type: the function the draft was
@@ -1932,6 +2275,9 @@ const std::vector<TxnOp> &txnOps() {
         {"callee_is_self", calleeIsSelfKernel},
         {"outline", outlineKernel},
         {"add_param", addParamKernel},
+        {"set_draft_exit", setDraftExitKernel},
+        {"set_draft_ports", setDraftPortsKernel},
+        {"set_draft_port", setDraftPortKernel},
     };
     return ops;
 }

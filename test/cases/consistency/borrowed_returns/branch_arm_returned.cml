@@ -1,0 +1,29 @@
+/**
+ * A graph whose returned value is chosen by a branch takes the reference when the chosen arm
+ * returns a borrowed value.
+ *
+ * `pick` closes over `a` and returns `a` when `flag` holds, a value it made otherwise. The arm's
+ * value is borrowed from the closure and the graph takes the caller's reference at its return, so
+ * `touch` sees a second holder and copies instead of writing into `a`.
+ *
+ * Run: camel test/cases/consistency/borrowed_returns/branch_arm_returned.cml std::nvm
+ *      camel --gc kind=count test/cases/consistency/borrowed_returns/branch_arm_returned.cml std::jit
+ */
+func make(k: int) => int[] {
+    return [k, k + 1, k + 2]
+}
+
+func touch(var b: int[]) => int {
+    b[1] = 9
+    return 0
+}
+
+func main() sync {
+    let a = make(1)
+    func pick(flag: bool) => int[] {
+        return if flag then a else make(7)
+    }
+    var b = pick(true)
+    touch(b)
+    println("a", a, "b", b)
+}

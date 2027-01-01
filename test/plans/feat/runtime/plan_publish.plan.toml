@@ -1,0 +1,27 @@
+id = "runtime.plan_publish"
+order = 1026
+tier = "fast"
+tags = ["feat", "runtime", "plan", "publish", "thread"]
+desc = "A version's plan is published together with the environment-table generation it was read under: a reader that asks while the filling thread stands in the publication waits for the new plan instead of answering with the plan of the previous generation."
+
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+# `test::plan_publish` fills the plan of `step`, moves the environment-table generation, and while
+# the filling thread is stopped inside the publication starts a reader on the same version. The
+# reader must not answer inside that window (`reader-early=0`); once the publication is done it
+# answers the plan the filling thread published (`same-plan=1`). Before the plan and its generation
+# were published as one record, the reader answered with the old plan while the filler was still
+# publishing (`reader-early=1`). The run after the pass prints the call's answer on each backend.
+[[tests]]
+name = "runtime.plan_publish.a_reader_waits_for_the_plan_its_generation_asks_for"
+desc = "A reader asks for the plan of a version whose environment-table generation just moved while the filling thread is stopped inside the publication; it waits for the published plan on every backend."
+case = "../../../cases/runtime/plan_publish/plan_publish.cml"
+args = ["${case}", "test::plan_publish", "${backend}"]
+backends = ["fvm", "nvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_contains = ["PLANPUBLISH reader-early=0 reader-asked=0 writer-asked=1 same-plan=1", "answer= 42"]
+# The pass prints MISSING when it could not set its case up; that is red like an early reader.
+expect_stdout_not_contains = ["PLANPUBLISH MISSING"]

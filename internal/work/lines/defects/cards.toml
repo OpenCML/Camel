@@ -218,7 +218,7 @@ done = "例先红后绿：let a=[1,2,3]，闭包原样返回 a，b=f() 更新 b 
 
 [[card]]
 id = "C-1216-1447"
-do = "补审查第三份七项（各例先红；1444/1445 后一条车道顺着做）：①vmap 按声明身份认规则非末段名；②vjp seed_of 连续值结果按名拒；③fact sameFamily 用登记族；④graph_encode 删同名兜底走 GUARD；⑤吞异常两处只接 BuildAbort/已知求值失败；⑥holdsADifferentiable 去深度 4；⑦matchTypes 归上下文。"
+do = "补审查第三份七项（各例先红；tools-cleanup 接，①②先做）：①vmap 按声明身份认规则非末段名；②vjp seed_of 连续值结果按名拒；③fact sameFamily 用登记族；④graph_encode 删同名兜底走 GUARD；⑤吞异常两处只接 BuildAbort/已知求值失败；⑦matchTypes 归上下文；⑥去深度 4 见 1461。"
 done = "七项各例先红后绿（jvp/transpose 同查按名）；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
 
 [[card]]
@@ -235,3 +235,8 @@ done = "改为可捕拒并提示先 extract；例四后端；-Changed NEW 0；R2
 id = "C-1216-1460"
 do = "fold 折臂/链位失序（grad-slow，非 0b7a 回归）：`benchmarks/mini6.cml` 的 `report` 带臂循环例在 `std::opt` 报 `PassEffectOrder` __root__ 1 vs 22；父 3519 也红、第二轮 fold commit 就红；与 1441/1385 无关；例与日志 grad-slow 存。"
 done = "最小例先红；定位 fold 折臂/链位哪一步丢序；修好四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1461"
+do = "1447 ⑥：`holdsADifferentiable` 去深度 4（jvp.cpp；与 1434 同文件，归 1434 车道顺做；jvp/transpose 同查按名）。"
+done = "例先红后绿（深度>4 的形状）；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"

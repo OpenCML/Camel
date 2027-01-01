@@ -1,0 +1,23 @@
+// A draft's fields are `exit` and `ports`: any other name is not a field of the draft handle, and
+// the access is refused where the field is resolved.
+import { add_constant } from graph
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func edited(f: (x: int) => int) => ((x: int) => int)! {
+    let g = edit d from f {
+        let c = add_constant(d, 7)
+        let n = d.tail
+        d.exit = n
+    }
+    return g
+}
+
+func main() sync {
+    println(match edited(inc) {
+        case error e => `[unknown] refused: ${e}`
+        case h => `[unknown] committed: ${h(5)}`
+    })
+}

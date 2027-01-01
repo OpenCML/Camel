@@ -1,0 +1,19 @@
+// One parameter port stands at one place: a list naming the same port twice is refused.
+func sub(x: int, y: int) => int {
+    return x - y
+}
+
+func duplicated(f: (x: int, y: int) => int) => ((x: int, y: int) => int)! {
+    let g = edit d from f => ((x: int, y: int) => int) {
+        let p = d.ports[0]
+        d.ports = [p, p]
+    }
+    return g
+}
+
+func main() sync {
+    println(match duplicated(sub) {
+        case error e => `[ports-dup] refused: ${e}`
+        case h => `[ports-dup] committed`
+    })
+}

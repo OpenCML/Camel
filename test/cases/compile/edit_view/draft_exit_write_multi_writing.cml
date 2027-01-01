@@ -1,0 +1,32 @@
+// Design `docs/design/graph-editing/edit.cn.md` section 3 and `writings.cn.md` section 2: an exit
+// change is a change of the graph's shape, and a draft that carries values with several writings
+// has no defined shape change. `equate` gives the two equal `a + 1` computations one class, and
+// `d.exit = c` on that draft fails where it is written, naming extraction; the block carries the
+// refusal as its error value and the function it opened is left as it was.
+import { Node, NodeKind, nodes, inputs, kind, equate, add_constant, constant } from graph
+
+func subject(a: int) => int {
+    let x = a + 1
+    let y = a + 1
+    return x + y
+}
+
+func isOne(n: Node) => bool {
+    return match constant::<int>(n) {
+        case null => false
+        case v => v == 1
+    }
+}
+
+func main() sync {
+    let made = edit d from subject {
+        let adds = nodes(d)->filter<func (n: Node) => bool { kind(n) == NodeKind::Oper && len(inputs(n)) == 2 && isOne(inputs(n)[1]) }>
+        equate(adds[0], adds[1])
+        let c = add_constant(d, 5)
+        d.exit = c
+    }
+    match made {
+        case error e => println(`[mw-exit] refused: ${e.message}`)
+        case g => println('[mw-exit] accepted')
+    }
+}

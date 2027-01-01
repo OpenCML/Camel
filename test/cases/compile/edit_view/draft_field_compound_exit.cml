@@ -1,0 +1,22 @@
+// The statement table writes `d.exit` and `d.ports` by plain path assignment: no operator combines
+// a `Node` with `+=`, and the compound assignment is refused where the operator is looked up.
+import { add_constant } from graph
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func edited(f: (x: int) => int) => ((x: int) => int)! {
+    let g = edit d from f {
+        let c = add_constant(d, 7)
+        d.exit += c
+    }
+    return g
+}
+
+func main() sync {
+    println(match edited(inc) {
+        case error e => `[compound-exit] refused: ${e}`
+        case h => `[compound-exit] committed: ${h(5)}`
+    })
+}

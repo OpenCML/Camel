@@ -784,6 +784,29 @@ void GraphDraft::appendNormPort(gc_node_ref_t id) {
     appendUniqueNodeRef(normPorts_, id);
 }
 
+void GraphDraft::setNormPorts(std::span<const gc_node_ref_t> ports) {
+    requireOneWriting("setNormPorts");
+    noteOriginalPorts();
+    ++mutations_;
+    // A port list is one classification, the one `appendNormPort` states: every entry is a live
+    // node of this draft, listed once, and not a `with` port (which is reclassified by removing it
+    // from the other list first). The caller (the graph module's `d.ports` write) refuses these
+    // before it comes here; the guards are what says the list stays a port list if a later writer
+    // forgets one.
+    for (size_t i = 0; i < ports.size(); ++i) {
+        const gc_node_ref_t id = ports[i];
+        GUARD(node(id) != nullptr, "Cannot register a missing draft node as a norm port.");
+        GUARD(
+            std::find(ports.begin(), ports.begin() + i, id) == ports.begin() + i,
+            "A norm port is listed twice: a parameter is one node of the graph, once.");
+        GUARD(
+            std::find(withPorts_.begin(), withPorts_.end(), id) == withPorts_.end(),
+            "A draft node is registered as a with port and set again as a norm port: a port is "
+            "reclassified by removing it from the other list first, not by setting both.");
+    }
+    normPorts_.assign(ports.begin(), ports.end());
+}
+
 void GraphDraft::appendWithPort(gc_node_ref_t id) {
     requireOneWriting("appendWithPort");
     noteOriginalPorts();

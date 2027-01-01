@@ -1,0 +1,25 @@
+/**
+ * A non-tail-recursive function that passes a lifted function value to itself.
+ *
+ * `go` calls `f` and then itself with `f`; after `jvp` the self-call passes the lifted `f` to a
+ * callee whose forward half takes the source-world function. The caller-side rule asks the
+ * recursive call's arguments before skipping a callee whose cut is already in the table, so this
+ * is refused by name rather than building a graph with the wrong argument type.
+ */
+import { grad } from vjp
+
+func go(f: (v: float) => float, n: int, x: float) => float {
+    return if n == 0 then x else f(x) + go(f, n - 1, x)
+}
+
+with <x: float>
+func loss() => float {
+    let s = x * 0.5
+    return go(func (v: float) => float {
+        v * s + 1.0
+    }, 3, x)
+}
+
+func main() sync {
+    println(grad(loss)<2.0>())
+}

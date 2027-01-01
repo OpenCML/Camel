@@ -1,0 +1,22 @@
+// The block's head writes the declaration the commit publishes, return type included: the block
+// makes a float constant the return and states `(x: int) => float`, so the caller reads `2.5`.
+import { add_constant } from graph
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func edited(f: (x: int) => int) => ((x: int) => float)! {
+    let g = edit d from f => ((x: int) => float) {
+        let c = add_constant(d, 2.5)
+        d.exit = c
+    }
+    return g
+}
+
+func main() sync {
+    println(match edited(inc) {
+        case error e => `[head-return] refused: ${e}`
+        case h => `[head-return] committed: ${h(5)}`
+    })
+}

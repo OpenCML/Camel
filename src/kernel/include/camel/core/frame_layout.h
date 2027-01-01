@@ -28,6 +28,19 @@ class Tuple;
 
 namespace camel::runtime {
 
+/// A publication of a version's execution plan: the fact store's share of the plan and the
+/// environment-table generation the plan was read under, held together in one immutable record.
+/// `owner` keeps the share -- and through it the plan -- alive; `epoch` is the generation the plan
+/// answered for. The record is made under `FrameLayout::execPlanFillMutex` and published by the
+/// release store to `FrameLayout::execPlan`, so a reader that loads the record sees a plan and a
+/// generation that belong together. `const void` is the header layering (`FrameLayout` cannot name
+/// `ExecPlan`): the only code that fills or casts it back is `execPlanAtVersion`
+/// (src/kernel/runtime/exec_plan_store.cpp).
+struct FrameExecPlanRecord {
+    std::shared_ptr<const void> owner;
+    std::uint64_t epoch = 0;
+};
+
 /// What a frame needs to know about the graph it runs: the tuple types of its two areas, whether
 /// the frame layout is final, the frame's byte size, the static area, and the graph's name.
 ///
@@ -36,8 +49,9 @@ namespace camel::runtime {
 /// exist. A frame keeps a pointer to it for its whole life, a life that spans collections, while
 /// the graph object itself can be evacuated from one generation to the next; a pointer into the
 /// graph would be stale after the first of those moves, a pointer to this record is not. The graph
-/// writes the `graph` field, and the pool or active-frame store that acquires a frame writes the
-/// borrowed activity table; nothing else in it changes.
+/// writes the `graph` field, the pool or active-frame store that acquires a frame writes the
+/// borrowed activity table, and a fill of the version's execution plan makes and publishes a
+/// `FrameExecPlanRecord`; nothing else in it changes.
 ///
 /// `camel/core/context/frame.h` is written against this record instead of against the graph, which
 /// is what lets a frame's header not include `camel/runtime/graph.h`. The record is a core value
@@ -92,40 +106,43 @@ struct FrameLayout {
     std::string name;
     /// True once the frame layout is final (`GCGraph::hasFrameLayout()`).
     bool finalized = false;
-    /// The environment-table generation the borrowed `execPlan` was read under. A by-name call
-    /// resolves through a table a commit may replace; when the process generation moves past this
-    /// number the version's plan is asked for again instead of borrowing the previous one.
-    mutable std::atomic<std::uint64_t> execPlanEpoch{0};
     /// The lock under which the engine state below is made. It is the version's own: a first ask
     /// for one version's state serializes only with another first ask on the same version, never
     /// with a version another context is filling (`version_state.cpp#fastVmStateOf`), and once the
     /// state is there readers find it in `engineState` without taking this lock. Declared above
     /// both owner pairs, so it outlives the state whose making it guards.
     mutable std::mutex engineStateFillMutex;
+    /// The lock under which the plan record below is made. It is the version's own too: a first
+    /// ask for one version's plan serializes only with another first ask on the same version,
+    /// never with a version another context is filling; once the record is there readers find it
+    /// in `execPlan` without taking this lock. Declared above the records it makes.
+    mutable std::mutex execPlanFillMutex;
     /// **RULE, one rule for both records below: a borrow is declared below its own owner, and both
     /// borrows are declared below both owners**, because members die in reverse order of
     /// declaration. The engine state and the execution plan are independent of each other --
     /// neither is read while the other is being freed -- so this is the one shape that satisfies
-    /// both records and keeps a later field from being added between a borrow and its owner. The
-    /// execution plan of this version. `execPlanOwner` is the fact store's share, kept here so that
-    /// a call site which borrows the plan needs no count of its own; `execPlan` is that borrow, and
-    /// it is the one a call site reads. The record is the version's own -- made with the graph
-    /// (`graph.cpp`), freed in `~GCGraph`, never moved by a collection -- so the share is taken
-    /// once per version, on the first ask, and every frame of that version borrows it
-    /// (the layout is "freed with the graph";
-    /// docs/internals/graph-store.cn.md: "released with the graph", and "only the graph's
-    /// frames refer to it").
+    /// both records and keeps a later field from being added between a borrow and its owner.
     ///
-    /// The type is `const void` because this header must not include `camel/runtime/exec_plan.h`
+    /// The execution plan of this version. A plan is read under an environment-table generation:
+    /// a by-name call resolves through a table a commit may replace, and when the generation moves
+    /// the version's plan is asked for again. `execPlanRecords` owns every record made for the
+    /// version; a record (`FrameExecPlanRecord`) holds the fact store's share of the plan and the
+    /// generation the plan was read under, is immutable once published, and is published by the
+    /// one release store to `execPlan`. A reader loads that pointer once and reads the plan and
+    /// the generation from the record, so it never pairs the plan of one generation with another;
+    /// a reader that loaded a record before a later generation replaced it keeps reading a plan
+    /// the version still owns.
+    ///
+    /// The layout is made with the graph (`graph.cpp`), freed in `~GCGraph`, never moved by a
+    /// collection -- so a call site which borrows the plan needs no count of its own (the layout
+    /// is "freed with the graph"; docs/internals/graph-store.cn.md: "released with the graph",
+    /// and "only the graph's frames refer to it").
+    ///
+    /// The plan is `const void` because this header must not include `camel/runtime/exec_plan.h`
     /// (that header includes `camel/runtime/graph.h`, which includes this one): the only code that
     /// casts it back is `execPlanAtVersion` in `src/kernel/runtime/exec_plan_store.cpp`, and what
     /// it casts to is `const ExecPlan`, never anything else.
-    mutable std::shared_ptr<const void> execPlanOwner;
-    /// Plans this version borrowed before an environment-table generation moved past them. A
-    /// reader that loaded the old borrow before the replacement keeps reading it safely; the
-    /// share is kept here until the version dies, because a plan is small and a version's
-    /// generation changes only when a commit installs new tables.
-    mutable std::vector<std::shared_ptr<const void>> execPlanRetired;
+    mutable std::vector<std::unique_ptr<FrameExecPlanRecord>> execPlanRecords;
     /// The bytecode engine's own state about this version -- where its bytecode starts, how long it
     /// is, the JIT entry it made, and the lease that keeps its bytecode range: made on the
     /// version's first compile and freed with this record, so a version that dies takes its state,
@@ -133,8 +150,10 @@ struct FrameLayout {
     /// the only code that fills this is the bytecode engine's own, and it is the only code that
     /// casts it back.
     mutable std::shared_ptr<void> engineStateOwner;
-    /// The borrow a call site reads: null until the first ask filled the owner beside it.
-    mutable std::atomic<const void *> execPlan{nullptr};
+    /// The record a call site reads: the version's current plan and the generation it was read
+    /// under, null until the first ask filled one. Published once per generation with a release
+    /// store; the record it points to does not change after that store.
+    mutable std::atomic<const FrameExecPlanRecord *> execPlan{nullptr};
     /// The borrow the engine reads: null until the first compile filled the owner beside it.
     ///
     /// **RULE, and it is checked by reading this file rather than by the compiler: `engineState` is

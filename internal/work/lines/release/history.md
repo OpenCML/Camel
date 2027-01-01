@@ -734,3 +734,16 @@
 ## 2027-01-02T02:05+08:00 快车道 `fsh-dev@8e694e886d` exit 11（合不进）；已令 seat-2 查
 - 插件：`[camel-remote] fast-lane exit 11`（run `20270101_231910_11312_b6st`，host tangshan88，transfer 34.5s、wait 0、build 28.9s、load 24.88，total 63s；`reds: not listed (no plan summary came back)`；scratch ref 已清；`nothing was pushed`；原子批未拆）。
 - 该工具修复是 DM 的（`8e694e886d` 起已发布版本安装不再被未发布晋级挤掉，排最前）；已令 seat-2 看快车道树/日志判环境性（重试落）还是工具本身起不来（报 DM，元层由决策者修）；与 434 跑中、seat-1 `-Check host-slots` 同时段是否撞槽/负载同查。
+## 2027-01-02T02:20+08:00 **435 已发布**：develop `46ada71aec → 8dbcd017ff`；daily-all not due；本地已合枝清理 29 条
+- job `20270101-151818-8dbcd017`（pin `8dbcd017ff`，23:18:18 起，elapsed 15m06s，done 23:33:25）：**`no new red`**；publish 23:32:05。`develop` `46ada71aec9e → 8dbcd017ff49…`（`ls-remote` 核）；tag `promotion/435`；record 分支 `record/promotion-435-8dbcd017ff49`（23:32:45）；**records-only 落 integration** `eb27ed254be6`（p1 `05a1585ef8` + p2 `123fee5aed5`；`2027-01-01-promotion-435-reds.tsv` 与 `….record.json`，+42/−81；moved 9311→9311 0/0/0；record.json `kind=promotion, promotion=435, tip=8dbcd017ff…`）。434 是第一趟（144208/new red 未发）、435 是重起这趟（事实记录用 435）。
+- 读数：`[records] 2027-01-01-promotion-435: 11226 cases, 15 red, 0 new, 0 new crash, 0/0 re-run timeouts green`；GPU `check=gpu-plans total=212 pass=200 fail=0 skip=12 refused=0 red=[]`（exit 0）；`[gpu] 0 red, 0 new against promotion 432`；`[known] 20 nested.guard_*`；profile compile check exit 0 99s；**15 红全部对 432 表旧红**。1455 两例 PASS：`declaration_order 630.59ms`、`defun.wrap_order 420.26ms`；`array_read.cold_and_warm`、`same_name.cold_and_warm` PASS。boxOf 本轮红表未出（D-140 未触发；46ada 50× 2/50 同签名、已认领 1438）。
+- **daily-all**（默认、正常缓存）：`[daily-all] not due: the newest daily-all record 2027-01-01-daily-all-46ada71aec.record.json was measured 5.0 h ago (< 20 h)`；exit 0；无新 daily-all 读数。
+- 清理：删合并进 integration 且无工作树占着的本地 lane 枝 29 条（`-d` 7 + 核 ancestor 后 `-D` 22，全验过是 integration 祖先）；其余 5 条由工作树占着（1216/1286/1301/1348/1352）不动。
+## 2027-01-02T02:28+08:00 D-0101-84：批二十一现在编（不等 1411）；批二十二 = 1411/1440 段一/1438/1436/1437/1371/1427；新规矩"齐三条就编"
+- **批二十一现在就编**：1399、1401+1413、1398、1299、1422、1391、1444（7 条；1411 移批二十二）；**1445 若能直接并也带上**（冲突留 22）。两个合并位空着、六七条从 22 点多等到现在，只为一条的基线 → 不再等。
+- **批二十二**：1411、1440 段一 `1eb1d52052`（底=1411 尖）、1438（先好先进，不等别的）、1436（要的 1422 在 21 里）、1437、1371、1427；**批二十一一落就编**；1445 若没进 21 也带上；齐 3 条就编，没齐的进下一批。
+- **新规矩**（照此办）：齐的条数够三条、合并位空着，就编；没齐的进下一批，不让一批等一条。
+- 已通知 seat-1、seat-2、p6-audit（1411 读数齐即报；之后起 1457）。
+## 2027-01-02T02:52+08:00 收工项：主检出 ff 到 develop `8dbcd017ff`；GitHub Actions 已派 run `53161001715`
+- 主检出（develop、干净）`git merge --ff-only origin/develop`：`46ada71aec→8dbcd017ff`。GitHub Actions：`gh workflow run ci.yml --ref develop` → run `53161001715`（2027-01-01T15:46:49Z，queued，~55min）；完读后记读数、红逐条进红表或开卡。
+- 文档批时序教训：批二十一起编（23:40）期间我推了 `61bb3bfc06`/`09f30dd498` 两笔 docs 到尖，按 coordinator 第 503 条文档批只在两个合并位都空时推；之后改为落点后、下批起前推。
