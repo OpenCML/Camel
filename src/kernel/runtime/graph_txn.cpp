@@ -183,15 +183,14 @@ class NodeCopier {
     }
 
     template <typename Check> bool checkInputs(gc_node_ref_t ref, const Check &check) const {
-        for (const auto group :
-             {std::span<const gc_node_ref_t>(source_.normInputsOf(ref)),
-              std::span<const gc_node_ref_t>(source_.withInputsOf(ref)),
-              std::span<const gc_node_ref_t>(source_.orderInputsOf(ref)),
-              std::span<const gc_node_ref_t>(source_.syncInputsOf(ref))}) {
-            for (const gc_node_ref_t in : group) {
-                if (!check(in)) {
-                    return false;
-                }
+        for (const gc_node_ref_t in : source_.dataPortsOf(ref)) {
+            if (!check(in)) {
+                return false;
+            }
+        }
+        for (const gc_node_ref_t in : source_.runsAfterOf(ref)) {
+            if (!check(in)) {
+                return false;
             }
         }
         return true;
@@ -303,39 +302,9 @@ class NodeCopier {
     }
 
     bool setInputs(gc_node_ref_t ref, gc_node_ref_t made) {
-        const auto images =
-            [&](std::span<const gc_node_ref_t> ins) -> std::optional<std::vector<gc_node_ref_t>> {
-            std::vector<gc_node_ref_t> out;
-            out.reserve(ins.size());
-            for (const gc_node_ref_t in : ins) {
-                const gc_node_ref_t image = imageOf(in);
-                if (image == kInvalidNodeRef) {
-                    return std::nullopt;
-                }
-                out.push_back(image);
-            }
-            return out;
-        };
-        const auto norm  = images(source_.normInputsOf(ref));
-        const auto with  = images(source_.withInputsOf(ref));
-        const auto order = images(source_.orderInputsOf(ref));
-        const auto sync  = images(source_.syncInputsOf(ref));
-        if (!norm || !with || !order || !sync) {
-            return false;
-        }
-        if (!norm->empty()) {
-            draft_.setNormInputs(made, *norm);
-        }
-        if (!with->empty()) {
-            draft_.setWithInputs(made, *with);
-        }
-        if (!order->empty()) {
-            draft_.setOrderInputs(made, *order);
-        }
-        if (!sync->empty()) {
-            draft_.setSyncInputs(made, *sync);
-        }
-        return true;
+        return draft_.setInputsFrom(source_, ref, made, [&](gc_node_ref_t in) {
+            return imageOf(in);
+        });
     }
 
     GraphDraft &draft_;

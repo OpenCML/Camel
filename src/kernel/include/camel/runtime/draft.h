@@ -1350,6 +1350,48 @@ class GraphDraft : public camel::graph::Graph {
     /// property of the list -- it is a chain of the statements one `sync` block writes, and the
     /// chain's tail is what the block's value reads -- so it is edited as a whole.
     void setSyncInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> inputs);
+    /// Writes the inputs of `made` as the images of the inputs `ref` holds in `source`: each run of
+    /// the input table -- the normal ports, the context ports, the order predecessors and the sync
+    /// predecessors -- is mapped through `image` and written to the same run of `made`. `image`
+    /// answers the node of this graph standing for an input, or `kInvalidNodeRef` when it stands
+    /// for none; then nothing is written and the answer is false. A copy of a node of another
+    /// graph (`GraphTransaction::copy`) asks this instead of reading the runs itself, so which
+    /// runs the table has stays here with the declaration of the table.
+    template <class Image>
+    bool setInputsFrom(
+        const GCGraph &source, gc_node_ref_t ref, gc_node_ref_t made, const Image &image) {
+        const auto mapped = [&](std::span<const gc_node_ref_t> ins,
+                                std::vector<gc_node_ref_t> &out) -> bool {
+            out.clear();
+            out.reserve(ins.size());
+            for (const gc_node_ref_t in : ins) {
+                const gc_node_ref_t img = image(in);
+                if (img == kInvalidNodeRef) {
+                    return false;
+                }
+                out.push_back(img);
+            }
+            return true;
+        };
+        std::vector<gc_node_ref_t> norm, with, order, sync;
+        if (!mapped(source.normInputsOf(ref), norm) || !mapped(source.withInputsOf(ref), with) ||
+            !mapped(source.orderInputsOf(ref), order) || !mapped(source.syncInputsOf(ref), sync)) {
+            return false;
+        }
+        if (!norm.empty()) {
+            setNormInputs(made, norm);
+        }
+        if (!with.empty()) {
+            setWithInputs(made, with);
+        }
+        if (!order.empty()) {
+            setOrderInputs(made, order);
+        }
+        if (!sync.empty()) {
+            setSyncInputs(made, sync);
+        }
+        return true;
+    }
     /// Writes the place of `id` in its chain -- the sync predecessors that are its chain link,
     /// keeping the sync predecessors that are its waits beside the chain (a read's wait on a write,
     /// resources.cn.md 7; an effect of an inlined body waiting on the statement before the call,
