@@ -293,6 +293,15 @@ parameterOfPort(const camel::core::type::FunctionType *liftedType, size_t port);
 const rt::GCGraph *
 calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
 
+/// Whether the `Bind` at `ref` is a lifted closure over moving captures: its code is a lifted graph
+/// (a graph with a lineage), and its context inputs are the captures. One criterion, asked by the
+/// cut (`readsLiftedClosure`) and by a half's `reducesFunctions`; a lift's graph that has no
+/// lineage is no lifted closure here, and a lifted Bind with no captures does not move a value.
+bool liftedClosureAt(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
+
+/// Whether the graph holds at least one lifted closure over moving captures (`liftedClosureAt`).
+bool readsLiftedClosure(const rt::GCGraph &graph, const rt::Program *program);
+
 /// Whether the value a call at `ref` passes is a function that answers a pair. It reads the graph
 /// through `GraphView`: the call's value signature is one query of that face (`callValueSignatureOf`)
 /// and nothing here asks the representation.
@@ -2616,16 +2625,7 @@ struct Half {
         if (!tangent) {
             const size_t count = source->nodeCount();
             for (gc_node_ref_t r = 0; r < count && !reduces; ++r) {
-                const rt::GCNode *node = source->node(r);
-                if (node == nullptr || node->kind != rt::GCNodeKind::Bind) {
-                    continue;
-                }
-                if (liftedCodeOf(r, node) == nullptr) {
-                    continue;
-                }
-                if (!source->view().inputs(r, camel::graph::PortGroup::Context).empty()) {
-                    reduces = true;
-                }
+                reduces = liftedClosureAt(*source, program, r);
             }
         }
         reducesFunctionsMemo = reduces;

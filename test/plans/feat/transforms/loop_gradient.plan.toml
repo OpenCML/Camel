@@ -268,3 +268,21 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code"]
 expect_exit = 1
 expect_stderr_contains = ["split has no rule for this function", "\"function\":\"jvp_of_go<pure>$spec0\""]
+
+[[tests]]
+name = "loop_gradient.self_passed_function_is_refused"
+desc = "A non-tail-recursive function passes a lifted function value to itself (`go(f, n, x)` calls `f(x)` and `go(f, n - 1, x)`): the recursive call's own cut is already in the table, but its arguments are still asked of the callee's forward half, so the call that would pass a lifted function where the forward half takes the source-world one is refused by name (`jvp_of_go<pure>`)."
+case = "../../../cases/compile/transforms/self_passed_function_recursion.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 1
+expect_stderr_contains = ["split has no rule for this function", "\"function\":\"jvp_of_go<pure>\""]
+
+[[tests]]
+name = "loop_gradient.tuple_passed_function_is_refused"
+desc = "A function value inside a tuple argument (`apply((f, x))`): this is already refused by name at `jvp` (`jvp has no forward transform for this function`) before `split` walks the caller, so the tuple-member check in `callPassesUnreducedFunction` is not reached; the case records that upstream refusal."
+case = "../../../cases/compile/transforms/tuple_passed_function_call.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 1
+expect_stderr_contains = ["jvp has no forward transform for this function"]

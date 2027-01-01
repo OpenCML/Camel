@@ -1,0 +1,25 @@
+/**
+ * A function value carried in a tuple argument.
+ *
+ * `apply` takes a pair `(f, x)` and calls `f`. `jvp` already refuses the tuple with a function
+ * member (`jvp has no forward transform for this function`) before `split` walks the caller, so
+ * this records that the hypothetical caller-side tuple-member check is not reached in this shape.
+ */
+import { grad } from vjp
+
+func apply(pair: ((v: float) => float, float)) => float {
+    let (f, x) = pair
+    return f(x) + 1.0
+}
+
+with <x: float>
+func loss() => float {
+    let s = x * 0.5
+    return apply((func (v: float) => float {
+        v * s + 1.0
+    }, x))
+}
+
+func main() sync {
+    println(grad(loss)<2.0>())
+}

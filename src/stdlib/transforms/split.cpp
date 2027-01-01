@@ -3748,32 +3748,39 @@ std::vector<rt::GCGraph *> pairCalleesOnValueChain(
     return pairCalleesOnValueChainFrom(graph, program, context, answerHalves.forward);
 }
 
-/// Whether the graph reads a lifted closure over moving captures: a `Bind` whose code is a lifted
-/// graph and whose captures are its context inputs. Such a graph is cut in the source world, and
-/// every lifted function value its forward half reads is reduced to the source-world value it lifts
-/// (`split_internal.h#Half::reducesFunctions`, `#Half::copySourceWorldFunction`). A graph with no
-/// such closure keeps its lifted function values lifted, so every call it makes to a cut callee has
-/// to be asked whether the argument it passes is one the callee's forward half can take.
+/// Whether the `Bind` at `ref` is a lifted closure over moving captures: its code is a lifted graph
+/// and its captures are its context inputs. This is the one criterion `readsLiftedClosure` and
+/// `Half::reducesFunctions` both ask.
+bool liftedClosureAt(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref) {
+    const rt::GCNode *node = graph.node(ref);
+    if (node == nullptr || node->kind != rt::GCNodeKind::Bind) {
+        return false;
+    }
+    const rt::GCGraph *code = nullptr;
+    if (program != nullptr) {
+        if (const auto bound = rt::bindOf(graph, ref)) {
+            code = program->graph(bound->target);
+        }
+    }
+    if (code == nullptr) {
+        code = calleeGraphOf(graph, program, ref);
+    }
+    if (code == nullptr || !rt::isValid(code->lineage())) {
+        return false;
+    }
+    return !graph.view().inputs(ref, camel::graph::PortGroup::Context).empty();
+}
+
+/// Whether the graph reads a lifted closure over moving captures (`liftedClosureAt`). Such a graph
+/// is cut in the source world, and every lifted function value its forward half reads is reduced to
+/// the source-world value it lifts (`split_internal.h#Half::reducesFunctions`,
+/// `#Half::copySourceWorldFunction`). A graph with no such closure keeps its lifted function values
+/// lifted, so every call it makes to a cut callee has to be asked whether the argument it passes is
+/// one the callee's forward half can take.
 bool readsLiftedClosure(const rt::GCGraph &graph, const rt::Program *program) {
     const size_t count = graph.nodeCount();
     for (gc_node_ref_t ref = 0; ref < count; ++ref) {
-        const rt::GCNode *node = graph.node(ref);
-        if (node == nullptr || node->kind != rt::GCNodeKind::Bind) {
-            continue;
-        }
-        const rt::GCGraph *code = nullptr;
-        if (program != nullptr) {
-            if (const auto bound = rt::bindOf(graph, ref)) {
-                code = program->graph(bound->target);
-            }
-        }
-        if (code == nullptr) {
-            code = calleeGraphOf(graph, program, ref);
-        }
-        if (code == nullptr || !rt::isValid(code->lineage())) {
-            continue;
-        }
-        if (!graph.view().inputs(ref, camel::graph::PortGroup::Context).empty()) {
+        if (liftedClosureAt(graph, program, ref)) {
             return true;
         }
     }
@@ -3854,8 +3861,9 @@ bool callPassesUnreducedFunction(
 std::optional<SplitGraph> collectCalleeCuts(
     const camel::core::context::context_ptr_t &context, const ::Function *closureValue,
     const rt::Program *program, rt::GCGraph *function, GraphId forwardId, Type *selfAnswer,
-    const std::vector<gc_node_ref_t> &roots, std::string_view callsFrom, std::ostream &os,
-    std::unordered_map<GraphId, CutMember> &cuts, std::vector<rt::ProgramHold> &nestedPrograms) {
+    const camel::core::type::FunctionType *selfForwardType, const std::vector<gc_node_ref_t> &roots,
+    std::string_view callsFrom, std::ostream &os, std::unordered_map<GraphId, CutMember> &cuts,
+    std::vector<rt::ProgramHold> &nestedPrograms) {
     {
         CutMember self;
         self.forwardId = forwardId;
@@ -3886,10 +3894,26 @@ std::optional<SplitGraph> collectCalleeCuts(
         // as a source-world parameter is a call the cut has no rule for.
         const bool reducesFunctionsHere = readsLiftedClosure(*pending[at], program);
         for (const auto *callee : callees) {
-            if (callee == nullptr || cuts.find(callee->id()) != cuts.end()) {
+            if (callee == nullptr || callee->funcType() == nullptr) {
                 continue;
             }
-            if (callee->funcType() == nullptr) {
+            if (cuts.find(callee->id()) != cuts.end()) {
+                // A body that calls itself names the cut being built, whose entry is already in
+                // the table. Its own call still passes the callee's forward half its arguments:
+                // asking only the callees that are built here would skip the recursive call and
+                // hand the forward half a lifted function it cannot reduce.
+                if (callee->id() == function->id() && !reducesFunctionsHere &&
+                    callPassesUnreducedFunction(*pending[at], program, callee, selfForwardType)) {
+                    os << "REINTERP split function=" << function->name()
+                       << " skip=" << refusalCauseName(RefusalCause::Callee) << " (the call of `"
+                       << callee->name()
+                       << "` passes a function value the forward half cannot reduce "
+                          "to the source function, while the callee's forward half takes the "
+                          "source-world "
+                       << "function)\n";
+                    noteRefusal(RefusalReading("split", function->name(), RefusalCause::Callee));
+                    return SplitGraph{};
+                }
                 continue;
             }
             // The callee's own cut, built here and now, in a group of its own: the two members it
@@ -5462,6 +5486,7 @@ SplitGraph cutBranchGraph(
             function,
             forwardId,
             branchHalves.forward->exitType(),
+            branchHalves.forward,
             branchRoots,
             "branch",
             os,
@@ -7209,6 +7234,7 @@ SplitGraph buildSplitGraph(
             function,
             forwardId,
             halves.forward->exitType(),
+            halves.forward,
             answerHalves.forward,
             "body",
             os,
