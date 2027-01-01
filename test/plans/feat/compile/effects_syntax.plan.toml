@@ -1087,3 +1087,38 @@ backends_agree = ["exit_code", "stdout_normalized"]
 envs = ["CAMEL_TEST_DIR=${test_tmp}", "CAMEL_TEST_FILE=uses_star.txt"]
 expect_stdout_exact = "old new\n"
 timeout_ms = 10000
+
+[[tests]]
+name = "resource.prelude_print_order"
+desc = "Two calls of the prelude's own `print` overload write the console with no value between them: the prelude body that writes is measured with the program, its footprint names the console, and the two calls are ordered by control."
+case = "../../../cases/effects/prelude_print_order.cml"
+args = ["${case}", "test::resources"]
+verify_script = """
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const lines = out.split('\n')
+  const footprint = lines.find((l) => l.startsWith('RESOURCES footprint prelude::print '))
+  assert(footprint === 'RESOURCES footprint prelude::print write ambient console; result fresh; external', 'prelude::print footprint: ' + footprint + '\n' + lines.filter((l) => l.startsWith('RESOURCES')).join('\n'))
+  const calls = lines.map((l) => l.match(/^RESOURCES node main (\d+) FUNC prelude::print:/)).filter(Boolean)
+  assert(calls.length === 2, 'expected two calls: ' + lines.filter((l) => l.startsWith('RESOURCES node main')).join(' | '))
+  const ordered = lines.some((l) => l.startsWith(`RESOURCES order main ${calls[0][1]} ${calls[1][1]} `) || l.startsWith(`RESOURCES order main ${calls[1][1]} ${calls[0][1]} `))
+  assert(ordered, 'no order edge between the two prelude::print calls:\n' + lines.filter((l) => l.startsWith('RESOURCES')).join('\n'))
+}
+"""
+
+[[tests]]
+name = "resource.star_before_handle_write"
+desc = "A call that writes every resource is written before a function that writes a handle whose resource it cannot name: the handle write keeps its place after the `*` write."
+case = "../../../cases/effects/star_write_before_handle_write.cml"
+args = ["${case}", "test::resources"]
+verify_script = """
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const lines = out.split('\n')
+  const star = lines.map((l) => l.match(/^RESOURCES node main (\d+) FUNC star:/)).filter(Boolean)
+  const handle = lines.map((l) => l.match(/^RESOURCES node main (\d+) FUNC write_handle:/)).filter(Boolean)
+  assert(star.length === 1 && handle.length === 1, 'expected the two calls: ' + lines.filter((l) => l.startsWith('RESOURCES node main')).join(' | '))
+  const ordered = lines.some((l) => l.startsWith(`RESOURCES order main ${star[0][1]} ${handle[0][1]} `) || l.startsWith(`RESOURCES order main ${handle[0][1]} ${star[0][1]} `))
+  assert(ordered, 'no order edge between star and write_handle:\n' + lines.filter((l) => l.startsWith('RESOURCES')).join('\n'))
+}
+"""

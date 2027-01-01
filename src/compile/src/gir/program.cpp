@@ -2354,6 +2354,40 @@ bool Builder::buildUnits(
     // body is measured (resource_conflict.h).
     ResourceConflictScope conflictScope(*this);
 
+    // The prelude is ambient: no import site names it, yet its top values and the functions it
+    // declares are part of the program, and modules only it imports lead the groups with it. Visit
+    // it first, as a root of its own, so its component and those modules are measured with the
+    // program instead of being built outside every group.
+    ModuleUnit *preludeUnit = nullptr;
+    if (context_ != nullptr && context_->preludeModule() != nullptr) {
+        if (auto found = program_->units_.find(context_->preludeModule().get());
+            found != program_->units_.end()) {
+            preludeUnit = found->second.get();
+        }
+    }
+    // An ambient prelude is reached by no import site, so the entry's closure does not hold it.
+    // The modules only it imports are outside that closure too: their declarations are part of
+    // its group, and a body is built only where the entry's closure needs one. A prelude an
+    // import names is an ordinary dependency and keeps the path it had before.
+    std::unordered_set<ModuleUnit *> entryReachable;
+    {
+        std::vector<ModuleUnit *> pending{&entry};
+        while (!pending.empty()) {
+            ModuleUnit *unit = pending.back();
+            pending.pop_back();
+            if (!entryReachable.insert(unit).second) {
+                continue;
+            }
+            for (const camel::core::module::Module *dependency :
+                 unit->module->dependencyModules()) {
+                if (auto it = program_->units_.find(dependency); it != program_->units_.end()) {
+                    pending.push_back(it->second.get());
+                }
+            }
+        }
+    }
+    const bool preludeAmbient =
+        preludeUnit != nullptr && preludeUnit != &entry && !entryReachable.contains(preludeUnit);
     // The modules in the order of their imports: a module after those it imports and those whose
     // interface it reads.
     std::vector<ModuleUnit *> order;
@@ -2369,6 +2403,9 @@ bool Builder::buildUnits(
         }
         order.push_back(&unit);
     };
+    if (preludeAmbient) {
+        visitUnit(*preludeUnit);
+    }
     visitUnit(entry);
 
     // A unit is one module or a set of modules that import one another: the import graph's
@@ -2416,6 +2453,9 @@ bool Builder::buildUnits(
             }
             groups.push_back(std::move(group));
         };
+        if (preludeAmbient) {
+            connect(*preludeUnit);
+        }
         connect(entry);
     }
     // Members of a group follow the import path order the modules had; the groups themselves are
@@ -2455,59 +2495,28 @@ bool Builder::buildUnits(
         }
     }
 
-    // The prelude is ambient: no import site names it, so the import order never holds it, yet
-    // its top values are declarations the program's root holds however the entry reaches them.
-    // Build those values into the prelude's own top graph before the root is assembled, and
-    // splice it with the imported units. Its functions stay on demand, as before.
+    // The prelude is a root of the groups above, so its top values and those of the modules only
+    // it imports are built and spliced first, with the other units; the root holds them however
+    // the entry reaches them.
     std::vector<ModuleUnit *> spliceUnits = order;
-    ModuleUnit *preludeUnit               = nullptr;
-    if (context_ != nullptr && context_->preludeModule() != nullptr) {
-        const auto prelude = context_->preludeModule();
-        if (auto found = program_->units_.find(prelude.get()); found != program_->units_.end()) {
-            preludeUnit = found->second.get();
-            if (preludeUnit != nullptr && preludeUnit != &entry &&
-                std::find(order.begin(), order.end(), preludeUnit) == order.end()) {
-                Builder &preludeBuilder = builderFor(*preludeUnit);
-                for (const auto &declaration : preludeUnit->declarations) {
-                    if (declaration == nullptr || declaration->graph != nullptr ||
-                        declaration->names.empty()) {
-                        continue;
-                    }
-                    try {
-                        preludeBuilder.buildTopLevelValue(*declaration);
-                    } catch (const BuildAbortException &) {
-                    } catch (Diagnostic &d) {
-                        preludeBuilder.diags_->add(std::move(d));
-                    }
-                }
-                spliceUnits.push_back(preludeUnit);
-            } else {
-                preludeUnit = nullptr;
-            }
-        }
-    }
 
     // A program assembled from its entry unit copies its top segments into the root in unit
-    // order: the imported units, the prelude's values (ambient, built before the root is
-    // assembled and spliced beside the imported units), and the entry last. The root is the
-    // program's top graph, no unit's.
+    // order: the prelude and the units it imports first, then the entry's imports, and the entry
+    // last. The root is the program's top graph, no unit's.
     std::vector<ModuleUnit *> assemblyUnits;
     for (ModuleUnit *unit : order) {
         if (unit != &entry) {
             assemblyUnits.push_back(unit);
         }
     }
-    if (preludeUnit != nullptr) {
-        assemblyUnits.push_back(preludeUnit);
-    }
     assemblyUnits.push_back(&entry);
 
     // A program built from its entry unit holds that unit's closure: every unit buildable from
-    // the entry through imports, the prelude beside them. That closure is what "the program's
-    // graphs" means here (`ProgramAssembly::units`); a unit declared into the same builder
-    // afterwards by another program (a tool's, a definition library's) is not one of them. A
-    // library build (callEntry false) links its closure into the shared builder and does not
-    // redefine the program that builder already holds.
+    // the entry through imports, and the prelude with the units only it imports. That closure is
+    // what "the program's graphs" means here (`ProgramAssembly::units`); a unit declared into the
+    // same builder afterwards by another program (a tool's, a definition library's) is not one of
+    // them. A library build (callEntry false) links its closure into the shared builder and does
+    // not redefine the program that builder already holds.
     if (callEntry) {
         assembly.entryUnit = &entry;
         assembly.units     = spliceUnits;
@@ -2535,6 +2544,30 @@ bool Builder::buildUnits(
             if (unit->built) {
                 continue;
             }
+            if (!entryReachable.contains(unit)) {
+                // A member outside the entry's closure -- the ambient prelude or a module only it
+                // imports -- has no body the entry needs: the prelude's top values are the
+                // declarations the program's root holds, its functions stay on demand, and the
+                // other modules' declarations are read where their type predicates are asked. A
+                // cached body of the prelude would leave its declaration graphs as placeholders
+                // and a caller that reaches one would enter an empty graph.
+                if (unit == preludeUnit) {
+                    Builder &preludeBuilder = builderFor(*unit);
+                    for (const auto &declaration : unit->declarations) {
+                        if (declaration == nullptr || declaration->graph != nullptr ||
+                            declaration->names.empty()) {
+                            continue;
+                        }
+                        try {
+                            preludeBuilder.buildTopLevelValue(*declaration);
+                        } catch (const BuildAbortException &) {
+                        } catch (Diagnostic &d) {
+                            preludeBuilder.diags_->add(std::move(d));
+                        }
+                    }
+                }
+                continue;
+            }
             builderFor(*unit).buildFrom(*unit);
             if (!unit->servedFromCache && !inError(unit)) {
                 sourceUnits.push_back(unit);
@@ -2542,6 +2575,8 @@ bool Builder::buildUnits(
         }
         if (!sourceUnits.empty()) {
             builderFor(*group.front()).effects().setBodies(group);
+            // Every member's inferred resources are published before any member's record is
+            // taken: a record that names another member's graph reads what that member measured.
             for (ModuleUnit *unit : sourceUnits) {
                 Builder &unitBuilder = builderFor(*unit);
                 GuardScope guardScope(unitBuilder);
@@ -2549,6 +2584,13 @@ bool Builder::buildUnits(
                 ResourceConflictScope conflictScope(unitBuilder);
                 UnitContext context(unitBuilder, *unit);
                 unitBuilder.effects().withHost(unitBuilder).publishInferredResources(*unit);
+            }
+            for (ModuleUnit *unit : sourceUnits) {
+                Builder &unitBuilder = builderFor(*unit);
+                GuardScope guardScope(unitBuilder);
+                TagScope tagScope(unitBuilder);
+                ResourceConflictScope conflictScope(unitBuilder);
+                UnitContext context(unitBuilder, *unit);
                 unitBuilder.finishUnitCache(*unit);
             }
         }
