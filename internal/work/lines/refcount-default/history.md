@@ -503,3 +503,6 @@
 ## 2027-01-01T18:15+08:00 关 1358（Debug 补读绿）；开 C-1216-1396（Debug gc-check counts exit SIGSEGV）
 - **1358 关**：T14 上 Debug + `--gc kind=count --gc-check counts`，`explain_target.cml` 经 `explain_pass::two_rules`（`rewrite::run` 路径）PASS、`premature=0 leak=0`（run `20270101_180159`；1358 修后 leak=2 消失、断言不触发）；Release 已随批十四落。常驻例 `rules.rewrite_run_under_debug_counts`（Debug）入 1390 枝（pack-params）。
 - **1396（refcount-default）**：Debug 下 `quant_int8.cml --arg tol=0.05 std::nvm --gc kind=count --gc-check counts` 打印 verdict=PASS 后 exit SIGSEGV rc=139（无 `GC counts:` 行）；只 `--gc kind=count` 或不加 gc 都 exit 0；像 `main` 末尾 `exit(0)` 与 exit 时计数检查的交互；非 1358 leak、非 1390 解析。排 c1b 1332 之后。
+## 2027-01-01T18:59+08:00 关卡 C-1216-1332（d0a18587eb）：批十五落 d28685f7c4（p2=d0a18587eb，枝 3e75a9072e）；exec_plan.cpp +55 把 stream 拉取 LOOP/EACH 元素端口登记进现有 frame-held 表；四后端 counts leak=0、-Changed 2213=2190/0/23 NEW 0；1334 n7 四后端 counts 0/0 一并兑现
+
+## 2027-01-01T18:59+08:00 关卡 C-1216-1334（d0a18587eb）：随 1332 落地 d28685f7c4 关：n7 四后端 counts 全 0/0、输出 [[1],[2],[3]]；1332 的 -Changed 2213=2190/0/23 NEW 0
