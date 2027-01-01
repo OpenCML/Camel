@@ -3126,8 +3126,6 @@ void Builder::checkInterfaceRowFacts(const ModuleUnit &unit) {
     for (const camel::compile::name::ExportEntry &entry : names->exports) {
         exportFormOf[entry.name] = entry.form;
     }
-    const bool preludeUnit = context_->preludeModule() != nullptr &&
-                             context_->preludeModule().get() == unit.module.get();
     for (const camel::compile::name::Declaration *first : order) {
         const camel::compile::gct::node_ptr_t node = first->node;
         const auto &group                          = groupOf[node];
@@ -3186,7 +3184,10 @@ void Builder::checkInterfaceRowFacts(const ModuleUnit &unit) {
                 expected.usable = false;
                 expected.gap    = "its URI cannot be stated in a row field";
             }
-            if (expected.usable && preludeUnit && kind == "operator") {
+            // The row's facts do not state the tag that grants an operator's permissions or
+            // declares it a macro, so such a row stays plain and a reader reads the declaration
+            // from its source: the expected row is then a gap, not a disagreement to report.
+            if (expected.usable && kind == "operator") {
                 try {
                     const TagFacts tagFacts = tagFactsOf(node, camel::core::tag::Func);
                     if (tagFacts.permissions != 0 ||
