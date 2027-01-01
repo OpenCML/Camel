@@ -1272,3 +1272,6 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **1445 乙** = `execPlanAtVersion` 发布次序（`exec_plan_store.cpp:102-131`）：写方先写代次后发布指针、读方先读指针后读代次 → 旧计划配新代次；修：指针+代次放一个不可变记录一次原子发布；静态 filling 锁改每布局一把。→ 派 lane-pack-params（1391 交回后）。
 - 席位让位：`1438`、`1441`、`1385` 三卡移 architecture（434 后做），defects 留 1427 + 1444 + 1445 = 3。
 - **1447 七项**（补审查第三份，排 1444/1445 后一条车道顺着做，各先写例跑红）：①vmap `liftCallByRule` 只传末段名→按声明身份认（jvp/transpose 同查）；②`vjp.cml` `seed_of` 连续值结果落 case _ 给零→按名拒、仅离散给零；③`rewrite/fact.cpp` `sameFamily` 末下划线截断→用登记族；④`graph_encode.cpp` 同名为兜底→删、走 GUARD；⑤`instance_request.h:209`、`type_checker.cpp:11440` 吞一切异常→只接 BuildAbort/已知求值失败；⑥`jvp.cpp` `holdsADifferentiable` 深度>4→去上限、访问集合；⑦`value_type_functions.cpp` `matchTypes` 进程级表→归上下文。→ 派 lane-reds-448 接（甲→重扫 850→1447）。
+## 2027-01-02T00:25+08:00 D-0101-75：1451 先于 1452；1392 两例须发布构建按名拦
+- 1451（编辑块提交被拒在 fvm/jit/prl 崩）排 1452 前；拒绝须一条按名错误、不能崩。1451 done 已改：四后端编辑块提交拒例绿。
+- pack-params 次序：1445 → 1451 → 1392 → 1452（1392 的"同资源两访问未排先后"例依赖拒绝不崩）。

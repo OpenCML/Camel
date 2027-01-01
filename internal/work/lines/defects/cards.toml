@@ -223,8 +223,8 @@ done = "七项各例先红后绿（jvp/transpose 同查按名）；-Changed NEW 
 
 [[card]]
 id = "C-1216-1451"
-do = "编辑块内提交被拒在 fvm/jit/prl 崩：SIGABRT `fvm/gotovm.cpp(284) fastFrameGetSlot` 未初始化 slot idx=9（`draft_head_ports_mismatch` 与既有 nvm-only 条目同因只跑 nvm）；既有、非 1391 引入；修后四后端。"
-done = "修根因/或拒前不触发；四后端编辑块提交拒例绿；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
+do = "编辑块内提交被拒在 fvm/jit/prl 崩：SIGABRT `fvm/gotovm.cpp(284) fastFrameGetSlot` 未初始化 slot idx=9（`draft_head_ports_mismatch` 与既有 nvm-only 条目同因只跑 nvm）；既有、非 1391 引入；拒绝必须按名报错、不能崩。"
+done = "拒绝是按名错误不是崩溃；四后端编辑块提交拒例绿；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
 
 [[card]]
 id = "C-1216-1452"

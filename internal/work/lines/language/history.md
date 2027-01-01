@@ -395,3 +395,10 @@
 - **1392**：D-164 原文不在仓库；读法默认按 G14（Release 下 Camel 遍内联超出打开/声明类型的访问，提交按草稿档 `addsAnAccess` 问效应、Release 也问→commit 拦下；删 `commitChecksAskedOf`/`camelPassCommitChecksEnabled`/`setCamelPassCommitChecksEnabled`＋构建档 cell 等），待决策者原文/确认；pack-params 先做 1445。
 ## 2027-01-02T00:18+08:00 1391 src 净 +838 粒度补记
 - 内核侧 +547：`src/stdlib/graph/txn.cpp` +346（字段读写/骨架拒）、`graph/read.cpp` +69（字段读）、`graph.cml` +18（五个原生声明）、`operator_names.h`/`operator_table.h` +20、`operator_table.cpp` +5（16 行对齐重排）、`draft_construct.cpp` +23（`setNormPorts`）、`other.h` +18、`handle.h`/`draft.h`/`module.cpp` +30（识别面）、`draft_session.cpp` +18（声明签名写根草稿）；编译器 +291：`draft_fields.h` +63（唯一字段助手）、`builder_operator_writes.cpp` +137、`builder_with.cpp` +30、`type_checker.cpp` +53、`builder.h` +8。**旧路同笔删：无旧实现可删**（`d.exit`/`d.ports` 原为未知字段即拒、块头 `=> T` 原过不了端口/签名 pre-check，全是新能力）；唯一同笔删是 0ac 里 `resources.cpp` 效应次序改动，收尾笔整段回退（该文件净 0）。
+## 2027-01-02T00:25+08:00 D-0101-75：1392 读法确认；三补充；1451 先 1452
+- 决策者确认 1392 读法（G14：Release 下 Camel 遍内联出超出声明类型的访问，提交按草稿档 `addsAnAccess` 问效应、Release 也问→提交拦下；依据参考页图 5.4"没有跳过检查的模式"）。原文："提交已经拦下，就把遍边界上这项连同开关一起删；没拦下，就在提交里补上，开关照删。"
+- **补充一**：拦下要有两例为证、都在**发布构建**里跑——(a) inline 出超出声明的访问；(b) inline 出两个同资源的访问而没排先后。第二例没拦住就补在提交里。
+- **补充二**：`camel_pass_applier.cpp` 里"图模块造不出带访问的节点"那段注释是错的，连同 `rewritesThroughTheGraphModuleOnly` 一起删；原生遍在边界上照查、不随构建变；只有当 Camel 遍交出的每张图都经过这道提交时边界才可不问，有一条路不经过就让它经过。
+- **补充三**：删开关后发布构建会多查 → 报读数：opt 流水线优化一次，改前改后各几毫秒。
+- **1451 排 1452 前**：编辑块提交被拒必须是一条按名错误、不能是崩溃（1451 即修 fvm/jit/prl 拒绝时崩），这正是补充一要走的路。1391 照进批二十一。
+- 次序（pack-params）：1445 乙（批二十一）→ 1451 → 1392 → 1452。
