@@ -75,19 +75,9 @@ do = "泛型 helper 类型参数在第二位（如 fill_rows::<T>(shape:int[], v
 done = "最小例按规格绿/拒；规则与四后端行为正确；规则 29/30、guards/AST/traces、树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1368"
-do = "1269 收拢（D-1231-184 三）：净增 1400 行里四份剥 first_with_as_param、约五份「建函数、提升、释放」、两处各自判捕获会不会动——各收成一处；读 jvp 已写下的标签，不从类型形状反推。排 1361 后同一车道。"
-done = "三处各一处、旧路删净；读 jvp 记录标签（不从类型形状反推）；点名计划四后端绿；-Changed 对届时表 NEW 0；规则 29/30/guards/AST/traces/树净/底尖/merge-tree；本枝净行数为负（对 1269 落点）。"
-
-[[card]]
 id = "C-1216-1369"
 do = "1269 三例 known_fail 理由改对（D-1231-184 一）：现拒点是 lift_split_transpose 的「函数值运行期选码」（jvp has no forward transform for this function…）；改 nested.plan.toml 三例 known_fail_owner/known_fail_reason，期望与 known_fail 不动。"
 done = "三例 known_fail_owner/known_fail_reason 与现拒点逐字相符（seat-2 12 跑原句，md5 10fb8fa8…）；期望与 known_fail 未动（仍按名拒）；只动 nested.plan.toml；随 1366 合入；树净/底尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1373"
-do = "1280 后续（D-0101-17 改道）：caller 侧按「这个函数实参降不回源函数」一条拒（不看 fold/名字）；open_shape 六 S1 保持绿；补自递归函数里普通循环调可导函数的例；split.cpp:5100 与 :4922 同一判断合一、线性半空一律拒。liftedFromRecursion 不在本卡，另卡 1401。"
-done = "caller 侧拒=一个事实；1389 按名拒仍红；六 S1 四后端+新例绿；两处判断合一、线性半空一律拒；-Changed NEW 0；规则 29/30/guards/AST/traces；树净/底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1374"
@@ -164,11 +154,6 @@ do = "850 残余：count 出口 p6/p7/p10 仍 leak=1 Tuple rc=134（base 2→1�
 done = "p6/p7/p10 count 出口 leak=0、premature=0、四后端 rc=0；其余计数红只减不增；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1390"
-do = "T15 Debug：`builder_rule.cpp packExpandedOwnParams` 里 pair 仍在 written 就 `*list << pair`、包支又 `*expanded << pair->at(0)` → 同节点两父；改每次 `written->takeAt(0)`、包支 `pair->takeAt(0)`；验收含 rule 模块 Debug 编过+计数例。"
-done = "含 rule 模块 Debug 解析/计数绿（leak=0）；四后端；点名；-Changed NEW 0；树净/底尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1395"
 do = "1362 余项（D-0101-15 三）：规则实例并发只补一半——genericRuleCompiledState 锁里取引用出锁返回；instanceRules 锁外建 state、resize、编译、返回元素引用。写清两 worker 会否同程序同规则同时走到：会→编译好规则放实例自身（建一次、地址不动），不会→原因写进函数说明；另查注册表锁下静态求值会否派给别 worker 再要同锁。"
 done = "写清并发判据并照做（放实例自身或写明原因）；补测（双 worker 同程序同规则）；四后端、-Changed、guards/AST/traces/merge-tree；树净。"
@@ -199,11 +184,6 @@ do = "1283 ONNX 导出三处给错（433 前必修）：①收集循环走终态
 done = "三处各一例先红后绿；四后端读数；证伪的回读数；规则29/30；-Changed 对届时表 NEW 0；guards/AST/traces；树净/底尖/merge-tree；修不及先撤 exporter 部分并报我。"
 
 [[card]]
-id = "C-1216-1405"
-do = "1235 副作用定序四件：④layRegionWriteEdges/settleEffects/orderEffectsOnOneResource 只走 groups 丢 prelude → prelude 及只经它导入的模块作最先一组进 groups；⑤类别写支不查 writes 星号表 → 同具名支；⑥组内边发布边记缓存 → 先全组发布再逐个记录；⑦卡不关：推断仍在建图器写清。"
-done = "④⑤各先例看红再绿；⑥改发布/记录顺序并知会 1370；⑦卡面写清余下段并收回净增行；规则29/30；-Changed 对届时表 NEW 0；guards/AST/traces；树净/底尖/merge-tree；修不及先撤 1235 那笔并报我。"
-
-[[card]]
 id = "C-1216-1401"
 do = "D-0101-24 裁 B 走 B1：liftedFromRecursion 整个删，不做窄写法；拒的是这次调用的线性一半拿不出来——用 1373 同一判据（函数实参降不回源函数/代码未知）在记 linearCalls 前按名拒，两处共用一个函数、不写第二份；function_value_recursion 期望不改。先补一例（尾递归循环另调普通可微函数，梯度对有限差分）看现状报读数。"
 done = "新例现状读数先报决策者；liftedFromRecursion 删净；按名拒与 1373 共用函数、旧路不留；function_value_recursion 与点名计划四后端绿；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree；1373 落点后换底重取。"
@@ -217,3 +197,8 @@ done = "偶发/首红提交写明；修好或改期望单列；点名计划四�
 id = "C-1216-1408"
 do = "A 例：尾递归 go(n,v) 循环调非内联可微 bump(v) → cutLoopGraph forward Half 无 calleeCuts、collectCalleeCuts 未以轮次 pair call 为根 → split no rule；基线与 B1 后同拒。修：forward Half 传 calleeCuts、接 closureValue、adopt nested；或按名拒单列。"
 done = "A 例四后端绿（47.25=fd）或按规格按名拒单列（含依据行）；点名计划四后端；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1405"
+do = "1235 副作用定序四件：④layRegionWriteEdges/settleEffects/orderEffectsOnOneResource 只走 groups 丢 prelude → prelude 及只经它导入的模块作最先一组进 groups；⑤类别写支不查 writes 星号表 → 同具名支；⑥组内边发布边记缓存 → 先全组发布再逐个记录；⑦卡不关：推断仍在建图器写清。"
+done = "④⑤各先例看红再绿；⑥改发布/记录顺序并知会 1370；⑦卡面写清余下段并收回净增行；规则29/30；-Changed 对届时表 NEW 0；guards/AST/traces；树净/底尖/merge-tree；修不及先撤 1235 那笔并报我；D-0101-26：命中无小结函数当读写一切、冷/热两编顺序边与输出同例。"

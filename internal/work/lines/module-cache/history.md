@@ -933,3 +933,6 @@
 - **原地核查（我量，现成安装零编译）**：所有安装都是 slot 构建目录副本（`tools-buildcheck/out/latest` 的 `tiles.cmc` 写 `/home/zjwei/camel-work/.slots/build-3/out/latest/stdlib/types.cml`）→ 副本原地也 decline，**路径是 0/46 的根子**。**slot 原地**（`~/.slots/build-3/out/latest`，记录路径=自身）`-vv`：`types` 命中、`tiles` 命中（6 fact rows）、`prelude` decline「the record carries warnings」（`declareUnitFromCatalogueFacts` 带警告即 decline）→ 从源编；**触到 3 个 2 命中 1 decline**；暖缓存照样 `TagArgumentNotConstant`×2（与 185 一致，笔二修后应绿）。
 - **DM 188（并入 1370 第一笔）**：删 `builder_cache.cpp:5208`（integration 尖；430 树 4517）`if (!record.warnings.empty()) return decline("the record carries warnings","warnings");`；命中时按存下次序重放警告（`cache.cn.md` §6；记录写入 `builder_cache.cpp:9054` `warning->toJson()`，读 `unit_cache.cpp:1325/1483`）；查 prelude 那条警告（从源编 `-vv` 没印出，可能在记录/预生成时；标准库不该带警告发布，能修同笔修）；46+13 全命中不留例外，量时把每个不命中原因按类列出（`--time-phases` miss 类）。
 - 1370 归 lane-nvm-residual（先 1351 交回；若今晚交不出 → 换下一条空出的车道）。不挡 431。
+
+## 2027-01-01T22:05+08:00 1409 开卡（随 1370）
+- **C-1216-1409**（module-cache，`--after 1370`；D-0101-26）：1405 余项——groups 只收本次从源码建了体的单元；命中无体单元用 cache 记录小结（`info.effects`/`UnitGraphEffect`）接进 `layRegionWriteEdges`/`settleEffects`；只对源码建体连边/结算；命中函数无小结时调用处按"读写一切"。1405 当前口径（ambient prelude 进组不 `buildFrom`、按需从源码建体量到）经 D-0101-26 认可先交，安全条件=命中无小结函数按读写一切 + 冷/热两编顺序边与输出相同（lane-fmt 在做）。
