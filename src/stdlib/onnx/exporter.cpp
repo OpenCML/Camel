@@ -3296,14 +3296,15 @@ Value Evaluator::evalLoopNode(
                                       ? appendedArrayState(*g, loop, components, init, 0, true)
                                       : std::nullopt;
             // The collapse reads the source loop's final state. That is the collected element
-            // only when every round appends exactly the element the source loop hands out: a
-            // comprehension that knows the round (`[v * 2 for v in s]`) appends something else
+            // only when every round appends exactly the element this loop iterates over: a
+            // comprehension that knows the round (`[v * 2 for v in s]`) appends a computed value
             // and must not be read as the source loop's last state.
             bool readsOnlyLast = false;
             if (appended.has_value() && appended->element != camel::runtime::kInvalidNodeRef) {
-                const camel::runtime::LoopView sourceLoop = camel::runtime::loopOf(*g, sourceRef);
-                readsOnlyLast = throughGatesOf(*g, appended->element) ==
-                                throughGatesOf(*g, sourceLoop.nextState());
+                if (const std::optional<gc_node_ref_t> elementPort = loop.bodyElementParam()) {
+                    readsOnlyLast =
+                        throughGatesOf(*g, appended->element) == throughGatesOf(*g, *elementPort);
+                }
             }
             // The collected array is read only through `access(..., 0)` and terminal readers of
             // that access. Any other use of this loop's value (returning the whole array, reading
@@ -5322,8 +5323,12 @@ Value Evaluator::applyOper(
                     if (!facts.dtype || leaf.ty == nullptr) {
                         unsupported(
                             act,
-                            "the last element of a loop sequence has a field the model cannot "
-                            "guard for an empty sequence");
+                            std::format(
+                                "the last element of a loop sequence has a field the model cannot "
+                                "guard for an empty sequence (form {}, kind {}, type {})",
+                                static_cast<int>(leaf.form),
+                                static_cast<int>(leaf.kind),
+                                leaf.ty != nullptr ? leaf.ty->toString() : std::string("none")));
                     }
                     const std::string input = emitter_.operand(leaf, facts.dtype);
                     const std::optional<std::string> guardFull = guardFor(emptyFor);
