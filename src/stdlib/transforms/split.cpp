@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/graph/graph_view.h"
 
 #include "camel/runtime/graph_refs.h"
@@ -948,11 +949,12 @@ bool readFunctionAnswer(
             }
         }
         if (primal == nullptr && context != nullptr) {
-            context->forEachRuntimeProgram([&](const rt::Program &candidate) {
-                if (primal == nullptr) {
-                    primal = candidate.graph(target->lineage());
-                }
-            });
+            camel::core::context::ContextRuntimeFacts(*context).forEachRuntimeProgram(
+                [&](const rt::Program &candidate) {
+                    if (primal == nullptr) {
+                        primal = candidate.graph(target->lineage());
+                    }
+                });
         }
     }
     if (target == nullptr || primal == nullptr || !rt::isValid(target->lineage()) ||
@@ -4132,15 +4134,21 @@ SplitHalves splitHalvesWith(
         withParams.emplace_back(withType, false);
     }
 
-    // Each half does part of what the source does to the outside world, so each publishes the
-    // source's effects: a half whose print nobody depends on does not run at all.
+    // The forward half does what the source does to the outside world, so it publishes the
+    // source's effects. The backward half does not: the effect skeleton is wholly in the forward
+    // half (skeleton 4, design principles 12.1), and every value the reverse half reads that the
+    // forward computed is a residual; a re-run of the forward the reverse does not make, and a
+    // write only such a re-run would make is not the backward half's access. `lin` is `pure`, and
+    // the transposed half (`transpose(lin)`, the pullback) declares what `lin` declares.
     //
     // The backward half takes the tangents and nothing else. Its residuals are its captures -- a
     // `with` value among them (`residualsOf`) -- so its type holds no residual position and no
     // `with` list: at a call site `lin` is an ordinary function type, so there is no arity a
     // signature could not know, and no guard has to be loosened to admit one.
-    halves.backward = FunctionType::create(param_vec_t(), tangentParams, tangent)
-                          ->withResources(function->resources());
+    camel::core::sem::ResourceSignature pure;
+    pure.mode = camel::core::sem::ResourceSignature::Mode::Concrete;
+    halves.backward =
+        FunctionType::create(param_vec_t(), tangentParams, tangent)->withResources(pure);
     // The forward half answers `(result, lin)`: the value and the linear function closed over the
     // residuals it was computed with. `lin`'s type is the backward half's, so the pair's second
     // member is spelled `(tangents...) => tangent` and the closure stays where it belongs -- off
@@ -7106,15 +7114,17 @@ SplitGraph buildSplitGraph(
         if (fn.primal == nullptr || program->graph(fn.primal->id()) != nullptr) {
             continue;
         }
-        const rt::Program *holder = context->programOfRuntimeGraph(*fn.primal);
+        const rt::Program *holder =
+            camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraph(*fn.primal);
         if (holder == nullptr) {
             // The program that holds the code is the one the primal function value named, reached
             // through the published programs by the identity the code is held under.
-            context->forEachRuntimeProgram([&](const rt::Program &candidate) {
-                if (holder == nullptr && candidate.graph(fn.primal->id()) != nullptr) {
-                    holder = &candidate;
-                }
-            });
+            camel::core::context::ContextRuntimeFacts(*context).forEachRuntimeProgram(
+                [&](const rt::Program &candidate) {
+                    if (holder == nullptr && candidate.graph(fn.primal->id()) != nullptr) {
+                        holder = &candidate;
+                    }
+                });
         }
         if (holder != nullptr) {
             nestedPrograms.emplace_back(*context, holder);
@@ -7724,7 +7734,9 @@ SplitGraph buildSplitGraph(
     camel::runtime::GraphDraftGroup closure(
         context,
         function,
-        context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
+        camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
+            *function->graph(),
+            function->envTable()));
     // A lifted layer is cut with the layer inlined down to the lifted graph it calls; the internal
     // build reads the layer by its structure (`layerToInline`) and does the splice. This is the
     // **external** cut: `split`/`split_transpose` of a bound lifted value, whose

@@ -179,7 +179,7 @@ export type CheckReport = { rows: CheckRow[] }
 /// match names the graph it was read from, so a set from another function is refused. An empty
 /// set applies nothing and returns the function it was given.
 with <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null>
-export native func rewrite::<F>(f: F) => F! panic uses graph when is_function::<F>() from 'rewrite:rewrite'
+export native func rewrite::<F>(f: F) => F! panic when is_function::<F>() from 'rewrite:rewrite'
 
 /// Every match of `rules` in the draft `d` of a `view` block, each with its root and bindings,
 /// ordered by the canonical order of the root and then by binding. The values hold handles of the
@@ -224,7 +224,7 @@ export native func apply(n: Node) => bool panic uses [n, var n] from 'rewrite:ap
 ///     let saturated = f->saturate<rules, rounds: 20> !! f
 ///     saturated    // every writing the rules found; extract chooses one
 with <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false>
-export native func saturate::<F>(f: F) => F! panic uses graph when is_function::<F>() from 'rewrite:saturate'
+export native func saturate::<F>(f: F) => F! panic when is_function::<F>() from 'rewrite:saturate'
 
 /// Chooses one writing of every value that has several, the one of least total cost. `cost(n)` is
 /// the price of one run of the node; the total is the sum of the prices of every selected node
@@ -239,7 +239,7 @@ export native func saturate::<F>(f: F) => F! panic uses graph when is_function::
 ///     let g = saturated->extract<size_cost> !! saturated
 ///     g(3)    // 3
 with <cost: (n: Node) => float>
-export native func extract::<F>(f: F) => F! uses graph when is_function::<F>() from 'rewrite:extract'
+export native func extract::<F>(f: F) => F! when is_function::<F>() from 'rewrite:extract'
 
 /// Applies `rules` one way, for at most `rounds` rounds, and gives the function it produced and
 /// what the application cost. This is `rewrite` with the round budget explicit and the cost kept.

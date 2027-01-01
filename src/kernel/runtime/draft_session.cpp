@@ -13,6 +13,7 @@
 
 #include "camel/runtime/draft_session.h"
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/runtime/graph_ref_check.h"
 #include "camel/runtime/graph_refs.h"
 #include "camel/runtime/program.h"
@@ -1578,8 +1579,10 @@ void RuntimeGraphDraftSession::adoptClosure(GCGraph *graph, const EnvTable *tabl
     // closure through the graph and table a value carries. A graph another program's pass made
     // carries that record on itself (`GCGraph::madeByPass`), so the graph the pass's own edit made
     // is handed on as made and an inherited graph is not; the work table binds it either way.
-    const Program *program =
-        graph != nullptr ? context()->programOfRuntimeGraphForFacts(*graph, table) : nullptr;
+    const Program *program = graph != nullptr
+                                 ? camel::core::context::ContextRuntimeFacts(*context())
+                                       .programOfRuntimeGraphForFacts(*graph, table)
+                                 : nullptr;
     if (program == nullptr) {
         return;
     }
@@ -2223,6 +2226,20 @@ const Program *RuntimeGraphDraftSession::runCommit(
     if constexpr (camel::profile::kProfile) {
         commitPhase.emplace("commit");
     }
+    // The state the validator judges the delivered graphs in follows the writings the graphs
+    // carry, whatever the caller said: a function is in the Tabled state exactly when a value of
+    // it has several writings (design `graph-editing`, writings 8), and an `equate` in an edit
+    // block or in a rule action makes the function carry some without the caller being a pass
+    // that knows about them. The session's default stays Executable for the callers that never
+    // write an equivalence; a draft that holds one is delivered in the state the writings say.
+    for (const auto &[graph, entry] : drafts_) {
+        if (entry != nullptr && entry->transaction != nullptr &&
+            entry->transaction->edit().carriesSeveralWritings()) {
+            graphState_ = GraphState::Tabled;
+            break;
+        }
+    }
+
     // A port written at a node the draft does not have cannot be encoded: the writer of the graph
     // version reads the node at that reference and there is none, which is a crash and not a
     // diagnostic. The check every pass ends with promises to refuse exactly this shape, and this is
@@ -2335,7 +2352,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // writer follows. Publish it once, so a reader of a graph as a value answers this commit
     // instead of the program it replaced. A staged run returned above and is not published: it
     // delivers nothing.
-    context_->publishRuntimeProgram(committed);
+    camel::core::context::ContextRuntimeFacts(*context_).publishRuntimeProgram(committed);
     return program_;
 }
 
@@ -3834,7 +3851,7 @@ void GraphDraftGroup::encode() {
     // The group's program is finished and read-only now, and the facts store resolves facts about
     // the graphs a transform built in it through this program. It is not committed: this is the
     // facts-only visibility, not `programOf`.
-    context_->noteFactsRuntimeProgram(program_.get());
+    camel::core::context::ContextRuntimeFacts(*context_).noteFactsRuntimeProgram(program_.get());
 }
 
 GCGraph *GraphDraftGroup::encoded(GraphId id) const {

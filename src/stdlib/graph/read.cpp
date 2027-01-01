@@ -19,6 +19,7 @@
 #include "txn.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_table.h"
@@ -683,7 +684,9 @@ slot_t recursiveKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     const auto *function = norm.get<::Function *>(0);
     const camel::runtime::Program *owner =
         function != nullptr && function->graph() != nullptr
-            ? ctx.programOfRuntimeGraphForFacts(*function->graph(), function->envTable())
+            ? camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+                  *function->graph(),
+                  function->envTable())
             : nullptr;
     return toSlot<Bool>(
         graphIsRecursive(*function, owner, graphOfFunction(function, "graph.recursive")));
@@ -1160,7 +1163,10 @@ slot_t sequenceUseKernel(ArgsView &, ArgsView &norm, Context &ctx) {
         const auto *function = norm.get<::Function *>(0);
         if (function != nullptr && function->graph() != nullptr) {
             const GCGraph &graph = graphOfFunction(function, "graph.sequence_use");
-            const Program *owner = ctx.programOfRuntimeGraphForFacts(graph, function->envTable());
+            const Program *owner =
+                camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+                    graph,
+                    function->envTable());
             use                  = sequenceUseOfGraph(ctx, owner, graph);
         }
         return stringSlot(camel::core::sequenceUseName(use));
@@ -2196,7 +2202,10 @@ std::vector<std::string> nodeTagsOf(const GCGraph &graph, gc_node_ref_t ref) {
 slot_t describeKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     const auto *function   = norm.get<::Function *>(0);
     const GCGraph &root    = graphOfFunction(function, "graph.describe");
-    const Program *program = ctx.programOfRuntimeGraphForFacts(root, function->envTable());
+    const Program *program =
+        camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+            root,
+            function->envTable());
     if (program == nullptr) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
@@ -2242,8 +2251,14 @@ slot_t sameKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     if (a == b) {
         return toSlot<Bool>(true);
     }
-    const Program *leftOwner  = ctx.programOfRuntimeGraphForFacts(*a->graph(), a->envTable());
-    const Program *rightOwner = ctx.programOfRuntimeGraphForFacts(*b->graph(), b->envTable());
+    const Program *leftOwner =
+        camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+            *a->graph(),
+            a->envTable());
+    const Program *rightOwner =
+        camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+            *b->graph(),
+            b->envTable());
     if (leftOwner != nullptr || rightOwner != nullptr) {
         return toSlot<Bool>(leftOwner != nullptr && leftOwner == rightOwner);
     }

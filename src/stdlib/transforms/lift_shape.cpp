@@ -14,6 +14,7 @@
 #include "lift.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/derivative.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/tangent_space.h"
@@ -717,7 +718,9 @@ LiftedSource liftedSourceOf(const Function &lifted, camel::core::context::Contex
     }
     const camel::runtime::GraphId from = lifted.graph()->lineage();
     const camel::runtime::Program *owner =
-        ctx.programOfRuntimeGraphForFacts(*lifted.graph(), lifted.envTable());
+        camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+            *lifted.graph(),
+            lifted.envTable());
     for (const auto &[graph, home] : camel::runtime::reachableGraphTables(lifted, owner)) {
         if (graph != nullptr && graph->id() == from) {
             answer.code       = graph;

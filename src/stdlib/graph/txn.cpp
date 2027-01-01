@@ -23,6 +23,7 @@
 
 #include "txn.h"
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/facts/arrangeable.h"
 
 #include "handle.h"
@@ -37,8 +38,10 @@
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tagged.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
+#include "camel/core/type/text.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/pass/warnings.h"
 #include "camel/graph/draft_view.h"
@@ -49,6 +52,7 @@
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_outline.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/effects.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/program.h"
@@ -57,6 +61,7 @@
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/region_roots.h"
 #include "camel/runtime/type_agreement.h"
+#include "camel/runtime/writings.h"
 
 #include <algorithm>
 #include <format>
@@ -231,6 +236,26 @@ draftOf(const Handle *node, const char *site) {
     return {*transaction, node->index()};
 }
 
+/// The handle of a node of a transaction's draft: the transaction and the value holding the
+/// session come from the handle the node was read through, as every answer of the module hands a
+/// node of a draft out.
+Handle *nodeHandleOf(
+    const camel::runtime::GraphTransaction &transaction, gc_node_ref_t ref, const Handle *from) {
+    return Handle::createInTransaction(transaction, ref, from->draft(), mm::autoSpace());
+}
+
+/// An array of Node handles, of the array type of the kind: the array holds each handle, and the
+/// maker's hold is given back (`handleArray` of read.cpp).
+slot_t nodeArrayOf(const std::vector<Handle *> &items) {
+    ArrayType *arrayType = ArrayType::create(HandleType::get(HandleKind::Node));
+    Array *array         = Array::create(mm::autoSpace(), items.size());
+    for (size_t i = 0; i < items.size(); ++i) {
+        array->set<Object *>(i, items[i], arrayType);
+        items[i]->releaseCount();
+    }
+    return toSlot(array);
+}
+
 /// An operation a saturation's action block may not write (graph-editing README 16.2): a
 /// saturation's block adds writings and merges classes, and an operation that would erase, rewire,
 /// reorder or splice is not one of its operations. It fails on the spot, and the engine takes the
@@ -400,6 +425,213 @@ slot_t replaceKernel(ArgsView &, ArgsView &norm, Context &) {
         draft.nodeOrigin(fromRef));
     camel::passes::generic::replaceNode(transaction, fromRef, toRef);
     return NullSlot;
+}
+
+/// Replaces the one value read `old` of `reader` by `new`, leaving every other input and reader
+/// as it was: the reader's one read of `old` becomes its read of `new`. The edge kind and port
+/// role the input has are read off the reader, so an input on the context port is rewired on the
+/// context port and one on the normal port stays there. The edit is the draft's own primitive
+/// (`GraphDraft::replaceInput`), recorded by it as a low-level edit, so the commit asks the
+/// effect and order checks of what the edge now carries.
+slot_t replaceInputKernel(ArgsView &, ArgsView &norm, Context &) {
+    static const char *site       = "graph.replace_input";
+    const auto *reader            = norm.get<Handle *>(0);
+    const auto *oldHandle         = norm.get<Handle *>(1);
+    const auto *newHandle         = norm.get<Handle *>(2);
+    auto [transaction, readerRef] = draftOf(reader, site);
+    auto &draft                   = transaction.edit();
+    refuseInSaturateAction(reader, site, "replace_input");
+    for (const Handle *node : {oldHandle, newHandle}) {
+        if (node->transaction() != reader->transaction() || node->graph() != reader->graph() ||
+            !draft.alive(node->index())) {
+            err::throwRuntimeFault(
+                err::RuntimeDiag::InvalidArgument,
+                site,
+                "the input that is replaced and its replacement are values of the reader's own "
+                "graph, and both are still in it");
+        }
+    }
+    const auto oldRef = oldHandle->index();
+    const auto newRef = newHandle->index();
+    if (oldRef == newRef) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the new value is the input that is replaced: replace_input moves a read to another "
+            "value, and this one already reads it");
+    }
+    if (newRef == readerRef || camel::passes::generic::reaches(transaction, readerRef, newRef)) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the new value is the reader itself or is computed from it: the read would become a "
+            "cycle");
+    }
+    // Only a value read is a `replace_input`: moving a read of a value is what the operator
+    // promises. The waits and the ordering beside the value inputs are order, not read, and
+    // rewiring one of them is a different edit no row of the edit table states.
+    const auto normInputs         = draft.normInputsOf(readerRef);
+    const auto withInputs         = draft.withInputsOf(readerRef);
+    camel::runtime::PortRole role = camel::runtime::PortRole::Normal;
+    const bool onNormal =
+        std::find(normInputs.begin(), normInputs.end(), oldRef) != normInputs.end();
+    if (!onNormal && std::find(withInputs.begin(), withInputs.end(), oldRef) == withInputs.end()) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the old value is not a value input of the reader: replace_input rewires the one read "
+            "of a value, and the waits and order inputs beside it are not such a read");
+    }
+    if (!onNormal) {
+        role = camel::runtime::PortRole::Context;
+    }
+    if (draft.carriesSeveralWritings()) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the draft has values with several writings; extract first: which writing a reader "
+            "reads is the extraction's choice, so its edge is not rewired here");
+    }
+    draft.replaceInput(camel::runtime::DraftEdgeKind::Data, readerRef, oldRef, newRef, role);
+    return NullSlot;
+}
+
+/// Declares that the pure value `b` is another writing of the value `a`, in the one class of
+/// writings the draft already keeps (`GraphDraft::setWritings`): the engine's own equivalence
+/// store (`DraftWritings`) is what records it, so a `saturate` and an `equate` are one table of
+/// classes. The conditions are the ones an equivalence recorded by saturation is held to: one
+/// draft, both values pure and of one type, the same numeric permissions, one control region, and
+/// `b` computes nothing from `a`. `a` may itself read `b`; placing a writing that reads the value
+/// it writes is extraction's acyclicity to refuse, as it is for a saturation.
+slot_t equateKernel(ArgsView &, ArgsView &norm, Context &) {
+    static const char *site   = "graph.equate";
+    const auto *a             = norm.get<Handle *>(0);
+    const auto *b             = norm.get<Handle *>(1);
+    auto [transaction, aRef]  = draftOf(a, site);
+    auto [bTransaction, bRef] = draftOf(b, site);
+    if (&bTransaction != &transaction || b->graph() != a->graph()) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the two values are not of one draft");
+    }
+    auto &draft = transaction.edit();
+    if (aRef == bRef) {
+        return NullSlot;
+    }
+    // A value a class can hold: a pure computation reading nothing outside the program, or a
+    // constant or a parameter. A call through a function value, an access, a write or a control
+    // node is no such value, and declaring it equal to one would let extraction choose it for the
+    // value's readers without the edit record asking the effect and order checks of that choice.
+    const auto pureValue = [&](gc_node_ref_t ref) -> bool {
+        const auto *header = draft.header(ref);
+        if (header == nullptr) {
+            return false;
+        }
+        switch (header->kind) {
+        case GCNodeKind::Data:
+            return header->dataIndex < 0;
+        case GCNodeKind::Port:
+            return true;
+        case GCNodeKind::Oper: {
+            const auto bytes = draft.payloadOf(ref);
+            if (bytes.size() < sizeof(GCOperBody)) {
+                return false;
+            }
+            return camel::runtime::declaredEffectsOfOperator(
+                       reinterpret_cast<const GCOperBody *>(bytes.data())->oper)
+                .pure();
+        }
+        default:
+            return false;
+        }
+    };
+    if (!sameCanonicalType(draft.header(aRef)->dataType, draft.header(bRef)->dataType)) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the two values have different types: writings of one value have one type");
+    }
+    if (!pureValue(aRef) || !pureValue(bRef)) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "only pure values have writings: a value that reads or writes a resource, calls a "
+            "function or drives control is not a computation with another writing");
+    }
+    if (draft.nodePermissions(aRef) != draft.nodePermissions(bRef)) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the two values have different numeric permissions: writings of one value share the "
+            "permissions of the value");
+    }
+    if (camel::runtime::controlRegionOf(draft, aRef) !=
+        camel::runtime::controlRegionOf(draft, bRef)) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the two values are in different control regions: extraction may place any writing in "
+            "the place of any other, and a value of one arm cannot stand for a value read outside "
+            "it");
+    }
+    if (camel::passes::generic::reaches(transaction, aRef, bRef)) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the new writing is computed from the value it is a writing of: a writing of `a` "
+            "reads nothing of `a`");
+    }
+    camel::runtime::DraftWritings writings(transaction);
+    writings.assertEqual(aRef, bRef);
+    writings.save();
+    return NullSlot;
+}
+
+/// The writings of the value `n` is one of, ascending, `n` itself included: a value with one
+/// writing answers the array of that one node. Read on a draft only, in the block whose draft the
+/// node belongs to: the classes are the draft's, and a published graph has no other writing to
+/// hand out. The class is closed over congruent nodes first (`DraftWritings::build`), so a
+/// writing congruence finds is answered as one of the value's writings with no rule saying so.
+slot_t writingsKernel(ArgsView &, ArgsView &norm, Context &) {
+    static const char *site = "graph.writings";
+    const auto *handle      = norm.get<Handle *>(0);
+    auto [transaction, ref] = draftOf(handle, site);
+    camel::runtime::DraftWritings writings(transaction);
+    writings.build();
+    std::vector<Handle *> items;
+    const auto members = writings.writingsOf(ref);
+    if (members.empty()) {
+        items.push_back(nodeHandleOf(transaction, ref, handle));
+    } else {
+        for (const auto member : members) {
+            items.push_back(nodeHandleOf(transaction, member, handle));
+        }
+    }
+    return nodeArrayOf(items);
+}
+
+/// Whether the two nodes are the same value: one writing of one class. Read on a draft only, as
+/// `writings` is. Two nodes of different numeric permissions are not one value.
+slot_t sameValueKernel(ArgsView &, ArgsView &norm, Context &) {
+    static const char *site   = "graph.same";
+    const auto *a             = norm.get<Handle *>(0);
+    const auto *b             = norm.get<Handle *>(1);
+    auto [transaction, aRef]  = draftOf(a, site);
+    auto [bTransaction, bRef] = draftOf(b, site);
+    if (&bTransaction != &transaction || b->graph() != a->graph()) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            "the two nodes are not of one draft");
+    }
+    auto &draft = transaction.edit();
+    if (draft.nodePermissions(aRef) != draft.nodePermissions(bRef)) {
+        return toSlot<Bool>(false);
+    }
+    camel::runtime::DraftWritings writings(transaction);
+    writings.build();
+    return toSlot<Bool>(writings.find(aRef) == writings.find(bRef));
 }
 
 /// Merges the attributes of two nodes a rewrite is about to make one: `kept` keeps
@@ -1603,7 +1835,9 @@ slot_t graphOfKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     // the program rooted.
     const camel::runtime::Program *owner =
         function->graph() != nullptr
-            ? ctx.programOfRuntimeGraphForFacts(*function->graph(), function->envTable())
+            ? camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+                  *function->graph(),
+                  function->envTable())
             : nullptr;
     camel::runtime::ProgramHold ownerHold(ctx, owner);
     camel::runtime::ProgramHold closure;
@@ -1672,6 +1906,10 @@ const std::vector<TxnOp> &txnOps() {
     static const std::vector<TxnOp> ops = {
         {"open", openKernel},
         {"replace", replaceKernel},
+        {"replace_input", replaceInputKernel},
+        {"equate", equateKernel},
+        {"writings", writingsKernel},
+        {"same_value", sameValueKernel},
         {"erase", eraseKernel},
         {"merge_attributes", mergeAttributesKernel},
         {"commit", commitKernel},

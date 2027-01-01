@@ -32,6 +32,7 @@
 #include "runtime/graph_build.h" // GCGraphDebugRecord, which freeGraph deletes
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/mm.h"
 
 #include "camel/core/rtdata/array.h"
@@ -560,7 +561,7 @@ const Program *closureProgramFor(camel::core::context::Context &context, Functio
     ProgramGraphHold(*closure).holdClosureOf(*functionRoot.getAs<Function>());
     // The closure program is finished and read-only, and it is not committed: a fact about one
     // of its graphs still resolves in it (facts-only visibility, not `programOf`).
-    context.noteFactsRuntimeProgram(closure);
+    camel::core::context::ContextRuntimeFacts(context).noteFactsRuntimeProgram(closure);
     cache.add(root, table, closure);
     function = functionRoot.getAs<Function>();
     return closure;
@@ -594,7 +595,7 @@ const Program *makeProgram(
     // record of its own.
     // Its root and (copied) environment tables are complete: from here a reader that has only a
     // graph as a value finds this program. Nothing writes it after this point.
-    context.publishRuntimeProgram(program);
+    camel::core::context::ContextRuntimeFacts(context).publishRuntimeProgram(program);
     return program;
 }
 
@@ -1026,7 +1027,7 @@ void GCGraphManager::unpin(const Program *program) {
 ProgramHold::ProgramHold(camel::core::context::Context &context, const Program *program)
     : context_(&context), program_(const_cast<Program *>(program)) {
     if (program_ != nullptr) {
-        context_->pinRuntimeProgram(program_);
+        camel::core::context::ContextRuntimeFacts(*context_).pinRuntimeProgram(program_);
     }
 }
 
@@ -1048,7 +1049,7 @@ ProgramHold &ProgramHold::operator=(ProgramHold &&other) noexcept {
 void ProgramHold::reset() {
     if (program_ != nullptr) {
         if (context_ != nullptr) {
-            context_->unpinRuntimeProgram(program_);
+            camel::core::context::ContextRuntimeFacts(*context_).unpinRuntimeProgram(program_);
         }
         program_ = nullptr;
     }

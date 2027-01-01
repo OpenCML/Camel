@@ -23,6 +23,7 @@
 #include "camel/passes/test/shared_table.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/mm.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/rtdata/func.h"
@@ -138,7 +139,7 @@ const Function *SharedTableTestPass::apply(const camel::runtime::Program *progra
     camel::runtime::ProgramGraphHold(*second).bindIfMissing(shared);
     second->setRoot(shared);
     second->setContext(context_->handle());
-    context_->publishRuntimeProgram(second);
+    camel::core::context::ContextRuntimeFacts(*context_).publishRuntimeProgram(second);
 
     auto &heap = camel::core::mm::autoSpace();
     const TupleType *closure = shared->closureTupleType();

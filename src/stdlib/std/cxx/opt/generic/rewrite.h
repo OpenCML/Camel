@@ -287,7 +287,11 @@ bool readsNoWrittenSlot(const camel::runtime::GraphTransaction &transaction, gc_
  *
  * `removed` is the node whose going takes the reads; `alsoGoing` names nodes whose reads do not
  * count because they go away too (a dissolved branch and its join, the code of an arm that is not
- * taken). Returns `value` itself when no read goes out with the removal.
+ * taken). `places` names the statements the removed node followed in its block's chain -- its
+ * chain place -- for the node no statement follows: the chain ends where it stood, so the statement
+ * before it is a last read the removal takes as well. The keeper waits for it through a `GATE`'s
+ * wait, not by taking the place (the removed node is still its follower), and the erasure leaves
+ * the keeper its only reader. Returns `value` itself when no read goes out with the removal.
  *
  * This is reached, and it is not a corner only a test can build: `std::opt` over the three cases in
  * test/cases/opt/effects -- branch_keeps_outer_effect, dce_effect_under_pure_arithmetic,
@@ -304,17 +308,20 @@ bool readsNoWrittenSlot(const camel::runtime::GraphTransaction &transaction, gc_
  * the node, and the caller hands it the place the removed node stood in (`handChainPlaceTo`). The
  * last node built is returned, or the invalid ref when nothing goes out.
  *
- * When this is reached: `replaceNode` calls it for a node with no sync user -- one that holds no
- * place in a `sync` block's chain. A node that does hold one is not this case: the block hands its
- * place on to the last reader instead (the block below in `replaceNode`, `handChainPlaceTo`), which
- * is what keeps 3.3 true for every graph the builder writes. The shape this answers is measured and
- * not hypothetical: `std::opt` over test/cases/opt/effects/dce_effect_under_pure_arithmetic.cml
- * draws it. Without the gate, the commit refuses the graph -- "effect node 1
- * ('std:io/println') with neither a read of its value nor a place in its chain".
+ * When this is reached: `replaceNode` calls it for a node with no sync user. A node with a
+ * statement after it in the chain is not this case: the block hands its place on to the last
+ * reader instead (the block below in `replaceNode`, `handChainPlaceTo`), which is what keeps 3.3
+ * true for every graph the builder writes. A node with a statement before it and none after it is
+ * still this case: its chain place is passed in `places` so the statement before the chain's end
+ * keeps the read the fold takes. The shape this answers is measured and not hypothetical:
+ * `std::opt` over test/cases/opt/effects/dce_effect_under_pure_arithmetic.cml draws it. Without
+ * the gate, the commit refuses the graph -- "effect node 1 ('std:io/println') with neither a read
+ * of its value nor a place in its chain".
  */
 gc_node_ref_t keepThroughValue(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t removed, gc_node_ref_t value,
-    const std::function<bool(gc_node_ref_t)> &alsoGoing = {});
+    const std::function<bool(gc_node_ref_t)> &alsoGoing = {},
+    std::span<const gc_node_ref_t> places               = {});
 
 /**
  * True when removing `removed` would take the last read of a node that runs for its effect and

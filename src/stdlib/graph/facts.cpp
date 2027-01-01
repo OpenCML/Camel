@@ -22,6 +22,7 @@
 #include "resolve.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/string.h"
@@ -293,7 +294,7 @@ slot_t rangeKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     camel::facts::ProgramScope scope;
     const camel::runtime::Program *program = handle->closure();
     if (handle->function() != nullptr && handle->function()->graph() != nullptr) {
-        program = ctx.programOfRuntimeGraphForFacts(
+        program = camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
             *handle->function()->graph(),
             handle->function()->envTable());
     }

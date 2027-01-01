@@ -31,6 +31,7 @@
 
 #include "camel/compile/gir/rule_templates.h"
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/data/composite/tuple.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/mm.h"
@@ -150,7 +151,9 @@ const camel::runtime::Program *ownerOf(Context &ctx, const ::Function *function)
     if (function == nullptr || function->graph() == nullptr) {
         return nullptr;
     }
-    return ctx.programOfRuntimeGraphForFacts(*function->graph(), function->envTable());
+    return camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+        *function->graph(),
+        function->envTable());
 }
 
 /// The owner of the function value a handle names, or the closure the handle reads for a handle
@@ -3085,7 +3088,13 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         mm::RootHandle producedRoot(mm::autoSpace(), produced, norm.type(0), "rewrite.run.result");
         // The struct is rooted while the fallible box is made: that allocation can collect.
         Struct *run = Struct::create(8, mm::autoSpace());
+        // The type describes the fields' layout and is what releases their references; it stands
+        // on the value before a field holding a reference is written, so the write retains it.
+        run->setType(runType);
         run->set(0, toSlot(producedRoot.getAs<::Function>()));
+        // The run holds the produced program now; the reference the function was made with comes
+        // back once that hold exists, as the answer box takes over the run's own reference below.
+        producedRoot.getAs<::Function>()->releaseCount();
         run->set(1, toSlot<Int64>(static_cast<int64_t>(application.stats.applied)));
         run->set(2, toSlot<Int64>(static_cast<int64_t>(application.stats.rounds)));
         run->set(3, toSlot<Int64>(static_cast<int64_t>(application.stats.visited)));
@@ -3099,9 +3108,19 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             // already in its first slot, so both survive while the proof is made.
             ProofObject *proof = ProofObject::create(record, application.stats, mm::autoSpace());
             mm::RootHandle proofRoot(mm::autoSpace(), proof, ProofType::get(), "rewrite.proof");
-            run->set(7, makeSomeAt(std::source_location::current(), toSlot(proof), proofType));
+            const slot_t proofSome =
+                makeSomeAt(std::source_location::current(), toSlot(proof), proofType);
+            run->set(7, proofSome);
+            // The run and the nullable tuple take over the references the proof and the tuple
+            // were made with; the makers give their own back now those holds exist.
+            proofRoot.getAs<ProofObject>()->releaseCount();
+            fromSlot<rtdata::Object *>(proofSome)->releaseCount();
         }
-        return makeOkAt(std::source_location::current(), toSlot(root.getAs<Struct>()), resultType);
+        const slot_t answer =
+            makeOkAt(std::source_location::current(), toSlot(root.getAs<Struct>()), resultType);
+        // The box holds the run now; the reference the run was made with has done its work.
+        root.getAs<Struct>()->releaseCount();
+        return answer;
     } catch (const camel::runtime::RuleCompileError &e) {
         return makeErrorAt(
             std::source_location::current(),

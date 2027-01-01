@@ -18,6 +18,7 @@
 
 #include "camel/core/arrival_table.h"
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/context/frame_activities.h"
 #include "camel/core/type/resolver.h"
 
@@ -534,7 +535,7 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
             [context = ctx.get()](const camel::graph::Graph &graph, camel::facts::NodeId node)
                 -> const camel::graph::Graph * {
                 const camel::runtime::Program *program =
-                    context->programOfRuntimeGraphForFacts(graph);
+                    ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(graph);
                 if (program == nullptr) {
                     return nullptr;
                 }
@@ -546,7 +547,7 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
             [context = ctx.get()](const camel::graph::Graph &graph, camel::facts::NodeId node)
                 -> const camel::graph::Graph * {
                 const camel::runtime::Program *program =
-                    context->programOfRuntimeGraphForFacts(graph);
+                    ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(graph);
                 if (program == nullptr) {
                     return nullptr;
                 }
@@ -557,7 +558,7 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
             [context =
                  ctx.get()](const camel::graph::Graph &graph) -> camel::facts::FunctionBinding {
                 const camel::runtime::Program *program =
-                    context->programOfRuntimeGraphForFacts(graph);
+                    ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(graph);
                 const auto *frozen = dynamic_cast<const camel::runtime::GCGraph *>(&graph);
                 return camel::facts::FunctionBinding{
                     program,
@@ -570,7 +571,7 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
                 const camel::graph::Graph &graph) -> std::vector<const camel::graph::Graph *> {
                 std::vector<const camel::graph::Graph *> referenced;
                 const camel::runtime::Program *program =
-                    context->programOfRuntimeGraphForFacts(graph);
+                    ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(graph);
                 const auto *frozen = dynamic_cast<const camel::runtime::GCGraph *>(&graph);
                 if (program != nullptr && frozen != nullptr) {
                     program->traceGraphs(*frozen, [&](camel::runtime::GCGraph *next) {
@@ -585,7 +586,7 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
             [context = ctx.get()](const camel::graph::Graph &graph, std::string_view name)
                 -> const camel::graph::Graph * {
                 const camel::runtime::Program *program =
-                    context->programOfRuntimeGraphForFacts(graph);
+                    ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(graph);
                 if (program == nullptr) {
                     return nullptr;
                 }
@@ -1561,17 +1562,17 @@ void Context::noteUnboundRuntimeGraph(camel::runtime::GCGraph *graph) {
 }
 
 const camel::runtime::Program *
-Context::programOfRuntimeGraph(const camel::graph::Graph &graph) const {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    return runtimeGraphMgr_->programOf(graph);
+ContextRuntimeFacts::programOfRuntimeGraph(const camel::graph::Graph &graph) const {
+    GUARD(context_->runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
+    return context_->runtimeGraphMgr_->programOf(graph);
 }
 
-const camel::runtime::Program *Context::programOfRuntimeGraphForFacts(
+const camel::runtime::Program *ContextRuntimeFacts::programOfRuntimeGraphForFacts(
     const camel::graph::Graph &graph, const camel::runtime::EnvTable *valueTable,
     bool buildClosure) const {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
+    GUARD(context_->runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
     if (const camel::runtime::Program *program =
-            runtimeGraphMgr_->programForFacts(graph, valueTable);
+            context_->runtimeGraphMgr_->programForFacts(graph, valueTable);
         program != nullptr || !buildClosure) {
         return program;
     }
@@ -1598,18 +1599,18 @@ const camel::runtime::Program *Context::programOfRuntimeGraphForFacts(
         emptyClosure,
         camel::core::mm::autoSpace(),
         valueTable);
-    const camel::runtime::Program *closure =
-        camel::runtime::closureProgramFor(const_cast<Context &>(*this), value);
+    const camel::runtime::Program *closure = camel::runtime::closureProgramFor(*context_, value);
     value->releaseCount();
     return closure;
 }
 
 const camel::runtime::Program *
-Context::programOfEnvTable(const camel::runtime::EnvTable *valueTable) const {
-    if (valueTable == nullptr || runtimeGraphMgr_ == nullptr) {
+ContextRuntimeFacts::programOfEnvTable(const camel::runtime::EnvTable *valueTable) const {
+    if (valueTable == nullptr || context_->runtimeGraphMgr_ == nullptr) {
         return nullptr;
     }
-    const camel::runtime::Program *owner = runtimeGraphMgr_->programOfEnvTable(valueTable);
+    const camel::runtime::Program *owner =
+        context_->runtimeGraphMgr_->programOfEnvTable(valueTable);
     // A table can outlive the program that attached it (a value is no longer a root of its
     // program), and a caller of this reader is about to read the program: a freed one is no
     // answer.
@@ -1629,36 +1630,36 @@ camel::runtime::ClosureProgramCache &Context::closureProgramCache() {
     return *closureProgramCache_;
 }
 
-void Context::noteFactsRuntimeProgram(const camel::runtime::Program *program) {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    runtimeGraphMgr_->noteFactsProgram(program);
+void ContextRuntimeFacts::noteFactsRuntimeProgram(const camel::runtime::Program *program) {
+    GUARD(context_->runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
+    context_->runtimeGraphMgr_->noteFactsProgram(program);
 }
 
-void Context::forgetFactsRuntimeProgram(const camel::runtime::Program *program) {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    runtimeGraphMgr_->forgetFactsProgram(program);
+void ContextRuntimeFacts::forgetFactsRuntimeProgram(const camel::runtime::Program *program) {
+    GUARD(context_->runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
+    context_->runtimeGraphMgr_->forgetFactsProgram(program);
 }
 
-void Context::publishRuntimeProgram(const camel::runtime::Program *program) {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    runtimeGraphMgr_->publish(program);
+void ContextRuntimeFacts::publishRuntimeProgram(const camel::runtime::Program *program) {
+    GUARD(context_->runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
+    context_->runtimeGraphMgr_->publish(program);
 }
 
-void Context::forEachRuntimeProgram(
+void ContextRuntimeFacts::forEachRuntimeProgram(
     const std::function<void(const camel::runtime::Program &)> &visit) const {
-    if (runtimeGraphMgr_ != nullptr) {
-        runtimeGraphMgr_->forEachProgram(visit);
+    if (context_->runtimeGraphMgr_ != nullptr) {
+        context_->runtimeGraphMgr_->forEachProgram(visit);
     }
 }
 
-void Context::pinRuntimeProgram(const camel::runtime::Program *program) {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    runtimeGraphMgr_->pin(program);
+void ContextRuntimeFacts::pinRuntimeProgram(const camel::runtime::Program *program) {
+    GUARD(context_->runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
+    context_->runtimeGraphMgr_->pin(program);
 }
 
-void Context::unpinRuntimeProgram(const camel::runtime::Program *program) {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    runtimeGraphMgr_->unpin(program);
+void ContextRuntimeFacts::unpinRuntimeProgram(const camel::runtime::Program *program) {
+    GUARD(context_->runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
+    context_->runtimeGraphMgr_->unpin(program);
 }
 
 void Context::releaseDetachedRuntimeGraphs() {

@@ -12,6 +12,7 @@
 #include "split_internal.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/reachable.h"
 
@@ -152,7 +153,9 @@ camel::source::origin_id_t userOriginOf(
         return own;
     }
     const camel::runtime::Program *owner =
-        ctx.programOfRuntimeGraphForFacts(*origin.graph(), origin.envTable());
+        camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+            *origin.graph(),
+            origin.envTable());
     const rt::GCGraph *written = nullptr;
     for (const auto &[graph, home] : rt::reachableGraphTables(origin, owner)) {
         (void)home;
@@ -193,7 +196,9 @@ bool refuseRecursion(
     const std::string name                     = std::string(function.name());
     const std::string source                   = sourceNameOf(name);
     const camel::runtime::Program *owner =
-        ctx.programOfRuntimeGraphForFacts(*origin.graph(), origin.envTable());
+        camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
+            *origin.graph(),
+            origin.envTable());
     const std::vector<gc_node_ref_t> selfCalls = callsTo(function, function.id(), origin, owner);
     std::string construct;
     std::string sentence;

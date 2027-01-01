@@ -4,6 +4,7 @@
 // Test region rewriting through ordinary CPU calls and explicit GPU execution.
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/mm/gen.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
@@ -348,7 +349,7 @@ void checkInvalidation(::Function *function, core::context::Context &context) {
         throw std::runtime_error("compiled region declaration epoch failed to rebuild once");
     runtime::RuntimeGraphDraftSession session(
         context.shared_from_this(),
-        context.programOfRuntimeGraphForFacts(*function->graph(), function->envTable()),
+        camel::core::context::ContextRuntimeFacts(context).programOfRuntimeGraphForFacts(*function->graph(), function->envTable()),
         function->graph());
     auto &draft  = session.rootDraft().edit();
     bool changed = false;

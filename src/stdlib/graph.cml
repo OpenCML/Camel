@@ -686,6 +686,49 @@ native func open::<F>(f: F) => Draft<F> when is_function::<F>() from 'graph:open
 /// @example replace(n, inputs(n)[0])
 export native func replace(old: Node, new: Node) => void from 'graph:replace'
 
+/// Moves the one read `reader` has of the value `old` to the value `new`: the reader's input is
+/// rewired where it is and every other reader of `old`, every other input of `reader` and both
+/// nodes stay where they were. `old` names a value input of `reader` -- on the normal port
+/// (`inputs`) or on the context port (`with_inputs`) -- and stays on that port; the waits and
+/// order inputs beside it are order and not a read of a value, so a node that is only one of
+/// those is refused. The edit is the draft's own primitive (`GraphDraft::replaceInput`) and the
+/// commit answers for what the moved edge now carries.
+/// @fails fault `InvalidArgument` when `old` is not a value input of `reader`, when `new` is the reader or is computed from it, when the nodes are not of one draft, or when the draft has values with several writings (extract first)
+/// @example-fragment reader, old and new are nodes of the surrounding draft
+/// @example replace_input(reader, old, new)
+export native func replace_input(reader: Node, old: Node, new: Node) => void from 'graph:replace_input'
+
+/// Declares that the pure value `b` is another writing of the value `a`: the two join one class
+/// of writings, and extraction chooses among the class's writings. `b` computes nothing from
+/// `a`; both are pure values of one type, in one control region and with the same numeric
+/// permissions. The class is the one a saturation records (`saturate`): the equivalence goes in
+/// the same store of writings, so `writings`, `same` and later saturation and extraction read it
+/// as they read any class, and no second table of equivalences exists. Nothing is removed or
+/// rewired here: `a` and `b` both stay in the draft and every reader reads the class.
+/// `equate` is the author's declaration that the two values are one, the same contract a rule's
+/// right side has; `check` samples that a claim holds, and the commit's acyclicity and effect
+/// checks still answer for the graph the class is extracted into.
+/// @fails fault `InvalidArgument` when a value is not pure, when the two types, numeric permissions or control regions differ, when `b` is computed from `a`, or when a node is of a published graph
+/// @example-fragment a and b are pure values of the surrounding draft
+/// @example equate(a, b)
+export native func equate(a: Node, b: Node) => void from 'graph:equate'
+
+/// The writings of the value `n` is one of, ascending by the nodes' places in the draft, `n`
+/// itself included: every node that computes the same value, whether `equate` declared it or
+/// congruence found it. A value with one writing answers the array of that one node. The class
+/// is the draft's, so the read is made in the block whose draft the node is of: it is a query of
+/// the block, not a fact about the program, and a node of a published graph is refused.
+/// @example-fragment n is a node of the surrounding block
+/// @example writings(n)
+export native func writings(n: Node) => Node[] uses [n, graph] from 'graph:writings'
+
+/// Whether the two nodes are the same value: one writing of one class. The class is the draft's,
+/// read in the block the nodes belong to; two nodes of different numeric permissions are not one
+/// value. `same(a, b)` is the value question where `==` compares the two handles.
+/// @example-fragment a and b are nodes of the surrounding block
+/// @example same(a, b)
+export native func same(a: Node, b: Node) => bool uses [a, b, graph] from 'graph:same_value'
+
 /// Removes a node whose value nobody reads.
 /// @fails fault `InvalidArgument` when the value is read, when the node anchors its graph, when the node is of a published graph, or when the draft is over
 /// @example-fragment n is a node of the surrounding draft

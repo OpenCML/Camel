@@ -3,6 +3,7 @@
 
 #include "graphviz.h"
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/resource_semantics.h"
@@ -1016,7 +1017,9 @@ GraphVizDumpPass::GraphVizDumpPass(const context_ptr_t &context, GraphVizDumpCon
     : RuntimeGraphTranslatePass(context), config_(std::move(config)) {}
 
 std::string GraphVizDumpPass::dumpDot(camel::runtime::GCGraph *graph) {
-    program_ = camel::runtime::ProgramHold(*context_, context_->programOfRuntimeGraph(*graph));
+    program_ = camel::runtime::ProgramHold(
+        *context_,
+        camel::core::context::ContextRuntimeFacts(*context_).programOfRuntimeGraph(*graph));
     GUARD(program_.get() != nullptr, "A graph to dump belongs to no program of the context.");
     return dumpGraph(graph);
 }

@@ -8,6 +8,7 @@
 #include "rules.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/mm.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/draft_session.h"
@@ -29,7 +30,9 @@ bool hasRule(const camel::runtime::Program *program, const camel::runtime::GCGra
     camel::runtime::GraphDraftGroup closure(
         owner,
         function,
-        context.programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
+        camel::core::context::ContextRuntimeFacts(context).programOfRuntimeGraphForFacts(
+            *function->graph(),
+            function->envTable()));
     auto *graph = function->graph();
     // A rule whose argument is a declaration the tables name is a by-name entry: the graph holds
     // no rule graph itself, and the program the value runs in answers the key

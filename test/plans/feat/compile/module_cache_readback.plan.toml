@@ -73,3 +73,13 @@ args = ["${case}"]
 expect_stdout_contains = ["checks, 0 failed", "module-cache-declaration-hits:"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "pending_read.rules_condition_abs"
+desc = "a warm cache and a pass library compiled from source on every back end: math is declared from its record with its declaration rows pending, the rule condition `exact_doubling` calls `abs` and `trunc`, and the pass build reads those two names from math's pending rows -- the run prints both reports and the answer with no unresolved name"
+tool = "node"
+case = "../../../cases/compile/module_cache_pending/rules_simplify_warm.mjs"
+args = ["${case}"]
+expect_stdout_contains = ["checks, 0 failed", "rules-simplify-warm:"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000

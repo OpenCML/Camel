@@ -15,7 +15,7 @@ is at the static slot" (`onnx/passes/export.cpp`'s `constantOf`, `tiles/src/regi
 cannot: the encoder folds the effective type into `record.typeId` when it writes the graph. The
 branch is live on the draft side only, and it is answered in `DraftGraphAdapter::typeOf` now.
 
-`graph_identity.program` asks `Program::calleeOf` and `Context::programOfRuntimeGraph` with the
+`graph_identity.program` asks `Program::calleeOf` and `ContextRuntimeFacts::programOfRuntimeGraph` with the
 graph as a value and reads three things: a call is answered for the graph it is in (not for another
 graph's node at that number), a value the program does not hold -- a draft -- answers none, and the
 same graph asked two ways (the program's identity lookup, the view's record lookup with the program

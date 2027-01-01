@@ -10754,6 +10754,75 @@ ordered stays ordered. Both nodes are of the draft, and `new` is normally a node
 - Example (a fragment, not compiled): `replace(n, inputs(n)[0])`
 - Why it is not compiled: n and its only input are nodes of the surrounding draft
 
+#### `replace_input`
+
+```camel
+replace_input: (reader: Node, old: Node, new: Node) => void
+```
+
+Moves the one read `reader` has of the value `old` to the value `new`: the reader's input is
+rewired where it is and every other reader of `old`, every other input of `reader` and both
+nodes stay where they were. `old` names a value input of `reader` -- on the normal port
+(`inputs`) or on the context port (`with_inputs`) -- and stays on that port; the waits and
+order inputs beside it are order and not a read of a value, so a node that is only one of
+those is refused. The edit is the draft's own primitive (`GraphDraft::replaceInput`) and the
+commit answers for what the moved edge now carries.
+
+- Failure: fault `InvalidArgument` when `old` is not a value input of `reader`, when `new` is the reader or is computed from it, when the nodes are not of one draft, or when the draft has values with several writings (extract first).
+- Example (a fragment, not compiled): `replace_input(reader, old, new)`
+- Why it is not compiled: reader, old and new are nodes of the surrounding draft
+
+#### `equate`
+
+```camel
+equate: (a: Node, b: Node) => void
+```
+
+Declares that the pure value `b` is another writing of the value `a`: the two join one class
+of writings, and extraction chooses among the class's writings. `b` computes nothing from
+`a`; both are pure values of one type, in one control region and with the same numeric
+permissions. The class is the one a saturation records (`saturate`): the equivalence goes in
+the same store of writings, so `writings`, `same` and later saturation and extraction read it
+as they read any class, and no second table of equivalences exists. Nothing is removed or
+rewired here: `a` and `b` both stay in the draft and every reader reads the class.
+`equate` is the author's declaration that the two values are one, the same contract a rule's
+right side has; `check` samples that a claim holds, and the commit's acyclicity and effect
+checks still answer for the graph the class is extracted into.
+
+- Failure: fault `InvalidArgument` when a value is not pure, when the two types, numeric permissions or control regions differ, when `b` is computed from `a`, or when a node is of a published graph.
+- Example (a fragment, not compiled): `equate(a, b)`
+- Why it is not compiled: a and b are pure values of the surrounding draft
+
+#### `writings`
+
+```camel
+writings: (n: Node) => Node[] uses [n, graph]
+```
+
+The writings of the value `n` is one of, ascending by the nodes' places in the draft, `n`
+itself included: every node that computes the same value, whether `equate` declared it or
+congruence found it. A value with one writing answers the array of that one node. The class
+is the draft's, so the read is made in the block whose draft the node is of: it is a query of
+the block, not a fact about the program, and a node of a published graph is refused.
+
+- With effects: uses [n, graph].
+- Example (a fragment, not compiled): `writings(n)`
+- Why it is not compiled: n is a node of the surrounding block
+
+#### `same`
+
+```camel
+same: (a: Node, b: Node) => bool uses [a, b, graph]
+```
+
+Whether the two nodes are the same value: one writing of one class. The class is the draft's,
+read in the block the nodes belong to; two nodes of different numeric permissions are not one
+value. `same(a, b)` is the value question where `==` compares the two handles.
+
+- With effects: uses [a, b, graph].
+- Example (a fragment, not compiled): `same(a, b)`
+- Why it is not compiled: a and b are nodes of the surrounding block
+
 #### `erase`
 
 ```camel
@@ -11098,7 +11167,7 @@ operators; `fact` has no callable Camel name and is declared by the C++ side.
 #### `rewrite`
 
 ```camel
-rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null> (f: F) => F! panic uses graph when is_function::<F>()
+rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null> (f: F) => F! panic when is_function::<F>()
 ```
 
 Applies `rules` until no rule changes the function, and gives the rewritten function.
@@ -11130,7 +11199,6 @@ in the canonical order of the matches; a match a previous application changed is
 match names the graph it was read from, so a set from another function is refused. An empty
 set applies nothing and returns the function it was given.
 
-- With effects: uses graph.
 - Failure: error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow.
 - Example:
 
@@ -11183,7 +11251,7 @@ The single-rule form `apply<r>(n)` is the one-rule set.
 #### `saturate`
 
 ```camel
-saturate: <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic uses graph when is_function::<F>()
+saturate: <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic when is_function::<F>()
 ```
 
 Applies the rearranging rules too, for at most `rounds` rounds, and leaves the function with
@@ -11195,7 +11263,6 @@ The resulting alternatives are derivations under the rules, not full observation
 `ordered` selects positional pattern binding as in `rewrite`; existing class alternatives
 remain searchable, and an explicit commutativity rule may still add exchanged writings.
 
-- With effects: uses graph.
 - Failure: error value `RuleInvalid` when a rule does not compile.
 - Example:
 
@@ -11211,7 +11278,7 @@ let f = func (x: int) => int { x + 0 }
 #### `extract`
 
 ```camel
-extract: <cost: (n: Node) => float> (f: F) => F! uses graph when is_function::<F>()
+extract: <cost: (n: Node) => float> (f: F) => F! when is_function::<F>()
 ```
 
 Chooses one writing of every value that has several, the one of least total cost. `cost(n)` is
@@ -11220,7 +11287,6 @@ reachable from the graph's roots, each counted once (a value read twice counts o
 arrives as a `Node` of the graph being read, so a cost function reads its operator, the shapes
 of its operands and what the operator's own record says, and judges by those and not by a name.
 
-- With effects: uses graph.
 - Example:
 
 ```camel

@@ -14,6 +14,7 @@
 #include "rules.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/derivative.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
@@ -7567,7 +7568,9 @@ GradientGraph buildGradientGraph(
     camel::runtime::GraphDraftGroup closure(
         context,
         function,
-        context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
+        camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
+            *function->graph(),
+            function->envTable()));
     Engine engine(context, closure, function->graph());
     auto *graph = engine.gradient(function->graph(), withValue, hasAux);
     // The gradient's function value is installed in the graph that calls it (a static DATA

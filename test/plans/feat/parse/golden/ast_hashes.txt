@@ -662,7 +662,7 @@ c19567558a98bee2 ok src/stdlib/autodiff.cml
 7b61f78adc63464e ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
 aef85591e2419516 ok src/stdlib/fs.cml
-e352a9e8725cb434 ok src/stdlib/graph.cml
+547228861a9b76f1 ok src/stdlib/graph.cml
 309e77e50262463e ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 9231b05da44c091d ok src/stdlib/io.cml
@@ -681,7 +681,7 @@ f2002d3ccadc0abe ok src/stdlib/process.cml
 53e88d83ee86023d ok src/stdlib/python.cml
 ef2e7f7fa1902a8d ok src/stdlib/random.cml
 d494e6e86b5c3b81 ok src/stdlib/re.cml
-e34fa0471de2dff5 ok src/stdlib/rewrite.cml
+36af174a12f8c46a ok src/stdlib/rewrite.cml
 b2e928b15bc1a229 ok src/stdlib/rules.cml
 5e963f7005b9eb2c ok src/stdlib/schedule.cml
 6d1c767615a06425 ok src/stdlib/sim.cml
@@ -4177,6 +4177,7 @@ d188e35c1a9ebd41 ok test/cases/linear/loops/spread_exit_last.cml
 033a3ee6f01292af ok test/cases/linear/loops/state_in_place_multi.cml
 e1befe5ea6501434 ok test/cases/linear/loops/state_nested_in_place.cml
 14c393fe010c30bf ok test/cases/linear/loops/state_sequence_struct.cml
+21c35f415eca009f ok test/cases/linear/loops/state_tuple_branch.cml
 9f24449cea35fb45 ok test/cases/linear/loops/struct_state.cml
 2dae1d8d59e8082d ok test/cases/linear/loops/terminal_record_eaches.cml
 c110baef6f712fe9 ok test/cases/linear/loops/terminal_record_loops.cml
@@ -4644,11 +4645,15 @@ bd3bbb2e7f837338 ok test/cases/modules/function_value_closure/main.cml
 f5ff8ddc86741ef1 ok test/cases/modules/graph_describe/describe_reachable.cml
 87926823fed3942b ok test/cases/modules/graph_describe/describe_regions_edges.cml
 0738c1581a040c3f ok test/cases/modules/graph_describe/no_op_edit_returns_original.cml
+a45cce048f7c4dfb ok test/cases/modules/graph_edits/editprobe.cml
+f62828690c6cb5f2 ok test/cases/modules/graph_edits/equate_refusals.cml
+6b27d0e99cd64b07 ok test/cases/modules/graph_edits/equate_zero.cml
 497a8be2a68b4c71 ok test/cases/modules/graph_edits/replace_exit_parameter.cml
 bb0ce1e54f000ead ok test/cases/modules/graph_edits/replace_exit_plain_one_input.cml
 c9a646161e34e4a9 ok test/cases/modules/graph_edits/replace_exit_plain_two_inputs.cml
 038568ddc208b960 ok test/cases/modules/graph_edits/replace_exit_sync_one_input.cml
 fcf4ba309699ef9b ok test/cases/modules/graph_edits/replace_exit_sync_other_readers.cml
+3e8a5a2eaa9ac6e6 ok test/cases/modules/graph_edits/replace_input_mul.cml
 b0dbb1d9960598f2 ok test/cases/modules/graph_facts/draft_facts.cml
 387e4a2e7c12fc38 ok test/cases/modules/graph_facts/draft_four_facts.cml
 f41e504dbfc9993a ok test/cases/modules/graph_facts/footprint.cml

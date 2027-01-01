@@ -10,6 +10,7 @@
 #include "camel/runtime/operator_instance.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/mm/gen.h"
 #include "camel/core/module/compiler_service.h"
@@ -193,7 +194,8 @@ void attachModuleTable(
         // that set (the program's root table: its root and the graphs it made read this module's
         // names). No collection may run between the rebuild and the attach. The table names no
         // program of its own; the program that attached its set is the source of the copy.
-        const Program *source = context.programOfEnvTable(table);
+        const Program *source =
+            camel::core::context::ContextRuntimeFacts(context).programOfEnvTable(table);
         if (source == nullptr || source->envTables() == nullptr) {
             throw std::runtime_error(
                 "the environment table a rule instance was built with has no program");
@@ -214,7 +216,7 @@ void attachModuleTable(
     // and becomes an answer to `programOf`, once. A program whose root is still missing is refused
     // by its caller; it is not published and cannot be read as a finished program.
     if (target.root() != nullptr) {
-        context.publishRuntimeProgram(&target);
+        camel::core::context::ContextRuntimeFacts(context).publishRuntimeProgram(&target);
     }
 }
 
@@ -458,7 +460,7 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::libraryFunction
         program,
         context_.moduleIdentity(*module),
         entryModuleTable(context_, context_.moduleIdentity(*module)));
-    context_.pinRuntimeProgram(program);
+    camel::core::context::ContextRuntimeFacts(context_).pinRuntimeProgram(program);
     if (program->root() == nullptr) {
         problem = std::format("'{}::{}' could not be encoded", moduleName, functionName);
         return remember(std::nullopt, false, std::nullopt, what);
@@ -673,7 +675,7 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::hostFunction(
         program,
         context_.moduleIdentity(*module),
         entryModuleTable(context_, context_.moduleIdentity(*module)));
-    context_.pinRuntimeProgram(program);
+    camel::core::context::ContextRuntimeFacts(context_).pinRuntimeProgram(program);
     if (program->root() == nullptr) {
         FunctionEntry entry;
         entry.problem = std::format("'{}::{}' could not be encoded", moduleName, functionName);
@@ -770,7 +772,7 @@ DefinitionStore::Entry &DefinitionStore::build(core::OperId oper) {
         program,
         context_.moduleIdentity(*module),
         entryModuleTable(context_, context_.moduleIdentity(*module)));
-    context_.pinRuntimeProgram(program);
+    camel::core::context::ContextRuntimeFacts(context_).pinRuntimeProgram(program);
     auto *graph = program->root();
     if (graph == nullptr) {
         return refuse(std::format("'{}::{}' could not be encoded", d.module, d.function));

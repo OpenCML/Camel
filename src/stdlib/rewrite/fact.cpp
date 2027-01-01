@@ -44,6 +44,7 @@
 #include "../graph/handle.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/operator_table.h"
@@ -839,7 +840,8 @@ camel::facts::KindId factKindOf(
                         dynamic_cast<const camel::runtime::GraphDraft *>(anchors[0].graph)) {
                     program = draft->program();
                 } else {
-                    program = context->programOfRuntimeGraphForFacts(*anchors[0].graph);
+                    program = camel::core::context::ContextRuntimeFacts(*context)
+                                  .programOfRuntimeGraphForFacts(*anchors[0].graph);
                 }
                 if (program == nullptr) {
                     return std::nullopt;
@@ -1007,7 +1009,7 @@ slot_t factKernel(ArgsView &, ArgsView &norm, camel::core::context::Context &ctx
     const Program *program  = nullptr;
     if (!fromDraft) {
         if (first->function() != nullptr && first->function()->graph() != nullptr) {
-            program = ctx.programOfRuntimeGraphForFacts(
+            program = camel::core::context::ContextRuntimeFacts(ctx).programOfRuntimeGraphForFacts(
                 *first->function()->graph(),
                 first->function()->envTable());
         } else {
