@@ -5181,9 +5181,12 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     }
     // The copy's concrete type is the type its bindings make: the record's identity names one
     // instance, and a disagreement between the two answers is the compiler's own error, not a
-    // reason to build a different instance.
+    // reason to build a different instance. The record states the resources the checker inferred
+    // for the declaration (a clause the declaration did not write is its inferred `pure`), while
+    // the bindings alone leave an unwritten clause open: the two agree in their types and
+    // parameters, and the record's own clause is the one the instance carries.
     if (recordedInstance != nullptr && recordedInstance->type != nullptr && concrete != nullptr &&
-        !camel::core::type::typeEquals(recordedInstance->type, concrete)) {
+        !camel::core::type::typeEqualsIgnoringResources(recordedInstance->type, concrete)) {
         reportInternalError(
             call,
             std::format(
