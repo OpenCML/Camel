@@ -231,6 +231,54 @@ struct FunctionBinding {
     const void *valueTable = nullptr;
 };
 
+/// The four terms of design principles 3.4 at one node, and the fifth the value gives it. `all()`
+/// is the conjunction -- the answer to "may a pass arrange this node anywhere?". Defined here with
+/// the facts-layer data types so a record and an access can carry it (`RecordedGraphFacts`,
+/// `GraphAccess::recordedFacts`); the readers and their docs live in `camel/facts/arrangeable.h`.
+struct Arrangeable {
+    /// The node writes nothing: no variable cell, no object, no resource outside the program.
+    bool pure = false;
+    /// Nothing outside the program sees it run (design principles 3.3: `external`).
+    bool noExternalEffect = false;
+    /// Running it cannot raise a fault where the program wrote it (design principles 3.6).
+    bool cannotFault = false;
+    /// Running it is known to end (design principles 3.4, 4.3).
+    bool terminates = false;
+    /// Its accesses name no resource that a write in this value reaches.
+    bool noAccessToWrittenResource = false;
+
+    /// The conjunction: what every reader of this fact asks.
+    bool all() const {
+        return pure && noExternalEffect && cannotFault && terminates && noAccessToWrittenResource;
+    }
+    bool operator==(const Arrangeable &) const = default;
+};
+
+/// What a unit's graph record keeps of a graph body's effect summary when the body is not in the
+/// store: the four terms of `runtime::EffectSummary` (`camel/runtime/effects.h`), copied here so
+/// the facts layer can read a record without reaching the runtime's row. A record answers with the
+/// same answer the walk gave when the body was built (a unit's record: the record's effect terms).
+struct RecordedEffectTerms {
+    bool external        = false;
+    bool writesVariables = false;
+    bool mayFault        = false;
+    bool mayNotTerminate = false;
+};
+
+/// The facts a unit's record keeps of a graph whose body is not here (a cache hit's declaration
+/// placeholder): the body's effect terms, whether the body is freely arranged (`freelyArranged`),
+/// and the body's `core.arrangeable` answer (`calleeArrangeable`). `freelyArranged` is the
+/// chain-place answer the builder laid the caller with; `arrangeable` is the array answer the
+/// builder computed for the body as a callee, the same function's answer (`calleeTerms`) -- a
+/// reader returns it verbatim and adds only the call site's declaration terms and fifth term. A
+/// reader with no record falls back to its conservative answer; the record never overrides a body
+/// the store holds.
+struct RecordedGraphFacts {
+    RecordedEffectTerms effects;
+    bool freelyArranged = false;
+    Arrangeable arrangeable;
+};
+
 /// The function value an operator's declared function slot carries: the body it runs, and the
 /// clause its function type writes for that slot (`runtime::FunctionValueAt`, the answer
 /// `runtime::functionValueAt` gives). The owner reads the slot through its own function-value
@@ -300,6 +348,13 @@ struct GraphAccess {
     /// callee's own facts. The hook is the owner's answer and not the view's, because only the
     /// owner can resolve a callee id to the graph it holds.
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> callee;
+    /// The record a unit's cache kept for `graph`'s body when the body is not in this store: the
+    /// effect terms, the freely-arranged answer and the callee terms the builder computed when it
+    /// built the body (a unit's record: the unit cache's graph record). Empty when no record is at
+    /// hand (a caller without one, a graph the record does not name); a reader that asks must fall
+    /// back to its conservative answer, never to a default record. The hook is the owner's answer,
+    /// like `callee`, and stays declared for the builder and the unit cache that supply it.
+    std::function<std::optional<RecordedGraphFacts>(const graph::Graph &)> recordedFacts;
 
     /// Whether the owner holds no body for `graph` and no facts of it: a cache hit left the
     /// declaration graph a placeholder whose body is loaded into the program only after it is
@@ -325,7 +380,7 @@ struct GraphAccess {
     /// callback's own clause (design principles 3.3), and the operator's record names only the
     /// slot; this is where the fact reads the slot's function value. The runtime's store and the
     /// compiler's draft store (`Builder::openDraftFacts`) both install
-    /// `runtime::functionSlotClauseLookup`, which calls `runtime::functionValueAt` over the access
+    /// `runtime::functionSlotClauseForFact`, which calls `runtime::functionValueAt` over the access
     /// this hook is part of: the body and the clause of one slot are one answer, from the frozen
     /// graph, a runtime draft or a compiler draft. Empty -- no owner supplied it -- answers "no
     /// answer for the slot", which adds every resource.

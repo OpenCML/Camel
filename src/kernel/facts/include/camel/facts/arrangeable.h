@@ -69,38 +69,25 @@
 
 namespace camel::facts {
 
-/// The four terms of design principles 3.4 at one node. `all()` is the conjunction -- the answer
-/// to "may a pass arrange this node anywhere?".
-struct Arrangeable {
-    /// The node writes nothing: no variable cell, no object, no resource outside the program.
-    bool pure = false;
-    /// Nothing outside the program sees it run (design principles 3.3: `external`).
-    bool noExternalEffect = false;
-    /// Running it cannot raise a fault where the program wrote it (design principles 3.6).
-    bool cannotFault = false;
-    /// Running it is known to end (design principles 3.4, 4.3).
-    bool terminates = false;
-    /// Its accesses name no resource that a write in this value reaches: a read of a resource no
-    /// node of the same graph writes still holds, a read of one another node writes does not. This
-    /// is the scope the value gives and not the operator table: a program with a reader and no
-    /// writer has no conflict, while a program with both does. Both sides are the declaration-level
-    /// resources the clauses and declarations name (class, and an ambient or foreign name); a
-    /// writer's access is its clause's write, or for a call its callee's declaration; a call
-    /// through a function value writes every resource, and a declaration that states nothing reads
-    /// and writes every resource. This is the footprint bit and not the promise: the promise
-    /// (`pure`, `operator_record.h`) says the clause declared no write, and a clause can declare no
-    /// write while reading a resource another node writes.
-    bool noAccessToWrittenResource = false;
-
-    /// The conjunction: what every reader of this fact asks.
-    bool all() const {
-        return pure && noExternalEffect && cannotFault && terminates && noAccessToWrittenResource;
-    }
-    bool operator==(const Arrangeable &) const = default;
-};
+/// The four terms of design principles 3.4 at one node, and the fifth the value gives it:
+/// `Arrangeable` is defined with the facts-layer data types in `camel/facts/facts.h`, beside the
+/// record and the access that carry it (a unit's record). Its `all()` is the conjunction -- the
+/// answer to "may a pass arrange this node anywhere?".
 
 /// The id of the kind `core.arrangeable`, registered the first time it is asked for.
 KindId arrangeableKind();
+
+/// The id of the kind `core.calleeArrangeable`: a body's `calleeTerms` answer (the terms the
+/// arrangeable walk gives a body as a callee, EACH and GATE as the walk gives them), anchored on
+/// the graph as a whole (`kWholeGraph`). A unit's graph record writes it (`calleeArrangeable`) and
+/// a `core.arrangeable` call site reads it back verbatim; one answer, not two.
+KindId calleeArrangeableKind();
+
+/// The `calleeTerms` answer for the body `body`, computed by the same walk and the same function
+/// that follows a call (`ArrangeWalk::calleeTerms`). The write side of a unit's graph record asks
+/// this; a graph no store holds has no answer: `Arrangeable{}` (all five false, the conservative
+/// reading).
+Arrangeable calleeArrangeable(const graph::Graph &body);
 
 /// `core.arrangeable` at an OPER node of `oper`: the four terms with the termination one answered
 /// by the node's form (an operator node computes a value and hands it on). A reader that has only

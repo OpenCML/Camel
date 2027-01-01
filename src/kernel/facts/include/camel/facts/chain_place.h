@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
+#include <optional>
 #include <vector>
 
 namespace camel::facts {
@@ -40,6 +41,12 @@ using ChainCalleeOf = std::function<const graph::Graph *(const graph::Graph &, g
 /// (`readsWaitOnWrite`). The chain link is every other sync edge: a wait is not a statement
 /// following the writer, and it is what lets several sync predecessors meet.
 using ChainWaitOf = std::function<bool(const graph::Graph &, graph::NodeRef, graph::NodeRef)>;
+
+/// Whether a callee body is freely arranged according to the record its owner keeps (a unit's
+/// record: a cache hit's record answers `freelyArranged`). Null when no record answers for the
+/// body, and the walk then follows the body as before; the record never overrides a body the walk
+/// holds.
+using RecordedFreeOf = std::function<std::optional<bool>(const graph::Graph &)>;
 
 /// The region a node's statements belong to: its own, looking through the regions a splice put
 /// around code that came from another function (`RegionKind::Inline`). That code is the code of
@@ -64,7 +71,9 @@ bool standsForItsRegion(const graph::GraphView &view, graph::NodeRef node);
 
 /// The chain-place answer for `node`, following a direct call through `callee`. A node that does
 /// not exist in `graph` is not a statement.
-bool isChainStatement(const graph::Graph &graph, graph::NodeRef node, const ChainCalleeOf &callee);
+bool isChainStatement(
+    const graph::Graph &graph, graph::NodeRef node, const ChainCalleeOf &callee,
+    const RecordedFreeOf &recorded = {});
 
 /// Whether the body of `graph` holds no chain statement: the answer for a body, node by node
 /// (`isChainStatement` is the node's answer, and a branch or a gate that stands for its region is
@@ -73,7 +82,8 @@ bool isChainStatement(const graph::Graph &graph, graph::NodeRef node, const Chai
 /// ready (a resolver that answers null for it), carries the chain, and a body that reaches itself
 /// is not free. This is the fact a unit's record keeps as `freelyArranged`, so a caller body lays
 /// the same graph whether the callee was built in this run or loaded from the cache.
-bool graphIsFreelyArranged(const graph::Graph &graph, const ChainCalleeOf &callee);
+bool graphIsFreelyArranged(
+    const graph::Graph &graph, const ChainCalleeOf &callee, const RecordedFreeOf &recorded = {});
 
 /// Whether `node` is a value a block hands on: the graph's exit, one of `bodyValues`, or the
 /// result of a region.

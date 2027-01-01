@@ -258,6 +258,16 @@ struct GraphAccessReader {
     bool bodyAbsent(const Graph *graph) const {
         return graphs != nullptr && graphs->bodyAbsent && graphs->bodyAbsent(*graph);
     }
+    /// A cache hit's placeholder whose body is not here: the unit cache's record answers when the
+    /// owner supplies one (a unit's record: the unit cache's graph record), otherwise no record.
+    std::optional<camel::facts::RecordedEffectTerms> recordedEffects(const Graph *graph) const {
+        if (graphs == nullptr || !graphs->recordedFacts) {
+            return std::nullopt;
+        }
+        const auto record = graphs->recordedFacts(*graph);
+        return record ? std::optional<camel::facts::RecordedEffectTerms>(record->effects)
+                      : std::nullopt;
+    }
     /// A `try` block's graph turns the faults that arise in it into error values at its exit.
     bool faultsBecomeErrors(const Graph *graph) const {
         return graphExitBehaviorOf(*graph) == GraphExitBehavior::FaultsBecomeErrors;

@@ -2191,6 +2191,9 @@ class ArrangeWalk {
     Arrangeable atGraph(const graph::Graph *graph, const graph::GraphView &view, NodeId node) {
         return atIn(graph, view, node);
     }
+    /// The terms of `body` as a callee: the conjunction over its nodes, with recursion, EACH and
+    /// GATE as `calleeTerms` gives them. The write side of a unit's graph record asks this.
+    Arrangeable calleeTermsOf(const graph::Graph *body) { return calleeTerms(body); }
 
   private:
     bool bodyAbsent(const graph::Graph *graph) const {
@@ -2548,13 +2551,23 @@ class ArrangeWalk {
             }
             const graph::Graph *callee = graphs_->callee(*graph, static_cast<NodeId>(ref));
             reportCalleeName(graph, static_cast<NodeId>(ref), callee);
-            if (callee == nullptr || bodyAbsent(callee)) {
+            // A cache hit's placeholder answers its body's terms from the unit's record when the
+            // owner supplies one (a unit's record): the builder's `calleeTerms` answer, returned
+            // verbatim; the declaration terms and the call site's fifth term below still apply.
+            const std::optional<RecordedGraphFacts> recorded =
+                callee != nullptr && graphs_->recordedFacts ? graphs_->recordedFacts(*callee)
+                                                            : std::nullopt;
+            if (callee == nullptr || (bodyAbsent(callee) && !recorded)) {
                 // A call that names no graph the store holds, or a cache hit's placeholder whose
                 // facts are not here: the body's terms are not known and none is stated.
                 reportCallee(callee);
                 return Arrangeable{};
             }
-            Arrangeable terms = calleeTerms(callee);
+            if (recorded) {
+                reportCallee(
+                    callee); // the record is about this callee graph, and is stamped with it
+            }
+            Arrangeable terms = recorded ? recorded->arrangeable : calleeTerms(callee);
             // The node's own declaration terms. What a caller knows of a call's writes and of its
             // reach outside the program is the promise the callee's type makes, held whatever the
             // body does: a `uses` clause that names a write, and a signature that reaches outside
@@ -2781,5 +2794,46 @@ CAMEL_FACT_KIND(
         .print     = [](const Arrangeable &arrangeable) { return toString(arrangeable); },
         .anchorsIn = {},
     }));
+
+CAMEL_FACT_KIND(
+    camel::facts, calleeArrangeableKind,
+    ::camel::facts::registerKind<Arrangeable>(::camel::facts::Kind<Arrangeable>{
+        .key        = "core.calleeArrangeable",
+        .owner      = "core",
+        .version    = 1,
+        .cls        = Class::Derived,
+        .scope      = Scope::Graph,
+        .dependence = Dependence::Reported,
+        .monotone   = false,
+        .compute    = [](std::span<const Anchor> anchors, const GraphAccess &graphs,
+                         ReadLog &log) -> std::optional<Arrangeable> {
+            if (anchors.size() != 1 || anchors[0].graph == nullptr ||
+                anchors[0].node != kWholeGraph || !graphs.view ||
+                graphs.view(*anchors[0].graph) == nullptr) {
+                return std::nullopt;
+            }
+            // The same walk and the same function a call site reads for a callee body: a unit's
+            // graph record keeps this answer and the read side returns it verbatim (a unit's
+            // record).
+            ArrangeWalk walk{log, &graphs, anchors[0].graph};
+            return walk.calleeTermsOf(anchors[0].graph);
+        },
+        .merge = [](const Arrangeable &left, const Arrangeable &right)
+            -> std::optional<Arrangeable> { return andTerms(left, right); },
+        .print     = [](const Arrangeable &arrangeable) { return toString(arrangeable); },
+        .anchorsIn = {},
+    }));
+
+/// The `calleeTerms` answer for the body `body`, through the store that holds it. A graph no store
+/// holds has no answer: all five terms false, the conservative reading.
+Arrangeable calleeArrangeable(const graph::Graph &body) {
+    Store *store = storeHolding(body);
+    if (store == nullptr) {
+        return Arrangeable{};
+    }
+    const auto terms =
+        store->obtain<Arrangeable>(calleeArrangeableKind(), Anchor{&body, kWholeGraph});
+    return terms != nullptr ? *terms : Arrangeable{};
+}
 
 } // namespace camel::facts

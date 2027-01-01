@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include "camel/facts/facts.h"
 #include "camel/facts/loop_effect.h"
 #include "camel/runtime/effects.h"
 #include "camel/runtime/program.h"
@@ -237,6 +238,10 @@ struct ProgramReader {
     /// A frozen graph is never a cache-hit placeholder: the program holds every body a hit left
     /// out (it loads them at the declarations' numbers before any reader asks).
     bool bodyAbsent(const Graph *) const { return false; }
+    /// A frozen graph's own row is the body: no record answers for it.
+    std::optional<camel::facts::RecordedEffectTerms> recordedEffects(const Graph *) const {
+        return std::nullopt;
+    }
     /// Whether running the graph as a call turns the faults that arise in it into error values: a
     /// `try` block's body (GraphExitBehavior). The walk that reads the nodes inside still reports
     /// their faults; the graph's summary is what its caller can see.
@@ -283,10 +288,22 @@ template <class Reader> struct EffectWalkT {
     std::unordered_set<const typename Reader::Graph *> active;
 
     EffectSummary of(const typename Reader::Graph *graph) {
-        if (graph == nullptr || reader.bodyAbsent(graph)) {
-            // A callee the walk cannot resolve, or a cache hit's declaration placeholder whose body
-            // is not here, is unknown, not a graph with no nodes: its effects are what the walk
-            // cannot see, so it answers the conservative summary.
+        if (graph == nullptr) {
+            // A callee the walk cannot resolve is unknown, not a graph with no nodes.
+            return unknownSummary();
+        }
+        if (reader.bodyAbsent(graph)) {
+            // A cache hit's declaration placeholder whose body is not here answers from the record
+            // the unit cache keeps (a unit's record) when the owner has one, and stays unknown
+            // (conservative) when it has none: an absent graph is not a graph with nothing in it.
+            if (const auto recorded = reader.recordedEffects(graph)) {
+                EffectSummary out;
+                out.external        = recorded->external;
+                out.writesVariables = recorded->writesVariables;
+                out.mayFault        = recorded->mayFault;
+                out.mayNotTerminate = recorded->mayNotTerminate;
+                return out;
+            }
             return unknownSummary();
         }
         if (auto it = done.find(graph); it != done.end()) {
