@@ -554,3 +554,6 @@
 - 迁移五问按 D-0101-66 办（卡 1439/1440 已改）；**1437 的 ATTR 节原始编号同类，一并改掉、别留一处**（已告知 stream）。
 - **P18→1448**（architecture：jvp 建在共用走法上，1434 落点后起，先交分段清单）；**P193→1449**（tools：删无人调用代码，放行；车道空出再接，exec-unify 1371 交回后接）。
 - 1443（算子收闭包参数丢捕获）排 1434 后；1441 归 1438 族、一并移 architecture。
+## 2027-01-02T00:45+08:00 1431 事实层缺口裁 (A)：Builder 注册草稿被调解析钩子
+- rule-engine-b 报：草稿 fact store 自建，`GraphAccess::callee` 走 `program_->graph(calleeId)` 只见已冻结图；冷编译同轮已 Built 未冻结的被调体（同模块/组/SCC、递归/互递归首当其冲）解析 null → `core.effects` 未知、`core.arrangeable` 全 false；旧建图器走 `DraftGraphBuilder::funcTarget` 看得到 → 若不接上，每同轮调用整类保守，冷编译/fvm 热路径明显涨。
+- **裁 (A)**：`runtime::Program` 加可选"草稿被调解析"钩子，由 Builder 注册——草稿 body 经 `DraftOwners::find(body)`→`funcTarget(node)`，目标 `BodyState==Built` 且非 `isCachedPlaceholder` 答其 draft，否则明确答空（handled）；`calleeForFact`/`functionTargetForFact` 先问它、答空不回退 `program_->graph`；冻结图路径不动；`facts::isChainStatement` 的 `ChainCalleeOf` 用同一解析（`BodyState != Built` 即就绪闸）。要求：解析只一处（钩子）；`freelyArranged` 记录字段用 `facts::graphIsFreelyArranged`+同解析，旧记录失配→重建（安全）但要报命中率影响与 fvm 热路径读数；与 1434 分文件（facts/*、Program 钩子归 1431；1434 改 jvp/split*，需改 facts 报 1431）。第一笔（内核事实层+`nodeTakesAnOrder` Oper 支）等 -Changed 即提交，第二笔（删建图器走查/缓存）(A) 后紧随；1431 排批二十二+。
