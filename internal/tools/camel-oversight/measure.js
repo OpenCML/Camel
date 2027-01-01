@@ -514,7 +514,9 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
             return {
                 head: await git(['rev-parse', '--short=9', 'origin/integration']),
                 ageMinutes: Math.round((Date.now() / 1000 - Number(await git(['log', '-1', '--format=%ct', 'origin/integration']))) / 60),
-                developBehind: Number(await git(['rev-list', '--count', 'origin/develop..origin/integration'])),
+                // Work records and documents are no reason to publish: only commits that change what is
+                // built or tested count.
+                developBehind: Number(await git(['rev-list', '--count', '--no-merges', 'origin/develop..origin/integration', '--', '.', ':(exclude)internal', ':(exclude)docs'])),
             }
         }),
         // The newest commit on integration that changed the owner's rules, and whether it names the rule

@@ -268,7 +268,7 @@ export const RULES = [
             if (!i || !d || i.developBehind === 0 || d.ageMinutes <= limits.promotionMinutes) return null
             return {
                 key: i.head,
-                text: `develop 落后 integration ${i.developBehind} 笔、上次前进在 ${d.ageMinutes} 分钟前：若上一趟晋级没被拒，在 integration 尖端起一趟（promote 自己比读数、按闸门决定发不发）；若上一趟因新增崩溃被拒，先修那条崩溃，不为发布重跑碰运气。`,
+                text: `develop 落后 integration ${i.developBehind} 笔代码提交（记录与文档不计）、上次前进在 ${d.ageMinutes} 分钟前：若上一趟晋级没被拒，在 integration 尖端起一趟（promote 自己比读数、按闸门决定发不发）；若上一趟因新增崩溃被拒，先修那条崩溃，不为发布重跑碰运气。`,
             }
         },
     },
