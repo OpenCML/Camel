@@ -801,6 +801,23 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::node
         if (!draft.alive(*only) || !walkNode(*only)) {
             return std::nullopt;
         }
+        // A call to a cached graph with no recorded or measured summary -- an instance or
+        // subgraph of a hit unit, or a placeholder the record left without facts -- touches every
+        // resource: the call site reads it as a write of everything, never as pure.
+        if (host_ != nullptr && nodeKindOf(draft.ref(*only)) == runtime::GCNodeKind::Func) {
+            const compile_graph_ptr_t callee = graph->funcTarget(draft.ref(*only));
+            if (callee != nullptr && !bodyFactsGraphs_.contains(callee.get()) &&
+                !effectfulGraphs_.contains(callee.get())) {
+                const bool placeholder =
+                    host_->graphBodyPlace(callee.get()) == runtime::GraphBodyPlace::Record;
+                const ModuleUnit *owner = host_->ownerUnitOfGraph(callee.get());
+                if (placeholder || (owner != nullptr && owner->servedFromCache)) {
+                    walk.reach.anyResource = sem::uniteAccess(
+                        walk.reach.anyResource.value_or(sem::AccessMode::Read),
+                        sem::AccessMode::Write);
+                }
+            }
+        }
     }
     if (regionOwner.has_value()) {
         for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
@@ -1433,6 +1450,22 @@ bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle
             return false;
         }
         if (effectfulGraphs_.contains(callee.get())) {
+            return true;
+        }
+        // A cached graph with no recorded or measured summary -- an instance or subgraph of a
+        // hit unit, or a placeholder the record left without facts -- is read as touching every
+        // resource, not as pure: no summary is not evidence of no effect.
+        const auto cachedWithoutSummary = [&](DraftGraphBuilder *candidate) {
+            if (candidate == nullptr || host_ == nullptr || bodyFactsGraphs_.contains(candidate) ||
+                effectfulGraphs_.contains(candidate)) {
+                return false;
+            }
+            const bool placeholder =
+                host_->graphBodyPlace(candidate) == runtime::GraphBodyPlace::Record;
+            const ModuleUnit *owner = host_->ownerUnitOfGraph(candidate);
+            return placeholder || (owner != nullptr && owner->servedFromCache);
+        };
+        if (cachedWithoutSummary(callee.get())) {
             return true;
         }
         const FunctionType *type = callee->funcType();
