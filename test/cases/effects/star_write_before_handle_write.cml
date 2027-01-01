@@ -1,0 +1,20 @@
+/**
+ * A call that writes every resource (`uses var *`) is written before a function that writes a
+ * handle whose resource it cannot name: the handle write keeps its place after the `*` write.
+ */
+
+import state
+
+func star() => void uses var * {
+    println("star")
+}
+
+func write_handle(r: int&) => void {
+    state::set(r, 1)
+}
+
+func main() sync {
+    star()
+    let r = state::ref(0)
+    write_handle(r)
+}

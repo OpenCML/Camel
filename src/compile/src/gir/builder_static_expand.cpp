@@ -490,7 +490,7 @@ node_handle_t Builder::expandStaticCall(
     if (callNode != nullptr && draft.containsNode(nodeIdOf(callNode))) {
         draft.eraseNode(nodeIdOf(callNode));
     }
-    std::erase_if(captureSites_, [&](const CaptureSite &site) { return site.call == callNode; });
+    std::erase_if(captureSites(), [&](const CaptureSite &site) { return site.call == callNode; });
     typeFoldedValues_.erase(callNode);
     terminalSealedValues_.erase(callNode);
     handedBackPlaces_.erase(callNode);

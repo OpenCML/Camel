@@ -731,6 +731,15 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                             }
                         }
                     }
+                    // A `*` write is cleared from the open list when it is made, so it is not
+                    // in the class list: a write of every resource still precedes this class-any
+                    // write, as it precedes a named one.
+                    const auto anyWrites = block.writes.find(kAnyResourceKey);
+                    if (anyWrites != block.writes.end()) {
+                        for (const WriteAccess &write : anyWrites->second) {
+                            addBefore(write.node);
+                        }
+                    }
                     for (const draft_node_ref_t read : block.anyReads) {
                         addBefore(read);
                     }

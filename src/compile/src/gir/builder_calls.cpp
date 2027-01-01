@@ -373,7 +373,7 @@ Builder::createFuncDataNode(const graph_ptr_t &graph, bool callableAsResult, boo
     site.target   = graph;
     site.linked   = capturedValues_[graph.get()].size();
     site.constant = !bodyOpen && !hasCaptures;
-    valueSites_.push_back(std::move(site));
+    valueSites().push_back(std::move(site));
     bindGraphScopedFuncNodeDebug(sourceContext, graphOrigin, unitIndexOf(graph), graph, valueNode);
     return valueNode;
 }

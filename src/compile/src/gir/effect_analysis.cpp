@@ -4,7 +4,8 @@
 /*
  * The effect analysis of a built program: what each body reaches, what is effectful, what an
  * atomic block locks, and the read-only facts the builder, the diagnostics and the ordering ask
- * for. One analysis belongs to one program; every unit builder reaches the same one.
+ * for. One analysis belongs to one import-graph component; its members' builders reach it through
+ * the component's leader, and what another component reads is published on the program's tables.
  */
 #include "builder.h"
 #include "builder_helpers.h"
@@ -62,6 +63,12 @@ using namespace camel::core::type;
 namespace sem = camel::core::sem;
 
 namespace camel::compile::gir {
+
+Builder::EffectAnalysis::EffectAnalysis(ProgramState &program)
+    : effectfulGraphs_(program.effectfulGraphs_),
+      freelyArrangedGraphs_(program.freelyArrangedGraphs_),
+      bodyFactsGraphs_(program.bodyFactsGraphs_), unitFootprints_(program.unitFootprints_),
+      unitGroupOf_(program.unitGroupOf_) {}
 
 namespace {
 
@@ -794,6 +801,23 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::node
         if (!draft.alive(*only) || !walkNode(*only)) {
             return std::nullopt;
         }
+        // A call to a cached graph with no recorded or measured summary -- an instance or
+        // subgraph of a hit unit, or a placeholder the record left without facts -- touches every
+        // resource: the call site reads it as a write of everything, never as pure.
+        if (host_ != nullptr && nodeKindOf(draft.ref(*only)) == runtime::GCNodeKind::Func) {
+            const compile_graph_ptr_t callee = graph->funcTarget(draft.ref(*only));
+            if (callee != nullptr && !bodyFactsGraphs_.contains(callee.get()) &&
+                !effectfulGraphs_.contains(callee.get())) {
+                const bool placeholder =
+                    host_->graphBodyPlace(callee.get()) == runtime::GraphBodyPlace::Record;
+                const ModuleUnit *owner = host_->ownerUnitOfGraph(callee.get());
+                if (placeholder || (owner != nullptr && owner->servedFromCache)) {
+                    walk.reach.anyResource = sem::uniteAccess(
+                        walk.reach.anyResource.value_or(sem::AccessMode::Read),
+                        sem::AccessMode::Write);
+                }
+            }
+        }
     }
     if (regionOwner.has_value()) {
         for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
@@ -1318,7 +1342,11 @@ void Builder::EffectAnalysis::settleEffects() {
     // its bodies were built. A body's needed nodes and its effect nodes are asked again until no
     // body joins the set; a callee that becomes effectful is seen at the next round.
     neededNodes_.clear();
-    effectfulGraphs_.clear();
+    // The effectful set is the program's published fact: what earlier groups settled stays, and
+    // this group's answers are computed again from its own bodies against it.
+    for (DraftGraphBuilder *graph : bodies_) {
+        effectfulGraphs_.erase(graph);
+    }
     for (DraftGraphBuilder *graph : bodies_) {
         neededNodesOf(graph);
     }
@@ -1422,6 +1450,22 @@ bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle
             return false;
         }
         if (effectfulGraphs_.contains(callee.get())) {
+            return true;
+        }
+        // A cached graph with no recorded or measured summary -- an instance or subgraph of a
+        // hit unit, or a placeholder the record left without facts -- is read as touching every
+        // resource, not as pure: no summary is not evidence of no effect.
+        const auto cachedWithoutSummary = [&](DraftGraphBuilder *candidate) {
+            if (candidate == nullptr || host_ == nullptr || bodyFactsGraphs_.contains(candidate) ||
+                effectfulGraphs_.contains(candidate)) {
+                return false;
+            }
+            const bool placeholder =
+                host_->graphBodyPlace(candidate) == runtime::GraphBodyPlace::Record;
+            const ModuleUnit *owner = host_->ownerUnitOfGraph(candidate);
+            return placeholder || (owner != nullptr && owner->servedFromCache);
+        };
+        if (cachedWithoutSummary(callee.get())) {
             return true;
         }
         const FunctionType *type = callee->funcType();
@@ -2037,31 +2081,32 @@ void Builder::EffectAnalysis::settleAtomicBlock(AtomicBlock &block) {
 // builder; each sets the unit builder whose records and helpers the query reads.
 
 bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
-    return program_->effects_.withHost(*this).isEffectNode(graph, node);
+    return effects().withHost(*this).isEffectNode(graph, node);
 }
 
 bool Builder::writesOutsideAtLoad(DraftGraphBuilder *graph, node_handle_t node) const {
-    return program_->effects_.withHost(*this).writesOutsideAtLoad(graph, node);
+    return effects().withHost(*this).writesOutsideAtLoad(graph, node);
 }
 
 bool Builder::callIsChainStatement(node_handle_t node) {
-    return program_->effects_.withHost(*this).callIsChainStatement(currGraph_.get(), node);
+    return effects().withHost(*this).callIsChainStatement(currGraph_.get(), node);
 }
 
 bool Builder::writesForRegionOf(DraftGraphBuilder *graph, node_handle_t node) const {
-    return program_->effects_.withHost(*this).writesForRegionOf(graph, node);
+    return effects().withHost(*this).writesForRegionOf(graph, node);
 }
 
 std::optional<camel::core::sem::ResourceSignature> Builder::nodeReachOf(
     DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only, NodeOrdering *ordering,
     std::optional<draft_node_ref_t> regionOwner, bool withoutOpenCallback,
     const runtime::ResourceOwner *owner) const {
-    return program_->effects_.withHost(*this)
+    return effects()
+        .withHost(*this)
         .nodeReachOf(graph, only, ordering, regionOwner, withoutOpenCallback, owner);
 }
 
 void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {
-    program_->effects_.withHost(*this).resolveOpenReturnStream(graph);
+    effects().withHost(*this).resolveOpenReturnStream(graph);
 }
 
 void Builder::resolveOpenReturnMembers(const compile_graph_ptr_t &graph) {
@@ -2117,7 +2162,7 @@ void Builder::resolveOpenReturnMembers(const compile_graph_ptr_t &graph) {
 }
 
 void Builder::resolveRepetitionStreamResources(const compile_graph_ptr_t &graph, bool early) {
-    program_->effects_.withHost(*this).resolveRepetitionStreamResources(graph, early);
+    effects().withHost(*this).resolveRepetitionStreamResources(graph, early);
 }
 
 void Builder::writeRepetitionResultType(node_handle_t node, Type *type) {
@@ -2127,12 +2172,12 @@ void Builder::writeRepetitionResultType(node_handle_t node, Type *type) {
     if (type != nullptr && nodeTypeOf(node) != type) {
         setNodeType(node, type);
     }
-    program_->effects_.withHost(*this).settleRepetitionStreamNode(currGraph_, node, /*early=*/true);
+    effects().withHost(*this).settleRepetitionStreamNode(currGraph_, node, /*early=*/true);
 }
 
 bool Builder::recordResourceConflict(
     const camel::core::type::Type &left, const camel::core::type::Type &right) {
-    return program_->effects_.withHost(*this).recordResourceConflict(left, right);
+    return effects().withHost(*this).recordResourceConflict(left, right);
 }
 
 } // namespace camel::compile::gir
