@@ -6890,6 +6890,13 @@ bool Builder::declareUnitFromCatalogueFacts(
             module->name(),
             rows.size());
     }
+    // The unit's declarations are its record's facts: its declaration is a hit, and a hit writes
+    // no record. A unit the program never builds leaves the record that declared it untouched,
+    // full or not; a unit whose body the program later builds from its source is a miss at that
+    // build and writes the record then.
+    if (const auto found = program_->units_.find(module.get()); found != program_->units_.end()) {
+        program_->cacheUnits_[found->second.get()].declaredHit = true;
+    }
     return true;
 }
 
@@ -9770,7 +9777,14 @@ void Builder::writeUnitsToCache(
             continue;
         }
         auto &info = found->second;
-        if (info.hit || info.written) {
+        // Only a miss writes. A record that declared the unit is the unit's record and is not
+        // written again: a unit the program never built keeps the record that declared it as it
+        // stands, whatever that record carries, and a unit whose body the program built from its
+        // source is a miss at that build and writes the whole record there. A record that a
+        // declaration-only answer took is the whole of what its unit asks for (tags alone), so
+        // it is not written again either.
+        if (info.hit || info.written || info.declaredFromRecord ||
+            (info.declaredHit && !unit->built)) {
             continue;
         }
         // The entry module is never written, and its record is not built for the write either: no
@@ -9780,11 +9794,11 @@ void Builder::writeUnitsToCache(
             continue;
         }
         // A unit whose body the compiler built had its facts taken in buildFrom. A unit that was
-        // declared and never built in this program -- the ambient prelude, a module that is only
-        // declared -- is a record with no body segment: the facts it carries are the declared ones
-        // frozen at its declaration (templates, catalogue rows and the values its top graph
-        // built). finishUnitCache takes those facts as they are, and refuses the record when a
-        // declared graph has no built body to match it.
+        // declared from its source and never built in this program -- the ambient prelude, a
+        // module that is only declared -- is a record with no body segment: the facts it carries
+        // are the declared ones frozen at its declaration (templates, catalogue rows and the
+        // values its top graph built). finishUnitCache takes those facts as they are, and refuses
+        // the record when a declared graph has no built body to match it.
         if (!info.arrangementReady) {
             finishUnitCache(*unit);
             if (!info.arrangementReady) {

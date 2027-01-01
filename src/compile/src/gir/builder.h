@@ -7164,6 +7164,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
             // The module was declared from its record before its source was read: the record's
             // declarations are this unit's, and the read at its declaration has nothing to ask.
             bool declaredFromRecord = false;
+            // The module's declarations were rebuilt from the facts of its record's catalogue
+            // rows, its source never parsed as a whole: its declaration is a hit, and a hit
+            // writes nothing. A unit the program never builds keeps the record that declared it;
+            // one whose body the program builds from its source writes the record then.
+            bool declaredHit = false;
             // The module's declarations were rebuilt from its record's catalogue rows, its source
             // never parsed as a whole. A unit whose body the record carries the declaration stubs
             // of (the ambient prelude) is answered at its declaration from this: the rows are its
