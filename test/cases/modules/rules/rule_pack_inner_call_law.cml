@@ -1,0 +1,26 @@
+/**
+ * A pack written inside a call that is an operand of the rule's head (`graph.cn.md` 3.1): the
+ * head is `+`, the pack is spread in `h(...xs)`, a whole function call on the left of `+`. The
+ * run is that call's argument list -- `zero()` writes none, `one(5)` one and `three(1, 2, 3)`
+ * three -- so three instances of the one law match, one per run length, and `+ 1` becomes `+ 2`.
+ * The pack is not written in the `+`, so the commutative operator is no obstacle.
+ */
+
+import { Rule, rewrite, run } from rewrite
+
+rule bump_call::<...P>(...xs: ...P, h: (...P) => int) {
+    h(...xs) + 1 => static h(...xs) + 2
+}
+
+/// Applies the law to the target and reports how many rewrites it made; the program then runs.
+export func apply::<F>(f: F) => F! spelling sync {
+    return match f->run<[bump_call], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            println('rewrites', r.rewrites)
+            return r.result
+        }
+    }
+}

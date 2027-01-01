@@ -12,6 +12,7 @@
  */
 
 #include "camel/compile/gir/rule_templates.h"
+
 #include "camel/compile/gir/static_expand.h"
 
 #include "builder.h"
@@ -683,6 +684,25 @@ bool sameType(Type *left, Type *right) {
     return left == right || (left != nullptr && right != nullptr && left->equals(right));
 }
 
+/// The member types of a pack written at one node site: the site's argument list or tuple must be
+/// one the engine could read, and its types are cut at the fixed items the declaration writes
+/// before the spread and after it. A site whose node is none of the readable shapes, or too short
+/// for its fixed items, yields no members and no instance.
+bool siteMembers(
+    const RuleNodeSite &site, uint32_t before, uint32_t after, std::vector<Type *> &members) {
+    if (site.kind == 0 || site.operands.size() < static_cast<size_t>(before) + after) {
+        return false;
+    }
+    for (Type *operand : site.operands) {
+        if (operand == nullptr) {
+            return false;
+        }
+    }
+    const size_t run = site.operands.size() - before - after;
+    members.assign(site.operands.begin() + before, site.operands.begin() + before + run);
+    return true;
+}
+
 /// The node's type tuple candidates: the declared type parameters in their declaration order, with
 /// bound ones fixed and the rest chosen from the types the node itself has. The condition is asked
 /// at the compile-time level, so a tuple the law is not written for is not offered.
@@ -790,6 +810,49 @@ std::vector<std::vector<Type *>> nodeTypeTuples(
             }
         }
         bindings = std::move(trial);
+    } else {
+        // A pack parameter of the rule's own table (`...xs: ...P`) matches a run in the call or
+        // tuple the left side writes it in (graph.cn.md 3.1): the run is that list's own arguments
+        // or members, cut at the fixed items the declaration writes before and after the spread --
+        // not at the rule's other parameters (`h(...xs) + 1` takes the run from the arguments of
+        // the `h` call at operand 0, `(a, ...xs)` from the tuple's members). A pack the left side
+        // declares but spreads nowhere is the empty run. A pack written deeper than one operand of
+        // the root offers no instance here, so no matcher can claim it.
+        size_t packAt = lhs.normTypesCount();
+        for (size_t i = 0; i < lhs.normTypesCount(); ++i) {
+            if (camel::core::type::TypeCallType::isExpand(lhs.normTypeAt(i))) {
+                packAt = i;
+                break;
+            }
+        }
+        if (packAt != lhs.normTypesCount()) {
+            std::vector<Type *> members;
+            if (head.packSiteArity != 0) {
+                const RuleNodeSite *site = nullptr;
+                if (head.packSitePath.empty()) {
+                    site = &node.root;
+                } else if (
+                    head.packSitePath.size() == 1 && head.packSitePath[0] < node.sites.size()) {
+                    site = &node.sites[head.packSitePath[0]];
+                }
+                if (site == nullptr ||
+                    !siteMembers(*site, head.packSiteBefore, head.packSiteAfter, members)) {
+                    return {};
+                }
+            }
+            std::vector<std::string> packNames;
+            camel::core::type::collectTypeVars(lhs.normTypeAt(packAt), packNames);
+            Type *packType = camel::core::type::TypeCallType::makePack(members);
+            for (const std::string &packName : packNames) {
+                if (std::find(entry.typeParams.begin(), entry.typeParams.end(), packName) ==
+                    entry.typeParams.end()) {
+                    continue;
+                }
+                if (camel::core::type::findTypeBinding(bindings, packName) == nullptr) {
+                    bindings.emplace_back(packName, packType);
+                }
+            }
+        }
     }
 
     std::vector<std::vector<Type *>> choices;

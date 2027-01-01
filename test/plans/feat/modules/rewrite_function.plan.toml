@@ -27,6 +27,32 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_exact = "[6, 8, 10, 12, 14, 16, 18, 20]\n"
 
 [[tests]]
+name = "rewrite_function.action_applies_another_set"
+desc = "Two `each` rounds run at once: one worker's action rule applies another rule set from its block while the other worker applies that set to a function of its own. Every round answers the value the block read from its nested application; nvm, fvm, jit and prl agree."
+case = "../../../cases/modules/rewrite_function/action_applies_another_set.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "[5, 17, 5, 17, 5, 17, 5, 17]\n"
+
+[[tests]]
+name = "rewrite_function.action_each_reapplies"
+desc = "An action block's `each` re-applies a rule set on each of its four rounds while a second worker applies that set at the same time. The block uses the rounds' answers; nvm, fvm, jit and prl agree."
+case = "../../../cases/modules/rewrite_function/action_each_reapplies.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "[9, 17, 9, 17, 9, 17, 9, 17]\n"
+
+[[tests]]
+name = "rewrite_function.mutual_rule_actions_refused"
+desc = "Two action rules whose blocks apply each other's rule set are refused before the run: the module cycle rule names the rule value that closes the cycle."
+case = "../../../cases/modules/rewrite_function/mutual_rule_actions_refused.cml"
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ModuleValueCycle"
+expect_output_contains = ["The value 'b_rule' depends on itself", "-> a_rule", "-> helper_b"]
+
+[[tests]]
 name = "rewrite_function.pipeline_pass"
 desc = "A pass of the rules library runs on the root function of the program on the pipeline: `(x + 0) * 1` in a function is its argument."
 case = "../../../cases/modules/rewrite_function/simp_target.cml"

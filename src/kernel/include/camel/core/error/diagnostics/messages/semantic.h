@@ -594,6 +594,8 @@ enum class SemanticDiag : uint32_t {
     RuleConstPackParam = 0x00025A,
     /// A rule declares a pack parameter on a commutative operator: its operands are a multiset with no order for a run to match.
     RulePackOnCommutativeOperator = 0x00025B,
+    /// A rule's function parameter writes more than one pack in its parameter list: the arguments it takes have no one place to split.
+    RuleFunctionPackCount = 0x00025C,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.

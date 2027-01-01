@@ -247,6 +247,18 @@ struct GenericRuleHead {
     uint32_t arity    = 0;
     bool operatorHead = false;
     std::vector<std::string> operatorUris;
+    /// Where the left side writes a pack's spread (`graph.cn.md` 3.1), as syntax read it: the
+    /// operand/argument path from the root down to the call or tuple that holds it (empty for the
+    /// root), how many fixed arguments/members that list writes before and after the spread,
+    /// whether the site is a tuple, and the operators its head names (empty for a call of a
+    /// function). A pack the left side never spreads is the empty run: everything is empty.
+    std::vector<uint32_t> packSitePath;
+    uint32_t packSiteArity  = 0;
+    uint32_t packSiteBefore = 0;
+    uint32_t packSiteAfter  = 0;
+    bool packSiteTuple      = false;
+    bool packSiteToken      = false;
+    std::vector<std::string> packSiteOperatorUris;
 };
 
 /// The templates of one rule: the declaration a program instantiates. The instances a program
@@ -464,10 +476,23 @@ bool ruleHead(camel::core::context::Context &context, uint64_t ruleId, GenericRu
 /// node. A node's operands and result are the types its matched subexpressions have; a call to a
 /// rule parameter has the parameter's function type at the operand positions, so the parameter's
 /// signature is how a law over `fold` or `unfold` reads a node.
+struct RuleNodeSite {
+    /// How the node is written: 0 = other/unknown, 1 = call or function (arguments), 2 = aggregate
+    /// construction (tuple, members without the template), 3 = operator (operands).
+    uint8_t kind = 0;
+    std::string operatorUri;
+    std::vector<camel::core::type::Type *> operands;
+};
 struct RuleNodeTypes {
     camel::core::type::Type *result = nullptr;
     std::vector<camel::core::type::Type *> operands;
     camel::core::type::Type *callee = nullptr;
+    /// The root node's own shape and the shape of each operand (`sites` follows `operands`), so a
+    /// pack written in an argument list or tuple reads that list's actual members (`graph.cn.md`
+    /// 3.1): `h(...xs) + 1` takes the run from the arguments of the `h` call at operand 0, and
+    /// `(a, ...xs)` from the tuple's members.
+    RuleNodeSite root;
+    std::vector<RuleNodeSite> sites;
 };
 
 /// The type tuples at which the generic rule `ruleId` can be instantiated at a node with `node`'s

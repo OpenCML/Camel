@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-396 diagnostics: 370 errors, 26 warnings. 15 carry a machine-applicable edit, 381 say why they carry none.
+397 diagnostics: 371 errors, 26 warnings. 15 carry a machine-applicable edit, 382 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -336,6 +336,7 @@ prints one entry.
 | `0x03000259` | [SemanticDiag::RulePackTypeNotParameter](#rulepacktypenotparameter) | Error | no |
 | `0x0300025A` | [SemanticDiag::RuleConstPackParam](#ruleconstpackparam) | Error | no |
 | `0x0300025B` | [SemanticDiag::RulePackOnCommutativeOperator](#rulepackoncommutativeoperator) | Error | no |
+| `0x0300025C` | [SemanticDiag::RuleFunctionPackCount](#rulefunctionpackcount) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10963,11 +10964,39 @@ The rule '{0}' declares a pack parameter on the operator '{1}', which is commuta
 The operands of a commutative operator are matched as a multiset, with no order to read a run of them against (`graph.cn.md` 3.1, `rules.cn.md` section 2). A pack's fixed arguments before and after it, and the tuple the condition and right side read, need the order the arguments are written in; a rule for a commutative operator writes its operands as fixed parameters. To match a run of a call's arguments, write the rule on a call head (`h(...xs)`) instead.
 ```
 
-**Example** (`test/cases/modules/rules/err_rule_pack_commutative.cml`, run as `camel test/cases/modules/rules/err_rule_pack_commutative.cml`)
+**Example** (`test/cases/modules/rules/err_rule_pack_commutative_call.cml`, run as `camel test/cases/modules/rules/err_rule_pack_commutative_call.cml`)
 
 ```camel
-rule add_with_pack::<...P>(x: int, y: int, ...xs: ...P) when len(xs) == 0 {
-    x + y => x
+rule add_call_with_pack::<...P>(x: int, ...xs: ...P) {
+    __add__(x, ...xs) => x
+}
+```
+
+### RuleFunctionPackCount
+
+`0x0300025C` · Error · `SemanticDiag::RuleFunctionPackCount`
+
+**Fix**
+
+None: choice: which run the pack is, and where the fixed parameters go around it, is the writer's
+
+**Message**
+
+```text
+The function parameter '{0}' of the rule '{1}' writes more than one pack in its parameter list: the arguments it takes have no one place to split.
+```
+
+**Help**
+
+```text
+A function parameter that matches a run of arguments (`h: (...P) => R`) takes one pack, with the fixed parameters before and after it saying where the run begins and ends (`graph.cn.md` 3.1, `rules.cn.md` section 2). Two packs in its parameter list leave the split between their runs open; write one pack, or a function type whose parameters are all fixed.
+```
+
+**Example** (`test/cases/modules/rules/err_rule_pack_function_two.cml`, run as `camel test/cases/modules/rules/err_rule_pack_function_two.cml`)
+
+```camel
+rule two_packs_in_function::<...P, ...Q, R>(...xs: ...P, h: (...P, ...Q) => R) {
+    h(...xs) => static h(...xs)
 }
 ```
 
