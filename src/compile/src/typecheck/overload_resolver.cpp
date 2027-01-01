@@ -168,6 +168,33 @@ bool functionTypeFillsDefaults(
     return fillsDefaults(signature, bound, expected, hasDefault, fills, refusal);
 }
 
+/// An array parameter whose element the declaration leaves to a type variable takes a range
+/// written in its position. The range's array stands in for the argument while the type
+/// variables are bound and while the parameter is checked (an array of unknown size, the array
+/// the range answers with, design principles 7.4); a fixed length, a fixed rank or another
+/// element type is a different entrance and not this one. The resolver's entering check and the
+/// graph builder's operator call ask this one rule.
+bool rangeEntersArray(
+    camel::core::type::Type *param, camel::core::type::Type *value,
+    camel::core::type::Type *rangeValue, camel::core::type::Type *rangeArray) {
+    if (param == nullptr || value == nullptr || rangeValue == nullptr || rangeArray == nullptr ||
+        param->code() != camel::core::type::TypeCode::Array || !value->equals(rangeValue)) {
+        return false;
+    }
+    if (param->assignableFrom(rangeArray)) {
+        return true;
+    }
+    const auto *array = dynamic_cast<const camel::core::type::ArrayType *>(param);
+    if (array == nullptr || array->anyRank() || array->rank() > 1) {
+        return false;
+    }
+    if (array->rank() == 1 && !array->extents().front().isUnknown()) {
+        return false;
+    }
+    camel::core::type::Type *element = array->elemType();
+    return element != nullptr && element->code() == camel::core::type::TypeCode::TypeVar;
+}
+
 namespace {
 
 namespace sem = camel::core::sem;
@@ -844,30 +871,6 @@ bool argumentFitsParameter(
         }
     }
     return evidence.compositeEnters && evidence.compositeEnters(parameter, arg.type);
-}
-
-/// An array parameter whose element the declaration leaves to a type variable takes a range
-/// written in its position. The range's array stands in for the argument while the type
-/// variables are bound and while the parameter is checked (an array of unknown size, the array
-/// the range answers with, design principles 7.4); a fixed length, a fixed rank or another
-/// element type is a different entrance and not this one.
-bool rangeEntersArray(Type *param, Type *value, Type *rangeValue, Type *rangeArray) {
-    if (param == nullptr || value == nullptr || rangeValue == nullptr || rangeArray == nullptr ||
-        param->code() != TypeCode::Array || !value->equals(rangeValue)) {
-        return false;
-    }
-    if (param->assignableFrom(rangeArray)) {
-        return true;
-    }
-    const auto *array = dynamic_cast<const camel::core::type::ArrayType *>(param);
-    if (array == nullptr || array->anyRank() || array->rank() > 1) {
-        return false;
-    }
-    if (array->rank() == 1 && !array->extents().front().isUnknown()) {
-        return false;
-    }
-    Type *element = array->elemType();
-    return element != nullptr && element->code() == TypeCode::TypeVar;
 }
 
 /// Whether the lambda writes its exit type. The type a lambda declares is its own: an exit it

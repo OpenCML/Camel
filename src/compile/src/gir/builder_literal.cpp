@@ -33,6 +33,7 @@
 #include "camel/utils/type.h"
 #include "core/module/entity_internal.h"
 #include "typecheck/generics.h"
+#include "typecheck/overload_resolver.h"
 
 #include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/operator_traits.h"
@@ -262,34 +263,13 @@ Type *Builder::rangeArrayType() {
 
 bool Builder::rangeEntersArray(Type *param, Type *value) {
     if (param == nullptr || value == nullptr || param->code() != TypeCode::Array) {
+        // A position that is not an array does not read the range conversion, whose two types
+        // the rule below asks for.
         return false;
     }
-    Type *rangeValue = rangeValueType();
-    Type *rangeArray = rangeArrayType();
-    if (rangeValue == nullptr || rangeArray == nullptr || !value->equals(rangeValue)) {
-        return false;
-    }
-    if (param->assignableFrom(rangeArray)) {
-        return true;
-    }
-    // `xs: T[]` -- an array whose element the declaration leaves to a type variable -- writes the
-    // same position: the length is unknown as the range's array has no stated one either, so the
-    // variable binds to the element the range's array has. Only that shape: a length or a rank the
-    // parameter fixes (`T[3]`, `T[..]`) is a different entrance, and another element type
-    // (`f32[]`) is the refusal the position states.
-    const auto *array = tt::as_ptr<const ArrayType>(param);
-    if (array == nullptr || array->anyRank() || array->rank() > 1) {
-        return false;
-    }
-    if (array->rank() == 1 && !array->extents().front().isUnknown()) {
-        return false;
-    }
-    Type *element = array->elemType();
-    // The variable takes the element the range's array has. An array of a type that is not fixed
-    // by the declaration is what this entrance is about; a variable the call binds elsewhere to a
-    // type the range's array does not have is refused when each argument is held to its parameter,
-    // not here, because the two readings of one variable are one question.
-    return element != nullptr && element->code() == TypeCode::TypeVar;
+    // The entrance itself is the resolver's one rule (typecheck::rangeEntersArray); the builder
+    // reads the conversion's two types and asks it.
+    return typecheck::rangeEntersArray(param, value, rangeValueType(), rangeArrayType());
 }
 
 node_handle_t Builder::rangeArrayNode(node_handle_t node, const GCT::node_ptr_t &origin) {
