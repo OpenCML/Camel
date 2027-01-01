@@ -1049,3 +1049,8 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - 1368（1269 收拢）排 1361 后（exec-unify）；1367 lane-fmt（1235 S5 第一笔在跑，随后接）；1347 四函数挪小头（184 三(b)）按「C 后新单元、独自一枝」（stream-s3-fuse）。
 
 ## 2026-12-31T22:50+08:00 关卡 C-1216-1280（baa00ae092）：随批十三落 T13（7c3b5de1cb）；split 循环梯度按线性半切（6 条慢红），-Changed NEW 0；跟进项（`liftedFromRecursion` 不看 lineage、`split.cpp:5100/:4922` 合一、线性半空拒）新卡 1373。
+### C-1216-1362 交回收下（lane-tools-cleanup，2027-01-01 17:35）
+- 枝 `lane/C-1216-1362-hessian-abort`，尖 `5d8aa88f81`（底 T15 `d8b95a32e3`），树净。
+- 根因/修：prl 两工作线程为同一规则在两程序初次要实例，`instanceAt` 无锁、模板记忆两边共享同一批编译边图，两个 `publish` 并发编码同一草稿互读对方写的被调图号 → mode A `graph_encode.cpp(607)` `difference.empty()` SIGABRT 134 / mode B emit `PassInternalError`。修：每上下文 recursive_mutex 序列化 `instanceAt`（嵌套重入、等待 `BlockingWaitScope`）+ `instances` vector→deque 稳定指针 + 同锁查表/deferred；`docs/internals/transforms-tiles.cn.md` 补一句。探针已撤。
+- 读数（T15）：`-Changed`（`-ChangedBase T15`，run 20270101_164620_38288_k6l8）6472=6457/3/12、`[NEW] 0`（3 红旧已知）；hessian 四后端 4/4 PASS；点名 compositions 38=26/0/12；AST/process-traces exit 0；guards/doc-links/commit-traces 0；merge-tree 对 T15 rc=0 树 `0616ccfb7c`。修前干净 T `c0871dba7e` 12 次 4 红；修父 `a43859674f` 12 次 2 红；修尖 `079493b39b` 16/16 绿；T15 尖 r17/r18 绿，r19/r20 等 test slot（后补）。
+- 进批十四；车道转 C-1216-1349（慢层红 triage），1364 等 1370。

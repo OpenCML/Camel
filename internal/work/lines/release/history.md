@@ -505,3 +505,7 @@
 - **根因（决策者读到的）**：`builder_rule.cpp` 的 `packExpandedOwnParams`（1337 引入）：pair 还挂在 `written` 上就 `*list << pair`（约 891 行），包那支又 `*expanded << pair->at(0)`（约 899 行），同一节点两个父亲。`tree.h` 约定先 `takeAt` 再挂（同文件 637/753/798 行写法）。
 - **改法**：循环改 `while (!written->empty())`，每次 `written->takeAt(0)`；包支用 `pair->takeAt(0)`（名字、记号范围先读再取）；顺手查本文件其余 `<< …->at(` 是否同写法。**Release 也悄悄改父指针，算 Release 缺陷**。
 - **验收**：含规则模块在 Debug 下编过；加一条 Debug 计数例。卡 1390 已改短卡面。1390 仍归 lane-pack-params（1353 交回后先做，先于 1371）。
+## 2027-01-01T17:45+08:00 1362 交回收下（进批十四）；D-0101-9 已转 pack-params；431 读过 plan、在 checks
+- **1362**（lane-tools-cleanup）交回收下：尖 `5d8aa88f81`（T15），`-Changed` 6472=6457/3/12 NEW 0、hessian 4/4、compositions 38=26/0/12、AST/traces/guards 0、merge-tree rc=0；r19/r20 等 slot 后补。进批十四；车道转 1349（慢层红 triage：consistency.runner/runner.backend_matrix；再 1350、1310–1313、1287、1299）。
+- **1390**：D-0101-9 已转 lane-pack-params（`packExpandedOwnParams` 先 takeAt 再挂、包支 takeAt(0)、查同文件 `<< …->at(`；Release 也算缺陷；验收含 rule 模块 Debug 编过 + 一条 Debug 计数例）。卡面 `aad49e0fe5`；history 记根因 `a90d553da7`。
+- **431**（钉 `7f5aa30fef`）：fast 层读完（plan 完成、summary 已定）、进入 checks/gpu 观测；develop 仍 `9da9f85ca2`。
