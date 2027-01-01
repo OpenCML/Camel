@@ -7447,14 +7447,11 @@ std::optional<bool> JvpLift::liftOper(
                             }
                             return false;
                         }
-                        rt::ProgramHold forwardProgram = stageSplitPullback(*context, split);
-                        if (!forwardProgram) {
+                        StagedSplit staged = stageSplitPullback(*context, split);
+                        if (!staged.program) {
                             return false;
                         }
-                        rt::GCGraph *forward = forwardProgram->graph(split.forward->id());
-                        if (forward == nullptr) {
-                            forward = split.forward;
-                        }
+                        rt::GCGraph *forward = staged.forward;
                         if (forward == nullptr ||
                             forward->view().ports(camel::graph::PortGroup::Capture).size() !=
                                 forwardCaptures) {
@@ -7470,7 +7467,7 @@ std::optional<bool> JvpLift::liftOper(
                             forward,
                             forwardClosure,
                             mm::autoSpace(),
-                            forwardProgram->enclosingTable(forward));
+                            staged.program->enclosingTable(forward));
                         // The caller's lifted binding closes the forward over the captures **and
                         // their directions** (`liftedCaptureLayoutOf`), so the forward is lifted
                         // with its captures moving whenever the closure this cut's forward
@@ -7503,7 +7500,7 @@ std::optional<bool> JvpLift::liftOper(
                         for (const rt::ProgramHold &nested : split.nestedPrograms) {
                             group.adopt(*nested);
                         }
-                        group.adopt(*forwardProgram);
+                        group.adopt(*staged.program);
                         group.adopt(*liftedForward.program);
                         // A lift of a closure with moving captures answers a layer whose exit calls
                         // the lifted member through a bind of the captures and their directions.
@@ -10317,6 +10314,17 @@ bool liftGraph(
             owner != nullptr) {
             ownProgram = owner;
         }
+    }
+    // The graph being lifted is a code its value names the program of (`ownProgram`); the lift
+    // reads the code's references in that program, so the lift's own program takes what that
+    // program made. A lift names its primal only by id (`addLineageRef(source)`), and the primal --
+    // a staged forward's transpose, a rule instance, a function value the stage made -- is a graph
+    // of that program: without the take the lifted member would be a graph whose primal its
+    // program does not hold, and the cut that reads the lifted member would read a function value
+    // whose closure it cannot follow. Only a program other than the lift's own has anything to
+    // add; the take is by identity, so the nested lifts of one code add it once.
+    if (ownProgram != state.program()) {
+        state.group.adopt(*ownProgram);
     }
     // A closure the lift is made over with flattened captures (`FlattenedClosure`) is lifted as its
     // code stands: a rewrite of the body (an inlined answer, a loop form) changes which ports the

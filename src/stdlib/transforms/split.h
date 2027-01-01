@@ -335,9 +335,15 @@ struct SplitGraph {
 camel::core::type::FunctionType *
 reverseCutType(camel::core::type::FunctionType *forward, camel::core::type::FunctionType *backward);
 
+/// The program the reverse cut committed and the forward half the caller hands out in it: the
+/// version the program holds, not the graph the split build started from.
+struct StagedSplit {
+    camel::runtime::ProgramHold program;
+    camel::runtime::GCGraph *forward = nullptr;
+};
+
 /// Stage the reverse graph and bind it at each invocation of the forward graph.
-camel::runtime::ProgramHold
-stageSplitPullback(camel::core::context::Context &context, const SplitGraph &built);
+StagedSplit stageSplitPullback(camel::core::context::Context &context, const SplitGraph &built);
 
 /// Builds the two graphs of `split(f)` and prints what it built. `f`'s graph is read, never
 /// changed. `origin` is the function value whose closure holds the graphs the build reads and names

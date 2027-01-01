@@ -1135,16 +1135,21 @@ bool readFunctionAnswer(
     }
     const auto &bound         = *resolved.bound;
     const rt::GCGraph *target = program != nullptr ? program->graph(bound.target) : nullptr;
-    // The code the lifted graph was made from lives in the program the lift read it from, which is
-    // not the program the lifted value names. The lifted graph's own reference table holds it when
-    // the lift names it; a lift that read the code's body into its own graph names it nowhere, and
-    // then the published programs are asked for the identity the lineage states.
+    // The primal is a graph of the program the cut reads once that program takes what the program
+    // that made the lifted value made (`buildSplitGraph`): the cut asks that program first. A lift
+    // whose primal the program does not hold names it in the lifted graph's own reference table;
+    // the published programs are asked last for the identity the lineage states.
     const rt::GCGraph *primal = nullptr;
     if (target != nullptr && rt::isValid(target->lineage())) {
+        if (program != nullptr) {
+            primal = program->graph(target->lineage());
+        }
         for (rt::GCGraph *candidate : target->refs()) {
+            if (primal != nullptr) {
+                break;
+            }
             if (candidate != nullptr && candidate->id() == target->lineage()) {
                 primal = candidate;
-                break;
             }
         }
         if (primal == nullptr && context != nullptr) {
@@ -8128,12 +8133,22 @@ SplitGraph buildSplitGraph(
     if (function == nullptr || function->graph() == nullptr) {
         return SplitGraph{};
     }
-    camel::runtime::GraphDraftGroup closure(
-        context,
-        function,
+    const camel::runtime::Program *const codeProgram =
         camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
             *function->graph(),
-            function->envTable()));
+            function->envTable());
+    camel::runtime::GraphDraftGroup closure(context, function, codeProgram);
+    // The cut reads the closure of the value it cuts; a code a transform made says in its value's
+    // environment tables which program made it. What that program made travels with the value, so
+    // the cut's program takes it here: a lift names its primal only by id (`jvp.cpp`, the lift of
+    // the code a captured value names), and a staged forward and the transpose its pullback was
+    // staged from are no module-table entries for the closure walk to reach, so the cut would
+    // otherwise read the lifted member without the function value whose closure it names
+    // (`readFunctionAnswer` asks this program for the primal). Only a program that made the code
+    // carries it: a program that merely holds the code made nothing to take.
+    if (codeProgram != nullptr && codeProgram->owns(function->graph()->id())) {
+        closure.adopt(*codeProgram);
+    }
     // A lifted layer is cut with the layer inlined down to the lifted graph it calls; the internal
     // build reads the layer by its structure (`layerToInline`) and does the splice. This is the
     // **external** cut: `split`/`split_transpose` of a bound lifted value, whose
