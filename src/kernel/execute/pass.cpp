@@ -2317,6 +2317,32 @@ std::string introducedGraphsViolation(
     return text;
 }
 
+/// Where the effect-containment answers of pass boundaries are kept. The key is what an answer
+/// depends on and nothing else: the content of the graph and of every graph it reaches, by
+/// `closureRevision` (the graph's own revision and the ids and revisions of every graph its
+/// references and calls reach). A graph a pass did not change, and none of whose reachable graphs
+/// changed, has the key it had at the boundary that answered it and is not asked again; a graph
+/// whose body changed, and a caller of a graph whose content changed, has a new key and is asked.
+/// The footprints the answers read are kept under the same key, so a graph's footprint is measured
+/// once and reused by every call site that reaches it and by every later boundary while its
+/// content stays. Nothing is stored under a graph the program does not hold (a draft, a graph of
+/// another program): its key is 0 and it is asked every time.
+struct ContainmentAnswers {
+    std::unordered_set<uint64_t> answered;
+    std::unordered_map<uint64_t, camel::runtime::GraphFootprint> footprints;
+};
+
+/// The answers of the calling thread: an answer is a function of content, so the answer a thread
+/// already computed for a closure is the answer any later boundary in that thread would compute.
+/// The cache is dropped whole when it has grown past what a run needs; the next boundary asks
+/// again, and nothing it says is different.
+ContainmentAnswers &containmentAnswers() {
+    thread_local ContainmentAnswers answers;
+    return answers;
+}
+
+constexpr size_t kContainmentAnswersCap = size_t(1) << 15;
+
 /// Every generic pass, including a registered nested pass, checks operator ports, entry/exit
 /// and effect credentials. The comparative resource-support and matched-order predicates run
 /// only when selected: by the optimizer's internal checks or graph::check_pass_boundary.
@@ -2327,6 +2353,11 @@ std::string introducedGraphsViolation(
 /// A pass written in Camel is asked it like any other: the graph module's edits can splice a node
 /// that carries an access (`inline`), and the program a pass returns may hold graphs no commit
 /// read. Order completeness is the other item of 4.1 and is not at the boundary yet.
+///
+/// The ask is of the graphs whose content is new since an earlier boundary answered it: an
+/// unchanged graph's answer is carried by `ContainmentAnswers`, whose key is the graph and the
+/// content it reaches, so a changed callee re-asks its callers. A pass that changed no graph asks
+/// nothing, and a graph answered once is measured once however many call sites reach it.
 ///
 /// Returns true when it refused: the diagnostic is recorded, and the caller fails the run.
 bool passBoundaryViolation(
@@ -2415,35 +2446,102 @@ bool passBoundaryViolation(
     // unknown` component is a refusal, not a decline -- the run stops on it -- and it is still
     // printed so that a refused run's summary says how many such readings the refusal was
     // about.
+    //
+    // The ask is made of each graph once per content version: an answer already given for the
+    // graph's closure (`ContainmentAnswers`) is the answer this boundary would give, so the graph
+    // is skipped, and when every graph has one the boundary asks nothing at all. A graph
+    // measured here caches the footprint of every graph the walk measured under that graph's
+    // closure key as well: a graph reached by many call sites, or by a caller that changed while
+    // it did not, is walked once.
+    const std::vector<camel::runtime::GCGraph *> graphs = program.graphs();
+    ContainmentAnswers &answers                         = containmentAnswers();
+    if (answers.answered.size() + answers.footprints.size() > kContainmentAnswersCap) {
+        answers.answered.clear();
+        answers.footprints.clear();
+    }
+    // Only a graph this program holds has a content version an answer can be kept under; a draft
+    // or a graph of another program is asked every time.
+    std::unordered_map<const camel::graph::Graph *, camel::runtime::GCGraph *> held;
+    held.reserve(graphs.size());
+    for (camel::runtime::GCGraph *graph : graphs) {
+        if (graph != nullptr) {
+            held.emplace(graph, graph);
+        }
+    }
+    std::unordered_map<const camel::graph::Graph *, uint64_t> keys;
+    const auto closureKey = [&](const camel::graph::Graph &graph) -> uint64_t {
+        if (const auto known = keys.find(&graph); known != keys.end()) {
+            return known->second;
+        }
+        const auto root = held.find(&graph);
+        const uint64_t key =
+            root == held.end() ? 0 : camel::runtime::closureRevision(program, root->second);
+        keys.emplace(&graph, key);
+        return key;
+    };
+    camel::runtime::ResourceOwner owner = camel::runtime::frozenResourceOwner(program);
+    owner.cachedFootprint =
+        [&](const camel::graph::Graph &graph) -> std::optional<camel::runtime::GraphFootprint> {
+        const uint64_t key = closureKey(graph);
+        if (key == 0) {
+            return std::nullopt;
+        }
+        if (const auto kept = answers.footprints.find(key); kept != answers.footprints.end()) {
+            return kept->second;
+        }
+        return std::nullopt;
+    };
+    owner.cacheFootprint = [&](const camel::graph::Graph &graph,
+                               camel::runtime::GraphFootprint footprint) {
+        const uint64_t key = closureKey(graph);
+        if (key != 0) {
+            answers.footprints.emplace(key, std::move(footprint));
+        }
+    };
     camel::runtime::EffectContainmentReport report;
     const camel::runtime::GCGraph *refused = nullptr;
     std::optional<camel::runtime::EffectContainment> containment;
-    const camel::runtime::ResourceOwner owner = camel::runtime::frozenResourceOwner(program);
-    for (const camel::runtime::GCGraph *graph : program.graphs()) {
+    bool asked = false;
+    for (camel::runtime::GCGraph *graph : graphs) {
         if (graph == nullptr) {
             continue;
         }
+        const uint64_t key = closureKey(*graph);
+        if (key != 0 && answers.answered.contains(key)) {
+            continue;
+        }
+        asked      = true;
         auto found = camel::runtime::effectContainmentViolation(owner, *graph, &report);
-        if (found.has_value() && !containment.has_value()) {
+        if (!found.has_value()) {
+            if (key != 0) {
+                answers.answered.insert(key);
+            }
+            continue;
+        }
+        if (!containment.has_value()) {
             refused     = graph;
             containment = std::move(found);
         }
     }
     // A reading of the effect-containment summary, on the run's tracing channel
     // (`--trace effects`) and not on a log scope: one kind of reading, one way to ask for it.
-    // The text is that of a log line, down to the trailing newline.
-    camel::core::trace(camel::core::TraceArea::Effects) << std::format(
-        "run | passes | effect containment: checked {} call site(s), declined {} reading(s) "
-        "(any unknown {} / any object {} / any handle {} / variable cell {} / unresolved {} / "
-        "other {})\n",
-        report.checked,
-        report.declined(),
-        report.anyUnknown,
-        report.anyObject,
-        report.anyHandle,
-        report.variableCell,
-        report.unresolved,
-        report.other);
+    // The counts are of the graphs this boundary asked; a boundary that found every graph
+    // answered asked nothing and says nothing. The text is that of a log line, down to the
+    // trailing newline.
+    if (asked) {
+        camel::core::trace(camel::core::TraceArea::Effects) << std::format(
+            "run | passes | effect containment: checked {} call site(s), declined {} reading(s) "
+            "(any unknown {} / any object {} / any handle {} / variable cell {} / unresolved {} / "
+            "other {})\n",
+            report.checked,
+            report.declined(),
+            report.anyUnknown,
+            report.anyObject,
+            report.anyHandle,
+            report.variableCell,
+            report.unresolved,
+            report.other);
+    }
     if (containment.has_value()) {
         ctx->rtmDiags()
             ->of(RuntimeDiag::PassEffectContainment)

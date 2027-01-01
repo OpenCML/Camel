@@ -28,13 +28,16 @@
 //     (`perf_fib_smoke.opt_twice`, the red entry). The share of the red entry's CPU that the two
 //     optimizer passes take is a ratio inside one run, so the host's load hits both sides alike --
 //     which is why a share is read and an absolute wall is not.
-//   * `--trace effects` and `-vv` count **how many times** the whole-program checks are asked in
-//     one `std::opt` run: one `effect containment: checked N call site(s)` line per pass-boundary
-//     question (`src/kernel/execute/pass.cpp#passBoundaryViolation`, asked per rewrite session by
-//     `src/stdlib/std/cxx/opt/inline/engine.cpp`) and one `boundary asked after session`
-//     line per session the engine completed. A count is not a duration, but it is what turns "the
-//     check is 30% of the pass" into "the check is asked N times per pass over the whole program",
-//     and it is independent of the host.
+//   * `--trace effects` and `-vv` count **how many times** the containment check is asked in one
+//     `std::opt` run: one `effect containment: checked N call site(s)` line per pass-boundary
+//     question that asked (`src/kernel/execute/pass.cpp#passBoundaryViolation`, asked per rewrite
+//     session by `src/stdlib/std/cxx/opt/inline/engine.cpp`), with N the call sites of the graphs
+//     whose content that boundary asked, and one `boundary asked after session` line per session
+//     the engine completed. The boundary asks a graph once per content version and skips one an
+//     earlier boundary answered, so a session that changed one graph asks one graph and the
+//     counts say how much of each session's graph content was new. A count is not a duration,
+//     but it is what turns "the check is 30% of the pass" into "the check asked N call sites
+//     over the pass", and it is independent of the host.
 //
 // The tool judges nothing: it prints the reading and exits 1, the way the fixtures under
 // `test/tools/selftest/` do. `test/tools/opt-cost/measure.plan.toml` is the entry an explicit
