@@ -5,12 +5,6 @@ done = "known_fail 行删净；pair 四后端按规格绿；-Changed 快层对�
 after = ["C-1216-1123"]
 
 [[card]]
-id = "C-1216-1197"
-do = "规则 when 谓词体里的泛型待解析名（如 `abs`/`trunc`）在 rules::simplify 建库解析时不走 ensurePending：已读入 math 的找得到、没读过的 Unresolved（rules.cml:212；`--no-cache`/仅 nvm 过）；查该解析点与 exportAnswer/importedEntity hook 的差别并修或按规格给出不该如此。"
-done = "该解析点走 ensurePending 或按规格给拒；rules 库热跑（默认后端、有缓存）不因 abs/trunc Unresolved；四后端绿；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-after = ["C-1216-1128"]
-
-[[card]]
 id = "C-1216-1225"
 do = "1177 合入与 grad 切库版（甲）的前置：嵌套 grad 捕获变量 x 的切向（d 恒 = ∂inner/∂y，缺 x·∂v/∂x；7 变体表在 1177 交回；主线现为拒绝）。修法：捕获与参数同一件事，内层 cut 的 lin 对会变的捕获也收切向、捕获表与参数表同路，不为嵌套另开分支；1196 同处并着修。"
 done = "7 变体全对（期望 d = x·∂v/∂x + v：2、3、4、2、3、2、2）且四后端一致；-Changed NEW 0；树净。"
@@ -61,11 +55,6 @@ do = "daily-all 12-30（84e3abcefc）新慢层红：smoke.core 的 gir.gir_snaps
 done = "仍红→根因+修好；转绿→读数+关闭理由。"
 
 [[card]]
-id = "C-1216-1322"
-do = "delivering stateTuple 且 body 结果是 if/分支时 plan_refs 报 make into full slot（p_h1 at 23；运行时正确；旧 install 同样）：merge 处 arm 段先 Move(arm→home) 后 round-end Make(home)。查 plan 行生成/检查器期望，同形例过检。"
-done = "同形例 plan_refs 过检且运行时不变（(xx,1) 等）；规则 29/30；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1327"
 do = "1269 余步：lift 追值到码——g 作 helper 参数、if 两臂合流、元组成员取出三形，调用处看得到代码时算出导数值（2.0）；摘三例 guard known_fail（4 后端）；代码真不可知仍按名拒（含 jvp/transpose 直接传闭包被求值值者，现抛 PassInternalError）；guard_vjp_pullback（切分时回传函数成形参端口）。"
 done = "grad_helper/branch_arms/tuple_member 四后端算出 2.0；三例 known_fail 摘除；不可知仍按名拒；规则 29/30；-Changed 对届时表 NEW 0；树净/底/尖/merge-tree。"
@@ -94,16 +83,6 @@ done = "先在届时尖/develop 慢层点名重跑验是否仍红；仍红→定
 id = "C-1216-1355"
 do = "泛型 helper 类型参数在第二位（如 fill_rows::<T>(shape:int[], value:T[])）时 T 实例化错落 f16：库内四律（float/f32/bf16/f16 调用者同模块共用一个 helper）中；普通代码同形态（同模块四种类型四函数共用+换书写顺序）也要验；最小例复现后修，或按规格拒并写明。"
 done = "最小例按规格绿/拒；规则与四后端行为正确；规则 29/30、guards/AST/traces、树净/底/尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1361"
-do = "旧慢红：modules.autodiff grad_effects_kept.macro.simplify（D-151① 点名露出；11af 与 e119 都红：实出 13 行、缺第 2/3 段 loss: helper returned，期望 15 行；用例 10-06 加入；fast 表与 1349/1350 名单无）。核自哪笔起、期望文字还是行为，修或按规格改期望。"
-done = "归因明确（改期望写依据或修代码）；点名计划四后端绿；规则 29/30；guards/AST/traces；树净/底/尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1362"
-do = "底 flake：compositions.hessian_of_a_quadratic.prl 干净 T 6 次 1 次 SIGABRT rc=134，graph_encode.cpp(606) difference.empty()（__g_950__ node 2 callee draft kind=0 frozen kind=2）；1269 支那次绿；非新增红、信号性崩溃，查根因修或定级。"
-done = "复现与归因（哪条路径/是否非确定）；修到干净 T 上连跑不崩或按规格裁定；四后端/点名；guards/AST/traces；树净/底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1366"

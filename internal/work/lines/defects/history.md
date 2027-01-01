@@ -1069,3 +1069,10 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - 枝 `lane/C-1216-1197-when-pending` @ `afe36ce5e2`（底 T15 `d8b95a32e3`；2 文件 +172；range-diff `=`；树净；merge-tree `8a7eb2c9138a…` rc 0）。
 - 读数：点名 `20270101_172320_29792_md8m` 四后端 pass 1 / fail 0；`-Changed -ChangedBase d8b95a32e3` run `20270101_172536_15024_u7ai` pass 15 / fail 0（7 readback + 8 parse.frontend）**NEW 0**；ast-hashes 0、doc-links 0、process-traces report-only（1091 in tree、0 commits）、guards 0 above baseline、traces-commits rc 0。
 - 进批十四（第 8 条）；车道转回 1374（read-wait 写入处定位）→ 1385 首红。
+## 2027-01-01T17:42+08:00 关卡 C-1216-1362（df929a4033）：批十四（df929a4033cc）落：hessian_of_a_quadratic.prl SIGABRT 根因修（graph_encode callee/frozen draft 差）；干净 T/点名绿、-Changed 对 430 NEW 0。
+
+## 2027-01-01T17:42+08:00 关卡 C-1216-1197（df929a4033）：批十四（df929a4033cc）落：when 谓词体泛型待解析名走 ensurePending；四后端 1/0、-Changed NEW 0、AST/traces/guards 0。
+
+## 2027-01-01T17:42+08:00 关卡 C-1216-1322（df929a4033）：批十四（df929a4033cc）落：stateTuple 路径 branch 结果不再 Make、旧无条件路删；四后端绿、-Changed NEW 0。
+
+## 2027-01-01T17:42+08:00 关卡 C-1216-1361（df929a4033）：批十四（df929a4033cc）落：opt fold 链位 keep 补 1154 批盲点（只认值来源）；四后端点名绿、合并点名集 3130/3085/11 差恰本卡一例。
