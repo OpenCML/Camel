@@ -34,3 +34,8 @@ id = "C-1216-1409"
 do = "1405 余项（D-0101-26）：命中单元用记录里的小结定序/结算——groups 只收本次从源码建了体的单元；命中无体单元用 cache 记录小结（info.effects/UnitGraphEffect）接进 layRegionWriteEdges/settleEffects，只对源码建体连边结算；命中函数无小结时调用处按\"读写一切\"。"
 done = "命中单元按记录小结定序、不建体不重算；冷/热两编顺序边与输出相同例四后端绿；点名计划四后端；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree；随 1370 排。"
 after = ["C-1216-1370"]
+
+[[card]]
+id = "C-1216-1437"
+do = "D-0101-44 的 ②③：记录只含本模块自己代码所需的泛型实例（别的程序要的实例归用它的程序）；导入指纹按模块名+相对路径、装别处仍 51/51 命中；验收两入口×两后端各写一次四份逐字节相同、快层后安装 51 份 sha 不变（一次读数不加闸门）。"
+done = "四份逐字节相同；51 份 sha 不变；graph.cmc 不再因程序不同而变；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
