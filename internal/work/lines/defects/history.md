@@ -1065,3 +1065,7 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - 枝 `lane/C-1216-1361-grad-effects-keep` @ `56c2e02a98`（底 `68e6f8473f` = origin/integration；树净）；diff 仅 `src/stdlib/std/cxx/opt/generic/rewrite.cpp` +42/−15、`rewrite.h` +25/−7；merge-tree 树 `cb8a1155d1f1`。
 - 归因：1154 读依赖批 `366da7fe78`（`49e48a55f0` 起六笔）后 inline 把梯度结果 print 的等待从 sum 挪到 body 出口 gate，sum 处链尾无 sync 后继；fold 替换 sum 时 `keepThroughValue` 只认 `orderedSources`（值来源）不算链上它前面那句 print → print 掉出可达集（13 行 vs 期望 15 行）。修在 opt fold：`lastReadsGoingOut/keepThroughValue` 增 `places`（链位），仅 `replaceNode` 在无 sync 后继且被删节点是链尾语句时传入；keeper GATE 用 `appendWait` 挂链位。未触读等待四文件，与 1374 零重叠。
 - 读数：`grad_effects_kept.macro.simplify` 四后端绿；合并点名集（transforms+6 autodiff 计划+opt+effects+gate+parse/frontend，`-Tier all` 四后端 Jobs 8）干净 3130/3084/12 → 带修 3130/3085/11（差恰本卡一例；其余 11 红=底红：benchmark、1389、9 个 opt 慢红）；guards 0、doc-links 0、traces 0；规则 29 不适用、30 已列。进批十四；1389+1373 紧随（ETA 18:50–19:05 / ~19:30）。
+### C-1216-1197 交回收下（lane-grad-slow，2027-01-01 18:55）
+- 枝 `lane/C-1216-1197-when-pending` @ `afe36ce5e2`（底 T15 `d8b95a32e3`；2 文件 +172；range-diff `=`；树净；merge-tree `8a7eb2c9138a…` rc 0）。
+- 读数：点名 `20270101_172320_29792_md8m` 四后端 pass 1 / fail 0；`-Changed -ChangedBase d8b95a32e3` run `20270101_172536_15024_u7ai` pass 15 / fail 0（7 readback + 8 parse.frontend）**NEW 0**；ast-hashes 0、doc-links 0、process-traces report-only（1091 in tree、0 commits）、guards 0 above baseline、traces-commits rc 0。
+- 进批十四（第 8 条）；车道转回 1374（read-wait 写入处定位）→ 1385 首红。

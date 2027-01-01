@@ -538,3 +538,8 @@
 - **更正 431 gpu 观测口径**：daily431 只在 publish 后 daily-all 才调起，431 未 publish → **从未清空+只读**；`retained/tree-2724191469/latest` 的 `stdlib/__cmc__` 46 与 `stdlib/rulesets/__cmc__` 5 全为 16:58 构建时预生成、层跑完未增未改（依赖路径指 build slot，在安装路径被拒→源码重编）。故 0 红 0 新是“新装+预生成缓存被拒”下取得的，不是“清空+只读”。
 - **D-192 第一轮（安装副本，9 条各 `--no-cache` 一次+连跑两次）**：4 条 camel 类（`array_computation_for_print_still_refused` 1/1/1、`nofallback.supported_runs_on_device` 0/0/0、`mapped_static_…` 0/0/0、`nested_closure_placement` 0/0/0）**未复现** `TagArgumentNotConstant`；副本上只有 `prelude.cmc` 被运行期重写，`tiles.cmc` 仍 16:58 预生成；第二轮按 430 daily-all 命令形态进行中。**1376–1384 先不按“缓存命中”关**。
 - **850 A 的 `-Changed`（T15）**：10340/9661/635、**NEW 613**、17 超时、**197 信号**；488 plans（不含 slow/gpu）；值路径错（`tree_paths.cml` `700 7200 700 5592…` vs golden `700 994194 700 42531…`；`macro_constant_trees` 315594 vs 305471）。B 先切枝单独交；A 留原车道继续（先辨 T15 换底解坏 vs A 自身未完成），找到原因先报决策者再改，不按钟点停。
+## 2027-01-01T19:10+08:00 1197 交回收下；批十四 8 条满员可起（1353/1362/1347C/1284#1/1322/1358/1361/1197）；1283→批十五
+- **1197**（lane-grad-slow）收下：`afe36ce5e2`（底 T15，2 文件 +172，range-diff `=`，树净，merge-tree rc 0）；点名四后端 1/0；`-Changed` 15 pass/0 fail（7 readback + 8 parse.frontend）**NEW 0**；AST/doc-links/traces/guards 0。
+- **批十四**：8 条确认（上列），seat-2 可起编（基 = 届时尖，码 T15；记录里注“T15 底红 1389 非各枝新红”）；**1283 到件进批十五**；1354（换底 `03d81d19a2` 重取中）不进本批。
+- **1374**：1197 做完后 grad-slow 回 1374，在 `49e48a55f0` 的 read-wait 写入处修；1385 首红随后。
+- **D-0101-11 三件已转**：① 850 A 新查法（先 `installOperator` Move 行 takeSlot→releaseSlot 试四样；再按“最后一次用”由槽位表定 take/borrow；A 每改一笔先跑 30 条值例）；② seat-1 从 12-31 两趟原始记录只读抽 54 条首行归类；③ 1389 单退 1280 结果到即报，绿且 19:30 前修不到→先撤 1280 起 432。
