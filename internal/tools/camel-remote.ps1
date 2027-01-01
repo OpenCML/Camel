@@ -2330,6 +2330,9 @@ $branch = (git -C $Path rev-parse --abbrev-ref HEAD).Trim()
 # run record for the same reason -- a registry that says only the worktree leaf name cannot tell two
 # runs on the same path apart.
 $commit = "$(git -C $Path rev-parse HEAD 2>$null)".Trim()
+# The published revision: a promotion keeps its install on the host beside the promotions' own. Empty when
+# this checkout has no such ref; the newest installs are then all that is kept.
+$publishedSha = "$(git -C $Path rev-parse --verify --quiet 'refs/remotes/origin/develop^{commit}' 2>$null)".Trim()
 $detached = $false
 if ($branch -eq 'HEAD') {
     if ($commit -notmatch '^[0-9a-f]{40}$') {
@@ -8686,10 +8689,11 @@ build_started_s=`$(date +%s)
     fi
     # A promotion's install is the baseline later readings compare against, and the tree's own copy
     # above is replaced by that tree's next build. It is kept a second time by the revision it was
-    # built from, with the promotion before it (internal/tools/host-slots.sh: retain-promotion).
+    # built from, with the promotion before it and the published one (internal/tools/host-slots.sh:
+    # retain-promotion).
     if [ "$readingKind" = promote ]; then
         promo_rev=`$(sed -n 's/.*"revision": *"\([0-9a-f]\{7,\}\)".*/\1/p' "out/$verifyTag/build-info.json" 2>/dev/null | head -n 1)
-        if [ -n "`$promo_rev" ] && bash "`$install_lock_tool" retain-promotion "`$promo_rev" "`$build_install_dir"; then
+        if [ -n "`$promo_rev" ] && bash "`$install_lock_tool" retain-promotion "`$promo_rev" "`$build_install_dir" 2 '$publishedSha'; then
             echo "[camel-remote] kept this promotion's install by its revision: `$(bash "`$install_lock_tool" retained-path promotion "`$promo_rev")"
         else
             echo "[camel-remote] WARNING: this promotion's install could not be kept by its revision (revision '`$promo_rev'); a baseline read later may find it gone"

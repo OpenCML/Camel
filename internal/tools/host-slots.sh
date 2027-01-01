@@ -28,7 +28,8 @@
 #                                                             also let go of old instrumented installs, installs whose
 #                                                             checkout is gone, and installs over the total cap
 #   host-slots.sh retained-enforce                            enforce the retained-keeps rules without the age sweep
-#   host-slots.sh retain-promotion <revision> <install> [keep]  keep a promotion's install by its revision, and the last <keep> (2)
+#   host-slots.sh retain-promotion <revision> <install> [keep] [published]  keep a promotion's install by its revision, the
+#                                                             last <keep> (2), and the one built from <published>
 #   host-slots.sh cleanup-labels <slots-root> [minutes]       remove old slot output labels whose run is over (1440)
 #   host-slots.sh cleanup-tmp <work-root> [minutes]           remove old compiled-install snapshots under .tmp (1440)
 #   host-slots.sh usage [work-root]                           print the retained, readings, slot-label and tmp sizes
@@ -413,16 +414,24 @@ retain() {
 # except one a reading holds; the age cleanup leaves this key alone, since how many is its rule.
 PROMOTION_KEY=promotion
 
-# retain_promotion <revision> <install> [keep]: keep <install> as the promotion install of <revision>,
-# then remove all but the newest <keep> (2) promotion installs that no reading holds.
+# retain_promotion <revision> <install> [keep] [published]: keep <install> as the promotion install of
+# <revision>, then remove all but the newest <keep> (2) promotion installs that no reading holds. The
+# install built from <published>, the revision `develop` holds, stays beside them and is not counted:
+# a run of promotions that publish nothing must not take away what their new reds are compared with.
 retain_promotion() {
-    local revision="${1:-}" src="${2:-}" keep="${3:-2}" root d f n=0
+    local revision="${1:-}" src="${2:-}" keep="${3:-2}" published="${4:-}" root d f name n=0
     [ -n "$revision" ] || die "retain-promotion needs the revision the install was built from"
     case "$keep" in ''|*[!0-9]*|0) die "retain-promotion keeps a whole number of installs, at least 1, not '$keep'" ;; esac
     retain "$PROMOTION_KEY" "$revision" "$src" >/dev/null
     root="$(retained_root)/$PROMOTION_KEY"
     while IFS= read -r d; do
         [ -n "$d" ] || continue
+        # A revision is recorded at either length, so one names the other when it begins it.
+        name=$(basename -- "$d")
+        if [ -n "$published" ]; then
+            case "$published" in "$name"*) continue ;; esac
+            case "$name" in "$published"*) continue ;; esac
+        fi
         n=$((n + 1))
         [ "$n" -le "$keep" ] && continue
         f=$(install_lock_path "$d")
@@ -1162,6 +1171,22 @@ st_promotion_keeps_two() {
     [ ! -e "$one" ] && [ -d "$two" ] && [ -d "$three" ]
 }
 
+# The install of the published revision outlives any number of promotions that published nothing, at
+# either length of its name, and goes once another revision is the published one.
+st_promotion_keeps_published() {
+    local src="$st_dir/../src-pub" rev
+    mkdir -p "$src"; echo x > "$src/build-info.json"
+    CAMEL_SLOT_DIR="$st_dir" bash "$0" retain-promotion abcdef1234 "$src" 2 || return 1
+    touch -d '9 days ago' "$(st_retained_path promotion abcdef1234)"
+    for rev in e1 e2 e3; do
+        CAMEL_SLOT_DIR="$st_dir" bash "$0" retain-promotion "$rev" "$src" 2 abcdef123456789 || return 1
+    done
+    [ -d "$(st_retained_path promotion abcdef1234)" ] && [ ! -e "$(st_retained_path promotion e1)" ] &&
+        [ -d "$(st_retained_path promotion e2)" ] && [ -d "$(st_retained_path promotion e3)" ] || return 1
+    CAMEL_SLOT_DIR="$st_dir" bash "$0" retain-promotion e4 "$src" 2 e3 || return 1
+    [ ! -e "$(st_retained_path promotion abcdef1234)" ] && [ -d "$(st_retained_path promotion e3)" ]
+}
+
 # The cleanup removes a key's copy that was last kept long ago and leaves a recent one; a copy that a
 # reading holds stays however old it is.
 st_clean_spares_held() {
@@ -1359,6 +1384,7 @@ self_test() {
     st_check "keeping an install neither waits for a reading of the earlier one nor takes it away" st_with_slots st_retain_beside_reader
     st_check "the cleanup removes an old key's copy and spares a held one and a recent one" st_with_slots st_clean_spares_held
     st_check "promotion installs are kept by revision, the newest two, and the age cleanup leaves them" st_with_slots st_promotion_keeps_two
+    st_check "the published revision's install outlives promotions that published nothing" st_with_slots st_promotion_keeps_published
     st_check "making room lets go of the oldest retained install first, sparing a held one and the promotion installs" st_with_slots st_make_room_oldest_first
     st_check "making room says so when the room is still short after everything that may go has gone" st_with_slots st_make_room_reports_short
     st_check "the cap lets go of the least recently read installs, sparing a held one and newer reads" st_cap_least_recently_read
@@ -1404,7 +1430,7 @@ case "${1:-}" in
         usage "${2:-}"
         ;;
     retain-promotion)
-        retain_promotion "${2:-}" "${3:-}" "${4:-2}"
+        retain_promotion "${2:-}" "${3:-}" "${4:-2}" "${5:-}"
         ;;
     make-room)
         make_room "${2:-}" "${3:-}"
