@@ -330,6 +330,8 @@ export const RULES = [
         check: ({ m, limits }) => {
             const read = m.newReds
             if (!read) return null
+            // A fetch that did not get through says nothing about the tables; the next beat reads them.
+            if (/^fetch failed/.test(read.unreadable || '')) return null
             if (read.unreadable) {
                 return {
                     key: 'unreadable',
