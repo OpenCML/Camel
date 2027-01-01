@@ -1262,3 +1262,8 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - grad-slow 实测（lenet，`benchmarks/probe_1385.py`）：`std::macro std::defunctionalize report=false std::gir std::nop` 绿；`std::cxx::arm` 绿；**`std::cxx::small` 红**（`Runtime graph 'camel_bench::stateless_training' breaks its edge invariants (15 violation(s))`，`sync edge 3/4/6/12/19→22`、`3/4/6→37` 等 "second predecessor of one statement"）；`std::cxx::inline` 红同处（`main` 15 条）；`std::macro std::opt` 红同处。预内联图 42 节点：`n10 FUNC __g_366__(step)`、`n27 warm_steps`、`n40 timed_steps` 的 access 均 `{class: unknown, anyValue: true, mode: rmw}`；`warm_steps` 的 `let warmed` 无人读。**红在 `5891201762c`（12-31 21:12 类任意访问保声明 mode）/`eb498893d28`（12-31 22:19 sync 边）之后**，与 0b7a 的"unread GATE 直溶失 order"或为两处（已请 kernel-tidy 确认 1438② 是否覆盖）。
 - 归属：1385 仍为 `benchmark_gradients_vs_torch` 慢红总卡（daily-all 46ada71aec 有、430 无；432 已有→不挡 434）；**开 `1441`**（defects，unowned，现尖 splice/内联断边不变量；修好的判据=`std::cxx::small`/`inline`/`opt` 后无 15 条断边）；两处都要绿该 benchmark 才算 1385 收。
 - 移交函数（D-0101-65）：grad-slow 赶不上批二十一 → 建议 kernel-tidy 先写、grad-slow 复用（两边对齐后报）。
+## 2027-01-01T23:30+08:00 1441 归 1438 族（kernel-tidy 第三处）；1385 只做 gate 直溶、复用同一移交函数
+- kernel-tidy 对齐：移交函数放 kernel runtime 公共入口（复用 `handChainPlaceTo`/`redirectWaitsOver`/`closeChainOver`），`draft_inline` splice 与 1385 rewrite 都调它，随 1438 在批二十二前落；定稿名/签名发 grad-slow 抄我。
+- **1441 归 kernel-tidy**：非 void 调用（`warm_steps`/`step`）结果没人读的 inline splice 支路，在其 `draft_inline` 范围内，同一移交规则第三处；grad-slow 把 5891/eb49 归因发它。
+- **1385** 只做 0b7a 的 unread GATE 直溶（opt::generic）→ 调共享函数 + 最小例 + 同处检查；**不进批二十一**，与 1438/1441 同批二十二（benchmark 绿要 1441 一起）。
+- 建图器"等 PICK"边：builder.h:5434 注释有规则、branch_arms 只查臂内，尚未找到显式 wait；待 kernel-tidy 在 prl 计划/字节码定位后回"有否用、删了什么"。
