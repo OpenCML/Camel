@@ -13,9 +13,13 @@
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/graph_refs.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_graph_hold.h"
 
+#include "camel/core/mm/gen.h"
+#include "camel/core/mm/root_handle.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/symbol.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/env_table.h"
 
 #include <algorithm>
@@ -69,6 +73,91 @@ uint64_t closureRevision(const Program &program, GCGraph *root) {
 
 std::vector<GCGraph *> collectReachableGraphs(const Program &program) {
     return collectReachableGraphs(program, program.root());
+}
+
+std::vector<const Program *>
+collectReachableClosurePrograms(const Program &program, GCGraph *root) {
+    std::vector<const Program *> closures;
+    std::unordered_set<const Program *> seen;
+    std::queue<const Program *> pending;
+    const auto &context = program.context();
+    if (context == nullptr || root == nullptr) {
+        return closures;
+    }
+    const auto record = [&](Function *function) {
+        const Program *closure = closureProgramFor(*context, function);
+        if (closure == nullptr || closure == &program || !seen.insert(closure).second) {
+            return;
+        }
+        closures.push_back(closure);
+        pending.push(closure);
+    };
+    const auto scan = [&](const Program &owner, GCGraph *walkRoot) {
+        for (GCGraph *graph : collectReachableGraphs(owner, walkRoot)) {
+            if (graph == nullptr) {
+                continue;
+            }
+            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+                const GCNode *node = *it;
+                if (node == nullptr) {
+                    continue;
+                }
+                if (node->kind == GCNodeKind::Bind) {
+                    // A bound function value has no static slot to read: the target graph the BIND
+                    // names and the table the target has in this program are the pair its closure
+                    // program is made for. The value a run builds for the bind carries that pair;
+                    // its captures are not part of the closure program.
+                    const GCGraph *target = graph->calleeGraphOf(it.ref());
+                    if (target == nullptr) {
+                        const camel::core::SymId name = graph->calleeNameOf(it.ref());
+                        if (name != camel::core::kEmptySym) {
+                            target = owner.calleeOfName(enclosingTableOf(owner, graph), name);
+                        }
+                    }
+                    if (target == nullptr) {
+                        continue;
+                    }
+                    const EnvTable *table = enclosingTableOf(owner, target);
+                    if (table == nullptr) {
+                        continue;
+                    }
+                    Function *function = Function::create(
+                        const_cast<GCGraph *>(target),
+                        camel::core::type::TupleType::create(),
+                        camel::core::mm::autoSpace(),
+                        table);
+                    camel::core::mm::RootHandle functionRoot(
+                        camel::core::mm::autoSpace(),
+                        function,
+                        nullptr,
+                        "camel.runtime.closure.precompile");
+                    record(function);
+                    continue;
+                }
+                if (node->kind != GCNodeKind::Data || graph->staticArea() == nullptr) {
+                    continue;
+                }
+                if (!graph->staticFunctionGraphOf(it.ref()).hasGraph()) {
+                    continue;
+                }
+                // `staticFunctionGraphOf` accepted the node: a static slot of function type holding
+                // a value that names a graph this graph records as a static reference.
+                auto *value = camel::core::rtdata::fromSlot<Function *>(
+                    graph->staticArea()->get<slot_t>(static_cast<size_t>(-node->dataIndex)));
+                if (value == nullptr) {
+                    continue;
+                }
+                record(value);
+            }
+        }
+    };
+    scan(program, root);
+    while (!pending.empty()) {
+        const Program *closure = pending.front();
+        pending.pop();
+        scan(*closure, closure->root());
+    }
+    return closures;
 }
 
 std::vector<GCGraph *> collectReachableGraphs(const Program &program, GCGraph *root) {

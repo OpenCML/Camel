@@ -162,8 +162,9 @@ uint64_t BytecodeHandoff::nextRunId() {
 
 void BytecodeHandoff::build(
     const camel::runtime::Program &program, std::span<GCGraph *const> graphs,
-    bool allowRuntimeGraphs, bool emitWaits) {
-    image_.build(context_, program, graphs, allowRuntimeGraphs, emitWaits);
+    bool allowRuntimeGraphs, bool emitWaits,
+    std::span<const camel::runtime::Program *const> closures) {
+    image_.build(context_, program, graphs, allowRuntimeGraphs, emitWaits, closures);
 }
 
 BytecodeHandoff::Interpreter &BytecodeHandoff::interpreterOfThisThread(bool opensRun) {
@@ -1393,11 +1394,17 @@ void PrlSchedPass::prepareBytecodeHandoff(GCGraph *root) {
     // Every graph the run can reach is compiled into the image and the entry graph runs on the
     // calling thread's interpreter (P = 1) or on the pool's workers (P > 1): one execution path.
     // A compile failure is the run's failure, and a graph the run creates later is appended to
-    // the same image by its interpreter.
+    // the same image by its interpreter. A function value runs in the closure program of its
+    // graph version and table, not in the entry program, so the closure programs the entry
+    // program reaches are compiled with it: their graphs are reachable before the run begins too.
+    const camel::runtime::Program &entryProgram = programs_.of(root);
     const std::vector<GCGraph *> reachable =
-        camel::runtime::collectReachableGraphs(programs_.of(root), root);
+        camel::runtime::collectReachableGraphs(entryProgram, root);
+    const std::vector<const camel::runtime::Program *> closures =
+        camel::runtime::collectReachableClosurePrograms(entryProgram, root);
     auto handoff = std::make_unique<BytecodeHandoff>(context_, options_.jit);
-    handoff->build(programs_.of(root), reachable, /*allowRuntimeGraphs=*/true, /*emitWaits=*/true);
+    handoff
+        ->build(entryProgram, reachable, /*allowRuntimeGraphs=*/true, /*emitWaits=*/true, closures);
     handoff->setEachFramePool(&framePool_);
     handoff_ = std::move(handoff);
 }
