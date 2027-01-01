@@ -698,7 +698,7 @@ ca541240c06e52b2 ok src/stdlib/this.cml
 b5468bd31ddf096d ok src/stdlib/transforms.cml
 098a3b56d9abbf6d ok src/stdlib/tree.cml
 a34852f7da3cfc1f ok src/stdlib/types.cml
-745f06b68aa9220d ok src/stdlib/vjp.cml
+e0280b0ec045a1b1 ok src/stdlib/vjp.cml
 5168fefde4f50938 ok src/stdlib/autodiff/signatures/autodiff.cml
 0565f1c1fde67d1a ok src/stdlib/ckpt/signatures/ckpt.cml
 6ab6137d1efb4e2f no src/stdlib/nn/signatures/nn.cml
