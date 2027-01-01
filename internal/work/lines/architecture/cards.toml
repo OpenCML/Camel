@@ -99,3 +99,18 @@ done = "分段清单先交；按段迁完、旧路删净；点名/B16/四后端�
 id = "C-1216-1458"
 do = "D-0101-62 两处改问同一读者：`callCalleeIsCarriedWithParameter`、`liftedClosureAt`/`split_loop_cut.cpp liftedFromRecursion`——1434 基 `33d8770002` 不含 1401/1413；在 1401/1413 落点后/整合时指派改问同一读者并点名。"
 done = "两处改问同一读者；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1468"
+do = "defunctionalize 的 branch_draft 迁 graph-edit 事务（补派；不迁旧接口删不掉）：branch_draft.h 364 + branch_arms.cpp 370 + draft.h/draft_session.cpp 挂钩 ~30；等 1439 第一段落地后接。"
+done = "defunctionalize 不读 branch_draft；旧接口与挂钩删净；点名四后端绿；src 净减；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1469"
+do = "tiles/src 的 GraphDraftGroup 迁 graph-edit 事务（补派；不迁旧接口删不掉）：tiles/src 30 处用者逐个迁；等 1439 第一段落地后接。"
+done = "tiles/src 无 GraphDraftGroup；接口删净；tiles 点名四后端绿；src 净减；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1470"
+do = "transpose 迁 graph-edit 事务（1440 已于 7b6d 关、余项转到这张；1457 动作已落）：autodiff/transpose、reverse_loop.h 按 1457 的 open/create/declare 与 D-0101-79（不加新动作、先算全成员签名再 declare 再造体）改；with 形参对应（P196）由提升写下来，不按位置猜。"
+done = "transpose 无 draft/旧 Session 词；点名/B16 四计划/四后端绿；src 净减；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
