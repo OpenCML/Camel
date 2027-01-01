@@ -991,3 +991,5 @@
 ## 2027-01-02T00:40+08:00 1398 判读：NEW 3 里 ②③ 是底缺 1442；1411 换底到现尖重取
 - seat-2 判与裁同：`c68f3d35f6` 的 `-Changed -ChangedBase 33ec49b30e` NEW 3 = boxOf prl（卡 1438，432 该例过、现成新红，卡表由协调者落）+ 2 条 warm（底 `33ec` 不含 1442）；1398 自身对 432 表其余 NEW 0 → 在含 1442 的尖重取后进批二十一。
 - 1411：p6-audit 把 `605e3a31cb` rebase 到现尖 `ecc0ebe87d`（只多 docs+1442），新底重取 `-Changed`+点名+两基线后交回（旧底上 2 条 warm 新红应消、NEW 0）。
+## 2027-01-02T00:58+08:00 434 快层新红 2 条（1370 旧预期类）：instance_arg_order.declaration_order、defun.wrap_order
+- 434（pin `47e4f889e9`）快层新红 2（432 均 PASS）：`instance_arg_order.declaration_order`（cold 留 0 prelude container，期望 1）、`defun.wrap_order`（warm 期望无重编；warm rows `cache.hit types (decls=0/47)`、`cache.pending types`、`cache.pending.parse types`…）。均似 1370 ①"记录写整份/私有根 prelude 0/8 不写记录"的旧预期（与 1442 同族）；D-0101-77：新红不许落卡表换发布，等 DM 定修/撤；432 安装单跑由 seat-1 做。
