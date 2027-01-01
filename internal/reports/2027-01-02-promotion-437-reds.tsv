@@ -1,4 +1,4 @@
-# 35 failed in this layer; 20 taken in as known; 19 left in this table, 4 not read here and carried from the baseline
+# 34 failed in this layer; 20 taken in as known; 18 left in this table, 4 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
@@ -8,7 +8,6 @@ modules.graph_read_facts	graph_read_facts.pure_function_reads_graph	assertion	ve
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
 modules.onnx	export_each_if	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_without_a_device	assertion	output does not contain 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"'
-opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1
 opt.commit_fault_shapes	fig5_rejected_commit.mnist_anchor_unreachable	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
 runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	assertion	stdout does not contain 'BLOCK_BODY built from_source.block_as_written graphs=2 nodes=9'
