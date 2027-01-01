@@ -342,3 +342,4 @@
 ### C-1216-1353 交回收下（lane-pack-params，2027-01-01 17:45）
 - 枝 `lane/C-1216-1353-edit-layer`，尖 `558ccd71bf`（底 T15 `d8b95a32e3`），4 笔、13 文件 +539/−19、树净；换底 T15 干净、AST 0 stale、`-Generate` 5 同。
 - 读数：点名四后端 graph_edits 15→57 + frontend 8 = **65/65**；checks 4/4 绿；`-Changed` 23 plans/4877=4846/14/17，**NEW 1 = 1389 的 `autodiff.fold_with_a_function_parameter_is_refused_not_zeroed.nvm`（T15 底红、非本枝）**；guards 0、traces 0、merge-tree 对 T15 与 `d30c25aef9` 均 rc=0。G7/G14 留项另开卡。进批十四。
+## 2027-01-01T17:42+08:00 关卡 C-1216-1353（df929a4033）：批十四（df929a4033cc）落：编辑层 G6/G7/G8/G5/G15/G14 与第二笔 G9/G11/G12/G13（四后端绿、新例与期望单列）；余 P182。
