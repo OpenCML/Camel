@@ -751,15 +751,15 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// unit's graphs are exactly its declared function graphs, which is what a body can carry.
     void finishUnitCache(ModuleUnit &unit);
     /// A unit's write-side refusals that are known before the entry program's encode gives its
-    /// graphs their body shape: declared function graphs only partly built, and a tag declaration
-    /// the record cannot carry. Returns the refusal
-    /// text (after "Module '<name>' is not cached: "), empty when those pass. `tagRows` and
-    /// `ruleRows`, when not null, receive the rows a written record carries, and
-    /// `declarationOnly` says the record has no body. `writeUnitsToCache` asks this one question
-    /// and writes a unit only when nothing is refused.
+    /// graphs their body shape: a declared function graph that was not built here, a function
+    /// row the read left to the unit's text, and a tag declaration the record cannot carry.
+    /// Returns the refusal text (after "Module '<name>' is not cached: "), empty when those
+    /// pass. `tagRows` and `ruleRows`, when not null, receive the rows a written record carries.
+    /// A unit is written whole or not at all: there is no record that carries a unit's
+    /// declarations without the bodies of every function it declares. `writeUnitsToCache` asks
+    /// this one question and writes a unit only when nothing is refused.
     std::string cacheRecordRefusal(
-        const ModuleUnit &unit, bool &declarationOnly,
-        std::vector<camel::compile::cache::UnitRecord::TagDecl> *tagRows,
+        const ModuleUnit &unit, std::vector<camel::compile::cache::UnitRecord::TagDecl> *tagRows,
         std::vector<camel::compile::cache::UnitRecord::RuleRow> *ruleRows);
     /// True when the writer would still write `unit` after the entry program's encode, as far
     /// as the record, the unit's build state and the program's modules decide it beforehand:

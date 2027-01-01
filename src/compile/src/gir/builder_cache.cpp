@@ -9580,10 +9580,8 @@ static std::vector<std::string> importFactLines(const camel::core::module::Modul
     return lines;
 }
 std::string Builder::cacheRecordRefusal(
-    const ModuleUnit &unit, bool &declarationOnly,
-    std::vector<camel::compile::cache::UnitRecord::TagDecl> *tagRows,
+    const ModuleUnit &unit, std::vector<camel::compile::cache::UnitRecord::TagDecl> *tagRows,
     std::vector<camel::compile::cache::UnitRecord::RuleRow> *ruleRows) {
-    declarationOnly = false;
     if (program_ == nullptr || unit.module == nullptr) {
         return {};
     }
@@ -9609,9 +9607,10 @@ std::string Builder::cacheRecordRefusal(
     }
     // A function row a record leaves to the unit's text and that this read did not declare yet has
     // no graph a body record could carry: a body record holds one declared graph for every
-    // function row it writes, and the rows are written with it. Such a unit writes the
-    // declaration-only record: its rows and no body. The reader reads those functions from their
-    // rows when they are called, and a body record is written once the build declared them all.
+    // function row it writes, and the rows are written with it. A unit with such a row writes
+    // nothing: a record that carries declarations without the bodies of the functions it declares
+    // would describe a different build than the one this program made, and over the installed
+    // container of a build that did carry them it would lose them.
     std::size_t unreadFunctionRows = 0;
     if (program_->pendingUnits_ != nullptr) {
         const auto &store = *static_cast<PendingUnits *>(program_->pendingUnits_.get());
@@ -9629,14 +9628,19 @@ std::string Builder::cacheRecordRefusal(
         *ruleRows = ruleRowsOf(unit);
     }
     std::string reason;
-    if (builtFunctions != declaredFunctions && builtFunctions != 0) {
-        reason = "its declared function graphs have bodies the unit did not build here";
+    if (builtFunctions != declaredFunctions) {
+        reason = "its declared function graphs have bodies the unit did not build here (" +
+                 std::to_string(builtFunctions) + " of " + std::to_string(declaredFunctions) +
+                 " built)";
+    }
+    if (reason.empty() && unreadFunctionRows != 0) {
+        reason = "it has " + std::to_string(unreadFunctionRows) +
+                 " function row(s) the read did not declare, so the bodies a record carries "
+                 "would not be the functions its source declares";
     }
     if (reason.empty() && !tagRowsReady) {
         reason = "its tag declaration is not one a record can carry: " + tagDetail;
     }
-    declarationOnly =
-        reason.empty() && (builtFunctions != declaredFunctions || unreadFunctionRows != 0);
     return reason;
 }
 
@@ -9660,8 +9664,7 @@ bool Builder::unitIsCacheWritable(const ModuleUnit &unit) {
     if (!importsFingerprintOf(unit, imports)) {
         return false;
     }
-    bool declarationOnly = false;
-    return cacheRecordRefusal(unit, declarationOnly, nullptr, nullptr).empty();
+    return cacheRecordRefusal(unit, nullptr, nullptr).empty();
 }
 
 void Builder::writeUnitsToCache(
@@ -9780,9 +9783,9 @@ void Builder::writeUnitsToCache(
         // Only a miss writes. A record that declared the unit is the unit's record and is not
         // written again: a unit the program never built keeps the record that declared it as it
         // stands, whatever that record carries, and a unit whose body the program built from its
-        // source is a miss at that build and writes the whole record there. A record that a
-        // declaration-only answer took is the whole of what its unit asks for (tags alone), so
-        // it is not written again either.
+        // source is a miss at that build and writes the whole record there. A unit whose
+        // declaration was taken from its record's tags alone asks for nothing more than it was
+        // given, so it is not written again either.
         if (info.hit || info.written || info.declaredFromRecord ||
             (info.declaredHit && !unit->built)) {
             continue;
@@ -10127,11 +10130,10 @@ void Builder::writeUnitsToCache(
             CAMEL_LOG_INFO_S("Module", "Module '{}' is not cached: {}.", unit->module->name(), why);
             continue;
         }
-        // What the unit's record carries, decided in one place below; the tag rows and whether
-        // the record is declaration-only are filled there and read by `baseRecord`.
+        // What the unit's record carries, decided in one place below; the tag rows are filled
+        // there and read by `baseRecord`.
         std::vector<camel::compile::cache::UnitRecord::TagDecl> tagRows;
         std::vector<camel::compile::cache::UnitRecord::RuleRow> ruleRows;
-        bool declarationOnly  = false;
         const auto baseRecord = [&]() {
             camel::compile::cache::UnitRecord record;
             record.unit                         = context_->moduleIdentity(*unit->module);
@@ -10167,21 +10169,18 @@ void Builder::writeUnitsToCache(
         };
         // The one place that decides what a unit's record carries: every kind of declaration the
         // unit makes is looked at, and the record is written only when it carries every kind the
-        // unit makes. The kinds the record carries are read here too: the tags are rendered into
-        // rows first, so a tag whose declaration cannot be written leaves the unit unwritten
-        // instead of a record that loses it, and a unit whose declared function graphs were only
-        // partly built has no record of either kind -- its declarations' facts and its bodies'
-        // facts are both facts of this program, and a declaration-only record would not be the
-        // declarations its source makes. A unit whose declared function graphs were all built
-        // leaves a body record (a unit that declares no function graph leaves one with an empty
-        // body); one whose declared function graphs were not built here at all (the ambient
-        // prelude, a module that is only declared) leaves a declaration-only record, whose
-        // `bodies` flag says no body is carried and which no read that needs a body takes.
+        // unit makes, whole. The kinds the record carries are read here too: the tags are rendered
+        // into rows first, so a tag whose declaration cannot be written leaves the unit unwritten
+        // instead of a record that loses it. A declared function graph the unit did not build
+        // here, or a function row the read left to the unit's text, leaves no record at all: a
+        // container of declarations alone would describe a build that did not carry the bodies,
+        // and over the installed whole record of a build that did it would lose them. A unit that
+        // declares no function graph leaves a whole record with an empty body: there are no
+        // bodies its declarations are missing.
         //
         // Rules are carried: one `rule` row per rule the unit registers, by the identity its
         // declaration gives it and never by this program's rule table number.
-        if (const std::string reason =
-                cacheRecordRefusal(*unit, declarationOnly, &tagRows, &ruleRows);
+        if (const std::string reason = cacheRecordRefusal(*unit, &tagRows, &ruleRows);
             !reason.empty()) {
             CAMEL_LOG_INFO_S(
                 "Module",
@@ -10189,74 +10188,6 @@ void Builder::writeUnitsToCache(
                 unit->module->name(),
                 reason);
             camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
-            continue;
-        }
-        if (declarationOnly) {
-            // The body of a declaration-only record carries no graph, so its own interface names
-            // no graph either: the interface of a body (`unit_body.h`) is the unit's exported
-            // names bound to the graphs of that body, and there are none. What the unit declares
-            // -- its exported names, their signatures, its templates and its catalogue -- is the
-            // record's declared interface, which is written whole beside the record.
-            camel::compile::cache::UnitInterface noDeclarations;
-            const camel::compile::cache::UnitInterfaceEncoding noDeclarationsBytes =
-                camel::compile::cache::encodeUnitInterface(noDeclarations);
-            if (!noDeclarationsBytes.encoded) {
-                const std::string reason =
-                    "its declaration-only body cannot be encoded: " + noDeclarationsBytes.detail;
-                CAMEL_LOG_INFO_S(
-                    "Module",
-                    "Module '{}' is not cached: {}.",
-                    unit->module->name(),
-                    reason);
-                camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
-                continue;
-            }
-            camel::compile::cache::UnitBody declarationOnly;
-            declarationOnly.unit           = context_->moduleIdentity(*unit->module);
-            declarationOnly.interfaceBytes = noDeclarationsBytes.bytes;
-            declarationOnly.segmentCount   = 0;
-            if (getEnvIfSet("CAMEL_TEST_INTERFACE_ROWS").has_value()) {
-                checkInterfaceRowFacts(*unit);
-                checkInterfaceAuxFacts(*unit);
-            }
-            // The declaration rows name their signatures by the unit's type table even when the
-            // record carries no body graph: the table is what a reader resolves those indices in.
-            declarationOnly.typeTable =
-                info.interfaceTypes ? info.interfaceTypes->entries() : std::vector<std::string>{};
-            const camel::compile::cache::UnitBodyEncoding encoded =
-                camel::compile::cache::encodeUnitBody(declarationOnly);
-            if (!encoded.encoded) {
-                const std::string reason =
-                    "its declaration-only body cannot be encoded: " + encoded.detail;
-                CAMEL_LOG_INFO_S(
-                    "Module",
-                    "Module '{}' is not cached: {}.",
-                    unit->module->name(),
-                    reason);
-                camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
-                continue;
-            }
-            camel::compile::cache::UnitRecord record = baseRecord();
-            record.functionGraphs                    = 0;
-            record.hasBody                           = false;
-            const camel::compile::cache::UnitCacheWrite written =
-                camel::compile::cache::writeUnitCache(
-                    keys,
-                    record,
-                    encoded.bytes,
-                    &unitCacheImages());
-            if (!written.written) {
-                CAMEL_LOG_INFO_S(
-                    "Module",
-                    "Module '{}' was not cached: {}.",
-                    unit->module->name(),
-                    written.detail);
-                camel::compile::cache::recordCacheMiss(
-                    unit->module->name(),
-                    "the container was not written: " + written.detail);
-                continue;
-            }
-            info.written = true;
             continue;
         }
         std::vector<const camel::runtime::GCGraph *> graphs;
