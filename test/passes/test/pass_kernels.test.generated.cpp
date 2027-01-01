@@ -129,6 +129,7 @@ std::size_t installAll() {
     camelRegisterPass_planChainsCounterexampleKernel();
     camelRegisterPass_planChainsKernel();
     camelRegisterPass_planForkWritesKernel();
+    camelRegisterPass_planPublishKernel();
     camelRegisterPass_planRefsKernel();
     camelRegisterPass_poolCaptureCycleKernel();
     camelRegisterPass_poolCaptureExternalKernel();

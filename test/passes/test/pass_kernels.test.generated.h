@@ -131,6 +131,7 @@ void camelRegisterPass_pcOriginImagesKernel(); // test/passes/test/pc_origin_ima
 void camelRegisterPass_planChainsCounterexampleKernel(); // test/passes/test/plan_chains_counterexample.cpp
 void camelRegisterPass_planChainsKernel(); // test/passes/test/plan_chains.cpp
 void camelRegisterPass_planForkWritesKernel(); // test/passes/test/plan_fork_writes.cpp
+void camelRegisterPass_planPublishKernel(); // test/passes/test/plan_publish.cpp
 void camelRegisterPass_planRefsKernel(); // test/passes/test/plan_refs.cpp
 void camelRegisterPass_poolCaptureCycleKernel(); // test/passes/test/pool_roots.cpp
 void camelRegisterPass_poolCaptureExternalKernel(); // test/passes/test/pool_roots.cpp

@@ -6423,6 +6423,7 @@ e91e6a1ee54021c8 ok test/cases/runtime/pass_call/nvm_in_program.cml
 650253bc429df5c3 ok test/cases/runtime/pass_call/run_after_opt.cml
 a462663a59f0aef4 ok test/cases/runtime/pass_call/run_in_program.cml
 1fe32886ee984ce1 ok test/cases/runtime/pc_origin_images/released_ranges_answer_none.cml
+300d55522a8f7d18 ok test/cases/runtime/plan_publish/plan_publish.cml
 2848ebac9b22cc83 ok test/cases/runtime/stream_recipe_program/stream_recipe_holds_program.cml
 ddf2d2678e1ce813 ok test/cases/runtime/ticks/planned_instants.cml
 f87e6a03a8933a4d ok test/cases/runtime/timed/measured_call.cml
