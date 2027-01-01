@@ -1,0 +1,23 @@
+// A branch whose value carries a function value as a member: a function value has no row to choose
+// between element by element. `vmap` refuses the branch by name, naming the member and its type,
+// rather than trying to batch a value that is not a batch of rows.
+import rulesets.vmap
+import { vmap } from transforms
+
+func twice(x: f32) => f32 {
+    return x * 2.0
+}
+
+func thrice(x: f32) => f32 {
+    return x * 3.0
+}
+
+func pick(x: f32) => (f32, (y: f32) => f32) {
+    return if x > 0.0 then (x, twice) else (0.0 - x, thrice)
+}
+
+func main() sync {
+    let xs: f32[2] = [1.0, -2.0]
+    let (values, _) = vmap(pick)(xs)
+    println(values[0])
+}
