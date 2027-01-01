@@ -25,29 +25,14 @@ GraphTransaction &GraphBuildSession::open(const GCGraph &graph) {
     return group_->transaction(group_->openVersion(graph));
 }
 
-GraphTransaction &
-GraphBuildSession::create(const std::string &name, camel::core::type::FunctionType *type) {
-    const auto declared = named_.find(name);
-    GraphId id          = GraphId::Invalid;
-    if (declared != named_.end()) {
-        id = declared->second;
-    } else {
-        id = group_->reserve(name, name, false);
-        named_.emplace(name, id);
-    }
-    GraphTransaction &transaction = group_->transaction(id);
-    transaction.edit().setFuncType(type);
-    return transaction;
-}
+GraphTransaction &GraphBuildSession::create(GraphId id) { return group_->transaction(id); }
 
 GraphId GraphBuildSession::declare(const std::string &name, camel::core::type::FunctionType *type) {
-    const auto declared = named_.find(name);
-    if (declared != named_.end()) {
-        return declared->second;
-    }
+    // The identity is new on every call: a name is what the graph displays, and two graphs that
+    // show one name (two overloads of a member, two inner functions of one name) are two graphs.
+    // The identity a caller builds is the one this call handed it, never a lookup by the name.
     const GraphId id = group_->reserve(name, name, false);
     group_->transaction(id).edit().setFuncType(type);
-    named_.emplace(name, id);
     return id;
 }
 

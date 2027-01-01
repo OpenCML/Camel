@@ -728,7 +728,7 @@ slot_t addParamKernel(ArgsView &, ArgsView &norm, Context &) {
     // names it instead of the last row, so a draft whose only edit added a parameter is not asked
     // the effect and order questions -- an unread port carries no access and orders nothing.
     const camel::runtime::GraphDraft::NamedEdit named(draft, camel::runtime::EditKind::ParamPort);
-    const gc_node_ref_t port = camel::runtime::addParameterPort(draft, type);
+    const gc_node_ref_t port = transaction.parameter(type);
     // A node the graph did not have: the port node the edit made, which the commit answers for as a
     // parameter the declaration does not name.
     return toSlot(
@@ -2211,7 +2211,10 @@ slot_t addConstantKernel(ArgsView &, ArgsView &norm, Context &) {
     }
     auto &transaction                      = state.session.edit(graph);
     auto &draft                            = transaction.edit();
-    const camel::runtime::gc_node_ref_t id = draft.materializeStaticValue(value, type);
+    const camel::runtime::gc_node_ref_t id = transaction.constant(
+        camel::runtime::At{.region = draft.insertRegion(), .origin = 0},
+        value,
+        type);
     // The node was just made in the draft, so the handle names the transaction and the draft that
     // holds it: naming the program would claim a published node that is not there.
     return toSlot(Handle::createInTransaction(transaction, id, handle->draft(), mm::autoSpace()));
