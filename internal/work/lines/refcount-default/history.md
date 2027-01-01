@@ -518,3 +518,8 @@
 ## 2027-01-01T22:40+08:00 1436 移入（c1b 认领）；1422 交回
 - `C-1216-1436`（`--gc kind=count --gc-check counts` 退出 SIGSEGV，旧有、非 1422）移入本线，c1b 认领；完成接 R 迁移 `1440`。
 - `C-1216-1422` 交回（`61c0f0ac83`，Debug 7/7、四后端 4/4、-Changed NEW 0、guards/traces/AST 绿、merge-tree rc0）→ 批二十一候选。
+## 2027-01-02T00:05+08:00 850 A 进展（reds-448，换枝 1444 前报）：退旧路 708→14；三条 A 新红修
+- 根因：走过 join 段/keyed region 的 walk 从臂或循环体中段进入，`walk.scope` 从 0 起，臂内行（Word→CalleeFormal）找不到（`slotRowSegment(pos,0)` 空）→ 被调方形参拿帧池旧值 n=3 → 递归流生产者每轮发 3。修：`ExecPlan::scopeAtPosition(position)`（臂 entry..tail、循环体=round 作用域）＋ nodevm join 段 walk、keyedRunRegion 的 sub walk 以它起 scope。另旧路 `bindLoopState` 跳过计数状态 → 加 `bindCounted`、旧路调用点传 true（`loops.discrete_loop_state` 四后端 2.0）。
+- 读数：`macro_constant_trees` macro_nvm 300/42/22/22/−21 与 301/441；`non_tail_deep.jit` rc=0；`tailrec_producer_collect_nocatch.nvm`/`_fault.nvm` rc=0 输出 count 3/1/2/error:AtTwo/end（不再超时）。
+- audit5 扫表 374609 图：**退旧路 708→14**（rows-segment-paths 641 全消；余 14 行在 `refusals.txt`）；SLOTS_SWEEP 374592/3/14；failed 3=`macro_constant_trees` span_operations @28 drop-empty slot 9、`tuple_destructure` main @28 round-state-disagree slot 32、`draft_four_facts` subject slot 1 still-full-at-end；audit 类 missing:formal 187（str::trim_start/trim_end、array::find_index 等，待判审计模型 vs 发射器）、missing:member 5、drop-empty 1、missing:return 1、round-state-disagree 1、still-full-at-end 1，其余 0。
+- 已撤临时 dump/ROUND_TICK、plan_refs debug 回 `name == "main"`、docs slot-ownership §9 补 audit 读法。**按令：850 WIP 提交留 850 枝 → 换 `lane/C-1216-1444-borrowed-return-retain`@`9e1df02a5e` 做 1444 甲；850 余量（3 failed + 187 missing:formal 判定）1444/1447 后再续。**
