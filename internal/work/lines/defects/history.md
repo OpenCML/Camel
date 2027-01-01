@@ -1055,3 +1055,9 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - 读数（T15）：`-Changed`（`-ChangedBase T15`，run 20270101_164620_38288_k6l8）6472=6457/3/12、`[NEW] 0`（3 红旧已知）；hessian 四后端 4/4 PASS；点名 compositions 38=26/0/12；AST/process-traces exit 0；guards/doc-links/commit-traces 0；merge-tree 对 T15 rc=0 树 `0616ccfb7c`。修前干净 T `c0871dba7e` 12 次 4 红；修父 `a43859674f` 12 次 2 红；修尖 `079493b39b` 16/16 绿；T15 尖 r17/r18 绿，r19/r20 等 test slot（后补）。
 - 进批十四；车道转 C-1216-1349（慢层红 triage），1364 等 1370。
 - 补（lane-tools-cleanup，18:05）：T15 尖 **r19/r20 均 PASS**——r19 `20270101_170416_3908_hfd2`（elapsed 457 s 等 slot）、r20 `20270101_171155_3908_7zyu`（elapsed 184 s）；该尖 4/4 绿（r17–20），全卡读数：干净 T 4/12 红、修父 2/12 红、旧底修尖 16/16 绿、T15 尖 4/4 绿。车道解 1362 绑定、从现尖起 `lane/C-1216-1349-*`。
+### C-1216-1284#1 交回收下（lane-rule-engine-b，2027-01-01 18:15）
+- 枝 `lane/C-1216-1284-opt-inline-order`，尖 `b9f79e5895`（=`6691bff16e`+`b9f79e5895`，底 T15 `d8b95a32e3`，range-diff 对 T12 两笔均 `=`），3 files +25/−13，树净。
+- 读数：`-Changed` 对 430 run `20270101_164600_19476_347b` 1304/1283/1/20，唯一红 `transpose_loop_condition_reads_state`（430 表内，re-run 1 passed），**NEW 0**；点名集 run `20270101_165516_19232_d2gj` 900/879/1/20，唯一红 = T15 自身 1389（T15 无 #1 复现 run `20270101_170200_4128_b259` 同 PassInternalError）；430 表 3 红在 T15 已绿。
+- 原例 `fs_copies_order`：T15+#1 与 T15 无 #1 均红同 node 361 → B 的生产者（`cross_entropy->opt::cse` 丢 pure→Generic），#1/T15 均不修，按裁原样交。
+- AST exit 0；guards/traces/doc-links 0；merge-tree rc=0 `7547da106dde17c55f0c7f6fba0cd6d965cac1e2`；`tmp/t15-affirm` 已删；规则 29 三处 plan 钉（6 行）与规则 30 已在交回列（`split.cpp:4148`、`transpose/signature.cpp:309` 各一处）。
+- 进批十四；车道继续 B（`lane/C-1216-1284-value-clause`，`6baa634fc5` WIP；生产者修法已定位：单写 `(g->opt::cse)!` 或 `c=(g->opt::cse)!; c->with_grad` 保留 pure），B 后 1375。
