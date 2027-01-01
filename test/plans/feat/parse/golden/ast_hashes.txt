@@ -662,7 +662,7 @@ c19567558a98bee2 ok src/stdlib/autodiff.cml
 7b61f78adc63464e ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
 aef85591e2419516 ok src/stdlib/fs.cml
-547228861a9b76f1 ok src/stdlib/graph.cml
+f4821c6b61e42061 ok src/stdlib/graph.cml
 309e77e50262463e ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 9231b05da44c091d ok src/stdlib/io.cml
@@ -4653,14 +4653,17 @@ f5ff8ddc86741ef1 ok test/cases/modules/graph_describe/describe_reachable.cml
 87926823fed3942b ok test/cases/modules/graph_describe/describe_regions_edges.cml
 0738c1581a040c3f ok test/cases/modules/graph_describe/no_op_edit_returns_original.cml
 a45cce048f7c4dfb ok test/cases/modules/graph_edits/editprobe.cml
+29485102caf24ce4 ok test/cases/modules/graph_edits/equate_nonrecomputed.cml
 f62828690c6cb5f2 ok test/cases/modules/graph_edits/equate_refusals.cml
+7a74c41aeeb521e6 ok test/cases/modules/graph_edits/equate_written_slot.cml
 6b27d0e99cd64b07 ok test/cases/modules/graph_edits/equate_zero.cml
 497a8be2a68b4c71 ok test/cases/modules/graph_edits/replace_exit_parameter.cml
 bb0ce1e54f000ead ok test/cases/modules/graph_edits/replace_exit_plain_one_input.cml
 c9a646161e34e4a9 ok test/cases/modules/graph_edits/replace_exit_plain_two_inputs.cml
 038568ddc208b960 ok test/cases/modules/graph_edits/replace_exit_sync_one_input.cml
 fcf4ba309699ef9b ok test/cases/modules/graph_edits/replace_exit_sync_other_readers.cml
-3e8a5a2eaa9ac6e6 ok test/cases/modules/graph_edits/replace_input_mul.cml
+50668c77b48b6cb4 ok test/cases/modules/graph_edits/replace_input_all_reads.cml
+69016f7620ac7fea ok test/cases/modules/graph_edits/replace_input_mul.cml
 b0dbb1d9960598f2 ok test/cases/modules/graph_facts/draft_facts.cml
 387e4a2e7c12fc38 ok test/cases/modules/graph_facts/draft_four_facts.cml
 f41e504dbfc9993a ok test/cases/modules/graph_facts/footprint.cml
@@ -5313,6 +5316,7 @@ f8fb164b56029731 ok test/cases/modules/rules/with_rules.cml
 05ee10a952de5c6a ok test/cases/modules/rules/actions/answer_literal_other_type.cml
 389d4a5e4696a257 ok test/cases/modules/rules/actions/answer_node.cml
 2628a452ff8393b4 ok test/cases/modules/rules/actions/effect_denied.cml
+753f605463b877a6 ok test/cases/modules/rules/actions/equate_action_block.cml
 7f7431da56ee7393 ok test/cases/modules/rules/actions/fold_mul.cml
 cdc3b54cfcd58d1b ok test/cases/modules/rules/actions/saturate_add_void.cml
 6dcbc36af17f363b no test/cases/modules/rules/actions/unsupported_two_way.cml

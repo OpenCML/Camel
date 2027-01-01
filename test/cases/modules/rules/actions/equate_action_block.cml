@@ -1,0 +1,48 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// `equate` is the author's declaration of an equivalence, not a writing a rule's right side adds:
+// a saturation's action block refuses it by name and drops that application, so the rule adds
+// nothing and the saturation finishes with the function as it was. A rewrite's block may use
+// `equate`: the rule applies, the root is replaced by `x`, and the two matched values join one
+// class.
+import { equate } from graph
+import { run, saturate, extract } from rewrite
+import { nodes as sizeCost } from rules
+
+rule join_params(x: int, y: int) {
+    x + y => edit {
+        equate(x, y)
+        x
+    }
+}
+
+func target(a: int, b: int) => int {
+    return a + b
+}
+
+func main() sync {
+    let p = target
+    match p->run<[join_params]> {
+        case error e => sync {
+            println(`[rewrite] error ${e.kind}`)
+            1
+        }
+        case r => sync {
+            let chosen = r.result->extract<sizeCost> !! r.result
+            println(`[rewrite] rewrites=${r.rewrites} value=${chosen(1, 2)}`)
+            0
+        }
+    }
+    match p->saturate<[join_params], rounds: 2> {
+        case error e => sync {
+            println(`[saturate] error ${e.kind}`)
+            1
+        }
+        case s => sync {
+            let chosen = s->extract<sizeCost> !! s
+            println(`[saturate] value=${chosen(1, 2)}`)
+            0
+        }
+    }
+}
