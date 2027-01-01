@@ -20,9 +20,9 @@
 #include "camel/runtime/program.h"
 #include "camel/utils/type.h"
 
+#include "frozen_node_copy.h"
+
 #include <array>
-#include <cstring>
-#include <limits>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -59,27 +59,6 @@ At GraphTransaction::at(gc_node_ref_t node) const {
 }
 
 namespace {
-
-/// The type of a frozen node's value: its own, or the slot's when the node records none.
-camel::core::type::Type *sourceNodeType(const GCGraph &source, const GCNode *node) {
-    if (node->dataType() != nullptr) {
-        return node->dataType();
-    }
-    if (node->dataIndex > 0) {
-        const auto *const runtimeTypes = source.runtimeDataType();
-        if (runtimeTypes != nullptr &&
-            static_cast<size_t>(node->dataIndex) < runtimeTypes->size()) {
-            return runtimeTypes->typeAt(static_cast<size_t>(node->dataIndex));
-        }
-    } else if (node->dataIndex < 0) {
-        const auto *const staticTypes = source.staticDataType();
-        const size_t staticIndex      = static_cast<size_t>(-node->dataIndex);
-        if (staticTypes != nullptr && staticIndex < staticTypes->size()) {
-            return staticTypes->typeAt(staticIndex);
-        }
-    }
-    return nullptr;
-}
 
 /// Copies one node of a frozen graph into a draft, with the regions it owns and the nodes in them.
 ///
@@ -119,7 +98,8 @@ class NodeCopier {
             }
             for (uint32_t r = 1; r < source_.regionCount(); ++r) {
                 const GCRegion *const region = source_.region(r);
-                if (region == nullptr || region->owner != ref || !owned_.insert(r).second) {
+                if (region == nullptr || region->kind == GCRegionKind::Dead ||
+                    region->owner != ref || !owned_.insert(r).second) {
                     continue;
                 }
                 for (const gc_node_ref_t port : source_.regionPorts(r)) {
@@ -212,23 +192,18 @@ class NodeCopier {
         if (node == nullptr || node->kind == GCNodeKind::Dead) {
             return kInvalidNodeRef;
         }
-        const gc_slot_idx_t dataIndex = copyDataIndex(ref, node);
-        if (dataIndex == kInvalidDataIndex) {
+        const gc_slot_idx_t dataIndex = slots_.slot(draft_, source_, node);
+        if (dataIndex == frozen::kNoSlot) {
             return kInvalidNodeRef;
         }
-        const std::vector<std::byte> payload = copyPayload(ref, node);
-        const DraftNodeInit init{
-            .dataIndex    = dataIndex,
-            .dataType     = sourceNodeType(source_, node),
-            .kind         = node->kind,
-            .runtimeFlags = node->flags,
-            .origin       = source_.nodeOrigin(ref),
-            .permissions  = source_.nodePermissions(ref),
-            .attrs        = source_.nodeAttrs(ref),
-            .region       = region,
-            .payload      = payload,
-        };
-        const gc_node_ref_t made = draft_.addNode(init);
+        const gc_node_ref_t made = draft_.addNode(
+            frozen::nodeInit(
+                source_,
+                ref,
+                node,
+                dataIndex,
+                frozen::nodePayload(draft_, source_, ref, node),
+                region));
         if (made == kInvalidNodeRef) {
             return kInvalidNodeRef;
         }
@@ -238,7 +213,8 @@ class NodeCopier {
         std::vector<uint32_t> owned;
         for (uint32_t r = 1; r < source_.regionCount(); ++r) {
             const GCRegion *const ownedRegion = source_.region(r);
-            if (ownedRegion != nullptr && ownedRegion->owner == ref && owned_.contains(r)) {
+            if (ownedRegion != nullptr && ownedRegion->kind != GCRegionKind::Dead &&
+                ownedRegion->owner == ref && owned_.contains(r)) {
                 owned.push_back(r);
             }
         }
@@ -279,69 +255,15 @@ class NodeCopier {
             if (ownedRegion->params != nullptr) {
                 draft_.setRegionParams(target, ownedRegion->params);
             }
+            // A region an inline left behind names the function it was inlined from and the call it
+            // came from: a copy of the region is that inline, so the three travel with it.
+            draft_.setRegionInline(
+                target,
+                ownedRegion->inlineOf,
+                imageOf(ownedRegion->callSite),
+                ownedRegion->inlineName);
         }
         return setInputs(ref, made) ? made : kInvalidNodeRef;
-    }
-
-    /// The slot the copy reads and writes: a runtime slot of this graph for a runtime slot, the
-    /// source's static value borrowed into a slot of this graph for a constant.
-    gc_slot_idx_t copyDataIndex(gc_node_ref_t ref, const GCNode *node) {
-        if (node->dataIndex > 0) {
-            auto [it, inserted] = runtimeSlots_.try_emplace(node->dataIndex, 0);
-            if (inserted) {
-                camel::core::type::Type *const type = sourceNodeType(source_, node);
-                if (type == nullptr) {
-                    runtimeSlots_.erase(it);
-                    return kInvalidDataIndex;
-                }
-                it->second = draft_.allocateRuntimeSlot(type);
-            }
-            return it->second;
-        }
-        if (node->dataIndex < 0) {
-            auto [it, inserted] = staticSlots_.try_emplace(node->dataIndex, 0);
-            if (inserted) {
-                const size_t index      = static_cast<size_t>(-node->dataIndex);
-                const auto slots        = source_.staticSlots();
-                const auto *const types = source_.staticDataType();
-                if (types == nullptr || index >= slots.size() || index >= types->size()) {
-                    staticSlots_.erase(it);
-                    return kInvalidDataIndex;
-                }
-                const size_t slot =
-                    draft_.appendStaticSlot(slots[index], types->typeAt(index), true);
-                it->second = static_cast<gc_slot_idx_t>(-static_cast<int32_t>(slot));
-            }
-            return it->second;
-        }
-        return node->dataIndex;
-    }
-
-    /// The payload of the copy: the source's, with a callee or a loop's parts written in this
-    /// graph's reference table.
-    std::vector<std::byte> copyPayload(gc_node_ref_t ref, const GCNode *node) const {
-        if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind) {
-            const camel::core::SymId name = source_.calleeNameOf(ref);
-            const GCFuncRef callee{
-                .ref = name != camel::core::kEmptySym
-                           ? draft_.payloadNameIndexOf(name)
-                           : draft_.payloadGraphIndexOf(source_.calleeIdOf(ref))};
-            std::vector<std::byte> bytes(sizeof(callee));
-            std::memcpy(bytes.data(), &callee, sizeof(callee));
-            return bytes;
-        }
-        if (node->kind == GCNodeKind::Loop) {
-            const GCLoopBody loop = loopBodyOf(source_, ref);
-            const GCLoopRef plain{
-                .kind            = loop.kind,
-                .iterableForm    = loop.iterableForm,
-                .collectionCount = loop.collectionCount};
-            std::vector<std::byte> bytes(sizeof(plain));
-            std::memcpy(bytes.data(), &plain, sizeof(plain));
-            return bytes;
-        }
-        const auto body = source_.nodePayloadBytes(ref);
-        return std::vector<std::byte>(body.begin(), body.end());
     }
 
     bool setInputs(gc_node_ref_t ref, gc_node_ref_t made) {
@@ -380,8 +302,6 @@ class NodeCopier {
         return true;
     }
 
-    static constexpr gc_slot_idx_t kInvalidDataIndex = std::numeric_limits<gc_slot_idx_t>::min();
-
     GraphDraft &draft_;
     const GCGraph &source_;
     const std::function<gc_node_ref_t(gc_node_ref_t)> &mapping_;
@@ -392,8 +312,7 @@ class NodeCopier {
     std::unordered_map<gc_node_ref_t, gc_node_ref_t> made_;
     std::unordered_map<uint32_t, uint32_t> regions_;
     std::unordered_map<gc_node_ref_t, gc_node_ref_t> external_;
-    std::unordered_map<gc_slot_idx_t, gc_slot_idx_t> runtimeSlots_;
-    std::unordered_map<gc_slot_idx_t, gc_slot_idx_t> staticSlots_;
+    frozen::SlotCopy slots_;
 };
 
 } // namespace

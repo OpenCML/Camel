@@ -20,6 +20,7 @@
 #include "camel/utils/log.h"
 
 #include "draft_node_map.h"
+#include "frozen_node_copy.h"
 
 #include <algorithm>
 #include <cstring>
@@ -49,75 +50,6 @@ std::vector<std::byte> loopPayloadBytes(GraphTransaction &transaction, const GCL
     std::vector<std::byte> bytes(sizeof(GCLoopRef));
     std::memcpy(bytes.data(), &ref, sizeof(ref));
     return bytes;
-}
-
-std::vector<std::byte> clonePayloadBytes(
-    GraphTransaction &transaction, const GCGraph *sourceGraph, gc_node_ref_t sourceRef,
-    const std::vector<gc_node_ref_t> &mapping) {
-    auto &owner = transaction.edit();
-    const GCNode *sourceNode = sourceGraph->node(sourceRef);
-    ASSERT(sourceNode != nullptr, "Runtime draft clone encountered a null source node.");
-
-    if (sourceNode->kind == GCNodeKind::Pick) {
-        std::vector<std::byte> bytes(sizeof(GCPickBody));
-        auto *payload     = reinterpret_cast<GCPickBody *>(bytes.data());
-        payload->armCount = sourceGraph->nodeBodyAs<GCPickBody>(sourceRef)->armCount;
-        return bytes;
-    }
-
-    if (sourceNode->kind == GCNodeKind::Func || sourceNode->kind == GCNodeKind::Bind) {
-        // The index is into the source graph's reference table: the owner's has its own.
-        const camel::core::SymId sourceName = sourceGraph->calleeNameOf(sourceRef);
-        const auto targetIndex              = [&]() -> uint32_t {
-            return sourceName != camel::core::kEmptySym
-                       ? owner.payloadNameIndexOf(sourceName)
-                       : owner.payloadGraphIndexOf(sourceGraph->calleeIdOf(sourceRef));
-        };
-        GCFuncRef callee{.ref = targetIndex()};
-        const auto sourceBytes = sourceGraph->nodePayloadBytes(sourceRef);
-        if (sourceBytes.size() >= sizeof(callee)) {
-            std::memcpy(&callee, sourceBytes.data(), sizeof(callee));
-            callee.ref = targetIndex();
-        }
-        std::vector<std::byte> bytes(sizeof(GCFuncRef));
-        std::memcpy(bytes.data(), &callee, sizeof(callee));
-        return bytes;
-    }
-    if (sourceNode->kind == GCNodeKind::Loop) {
-        return loopPayloadBytes(transaction, loopBodyOf(*sourceGraph, sourceRef));
-    }
-    const auto body = sourceGraph->nodePayloadBytes(sourceRef);
-    std::vector<std::byte> bytes(body.begin(), body.end());
-    return bytes;
-}
-
-/// Whether a node's payload refers to something outside the node: a graph (`Func`'s callee,
-/// `Loop`'s parts, `Call`'s target) or a slot of the graph the node is in (`Pick`'s choice slot).
-///
-/// This is the one place that answers it. The branches of `clonePayloadBytes` here and of its
-/// draft-to-draft overload below are where the answer is used -- each of them rewrites exactly
-/// those references, so a copy that skips one would leave the reference pointing into the graph
-/// the node came from.
-camel::core::type::Type *resolveRuntimeNodeDataType(const GCGraph *graph, const GCNode *node) {
-    ASSERT(graph != nullptr, "Runtime draft clone type resolution requires a non-null graph.");
-    ASSERT(node != nullptr, "Runtime draft clone type resolution requires a non-null node.");
-    if (node->dataType() != nullptr) {
-        return node->dataType();
-    }
-    if (node->dataIndex > 0) {
-        const auto *runtimeTuple = graph->runtimeDataType();
-        if (runtimeTuple != nullptr &&
-            static_cast<size_t>(node->dataIndex) < runtimeTuple->size()) {
-            return runtimeTuple->typeAt(static_cast<size_t>(node->dataIndex));
-        }
-    } else if (node->dataIndex < 0) {
-        const auto *staticTuple  = graph->staticDataType();
-        const size_t staticIndex = static_cast<size_t>(-node->dataIndex);
-        if (staticTuple != nullptr && staticIndex < staticTuple->size()) {
-            return staticTuple->typeAt(staticIndex);
-        }
-    }
-    return nullptr;
 }
 
 std::vector<std::byte> clonePayloadBytes(
@@ -307,8 +239,7 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
     DraftGraphCloneResult result;
     result.sourceToCloned.assign(sourceGraph->nodeCount(), kInvalidNodeRef);
     const gc_node_ref_t baseId = static_cast<gc_node_ref_t>(owner.nodeSlotCount());
-    std::unordered_map<gc_slot_idx_t, gc_slot_idx_t> slotMap;
-    std::unordered_map<gc_slot_idx_t, gc_slot_idx_t> staticSlotMap;
+    frozen::SlotCopy slots;
 
     gc_node_ref_t ordinal = 0;
     for (auto it = sourceGraph->nodes().begin(); it != sourceGraph->nodes().end(); ++it) {
@@ -343,8 +274,6 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
         const gc_node_ref_t sourceRef = it.ref();
         const GCNode *sourceNode      = *it;
         ASSERT(sourceNode != nullptr, "Runtime draft clone encountered a null source node.");
-        camel::core::type::Type *sourceDataType =
-            resolveRuntimeNodeDataType(sourceGraph, sourceNode);
         CAMEL_LOG_INFO_S(
             "DraftClone",
             "Clone create node sourceRef={} kind={}.",
@@ -368,84 +297,31 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
         CAMEL_LOG_INFO_S("DraftClone", "Clone remapped inputs for sourceRef={}.", sourceRef);
 
         CAMEL_LOG_INFO_S("DraftClone", "Clone payload for sourceRef={}.", sourceRef);
-        const std::vector<std::byte> payload =
-            clonePayloadBytes(transaction, sourceGraph, sourceRef, result.sourceToCloned);
+        std::vector<std::byte> payload =
+            frozen::nodePayload(owner, *sourceGraph, sourceRef, sourceNode);
         CAMEL_LOG_INFO_S(
             "DraftClone",
             "Clone payload ready for sourceRef={} bytes={}.",
             sourceRef,
             payload.size());
 
-        gc_slot_idx_t mappedDataIndex = sourceNode->dataIndex;
-        CAMEL_LOG_INFO_S(
-            "DraftClone",
-            "Clone remap data index for sourceRef={} originalIndex={}.",
-            sourceRef,
-            mappedDataIndex);
-        if (mappedDataIndex > 0) {
-            CAMEL_LOG_INFO_S(
-                "DraftClone",
-                "Clone positive slot remap sourceRef={} dataType={}.",
-                sourceRef,
-                static_cast<const void *>(sourceDataType));
-            auto [it, inserted] = slotMap.try_emplace(mappedDataIndex, 0);
-            if (inserted) {
-                ASSERT(
-                    sourceDataType != nullptr,
-                    "Runtime draft clone cannot remap a positive slot without a data type.");
-                CAMEL_LOG_INFO_S(
-                    "DraftClone",
-                    "Clone allocate runtime slot sourceRef={} originalIndex={}.",
-                    sourceRef,
-                    mappedDataIndex);
-                it->second = owner.allocateRuntimeSlot(sourceDataType);
-                CAMEL_LOG_INFO_S(
-                    "DraftClone",
-                    "Clone allocated runtime slot sourceRef={} mappedIndex={}.",
-                    sourceRef,
-                    it->second);
-            }
-            mappedDataIndex = it->second;
-        } else if (mappedDataIndex < 0) {
-            auto [it, inserted] = staticSlotMap.try_emplace(mappedDataIndex, 0);
-            if (inserted) {
-                const size_t staticIndex = static_cast<size_t>(-mappedDataIndex);
-                const auto staticSlots   = sourceGraph->staticSlots();
-                const auto *staticTypes  = sourceGraph->staticDataType();
-                ASSERT(
-                    staticTypes != nullptr && staticIndex < staticSlots.size() &&
-                        staticIndex < staticTypes->size(),
-                    "Runtime draft clone encountered an out-of-range static slot index.");
-                // The graph's value stays the graph's: the new draft's slot borrows it and takes
-                // a count of its own (`GraphDraft::holdsStaticSlotCounts`).
-                const size_t ownerStaticIndex = owner.appendStaticSlot(
-                    staticSlots[staticIndex],
-                    staticTypes->typeAt(staticIndex),
-                    true);
-                ASSERT(
-                    ownerStaticIndex <=
-                        static_cast<size_t>(std::numeric_limits<gc_slot_idx_t>::max()),
-                    "Runtime draft clone static-slot remap exceeds the data-index range.");
-                it->second = static_cast<gc_slot_idx_t>(-static_cast<int32_t>(ownerStaticIndex));
-            }
-            mappedDataIndex = it->second;
-        }
+        const gc_slot_idx_t mappedDataIndex = slots.slot(owner, *sourceGraph, sourceNode);
+        ASSERT(
+            mappedDataIndex != frozen::kNoSlot,
+            "Runtime draft clone encountered a node with no value slot of the draft.");
         CAMEL_LOG_INFO_S(
             "DraftClone",
             "Clone remapped data index for sourceRef={} mappedIndex={}.",
             sourceRef,
             mappedDataIndex);
 
-        DraftNodeInit init{
-            .dataIndex    = mappedDataIndex,
-            .dataType     = sourceDataType,
-            .kind         = sourceNode->kind,
-            .runtimeFlags = sourceNode->flags,
-            .origin       = sourceGraph->nodeOrigin(sourceRef),
-            .permissions  = sourceGraph->nodePermissions(sourceRef),
-            .attrs        = sourceGraph->nodeAttrs(sourceRef),
-            .payload      = payload,
-        };
+        DraftNodeInit init = frozen::nodeInit(
+            *sourceGraph,
+            sourceRef,
+            sourceNode,
+            mappedDataIndex,
+            std::move(payload),
+            0);
         CAMEL_LOG_INFO_S("DraftClone", "Clone addNode for sourceRef={}.", sourceRef);
         const gc_node_ref_t clonedId = owner.addNode(init);
         CAMEL_LOG_INFO_S(
@@ -767,38 +643,20 @@ gc_node_ref_t GraphDraft::ensureDraftNode(gc_node_ref_t sourceRef) {
                         "cloneRuntimeGraphIntoDraft.");
             }
         }
-        const auto body = source->nodePayloadBytes(sourceRef);
-        std::vector<std::byte> payload(body.begin(), body.end());
-        camel::core::type::Type *sourceType = resolveRuntimeNodeDataType(source, sourceNode);
-        gc_slot_idx_t dataIndex             = sourceNode->dataIndex;
-        if (dataIndex > 0) {
-            dataIndex = allocateRuntimeSlot(sourceType);
-        } else if (dataIndex < 0) {
-            const size_t staticIndex = static_cast<size_t>(-dataIndex);
-            const auto staticSlots   = source->staticSlots();
-            const auto *staticTypes  = source->staticDataType();
-            GUARD(
-                staticTypes != nullptr && staticIndex < staticSlots.size() &&
-                    staticIndex < staticTypes->size(),
-                "ensureDraftNode: node " + std::to_string(sourceRef) + " of '" + graphName +
-                    "' stands in a static slot that is not there.");
-            // The source keeps its count: the slot this draft adds borrows the value and takes
-            // a count of its own.
-            const size_t ownerStaticIndex =
-                appendStaticSlot(staticSlots[staticIndex], staticTypes->typeAt(staticIndex), true);
-            dataIndex = static_cast<gc_slot_idx_t>(-static_cast<int32_t>(ownerStaticIndex));
-        }
-        DraftNodeInit init{
-            .dataIndex    = dataIndex,
-            .dataType     = sourceType,
-            .kind         = sourceNode->kind,
-            .runtimeFlags = sourceNode->flags,
-            .origin       = source->nodeOrigin(sourceRef),
-            .permissions  = source->nodePermissions(sourceRef),
-            .attrs        = source->nodeAttrs(sourceRef),
-            .payload      = payload,
-        };
-        const gc_node_ref_t made = addNode(init);
+        frozen::SlotCopy slots;
+        const gc_slot_idx_t dataIndex = slots.slot(*this, *source, sourceNode);
+        GUARD(
+            dataIndex != frozen::kNoSlot,
+            "ensureDraftNode: node " + std::to_string(sourceRef) + " of '" + graphName +
+                "' reads a value slot that is not there.");
+        const gc_node_ref_t made = addNode(
+            frozen::nodeInit(
+                *source,
+                sourceRef,
+                sourceNode,
+                dataIndex,
+                frozen::nodePayload(*this, *source, sourceRef, sourceNode),
+                0));
         std::vector<gc_node_ref_t> norm, with;
         for (const gc_node_ref_t input : source->normInputsOf(sourceRef)) {
             norm.push_back(draftIdOfSourceRef(input));
