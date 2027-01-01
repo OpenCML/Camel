@@ -5018,11 +5018,14 @@ d04f88e11598b36c ok test/cases/modules/onnx/entry/effect.cml
 9f07df1cef403b1b ok test/cases/modules/onnx/loop_collect/collect_outside.cml
 07eeb39534134266 ok test/cases/modules/onnx/loop_collect/for_collect.cml
 9af3dce8bcfd53ad ok test/cases/modules/onnx/loop_collect/for_collect_static.cml
-d6e0a2ec36ce2291 ok test/cases/modules/onnx/loop_collect/for_while_collect.cml
+e4a82877905a7f1c ok test/cases/modules/onnx/loop_collect/for_while_collect.cml
+aa05ad38002ca89b ok test/cases/modules/onnx/loop_collect/for_while_last_empty.cml
+ba81b96f084ff88b ok test/cases/modules/onnx/loop_collect/for_while_last_or.cml
 6832fd354d51d815 ok test/cases/modules/onnx/loop_collect/forward_collect.cml
 47070ce0b0bb23c3 ok test/cases/modules/onnx/loop_collect/ort_collect.cml
 47ec9212291ceff7 ok test/cases/modules/onnx/loop_collect/ort_while_collect.cml
 4be38bc8f44f3449 ok test/cases/modules/onnx/loop_collect/while_collect.cml
+fe9b9026b837a575 ok test/cases/modules/onnx/loop_collect/while_collect_map_last.cml
 e79eabf51f301c42 ok test/cases/modules/onnx/refusals/as_always_fails.cml
 fc0b94b90b920ed8 ok test/cases/modules/onnx/refusals/as_always_fails_model.cml
 d7c3465732d9c377 ok test/cases/modules/onnx/refusals/as_always_fails_program.cml
