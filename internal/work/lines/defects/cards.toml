@@ -202,12 +202,6 @@ done = "std::opt 下六条报告全序正确（含未读 let 的调用）；c12 
 after = ["C-1216-1460"]
 
 [[card]]
-id = "C-1216-1466"
-do = "CI 独有红 2 条（不设闸）：atomic.nested_through_a_function_value_faults（linux+win；期望 exit1 实 exit0；“在原子块里”用 thread_local，工作线程看不到外块，优先）+ model_run_mlp（linux；verify 把 stderr 的 onnx 警告行当第 6 个数）。"
-done = "atomic 修成\"在原子块里\"随派出活走（非 thread_local）+指定线程数稳定红例+四后端+同锁死锁例；model_run_mlp verify 只读 stdout、五读数不变；点名读数；guards/AST/traces；树净/底尖/merge-tree。"
-after = ["C-1216-1465"]
-
-[[card]]
 id = "C-1216-1465"
 do = "CI win-x64 独占 16 红（84e3→8dbcd 新增；不设闸）：16 条一根=退出期 AV（静态析构，早于 stdio flush；输出 4096/32768B 截断；4 条 python 子进程同码；label_loss 非值错）。12-30 CI(84e3) win 绿→窗口 84e3..8dbcd。先不编译；乙读销毁次序。"
 done = "16 条根因+修好（或按根拆卡点名）；win 点名读数；不设闸；guards/AST/traces；树净/底尖/merge-tree。"
