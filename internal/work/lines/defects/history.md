@@ -1267,3 +1267,8 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **1441 归 kernel-tidy**：非 void 调用（`warm_steps`/`step`）结果没人读的 inline splice 支路，在其 `draft_inline` 范围内，同一移交规则第三处；grad-slow 把 5891/eb49 归因发它。
 - **1385** 只做 0b7a 的 unread GATE 直溶（opt::generic）→ 调共享函数 + 最小例 + 同处检查；**不进批二十一**，与 1438/1441 同批二十二（benchmark 绿要 1441 一起）。
 - 建图器"等 PICK"边：builder.h:5434 注释有规则、branch_arms 只查臂内，尚未找到显式 wait；待 kernel-tidy 在 prl 计划/字节码定位后回"有否用、删了什么"。
+## 2027-01-01T23:45+08:00 D-0101-72 二/四：甲乙开卡进批二十一（defects 席位让位）；七项审查卡 1447
+- 补审查两错（都读到行）：**1444 甲** = 返回借来的值不补计数——`exec_plan.cpp:5615` 算 `tailReturnMayBeBorrowed` 时 `refBorrowedAt` 尚空（`5791 planStorageReuse` 才填，3653 填），恒 false → `graph_runtime_support.cpp:1609 retainBorrowedGraphReturn` 总提前返回；`9d21692007`（12-30）带入，develop 有；后果：返回捕获/with 参数/循环元素少计一份（count 模式可能用已释放对象；默认模式误以为独占原地改别人还拿着的数组）。修=该行挪 planStorageReuse 后；例先红：`let a=[1,2,3]`、闭包原样返回 a、`b=f()`、更新 b 后读 a 不变；返回 with 参数、返回分支一臂各一例；四后端×两模式。**850 的 296 红修后先重扫再分类**。→ 派 lane-reds-448。
+- **1445 乙** = `execPlanAtVersion` 发布次序（`exec_plan_store.cpp:102-131`）：写方先写代次后发布指针、读方先读指针后读代次 → 旧计划配新代次；修：指针+代次放一个不可变记录一次原子发布；静态 filling 锁改每布局一把。→ 派 lane-pack-params（1391 交回后）。
+- 席位让位：`1438`、`1441`、`1385` 三卡移 architecture（434 后做），defects 留 1427 + 1444 + 1445 = 3。
+- **1447 七项**（补审查第三份，排 1444/1445 后一条车道顺着做，各先写例跑红）：①vmap `liftCallByRule` 只传末段名→按声明身份认（jvp/transpose 同查）；②`vjp.cml` `seed_of` 连续值结果落 case _ 给零→按名拒、仅离散给零；③`rewrite/fact.cpp` `sameFamily` 末下划线截断→用登记族；④`graph_encode.cpp` 同名为兜底→删、走 GUARD；⑤`instance_request.h:209`、`type_checker.cpp:11440` 吞一切异常→只接 BuildAbort/已知求值失败；⑥`jvp.cpp` `holdsADifferentiable` 深度>4→去上限、访问集合；⑦`value_type_functions.cpp` `matchTypes` 进程级表→归上下文。→ 派 lane-reds-448 接（甲→重扫 850→1447）。

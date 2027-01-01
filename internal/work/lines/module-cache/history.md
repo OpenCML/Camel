@@ -975,3 +975,7 @@
 ## 2027-01-01T23:30+08:00 1442 成枝（stream 从现尖 cherry-pick 72885598b6）；1437 回基
 - stream 已在 1437 枝落了 `72885598b6`（基 273b4ef3a7，3 文件：array_read.mjs、module-cache-same-name.test.mjs、module_cache_same_name.plan.toml，只改预期/描述）→ 改走 **`lane/C-1216-1442-warm-prelude-expect`**：从现尖 `3383d582e5` cherry-pick 这笔、点名两计划绿即交回（纯测试快车道，赶 434 前）；**1437 枝 reset 回 273b4ef3a7** 再继续 (a)(b)。
 - 1437 主体：(a) 写块 region.origin=0；(b) body seg1 改声明函数图可达闭包（保留 carry）。jvp 46/50 已证来自程序收尾 `materializeDeferredRuleInstances`（`import { rules as jvp }` 空 main 即 50 个 math 实例；`import vjp` 0 个），owner=rulesets/jvp、不在 jvp 声明图 → 按口径全部不可达、不进 body。
+## 2027-01-01T23:45+08:00 1442 交回（`b0b6fdb385`）；1437 加 ATTR（D-0101-72 一）
+- **1442 交回**：枝 `lane/C-1216-1442-warm-prelude-expect`，基 `3383d582e5`，尖 `b0b6fdb385`（cherry-pick `72885598b6`，3 文件、无源码改）；`-Plan module_cache_array_read,module_cache_same_name` run `20270101_223151_13236_4ezt`：2=2/0/0，exit 0；check-doc-links 0；R29 三条（array_read.mjs warm 行、module-cache-same-name.test.mjs warm 行+头注释、module_cache_same_name.plan.toml 两处 desc）随交回列全（依据 D-0101-44 ①：私有缓存根 prelude 0/8 建、不写记录、warm 重建并报 miss/refusal）。纯测试快车道赶 434 后、批二十一前落。
+- **1437 范围加 (c)**：ATTR 节/region.attrs 写 raw AttrSetId 无重映射、`schedule` 的 `tag … on nodes` 同类（跨程序必异、加载是外来 id）——与块 origin、seg1 实例归属一并改掉（D-0101-72 一：别留一处）。
+- **1446**（1370 后三件，排 1437 后）开卡：①记录路径直接用 context 模块身份、删两份重复归一化（缺"相对单位文件"补 context）；②`evaluatedBodyOf` 命中仍重读源码——先给读数（51 全命中下普通/mnist/tiles 各触发几次几毫秒），再定图上求值删旧路；③`importsDriftDetail`/`fingerprintFactsOf` 日志解释挪 `cache/` 单独文件。builder_cache 过万行，此件须净减。

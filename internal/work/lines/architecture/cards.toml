@@ -89,3 +89,23 @@ done = "草稿词归零（交回附数）；helper 换事务、edit() 桥只在�
 id = "C-1216-1443"
 do = "用户算子收带移动捕获的闭包参数丢捕获方向：`with <x> func h()=>… let g=make(x); let k=-g; return k()` 的 `grad(h)<2.0>()` 读 0.0（换 g() 读 4.0；干净基 33d8770002 也 0.0）；非 1434 旧类型读法，既有缺口。"
 done = "提升保留捕获方向；例读 4.0；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
+
+[[card]]
+id = "C-1216-1438"
+do = "两个错：① prl 执行未选中臂——修在 prl 派发：属某区域的节点就绪要等区域主人选中它，从归属推出、共用执行计划算一次；不靠各遍补等 PICK 边；改后报建图器那类边是否还有用。② 内联丢返回值调用：体里写没接回链、写读失先后——修在内联，被换调用的链位由体效应链首尾接上、结构语句占一站；与 1385 共用移交函数。另数最新尖优化图\"有写无出边\"效应节点（只读）。"
+done = "未选中臂写别的句柄后读应为原值；两次 apply 各写一次再读按序；prl 两条连跑 50 次；探针原例进正式用例；四后端；与 1385 共用移交函数；报建图器等 PICK 边去留；读数一张图个数；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
+
+[[card]]
+id = "C-1216-1441"
+do = "benchmark 现尖红入口另属 splice/内联：`std::cxx::small`/`inline`/`opt` 下 `stateless_training` 断边不变量 15 条（同句二前驱）；红在 `5891201762c`/`eb498893d28`（12-31 晚）后；与 1438② 同因否待 kernel-tidy 确认。"
+done = "定位并修 splice/内联成因（或按规格改期望并单列）；benchmark 该例绿；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
+
+[[card]]
+id = "C-1216-1385"
+do = "daily-all 12-31 新慢层红（430 表无、无卡）：modules.autodiff benchmark_gradients_vs_torch。先核自哪笔起（旧红或新出）、归因（期望/实现/标定）；修到绿或按规格改期望并单列。"
+done = "归因写明（首红提交或旧红）；例绿或按规格改期望单列；-Changed NEW 0；规则 29/30；四后端/点名计划绿；guards/AST/traces；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1448"
+do = "P18：jvp 建在共用走法上（1434 落点后起），先交分段清单：把 jvp 建图收成共用走法/事务动作、列分段与每段判据，再按段迁；每段报草稿词数+src 净行数。"
+done = "分段清单先交；按段迁完、旧路删净；点名/B16/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
