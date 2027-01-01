@@ -213,3 +213,8 @@ done = "点名转绿（规则 29 单列）；T13 后尖 NEW 0，四后端一致�
 id = "C-1216-1390"
 do = "T15 Debug：`builder_rule.cpp packExpandedOwnParams` 里 pair 仍在 written 就 `*list << pair`、包支又 `*expanded << pair->at(0)` → 同节点两父；改每次 `written->takeAt(0)`、包支 `pair->takeAt(0)`；验收含 rule 模块 Debug 编过+计数例。"
 done = "含 rule 模块 Debug 解析/计数绿（leak=0）；四后端；点名；-Changed NEW 0；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1393"
+do = "plan-slots 全扫唯一 fail：`graph_facts/draft_four_facts.cml` subject: slot 1 still full at the graph's end（1322 旁证扫出，T15 既有、非 1322/1347C）；核是例的期望还是缺归还（叶/出口/collect），修到该例 plan-slots 绿；named-only 检查、不跑整层。"
+done = "该例 plan-slots 绿（或例按规则 29 更新并给依据）；四后端；点名；guards/AST/traces；树净/底/尖/merge-tree。"
