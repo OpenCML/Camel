@@ -4691,18 +4691,7 @@ bool Builder::declareUnitBeforeParse(
     // (`recordDecode`): the facts read and the body read both take the record this decode read,
     // and a record that does not read back is no record either of them takes. The unit is
     // declared from its source and the source build writes the record again.
-    const ProgramState::DecodedRecord &decoded = recordDecode(*module, reading);
-    if (!decoded.problem.empty()) {
-        if (!decoded.reported) {
-            decoded.reported = true;
-            noteCacheMiss("read", "badrecord");
-            noteCacheDecline(*module, "badrecord");
-            CAMEL_LOG_INFO_S(
-                "Module",
-                "Module '{}' is not declared from its record: the record does not read back: {}.",
-                module->name(),
-                decoded.problem);
-        }
+    if (recordBad(*module, reading)) {
         return false;
     }
     // A module whose declarations are no more than its tags (or nothing at all): a record whose
@@ -5111,6 +5100,25 @@ const Builder::ProgramState::DecodedRecord &Builder::recordDecode(
     auto decoded     = std::make_shared<ProgramState::DecodedRecord>();
     decoded->problem = recordProblem(module, reading, *decoded);
     return *decodes.emplace(&module, std::move(decoded)).first->second;
+}
+
+bool Builder::recordBad(
+    camel::core::module::Module &module, const camel::compile::cache::UnitCacheReading &reading) {
+    const ProgramState::DecodedRecord &decoded = recordDecode(module, reading);
+    if (decoded.problem.empty()) {
+        return false;
+    }
+    if (!decoded.reported) {
+        decoded.reported = true;
+        noteCacheMiss("read", "badrecord");
+        noteCacheDecline(module, "badrecord");
+        CAMEL_LOG_INFO_S(
+            "Module",
+            "Module '{}' is not declared from its record: the record does not read back: {}.",
+            module.name(),
+            decoded.problem);
+    }
+    return true;
 }
 
 std::string Builder::recordProblem(

@@ -7204,6 +7204,12 @@ class Builder : public std::enable_shared_from_this<Builder> {
     std::string recordProblem(
         camel::core::module::Module &module, const camel::compile::cache::UnitCacheReading &reading,
         ProgramState::DecodedRecord &decoded);
+    /// Whether the record does not read back, reporting the bad record the first time it is seen:
+    /// the unit's declaration read then leaves the unit to its source and the body read misses the
+    /// record on the same ground, so the miss is counted and logged once.
+    bool recordBad(
+        camel::core::module::Module &module,
+        const camel::compile::cache::UnitCacheReading &reading);
     EffectAnalysis &effects() {
         // The analysis of the import-graph component the builder stands in. A builder that
         // stands in a unit without one keeps the analysis that reads only the published tables,
