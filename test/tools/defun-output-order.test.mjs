@@ -14,7 +14,8 @@
  * `std::jgir` and its canonical form in one run; the projections compare the enum names in graph
  * signatures and the graph order, and the canonical declaration variants (the wrapper tags
  * included). The warm run must take every unit the cache holds from the cache rather than recompile
- * it; the entry module itself is not cached.
+ * it; the entry module itself is not cached, and the ambient prelude, whose declared functions this
+ * program builds no body of, writes no record here and is named as a miss.
  *
  * Run with `node test/tools/defun-output-order.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
@@ -26,6 +27,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { unexplainedMisses } from './module-cache-expectations.mjs'
 
 const repoRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
 const camel =
@@ -210,15 +212,11 @@ check(
 )
 
 const warmRows = phaseRows(warm.stderr)
-const warmMisses = warmRows.filter(
-    (row) =>
-        (row.name === 'cache.miss' || row.name === 'cache.keymismatch') &&
-        !(row.name === 'cache.miss' && row.detail.includes('the entry module is not cached'))
-)
+const warmMisses = unexplainedMisses(warmRows)
 check(
-    'warm: the cached units come from the cache and none is recompiled',
+    'warm: the cached units come from the cache; only the entry and the prelude are named as misses',
     warmRows.some((row) => row.name === 'cache.hit') && warmMisses.length === 0,
-    `warm rows ${JSON.stringify(warmRows.filter((row) => row.name.startsWith('cache.')))}`
+    `warm misses ${JSON.stringify(warmMisses)}, warm rows ${JSON.stringify(warmRows.filter((row) => row.name.startsWith('cache.')))}`
 )
 
 const label = (index) => (index === 0 ? 'off' : index === 1 ? 'cold' : 'warm')

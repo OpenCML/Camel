@@ -13,12 +13,14 @@
  * The test locks: the instance names and the key's type arguments in declaration order; the
  * inferred and explicit spellings of `fold`, `flipped`, `both` and `segments` each making one
  * instance, one key and one name, the explicit `::<...><w>` carrying the same callback resource
- * bindings as the inferred spelling; the container format version 6 and record version 1; and the
- * cold, warm and cache-off runs printing the same program lines and listing the same instance
- * names. The graphs list's order is not compared: a warm run loads its units from the cache and
- * lists their graphs in that load order. The cold and warm runs use `--cache-root-only`, so the
- * standard library's units are built under the test's own cache root and their containers are read
- * back from there instead of from the caches an install keeps beside its sources.
+ * bindings as the inferred spelling; the `lib` container's format version 6 and record version 1;
+ * and the cold, warm and cache-off runs printing the same program lines and listing the same
+ * instance names. The graphs list's order is not compared: a warm run loads its units from the
+ * cache and lists their graphs in that load order. The cold and warm runs use `--cache-root-only`,
+ * so the standard library's units are built under the test's own cache root and their containers
+ * are read back from there instead of from the caches an install keeps beside its sources; the
+ * ambient prelude builds none of the bodies of its declared functions here, so its whole record is
+ * not written and no prelude container is left under that root.
  *
  * The rule this locks: a call's `::<...>` types are fixed by the call's own binding, not applied
  * to a declaration value before the call. `fold::<int, int[]><add, 0>` and `fold<add, 0>` name one
@@ -259,29 +261,31 @@ if (segmentRows.length !== 1) {
     }
 }
 
-// The containers the cold run wrote are format version 6: version 5's instance arguments were in
-// binding order, and a version-5 container is a miss. The record format stays at version 1.
+// The `lib` container the cold run wrote is format version 6: version 5's instance arguments were
+// in binding order, and a version-5 container is a miss. The record format stays at version 1.
+// The ambient prelude is compiled from source here and builds none of the bodies of its declared
+// functions, so its whole record is not written under this cache root and no prelude container is
+// left: the cache holds a unit whole or not at all.
 const containers = (stem) =>
     fs.existsSync(cacheDir) ? fs.readdirSync(cacheDir).filter((name) => name.startsWith(`${stem}-`) && name.endsWith('.cmc')) : []
 const containerVersions = []
-for (const [stem, unitEnd] of [
-    ['lib', '/lib.cml'],
-    ['prelude', '/prelude.cml'],
-]) {
-    const files = containers(stem)
-    if (files.length !== 1) {
-        failed.push(`the cold run left ${files.length} ${stem} container(s), not 1`)
-        continue
-    }
-    const container = readContainer(fs.readFileSync(path.join(cacheDir, files[0])))
+const libFiles = containers('lib')
+if (libFiles.length !== 1) {
+    failed.push(`the cold run left ${libFiles.length} lib container(s), not 1`)
+} else {
+    const container = readContainer(fs.readFileSync(path.join(cacheDir, libFiles[0])))
     containerVersions.push(container.version)
     if (container.version !== 6) {
-        failed.push(`the ${stem} container is format version ${container.version}, not 6`)
+        failed.push(`the lib container is format version ${container.version}, not 6`)
     }
     const record = parseRecord(container.record)
-    if (!record.unit.endsWith(unitEnd)) {
-        failed.push(`the ${stem} container's record names ${record.unit}, not a unit under ${unitEnd}`)
+    if (!record.unit.endsWith('/lib.cml')) {
+        failed.push(`the lib container's record names ${record.unit}, not a unit under /lib.cml`)
     }
+}
+const preludeFiles = containers('prelude')
+if (preludeFiles.length !== 0) {
+    failed.push(`the cold run left ${preludeFiles.length} prelude container(s), not 0`)
 }
 if (warm.stderr.includes('cache entry cannot be loaded')) {
     failed.push('the warm run refused a cache entry and recompiled from source')
