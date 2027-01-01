@@ -11,8 +11,8 @@
 #include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/mm.h"
 #include "camel/core/type/composite/tuple.h"
-#include "camel/runtime/draft_session.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/graph_session.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 
@@ -27,7 +27,7 @@ bool hasRule(const camel::runtime::Program *program, const camel::runtime::GCGra
         return nullptr;
     }
     const camel::core::context::context_ptr_t owner = context.shared_from_this();
-    camel::runtime::GraphDraftGroup closure(
+    camel::runtime::GraphBuildSession closure(
         owner,
         function,
         camel::core::context::ContextRuntimeFacts(context).programOfRuntimeGraphForFacts(
