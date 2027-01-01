@@ -264,7 +264,6 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         // retargeted at this graph -- is written through the transaction's editing bridge.
         auto &edit = transaction.edit();
         edit.setNameComesFromSource(source->nameComesFromSource());
-        edit.setFuncType(reinterpreted);
         const auto cloned = rt::cloneRuntimeGraphWhole(transaction, source);
         // A copy of a function keeps the names of the variables it captures: a later lift of this
         // copy names a capture it refuses by that name (`guard_capture_closure`: `g`), and the
@@ -313,6 +312,11 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         std::vector<rt::gc_node_ref_t> norm{cloned.withPorts.front()};
         norm.insert(norm.end(), cloned.normPorts.begin(), cloned.normPorts.end());
         edit.setNormPorts(norm);
+        // Taking the port out of the `with` list drops the `with` parameter it stood for from the
+        // signature. The reinterpreted signature is the one this graph publishes: it names the
+        // moved port as its first ordinary parameter, and it is written after the reclassification
+        // so the graph states what it holds.
+        edit.setFuncType(reinterpreted);
         // The copy is the same function with one port reclassified, so it declares what the source
         // declares: a rule written for the function (`#vjp(rule)`) is still its rule.
         edit.setDeclarationFacts(source->declarationFacts());
