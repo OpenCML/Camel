@@ -1587,6 +1587,7 @@ ccbfb4805df26688 ok test/cases/compile/long_expression/lit_chain_448_terms.cml
 77e5af28f9336a9d ok test/cases/compile/match/generic_variable_metric.cml
 7bbf39d925e5e936 ok test/cases/compile/match/generic_variable_metric_target.cml
 c674f0be6cd7c4ce ok test/cases/compile/match/generic_variable_target.cml
+d9740fc504a780b0 ok test/cases/compile/match/match_types_across_contexts.cml
 8834db78c49bf5be ok test/cases/compile/match/pick.cml
 5c131fff23df4c2e ok test/cases/compile/match/pick_target.cml
 62d883b154ccc53a ok test/cases/compile/match/record.cml
@@ -2850,6 +2851,7 @@ b42f75e22f48bf9c ok test/cases/compile/transforms/grad_last_of_a_map_result.cml
 51a28f82f95cbab2 ok test/cases/compile/transforms/grad_loop_escape_reads_outer.cml
 0b83a3a39ed536af ok test/cases/compile/transforms/grad_of_a_division.cml
 7339aca9cfd155c7 ok test/cases/compile/transforms/grad_of_an_array_parameter.cml
+aa0164d4ee9047b8 ok test/cases/compile/transforms/grad_refuses_seed_of_a_composite_result.cml
 c3646566b623d0df ok test/cases/compile/transforms/grad_struct_all_discrete_library.cml
 5972e2ce05de591f ok test/cases/compile/transforms/grad_through_a_closure_capture.cml
 6a87b89f14aebc4c ok test/cases/compile/transforms/grad_where_the_tangent_ignores_the_operands.cml
@@ -3117,6 +3119,7 @@ ba0eb1c10767a34e ok test/cases/compile/transforms/vmap_argmax.cml
 1b0a365104da6f5d ok test/cases/compile/transforms/vmap_branch_nested.cml
 739f3637b9988250 ok test/cases/compile/transforms/vmap_branch_pair.cml
 0677546e701520ec ok test/cases/compile/transforms/vmap_call_batched.cml
+ba4392b4ad904ce6 ok test/cases/compile/transforms/vmap_call_is_the_declaration_it_names.cml
 3dca44bc9f778403 ok test/cases/compile/transforms/vmap_call_of_an_unruled_primitive.cml
 b6fd69c6abe5c988 ok test/cases/compile/transforms/vmap_calls_a_function.cml
 8c7b54314a75c8eb ok test/cases/compile/transforms/vmap_capture_is_a_constant.cml
@@ -5240,6 +5243,7 @@ b2f8813572df3f02 ok test/cases/modules/rules/fact_at_type_argument_target.cml
 11ae7fe2025d085b no test/cases/modules/rules/fact_case_binds_nothing.cml
 82a408beb518fbaa no test/cases/modules/rules/fact_const_case_without_type.cml
 11e2e76ea7592da5 ok test/cases/modules/rules/fact_cross_calls.cml
+9f0353f4d21a36dd ok test/cases/modules/rules/fact_family_is_the_registered_one.cml
 5cde69f9c509661c ok test/cases/modules/rules/fact_generic_no_type_arguments.cml
 b44b1334acbf7cbb ok test/cases/modules/rules/fact_legal_forms.cml
 e8ecd37b43cb724b ok test/cases/modules/rules/fact_lib.cml
