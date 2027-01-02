@@ -31,6 +31,7 @@ import { CUDA_DEVICE_ORDER, PCI_BUS_ID, chooseFreeDevice, freeMemoryLimitMib, re
 import { acquireGpuCaseLock } from './gpu-case-lock.mjs'
 import { RUN_DIRS_KEPT, SCRATCH_DIR, caseTextFiles, formatRetention, pruneRunnerOutput, runnerOutputPath } from './runner-output.mjs'
 import { judgeTree, markChildrenNested, readTreeState, readTreeStateAsync, startTreeWatch, treeGuardRole } from './tree-guard.mjs'
+import { judgeInstallCache, readInstallCache } from './install-cache-guard.mjs'
 import { argProblems } from './cli-arg-domains.mjs'
 import {
     GC_MODES,
@@ -3045,6 +3046,70 @@ function printTreeVerdict(verdict) {
         const why = verdict.failure || 'the walk watched no directory at all'
         console.log(`${COLORS.yellow}[TREE]${COLORS.reset} the path watcher is incomplete (${why})`)
     }
+}
+
+/**
+ * The `[CACHE]` line, in the same shape as the `[TREE]` one: what the run left in the install's
+ * standard-library caches, with every changed file named.
+ *
+ * `nested` puts the line where the verdict went, and `not judged` says out loud why the guard
+ * could not read an install (no stdlib beside a stand-in install) or failed to read one; a failed
+ * reading is red. Everything the verdict rests on is in test/tools/install-cache-guard.mjs.
+ */
+function printCacheVerdict(verdict) {
+    if (verdict.deferred) {
+        console.log(`${COLORS.cyan}[CACHE]${COLORS.reset} ${verdict.reason}`)
+        return
+    }
+    if (!verdict.judged) {
+        const text = `not judged: ${verdict.reason}`
+        if (verdict.failed) console.error(`${COLORS.red}[FAIL]${COLORS.reset} [CACHE] ${text}`)
+        else console.log(`${COLORS.yellow}[CACHE]${COLORS.reset} ${text}`)
+        return
+    }
+    const plural = (count, word, many = `${word}s`) => `${count} ${count === 1 ? word : many}`
+    const clock = (ms) => new Date(ms).toTimeString().slice(0, 8)
+    const short = (hash) => `${hash}`.slice(0, 12)
+    if (verdict.failed) {
+        console.error(
+            `${COLORS.red}[FAIL]${COLORS.reset} [CACHE] the run wrote into the install's standard-library ` +
+                `caches: ${plural(verdict.appeared.length, 'file')} appeared, ${verdict.changed.length} changed, ` +
+                `${verdict.removed.length} removed, ${verdict.rewritten.length} rewritten with the same bytes, ` +
+                `${plural(verdict.appearedDirs.length + verdict.removedDirs.length, '__cmc__ directory', '__cmc__ directories')} ` +
+                `appeared or went (a test that starts camel itself must pass it its own --cache-dir)`
+        )
+        for (const item of verdict.appeared) {
+            console.error(
+                `    ${COLORS.red}[CACHE]${COLORS.reset} + ${item.path} (${plural(item.size, 'byte')}, written ${clock(item.mtimeMs)})`
+            )
+        }
+        for (const item of verdict.changed) {
+            console.error(
+                `    ${COLORS.red}[CACHE]${COLORS.reset} ~ ${item.path} (${item.beforeSize} -> ${item.afterSize} bytes, ` +
+                    `${short(item.beforeSha256)} -> ${short(item.afterSha256)}, written ${clock(item.mtimeMs)})`
+            )
+        }
+        for (const item of verdict.removed) {
+            console.error(`    ${COLORS.red}[CACHE]${COLORS.reset} - ${item.path} (${plural(item.size, 'byte')})`)
+        }
+        for (const item of verdict.rewritten) {
+            console.error(
+                `    ${COLORS.red}[CACHE]${COLORS.reset} = ${item.path} (same ${plural(item.size, 'byte')}, rewritten ${clock(item.mtimeMs)})`
+            )
+        }
+        for (const rel of verdict.appearedDirs) {
+            console.error(`    ${COLORS.red}[CACHE]${COLORS.reset} + ${rel}/ (directory appeared)`)
+        }
+        for (const rel of verdict.removedDirs) {
+            console.error(`    ${COLORS.red}[CACHE]${COLORS.reset} - ${rel}/ (directory went)`)
+        }
+        return
+    }
+    console.log(
+        `${COLORS.cyan}[CACHE]${COLORS.reset} clean: the install's standard-library caches are byte for byte ` +
+            `what they were before the run (${plural(verdict.beforeCount, 'file')} under ` +
+            `${plural(verdict.dirs.length, '__cmc__ directory', '__cmc__ directories')}, 0 changed)`
+    )
 }
 
 /**
@@ -8781,6 +8846,12 @@ async function main() {
         })
     }
     const treeBefore = treeNested ? null : await treeBeforeReading
+    // The other tree a run must leave as it found it is the install's standard-library caches:
+    // pre-generated containers beside the installed sources, read by every case and written by any
+    // `camel` started without a cache root (test/tools/install-cache-guard.mjs). Read before the
+    // first test -- ahead of the library pre-compile below, so a write from the runner's own
+    // pre-flight is the run's too -- and judged after the last one, in the same window as the tree.
+    const cacheBefore = treeNested ? null : readInstallCache(camelInstall(options))
     // The libraries of the install this run measures, compiled once before the first case starts
     // (`preflightLibraries`). A library that does not compile is a red of the run, said here with its
     // first diagnostic and carried into the summary below; the cases it reaches then say `未跑` under
@@ -8815,6 +8886,16 @@ async function main() {
         )
     }
     const outcome = await executePlans(plans, options, sharedVars, logDir)
+    // Read as soon as the last test is in, before the summaries below can take time: what the
+    // install's caches held when the run finished. A nested run defers without reading, for the
+    // reason the tree guard states -- one phenomenon, one owning verdict.
+    const cacheVerdict = treeNested
+        ? judgeInstallCache({ role: TREE_ROLE })
+        : judgeInstallCache({
+              before: cacheBefore,
+              after: readInstallCache(camelInstall(options)),
+              role: TREE_ROLE
+          })
     if (libraryPreflight.reds.length > 0) {
         outcome.summary.libraryReds = libraryPreflight.reds
         // The compile is part of what this run cost, and it is not a case's time: the figures travel
@@ -8923,6 +9004,10 @@ async function main() {
                 // measured: the paths, the tests that were running when each appeared, and the two
                 // readings the verdict is the difference of (test/tools/tree-guard.mjs).
                 tree: treeVerdict,
+                // What the run left in the install's standard-library caches: the files that
+                // changed, with both readings, and the two snapshots the verdict is the difference
+                // of (test/tools/install-cache-guard.mjs).
+                install_cache: cacheVerdict,
                 // The tree this run read, when it read one whole: a merge of that tree reads it again
                 // only when this does not cover what the merge reads. The same fields are written
                 // to `<git common dir>/camel-read/<sha>` by the runner at the end of the run.
@@ -9024,6 +9109,9 @@ async function main() {
     // (test/cases/repo/tools/provenance.mjs pins it), and this is the one line that says whether the
     // tree that line named is still the tree that ran.
     printTreeVerdict(treeVerdict)
+    // The install's caches are not the checkout -- the tree guard cannot see them -- and a run
+    // that wrote there changed what the next case of any run reads (test/tools/install-cache-guard.mjs).
+    printCacheVerdict(cacheVerdict)
     if (options.selectionCases !== null) {
         for (const line of newRedLines(outcome.timings.filter((row) => row.red !== false))) console.log(line)
     }
@@ -9103,7 +9191,11 @@ async function main() {
     // remaining cases say. `fail` does not count them (they are `not run`), so the red is asked for
     // here by name.
     const libraryRed = (outcome.summary.libraryReds || []).length > 0
-    let exitCode = nothingStarted ? 2 : outcome.summary.fail > 0 || libraryRed || treeVerdict.failed === true ? 1 : 0
+    let exitCode = nothingStarted
+        ? 2
+        : outcome.summary.fail > 0 || libraryRed || treeVerdict.failed === true || cacheVerdict.failed === true
+          ? 1
+          : 0
     // A case that got no token is a reading that is missing, and a gate that reads exit 0 or 1 as
     // "the run finished" must not take it for either: the run is incomplete, exit 2, whatever else it
     // found (the cases that did run keep their own verdicts above).

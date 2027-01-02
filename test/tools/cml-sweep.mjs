@@ -29,6 +29,11 @@
 // Nothing here is pinned: this tool reports a reading. A plan entry that pins a number would have
 // to be edited every time the printer moves, and the page above is where the numbers are argued.
 //
+// Every camel run gets its own cache root under the temp scratch directory (`--cache-dir`), beside
+// the printed copies that are already written there: a sweep compiles programs from the whole
+// corpus, including ones that import a stdlib module the install does not precompile, and those
+// caches belong beside this run in the temp directory, not beside the install or the checkout.
+//
 // Usage: node test/tools/cml-sweep.mjs [--limit N] [--jobs N] [--only <substring>] [--quiet]
 
 import fs from 'node:fs'
@@ -78,7 +83,8 @@ function walk(dir, out = []) {
     return out
 }
 
-function run(executable, args, timeout = 60000) {
+function run(executable, args, timeout = 60000, cacheDir = null) {
+    if (cacheDir) args = ['--cache-dir', cacheDir, ...args]
     return new Promise((resolve) => {
         const child = spawn(executable, args, { cwd: ROOT, env: { ...process.env, CAMEL_HOME: home } })
         let out = ''
@@ -189,8 +195,10 @@ function splitPrinted(out) {
     return null
 }
 
-await pool(selected, JOBS, async (file) => {
-    const result = await run(camel, [file, 'std::cml', 'std::jgir', 'canonical=true', 'std::nop'])
+await pool(selected, JOBS, async (file, index) => {
+    const cache = path.join(SCRATCH, 'cache', `case-${index}`)
+    fs.mkdirSync(cache, { recursive: true })
+    const result = await run(camel, [file, 'std::cml', 'std::jgir', 'canonical=true', 'std::nop'], 60000, cache)
     const text = `${result.out}${result.err}`
     if (result.timedOut) {
         tally.timeout += 1
@@ -231,7 +239,9 @@ await pool(printed, JOBS, async (entry, index) => {
     const right = path.join(SCRATCH, `right-${index}.json`)
     const copy = path.join(printedDir, `printed-${index}.cml`)
     fs.writeFileSync(copy, entry.source)
-    const after = await run(camel, [copy, 'std::jgir', 'canonical=true', 'std::nop'])
+    const cache = path.join(SCRATCH, 'cache', `roundtrip-${index}`)
+    fs.mkdirSync(cache, { recursive: true })
+    const after = await run(camel, [copy, 'std::jgir', 'canonical=true', 'std::nop'], 60000, cache)
     // A canonical document is one JSON object and nothing else; anything else is not a document.
     if (entry.before === null || after.status !== 0) {
         roundtrip.unfaithful += 1
