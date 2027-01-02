@@ -12,6 +12,7 @@
  */
 
 #include "camel/runtime/graph.h"
+#include "camel/core/error/runtime.h"
 #include "camel/facts/arrangeable.h"
 #include "camel/facts/chain_place.h"
 #include "camel/facts/control_regions.h"
@@ -5146,3 +5147,15 @@ void FramePool::markFrameGraph(
 }
 
 } // namespace camel::core::context
+
+namespace camel::core::error {
+
+camel::runtime::GraphId runtimeGraphIdOf(const camel::runtime::GCGraph *graph) noexcept {
+    return graph != nullptr ? graph->id() : camel::runtime::kInvalidGraphId;
+}
+
+std::string runtimeGraphNameOf(const camel::runtime::GCGraph *graph) {
+    return graph != nullptr ? graph->name() : std::string();
+}
+
+} // namespace camel::core::error

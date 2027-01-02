@@ -6,7 +6,6 @@
 #include "camel/core/context/context.h"
 #include "camel/core/context/frame.h"
 #include "camel/core/source/manager.h"
-#include "camel/runtime/graph.h"
 #include "camel/utils/path.h"
 
 #include <cctype>
@@ -65,7 +64,7 @@ camel::source::origin_id_t resolveOriginFromSite(
 
     if ((site.kind == ExecutionSiteKind::BytecodePc || site.kind == ExecutionSiteKind::JitPc) &&
         site.runtimeGraph != nullptr) {
-        auto origin = debugMap.pcOrigin(site.runtimeGraph->id(), site.pc);
+        auto origin = debugMap.pcOrigin(runtimeGraphIdOf(site.runtimeGraph), site.pc);
         if (origin != camel::source::kInvalidOriginId) {
             return origin;
         }
@@ -75,7 +74,7 @@ camel::source::origin_id_t resolveOriginFromSite(
     // to does. A graph the compiler synthesized -- a pullback, say -- has no node that a parser
     // ever saw, and its own origin is the call that asked for it.
     if (site.runtimeGraph != nullptr) {
-        auto origin = debugMap.graphOrigin(site.runtimeGraph->id());
+        auto origin = debugMap.graphOrigin(runtimeGraphIdOf(site.runtimeGraph));
         if (origin != camel::source::kInvalidOriginId) {
             return origin;
         }
@@ -89,7 +88,7 @@ std::string defaultModuleName(const ExecutionSite &site, const std::string &sour
         return camel::utils::pathToUtf8(camel::utils::pathFromUtf8(sourcePath).stem());
     }
     if (site.runtimeGraph) {
-        return site.runtimeGraph->name();
+        return runtimeGraphNameOf(site.runtimeGraph);
     }
     return "runtime";
 }
@@ -230,7 +229,8 @@ ExecutionSite makePcExecutionSite(
     site.kind = kind;
     site.pc   = pc;
     if (sourceContext && site.runtimeGraph != nullptr) {
-        site.cachedOrigin = sourceContext->debugMap().pcOrigin(site.runtimeGraph->id(), pc);
+        site.cachedOrigin =
+            sourceContext->debugMap().pcOrigin(runtimeGraphIdOf(site.runtimeGraph), pc);
     }
     return site;
 }

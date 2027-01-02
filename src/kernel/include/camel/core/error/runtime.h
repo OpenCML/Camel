@@ -5,6 +5,7 @@
 
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/messages/runtime.h"
+#include "camel/core/graph_id.h"
 
 #include <cstdint>
 #include <exception>
@@ -225,6 +226,13 @@ ExecutionSite makePcExecutionSite(
     camel::source::source_context_ptr_t sourceContext, const camel::core::context::Frame *frame,
     size_t pc, size_t frameDepth = 0, std::string taskLabel = "",
     ExecutionSiteKind kind = ExecutionSiteKind::BytecodePc);
+
+/// The runtime graph a site names, as the error site reads it: its id and its name. The frozen
+/// graph (camel/runtime/graph.h) states both, and the site is the core's; these readers answer
+/// it without the core holding the graph's layout. A null graph is no graph: the id is
+/// `kInvalidGraphId` and the name is empty.
+camel::runtime::GraphId runtimeGraphIdOf(const camel::runtime::GCGraph *graph) noexcept;
+std::string runtimeGraphNameOf(const camel::runtime::GCGraph *graph);
 
 /// Reports a fault at `site`. Outside every fault-isolation boundary the diagnostic is recorded
 /// in the context's sink; inside one (FaultIsolationScope) a fault that can be isolated is only
