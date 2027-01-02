@@ -474,3 +474,5 @@
 - `-Changed`（卡定基）：`-Build release -Changed -ChangedBase 3aabf328e4 -Tier fast` run `20270102_152351_41108_cfus`（尖 `72d71ea104`；二进制 `ee598245b42e` 15:08 建、clean）→ 6946=6929/2/15，**`[NEW] 0` vs 443**（2 红=443 表旧红 `transpose_loop_condition_reads_state`、`gpu_scope.placement_without_a_device`）；新 `rule_match.*` 5 例全 PASS。
 - guards 0/0、AST 146/146（新两 case 已录）、traces 0（3 笔）、doc-links 55；merge-tree vs `77b522ea` rc0（树 `db7a686b2a` = 尖树 + 仅 10 文件）；D-86 后端 4/4、构造面点名（`Match<限定>`、`Match<裸名>` 歧义、跨模块同名规则、形状记录、规则集/枚举/命名空间/资源/规则缓存；`-Changed` 覆盖 268 计划）。
 - **下一步**：② 按裁等 1491② 落点；落点后给 fmt+我精确文件/记录/行段再动（`builder_generics.cpp` `ruleCapturesOf` 1326–1700 段 + 记录写入，绝不新增/改 `ResolutionRecord` 键）。1534 / 1385 排队不变。**→ 批 45 候选**（交回发 seat-1 抄我）。
+### 1533① 修前读数补记（stream，临时枝已删）
+- `tmp-1533-before`（= `cd9de176bb`，仅把 `ambiguous.cml` 与 plan 负例放工作树）同 plan：run `20270102_153155_34960_yc3d`，binary 15:34:26 `27fd9a4e3abc` → `[SUMMARY] total: 5, pass: 0, fail: 5`：4 个正例 exit 1（`InvalidAccessIndex: 'step'`），负例 `expected exit 1, got exit 0`（修前 `Match<r>` 静默编过并印 1，不报歧义）。两条修前红都直接测到；枝尖/四栏/merge-tree 不变。
