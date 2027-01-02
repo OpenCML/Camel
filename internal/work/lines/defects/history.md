@@ -1673,3 +1673,10 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **裁定**：**850 暂不落**（内存安全缺陷未修、新红有卡也不放）；reds-448 先修 1558（新枝 lane/C-1216-1558-row-site-uaf 从 9e80259ac3 起），顺带查 1557 三条是否同根；修后 c1b 把栈换底到 1549 撤回落点重取读数再交。**c1b 继续 1544**（已自绑 dev/C-1216-1544，枝 lane/C-1216-1544 基 fb68047bf）。
 - **1549 撤回枝复核**（p6）：同一落点 290465e69a release 安装 header-stage3-616846383/latest（build-info revision=290465e69a41、dirty=false）四后端直跑：nn_varlen rc=0 VALUE=ENGINE_VALUE= .680604028025147；arly_stop_train rc=0 VALUE=ENGINE_VALUE= .060266254548775364；EFFECT library_writes=1 engine_writes=1 同 443；-Changed（base c5355f5c02，10 transforms 文件）在跑。
 ## 2027-01-02T16:16+08:00 关卡 C-1216-1531（e4df203246）：1531 已落批 43（e4df203246）；余下新例另卡 1544/1545
+
+## 2027-01-02T17:04+08:00 关卡 C-1216-1550（457d875171）：1550 已落 ddafcd43db；graphHolders_ 只增不减的退步另卡 1560（D-185）
+
+## 2027-01-02T17:04+08:00 1550 落 ddafcd43db；D-0102-185：graphHolders_ 只增不减退步→卡 1560（rule-engine-b，1500 同枝一笔）
+- **1550 落 ddafcd43db**（17:04:57，seat-2 单独成批；p1 242514c25 + p2 53507c7193f=merge(59fce34e4b, 457d875171)；差量 3 文件 +114/−74；builds 1×135.2 s、total 730.2 s；moved 9441→9441；首推被拒（尖到 a242）自动重合并后推成）。1550 卡关。
+- **D-0102-185（defects）**：1550 把 programForFacts 里"读到行尾已释放程序会弹掉"那段连同删了，清扫又不摘（原注"留到读时再摘"）；graphHolders_ 行只增不减 → 同一张图被许多短命程序持有过，行越变越长，每次查询从尾往前逐个跳过死编号。**改法**：programForFacts 读行时把 liveProgramLocked 为空的编号从行里摘掉（行是 mutable 缓存；rase_if 或尾弹），头文件 "the read skips it" 同步；**不加字段、不加清扫遍历**。**判据**：循环反复建/丢持同一张图的程序，行长不随轮数增长；临时打印读数入交回，不新增用例。**卡 1560**（defects，after 1550）；rule-engine-b 在 1500 同枝单独一笔，不必抢先单独合。已回执 taken。
+- 1500 换底到 ddafcd43db 重取中（1500 两笔 + D-185 笔）；链 1500→1409（stream）→1494 C1/C2（nvm-residual）→1533②（stream）→1505（pack-params）。

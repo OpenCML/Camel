@@ -257,11 +257,6 @@ do = "444 新崩溃：benchmarks.rq3.rnn_varlen、early_stop_train 均 SIGABRT�
 done = "两例在 443 绿、修复枝绿、四后端；根因与责任提交写明；最小例入计划；-Changed NEW 0 对 443；R29/30；guards/AST/traces；树净/底尖/merge-tree；444/445 可发布。"
 
 [[card]]
-id = "C-1216-1550"
-do = "程序登记发只增不复用编号；各表行记编号、查时由管理器按编号找活着的程序（找不到落按图找）；删 isAllocated/读时丢弃；指针键表释放时确删的不动、没删的改。独立一笔先合。"
-done = "编号制落地、旧地址判断删净；in_program_fold 绿；同族表列齐；每次编译 CPU before/after；-Changed NEW 0 对 443；R29/30；guards/AST/traces；树净/底尖/merge-tree；1500 在其上重跑。"
-
-[[card]]
 id = "C-1216-1555"
 do = "捕获值上的可隔离故障不挡 loop 节点：故障被记程序故障后继续、loop 体拿到 null；使故障后依赖节点不执行/不拿到 null，四后端一致；与拒绝正交（1527 不修）。"
 done = "最小例先证红后绿、四后端同停/同报；-Changed NEW 0 对 443；点名四后端、R29/30、guards/AST/traces、树净/底尖/merge-tree。"
@@ -283,3 +278,9 @@ id = "C-1216-1558"
 do = "850 引入 UAF：runFaultBoundaryNested 持 rowSitesAtPc span，callElement 间 compileLate 追加 ownRowSites_ 扩容→悬垂；ASAN 3/3；两例时红时绿；gotovm 同路径与 across-call 持有点全查；修：按值快照/稳定存储。"
 done = "ASAN 干净构建同例不报；两时红时绿例各 6/6 绿；四后端；含 850 栈复测；-Changed NEW 0 对 443；R29/30、guards/AST/traces、树净/底尖/merge-tree。"
 after = ["C-1216-850"]
+
+[[card]]
+id = "C-1216-1560"
+do = "1550 退步：graphHolders_ 行只增不减（programForFacts 读时不再摘已释放程序，清扫也不摘）。读行时摘 liveProgramLocked 为空的编号（erase_if 或尾弹），头注 \"the read skips it\" 同步；不加字段/不清扫。"
+done = "行长不随轮数增长（临时打印读数入交回，不新增用例）；四后端；-Changed NEW 0 对 443；R29/30、guards/AST/traces、树净/merge-tree。"
+after = ["C-1216-1550"]
