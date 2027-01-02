@@ -2412,6 +2412,45 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectClosureAndCarried(size_t
     return closure;
 }
 
+namespace {
+
+/// Closes one draft for a commit: the walks a rewrite leaves work for -- the chain places a pure
+/// value left in the middle of a chain, the GATEs that wait on nothing, the order edges whose ends
+/// a rewrite left in different control regions (docs/design/graph-model/model.cn.md 5.2 and 5.3).
+/// Both commit surfaces run it on each draft they deliver: the session commit
+/// (`RuntimeGraphDraftSession::closeDrafts`, the old surface) and a group's encode
+/// (`GraphDraftGroup::encode`, the new one), so a graph is closed the same way whichever built the
+/// draft.
+///
+/// `close` is whether the commit delivers the draft's version at all: a session draft nothing was
+/// written into, decoded from the version the program holds, delivers that version and has nothing
+/// to close. `normalizeChainPlaces` is only for a draft with no writings (draft.h): it edits the
+/// nodes, and a draft that still holds the equivalences of several writings refuses that. The other
+/// two walk the edges and gates and run over any draft. Returns whether any of the three found
+/// anything to close.
+bool closeDraftAtCommit(GraphDraft &draft, bool close) {
+    if (!close) {
+        return false;
+    }
+    bool closed = false;
+    if (draft.writings().empty() && draft.normalizeChainPlaces() > 0) {
+        closed = true;
+    }
+    if (draft.dissolveUnorderedGates() > 0) {
+        closed = true;
+    }
+    // An order edge whose two ends a rewrite left in different control regions is written on the
+    // node that owns the region the deeper end runs in (docs/design/graph-model/model.cn.md 5.2).
+    // It is the last thing a commit does to the edges: dissolving gates above splices order edges
+    // over the nodes it removes.
+    if (draft.rehomeOrderEdges() > 0) {
+        closed = true;
+    }
+    return closed;
+}
+
+} // namespace
+
 void RuntimeGraphDraftSession::closeDrafts(const std::vector<GCGraph *> &closure, bool staged) {
     for (auto *graph : closure) {
         // Rewrites may leave gates that wait on nothing; they are plain forwarding.
@@ -2438,18 +2477,14 @@ void RuntimeGraphDraftSession::closeDrafts(const std::vector<GCGraph *> &closure
         // is not read as a write of its own closing.
         const bool written = draft.mutations() > entry.deliveredMutations;
         // A draft nothing was written into, decoded from the version the program holds, is the
-        // graph a commit delivered: that commit ran these three closings before it encoded the
-        // version, so there is nothing in it to close now and the three walks would find nothing.
+        // graph a commit delivered: that commit closed the draft before it encoded the version, so
+        // there is nothing in it to close now and the walks would find nothing.
         const bool close = written || !holdsGraphVersion(graph);
-        const bool normalized =
-            close && draft.writings().empty() && draft.normalizeChainPlaces() > 0;
-        const bool dissolved = close && draft.dissolveUnorderedGates() > 0;
-        // An order edge whose two ends a rewrite left in different control regions is written on
-        // the node that owns the region the deeper end runs in (docs/design/graph-model/model.cn.md
-        // 5.2). It is the last thing a commit does to the edges: dissolving gates above splices
-        // order edges over the nodes it removes.
-        const bool rehomed = close && draft.rehomeOrderEdges() > 0;
-        if (written || normalized || dissolved || rehomed) {
+        // The closing a commit gives a draft is one function, shared with the new commit surface
+        // (`GraphDraftGroup::encode`): a rewrite's leftovers are closed the same way whichever
+        // committed the graph.
+        const bool closed = closeDraftAtCommit(draft, close);
+        if (written || closed) {
             edited_.insert(graph);
         } else {
             // The draft wrote nothing and the commit found nothing to close in it: it is the graph
@@ -3723,9 +3758,12 @@ void GraphDraftGroup::encode() {
         for (GraphId id : order_) {
             Member &m   = member(id);
             auto &graph = m.transaction->edit();
-            if (graph.writings().empty()) {
-                graph.normalizeChainPlaces();
-            }
+            // The closing a commit gives a draft before it encodes it, the same one a session
+            // commit runs (`closeDraftAtCommit`): a member can be a version of a graph an inline or
+            // a clone of a builder-made graph carried in -- an order-only gate, an order edge whose
+            // ends are in different control regions -- and the encoder refuses a gate nothing waits
+            // on.
+            (void)closeDraftAtCommit(graph, true);
             bytes.emplace(
                 id,
                 draftGraphBytesWithPending(context_, *m.transaction, nullptr, pendingOf(id)));
