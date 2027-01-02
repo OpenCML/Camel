@@ -1306,6 +1306,7 @@ e427c30e5eda3bad ok test/cases/compile/fstring/lambda_spec_format.cml
 8b4b04acb9bc118e ok test/cases/compile/fstring/nested.cml
 ba4ee91b4290c78e ok test/cases/compile/fstring/spec_matches_format.cml
 2b33a0ee3b549a97 ok test/cases/compile/function_type_clause/clause_parameter_not_a_function.cml
+6ba10c073225d785 ok test/cases/compile/function_type_clause/clauseless_argument_widens_a_pure_accumulator.cml
 55066a445afa0cf2 ok test/cases/compile/function_type_clause/derived_from_console_writer.cml
 7556d50e4a8b0adb ok test/cases/compile/function_type_clause/derived_from_pure.cml
 5dc38de51ccd339c ok test/cases/compile/function_type_clause/pass_over_an_inferred_clause_keeps_it.cml
