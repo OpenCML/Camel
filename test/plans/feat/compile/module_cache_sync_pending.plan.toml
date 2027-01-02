@@ -7,7 +7,7 @@ build = ["release"]
 
 [[tests]]
 name = "module_cache.sync_pending_two_process"
-desc = "one process writes the library's container and the next process reads the program from the cache: both print the answer, the container bytes are the first process's, the warm run hits the library and no entry is refused; two iterations of one process do the same; a record whose declared interface no longer matches the fingerprint its record names is compiled from source with no error and the container is rewritten, in a second process and in a second iteration of one process; a source edited after the record was written is compiled from source."
+desc = "one process writes the library's container and the next process reads the program from the cache: both print the answer, the container bytes are the first process's, the warm run hits the library and no entry is refused; the declaration rows a hit reads are parsed once -- one parse of each group and no read-back trial; two iterations of one process do the same; a record whose declared interface no longer matches the fingerprint its record names is compiled from source with no error and the container is rewritten, in a second process and in a second iteration of one process; a source edited after the record was written is compiled from source."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/module_cache_sync_pending/two_process.mjs"

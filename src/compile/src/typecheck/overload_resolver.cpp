@@ -20,6 +20,7 @@
 #include "camel/compile/gct/tree.h"
 #include "camel/compile/gct/types.h"
 #include "camel/compile/gct/value_type_functions.h"
+#include "camel/compile/rule_match_table.h"
 #include "camel/compile/template.h"
 #include "camel/core/context/context.h"
 #include "camel/core/data/composite/composite.h"
@@ -40,7 +41,6 @@
 #include "camel/core/type/resolver.h"
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
-#include "camel/parse/ast/rule_match.h"
 #include "camel/utils/phase_timer.h"
 
 #include <algorithm>
@@ -4046,7 +4046,7 @@ foldedStaticOfNode(const gct::Node *node, const ResolveEnv &env, int depth) {
 
 bool ruleSetShapesOfData(
     const camel::core::data::data_ptr_t &data, const camel::core::module::Module *module,
-    std::vector<const camel::parse::ast::RuleMatchShape *> &shapes) {
+    std::vector<const camel::compile::RuleMatchShape *> &shapes) {
     if (data == nullptr || data->type() == nullptr || data->type()->code() != TypeCode::Array) {
         return false;
     }
@@ -4058,7 +4058,7 @@ bool ruleSetShapesOfData(
     if (refs.empty() || refs.size() != array->raw().size()) {
         return false;
     }
-    std::vector<const camel::parse::ast::RuleMatchShape *> resolved;
+    std::vector<const camel::compile::RuleMatchShape *> resolved;
     resolved.reserve(refs.size());
     for (const std::string &name : refs) {
         const auto *shape = module != nullptr ? ruleShapeInScope(*module, name) : nullptr;
@@ -4077,7 +4077,7 @@ bool ruleSetShapesOfData(
 /// `Match<rules>` types.
 bool ruleSetShapesOfExpr(
     const gct::Node *expr, const ResolveEnv &env,
-    std::vector<const camel::parse::ast::RuleMatchShape *> &shapes, int depth) {
+    std::vector<const camel::compile::RuleMatchShape *> &shapes, int depth) {
     if (expr == nullptr || depth > 8) {
         return false;
     }
@@ -4147,8 +4147,8 @@ bool ruleSetShapesOfExpr(
         if (uri != camel::core::kConcatArrOperatorUri) {
             return false;
         }
-        std::vector<const camel::parse::ast::RuleMatchShape *> left;
-        std::vector<const camel::parse::ast::RuleMatchShape *> right;
+        std::vector<const camel::compile::RuleMatchShape *> left;
+        std::vector<const camel::compile::RuleMatchShape *> right;
         if (!ruleSetShapesOfExpr(expr->at(1), env, left, depth + 1) ||
             !ruleSetShapesOfExpr(expr->at(2), env, right, depth + 1)) {
             return false;
@@ -4216,7 +4216,7 @@ bool hasDeferredMatch(Type *type, int depth = 0) {
 /// constant's data or the written expression gives, and a `Match` record for them (one is built
 /// when the module writes `Match<rule>` or `Match<[rule, ...]>`). Null for anything else.
 std::optional<TypeValue> ruleSetValueOfArg(const ArgView &arg, const ResolveEnv &env) {
-    std::vector<const camel::parse::ast::RuleMatchShape *> shapes;
+    std::vector<const camel::compile::RuleMatchShape *> shapes;
     if (!ruleSetShapesOfExpr(arg.node, env, shapes, 0) || shapes.empty()) {
         return std::nullopt;
     }

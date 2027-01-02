@@ -42,8 +42,8 @@
 #include "const_value.h"
 
 #include "camel/compile/gct/value_type_functions.h"
+#include "camel/compile/rule_match_table.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
-#include "camel/parse/ast/rule_match.h"
 
 #define DEBUG_LEVEL -1
 
@@ -1439,7 +1439,7 @@ SpecType : Type base, RepeatedLoad typeOrData ;
 */
 namespace {
 
-const camel::parse::ast::RuleMatchShape *
+const camel::compile::RuleMatchShape *
 ruleShapeOf(const camel::core::module::Module *module, const std::string &name) {
     return module != nullptr ? camel::compile::ruleShapeInScope(*module, name) : nullptr;
 }
@@ -1447,12 +1447,12 @@ ruleShapeOf(const camel::core::module::Module *module, const std::string &name) 
 } // namespace
 
 Type *Builder::matchTypeForRuleSet(
-    const std::vector<const camel::parse::ast::RuleMatchShape *> &shapes, const std::string &text,
+    const std::vector<const camel::compile::RuleMatchShape *> &shapes, const std::string &text,
     const AST::node_ptr_t &ast) {
     ensureValueTypeFunctionsRegistered();
     std::vector<std::string> elements;
     elements.reserve(shapes.size());
-    for (const camel::parse::ast::RuleMatchShape *shape : shapes) {
+    for (const camel::compile::RuleMatchShape *shape : shapes) {
         elements.push_back(ruleSetNameOf(*shape));
     }
     // A `Match` record holds this context's `Node` and `Graph` types: it is looked up in the table
@@ -1479,10 +1479,11 @@ Type *Builder::matchTypeForRuleSet(
         }
         return regionType;
     };
-    const auto recordOf = [&](const camel::parse::ast::RuleMatchShape &shape) -> Type * {
+    const auto recordOf = [&](const camel::compile::RuleMatchShape &shape) -> Type * {
         handleTypes();
         camel::core::type::StructTypeFactory factory;
-        for (const camel::parse::ast::RuleMatchField &field : shape.fields) {
+        for (std::size_t index = 0; index < shape.fields.size(); ++index) {
+            const camel::compile::RuleMatchFieldShape &field = shape.fields[index];
             Type *fieldType = nullptr;
             if (field.kind == camel::parse::ast::RuleFieldKind::Pack) {
                 // A pack field holds the handles the run's members matched, one per member
@@ -1498,8 +1499,21 @@ Type *Builder::matchTypeForRuleSet(
                     field.kind == camel::parse::ast::RuleFieldKind::Function ? graphType : nodeType;
             } else if (field.kind == camel::parse::ast::RuleFieldKind::Value) {
                 fieldType = nodeType;
+            } else if (field.resolved != nullptr) {
+                // A shape the unit's record carries states the field's type as the record read
+                // it: the type is the declaring module's, and the record is its declaration.
+                fieldType = field.resolved;
             } else if (field.type != nullptr) {
                 fieldType = visitType(field.type);
+                // The type the record's field is built from is kept with the shape, so the unit's
+                // record can state it without reading the type again.
+                if (fieldType != nullptr && context_ != nullptr) {
+                    if (RuleMatchShape *owned =
+                            ruleMatchTableOf(*context_).findMutable(shape.module, shape.name);
+                        owned != nullptr && index < owned->fields.size()) {
+                        owned->fields[index].resolved = fieldType;
+                    }
+                }
             }
             if (fieldType == nullptr) {
                 fieldType = nodeType;
@@ -1545,8 +1559,9 @@ Type *Builder::matchTypeForRuleSet(
 void Builder::buildRuleMatchTypes(const AST::node_ptr_t &ast) {
     const std::string moduleKey =
         context_ != nullptr ? context_->moduleIdentity(*module_) : module_->name();
-    const std::vector<const camel::parse::ast::RuleMatchShape *> shapes =
-        camel::parse::ast::ruleMatchShapesOfModule(moduleKey);
+    const std::vector<const camel::compile::RuleMatchShape *> shapes =
+        context_ != nullptr ? ruleMatchTableOf(*context_).ofModule(moduleKey)
+                            : std::vector<const camel::compile::RuleMatchShape *>();
     if (shapes.empty()) {
         // A Match record's own fields are the graph module's `Node` and `Graph`; a module that
         // does not read both has no record to build. A module that does read them and names a
@@ -1561,11 +1576,11 @@ void Builder::buildRuleMatchTypes(const AST::node_ptr_t &ast) {
     // 3.6). A module that does not import the region handle cannot name that record: the record
     // is not built here, and a mention of `Match<...>` in the module is answered where it stands
     // -- an unresolved `Region` type -- instead of a build that stops with no diagnostic.
-    const auto hasBodyField = [](const camel::parse::ast::RuleMatchShape *shape) {
+    const auto hasBodyField = [](const camel::compile::RuleMatchShape *shape) {
         return std::any_of(
             shape->fields.begin(),
             shape->fields.end(),
-            [](const camel::parse::ast::RuleMatchField &field) {
+            [](const camel::compile::RuleMatchFieldShape &field) {
                 return field.kind == camel::parse::ast::RuleFieldKind::Body;
             });
     };
@@ -1573,7 +1588,7 @@ void Builder::buildRuleMatchTypes(const AST::node_ptr_t &ast) {
         !module_->importedSource(Reference("Region"))) {
         return;
     }
-    for (const camel::parse::ast::RuleMatchShape *shape : shapes) {
+    for (const camel::compile::RuleMatchShape *shape : shapes) {
         const std::vector<std::string> names =
             shape->qualified.empty() ? std::vector<std::string>{shape->name}
                                      : std::vector<std::string>{shape->qualified, shape->name};
@@ -1581,7 +1596,7 @@ void Builder::buildRuleMatchTypes(const AST::node_ptr_t &ast) {
             // The table files a shape under its rule's name and its qualified name; a later
             // declaration of this module may have taken one of the two names: only the name that
             // still answers with this declaration is the one a Match<name> reads here.
-            if (camel::parse::ast::findRuleMatchShape(moduleKey, name) != shape) {
+            if (context_ == nullptr || ruleMatchTableOf(*context_).find(moduleKey, name) != shape) {
                 continue;
             }
             matchTypeForRuleSet({shape}, name, ast);
@@ -1702,7 +1717,7 @@ Type *Builder::visitValueTypeFunctionType(const AST::node_ptr_t &ast, const std:
             "computed is not supported");
     }
     std::vector<std::string> canonical;
-    std::vector<const camel::parse::ast::RuleMatchShape *> shapes;
+    std::vector<const camel::compile::RuleMatchShape *> shapes;
     canonical.reserve(ruleNames.size());
     shapes.reserve(ruleNames.size());
     for (const std::string &written : ruleNames) {

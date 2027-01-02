@@ -18,6 +18,7 @@
 #include <string>
 
 #include "ast.h"
+#include "ast/rule_match.h"
 #include "syntax/cst.h"
 
 #include "camel/core/error/diagnostics.h"
@@ -29,6 +30,10 @@ class CamelParser {
   public:
     explicit CamelParser(camel::core::error::diagnostics_ptr_t diagnostics);
     ~CamelParser();
+
+    /// Where the shapes of the rules a parse reads are filed: the context's table, or none. Set
+    /// before parsing; the parser keeps the pointer and reads no more of it.
+    void setRuleMatchSink(AST::RuleMatchSink *sink) { ruleMatchSink_ = sink; }
 
     /// The parser does not own SourceContext; it only records parse results into it.
     void setSourceContext(camel::source::source_context_ptr_t sourceContext) {
@@ -78,6 +83,7 @@ class CamelParser {
 
     std::unique_ptr<syntax::Tree> tree_;
     std::unique_ptr<Positions> positions_;
+    AST::RuleMatchSink *ruleMatchSink_ = nullptr;
 
     std::string readAndRegister(std::istream &is);
     bool buildCST(std::istream &is);

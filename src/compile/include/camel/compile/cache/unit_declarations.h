@@ -135,7 +135,11 @@ inline constexpr std::string_view kDeclarationsMagic = "CAMELCMD";
 /// (`deps`, `calls`, `kernels`) and the rule declaration it is part of, with its side (`rule`,
 /// `side`) -- so the read side closes a lookup's pending rows on stated relations instead of
 /// scanning their text; a record written before it is read from the unit's source.
-inline constexpr std::uint32_t kDeclarationsVersion = 10;
+/// Version 11: a row states the slice its declaration is parsed from (`slice`), the writer reading
+/// the end off the syntax tree: a function row's span names its head and its slice carries the
+/// body, so the read side parses the recorded bounds instead of finding the body in the text. A
+/// record written before it is read from the unit's source.
+inline constexpr std::uint32_t kDeclarationsVersion = 11;
 
 /// The declaration facts of one unit.
 struct UnitDeclarations {

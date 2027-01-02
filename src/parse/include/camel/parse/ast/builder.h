@@ -24,6 +24,7 @@
 #include "camel/core/operator_semantics.h"
 #include "camel/core/source/manager.h"
 #include "camel/parse/ast.h"
+#include "camel/parse/ast/rule_match.h"
 #include "camel/parse/ast/value.h"
 #include "camel/parse/syntax/cst.h"
 
@@ -43,15 +44,12 @@ class Builder {
   public:
     Builder() = default;
 
-    /// Whether a parse files the rule heads it reads in the process-wide pool
-    /// (`camel::core::collectRuleHead`). A read that only asks whether a unit's text parses -- the
-    /// cache's pending validation -- turns this off: a rehearsal leaves the pool as it found it, so
-    /// the read that declares the unit files the heads in the order it reads them.
-    Builder &fileRuleHeads(bool file) {
-        fileRuleHeads_ = file;
+    /// Where the shapes of the rules this parse reads are filed: the sink of the context the
+    /// module is parsed for. A builder given none files no shape.
+    Builder &ruleMatchSink(RuleMatchSink *sink) {
+        ruleMatchSink_ = sink;
         return *this;
     }
-
     node_ptr_t build(const syntax::Tree &tree, camel::core::error::diagnostics_ptr_t diags) {
         diags_         = diags;
         sourceContext_ = diags ? diags->sourceContext() : nullptr;
@@ -82,10 +80,11 @@ class Builder {
 
   private:
     node_ptr_t root_;
-    bool fileRuleHeads_ = true;
     camel::core::error::diagnostics_ptr_t diags_;
     camel::source::source_context_ptr_t sourceContext_;
     camel::source::source_file_id_t sourceFileId_ = camel::source::kInvalidSourceFileId;
+
+    RuleMatchSink *ruleMatchSink_ = nullptr;
 
     std::shared_ptr<ModuleLoad> module_ = std::make_shared<ModuleLoad>();
     std::vector<std::shared_ptr<ImportLoad>> imports_;
