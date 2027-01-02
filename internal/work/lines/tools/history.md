@@ -706,3 +706,6 @@
 ## 2027-01-02T22:06+08:00 1573 搬 14 目录进行中（5/14）；1577 落点 hc_manifest 目录内文件不散列 → 开 1585
 - **1573**：14 目录已 MOVED 5/14、无 FAIL（4 个各约 12.5k 条目；落点脚本逐文件 sha；预计再 20–30 分钟）；**搬前清单是坏算法生成的**（未散列），已改用 Python 真散列清单做**搬后**内容/条目数/大小核对（cp -a、无 FAIL）；**不宣称按散列校验了搬前/搬后一致**。
 - **1577 落点 hc_manifest 缺陷**：`cd "$parent"` 后 `sha256sum -- "$f"` 找不到文件（`$f` 是相对 `$name` 的 `%P`）、stderr 被吞 → `F\t<rel>\t<size>\t` 后 SHA 为空、行粘连；同大小异内容不发觉。宿主同 md5 脚本复现：探针 `F\tg\t6\tF\tsub/f\t6\t`（两 F 粘一行、无 64 位散列）；自测 185 未覆盖"目录内同大小内容不同"；23a–f 只测 inode/名字复用/异内容包。**不是 1577 新引入（base 也有），但 1577 的 done"文件比大小+散列"未满足** → **开卡 C-1216-1585（tools）**：修 `sha256sum -- "$name/$f"`（或 F 循环 `cd "$name"`）+ 两自测（64 位散列在清单；同大小异内容 `hc_signature` 不同、`--move` 应判 FAIL）；改了 `scripts/host-cleanup-list.sh`（host-*）→ 自测后按规则 10 在合并树上经 camel-remote 真跑一次不带计划的最小运行（`-HostCleanupCandidates`）→ 快车道。**排序：1573 搬完（别停、别边跑边改脚本）再开 `lane/C-1216-1585-hc-manifest-hash`**。
+
+## 2027-01-02T22:13+08:00 D-0102-222 六：a5_collatz_plain 基准写错 → 开 C-1216-1588（last_or(初值)）
+- **C-1216-1588（tools，do 76/done 44）**：`a5_collatz_plain` 基准写错——`steps(1)` 0 轮 `->last` 空流报错（空流 last 是现行为、不改）；改用 `last_or(初值)`（0 轮给 `(n, 0)` → `steps(1)=0`；`lim=30000` 跑通）。单开快车道小枝（`lane/C-1216-1588-a5-bench`，底 R 或最新），不混 1580 语义；交回报输出与耗时。pack-params 做。**1580 ① 只做 `last`/`last_or`、流上不加 `len`/`is_empty`**。
