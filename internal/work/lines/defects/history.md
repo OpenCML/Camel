@@ -1527,3 +1527,5 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T09:44+08:00 关卡 C-1216-1487（f94be44401）：批三十二落 f94be44401（同枝 5deb2bb187）：export_fold/pass_export_fold 两例四后端绿；根因与来源步见 history。
 
 ## 2027-01-02T09:44+08:00 关卡 C-1216-1460（f94be44401）：批三十二落 f94be44401（合并 dca6c854ee，枝 15e5428da380）：fold 折臂/链位失序修（pruneBranch 跳过 armChainHead/Tail/armTail、carried 须 norm 读者全在臂内）；2 新例+plan+AST+2；10 份点名四后端 585=585/0/0 NEW 0。
+
+## 2027-01-02T09:51+08:00 关卡 C-1216-1481（a5de766b44）：快车道落 a5de766b44（no compile；5 个 test/plans/repo/docs_links/fixture/snippets/*.md +28/−20）；夹具旧非 dump 回归（15fa0660c56/8b11c48a910/96ae9cb656f）；slow docs_links 27/27；checks 7/0；AST 0；R29 六项、R30 仅 fixture。
