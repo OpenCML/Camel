@@ -1440,7 +1440,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "cycle_drops.none"
-desc = "No rewrite session was dropped for closing a cycle: after std::opt both readings print cycle_dropped_sessions 0, and the program prints its two lines in order."
+desc = "No rule closes a cycle: after std::opt both readings print without a cycle-drop counter, and the program prints its two lines in order."
 case = "../../../cases/opt/generic/cycle_drops.cml"
 args = ["${case}", "std::stats", "std::opt", "std::stats"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1450,7 +1450,7 @@ verify_script = """
     assert(lines.length === 2, `expected two GRAPH_STATS lines, got ${lines.length}`)
     for (const line of lines) {
         const stats = JSON.parse(line.slice('GRAPH_STATS '.length))
-        assert(stats.cycle_dropped_sessions === 0, `a rewrite session was dropped: ${line}`)
+        assert(!('cycle_dropped_sessions' in stats), `a cycle-drop counter is back in std::stats: ${line}`)
     }
     const out = input.normalized.stdout.split('\n').filter(line => !line.startsWith('GRAPH_STATS '))
     assert(out[0] === 'before', `first program line is ${JSON.stringify(out[0])}`)

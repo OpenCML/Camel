@@ -185,16 +185,17 @@ const camel::runtime::Program *rewriteReachableGraphs(
         const size_t made = rewrite(session.edit(g));
         // A rewrite's own edges are not the only ones it moves: a merge hands a node's waits to the
         // users of the node it removes, so the graph has to be judged as a whole once the rewrite
-        // is written, not predicted from the node pair the rewrite names. Nothing here can undo a
-        // merge that has been written -- so the session is dropped and the program keeps the graph
-        // it had, which is a correct graph where the rewritten one was not proved to be. The
-        // judgement is the freeze's own (camel/runtime/cycle.h: one list of edge kinds, one walk),
-        // and the drop is counted so that a rule composing a cycle shows up in std::stats instead
-        // of quietly doing less work.
+        // is written, not predicted from the node pair the rewrite names. A graph that closes a
+        // cycle has no order its back ends could run, so the rewrite is a defect rather than a
+        // reason to drop the session and quietly do less work. The judgement is the freeze's own
+        // (camel/runtime/cycle.h: one list of edge kinds, one walk).
         camel::runtime::DraftCycleEdges edges(session.edit(g).graph());
         if (camel::runtime::findInputCycle(edges) != camel::runtime::kInvalidNodeRef) {
-            camel::runtime::recordCycleDroppedSession();
-            return program;
+            throw std::runtime_error(
+                std::format(
+                    "rewrite '{}' closed an input cycle in graph '{}'",
+                    passName,
+                    g->name()));
         }
         total += made;
         if (memo && made == 0) {

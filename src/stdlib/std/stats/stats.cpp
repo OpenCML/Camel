@@ -77,7 +77,7 @@ std::string GraphStats::toJson() const {
         "{{\"graphs\":{},\"nodes\":{},\"edges\":{},\"opers\":{},\"direct_calls\":{},"
         "\"indirect_calls\":{},\"closures\":{},\"branches\":{},\"loops\":{},\"eaches\":{},"
         "\"bytes\":{},"
-        "\"specializations\":{},\"cycle_dropped_sessions\":{},\"graph_names\":[{}],"
+        "\"specializations\":{},\"graph_names\":[{}],"
         "\"macro\":[{}]}}",
         graphs,
         nodes,
@@ -91,7 +91,6 @@ std::string GraphStats::toJson() const {
         eaches,
         bytes,
         specializations,
-        cycleDroppedSessions,
         names,
         macro);
 }
@@ -106,8 +105,7 @@ GraphStats collectGraphStats(const camel::core::context::context_ptr_t &context,
 
 GraphStats collectGraphStats(const camel::runtime::Program &program, GCGraph *root) {
     GraphStats stats;
-    stats.specializations      = program.specializations().size();
-    stats.cycleDroppedSessions = camel::runtime::cycleDroppedSessions();
+    stats.specializations = program.specializations().size();
     if (!root) {
         return stats;
     }

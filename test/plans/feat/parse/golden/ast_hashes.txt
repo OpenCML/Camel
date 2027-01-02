@@ -6196,7 +6196,7 @@ a83e5d36bea79c35 ok test/cases/opt/generic/budget_bound.cml
 79eb22973a9a870d ok test/cases/opt/generic/control_data_paths.cml
 f0d9715a6cd14d03 ok test/cases/opt/generic/control_unused_argument.cml
 a6a3f2bd08b7e267 ok test/cases/opt/generic/cse_arm_constants.cml
-e803eb0d18093b67 ok test/cases/opt/generic/cycle_drops.cml
+9279fd4ff9a10663 ok test/cases/opt/generic/cycle_drops.cml
 21fdc2c51ebc8eda ok test/cases/opt/generic/effect_order_folded.cml
 e43a43bc5520f0e6 ok test/cases/opt/generic/effect_order_report_arm.cml
 c477c81b84e24283 ok test/cases/opt/generic/effect_order_report_arm_after.cml

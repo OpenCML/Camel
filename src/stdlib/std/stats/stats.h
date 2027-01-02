@@ -6,7 +6,7 @@
  * the pass pipeline. Prints one line
  *   GRAPH_STATS {"graphs":..,"nodes":..,"edges":..,"opers":..,"direct_calls":..,
  *                "indirect_calls":..,"closures":..,"branches":..,"loops":..,"eaches":..,"bytes":..,
- *                "specializations":..,"cycle_dropped_sessions":..,
+ *                "specializations":..,
  *                "graph_names":[..],"macro":[..]}
  * over every graph reachable from the root, and passes the program on
  * unchanged, so `camel f.cml std::macro std::stats std::opt std::stats`
@@ -17,10 +17,6 @@
  * boolean is `GCGraph::isMacro` read off the graph the walk already holds, so the line says which
  * graph is a macro graph rather than how many are; no total is printed, because it is countable
  * from the booleans.
- *
- * `cycle_dropped_sessions` is not a property of the graphs: it counts the rewrite sessions the
- * optimiser dropped because the graph they wrote closed a cycle (camel/runtime/cycle.h), so it is
- * the same number in every line of one run and 0 means no rule composed a cycle on this program.
  */
 
 #pragma once
@@ -60,11 +56,6 @@ struct GraphStats {
     // passes that follow) but a commit drops the entries whose graph nothing reachable calls any
     // more, so an entry present here names a copy the root still reaches.
     size_t specializations = 0;
-    // Rewrite sessions dropped because the graph they wrote closed a cycle (camel/runtime/cycle.h,
-    // recordCycleDroppedSession). Not a property of the graphs: the program keeps the graph it had,
-    // so one optimisation was skipped, and this counts how often. Kept so that a rule composing a
-    // cycle shows up in a reading instead of quietly doing less work.
-    size_t cycleDroppedSessions = 0;
     /// The graphs of the walk, in the order it reached them: the same order `graphs` counts.
     std::vector<GraphEntry> graphEntries;
 
