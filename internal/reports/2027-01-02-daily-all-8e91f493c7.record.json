@@ -465,6 +465,15 @@
     "D:\\Temp\\camel-gate-state\\promotion\\tree-daily\\test\\results\\fetched\\20270102_190830_4304_4uxm\\summary.json"
   ],
   "merged_summary": "D:\\Temp\\camel-gate-state\\promotion\\20270102-100722-8e91f493\\daily-all\\20270102_182955_40928_lxip+20270102_190830_4304_4uxm\\summary.json",
+  "profile_void": {
+    "state": "void",
+    "note": "profile 跟随整趟失败：profileCasesOf 收裸 test name，而 wait.* profile 测试的 entry id 带 .prl 后缀（plan para.wait，backends=[\"prl\"]），一项不匹配即 [PLAN ERROR] --entry matched no entry（wait.boundary_nested.prl_t1.counts，closest para.wait/wait.boundary_nested.prl_t1.counts.prl），整趟 plan 中止；profile run 20270102_191322_30488_ueo5 exit 2（build 797.1 s + plan 11.6 s），45 entries、rows []、全 missing。本节作废，待工具修后重跑（决策者侧）；profile 结果内容未改。",
+    "failed_run": "20270102_191322_30488_ueo5",
+    "exit_code": 2,
+    "entries": 45,
+    "root_cause": "profileCasesOf emits bare test names; the runner's entry id for the wait.* profile tests carries the .prl suffix; one unmatched entry aborts the whole profile plan (no summary)",
+    "rerun_after_fix": true
+  },
   "profile": {
     "run": "20270102_191322_30488_ueo5",
     "summary": "D:\\Temp\\camel-gate-state\\promotion\\tree-daily\\test\\results\\fetched\\20270102_191322_30488_ueo5\\summary.json",
