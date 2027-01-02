@@ -1329,3 +1329,7 @@
 - 归因先看 **1439-2**（split_loop_cut.cpp 给前向补 ddBindNode(reverse.id(), …) 处；反向图可能没随同一组草稿登记进程序）；**批 41 前后保留安装各跑两例定**（seat-2 跑）；证实后 p6 放下 1448 向前修，一小时无把握整笔撤 1439-2 及叠在上面的；**图进程序只一处登记、不在 fvm 加判断**。
 - **修好先合，随后起 445（不等别的批，钉修好的落点）**；**批 44 的 ②-1（动 split.h）等归因再落**（1513 单独落）。
 - **以后 transforms 枝点名计划加 rq3 两例所在计划 + GRU/LeNet**。
+## 2027-01-02T15:36+08:00 444 判词：不发布（16 红、2 新、2 新崩溃）；develop 保持 3aabf328e4；二分改等价安装探针
+- 判词原文：job 20270102-070747-a50077c0 15:07:47→15:26:22（18m35s）；[records] 2027-01-02-promotion-444: 11668 cases, 16 red, 2 new, 2 new crash, 0/0 re-run timeouts green；[gpu] 0 red, 0 new against promotion 443；[known] 20 case(s)；[done] new red and new crash；[crashed] benchmarks.smoke/benchmarks.rq3.rnn_varlen、arly_stop_train（signal=SIGABRT）。**未发布**：develop 仍 3aabf328e4、无 promotion/444 tag、无 ecord/promotion-444-* 分支。reds 列表 D:\Temp\camel-gate-state\promotion\tree\test\results\fetched\20270102_150750_37332_0qi1\reds.tsv。
+- **二分**：批 40/41/42 的保留安装已不在；改用现存干净安装做等价探针：① 批 40 后/41 前 = efcount-base 安装 19f1e4e5db（基 e0518，diff 9 文件=编译器 rule_match/name_resolver + 测试）；② 批 41 后/42 前 = wait-fallback 安装 53712660e9（基 c9145efe91，diff 5 文件 split builders 含 split_loop_cut.cpp，1519 车道改动）；③ 批 42 后 = header-stage3 a804ea539（基 500）。**git 侧：split_loop_cut.cpp 在 3aab..a500 间只被 40681a3f4b（1439-2）改过**（唯一一条）。**不重编。**
+- 后续：**修好先合，随后起 445（不等别的批）；445 钉修好的落点**；develop 落后 integration 的 16 笔代码提交由 445 覆盖，不为发布重跑碰运气。
