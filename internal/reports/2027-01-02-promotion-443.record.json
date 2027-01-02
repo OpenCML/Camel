@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 441,
-  "tip": "388bd7196af37b7c9ef492f846c8c44b4ff9b525",
+  "promotion": 443,
+  "tip": "3aabf328e4a6e5150db06296e39e4898d79cffa0",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/hosted.cpp (fvm), src/stdlib/std/fvm/hosted.h (fvm), src/stdlib/std/prl/handoff.cpp (prl), src/stdlib/std/prl/handoff.h (prl), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/stdlib/std/cxx/opt/generic/rewrite.cpp (cxx) and 35 more changed)",
+    "why": "all (because src/stdlib/std/nvm/include/camel/nvm/schedule.h (nvm), src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/bytecode.h (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm) and 74 more changed)",
     "note": "1863 entries of the fast layer declare more than one back end (6421 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1863,
     "copies": 6421,
@@ -122,6 +122,7 @@
       "test/plans/feat/compile/module_cache_graph_compare.plan.toml",
       "test/plans/feat/compile/module_cache_invalidation.plan.toml",
       "test/plans/feat/compile/module_cache_local_identity.plan.toml",
+      "test/plans/feat/compile/module_cache_match_shape.plan.toml",
       "test/plans/feat/compile/module_cache_nested_graphs.plan.toml",
       "test/plans/feat/compile/module_cache_output_closure.plan.toml",
       "test/plans/feat/compile/module_cache_readback.plan.toml",
@@ -133,6 +134,7 @@
       "test/plans/feat/compile/module_cache_rule_heads.plan.toml",
       "test/plans/feat/compile/module_cache_rule_identifiers.plan.toml",
       "test/plans/feat/compile/module_cache_rule_instances.plan.toml",
+      "test/plans/feat/compile/module_cache_rule_shape.plan.toml",
       "test/plans/feat/compile/module_cache_rule_tag.plan.toml",
       "test/plans/feat/compile/module_cache_same_name.plan.toml",
       "test/plans/feat/compile/module_cache_same_name_match.plan.toml",
@@ -599,16 +601,16 @@
       "test/plans/regress/timed_callback_resources.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 570,
-    "hash": "fc7ca14b0e4156a63dc5368c49a24f92d9593717e6c0d85418640800d3bf428a"
+    "count": 572,
+    "hash": "c639b75618bc4ceb53f35f0425f88eb6e69ce5b4ccc0f1639adc063a3e211c68"
   },
   "jobs": 16,
-  "measured_at": "2027-01-02T02:23:48.458Z",
+  "measured_at": "2027-01-02T05:54:39.616Z",
   "readings": {
-    "total": 11642,
-    "pass": 11500,
-    "fail": 60,
-    "red": 54,
+    "total": 11647,
+    "pass": 11551,
+    "fail": 14,
+    "red": 14,
     "not_run": 0,
     "skip": 62,
     "known": 20,
@@ -634,95 +636,17 @@
       "nested nested.guard_vjp_pullback.jit",
       "nested nested.guard_vjp_pullback.nvm",
       "nested nested.guard_vjp_pullback.prl"
-    ],
-    "crashed": 32,
-    "hung": 0,
-    "load_induced": 6,
-    "unmeasured": 0
+    ]
   },
   "comparison": {
-    "against": "2027-01-02-promotion-440-reds.tsv",
+    "against": "2027-01-02-promotion-442-reds.tsv",
     "baseline_note": null,
-    "new_reds": 40,
-    "new_crashes": 32,
-    "new_crash_names": [
-      "compile.native_declarations native.random_declaration_import",
-      "compile.param_defaults param_defaults.stdlib_named_args.fvm",
-      "compile.param_defaults param_defaults.stdlib_named_args.jit",
-      "compile.param_defaults param_defaults.stdlib_named_args.prl",
-      "compile.var_param_function var_param.hot_stages_timed_permute",
-      "compile.var_param_function var_param.hot_stages_timed_queens",
-      "consistency.faults stdlib.fault.index.fvm",
-      "consistency.faults stdlib.fault.index.jit",
-      "consistency.faults stdlib.fault.index.prl",
-      "consistency.faults stdlib.fault.index_empty.fvm",
-      "consistency.faults stdlib.fault.index_empty.jit",
-      "consistency.faults stdlib.fault.index_empty.prl",
-      "consistency.faults stdlib.fault.index_negative.fvm",
-      "consistency.faults stdlib.fault.index_negative.jit",
-      "consistency.faults stdlib.fault.index_negative.prl",
-      "linear.loop_collect loops.collect.shapes.fvm",
-      "linear.loop_collect loops.collect.shapes.jit",
-      "linear.loop_collect loops.collect.shapes.prl",
-      "modules.random_reference reference.philox_values.fvm",
-      "modules.random_reference reference.philox_values.jit",
-      "modules.random_reference reference.philox_values.prl",
-      "modules.std fs.write_lines",
-      "modules.std random.basic",
-      "modules.stdlib_values stdlib.str_unicode.fvm",
-      "modules.stdlib_values stdlib.str_unicode.jit",
-      "modules.stdlib_values stdlib.str_unicode.prl",
-      "opt.generic simplify_growth_budget.parameter_zero",
-      "parse.rulings rulings.import_rename.fvm",
-      "parse.rulings rulings.import_rename.jit",
-      "parse.rulings rulings.import_rename.prl",
-      "regress.extract_cycle_wait_closure extract.cycle_wait_closure.default_cost",
-      "regress.extract_cycle_wait_closure extract.cycle_wait_closure.nodes"
-    ],
+    "new_reds": 0,
+    "new_crashes": 0,
+    "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "arrangeable_families arrangeable_families.calls",
-      "compile.collections edges.opt",
-      "compile.module_cache_readback reader.container_readback",
-      "compile.module_cache_result_alias result_alias.cold_and_warm",
-      "compile.native_declarations native.random_declaration_import",
-      "compile.param_defaults param_defaults.stdlib_named_args.fvm",
-      "compile.param_defaults param_defaults.stdlib_named_args.jit",
-      "compile.param_defaults param_defaults.stdlib_named_args.prl",
-      "compile.var_param_function var_param.hot_stages_timed_permute",
-      "compile.var_param_function var_param.hot_stages_timed_queens",
-      "consistency.faults stdlib.fault.index.fvm",
-      "consistency.faults stdlib.fault.index.jit",
-      "consistency.faults stdlib.fault.index.prl",
-      "consistency.faults stdlib.fault.index_empty.fvm",
-      "consistency.faults stdlib.fault.index_empty.jit",
-      "consistency.faults stdlib.fault.index_empty.prl",
-      "consistency.faults stdlib.fault.index_negative.fvm",
-      "consistency.faults stdlib.fault.index_negative.jit",
-      "consistency.faults stdlib.fault.index_negative.prl",
-      "linear.loop_collect loops.collect.shapes.fvm",
-      "linear.loop_collect loops.collect.shapes.jit",
-      "linear.loop_collect loops.collect.shapes.prl",
-      "modules.random_reference reference.philox_values.fvm",
-      "modules.random_reference reference.philox_values.jit",
-      "modules.random_reference reference.philox_values.prl",
-      "modules.static_link staticmethods.five_operators_match_the_interpreter",
-      "modules.std fs.write_lines",
-      "modules.std random.basic",
-      "modules.stdlib_values stdlib.str_unicode.fvm",
-      "modules.stdlib_values stdlib.str_unicode.jit",
-      "modules.stdlib_values stdlib.str_unicode.prl",
-      "opt.budget_bound budget_bound.1024",
-      "opt.generic simplify_growth_budget.parameter_zero",
-      "opt.screens nn.siamese_shared_encoder",
-      "parse.rulings rulings.import_rename.fvm",
-      "parse.rulings rulings.import_rename.jit",
-      "parse.rulings rulings.import_rename.prl",
-      "regress.extract_cycle_wait_closure extract.cycle_wait_closure.default_cost",
-      "regress.extract_cycle_wait_closure extract.cycle_wait_closure.nodes",
-      "tools.facts facts.the_kind_list_is_one_set_in_one_order"
-    ],
+    "unattributed_reds": [],
     "vanished_reds": 0,
     "unread_reds": 4,
     "unread_red_names": [
@@ -736,7 +660,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2027-01-02-promotion-441-reds.tsv"
+    "red_names_file": "internal/reports/2027-01-02-promotion-443-reds.tsv"
   },
   "gpu": {
     "read": true,
@@ -744,285 +668,37 @@
     "not_run": [],
     "total": 212,
     "skipped": 12,
-    "against": 440,
+    "against": 442,
     "new_reds": [],
     "no_longer_red": []
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 6,
+    "count": 0,
     "run_alone": true,
     "limit_factor": 2,
     "green": [],
-    "still_red_not_timeout": [
-      {
-        "case": "compile.generic_function_values/generic_function_values.fold_applied_to_main.prl",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "compile.generic_function_values/generic_function_values.inline_applied_to_main.prl",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "compile.module_load/load.recursive_late_local_var.prl",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "compile.module_load/load.mutual_recursive_late_let.prl",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "compile.module_load/load.nested_closure_late_capture.prl",
-        "reason": "timed out again at the doubled limit"
-      },
-      {
-        "case": "consistency.attempt/attempt.nested.prl",
-        "reason": "timed out again at the doubled limit"
-      }
-    ]
+    "still_red_not_timeout": []
   },
-  "host_fate": {
-    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
-    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
-    "hung_cpu_share": 0.25,
-    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
-    "crashed": [
-      {
-        "case": "compile.var_param_function/var_param.hot_stages_timed_queens",
-        "signal": "SIGSEGV"
-      },
-      {
-        "case": "compile.var_param_function/var_param.hot_stages_timed_permute",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "parse.rulings/rulings.import_rename.fvm",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "parse.rulings/rulings.import_rename.jit",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "parse.rulings/rulings.import_rename.prl",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "opt.generic/simplify_growth_budget.parameter_zero",
-        "signal": "SIGSEGV"
-      },
-      {
-        "case": "compile.native_declarations/native.random_declaration_import",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "compile.param_defaults/param_defaults.stdlib_named_args.fvm",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "compile.param_defaults/param_defaults.stdlib_named_args.jit",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "compile.param_defaults/param_defaults.stdlib_named_args.prl",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "linear.loop_collect/loops.collect.shapes.fvm",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "linear.loop_collect/loops.collect.shapes.jit",
-        "signal": "SIGSEGV"
-      },
-      {
-        "case": "linear.loop_collect/loops.collect.shapes.prl",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "consistency.faults/stdlib.fault.index.fvm",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "consistency.faults/stdlib.fault.index.jit",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "consistency.faults/stdlib.fault.index.prl",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "consistency.faults/stdlib.fault.index_negative.fvm",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "consistency.faults/stdlib.fault.index_negative.jit",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "consistency.faults/stdlib.fault.index_negative.prl",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "consistency.faults/stdlib.fault.index_empty.fvm",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "consistency.faults/stdlib.fault.index_empty.jit",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "consistency.faults/stdlib.fault.index_empty.prl",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "modules.std/fs.write_lines",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "modules.std/random.basic",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "modules.random_reference/reference.philox_values.fvm",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "modules.random_reference/reference.philox_values.jit",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "modules.random_reference/reference.philox_values.prl",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "modules.stdlib_values/stdlib.str_unicode.fvm",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "modules.stdlib_values/stdlib.str_unicode.jit",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "modules.stdlib_values/stdlib.str_unicode.prl",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "regress.extract_cycle_wait_closure/extract.cycle_wait_closure.nodes",
-        "signal": "SIGABRT"
-      },
-      {
-        "case": "regress.extract_cycle_wait_closure/extract.cycle_wait_closure.default_cost",
-        "signal": "SIGABRT"
-      }
-    ],
-    "hung": [],
-    "load_induced": [
-      {
-        "case": "compile.generic_function_values/generic_function_values.fold_applied_to_main.prl",
-        "cpu_ms": 9815.401,
-        "wall_ms": 10241.5,
-        "share": 0.9584
-      },
-      {
-        "case": "compile.generic_function_values/generic_function_values.inline_applied_to_main.prl",
-        "cpu_ms": 9777.215,
-        "wall_ms": 10252.9,
-        "share": 0.9536
-      },
-      {
-        "case": "compile.module_load/load.recursive_late_local_var.prl",
-        "cpu_ms": 7946.135,
-        "wall_ms": 8108.5,
-        "share": 0.98
-      },
-      {
-        "case": "compile.module_load/load.mutual_recursive_late_let.prl",
-        "cpu_ms": 7661.51,
-        "wall_ms": 8152.9,
-        "share": 0.9397
-      },
-      {
-        "case": "compile.module_load/load.nested_closure_late_capture.prl",
-        "cpu_ms": 7926.704,
-        "wall_ms": 8107.7,
-        "share": 0.9777
-      },
-      {
-        "case": "consistency.attempt/attempt.nested.prl",
-        "cpu_ms": 27813.831,
-        "wall_ms": 30527.1,
-        "share": 0.9111
-      }
-    ],
-    "unmeasured": []
-  },
-  "renamed_cases": [
-    "modules.graph_function/graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses -> modules.graph_function/graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses.fvm, modules.graph_function/graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses.jit, modules.graph_function/graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses.nvm, modules.graph_function/graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses.prl",
-    "modules.graph_inline/a_call_through_a_value_reaches_what_its_type_declares -> modules.graph_inline/a_call_through_a_value_reaches_what_its_type_declares.fvm, modules.graph_inline/a_call_through_a_value_reaches_what_its_type_declares.jit, modules.graph_inline/a_call_through_a_value_reaches_what_its_type_declares.nvm, modules.graph_inline/a_call_through_a_value_reaches_what_its_type_declares.prl",
-    "opt.commit_checks/commit_checks.camel_pass_asked_by_the_build -> opt.commit_checks/commit_checks.camel_pass_is_asked_in_every_build",
-    "opt.commit_checks/commit_checks.camel_pass_is_asked_when_the_build_asks -> opt.commit_checks/commit_checks.camel_pass_is_asked_in_every_build"
-  ],
   "compile": {
     "config": "Release",
     "exit": 0,
-    "seconds": 195
+    "seconds": 326
   },
-  "red_table": "internal/reports/2027-01-02-promotion-441-reds.tsv",
-  "red_table_rows": 54,
-  "durations_file": "internal/reports/2027-01-02-promotion-441-durations.tsv",
-  "durations_on": "record/promotion-441-388bd7196af3",
-  "next_promotion_compares_against": "internal/reports/2027-01-02-promotion-441-reds.tsv",
-  "new_red_names": [
-    "arrangeable_families arrangeable_families.calls",
-    "compile.collections edges.opt",
-    "compile.module_cache_readback reader.container_readback",
-    "compile.module_cache_result_alias result_alias.cold_and_warm",
-    "compile.native_declarations native.random_declaration_import",
-    "compile.param_defaults param_defaults.stdlib_named_args.fvm",
-    "compile.param_defaults param_defaults.stdlib_named_args.jit",
-    "compile.param_defaults param_defaults.stdlib_named_args.prl",
-    "compile.var_param_function var_param.hot_stages_timed_permute",
-    "compile.var_param_function var_param.hot_stages_timed_queens",
-    "consistency.faults stdlib.fault.index.fvm",
-    "consistency.faults stdlib.fault.index.jit",
-    "consistency.faults stdlib.fault.index.prl",
-    "consistency.faults stdlib.fault.index_empty.fvm",
-    "consistency.faults stdlib.fault.index_empty.jit",
-    "consistency.faults stdlib.fault.index_empty.prl",
-    "consistency.faults stdlib.fault.index_negative.fvm",
-    "consistency.faults stdlib.fault.index_negative.jit",
-    "consistency.faults stdlib.fault.index_negative.prl",
-    "linear.loop_collect loops.collect.shapes.fvm",
-    "linear.loop_collect loops.collect.shapes.jit",
-    "linear.loop_collect loops.collect.shapes.prl",
-    "modules.random_reference reference.philox_values.fvm",
-    "modules.random_reference reference.philox_values.jit",
-    "modules.random_reference reference.philox_values.prl",
-    "modules.static_link staticmethods.five_operators_match_the_interpreter",
-    "modules.std fs.write_lines",
-    "modules.std random.basic",
-    "modules.stdlib_values stdlib.str_unicode.fvm",
-    "modules.stdlib_values stdlib.str_unicode.jit",
-    "modules.stdlib_values stdlib.str_unicode.prl",
-    "opt.budget_bound budget_bound.1024",
-    "opt.generic simplify_growth_budget.parameter_zero",
-    "opt.screens nn.siamese_shared_encoder",
-    "parse.rulings rulings.import_rename.fvm",
-    "parse.rulings rulings.import_rename.jit",
-    "parse.rulings rulings.import_rename.prl",
-    "regress.extract_cycle_wait_closure extract.cycle_wait_closure.default_cost",
-    "regress.extract_cycle_wait_closure extract.cycle_wait_closure.nodes",
-    "tools.facts facts.the_kind_list_is_one_set_in_one_order"
-  ],
-  "merges_in_range": [
-    "388bd7196a Merge the batch built at 2a9a41082444: lane/C-1216-1284-value-clause, lane/C-1216-1392-commit-boundary, lane/C-1216-1470-transpose, lane/C-1216-1490-cycle-drop",
-    "a5de766b44 Merge lane/C-1216-1481-docs-snippets into integration",
-    "51d377c617 Record the thirty-second batch landing, the cards it closes, and the open handbacks",
-    "f94be44401 Merge the batch built at eed8715a8de4: lane/C-1216-1485-closure-precompile, lane/C-1216-1237-hot-cold-diag, lane/C-1216-1431-effect-fact-layer, lane/C-1216-1460-fold-arm-order",
-    "d49a17f2a5 Merge lane/C-1216-1489-cache-dir into integration",
-    "83cc29d836 Merge record/promotion-440-478c55c12e8f into integration",
-    "37d42fd463 Record the thirty-first batch landing, the promotion of release 439, and the cards it closes and opens"
-  ]
+  "red_table": "internal/reports/2027-01-02-promotion-443-reds.tsv",
+  "red_table_rows": 14,
+  "durations_file": "internal/reports/2027-01-02-promotion-443-durations.tsv",
+  "durations_on": "record/promotion-443-3aabf328e4a6",
+  "next_promotion_compares_against": "internal/reports/2027-01-02-promotion-443-reds.tsv",
+  "cards_read_at": "3aabf328e4a6e5150db06296e39e4898d79cffa0",
+  "cards_at_publish": {
+    "read_at": "3aabf328e4a6e5150db06296e39e4898d79cffa0",
+    "known_by_card": [],
+    "unowned": []
+  },
+  "pushed_as": "develop",
+  "develop_before": "ca6829b5dbfbfe27ab178d9f75ad1709477b0629",
+  "pushed_develop_sha": "3aabf328e4a6e5150db06296e39e4898d79cffa0",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
