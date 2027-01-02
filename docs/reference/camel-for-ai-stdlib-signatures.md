@@ -645,8 +645,8 @@ has_aux: (f: F) => ValueAndGradientAndAux<F> when is_function::<F>()
 ```text
 zeros: (shape: int[]) => T[...] pure when is_numeric::<T>()
 ones: (shape: int[]) => T[...] pure when is_numeric::<T>()
-full: (shape: int[], value: number) => float[...] pure
 eye: (n: int) => T[...] pure when is_numeric::<T>()
+full: (shape: int[], value: T) => T[...] pure when is_numeric::<T>()
 maximum: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
 minimum: (lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
 where: (cond: bool[...], lhs: float[...] | number, rhs: float[...] | number) => float[...] pure
@@ -713,8 +713,8 @@ layer_norm_grad: (x: float[...], gamma: float[...], dy: float[...], which: int, 
 matmul: (lhs: float[...], rhs: float[...]) => float[...] pure
 linear: (x: f32[...], weight: f32[...], bias?: f32[...]) => f32[...] pure
 linear: (x: float[...], weight: float[...], bias?: float[...]) => float[...] pure
-zeros_like: (t: float[...]) => float[...] pure
-ones_like: (t: float[...]) => float[...] pure
+zeros_like: (t: T[...]) => T[...] pure when is_numeric::<T>()
+ones_like: (t: T[...]) => T[...] pure when is_numeric::<T>()
 load_npy: (path: string) => T[...] uses fs
 show: (t: A[...]) => void uses var console when is_numeric::<A>() || is_same::<A, bool>()
 from_bytes: (bytes: Bytes, shape: int[]) => T[...] pure when is_plain::<T>()
