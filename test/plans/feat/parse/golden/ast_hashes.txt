@@ -2873,6 +2873,7 @@ c3646566b623d0df ok test/cases/compile/transforms/grad_struct_all_discrete_libra
 e10dcd1660b7723d ok test/cases/compile/transforms/gradient_of_array_pow_through_the_library.cml
 9b336b94c1f97a38 ok test/cases/compile/transforms/idx_take_forward_both_legs.cml
 ce30dc5b0fc0c929 ok test/cases/compile/transforms/jvp_a_value_is_not_a_structural_zero.cml
+e164ca396671b073 ok test/cases/compile/transforms/jvp_array_dynamic_write_function_member.cml
 dcc445ad6714dfe7 ok test/cases/compile/transforms/jvp_array_write_function_member.cml
 67212b454045a35f ok test/cases/compile/transforms/jvp_branch.cml
 fdc40878f1aeafe2 ok test/cases/compile/transforms/jvp_branch_arm_calls_a_value.cml
@@ -2911,6 +2912,7 @@ e36962193bb3a498 ok test/cases/compile/transforms/jvp_parameter_is_a_function.cm
 b52496273b2debf7 ok test/cases/compile/transforms/jvp_returns_a_closure.cml
 ae565c7b50f651f5 ok test/cases/compile/transforms/jvp_rule_at_the_operand_type.cml
 0a08e4fd3b5a56c6 ok test/cases/compile/transforms/jvp_struct_field_write_function_member.cml
+086d66095d90055a ok test/cases/compile/transforms/jvp_struct_field_write_function_member_from_call.cml
 68273407703307d0 ok test/cases/compile/transforms/jvp_structural_zero_at_the_half_widths.cml
 fdfc173aa428881a ok test/cases/compile/transforms/jvp_structural_zero_at_the_wide_widths.cml
 3463f2c835f19daa ok test/cases/compile/transforms/jvp_through_while_stream.cml
