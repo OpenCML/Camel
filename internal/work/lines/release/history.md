@@ -1453,3 +1453,9 @@
 - **D-0102-238**：453 不等测速，现在就以 R `28ce4e02f7` 起 `promote.mjs start --publish`；理由：撤回把代码带回 52 前、29 项点名全绿、功能够，测速并行；**测速仍要**：c1b 先量 R L' 三档 + probe-e5 六项再回 850 枝（R Windows Release 已在，不新编）；L' 每轮不平或任一项比 `71dabcb1dc` 慢 >5% → 发布前用自带停法停 453 并报决策者；若已发布照实报、下一批修；**发布说明写明 850 已撤出**。
 - **D-0102-237 清理**：批1 installs 13,007 MB + 四树 build/out 9,519 MB → D: 6.56→28.60；现 35.1 GB（在清 1565/dumps/旧日志与 7 天前 gate 打包/scratch）；过 40 GB 报并放开本地编译；车道须知已写「一站最多一棵带编译产物的树、交回清自己 out/build」。
 - **54**：ready 1564/1589；等 1566 a1（≈23:15–23:20）、1579（改点名小集，-Changed 选 94% 整层不跑）、1480②-1、1541 → 4–5 条起，基=届时尖，落点=453 pin；1578 已落不占 54；1385 seat-1 随后读（现 56881eac8a，等 1491② 落点）。
+
+## 2027-01-02T23:09+08:00 D-236/237 到 42.25 GB 解禁；453 岗位 `20270102-150447-28ce4e02`；c1b 71da 基线重建授权
+- **D-236/237**：D: 22:53 6.59 → **42.25 GB**；过 40 已报决策者、广播 14 车道+两合并位放开本地编译；清理账见 tools/history 同日条（installs 12.70 GiB+四树 9.3 GiB；1565 6,667 MB；dumps 7,436 MB 先存 36/36 栈文本）。
+- **453**：seat-2 job **`20270102-150447-28ce4e02`**（23:04:47，`promote.mjs start --tip 28ce4e02f7 --publish --allow-stale-tool`；base 451；stale warning 3 工具文件 `README.md`/`host-slots.sh`/`host-cleanup-list.sh`，工具=R 自身，显式覆盖非绕守卫；层内 camel-remote 自检改用集成尖 d8d724 工具副本，读数树仍 R，备案）。worker 逐条 PASS 中。
+- **c1b 测速**：`tip-release`/`tip-26a9-release` 被 D-237 批「二分安装可删」清掉（已认）；**授权在 `base-71dabcb1dc` 建临时树+本地 Release 一次（~1–2 GB，量完删）** 取 71da 基线；R 的 L' 16k/32k 平（~2 µs/轮）、1000 档 3.0–3.4 µs 待低负载重测；probe-e5 CPU 口径几项 >1.05 判未定；墙钟 ABBA 确认 >5% 或不平 → 立刻停 453 并报决策者，已发布照实报、下一批修。
+- **1385**：旧枝改名 **`wip/C-1216-1385-effect-chain`** @ `56881eac8a`（本地 ref，无树占用，旧名已不存在）；卡改「先读现状」推 `726a5a92829`；seat-2 在 R 上单跑 `runner.backend_matrix`（核 daily-all）与 `modules.autodiff/benchmark_gradients_vs_torch`（不在 451/452 红表，tier slow，plan feat/modules/autodiff）；绿→以 1410（`49e36c09f0`）关，仍红→chainPrev 重找根因。

@@ -925,3 +925,7 @@
 - **1385**：旧枝 `lane/C-1216-1385-benchmark-slow-red` @ `56881eac8a`（3 文件 +246/−79 `draft.h`/`draft.cpp`/`draft_inline.cpp`，`handEffectChainOver` 推断交接）**现在退场存档**为本地 `wip/C-1216-1385-effect-chain`（不删物证、不搬旧代码）；**卡 C-1216-1385 留着改「先读现状」**：在 R（或 453 红表）跑它原来的慢层红 `modules.autodiff/benchmark_gradients_vs_torch`（同族 `check_gru`/`check_lenet` 若红一并点名）——**绿**→以 1410 关卡（落点 `49e36c09f0`）并写明是哪条读数；**仍红**→在 `chainPrev` 底子上重找根因；**不等 1491②**。已令 seat-2 在 R 上单跑（含 `consistency.runner/runner.backend_matrix` 一起核）；seat-1 做存档改名。
 - **D-0102-238**：453 以 R `28ce4e02f7` 起 `--publish`；1578 落点 `33e8dd3a75` 改工具文件，pin R 差 2 个工具文件 → 显式 `--allow-stale-tool`（工具=R 自身；仅工具说明与搬移脚本不同，决策者 D-239 明示可用，记录写明）；c1b 在 R 量 L'/probe-e5。
 - **D-0102-239**：1385 处置如上；`backend_matrix` 看 R 单跑；1579 点名小集对；盘到 40 GB 报。
+
+## 2027-01-02T23:09+08:00 1385 旧枝退场存档完成（`wip/C-1216-1385-effect-chain` @ 56881eac8a）；R 单跑中
+- seat-1 已把 `lane/C-1216-1385-benchmark-slow-red` 改名 **`wip/C-1216-1385-effect-chain`**（本地 ref `56881eac8ab4fbf59b5088ffb4be1362ec5aedda` 不变，无工作树占用，旧名已不存在）；旧枝不删物证、不搬旧代码。
+- 卡改「先读现状」已推（`726a5a92829`）；seat-2 在 R 上单跑 `consistency.runner/runner.backend_matrix`（daily-all 3 慢层红之一）→ 随后 `modules.autodiff/benchmark_gradients_vs_torch`（1385 卡红，tier slow，plan `test/plans/feat/modules/autodiff.plan.toml`；不在 451/452 红表）。绿 → 以 1410（`49e36c09f0`）关卡并写明读数；仍红 → `chainPrev` 上重找根因。
