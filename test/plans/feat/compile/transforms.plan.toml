@@ -3226,7 +3226,9 @@ case = "../../../cases/compile/transforms/jvp_deep_answer_holds_a_value.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::RuntimeError"
+expect_diagnostic_name = "RuntimeDiag::TransformRefused"
+expect_diagnostic_code = "0x0400022D"
+expect_refusal = ["jvp cause=callee function=outer__first_with_as_param"]
 expect_stderr_contains = ["an operator whose answer holds a value that moves", "std:op/idx_arr"]
 timeout_ms = 60000
 
