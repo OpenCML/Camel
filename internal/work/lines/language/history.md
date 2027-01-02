@@ -566,22 +566,25 @@
 - 新卡 **C-1216-1551**（language，pack-params）：1528 余下 c1/c2/c3/c6/d5 按 1520 页③改现写法、过期 README/WALLS 改现状、每例快层小配置+选中规则、c2 补 build=["profile"]、一例一笔、c3 最后；**after 1505**（1500 落 → 1505 落 → 1551；c3 另等 1529③）。- **补正**：1528 原单余例是 **i2、c1、c2、c3、c6、d5**（i2＝差 9.3e-11 的来源说明与容差、不钉型号；d4/s1 已落）；**1551 名单已补齐含 i2**（pack-params 指出我 15:41 条漏写 i2，准）。
 ## 2027-01-02T15:51+08:00 改序：pack-params 空档先做 1551（不等 1500），1505 等 1500 落点再插回
 - 1500 现等 1550 先合、可能还要一阵；1551 的 i2 与 c1/c2/c6/d5 是示例/文档/计划面（快车道、不占编译）→ 先出：**i2 的 9.3e-11 来源与容差先做（不钉型号），再 c1/c2/c6/d5、c3 最后**；一例一笔、绿一个交一个、严格对外写法；1500 落点时 ping 它，做到一半先把当前一笔收净再切 1505。已绑 dev/C-1216-1551（lane/C-1216-1551-showcase-rest）。
-## 2027-01-02T15:53+08:00 D-0102-184：1546 修法退回——先修反向"分支臂整值被跳过"，rray.mean 委托不能当修复
-- 不能停在"rray.mean 改走 	ensor_mean"：那是绕开出错的写法，用户自己写出同样形状的代码仍会悄悄得 0。
-- **根子在反向那一步**：**值作为一条分支臂的整值流出时被跳过、又没有拒绝**。**先修这一处**（臂的整值照常接收余切）；**判据＝不经 rray.mean 的最小例**：一个 if 的臂直接交出整个数组（或经 latten）再求和，**四后端对有限差分**。
+## 2027-01-02T15:53+08:00 D-0102-184：1546 修法退回——先修反向"分支臂整值被跳过"，array.mean 委托不能当修复
+- 不能停在"array.mean 改走 tensor_mean"：那是绕开出错的写法，用户自己写出同样形状的代码仍会悄悄得 0。
+- **根子在反向那一步**：**值作为一条分支臂的整值流出时被跳过、又没有拒绝**。**先修这一处**（臂的整值照常接收余切）；**判据＝不经 array.mean 的最小例**：一个 if 的臂直接交出整个数组（或经 flatten）再求和，**四后端对有限差分**。
 - **"跳过而不拒绝"的出口**改成：**证明与参数无关才给零，否则点名拒绝**。
-- rray.mean 改委托若本来更直接，**可留作另一笔**并说明为什么；**不能拿它当修复**。**已发布版是否同样**写一句。
-- 其余照旧：换底 d3c6d1e9de → 四后端 + -Changed NEW 0 对 443 + 点名 + AST/R29/R30/guards/traces/树净/底尖/merge-tree；
-eural-ode 副本损失下降四后端；jit 300s 归 1548。
+- array.mean 改委托若本来更直接，**可留作另一笔**并说明为什么；**不能拿它当修复**。**已发布版是否同样**写一句。
+- 其余照旧：换底 d3c6d1e9de → 四后端 + -Changed NEW 0 对 443 + 点名 + AST/R29/R30/guards/traces/树净/底尖/merge-tree；neural-ode 副本损失下降四后端；jit 300s 归 1548。
 ## 2027-01-02T15:58+08:00 1551 第 1 例 i2 绿（1ed68e3e5c，快车道交 seat-1）；c1 接做
-- 枝 lane/C-1216-1551-showcase-rest@1ed68e3e5c（底 2f46fb1658；树净）：	est/plans/feat/showcase_i2.plan.toml 加 fast 条目 diffusion_step.small（seed7、steps=2、lr=0.02、t=1；四后端 
-vm,fvm,jit,prl；ackends_agree+xpect_stdout_exact+verify 三行 1.202875→1.103411、trained 1.020298）；GPU 条目断言 gap==0→**gap<=1.6e-5**（64×(5e-4)²；u=2^-24、16 项点积喂 8 项点积推导写在计划注释/README；设备 matmul 递增 k maf 链、主机分块 GEMM 面板累加器，依 src/stdlib/tiles/notes/numerical-contract-audit.md 不承诺逐位相等）；showcase/i2-diffusion-step/README{,.cn}.md 记现状 gap=9.299583e-11（RTX 3090 sm_86）与来源；	est/plan-selection.json i2 规则注释改现（快层两跑四后端，慢层 default+prl）。
+- 枝 lane/C-1216-1551-showcase-rest@1ed68e3e5c（底 2f46fb1658；树净）：test/plans/feat/showcase_i2.plan.toml 加 fast 条目 diffusion_step.small（seed7、steps=2、lr=0.02、t=1；四后端 nvm,fvm,jit,prl；backends_agree+expect_stdout_exact+verify 三行 1.202875→1.103411、trained 1.020298）；GPU 条目断言 gap==0→**gap<=1.6e-5**（64×(5e-4)²；u=2^-24、16 项点积喂 8 项点积推导写在计划注释/README；设备 matmul 递增 k fmaf 链、主机分块 GEMM 面板累加器，依 src/stdlib/tiles/notes/numerical-contract-audit.md 不承诺逐位相等）；showcase/i2-diffusion-step/README{,.cn}.md 记现状 gap=9.299583e-11（RTX 3090 sm_86）与来源；test/plan-selection.json i2 规则注释改现（快层两跑四后端，慢层 default+prl）。
 - 读数（host tangshan88，-Build release -Tier all -Backends nvm,fvm,jit,prl -Jobs 8，run 20270102_155630_24940_1lth）：total 8/pass 8/fail 0/skip 0，exit 0；fast 四后端 135.4/127.9/128.9/141.9 ms；slow 3 条+gpu 1 条 pass（gpu cpu 638.2 ms）；ast-hashes/doc-links pass、traces 仅报告、树检查 0 前后差；host 非静默（load 74.2）只当对错不当耗时。
-- **R29 单列（放宽点名）**：	est/plans/feat/showcase_i2.plan.toml GPU 条目 gap==0→gap<=1.6e-5；依据 
-umerical-contract-audit.md + README 推导；fast 新条目属新增；plan-selection.json 注释对齐。
+- **R29 单列（放宽点名）**：test/plans/feat/showcase_i2.plan.toml GPU 条目 gap==0→gap<=1.6e-5；依据 numerical-contract-audit.md + README 推导；fast 新条目属新增；plan-selection.json 注释对齐。
 - d4 尾注已清（现尖 showcase_d4.plan.toml 只有 1 处 search.win；悬空 stub 已由尖上 324a88f529 删）；s1/d4 的 selection 规则注释旧写法在 c1 那笔一并改。**下一步 c1→c2→c6→d5→c3 最后**。
 ## 2027-01-02T16:39+08:00 1551 c2 落：c7a80b3b98（16:38；快车道）；moved 9438→9439 +1
-- p1  18a4ca8e0 + p2 a4a66cebf（= c2 修正版：	rain.cml 头注释/未用 	ake import 两处 + AST 行 ccf4cf5bdbe71e75；旧 9e5224e62 作废、16:28:46 push 前拦住未落）；diff  18a4ca8e0..c7a80b3b98 = 8 文件 +254/−121；moved 9438→9439：+1 showcase_c2_mlp_mnist/small（0 removed/0 moved）；total 179.1 s；ls-remote==origin==seat ✓。
+- p1 018a4ca8e0 + p2 ba4a66cebf（= c2 修正版：train.cml 头注释/未用 take import 两处 + AST 行 ccf4cf5bdbe71e75；旧 e9e5224e62 作废、16:28:46 push 前拦住未落）；diff 018a4ca8e0..c7a80b3b98 = 8 文件 +254/−121；moved 9438→9439：+1 showcase_c2_mlp_mnist/small（0 removed/0 moved）；total 179.1 s；ls-remote==origin==seat ✓。
 - 读数：run 20270102_161602_10548_2exe 4/4、四后端 CPU 591.2/695.9/879.4/892.2 ms、AST 重记 run 20270102_162902_41620_m1yi；R29 无放宽（新损失界 1e-5 相对+依据）、R30 src 0；慢层 perf/showcase_c2 2 pass/0 fail/2 skip（phases、implementations 跳）；c2 compare: PASS。
-- **c6 判定（我）**：照 1520 页③ 键式 
-ormal::<f32>，Python 对照侧用 q1/c1_monte_carlo.py 先例复现同一组 Philox/Box–Muller；不保留旧 eps 数值；重跑 standard 更新 README/RESULTS；R29 单列。pack-params 报 c6 慢层绿：init 2.38e-8、step0 2.14e-8、最坏 step700 2.53e-7、final 2.79e-7、recon 3.08e-7；新 standard 数 init 9.999570847/step0 11.179568052/worst 2.830340147/final val 1.919612288/MSE 0.195143819/KL 1.724468470；train 0.433 s vs 1.827 s、mem 95.8 vs 656.3 MiB、compile 1.147 s。c6 快层 nvm 1138.5 ms（load 122）→ 最终 combo 再量，如实报。
+- **c6 判定（我）**：照 1520 页③ 键式 normal::<f32>，Python 对照侧用 q1/c1_monte_carlo.py 先例复现同一组 Philox/Box–Muller；不保留旧 eps 数值；重跑 standard 更新 README/RESULTS；R29 单列。pack-params 报 c6 慢层绿：init 2.38e-8、step0 2.14e-8、最坏 step700 2.53e-7、final 2.79e-7、recon 3.08e-7；新 standard 数 init 9.999570847/step0 11.179568052/worst 2.830340147/final val 1.919612288/MSE 0.195143819/KL 1.724468470；train 0.433 s vs 1.827 s、mem 95.8 vs 656.3 MiB、compile 1.147 s。c6 快层 nvm 1138.5 ms（load 122）→ 最终 combo 再量，如实报。
+## 2027-01-02T17:11+08:00 关卡 C-1216-1559（2a887fc304）：已结：非 d5 改写、非每步重建树、load 小头；疑引擎版本/每步小算子成本（未证）；旧版本/算子级对照另卡 1561
+
+## 2027-01-02T17:12+08:00 1559 结：d5 24× 非改写所致（探针 A/B/C/D）；余疑引擎版本/每步小算子成本（未证）→ 1561；1551 五例全落（c3 等 1529③）
+- **探针**（`probe_d5_attr.cml`，同进程同 load，`std::nvm`，4 段各 400 步，run `46780-20270102165713`，load 54.95→59.26，非静机只作同进程相对比较；数据本地 `make_data` 风格 64 样本 `.dat` 传输；探针删除、仓库无改动、R29 无/R30 0）：A 现写法（`take(p.emb,[id])` 动态 id、每步重建树）**1.747 s / 4.37 ms/步**；B 旧叶子（`onehot @ p.emb`，其余同 A）**2.781 s / 6.95 ms/步**；C 现叶子、树循环外建一次 **1.856 s / 4.64 ms/步**；D take 常量 id **0.836 s / 2.09 ms/步**。
+- **判读**：① take 非元凶（旧写法叶子在当前引擎 6.95 > 现写法 4.37）；动态 id 比常量慢 ~2×（A vs D）但新写法整体仍快于旧写法；② 每步重建递归树≈免费（C≈A）；③ 旧程序来源在当前引擎也 6.95 ms/步 → 0.264→6.454 s（24×）**不能归给 d5 改写**；④ 主机：旧读数 2026-10-20 Windows 工作站 v0.2.15/PyTorch 2.14.0+cpu，新是共享 32 核 Linux load 80.85 v0.2.52/PyTorch 2.14.1+cu130；load 60–80 单线程 wall 慢 ~2–3×，解释不了 24×（按 2.5× 折旧仍差 7–10×）；⑤ 余疑**引擎版本/每步小算子成本**（同向：compile 0.032→0.233 s 7×；c6 batch32、c2 快 → 大张量路径没问题，慢在单样本百级小算子）；**未证**（无 v0.2.15 旧安装；不建旧树）；⑥ 旁证：combo load 68.58 下 d5 仍慢（perf CPU 19.8 s/墙 20.9 s），排除单次 load 偶然。
+- **处置**：1559 结（结论如上）；**不回头改 1551 文本**（d5 未落，改要新 sha）；**1561**（language，after 1559）：旧版本对照（需另建旧树）或算子级 A/B（单 cell 64 次 `[1,8]@[8,8]` vs 1 次），归因到版本/算子；不建旧树优先。
+- **1551 五例全落**（i2 `078c929228`、c1 `b2ddb35142`、c2 `c7a80b3b98`、c6 `59df5425fe`、d5 `2a887fc304`）；**c3 仍等 1529③**（grad-slow 链），WALLS 随 c3；1559/1561 见上。

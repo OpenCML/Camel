@@ -735,8 +735,8 @@
 - **1517 开卡**（architecture）：1441① 两 part 同形足迹收尾（三个 own* 字段），因约 +210/−150 超 150 行按 D-0102-103 先落 (A)+(B)；grad-slow 的 (A)+(B) 已报 patch 行数（src +107/−11 + 2 新例 + 2 `.cml`）。
 - **④-2..④-5 链**换底 `227b92bca8` 起 19 计划；`lane/C-1216-1480-nvm-public` 9 笔（提醒）：若为逐步可合各步保留并说明，中间态先并；读数已做过的原样进批。
 
-## 2027-01-02T12:16+08:00 批 35 落 e3e216f0f（1493 + ④-1）
-- **落点** e3e216f0f（12:12；p1 5f0f1a716c 自动重合（远端在批中前进 3cc69cd813→205d2512d4→5f0f1a716c）；p2  b21e850cb（守卫棘轮 layer-includes 26→23）→3cc382185261（④-1 合并：p1 76dde7b9d61b + p2 227b92bca8）→76dde7b9d61b（1493 合并：p1 3cc69cd813 + p2  b29f89576））。1493=37 文件 +1044/−418；④-1=13 文件 +81/−27；moved 9421→9422（+1 compile.module_cache_match_shape/module_cache.match_shape_record）；guards 只降；builds 1×309.7 s、total 1196.2 s（两轮重合+97 s 生成物）；祖先三枝 rc=0。
+## 2027-01-02T12:16+08:00 批 35 落 ae3e216f0f（1493 + ④-1）
+- **落点** ae3e216f0f（12:12；p1 5f0f1a716c 自动重合（远端在批中前进 3cc69cd813→205d2512d4→5f0f1a716c）；p2 0b21e850cb（守卫棘轮 layer-includes 26→23）→3cc382185261（④-1 合并：p1 76dde7b9d61b + p2 227b92bca8）→76dde7b9d61b（1493 合并：p1 3cc69cd813 + p2 0b29f89576））。1493=37 文件 +1044/−418；④-1=13 文件 +81/−27；moved 9421→9422（+1 compile.module_cache_match_shape/module_cache.match_shape_record）；guards 只降；builds 1×309.7 s、total 1196.2 s（两轮重合+97 s 生成物）；祖先三枝 rc=0。
 - **1493 卡关**（module-cache）；**④-1（1480 步骤①）落**，1480 余项（graph.h 分两头等）仍开；④-1 旧枝名 lane/C-1216-1480-header-edges 仍留作 C-1216-1480 头文件牵连。
 - **后端口径**（D-0102-106 一）：1493 两跑显式 -Backends nvm,fvm,jit,prl；④-1 与 ④链 显式 -Backends all；1468（-Changed + -Backends all）、1469、1449 均已全后端。DM 已改 camel-remote：-Plan 点名不写 -Backends 一律四后端（合入前各线显式写 all）。
 
@@ -843,7 +843,7 @@
 - **transpose 真阻塞**：`walk.cpp:2332-2462` 臂 yield 形状依赖所有臂跑完后的逃逸并集（`armEscapes` 2399、2414-2421 并、`answerType` 2436-2440、各臂 tuple 2442-2457、`setArmResult` 2460），而 `pick` 回调返回时冻结臂结果与 pick `dataType`（`graph_txn.cpp:581-646`）。选项：(a) `pick` 加可选"臂后钩子"（所有臂回调跑完、pick 定型前调一次，可设臂结果与 pick 类型；仍回调、无句柄，随 1519②）；(b) transpose 保留两段式、`branch_draft.h` 为它留；(c) 逃逸改静态读集（发射图多 zero 分量/节点、可观察变化要批）。**我默认按 (a) 报决策者并开工**（p6 倾向 (a)）；否 (a) 只回退 transpose 这一层；transpose 排最后、单独一笔。
 
 ## 2027-01-02T15:30+08:00 D-0102-180：改 transforms 的枝点名计划须加 rq3 两例所在计划 + GRU/LeNet
-- 444 的 2 个新 SIGABRT 出在 enchmarks.rq3 两例，改 transforms（切分/反向图造图）的枝常规点名没覆盖到；**今后改 	ransforms 的枝，点名计划跑 enchmarks.rq3 这两例所在计划 + GRU/LeNet 那条，写进交回单**（规则 29 不涉；属点名清单）。归因先看 1439-2（split_loop_cut.cpp 反向图登记）；修好先合再起 445。
+- 444 的 2 个新 SIGABRT 出在 benchmarks.rq3 两例，改 transforms（切分/反向图造图）的枝常规点名没覆盖到；**今后改 transforms 的枝，点名计划跑 benchmarks.rq3 这两例所在计划 + GRU/LeNet 那条，写进交回单**（规则 29 不涉；属点名清单）。归因先看 1439-2（split_loop_cut.cpp 反向图登记）；修好先合再起 445。
 ## 2027-01-02T15:55+08:00 关卡 C-1216-1439（40681a3f4b）：1439-2 已落批 41（40681a3f4b）；余下两笔另开 1554（after 1549）；若 1439-2 被整笔撤，重做另开卡
 
 ## 2027-01-02T15:55+08:00 1439 关（1439-2 已落批 41）；余下两笔开 1554（after 1549）；若 1439-2 被整笔撤则重做另开卡
@@ -854,7 +854,7 @@
 ## 2027-01-02T16:16+08:00 关卡 C-1216-1517（3e889d105d）：1517 已落批 43（3e889d105d）；无余步
 
 ## 2027-01-02T16:16+08:00 提醒处理：1498/1517/1531 关（批 43）；1385 过 12h 维持四问判定、催 fmt 报 1491② ETA；1549 撤回放行
-- **关三卡**（批 43 9afee603b6 已合入）：1498 37d055e7f8、1517 3e889d105d、1531 4df203246；余下新例已另卡 1544/1545（c1b）。
+- **关三卡**（批 43 9afee603b6 已合入）：1498 37d055e7f8、1517 3e889d105d、1531 e4df203246；余下新例已另卡 1544/1545（c1b）。
 - **1385 提醒（15h、超 12h 上限）**：维持 13:07/13:4x 四问判定——还在做（等 1491② 落点后换底+解冲突+重取读数）、被 1491② 挡、不丢、不作废 → **不排批、不合、不删**；已催 fmt 报 1491② 现况（second5 $resources、BodyReader 删进度、LeNet 时长、还差什么+ETA）；落点出来立即换底。合并位不必按"没进队列"处理。
-- **1549 撤回放行**：p6 读数齐（四后端直跑 rq3 两例 rc=0 同 443 值、-Changed fast 1473=755/1/712 唯一红 	ranspose_loop_condition_reads_state 既存 NEW 0、enchmarks/smoke 39/0/0 四后端、GRU pass、slow modules.autodiff/benchmark_gradients_vs_torch 与 443/S1 基线同红既存）→ seat-1 立即单独成批落 290465e69a，落点报 seat-2 起 445。归因：闭包程序表条目图 A/B 不一致（ulesets.transpose::last_axis_first #248 程序持 A、表条目 B；FVM whole-table 编 B → heldSame=0 → 守卫）；责任窗＝1439-2 三笔。
+- **1549 撤回放行**：p6 读数齐（四后端直跑 rq3 两例 rc=0 同 443 值、-Changed fast 1473=755/1/712 唯一红 transpose_loop_condition_reads_state 既存 NEW 0、benchmarks/smoke 39/0/0 四后端、GRU pass、slow modules.autodiff/benchmark_gradients_vs_torch 与 443/S1 基线同红既存）→ seat-1 立即单独成批落 290465e69a，落点报 seat-2 起 445。归因：闭包程序表条目图 A/B 不一致（rulesets.transpose::last_axis_first #248 程序持 A、表条目 B；FVM whole-table 编 B → heldSame=0 → 守卫）；责任窗＝1439-2 三笔。
 - **850 暂不落**：reds-448 在 9e8025 同树 ASAN 3/3 挖出 850 自身确定性 UAF（unFaultBoundaryNested 持 owSitesAtPc span、compileLate 追加 ownRowSites_ 扩容悬垂；RowSite 由其首笔 441f250131 引入；两例时红时绿 ~50%：comprehension_context.expected_delivery_loop.fvm、graph_describe.no_op_edit_returns_original.jit；基线/旧 install 全绿）→ 卡 **1558**（修 UAF，reds-448；枝 lane/C-1216-1558-row-site-uaf 从 c1b 换底后的 65557b7200 起）+ **1557**（3 新红，查同根）；修后 c1b 叠栈换底到撤回落点重取再交；c1b 继续 1544。

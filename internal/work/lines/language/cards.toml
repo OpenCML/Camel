@@ -108,7 +108,7 @@ done = "六例（i2+c1/c2/c3/c6/d5）改完、README/WALLS 现状；i2 差值来
 after = ["C-1216-1505"]
 
 [[card]]
-id = "C-1216-1559"
-do = "d5 showcase 标准训练 6.454 s vs v0.2.15 0.264 s（~24×/步；PyTorch 同涨 2.66×、load 80.85）；归因 take 动态下标/递归图每步求值/引擎版本/主机；修到合理或按规格写清。"
-done = "归因写明（首因/提交或引擎版本/主机）；修或按规格改期望单列；README/RESULTS 与 R29 一致；点名四后端/慢层；-Changed NEW 0；guards/AST/traces；树净/底尖/merge-tree。"
-after = ["C-1216-1551"]
+id = "C-1216-1561"
+do = "d5 每步小算子成本：当前引擎 vs 旧版本/算子级 A/B（1559 排除改写/重建树/load 主因；旧版本对照需另建旧树，或算子级：单 cell 64 次 [1,8]@[8,8] vs 1 次）；归因到版本或算子，修或写清。"
+done = "归因写明（版本/算子）；修或按规格写清；点名四后端/慢层；-Changed NEW 0；guards/AST/traces；树净/底尖/merge-tree。"
+after = ["C-1216-1559"]
