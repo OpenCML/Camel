@@ -719,3 +719,5 @@
 ## 2027-01-02T09:14+08:00 关卡 C-1216-1443（478c55c12e）：批三十一落 478c55c12e（枝 50f28ad18ce4，与 1461 同枝）：用户算子收带移动捕获闭包参数保留捕获方向；例读 4.0；点名四后端 888=867/1/20 known（唯一旧红 transpose_loop_condition_reads_state）。
 
 ## 2027-01-02T09:44+08:00 关卡 C-1216-1431（f94be44401）：批三十二落 f94be44401（合并 8b925f96e9，枝 5deb2bb187）：建图器效应与可换序改由事实层答（EffectAnalysis/core.effects）；建图器走查与缓存删净；点名四后端 NEW 0；guards/AST/traces。
+
+## 2027-01-02T10:08+08:00 关卡 C-1216-1470（388bd7196a）：批三十三落 388bd7196a（合并 dbf3516b60，枝 a39ffe561e）：transpose 迁 graph-edit 事务余项；7 点名 359=327/0/32 known xfail；-Changed 3573=3538/3/12 NEW 0；21 文件 +503/−379；transforms 净 vs 478c +118；R29/R30。

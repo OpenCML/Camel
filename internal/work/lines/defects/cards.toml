@@ -20,11 +20,6 @@ do = "macOS-only CI 信号红 4 条：在 CI 的 macOS 腿给被信号杀死的�
 done = "CI macOS 腿信号用例取栈重跑落地（仅信号时）；4 条有栈/归因；修或按平台限定立卡；-Changed NEW 0；树净/底/尖。"
 
 [[card]]
-id = "C-1216-1284"
-do = "慢层老红 S5：opt.camel_inline_order_edge :: camel_inline.fs_copies_order——根因：with_grad 派生函数/反向闭包缺资源子句→any unknown→section_train 提交检查拒；不裁用例，修实现（D-141）。"
-done = "在造签名处给 with_grad（及同处造签名的 grad/vjp/jvp）派生函数与反向闭包写上源函数资源（反向闭包只列真正访问、重跑正向写不算）；不在提交检查放宽、不逐派生函数补；原例整份绿 + 新最小例（源函数 uses var console→with_grad 签名含它）四后端一致；两处以上停下报形状；-Changed NEW 0（16 底红剔除）；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1287"
 do = "slow 红 limit.raised.isolated（nvm/jit/inline_jit）按 errors.cn.md §6 裁定：资源极限不转成可接住的故障；核是否 C-1210-825 旧慢红/哪笔改的；改用例期望（try 不得接住，带位置终止、诊断原文），不动语义；1275 的 attempt 用例按同条写。"
 done = "用例期望按 §6 改并规则 29 单列（各条 原文→新文＋§6 行）；nvm/jit/inline_jit 读数原文；1275 attempt 用例核对/改正；-Changed NEW 0；树净/底/尖。"
@@ -203,11 +198,6 @@ do = "daily-all profile 段 12-31、01-01 连续红：gpu.hotspot/rodinia_hotspo
 done = "首红/旧红写明；绿或按规格改期望单列；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1481"
-do = "docs.links 4 条慢红（docs.snippets 四例，见 repo/docs_links fixture）：GIR dump 摘录对不上当前 std::gir 输出（:io/println 在 21 行 dump 里找不到）；46ad daily-all 无、reader 片段过。先在 46ad..dec1a 归因判 dump 变还是 fixture 旧，再改该改一处。"
-done = "归因写明引入提交与是否意外；改后 docs_links 整份绿（其它 snippets 用例不回归）；R29 单列改动说明；点名读数写底/尖；guards/AST/traces；树净/merge-tree；若属 dump 回归另报决策者、不动语义。"
-
-[[card]]
 id = "C-1216-1482"
 do = "带 `const`/`with` 参数规则的规则行冷写缓存时被记成 `kind=value`，暖读记录被拒（\"lists the rule ... does not declare\"），`match_lib::dependent_checks` 不能从记录声明（1476 层二发现，既有缓存局限、超出 1476）。先复现计数：哪些规则形态/多少；归因记 kind 那处；给修法或定为局限写进文档。"
 done = "复现例入计划（红→绿）或局限写进 history/文档；修法一处、旧读法不留；点名四后端；R29/30；guards/AST/traces；树净/底尖/merge-tree；层二 fixture 改动是否保留由决策者定。"
@@ -216,3 +206,8 @@ done = "复现例入计划（红→绿）或局限写进 history/文档；修法
 id = "C-1216-1490"
 do = "改写闭出环时 rewrite.cpp 把整次提交丢掉、只记计数，程序照跑（少做优化看不见）；改成报内部错并点名哪条规则、哪张图：先用点名计划清点撞上的现存规则、逐条修（超过三条先把清单报决策者），修齐再合，删计数（含进程级那份）。"
 done = "报错点名规则+图；点名计划清点并修齐现存规则；计数（含进程级）删除；读数（点名计划四后端、guards/AST/traces、树净/merge-tree、R29/30）；环不再静默丢。"
+
+[[card]]
+id = "C-1216-1497"
+do = "批三十二后新红（440 表无；478c 绿）：module_cache_readback::reader.container_readback、module_cache_result_alias::result_alias.cold_and_warm——warm 读回/jgir 与 cold 差 sync 节点；f94be 底同红、1237 枝绿→批三十二组合引入。定首红笔、修绿，不改语义。"
+done = "两例四后端绿；首红笔与修法写明；点名计划四后端；-Changed NEW 0；guards/AST/traces；R29/R30；树净/merge-tree；进批三十四/三十五。"

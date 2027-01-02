@@ -46,3 +46,9 @@ after = ["C-1216-1483"]
 id = "C-1216-1495"
 do = "profile 构建假红在打印处改：prl_sched.cpp:745 reportJoinWait 改成只 gc_stats=1 才打（同 [prl] threads）；prl_timing.py 读它的路径没有 gc_stats 就补；test-plans.md:473 与 prl_sched.h:510 说明跟改。"
 done = "profile 默认无 [prl-join] 行、gc_stats=1 时有；prl_timing 照常读；rules_actions/graph_function 点名 profile 绿；Release 不变；R29/30；树净/merge-tree。"
+
+[[card]]
+id = "C-1216-1496"
+do = "1431 收尾（D-0102-74②）：列出建图器里仍自己算效应或可换序的函数（逐个：函数、所在文件:行、等什么/哪张卡的改动才能删），接 1409 后删净，让效应与可换序只问事实层一处。"
+done = "清单每个函数一行（名/文件:行/等什么）；按清单删净旧算处、无第二处判断；点名四后端 + -Changed NEW 0；guards/AST/traces；R29/R30；树净/merge-tree。"
+after = ["C-1216-1409"]
