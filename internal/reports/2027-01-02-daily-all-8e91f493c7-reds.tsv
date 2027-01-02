@@ -1,0 +1,123 @@
+# tree: tree 8e91f493c7, named | 2027-01-02 18:29 (+0800) | host tangshan88 | -Jobs 16 | tier slow | wall_ms 1982686 | run 20270102_182955_40928_lxip+20270102_190830_4304_4uxm | build release
+# approved by: D-1216-30
+# two-pass reading, merged from 2 runs on tree 8e91f493c7: first pass the whole slow layer; second pass names the cases the 30-minute cap left
+# run 1 20270102_182955_40928_lxip: 2027-01-02T10:29:38.345Z..2027-01-02T11:08:21.833Z, wall 2323.5 s, jobs 16, 2011 case(s) (pass 1943, fail 46, skip 16, capped 39)
+# run 2 20270102_190830_4304_4uxm: 2027-01-02T11:08:21.864Z..2027-01-02T11:13:19.085Z, wall 297.2 s, jobs 16, 41 case(s) (pass 34, fail 1, skip 6, capped 0)
+# unrun after the second pass: 0 cases
+# 47 failed in this layer; class: exit 29, assertion 15, timeout 3
+# family: modules.onnx 4, para.exec_pred 4, examples 3, opt.inline_use 3, compile.diag_catalog 2, linear.loops 2, modules.graph_facts 2, modules.stdlib_registry 2, opt.algebra 2, smoke.core 2, tools.lsp 2, trans.cml 2, compile.diag_fixes 1, compile.entry_args 1, compile.type_text 1, consistency.runner 1, exemplars 1, linear.jit_framed 1, mm.capacity 1, mm.graph_space 1, modules.autodiff 1, modules.import_audit 1, modules.tiles 1, opt.fold_warning 1, opt.progen 1, trans.cpp 1, trans.jgir 1, trans.port_fill_metadata 1, transforms 1
+# (no card table: rows are unowned until a card is opened per family)
+# plan	test	class	evidence	family	tier
+compile.diag_catalog	catalog.coverage_zero	exit	expected exit 0, got exit 1	compile.diag_catalog	slow
+compile.diag_catalog	catalog.pinned_coverage	exit	expected exit 0, got exit 1	compile.diag_catalog	slow
+compile.diag_fixes	fixes_apply	exit	expected exit 0, got exit 1	compile.diag_fixes	slow
+compile.entry_args	entry_args.struct_directory_and_result	exit	expected exit 0, got exit 1	compile.entry_args	slow
+compile.type_text	type_text.roundtrip	exit	expected exit 0, got exit 1	compile.type_text	slow
+consistency.runner	runner.backend_matrix	exit	expected exit 0, got exit 1	consistency.runner	slow
+examples	examples.case_study.drop_print.fvm	timeout	expected exit 0, got timeout after 120000 ms	examples	slow
+examples	examples.case_study.train.fvm	timeout	expected exit 0, got timeout after 60000 ms	examples	slow
+examples	examples.functions.closures.fvm	exit	expected exit 0, got exit 1	examples	slow
+exemplars	05_effect_order	exit	expected exit 0, got exit 1	exemplars	slow
+linear.jit_framed	framed.operators.compiled	assertion	output does not contain 'compiled & cached graph 'twice' as framed code'	linear.jit_framed	slow
+linear.loops	loops.onnx_exported	exit	expected exit 0, got exit 1	linear.loops	slow
+linear.loops	loops.onnx_exported_prl	exit	expected exit 0, got exit 1	linear.loops	slow
+mm.capacity	capacity.fold_clone_limit	exit	expected exit 1, got exit 0	mm.capacity	slow
+mm.graph_space	graph_space.library_gradients_do_not_pile_up	assertion	verification exited 1	mm.graph_space	slow
+modules.autodiff	benchmark_gradients_vs_torch	exit	expected exit 0, got exit 1	modules.autodiff	slow
+modules.graph_facts	rewrite_macro_simplify	assertion	stdout does not contain 'FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11'	modules.graph_facts	slow
+modules.graph_facts	rewrite_opt	assertion	stdout does not contain 'FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11'	modules.graph_facts	slow
+modules.import_audit	import.audit	assertion	stdout does not contain 'import.audit modules=33 a=0 b=2 c=31'	modules.import_audit	slow
+modules.onnx	capability_vs_torch	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_core_slice	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	ort_each_if	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.onnx	pass_export_bytes_same	exit	expected exit 0, got exit 1	modules.onnx	slow
+modules.stdlib_registry	registry.declaration_load_failure_is_an_error	exit	expected exit 0, got exit 1	modules.stdlib_registry	slow
+modules.stdlib_registry	registry.docs_complete	exit	expected exit 0, got exit 1	modules.stdlib_registry	slow
+modules.tiles	gpu_scope.placement_with_a_device	assertion	output does not contain 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"'	modules.tiles	slow
+opt.algebra	integrated.graph.false	assertion	verification exited 1	opt.algebra	slow
+opt.algebra	integrated.graph.true	assertion	verification exited 1	opt.algebra	slow
+opt.fold_warning	constant_fault_reached.json	assertion	verification exited 1	opt.fold_warning	slow
+opt.inline_use	inline_keeps_stdout.drop.nvm	assertion	stdout does not contain 'INLINE_USE_DROP erased=2'	opt.inline_use	slow
+opt.inline_use	inline_keeps_stdout.inline.nvm	assertion	stdout does not contain 'INLINE_USE kinds=1 console (write)=3'	opt.inline_use	slow
+opt.inline_use	inline_keeps_stdout.twice_inline.nvm	assertion	stdout does not contain 'INLINE_USE kinds=1 console (write)=5'	opt.inline_use	slow
+opt.progen	progen_fixed	exit	expected exit 0, got exit 1	opt.progen	slow
+para.exec_pred	fault.predecessors	assertion	verification exited 1	para.exec_pred	slow
+para.exec_pred	loop.nvm	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	para.exec_pred	slow
+para.exec_pred	loop.prl	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	para.exec_pred	slow
+para.exec_pred	loop.prl_fanout_all	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`	para.exec_pred	slow
+smoke.core	gir.gir_snapshot	assertion	snapshot differs from golden	smoke.core	slow
+smoke.core	gir.rgir_snapshot	assertion	edge count mismatch: actual=39, expected=38	smoke.core	slow
+tools.lsp	lsp.editing	exit	expected exit 0, got exit 1	tools.lsp	slow
+tools.lsp	lsp.navigation	exit	expected exit 0, got exit 1	tools.lsp	slow
+trans.cml	print_and_recompile	exit	expected exit 0, got exit 1	trans.cml	slow
+trans.cml	print_then_run_agrees_with_the_origin	exit	expected exit 0, got exit 1	trans.cml	slow
+trans.cpp	every_fault_program_says_what_fvm_says	exit	expected exit 0, got exit 1	trans.cpp	slow
+trans.jgir	gir_formats_and_json	exit	expected exit 0, got exit 1	trans.jgir	slow
+trans.port_fill_metadata	port_names_and_fill_types	exit	expected exit 0, got exit 1	trans.port_fill_metadata	slow
+transforms	transforms.with_grad_case_study.fvm	timeout	expected exit 0, got timeout after 60000 ms	transforms	slow
+
+# new since 2027-01-01-daily-all-46ada71aec-reds.tsv: 3 of 47
+# new	compile.type_text	type_text.roundtrip	exit	expected exit 0, got exit 1	compile.type_text	-
+# new	consistency.runner	runner.backend_matrix	exit	expected exit 0, got exit 1	consistency.runner	-
+# new	examples	examples.functions.closures.fvm	exit	expected exit 0, got exit 1	examples	-
+# turned green since 2027-01-01-daily-all-46ada71aec-reds.tsv: 13
+# turned-green	consistency.limits	limit.largest.value.no_crash.prl
+# turned-green	modules.onnx	export_gated_gru_step
+# turned-green	modules.onnx	export_loop_cond
+# turned-green	modules.onnx	export_loop_for
+# turned-green	modules.onnx	ort_array_fold
+# turned-green	modules.onnx	ort_each_map
+# turned-green	modules.onnx	ort_each_map_dynamic
+# turned-green	modules.onnx	ort_gated_gru_step
+# turned-green	modules.onnx_loop_collect	loop_collect_forward_main.ort
+# turned-green	modules.onnx_loop_collect	loop_collect_ort
+# turned-green	modules.onnx_loop_collect	loop_collect_while_ort
+# turned-green	tools.debugger	debugger.http_gateway
+# turned-green	trans.source_spelling	every_generator_writes_source_the_parser_reads
+
+# profile follow-up: 45 named case(s), run 20270102_191322_30488_ueo5, build profile, pass 0, fail 0, skip 0, capped 0
+# profile	missing	-	array_reduction_arms.paths
+# profile	missing	-	array_reduction_kernels.paths
+# profile	missing	-	commit_made_no_append
+# profile	missing	-	cost_probes.commit_counts_all_asks_the_whole_program
+# profile	missing	-	cost_probes.commit_counts_tiered_asks_fewer
+# profile	missing	-	forward_input_exports
+# profile	missing	-	gpu_scope.host_effect_synchronises
+# profile	missing	-	grain.each_nested_range
+# profile	missing	-	grain.loop_collect_taken
+# profile	missing	-	graph_space.function_value_calls_do_not_pile_up
+# profile	missing	-	graph_space.grad_in_a_loop_fvm
+# profile	missing	-	graph_space.jit_entries_of_freed_versions
+# profile	missing	-	implicit_host_cast_and_required_device_cast
+# profile	missing	-	incremental_batch_and_loss
+# profile	missing	-	loop_invariant_upload_once
+# profile	missing	-	nested_closure_shares_demanded_upload
+# profile	missing	-	opt.writings.two_effects_wall_clock
+# profile	missing	-	readonly_scalar_cache
+# profile	missing	-	recursive_resident_input
+# profile	missing	-	returned_closure_shares_demanded_upload
+# profile	missing	-	rodinia_hotspot_recurrence
+# profile	missing	-	runtime_graph_appended
+# profile	missing	-	runtime_graph_appended.jit
+# profile	missing	-	scope.one_compilation_for_two_calls
+# profile	missing	-	stream.consumer_compiled.jit
+# profile	missing	-	stream.consumer_own_path.fvm
+# profile	missing	-	stream.fanout_effects_count_counts
+# profile	missing	-	stream.shared_detach_counts
+# profile	missing	-	stream.shared_map_pair_counts
+# profile	missing	-	stream.take_extra_counts
+# profile	missing	-	type_only_parameter_upload
+# profile	missing	-	wait.boundary_nested.prl_t1.counts
+# profile	missing	-	wait.function_value.prl_t1.counts
+# profile	missing	-	wait.loop_direct.prl_t1.counts
+# profile	missing	-	wait.nan_invalid.prl_t1.counts
+# profile	missing	-	wait.no_early.prl_t1.counts
+# profile	missing	-	wait.p2_blocking.prl_t2.counts
+# profile	missing	-	wait.past_deadline.prl_t1.counts
+# profile	missing	-	wait.producer_fallback.prl_t1.counts
+# profile	missing	-	wait.single_resume.prl_t1.counts
+# profile	missing	-	wait.sleep_held.prl_t1.counts
+# profile	missing	-	wait.sleep_in_callee.prl_t1.counts
+# profile	missing	-	wait.unused.prl_t1.counts
+# profile	missing	-	wait.virtual_clock_moments.prl_t1.counts
+# profile	missing	-	where_broadcast_and_shape_fill
