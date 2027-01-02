@@ -5270,6 +5270,7 @@ b88e208472d45655 ok test/cases/modules/rules/err_rule_pack_commutative_second.cm
 c083b1470a635a28 no test/cases/modules/rules/err_rule_pack_const.cml
 d051f4247b51fd74 no test/cases/modules/rules/err_rule_pack_function_two.cml
 de39e91aece75dcb no test/cases/modules/rules/err_rule_pack_two.cml
+97c9da68a66d82af no test/cases/modules/rules/err_rule_pack_type_not_parameter.cml
 7ea19745ece33df6 ok test/cases/modules/rules/err_rule_rhs_closure_let_prints.cml
 0cde8eb0f32622ac ok test/cases/modules/rules/err_rule_rhs_closure_prints.cml
 40c8b9747f3a0d1c ok test/cases/modules/rules/err_rule_rhs_static_access_range.cml

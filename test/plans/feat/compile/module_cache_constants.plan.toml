@@ -5,6 +5,13 @@ desc = "A unit whose declared graphs hold object constants is written and read b
 
 build = ["release"]
 
+# The check a unit's handover makes against the table of constants its output can carry
+# (`src/compile/src/gir/program.cpp#Builder::checkUnitOutput`) reports a constant of a kind the table
+# does not name as `SemanticDiag::UnitOutputOutsideTheTable` (code 0x031001C8), a warning: a map, a
+# set, a stream, a reference, a graph or node handle and an external object are the node that makes
+# them, and a null is in the table whatever its type, so such a constant standing in a static area is
+# a defect of the compiler's own output and no program shapes it. The code is listed under
+# `PINNED_COVERAGE_UNASSERTED` in `scripts/diagnostics-catalog.mjs` with that reason.
 [[tests]]
 name = "constants.readback"
 desc = "six standard-library units and a local library with object constants in their static areas write, read back and print the same bytes cache-off, cold and warm; an enum value in a static area is written as tag 8 and reads back; a fallible tagged tuple in a function type or frame reads back; a container in the earlier block format is a miss that names the graph format and is rewritten; a function value in a static area is written as its reference and closure type, so the cold run writes the unit and the warm run hits"

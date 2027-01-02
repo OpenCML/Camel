@@ -10921,7 +10921,13 @@ The parameter '{0}' of the rule '{1}' is written as a pack, but its type is not 
 How many members a rule's pack parameter matches is a length of the instance's type tuple, so the pack must name a type parameter the rule declares as a pack: write the parameter as `...xs: ...P` with `P` in the rule's `::<...P>` list. A pack type written out (`...int`) or left out has no length an instance could give it, and a rest parameter `...xs` without a pack type is a rest parameter of a function, not a pack of a rule.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/modules/rules/err_rule_pack_type_not_parameter.cml`, run as `camel test/cases/modules/rules/err_rule_pack_type_not_parameter.cml`)
+
+```camel
+rule written_run::<...P, R>(...xs: ...int, h: (...P) => R) {
+    h(...xs) => static h(...xs)
+}
+```
 
 ### RuleConstPackParam
 

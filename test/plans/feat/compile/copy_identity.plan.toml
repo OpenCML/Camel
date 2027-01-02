@@ -23,3 +23,12 @@ name = "shadowed"
 desc = "The same copy with `let copy = 1` in scope first: the binding shadows the name for the program's own lookups and not for the call the compiler wrote, so the program still runs and still prints its own `copy` (nvm)."
 case = "../../../cases/compile/copy_identity/shadowed.cml"
 expect_stdout_contains = ["42", "1"]
+
+# The three failures a call the compiler writes itself -- a conversion (`f32(n)`) and a copy
+# (`var g = n`) -- can have are told apart by their reports: `InternalDiag::UnknownInternalError`
+# when the prelude's operator declaration did not load, `SemanticDiag::DynamicCastForbidden` when no
+# rule takes the pair, and `SemanticDiag::OperatorSignatureUnresolved` (code 0x03000219) when the
+# type of the value it reads, or the type it produces, is not known where the call is written. No
+# case reaches the third, and the two programs here copy and convert values whose types are known,
+# so the code is listed under `PINNED_COVERAGE_UNASSERTED` in `scripts/diagnostics-catalog.mjs` with
+# the reason no case asserts it.
