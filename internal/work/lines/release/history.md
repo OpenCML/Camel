@@ -1401,3 +1401,10 @@
 - 耗时：tree exit 1（transfer 24.9 s, build 54.7 s, plan 695.4 s, load 19.31; total 788 s）；`[SPLIT] build 31.1 s, test 366.3 s, total 397.4 s`；gpu-plans ~300 s 真跑；staging sync 5 s；verdict 19:57:57 → develop 19:58:44 → records 落 19:59:35。
 - **daily-all（449 发布后）not due**：`[daily-all] not due: the newest daily-all record 2027-01-02-daily-all-8e91f493c7.record.json was measured 1.5 h ago (< 20 h)`、`ended with exit 0` ✓ 未取锁、未起新趟。
 - **450**：等 seat-1 批 50 落点（1560+1529③+1407，19:59 起，底 `d9b35ea1ab`；pin=届时落点）；1491② 批 51 单枝先；449 pin=f53 即 49 落点。**无新红/无新崩→无新卡**。
+
+## 2027-01-02T20:34+08:00 晋级 450 发布：`develop = b0e59eea70a2`（红集 449==450，0 新红/0 新崩，gpu 真跑 0 红）
+- job `20270102-121624-b0e59eea`（pin `b0e59eea70a2`=批 50 落点，20:16:24 → 20:33:29，17m05s）；`[records] 2027-01-02-promotion-450: 11758 cases, 14 red, 0 new, 0 new crash, 0/0 re-run timeouts green`；`[gpu] 0 red, 0 new against promotion 449`：**gpu-plans 真跑**（exit 0；0 red/0 recorded/0 new；record `gpu: {read:true,total:212,skipped:12,against:449}`）；`[unread]` 4（同前）；`[known]` 20；`[number]` 450 计数从 449（tag）；rq3 绿（0/0）。
+- **红集 449==450 完全相同**（18 行=14 read+4 unread）；表 `internal/reports/2027-01-02-promotion-450-reds.tsv`（record `e830130b1ef1`，落 `1076272f6d52` = merge(p1 `a1d99eeec517` docs, p2 `e830130b1ef1` records)，diff 2 文件）；record 枝头 `3f6d33b490eb`；develop=`b0e59eea70a2` ✓、tag `promotion/450`=`b0e59eea70a2` ✓；主检出已 ff 到 `b0e59eea70a2`（干净在 develop）。
+- 耗时：tree exit 1（transfer 16.8 s, build 63.2 s, plan 849.8 s, load 39.37; total 941 s）；`[SPLIT] build 31.8 s, test 396.0 s, total 427.8 s`；gpu-plans 真跑 exit 0；verdict 20:32:27 → develop 20:32:51 → records 落 20:33:29。
+- **daily-all（450 发布后）**：取了日志但 **not due**（`newest daily-all record 2027-01-02-daily-all-8e91f493c7 ... measured 2.1 h ago (< 20 h)`、`ended with exit 0`、未取锁）；450 发布后的 daily-all 未起新趟。
+- **451 pin = 批 51 落点**（1491② 单枝先 + 1410/1502/1569/1567/1545/1564/1548/1566；seat-1 报落点即起）。**无新红/无新崩→无新卡**。
