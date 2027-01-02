@@ -25,7 +25,8 @@ each call to `fib` starts a fresh `unfold` from `(0, 1)`.
 ## What the reading pins
 
 `test/plans/feat/showcase_s1.plan.toml` pins the whole standard output — the ten Fibonacci numbers
-below 50 and their sum, 88 — on the default back end and `std::prl`. Two mistakes a lowering can
+below 50 and their sum, 88 — on all four back ends (`std::nvm`, `std::fvm`, `std::jit`, `std::prl`)
+in the fast layer. Two mistakes a lowering can
 make are visible in that sequence and nowhere else: dropping one of the two carried values, and
 writing the second state before reading what the first one replaced (`s + i` reading the new `i`).
 The second mistake does not crash; it prints a different sum.
