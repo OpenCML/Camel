@@ -1310,3 +1310,9 @@
 - **批 34 落 `3cc69cd813`**（11:51；p1 `0b3b099d28` + p2 `d28d7ef79e50`；只 1478；首推被拒→自动重合；moved 9421→9421；builds 1×42.1 s；total 352.5 s）。
 - **批 35 起 11:53**（seat-1）：**1493**（`0b29f89576`，37 文件 +1044/−418）+ **④-1**（`227b92bca8`，13 文件 +81/−27），底/尖 `3cc69cd813`；预计 ~5–10 min。
 - 1468 交回齐（`821724b801`，父 ca6829，1 笔 +64 src）→ 批 36；④ 链（kernel-tidy）换底 `227b92bca8` 起 19 计划。
+
+## 2027-01-02T13:58+08:00 晋级 443 发布：`3aabf328e4` → develop；记录落 `522961cd30`；批 40 在尖上
+- **443 发布**（pin `3aabf328e4a6e5150db06296e39e4898d79cffa0`；job `20270102-053021-3aabf328`；13:30:21 起、13:54:50 records、13:55:28 develop、**13:57:22 记录落**；27m01s；verdict **no new red**）：fast `11647 = 11551 pass / 14 fail / 62 skip`（43 by build、known 20）；**0 new red、0 new crash、0/0 re-run timeout green**；gpu `212=200/0/12`；profile compile check exit 0（326 s）；`443-reds.tsv` 18 行 = 14 red + 4 unread，与 442 同；**+5 例为 1510 带**（`compile.module_cache_match_shape` 等 moved 两例）。
+- **develop** `ca6829b5db` → **`3aabf328e4`**；tag `promotion/443`；记录枝 `record/promotion-443-3aabf328e4a6`（`7247597ba4`）；**记录落 integration `522961cd30`**（= p1 `466a6a7544` + p2 `7247597ba4`；3 文件：441-reds −60、443-reds +20、record 换名 442→443）；next = 443 表。daily-all not due（19.4 h）exit 0。
+- **编号更正**：13:30 起的这趟是 **443**（此前文书写作"444"是误称）；**下一趟才是 444**，从 443 计数、比 `2027-01-02-promotion-443-reds.tsv`；之后快层基线 = `3aabf328e4`。
+- 1520 复查读数建在 `3aabf328e4`（发布后 develop 尖、同 sha）；1520 报告已转决策者（详见 language history）。批 40 落点 `fd906dedb6`（③ 1480）与 docs `466a6a7544` 在 443 记录落点 `522961cd30` 之内。

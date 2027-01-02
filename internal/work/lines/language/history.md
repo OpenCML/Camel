@@ -498,3 +498,10 @@
 - **树与读数**：444 钉住的那版或其后集成尖（`3aabf328e4` 或后），占一个普通席位；只跑这些小程、不跑整层测试；智能体示例只用本地模拟、不联网、不调付费接口。
 - **交回**：一页，按清单编号列「实际行为 + 最小程序 + 诊断原文」，放工作站本地、正文发决策者（抄我）；甲类规则由决策者定，不给方案。**字符级 Transformer 仍归 1520，不重复做。**
 - **派工**：排已有挡路件之后，不打断在跑车道 → **默认 grad-slow 交完 1517 后接**（13:34 已告）。
+
+## 2027-01-02T13:57+08:00 C-1216-1520 复查交回（pack-params，只读）：8 目录 4 个跑不过；c3 train SIGABRT
+- 树 `3aabf328e4`（=444 钉）；host tangshan88 `-Build release`；`-Tier all -Backends nvm,fvm,jit,prl`；主跑 `20270102_133610_46100_dtdm` **56 项 = 37 过 / 19 红（1 crashed SIGABRT）**；全文 `D:\Temp\1520\page.md`、原始 `D:\Temp\1520\fetched\`、fetch 在 `Camel-wt\review-1520\test\results\fetched\`。
+- **跑不过**：c1/c6/d5 编译不过（`loop` 值现为每轮状态流，旧 `let (a,b) = loop …` 不成立：c1 `train.cml:104`、c6 `:120`、d5 `:140,:184` → `(loop …)->last`）；**c3 19 项 13 红**（**`train.stops_at_the_wall` SIGABRT**：`READING_REFUSAL {jvp,logits,rule,tensor:take}` 后仍走到空被调，`fvm/gotovm.cpp:1560 callBorrowed Guarantee: function != nullptr … GotoVM CALL resolved a null Function callee`，rc=134 —— **真缺陷**；10 个文件旧循环写法；`grow.probe_layer_norm_float` 诊断在 stderr 非 stdout）；c2 compare/bounds 过但 phases/implementations 红=Release 不录 profile（计划缺 `build=["profile"]`）；d4/s1/naive 过；i2 CPU 过、GPU `diffusion_step.gpu.denoise` `gap=9.299583e-11` vs 计划钉 `i2gpu gap=0`。
+- **c3 WALLS 复判**：9 通 / 1 部分（take：探针过、模型 `logits` 的 `take` 仍拒）/ 1 仍拒（常量 f32 张量：`tensor:full` 无类型参数）/ 1 撤稿 / 1 仍潜在（端口 arity 被墙 14 挡）；探针 18：14 ok / 4 拒（10 真墙 idx_arr/access_key；11 写法已变 `${…:.4f}`→`format` 错；12 写法已变 `__div__` 需 `f32(sqrt(2.0))`）；WALLS/README 仍是 v0.2.42 读数。
+- **③ 旧写法/过期**（文件:行明细在 page）：c1/c2/c6/d5 的 `slice`/`take`→切片/下标；c6 keyed random 已可、README 过期；d4 `let none: Node[] = []` 变通不再需要；naive README "f32(oh) 无张量重载" 过期。
+- **④ 轮转缺口**：除 naive 外 showcase 都不在 fast 层；c1/c2/c3/c6/d5 无 selection 规则（`--changed` 选不中）；d4/i2/s1 selection 落全 slow 计划（`--changed` 只读 fast → 0 项）；只有 `-Tier all` 看得见；prl 只被 d4/s1 看到。**D-86 行**见 page。
