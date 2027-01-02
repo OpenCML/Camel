@@ -198,11 +198,23 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
         }
         return {};
     };
+    // The frame slot a row reads its source out of: a frame slot of the frame, or a capture the
+    // frame copied in from a slot outside it (a capture index above zero names that frame slot; a
+    // capture of zero or below is the constant pool or the static area, which no frame slot holds;
+    // slot_exec.cpp `readSource`). A row that reads a capture reads the slot the run reads, and
+    // the check holds it to the same fullness as a plain frame-slot source.
+    const auto readSlot = [](const SlotRef &ref) -> gc_data_idx_t {
+        if (ref.kind == SlotHolderKind::FrameSlot) {
+            return static_cast<gc_data_idx_t>(ref.index);
+        }
+        if (ref.kind == SlotHolderKind::Capture && static_cast<int32_t>(ref.index) > 0) {
+            return static_cast<gc_data_idx_t>(static_cast<int32_t>(ref.index));
+        }
+        return 0;
+    };
     gc_data_idx_t widest = 0;
     for (const SlotRow &row : rows) {
-        if (row.from.kind == SlotHolderKind::FrameSlot) {
-            widest = std::max(widest, static_cast<gc_data_idx_t>(row.from.index));
-        }
+        widest = std::max(widest, readSlot(row.from));
         if (row.to.kind == SlotHolderKind::FrameSlot || row.to.kind == SlotHolderKind::Element) {
             widest = std::max(widest, static_cast<gc_data_idx_t>(row.to.index));
         }
@@ -245,12 +257,17 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
         const auto holds = [&](const SlotRef &r) {
             return r.index < state.size() && state[r.index] != 0;
         };
+        const auto holdsSlot = [&](gc_data_idx_t slot) {
+            return static_cast<size_t>(slot) < state.size() && state[slot] != 0;
+        };
         switch (row.kind) {
-        case SlotRowKind::Read:
-            if (row.from.kind == SlotHolderKind::FrameSlot && !holds(row.from)) {
-                return says(std::format("read of empty slot {}", row.from.index));
+        case SlotRowKind::Read: {
+            const gc_data_idx_t from = readSlot(row.from);
+            if (from != 0 && !holdsSlot(from)) {
+                return says(std::format("read of empty slot {}", from));
             }
             return true;
+        }
         case SlotRowKind::Drop:
             if (row.from.kind == SlotHolderKind::FrameSlot) {
                 if (!holds(row.from)) {
@@ -259,9 +276,10 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                 state[row.from.index] = 0;
             }
             return true;
-        case SlotRowKind::Copy:
-            if (row.from.kind == SlotHolderKind::FrameSlot && !holds(row.from)) {
-                return says(std::format("copy from empty slot {}", row.from.index));
+        case SlotRowKind::Copy: {
+            const gc_data_idx_t from = readSlot(row.from);
+            if (from != 0 && !holdsSlot(from)) {
+                return says(std::format("copy from empty slot {}", from));
             }
             if (row.to.kind == SlotHolderKind::FrameSlot) {
                 if (!row.to.index || row.to.index >= state.size() || state[row.to.index] != 0) {
@@ -271,12 +289,14 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                 written[row.to.index] = 1;
             }
             return true;
-        case SlotRowKind::Move:
-            if (row.from.kind == SlotHolderKind::FrameSlot) {
-                if (!holds(row.from)) {
-                    return says(std::format("move from empty slot {}", row.from.index));
+        }
+        case SlotRowKind::Move: {
+            const gc_data_idx_t from = readSlot(row.from);
+            if (from != 0) {
+                if (!holdsSlot(from)) {
+                    return says(std::format("move from empty slot {}", from));
                 }
-                state[row.from.index] = 0;
+                state[from] = 0;
             }
             if (row.to.kind == SlotHolderKind::FrameSlot) {
                 if (!row.to.index || row.to.index >= state.size() || state[row.to.index] != 0) {
@@ -286,6 +306,7 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                 written[row.to.index] = 1;
             }
             return true;
+        }
         case SlotRowKind::Make:
             if (row.to.kind == SlotHolderKind::FrameSlot) {
                 if (!row.to.index || row.to.index >= state.size() || state[row.to.index] != 0) {
@@ -298,11 +319,9 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
         case SlotRowKind::Word: {
             // A plain value's word: the check only asks that the source slot was
             // written and the target slot is valid; no fullness is recorded.
-            if (row.from.kind == SlotHolderKind::FrameSlot) {
-                if (row.from.index == 0 || row.from.index >= state.size() ||
-                    written[row.from.index] == 0) {
-                    return says(std::format("word from unwritten slot {}", row.from.index));
-                }
+            const gc_data_idx_t from = readSlot(row.from);
+            if (from != 0 && (static_cast<size_t>(from) >= state.size() || written[from] == 0)) {
+                return says(std::format("word from unwritten slot {}", from));
             }
             if (row.to.kind == SlotHolderKind::FrameSlot) {
                 if (row.to.index == 0 || row.to.index >= state.size()) {
@@ -320,9 +339,10 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
             // One whole action: the tuple is full and every port is empty before it, and after it
             // the tuple is empty and every port full -- or, when the members are copied and the
             // tuple kept, the tuple stays full. A table with a half-unpacked tuple is refused here.
-            const bool fromSlot = row.from.kind == SlotHolderKind::FrameSlot;
-            if (fromSlot && !holds(row.from)) {
-                return says(std::format("unpack of empty slot {}", row.from.index));
+            const gc_data_idx_t from = readSlot(row.from);
+            const bool fromSlot      = from != 0;
+            if (fromSlot && !holdsSlot(from)) {
+                return says(std::format("unpack of empty slot {}", from));
             }
             for (uint32_t port = 0; port < row.portCount; ++port) {
                 const SlotRef &target = slotRowUnpackPorts[row.portsOffset + port];
@@ -333,7 +353,7 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                 }
             }
             if (fromSlot && !row.unpackCopies) {
-                state[row.from.index] = 0;
+                state[from] = 0;
             }
             for (uint32_t port = 0; port < row.portCount; ++port) {
                 const SlotRef &target = slotRowUnpackPorts[row.portsOffset + port];
@@ -348,15 +368,16 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
             // One whole action: the run and the holder are full before it; the run's members become
             // the holder's elements and the holder keeps its own reference. The run's slot empties
             // unless the run is kept and each member copied.
-            const bool fromSlot = row.from.kind == SlotHolderKind::FrameSlot;
-            if (fromSlot && !holds(row.from)) {
-                return says(std::format("spread of empty slot {}", row.from.index));
+            const gc_data_idx_t from = readSlot(row.from);
+            const bool fromSlot      = from != 0;
+            if (fromSlot && !holdsSlot(from)) {
+                return says(std::format("spread of empty slot {}", from));
             }
             if (!holds(row.to)) {
                 return says(std::format("spread into empty holder {}", row.to.index));
             }
             if (fromSlot && !row.unpackCopies) {
-                state[row.from.index] = 0;
+                state[from] = 0;
             }
             return true;
         }
@@ -738,7 +759,7 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                 for (uint32_t r = segment.begin; r < segment.end; ++r) {
                     const SlotRow &row = rows[r];
                     if ((row.kind == SlotRowKind::Move || row.kind == SlotRowKind::Drop) &&
-                        row.from.kind == SlotHolderKind::FrameSlot && row.from.index == slot) {
+                        readSlot(row.from) == slot) {
                         answer.passed = false;
                         answer.reason = std::format(
                             "at {}: slot {} is shared by a fork group's chains and is taken inside "

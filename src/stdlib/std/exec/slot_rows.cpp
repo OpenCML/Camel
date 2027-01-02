@@ -1786,6 +1786,20 @@ void planSlotRows(
             return;
         }
         if (first.outerHeld) {
+            // The state reads the frame slot through the recipe's capture at the entry: that read
+            // is a use the walk places like any other. A use before it (a call handing the value
+            // on, an operator reading it) then copies instead of moving the slot out from under
+            // the entry, and the slot stays full until the path that leaves the repetition gives
+            // it back -- unless a later use after the entry takes it over. The value's own
+            // repetition kept it (a space that is also a state's first value): its rows give the
+            // slot back themselves and no second row is written here.
+            if (loopPortMark[first.value] == 0) {
+                usesOf[first.value].push_back(
+                    Use{.position      = entryAt,
+                        .bodyScope     = entryScope,
+                        .bodyDropAt    = leaveAt,
+                        .bodyDropScope = exitScope});
+            }
             copiesAt[entryAt].push_back(
                 Row{.kind  = Kind::Copy,
                     .from  = holderRef(Holder::Capture, static_cast<uint32_t>(first.slot)),
