@@ -104,6 +104,18 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
+name = "branch_arm.call_result"
+desc = "A branch arm that hands out a whole array computed by a call made before the branch, and the same through `flatten` (`array:elements`), with no `array.mean` in either path. The call's site carries its gradient back; the branch's cotangent must reach it, and the flat gradient must reshape back to the call's value. Both gradients are nonzero and agree with central differences."
+case = "../../../cases/modules/autodiff/branch_arm_call_result_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_contains = ["arm_call value 6.5 g0 3.0 g1 2.5 fd0 2.9999999995311555 fd1 2.500000000349445 agree true nonzero true", "arm_flat value 6.25 g0 3.0 g1 4.0 fd0 2.9999999995311555 fd1 4.000000000115023 agree true nonzero true"]
+expect_stdout_not_contains = ["agree false", "nonzero false"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
 name = "top_level_uses_the_rule.runtime.nvm"
 desc = "A function carrying `#vjp(rule)` is differentiated by its rule wherever it is differentiated: the top-level `grad(f)` answers the same number as the call site `grad(use)` (9.9: the rule is the function's own derivative, and the top-level transform reads the function itself). The body would answer 2x = 4.0 at x = 2 and the rule 3 * dy = 3.0. (grad built at run time)"
 case = "../../../cases/modules/autodiff/top_level_uses_the_rule.cml"
