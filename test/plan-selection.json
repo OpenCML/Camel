@@ -507,6 +507,11 @@
             "plans": ["feat/tools", "feat/format"]
         },
         {
+            "comment": "The diagnostics registry and the example pins: compile.diag_catalog runs --check, the failure-path proof, --verify-doc and --coverage; the registry is the one declaration file, the pins are the one record of which case each page example shows, and the generated tables live beside the code they number. `docs.diagnostics_catalog` of repo/docs_links runs the same script, so a change to the tool or to either table selects both plans; the failure-path proof is the one path that stays with feat/compile, because docs_links does not run it. The rule has to come before the wide `src/kernel/` rule, which would read a table of examples as compiler source and select most of the fast layer; the tables a registry change regenerates are changed files of their own and select by their own paths.",
+            "paths": ["scripts/diagnostics-catalog.mjs", "src/kernel/diagnostics/registry.tsv", "src/kernel/diagnostics/examples.tsv"],
+            "plans": ["feat/compile/diag_catalog.plan.toml", "repo/docs_links.plan.toml"]
+        },
+        {
             "comment": "The rest of src/: the built-in operators and their semantic tables (src/builtin) are the core every module plan runs on, so feat/modules is included; the services, profiler helpers and utilities are reached through the compiler and the runtime. The specific rules above stay narrower.",
             "paths": ["src/kernel/"],
             "plans": ["smoke", "feat/compile", "feat/trans", "feat/linear", "feat/modules"]
@@ -672,11 +677,6 @@
             "comment": "The standard-include check: portability.std_includes runs it over src, include, modules and tools. The source-tree artifact check is the same kind of property of the sources, and portability.source_artifacts runs it. The checker's --clean delegates to scripts/clean.js, whose own plan pins the tiers and the tracked-file rule.",
             "paths": ["scripts/check-std-includes.mjs", "scripts/check-source-artifacts.mjs", "scripts/clean.js", "scripts/lib/source-roots.mjs"],
             "plans": ["repo/tools/portability.plan.toml", "repo/tools/clean.plan.toml"]
-        },
-        {
-            "comment": "The diagnostics registry and the example pins: compile.diag_catalog runs --check, the failure-path proof, --verify-doc and --coverage; the registry is the one declaration file, the pins are the one record of which case each page example shows, and the generated tables live beside the code they number. `docs.diagnostics_catalog` of repo/docs_links runs the same script, so a change to the tool or to either table selects both plans; the failure-path proof is the one path that stays with feat/compile, because docs_links does not run it.",
-            "paths": ["scripts/diagnostics-catalog.mjs", "src/kernel/diagnostics/registry.tsv", "src/kernel/diagnostics/examples.tsv"],
-            "plans": ["feat/compile/diag_catalog.plan.toml", "repo/docs_links.plan.toml"]
         },
         
         {
