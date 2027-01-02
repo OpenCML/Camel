@@ -1,0 +1,8 @@
+func call1(f: (x: int) => int, x: int) => int { return f(x) }
+
+// A closure made inside a round captures the round's plain state, and the callee calls it: the
+// capture is a word the bind's operator writes, and the state reaches the formal as a plain word.
+func main() sync {
+    let r = (loop acc = 0 for x in [1, 2, 3] do call1(func (n: int) => int { acc + n }, x))->last_or<0>
+    println("r", r)
+}

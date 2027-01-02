@@ -1,0 +1,18 @@
+// Two recursive functions whose calls carry the caller's arguments as slot rows: `g` calls a
+// plain function and itself with plain arguments, `r` takes its array by `var` and calls itself
+// with it. The calls answer the values printed here.
+func h(x: int) => int { return x + 1 }
+
+func g(x: int) => int { return if x == 0 then 0 else h(x - 1) + 1 }
+
+func r(var xs: int[], n: int) => int sync {
+    return if n == 0 then 0 else r(xs, n - 1) + 1
+}
+
+func main() sync {
+    var a: int[] = [1]
+    println(g(0))
+    println(g(3))
+    println(r(a, 0))
+    println(r(a, 3))
+}

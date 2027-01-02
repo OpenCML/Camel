@@ -1,0 +1,8 @@
+func step(acc: int, x: int) => int { return acc + x }
+
+// An inner repetition's plain state is an argument of the body's call; the outer round's state is
+// the inner repetition's start and its result is added to the outer state.
+func main() sync {
+    let r = (loop outer = 0 for y in [1, 2] do (loop inner = 10 for x in [1, 2, 3] do step(inner, x))->last_or<0> + outer)->last_or<0>
+    println("r", r)
+}

@@ -17,6 +17,7 @@
 #include "camel/core/graph_id.h"
 #include "camel/core/rt/make.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/rtdata/handle.h"
 #include "camel/core/type/other.h"
 #include "camel/runtime/node_ref.h"
 
@@ -262,6 +263,19 @@ class Handle final : public rtdata::Object {
     camel::runtime::GraphId graph_;
     uint32_t index_;
     type::Type *typeRef_;
+};
+
+/// A graph handle held by a C++ owner: the maker's one reference is adopted here and comes back
+/// when this leaves scope. Reading the value out of a counted slot adds a count first (that is the
+/// owner's reference to adopt); passing the handle on as a call argument borrows it, the callee
+/// takes its own reference.
+class HandleRef final : public camel::rt::heap::ValueHandle {
+  public:
+    HandleRef() noexcept = default;
+    explicit HandleRef(Handle *handle) noexcept : camel::rt::heap::ValueHandle(handle) {}
+
+    Handle *get() const noexcept { return static_cast<Handle *>(object()); }
+    Handle *operator->() const noexcept { return get(); }
 };
 
 } // namespace camel::graphmod

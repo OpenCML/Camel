@@ -1911,9 +1911,10 @@ const PINNED_COVERAGE_UNASSERTED = [
     {
         fullName: 'SemanticDiag::OperatorSignatureUnresolved',
         reason:
-            'named in the `desc` of a plan about the operator a copy of a binding calls, and in no'
-            + ' assertion: the code stands for a name that resolves to no operator signature, and no'
-            + ' case reads that report back by the code',
+            'the type of the value a call the compiler writes itself (`enter` or `cast`) reads or'
+            + ' produces is not known where the call is written; the plans about a copy of a binding'
+            + ' and about a conversion write values whose types are known, so no case reads that'
+            + ' report back by the code -- it is named in the comment of `compile.copy_identity`',
     },
     {
         fullName: 'RuntimeDiag::PassBoundaryResources',
@@ -1944,6 +1945,26 @@ const PINNED_COVERAGE_UNASSERTED = [
             + ' or hand-written cache container holds, which no program shapes -- a body that fails'
             + ' the trial load is a cache miss that compiles from source, with nothing reported'
             + ' (`test/tools/unit-cache-readback.test.mjs`)',
+    },
+    {
+        fullName: 'SemanticDiag::ModuleCacheBodyMissing',
+        reason:
+            'raised when a unit whose declarations were read as facts from its cache record has no'
+            + ' body the run can take (`src/compile/src/gir/program.cpp#Builder::buildFrom`): a'
+            + ' record that states the declarations and not the body is a damaged or hand-written'
+            + ' container -- the cache record is the compiler\'s own data and no program shapes it --'
+            + ' and a body that fails its trial load is a cache miss that compiles from source, with'
+            + ' nothing reported (`test/tools/unit-cache-readback.test.mjs`)',
+    },
+    {
+        fullName: 'SemanticDiag::UnitOutputOutsideTheTable',
+        reason:
+            'raised from the check a unit\'s handover makes against the table of constants its'
+            + ' output can carry (`src/compile/src/gir/program.cpp#Builder::checkUnitOutput`): a'
+            + ' constant of a kind the table does not name is the node that makes it, so one standing'
+            + ' in a static area is a defect of the compiler\'s own output, the warning still compiles'
+            + ' and runs the program, and no program shapes it -- it is named in the comment of'
+            + ' `compile.module_cache_constants`',
     },
 ]
 

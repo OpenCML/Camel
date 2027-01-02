@@ -32,6 +32,12 @@ expect_stdout_not_contains = ["shape=none", "not ok"]
 # statement. The load funnel reports that exception as `SemanticDiag::OperatorShapeConflict` (code
 # 0x03000220), listed under `NO_POSITIVE_CASE` in `scripts/diagnostics-catalog.mjs` because no case can
 # raise it: no program states a shape.
+#
+# The other refusal of the same registry that no program raises is `SemanticDiag::OperatorAccessesUndeclared`
+# (code 0x03000218): the load of the built-in module refuses an operator that itemizes no accesses, every
+# built-in operator itemizes them, and a case that pinned it would have to register one without a
+# declaration -- the mistake the load refuses -- so it is listed under the named exceptions of
+# `scripts/diagnostics-catalog.mjs` with that reason.
 [[tests]]
 name = "runtime.oper_shape.the_registry_states_one_shape"
 desc = "`declareShape` states an operator's shape and `shapeOfOperator` reads it back; an incomplete record lets a later statement stand, a completed one treats the same statement as a repetition and refuses a different shape, naming both and keeping the published shape unchanged. The refusal carries the operator, the item and both values. The answers also hold whether or not a load publishes `:op/fill`."

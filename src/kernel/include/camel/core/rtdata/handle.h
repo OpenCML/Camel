@@ -34,6 +34,10 @@ class Program;
 enum class GraphId : uint32_t;
 } // namespace camel::runtime
 
+namespace camel::core::mm {
+class RootHandle;
+}
+
 namespace camel::rt {
 
 struct Site;
@@ -178,6 +182,11 @@ class ValueHandle {
     }
 
   private:
+    friend class ::camel::core::mm::RootHandle;
+
+    /// Follows a root that traces and relocates the object; the count stays this handle's own.
+    void relocate(Object *object) noexcept { object_ = object; }
+
     Object *object_ = nullptr;
 };
 
@@ -192,6 +201,12 @@ template <typename T> struct Access {
 };
 
 } // namespace detail
+
+/// A counted value one C++ owner holds: the one rule every typed handle below follows. A handle
+/// the runtime hands out with one reference is adopted by constructing this from its object; a
+/// borrowed value is not a handle until one count is added for it. The value a function call
+/// answers is the caller's, and this is what holds it.
+using ValueHandle = detail::ValueHandle;
 
 class Str : public detail::ValueHandle {
   public:

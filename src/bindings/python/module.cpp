@@ -1448,12 +1448,15 @@ PyObject *sessionCallImpl(PyObject *self, PyObject *args) {
     // The scheduler runs the function's graph once. Nothing is caught here but the faults of the
     // runtime itself: a fault of the program is a value (`T!`), not an exception, and is read
     // below.
+    camel::execute::CallResult owned;
     slot_t result = NullSlot;
     try {
         NodeVMRunner vm(context);
-        result = vm.callGraph(
-            found->program, graph, std::span<const slot_t>(converted.slots.data(),
-                                                            converted.slots.size()));
+        owned = vm.callGraph(
+            found->program,
+            graph,
+            std::span<const slot_t>(converted.slots.data(), converted.slots.size()));
+        result = owned.slot();
     } catch (...) {
         CAMEL_RAISE(reportOfCurrentException());
     }
@@ -1465,15 +1468,6 @@ PyObject *sessionCallImpl(PyObject *self, PyObject *args) {
         }
         result     = camel::core::rtdata::falliblePayload(result);
         resultType = fallible->payloadType();
-    }
-    // The result is a heap object that the next Camel safepoint may move: root it until the
-    // Python object holding its data exists.
-    std::optional<RootHandle> resultRoot;
-    if (result != NullSlot && resultType != nullptr &&
-        (resultType->code() == TypeCode::Array || resultType->code() == TypeCode::String)) {
-        resultRoot.emplace(
-            camel::core::mm::autoSpace(),
-            reinterpret_cast<camel::core::rtdata::Object *>(result), resultType, "python result");
     }
     return toPython(result, resultType);
 }

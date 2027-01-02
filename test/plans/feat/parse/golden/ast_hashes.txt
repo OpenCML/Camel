@@ -1306,6 +1306,7 @@ e427c30e5eda3bad ok test/cases/compile/fstring/lambda_spec_format.cml
 8b4b04acb9bc118e ok test/cases/compile/fstring/nested.cml
 ba4ee91b4290c78e ok test/cases/compile/fstring/spec_matches_format.cml
 2b33a0ee3b549a97 ok test/cases/compile/function_type_clause/clause_parameter_not_a_function.cml
+6ba10c073225d785 ok test/cases/compile/function_type_clause/clauseless_argument_widens_a_pure_accumulator.cml
 55066a445afa0cf2 ok test/cases/compile/function_type_clause/derived_from_console_writer.cml
 7556d50e4a8b0adb ok test/cases/compile/function_type_clause/derived_from_pure.cml
 5dc38de51ccd339c ok test/cases/compile/function_type_clause/pass_over_an_inferred_clause_keeps_it.cml
@@ -2194,6 +2195,7 @@ f12747526df1d52d ok test/cases/compile/ref/ref_closure.cml
 05862a0928068bfe ok test/cases/compile/ref/ref_closure_capture.cml
 0d3449057d07c9a9 ok test/cases/compile/ref/ref_closure_capture_depth.cml
 42d2409c81969c3b ok test/cases/compile/ref/ref_closure_in_container_control.cml
+9ec9959debea9ae0 ok test/cases/compile/ref/ref_collect_delivered_stream.cml
 3c1ca48c93b12d92 ok test/cases/compile/ref/ref_content_survives.cml
 7fc93fa47f1fbbdc ok test/cases/compile/ref/ref_counted_member_read.cml
 d73431101105f2b9 ok test/cases/compile/ref/ref_fault_copies.cml
@@ -2206,6 +2208,11 @@ aa61b2e7ecdde97f ok test/cases/compile/ref/ref_member_read_in_arm_and_after.cml
 2d51aee02c6bed0d ok test/cases/compile/ref/ref_named_holder_clean.cml
 2147c794be76dd7a ok test/cases/compile/ref/ref_named_holder_update_clean.cml
 0915b8f0735f2634 ok test/cases/compile/ref/ref_one_box_two_names.cml
+3c7dbb99c905d676 ok test/cases/compile/ref/ref_plain_branch_arg.cml
+31aee816d896da11 ok test/cases/compile/ref/ref_plain_closure_state.cml
+fdd865e15f0046bb ok test/cases/compile/ref/ref_plain_nested_state.cml
+692c5715b239b780 ok test/cases/compile/ref/ref_plain_state_tuple.cml
+ddbd62eb07f3580b ok test/cases/compile/ref/ref_recursive_call_rows.cml
 2c2fb9d79ad27bd3 ok test/cases/compile/ref/ref_round_fault_held.cml
 de36f6e7f75d1841 ok test/cases/compile/ref/ref_struct.cml
 5a73b9e670beb14d ok test/cases/compile/ref/ref_struct_field_read_twice.cml
@@ -5144,6 +5151,7 @@ f155a9e2b75c9135 ok test/cases/modules/onnx/refusals/unended_unrolling_model.cml
 6279b68e8f669aab ok test/cases/modules/optim/fixed_shape_theta.cml
 4c2fa5f3e70e3071 ok test/cases/modules/optim/named_args.cml
 62601a63bca8fb2d ok test/cases/modules/optim/native_dtype_exact.cml
+3e13c9d9842e9717 ok test/cases/modules/optim/neural_ode_training.cml
 a45e497f0bee295a ok test/cases/modules/optim/pass_imported_name.cml
 27cca2d5c362040f ok test/cases/modules/optim/pass_qualified.cml
 e293604faac0b0c4 ok test/cases/modules/optim/training.cml
@@ -5270,6 +5278,7 @@ b88e208472d45655 ok test/cases/modules/rules/err_rule_pack_commutative_second.cm
 c083b1470a635a28 no test/cases/modules/rules/err_rule_pack_const.cml
 d051f4247b51fd74 no test/cases/modules/rules/err_rule_pack_function_two.cml
 de39e91aece75dcb no test/cases/modules/rules/err_rule_pack_two.cml
+97c9da68a66d82af no test/cases/modules/rules/err_rule_pack_type_not_parameter.cml
 7ea19745ece33df6 ok test/cases/modules/rules/err_rule_rhs_closure_let_prints.cml
 0cde8eb0f32622ac ok test/cases/modules/rules/err_rule_rhs_closure_prints.cml
 40c8b9747f3a0d1c ok test/cases/modules/rules/err_rule_rhs_static_access_range.cml
@@ -6438,6 +6447,7 @@ c1655e8080940de2 ok test/cases/para/core/ref_after_each_read.cml
 3de5d07fb6893eeb ok test/cases/para/core/ref_after_each_read_write.cml
 a8aef4eefc782f95 ok test/cases/para/core/ref_after_each_write.cml
 f1b7ba6eee0311fe ok test/cases/para/core/scalar_recursion_inline.cml
+9ff660b2253931c4 ok test/cases/para/core/stdev_after_each_sort.cml
 6af8582c52e24a1b ok test/cases/para/core/sync_order_with_tasks.cml
 98fc7dfb1341d94c ok test/cases/para/core/tail_chain_last.cml
 35544b4a37b5e718 ok test/cases/para/exec_pred/branch.cml
@@ -6535,8 +6545,9 @@ cf94722575bf0639 ok test/cases/tools/debugger/fixtures/cache_origins_lib.cml
 19ce201960d77a26 ok test/cases/tools/debugger/fixtures/calls.cml
 7b8e2f9a75c959f7 ok test/cases/tools/debugger/fixtures/closures.cml
 605c622f1da543cf ok test/cases/tools/debugger/fixtures/exit_code.cml
-9e7f29abad94710f ok test/cases/tools/debugger/fixtures/explain.cml
+63593c03ae842309 ok test/cases/tools/debugger/fixtures/explain.cml
 3d18f0ab04f63190 ok test/cases/tools/debugger/fixtures/explain_opened.cml
+277bd3b3b9a23522 ok test/cases/tools/debugger/fixtures/explain_shared_live.cml
 6733f872aa0701ec ok test/cases/tools/debugger/fixtures/faults.cml
 3a5101108e04e610 ok test/cases/tools/debugger/fixtures/folded.cml
 96fb4f5d8edefb63 ok test/cases/tools/debugger/fixtures/fusion_group.cml

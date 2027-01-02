@@ -19,6 +19,15 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
 [[tests]]
+name = "stdev_after_each_sort"
+desc = "A split `each` sorts eight arrays of 40000 values, then a stateful loop takes the standard deviation of their medians over a fresh shifted array. The variance function reads the array through a map chain and a length chain of one region; its drop must wait for both readers instead of emptying the frame slot on another thread while one still copies it."
+case = "../../../cases/para/core/stdev_after_each_sort.cml"
+args = ["-t", "4", "${case}", "${run_prl}"]
+expect_stdout_exact = "mean = 20000.00\ntotal = 0.00\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+
+[[tests]]
 name = "file_chunk_hash"
 desc = "Chunked file IO fanning out as one `each` over 32 chunks, each hashed 2047 times, reduced by one sha256 of the join. The program writes its own input -- ten lines of a fixed sentence -- to the path the plan names, so the size, the four chunk hashes and the final digest are the same on every machine and every run."
 case = "../../../cases/para/core/file_chunk_hash.cml"

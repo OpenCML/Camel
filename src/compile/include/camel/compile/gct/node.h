@@ -328,10 +328,13 @@ class Node {
         return *payload_.names->items[index];
     }
 
-    /// LOOP: `loop s1 = a1, ..., sk = ak (for x in xs)? (while c)? (if f)? do b` (design
-    /// principles 4.3). The children, in order: the k first values a1 ... ak; with `for`, the
-    /// sequence xs; with `while`, an EXEC holding the condition c; with `if`, an EXEC holding the
-    /// filter f; last, the EXEC of the body b. A head that writes the type of its states
+    /// LOOP: `loop s1 = a1, ..., sk = ak for x in xs while c? if f? do b`
+    /// or `loop s1 = a1, ..., sk = ak while c if f? do b` or `loop for x in xs while c? if f? do b`
+    /// (a state head writes `for`, or `while`; at least one of the two; an `if` alone is not a
+    /// head; design principles 4.3). The children, in order: the k first values a1 ... ak; with
+    /// `for`, the sequence xs; with `while`, an EXEC holding the condition c; with `if`, an EXEC
+    /// holding the filter f; last, the EXEC of the body b. A head that writes the type of its
+    /// states
     /// (`loop s: int[] = []`) adds one TYPE child for each state after the body, in the order the
     /// states are written. The first values and the sequence are evaluated once, where the loop
     /// is; the condition sees the state names, the filter sees the state names and the element,

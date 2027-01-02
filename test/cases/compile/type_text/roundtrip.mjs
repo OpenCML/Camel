@@ -6,6 +6,9 @@
 // that also holds `probe`: the program must compile, and the two parameters must have the same
 // type (`graph` compares types by identity). The spellings walk every type constructor.
 //
+// Picking the graph of `probe` by its name reads the spelling, so the two declarations that reach
+// it, `graphNamed` and `main`, write `spelling` in their clause (design principles 10.4).
+//
 //   node roundtrip.mjs --camel <path to camel> [--only <substring>]
 
 import { spawnSync } from 'node:child_process'
@@ -41,7 +44,7 @@ func firstType(g: Graph) => TypeRef? {
     return type_of(nodes(g)[0])
 }
 
-func graphNamed(d: Graph, label: string) => Graph {
+func graphNamed(d: Graph, label: string) => Graph spelling {
     let found = graphs(d)->filter<func (g: Graph) => bool { name(g) == label }>
     return found[0]
 }
@@ -61,7 +64,7 @@ func reach() => int {
     let a = probe${again === undefined ? '' : '\n    let b = again'}
     return 0
 }
-func main() => int sync {
+func main() => int spelling sync {
   view d = reach {
     let first = firstType(graphNamed(d, 'probe'))
     println(match first {

@@ -897,3 +897,21 @@
 - batch51-1410.log：`compile: 45 of the batch's 52 file(s) reach the build`；builds 1×106.8 s（host build 78.5 s、load 59.88、transfer 23.0、total 102 s；ccache 95%）；regen on host 47.4 s exit 0；checks/guards 全 exit 0；traces 11 提交（9 read、2 merge not read、0 traces）；**moved 9462→9463 +1**（`opt.edges/a_chain_place_and_wait_survive_deleting_its_predecessor`）；merged 1、skipped 0、total 307.6 s、pushed yes。diff `109236c51f0..49e36c09f02a` 52 文件 +1189/−392（枝自身 52/+1188/−391，+1/−1 重生成）。
 - **1410 关**（commit `49e36c09f02a`）：33 点名 2606=2592 pass/5 既有红/9 skip/2 timeout、无 NEW；`-Changed` 94% 合法未跑；moved +1。**451 起**（job `20270102-125543-49e36c09`，20:55:41，pin `49e36c09f02a`，预计判词 ~21:12–21:16）。**452 pin = 52 落点**（seat-1 起 52 后报）。
 - 现尖 `242690816424`（docs，20:55–20:56）+ 451 记录待落。**各车道最终基统一取 `242690816424`**（代码=49e36c09f0；docs 只动 internal/work+reports，不重编）。
+
+## 2027-01-02T21:03+08:00 决策者 D-0102-202（architecture）：1410 收尾五项 → 开 1579（after 1410；graph-fuse 做完 1575 后接；与 1566 先对接口）
+- 决策者读过 1410 落点 `49e36c09f02a`：把链前驱记在节点上、删 `chainPlaceOf`/`chainPredsOf` 推断，方向对、不退。**五处收尾归一张后续卡（1579）**：
+  1. `draft.cpp:2624` 附近 `takeStatementPlace` 仍在猜：在留下的前驱里取"链尾编号最大"的当链前驱。被替换节点自己记着 `chainPrev`——先存下来再用；它不在留下的名单里时写清按什么规则定，不用编号大小。
+  2. 照抄链前驱的代码手写九处（`jvp.cpp` 五处，`split_internal.h`、`split_loop_cut.cpp` 各一处，`region_extract.cpp` 两处），先抄 sync 再补 `setChainPrev`，漏一处静默丢位置。收成一个入口：抄一个节点的边时 order、sync、链前驱一起抄，映射由调用方给。**1566 正在改 jvp 的逐节点复制 → jvp 五处由它并进共用遍历；1579 做入口 + 其余四处（split_internal/split_loop_cut/region_extract）；两边先对一次接口**。半句已送 p6。
+  3. `handChainPlaceTo` 返回"放不下"但 `draft.cpp:2414`、`draft_inline.cpp:3717`、`writings_extract.cpp:510` 三处没看返回值、随后照样删节点。逐处说明放不下时会怎样：不删、或整次改写放弃，不能丢了位置继续；它自己在改了一半后也会返回 false（循环里 `chainTo` 失败），预检既已保证放得下，这里应是内部错误而非普通返回；返回值加 `[[nodiscard]]`。
+  4. `redirectWaitsOver` 里同一问题（出口算不算这次读的等待）按目标是不是 `Oper` 分两条路答：说明为何非分不可；能统一就统一成一条。
+  5. 开销：`chainPlaceFits` 与 `placeUserInChain` 每次新建 `EffectAfter`（按全图节点数开三张表），`placeUserInChain` 还是每个使用者一次。给 prelude、tensor、GPT 训练步三程序编译时与两函数调用次数，对照落点前；明显变慢就改成一次交接共用一张表。
+- **安排**：1579 起卡排队（`architecture`，after `C-1216-1410`），**不打断在做的**；1、3 各带一条最少用例；计划点名，不跑整层。**owner = graph-fuse**（做完 1575 deliver 族 8 图后接；它也是 1410 作者）；**先与 p6/1566 对一次接口**（jvp 五处归 1566、入口+四处归 1579）。已 `oversight_ack` taken。
+
+## 2027-01-02T21:10+08:00 1480 旧枝存档；②-1 放行（归因已结）；1480 现况；1579 排 graph-fuse 1575 之后
+- **1480 三条旧枝已存档删除**（kernel-tidy 核 `git cherry origin/integration` 全 `-`、补丁等价已入：`4dcd38b9ab`/`5e602dba52`/`fa48dabd22`/`3263d7de07` 经 `768a2fd36c`；`a94acd1a65` 同题已由 `e5c1ab73dc` 落）：`1480-layer-edges` `95e30c4ac1`、`1480-operator-record` `416e4aea76`、`1480-fact-types` `e73dd5e82e` → 改名 `wip/…`（本地存档）；`c8bffb583e` 非有效对象、不追。
+- **②-1 `8e71dce122` 放行**：扣因（444 两新 SIGABRT 归因）已结——1549 撤回落 `f2657281e8`（1439-2 三笔）、445 发布 0 new red/0 new crash、rq3 两例转绿；②-1 非肇因。令 kernel-tidy：rebase 到 52 落点（≈21:20–21:30，sha 另发）→ `-Changed`/点名/AST/traces/guards/moved/layer 读数 + **1480 卡级测**（改 graph.h 后构建机增量编译快一倍以上、fvm 热路径偏差一成内；②-1 前后对照）→ 交回 54；**不挡 1502**（仍等 1491② 落点=53 单枝）。
+- **1480 现况**：① 余 handle includers 已了；②-2 布局目标 202 等 850A；③ builder.h 私有成员已落（批 40）；④ 收窄链已落，`check-layer-includes` 现 3 counted includes（`facts.cpp`/`gc_graph_view.h` 仍引 `runtime/graph.h`）→ 归零后删检查；卡级增量编译测随 ②-1；**1504/1506 待排（1480 后）**；1498 已随批 43 落。
+- **1579**（D-0102-202）：排 graph-fuse **1575 之后**；p6/1566 接口已送；卡面 190 字、五项全文见上文 D-0102-202 条。
+
+## 2027-01-02T21:15+08:00 1385 提醒（末提交 20：00 前）判读：D-161 四问——仍 hold 等 1491② 落点，非废弃/非可合
+- 1385（`56881eac8a`，早 01:12）末提交后 20 h：① 仍是 benchmark slow red 的真活；② 依赖 1491②（effect/record 语义）落地后才可换底重算；③ 非被取代；④ 不挡新批（无编入排队的枝）。**保持 hold，1491② 绿后再换底重读**；1491② 现仍 8 红（fmt：decorated apply 4 + two_loops 4）。不按"20 h 未动"弃。

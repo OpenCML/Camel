@@ -4556,6 +4556,30 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                     inputAt(i).expr,
                     reasons[i]);
                 if (instance == nullptr) {
+                    // A resource-generic function's declaration states the type of its value as
+                    // much as a value of its own does: where the instance the position so far
+                    // states cannot be given to it (the clause the arguments bound is tighter than
+                    // the open parameters its declaration takes and returns), the variables that
+                    // position mentions take the join with the declared function type, and the
+                    // instance is tried again. A value that writes no clause fits the open type;
+                    // the position stays the requirement it was. A record's bindings are the
+                    // checker's and are not widened here.
+                    if (!recordedBindingsUsed && waiting[i]->decl != nullptr &&
+                        camel::compile::isResourceGenericTemplate(*waiting[i]->decl)) {
+                        type_bindings_t widened = bindings;
+                        if (unifyTypeVars(patternAt(i), waiting[i]->funcType, widened)) {
+                            bool moved = widened.size() != bindings.size();
+                            for (size_t k = 0; !moved && k < bindings.size(); ++k) {
+                                moved = widened[k].first != bindings[k].first ||
+                                        widened[k].second != bindings[k].second;
+                            }
+                            if (moved) {
+                                bindings = std::move(widened);
+                                progress = true;
+                                continue;
+                            }
+                        }
+                    }
                     // The generic function is the value the position's type fills from the
                     // declaration's written defaults (expressions 6.1): an instance at the
                     // leading parameters the position states, the trailing ones it leaves out

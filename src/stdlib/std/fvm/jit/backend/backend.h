@@ -49,6 +49,11 @@ struct CompilationUnit {
     // The byte that is not zero while the collector waits for a safepoint: framed code polls
     // it where the interpreter polls (a self tail call, which is a jump in compiled code).
     const void *safepointFlagAddr = nullptr;
+    // The image's row sites by pc and flat (bytecode.h, RowSite). A code generator that runs the
+    // rows at an instruction reads them from here, and reads the rows themselves off the graph's
+    // plan; a unit without them (a dump pass) compiles the instructions but no row site.
+    std::span<const PcRowSites> pcRowSites;
+    std::span<const RowSite> rowSites;
     const CompilationDebugOptions *debug = nullptr;
 };
 

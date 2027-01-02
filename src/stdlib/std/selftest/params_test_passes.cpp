@@ -49,9 +49,12 @@ int64_t callFunctionArgument(
         vm = std::make_shared<NodeVMSchedPass>(ctx);
     }
     const slot_t argument = camel::core::rtdata::toSlot<camel::core::rtdata::Int64>(n);
-    const slot_t answer   = vm->callFunction(
-        camel::core::rtdata::fromSlot<::Function *>(function.value), std::span(&argument, 1));
-    return camel::core::rtdata::fromSlot<camel::core::rtdata::Int64>(answer);
+    // The scalar argument is borrowed; the answer is the caller's own result and is a scalar
+    // `int64_t`, which carries no reference and is given back when the result leaves scope.
+    const auto answer = vm->callFunction(
+        camel::core::rtdata::fromSlot<::Function *>(function.value),
+        std::span(&argument, 1));
+    return camel::core::rtdata::fromSlot<camel::core::rtdata::Int64>(answer.slot());
 }
 
 /// A test-only pass whose call can be read back: it prints every parameter the declaration names,
