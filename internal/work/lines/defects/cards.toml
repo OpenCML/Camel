@@ -221,3 +221,13 @@ done = "36 例回绿（或倒回 1485）；首红笔与修法写明；点名四�
 id = "C-1216-1500"
 do = "1431 重交（含 1487、1497 并入）：① 记录 freelyArranged 接回事实层；② 映像持有编译时计划、循环位置写进指令或由映像计划算，不拿当前计划减；③ 执行计划是否依赖被调可换序写明理由、不因环境表换代整份重造；④ 冷编与计划次数读数（478c，2% 线）；⑤ 点名 fvm/jit/prl 流与循环计划 + module_cache 族。"
 done = "36 新红+1497 两条（含 ONNX 两例）回绿；冷编与计划次数 ≤2%；点名计划四后端、-Changed NEW 0、guards/AST/traces、R29/R30、树净/merge-tree；1409 据此换底。"
+
+[[card]]
+id = "C-1216-1503"
+do = "prl 闭包预编译链派发 Function 实参计数泄漏（850 新用例 plain_closure_state.check.prl safepoint leak=2；478c 对照定来路；reachable.cpp collectReachableClosurePrograms 每 BIND 现造 Function、计数谁释放；建议 closureProgramFor 按图+环境表直查不造值）。"
+done = "478c 对照定来路；泄漏修好、不改 850 断言；mm.blocks 四后端绿；点名+Changed NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"
+
+[[card]]
+id = "C-1216-1505"
+do = "1392 的 ContainmentAnswers（pass.cpp）改走事实库：效应包含答案与调用处足迹各登记成一种事实，键与失效归事实库；删 ContainmentAnswers 与自走闭包代码（净行数应降）；运行期状态归 Context（thread_local+Context 裸指针会撞地址复用漏查）；耗时守 1.1%。"
+done = "效应包含答案/调用处足迹为事实；ContainmentAnswers 与自走闭包删净；净行数下降；耗时守本次 1.1%；点名四后端+module_cache 族、-Changed NEW 0、guards/AST/traces、R29/30、树净/merge-tree；1500 先落。"

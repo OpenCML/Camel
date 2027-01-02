@@ -105,3 +105,8 @@ after = ["C-1216-1493"]
 id = "C-1216-1501"
 do = "1431+1487 两处随规模涨的点同窗配对量（478c vs f94b）：graph_encode.cpp reaskOrderReadings 收尾每图每节点重问可换序、facts.cpp graphReadsHoldLocked 每读数线性扫 closureVersions；冷编总时/建图段/编码段，fib + 一大 autodiff 例，标准库冷编单列，2% 线。"
 done = "两处 ms 与 %（478c 对比、同窗配对、R≥5、注明负载）；>2% 立卡修（只重问读数失效节点、closureVersions 集合查）；供 1500 重交参考。"
+
+[[card]]
+id = "C-1216-1504"
+do = "降 program.h（185）与 rtdata/base.h（707）的后续路线：168 cpp 要 Program 布局、62 直接用 Object 布局；须把读方法全改自由读/视图（约百级 cpp 改写）才动得了；先写清原因与路线，再定目标与分段。"
+done = "原因/路线写进线记录；真做时目标与分段在卡上更新；点名+读数照旧。"
