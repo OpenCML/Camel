@@ -58,7 +58,7 @@ $script:skipped = 0
 # first `Check` after the harness's output asserts), plus its exit code and that assertion itself.
 # A run without a bash counts all of them as skipped, so the total is the same number either way and
 # a skipped part B cannot pass for a smaller green one.
-$script:partBChecks = 200
+$script:partBChecks = 227
 $script:partBTotal = $script:partBChecks + 2
 
 function Check {
@@ -299,6 +299,14 @@ if (-not $guard) {
     # run by the harness against the fixtures it makes below.
     $fetchFromPack = New-CamelReadingFileCommand -ReadingsRootOnHost '$T/pw/.readings-pack' -Run '20261201_010101_111111_pk1' -Suffix 'blob'
     $fetchFromDir = New-CamelReadingFileCommand -ReadingsRootOnHost '$T/pw/.readings-dir' -Run 'old-ref' -Suffix 'summary.json'
+    # The same commands where the pack is a symlink to the cold store, and where the fetch scratch
+    # is a symlink: a moved pack must be read through its link, and a linked scratch must be refused.
+    $fetchFromCold = New-CamelReadingFileCommand -ReadingsRootOnHost '$T/coldread/.readings' -Run '20261201_010101_111111_cold' -Suffix 'blob'
+    $fetchGuard = New-CamelReadingFileCommand -ReadingsRootOnHost '$T/guard/.readings' -Run '20261201_010101_111111_guard' -Suffix 'blob'
+    $fetchGuardReds = New-CamelRedBodiesCommand -ReadingsRootOnHost '$T/guard/.readings' -Run '20261201_010101_111111_guard'
+    $scratchRmPlain = New-CamelFetchScratchRemoveCommand -WorkRootOnHost '$T/guardp' -Run '20261201_010101_111111_guard'
+    $scratchRmLink = New-CamelFetchScratchRemoveCommand -WorkRootOnHost '$T/guardt' -Run '20261201_010101_111111_guard'
+    $scratchRmGuard = New-CamelFetchScratchRemoveCommand -WorkRootOnHost '$T/guard' -Run '20261201_010101_111111_guard'
     $harness = @(
         'set -u',
         'T=$(mktemp -d)/camel-work',
@@ -828,6 +836,34 @@ if (-not $guard) {
         'exp=$(( ( $(cut -f1 "$T/pw/.readings-pc/young-fail.size") + $(du -sk "$T/pw/.readings-pc/20261101_010101_000000_pk-old-norec.tar.gz" | cut -f1) + 1023 ) / 1024 ))',
         'case "$out" in *"$exp MB remains over 5 MB"*) pass "the total the cap reports includes the old pack, measured on the spot";; *) bad "the total the cap reports includes the old pack, measured on the spot" "expected $exp MB: $out";; esac',
         '',
+        '# --- packs moved to the mechanical cold store are symlinks in the readings root: they are not',
+        '# --- counted against this cap, their count and size are said on a line of their own, the cap',
+        '# --- never removes a link or its target, and a sidecar record beside the link is kept',
+        'mkdir -p "$T/pw/.readings-cold/old-dir" "$T/coldstore"',
+        'head -c 2000000 /dev/zero > "$T/pw/.readings-cold/old-dir/blob"; touch -d "10 days ago" "$T/pw/.readings-cold/old-dir/blob"',
+        'head -c 3000000 /dev/zero > "$T/coldstore/cold-1.tar.gz"; touch -d "10 days ago" "$T/coldstore/cold-1.tar.gz"',
+        'head -c 2000000 /dev/zero > "$T/coldstore/cold-2.tar.gz"; touch -d "10 days ago" "$T/coldstore/cold-2.tar.gz"',
+        'ln -s "$T/coldstore/cold-1.tar.gz" "$T/pw/.readings-cold/cold-1.tar.gz"',
+        'ln -s "$T/coldstore/cold-2.tar.gz" "$T/pw/.readings-cold/cold-2.tar.gz"',
+        'printf "3072\t%s\tpacked=1\n" "$(( $(date +%s) - 10 * 86400 ))" > "$T/pw/.readings-cold/cold-1.tar.gz.size"; touch -d "10 days ago" "$T/pw/.readings-cold/cold-1.tar.gz.size"',
+        'out=$(readings_cap "$T/pw/.readings-cold" "" 1 False "$T/.records" 5 "" 2>&1)',
+        'case "$out" in *"2 packed reading(s) moved to the cold store are links here; they hold 5 MB on the mechanical disk, are not counted against this cap, and are not trimmed, packed or removed here"*) pass "the cap reports the moved packs apart, by count and mechanical-disk size, even under the cap";; *) bad "the cap reports the moved packs apart, by count and mechanical-disk size, even under the cap" "$out";; esac',
+        'case "$out" in *"readings cap 5 MB"*) bad "under the cap nothing is released, and the cap does not print a release line" "$out";; *) pass "under the cap nothing is released and no release line is printed";; esac',
+        '[ -d "$T/pw/.readings-cold/old-dir" ] && pass "the cap keeps an ordinary directory that fits" || bad "the cap keeps an ordinary directory that fits" "$out"',
+        '[ -L "$T/pw/.readings-cold/cold-1.tar.gz" ] && [ -f "$T/pw/.readings-cold/cold-1.tar.gz" ] && [ -f "$T/coldstore/cold-1.tar.gz" ] && pass "a moved pack with a record stays a link to its target" || bad "a moved pack with a record stays a link to its target" "$out"',
+        '[ -L "$T/pw/.readings-cold/cold-2.tar.gz" ] && [ -f "$T/pw/.readings-cold/cold-2.tar.gz" ] && [ -f "$T/coldstore/cold-2.tar.gz" ] && pass "a moved pack with no record stays a link to its target" || bad "a moved pack with no record stays a link to its target" "$out"',
+        '[ -f "$T/pw/.readings-cold/cold-1.tar.gz.size" ] && pass "the sidecar of a moved pack is kept" || bad "the sidecar of a moved pack is kept" "$out"',
+        'out=$(readings_cap "$T/pw/.readings-cold" "" 1 False "$T/.records" 1 "" 2>&1)',
+        'case "$out" in *"readings cap 1 MB (was 2 MB):"*) pass "the cap counts a moved pack''s link at nothing, not its bytes";; *) bad "the cap counts a moved pack''s link at nothing, not its bytes" "$out";; esac',
+        'case "$out" in *"2 packed reading(s) moved to the cold store are links here; they hold 5 MB on the mechanical disk"*) pass "the over-cap cap reports the moved packs apart too";; *) bad "the over-cap cap reports the moved packs apart too" "$out";; esac',
+        '[ ! -d "$T/pw/.readings-cold/old-dir" ] && pass "over the cap, the ordinary directory still goes" || bad "over the cap, the ordinary directory still goes" "$out"',
+        '[ -L "$T/pw/.readings-cold/cold-1.tar.gz" ] && [ -f "$T/coldstore/cold-1.tar.gz" ] && [ -L "$T/pw/.readings-cold/cold-2.tar.gz" ] && [ -f "$T/coldstore/cold-2.tar.gz" ] && pass "over the cap, moved packs and their targets are never removed or trimmed" || bad "over the cap, moved packs and their targets are never removed or trimmed" "$out"',
+        '! grep -q "cold-[12]" "$T/.records/readings-removals.tsv" && ! grep -q "cold-[12]" "$T/.records/cleanup.log" && pass "a moved pack is written to neither removal log by the cap" || bad "a moved pack is written to neither removal log by the cap" "$out"',
+        'out=$(reclaim_readings "$T/pw/.readings-cold" "" 1 2 False "$T/.records" 2>&1)',
+        '[ -L "$T/pw/.readings-cold/cold-1.tar.gz" ] && [ -f "$T/coldstore/cold-1.tar.gz" ] && [ -f "$T/pw/.readings-cold/cold-1.tar.gz.size" ] && pass "the reclaim leaves a moved, marked, unreferenced, old pack alone" || bad "the reclaim leaves a moved, marked, unreferenced, old pack alone" "$out"',
+        '[ -L "$T/pw/.readings-cold/cold-2.tar.gz" ] && [ -f "$T/coldstore/cold-2.tar.gz" ] && pass "the reclaim leaves a moved pack with no record alone too" || bad "the reclaim leaves a moved pack with no record alone too" "$out"',
+        '! grep -q "cold-[12]" "$T/.records/readings-removals.tsv" && pass "neither reclaim writes a moved pack to the removal log" || bad "neither reclaim writes a moved pack to the removal log" "$out"',
+        '',
         '# --- the reclaim takes only a marked (new) aged unreferenced pack; a referenced, young or',
         '# --- unmarked old pack and a legacy .keep copy stay, and nothing is written beside an old pack',
         'mkdir -p "$T/pw/.readings-rp"',
@@ -894,6 +930,42 @@ if (-not $guard) {
         'case "$out" in "$T/.readings/"*) bad "the fetch reads from the pack, not from a directory under .readings" "$out";; *) pass "the fetch reads from the pack, not from a directory under .readings";; esac',
         'out=$(' + $fetchFromDir + ')',
         '[ "$out" = "$T/pw/.readings-dir/old-ref/plan/summary.json" ] && [ -s "$out" ] && grep -q "dir copy" "$out" && pass "a directory reading is still read directly, before the pack beside it" || bad "a directory reading is still read directly, before the pack beside it" "$out"',
+        '',
+        '# --- a pack moved to the cold store is a symlink here: the reader follows it and writes nothing there',
+        'mkdir -p "$T/coldread/.readings" "$T/coldstore" "$T/coldstore-src/20261201_010101_111111_cold"',
+        'head -c 2000000 /dev/zero > "$T/coldstore-src/20261201_010101_111111_cold/blob"',
+        '(cd "$T/coldstore-src" && tar -czf "$T/coldstore/20261201_010101_111111_cold.tar.gz" 20261201_010101_111111_cold)',
+        'ln -s "$T/coldstore/20261201_010101_111111_cold.tar.gz" "$T/coldread/.readings/20261201_010101_111111_cold.tar.gz"',
+        ('out=$({ ' + $fetchFromCold + '; } 2>&1)'),
+        'case "$out" in *"/.tmp/camel-reading-fetch/20261201_010101_111111_cold/blob") pass "the fetch command follows a moved pack''s link and reads from the pack";; *) bad "the fetch command follows a moved pack''s link and reads from the pack" "$out";; esac',
+        '[ -s "$out" ] && [ "$(wc -c < "$out" | tr -d " ")" = 2000000 ] && pass "the file read through the link is the moved pack''s own 2 MB file" || bad "the file read through the link is the moved pack''s own 2 MB file" "$out"',
+        '[ -L "$T/coldread/.readings/20261201_010101_111111_cold.tar.gz" ] && [ -f "$T/coldstore/20261201_010101_111111_cold.tar.gz" ] && pass "reading through the link leaves the link and the target in place" || bad "reading through the link leaves the link and the target in place" "$out"',
+        '[ ! -e "$T/coldread/.readings/20261201_010101_111111_cold" ] && pass "reading a moved pack writes nothing under .readings" || bad "reading a moved pack writes nothing under .readings" "$out"',
+        '',
+        '# --- a symlinked fetch scratch is never unpacked through: the reader refuses and leaves the target empty',
+        'mkdir -p "$T/guard/.readings" "$T/guard/.tmp" "$T/guard-elsewhere" "$T/guardsrc/20261201_010101_111111_guard"',
+        'head -c 1024 /dev/zero > "$T/guardsrc/20261201_010101_111111_guard/blob"',
+        '(cd "$T/guardsrc" && tar -czf "$T/guard/.readings/20261201_010101_111111_guard.tar.gz" 20261201_010101_111111_guard)',
+        'ln -s "$T/guard-elsewhere" "$T/guard/.tmp/camel-reading-fetch"',
+        ('out=$({ ' + $fetchGuard + '; } 2>&1); rc=$?'),
+        'if [ "$rc" = 3 ] && case "$out" in *"the fetch scratch is a symlink; refusing to unpack through it"*) true;; *) false;; esac; then pass "the fetch command refuses a symlinked scratch parent and says so"; else bad "the fetch command refuses a symlinked scratch parent and says so" "rc=$rc $out"; fi',
+        '[ -z "$(ls -A "$T/guard-elsewhere" 2>/dev/null)" ] && pass "nothing is unpacked into the directory a symlinked scratch points at" || bad "nothing is unpacked into the directory a symlinked scratch points at" "$out"',
+        ('out=$({ ' + $fetchGuardReds + '; } 2>&1); rc=$?'),
+        'if [ "$rc" = 3 ] && case "$out" in *"the fetch scratch is a symlink; refusing to unpack through it"*) true;; *) false;; esac; then pass "the red-text gatherer refuses a symlinked scratch parent too"; else bad "the red-text gatherer refuses a symlinked scratch parent too" "rc=$rc $out"; fi',
+        '[ -z "$(ls -A "$T/guard-elsewhere" 2>/dev/null)" ] && pass "the reds unpack nothing into the directory a symlinked scratch points at" || bad "the reds unpack nothing into the directory a symlinked scratch points at" "$out"',
+        '',
+        '# --- the cleanup that removes a packed read''s scratch never removes through a link',
+        'mkdir -p "$T/guardp/.tmp/camel-reading-fetch/20261201_010101_111111_guard"; echo x > "$T/guardp/.tmp/camel-reading-fetch/20261201_010101_111111_guard/f"',
+        ('out=$({ ' + $scratchRmPlain + '; } 2>&1); rc=$?'),
+        '[ "$rc" = 0 ] && [ ! -e "$T/guardp/.tmp/camel-reading-fetch/20261201_010101_111111_guard" ] && pass "the scratch cleanup removes the run''s unpacked directory" || bad "the scratch cleanup removes the run''s unpacked directory" "rc=$rc $out"',
+        'mkdir -p "$T/guardt/.tmp/camel-reading-fetch" "$T/guardt-elsewhere/x"; echo keep > "$T/guardt-elsewhere/x/f"',
+        'ln -s "$T/guardt-elsewhere" "$T/guardt/.tmp/camel-reading-fetch/20261201_010101_111111_guard"',
+        ('out=$({ ' + $scratchRmLink + '; } 2>&1); rc=$?'),
+        'if [ "$rc" = 0 ] && case "$out" in *"in the fetch scratch is a symlink; left alone"*) true;; *) false;; esac; then pass "the scratch cleanup leaves a symlinked run extraction and says so"; else bad "the scratch cleanup leaves a symlinked run extraction and says so" "rc=$rc $out"; fi',
+        '[ -f "$T/guardt-elsewhere/x/f" ] && pass "the scratch cleanup removes nothing through a symlinked run extraction" || bad "the scratch cleanup removes nothing through a symlinked run extraction" "$out"',
+        ('out=$({ ' + $scratchRmGuard + '; } 2>&1); rc=$?'),
+        'if [ "$rc" = 0 ] && case "$out" in *"the fetch scratch is a symlink; nothing removed through it"*) true;; *) false;; esac; then pass "the scratch cleanup refuses a symlinked scratch parent"; else bad "the scratch cleanup refuses a symlinked scratch parent" "rc=$rc $out"; fi',
+        '[ -z "$(ls -A "$T/guard-elsewhere" 2>/dev/null)" ] && pass "the scratch cleanup removes nothing through a symlinked scratch parent" || bad "the scratch cleanup removes nothing through a symlinked scratch parent" "$out"',
         '',
         '# --- old scratch directories: only this account own, run gone, a day old ---------',
         'mkdir -p "$T/tmp-scratch/camel-remote-gone-1111-20260101000000" "$T/tmp-scratch/camel-remote-gone-1111-20260101000000-phases" "$T/tmp-scratch/camel-remote-live-2222-20260101000000" "$T/tmp-scratch/camel-remote-young-3333-20260101000000"',

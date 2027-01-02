@@ -2808,7 +2808,10 @@ case: what a case writes lands where the test's other output goes and goes with 
 (`scripts/check-plan-refs.mjs`, `scripts/check-plan-slots.mjs` and `scripts/check-arrangeable.mjs`)
 name their module cache root in that scratch too (`--cache-dir`): a case that imports a module under
 `test/cases` would otherwise write `__cmc__/<stem>.cmc` beside the module's source, in the checkout.
-Any other harness that runs case programs owes the same.
+Any other harness that runs case programs owes the same, and a harness that starts `camel` itself
+gives it a cache root of its own for the same reason: a `camel` without `--cache-dir` writes beside
+the installed standard-library sources when a container is missing or answers a key differently, and
+that is the install every later case reads.
 
 **A program's own save can choose its directory.** `save<out: p>` takes a runtime path, so a case can
 go further and take `get_env('CAMEL_TEST_TMPDIR') ?? ...`: `test/cases/modules/std/env/unicode/env_paths.cml`

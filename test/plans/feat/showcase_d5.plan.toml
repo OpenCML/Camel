@@ -1,0 +1,81 @@
+id = "showcase_d5_tree_lstm"
+order = 919
+tier = "fast"
+tags = ["feat", "showcase", "d5", "tree-lstm", "recursion"]
+
+# D5's fast-layer run: the example's own compare.py in `--camel-only` mode on the `tiny`
+# profile -- 64 synthetic trees of four leaves each, 32 validation trees, two steps of Adam on
+# one sentence per step, one thread -- so the recursive Tree-LSTM builds the trees from word ids,
+# selects embedding rows and trains on each of the four back ends in well under a second.  The
+# script generates its deterministic data with make_data.py and prints only the Camel program's
+# output.  The slow layer (perf/showcase_d5.plan.toml) is where the numbers are compared with the
+# PyTorch counterpart.
+
+[defaults]
+kind = "behavior"
+tool = "python"
+case = "../../../showcase/d5-tree-lstm/compare.py"
+
+[[tests]]
+name = "small"
+desc = "`compare.py --profile tiny --camel-only --backend <pass>`: the recursive Tree-LSTM builds four-leaf trees from word ids, looks the leaves' embeddings up, trains two steps on 64 synthetic trees and validates on 32 on each back end."
+args = ["${case}", "--profile", "tiny", "--camel-only", "--backend", "${backend}", "--data", "${test_tmp}/d5-showcase-tiny"]
+backends = ["nvm", "fvm", "jit", "prl"]
+skip_unless = ["${python}", "-c", "import numpy"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
+const header = /^d5 compare: profile=tiny train=64 val=32 steps=2 lr=0.01 log_every=1 threads=1$/.exec(lines[0])
+assert(header !== null, 'the compare header: ' + lines[0])
+const fields = {}
+const steps = []
+for (const line of lines.slice(1)) {
+  if (line.startsWith('d5 step=')) {
+    const step = /^d5 step=(\d+) loss=([0-9eE.+-]+)$/.exec(line)
+    assert(step !== null, 'the step line: ' + line)
+    steps.push(step)
+    continue
+  }
+  const ref = /^d5 (config|init|trained)(?: (.*))?$/.exec(line)
+  assert(ref !== null, 'unexpected stdout line: ' + line)
+  assert(fields[ref[1]] === undefined, 'two ' + ref[1] + ' lines')
+  fields[ref[1]] = ref[2] ?? ''
+}
+for (const name of ['config', 'init', 'trained']) {
+  assert(fields[name] !== undefined, 'no d5 ' + name + ' line')
+}
+assert(steps.length === 2, 'step readings: ' + steps.length)
+assert(steps[0][1] === '0' && steps[1][1] === '1', 'step readings out of order: ' + steps.map((x) => x[1]).join(', '))
+const config = /^steps=(\d+) lr=([0-9.]+) threads=(\d+) params=(\d+) train=(\d+)$/.exec(fields.config)
+assert(config !== null, 'the config line: ' + fields.config)
+assert(config[1] === '2' && config[2] === '0.01' && config[3] === '1' && config[4] === '762' && config[5] === '64', 'the config: ' + fields.config)
+const init = /^val_accuracy=([0-9.]+)$/.exec(fields.init)
+assert(init !== null, 'the init line: ' + fields.init)
+const trained = /^steps=(\d+) seconds=([0-9.]+) val_accuracy=([0-9.]+)$/.exec(fields.trained)
+assert(trained !== null, 'the trained line: ' + fields.trained)
+assert(trained[1] === '2', 'trained steps: ' + trained[1])
+assert(Number(trained[2]) > 0 && Number(trained[2]) < 60, 'trained seconds: ' + trained[2])
+const loss0 = Number(steps[0][2])
+const loss1 = Number(steps[1][2])
+assert(Number.isFinite(loss0) && Number.isFinite(loss1), 'the step losses are not finite')
+assert(loss0 > 0 && loss1 > 0, 'the step losses are not positive: ' + steps.map((x) => x[2]).join(', '))
+assert(loss1 < loss0, 'the training loss did not fall from step 0 to step 1')
+const accuracy = (text, label) => {
+  const value = Number(text)
+  assert(Number.isFinite(value) && value >= 0 && value <= 1, label + ' is not an accuracy: ' + text)
+  return value
+}
+const close = (text, want, label) => {
+  const value = Number(text)
+  assert(Number.isFinite(value), label + ' is not a number: ' + text)
+  assert(Math.abs(value - want) <= 1e-5 * Math.max(Math.abs(want), 1) + 1e-9, label + ': ' + text + ' vs ' + want)
+}
+close(init[1], 0.6875, 'initial validation accuracy')
+close(steps[0][2], 0.764847928, 'step 0 loss')
+close(steps[1][2], 0.644493741, 'step 1 loss')
+close(trained[3], 0.625, 'final validation accuracy')
+}
+"""

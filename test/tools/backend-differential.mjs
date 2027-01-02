@@ -127,7 +127,9 @@
  * from the repository root.
  *
  * `--camel` names the install to measure, by the one rule in `test/tools/camel-arg.mjs`; with none it
- * is this tree's `out/latest`. `--report <file.json>` writes this run's report to that path with the
+ * is this tree's `out/latest`. Every program is compiled with its own `--cache-dir` under a temp
+ * directory for the run, removed when the run ends, so a reading leaves no cache beside the install's
+ * stdlib or the checkout's cases. `--report <file.json>` writes this run's report to that path with the
  * run's stamp before the extension (`report.json` becomes `report-20261126_202454.json`), so two runs
  * never share one file; the `[report]` line names what was written, and the file's `summary` field is
  * the `[DIFFERENTIAL]` line of the same run. Exit status: 0 when the reading completed (whatever it
@@ -142,6 +144,7 @@ import { execFileSync, spawn } from '../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
 import url from 'node:url'
 
@@ -650,8 +653,16 @@ async function mapWithConcurrency(items, jobs, work) {
     return results
 }
 
-function commandFor(program, side, camel, env, timeoutMs) {
+function commandFor(program, side, camel, env, timeoutMs, cacheRoot) {
     const args = [...program.leading, program.casePath, ...program.prefix, side.pass]
+    if (cacheRoot) {
+        // One cache root per program, under the run's temp directory: the two sides and the repeat
+        // measurement of a disagreement share it (the first side warms it, the second reads it), and
+        // what a program compiles is not written beside the install's stdlib or the checkout's cases.
+        const cache = path.join(cacheRoot, createHash('sha1').update(program.casePath).digest('hex').slice(0, 16))
+        fs.mkdirSync(cache, { recursive: true })
+        args.unshift('--cache-dir', cache)
+    }
     return runOnce(camel, args, { cwd: REPO_ROOT, env, timeoutMs })
 }
 
@@ -662,7 +673,8 @@ async function measureProgram(program, camel, env, options) {
         stdout: applyNormalizers(reading.stdout, program.normalizers, roots),
         stderr: applyNormalizers(reading.stderr, program.normalizers, roots)
     })
-    const reading = async (side) => normalize(await commandFor(program, side, camel, env, options.timeoutMs))
+    const reading = async (side) =>
+        normalize(await commandFor(program, side, camel, env, options.timeoutMs, options.cacheRoot))
     const [a, b] = await Promise.all([reading(SIDES[0]), reading(SIDES[1])])
     let verdict = classifyPair(a, b)
     if (verdict.verdict === 'differ' || verdict.verdict === 'no-answer') {
@@ -778,8 +790,8 @@ async function selfTest(programs, camel, env, options, out) {
     // (a) A program must agree with itself: one program, `std::nvm` on both sides.
     const same = await mapWithConcurrency(sample, options.jobs, async (program) => {
         const [left, right] = await Promise.all([
-            commandFor(program, SIDES[0], camel, env, options.timeoutMs),
-            commandFor(program, SIDES[0], camel, env, options.timeoutMs)
+            commandFor(program, SIDES[0], camel, env, options.timeoutMs, options.cacheRoot),
+            commandFor(program, SIDES[0], camel, env, options.timeoutMs, options.cacheRoot)
         ])
         return fieldsThatMoved(left, right)
     })
@@ -814,7 +826,7 @@ async function selfTest(programs, camel, env, options, out) {
     let real = null
     for (const candidate of candidates) {
         const candidateText = fs.readFileSync(candidate.casePath, 'utf8')
-        const candidateRun = await commandFor(candidate, SIDES[0], camel, env, options.timeoutMs)
+        const candidateRun = await commandFor(candidate, SIDES[0], camel, env, options.timeoutMs, options.cacheRoot)
         const printed = candidateRun.stdout
             .split('\n')
             .map((line) => line.trim())
@@ -843,7 +855,7 @@ async function selfTest(programs, camel, env, options, out) {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-backend-differential-'))
     const planted = { ...source, casePath: path.join(scratch, path.basename(source.casePath)) }
     fs.writeFileSync(planted.casePath, changed)
-    const right = await commandFor(planted, SIDES[0], camel, env, options.timeoutMs)
+    const right = await commandFor(planted, SIDES[0], camel, env, options.timeoutMs, options.cacheRoot)
     fs.rmSync(scratch, { recursive: true, force: true })
     const verdict = classifyPair(real, right)
     const seen = verdict.verdict === 'differ'
@@ -994,7 +1006,15 @@ async function main(argv) {
         process.stderr.write('no program was selected, so this run measured nothing\n')
         return 2
     }
-    if (options.selfTest && !(await selfTest(programs, camel, env, options, out))) return 1
+    // One temp cache root for the run, removed when it ends: every camel run is given its own
+    // `--cache-dir` under it (see commandFor), so the tree and the install are only read.
+    const cacheRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-backend-differential-cache-'))
+    options.cacheRoot = cacheRoot
+    const dropCache = () => fs.rmSync(cacheRoot, { recursive: true, force: true })
+    if (options.selfTest && !(await selfTest(programs, camel, env, options, out))) {
+        dropCache()
+        return 1
+    }
     const started = performance.now()
     const results = await mapWithConcurrency(programs, options.jobs, async (program) => {
         const result = await measureProgram(program, camel, env, options)
@@ -1034,6 +1054,7 @@ async function main(argv) {
         )
     }
     const broke = results.filter((result) => ['differ', 'no-answer'].includes(result.verdict.verdict))
+    dropCache()
     if (options.strict && broke.length) return 1
     return 0
 }

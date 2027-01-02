@@ -2079,6 +2079,30 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
+name = "rules.pack_second_place_on_commutative_refused"
+desc = "A left side that writes its pack at two places is asked at each of them (graph.cn.md 3.1): `two_places` matches its run in `g(...xs)` and writes the same pack again in `__mul__(1, ...xs)`, a commutative operator's call, so the second place is refused where the rule is written (RulePackOnCommutativeOperator)."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_pack_commutative_second.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RulePackOnCommutativeOperator"
+expect_diagnostic_line = 8
+expect_output_contains = ["The rule 'two_places' declares a pack parameter on the operator", "which is commutative"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.pack_two_places_in_plain_calls_accepted"
+desc = "A left side that writes its pack at two places, both in calls of function parameters (graph.cn.md 3.1), writes the pack in no commutative operator's call: `two_places` spreads `...xs` in `g(...xs)` and `h(...xs)`, so both places are asked and neither refuses the rule."
+kind = "positive"
+case = "../../../cases/modules/rules/rule_pack_two_places.cml"
+args = ["${case}", "std::nop"]
+expect_exit = 0
+expect_no_diagnostics = true
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
 name = "rules.pack_inner_call_runs"
 desc = "A pack written in a call that is an operand of the rule's head reads that call's own argument list (`graph.cn.md` 3.1): `bump_call` is a law over `h(...xs) + 1` and `h` is a function parameter of the pack `...P`, so the run is `h`'s arguments -- none in `zero()`, one in `one(5)` and three in `three(1, 2, 3)` -- and the one law makes a zero-, one- and three-member instance of the pack. Each `+ 1` is rewritten to `+ 2` beside its call, so the program prints `6 7 8` and reports three rewrites. The pack is not written in the `+`, so the head's commutativity is no obstacle."
 case = "../../../cases/modules/rules/rule_pack_inner_call_target.cml"

@@ -663,7 +663,7 @@ sidecar_pack_read() {
     SIDECAR_SIZE_KIB="$size"
 }
 
-# usage [work-root]: the four space holders a lane can act on, in MiB, read from the size records. The
+# usage [work-root]: the space holders a lane can act on, in MiB, read from the size records. The
 # readings and tmp categories are the work root's; the retained category is the slot directory's
 # sibling; the slot labels are the tags a live build does not use (the active latest/debug/sanitize tags
 # are not counted here). The retained records live inside each install and buildtree; a missing one
@@ -674,9 +674,16 @@ sidecar_pack_read() {
 # (the pack the cap now makes; the cap counts it too); an old whole-run pack is measured with du -sk.
 # A dot-named top-level entry (`.removing-<run>`, a directory the cap renamed away before removing it)
 # is not a reading and is not counted; neither is a `.partial` pack (not a `*.tar.gz`).
+#
+# What is a symbolic link is not on the home disk: a reading pack or run temporary item moved to the
+# mechanical cold store is a link here and its bytes are there. Those entries are counted in their
+# own `cold_MB`, by their size record when one is beside them and otherwise by du -skL (following the
+# link); they are NOT counted in readings_MB or tmp_MB, and this loop never writes a record beside a
+# link. The numbers therefore still say how much the home disk holds, and the band still sees how
+# much the cold store holds.
 # The output is one line of key=MiB pairs, which the oversight band reads.
 usage() {
-    local workroot="${1:-$HOME/camel-work}" root out p name size retained_kib=0 readings_kib=0 labels_kib=0 tmp_kib=0 free_mb
+    local workroot="${1:-$HOME/camel-work}" root out p name size retained_kib=0 readings_kib=0 labels_kib=0 tmp_kib=0 cold_kib=0 free_mb
     workroot=${workroot%/}
     root=$(retained_root)
     if [ -d "$root" ]; then
@@ -710,6 +717,16 @@ usage() {
             fi
             readings_kib=$((readings_kib + size))
         done < <(find "$workroot/.readings" -mindepth 1 -maxdepth 1 -type f -name '*.tar.gz' ! -name '.*' -print0 2>/dev/null)
+        # A pack moved to the cold store is a symlink here: its bytes are on the mechanical disk. It
+        # counts in cold_kib, through its record when there is one and otherwise with du -skL; it is
+        # not counted in readings_kib. Nothing is written beside a link.
+        while IFS= read -r -d '' p; do
+            if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else
+                size=$(du -skL -- "$p" 2>/dev/null | awk '{print $1}')
+                case "$size" in ''|*[!0-9]*) size=0;; esac
+            fi
+            cold_kib=$((cold_kib + size))
+        done < <(find "$workroot/.readings" -mindepth 1 -maxdepth 1 -type l -name '*.tar.gz' ! -name '.*' -print0 2>/dev/null)
     fi
     for out in "$workroot"/.slots/build-*/out; do
         [ -d "$out" ] || continue
@@ -726,14 +743,24 @@ usage() {
             [ -e "$p" ] || [ -L "$p" ] || continue
             name=$(basename -- "$p")
             case "$name" in *.size) continue;; esac
+            if [ -L "$p" ]; then
+                # A run temporary item moved to the cold store: counted in cold_kib, not in tmp_kib.
+                if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else
+                    size=$(du -skL -- "$p" 2>/dev/null | awk '{print $1}')
+                    case "$size" in ''|*[!0-9]*) size=0;; esac
+                fi
+                cold_kib=$((cold_kib + size))
+                continue
+            fi
             if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else size=$(sidecar_size_kib "$p"); fi
             tmp_kib=$((tmp_kib + size))
         done
     fi
     free_mb=$(df -Pm -- "$HOME" 2>/dev/null | awk 'NR == 2 { print $4 }')
-    printf 'retained_MB=%s readings_MB=%s slots_old_MB=%s tmp_MB=%s free_MB=%s\n' \
+    printf 'retained_MB=%s readings_MB=%s slots_old_MB=%s tmp_MB=%s free_MB=%s cold_MB=%s\n' \
         "$(( (retained_kib + 1023) / 1024 ))" "$(( (readings_kib + 1023) / 1024 ))" \
-        "$(( (labels_kib + 1023) / 1024 ))" "$(( (tmp_kib + 1023) / 1024 ))" "${free_mb:-0}"
+        "$(( (labels_kib + 1023) / 1024 ))" "$(( (tmp_kib + 1023) / 1024 ))" "${free_mb:-0}" \
+        "$(( (cold_kib + 1023) / 1024 ))"
 }
 
 # retained_clean <days>: remove each retained install that was last kept more than <days> days ago and
@@ -1088,9 +1115,11 @@ st_stale_record_usage() {
 
 # A new pack (marked `packed=1` in its record) counts through that record; an old whole-run pack with
 # no mark is measured now with du -sk and nothing is written beside it, so is a legacy `.keep` copy
-# without a record, while a `.keep` copy that has one counts through it untouched.
+# without a record, while a `.keep` copy that has one counts through it untouched. A pack or run
+# temporary item that is a symlink (moved to the cold store) is not on this disk: it counts in
+# cold_MB, not in readings_MB or tmp_MB, and no record is written beside it.
 st_usage_counts_packs() {
-    local base out value ok=0 exp total
+    local base out value cold tmp ok=0 exp total
     base=$(mktemp -d "$st_dir/usage-packs.XXXXXX") || return 1
     mkdir -p "$base/work/.readings/20261201_010101_1_aaaa" || return 1
     echo x > "$base/work/.readings/20261201_010101_1_aaaa/f"
@@ -1108,18 +1137,33 @@ st_usage_counts_packs() {
     # A directory the cap renamed away before removing it is not a reading and must not be counted.
     mkdir -p "$base/work/.readings/.removing-20261201_010107_1_gggg" || return 1
     head -c 4194304 /dev/zero > "$base/work/.readings/.removing-20261201_010107_1_gggg/f" || return 1
+    # Moved to the cold store: a pack and a run temporary item that are now links to the mechanical
+    # disk. Their size records stay beside the links; they count only in cold_MB.
+    mkdir -p "$base/cold/readings" "$base/cold/tmp/20261201_010109_1_iiii" "$base/work/.tmp" || return 1
+    head -c 524288 /dev/zero > "$base/cold/readings/20261201_010108_1_hhhh.tar.gz"
+    ln -s "$base/cold/readings/20261201_010108_1_hhhh.tar.gz" "$base/work/.readings/20261201_010108_1_hhhh.tar.gz" || return 1
+    printf '512\t1700000000\tpacked=1\n' > "$base/work/.readings/20261201_010108_1_hhhh.tar.gz.size"
+    echo y > "$base/cold/tmp/20261201_010109_1_iiii/f"
+    ln -s "$base/cold/tmp/20261201_010109_1_iiii" "$base/work/.tmp/20261201_010109_1_iiii" || return 1
+    printf '256\t1700000000\n' > "$base/work/.tmp/20261201_010109_1_iiii.size"
     out=$(CAMEL_SLOT_DIR="$st_dir" bash "$0" usage "$base/work" 2>/dev/null)
     value=$(printf '%s\n' "$out" | sed -n 's/.*readings_MB=\([0-9][0-9]*\).*/\1/p')
+    cold=$(printf '%s\n' "$out" | sed -n 's/.*cold_MB=\([0-9][0-9]*\).*/\1/p')
+    tmp=$(printf '%s\n' "$out" | sed -n 's/.*tmp_MB=\([0-9][0-9]*\).*/\1/p')
     total=$(( 1024 + 256 + $(du -sk -- "$base/work/.readings/20261201_010103_1_cccc.tar.gz" | awk '{print $1}') \
         + $(du -sk -- "$base/work/.readings/20261201_010104_1_dddd.tar.gz" | awk '{print $1}') \
         + $(du -sk -- "$base/work/.readings/20261201_010105_1_eeee.keep" | awk '{print $1}') + 512 ))
     exp=$(( (total + 1023) / 1024 ))
     if [ "${value:-0}" = "$exp" ] \
+        && [ "${cold:-0}" = 1 ] \
+        && [ "${tmp:-x}" = 0 ] \
         && [ ! -f "$base/work/.readings/20261201_010103_1_cccc.tar.gz.size" ] \
         && [ "$(cat "$base/work/.readings/20261201_010104_1_dddd.tar.gz.size")" = "$(printf '999\t1700000000')" ] \
         && [ ! -f "$base/work/.readings/20261201_010105_1_eeee.keep.size" ] \
         && [ "$(cat "$base/work/.readings/20261201_010106_1_ffff.keep.size")" = "$(printf '512\t4102444800')" ] \
-        && [ "$(cut -f3 "$base/work/.readings/20261201_010102_1_bbbb.tar.gz.size")" = packed=1 ]; then ok=1; fi
+        && [ "$(cut -f3 "$base/work/.readings/20261201_010102_1_bbbb.tar.gz.size")" = packed=1 ] \
+        && [ -L "$base/work/.readings/20261201_010108_1_hhhh.tar.gz" ] \
+        && [ -L "$base/work/.tmp/20261201_010109_1_iiii" ]; then ok=1; fi
     [ "$ok" = 1 ]
 }
 

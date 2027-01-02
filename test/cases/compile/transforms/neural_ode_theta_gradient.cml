@@ -1,0 +1,85 @@
+// A fixed-shape `Theta` through the adaptive-step neural ODE: the step count is decided by the
+// error estimate, the loop is read with `last_or`, and the loss is the `array` module's `mean` of
+// the squared error. The gradient of a weight must be nonzero and must agree with a central
+// difference; a mean that carries no gradient would leave the weight at zero while the finite
+// difference is not zero.
+import { with_grad } from autodiff
+import { stop_gradient } from laws
+import { tanh, abs as tensor_abs, maximum } from tensor
+import { sqrt, pow, clamp, min, max, exp, cos, sin, abs } from math
+import { mean } from array
+
+type Solve = { t: float, y: f64[?, ?], h: float, accepted: int, rejected: int }
+
+with <field: (y: f64[?, ?]) => f64[?, ?], t1: float, rtol: float, atol: float>
+func attempt(s: Solve) => Solve {
+    let h = min(s.h, t1 - s.t)
+    let k1 = field(s.y)
+    let k2 = field(s.y + h * (0.5 * k1))
+    let k3 = field(s.y + h * (0.75 * k2))
+    let y3 = s.y + h * ((2.0 / 9.0) * k1 + (1.0 / 3.0) * k2 + (4.0 / 9.0) * k3)
+    let k4 = field(y3)
+    let y2 = s.y + h * ((7.0 / 24.0) * k1 + 0.25 * k2 + (1.0 / 3.0) * k3 + 0.125 * k4)
+    let scaled = (y3 - y2) / (atol + rtol * maximum(tensor_abs(s.y), tensor_abs(y3)))
+    let err = stop_gradient(sqrt(mean(scaled * scaled)))
+    let h_next = stop_gradient(h * clamp(0.9 * pow(err, -1.0 / 3.0), 0.2, 5.0))
+    return if err <= 1.0
+        then { t: s.t + h, y: y3, h: h_next, accepted: s.accepted + 1, rejected: s.rejected }
+        else { t: s.t,     y: s.y, h: h_next, accepted: s.accepted,    rejected: s.rejected + 1 }
+}
+
+with <field: (y: f64[?, ?]) => f64[?, ?], rtol: float = 0.000001, atol: float = 0.000001, max_steps: int = 10000>
+func odeint(y0: f64[?, ?], t0: float, t1: float) => Solve {
+    let start: Solve = { t: t0, y: y0, h: (t1 - t0) / 10.0, accepted: 0, rejected: 0 }
+    let last = (loop s = start
+                while s.t < t1 && s.accepted + s.rejected < max_steps
+                do s->attempt<field, t1, rtol, atol>)->last_or<start>
+    if last.t < t1 then fail('StepLimit', `stopped at t=${last.t}`)
+    return last
+}
+
+type Theta = { w1: f64[2, 2], b1: f64[2], w2: f64[2, 2], b2: f64[2] }
+
+with <theta: Theta>
+func mlp(y: f64[?, ?]) => f64[?, ?] {
+    return tanh(y @ theta.w1 + theta.b1) @ theta.w2 + theta.b2
+}
+
+with <theta: Theta, tol: float>
+func loss_only(y0: f64[?, ?], target: f64[?, ?]) => float {
+    let sol = odeint<mlp<theta>, rtol: tol, atol: tol>(y0, 0.0, 1.0)
+    let d = sol.y - target
+    return mean(d * d)
+}
+
+func theta0() => Theta {
+    return {
+        w1: [[0.2, -0.1], [0.3, 0.15]],
+        b1: [0.0, 0.0],
+        w2: [[0.1, 0.2], [-0.2, 0.3]],
+        b2: [0.0, 0.0]
+    }
+}
+
+func set_w1(t: Theta, v: f64) => Theta {
+    let w: f64[2, 2] = [[v, t.w1[0, 1]], [t.w1[1, 0], t.w1[1, 1]]]
+    return { w1: w, b1: t.b1, w2: t.w2, b2: t.b2 }
+}
+
+func main() sync {
+    let y0: f64[2, 2] = [[2.0, 0.0], [0.0, 2.0]]
+    let a = exp(-0.1)
+    let rot: f64[2, 2] = [[a * cos(1.5), a * sin(1.5)], [-a * sin(1.5), a * cos(1.5)]]
+    let target = y0 @ rot
+    let theta = theta0()
+    let tol = 0.000001
+    let (loss, g) = with_grad(loss_only)<theta, tol>(y0, target)
+    let w = theta.w1[0, 0]
+    let eps = 0.00001
+    let lp = loss_only<set_w1(theta, w + eps), tol>(y0, target)
+    let lm = loss_only<set_w1(theta, w - eps), tol>(y0, target)
+    let fd = (lp - lm) / (2.0 * eps)
+    let agree = abs(g.w1[0, 0] - fd) <= 0.000001 * max(1.0, abs(fd))
+    let nonzero = abs(g.w1[0, 0]) > 0.0001
+    println('neural_ode_theta loss', loss, 'gw00', g.w1[0, 0], 'fd', fd, 'agree', agree, 'nonzero', nonzero)
+}

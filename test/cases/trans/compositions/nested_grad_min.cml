@@ -20,9 +20,9 @@
 // The nest builds and both layers lift, so the wall is past them now. It has moved twice since this
 // file was written, so it is not relied on -- read on this tree, `std::nvm`:
 //
-//   [Error]: An error has occurred: transforms: transpose has no transpose for this function: the
+//   [Error]: transforms: transpose has no transpose for this function: the
 //   callee's transpose was built, but the parameter at position 3 reads a value this call does not
-//   carry.
+//   carry. (name=RuntimeDiag::TransformRefused, code=0x0400022D)
 //
 // Before that it was `split does not build this function (the value half reads the tangent of
 // parameter 0, which the forward half does not take)` (it is removed), and before that

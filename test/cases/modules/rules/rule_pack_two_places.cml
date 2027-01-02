@@ -1,0 +1,16 @@
+/**
+ * A left side that writes its pack at two places, both in calls of function parameters
+ * (`graph.cn.md` 3.1): `g(...xs)` and `h(...xs)` are no operator's call, so neither place writes
+ * the pack in a commutative operator and the rule is accepted. The first place is where the run is
+ * matched.
+ */
+
+import { rewrite } from rewrite
+
+rule two_places::<...P>(...xs: ...P, g: (...P) => int, h: (...P) => int) {
+    g(...xs) + h(...xs) => 0
+}
+
+func main() sync {
+    println(1)
+}

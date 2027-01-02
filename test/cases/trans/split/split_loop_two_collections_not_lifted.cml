@@ -6,10 +6,10 @@
 // What this case pins is where the tree stops *today*, not the cut's design:
 //
 //     READING_REFUSAL {"transform":"split","function":"jvp_of_f","cause":"forward","construct":"a loop"}
-//     error[RuntimeDiag::RuntimeError]: An error has occurred: transforms: split does not build this
-//     function (this loop is on the chain the exit reads and neither half has a value for it: the cut
-//     copies a loop where the exit reads its two components through one projection each, and here the
-//     half would have to copy a body region).
+//     [Error]: transforms: split does not build this function (this loop is on the chain the exit
+//     reads and neither half has a value for it: the cut copies a loop where the exit reads its two
+//     components through one projection each, and here the half would have to copy a body region).
+//     (name=RuntimeDiag::TransformRefused, code=0x0400022D)
 //
 // This is a limitation of the tree as it stands, not the behaviour the cut is for. The cut pairs a
 // loop's collection slots by reading them -- a value slot's element has a tangent space of its own,

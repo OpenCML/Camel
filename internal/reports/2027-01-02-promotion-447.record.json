@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 442,
-  "tip": "ca6829b5dbfbfe27ab178d9f75ad1709477b0629",
+  "promotion": 447,
+  "tip": "8e91f493c75023430ba2b93e6df3d7c712e9ee39",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/kernel/execute/camel_pass_applier.cpp (exec), src/kernel/execute/pass.cpp (exec), src/compile/src/gct/builder.cpp (shared), src/compile/src/gct/builder.h (shared), src/compile/src/gct/builder_type.cpp (shared) and 16 more changed)",
-    "note": "1863 entries of the fast layer declare more than one back end (6421 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1863,
-    "copies": 6421,
+    "why": "all (because src/compile/include/camel/compile/rule_match_table.h (shared), src/compile/src/gct/builder_type.cpp (shared), src/compile/src/gir/program.cpp (shared), src/compile/src/name_resolver.cpp (shared), src/compile/src/name_resolver.h (shared), src/compile/src/rule_match_table.cpp (shared) and 1 more changed)",
+    "note": "1878 entries of the fast layer declare more than one back end (6481 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1878,
+    "copies": 6481,
     "names": [
       "fvm",
       "inline_fvm",
@@ -119,9 +119,11 @@
       "test/plans/feat/compile/module_cache_constants.plan.toml",
       "test/plans/feat/compile/module_cache_definition_expansion.plan.toml",
       "test/plans/feat/compile/module_cache_effect_order.plan.toml",
+      "test/plans/feat/compile/module_cache_evaluated_generic.plan.toml",
       "test/plans/feat/compile/module_cache_graph_compare.plan.toml",
       "test/plans/feat/compile/module_cache_invalidation.plan.toml",
       "test/plans/feat/compile/module_cache_local_identity.plan.toml",
+      "test/plans/feat/compile/module_cache_match_shape.plan.toml",
       "test/plans/feat/compile/module_cache_nested_graphs.plan.toml",
       "test/plans/feat/compile/module_cache_output_closure.plan.toml",
       "test/plans/feat/compile/module_cache_readback.plan.toml",
@@ -133,6 +135,7 @@
       "test/plans/feat/compile/module_cache_rule_heads.plan.toml",
       "test/plans/feat/compile/module_cache_rule_identifiers.plan.toml",
       "test/plans/feat/compile/module_cache_rule_instances.plan.toml",
+      "test/plans/feat/compile/module_cache_rule_shape.plan.toml",
       "test/plans/feat/compile/module_cache_rule_tag.plan.toml",
       "test/plans/feat/compile/module_cache_same_name.plan.toml",
       "test/plans/feat/compile/module_cache_same_name_match.plan.toml",
@@ -175,6 +178,7 @@
       "test/plans/feat/compile/rest_params.plan.toml",
       "test/plans/feat/compile/return_after.plan.toml",
       "test/plans/feat/compile/return_type.plan.toml",
+      "test/plans/feat/compile/rule_match_namespaces.plan.toml",
       "test/plans/feat/compile/rules_angle_args.plan.toml",
       "test/plans/feat/compile/rulesets.plan.toml",
       "test/plans/feat/compile/run_pass.plan.toml",
@@ -543,6 +547,13 @@
       "test/plans/feat/runtime/stream_recipe_program.plan.toml",
       "test/plans/feat/runtime/timed.plan.toml",
       "test/plans/feat/runtime/write_fault_read.plan.toml",
+      "test/plans/feat/showcase_c1.plan.toml",
+      "test/plans/feat/showcase_c2.plan.toml",
+      "test/plans/feat/showcase_c6.plan.toml",
+      "test/plans/feat/showcase_d4.plan.toml",
+      "test/plans/feat/showcase_d5.plan.toml",
+      "test/plans/feat/showcase_i2.plan.toml",
+      "test/plans/feat/showcase_s1.plan.toml",
       "test/plans/feat/tools/argv.plan.toml",
       "test/plans/feat/tools/arrangeable.plan.toml",
       "test/plans/feat/tools/arrangeable_families.plan.toml",
@@ -599,14 +610,14 @@
       "test/plans/regress/timed_callback_resources.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 570,
-    "hash": "81c7524c327bb96128bc2766afd136a9325e100c4be645b74ead4be446dfece9"
+    "count": 581,
+    "hash": "61d81e13e02b6d962b8e0bac0825f645120d88bb50d66de2a1bd349c9b40f17c"
   },
   "jobs": 16,
-  "measured_at": "2027-01-02T03:51:48.698Z",
+  "measured_at": "2027-01-02T10:22:12.361Z",
   "readings": {
-    "total": 11642,
-    "pass": 11546,
+    "total": 11716,
+    "pass": 11620,
     "fail": 14,
     "red": 14,
     "not_run": 0,
@@ -637,7 +648,7 @@
     ]
   },
   "comparison": {
-    "against": "2027-01-02-promotion-440-reds.tsv",
+    "against": "2027-01-02-promotion-445-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -658,7 +669,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2027-01-02-promotion-442-reds.tsv"
+    "red_names_file": "internal/reports/2027-01-02-promotion-447-reds.tsv"
   },
   "gpu": {
     "read": true,
@@ -666,7 +677,7 @@
     "not_run": [],
     "total": 212,
     "skipped": 12,
-    "against": 440,
+    "against": 445,
     "new_reds": [],
     "no_longer_red": []
   },
@@ -679,30 +690,24 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "renamed_cases": [
-    "modules.graph_function/graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses -> modules.graph_function/graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses.fvm, modules.graph_function/graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses.jit, modules.graph_function/graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses.nvm, modules.graph_function/graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses.prl",
-    "modules.graph_inline/a_call_through_a_value_reaches_what_its_type_declares -> modules.graph_inline/a_call_through_a_value_reaches_what_its_type_declares.fvm, modules.graph_inline/a_call_through_a_value_reaches_what_its_type_declares.jit, modules.graph_inline/a_call_through_a_value_reaches_what_its_type_declares.nvm, modules.graph_inline/a_call_through_a_value_reaches_what_its_type_declares.prl",
-    "opt.commit_checks/commit_checks.camel_pass_asked_by_the_build -> opt.commit_checks/commit_checks.camel_pass_is_asked_in_every_build",
-    "opt.commit_checks/commit_checks.camel_pass_is_asked_when_the_build_asks -> opt.commit_checks/commit_checks.camel_pass_is_asked_in_every_build"
-  ],
   "compile": {
     "config": "Release",
     "exit": 0,
-    "seconds": 226
+    "seconds": 173
   },
-  "red_table": "internal/reports/2027-01-02-promotion-442-reds.tsv",
+  "red_table": "internal/reports/2027-01-02-promotion-447-reds.tsv",
   "red_table_rows": 14,
-  "durations_file": "internal/reports/2027-01-02-promotion-442-durations.tsv",
-  "durations_on": "record/promotion-442-ca6829b5dbfb",
-  "next_promotion_compares_against": "internal/reports/2027-01-02-promotion-442-reds.tsv",
-  "cards_read_at": "ca6829b5dbfbfe27ab178d9f75ad1709477b0629",
+  "durations_file": "internal/reports/2027-01-02-promotion-447-durations.tsv",
+  "durations_on": "record/promotion-447-8e91f493c750",
+  "next_promotion_compares_against": "internal/reports/2027-01-02-promotion-447-reds.tsv",
+  "cards_read_at": "8e91f493c75023430ba2b93e6df3d7c712e9ee39",
   "cards_at_publish": {
-    "read_at": "ca6829b5dbfbfe27ab178d9f75ad1709477b0629",
+    "read_at": "8e91f493c75023430ba2b93e6df3d7c712e9ee39",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "478c55c12e8fc2fb8e5d10498f47f1f03581ae55",
-  "pushed_develop_sha": "ca6829b5dbfbfe27ab178d9f75ad1709477b0629",
+  "develop_before": "61a2b1651779bbc9c55708425d39d32e60f33ab5",
+  "pushed_develop_sha": "8e91f493c75023430ba2b93e6df3d7c712e9ee39",
   "published_by": "promote.mjs start --publish, after the measurement"
 }

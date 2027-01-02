@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-403 diagnostics: 377 errors, 26 warnings. 16 carry a machine-applicable edit, 387 say why they carry none.
+404 diagnostics: 378 errors, 26 warnings. 16 carry a machine-applicable edit, 388 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -417,6 +417,7 @@ prints one entry.
 | `0x0400022A` | [RuntimeDiag::RangeWithoutEnd](#rangewithoutend) | Error | no |
 | `0x0400022B` | [RuntimeDiag::SeveralWritings](#severalwritings) | Error | no |
 | `0x0400022C` | [RuntimeDiag::AtomicNested](#atomicnested) | Error | no |
+| `0x0400022D` | [RuntimeDiag::TransformRefused](#transformrefused) | Error | no |
 | `0x0410000F` | [RuntimeDiag::PassesNeverRun](#passesneverrun) | Warn | no |
 | `0x04100015` | [RuntimeDiag::ConstantExpressionFaults](#constantexpressionfaults) | Warn | no |
 | `0x04100016` | [RuntimeDiag::TranslationLinksRuntime](#translationlinksruntime) | Warn | no |
@@ -14005,6 +14006,65 @@ func main() sync {
         f(a)
     }
     println(state::get(a))
+}
+```
+
+### TransformRefused
+
+`0x0400022D` · Error · `RuntimeDiag::TransformRefused`
+
+**Fix**
+
+None: runtime: the transform refuses while the program runs, so there is no text to rewrite; the message names the construct and the reason
+
+**Message**
+
+```text
+{0}
+```
+
+**Help**
+
+```text
+A transform refused to build the graph it was asked for: the message names the transform, the construct it stopped at and the reason. The refusal is a registered diagnostic and not a fault a program may carry on after: the run stops where the transform refuses, and no later statement, loop or `try` block sees a value the transform never built (design principles 12.1; docs/design/transforms/README.cn.md 3). Write the function so the refused construct has a rule, or keep it out of the function the transform is given.
+```
+
+**Example** (`test/cases/compile/transforms/jvp_with_call_unruled_rule.cml`, run as `camel test/cases/compile/transforms/jvp_with_call_unruled_rule.cml std::fvm`)
+
+```camel
+// The smallest program whose forward lift reaches an operator the rule set has no forward rule
+// for through a `with` function called with a value that moves, and whose lifted closure is then
+// called from a loop: `lookup<m>(window)` is a call through the function value `lookup` closed
+// over the with argument `m`, and `take(m, window)` is the operator inside `lookup` that the
+// forward rule set cannot answer -- its rule takes `(float[...], int[])` while the call gives it
+// an `int[...]` window. `vjp(loss)` builds the derivative once, before the loop, and the loop
+// calls it; the build refuses at `take`, and the refusal is the registered diagnostic
+// `RuntimeDiag::TransformRefused`, which the run stops on where it is raised. The program must
+// end there, on that diagnostic, not run the loop with a call to a closure the lift never wrote.
+import rulesets.jvp
+import { numel, sum, take } from tensor
+import { vjp } from vjp
+
+with <m: float[...]>
+func lookup(window: int[...]) => float {
+    return sum(take(m, window))
+}
+
+func loss(m: float[...], window: int[...]) => float {
+    return lookup<m>(window)
+}
+
+func main() sync {
+    let table = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
+    let window = [1] as int[1]
+    let differentiate = vjp(loss)
+    let (total, final) = (loop total = 0.0, step = 0 while step < 2 do {
+        let (value, pullback) = differentiate(table, window)
+        let gradient = pullback(1.0).0
+        (total + value + numel(gradient) as float, step + 1)
+    })->last
+    `total={:.6f}`->format<total>->println
+    let _ = final
 }
 ```
 

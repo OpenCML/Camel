@@ -6,10 +6,11 @@
 # that walks one space and collects its rounds answers the transpose of the row-wise `map` of the
 # same function: `[n, 3]`, row `i` the function of `xs[i]`. A round whose result is an array or a
 # struct is two repetitions -- the batch's rows outside, the source's rounds inside -- and its
-# values are read row by row; it too equals the row-wise `map`. The refusals below name the loop
+# values are read row by row; it too equals the row-wise `map`. Most refusals below name the loop
 # and the condition of the lift that failed, before the walk; the `not_contains` fields keep the
-# walk's fallback sentences out. A refusal is raised before a back end is chosen, so one back end
-# answers it; the lifts run on all four.
+# walk's fallback sentences out. One case (a write after a lifted loop) is refused by the walk
+# itself, which has no law for the write's operator and names it. A refusal is raised before a back
+# end is chosen, so one back end answers it; the lifts run on all four.
 
 [defaults]
 kind = "behavior"
@@ -30,6 +31,17 @@ name = "vmap_loop_to_each.keep"
 desc = "A comprehension with a condition that reads the round's element keeps the same rounds for every row; the batched value is `[4, 2]` and equals the row-wise `map` of the same function (`maxdiff 0.0`), on all four backends."
 case = "../../../cases/compile/transforms/vmap_loop_to_each_keep.cml"
 expect_stdout_contains = ["rows 4x2", "maxdiff 0.0"]
+
+[[tests]]
+name = "vmap_loop_to_each.write_after"
+desc = "A write to the array a collecting loop reads follows the loop, and the written element is read after it. The loop is lifted to an EACH and the write keeps its place after it; the batched walk then names the one thing it has no law for, the write's operator, rather than the graph being refused for a gate with no wait."
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+case = "../../../cases/compile/transforms/vmap_loop_to_each_write_after.cml"
+backends = ["nvm"]
+expect_output_contains = ["transforms: vmap has no rule for `std:op/set_index`", "the operator's own name says no key (no rule is written for a call of it)", "\"uri\":\"std:op/set_index\""]
+expect_output_not_contains = ["internal error", "GATE", "no sync predecessor", "std:op/ltof"]
 
 [[tests]]
 name = "vmap_loop_refuses.space"

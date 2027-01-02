@@ -14,15 +14,21 @@ The script is the single source of every number in README/RESULTS.md:
 
 Profiles:
 
+  tiny      synthetic 64/32, 2 steps, batch 16 -- the fast plan's data, Camel only
   small     synthetic 1000/200, 200 steps, batch 50 -- the `slow` test tier
   standard  MNIST when available (10000/2000), 1000 steps, batch 100 -- the reported run
   full      60000/10000, 3000 steps, batch 128
+
+`--camel-only --backend <pass>` runs just the Camel program on the chosen back end and prints
+its output, without preparing a PyTorch run: that is how the fast plan pins the example on the
+four back ends without importing torch.
 
 Examples:
 
   python compare.py --profile small
   python compare.py --profile standard --mnist .cache/mnist/mnist.npz
   python compare.py --profile standard --source synthetic --steps 300
+  python compare.py --profile tiny --camel-only --backend std::nvm
 """
 
 from __future__ import annotations
@@ -58,6 +64,7 @@ TOL_VAL_LOSS = 1.0e-2       # relative; the final validation loss
 TOL_VAL_ACC = 1.0e-2        # absolute; the final validation accuracy (one percentage point)
 
 PROFILES = {
+    "tiny": dict(train=64, val=32, steps=2, batch=16, log_every=1, source="synthetic"),
     "small": dict(train=1000, val=200, steps=200, batch=50, log_every=20, source="synthetic"),
     "standard": dict(train=10000, val=2000, steps=1000, batch=100, log_every=100, source="auto"),
     "full": dict(train=60000, val=10000, steps=3000, batch=128, log_every=100, source="auto"),
@@ -129,7 +136,7 @@ def run_command(command: list[str], env: dict[str, str], timeout: float | None =
     }
 
 
-def prepare_data(args, data: Path, epochs: int) -> dict:
+def prepare_data(args, data: Path, epochs: int, quiet: bool = False) -> dict:
     command = [
         python_executable(),
         str(MAKE_DATA),
@@ -153,7 +160,8 @@ def prepare_data(args, data: Path, epochs: int) -> dict:
         sys.stderr.write(result["stdout"] + result["stderr"])
         raise SystemExit("make_data.py failed")
     manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
-    sys.stdout.write(result["stdout"])
+    if not quiet:
+        sys.stdout.write(result["stdout"])
     return manifest
 
 
@@ -583,6 +591,10 @@ def main() -> int:
     parser.add_argument("--reuse-data", action="store_true", help="keep an existing data directory")
     parser.add_argument("--results", default=None, help="where to write RESULTS.md")
     parser.add_argument("--skip-compile-time", action="store_true")
+    parser.add_argument("--camel-only", action="store_true",
+                        help="run only the Camel program and print its output; no PyTorch counterpart")
+    parser.add_argument("--backend", default="std::nvm",
+                        help="the scheduling pass for the Camel run in --camel-only mode")
     args = parser.parse_args()
 
     profile = PROFILES[args.profile]
@@ -610,6 +622,13 @@ def main() -> int:
         f"c2 compare: profile={args.profile} train={args.train} val={args.val} "
         f"steps={args.steps} batch={args.batch} lr={args.lr} threads={args.threads}\n"
     )
+
+    if args.camel_only:
+        prepare_data(args, data, epochs, quiet=True)
+        camel_run = run_command(camel_arg_command(camel, data, args, [args.backend]), camel_env())
+        sys.stdout.write(camel_run["stdout"])
+        sys.stderr.write(camel_run["stderr"])
+        return 1 if camel_run["exit"] != 0 else 0
 
     if args.reuse_data and (data / "manifest.json").is_file():
         manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))

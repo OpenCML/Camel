@@ -720,17 +720,37 @@
             "plans": ["feat/modules/naive_in_expert_out.plan.toml"]
         },
         {
-            "comment": "The MCTS showcase: showcase/d4-mcts/search.cml is pinned by a fast plan (the whole standard output of four searches on four back ends, the properties that move if the search is wrong, and three refusals), so an edit to the example runs it. The directory's perf case (compare.py, the Camel/Python comparison) stays where the perf layer keeps it, unselectable by an ordinary change; the other showcase directories remain on the rule-less allowlist, which is why `showcase/` is still listed there.",
+            "comment": "The linear and logistic regression showcase: showcase/c1-linear-logistic/train.cml is pinned by a fast plan (both problems, two steps on tiny deterministic data, the config, the falling loss and the trained reading on the four back ends), and the numbers are compared with the PyTorch counterpart by the slow perf case (compare.py), which stays where the perf layer keeps it; an edit to the example runs the fast plan. Directories without a rule and the shared compare helper stay on the rule-less allowlist, which is why `showcase/` is still listed there.",
+            "paths": ["showcase/c1-linear-logistic/"],
+            "plans": ["feat/showcase_c1.plan.toml"]
+        },
+        {
+            "comment": "The MLP showcase: showcase/c2-mlp-mnist/train.cml is pinned by a fast plan (two steps of Adam on tiny deterministic data, the config, the falling loss, the trained reading and the checkpoint round trip on the four back ends), and the numbers are compared with the PyTorch counterpart by the slow perf cases (compare.py), which stay where the perf layer keeps them; an edit to the example runs the fast plan. Directories without a rule and the shared compare helper stay on the rule-less allowlist, which is why `showcase/` is still listed there.",
+            "paths": ["showcase/c2-mlp-mnist/"],
+            "plans": ["feat/showcase_c2.plan.toml"]
+        },
+        {
+            "comment": "The VAE showcase: showcase/c6-vae/train.cml is pinned by a fast plan (two steps of Adam on tiny deterministic data, the keyed epsilons drawn from the seed, the config, the falling loss and the trained reading on the four back ends), and the numbers are compared with the PyTorch counterpart by the slow perf cases (compare.py), which stay where the perf layer keeps them; an edit to the example runs the fast plan. Directories without a rule and the shared compare helper stay on the rule-less allowlist, which is why `showcase/` is still listed there.",
+            "paths": ["showcase/c6-vae/"],
+            "plans": ["feat/showcase_c6.plan.toml"]
+        },
+        {
+            "comment": "The MCTS showcase: showcase/d4-mcts/search.cml is pinned by a fast plan (search.small, the whole standard output of a 200-playout search on the four back ends, the self-play curve, and three refusals; the four long searches are the plan's slow entries, on the same four back ends), so an edit to the example runs it. The directory's perf case (compare.py, the Camel/Python comparison) stays where the perf layer keeps it, unselectable by an ordinary change; directories without a rule and the shared compare helper stay on the rule-less allowlist, which is why `showcase/` is still listed there.",
             "paths": ["showcase/d4-mcts/"],
             "plans": ["feat/showcase_d4.plan.toml"]
         },
         {
-            "comment": "The diffusion training step (I2's CPU precursor): showcase/i2-diffusion-step/step.cml is pinned by a fast plan (the whole standard output of three DDPM steps at a stated seed, on the default back end and std::prl, plus the property that the loss falls), so an edit to the example runs it. The other showcase directories remain on the rule-less allowlist, which is why `showcase/` is still listed there.",
+            "comment": "The Tree-LSTM showcase: showcase/d5-tree-lstm/train.cml is pinned by a fast plan (two steps of Adam on tiny deterministic trees, the word-id leaves, the config, the falling loss and the trained accuracy on the four back ends), and the numbers are compared with the PyTorch counterpart by the slow perf cases (compare.py), which stay where the perf layer keeps them; an edit to the example runs the fast plan. Directories without a rule and the shared compare helper stay on the rule-less allowlist, which is why `showcase/` is still listed there.",
+            "paths": ["showcase/d5-tree-lstm/"],
+            "plans": ["feat/showcase_d5.plan.toml"]
+        },
+        {
+            "comment": "The diffusion training step (I2's CPU precursor): showcase/i2-diffusion-step/step.cml is pinned by a fast plan (the whole standard output of two DDPM steps at a stated seed on the four back ends, plus the property that the loss falls) and by slow entries that pin the three-step curve on the default back end and std::prl; the GPU probe is the plan's milestone entry. An edit to the example runs the plan. Directories without a rule and the shared compare helper stay on the rule-less allowlist, which is why `showcase/` is still listed there.",
             "paths": ["showcase/i2-diffusion-step/"],
             "plans": ["feat/showcase_i2.plan.toml"]
         },
         {
-            "comment": "The stream showcase: showcase/s1-stream-fib/fib.cml is pinned by a fast plan (the whole standard output -- the ten Fibonacci numbers below 50 and their sum, 88 -- on the default back end and std::prl, plus the properties that the sequence is Fibonacci and that the total is the sum of the elements), so an edit to the example runs it. The other showcase directories remain on the rule-less allowlist, which is why `showcase/` is still listed there.",
+            "comment": "The stream showcase: showcase/s1-stream-fib/fib.cml is pinned by a fast plan (the whole standard output -- the ten Fibonacci numbers below 50 and their sum, 88 -- on the four back ends, which must print the same numbers), so an edit to the example runs it. Directories without a rule and the shared compare helper stay on the rule-less allowlist, which is why `showcase/` is still listed there.",
             "paths": ["showcase/s1-stream-fib/"],
             "plans": ["feat/showcase_s1.plan.toml"]
         },

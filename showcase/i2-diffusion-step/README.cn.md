@@ -93,18 +93,22 @@ $ camel showcase/i2-diffusion-step/step.cml --arg seed=7 --arg steps=3 --arg lr=
 在 GPU 上运行，程序打印设备的答案与主机在同一批数值上相差多少：
 
 ```
-$ camel showcase/i2-diffusion-step/step_gpu.cml --devices 5
+$ camel showcase/i2-diffusion-step/step_gpu.cml --devices 0
 i2gpu device=NVIDIA GeForce RTX 3090 (sm_86)
-i2gpu gap=0.0
+i2gpu gap=9.299583e-11
 ```
 
-`gap` 是逐元素平方差之和，设备与主机完全一致时它正好是 0。这是设备运行唯一能做出、又不必钉住某台机器的
-断言：不断言时长、不断言序号、不断言设备名。
+`gap` 是逐元素平方差之和。它不是 0，也不承诺是 0：设备的 `matmul` 是一条按 k 递增的 `fmaf` 链，
+主机的则是带面板累加器的分块 GEMM，同样的乘积换一个求和顺序、换一种融合，舍入就不同。这一步有两次
+float32 矩阵乘——16 项的一次喂给 8 项的一次，输入和权重都在 [0, 1) 内——一个输出最多能差约 `5e-4`
+（`u = 2^-24` 对这些点积长度给出的界），64 个平方差之和最多 `64 * (5e-4)^2 = 1.6e-5`。上面这次
+运行读到 `9.3e-11`；真正的错误——丢了 `relu`、权重用错、顺序写反——会超出这个界几个数量级。断言的是
+两者在 float32 舍入之内一致（`gap <= 1.6e-5`）；时长、序号、设备名都不在断言里：那些是机器的事。
 
 CPU 版是让这个读数有意义的前提：读数没被钉住的训练步，分不清设备的算术和它自己的 bug；所以主机版先写，
 并且一直留作对照。
 
-**序号是机器的事。** `--devices 5` 指的是写这份文档那台机器上一张空闲的卡；只有一张空闲卡的机器上就不写它。
+**序号是机器的事。** `--devices 0` 指的是上面那次运行看见的卡；只有一张空闲卡的机器上就不写它。
 `nvidia-smi` 会说哪张空闲——被别的进程占着的卡会 `CUDA_ERROR_OUT_OF_MEMORY`，那是环境，不是示例。
 
 **用例不写设备号**，这一点和上面的命令不同，而且是故意的：计划条目设 `cuda_free_device = true` 并传
@@ -122,4 +126,5 @@ showcase/i2-diffusion-step/
   README.cn.md               本文件
 ```
 
-跑它的计划：`test/plans/feat/showcase_i2.plan.toml`——默认后端与 `std::prl` 两档，打印同样的数。
+跑它的计划：`test/plans/feat/showcase_i2.plan.toml`——快层在四后端上跑两步（都打印同样的数），慢层在
+默认后端与 `std::prl` 上钉三步曲线。

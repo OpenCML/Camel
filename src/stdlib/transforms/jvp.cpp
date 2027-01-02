@@ -48,9 +48,9 @@
 #include "camel/core/type/resolver.h"
 
 #include "camel/runtime/draft.h"
-#include "camel/runtime/draft_clone.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/graph_session.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/type.h"
@@ -486,15 +486,15 @@ bool holdsADifferentiable(Type *type) {
 
 namespace {
 
-/// What a lift hands on to the lifts it starts: the group the members live in, the callee graphs
+/// What a lift hands on to the lifts it starts: the session the members live in, the callee graphs
 /// already lifted, so that a function called twice is lifted once (key: the original graph's id),
 /// and the ruleset family every question of the lift is filed in.
 struct LiftState : WalkState {
     LiftState(
         const camel::core::context::context_ptr_t &contextOf,
-        camel::runtime::GraphDraftGroup &groupOf, std::ostream &stream,
+        camel::runtime::GraphBuildSession &sessionOf, std::ostream &stream,
         const camel::core::RuleFamily &familyOf)
-        : WalkState{contextOf, groupOf, stream, {}, {}, {}, {}, familyOf} {}
+        : WalkState{contextOf, sessionOf, stream, {}, {}, {}, {}, familyOf} {}
     /// The stub of each function declared with `#vjp(rule)` this build lifted a call of, keyed by
     /// the original graph's id (`reverseStubOf`).
     std::unordered_map<uint32_t, camel::runtime::GraphId> reverseStubs;
@@ -764,20 +764,19 @@ bool boundaryLayerNeeded(const camel::runtime::GCGraph &function) {
 /// The boundary layer of `jvp(f)` (nested-transforms 2.5): a graph typed `Jvp<F>` whose value
 /// places are the source's own, so a source program calls it with the values it holds. Each
 /// function argument is lifted once at the entry (`jvp` of the port, typed the lifted closure the
-/// lifted code's value place names), and the lifted graph `member` -- a member of the same group --
+/// lifted code's value place names), and the lifted graph `member` -- a member of the same build --
 /// is called with the lifted values and the tangents; the layer answers that call's answer. The
 /// layer is the one place a function is lifted on its way into lifted code: lifted code passes
 /// lifted closures directly and has no judgement about a value it is handed.
 camel::runtime::GraphId buildBoundaryLayer(
-    camel::runtime::GraphDraftGroup &group, const camel::runtime::GCGraph &function,
+    camel::runtime::GraphBuildSession &session, const camel::runtime::GCGraph &function,
     camel::runtime::GraphId member, std::string_view name) {
     FunctionType *const sourceType   = function.funcType();
     FunctionType *const boundaryType = jvpBoundarySignature(sourceType);
     FunctionType *const liftedType   = liftSignature(sourceType);
     const std::string layerName      = "jvp_boundary_of_" + std::string(name);
-    const camel::runtime::GraphId layer =
-        group.reserve(layerName, layerName, function.nameComesFromSource());
-    auto &draft = group.transaction(layer).edit();
+    const camel::runtime::GraphId layer = session.declare(layerName, nullptr);
+    auto &draft                         = session.create(layer).edit();
     draft.setFuncType(boundaryType);
     draft.setDeclarationFacts(function.declarationFacts());
     const size_t places = liftedType->normTypesCount() / 2;
@@ -853,7 +852,7 @@ bool closureLayerNeeded(const camel::runtime::GCGraph &function, uint32_t moving
 /// (nested-transforms 2.5). The lifted form (`boundary` false) is the lifted self a lifted value
 /// place names: its closure is that lifted closure's layout and travels as it stands.
 camel::runtime::GraphId buildClosureLayer(
-    camel::runtime::GraphDraftGroup &group, const camel::runtime::GCGraph &function,
+    camel::runtime::GraphBuildSession &session, const camel::runtime::GCGraph &function,
     camel::runtime::GraphId member, std::string_view name, bool boundary, uint32_t movingWith) {
     FunctionType *const sourceType = function.funcType();
     FunctionType *const liftedType = liftSignature(sourceType, movingWith);
@@ -864,9 +863,8 @@ camel::runtime::GraphId buildClosureLayer(
     const bool capturesMove = (movingWith & kMovingCaptures) != 0;
     const std::string layerName =
         std::string(boundary ? "jvp_boundary_of_" : "jvp_closure_of_") + std::string(name);
-    const camel::runtime::GraphId layer =
-        group.reserve(layerName, layerName, function.nameComesFromSource());
-    auto &draft = group.transaction(layer).edit();
+    const camel::runtime::GraphId layer = session.declare(layerName, nullptr);
+    auto &draft                         = session.create(layer).edit();
     draft.setFuncType(answerType);
     draft.setDeclarationFacts(function.declarationFacts());
     const std::vector<gc_node_ref_t> captures =
@@ -996,10 +994,10 @@ bool answerClosureMoves(const rt::GCGraph &function);
 } // namespace
 
 /// The build itself, for a caller that has already decided which program the lift's graphs go into:
-/// the draft group's. `group` is where the lifted graphs are written and the program its graphs
-/// belong to (`group.program()`), and `family` is the rule set whose laws the lift asks.
-JvpGraph buildJvpGraphInGroup(
-    const camel::core::context::context_ptr_t &context, camel::runtime::GraphDraftGroup &group,
+/// the session's. `session` is where the lifted graphs are made and the program its graphs belong
+/// to (`session.program()`), and `family` is the rule set whose laws the lift asks.
+JvpGraph buildJvpGraphInSession(
+    const camel::core::context::context_ptr_t &context, camel::runtime::GraphBuildSession &session,
     const camel::runtime::GCGraph &function, std::string_view name, camel::runtime::GraphId self,
     std::ostream &os, uint32_t movingWith, const camel::core::RuleFamily &family,
     const ::Function *closure = nullptr, bool boundary = false) {
@@ -1012,7 +1010,7 @@ JvpGraph buildJvpGraphInGroup(
     // its rounds reach the cut as the final state, which the lift's loop-value rule reads.
     if (const auto named = firstNamedRefusal(
             function,
-            group.program(),
+            session.program(),
             &context->factsStore(),
             StreamQuestion::Derivative);
         named.has_value()) {
@@ -1030,10 +1028,7 @@ JvpGraph buildJvpGraphInGroup(
         noteRefusal(RefusalReading("jvp", name, RefusalCause::Signature));
         return JvpGraph{};
     }
-    const GraphId member = group.reserve(
-        "jvp_of_" + std::string(name),
-        "jvp_of_" + std::string(name),
-        function.nameComesFromSource());
+    const GraphId member = session.declare("jvp_of_" + std::string(name), nullptr);
     // The lifted graph runs the source's code -- it answers the primal alongside the tangent -- so
     // it carries the source's body tags: placement is a fact of the body region
     // (`#on(tiles::gpu(0))` written on the function, which the back end reads from region 0), and a
@@ -1045,7 +1040,7 @@ JvpGraph buildJvpGraphInGroup(
     // body into device blocks.
     const camel::core::attr::AttrSetId bodyTags =
         function.region(0) != nullptr ? function.region(0)->attrs : camel::core::attr::kNoAttrs;
-    LiftState state(context, group, os, family);
+    LiftState state(context, session, os, family);
     JvpGraph refusal;
     // The graph being lifted is the one its own calls name: filed under its key before the body is
     // read, so a call of the function inside it is a call of this member and not a second lift.
@@ -1075,26 +1070,26 @@ JvpGraph buildJvpGraphInGroup(
     // The lift's region 0 exists now that its body is built, so the body tags recorded above are
     // written where the back end reads them (see the hand-over at the reservation).
     if (bodyTags != camel::core::attr::kNoAttrs) {
-        group.transaction(member).edit().setRegionAttrs(0, bodyTags);
+        session.create(member).edit().setRegionAttrs(0, bodyTags);
     }
     // The count the "one graph per callee" rule is read from: the callee graphs this lift made, in
     // the order they were first called. A function called twice is one entry.
     os << "REINTERP jvp callees=" << (state.callees.size() - (filedSelf ? 1 : 0)) << '\n';
     // A boundary `jvp(f)` of a function with a function parameter answers a layer that lifts each
-    // function argument once; the lifted graph stays a member of this group, and the layer calls
+    // function argument once; the lifted graph stays a member of this build, and the layer calls
     // it. A closure whose captures carry function values (or move) answers a layer of the same
     // kind closed over the source closure: it lifts the closure's function values once on the way
     // in and binds the lifted graph over the lifted captures.
     const GraphId answer =
         boundary && boundaryLayerNeeded(function)
-            ? buildBoundaryLayer(group, function, member, name)
+            ? buildBoundaryLayer(session, function, member, name)
             : (closureLayerNeeded(function, movingWith)
-                   ? buildClosureLayer(group, function, member, name, boundary, movingWith)
+                   ? buildClosureLayer(session, function, member, name, boundary, movingWith)
                    : member);
-    group.encode();
-    const auto *made = group.encoded(answer);
+    session.commit();
+    const auto *made = session.graph(answer);
     return JvpGraph{
-        camel::runtime::ProgramHold(*context, group.program()),
+        camel::runtime::ProgramHold(*context, session.program()),
         const_cast<camel::runtime::GCGraph *>(made),
         WalkStop{}};
 }
@@ -1250,11 +1245,9 @@ std::optional<GraphId> reverseStubOf(
     if (stubType == nullptr) {
         return refuseWith("the stub has no lifted signature");
     }
-    const GraphId stub = state.group.reserve(
-        "vjp_stub_of_" + std::string(callee.name()),
-        "vjp_stub_of_" + std::string(callee.name()),
-        callee.nameComesFromSource());
-    auto &draft = state.group.transaction(stub).edit();
+    const GraphId stub =
+        state.session.declare("vjp_stub_of_" + std::string(callee.name()), nullptr);
+    auto &draft = state.session.create(stub).edit();
     draft.setFuncType(stubType);
     for (size_t i = 0; i < stubType->normTypesCount(); ++i) {
         Type *const type = stubType->normTypeAt(i);
@@ -1310,7 +1303,7 @@ bool liftDeclaredReverse(
     }
     FunctionType *signature  = liftSignature(function.funcType());
     const LiftedShape answer = liftedShapeOf(function.funcType()->exitType());
-    rt::GraphTransaction &transaction = state.group.transaction(member);
+    rt::GraphTransaction &transaction = state.session.create(member);
     auto &draft                       = transaction.edit();
     draft.setFuncType(signature);
     std::vector<gc_node_ref_t> ports;
@@ -1332,7 +1325,7 @@ bool liftDeclaredReverse(
     draft.setNormInputs(direction, ports);
     draft.addDependency(*stub);
     const std::array<gc_node_ref_t, 2> halves{value, direction};
-    const gc_node_ref_t pair = fillTuple(transaction, answer.type, halves);
+    const gc_node_ref_t pair = fillTuple(draft, answer.type, halves);
     draft.setExitNode(pair);
     draft.setOutputNode(pair);
     draft.setReturnNode(pair, rt::GCReturnKind::Self);
@@ -1387,7 +1380,7 @@ struct JvpLift {
     /// closed over is rebuilt from them in this graph. Null for every other lift.
     const FlattenedClosure *flatten = nullptr;
     /// The program this graph's references resolve in: where its own references resolve. The build
-    /// one (the rule family) is the group's program; the two differ for the lift of a captured
+    /// one (the rule family) is the session's program; the two differ for the lift of a captured
     /// function value code, which the run time built in another program: the value that code
     /// belongs to names it.
     const camel::runtime::Program *programOfGraph() const {
@@ -1399,9 +1392,9 @@ struct JvpLift {
                 return owner;
             }
         }
-        return group.program();
+        return session.program();
     }
-    camel::runtime::GraphDraftGroup &group;
+    camel::runtime::GraphBuildSession &session;
     camel::runtime::GraphTransaction &transaction;
     WalkStore store;
     std::vector<gc_node_ref_t> &copyOf;
@@ -3213,8 +3206,7 @@ struct JvpLift {
         const std::string key = flatten != nullptr
                                     ? calleeKey(calleeId, moving) + flattenedClosureKeyOf(*flatten)
                                     : calleeKey(calleeId, moving);
-        const WalkState::LiftedCallee once =
-            state.liftedCalleeOnce(key, "jvp", callee.name(), callee.nameComesFromSource());
+        const WalkState::LiftedCallee once = state.liftedCalleeOnce(key, "jvp", callee.name());
         if (!once.fresh) {
             return once.member;
         }
@@ -3282,7 +3274,7 @@ struct JvpLift {
                         return JvpGraph{};
                     }
                     state.calleeSpecializations.emplace_back(*state.context, specializedProgram);
-                    state.group.adopt(*specializedProgram);
+                    state.session.adopt(*specializedProgram);
                     calleeLiftOk = liftGraph(
                         state,
                         *prepared->graph(),
@@ -3341,7 +3333,7 @@ struct JvpLift {
         const camel::core::attr::AttrSetId calleeTags =
             callee.region(0) != nullptr ? callee.region(0)->attrs : camel::core::attr::kNoAttrs;
         if (calleeTags != camel::core::attr::kNoAttrs) {
-            state.group.transaction(liftedCallee).edit().setRegionAttrs(0, calleeTags);
+            state.session.create(liftedCallee).edit().setRegionAttrs(0, calleeTags);
         }
         return liftedCallee;
     }
@@ -3604,8 +3596,8 @@ struct JvpLift {
         : state(liftState), function(sourceFunction), name(functionName), source(sourceId),
           member(memberId), os(stream), refusal(refused), movingWith(moving),
           sourceType(typeOfSource), signature(liftedSignature), context(liftState.context),
-          codeValue(codeValueArg), flatten(flattenArg), group(liftState.group),
-          transaction(liftState.group.transaction(memberId)), store(sourceFunction.nodeCount()),
+          codeValue(codeValueArg), flatten(flattenArg), session(liftState.session),
+          transaction(liftState.session.create(memberId)), store(sourceFunction.nodeCount()),
           copyOf(store.chain), copied(store.copied), valueOf(store.half), tangentOf(store.side) {
         if (closureValue != nullptr) {
             closureSlots = closureValue->tuple();
@@ -5277,8 +5269,7 @@ JvpLift::liftedCapturedFunction(const ::Function *member, Type *type, uint32_t w
     // hash of it: two closures share a lift only when their readings agree item by item.
     const std::string key = "closure|" + std::to_string(rt::toValue(code->id())) + "|" +
                             std::to_string(moving) + "|" + closureFingerprintOf(member);
-    const WalkState::LiftedCallee once =
-        state.liftedCalleeOnce(key, "jvp", code->name(), code->nameComesFromSource());
+    const WalkState::LiftedCallee once = state.liftedCalleeOnce(key, "jvp", code->name());
     if (once.fresh) {
         JvpGraph sub;
         if (!liftGraph(
@@ -5299,7 +5290,7 @@ JvpLift::liftedCapturedFunction(const ::Function *member, Type *type, uint32_t w
         const camel::core::attr::AttrSetId codeTags =
             code->region(0) != nullptr ? code->region(0)->attrs : camel::core::attr::kNoAttrs;
         if (codeTags != camel::core::attr::kNoAttrs) {
-            state.group.transaction(once.member).edit().setRegionAttrs(0, codeTags);
+            state.session.create(once.member).edit().setRegionAttrs(0, codeTags);
         }
     }
     const ::Tuple *slots   = member->tuple();
@@ -7524,11 +7515,14 @@ std::optional<bool> JvpLift::liftOper(
                             }
                             return false;
                         }
-                        StagedSplit staged = stageSplitPullback(*context, split);
-                        if (!staged.program) {
+                        rt::ProgramHold forwardProgram = stageSplitPullback(*context, split);
+                        if (!forwardProgram) {
                             return false;
                         }
-                        rt::GCGraph *forward = staged.forward;
+                        rt::GCGraph *forward = forwardProgram->graph(split.forward->id());
+                        if (forward == nullptr) {
+                            forward = split.forward;
+                        }
                         if (forward == nullptr ||
                             forward->view().ports(camel::graph::PortGroup::Capture).size() !=
                                 forwardCaptures) {
@@ -7544,7 +7538,7 @@ std::optional<bool> JvpLift::liftOper(
                             forward,
                             forwardClosure,
                             mm::autoSpace(),
-                            staged.program->enclosingTable(forward));
+                            forwardProgram->enclosingTable(forward));
                         // The caller's lifted binding closes the forward over the captures **and
                         // their directions** (`liftedCaptureLayoutOf`), so the forward is lifted
                         // with its captures moving whenever the closure this cut's forward
@@ -7573,12 +7567,12 @@ std::optional<bool> JvpLift::liftOper(
                         if (!liftedForward.graph->funcType()->equals(answered.type)) {
                             madeType = const_cast<FunctionType *>(liftedForward.graph->funcType());
                         }
-                        group.adopt(*split.program);
+                        session.adopt(*split.program);
                         for (const rt::ProgramHold &nested : split.nestedPrograms) {
-                            group.adopt(*nested);
+                            session.adopt(*nested);
                         }
-                        group.adopt(*staged.program);
-                        group.adopt(*liftedForward.program);
+                        session.adopt(*forwardProgram);
+                        session.adopt(*liftedForward.program);
                         // A lift of a closure with moving captures answers a layer whose exit calls
                         // the lifted member through a bind of the captures and their directions.
                         // The BIND this lift writes already closes over that layout, so bind the
@@ -8168,15 +8162,27 @@ std::optional<bool> JvpLift::liftOper(
     // `jvp∘jvp` reading), so the copy is typed by the same law as every other answer
     // (`liftedShapeOf`) and recorded as the value's lifted self: a call through it is a call of
     // the lifted closure, not of the function the source named.
+    //
+    // The generic index read is the exception. An array's slots stay the source-shaped elements
+    // (`liftFill`; the recorded write/read shortcut covers only a constant index into a fill the
+    // body wrote, and a dynamic index or an unrecorded write takes no shortcut), so a generic
+    // `index_arr` answers the source closure, not its lifted self. Typing it at the lifted
+    // signature and handing it the lifted arguments is the `Runtime indirect call norm-arity
+    // mismatch` that makes the call fail. Keep the
+    // answer at the source type and leave `valueOf` empty; a caller or a fill lifts it where it is
+    // used (`liftedValueOf` writes the run-time `jvp(v)`, as it does for a parameter).
     const bool answersFunction = node->dataType() != nullptr &&
                                  node->dataType()->code() == camel::core::type::TypeCode::Function;
     const LiftedShape functionAnswer =
         answersFunction ? liftedShapeOf(const_cast<Type *>(node->dataType())) : LiftedShape{};
+    const bool sourceArrayAnswer = answersFunction && body->uri() == camel::core::uri::IndexArr;
+    const bool liftedFunctionAnswer =
+        answersFunction && functionAnswer.type != nullptr && !sourceArrayAnswer;
     const gc_node_ref_t made = transaction.edit().addOperNode(
-        answersFunction && functionAnswer.type != nullptr ? functionAnswer.type : node->dataType(),
+        liftedFunctionAnswer ? functionAnswer.type : node->dataType(),
         nullptr,
         body->uri());
-    if (answersFunction && functionAnswer.type != nullptr) {
+    if (liftedFunctionAnswer) {
         // The operator answers a function value: the copy is that function's lifted self, made by
         // this lift (the answer `jvp(v)` of the lifted body is the lift of `v`).
         liftedSelves.insert(made);
@@ -8204,6 +8210,25 @@ std::optional<bool> JvpLift::liftOper(
     ++copiedKinds;
     if (!complete) {
         return std::nullopt;
+    }
+    // A struct fill carries the member's lifted self in the field, and a recorded write stores
+    // the same lifted self (`liftFill`, `recordWrittenAggregate`). A `set_field`
+    // whose base is not a fill the body wrote has no record, so the generic copy itself stores the
+    // lifted member; a reader of that written node then sees a closure the lifted call can fill.
+    // An array's slots stay the source-shaped elements, so `set_index` keeps the written value as
+    // it is and the index read lifts it where it is read (`sourceArrayAnswer` above).
+    if (body->oper == camel::core::oper::SetField && originals.size() >= 3 && inputs.size() >= 3 &&
+        originals[2] < function.nodeCount()) {
+        const rt::GCNode *const written = nodeOf(function, originals[2]);
+        Type *const writtenType =
+            written != nullptr ? const_cast<Type *>(written->dataType()) : nullptr;
+        if (writtenType != nullptr &&
+            writtenType->code() == camel::core::type::TypeCode::Function) {
+            const gc_node_ref_t lifted = liftedValueOf(originals[2], writtenType);
+            if (lifted != rt::kInvalidNodeRef) {
+                inputs[2] = lifted;
+            }
+        }
     }
     if (!inputs.empty()) {
         transaction.edit().setNormInputs(made, inputs);
@@ -8282,7 +8307,7 @@ std::optional<bool> JvpLift::liftOper(
         // worth a node). Whether a value has a tangent at all is `tangentSpaceOf`'s
         // answer, not a comparison with `float`: an array of floats is its own tangent
         // space, and it is walked like a float -- by the rule filed under its operator.
-        if (answersFunction && functionAnswer.type != nullptr) {
+        if (liftedFunctionAnswer) {
             valueOf[ref] = made;
         }
         recordWrittenAggregate(ref, *body, originals, inputs);
@@ -8490,7 +8515,7 @@ std::optional<bool> JvpLift::liftOper(
     }
     tangentOf[ref] = buildRuleTangent(
         *context,
-        state.group,
+        state.session.ruleGroup(),
         transaction,
         state.family,
         uri,
@@ -8858,7 +8883,7 @@ bool JvpLift::run() {
             // is the lifted value rebuilt from them in this graph -- the parent's lifted graph is
             // copied here, its leaves the new ports. The capture table of the code is the same as
             // any other lift of it; what it closes over is the moving values themselves.
-            const auto &parentEdit = state.group.transaction(flatten->parent).edit();
+            const auto &parentEdit = state.session.create(flatten->parent).edit();
             const size_t slots     = flatten->slotValues.size();
             std::vector<gc_node_ref_t> slotValues;
             std::vector<gc_node_ref_t> slotDirections;
@@ -9059,10 +9084,9 @@ bool JvpLift::run() {
                 capturePortOf[original] = port;
             }
             // The captures keep the names the source graph gave them: the closure ports are the
-            // capture table a later split copies
-            // (`half.transaction.edit().setCaptureNames(source's)`) and a refusal on a capture
-            // reads (`guard_capture_closure`: `g`). A lift that dropped the names left the next
-            // lift able to say only `#0` for the capture it refused.
+            // capture table a later split copies (`half.draft.setCaptureNames(source's)`) and a
+            // refusal on a capture reads (`guard_capture_closure`: `g`). A lift that dropped the
+            // names left the next lift able to say only `#0` for the capture it refused.
             if (!captures.empty() && originalWith.size() <= withCount &&
                 function.captureNames().size() <= captures.size()) {
                 transaction.edit().setCaptureNames(function.captureNames());
@@ -10336,12 +10360,11 @@ AnswerBody inlinedAnswerCallsOf(
         }
     }
     rt::RuntimeGraphDraftSession session(context, program, const_cast<rt::GCGraph *>(&function));
-    rt::GraphDraftGroup group(context, program);
-    const rt::GraphId member = group.reserve(
-        std::string(function.mangledName()),
+    rt::GraphBuildSession build(context, program);
+    const rt::GraphId member = build.declare(
         std::string(function.name()),
-        function.nameComesFromSource());
-    rt::GraphTransaction &transaction      = group.transaction(member);
+        const_cast<FunctionType *>(function.funcType()));
+    rt::GraphTransaction &transaction      = build.create(member);
     const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphWhole(transaction, &function);
     if (cloned.exitNode == rt::kInvalidNodeRef) {
         refuse(sites.front(), false);
@@ -10349,7 +10372,6 @@ AnswerBody inlinedAnswerCallsOf(
     }
     {
         auto &draft = transaction.edit();
-        draft.setFuncType(const_cast<FunctionType *>(function.funcType()));
         draft.setDeclarationFacts(function.declarationFacts());
     }
     for (const AnswerCallSite &site : sites) {
@@ -10369,10 +10391,10 @@ AnswerBody inlinedAnswerCallsOf(
             return made;
         }
     }
-    group.adopt(session.work());
-    group.encode();
-    made.graph   = group.encoded(member);
-    made.program = rt::ProgramHold(*context, group.program());
+    build.adopt(session.work());
+    build.commit();
+    made.graph   = build.graph(member);
+    made.program = rt::ProgramHold(*context, build.program());
     return made;
 }
 
@@ -10393,17 +10415,6 @@ bool liftGraph(
             owner != nullptr) {
             ownProgram = owner;
         }
-    }
-    // The graph being lifted is a code its value names the program of (`ownProgram`); the lift
-    // reads the code's references in that program, so the lift's own program takes what that
-    // program made. A lift names its primal only by id (`addLineageRef(source)`), and the primal --
-    // a staged forward's transpose, a rule instance, a function value the stage made -- is a graph
-    // of that program: without the take the lifted member would be a graph whose primal its
-    // program does not hold, and the cut that reads the lifted member would read a function value
-    // whose closure it cannot follow. Only a program other than the lift's own has anything to
-    // add; the take is by identity, so the nested lifts of one code add it once.
-    if (ownProgram != state.program()) {
-        state.group.adopt(*ownProgram);
     }
     // A closure the lift is made over with flattened captures (`FlattenedClosure`) is lifted as its
     // code stands: a rewrite of the body (an inlined answer, a loop form) changes which ports the
@@ -10446,7 +10457,7 @@ bool liftGraph(
             // (`inlineCallableInDraft`) are the inliner's program's; the lift reads its source's
             // callees in its own program, so the copies are made visible there first
             // (`GraphDraftGroup::adopt`).
-            state.group.adopt(*inlined.program);
+            state.session.adopt(*inlined.program);
             state.loopForms.push_back(std::move(inlined.program));
             return liftGraph(
                 state,
@@ -10590,7 +10601,7 @@ bool liftGraph(
         // The body was copied into the inliner's program, and the calls it still reads are the
         // inliner's graphs: make them visible where the lift reads its callees
         // (`GraphDraftGroup::adopt`).
-        state.group.adopt(*inlined.program);
+        state.session.adopt(*inlined.program);
         state.loopForms.push_back(std::move(inlined.program));
         return liftGraph(
             state,
@@ -10840,15 +10851,15 @@ JvpGraph buildJvpGraph(
         return JvpGraph{};
     }
     const auto buildPrepared = [&](const ::Function *prepared) {
-        camel::runtime::GraphDraftGroup group(
+        camel::runtime::GraphBuildSession session(
             context,
             prepared,
             camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
                 *prepared->graph(),
                 prepared->envTable()));
-        return buildJvpGraphInGroup(
+        return buildJvpGraphInSession(
             context,
-            group,
+            session,
             *prepared->graph(),
             prepared->graph()->name(),
             prepared->graph()->id(),
@@ -10878,15 +10889,15 @@ JvpGraph buildJvpBoundaryGraph(
         return JvpGraph{};
     }
     const auto buildPrepared = [&](const ::Function *prepared) {
-        camel::runtime::GraphDraftGroup group(
+        camel::runtime::GraphBuildSession session(
             context,
             prepared,
             camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
                 *prepared->graph(),
                 prepared->envTable()));
-        return buildJvpGraphInGroup(
+        return buildJvpGraphInSession(
             context,
-            group,
+            session,
             *prepared->graph(),
             prepared->graph()->name(),
             prepared->graph()->id(),

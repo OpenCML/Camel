@@ -111,8 +111,9 @@ showcase/i2-diffusion-step/
   README.cn.md               Chinese README
 ```
 
-The plan that runs it: `test/plans/feat/showcase_i2.plan.toml` — the default back end and
-`std::prl`, each printing the same numbers.
+The plan that runs it: `test/plans/feat/showcase_i2.plan.toml` — a two-step run in the fast layer on
+all four back ends, which print the same numbers, and the three-step curve in the slow layer on the
+default back end and `std::prl`.
 
 ## On the GPU
 
@@ -121,14 +122,22 @@ goes through the `tiles` pass to a kernel, runs on the GPU, and the program prin
 device's answer is from the host's on the same values:
 
 ```
-$ camel showcase/i2-diffusion-step/step_gpu.cml --devices 5
+$ camel showcase/i2-diffusion-step/step_gpu.cml --devices 0
 i2gpu device=NVIDIA GeForce RTX 3090 (sm_86)
-i2gpu gap=0.0
+i2gpu gap=9.299583e-11
 ```
 
-`gap` is the sum of squared differences over every element, so it is zero exactly when the device
-and the host agree. It is the one assertion a device run can make without pinning a machine: no
-duration, no ordinal and no device name is asserted anywhere.
+`gap` is the sum of squared differences over every element. It is not zero, and it is not promised
+to be: the device's `matmul` is one increasing-k `fmaf` chain, while the host's is a blocked GEMM
+with panel accumulators, so the same products are summed in a different order and fused
+differently. For this step's two float32 matmuls — a 16-term one feeding an 8-term one, with inputs
+and weights in [0, 1) — one output can differ by up to about `5e-4` (the bound the unit roundoff
+`u = 2^-24` gives for those dot lengths), and the 64 squared differences sum to at most
+`64 * (5e-4)^2 = 1.6e-5`.
+The run above reads `9.3e-11`; a real mistake — a lost `relu`, a wrong weight, a swapped order —
+would exceed the bound by orders of magnitude. The assertion is that the two answers agree up to
+float32 rounding (`gap <= 1.6e-5`); no duration, no ordinal and no device name is asserted anywhere:
+those are the machine's.
 
 The CPU step is what makes that reading mean something: a step whose numbers are not pinned cannot
 tell a device's arithmetic apart from its own bug. So the host version came first and stays as the
@@ -143,9 +152,9 @@ The schedule, the noise draw, the loss and the Adam update stay on the host: the
 optimizer state, which the device path does not have yet. So this is the device half of the step's
 *arithmetic*, not a device half of the training loop.
 
-**The ordinal is the machine's.** `--devices 5` names a card with free memory on the host this was
-written on; on a host with one free GPU, drop it. `nvidia-smi` says which one is free -- a card held
-by another process fails with `CUDA_ERROR_OUT_OF_MEMORY`, which is the environment, not the example.
+**The ordinal is the machine's.** `--devices 0` names the card the run above saw; on a host with one
+free GPU, drop it. `nvidia-smi` says which one is free -- a card held by another process fails with
+`CUDA_ERROR_OUT_OF_MEMORY`, which is the environment, not the example.
 
 **The test does not do what the command above does**, and the difference is deliberate: the plan entry
 sets `cuda_free_device = true` and passes `--devices 0`, which names the one card the child can see

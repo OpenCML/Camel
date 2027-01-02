@@ -44,7 +44,7 @@ function check(name, holds, detail) {
     checks.push({ name, holds: Boolean(holds), detail: detail ?? '' })
 }
 
-// `camel-remote` refuses a plan run that does not name its build, `-NoBuild` included, and the stub
+// `camel-remote` refuses a plan run that does not name its build, and the stub
 // below stands in for it, so the real command lines are read here.
 check('the slow command names the release build', / -Build release /.test(DEFAULT_SLOW_COMMAND), DEFAULT_SLOW_COMMAND)
 check('the profile command names the profile build', / -Build profile /.test(DEFAULT_PROFILE_COMMAND), DEFAULT_PROFILE_COMMAND)
@@ -165,6 +165,17 @@ planFile('feat', 'mixed', [
     '[[tests]]', 'name = "device_plain"', 'skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]', '',
 ].join('\n'))
 planFile('feat', 'whole', ['id = "whole"', 'tier = "slow"', 'build = ["profile"]', '[[tests]]', 'name = "inherits"', ''].join('\n'))
+// An entry that names its back ends runs under the copy's name, which only the runner knows.
+planFile('feat', 'copies', ['id = "copies"', 'tier = "fast"', '[[tests]]', 'name = "waits"', 'build = ["profile"]', 'backends = ["prl"]', '[[tests]]', 'name = "waits.release"', 'build = ["release"]', ''].join('\n'))
+const listed = {
+    mixed: ['counts', 'both', 'plain', 'device', 'device_plain'],
+    whole: ['inherits'],
+    copies: ['waits.prl', 'waits.release'],
+}
+const listing = Object.entries(listed).flatMap(([plan, names]) =>
+    names.map((name) => JSON.stringify({ name: `${plan}/${name}`, plan: `test/plans/feat/${plan}.plan.toml` }))).join('\n')
+fs.mkdirSync(path.join(wt, 'test', 'tools'), { recursive: true })
+fs.writeFileSync(path.join(wt, 'test', 'tools', 'run-tests.mjs'), `if (process.argv.includes('--list-cases')) console.log(${JSON.stringify(listing)})\n`)
 planFile('stress', 'left_out', ['id = "stress.left_out"', 'tier = "slow"', 'build = ["profile"]', '[[tests]]', 'name = "stress_counts"', ''].join('\n'))
 git(wt, ['add', '.'])
 git(wt, ['commit', '--quiet', '-m', 'seed'])
@@ -367,7 +378,7 @@ function calls() {
     )
     check(
         'the profile follow-up names exactly the cases the plans give to the profile build alone',
-        profile.length === 1 && profile[0].args[0] === 'counts,device,inherits',
+        profile.length === 1 && profile[0].args[0] === 'counts,device,inherits,waits.prl',
         JSON.stringify(profile[0]?.args),
     )
 
@@ -397,7 +408,7 @@ function calls() {
             /# turned-green\tq\tgone/.test(table),
         table.split('\n').filter((line) => /new|green|failed in this layer/.test(line)).join('\n'),
     )
-    check('the profile follow-up is a separate section, not rows of the slow table', /# profile follow-up: 3 named case\(s\)/.test(table) && /# profile\tfail\tgpu\.profile\tdevice/.test(table))
+    check('the profile follow-up is a separate section, not rows of the slow table', /# profile follow-up: 4 named case\(s\)/.test(table) && /# profile\tfail\tgpu\.profile\tdevice/.test(table))
 
     const recordFile = tableFile.replace(/-reds\.tsv$/, '.record.json')
     let record = null
@@ -432,7 +443,7 @@ function calls() {
         )
         check(
             'the record carries the profile follow-up as its own object with the single profile failure',
-            record.profile?.entries?.length === 3 && record.profile?.results?.length === 3 &&
+            record.profile?.entries?.length === 4 && record.profile?.results?.length === 4 &&
                 record.profile.results.filter((one) => one.status === 'fail').length === 1 &&
                 record.profile.results.find((one) => one.status === 'fail')?.test === 'device' &&
                 record.profile.error === null,

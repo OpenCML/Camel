@@ -1209,7 +1209,9 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// The closure programs this version keeps: the programs of the pairs (its revision, an
     /// environment number) it was asked about, and the ones it found built for a pair it asked
     /// about. Null until the first function value of this version is run; the context's closure
-    /// cache owns the entries and installs this pointer, and the version traces what it names.
+    /// cache owns the entries and installs this pointer once, and the version traces what it
+    /// names. The version's repeated asks read the read-only record the cache publishes through
+    /// this pointer (`ClosurePrograms::programFor`), with no lock.
     ClosurePrograms *closurePrograms() const {
         return closurePrograms_.load(std::memory_order_acquire);
     }

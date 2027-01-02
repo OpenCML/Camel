@@ -19,6 +19,7 @@
 #include <memory>
 #include <span>
 #include <string_view>
+#include <unordered_set>
 
 namespace camel::runtime {
 
@@ -31,7 +32,10 @@ struct At {
     /// it stands for nothing. A node made to stand for another takes that node's origin, labels
     /// (its attributes), permissions and runtime flags: what it says about itself is the node's it
     /// stands for. `origin` is the origin of a node that stands for nothing; the region is
-    /// `region` either way, since what a node stands in is the caller's to say.
+    /// `region` either way, since what a node stands in is the caller's to say. A node made to
+    /// stand for another also takes that node's place when the transaction replaces the node with
+    /// it: the place in its block's chain, the order edges written at it, what waits on it, and
+    /// the graph's names for it (`GraphTransaction::replace`), so no rewrite has to hand them on.
     gc_node_ref_t standsFor = kInvalidNodeRef;
 };
 
@@ -214,6 +218,13 @@ class GraphTransaction {
     /// moves to `to` and the anchored node stays for `erase` to ask about. Refused (false) when
     /// `to` is `from` itself or is computed from it, or when `from` belongs to no graph this
     /// transaction holds.
+    ///
+    /// `to` made to stand for a node of this graph (an `At` with a `standsFor`) takes that node's
+    /// place when it replaces it: the place in its block's chain, the order edges written at it,
+    /// what waits on it and the graph's names for it move in the same step, in the order a rewrite
+    /// that hands the place over itself does (`GraphDraft::takeStatementPlace`,
+    /// `replaceCompletionRefs`), so a rewrite that takes a loop's or a call's place for its
+    /// replacement calls `replace` alone.
     bool replace(gc_node_ref_t from, gc_node_ref_t to);
 
     /// Takes the node `node` out of the graph: refused (false) when the graph anchors it (an exit,
@@ -233,10 +244,20 @@ class GraphTransaction {
     explicit GraphTransaction(std::unique_ptr<GraphDraft> graph) : graph_(std::move(graph)) {}
     explicit GraphTransaction(GraphDraft &draft) : borrowed_(&draft) {}
 
+    /// Puts what a construction made into its place: a node made to stand for another node of this
+    /// graph takes that node's origin, labels (its attributes), permissions and runtime flags, and
+    /// one that stands for nothing carries the origin its place names. A node made to stand for
+    /// another is also remembered, so that replacing the node with it hands its place over.
+    void carryPlace(const At &at, gc_node_ref_t made);
+
     std::unique_ptr<GraphDraft> graph_;
     /// Set instead of `graph_` when the draft belongs to someone else: then this transaction only
     /// names it.
     GraphDraft *borrowed_ = nullptr;
+    /// The live nodes of this transaction that were made to stand for another node of its graph
+    /// (`At::standsFor`): a replacement among them takes the place of the node it replaces
+    /// (`GraphTransaction::replace`).
+    std::unordered_set<gc_node_ref_t> standIns_;
 };
 
 } // namespace camel::runtime

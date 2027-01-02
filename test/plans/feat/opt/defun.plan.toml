@@ -549,6 +549,23 @@ expect_stdout_exact = "step 0 -0.1875\nstep 1 -0.1875\nstep 2 -0.1875\nok\n"
 timeout_ms = 30000
 
 [[tests]]
+name = "defun.effect_place_around_call"
+tier = "slow"
+desc = "A call through a function value lowered to its two specializations keeps the effects written before and after it in place: the print before the call, the callee's print and the print after the call run in the order they are written, for both calls, on every back end and with nothing reported."
+case = "../../../cases/opt/defun/effect_place_around_call.cml"
+args = ["${case}", "std::defunctionalize", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+verify_script = """
+const lines = input.normalized.stdout.trimEnd().split('\n')
+assert(input.normalized.stderr === '', 'nothing to report: ' + input.normalized.stderr)
+assert(lines.slice(-6).join('\n') === 'before\nfirst 1\nafter\nbefore\nsecond 2\nafter', 'the effects keep the order they are written in: ' + JSON.stringify(lines.slice(-6)))
+assert(lines.filter((line) => line.startsWith('DEFUNCTIONALIZE')).length === 2, 'the pass names its lowering and its rewrites: ' + JSON.stringify(lines))
+"""
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 30000
+
+[[tests]]
 name = "writings_refuse_defunctionalize"
 desc = "The C++ defunctionalizer is the current representation entry (`represent`'s host is not in this tree): it reads only a single-writing function. A program left with several writings by `std::cxx::saturate` is refused by the pass driver at the pass's entry, naming the extraction to put before it (`rewrite::extract cost=...`); it neither chooses a writing nor lowers once per writing."
 kind = "negative"

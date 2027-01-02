@@ -1,0 +1,82 @@
+id = "showcase_c2_mlp_mnist"
+order = 916
+tier = "fast"
+tags = ["feat", "showcase", "c2", "mlp", "mnist"]
+
+# C2's fast-layer run: the example's own compare.py in `--camel-only` mode on the `tiny`
+# profile -- 64 synthetic training rows, 32 validation rows, two steps of Adam, batch 16, one
+# thread -- so the MLP trains, validates and round-trips its checkpoint on each of the four
+# back ends in well under a second.  The script generates its deterministic data with
+# make_data.py and prints only the Camel program's output.  The slow layer
+# (perf/showcase_c2.plan.toml) is where the numbers are compared with the PyTorch counterpart.
+
+[defaults]
+kind = "behavior"
+tool = "python"
+case = "../../../showcase/c2-mlp-mnist/compare.py"
+
+[[tests]]
+name = "small"
+desc = "`compare.py --profile tiny --camel-only --backend <pass>`: the MLP trains two steps on 64 synthetic rows, validates on 32, and round-trips its checkpoint on each back end.  These are the readings of the two-step run on the fixed seed: config steps=2 batch=16 lr=0.001 threads=1 params=101770 batches=4, init val_loss 2.365569420 val_accuracy 0.000000000, step 0 loss 2.293256587, step 1 loss 1.936545889, trained val_loss 2.069566853 val_accuracy 0.312500000, checkpoint val_loss 2.069566853 val_accuracy 0.312500000 l1_drift 0.000000000.  Each loss is held to 1e-5 relative (about a hundred f32 ulps: the loss goes through exp and log, whose last digits are not promised equal across platforms; a wrong learning rate or gradient moves it by orders of magnitude more); the config, the parameter count, the step numbers, both accuracies (a count over 32 rows), the fall of the training loss and of the validation loss, and the exact checkpoint restore are asserted exactly."
+args = ["${case}", "--profile", "tiny", "--camel-only", "--backend", "${backend}", "--data", "${test_tmp}/c2-showcase-tiny"]
+backends = ["nvm", "fvm", "jit", "prl"]
+skip_unless = ["${python}", "-c", "import numpy, psutil"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
+const header = /^c2 compare: profile=tiny train=64 val=32 steps=2 batch=16 lr=0\.001 threads=1$/.exec(lines[0])
+assert(header !== null, 'the compare header: ' + lines[0])
+const fields = {}
+const steps = []
+for (const line of lines.slice(1)) {
+  assert(!line.startsWith('c2 compare:'), 'unexpected compare line: ' + line)
+  if (line.startsWith('c2 step=')) {
+    const step = /^c2 step=(\d+) loss=([0-9.]+)$/.exec(line)
+    assert(step !== null, 'the step line: ' + line)
+    steps.push(step)
+    continue
+  }
+  const ref = /^c2 (config|init|trained|checkpoint|leaves)(?: (.*))?$/.exec(line)
+  assert(ref !== null, 'unexpected stdout line: ' + line)
+  assert(fields[ref[1]] === undefined, 'two ' + ref[1] + ' lines')
+  fields[ref[1]] = ref[2] ?? ''
+  if (ref[1] === 'config') {
+    const config = /^steps=(\d+) batch=(\d+) lr=([0-9.]+) threads=(\d+) params=(\d+) batches=(\d+)$/.exec(ref[2])
+    assert(config !== null, 'the config line: ' + ref[2])
+    assert(config[1] === '2' && config[2] === '16' && config[3] === '0.001' && config[4] === '1' && config[5] === '101770' && config[6] === '4', 'the config: ' + ref[2])
+  }
+}
+for (const name of ['config', 'init', 'trained', 'checkpoint', 'leaves']) {
+  assert(fields[name] !== undefined, 'no c2 ' + name + ' line')
+}
+assert(steps.length === 2, 'step readings: ' + steps.length)
+assert(steps[0][1] === '0' && steps[1][1] === '1', 'step readings out of order: ' + steps.map((x) => x[1]).join(', '))
+const close = (actual, expected, label) => {
+  assert(Number.isFinite(actual), label + ' is not a finite number')
+  const bound = Math.abs(expected) * 1e-5 + 1e-9
+  assert(Math.abs(actual - expected) <= bound, label + ' is ' + actual + ', recorded ' + expected + ' (bound ' + bound.toExponential(3) + ')')
+}
+close(Number(steps[0][2]), 2.293256587, 'step 0 loss')
+close(Number(steps[1][2]), 1.936545889, 'step 1 loss')
+assert(Number(steps[1][2]) < Number(steps[0][2]), 'the training loss did not fall from step 0 to step 1')
+const init = /^val_loss=([0-9.]+) val_accuracy=([0-9.]+)$/.exec(fields.init)
+assert(init !== null, 'the init line: ' + fields.init)
+assert(init[2] === '0.000000000', 'the initial accuracy: ' + init[2])
+close(Number(init[1]), 2.365569420, 'initial validation loss')
+const trained = /^steps=(\d+) seconds=([0-9.]+) val_loss=([0-9.]+) val_accuracy=([0-9.]+)$/.exec(fields.trained)
+assert(trained !== null, 'the trained line: ' + fields.trained)
+assert(trained[1] === '2', 'trained steps: ' + trained[1])
+assert(Number(trained[2]) > 0 && Number(trained[2]) < 60, 'trained seconds: ' + trained[2])
+close(Number(trained[3]), 2.069566853, 'trained validation loss')
+assert(trained[4] === '0.312500000', 'the trained accuracy: ' + trained[4])
+assert(Number(trained[3]) < Number(init[1]), 'the validation loss did not fall from ' + init[1] + ' to ' + trained[3])
+const checkpoint = /^val_loss=([0-9.]+) val_accuracy=([0-9.]+) l1_drift=([0-9.]+)$/.exec(fields.checkpoint)
+assert(checkpoint !== null, 'the checkpoint line: ' + fields.checkpoint)
+assert(Number(checkpoint[1]) === Number(trained[3]) && checkpoint[2] === trained[4], 'the restored checkpoint disagrees with the trained model: ' + fields.checkpoint)
+assert(checkpoint[3] === '0.000000000', 'l1_drift: ' + checkpoint[3])
+assert(fields.leaves === '{ w1: w1, b1: b1, w2: w2, b2: b2 }', 'leaves: ' + fields.leaves)
+}
+"""

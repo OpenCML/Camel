@@ -1,10 +1,10 @@
 // D5 -- a Tree-LSTM over a syntactic tree, written recursively.
 //
-// Each sentence is a binary tree of four leaves.  A leaf is a one-hot word vector; an internal
+// Each sentence is a binary tree of four leaves.  A leaf is a word id; an internal
 // node combines its two children with the usual Tree-LSTM gates.  The recursion is the point:
 // `forward` calls itself on the children, the tree is an `enum`, and `with_grad` still
-// produces the gradient of the whole parameter tree.  Sentiment is the sign of the summed leaf
-// polarities, so the label depends on the tree, not on a bag of words.
+// produces the gradient of the whole parameter tree.  A sentence's label is the XOR of its two
+// subtrees' polarity signs, so it depends on the tree, not on a bag of words.
 //
 // Run:
 //   camel train.cml --arg data=artifacts/small --arg steps=300 --arg lr=0.01 \
@@ -13,13 +13,13 @@
 // == imports ==
 import { with_grad } from autodiff
 import { adam, adam_state, softmax_cross_entropy } from nn
-import { argmax, load_npy, numel, reshape, set_num_threads, shape, sigmoid, sum, tanh, zeros } from tensor
+import { argmax, load_npy, numel, set_num_threads, shape, sigmoid, sum, take, tanh, zeros } from tensor
 import { now } from time
 
 // == model ==
-// A leaf carries its one-hot word vector; an internal node carries two subtrees.
+// A leaf carries its word id; an internal node carries two subtrees.
 type Tree = enum {
-    Leaf(f32[...]),
+    Leaf(int),
     Node(Tree, Tree)
 }
 
@@ -68,8 +68,8 @@ func cell(
 with <p: Params>
 func forward(t: Tree) => (f32[...], f32[...]) {
     return match t {
-        case Tree::Leaf(onehot) => {
-            let x = onehot @ p.emb
+        case Tree::Leaf(id) => {
+            let x = take(p.emb, [id])
             let empty = zeros::<f32>([1, shape(p.emb)[1]])
             cell<p>(x, empty, empty, empty, empty)
         }
@@ -89,17 +89,10 @@ func loss(t: Tree, target: f32[...]) => float {
 }
 
 // == data ==
-func tree_at(words: f32[...]) => Tree {
-    let vocab = shape(words)[2]
+func tree_at(words: int[...]) => Tree {
     return Tree::Node(
-        Tree::Node(
-            Tree::Leaf(reshape<[1, vocab]>(slice(words, 1, 0, 1))),
-            Tree::Leaf(reshape<[1, vocab]>(slice(words, 1, 1, 2)))
-        ),
-        Tree::Node(
-            Tree::Leaf(reshape<[1, vocab]>(slice(words, 1, 2, 3))),
-            Tree::Leaf(reshape<[1, vocab]>(slice(words, 1, 3, 4)))
-        )
+        Tree::Node(Tree::Leaf(words[0, 0]), Tree::Leaf(words[0, 1])),
+        Tree::Node(Tree::Leaf(words[0, 2]), Tree::Leaf(words[0, 3]))
     )
 }
 
@@ -135,11 +128,11 @@ func count_params(p: Params) => int {
 // One tree at a time; the validation set is small and the point is the recursion, not a
 // throughput record.
 with <p: Params>
-func accuracy(words: f32[...], labels: f32[...]) => float {
+func accuracy(words: int[...], labels: f32[...]) => float {
     let n = shape(words)[0]
-    let (correct, finished) = loop count = 0.0, index = 0 while index < n do {
-        let sample = slice(words, 0, index, index + 1)
-        let target = slice(labels, 0, index, index + 1)
+    let (correct, finished) = (loop count = 0.0, index = 0 while index < n do {
+        let sample = words[index..index + 1]
+        let target = labels[index..index + 1]
         let (hidden, state) = forward<p>(tree_at(sample))
         // The mask is the elementwise comparison, so `hits` is a bool array of the ones this
         // count adds up (design principles 6.2). A mask is not a number, so they are read as the
@@ -148,7 +141,7 @@ func accuracy(words: f32[...], labels: f32[...]) => float {
         let hits = argmax<1>(hidden @ p.wout + p.bout) === argmax<1>(target)
         let hit: float[...] = float(hits)
         (count + sum(hit), index + 1)
-    }
+    })->last
     return correct / float(n)
 }
 
@@ -163,9 +156,9 @@ func main(
     set_num_threads(threads)
     
     // == data ==
-    let train_words = load_npy::<f32>(data + '/train_words.npy')
+    let train_words = load_npy::<i64>(data + '/train_words.npy')
     let train_labels = load_npy::<f32>(data + '/train_labels.npy')
-    let val_words = load_npy::<f32>(data + '/val_words.npy')
+    let val_words = load_npy::<i64>(data + '/val_words.npy')
     let val_labels = load_npy::<f32>(data + '/val_labels.npy')
     let initial = load_model(data)
     let train_n = shape(train_words)[0]
@@ -174,24 +167,24 @@ func main(
     `d5 init val_accuracy=${before:.9f}`->println
     
     // == train ==
-    // One sample per step; the sample index wraps around the shuffled file.  The tree is built
-    // from a contiguous slice of the one-hot rows, so no row selection operator is needed.
+    // One sample per step; the sample index wraps around the training file.  The tree is built
+    // from the word ids of the row, and `forward` selects each leaf's embedding row with `take`.
     let started = now()
     let loss_with_grad = with_grad(loss)
     // The loop carries three states and this declaration wants two of them: `_` is the third, a
     // value dropped on purpose (design principles 3.6), which is also what a name too few has to
     // be written as now.
-    let (trained, optimizer, _) = loop p = initial, opt = adam_state(initial), step = 0 while step < steps do sync {
+    let (trained, optimizer, _) = (loop p = initial, opt = adam_state(initial), step = 0 while step < steps do sync {
         let index = step % train_n
-        let sample = slice(train_words, 0, index, index + 1)
-        let target = slice(train_labels, 0, index, index + 1)
+        let sample = train_words[index..index + 1]
+        let target = train_labels[index..index + 1]
         let (value, gradient) = loss_with_grad<p>(tree_at(sample), target)
         if step % log_every == 0 then {
             `d5 step=${step} loss=${value:.9f}`->println
         }
         let next = adam(p, gradient, opt, lr)
         (next.0, next.1, step + 1)
-    }
+    })->last
     let elapsed = now() - started
     
     // == evaluate ==

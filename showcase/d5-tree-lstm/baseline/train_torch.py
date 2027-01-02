@@ -37,7 +37,7 @@ class TreeLstm(nn.Module):
     def forward(self, tree):
         if isinstance(tree, torch.Tensor):
             empty = torch.zeros(1, self.emb.shape[1])
-            return self.cell(tree @ self.emb, empty, empty, empty, empty)
+            return self.cell(self.emb[tree], empty, empty, empty, empty)
         left, right = tree
         hl, cl = self.forward(left)
         hr, cr = self.forward(right)
@@ -45,8 +45,8 @@ class TreeLstm(nn.Module):
 
 
 # == data ==
-def build(onehot: torch.Tensor):
-    return ((onehot[0:1], onehot[1:2]), (onehot[2:3], onehot[3:4]))
+def build(words: torch.Tensor):
+    return ((words[0:1], words[1:2]), (words[2:3], words[3:4]))
 
 
 # == evaluate ==

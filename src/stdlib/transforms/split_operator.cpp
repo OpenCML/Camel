@@ -148,15 +148,16 @@ template <bool Reverse> slot_t splitKernel(ArgsView &with, ArgsView &norm, Conte
         raiseRefusal(TransformName::Split, built.stop);
     }
     camel::runtime::ProgramHold forwardProgram(ctx, built.program);
-    camel::runtime::GCGraph *forwardGraph = built.forward;
     if constexpr (Reverse) {
-        StagedSplit staged = stageSplitPullback(ctx, built);
-        forwardProgram     = std::move(staged.program);
-        forwardGraph       = staged.forward;
+        forwardProgram = stageSplitPullback(ctx, built);
     }
-    // The reverse cut commits a version of the forward half of its own, and the function value
-    // names the graph of the program it is made in: the graph that program holds, not the version
-    // this build started from.
+    // The reverse cut commits a new version of the forward half under its id, and the function
+    // value names the graph of the program it is made in: the graph that program holds, not the
+    // version this build started from.
+    auto *forwardGraph = forwardProgram->graph(built.forward->id());
+    if (forwardGraph == nullptr) {
+        forwardGraph = built.forward;
+    }
     // The external cut's forward half closes over every capture of the lifted value: the values and
     // the directions of a moved closure's captures alike -- both are values the call already holds,
     // and the directions close `lin` beside the residuals. The value it hands out

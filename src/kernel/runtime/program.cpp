@@ -427,14 +427,52 @@ void ProgramEnvTables::adoptEnvironmentTables(const Program &other) {
     setEnvTables(own, ownRoot);
 }
 
-bool ClosurePrograms::anchors(std::uint64_t revision, std::uint64_t envId) const {
-    std::lock_guard lock(*mutex_);
-    for (const Anchor &anchor : anchors_) {
-        if (anchor.revision == revision && anchor.envId == envId) {
-            return true;
+Program *ClosurePrograms::programFor(std::uint64_t envId) const {
+    // The generation is read before and after the record: a publication between the two reads
+    // (the version anchored another program, or a collection moved one and published the record
+    // again) says this read may have taken a record the version has already left, so it reads
+    // again. A record the reader accepts was current for the whole read, and a record is never
+    // edited after it is published.
+    for (;;) {
+        const std::uint64_t before = generation_.load(std::memory_order_acquire);
+        const Record *record       = record_.load(std::memory_order_acquire);
+        const std::uint64_t after  = generation_.load(std::memory_order_acquire);
+        if (before != after) {
+            continue;
         }
+        if (record == nullptr) {
+            return nullptr;
+        }
+        const std::vector<Entry> &entries = record->entries;
+        const auto found                  = std::lower_bound(
+            entries.begin(),
+            entries.end(),
+            envId,
+            [](const Entry &entry, std::uint64_t value) { return entry.envId < value; });
+        if (found != entries.end() && found->envId == envId) {
+            return found->program;
+        }
+        return nullptr;
     }
-    return false;
+}
+
+void ClosurePrograms::publishLocked() {
+    auto next = std::make_unique<Record>();
+    next->entries.reserve(anchors_.size());
+    for (const Anchor &anchor : anchors_) {
+        next->entries.push_back(Entry{anchor.envId, anchor.program});
+    }
+    std::sort(
+        next->entries.begin(),
+        next->entries.end(),
+        [](const Entry &left, const Entry &right) { return left.envId < right.envId; });
+    const Record *published = next.get();
+    records_.push_back(std::move(next));
+    // The record is stored before the generation moves: a reader that reads the new generation
+    // finds the new record, and a reader that read the old generation and the new record on one
+    // side of it retries.
+    record_.store(published, std::memory_order_release);
+    generation_.store(generation_.load(std::memory_order_relaxed) + 1, std::memory_order_release);
 }
 
 void ClosurePrograms::addAnchor(
@@ -442,10 +480,19 @@ void ClosurePrograms::addAnchor(
     std::lock_guard lock(*mutex_);
     for (const Anchor &anchor : anchors_) {
         if (anchor.revision == revision && anchor.envId == envId) {
+            GUARD(
+                anchor.program == program,
+                std::format(
+                    "Internal error: the graph version keeps a closure program for environment "
+                    "{} (revision {}), and anchoring another program for the same pair would "
+                    "replace it",
+                    envId,
+                    revision));
             return;
         }
     }
     anchors_.push_back(Anchor{revision, envId, program, owner});
+    publishLocked();
 }
 
 void ClosurePrograms::eachAnchor(const std::function<void(const Anchor &)> &visit) const {
@@ -459,11 +506,12 @@ void ClosurePrograms::trace(
     const camel::core::rtdata::Object::RefRelocator &relocate, const camel::core::type::Type *type,
     const GCGraph &graph) {
     std::lock_guard lock(*mutex_);
+    bool moved = false;
     for (size_t i = 0; i < anchors_.size(); ++i) {
         Anchor &anchor = anchors_[i];
         if (anchor.program != nullptr &&
             mm::graphSpace().isAllocated(static_cast<Object *>(anchor.program))) {
-            anchor.program = static_cast<Program *>(relocate(
+            Program *relocated = static_cast<Program *>(relocate(
                 static_cast<Object *>(anchor.program),
                 nullptr,
                 camel::core::rtdata::RefTraceInfo{
@@ -474,7 +522,18 @@ void ClosurePrograms::trace(
                     .slotName  = "closureProgram",
                     .slotIndex = i,
                 }));
+            if (relocated != anchor.program) {
+                anchor.program = relocated;
+                moved          = true;
+            }
         }
+    }
+    // A graph space that does not move its objects leaves the programs where they were, so the
+    // record stays true; a trace that moved one publishes the record again over the moved
+    // programs, and a reader that loaded the old record sees the new generation and reads the new
+    // record.
+    if (moved) {
+        publishLocked();
     }
 }
 
@@ -523,6 +582,15 @@ ClosurePrograms *ClosureProgramCache::bucketLocked(const GCGraph *graph, bool cr
 }
 
 Program *ClosureProgramCache::find(const GCGraph *graph, std::uint64_t envId) {
+    // The version's published record is the whole answer for a pair the version already keeps: the
+    // path a call through a function value takes each time it runs reads no lock and no hash. The
+    // cache's lock and tables are for a pair the version has not kept yet, and are where the freed
+    // versions are dropped.
+    if (const ClosurePrograms *closures = graph->closurePrograms()) {
+        if (Program *found = closures->programFor(envId)) {
+            return found;
+        }
+    }
     std::lock_guard lock(mutex_);
     forgetFreedLocked();
     const PairKey key{graph->revision(), envId};
@@ -532,7 +600,8 @@ Program *ClosureProgramCache::find(const GCGraph *graph, std::uint64_t envId) {
     }
     // The graph version keeps the program alive from here on, as well as the version that
     // created the pair: a version that asks for a program another version built is one of the
-    // versions the program's graphs answer for.
+    // versions the program's graphs answer for. Its anchor publishes the version's record, so the
+    // next ask for the same pair is answered without the lock.
     ClosurePrograms *closures = bucketLocked(graph, true);
     closures->addAnchor(key.revision, key.envId, found->second, false);
     return found->second;
@@ -542,9 +611,9 @@ void ClosureProgramCache::add(const GCGraph *graph, std::uint64_t envId, Program
     std::lock_guard lock(mutex_);
     forgetFreedLocked();
     const PairKey key{graph->revision(), envId};
-    programs_[key]            = program;
     ClosurePrograms *closures = bucketLocked(graph, true);
     closures->addAnchor(key.revision, key.envId, program, true);
+    programs_[key] = program;
 }
 
 const Program *closureProgramFor(camel::core::context::Context &context, Function *&function) {
@@ -737,6 +806,18 @@ const Program *GCGraphManager::programOf(const camel::graph::Graph &graph) const
     return nullptr;
 }
 
+std::uint64_t GCGraphManager::registerProgramLocked(const Program *program) {
+    const std::uint64_t id = nextProgramId_++;
+    programIdOf_[program]  = id;
+    programById_[id]       = program;
+    return id;
+}
+
+const Program *GCGraphManager::liveProgramLocked(std::uint64_t id) const {
+    const auto found = programById_.find(id);
+    return found != programById_.end() ? found->second : nullptr;
+}
+
 const Program *GCGraphManager::programForFacts(
     const camel::graph::Graph &graph, const EnvTable *valueTable) const {
     std::lock_guard lock(mutex_);
@@ -755,21 +836,23 @@ const Program *GCGraphManager::programForFacts(
         // it, the program a pass runs on while the pass runs -- while a newer program that copied
         // the tables is only another holder of the graph. An owner that is a facts-visible program
         // and holds the graph answers; otherwise the graph-only answer below stands. A table can
-        // outlive the program that attached it (a value is no longer a root of its program), so
-        // the owner is asked only while the space still holds it: a freed program's fields are no
-        // answer.
-        const auto recorded  = envTableOwners_.find(valueTable);
-        const Program *owner = recorded != envTableOwners_.end() ? recorded->second : nullptr;
-        if (owner != nullptr &&
-            camel::core::mm::graphSpace().isAllocated(const_cast<Program *>(owner)) &&
-            visible(owner) && owner->holds(graph)) {
+        // outlive the program that attached it (a value is no longer a root of its program): the
+        // row records the owner's registration number, and the manager answers with the program
+        // only while it still keeps it, so a freed owner names none and the graph-only answer
+        // stands.
+        const auto recorded = envTableOwners_.find(valueTable);
+        const Program *owner =
+            recorded != envTableOwners_.end() ? liveProgramLocked(recorded->second) : nullptr;
+        if (owner != nullptr && visible(owner) && owner->holds(graph)) {
             return owner;
         }
     }
     // The graph-only answer: the newest program that became readable while holding the graph
     // (`graphHolders_`, filled in `publishLocked` and `noteFactsProgram`). The row is ordered by
     // the moment a program became readable, so its last entry is the answer unless that program
-    // has since been forgotten or freed; nothing walks the programs the manager keeps.
+    // has since been forgotten or freed; nothing walks the programs the manager keeps. A holder
+    // entry records a registration number: a program the sweep freed has no number left to
+    // resolve, so an entry that still names it resolves to nothing and is skipped, not rewritten.
     const auto *runtime = dynamic_cast<const GCGraph *>(&graph);
     if (runtime == nullptr) {
         return nullptr;
@@ -778,19 +861,9 @@ const Program *GCGraphManager::programForFacts(
     if (holders == graphHolders_.end()) {
         return nullptr;
     }
-    std::vector<const Program *> &row = holders->second;
-    // A program the sweep freed is no answer and never will be: its entries leave the row here,
-    // each once, so a row only holds programs that may still answer.
-    const auto freed = [](const Program *program) {
-        return program == nullptr ||
-               !camel::core::mm::graphSpace().isAllocated(const_cast<Program *>(program));
-    };
-    while (!row.empty() && freed(row.back())) {
-        row.pop_back();
-    }
-    for (auto holder = row.rbegin(); holder != row.rend(); ++holder) {
-        const Program *program = *holder;
-        if (freed(program) || !visible(program) || !program->holds(graph)) {
+    for (auto holder = holders->second.rbegin(); holder != holders->second.rend(); ++holder) {
+        const Program *program = liveProgramLocked(*holder);
+        if (program == nullptr || !visible(program) || !program->holds(graph)) {
             continue;
         }
         return program;
@@ -802,21 +875,29 @@ void GCGraphManager::indexHoldersLocked(const Program *program) {
     if (program == nullptr) {
         return;
     }
+    const auto id = programIdOf_.find(program);
+    if (id == programIdOf_.end()) {
+        return;
+    }
     for (GCGraph *graph : program->graphs()) {
         if (graph == nullptr) {
             continue;
         }
-        std::vector<const Program *> &holders = graphHolders_[graph];
+        std::vector<std::uint64_t> &holders = graphHolders_[graph];
         // A program becomes readable once (publish and noteFactsProgram both index it); the row
         // is in the order programs became readable, so a repeat is the entry already at its end.
-        if (holders.empty() || holders.back() != program) {
-            holders.push_back(program);
+        if (holders.empty() || holders.back() != id->second) {
+            holders.push_back(id->second);
         }
     }
 }
 
 void GCGraphManager::unindexHoldersLocked(const Program *program) {
     if (program == nullptr) {
+        return;
+    }
+    const auto id = programIdOf_.find(program);
+    if (id == programIdOf_.end()) {
         return;
     }
     for (GCGraph *graph : program->graphs()) {
@@ -827,7 +908,7 @@ void GCGraphManager::unindexHoldersLocked(const Program *program) {
         if (row == graphHolders_.end()) {
             continue;
         }
-        std::erase_if(row->second, [&](const Program *holder) { return holder == program; });
+        std::erase_if(row->second, [&](std::uint64_t holder) { return holder == id->second; });
         if (row->second.empty()) {
             graphHolders_.erase(row);
         }
@@ -926,6 +1007,7 @@ Program *GCGraphManager::reserve() {
         program           = new (mem) Program();
         program->manager_ = this;
         programs_.push_back(program);
+        registerProgramLocked(program);
         // A program made while a program runs is reached by the function value made for it; one
         // made by the pipeline is rooted by the manager until the pass is over (settle).
         if (running_ == 0) {
@@ -950,6 +1032,7 @@ Program *GCGraphManager::reserveClosure() {
         program->manager_        = this;
         program->closureProgram_ = true;
         programs_.push_back(program);
+        registerProgramLocked(program);
     }
     noteGrowth();
     return program;
@@ -1133,8 +1216,10 @@ void GCGraphManager::noteEnvTableSet(
         return;
     }
     std::lock_guard lock(mutex_);
+    const auto id               = programIdOf_.find(program);
+    const std::uint64_t ownerId = id != programIdOf_.end() ? id->second : 0;
     envTableSets_.insert(tables);
-    envTableSetOwners_[tables] = program;
+    envTableSetOwners_[tables]     = ownerId;
     envTableSetOfProgram_[program] = tables;
     if (rootTable != nullptr) {
         envTableRootOfProgram_[program] = rootTable;
@@ -1144,7 +1229,7 @@ void GCGraphManager::noteEnvTableSet(
     for (const EnvTable *table : tables->all()) {
         if (table != nullptr) {
             envTables_.insert(table);
-            envTableOwners_[table] = program;
+            envTableOwners_[table] = ownerId;
         }
     }
 }
@@ -1225,7 +1310,7 @@ const Program *GCGraphManager::envTableSetOwner(const EnvTableSet *tables) const
     }
     std::lock_guard lock(mutex_);
     const auto owner = envTableSetOwners_.find(tables);
-    return owner != envTableSetOwners_.end() ? owner->second : nullptr;
+    return owner != envTableSetOwners_.end() ? liveProgramLocked(owner->second) : nullptr;
 }
 
 const Program *GCGraphManager::programOfEnvTable(const EnvTable *table) const {
@@ -1234,7 +1319,7 @@ const Program *GCGraphManager::programOfEnvTable(const EnvTable *table) const {
     }
     std::lock_guard lock(mutex_);
     const auto owner = envTableOwners_.find(table);
-    return owner != envTableOwners_.end() ? owner->second : nullptr;
+    return owner != envTableOwners_.end() ? liveProgramLocked(owner->second) : nullptr;
 }
 
 const Program *ProgramEnvTables::environmentTableOwner(const EnvTable *table) const {
@@ -1546,13 +1631,16 @@ void GCGraphManager::sweepMarked() {
         // by the program that attached it. The manager marks a program's set while the program is
         // in its lists; a set whose program is being freed in this sweep is freed with it, even
         // though the mark reached the set. What nothing marked is freed.
-        const std::unordered_set<Program *> deadProgramSet(
-            deadPrograms.begin(),
-            deadPrograms.end());
+        std::unordered_set<std::uint64_t> deadProgramIds;
+        for (Program *program : deadPrograms) {
+            if (const auto id = programIdOf_.find(program); id != programIdOf_.end()) {
+                deadProgramIds.insert(id->second);
+            }
+        }
         for (const EnvTableSet *tables : envTableSets_) {
             const auto owner      = envTableSetOwners_.find(tables);
-            const bool ownerDying = owner != envTableSetOwners_.end() &&
-                                    deadProgramSet.contains(const_cast<Program *>(owner->second));
+            const bool ownerDying =
+                owner != envTableSetOwners_.end() && deadProgramIds.contains(owner->second);
             if (!marked(tables) || ownerDying) {
                 deadTableSets.push_back(tables);
             }
@@ -1587,6 +1675,17 @@ void GCGraphManager::sweepMarked() {
             }
             std::erase_if(programs_, [&](Program *program) { return dead.contains(program); });
             for (Program *program : deadPrograms) {
+                // A freed program's registration number leaves the manager here. Rows that record
+                // the number -- the environment-table owner rows and the holder rows -- keep it,
+                // and a lookup through it finds no program: a number is never handed out again, so
+                // an old row never answers with the object that later sits at the old address.
+                // `envTableSetOfProgram_` and `envTableRootOfProgram_` are keyed by the program's
+                // address and are erased here with it.
+                const auto id = programIdOf_.find(program);
+                if (id != programIdOf_.end()) {
+                    programById_.erase(id->second);
+                    programIdOf_.erase(id);
+                }
                 envTableSetOfProgram_.erase(program);
                 envTableRootOfProgram_.erase(program);
             }
@@ -1594,10 +1693,6 @@ void GCGraphManager::sweepMarked() {
             std::erase_if(queryable_, [&](const Program *program) {
                 return dead.contains(const_cast<Program *>(program));
             });
-            // A freed program's holder entries stay in their rows until a lookup reads the row:
-            // a row entry is dropped there when the program it names is no longer allocated, and
-            // a row dies with the graph it is keyed by (detachGraphLocked). No sweep walks the
-            // graphs of every program it frees.
         }
         for (const EnvTableSet *tables : deadTableSets) {
             envTableSets_.erase(tables);
@@ -1687,6 +1782,8 @@ GCGraphManager::~GCGraphManager() {
         unbound_.clear();
         programs.assign(programs_.begin(), programs_.end());
         programs_.clear();
+        programIdOf_.clear();
+        programById_.clear();
         tableSets.assign(envTableSets_.begin(), envTableSets_.end());
         tables.assign(envTables_.begin(), envTables_.end());
         envTableSets_.clear();

@@ -54,7 +54,11 @@ python showcase/c1-linear-logistic/baseline/train_torch.py `
 ```powershell
 python showcase/c1-linear-logistic/compare.py --profile small
 python showcase/c1-linear-logistic/compare.py --profile standard   # 写 RESULTS.md 的那一档
+python showcase/c1-linear-logistic/compare.py --profile tiny --camel-only --backend std::nvm  # 只跑 Camel，快层用
 ```
+
+`--profile tiny` 是 32 行训练、16 行验证、2 步、batch 8；`--camel-only` 只打印 Camel 程序的输出、
+不跑 PyTorch 对照，快层计划就是拿它在四个后端上钉读数。
 
 ## 结果（standard，1000 步，单线程）
 
@@ -89,7 +93,7 @@ python showcase/c1-linear-logistic/compare.py --profile standard   # 写 RESULTS
 | 损失 | 手写公式，`mean` 在全量上归约 | `F.mse_loss` / `F.binary_cross_entropy_with_logits` |
 | 梯度 | `with_grad(loss)<m>(x, y, kind)` | `value.backward()` |
 | 更新 | `sgd(m, gradient, lr)`，返回同型参数树 | `optimizer.step()` |
-| 循环 | `loop m = initial, step = 0 while ... do sync { ... }` | `for step in range(steps)` |
+| 循环 | `(loop m = initial, step = 0 while ... do sync { ... })->last` | `for step in range(steps)` |
 | 打印 | 反引号插值 `` `c1 step=${step} loss=${value:.9f}` `` | f-string |
 
 ### 求导的写法
@@ -110,8 +114,15 @@ python showcase/c1-linear-logistic/compare.py --profile standard   # 写 RESULTS
 
 ## 测试
 
+`test/plans/feat/showcase_c1.plan.toml`（`tier = "fast"`）在四个后端上跑 `compare.py --profile
+tiny --camel-only`：32 行训练、16 行验证、2 步、batch 8、单线程，只跑 Camel 程序；钉配置、初始
+读数、两步损失与训练后读数，并检查损失从第 0 步到第 1 步下降、训练后的验证损失低于初始验证损失。
+
 `test/plans/perf/showcase_c1.plan.toml`（`tier = "milestone"`）跑 `--profile small`：512 行数据、
 200 步、batch 32，全流程约 5 秒（含两次 PyTorch 导入）。任一数值界限被越过时计划失败。
+
+`test/plan-selection.json` 把 `showcase/c1-linear-logistic/` 映到快层计划，所以改动示例时
+`--changed` 会选中它。
 
 ## 不提交的东西
 

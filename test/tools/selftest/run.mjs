@@ -1673,8 +1673,8 @@ if (!/^\[SPLIT\] build 0\.0 s, test [\d.]+ s, total [\d.]+ s$/m.test(splitNoBuil
 // reference, the hidden Python default, the `skip_unless` precondition that gets the same value
 // (a skip there would lose a test silently), the declared opt-in that must see exactly what the
 // node child saw, and a test whose own `envs` win. `cuda-visibility/unpinned/` is the plan the
-// guard must refuse, and the guard must pass on this tree with a pinned population: a guard that
-// examined nothing would otherwise pass by finding nothing.
+// guard must refuse, and the guard must pass on this tree, where finding no test at all is itself a
+// failure.
 const visibilityPlan = path.join(here, 'cuda-visibility', 'visibility.plan.toml')
 const visibility = green
 for (const name of ['reference.node', 'hidden.python', 'hidden.precondition', 'declared.python', 'pinned.python']) {
@@ -1696,7 +1696,7 @@ if (visibilityLines.length !== 5 || visibilityLines.some((line) => !line.startsW
 }
 const treeAudit = cudaVisibilityAudit(repoRoot)
 for (const problem of treeAudit.problems) problems.push(`cuda visibility: ${problem}`)
-const unpinnedAudit = cudaVisibilityAudit(path.join(here, 'cuda-visibility', 'unpinned'), false)
+const unpinnedAudit = cudaVisibilityAudit(path.join(here, 'cuda-visibility', 'unpinned'))
 const unpinnedProblems = unpinnedAudit.problems.join('\n')
 for (const [name, reason] of [
     ['unpinned.harness', 'reaches Python outside'],

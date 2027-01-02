@@ -503,6 +503,34 @@ Check 'the tool lists the reds and brings their text back after the summary arri
 Check 'the tool ends with one line on the output stream, which a Write-Host-blind redirect still holds' `
     ($tool -match '(?m)^\s*Write-Output \("\[camel-remote\] result: run \{0\} exit \{1\}')
 
+# --- 10. a symlinked fetch scratch is refused, and a moved pack is read through its link ----------
+# The cold move leaves `<run>.tar.gz` as a link to the mechanical disk. A reader must follow the link
+# (the pack is still the reading) but the scratch extraction under `.tmp/camel-reading-fetch` must
+# never follow a link: a link there would turn tar's write, or the cleanup's `rm -rf`, into a write or
+# a removal somewhere else. The guard is in the generated commands, so each one is read here.
+$runG = '20261212_030303_1_reds'
+$readLink = New-CamelReadingFileCommand -ReadingsRootOnHost '/r/.readings' -Run $runG -Suffix 'blob'
+Check 'the reading command refuses a symlinked .tmp or camel-reading-fetch before unpacking through it' `
+    ($readLink -match '\[ -L "\$w" \] \|\| \[ -L "\$w/camel-reading-fetch" \]' -and $readLink -match 'refusing to unpack through it') $readLink
+Check 'the reading command reads the pack through its link (the pack is still the reading)' `
+    ($readLink -match '\[ -f "\$pkg" \]') $readLink
+$redsLink = New-CamelRedBodiesCommand -ReadingsRootOnHost '/r/.readings' -Run $runG
+Check 'the red-text gatherer refuses a symlinked fetch scratch before unpacking through it' `
+    ($redsLink -match '\[ -L "\$w" \] \|\| \[ -L "\$w/camel-reading-fetch" \]' -and $redsLink -match 'refusing to unpack through it') $redsLink
+$scratchRm = New-CamelFetchScratchRemoveCommand -WorkRootOnHost '/r' -Run $runG
+Check 'the scratch cleanup removes only the run''s directory under the fetch scratch' `
+    ($scratchRm -match 't="\$w/camel-reading-fetch/20261212_030303_1_reds";' -and $scratchRm -match 'rm -rf -- "\$t"$') $scratchRm
+Check 'the scratch cleanup refuses a symlinked scratch parent, says so and removes nothing' `
+    ($scratchRm -match '\[ -L "\$w" \] \|\| \[ -L "\$w/camel-reading-fetch" \]' -and $scratchRm -match 'nothing removed through it') $scratchRm
+Check 'the scratch cleanup leaves a symlinked run extraction alone and says so' `
+    ($scratchRm -match '\[ -L "\$t" \]' -and $scratchRm -match 'in the fetch scratch is a symlink; left alone') $scratchRm
+$badScratchRm = Refusal { New-CamelFetchScratchRemoveCommand -WorkRootOnHost '/r' -Run '../x' }
+Check 'the scratch cleanup refuses a run name that is not plain' ($badScratchRm -ne '') $badScratchRm
+$rmCalls = ([regex]::Matches($tool, 'New-CamelFetchScratchRemoveCommand -WorkRootOnHost')).Count
+Check 'the tool removes both packed-read scratches through the guarded helper, twice' ($rmCalls -eq 2) "$rmCalls call(s)"
+Check 'the tool keeps no scratch path of its own to remove through an inline rm' `
+    (($tool -notmatch '\$redsFetchTemp\b') -and ($tool -notmatch '\$fetchTemp\b')) 'an inline scratch rm path is back'
+
 Write-Host ''
 if ($script:failed -eq 0) {
     Write-Host "PASS camel-remote-fetch: $($script:checked) check(s)"

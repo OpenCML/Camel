@@ -86,6 +86,10 @@ function Get-CamelGateConfig {
         # Empty means no tree may push develop -- the hook refuses and says what to write, because
         # a rule it cannot read must not default to "allow".
         mergeWorktree    = ''
+        # The host directory on the mechanical disk that cold readings and run temp items are moved
+        # into (`camel-remote.ps1 -HostCleanupMove`). One absolute path, on that machine only; empty
+        # means a move is refused (a list still lists). No default names a machine.
+        coldMoveTarget   = ''
     }
 
     if ($null -ne $file) {

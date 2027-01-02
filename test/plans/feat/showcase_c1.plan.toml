@@ -1,0 +1,82 @@
+id = "showcase_c1_linear_logistic"
+order = 915
+tier = "fast"
+tags = ["feat", "showcase", "c1", "linear", "logistic"]
+
+# C1's fast-layer run: the example's own compare.py in `--camel-only` mode on the `tiny`
+# profile -- 32 training rows and 16 validation rows, two steps, batch 8, one thread -- so both
+# problems (a linear and a logistic regression through the same training loop) run on each of
+# the four back ends in well under a second.  The script generates its deterministic data with
+# make_data.py and prints only the Camel program's output; the entry pins the config, the
+# initial reading, both step losses and the trained reading.  The slow layer
+# (perf/showcase_c1.plan.toml) is where the numbers are compared with the PyTorch counterpart;
+# this entry only has to catch an example that stopped compiling, stopped training or changed
+# its numbers.
+
+[defaults]
+kind = "behavior"
+tool = "python"
+case = "../../../showcase/c1-linear-logistic/compare.py"
+
+[[tests]]
+name = "small"
+desc = "`compare.py --profile tiny --camel-only --backend <pass>`: both problems train two steps on tiny deterministic data on each back end.  These are the readings of the two-step run on the fixed seed, and each one is held to 1e-5 relative (about a hundred f32 ulps: the losses are f32 sums and the logistic one goes through exp and log, whose last digits are not promised equal across platforms; a changed learning rate, loss or gradient moves them by orders of magnitude more): linear init loss 8.447704315, step 0 14.371953964, step 1 2.129166603, trained loss 1.643313050; logistic init loss 0.693147182, step 0 0.693147182, step 1 0.646841526, trained loss 0.613405287; the metrics are pinned to the same bound (linear MAE 2.533947945 -> 1.095380425, logistic accuracy 0.500000000 -> 0.937500000).  The config, the two step numbers, the fall from step 0 to step 1 and the trained validation loss below the initial one are asserted exactly."
+args = ["${case}", "--profile", "tiny", "--camel-only", "--backend", "${backend}", "--data", "${test_tmp}/c1-showcase-tiny"]
+backends = ["nvm", "fvm", "jit", "prl"]
+skip_unless = ["${python}", "-c", "import numpy"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
+const sections = []
+let current = null
+for (const line of lines) {
+  const config = /^c1 config model=(\S+) steps=(\d+) batch=(\d+) lr=([0-9.]+) threads=(\d+) params=(\d+) batches=(\d+)$/.exec(line)
+  if (config !== null) {
+    current = { model: config[1], config, init: null, steps: [], trained: null }
+    sections.push(current)
+    continue
+  }
+  assert(current !== null, 'a line before the first config: ' + line)
+  const init = /^c1 init loss=([0-9.]+) metric=([0-9.]+)$/.exec(line)
+  if (init !== null) { current.init = init; continue }
+  const step = /^c1 step=(\d+) loss=([0-9.]+)$/.exec(line)
+  if (step !== null) { current.steps.push(step); continue }
+  const trained = /^c1 trained steps=(\d+) seconds=([0-9.]+) loss=([0-9.]+) metric=([0-9.]+)$/.exec(line)
+  if (trained !== null) { current.trained = trained; continue }
+  assert(false, 'unexpected stdout line: ' + line)
+}
+assert(sections.length === 2, 'both problems must run; got ' + sections.map((s) => s.model).join(', '))
+const expected = [
+  { model: 'linear', lr: '0.1', init: [8.447704315, 2.533947945], steps: [14.371953964, 2.129166603], trained: [1.643313050, 1.095380425] },
+  { model: 'logistic', lr: '0.05', init: [0.693147182, 0.500000000], steps: [0.693147182, 0.646841526], trained: [0.613405287, 0.937500000] }
+]
+const close = (actual, expectedValue, label, model) => {
+  assert(Number.isFinite(actual), label + ' of ' + model + ' is not a finite number')
+  const bound = Math.abs(expectedValue) * 1e-5 + 1e-9
+  assert(Math.abs(actual - expectedValue) <= bound, label + ' of ' + model + ' is ' + actual + ', recorded ' + expectedValue + ' (bound ' + bound.toExponential(3) + ')')
+}
+for (let i = 0; i < expected.length; i++) {
+  const e = expected[i]
+  const s = sections[i]
+  assert(s.model === e.model, 'problem ' + i + ' is ' + s.model + ', not ' + e.model)
+  assert(s.config[2] === '2' && s.config[3] === '8' && s.config[4] === e.lr && s.config[5] === '1' && s.config[6] === '3' && s.config[7] === '4', 'the config of ' + e.model + ': ' + s.config[0])
+  assert(s.init !== null, e.model + ' printed no initial reading')
+  assert(s.steps.length === 2, e.model + ' printed ' + s.steps.length + ' step readings, not 2')
+  assert(s.steps[0][1] === '0' && s.steps[1][1] === '1', e.model + ' step readings out of order: ' + s.steps.map((x) => x[1]).join(', '))
+  assert(s.trained !== null, e.model + ' printed no trained reading')
+  assert(s.trained[1] === '2', e.model + ' trained reading says steps=' + s.trained[1])
+  assert(Number(s.trained[2]) > 0 && Number(s.trained[2]) < 60, e.model + ' seconds=' + s.trained[2])
+  close(Number(s.init[1]), e.init[0], 'initial loss', e.model)
+  close(Number(s.init[2]), e.init[1], 'initial metric', e.model)
+  close(Number(s.steps[0][2]), e.steps[0], 'step 0 loss', e.model)
+  close(Number(s.steps[1][2]), e.steps[1], 'step 1 loss', e.model)
+  close(Number(s.trained[3]), e.trained[0], 'trained loss', e.model)
+  close(Number(s.trained[4]), e.trained[1], 'trained metric', e.model)
+  assert(Number(s.steps[1][2]) < Number(s.steps[0][2]), e.model + ': the training loss did not fall from step 0 to step 1')
+  assert(Number(s.trained[3]) < Number(s.init[1]), e.model + ': the validation loss did not fall from the initial reading to the trained one')
+}
+}
+"""

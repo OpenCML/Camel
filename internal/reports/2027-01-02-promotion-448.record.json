@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 443,
-  "tip": "3aabf328e4a6e5150db06296e39e4898d79cffa0",
+  "promotion": 448,
+  "tip": "668f80c448339f9ec57aa31a264f188d883f9591",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/include/camel/nvm/schedule.h (nvm), src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/bytecode.h (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm) and 74 more changed)",
-    "note": "1863 entries of the fast layer declare more than one back end (6421 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1863,
-    "copies": 6421,
+    "why": "all (because src/kernel/core/error/diagnostics/messages/runtime.cpp (shared) changed)",
+    "note": "1881 entries of the fast layer declare more than one back end (6493 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1881,
+    "copies": 6493,
     "names": [
       "fvm",
       "inline_fvm",
@@ -119,6 +119,7 @@
       "test/plans/feat/compile/module_cache_constants.plan.toml",
       "test/plans/feat/compile/module_cache_definition_expansion.plan.toml",
       "test/plans/feat/compile/module_cache_effect_order.plan.toml",
+      "test/plans/feat/compile/module_cache_evaluated_generic.plan.toml",
       "test/plans/feat/compile/module_cache_graph_compare.plan.toml",
       "test/plans/feat/compile/module_cache_invalidation.plan.toml",
       "test/plans/feat/compile/module_cache_local_identity.plan.toml",
@@ -177,6 +178,7 @@
       "test/plans/feat/compile/rest_params.plan.toml",
       "test/plans/feat/compile/return_after.plan.toml",
       "test/plans/feat/compile/return_type.plan.toml",
+      "test/plans/feat/compile/rule_match_namespaces.plan.toml",
       "test/plans/feat/compile/rules_angle_args.plan.toml",
       "test/plans/feat/compile/rulesets.plan.toml",
       "test/plans/feat/compile/run_pass.plan.toml",
@@ -545,6 +547,13 @@
       "test/plans/feat/runtime/stream_recipe_program.plan.toml",
       "test/plans/feat/runtime/timed.plan.toml",
       "test/plans/feat/runtime/write_fault_read.plan.toml",
+      "test/plans/feat/showcase_c1.plan.toml",
+      "test/plans/feat/showcase_c2.plan.toml",
+      "test/plans/feat/showcase_c6.plan.toml",
+      "test/plans/feat/showcase_d4.plan.toml",
+      "test/plans/feat/showcase_d5.plan.toml",
+      "test/plans/feat/showcase_i2.plan.toml",
+      "test/plans/feat/showcase_s1.plan.toml",
       "test/plans/feat/tools/argv.plan.toml",
       "test/plans/feat/tools/arrangeable.plan.toml",
       "test/plans/feat/tools/arrangeable_families.plan.toml",
@@ -601,14 +610,14 @@
       "test/plans/regress/timed_callback_resources.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 572,
-    "hash": "c639b75618bc4ceb53f35f0425f88eb6e69ce5b4ccc0f1639adc063a3e211c68"
+    "count": 581,
+    "hash": "88e1ca2e8261e1e56bf07de0fc8994cf7a8165cf8e33f8fead6ceb2ce983db3d"
   },
   "jobs": 16,
-  "measured_at": "2027-01-02T05:54:39.616Z",
+  "measured_at": "2027-01-02T11:12:36.348Z",
   "readings": {
-    "total": 11647,
-    "pass": 11551,
+    "total": 11728,
+    "pass": 11632,
     "fail": 14,
     "red": 14,
     "not_run": 0,
@@ -639,7 +648,7 @@
     ]
   },
   "comparison": {
-    "against": "2027-01-02-promotion-442-reds.tsv",
+    "against": "2027-01-02-promotion-447-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -660,7 +669,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2027-01-02-promotion-443-reds.tsv"
+    "red_names_file": "internal/reports/2027-01-02-promotion-448-reds.tsv"
   },
   "gpu": {
     "read": true,
@@ -668,7 +677,7 @@
     "not_run": [],
     "total": 212,
     "skipped": 12,
-    "against": 442,
+    "against": 447,
     "new_reds": [],
     "no_longer_red": []
   },
@@ -684,21 +693,21 @@
   "compile": {
     "config": "Release",
     "exit": 0,
-    "seconds": 326
+    "seconds": 179
   },
-  "red_table": "internal/reports/2027-01-02-promotion-443-reds.tsv",
+  "red_table": "internal/reports/2027-01-02-promotion-448-reds.tsv",
   "red_table_rows": 14,
-  "durations_file": "internal/reports/2027-01-02-promotion-443-durations.tsv",
-  "durations_on": "record/promotion-443-3aabf328e4a6",
-  "next_promotion_compares_against": "internal/reports/2027-01-02-promotion-443-reds.tsv",
-  "cards_read_at": "3aabf328e4a6e5150db06296e39e4898d79cffa0",
+  "durations_file": "internal/reports/2027-01-02-promotion-448-durations.tsv",
+  "durations_on": "record/promotion-448-668f80c44833",
+  "next_promotion_compares_against": "internal/reports/2027-01-02-promotion-448-reds.tsv",
+  "cards_read_at": "668f80c448339f9ec57aa31a264f188d883f9591",
   "cards_at_publish": {
-    "read_at": "3aabf328e4a6e5150db06296e39e4898d79cffa0",
+    "read_at": "668f80c448339f9ec57aa31a264f188d883f9591",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "ca6829b5dbfbfe27ab178d9f75ad1709477b0629",
-  "pushed_develop_sha": "3aabf328e4a6e5150db06296e39e4898d79cffa0",
+  "develop_before": "8e91f493c75023430ba2b93e6df3d7c712e9ee39",
+  "pushed_develop_sha": "668f80c448339f9ec57aa31a264f188d883f9591",
   "published_by": "promote.mjs start --publish, after the measurement"
 }

@@ -379,6 +379,9 @@ $cfgTree = Join-Path $scratch 'config-tree'
 $cfgSettings = Join-Path $scratch 'config-settings.json'
 New-Item -ItemType Directory -Force -Path $cfgTree | Out-Null
 git -C $cfgTree init -q # a worktree is a repository: the tool asks git about it
+Set-Content -LiteralPath (Join-Path $cfgTree 'package.json') -Value '{}' -Encoding utf8 # so the tool reaches its own checks
+git -C $cfgTree -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false add -A | Out-Null
+git -C $cfgTree -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m init | Out-Null # and has a branch to name
 Set-Content -LiteralPath $cfgSettings -Value '{}' -Encoding utf8
 $script:psExe = if (Get-Command pwsh -ErrorAction SilentlyContinue) { 'pwsh' } else { 'powershell.exe' }
 function Invoke-ConfigRun {
@@ -639,6 +642,56 @@ Check 'an unknown worktree names none' ($null -eq (Get-CamelLastBuildSlot -Regis
 Check 'a missing registry names none' ($null -eq (Get-CamelLastBuildSlot -RegistryPath (Join-Path $scratch 'absent.jsonl') -Worktree 'lane-a'))
 Check '-Clean removes that slot''s build/ only, under the slot lock, and prints which directory and how large' `
     (($toolText -match '\.slots/build-`\$slot_n/build') -and ($toolText -match 'flock -n 9') -and ($toolText -match 'removed build directory'))
+
+# --- the host cold-data entry: list by default, move only when asked, target from the settings -----
+$coldList = '/host/camel-work/cleanup-lists/cold.txt'
+$coldCand = '/host/camel-work/cleanup-lists/cold.candidates.txt'
+$coldTarget = '/host/cold-store'
+Check 'with none of the entry switches the cold entry is not this action' ((Get-CamelHostCleanupPlan).Kind -eq '')
+$coldPlanList = Get-CamelHostCleanupPlan -List $coldList
+Check 'a list without -HostCleanupMove is a list-only entry' ($coldPlanList.Kind -eq 'list' -and $coldPlanList.Problem -eq '' -and $coldPlanList.Target -eq '')
+Check 'and its words judge the list as a move list and pass no target' ((Get-CamelHostCleanupArgs -Kind $coldPlanList.Kind -List $coldPlanList.List -Target $coldPlanList.Target) -eq "--move --list '$coldList'")
+$coldPlanMoveNoTarget = Get-CamelHostCleanupPlan -List $coldList -Move $true
+Check '-HostCleanupMove with no coldMoveTarget in the settings is refused, naming the key and the local file' ($coldPlanMoveNoTarget.Problem -like '*coldMoveTarget*' -and $coldPlanMoveNoTarget.Problem -like '*camel-gate.local.json*' -and $coldPlanMoveNoTarget.Kind -eq '')
+$coldPlanMove = Get-CamelHostCleanupPlan -List $coldList -Move $true -ColdMoveTarget $coldTarget
+Check '-HostCleanupMove with a target is a move into that target' ($coldPlanMove.Kind -eq 'move' -and $coldPlanMove.Target -eq $coldTarget -and $coldPlanMove.Problem -eq '')
+Check 'and its words are --move --target <target> <list>' ((Get-CamelHostCleanupArgs -Kind $coldPlanMove.Kind -List $coldPlanMove.List -Target $coldPlanMove.Target) -eq "--move --target '$coldTarget' '$coldList'")
+Check 'a list with the target set is still only a list, and passes the target for the host to check' `
+    ((($coldPlanListWithTarget = Get-CamelHostCleanupPlan -List $coldList -ColdMoveTarget $coldTarget).Kind -eq 'list') -and ($coldPlanListWithTarget.Target -eq $coldTarget) `
+        -and ((Get-CamelHostCleanupArgs -Kind 'list' -List $coldList -Target $coldTarget) -eq "--move --list --target '$coldTarget' '$coldList'"))
+$coldPlanCand = Get-CamelHostCleanupPlan -Candidates $coldCand
+Check '-HostCleanupCandidates scans and writes one list, moving nothing' ($coldPlanCand.Kind -eq 'candidates' -and $coldPlanCand.Problem -eq '' -and ((Get-CamelHostCleanupArgs -Kind 'candidates' -Candidates $coldCand) -eq "--candidates --days 3 --out '$coldCand'"))
+Check 'a relative host list is refused as a host path' ((Get-CamelHostCleanupPlan -List 'camel-work/list.txt').Problem -like '*absolute path on the host*')
+Check 'a relative coldMoveTarget is refused' ((Get-CamelHostCleanupPlan -List $coldList -Move $true -ColdMoveTarget 'cold-store').Problem -like '*absolute path on the host*')
+Check 'a quote in the list path is refused before it can leave the quoting' ((Get-CamelHostCleanupPlan -List "/host/a'b.txt" -Move $true -ColdMoveTarget $coldTarget).Problem -like '*quote*')
+Check '-HostCleanupList and -HostCleanupCandidates together are refused' ((Get-CamelHostCleanupPlan -List $coldList -Candidates $coldCand).Problem -like '*cannot be given together*')
+Check '-HostCleanupMove without -HostCleanupList is refused' ((Get-CamelHostCleanupPlan -Move $true -ColdMoveTarget $coldTarget).Problem -like '*-HostCleanupList*')
+Check 'camel-remote takes the three entry switches' ($toolText -match '\[string\]\$HostCleanupList' -and $toolText -match '\[switch\]\$HostCleanupMove' -and $toolText -match '\[string\]\$HostCleanupCandidates')
+Check 'camel-remote runs the entry through the plan helper and passes the host script''s own exit code' `
+    ($toolText -match 'Get-CamelHostCleanupPlan' -and $toolText -match 'Get-CamelHostCleanupArgs' -and $toolText -match 'host-cleanup-list\.sh' -and $toolText -match 'exit \$coldCode')
+Check 'the entry passes the target from the machine-local settings, not a repository value' ($toolText -match 'cfg\.coldMoveTarget')
+$gateConfigText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'camel-gate-config.ps1')
+$gateExampleText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'camel-gate.example.json')
+$gateReadmeText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'README.md')
+Check 'the settings know coldMoveTarget, defaulting empty (a move is refused, a list still lists)' ($gateConfigText -match "coldMoveTarget\s*=\s*''")
+Check 'the example and the README name coldMoveTarget' ($gateExampleText -match '"coldMoveTarget"' -and $gateReadmeText -match 'coldMoveTarget')
+Check 'the README documents the cold entry and its default list-only behavior' ($gateReadmeText -match '-HostCleanupCandidates' -and $gateReadmeText -match '-HostCleanupList' -and $gateReadmeText -match '-HostCleanupMove')
+# The refusal paths run the tool itself against a scratch tree whose settings name a host and dummy
+# ssh/scp programs: every one of these refusals happens before anything is sent anywhere.
+$coldSettings = Join-Path $scratch 'cold-settings.json'
+Set-Content -LiteralPath $coldSettings -Value (@{ sshHost = '127.0.0.1'; stateDir = $scratch; sshExe = (Join-Path $scratch 'no-ssh.exe'); scpExe = (Join-Path $scratch 'no-scp.exe') } | ConvertTo-Json -Compress) -Encoding utf8
+function Invoke-ColdRun {
+    param([string[]]$Extra)
+    $ErrorActionPreference = 'Continue'
+    $lines = & $script:psExe -NoProfile -File (Join-Path $PSScriptRoot 'camel-remote.ps1') -Path $cfgTree -LocalConfig $coldSettings @Extra 2>&1
+    [pscustomobject]@{ Text = (@($lines) -join "`n"); Code = $LASTEXITCODE }
+}
+$coldGuard = Invoke-ColdRun @('-HostCleanupList', $coldList, '-DryRun')
+Check 'the cold entry is an action of its own: -DryRun beside it is refused' ($coldGuard.Code -eq 2 -and $coldGuard.Text -like '*action of its own*' -and $coldGuard.Text -like '*-DryRun*') "$($coldGuard.Code) $($coldGuard.Text)"
+$coldMoveNoList = Invoke-ColdRun @('-HostCleanupMove')
+Check '-HostCleanupMove alone is refused before any host is reached' ($coldMoveNoList.Code -eq 2 -and $coldMoveNoList.Text -like '*-HostCleanupList*') "$($coldMoveNoList.Code) $($coldMoveNoList.Text)"
+$coldMoveNoTarget = Invoke-ColdRun @('-HostCleanupList', $coldList, '-HostCleanupMove')
+Check 'a move with no coldMoveTarget in the settings is refused before any host is reached' ($coldMoveNoTarget.Code -eq 2 -and $coldMoveNoTarget.Text -like '*coldMoveTarget*' -and $coldMoveNoTarget.Text -like '*camel-gate.local.json*') "$($coldMoveNoTarget.Code) $($coldMoveNoTarget.Text)"
 
 # --- result ------------------------------------------------------------------
 Write-Host ''

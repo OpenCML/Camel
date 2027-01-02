@@ -4061,7 +4061,9 @@ bool ruleSetShapesOfData(
     std::vector<const camel::compile::RuleMatchShape *> resolved;
     resolved.reserve(refs.size());
     for (const std::string &name : refs) {
-        const auto *shape = module != nullptr ? ruleShapeInScope(*module, name) : nullptr;
+        const camel::compile::RuleMatchLookup found =
+            module != nullptr ? ruleShapeInScope(*module, name) : camel::compile::RuleMatchLookup{};
+        const auto *shape = found.shape;
         if (shape == nullptr) {
             return false;
         }
@@ -4088,8 +4090,10 @@ bool ruleSetShapesOfExpr(
         return ruleSetShapesOfData(expr->data(), env.user, shapes);
     }
     if (expr->type() == gct::NodeKind::DREF) {
-        const auto *shape =
-            env.user != nullptr ? ruleShapeInScope(*env.user, expr->name()) : nullptr;
+        const camel::compile::RuleMatchLookup found =
+            env.user != nullptr ? ruleShapeInScope(*env.user, expr->name())
+                                : camel::compile::RuleMatchLookup{};
+        const auto *shape = found.shape;
         if (shape == nullptr) {
             return false;
         }
@@ -4111,8 +4115,10 @@ bool ruleSetShapesOfExpr(
                 continue;
             }
             if (child->type() == gct::NodeKind::DREF) {
-                const auto *shape =
-                    env.user != nullptr ? ruleShapeInScope(*env.user, child->name()) : nullptr;
+                const camel::compile::RuleMatchLookup found =
+                    env.user != nullptr ? ruleShapeInScope(*env.user, child->name())
+                                        : camel::compile::RuleMatchLookup{};
+                const auto *shape = found.shape;
                 if (shape == nullptr) {
                     return false;
                 }

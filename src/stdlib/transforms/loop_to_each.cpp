@@ -1450,7 +1450,11 @@ bool rewriteLoopPlaces(
     };
     const gc_node_ref_t oldLoop  = plan.loop;
     const std::vector<char> live = liveValuesOf(source);
-    const rt::At where           = transaction.at(oldLoop);
+    // The repetitions are written where the loop stood; each of them is made to stand for the loop,
+    // so the one that replaces it takes its place in the chain, the order edges at it, what waits
+    // on it and the names it holds.
+    rt::At where    = transaction.at(oldLoop);
+    where.standsFor = oldLoop;
 
     // 1. The questions first. Every node of the body has to be the answer's cone or a port; a live
     // value that reads the loop itself (not a place of it) reads the tuple of places as one value,

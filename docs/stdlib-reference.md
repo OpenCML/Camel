@@ -4955,10 +4955,13 @@ thought that a name whose element type or shape follows its arguments could not 
 all — elementwise arithmetic, the reshaping operators, the axis forms of a reduction — but
 `numel` and `shape` showed the limit is the generic parameter, not the operator: written as
 `export func numel::<T>(t: T[...]): int when is_numeric::<T>()`, a name whose result type follows
-its argument declares fine, and the axis reductions below are written the same way. What a
-declaration still cannot state is a signature that depends on a *value* argument. The operators
-whose signature the page renders from `lib/tensor/signatures/tensor.cml` are the ones left in C++
-(design principles 9.4).
+its argument declares fine, and the axis reductions below are written the same way. A declaration
+can also state the element type a *value* argument carries, as a type variable of the head
+(`full::<T>(shape, value: T)`). What a declaration still cannot state is a result **shape** a
+value fixes: a creation operator's static extents are computed from the shape argument in C++
+(`full`'s here, `reshape_stated`'s below), and the element type of `zeros`, `ones` and `eye` is
+the call's alone rather than a parameter's. Those operators' signatures are rendered from
+`lib/tensor/signatures/tensor.cml` (design principles 9.4).
 
 ### Creation
 
@@ -4987,17 +4990,6 @@ An array of the given extents whose elements are all 1; the element type is the 
 - Pure.
 - Example: `ones::<f32>([2, 3])`
 
-#### `full`
-
-```camel
-full: (shape: int[], value: number) => float[...] pure
-```
-
-A tensor of the given extents whose elements are all value; the element type is the value's.
-
-- Pure.
-- Example: `full([2, 2], -1.0)`
-
 #### `eye`
 
 ```camel
@@ -5008,6 +5000,23 @@ The n by n identity matrix; the element type is the call's, as for `zeros`.
 
 - Pure.
 - Example: `eye::<f32>(2)`
+
+#### `full`
+
+```camel
+full: (shape: int[], value: T) => T[...] pure when is_numeric::<T>()
+```
+
+A tensor of the given extents whose elements are all `value`. The element type is the value's:
+`full([2], 3)` is an `int[2]` and `full([2], 3.0)` a `float[2]`. The call may write the element
+type (`full::<f32>([2], 1.0)`), or the position it stands in states it (`let x: f32[2] =
+full([2], 1.0)`); a number literal in the value then takes that type, as a literal takes the
+type of the number it stands for, while a name bound to a value of another type is refused
+(`full::<f32>([2], v)` of a `float`). The extents are those of the shape argument; the static
+ones are computed by the operator.
+
+- Pure.
+- Example: `full([2, 2], -1.0)`
 
 ### Elementwise
 
@@ -5890,10 +5899,11 @@ The same transform of `f64` operands, in `f64`: it takes the element type of its
 #### `zeros_like`
 
 ```camel
-zeros_like: (t: float[...]) => float[...] pure
+zeros_like: (t: T[...]) => T[...] pure when is_numeric::<T>()
 ```
 
-A tensor of zeros shaped and typed like t.
+A tensor of zeros shaped and typed like t: an integer array answers integers, an `f32` array
+`f32`.
 
 - Pure.
 - Example: `zeros_like([[1.0, 2.0]] as float[1, 2])`
@@ -5901,10 +5911,10 @@ A tensor of zeros shaped and typed like t.
 #### `ones_like`
 
 ```camel
-ones_like: (t: float[...]) => float[...] pure
+ones_like: (t: T[...]) => T[...] pure when is_numeric::<T>()
 ```
 
-A tensor of ones shaped and typed like t.
+A tensor of ones shaped and typed like t, as `zeros_like`.
 
 - Pure.
 - Example: `ones_like([[1.0, 2.0]] as float[1, 2])`
