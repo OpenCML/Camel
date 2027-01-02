@@ -39,6 +39,15 @@ backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_stdout_exact = "true\nchained value=true gradient=true\n"
 
 [[tests]]
+name = "function_type_clause.a_clauseless_argument_widens_a_pure_accumulator"
+desc = "A `fold` whose accumulator is initialised with a pure function and whose step is the clauseless `compose`: the open clause of the clauseless argument is the constraint of a value argument, so the accumulator's variable takes the open function type (the pure initial value fits it), and the fold composes its steps. Four schedulers."
+case = "../../../cases/compile/function_type_clause/clauseless_argument_widens_a_pure_accumulator.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_stdout_exact = "8\n"
+
+[[tests]]
 name = "function_type_clause.clause_parameter_not_a_function"
 desc = "`uses F` is read where `F` is substituted: `Wrap<int>` binds the type parameter to `int`, which is no function type, so the application is refused by the name the clause wrote (SemanticDiag::StaticError), not left open and not refused where the clause is declared."
 kind = "negative"
