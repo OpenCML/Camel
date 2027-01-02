@@ -34,8 +34,9 @@
 //     session by `src/stdlib/std/cxx/opt/inline/engine.cpp`), with N the call sites of the graphs
 //     whose content that boundary asked, and one `boundary asked after session` line per session
 //     the engine completed. The boundary asks a graph once per content version and skips one an
-//     earlier boundary answered, so a session that changed one graph asks one graph and the
-//     counts say how much of each session's graph content was new. A count is not a duration,
+//     earlier boundary answered, so a session that changed one graph asks that graph and the
+//     callers that reach it, a session that changed none asks nothing, and the counts say how
+//     much of each session's graph content was new. A count is not a duration,
 //     but it is what turns "the check is 30% of the pass" into "the check asked N call sites
 //     over the pass", and it is independent of the host.
 //
