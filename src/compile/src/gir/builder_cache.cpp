@@ -24,6 +24,7 @@
 
 #include "builder.h"
 
+#include "builder_helpers.h"
 #include "builder_support.h"
 #include "camel/compile/gir/encode.h"
 #include "camel/compile/gir/reachable.h"
@@ -3017,7 +3018,6 @@ bool Builder::takeContextUnitBodyHit(ModuleUnit &unit) {
         if (effect.setExit) {
             effect.graph->setExitType(effect.exitType);
         }
-        effects().freelyArrangedGraphs_[effect.graph] = effect.freelyArranged;
         // The context's program settled where each callee's result comes from and what it
         // allocates before its bodies were built; a caller here reads the same facts from the
         // body it takes, before any of its own bodies are built.
@@ -4681,6 +4681,39 @@ const GCT::Node *Builder::evaluatedBodyOf(const GCT::TypedTree::ResolutionRecord
         return miss("row", "no fact row of the unit's function kind stands at this declaration");
     }
     const std::size_t rowIndex = functionRows[sameBefore];
+    const GCT::node_ptr_t body = sourceBodyAtRow(unit, rowIndex, functionName, "evaluation");
+    if (body != nullptr) {
+        // The body read is the declaration's body for every later evaluation of the same
+        // selection: the check has run once and the tree that holds its records stays with the
+        // store.
+        pending.evaluationBodies[ordinal] = body;
+    }
+    return body;
+}
+
+GCT::node_ptr_t Builder::sourceBodyAtRow(
+    ModuleUnit &unit, std::size_t rowIndex, const std::string &functionName, const char *what) {
+    if (program_ == nullptr || program_->pendingUnits_ == nullptr || unit.module == nullptr) {
+        return nullptr;
+    }
+    PendingUnits &store = *static_cast<PendingUnits *>(program_->pendingUnits_.get());
+    const auto held     = store.units.find(unit.module.get());
+    if (held == store.units.end()) {
+        return nullptr;
+    }
+    PendingUnits::Unit &pending = held->second;
+    const auto miss             = [&](const char *stage, const std::string &why) {
+        noteCacheMiss(what, stage);
+        CAMEL_LOG_INFO_S(
+            "Module",
+            "Module '{}' keeps its record's declaration: the fact function '{}' is not read from "
+            "its source ({}: {}).",
+            unit.module->name(),
+            functionName,
+            stage,
+            why);
+        return GCT::node_ptr_t{};
+    };
     // The unit's source, read once for this and for any pending row asked later: the spans are
     // offsets into the text the record was written from.
     if (pending.source == nullptr) {
@@ -4709,6 +4742,7 @@ const GCT::Node *Builder::evaluatedBodyOf(const GCT::TypedTree::ResolutionRecord
     const auto parseMiss = [&](const char *reason, const std::string &detail) {
         why = std::string(reason) + ": " + detail;
     };
+    const std::string parsePhase = std::string("cache.") + what + ".parse";
     if (!parseCatalogueSlices(
             context_,
             unit.module,
@@ -4718,7 +4752,7 @@ const GCT::Node *Builder::evaluatedBodyOf(const GCT::TypedTree::ResolutionRecord
             parsedSlices,
             sliceAsts,
             parseMiss,
-            "cache.evaluation.parse")) {
+            parsePhase.c_str())) {
         return miss("parse", why);
     }
     std::vector<camel::parse::ast::node_ptr_t> slices;
@@ -4759,11 +4793,11 @@ const GCT::Node *Builder::evaluatedBodyOf(const GCT::TypedTree::ResolutionRecord
     // The checked body is the function node the check recorded its body under; the tree holds its
     // records and stays alive with the store.
     const camel::compile::gct::node_ptr_t checkedRoot = scratch->root();
-    const GCT::Node *body                             = nullptr;
+    GCT::node_ptr_t body;
     for (std::size_t i = 0; i < checkedRoot->size(); ++i) {
         const camel::compile::gct::node_ptr_t &child = checkedRoot->at(i);
         if (child != nullptr && child->type() == GCT::NodeKind::FUNC &&
-            child->name() == decl->name && child->size() >= 2) {
+            child->name() == functionName && child->size() >= 2) {
             body = child;
             break;
         }
@@ -4774,10 +4808,192 @@ const GCT::Node *Builder::evaluatedBodyOf(const GCT::TypedTree::ResolutionRecord
     const GCT::Tree *retained = scratch.get();
     pending.evaluationTrees.push_back(std::move(scratch));
     program_->evaluationTreeModules_[retained] = unit.module.get();
-    // The body read is the declaration's body for every later evaluation of the same selection:
-    // the check has run once and the tree that holds its records stays with the store.
-    pending.evaluationBodies[ordinal] = body;
     return body;
+}
+
+GCT::node_ptr_t Builder::bodyFromSourceForDiagnostic(const TopLevelDeclaration &declaration) {
+    ModuleUnit *unit = declaration.unit;
+    if (unit == nullptr || unit->tree == nullptr || unit->tree->root() == nullptr ||
+        unit->module == nullptr || declaration.gct == nullptr ||
+        declaration.gct->type() != GCT::NodeKind::FUNC || program_ == nullptr ||
+        program_->pendingUnits_ == nullptr) {
+        return nullptr;
+    }
+    PendingUnits &store = *static_cast<PendingUnits *>(program_->pendingUnits_.get());
+    const auto held     = store.units.find(unit->module.get());
+    if (held == store.units.end()) {
+        return nullptr;
+    }
+    PendingUnits::Unit &pending = held->second;
+    const std::string name      = declaration.gct->name();
+    // The function is the k-th declaration of its name in the unit's tree: the k-th function row
+    // of the unit's facts is the text it writes, the way an evaluation reads a fact function's
+    // row. (The rows are the unit's, in source order; a generic template's row is counted here as
+    // its declaration node is.)
+    std::size_t sameBefore                     = 0;
+    bool found                                 = false;
+    const camel::compile::gct::node_ptr_t root = unit->tree->root();
+    for (std::size_t i = 0; i < root->size(); ++i) {
+        const camel::compile::gct::node_ptr_t &child = root->at(i);
+        if (child == nullptr) {
+            continue;
+        }
+        if (child == declaration.gct) {
+            found = true;
+            break;
+        }
+        if (child->type() == GCT::NodeKind::FUNC && child->name() == name) {
+            ++sameBefore;
+        }
+    }
+    if (!found) {
+        return nullptr;
+    }
+    std::vector<std::size_t> functionRows;
+    for (std::size_t r = 0; r < pending.factRowCells.size(); ++r) {
+        const CatalogueRow &row = pending.factRowCells[r];
+        if (row.kind == "function" && !row.namesList.empty() && row.namesList.front() == name) {
+            functionRows.push_back(r);
+        }
+    }
+    std::sort(
+        functionRows.begin(),
+        functionRows.end(),
+        [&](const std::size_t left, const std::size_t right) {
+            const CatalogueRow &a = pending.factRowCells[left];
+            const CatalogueRow &b = pending.factRowCells[right];
+            if (a.start != b.start) {
+                return a.start < b.start;
+            }
+            if (a.end != b.end) {
+                return a.end < b.end;
+            }
+            return left < right;
+        });
+    if (sameBefore >= functionRows.size()) {
+        return nullptr;
+    }
+    // The unit's record has no node of the function's body: the write and its position are read
+    // from the declaration text the row's span names, as the cold compile reads them.
+    CAMEL_LOG_INFO_S(
+        "Module",
+        "Module '{}': the function '{}' a rule condition calls is a cache hit's placeholder; its "
+        "declaration is read from the unit's source to report the effect.",
+        unit->module->name(),
+        name);
+    return sourceBodyAtRow(*unit, functionRows[sameBefore], name, "diagnostic");
+}
+
+compile_graph_ptr_t Builder::conditionCalleeBody(const compile_graph_ptr_t &placeholder) {
+    if (placeholder == nullptr || program_ == nullptr || !placeholder->isCachedPlaceholder()) {
+        return nullptr;
+    }
+    const auto known = program_->topLevelFunctions_.find(placeholder.get());
+    if (known == program_->topLevelFunctions_.end() || known->second == nullptr) {
+        return nullptr;
+    }
+    TopLevelDeclaration &declaration = *known->second;
+    if (declaration.unit == nullptr || declaration.graph == nullptr ||
+        declaration.state != BuildState::Built) {
+        return nullptr;
+    }
+    // The function's own unit's builder reads one declaration's source body: one draft per callee,
+    // kept for the program's reports, as a cold body is one per callee.
+    Builder &owner = builderFor(*declaration.unit);
+    if (const auto made = owner.conditionCalleeBodies_.find(placeholder.get());
+        made != owner.conditionCalleeBodies_.end()) {
+        return made->second;
+    }
+    owner.conditionCalleeBodies_[placeholder.get()] = nullptr;
+    const GCT::node_ptr_t body = owner.bodyFromSourceForDiagnostic(declaration);
+    if (body == nullptr) {
+        return nullptr;
+    }
+    compile_graph_ptr_t graph = owner.buildConditionCalleeBody(declaration, body);
+    owner.conditionCalleeBodies_[placeholder.get()] = graph;
+    return graph;
+}
+
+compile_graph_ptr_t Builder::buildConditionCalleeBody(
+    const TopLevelDeclaration &declaration, const GCT::node_ptr_t &body) {
+    if (body == nullptr || body->size() < 2 || declaration.unit == nullptr ||
+        declaration.unit->module == nullptr || declaration.graph == nullptr) {
+        return nullptr;
+    }
+    // The body is built on diagnostics of its own: the unit's declarations were reported when the
+    // unit was declared and the body's errors are the record's to replay, not this read's to
+    // report a second time.
+    auto silent = std::make_shared<camel::core::error::Diagnostics>(
+        declaration.unit->module->name(),
+        declaration.unit->diags != nullptr ? declaration.unit->diags->modulePath() : std::string(),
+        declaration.unit->diags != nullptr ? declaration.unit->diags->sourceContext() : nullptr);
+    if (declaration.unit->diags != nullptr) {
+        silent->setConfig(declaration.unit->diags->getConfig());
+        silent->setModuleIdentity(declaration.unit->diags->moduleIdentity());
+    }
+    compile_graph_ptr_t graph;
+    const bool ran = inModule(
+        declaration.unit->module,
+        [&](Builder &self) {
+            const GCT::Tree *tree = GCT::Tree::of(body);
+            if (tree == nullptr || !self.appliedDecoratorsOf(body).empty()) {
+                return; // a decorated function's graph is the decorators' work, not its body
+            }
+            camel::core::type::Type *const type =
+                body->at(0) != nullptr ? body->at(0)->dataType() : nullptr;
+            camel::core::type::FunctionType *const funcType =
+                camel::core::type::asFunctionType(type);
+            if (funcType == nullptr || self.isGenericHere(funcType, body)) {
+                return;
+            }
+            compile_graph_ptr_t draft = createCompileGraph(
+                self.draftOwners(),
+                *self.context_->sourceContext(),
+                self.context_->graphIds().allocate(),
+                funcType,
+                nullptr,
+                body->name(),
+                parameterPortOrigins(self.context_, body));
+            self.noteGraphCreator(draft.get());
+            self.namespacePath_.clear();
+            if (const auto *path = tree->namespaceOf(body); path != nullptr) {
+                self.namespacePath_ = *path;
+            }
+            UsingScope usings(self, tree->usingsOf(body));
+            self.graphGctOf_[draft.get()] = body;
+            self.currGraph_               = draft;
+            self.enterGraphScope(draft, body->name());
+            const TagFacts tags{};
+            // The graph is the report's, not a body of the unit the build is on: the unit's built
+            // bodies are the bodies its own build made, which the encoder and the warnings read.
+            // A body built inside it (a lambda) is the report's too.
+            std::vector<compile_graph_ptr_t> &bodies = self.currentUnit()->builtBodies;
+            const std::size_t bodiesBefore           = bodies.size();
+            try {
+                struct DeclarationScope {
+                    camel::core::attr::AttrSetId &slot;
+                    camel::core::attr::AttrSetId outer;
+                    explicit DeclarationScope(camel::core::attr::AttrSetId &s) : slot(s), outer(s) {
+                        slot = camel::core::attr::kNoAttrs;
+                    }
+                    ~DeclarationScope() { slot = outer; }
+                } declarationScope(self.enclosingDeclaration_);
+                self.buildFuncBody(body, draft, funcType, body->name(), tags, nullptr);
+            } catch (const camel::core::error::BuildAbortException &) {
+                draft.reset();
+            } catch (camel::core::error::Diagnostic &) {
+                draft.reset();
+            }
+            self.leaveScope();
+            bodies.resize(bodiesBefore);
+            if (draft != nullptr) {
+                // The report names the function the way the cold compile's graph is named.
+                draft->setName(declaration.graph->name());
+            }
+            graph = draft;
+        },
+        silent);
+    return ran ? graph : nullptr;
 }
 
 bool Builder::declareUnitBeforeParse(
@@ -7410,8 +7626,7 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
             continue;
         }
         effect.signature = type->closed()->toString();
-        effect.freelyArranged =
-            effects().calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(graph));
+        effect.freelyArranged = calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(graph));
         const camel::compile::cache::UnitGraphEffect &recorded = record.effects[i];
         if (recorded.localId != effect.localId ||
             recorded.freelyArranged != effect.freelyArranged || recorded.exitTypeChanged ||
@@ -7978,11 +8193,7 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                         if (effect.setExit) {
                             effect.graph->setExitType(effect.exitType);
                         }
-                        // The hit's bodies will not build the declarations they came from, so the
-                        // caller's question about a freely arranged callee is answered from the
-                        // record before any caller body is built.
-                        effects().freelyArrangedGraphs_[effect.graph] = effect.freelyArranged;
-                        // Likewise where the callee's result comes from and what it allocates:
+                        // Where the callee's result comes from and what it allocates:
                         // its body is not here yet, and a caller reading its result as fresh
                         // would drop a write through it.
                         effects().bodyFactsGraphs_[effect.graph] = effect.bodyFacts;
@@ -8116,7 +8327,7 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
     for (std::size_t i = 0; i < declaredGraphs.size(); ++i) {
         camel::compile::cache::UnitGraphEffect fact;
         fact.localId        = static_cast<std::uint32_t>(i);
-        fact.freelyArranged = effects().calleeIsFreelyArranged(declaredGraphs[i].get());
+        fact.freelyArranged = calleeIsFreelyArranged(declaredGraphs[i].get());
         arrangementFacts.push_back(std::move(fact));
     }
     info.arrangementFingerprint = arrangementFingerprintOf(arrangementFacts);
@@ -8265,8 +8476,7 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
             effect.exitType        = postExit;
         }
         effect.signature = type->closed()->toString();
-        effect.freelyArranged =
-            this->effects().calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(bodyGraph));
+        effect.freelyArranged = calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(bodyGraph));
         // The facts of the body a declaration does not carry: where its return value comes from
         // and what it allocates (docs/design/evaluation/resources.cn.md 6), and whether it reaches
         // an atomic region. The body's footprint and the one reach walk are their source; a caller

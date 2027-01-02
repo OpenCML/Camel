@@ -59,10 +59,15 @@ class FastVMHostImage {
     /// appended at run time by appendGraph() publish into the same image. With
     /// `allowRuntimeGraphs`, the image reserves space and lets an interpreter append a graph it
     /// meets for the first time at run time through appendGraph().
+    /// `closures` are the closure programs of the function values the entry program reaches
+    /// (`collectReachableClosurePrograms`): their graphs are compiled and entered under those
+    /// programs before any interpreter runs, beside the entry program's own entries, and are not
+    /// counted as appended. A graph version can have a different entry in each program, so the
+    /// entry program's bytecode does not answer for a function value's program.
     void build(
         const ctx::context_ptr_t &context, const camel::runtime::Program &program,
         std::span<camel::runtime::GCGraph *const> graphs, bool allowRuntimeGraphs = false,
-        bool emitWaits = false);
+        bool emitWaits = false, std::span<const camel::runtime::Program *const> closures = {});
 
     /// The entry pc of every compiled graph, as of now. The map is owned by the image; a caller
     /// that runs while an interpreter may append must use entryOf() instead.

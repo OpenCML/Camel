@@ -899,31 +899,21 @@ inline bool nodeTakesAnOrder(node_handle_t node) {
     }
     const runtime::GCNodeKind kind = nodeKindOf(node);
     if (kind == runtime::GCNodeKind::Oper) {
-        // The operator is the target this builder recorded, or, for a call a pass wrote by URI
-        // alone, the one its payload names (`operIdOf`): the id is the identity the table gave
-        // the operator, and a node that names none (`kNoOper`) is left out rather than ordered --
-        // a missing order only leaves the two writes in the order they were written. The kind and
-        // the operator are both known here and nothing else is, which is what `operatorArrangeable`
-        // answers for (`camel/facts/arrangeable.h`); asking the fact of the draft is not possible
-        // -- this node's payload is not written yet, which is why the runtime seal asks the frozen
-        // graph's answer instead (`runtime/graph.cpp`, the payload plan). A branch's regions, a
-        // loop's termination and an operation's shape all need the graph, and this arithmetic node
-        // has none of them to ask about.
-        const auto id = operIdOf(node);
-        if (id == camel::core::kNoOper) {
+        // The node's own terms, asked of the draft it is in (`core.arrangeable`): the operator's
+        // clause, its function operand's clause, the fault the pair of types or the record states,
+        // and the fifth term -- a resource this node reads that a write in this value reaches.
+        // A node that names no operator (`kNoOper`, a construction or an access the view does not
+        // fold into a record) is left out rather than ordered: a missing order only leaves the two
+        // writes in the order they were written.
+        if (operIdOf(node) == camel::core::kNoOper) {
             return false;
         }
-        // A node that declares an access takes an order edge whatever `pure` says: a read is a
-        // dependency on every write of that resource before it and may not be moved across any of
-        // them, and an access of any kind keeps the place the program wrote it in among the
-        // accesses of the same resource (design principles 3.3, "读是依赖，不是效应": the read
-        // waits on every write of that resource by a sync edge, and the accesses of one resource
-        // keep the order the program wrote them in). This is the "accesses a resource" condition;
-        // purity is about writes and cannot answer it.
-        if (camel::facts::operatorHasResourceAccesses(id)) {
-            return true;
-        }
-        return !camel::facts::operatorArrangeable(id).all();
+        // A read-only node -- `state::get`, a query of a box -- takes an order edge exactly when
+        // this value writes a resource it reads: the fifth term is the value's and not the
+        // operator table's, so a read in a value with no writer at all is freely arrangeable. The
+        // fact answers the question the order is about; the sync edge a write before it carries is
+        // laid by the read's wait (`nodeReachOf` + `readsWaitOnWrite`), not by this predicate.
+        return !camel::facts::nodeIsFreelyArrangeable(*nodeDraftOf(node), nodeIdOf(node));
     }
     // A consumer of a resource-bearing stream is not freely arrangeable: pulling the stream is an
     // access, and the pull has a place among the accesses of that resource (
@@ -934,11 +924,11 @@ inline bool nodeTakesAnOrder(node_handle_t node) {
         return true;
     }
     // Any other kind, and the node is in the draft the fact reads: `nodeIsFreelyArrangeable` walks
-    // what a branch or a loop stands for and reads an operation's shape, so it answers with the
-    // four terms of design principles 3.4 and not with the kind's name. A node whose payload is
-    // still being written declines there (no answer), which keeps its order edge -- the same
-    // reading `nodeMayFault` gave this line before, and the safe one: a missing order leaves the
-    // two writes in the order they were written.
+    // what a branch or a loop stands for, reads a call's callee facts and an operation's shape, so
+    // it answers with the terms of design principles 3.4 and not with the kind's name. A node whose
+    // payload is still being written, or a call whose callee this store cannot see, declines there
+    // (no answer), which keeps its order edge -- the safe one: a missing order leaves the two
+    // writes in the order they were written.
     return !camel::facts::nodeIsFreelyArrangeable(*nodeDraftOf(node), nodeIdOf(node));
 }
 

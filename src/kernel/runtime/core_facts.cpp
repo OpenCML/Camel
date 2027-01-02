@@ -12,9 +12,11 @@
 #include "camel/runtime/core_facts.h"
 
 #include "camel/facts/core_kinds.h"
+
 #include "camel/facts/loop_effect.h"
 #include "camel/facts/registration.h"
 #include "camel/graph/oper_shape.h"
+#include "camel/runtime/graph.h"
 
 #include "effect_walk.h"
 #include "effect_walk_detail.h"
@@ -250,6 +252,26 @@ struct GraphAccessReader {
         }
         return graphs->callee(graph, static_cast<facts::NodeId>(ref));
     }
+    /// A cache hit's declaration placeholder whose body the program does not hold yet: the owner's
+    /// answer (`GraphAccess::bodyAbsent`), the same mark the compiler's body judgment reads
+    /// (`runtime::graphIsCachedPlaceholder`).
+    bool bodyAbsent(const Graph *graph) const {
+        return graphs != nullptr && graphs->bodyAbsent && graphs->bodyAbsent(*graph);
+    }
+    /// A cache hit's placeholder whose body is not here: the unit cache's record answers when the
+    /// owner supplies one (a unit's record: the unit cache's graph record), otherwise no record.
+    std::optional<camel::facts::RecordedEffectTerms> recordedEffects(const Graph *graph) const {
+        if (graphs == nullptr || !graphs->recordedFacts) {
+            return std::nullopt;
+        }
+        const auto record = graphs->recordedFacts(*graph);
+        return record ? std::optional<camel::facts::RecordedEffectTerms>(record->effects)
+                      : std::nullopt;
+    }
+    /// A `try` block's graph turns the faults that arise in it into error values at its exit.
+    bool faultsBecomeErrors(const Graph *graph) const {
+        return graphExitBehaviorOf(*graph) == GraphExitBehavior::FaultsBecomeErrors;
+    }
     effectwalk::detail::OperandClause callClauseOf(const Graph &graph, gc_node_ref_t ref) const {
         return effectwalk::detail::callClause(graph, ref);
     }
@@ -315,7 +337,7 @@ std::optional<EffectSummary> computeNodeEffects(
         log.uncovered();
         return std::nullopt;
     }
-    const GCGraph *graph = bindGraph(anchors[0], log);
+    const graph::Graph *graph = bindAnyGraph(anchors[0], log);
     if (graph == nullptr) {
         return std::nullopt;
     }
@@ -702,21 +724,22 @@ namespace {
 
 } // namespace
 
-EffectSummary graphEffects(facts::Store &facts, const GCGraph *graph) {
+EffectSummary graphEffects(facts::Store &facts, const graph::Graph *graph) {
     if (graph == nullptr) {
         return {};
     }
     const facts::Anchor anchor{graph, facts::kWholeGraph};
     const auto summary = facts.obtain<EffectSummary>(facts::effectsKind(), anchor);
     if (!summary) {
-        throw std::logic_error(std::format(
-            "core.effects has no answer for graph '{}': nothing may compute a second one here",
-            graph->name()));
+        throw std::logic_error(
+            std::format(
+                "core.effects has no answer for graph '{}': nothing may compute a second one here",
+                graph->view().name()));
     }
     return *summary;
 }
 
-EffectSummary nodeEffects(facts::Store &facts, const GCGraph &graph, gc_node_ref_t node) {
+EffectSummary nodeEffects(facts::Store &facts, const graph::Graph &graph, gc_node_ref_t node) {
     const facts::Anchor anchor{&graph, static_cast<facts::NodeId>(node)};
     const auto summary = facts.obtain<EffectSummary>(facts::nodeEffectsKind(), anchor);
     if (!summary) {
@@ -1053,3 +1076,40 @@ CAMEL_FACT_KIND(
     }));
 
 } // namespace camel::facts
+
+namespace camel::runtime {
+
+std::function<std::optional<camel::facts::FunctionSlotClause>(
+    const camel::graph::Graph &, gc_node_ref_t, const camel::core::sem::ResourceBinding &)>
+functionSlotClauseLookup(const camel::facts::GraphAccess &graphs) {
+    // The owner's answer for the value behind a function slot is the access's `functionTarget`,
+    // copied out so that the hook does not keep the access (or its owner) alive. `functionValueAt`
+    // is the lookup the resource analysis itself reads, so a fact and a reach judgment agree on
+    // the body and the clause of the slot.
+    std::function<const camel::graph::Graph *(const camel::graph::Graph &, gc_node_ref_t)> target;
+    if (graphs.functionTarget) {
+        const auto functionTarget = graphs.functionTarget;
+        target                    = [functionTarget](
+                                        const camel::graph::Graph &graph,
+                                        gc_node_ref_t node) -> const camel::graph::Graph                    *{
+            return functionTarget(graph, static_cast<camel::facts::NodeId>(node));
+        };
+    }
+    return [target = std::move(target)](
+               const camel::graph::Graph &graph,
+               gc_node_ref_t node,
+               const camel::core::sem::ResourceBinding &slot)
+               -> std::optional<camel::facts::FunctionSlotClause> {
+        ResourceOwner owner;
+        owner.functionTarget                    = target;
+        const std::optional<FunctionValueAt> at = functionValueAt(owner, graph, node, slot);
+        if (!at.has_value()) {
+            return std::nullopt;
+        }
+        return camel::facts::FunctionSlotClause{
+            at->body,
+            at->site.clause.has_value() ? &*at->site.clause : nullptr};
+    };
+}
+
+} // namespace camel::runtime

@@ -23,6 +23,19 @@ namespace camel::runtime {
 std::vector<GCGraph *> collectReachableGraphs(const Program &program, GCGraph *root);
 /// The graphs reachable from the root of `program`.
 std::vector<GCGraph *> collectReachableGraphs(const Program &program);
+/// The closure programs of the function values `program` reaches from `root`, one per graph
+/// version and environment table pair, in discovery order. A function value held by a reachable
+/// graph runs in its own closure program: a static function constant carries the graph and the
+/// table it was made with, and a BIND node names a target graph whose value is made with the
+/// table the target has in the program whose bytecode runs the bind. A run-time call through such
+/// a value asks `closureProgramFor` for the program of the graph version and that table; a
+/// precompiling scheduler asks this for those programs and compiles their graphs with the entry
+/// program's, because bytecode is per program and the entry program's entries do not answer for a
+/// function value's program. The walk also visits the graphs of the closure programs it finds, so
+/// a function value inside one of them is a function value the entry reaches too. Closure programs
+/// are built on first ask; the caller holds the entry program and its context. A graph a run
+/// creates later, such as a gradient graph built on the first call, is not reached here.
+std::vector<const Program *> collectReachableClosurePrograms(const Program &program, GCGraph *root);
 /// The table a graph's by-name calls resolve in: the table that owns the graph as an entry, else
 /// the table of the graph that holds it, up to the program's root table. A graph no table reaches
 /// has none; no default table is guessed for it.

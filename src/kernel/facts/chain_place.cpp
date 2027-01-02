@@ -68,6 +68,7 @@ struct ChainPlaceReader {
     using Node = graph::NodeRef;
 
     ChainCalleeOf resolve;
+    RecordedFreeOf recorded;
     std::unordered_map<const graph::Graph *, bool> freelyArranged;
     std::unordered_set<const graph::Graph *> active;
 
@@ -80,6 +81,13 @@ struct ChainPlaceReader {
                !type->resources().pure();
     }
     std::optional<bool> freelyArrangedOf(Body callee) const {
+        if (recorded) {
+            // The owner's record answers for a body the walk does not hold (a unit's record):
+            // returned as the owner's answer; no record falls through to the body's own walk.
+            if (const auto known = recorded(*callee)) {
+                return known;
+            }
+        }
         const auto known = freelyArranged.find(callee);
         return known != freelyArranged.end() ? std::optional<bool>(known->second) : std::nullopt;
     }
@@ -169,7 +177,9 @@ bool standsForItsRegion(const graph::GraphView &view, graph::NodeRef node) {
     return !view.regionsOwnedBy(node).empty();
 }
 
-bool isChainStatement(const graph::Graph &graph, graph::NodeRef node, const ChainCalleeOf &callee) {
+bool isChainStatement(
+    const graph::Graph &graph, graph::NodeRef node, const ChainCalleeOf &callee,
+    const RecordedFreeOf &recorded) {
     if (!graph.view().contains(node)) {
         return false;
     }
@@ -178,11 +188,21 @@ bool isChainStatement(const graph::Graph &graph, graph::NodeRef node, const Chai
         // A direct call: follow the graph it names. A callee the resolver cannot see carries the
         // chain, the conservative reading.
         ChainPlaceReader reader;
-        reader.resolve = callee;
+        reader.resolve  = callee;
+        reader.recorded = recorded;
         camel::runtime::ChainStatementWalk<ChainPlaceReader> walk(reader);
         return walk.directCallCarriesChain(&graph, node);
     }
     return statementRule(graph.view(), node);
+}
+
+bool graphIsFreelyArranged(
+    const graph::Graph &graph, const ChainCalleeOf &callee, const RecordedFreeOf &recorded) {
+    ChainPlaceReader reader;
+    reader.resolve  = callee;
+    reader.recorded = recorded;
+    camel::runtime::ChainStatementWalk<ChainPlaceReader> walk(reader);
+    return walk.calleeIsFreelyArranged(&graph);
 }
 
 bool isBlockValue(

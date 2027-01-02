@@ -95,10 +95,8 @@ void Builder::layRegionWriteEdges(const std::vector<ModuleUnit *> &units) {
     // *value* is read from -- for a body whose statements end in a value nobody returns, `return`
     // names a node of another type
     // (`test/cases/compile/transforms/chain_place_after_a_branch.cml`).
-    effects().regionWrites().clear();
     for (const ModuleUnit *unit : units) {
         for (const compile_graph_ptr_t &graph : unit->builtBodies) {
-            effects().regionWrites().clear();
             DraftGraphBuilder *body = graph.get();
             auto &draft             = body->transaction().edit();
             // The region questions below are asked through the view (camel/runtime/region_roots.h):
@@ -456,7 +454,6 @@ void Builder::layRegionWriteEdges(const std::vector<ModuleUnit *> &units) {
             }
         }
     }
-    effects().regionWrites().clear();
 }
 
 void Builder::reportResourceViolation(
@@ -1495,7 +1492,7 @@ Builder::TemplateEffect Builder::effectOfConditionTemplate(const GenericRuleEntr
 
 node_handle_t Builder::effectOfGraph(
     const compile_graph_ptr_t &graph, std::unordered_set<const void *> &visited,
-    compile_graph_ptr_t &inside) const {
+    compile_graph_ptr_t &inside) {
     if (graph == nullptr || !visited.insert(graph.get()).second) {
         return nullptr;
     }
@@ -1517,7 +1514,19 @@ node_handle_t Builder::effectOfGraph(
         const node_handle_t node = draft.ref(id);
         const runtime::GCNodeKind kind = nodeKindOf(node);
         if (kind == runtime::GCNodeKind::Func) {
-            if (const compile_graph_ptr_t callee = graph->funcTarget(node); callee != nullptr) {
+            compile_graph_ptr_t callee = graph->funcTarget(node);
+            if (callee != nullptr && callee->isCachedPlaceholder()) {
+                // The unit the cache served has no body here: the write this call runs is in the
+                // function the record's body holds, whose nodes are not in this program yet. The
+                // function's declaration in its source says what the body does and where, and a
+                // body the record's owner read is the same text the cold compile built, so the
+                // report reads the write and its position the way the cold compile does. A body
+                // that cannot be read leaves the call node as the write.
+                if (const compile_graph_ptr_t body = conditionCalleeBody(callee); body != nullptr) {
+                    callee = body;
+                }
+            }
+            if (callee != nullptr) {
                 calls.push_back(PendingCall{node, callee});
             }
             continue;
