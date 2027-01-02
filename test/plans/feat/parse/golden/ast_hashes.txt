@@ -2919,6 +2919,7 @@ ae565c7b50f651f5 ok test/cases/compile/transforms/jvp_rule_at_the_operand_type.c
 fdfc173aa428881a ok test/cases/compile/transforms/jvp_structural_zero_at_the_wide_widths.cml
 3463f2c835f19daa ok test/cases/compile/transforms/jvp_through_while_stream.cml
 afe0c38b1e3918f4 ok test/cases/compile/transforms/jvp_vjp_array_product_cross.cml
+f2327fb65e0360ab ok test/cases/compile/transforms/jvp_with_call_unruled_rule.cml
 a5c59b296eb5e0fd ok test/cases/compile/transforms/jvp_wrapped_closure.cml
 16726d3b41f3e517 ok test/cases/compile/transforms/jvp_wrapped_closure_captures.cml
 46c7213c9387afc7 ok test/cases/compile/transforms/jvp_wrapped_closure_floor.cml
@@ -2972,6 +2973,7 @@ a7ee3278266a3297 ok test/cases/compile/transforms/mixed_loop_answer_gradient.cml
 ee5ae57a29346b7d ok test/cases/compile/transforms/neg_gradient_both_legs.cml
 2fdb3f379c5dbdbd ok test/cases/compile/transforms/nested_branch_arm_outer_value_gradient.cml
 bdd287498b141a5b ok test/cases/compile/transforms/nested_branch_gradient.cml
+9c0d9d4d2570acaa ok test/cases/compile/transforms/neural_ode_theta_gradient.cml
 2ee43862b12ad118 ok test/cases/compile/transforms/open_shape_f32_gradient.cml
 cded2a54de5c96be ok test/cases/compile/transforms/open_shape_loop_gradient.cml
 b8eb5cb1c959789c ok test/cases/compile/transforms/open_shape_loop_round_counts.cml
@@ -4176,6 +4178,7 @@ ec2079817dd33421 ok test/cases/linear/jit/framed_operators.cml
 e9ab2bd778e12409 ok test/cases/linear/jit/lambda_points.cml
 5c84a31f891a43ad ok test/cases/linear/jit/list_transform.cml
 80855f728345fd39 ok test/cases/linear/jit/list_transform_chain.cml
+7587cb4e9643e208 ok test/cases/linear/jit/loop_delivers_faulty_local.cml
 1791e8d32a215434 ok test/cases/linear/jit/loop_reads_faulty_local.cml
 fb2b8735807c7286 ok test/cases/linear/jit/loop_reads_faulty_state.cml
 cab35215497da96b ok test/cases/linear/jit/mutual_tail_check.cml
@@ -4416,6 +4419,7 @@ e419bcf230be815d ok test/cases/modules/autodiff/adjoint_concat_array.cml
 e5a534f9f9a84942 ok test/cases/modules/autodiff/adjoint_reshape_array.cml
 204c2c6d716612cd ok test/cases/modules/autodiff/array_slice_grad.cml
 2042e58df8a2df50 ok test/cases/modules/autodiff/array_take_grad.cml
+1ccf11924f022d8c ok test/cases/modules/autodiff/branch_arm_call_result_gradient.cml
 9e7423f6c72248bb ok test/cases/modules/autodiff/branch_arm_hands_the_parameter_out.cml
 b2693d729c4632a7 ok test/cases/modules/autodiff/collapse.cml
 e0b1b9765a1025d7 ok test/cases/modules/autodiff/collapse_random.cml
@@ -4606,7 +4610,7 @@ cb7c77fde99765cd ok test/cases/modules/autodiff/loop_grad_refuse_capture.cml
 70564fdd6cea9de5 ok test/cases/modules/autodiff/loop_grad_refuse_slice_iterable.cml
 cd4428ff8e74ccc7 ok test/cases/modules/autodiff/loop_grad_run_first_refused.cml
 bdf4b63e9292bd0f ok test/cases/modules/autodiff/loop_grad_run_round_refused.cml
-0d9fbc072c2a63eb ok test/cases/modules/autodiff/loop_grad_run_whole_refused.cml
+d2a3de163e76f513 ok test/cases/modules/autodiff/loop_grad_run_whole_refused.cml
 300ac37ab2a3a439 ok test/cases/modules/autodiff/loop_grad_seed_state_and_last.cml
 4387520e33b787b1 ok test/cases/modules/autodiff/loop_grad_seed_two_states.cml
 59817ade452c9ac3 ok test/cases/modules/autodiff/loop_grad_seed_zero_rounds.cml
@@ -6620,7 +6624,7 @@ b1765e2213a31308 ok test/cases/trans/compositions/hessian_of_a_quadratic.cml
 4be1da55b584714d ok test/cases/trans/compositions/hessian_with_an_int_with.cml
 0e5447acd293add6 ok test/cases/trans/compositions/jvp_recursive_self_pass.cml
 f1c4cfb37fba6471 ok test/cases/trans/compositions/jvp_vjp_f.cml
-31b4acbcf0f621c8 ok test/cases/trans/compositions/nested_grad_min.cml
+e291a062d5872c9f ok test/cases/trans/compositions/nested_grad_min.cml
 e46fc346a5c8e646 ok test/cases/trans/compositions/nested_grad_through_a_binding.cml
 b4ae013e36b77c0d ok test/cases/trans/compositions/pullback_of_a_sum_of_squares.cml
 0f50590c76f37dbd ok test/cases/trans/compositions/pullback_read_at_a_cotangent.cml
@@ -6830,7 +6834,7 @@ d1dd5f02129d2526 ok test/cases/trans/split/split_linear_in_dx.cml
 6f47ebc29b4b868f ok test/cases/trans/split/split_loop_before_branch.cml
 e19cfc7909ecb84a ok test/cases/trans/split/split_loop_in_loop.cml
 d08521f2463e4028 ok test/cases/trans/split/split_loop_taped_rounds.cml
-b08101d0fc074fc6 ok test/cases/trans/split/split_loop_two_collections_not_lifted.cml
+8e5a84f9257150bc ok test/cases/trans/split/split_loop_two_collections_not_lifted.cml
 7ea7c660d9a49224 ok test/cases/trans/split/split_loop_value_projected.cml
 e84f677c69837b7f ok test/cases/trans/split/split_print.cml
 f29af9d61a5a43a1 ok test/cases/trans/split/split_product_chain.cml

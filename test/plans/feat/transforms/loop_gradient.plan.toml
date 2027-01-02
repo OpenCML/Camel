@@ -40,6 +40,15 @@ expect_output_contains = ["loop_for_while rounds=0 library=1.0 library_agrees=tr
 expect_output_not_contains = ["agrees=false"]
 
 [[tests]]
+name = "loop_gradient.neural_ode_theta"
+desc = "A fixed-shape `Theta` through the adaptive-step neural ODE: the step count is decided by the error estimate, the loop is read with `last_or`, and the loss is `mean(d * d)` from the `array` module. The weight's gradient is nonzero and agrees with a central difference; `mean` without a gradient would leave `gw00` at zero while the finite difference is not zero."
+case = "../../../cases/compile/transforms/neural_ode_theta_gradient.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_output_contains = ["neural_ode_theta loss 3.636456935897182 gw00 -0.15391192980253252 fd -0.15391192975666712 agree true nonzero true"]
+expect_output_not_contains = ["agree false", "nonzero false"]
+
+[[tests]]
 name = "loop_gradient.tail_recursion_scalar"
 desc = "`go(x, i, n, v)` recurses while `i < n` with the weight `x` and the bound `n` passed on unchanged, read at depth 0, 1, 3 and 5 (at x = 3: 1, 3.5, 11, 33.5, 101.5, ... with the derivatives 0, 1, 30.5, 476). `jvp` lifts the function as the loop it is equivalent to, so the cut and the transposition see a loop and no recursion."
 case = "../../../cases/compile/transforms/tail_recursion_scalar_gradient.cml"

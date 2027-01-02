@@ -3,9 +3,10 @@
 
 # The constructs the transforms refuse by name (design principles 12.1): an `each arrived`, a
 # `->first` read and an unfused stream. Each is a registered refusal -- the sentence names the
-# construct and the reason and carries `RuntimeDiag::RuntimeError` -- raised at the construct
-# before the walk falls back to an operator, a port or a loop. The `not_contains` fields keep the
-# fallback sentences out, so a green run cannot come from a message that changed back or widened.
+# construct and the reason and carries `RuntimeDiag::TransformRefused`, the refusal diagnostic a
+# run stops at -- raised at the construct before the walk falls back to an operator, a port or a
+# loop. The `not_contains` fields keep the fallback sentences out, so a green run cannot come from
+# a message that changed back or widened.
 
 [defaults]
 kind = "negative"
@@ -16,58 +17,58 @@ timeout_ms = 30000
 
 [[tests]]
 name = "jvp_refuses_each_arrived"
-desc = "`jvp` refuses an `each arrived` comprehension by name, with the arrival-order reason and `RuntimeDiag::RuntimeError`, instead of the lift's operator fallback on `std:op/mul_d`."
+desc = "`jvp` refuses an `each arrived` comprehension by name, with the arrival-order reason and `RuntimeDiag::TransformRefused`, instead of the lift's operator fallback on `std:op/mul_d`."
 case = "../../../cases/compile/transforms/refuse_each_arrived_jvp.cml"
-expect_output_contains = ["transforms: jvp cannot differentiate through an `each arrived` comprehension", "its value lists the rounds' answers in the order they finish, not by their positions in the iteration space", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_contains = ["transforms: jvp cannot differentiate through an `each arrived` comprehension", "its value lists the rounds' answers in the order they finish, not by their positions in the iteration space", "name=RuntimeDiag::TransformRefused, code=0x0400022D"]
 expect_output_not_contains = ["std:op/mul_d", "that reads a value the lift could not make"]
 
 [[tests]]
 name = "vjp_refuses_each_arrived"
-desc = "`vjp` composes `split` and `transpose` over `jvp`, so an `each arrived` inside the function it differentiates is refused with the forward transform's sentence (`transforms: jvp cannot differentiate through an `each arrived` comprehension`), at the comprehension, with `RuntimeDiag::RuntimeError`; the pullback never runs."
+desc = "`vjp` composes `split` and `transpose` over `jvp`, so an `each arrived` inside the function it differentiates is refused with the forward transform's sentence (`transforms: jvp cannot differentiate through an `each arrived` comprehension`), at the comprehension, with `RuntimeDiag::TransformRefused`; the pullback never runs."
 case = "../../../cases/compile/transforms/refuse_each_arrived_vjp.cml"
-expect_output_contains = ["transforms: jvp cannot differentiate through an `each arrived` comprehension", "its value lists the rounds' answers in the order they finish, not by their positions in the iteration space", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_contains = ["transforms: jvp cannot differentiate through an `each arrived` comprehension", "its value lists the rounds' answers in the order they finish, not by their positions in the iteration space", "name=RuntimeDiag::TransformRefused, code=0x0400022D"]
 expect_output_not_contains = ["std:op/mul_d", "that reads a value the lift could not make"]
 
 [[tests]]
 name = "vmap_refuses_each_arrived"
-desc = "`vmap` refuses an `each arrived` comprehension by name, with the arrival-order reason and `RuntimeDiag::RuntimeError`, instead of the walk's `vmap has no batching for this function` at `a port`."
+desc = "`vmap` refuses an `each arrived` comprehension by name, with the arrival-order reason and `RuntimeDiag::TransformRefused`, instead of the walk's `vmap has no batching for this function` at `a port`."
 case = "../../../cases/compile/transforms/refuse_each_arrived_vmap.cml"
-expect_output_contains = ["transforms: vmap does not batch an `each arrived` comprehension yet", "its value lists the rounds' answers in the order they finish, not by their positions in the iteration space", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_contains = ["transforms: vmap does not batch an `each arrived` comprehension yet", "its value lists the rounds' answers in the order they finish, not by their positions in the iteration space", "name=RuntimeDiag::TransformRefused, code=0x0400022D"]
 expect_output_not_contains = ["vmap has no batching for this function", "a port"]
 
 [[tests]]
 name = "jvp_refuses_first_read"
 desc = "`jvp` refuses a `->first` read by name at the reader, with the reason (the reader stops at the first position while a transform reads the whole delivered sequence) and the rewrite (return the sequence and take its first position outside), not a rule lookup inside `prelude::first` on `std:op/enter`."
 case = "../../../cases/compile/transforms/refuse_first_read_jvp.cml"
-expect_output_contains = ["transforms: jvp cannot differentiate through a `->first` read", "the reader asks only for the first position of a sequence and stops there", "return the sequence from the transformed function and take its first position outside it", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_contains = ["transforms: jvp cannot differentiate through a `->first` read", "the reader asks only for the first position of a sequence and stops there", "return the sequence from the transformed function and take its first position outside it", "name=RuntimeDiag::TransformRefused, code=0x0400022D"]
 expect_output_not_contains = ["std:op/enter", "prelude::first"]
 
 [[tests]]
 name = "vjp_refuses_first_read"
-desc = "`vjp` reads the same `->first` through `jvp` and refuses it by the same sentence (`transforms: jvp cannot differentiate through a `->first` read`) at the reader, with `RuntimeDiag::RuntimeError`; the failure is the named refusal and not a rule lookup inside the library reader."
+desc = "`vjp` reads the same `->first` through `jvp` and refuses it by the same sentence (`transforms: jvp cannot differentiate through a `->first` read`) at the reader, with `RuntimeDiag::TransformRefused`; the failure is the named refusal and not a rule lookup inside the library reader."
 case = "../../../cases/compile/transforms/refuse_first_read_vjp.cml"
-expect_output_contains = ["transforms: jvp cannot differentiate through a `->first` read", "the reader asks only for the first position of a sequence and stops there", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_contains = ["transforms: jvp cannot differentiate through a `->first` read", "the reader asks only for the first position of a sequence and stops there", "name=RuntimeDiag::TransformRefused, code=0x0400022D"]
 expect_output_not_contains = ["std:op/enter", "prelude::first"]
 
 [[tests]]
 name = "vmap_refuses_first_read"
-desc = "`vmap` refuses a `->first` read by name ahead of its loop refusal, with the same reason and rewrite as the forward derivative and `RuntimeDiag::RuntimeError`, not the loop refusal (`does not batch a loop yet`)."
+desc = "`vmap` refuses a `->first` read by name ahead of its loop refusal, with the same reason and rewrite as the forward derivative and `RuntimeDiag::TransformRefused`, not the loop refusal (`does not batch a loop yet`)."
 case = "../../../cases/compile/transforms/refuse_first_read_vmap.cml"
-expect_output_contains = ["transforms: vmap does not batch a `->first` read yet", "the reader asks only for the first position of a sequence and stops there", "return the sequence from the transformed function and take its first position outside it", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_contains = ["transforms: vmap does not batch a `->first` read yet", "the reader asks only for the first position of a sequence and stops there", "return the sequence from the transformed function and take its first position outside it", "name=RuntimeDiag::TransformRefused, code=0x0400022D"]
 expect_output_not_contains = ["does not batch a loop yet", "a loop whose round count"]
 
 [[tests]]
 name = "vmap_refuses_a_stream"
 desc = "`vmap` refuses an unfused stream by name ahead of its loop refusal: `transforms: vmap does not batch a stream-delivering loop yet`, with the stream not fused, what `opt::fuse` or `std::opt` removes and the array the program writes instead, and streams note 2.10/R7, not the loop refusal."
 case = "../../../cases/compile/transforms/refuse_stream_vmap.cml"
-expect_output_contains = ["transforms: vmap does not batch a stream-delivering loop yet", "the stream is not fused", "opt::fuse", "streams note 2.10/R7", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_contains = ["transforms: vmap does not batch a stream-delivering loop yet", "the stream is not fused", "opt::fuse", "streams note 2.10/R7", "name=RuntimeDiag::TransformRefused, code=0x0400022D"]
 expect_output_not_contains = ["does not batch a loop whose round count", "does not batch a loop yet"]
 
 [[tests]]
 name = "jvp_refuses_a_recursive_answer"
-desc = "A function that answers a function value its caller's body calls is inlined at the call of the answer before the lift (`build`); a recursive callee has no finite body to inline there, so the lift refuses naming the function (`build`) and the reason, instead of lifting the call through the answer or leaving a call nothing cuts, and raises `RuntimeDiag::RuntimeError`."
+desc = "A function that answers a function value its caller's body calls is inlined at the call of the answer before the lift (`build`); a recursive callee has no finite body to inline there, so the lift refuses naming the function (`build`) and the reason, instead of lifting the call through the answer or leaving a call nothing cuts, and raises `RuntimeDiag::TransformRefused`."
 case = "../../../cases/compile/transforms/refuse_recursive_answer.cml"
-expect_output_contains = ["transforms: jvp cannot differentiate through a call through a function value", "`build` answers a function value that this body calls, and its body calls itself", "no finite body to stand at the call of the answer", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_contains = ["transforms: jvp cannot differentiate through a call through a function value", "`build` answers a function value that this body calls, and its body calls itself", "no finite body to stand at the call of the answer", "name=RuntimeDiag::TransformRefused, code=0x0400022D"]
 expect_output_not_contains = ["split cannot cut", "split at run time", "jvp has no forward transform for this function", "std:op/"]
 
 [[tests]]

@@ -718,6 +718,44 @@ void arrayConvertVjp(VjpBuilder &b, const VjpCall &call) {
         b.addOper(input, arrayConversionUri(array->elemTypeCode()), inputs));
 }
 
+// `elements(xs)` is the row-major flat view of a numeric array: its gradient is the flat
+// gradient reshaped back to the input's own shape. `tensor:shape` states that shape, and
+// `tensor:reshape` takes the adjoint back to it -- the same pair the tensor module's own reshape
+// rule uses, because a numeric array is a tensor. An element type with no tangent has no
+// gradient to carry back.
+void elementsVjp(VjpBuilder &b, const VjpCall &call) {
+    requireInputs(call, 1);
+    const auto dy = b.gradientOf(call.output);
+    if (!dy) {
+        return;
+    }
+    Type *const input                  = b.nodeType(call.inputs[0]);
+    Type *const tangentType            = machineryTangentTypeOf(input);
+    const type::ArrayType *const array = input != nullptr && input->code() == TypeCode::Array
+                                             ? tt::as_ptr<const type::ArrayType>(input)
+                                             : nullptr;
+    if (tangentType == nullptr || array == nullptr) {
+        return;
+    }
+    if (!type::isFloatingScalar(array->elemTypeCode())) {
+        if (b.isActive(call.inputs[0])) {
+            throw std::runtime_error(
+                "Derivative of 'array:elements' is not defined for an array whose elements are "
+                "not floats: its flat gradient cannot be reshaped back to the container's shape.");
+        }
+        return;
+    }
+    Type *shapeType = type::ArrayType::create(Type::Int64());
+    if (!array->anyRank() && array->rank() > 0) {
+        const int64_t rank = static_cast<int64_t>(array->rank());
+        shapeType = type::ArrayType::create(Type::Int64(), std::span<const int64_t>(&rank, 1));
+    }
+    const std::array<vjp_node_t, 1> shapeInputs{call.inputs[0]};
+    const vjp_node_t shape = b.addOper(shapeType, "tensor:shape", shapeInputs);
+    const std::array<vjp_node_t, 2> reshapeInputs{*dy, shape};
+    b.accumulateGradient(call.inputs[0], b.addOper(tangentType, "tensor:reshape", reshapeInputs));
+}
+
 void dtofVjp(VjpBuilder &b, const VjpCall &call) { convertVjp<F64>(b, call, FloatToDouble); }
 void ftodVjp(VjpBuilder &b, const VjpCall &call) { convertVjp<F32>(b, call, DoubleToFloat); }
 
@@ -790,6 +828,9 @@ void registerBuiltinVjpRules() {
     // positions' tangents, so the tangent of this stream is the tangent of `xs` as it is: the
     // gradient of the array is the gradient of the stream, passed back unchanged.
     registry.setRule(kStreamOperatorUri, identityVjp);
+    // `array:elements`: flattening a numeric array is a reshape to one dimension, so the
+    // gradient is the flat gradient reshaped back to the input's shape.
+    registry.setRule("array:elements", elementsVjp);
     registry.setRule(IndexArr, idxArrayVjp);
     // `t[idx]` takes whole slabs along the axis it names, so its adjoint scatters them back into
     // the array's gradient along the same axis.

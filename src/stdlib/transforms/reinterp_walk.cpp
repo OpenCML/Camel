@@ -19,6 +19,7 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/tree.h"
 #include "camel/runtime/draft.h"
+#include "camel/runtime/draft_session.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
@@ -254,16 +255,12 @@ std::optional<GraphId> ReinterpWalk::liftedFunction(
         return std::nullopt;
     }
     GraphId member;
-    // The lifted graph is named `<host label>_of_<callee>`: the label is the walk's own literal, so
-    // the name comes from the source exactly when the callee's does.
-    const bool nameComesFromSource = graph.nameComesFromSource();
     if (closed) {
-        member =
-            state_.liftedCalleeOnce(key, host_.name(), graph.name(), nameComesFromSource).member;
+        member = state_.liftedCalleeOnce(key, host_.name(), graph.name()).member;
         state_.calleeTypes.emplace(key, signature);
     } else {
         const std::string name = std::string(host_.name()) + "_of_" + std::string(graph.name());
-        member                 = state_.group.reserve(name, name, nameComesFromSource);
+        member                 = state_.session.declare(name, nullptr);
     }
     // The callee's body is read in the program this walk reads its own body in: a body of a program
     // a transform built at run time (a transpose's graph, a split's) calls the graphs of that
@@ -294,8 +291,7 @@ std::optional<GraphId> ReinterpWalk::liftedClosureCode(
     // members). One member per code graph, keyed apart from the closed callees and from a lift of
     // the same code reached through a value's closure, whose captures are constants.
     const std::string key = "bind|" + std::to_string(rt::toValue(codeId));
-    const WalkState::LiftedCallee once =
-        state_.closureCalleeOnce(key, host_.name(), code.name(), code.nameComesFromSource());
+    const WalkState::LiftedCallee once = state_.closureCalleeOnce(key, host_.name(), code.name());
     if (once.fresh) {
         // A closure's code is read the way a callee's body is: the host may rewrite its loops
         // before its lift.
@@ -318,7 +314,7 @@ bool ReinterpWalk::run() {
     WalkState &st               = state_;
     WalkStop &stop              = st.stop;
     const auto *program         = program_;
-    auto &group                 = st.group;
+    auto &session               = st.session;
     const std::vector<gc_node_ref_t> sourceParameters =
         function->view().ports(camel::graph::PortGroup::Normal);
     const std::vector<gc_node_ref_t> sourceWith =
@@ -333,7 +329,7 @@ bool ReinterpWalk::run() {
     size_t seenKinds   = 0;
     lift_.assign(function->nodeCount(), Lift{});
 
-    auto &transaction = group.transaction(member_);
+    auto &transaction = session.create(member_);
     auto &draft       = transaction.edit();
     draft_ = std::make_unique<DraftAdapter<std::remove_reference_t<decltype(draft)>>>(draft);
     draft.setFuncType(signature_);
@@ -736,7 +732,7 @@ bool ReinterpWalk::run() {
                 // The code graph a function value holds can live in the program a transform built
                 // at run time, which the walk's own program does not hold: the value's own table
                 // names that program (`ContextRuntimeFacts::programOfRuntimeGraphForFacts`, the
-                // reading `jvp.cpp#JvpLift::liftedCapturedFunction` also takes). The group adopts
+                // reading `jvp.cpp#JvpLift::liftedCapturedFunction` also takes). The session adopts
                 // it so the static references the lifted body writes into that program resolve at
                 // encode, and the body is walked with it so its callees and function values resolve
                 // there. A value whose graph no program names stops with the graph's name.
@@ -758,7 +754,7 @@ bool ReinterpWalk::run() {
                             valueWhy = "the value names graph `" + std::string(named->name()) +
                                        "`, which the program the walk builds in does not hold";
                         } else if (held != program_) {
-                            st.group.adopt(*held);
+                            st.session.adopt(*held);
                         }
                     }
                     const std::optional<GraphId> lifted = held != nullptr ? liftedFunction(
@@ -778,11 +774,11 @@ bool ReinterpWalk::run() {
                         }
                         return false;
                     }
-                    // The lifted graph is a member of the group until encode() builds it: the
-                    // value that names it takes a static slot here, and the group fills it in
-                    // when the graph exists.
+                    // The lifted graph is a member of the session until commit() builds it: the
+                    // value that names it takes a static slot here, and the group behind the
+                    // session fills it in when the graph exists.
                     lift_[at] = Lift{
-                        group.materializeFunctionValue(
+                        session.ruleGroup().materializeFunctionValue(
                             member_,
                             *lifted,
                             liftedSignature,

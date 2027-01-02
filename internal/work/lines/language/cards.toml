@@ -86,11 +86,6 @@ do = "vmap 补 linear、softmax、log_softmax、layer_norm 规则（四后端 ba
 done = "四条规则四后端 batch 对照绿；例入现有计划；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
 
 [[card]]
-id = "C-1216-1546"
-do = "未知步数循环（odeint `->last_or`）反向对模型参数 theta 的梯度四后端恒 0（标量 k 梯度正常 ~1e-8）；固定形状 Theta 探针 loss 3.670560 两百轮不变。最小例入计划先证红；修或按名拒。"
-done = "四后端 theta 梯度非零且对有限差分；标量 k 不回退；最小例入现有计划四后端；-Changed NEW 0 对 443；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1547"
 do = "固定形状结构体 Theta 下 `optim.update<Theta,Theta>` 报 ReturnNeedsConversion（optim.cml:162，6 字段丢形状）；字段改 `f64[...]` 才跑。最小例先证红；修或按名拒；不丢形状。"
 done = "四后端 `optim.update<Theta,Theta>` 固定形状 Theta 过（或按名拒）；最小例入计划；-Changed NEW 0 对 443；R29/30；guards/AST/traces；树净/底尖/merge-tree。"

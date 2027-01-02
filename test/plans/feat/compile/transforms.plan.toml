@@ -1396,6 +1396,21 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "transforms.jvp_with_call_unruled_rule"
+desc = "A `with` function called with a value that moves (`lookup<m>(window)`) is a call through the function value closed over `m`, and the lift of `lookup` stops at `take(m, window)` because the forward rule takes `(float[...], int[])` and the call gives it an `int[...]` window: the refusal is the lift's own `cause=rule` reading on `lookup`. The derivative `vjp(loss)` is built before the loop and the loop calls it: the refusal is the registered `RuntimeDiag::TransformRefused`, which the run stops on where the lift refuses, and the loop never runs with a call to a closure the lift refused to write. The same reading is pinned in `showcase/c3-char-transformer/train.cml` at `logits`."
+case = "../../../cases/compile/transforms/jvp_with_call_unruled_rule.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 1
+expect_stderr_contains = ["transforms: jvp has no rule for `tensor:take`"]
+expect_refusal = ["jvp cause=rule function=lookup uri=tensor:take"]
+expect_diagnostic_name = "RuntimeDiag::TransformRefused"
+expect_diagnostic_code = "0x0400022D"
+expect_stdout_not_contains = ["total="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
 name = "transforms.jvp_parameter_is_a_function"
 desc = "A named function's ordinary parameter is a function value, and `jvp(f)` in its body is the run time's lift of the value the call hands it: the same body reads the value and the tangent of a cube and of a line, and a lambda taking the same parameter is the same body. At `x = 2.0` a cube reads (8.0, 12.0) and a line (5.0, 2.0) on all four backends."
 case = "../../../cases/compile/transforms/jvp_parameter_is_a_function.cml"
@@ -3211,7 +3226,9 @@ case = "../../../cases/compile/transforms/jvp_deep_answer_holds_a_value.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::RuntimeError"
+expect_diagnostic_name = "RuntimeDiag::TransformRefused"
+expect_diagnostic_code = "0x0400022D"
+expect_refusal = ["jvp cause=callee function=outer__first_with_as_param"]
 expect_stderr_contains = ["an operator whose answer holds a value that moves", "std:op/idx_arr"]
 timeout_ms = 60000
 

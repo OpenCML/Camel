@@ -217,11 +217,6 @@ do = "1490 报内部错后暴露 `std::cxx::fold` 闭出输入环：`compile.col
 done = "两例在 478c 同形绿；fold 不再闭出输入环；点名四后端+`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"
 
 [[card]]
-id = "C-1216-1527"
-do = "c3 train.stops_at_the_wall 记下 READING_REFUSAL jvp tensor:take 后 gotovm.cpp:1560 报空被调 SIGABRT。查拒绝结果在哪层丢（变换交回错误值/遍的失败/程序装载），在产生处停下、诊断+非零退出，四后端同停；不在 VM 判空。最小程序进现有拒绝类计划、先证修前红；旧钉改 expect_refusal。"
-done = "根因层与修法写清；最小程序入现有拒绝类计划、修前红；修后四后端诊断+非零退出；旧钉改 expect_refusal；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
-
-[[card]]
 id = "C-1216-1535"
 do = "检查器与模块五条：① var s: f32[4] 在 loop 内赋值后 while 条件形状丢成 f32[]→循环状态取声明类型；② 本地模块查找漏导入方目录；③ matches<r>(d) 无标注类型是 never→返回 Match<rules>[] 由 with 实参算；④ Match<r> 加 root 字段；⑤ timed 收捕获 state 引用闭包被拒→调用资源=形参子句+实参资源。"
 done = "五条各改净、各一最小例先证红（loop 内赋值后 while 条件形状；本地模块不带 -I .；matches 不写标注类型；Match.root 可读且规则形参不能取 root/result；timed 收捕获 state 引用闭包）；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/merge-tree、D-86。"
@@ -269,3 +264,13 @@ id = "C-1216-1560"
 do = "1550 退步：graphHolders_ 行只增不减（programForFacts 读时不再摘已释放程序，清扫也不摘）。读行时摘 liveProgramLocked 为空的编号（erase_if 或尾弹），头注 \"the read skips it\" 同步；不加字段/不清扫。"
 done = "行长不随轮数增长（临时打印读数入交回，不新增用例）；四后端；-Changed NEW 0 对 443；R29/30、guards/AST/traces、树净/merge-tree。"
 after = ["C-1216-1550"]
+
+[[card]]
+id = "C-1216-1562"
+do = "`compile.diag_catalog` 慢层两红 `catalog.coverage_zero`/`pinned_coverage`（12-31/01-01 daily-all 表、base 继承、无卡）：查清 6 个 SemanticDiag 无测试名、`RuntimeDiag::IOError` 渲染类、392/404 断言等缺项；补齐或收口。"
+done = "两例慢层转绿或明确归并；diag_catalog 点慢层绿；`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"
+
+[[card]]
+id = "C-1216-1564"
+do = "1519 的 `fold_keeps_recursion_arm_effect.opt.prl` 打印次序互换（非抖动）：优化后图缺 `twice 1→visit 2` 先后边，两条打印链只由 total 汇聚；主线 61a/443/445/447 同有；断在第二次递归内联（budget 160）——inline splice 或 fold pruneBranch 丢边；定位哪遍/提交并修。"
+done = "缺边补回（`n9 twice 1→n3 visit 2`）；四后端该例多次稳过；effects_kept 点名+`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"

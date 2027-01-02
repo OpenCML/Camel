@@ -7,6 +7,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/execute/fault_propagation.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/loop.h"
 
@@ -74,13 +75,12 @@ constructInputSlots(const camel::runtime::ExecLoop &construct) {
     return slots;
 }
 
-/// The values an EACH's body and condition read from outside it, and that are not constants.
+/// The nodes an EACH's body and condition read from outside it, and that are not constants.
 /// `LoopView` is the LOOP's reader; an EACH has the same regions and the same question, but no
 /// state and no round port, so the regions it owns are read here with the one `GraphView` both
 /// node kinds answer through.
-std::vector<camel::runtime::gc_data_idx_t> eachCaptureSlots(
-    const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
-    const camel::runtime::gc_node_ref_t nodeRef) {
+std::vector<camel::runtime::gc_node_ref_t>
+eachCaptureRefs(const camel::runtime::GCGraph &graph, const camel::runtime::gc_node_ref_t nodeRef) {
     using camel::graph::kNoRegion;
     using camel::graph::NodeKind;
     using camel::graph::PortGroup;
@@ -106,7 +106,7 @@ std::vector<camel::runtime::gc_data_idx_t> eachCaptureSlots(
     inside.erase(std::unique(inside.begin(), inside.end()), inside.end());
     const std::unordered_set<camel::runtime::gc_node_ref_t> insideSet(inside.begin(), inside.end());
     std::unordered_set<camel::runtime::gc_node_ref_t> seen;
-    std::vector<camel::runtime::gc_data_idx_t> slots;
+    std::vector<camel::runtime::gc_node_ref_t> refs;
     for (const camel::runtime::gc_node_ref_t ref : inside) {
         for (const PortGroup group : {PortGroup::Normal, PortGroup::Context}) {
             for (const camel::runtime::gc_node_ref_t input : view.inputs(ref, group)) {
@@ -115,43 +115,54 @@ std::vector<camel::runtime::gc_data_idx_t> eachCaptureSlots(
                 if (constant || insideSet.contains(input) || !seen.insert(input).second) {
                     continue;
                 }
-                if (input < plan.dataIndexByRef.size() && plan.dataIndexByRef[input] != 0) {
-                    slots.push_back(plan.dataIndexByRef[input]);
-                }
+                refs.push_back(input);
             }
         }
     }
-    return slots;
+    return refs;
 }
 
-/// The values a construct's own regions read from outside it and that are not constants: an outer
-/// loop's state, a runtime local or a parameter named in the loop's condition or body. A recipe
-/// runs the construct in a frame of its own, so these are the values the fresh frame would
-/// otherwise not have; constants are read where they stand and are not captures (design principles
-/// 4.3, `LoopView::externalInputs(false)`), so they are left out.
+/// The nodes outside a construct that its own regions read and that are not constants: an outer
+/// loop's state, a runtime local or a parameter named in the loop's condition or body. Constants
+/// are read where they stand and are not captures (design principles 4.3,
+/// `LoopView::externalInputs(false)`), so they are left out.
+std::vector<camel::runtime::gc_node_ref_t> constructCaptureRefs(
+    const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
+    const camel::runtime::ExecLoop &construct) {
+    std::vector<camel::runtime::gc_node_ref_t> refs;
+    if (construct.position >= plan.topo.size()) {
+        return refs;
+    }
+    const camel::runtime::gc_node_ref_t loopRef = plan.topo[construct.position];
+    if (!graph.containsNodeRef(loopRef)) {
+        return refs;
+    }
+    const auto *node = graph.node(loopRef);
+    if (node == nullptr) {
+        return refs;
+    }
+    if (node->kind == camel::runtime::GCNodeKind::Each) {
+        return eachCaptureRefs(graph, loopRef);
+    }
+    if (node->kind != camel::runtime::GCNodeKind::Loop) {
+        return refs;
+    }
+    const camel::runtime::LoopView view(graph, loopRef);
+    for (const camel::runtime::gc_node_ref_t ref : view.externalInputs(false)) {
+        refs.push_back(ref);
+    }
+    return refs;
+}
+
+/// The slots of the values a construct's own regions read from outside it and that are not
+/// constants: what a recipe holds besides the graph's parameters and the construct's own inputs. A
+/// recipe runs the construct in a frame of its own, so these are the values the fresh frame would
+/// otherwise not have.
 std::vector<camel::runtime::gc_data_idx_t> constructCaptureSlots(
     const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
     const camel::runtime::ExecLoop &construct) {
     std::vector<camel::runtime::gc_data_idx_t> slots;
-    if (construct.position >= plan.topo.size()) {
-        return slots;
-    }
-    const camel::runtime::gc_node_ref_t loopRef = plan.topo[construct.position];
-    if (!graph.containsNodeRef(loopRef)) {
-        return slots;
-    }
-    const auto *node = graph.node(loopRef);
-    if (node == nullptr) {
-        return slots;
-    }
-    if (node->kind == camel::runtime::GCNodeKind::Each) {
-        return eachCaptureSlots(plan, graph, loopRef);
-    }
-    if (node->kind != camel::runtime::GCNodeKind::Loop) {
-        return slots;
-    }
-    const camel::runtime::LoopView view(graph, loopRef);
-    for (const camel::runtime::gc_node_ref_t ref : view.externalInputs(false)) {
+    for (const camel::runtime::gc_node_ref_t ref : constructCaptureRefs(plan, graph, construct)) {
         if (ref < plan.dataIndexByRef.size() && plan.dataIndexByRef[ref] != 0) {
             slots.push_back(plan.dataIndexByRef[ref]);
         }
@@ -257,6 +268,34 @@ void writeRegionRecipe(
              "would "
              "become a recipe, so the recipe has no slot to stand in. This is a gap of the "
              "execution layer, not an error of the program."});
+    }
+    // A construct that delivers its product as a stream is defined where it stands: its value is
+    // the recipe, and the recipe holds the values the construct reads from outside it. A value the
+    // construct depends on, or reads and captures, that has no value leaves it no recipe to hand
+    // on: mark the whole construct, as the loop that runs where it stands is marked when its own
+    // inputs have no value (`loopBegin` and `stepLoops`), so its readers are gated by the mark and
+    // no producer is opened over a capture that is no value.
+    {
+        auto *faults = frame.faultState();
+        if (faults != nullptr && !faults->empty()) {
+            const camel::runtime::gc_node_ref_t loopNode = plan.topo[construct.position];
+            bool blocked = nodeBlockedByFault(frame, *graph, &plan, loopNode);
+            if (!blocked) {
+                for (const camel::runtime::gc_node_ref_t capture :
+                     constructCaptureRefs(plan, *graph, construct)) {
+                    if (faults->marked(capture)) {
+                        blocked = true;
+                        break;
+                    }
+                }
+            }
+            if (blocked) {
+                for (uint32_t pos = construct.begin; pos <= construct.position; ++pos) {
+                    markNodeFaulted(frame, plan.topo[pos]);
+                }
+                return;
+            }
+        }
     }
     const camel::runtime::gc_data_idx_t slot = construct.stateSlot;
     if (slot == 0) {

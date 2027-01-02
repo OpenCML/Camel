@@ -547,7 +547,8 @@ std::vector<gc_node_ref_t> valueOrder(
         // own inputs do not reach would not be visited, and its gradient would be lost at the
         // loop's site without a diagnostic.
         if (kindOf(transaction, node) == camel::graph::NodeKind::Loop ||
-            kindOf(transaction, node) == camel::graph::NodeKind::Each) {
+            kindOf(transaction, node) == camel::graph::NodeKind::Each ||
+            kindOf(transaction, node) == camel::graph::NodeKind::Pick) {
             for (gc_node_ref_t read : regionReadsOf(transaction, node)) {
                 if (!seen.contains(read) &&
                     regionMember(transaction, draft.nodeRegion(read), region)) {
@@ -620,7 +621,8 @@ regionReadsOf(const rt::GraphTransaction &transaction, gc_node_ref_t node) {
         return rt::LoopView(draft, node).externalInputs(false);
     }
     std::vector<gc_node_ref_t> reads;
-    if (kindOf(transaction, node) != camel::graph::NodeKind::Each) {
+    if (kindOf(transaction, node) != camel::graph::NodeKind::Each &&
+        kindOf(transaction, node) != camel::graph::NodeKind::Pick) {
         return reads;
     }
     for (uint32_t region : draft.view().regionsOwnedBy(node)) {
@@ -2332,7 +2334,6 @@ void ForwardRewrite::run() {
     std::vector<gc_node_ref_t> indirect;
     std::vector<gc_node_ref_t> loops;
     std::vector<gc_node_ref_t> eaches;
-    std::unordered_set<gc_node_ref_t> arms;
     for (gc_node_ref_t id = 0; id < draft().nodeSlotCount(); ++id) {
         if (!draft().alive(id) || !member(id)) {
             continue;
@@ -2340,9 +2341,6 @@ void ForwardRewrite::run() {
         switch (kindOf(transaction_, id)) {
         case camel::graph::NodeKind::Pick:
             joins.push_back(id);
-            for (gc_node_ref_t arm : draft().view().armResultsOf(id)) {
-                arms.insert(arm);
-            }
             break;
         case camel::graph::NodeKind::Func:
             calls.push_back(id);
@@ -2406,13 +2404,15 @@ void ForwardRewrite::run() {
             calls.push_back(*direct);
         }
     }
+    // Calls first: an arm can hand on, as its whole value, a call made before the branch. That
+    // call's site is what carries its gradient back, and the branch's pullback hands the arm's
+    // cotangent to the call's value. Rewriting it only after the branch left the arm's cotangent
+    // on a value that had no site, and the call was taken for a constant.
+    for (gc_node_ref_t call : calls) {
+        rewriteCall(call);
+    }
     for (gc_node_ref_t join : joins) {
         rewriteBranch(join);
-    }
-    for (gc_node_ref_t call : calls) {
-        if (!arms.contains(call)) {
-            rewriteCall(call);
-        }
     }
     // Loops last: the values they read have then been split already, so the site's inputs are
     // the values the call sites recorded.
@@ -5715,11 +5715,18 @@ std::string Backward::refusalReason(gc_node_ref_t call) const {
     static constexpr std::string_view head =
         "cannot differentiate through this call of a function value: ";
     if (kindOf(forwardTransaction_, call) == camel::graph::NodeKind::Func) {
+        if (const gc_node_ref_t input = activeFunctionInput(call); input != kInvalidNodeRef) {
+            return std::format(
+                "cannot differentiate through this call of '{}': {}{}",
+                calleeOf(forwardTransaction_, call)->name(), // left alone, so its callee is a graph
+                passed,
+                whyNotEvident(input));
+        }
         return std::format(
-            "cannot differentiate through this call of '{}': {}{}",
-            calleeOf(forwardTransaction_, call)->name(), // left alone, so its callee is a graph
-            passed,
-            whyNotEvident(activeFunctionInput(call)));
+            "cannot differentiate through this call of '{}': it is passed a value that depends "
+            "on a differentiated parameter, but the call was left alone (its body is a macro, or "
+            "the call could not be followed into it), so that dependence cannot be carried",
+            calleeOf(forwardTransaction_, call)->name());
     }
     const auto withInputs = forward().withInputsOf(call);
     if (withInputs.empty()) {
@@ -5884,16 +5891,35 @@ void Backward::visit(gc_node_ref_t node) {
         return;
     case camel::graph::NodeKind::Data:
     case camel::graph::NodeKind::Port:
-    case camel::graph::NodeKind::Pick:
+        // Leaves: a value has no inputs to pass a gradient to. A differentiated parameter is
+        // read from the pass's own gradient map, not propagated to anything further.
         return;
+    case camel::graph::NodeKind::Pick:
+        // A branch value is read through the value projection `split` recorded, and that
+        // projection carries the branch's site. A gradient arriving at the PICK itself means the
+        // projection is missing; refusing it is better than dropping the arm's cotangent.
+        fail(
+            "a gradient reached a branch value that was not split into its value projection; "
+            "the branch's arm cotangent cannot be carried");
     case camel::graph::NodeKind::Func:
         // Calls the forward rewrite left alone take no differentiable input: constants. Unless
         // one is passed a function value that carries an active value: its result then depends
         // on the differentiated parameter through a function that could not be followed into
-        // the callee. Taking the call for a constant would drop that part of the gradient
-        // without any sign of it.
+        // the callee. The same holds for an active ordinary or with input: a call that still
+        // has one was left alone although its result depends on the parameter (a macro, or a
+        // body that could not be followed), and taking it for a constant would drop that part
+        // of the gradient without any sign of it. Refuse it by name instead.
         if (activeFunctionInput(node) != kInvalidNodeRef) {
             refused_.push_back(node);
+            return;
+        }
+        for (const auto inputs : {forward().withInputsOf(node), forward().normInputsOf(node)}) {
+            for (gc_node_ref_t input : inputs) {
+                if (active_.contains(input)) {
+                    refused_.push_back(node);
+                    return;
+                }
+            }
         }
         return;
     case camel::graph::NodeKind::Call:
