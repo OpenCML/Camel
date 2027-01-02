@@ -660,3 +660,4 @@
 - 宿主最小运行（改 camel-remote/host-slots 必做）：`host run on the merged tree: exit 0, the program ended with 0`（`-Build release -RunCamel test/cases/modules/graph_pass/typed_target.cml`）；`the slot script's own checks on the host: exit 0`（`-NoBuild -Check host-slots`）。
 - 宿主 install（19:40）：来源 HEAD=`2c3e7657fefd` clean → `installed 2c3e7657f`（camel-run `d404b9f5…`、host-slots `f8928cb6…`）；`host-slots.sh` 73858→76987 B、`cold_MB` 5 行 ✓；`camel-run status` `installedFrom: 2c3e7657f`（build 0 merge-seat-1 / 1 fn-values-r2 / 2 fn-values；test 1 call-record；loadAtStart 38.94/31.69/35.25）；`camel-run self-test` 5 checks/0 failed（4 ok+1 skip）。
 - 卡 1563 关（`2c3e7657fefd`）；正式批量搬等决策者（汇总页 + 单列"仍被某份报告引用的读数包"由车道交）。tools 线改绑 1516（磁盘页）。**profile `profileCasesOf` 修在决策者侧、随 fsh-dev 快车道，不归车道**。
+## 2027-01-02T19:42+08:00 关卡 C-1216-1563（2c3e7657fe）：Landed 2c3e7657fefd (fast lane); host install done, cold_MB visible; formal bulk move awaits DM.
