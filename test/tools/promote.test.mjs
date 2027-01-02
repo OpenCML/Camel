@@ -1744,6 +1744,13 @@ if (want('publish')) {
             `${dueJob.phase} published=${JSON.stringify(dueJob.published ?? null)} log=${dueLog}`,
         )
 
+        const dailyTree = path.join(due.state, 'promotion', 'tree-daily')
+        check(
+            'the daily reading runs in a tree of its own at the published commit, not in the measuring tree',
+            fs.existsSync(path.join(dailyTree, '.git')) && git(dailyTree, ['rev-parse', 'HEAD']) === tip && dueJob.paths.tree !== dailyTree,
+            dailyTree,
+        )
+
         // The same script behind a PowerShell one on Windows, the shape the workstation's own hook has:
         // a PowerShell started without a console ends without running its script.
         const wrapper = path.join(path.dirname(repo), 'daily-hook.ps1')

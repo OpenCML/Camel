@@ -44,7 +44,7 @@ function check(name, holds, detail) {
     checks.push({ name, holds: Boolean(holds), detail: detail ?? '' })
 }
 
-// `camel-remote` refuses a plan run that does not name its build, `-NoBuild` included, and the stub
+// `camel-remote` refuses a plan run that does not name its build, and the stub
 // below stands in for it, so the real command lines are read here.
 check('the slow command names the release build', / -Build release /.test(DEFAULT_SLOW_COMMAND), DEFAULT_SLOW_COMMAND)
 check('the profile command names the profile build', / -Build profile /.test(DEFAULT_PROFILE_COMMAND), DEFAULT_PROFILE_COMMAND)
