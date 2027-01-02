@@ -72,5 +72,6 @@ Camel 的设计文档总入口：设计原则、各主题的设计、实现说�
 | [modules/](modules/README.cn.md) 模块与编译单位 | 模块、单位、缓存、库与标准库的组织 |
 | [tooling/](tooling/README.cn.md) 命令行、诊断与工具 | 命令行、诊断的格式与登记、调试器 |
 | [testing/](testing/README.cn.md) 检验 | 一致性、差分、规则检验、测试体系 |
+| [showcase/](showcase/README.cn.md) 官方示例 | 用哪些完整的程序检验语言是否到位、怎样写、怎样算对 |
 
 另有 [incremental/](incremental/README.cn.md)（增量计算）。
