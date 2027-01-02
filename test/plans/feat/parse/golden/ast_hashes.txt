@@ -2273,6 +2273,7 @@ cad029ab06f72d6e ok test/cases/compile/return_type/accepted.cml
 323a42bf4edb546a ok test/cases/compile/return_type/nested_return.cml
 1cf31a310df8c93c ok test/cases/compile/return_type/string_as_int.cml
 96b8c6f6ffe53c22 ok test/cases/compile/return_type/tensor_shape.cml
+03bf935ffe78e706 ok test/cases/compile/rule_match_namespaces/main.cml
 12221593fa464848 ok test/cases/compile/rulesets/declared_rules_are_indexed_plain.cml
 6782c032d95ef726 ok test/cases/compile/rulesets/exported_group_name_is_callable.cml
 925253c9e6503aa2 ok test/cases/compile/rulesets/jvp_lift.cml

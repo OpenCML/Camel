@@ -1,0 +1,20 @@
+id = "compile.rule_match_namespaces"
+tier = "fast"
+tags = ["feat", "compile", "rules", "rewrite", "match"]
+desc = "Two namespaces of one module each declare a rule named `r` with its own parameters: a `+` rule with the constant `step` and a `*` rule with the constant `by`. `Match<a::r>` reads `a`'s declaration and `Match<b::r>` reads `b`'s, so each namespace's redex is rewritten by its own rule and the program prints 107 and 207."
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+kind = "behavior"
+
+[[tests]]
+name = "rule_match.same_name_rules_in_namespaces"
+desc = "`a::r` and `b::r` are two rules named `r` in one module; the `Match<a::r>` metric reads `a`'s `step` and the `Match<b::r>` metric reads `b`'s `by`; the run prints 107 and 207 on every back end."
+case = "../../../cases/compile/rule_match_namespaces/main.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "107\n207\n"
+expect_output_not_contains = ["__Match", "error", "warning"]
