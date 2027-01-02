@@ -108,8 +108,8 @@ done = "两处改法落地；同量具两窗复量 478c vs 修后（total/compil
 
 [[card]]
 id = "C-1216-1511"
-do = "branch_draft 收口：pick 改在分支句柄上（薄层，一套臂/归并/检查；未关析构=放弃删净自造节点）；能迁 pick 的迁 pick、只有跨函数写臂的用句柄；两段式 3 处（jvp beginBranchesIn、rule_expand、branch_walk→reinterp）按此改；补 1468 迁不动的用者；删 branch_draft.h 与挂钩；branch_arms 保留。"
-done = "无 branch_draft 用者、接口与挂钩删净；两段式按 pick/句柄改；点名四后端绿；src 净减；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+do = "branch_draft 收口：两段式 3 处（jvp beginBranchesIn、rule_expand、branch_walk→reinterp）按 pick 回调重写（S 族，1439/1448 后）；补 1468 迁不动的用者；删 branch_draft.h 与挂钩；branch_arms 校验保留；pick 被拒绝时删净它已造的节点。"
+done = "无 branch_draft 用者、接口与挂钩删净；两段式按回调重写；pick 拒绝删净已造节点；点名四后端绿；src 净减；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1514"
