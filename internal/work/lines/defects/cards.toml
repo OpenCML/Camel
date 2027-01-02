@@ -236,3 +236,8 @@ done = "效应包含答案/调用处足迹为事实；ContainmentAnswers 与自�
 id = "C-1216-1507"
 do = "1490 报内部错后暴露 `std::cxx::fold` 闭出输入环：`compile.collections edges.opt`、`opt.screens nn.siamese_shared_encoder` 两例为 441 新红（478c 绿）；修 fold 不应闭出输入环（或 1490 边界处理），不改期望。"
 done = "两例在 478c 同形绿；fold 不再闭出输入环；点名四后端+`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"
+
+[[card]]
+id = "C-1216-1509"
+do = "1485（`8965032ee6`，prl 闭包预编译）新红：倒回尖上 `load.recursive_late_local_var.cml std::prl` 60 s 未结束、CPU 59 s、`MemoryExhausted`（256 MB）；478c 147 ms；6 条 prl timeout 同源；倒 1485 一笔，442 不发布。"
+done = "倒 1485 落点；6 条 timeout 族 + `mm.blocks` 四后端绿；点名+`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree；1503 重做排 1485 重交后（连 1485 一起）。"

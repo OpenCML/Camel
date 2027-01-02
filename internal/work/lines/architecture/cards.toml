@@ -76,11 +76,6 @@ do = "D-0101-62 两处改问同一读者：`callCalleeIsCarriedWithParameter`、
 done = "两处改问同一读者；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1468"
-do = "defunctionalize 的 branch_draft 迁 graph-edit 事务（补派；不迁旧接口删不掉）：branch_draft.h 364 + branch_arms.cpp 370 + draft.h/draft_session.cpp 挂钩 ~30；等 1439 第一段落地后接。"
-done = "defunctionalize 不读 branch_draft；旧接口与挂钩删净；点名四后端绿；src 净减；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1469"
 do = "tiles/src 的 GraphDraftGroup 迁 graph-edit 事务（补派；不迁旧接口删不掉）：tiles/src 30 处用者逐个迁；等 1439 第一段落地后接。"
 done = "tiles/src 无 GraphDraftGroup；接口删净；tiles 点名四后端绿；src 净减；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
@@ -120,3 +115,13 @@ done = "83 R2 文件改走 Graph/GraphView（补视图读法）；graph.h 416→
 id = "C-1216-1508"
 do = "事实层冷编代价（478c vs f94b 实测）：graphReadsHoldLocked 的 closureVersions 扫描改集合查（建图段大头：big_grad +27~29%、stdlib_all +19~24%）+ reaskOrderReadings 只重问失效节点（encode 段 +21~52%）；1500 重交 ④ 必过 2% 线。"
 done = "两处改法落地；同量具两窗复量 478c vs 修后（total/compile/gir/encode，R=5，2% 线）；点名四后端+`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree；与 1500 同枝或紧随。"
+
+[[card]]
+id = "C-1216-1511"
+do = "branch_draft 收口：两段式 3 处（jvp beginBranchesIn、rule_expand、branch_walk→reinterp）按回调重写（S 族，1439/1448 后）；补 1468 迁不动的用者；删 branch_draft.h 与挂钩；branch_arms 校验保留。"
+done = "无 branch_draft 用者、接口与挂钩删净；两段式按回调重写；点名四后端绿；src 净减；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1468"
+do = "defunctionalize 的 branch_draft 迁 graph-edit 事务：defun 改走 pick；并迁 pick 内部 beginBranch、连续 6 处、broken_boundary snapshotOf（迁得动才做，迁不动写明留 1511）；branch_arms 校验保留。"
+done = "defun 不读 branch_draft；已迁处清单+两段式 3 处留 1511 的说明；点名四后端绿；src 净减；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
