@@ -217,11 +217,6 @@ do = "1490 报内部错后暴露 `std::cxx::fold` 闭出输入环：`compile.col
 done = "两例在 478c 同形绿；fold 不再闭出输入环；点名四后端+`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"
 
 [[card]]
-id = "C-1216-1527"
-do = "c3 train.stops_at_the_wall 记下 READING_REFUSAL jvp tensor:take 后 gotovm.cpp:1560 报空被调 SIGABRT。查拒绝结果在哪层丢（变换交回错误值/遍的失败/程序装载），在产生处停下、诊断+非零退出，四后端同停；不在 VM 判空。最小程序进现有拒绝类计划、先证修前红；旧钉改 expect_refusal。"
-done = "根因层与修法写清；最小程序入现有拒绝类计划、修前红；修后四后端诊断+非零退出；旧钉改 expect_refusal；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
-
-[[card]]
 id = "C-1216-1535"
 do = "检查器与模块五条：① var s: f32[4] 在 loop 内赋值后 while 条件形状丢成 f32[]→循环状态取声明类型；② 本地模块查找漏导入方目录；③ matches<r>(d) 无标注类型是 never→返回 Match<rules>[] 由 with 实参算；④ Match<r> 加 root 字段；⑤ timed 收捕获 state 引用闭包被拒→调用资源=形参子句+实参资源。"
 done = "五条各改净、各一最小例先证红（loop 内赋值后 while 条件形状；本地模块不带 -I .；matches 不写标注类型；Match.root 可读且规则形参不能取 root/result；timed 收捕获 state 引用闭包）；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/merge-tree、D-86。"
