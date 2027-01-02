@@ -625,3 +625,9 @@
 - **理由**：缓存键已含源码、导入、格式与编译器指纹，旁边多写一份是对的内容；当初写坏那次是编译器缺陷、已修；已知写入者改掉就够，不值得每次运行多读两遍并养一份检查。
 - **往后工具类交回前先问一句**：改接口或改调用处能不能解决；能就不加检查。
 - 落地：**C-1216-1553（tools，after 1527）**，tools-cleanup 做完 1527 顺手交，**走快车道**。
+## 2027-01-02T16:51+08:00 关卡 C-1216-1513（476ae83404）：1513 已落（476ae83404）；余下删旧路（install-cache-guard 等）归 1553
+
+## 2027-01-02T16:51+08:00 1513 关（476ae83404）；余下删旧路归 1553；合并枝清理 31 条、主检出快进 develop=2657281e8
+- **1513 关**：已落 476ae83404；余下按 1513 收一收（删 install-cache-guard.mjs 及两自测/计划/un-tests.mjs 前后读、docs/test-plans.md 说明；留 ackend-differential.mjs/cml-sweep.mjs 每程序缓存根）→ **1553**（tools；tools-cleanup 1527 交回后接，绑 dev/C-1216-1553）。
+- **清理**：origin/develop=2657281e8 后，主检出 D:\Projects\Camel 干净停在 develop → merge --ff-only 到 2657281e8（3aab→f265）；删已合入 develop 且无工作树占用的本地枝 31 条（23 条首次 + 8 条随快进后再删）；剩余"已合进 develop 却未删"= 0。工作树占用中的枝不动。
+- **tools 常驻线**：tools-cleanup 在 1527（defects）收尾（换底、绿跑、-Changed -Backends all、交回），交回即接 1553；期间 tools 线 0/1 是已知的跨线占用。
