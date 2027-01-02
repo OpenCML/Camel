@@ -328,6 +328,20 @@ gc_node_ref_t GraphTransaction::copy(
     return NodeCopier(draft, source, mapping).copyAt(node, at.region);
 }
 
+void GraphTransaction::eraseMade(gc_node_ref_t first) {
+    GraphDraft &draft = edit();
+    // Node ids are creation order: what a construction made is every live node from `first` on, and
+    // newest first takes the readers, the regions they own and what they read before what read
+    // them. A node of the range that is already dead was taken by a step of the construction itself
+    // (a refused inner choice).
+    for (gc_node_ref_t id = static_cast<gc_node_ref_t>(draft.nodeSlotCount()); id > first; --id) {
+        const gc_node_ref_t made = static_cast<gc_node_ref_t>(id - 1);
+        if (draft.alive(made)) {
+            draft.eraseNode(made);
+        }
+    }
+}
+
 gc_node_ref_t GraphTransaction::loop(
     const At &at, gc_node_ref_t sequence, gc_node_ref_t initial,
     const std::function<gc_node_ref_t(const LoopRound &round)> &round) {
@@ -368,6 +382,9 @@ gc_node_ref_t GraphTransaction::loop(
     const gc_node_ref_t result = round(body);
     draft.setInsertRegion(at.region);
     if (result == kInvalidNodeRef || !draft.alive(result)) {
+        // Nothing of the refused loop stays: the nodes its round wrote, its ports and the loop
+        // itself (erasing the loop dissolves its body region once what it held is gone).
+        eraseMade(loop);
         draft.setInsertRegion(outer);
         return kInvalidNodeRef;
     }
@@ -578,7 +595,9 @@ gc_node_ref_t GraphTransaction::project(const At &at, gc_node_ref_t value, std::
 gc_node_ref_t GraphTransaction::pick(
     const At &at, gc_node_ref_t selector, size_t armCount,
     const std::function<gc_node_ref_t(size_t arm, const At &armAt)> &arms,
-    camel::core::type::Type *type) {
+    camel::core::type::Type *type,
+    const std::function<camel::core::type::Type *(
+        std::span<const uint32_t> armRegions, std::vector<gc_node_ref_t> &results)> &close) {
     GraphDraft &draft = edit();
     if (at.region >= draft.regionCount() || armCount == 0 || !draft.alive(selector)) {
         return kInvalidNodeRef;
@@ -589,6 +608,14 @@ gc_node_ref_t GraphTransaction::pick(
     // The choice is a node of the region the arms are regions of, so it is made before them (each
     // arm region names it as its owner) and written once its selector and arm count are known.
     const gc_node_ref_t made = draft.addPickNode(nullptr, 0);
+    // A refused choice leaves nothing: the node it was making, what its arms and its hook wrote,
+    // and the regions it opened. `eraseMade` takes the nodes newest first (erasing the choice
+    // dissolves its arm regions once what they held is gone) and this puts the place back.
+    const auto refuse = [&]() -> gc_node_ref_t {
+        eraseMade(made);
+        draft.setInsertRegion(outer);
+        return kInvalidNodeRef;
+    };
     std::vector<uint32_t> armRegions;
     armRegions.reserve(armCount);
     std::vector<gc_node_ref_t> results;
@@ -601,11 +628,26 @@ gc_node_ref_t GraphTransaction::pick(
         const gc_node_ref_t result = arms(arm, At{.region = armRegion, .origin = origin});
         draft.setInsertRegion(at.region);
         if (result == kInvalidNodeRef || !draft.alive(result)) {
-            draft.eraseNode(made);
-            draft.setInsertRegion(outer);
-            return kInvalidNodeRef;
+            return refuse();
         }
         results.push_back(result);
+    }
+    if (close) {
+        // The hook runs once, after every arm is written and before the choice is written: it may
+        // write in the arm regions (the place it inserts into is the arm region it writes in) and
+        // hand on a node it wrote there. The place is the choice's region when it returns.
+        draft.setInsertRegion(at.region);
+        type = close(armRegions, results);
+        draft.setInsertRegion(at.region);
+        if (type == nullptr) {
+            return refuse();
+        }
+        for (size_t arm = 0; arm < armCount; ++arm) {
+            if (results[arm] == kInvalidNodeRef || !draft.alive(results[arm]) ||
+                draft.nodeRegion(results[arm]) != armRegions[arm]) {
+                return refuse();
+            }
+        }
     }
     if (type == nullptr) {
         // The arms' values are the choice's type; a caller names it itself when the arms are
@@ -613,9 +655,7 @@ gc_node_ref_t GraphTransaction::pick(
         const DraftNodeHeader *const first = draft.header(results.front());
         type                               = first != nullptr ? first->dataType : nullptr;
         if (type == nullptr) {
-            draft.eraseNode(made);
-            draft.setInsertRegion(outer);
-            return kInvalidNodeRef;
+            return refuse();
         }
     }
     DraftNodeInit init;
@@ -692,14 +732,13 @@ gc_node_ref_t GraphTransaction::each(
     if (origin != 0) {
         draft.setNodeOrigin(countPort, origin);
     }
-    // A refused repetition leaves the node it made beside its body: the count port is the one
-    // node of the repetition that stands outside the body region, so the body's nodes go with
-    // the region and the port is erased with them.
-    const auto refuse = [&]() -> gc_node_ref_t {
+    // A refused repetition leaves nothing: the ports it made, what its round wrote and the
+    // repetition itself go newest first, and the body region is retired once what it held is gone
+    // (the ports it published are the nodes just erased).
+    const gc_node_ref_t firstMade = ports.front();
+    const auto refuse             = [&]() -> gc_node_ref_t {
+        eraseMade(firstMade);
         draft.retireRegion(bodyRegion);
-        if (draft.alive(countPort)) {
-            draft.eraseNode(countPort);
-        }
         draft.setInsertRegion(outer);
         return kInvalidNodeRef;
     };
@@ -815,10 +854,15 @@ bool GraphTransaction::exit(gc_node_ref_t value) {
     return true;
 }
 
-bool GraphTransaction::replace(gc_node_ref_t from, gc_node_ref_t to) {
+GraphTransaction::Refusal GraphTransaction::replace(gc_node_ref_t from, gc_node_ref_t to) {
     GraphDraft &draft = edit();
-    if (!draft.alive(from) || !draft.alive(to) || from == to || reaches(*this, from, to)) {
-        return false;
+    // The graph's questions about the edit, asked once here: `graph.replace` and every pass that
+    // replaces a node read the answer, and none asks them again.
+    if (!draft.alive(from) || !draft.alive(to)) {
+        return Refusal::NotANode;
+    }
+    if (from == to || reaches(*this, from, to)) {
+        return Refusal::ItsDependent;
     }
     if (!isReplaceable(*this, from)) {
         // The graph's name for the value is a reader of it: a value node that is the exit hands on
@@ -835,7 +879,7 @@ bool GraphTransaction::replace(gc_node_ref_t from, gc_node_ref_t to) {
             handed = from;
         }
         if (handed == kInvalidNodeRef) {
-            return false;
+            return Refusal::Anchored;
         }
         const GraphDraft::NamedEdit named(draft, EditKind::Replace, draft.nodeOrigin(from));
         if (handed == from) {
@@ -850,7 +894,7 @@ bool GraphTransaction::replace(gc_node_ref_t from, gc_node_ref_t to) {
             }
         }
         draft.replaceAllValueUses(handed, to);
-        return true;
+        return Refusal::None;
     }
     // A named edit of the table (docs/design/evaluation/effect-facts.cn.md 4), whose answer to the
     // effect and the order checks is a theorem about `replace` itself: the nodes this touches are
@@ -860,19 +904,24 @@ bool GraphTransaction::replace(gc_node_ref_t from, gc_node_ref_t to) {
     // place in its block's chain, the order edges written at it, what waits on it and the graph's
     // names for it, in that one step.
     replaceNode(*this, from, to, standIns_.contains(to));
-    return true;
+    return Refusal::None;
 }
 
-bool GraphTransaction::erase(gc_node_ref_t node) {
+GraphTransaction::Refusal GraphTransaction::erase(gc_node_ref_t node) {
     GraphDraft &draft = edit();
-    if (!draft.alive(node) || !isReplaceable(*this, node) || !draft.normUsersOf(node).empty() ||
-        !draft.withUsersOf(node).empty()) {
-        return false;
+    if (!draft.alive(node)) {
+        return Refusal::NotANode;
+    }
+    if (!isReplaceable(*this, node)) {
+        return Refusal::Anchored;
+    }
+    if (!draft.normUsersOf(node).empty() || !draft.withUsersOf(node).empty()) {
+        return Refusal::Read;
     }
     // A named edit: what `erase` re-sequences is the erase's, not a low-level change of the graph.
     const GraphDraft::NamedEdit named(draft, EditKind::Erase, draft.nodeOrigin(node));
     replaceNode(*this, node, kInvalidNodeRef);
-    return true;
+    return Refusal::None;
 }
 
 gc_node_ref_t GraphTransaction::inlineCall(gc_node_ref_t call) {

@@ -115,7 +115,8 @@ inline void eraseWhenUnread(
     for (int pass = 0; pass < 8; ++pass) {
         bool any = false;
         for (const gc_node_ref_t x : dead) {
-            if (x != kInvalidNodeRef && transaction.erase(x)) {
+            if (x != kInvalidNodeRef &&
+                transaction.erase(x) == camel::runtime::GraphTransaction::Refusal::None) {
                 any = true;
             }
         }

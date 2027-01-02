@@ -132,12 +132,12 @@ FoldLoop foldLoopOf(
     if (loop == rt::kInvalidNodeRef) {
         return notRewritten("the fold is not a loop over a collection");
     }
-    if (!tx.replace(fold, loop)) {
+    if (tx.replace(fold, loop) != rt::GraphTransaction::Refusal::None) {
         return notRewritten("the fold cannot be replaced by its loop");
     }
     // A fold the graph hands out keeps its node when it is replaced (the graph's name for the value
     // moves to the loop); the fold is taken out so the graph holds its loop alone.
-    if (!tx.erase(fold)) {
+    if (tx.erase(fold) != rt::GraphTransaction::Refusal::None) {
         return notRewritten("the fold stays in the graph beside its loop");
     }
     const rt::Program *committed = session.commit();
