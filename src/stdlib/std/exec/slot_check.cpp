@@ -29,7 +29,9 @@ namespace {
 /// branch reads the branch's value from then on: the record's value is followed through the
 /// installs to the value the group's chains actually read. `kInvalidNodeRef` when an arm installs
 /// the value where the group's chains meet: that install hands the reference on, so the group
-/// lays no release of its own.
+/// lays no release of its own. The walk stops at an installed value that has no runtime slot -- a
+/// zero or a negative data index, the latter a constant in the graph's static area -- and answers
+/// the holder it had reached; the planner's copy of this walk reads the two cases the same way.
 gc_node_ref_t forkSharedHolder(const ExecPlan &plan, const ExecPlan::ForkShared &shared) {
     if (plan.graph == nullptr || shared.value == kInvalidNodeRef) {
         return kInvalidNodeRef;
@@ -59,7 +61,7 @@ gc_node_ref_t forkSharedHolder(const ExecPlan &plan, const ExecPlan::ForkShared 
         if (installing->merge > shared.returnAt || installing->value == kInvalidNodeRef ||
             installing->value == holder ||
             (installing->value < plan.dataIndexByRef.size() &&
-             plan.dataIndexByRef[installing->value] == 0)) {
+             plan.dataIndexByRef[installing->value] <= 0)) {
             return holder;
         }
         holder = installing->value;
