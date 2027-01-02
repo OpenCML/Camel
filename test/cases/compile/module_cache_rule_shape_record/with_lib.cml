@@ -1,0 +1,6 @@
+/**
+ * A library whose only declaration is a rule with a `with` parameter. The `with` parameter belongs
+ * to the rule value, not to the `Match` record: the record's shape holds only the rule's `x`.
+ */
+with <k: int = 10>
+export rule add_scaled(x: int) { x + k => x + 1000 }

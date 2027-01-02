@@ -1640,6 +1640,9 @@ fe50ecae4250a43b ok test/cases/compile/module_cache_match_shape/match_lib.cml
 47c1468436e4cee2 ok test/cases/compile/module_cache_rule_heads/a/one.cml
 da5073afeb238955 ok test/cases/compile/module_cache_rule_heads/b/lib.cml
 5bba91c4bf776725 ok test/cases/compile/module_cache_rule_heads/b/one.cml
+a5699a8d52fd61cf ok test/cases/compile/module_cache_rule_shape_record/const_lib.cml
+827270b99a036e63 ok test/cases/compile/module_cache_rule_shape_record/main.cml
+42dedb41c2160d85 ok test/cases/compile/module_cache_rule_shape_record/with_lib.cml
 e19b1d05d4523e4c ok test/cases/compile/module_cache_rule_tag/facts.cml
 bb17314fcec586bb ok test/cases/compile/module_cache_rule_tag/holder.cml
 063b2cd818cfa898 ok test/cases/compile/module_cache_rule_tag/main.cml

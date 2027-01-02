@@ -1,0 +1,5 @@
+/**
+ * A library whose only declaration is a rule with a `const` parameter. A consumer names the rule
+ * in a `Match` record; the record's shape is what `Match<const_lib::add_const>` is built from.
+ */
+export rule add_const(x: int, const k: int) { x + k => x + 1000 }
