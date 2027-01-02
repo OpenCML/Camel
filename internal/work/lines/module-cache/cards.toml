@@ -46,3 +46,9 @@ id = "C-1216-1496"
 do = "1409 后建图器自算效应/可换序四处→事实层：①资源可达/推断签名/足迹（effect_analysis.cpp 八函数）；②原子可达（graphReachesAtomic/settleAtomic）；③带资源流消费节点 order（builder_helpers.h）；④规则条件写诊断（builder_diagnostics.cpp 五函数+conditionCalleeBody）。"
 done = "清单每个函数一行（名/文件:行/等什么）；按清单删净旧算处、无第二处判断；点名四后端 + -Changed NEW 0；guards/AST/traces；R29/R30；树净/merge-tree。"
 after = ["C-1216-1409"]
+
+[[card]]
+id = "C-1216-1571"
+do = "1534 两处补（D-200）：①Release 热命中只比整份源码摘要；键查已读源码文本+摘要一次交下、只读算一次；逐行核对只留 Debug；解析某行照旧查切片；先报 source.readback（fib/tensor/prelude）与改前后热命中 ms（对 30.5）；②删记录后 Release 不许带伤继续：能当场重编就重编，否则当场内部错误；用例一条（摘要对、一行解析不过）。"
+done = "两处改净并带数（readback/热命中 ms；失败用例 Release 与冷编同或内部错误，写明模块缓存、记录已删、重跑）；不静默继续；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+after = ["C-1216-1534"]

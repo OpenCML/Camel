@@ -1081,3 +1081,9 @@
 ## 2027-01-02T19:44+08:00 批 49 落 `f53c895b11`：1534 关（读回缓存收口）
 - **1534（stream-s3-fuse，module-cache）关闭**：`1a840d76fa`（基 `ca8e9f5ac9`，1 笔 9 文件 src +334/−243 净 +91；mt 对 `71dabcb1dc` 净 `8bbfca4054`）；旧 `24fff8c6ca`/`-AllowStaleTool` 读数作废；点名 33 计划/51 例 0 红四后端（run `20270102_190227_46036_0m2e`，自己工具）；`-Changed -ChangedBase ca8e` 39 计划/4239 例 vs 7145 = 59.3% <2/3 **合法未跑**；guards/doc-links/traces/AST 0；A/B warm fib 1992 ms/compile 49.3 ms，readback 1.58 ms=3.2%；④ 留 1494 C1；落点读回缓存收口。
 - 1409 换底准备完（`D:\Temp\c1409\checklist.md` + conflict-notes：1500 含 1431 重交版事实层；8 文件冲突：facts.cn.md、modules-units.cn.md、unit_cache.h、builder.h、builder_cache.cpp、effect_analysis.cpp、core_facts.h、unit-cache-record.mjs；并轨：保留 1500 钩子/消费、数据取 record 4、`recordedFreelyArranged_` 与 `recordedGraphFactsOf` 并一处；`-Changed` 估 47 计划/4550 = 63.5% 合法未跑；点名 34 计划=32 module_cache_*+instance_arg_order+unitcache）；**等 1500 落点**。1533② 等 1491②。
+
+## 2027-01-02T19:48+08:00 决策者 D-0102-200：批 49 读过——1519/1554/1547 认可；1534 两处要补 → 开 1571（原车道接，排 1494 前）
+- ①热命中变贵：`recordProblem` 末尾 `sourceProblem` 每次热装载整读源码、算 sha256，再对每个待读行/函数行切片、重新分词、算文本散列（`planCatalogueSlices`→`canonicalCatalogueTextHash`）；摘要同=同一份源码、写时对过的行必还对得上，逐行重查无新信息。改：**Release 只比整份源码摘要；键查若已读源码就把文本+摘要一并交下来、全程只读一次算一次；逐行核对只留 Debug；某行真去解析时照旧先查它自己的切片**；先报 `source.readback` 在 fib、`tensor`、prelude 各 ms、改前后热命中总 ms（目标 30.5 ms）。
+- ②Release 带伤继续：`dropCatalogueRecord` 删了记录但 `ASSERT` 在 Release 是空操作 → 接着用缺行的声明往下走（查名报"找不到"、事实函数体读空、错诊断/漏类型错）。规则=记录已定整份作废、从源码重编：**这一次能做就当场从源码重编该单位；声明已交别的单位退不回 → 当场以编译器内部错误结束，写明哪个模块的缓存、记录已删、重跑即可；不许静默继续**。用例一条：摘要对、某行解析不过的记录，Release 下结果与冷编相同或该内部错误。
+- 顺带（不急，随下次改到再做）：`EffectAfter` 整个类约 150 行在 `graph_replace.h`，函数体移 .cpp、头只留声明。
+- 卡 **1571**（module-cache，after 1534）；原车道 stream（1569 之后、1494 之前）；1494 等 1409←1500。
