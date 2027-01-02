@@ -47,4 +47,6 @@ GCGraph *GraphBuildSession::graph(GraphId id) const { return group_->encoded(id)
 
 const Program *GraphBuildSession::program() const { return group_->program(); }
 
+GraphDraftGroup &GraphBuildSession::ruleGroup() { return *group_; }
+
 } // namespace camel::runtime

@@ -264,6 +264,14 @@ FunctionType *FunctionType::intern(const Parts &unfrozen) {
     for (const auto &selector : parts.resources.onlySelectors) {
         key.push_back(internSymbol(selector.toString()));
     }
+    // A clause that names a type parameter (`uses F`) says which parameter its resources come
+    // from: two signatures that differ there are two types. A clause that names none writes a zero
+    // count, so the key still tells the two apart and the canonical head keeps the list.
+    key.push_back(parts.resources.typeUses.size());
+    for (const auto &use : parts.resources.typeUses) {
+        key.push_back(internSymbol(use.name));
+        key.push_back(use.failed ? 1 : 0);
+    }
     // The type function application is part of what the signature is, in the key only. A plain
     // signature records the zero name and the empty argument list, so the canonical key below can
     // share the same head.

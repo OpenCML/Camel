@@ -4343,9 +4343,15 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         // is wanted is discarded (`let x = <call>`), and it solves no variable — otherwise a
         // result-only variable would be solved to `void` and the call would be an instance of
         // `void`.
+        //
+        // The position is a requirement, not an argument: a variable an argument already solved
+        // stands as the argument gave it. An expected open function type is a position the result
+        // enters, so it must not erase the clause the argument let the instance promise (a pass
+        // over a function that is `pure` stays `pure` when the pass is itself an argument of
+        // another call).
         if (expectedResult != nullptr && expectedResult->code() != TypeCode::Void &&
             signature->hasExitType()) {
-            unifyTypeVars(
+            unifyTypeVarsWithPosition(
                 substituteExtentValues(signature->exitType(), extents),
                 expectedResult,
                 bindings);

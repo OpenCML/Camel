@@ -69,7 +69,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 
 [[tests]]
 name = "type_packs.function_pack_params"
-desc = "A pack in a function type's parameter list: `(...ParamsOf<F>) => R`, `(...P) => R` and `<...WithOf<F>>` for the `with` parameters. `Swap<F>`, `Pullback<F>`, `Vjp<F>` and a re-assembled `Weighted<F>` are the function types written out, for a function of no parameter, of one (a pack of one member is the tuple `(int,)`) and of three."
+desc = "A pack in a function type's parameter list: `(...ParamsOf<F>) => R`, `(...P) => R` and `<...WithOf<F>>` for the `with` parameters. `Swap<F>`, `Pullback<F>`, `Vjp<F>` and a re-assembled `Weighted<F>` are the function types written out, for a function of no parameter, of one (a pack of one member is the tuple `(int,)`) and of three. The pullback type writes `pure`: it runs the reverse half alone and does not rerun the function's effects (docs/reference/evaluation.cn.md 6.6), and a `Vjp<F>` over a function that writes no clause carries no clause either."
 case = "../../../cases/compile/type_packs/function_pack_params.cml"
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]

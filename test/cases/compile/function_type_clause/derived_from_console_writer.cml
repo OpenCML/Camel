@@ -1,0 +1,41 @@
+/// A function that writes the console: the derived types carry the console. `ValueAndGradient<F>`,
+/// `Vjp<F>` and `Gradient<F>` are `F`'s clause joined with their own, so calling `with_grad(noisy)`
+/// writes the console and the enclosing function's clause says so. The pullback a `vjp` answers is
+/// `pure` in every case: it runs the reverse half over the residuals and does not run the forward
+/// half's effects again.
+import { vjp, with_grad } from vjp
+import { is_same, Pullback, ValueAndGradient, Vjp } from types
+
+with <w: float>
+func noisy(x: float) => float uses var console {
+    println("noisy")
+    return w * x * x
+}
+
+// The pullback the vjp type names is `pure`, so a pure function can be handed one and call it.
+// The transpose answers one cotangent per parameter, a one-member tuple for this `x` alone.
+func pull_once(p: Pullback<<w: float> (x: float) => float uses var console>, ct: float) => (float,) pure {
+    return p(ct)
+}
+
+// Calling the derived closure writes the console, so the enclosing function must say so too.
+func value_and_grad(x: float) => (float, float) uses var console {
+    let step = with_grad(noisy)
+    return step<2.0>(x)
+}
+
+func run() => (float, float, float) uses var console {
+    let (value, gradient) = value_and_grad(3.0)
+    let step = vjp(noisy)
+    let (y, pb) = step<2.0>(3.0)
+    let dx = pull_once(pb, 1.0).0
+    return (value, gradient, dx)
+}
+
+func main() sync {
+    println(is_same::<ValueAndGradient<<w: float> (x: float) => float uses var console>, <w: float> (x: float) => (float, float) uses var console>())
+    println(is_same::<Vjp<<w: float> (x: float) => float uses var console>, <w: float> (x: float) => (float, Pullback<<w: float> (x: float) => float uses var console>) uses var console>())
+    println(is_same::<Pullback<<w: float> (x: float) => float uses var console>, (ct: float) => (float,) pure>())
+    let (value, gradient, dx) = run()
+    println(`noisy value=${value == 18.0} gradient=${gradient == 9.0} pullback=${dx == 12.0}`)
+}

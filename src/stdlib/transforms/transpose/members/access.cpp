@@ -36,6 +36,7 @@ using camel::runtime::gc_node_ref_t;
 using camel::runtime::GraphId;
 
 bool MemberWalk::nodeAccess(gc_node_ref_t ref, const camel::runtime::GCNode *node) {
+    auto &draft = transaction.edit();
     // Reading one member of a tuple or of a struct. The cotangent of the aggregate is a
     // value of the same shape: this place is what arrived here, and the other places
     // are zero. Filling them is the whole point -- dropping the

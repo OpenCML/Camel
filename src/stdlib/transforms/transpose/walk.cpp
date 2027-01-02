@@ -45,8 +45,6 @@
 #include "camel/core/type/text.h"
 #include "camel/core/type/tree.h"
 #include "camel/graph/graph_view.h"
-#include "camel/runtime/draft.h"
-#include "camel/runtime/draft_session.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"
@@ -256,14 +254,239 @@ SplitGraph &cutOf(TransposeState &state, camel::runtime::GCGraph *callee, std::o
 /// transposition takes, and the cotangents it answers for the tangents are where the call's tangent
 /// arguments' cotangents go.
 ///
+struct TransposeMemberPlan {
+    FunctionType *signature = nullptr;
+    std::vector<size_t> captures;
+    bool reverseRule                         = false;
+    const camel::runtime::GCGraph *ruleGraph = nullptr;
+    std::vector<size_t> differentiable;
+};
+
+bool planReverseRuleMember(
+    TransposeState &state, camel::runtime::GCGraph *stub, std::ostream &os,
+    const std::vector<bool> &participates, FunctionType *&signature,
+    const camel::runtime::GCGraph *&ruleGraph, std::vector<size_t> &differentiable);
+
+bool buildReverseRuleMember(
+    camel::runtime::GCGraph *stub, camel::runtime::GraphTransaction &transaction, std::ostream &os,
+    FunctionType *signature, const camel::runtime::GCGraph *ruleGraph,
+    const std::vector<size_t> &differentiable);
+
 bool buildTransposeMember(
-    TransposeState &state, camel::runtime::GCGraph *function, const GraphId member,
-    std::ostream &os, const std::vector<bool> &participates, std::vector<size_t> *needs,
-    bool builtForACallSite, camel::runtime::GCGraph *cutSource) {
-    camel::runtime::GraphDraftGroup &group = state.group;
+    TransposeState &state, camel::runtime::GCGraph *function,
+    camel::runtime::GraphTransaction &transaction, std::ostream &os,
+    const std::vector<bool> &participates, std::vector<size_t> *needs, bool builtForACallSite,
+    camel::runtime::GCGraph *cutSource, const TransposeMemberPlan *prepared = nullptr);
+
+bool planTransposeMember(
+    TransposeState &state, camel::runtime::GCGraph *function, std::ostream &os,
+    const std::vector<bool> &participates, bool builtForACallSite,
+    camel::runtime::GCGraph *cutSource, TransposeMemberPlan &plan,
+    std::vector<size_t> *needs = nullptr) {
+    plan = TransposeMemberPlan{};
     if (state.program == nullptr || function == nullptr) {
         return false;
     }
+    WalkContext walkCtx{state, function, os};
+    walkCtx.builtForACallSite = builtForACallSite;
+    const auto refuse = [&](TransposeRefusalCause cause,
+                            std::optional<size_t> param = std::nullopt) -> void {
+        refuseMember(walkCtx, cause, param);
+    };
+    const MemberGraphKey needGraph = cutSource != nullptr
+                                         ? graphKeyOf(state, state.program, cutSource, 2)
+                                         : graphKeyOf(state, state.program, function, 0);
+    if (!participates.empty() && function->declaredRule("vjp").has_value()) {
+        plan.reverseRule = true;
+        return planReverseRuleMember(
+            state,
+            function,
+            os,
+            participates,
+            plan.signature,
+            plan.ruleGraph,
+            plan.differentiable);
+    }
+    if (!state.expansions) {
+        state.expansions = makeExpansionCache();
+    }
+    TransposeShared &shared = *state.shared;
+    auto &entry             = shared.needs[{needGraph, participates}];
+    if (entry.computing) {
+        if (needs == nullptr) {
+            ++shared.readWhileComputing;
+        }
+    } else if (!entry.settled) {
+        entry.computing           = true;
+        std::vector<size_t> found = entry.found;
+        bool settled              = false;
+        for (size_t pass = 0; pass < 32 && !settled; ++pass) {
+            const std::uint64_t before = shared.readWhileComputing;
+            bool grown                 = true;
+            for (size_t round = 0; round < 8 && grown; ++round) {
+                const size_t known = found.size();
+                entry.found        = found;
+                camel::runtime::GraphBuildSession probeRules(state.context, state.program);
+                TransposeState probe{
+                    nullptr,
+                    &probeRules.ruleGroup(),
+                    state.program,
+                    {},
+                    state.context,
+                    state.family,
+                    true};
+                probe.origin     = state.origin;
+                probe.expansions = state.expansions;
+                probe.shared     = state.shared;
+                std::ostringstream probeLog;
+                std::unique_ptr<camel::runtime::GraphTransaction> scratch =
+                    camel::runtime::GraphTransaction::open(
+                        static_cast<GraphId>(0x80000000u + ++probe.scratchIds),
+                        nullptr);
+                std::vector<size_t> asked;
+                (void)buildTransposeMember(
+                    probe,
+                    function,
+                    *scratch,
+                    probeLog,
+                    participates,
+                    &asked,
+                    builtForACallSite,
+                    cutSource);
+                for (const size_t at : asked) {
+                    if (std::find(found.begin(), found.end(), at) == found.end()) {
+                        found.push_back(at);
+                    }
+                }
+                if (!state.inProbe && probe.shapeWanted && !state.shapeWanted) {
+                    state.shapeWanted = true;
+                    state.shapeParam  = probe.shapeParam;
+                    state.shapeName   = probe.shapeName;
+                    state.shapeType   = probe.shapeType;
+                }
+                grown = found.size() != known;
+            }
+            settled = !grown && shared.readWhileComputing == before;
+        }
+        entry.found     = found;
+        entry.settled   = settled;
+        entry.computing = false;
+    }
+    plan.captures              = entry.found;
+    const bool liftedSignature = function->lineage() != rt::kInvalidGraphId;
+    plan.signature             = transposeSignature(
+        function->funcType(),
+        participates,
+        nullptr,
+        &plan.captures,
+        liftedSignature);
+    if (plan.signature == nullptr) {
+        refuse(TransposeRefusalCause::Signature);
+        os << '\n';
+        return false;
+    }
+    return true;
+}
+
+bool ensureTransposeMember(
+    TransposeState &state, camel::runtime::GCGraph *function, const std::vector<bool> &participates,
+    std::ostream &os, bool builtForACallSite, camel::runtime::GCGraph *cutSource, GraphId *member) {
+    const TransposeState::MemberKey key{function, participates};
+    if (const auto known = state.callees.find(key); known != state.callees.end()) {
+        if (member != nullptr) {
+            *member = known->second;
+        }
+        return true;
+    }
+    TransposeMemberPlan plan;
+    if (!planTransposeMember(
+            state,
+            function,
+            os,
+            participates,
+            builtForACallSite,
+            cutSource,
+            plan)) {
+        return false;
+    }
+    if (state.inProbe) {
+        const GraphId id = static_cast<GraphId>(0x80000000u + ++state.scratchIds);
+        state.callees.emplace(key, id);
+        if (member != nullptr) {
+            *member = id;
+        }
+        return true;
+    }
+    if (state.session == nullptr) {
+        return false;
+    }
+    const std::string name                        = "transpose_of_" + std::string(function->name());
+    const GraphId id                              = state.session->declare(name, plan.signature);
+    camel::runtime::GraphTransaction &transaction = state.session->create(id);
+    state.callees.emplace(key, id);
+    const bool built = plan.reverseRule ? buildReverseRuleMember(
+                                              function,
+                                              transaction,
+                                              os,
+                                              plan.signature,
+                                              plan.ruleGraph,
+                                              plan.differentiable)
+                                        : buildTransposeMember(
+                                              state,
+                                              function,
+                                              transaction,
+                                              os,
+                                              participates,
+                                              nullptr,
+                                              builtForACallSite,
+                                              cutSource,
+                                              &plan);
+    if (!built) {
+        return false;
+    }
+    if (member != nullptr) {
+        *member = id;
+    }
+    return true;
+}
+
+bool buildTransposeMember(
+    TransposeState &state, camel::runtime::GCGraph *function,
+    camel::runtime::GraphTransaction &transaction, std::ostream &os,
+    const std::vector<bool> &participates, std::vector<size_t> *needs, bool builtForACallSite,
+    camel::runtime::GCGraph *cutSource, const TransposeMemberPlan *prepared) {
+    if (state.program == nullptr || function == nullptr) {
+        return false;
+    }
+    TransposeMemberPlan local;
+    const TransposeMemberPlan *plan = prepared;
+    if (plan == nullptr) {
+        if (!planTransposeMember(
+                state,
+                function,
+                os,
+                participates,
+                builtForACallSite,
+                cutSource,
+                local,
+                needs)) {
+            return false;
+        }
+        plan = &local;
+    }
+    if (state.inProbe && needs == nullptr) {
+        return true;
+    }
+    if (plan->reverseRule) {
+        return buildReverseRuleMember(
+            function,
+            transaction,
+            os,
+            plan->signature,
+            plan->ruleGraph,
+            plan->differentiable);
+    }
+    const GraphId member = transaction.id();
     // One place says why, and it says it as a value: the cause is recorded for the caller, and the
     // log's line is rendered from the same cause. A site adds the *where* -- the node, the uri, the
     // callee -- because that is not the cause and no caller decides anything from it; a site that
@@ -275,125 +498,15 @@ bool buildTransposeMember(
     WalkContext walkCtx{state, function, os};
     walkCtx.member            = member;
     walkCtx.builtForACallSite = builtForACallSite;
-    const auto refuse = [&](TransposeRefusalCause cause,
-                            std::optional<size_t> param = std::nullopt) -> void {
+    const auto refuse         = [&](TransposeRefusalCause cause,
+                                    std::optional<size_t> param = std::nullopt) -> void {
         refuseMember(walkCtx, cause, param);
     };
-    // The needs are filed under the member's key: its graph's, or for the backward half of a cut
-    // the graph the cut was made from and half 2. Asking for the key makes the table exist, so the
-    // rule path's own `needsOf` finds it.
-    const MemberGraphKey needGraph = cutSource != nullptr
-                                         ? graphKeyOf(state, state.program, cutSource, 2)
-                                         : graphKeyOf(state, state.program, function, 0);
-    // A function that declares `#vjp(rule)`, called with tangents, is its rule: the body is not
-    // what is transposed (`reverse_rule.cpp`).
-    if (!participates.empty() && function->declaredRule("vjp").has_value()) {
-        return buildReverseRuleMember(state, function, member, os, participates);
-    }
-    // What this member needs is discovered by asking (the body decides which parameters it reads by
-    // asking for their values); the ask is itself a build, run in a scratch group of its own
-    // because the member's id is already reserved and cannot be taken back, with a log of its own
-    // so the build that succeeds prints none of the trial's requests. Needs and cuts live in the
-    // table the whole transposition shares, so a probe and the build after it read one answer.
-    if (!state.expansions) {
-        state.expansions = makeExpansionCache();
-    }
-    TransposeShared &shared = *state.shared;
-    auto &entry             = shared.needs[{needGraph, participates}];
-    if (entry.computing) {
-        // An outer probe is finding this entry now: this ask takes what is found so far, which may
-        // still grow. The probe building the entry itself is not counted.
-        if (needs == nullptr) {
-            ++shared.readWhileComputing;
-        }
-    } else if (!entry.settled) {
-        entry.computing           = true;
-        std::vector<size_t> found = entry.found;
-        bool settled              = false;
-        for (size_t pass = 0; pass < 32 && !settled; ++pass) {
-            const std::uint64_t before = shared.readWhileComputing;
-            bool grown                 = true;
-            // One attempt answers only the asks it reaches before the first value it is not
-            // handed: the port has to exist before the walk that reads it. So the probe repeats
-            // while its answer grows, each round built with the ports the rounds before it found.
-            for (size_t round = 0; round < 8 && grown; ++round) {
-                const size_t known = found.size();
-                entry.found        = found;
-                camel::runtime::GraphDraftGroup scratch(state.context, state.program);
-                TransposeState probe{scratch, state.program, {}, state.context, state.family, true};
-                probe.origin     = state.origin;
-                probe.expansions = state.expansions;
-                probe.shared     = state.shared;
-                std::ostringstream probeLog;
-                // A probe is a scratch graph no source names, so its name comes from no source
-                // place.
-                const GraphId probeMember =
-                    scratch.reserve("transpose_probe", "transpose_probe", false);
-                std::vector<size_t> asked;
-                (void)buildTransposeMember(
-                    probe,
-                    function,
-                    probeMember,
-                    probeLog,
-                    participates,
-                    &asked,
-                    builtForACallSite,
-                    cutSource);
-                for (const size_t at : asked) {
-                    if (std::find(found.begin(), found.end(), at) == found.end()) {
-                        found.push_back(at);
-                    }
-                }
-                // The ask is the probe's, so the fact it was a parameter's *shape* is the probe's
-                // too: a fact recorded only there would be lost with the probe's state.
-                if (!state.inProbe && probe.shapeWanted && !state.shapeWanted) {
-                    state.shapeWanted = true;
-                    state.shapeParam  = probe.shapeParam;
-                    state.shapeName   = probe.shapeName;
-                    state.shapeType   = probe.shapeType;
-                }
-                grown = found.size() != known;
-            }
-            // An answer resting on an entry still being found is kept but not settled: a later ask
-            // runs the rounds again, so mutual recursion is followed until nothing grows.
-            settled = !grown && shared.readWhileComputing == before;
-        }
-        entry.found     = found;
-        entry.settled   = settled;
-        entry.computing = false;
-    }
-    // A callee's member a probe's walk asks for: the probe is a discovery, so nothing it would
-    // write is kept. The call site reads only the callee's *signature* (from `participates` and
-    // the values its body reads), and a walked build would refuse at those values before the call
-    // site reached the arguments its own body forwards. So the set is found above, nothing built.
-    if (state.inProbe && needs == nullptr) {
-        return true;
-    }
-    // The graph being built takes the ports the walk fills, so it asks for the shape its ports can
-    // honour: the plain one. A closed half answers `(ct) => (cotangents)` at the call site (the
-    // resolver, which sees only the type) and this graph still takes the tangents, which is what
-    // `same=no` reports until the graph side learns where their cotangents land.
     // The values the body asked for are capture ports of the member, and a port is a parameter of
-    // the type the member is called with -- the table above found them, and they are read here
-    // rather than decided a second time.
-    const std::vector<size_t> &capturesOf = entry.found;
-    // Which of the law's two readings this signature takes: a fact about the graph, not about the
-    // type (`lift.h#liftedParametersOf` says why the two shapes cannot be told apart from a type).
-    // `lineage` is the record a forward transform writes on every graph it lifts, so it is the
-    // one place this file asks that question; the ports, the participating places and the answer
-    // all come from the single reading below.
-    const bool liftedSignature = function->lineage() != rt::kInvalidGraphId;
-    FunctionType *signature    = transposeSignature(
-        function->funcType(),
-        participates,
-        nullptr,
-        &capturesOf,
-        liftedSignature);
-    if (signature == nullptr) {
-        refuse(TransposeRefusalCause::Signature);
-        os << '\n';
-        return false;
-    }
+    // the type the member is called with -- the plan found them before this member was declared.
+    const std::vector<size_t> &capturesOf = plan->captures;
+    const bool liftedSignature            = function->lineage() != rt::kInvalidGraphId;
+    FunctionType *signature               = plan->signature;
     const size_t nodeCount  = function->nodeCount();
     const size_t paramCount = function->funcType()->normTypesCount();
     // Which places a cotangent is answered for, and which are values the caller fills: this file's
@@ -504,10 +617,10 @@ bool buildTransposeMember(
     gc_node_ref_t result = rt::kInvalidNodeRef;
     std::function<gc_node_ref_t(gc_node_ref_t)> knownValue;
     {
-        auto &draft = group.transaction(member).edit();
+        auto &draft = transaction.edit();
         // The draft exists from here, and not where the context is made: what the zero builders
         // write into is this graph.
-        walkCtx.draft = &draft;
+        walkCtx.transaction = &transaction;
         draft.setFuncType(signature);
         // Three shapes reach this, and the type says which one it is: a function of one float, a
         // split half (the residuals as one tuple, the tangents after it), and a plain function of
@@ -679,7 +792,21 @@ bool buildTransposeMember(
             const size_t withCount =
                 function->funcType() != nullptr ? function->funcType()->withTypesCount() : 0;
             const std::span<const gc_node_ref_t> sourceWith = function->withPorts();
-            for (size_t i = 0; i < withCount && i < sourceWith.size(); ++i) {
+            const size_t captureCount                       = function->captureNames().size();
+            // Capture ports are either the with-ports past the declared ones (a lifted graph, a
+            // graph the runtime closed over values) or closure nodes of their own (a closure the
+            // front end built): both place the declared with-ports first. Any count that is
+            // neither the declared ones nor the declared ones plus the captures would build
+            // fewer `with` ports than the signature states.
+            if (sourceWith.size() < withCount ||
+                (sourceWith.size() > withCount && sourceWith.size() != withCount + captureCount)) {
+                refuse(TransposeRefusalCause::Signature);
+                os << " with=" << withCount << " ports=" << sourceWith.size()
+                   << " captures=" << captureCount
+                   << " why=the-with-list-and-the-with-ports-disagree\n";
+                return false;
+            }
+            for (size_t i = 0; i < withCount; ++i) {
                 camel::core::type::Type *withType = function->funcType()->withTypeAt(i);
                 if (withType == nullptr) {
                     continue;
@@ -743,32 +870,6 @@ bool buildTransposeMember(
                 }
             }
         }
-        // An aggregate of these values, as a node of the new graph. The rule -- the Fill the
-        // builder writes for a tuple literal and for a struct literal, the type's own member order,
-        // the identity slots -- is on `aggregateOfMembers` in `transpose/walk.h` and is applied in
-        // `transpose/walkmachinery.cpp`.
-        // Three spellings below (`aggregateOf`, `accumulate`, `joinMemberRead`) are kept although
-        // this walk no longer calls them: every family file spells the same three names
-        // (`transpose/walk_member.h`), and which writing stays is the next step's subject.
-        [[maybe_unused]] const auto aggregateOf =
-            [&walkCtx](Type *aggregateType, const std::vector<gc_node_ref_t> &parts)
-            -> gc_node_ref_t { return aggregateOfMembers(walkCtx, aggregateType, parts); };
-
-        // One member of an aggregate cotangent: a struct's place is named, a tuple's is numbered,
-        // the two forms the builder writes for `q.0` and `qq.a`. Read by the sum alone, so it
-        // stayed private to `transpose/walkmachinery.cpp` rather than becoming a name here.
-
-        // Every cotangent accumulation in this file goes through this one name, and the rule behind
-        // it -- the space's own addition, the aggregate whose sum is its members' sum, the unit
-        // place that is handed through, and the space with no addition that is recorded rather than
-        // guessed at
-        // -- is on `sumOfCotangents` in `transpose/walk.h`, applied in
-        // `transpose/walkmachinery.cpp`. What stays here is the spelling the call sites already
-        // read.
-        [[maybe_unused]] const auto accumulate =
-            [&walkCtx](Type *space, gc_node_ref_t into, gc_node_ref_t node) -> gc_node_ref_t {
-            return sumOfCotangents(walkCtx, space, into, node);
-        };
         // A type and its zero, four questions this file asks and does not answer: the cotangent
         // space of a type, the cotangent space of a value, the zero a type states, and the zero of
         // a value. What each one answers, and why it answers no fallback, is on its declaration in
@@ -1592,12 +1693,11 @@ bool buildTransposeMember(
                     return MemberWalk{
                         .walkCtx                 = walkCtx,
                         .state                   = state,
-                        .group                   = group,
+                        .transaction             = transaction,
                         .function                = function,
                         .os                      = os,
                         .participates            = participates,
                         .reachesAParticipant     = reachesAReceiver,
-                        .draft                   = draft,
                         .cotangent               = local,
                         .hasCotangent            = hasLocal,
                         .constantOf              = constantOf,
@@ -1989,12 +2089,11 @@ bool buildTransposeMember(
                     MemberWalk loopMembers{
                         .walkCtx                 = walkCtx,
                         .state                   = state,
-                        .group                   = group,
+                        .transaction             = transaction,
                         .function                = function,
                         .os                      = os,
                         .participates            = participates,
                         .reachesAParticipant     = reachesAParticipant,
-                        .draft                   = draft,
                         .cotangent               = local,
                         .hasCotangent            = hasLocal,
                         .constantOf              = constantOf,
@@ -2057,12 +2156,11 @@ bool buildTransposeMember(
                     MemberWalk eachMembers{
                         .walkCtx                 = walkCtx,
                         .state                   = state,
-                        .group                   = group,
+                        .transaction             = transaction,
                         .function                = function,
                         .os                      = os,
                         .participates            = participates,
                         .reachesAParticipant     = reachesAParticipant,
-                        .draft                   = draft,
                         .cotangent               = local,
                         .hasCotangent            = hasLocal,
                         .constantOf              = constantOf,
@@ -2119,24 +2217,6 @@ bool buildTransposeMember(
                                 gc_node_ref_t armCotangent,
                                 const ArmLevel &level) -> gc_node_ref_t {
             return armCotangentOf(walkCtx, runSeeded, oldRegion, armResult, armCotangent, level);
-        };
-
-        // The adjoint of reading a value **member by member** (`q.0` by place, `qq.a` by name) is
-        // that value's own cotangent, assembled member by member -- `Tangent<(float, float)>` is
-        // the tuple of the members' tangents and `Tangent<Point>` the struct of them, in the
-        // declaration's order (design principles 12.1). Such a value never receives a whole
-        // cotangent from anywhere else: the `Accs` case below files each member's cotangent in
-        // `book.memberCotangents` and marks the value answered, and this is the join that turns
-        // those places back into the value the answer, or a call's cotangent port, needs.
-        //
-        // Two readers ask it, so it is written once: a **parameter** the body read that way
-        // (`Port`'s case), and a **call's answer** the body read that way -- the member of that
-        // call is handed the whole cotangent of what the call answered, and a component's cotangent
-        // is not that whole. The join and the refusals it makes are on `joinMemberReadOf` in
-        // `transpose/walk.h` and applied in `transpose/walkmachinery.cpp`.
-        [[maybe_unused]] const auto joinMemberRead =
-            [&](gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots) -> bool {
-            return joinMemberReadOf(walkCtx, ref, slots);
         };
 
         // The walk runs the graph backwards in the graph's own order: every node after the nodes
@@ -2422,12 +2502,11 @@ bool buildTransposeMember(
         MemberWalk members{
             .walkCtx                 = walkCtx,
             .state                   = state,
-            .group                   = group,
+            .transaction             = transaction,
             .function                = function,
             .os                      = os,
             .participates            = participates,
             .reachesAParticipant     = reachesAParticipant,
-            .draft                   = draft,
             .cotangent               = cotangent,
             .hasCotangent            = hasCotangent,
             .constantOf              = constantOf,
@@ -2724,8 +2803,7 @@ bool buildTransposeMember(
                     // is the build that runs it; the abort cases of `feat/mm/blocks.plan.toml` are
                     // how the tree proves that build reaches its assertions at all.
                     {
-                        const camel::runtime::DraftNodeHeader *const answeredNode =
-                            draft.header(cotangent[ports[port]]);
+                        const auto *const answeredNode = draft.header(cotangent[ports[port]]);
                         const Type *const answeredType =
                             answeredNode != nullptr ? answeredNode->dataType : nullptr;
                         ASSERT(
@@ -2779,7 +2857,7 @@ bool buildTransposeMember(
                     return false;
                 }
                 gc_node_ref_t zero = zeroOfSpaceOf(
-                    draft,
+                    transaction,
                     space.space,
                     ports[port] < forwardOf.size() ? forwardOf[ports[port]] : rt::kInvalidNodeRef);
                 if (zero == rt::kInvalidNodeRef) {
@@ -2791,7 +2869,7 @@ bool buildTransposeMember(
                     //
                     if (const gc_node_ref_t witness = shapeWitnessOfParameter(at);
                         witness != rt::kInvalidNodeRef) {
-                        zero = zeroOfSpaceOf(draft, space.space, witness);
+                        zero = zeroOfSpaceOf(transaction, space.space, witness);
                     }
                 }
                 if (zero == rt::kInvalidNodeRef) {
@@ -2850,7 +2928,7 @@ bool buildTransposeMember(
     // the same declaration tags as the source, as for the lifted and split members.
     if (const auto *body = function->region(0);
         body && body->attrs != camel::core::attr::kNoAttrs) {
-        group.transaction(member).edit().setRegionAttrs(0, body->attrs);
+        transaction.edit().setRegionAttrs(0, body->attrs);
     }
     std::string rhs;
     for (const std::string &rule : usedRules) {
@@ -2863,7 +2941,7 @@ bool buildTransposeMember(
 }
 
 bool transposePairCall(
-    TransposeState &state, rt::GraphDraft &draft, const PairCall &call,
+    TransposeState &state, rt::GraphTransaction &transaction, const PairCall &call,
     const std::function<gc_node_ref_t(gc_node_ref_t)> &forward,
     const std::function<void(gc_node_ref_t, gc_node_ref_t)> &deliver, std::ostream &os,
     std::string &why) {
@@ -2871,6 +2949,7 @@ bool transposePairCall(
         why = std::move(reason);
         return false;
     };
+    auto &draft = transaction.edit();
     // The cut. The criterion answered that the callee *is* a pair; whether the cut can be built is
     // the cut's own question, and its answer -- in its own words -- is this call's answer. It is
     // never a reason to fall back on another rule for the same call.
@@ -2918,19 +2997,11 @@ bool transposePairCall(
     // The member: the transposition of the **second half**, built once per graph (the map the main
     // walk fills too), so two calls of one callee call one member.
     rt::GCGraph *const callee = call.callee;
-    GraphId member            = rt::kInvalidGraphId;
-    if (const auto known = state.callees.find({cut.backward, {}}); known != state.callees.end()) {
-        member = known->second;
-    } else {
-        member = state.group.reserve(
-            "transpose_of_" + std::string(cut.backward->name()),
-            "transpose_of_" + std::string(cut.backward->name()),
-            cut.backward->nameComesFromSource());
-        state.callees.emplace(TransposeState::MemberKey{cut.backward, {}}, member);
-        if (!buildTransposeMember(state, cut.backward, member, os, {}, nullptr, true, callee)) {
-            return fail("the second half of the callee cannot be transposed");
-        }
+    GraphId member;
+    if (!ensureTransposeMember(state, cut.backward, {}, os, true, callee, &member)) {
+        return fail("the second half of the callee cannot be transposed");
     }
+    const GraphId memberId = member;
     // What that member takes and answers. `participates` is empty -- every parameter of the second
     // half is a linear input -- and it is the same query the member itself was built from, so the
     // call cannot hand it a list of a different length than its ports.
@@ -2995,7 +3066,7 @@ bool transposePairCall(
     const gc_node_ref_t calleeValue = buildLinearClosure(
         draft,
         state.program,
-        member,
+        memberId,
         cut.backward->closureType(),
         cut.backward->funcType(),
         std::span<const gc_node_ref_t>(closureValues.data(), closureValues.size()));

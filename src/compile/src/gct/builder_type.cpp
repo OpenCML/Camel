@@ -1043,7 +1043,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
     // The clause the type writes (docs/design/evaluation/resources.cn.md 4): what a call through a
     // value of this type touches. A type without one stays Generic, which promises nothing, so
     // nothing is set and a call through it is read conservatively.
-    const sem::ResourceSignature resources = resourceSignatureOf(ast, built);
+    const sem::ResourceSignature resources = resourceSignatureOf(ast, built, signature);
     // A clause that writes the capability and nothing else is Generic (`f! spelling`): it promises
     // nothing about resources, but it is still a clause the type has to carry, or a caller and the
     // check of the body would read a signature that says nothing at all (design principles 10.4).

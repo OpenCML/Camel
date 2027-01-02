@@ -541,7 +541,7 @@ bool hasOpenFunctionVisiting(const Type *type, std::unordered_set<const Type *> 
         // in its signature) has a set that can be named.
         if (signature.mode != sem::ResourceSignature::Mode::Concrete || !signature.params.empty() ||
             !signature.captures.empty() || !signature.anyOf.empty() ||
-            (signature.external && signature.ambient.empty())) {
+            !signature.typeUses.empty() || (signature.external && signature.ambient.empty())) {
             return true;
         }
     }

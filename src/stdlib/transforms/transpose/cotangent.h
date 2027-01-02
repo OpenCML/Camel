@@ -19,6 +19,7 @@
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/draft_fwd.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_txn.h"
 
 #include <string>
 
@@ -64,7 +65,7 @@ LiftedParameters transposedPlacesOf(
 /// The zero a cotangent space starts from, built in `draft`, or `kInvalidNodeRef` when the space
 /// has none.
 camel::runtime::gc_node_ref_t zeroOfSpaceOf(
-    camel::runtime::GraphDraft &draft, camel::core::type::Type *space,
+    camel::runtime::GraphTransaction &transaction, camel::core::type::Type *space,
     camel::runtime::gc_node_ref_t shapeFrom);
 
 /// The zero a loop-carried sum of cotangents starts from when the type states no rank
@@ -75,6 +76,6 @@ camel::runtime::gc_node_ref_t zeroOfSpaceOf(
 /// accumulated for a value that is no parameter (a parameter's sum starts at a zero of its own
 /// shape), never where a zero is the answer. `kInvalidNodeRef` for any other type.
 camel::runtime::gc_node_ref_t
-zeroOfOpenRankSum(camel::runtime::GraphDraft &draft, camel::core::type::Type *space);
+zeroOfOpenRankSum(camel::runtime::GraphTransaction &transaction, camel::core::type::Type *space);
 
 } // namespace camel::transforms

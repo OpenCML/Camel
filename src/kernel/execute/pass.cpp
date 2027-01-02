@@ -2317,23 +2317,69 @@ std::string introducedGraphsViolation(
     return text;
 }
 
+/// Where the effect-containment answers of pass boundaries are kept.
+///
+/// An answer for a graph is a function of what the graph and the graphs it reaches hold, and so
+/// is the footprint it reads at a call site. A boundary is handed the program after a pass
+/// committed it, so it can tell what changed since the last boundary it answered: each graph's
+/// own revision and the versions its references and calls named. A graph whose version differs,
+/// a graph whose references or calls now name another graph or another version, and every graph
+/// that reaches one of those is asked again; every other graph keeps the answer and the
+/// footprints it had. When no held graph differs and the environment tables did not move, the
+/// boundary asks nothing, reads nothing and walks nothing. Nothing is kept for a graph the
+/// program does not hold (a draft, a graph of another program): it is asked and walked every
+/// time. The cache is dropped whole when it has grown past what a run needs or when another
+/// context asks; the next boundary then asks again, and nothing it says is different.
+struct ContainmentAnswers {
+    /// The context the answers were taken in: graph ids are comparable only within one.
+    const void *context = nullptr;
+    /// The environment-table epoch the answers were taken at: a table attached late can move a
+    /// name's resolution without changing any graph.
+    uint64_t tables = 0;
+    /// The graphs the last answered boundary held, by id and revision.
+    std::unordered_map<uint32_t, uint64_t> answered;
+    /// What each graph version reached from them held then: its own revision and the versions
+    /// its reference table and calls named, sorted. A reference that resolves elsewhere now
+    /// makes the list differ, and marks the graph.
+    struct Reached {
+        uint64_t revision = 0;
+        std::vector<std::pair<uint32_t, uint64_t>> targets;
+    };
+    std::map<std::pair<uint32_t, uint64_t>, Reached> reached;
+    std::unordered_map<uint32_t, camel::runtime::GraphFootprint> footprints;
+};
+
+/// The answers of the calling thread: an answer is a function of content, so the answer a thread
+/// already computed for a closure is the answer any later boundary in that thread would compute.
+/// The cache is dropped whole when it has grown past what a run needs; the next boundary asks
+/// again, and nothing it says is different.
+ContainmentAnswers &containmentAnswers() {
+    thread_local ContainmentAnswers answers;
+    return answers;
+}
+
+constexpr size_t kContainmentAnswersCap = size_t(1) << 15;
+
 /// Every generic pass, including a registered nested pass, checks operator ports, entry/exit
 /// and effect credentials. The comparative resource-support and matched-order predicates run
 /// only when selected: by the optimizer's internal checks or graph::check_pass_boundary.
 /// A function-to-function type does not select preservation by itself.
 ///
-/// The commit checks of docs/design/evaluation/effect-facts.cn.md 4 are asked when `commitChecks`
-/// is set: a pass that rewrites through the graph module alone cannot build an effectful node, so
-/// for it "no extra effect, no lost order" is a theorem(see
-/// GraphIRPass::rewritesThroughTheGraphModuleOnly). Whether that theorem is read as a theorem or
-/// checked is the caller's answer and it is a build's: `commitChecksAskedOf` below. Effect
-/// containment is the item of 4.1 this commit lands; order completeness is the other one and is not
-/// here yet.
+/// Analysis 4.1's effect containment (docs/design/evaluation/effect-facts.cn.md 4) is asked of
+/// every pass in every build -- docs/reference/graph.cn.md 5.4 and edit 4: no mode skips a check.
+/// A pass written in Camel is asked it like any other: the graph module's edits can splice a node
+/// that carries an access (`inline`), and the program a pass returns may hold graphs no commit
+/// read. Order completeness is the other item of 4.1 and is not at the boundary yet.
+///
+/// The ask is of the graphs whose content is new since an earlier boundary answered it: an
+/// unchanged graph's answer is carried by `ContainmentAnswers`, whose key is the graph and the
+/// content it reaches, so a changed callee re-asks its callers. A pass that changed no graph asks
+/// nothing, and a graph answered once is measured once however many call sites reach it.
 ///
 /// Returns true when it refused: the diagnostic is recorded, and the caller fails the run.
 bool passBoundaryViolation(
     const context_ptr_t &ctx, const std::string &spec, const camel::runtime::Program &program,
-    const ProgramEffects &effectsBefore, bool preserveEffects = false, bool commitChecks = true,
+    const ProgramEffects &effectsBefore, bool preserveEffects = false,
     const GraphIdsHeld *given = nullptr) {
     // The graphs the pass brought with it, before anything about their content: a pass that hands
     // back a program holding graphs it was not given has already answered the wrong question, and
@@ -2399,61 +2445,235 @@ bool passBoundaryViolation(
         CAMEL_LOG_INFO_S("Pass", "run | passes | FAIL {} (effect credential)", spec);
         return true;
     }
-    if (commitChecks) {
-        // Analysis 4.1, effect containment: at each call site the footprint of the function value
-        // called must not exceed what the type at the call site declares. The message names the
-        // call node and the accesses beyond its type, because those two are what a reader has to
-        // look at: the type is the promise a caller relies on. When the footprint reaches a
-        // resource no clause can name, the message names the node inside the body that makes that
-        // reading too, and says why it cannot be named: that reading is refused rather than
-        // counted, so the node is what the reader has to go and fix.
-        //
-        // The check also says what it declined to judge. That reading is a diagnostic line on the
-        // `Pass` scope and not an environment switch, because a count decides only how much is
-        // printed: the log threshold is a command-line flag (`-vv`, or `--log-include Pass` for the
-        // one scope), and the environment is not where a run's settings come from -- the same rule
-        // as pass settings being pass parameters (AGENTS.md). A count is how "I looked and it is
-        // fine" is told apart from "I refused to look": a decline is the analysis saying it cannot
-        // name the resource, and a number that only ever grows is how that shows up. A run that
-        // does not ask pays nothing for it, because the arguments are not formatted unless the line
-        // is emitted. The `any unknown` component is a refusal, not a decline -- the run stops on
-        // it -- and it is still printed so that a refused run's summary says how many such
-        // readings the refusal was about.
-        camel::runtime::EffectContainmentReport report;
-        const camel::runtime::GCGraph *refused = nullptr;
-        std::optional<camel::runtime::EffectContainment> violation;
-        const camel::runtime::ResourceOwner owner = camel::runtime::frozenResourceOwner(program);
-        for (const camel::runtime::GCGraph *graph : program.graphs()) {
-            if (graph == nullptr) {
+    // Analysis 4.1, effect containment: at each call site the footprint of the function value
+    // called must not exceed what the type at the call site declares. The message names the
+    // call node and the accesses beyond its type, because those two are what a reader has to
+    // look at: the type is the promise a caller relies on. When the footprint reaches a
+    // resource no clause can name, the message names the node inside the body that makes that
+    // reading too, and says why it cannot be named: that reading is refused rather than
+    // counted, so the node is what the reader has to go and fix.
+    //
+    // The check also says what it declined to judge. That reading is a diagnostic line on the
+    // `Pass` scope and not an environment switch, because a count decides only how much is
+    // printed: the log threshold is a command-line flag (`-vv`, or `--log-include Pass` for the
+    // one scope), and the environment is not where a run's settings come from -- the same rule
+    // as pass settings being pass parameters (AGENTS.md). A count is how "I looked and it is
+    // fine" is told apart from "I refused to look": a decline is the analysis saying it cannot
+    // name the resource, and a number that only ever grows is how that shows up. The `any
+    // unknown` component is a refusal, not a decline -- the run stops on it -- and it is still
+    // printed so that a refused run's summary says how many such readings the refusal was
+    // about.
+    //
+    // The ask is made of the graphs whose closure changed since the last boundary answered the
+    // program: a graph whose content changed, a graph whose references or calls resolve to
+    // another graph or another version now, and every graph that reaches one of those
+    // (`ContainmentAnswers`). A graph answered once is measured once however many call sites
+    // reach it, and a boundary whose program is unchanged asks nothing at all.
+    std::vector<camel::runtime::GCGraph *> graphs;
+    for (camel::runtime::GCGraph *graph : program.graphs()) {
+        if (graph != nullptr) {
+            graphs.push_back(graph);
+        }
+    }
+    ContainmentAnswers &answers = containmentAnswers();
+    const uint64_t tables       = camel::runtime::environmentTableEpoch();
+    if (answers.context != ctx.get()) {
+        answers         = ContainmentAnswers{};
+        answers.context = ctx.get();
+        answers.tables  = tables;
+    } else if (
+        answers.answered.size() + answers.reached.size() + answers.footprints.size() >
+        kContainmentAnswersCap) {
+        answers.answered.clear();
+        answers.reached.clear();
+        answers.footprints.clear();
+    }
+    // The same held graph versions under the same tables are the same program: nothing about
+    // containment changed, and nothing is read.
+    bool unchanged = answers.tables == tables && graphs.size() == answers.answered.size();
+    if (unchanged) {
+        for (const camel::runtime::GCGraph *graph : graphs) {
+            const auto kept = answers.answered.find(static_cast<uint32_t>(graph->id()));
+            if (kept == answers.answered.end() || kept->second != graph->revision()) {
+                unchanged = false;
+                break;
+            }
+        }
+    }
+    if (!unchanged) {
+        // What every graph version the program reaches holds now, read once each: the boundary
+        // compares it with what the last boundary recorded. A graph not recorded before, or whose
+        // own revision or resolved references and calls differ, is where the answers have to be
+        // taken again; everything that reaches it is asked again with it.
+        struct Read {
+            camel::runtime::GCGraph *graph = nullptr;
+            uint64_t revision              = 0;
+            std::vector<std::pair<uint32_t, uint64_t>> targets;
+            std::vector<const camel::runtime::GCGraph *> targetGraphs;
+            bool differs = false;
+        };
+        std::unordered_map<const camel::runtime::GCGraph *, Read> read;
+        read.reserve(graphs.size());
+        std::vector<camel::runtime::GCGraph *> pending;
+        for (camel::runtime::GCGraph *graph : graphs) {
+            read.emplace(graph, Read{.graph = graph, .revision = graph->revision()});
+            pending.push_back(graph);
+        }
+        while (!pending.empty()) {
+            camel::runtime::GCGraph *graph = pending.back();
+            pending.pop_back();
+            Read &here = read.at(graph);
+            program.traceGraphs(*graph, [&](camel::runtime::GCGraph *next) {
+                if (next == nullptr) {
+                    return;
+                }
+                here.targetGraphs.push_back(next);
+                here.targets.emplace_back(static_cast<uint32_t>(next->id()), next->revision());
+                if (read.find(next) == read.end()) {
+                    read.emplace(next, Read{.graph = next, .revision = next->revision()});
+                    pending.push_back(next);
+                }
+            });
+            std::sort(here.targets.begin(), here.targets.end());
+        }
+        for (auto &item : read) {
+            Read &entry     = item.second;
+            const auto kept = answers.reached.find(
+                std::pair{static_cast<uint32_t>(entry.graph->id()), entry.revision});
+            entry.differs = kept == answers.reached.end() ||
+                            kept->second.revision != entry.revision ||
+                            kept->second.targets != entry.targets;
+        }
+        // A graph that reaches a graph that differs is asked again too: walk the references
+        // backwards from the graphs that differ.
+        std::unordered_map<
+            const camel::runtime::GCGraph *,
+            std::vector<const camel::runtime::GCGraph *>>
+            callers;
+        for (auto &item : read) {
+            for (const camel::runtime::GCGraph *target : item.second.targetGraphs) {
+                callers[target].push_back(item.second.graph);
+            }
+        }
+        std::unordered_set<const camel::runtime::GCGraph *> again;
+        std::vector<const camel::runtime::GCGraph *> work;
+        for (auto &item : read) {
+            if (item.second.differs && again.insert(item.second.graph).second) {
+                work.push_back(item.second.graph);
+            }
+        }
+        while (!work.empty()) {
+            const camel::runtime::GCGraph *graph = work.back();
+            work.pop_back();
+            const auto found = callers.find(graph);
+            if (found == callers.end()) {
                 continue;
             }
+            for (const camel::runtime::GCGraph *caller : found->second) {
+                if (again.insert(caller).second) {
+                    work.push_back(caller);
+                }
+            }
+        }
+        // Only a graph this program holds has a content version an answer can be kept under; a
+        // draft or a graph of another program is asked every time.
+        std::unordered_map<const camel::graph::Graph *, uint32_t> held;
+        held.reserve(graphs.size());
+        for (camel::runtime::GCGraph *graph : graphs) {
+            held.emplace(graph, static_cast<uint32_t>(graph->id()));
+        }
+        for (camel::runtime::GCGraph *graph : graphs) {
+            if (again.contains(graph)) {
+                answers.footprints.erase(static_cast<uint32_t>(graph->id()));
+            }
+        }
+        camel::runtime::ResourceOwner owner = camel::runtime::frozenResourceOwner(program);
+        owner.cachedFootprint =
+            [&](const camel::graph::Graph &graph) -> std::optional<camel::runtime::GraphFootprint> {
+            const auto which = held.find(&graph);
+            if (which == held.end()) {
+                return std::nullopt;
+            }
+            const auto kept = answers.footprints.find(which->second);
+            if (kept == answers.footprints.end()) {
+                return std::nullopt;
+            }
+            return kept->second;
+        };
+        owner.cacheFootprint = [&](const camel::graph::Graph &graph,
+                                   camel::runtime::GraphFootprint footprint) {
+            const auto which = held.find(&graph);
+            if (which != held.end()) {
+                answers.footprints.emplace(which->second, std::move(footprint));
+            }
+        };
+        camel::runtime::EffectContainmentReport report;
+        const camel::runtime::GCGraph *refused = nullptr;
+        std::optional<camel::runtime::EffectContainment> containment;
+        bool asked = false;
+        for (camel::runtime::GCGraph *graph : graphs) {
+            const auto kept  = answers.answered.find(static_cast<uint32_t>(graph->id()));
+            const bool needs = again.contains(graph) || kept == answers.answered.end() ||
+                               kept->second != graph->revision();
+            if (!needs) {
+                continue;
+            }
+            asked      = true;
             auto found = camel::runtime::effectContainmentViolation(owner, *graph, &report);
-            if (found.has_value() && !violation.has_value()) {
-                refused   = graph;
-                violation = std::move(found);
+            if (!found.has_value()) {
+                continue;
+            }
+            if (!containment.has_value()) {
+                refused     = graph;
+                containment = std::move(found);
             }
         }
         // A reading of the effect-containment summary, on the run's tracing channel
         // (`--trace effects`) and not on a log scope: one kind of reading, one way to ask for it.
-        // The text is that of a log line, down to the trailing newline.
-        camel::core::trace(camel::core::TraceArea::Effects) << std::format(
-            "run | passes | effect containment: checked {} call site(s), declined {} reading(s) "
-            "(any unknown {} / any object {} / any handle {} / variable cell {} / unresolved {} / "
-            "other {})\n",
-            report.checked,
-            report.declined(),
-            report.anyUnknown,
-            report.anyObject,
-            report.anyHandle,
-            report.variableCell,
-            report.unresolved,
-            report.other);
-        if (violation.has_value()) {
+        // The counts are of the graphs this boundary asked; a boundary that found every graph
+        // answered asked nothing and says nothing. The text is that of a log line, down to the
+        // trailing newline.
+        if (asked) {
+            camel::core::trace(camel::core::TraceArea::Effects) << std::format(
+                "run | passes | effect containment: checked {} call site(s), declined {} "
+                "reading(s) (any unknown {} / any object {} / any handle {} / variable cell {} / "
+                "unresolved {} / other {})\n",
+                report.checked,
+                report.declined(),
+                report.anyUnknown,
+                report.anyObject,
+                report.anyHandle,
+                report.variableCell,
+                report.unresolved,
+                report.other);
+        }
+        if (containment.has_value()) {
             ctx->rtmDiags()
                 ->of(RuntimeDiag::PassEffectContainment)
-                .commit(spec, effectContainmentText(program, *refused, *violation));
+                .commit(spec, effectContainmentText(program, *refused, *containment));
             CAMEL_LOG_INFO_S("Pass", "run | passes | FAIL {} (effect containment)", spec);
             return true;
+        }
+        // The next boundary reads this one's answers: record what they were answered from.
+        answers.tables = tables;
+        answers.answered.clear();
+        for (camel::runtime::GCGraph *graph : graphs) {
+            answers.answered.emplace(static_cast<uint32_t>(graph->id()), graph->revision());
+        }
+        for (auto &item : read) {
+            ContainmentAnswers::Reached kept;
+            kept.revision              = item.second.revision;
+            kept.targets               = std::move(item.second.targets);
+            answers.reached[std::pair{
+                static_cast<uint32_t>(item.second.graph->id()),
+                item.second.revision}] = std::move(kept);
+        }
+        for (auto it = answers.footprints.begin(); it != answers.footprints.end();) {
+            if (!answers.answered.contains(it->first)) {
+                it = answers.footprints.erase(it);
+            } else {
+                ++it;
+            }
         }
     }
     return false;
@@ -2525,37 +2745,6 @@ std::unique_ptr<GraphIRPass> constructPass(const context_ptr_t &ctx, const std::
 }
 
 } // namespace
-
-namespace {
-
-/// Whether the commit checks of analysis 4.1 are asked of a pass that rewrites through the graph
-/// module alone. The pass answers a fact (`rewritesThroughTheGraphModuleOnly`, true for every pass
-/// written in Camel, src/kernel/execute/camel_pass.cpp); whether the two checks are asked of it is
-/// this question, and it is a build question: such a pass cannot build the defect, so the saving is
-/// kept only where it is
-/// paid for -- a shipped build does not ask, a debug build asks, and a test asks
-/// (`setCamelPassCommitChecksEnabled`). The theorem is why the shipped build may skip; reading it
-/// in the builds that have the suite is how anyone knows the theorem is still true.
-///
-/// The answer itself is one cell for both commit paths, and it lives in the runtime beside the
-/// reading it asks for (camel/runtime/resources.h, `commitChecksEnabled`); this is the pass
-/// layer's name for it, and `camelPassCommitChecksEnabled` below is the same cell.
-bool commitChecksAskedOf(const GraphIRPass &pass) {
-    return !pass.rewritesThroughTheGraphModuleOnly() || camelPassCommitChecksEnabled();
-}
-
-} // namespace
-
-bool camelPassCommitChecksEnabled() {
-    // One cell with the runtime's, because it is one question: `std::nvm`-time commits ask it too
-    // (camel/runtime/resources.h, `commitChecksEnabled`), and a pass driver whose switch answered
-    // differently from the commit under it would make "asked" mean two things in one run.
-    return camel::runtime::commitChecksEnabled();
-}
-
-void setCamelPassCommitChecksEnabled(bool enabled) {
-    camel::runtime::setCommitChecksEnabled(enabled);
-}
 
 namespace {
 
@@ -2751,7 +2940,6 @@ PassRunResult applyRegisteredPass(
                               *produced,
                               effectsBefore,
                               false,
-                              commitChecksAskedOf(*pass),
                               program != nullptr ? &givenGraphs : nullptr)) {
         return {nullptr, {}, nullptr, true, false};
     }
@@ -3524,7 +3712,6 @@ PassApplyResult applyPassesDetailed(
                     *program,
                     effectsBefore,
                     false,
-                    commitChecksAskedOf(*pass),
                     &given)) {
                 return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
             }

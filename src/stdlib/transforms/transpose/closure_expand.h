@@ -16,8 +16,8 @@
  * captures' ports removed from its closure list. There is one rule and it is written once here;
  * every call site reads the graph it answers.
  *
- * The graph is built in a group of its own, over the program the walk is reading: the transposed
- * member of that graph is a member of the walk's own group (built where every callee's member is
+ * The graph is built in a session of its own, over the program the walk is reading: the transposed
+ * member of that graph is a member of the walk's own session (built where every callee's member is
  * built, `buildTransposeMember`), and this graph is only the source it is built from. A source
  * whose reading is not the ordinary one (a lifted graph, `lineage`) is refused by name: the lift
  * law's reading of its parameters is a different signature, and a copy that dropped the record
@@ -41,13 +41,13 @@ struct ClosureExpansion {
     /// The expanded graph: the code with the captures as its leading ordinary parameters.
     rt::GCGraph *graph = nullptr;
     /// The program that holds `graph`; the walk reads the code's names there (`state.program`).
-    // program-holder-exempt: kept-by-another-root -- the draft group beside it owns `graph` and
+    // program-holder-exempt: kept-by-another-root -- the session beside it owns `graph` and
     // `program` until the expansion goes.
     const rt::Program *program = nullptr;
     /// The types of the leading capture parameters, in capture order.
     std::vector<Type *> captures;
-    /// The group the graph was encoded in: it owns `graph` and `program`.
-    std::unique_ptr<rt::GraphDraftGroup> group;
+    /// The session the graph was built in: it owns `graph` and `program`.
+    std::unique_ptr<rt::GraphBuildSession> session;
 };
 
 /// The graphs one transpose expanded, shared by its probes (`TransposeState::expansions`).

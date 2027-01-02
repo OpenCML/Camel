@@ -71,6 +71,10 @@ class GraphBuildSession {
     /// The session's program: the graphs of the program it was made over, and the ones it made
     /// once committed, the first one created or declared as its root.
     const Program *program() const;
+    /// Temporary: the group behind the session, for the one rule-expansion entry that has no
+    /// session form yet (`rule_expand.h#expandRuleByName`). Remove when rule expansion takes the
+    /// session.
+    GraphDraftGroup &ruleGroup();
 
   private:
     std::unique_ptr<GraphDraftGroup> group_;

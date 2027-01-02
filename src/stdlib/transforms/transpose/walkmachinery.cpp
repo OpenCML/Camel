@@ -286,14 +286,16 @@ LengthlessReadAnswer transposeLengthlessElementRead(
         return LengthlessReadAnswer::Asked;
     }
     Type *const readType = cotangentTypeOfValue(ctx, ref);
-    if (readType == nullptr || ctx.draft == nullptr) {
+    if (readType == nullptr || ctx.transaction == nullptr) {
         return LengthlessReadAnswer::NotThisRead;
     }
     // The length is the forward array's: `len(xs)`, one number.
     const std::vector<gc_node_ref_t> copied{forwardSource};
     const gc_node_ref_t length =
-        ctx.draft->addOperNode(Type::Int64(), nullptr, camel::core::uri::StructLenArr);
-    ctx.draft->setNormInputs(length, std::span<const gc_node_ref_t>(copied.data(), copied.size()));
+        ctx.transaction->edit().addOperNode(Type::Int64(), nullptr, camel::core::uri::StructLenArr);
+    ctx.transaction->edit().setNormInputs(
+        length,
+        std::span<const gc_node_ref_t>(copied.data(), copied.size()));
     const std::vector<gc_node_ref_t> positional{forwardSource, forwardPosition, length};
     const std::vector<Type *> offered{const_cast<Type *>(sourceType), Type::Int64(), Type::Int64()};
     const std::vector<bool> answered{true, false, false};
@@ -333,8 +335,8 @@ LengthlessReadAnswer transposeLengthlessElementRead(
     size_t unbound             = std::numeric_limits<size_t>::max();
     const gc_node_ref_t answer = expandRuleByName(
         *ctx.state.context,
-        ctx.state.group,
-        ctx.state.group.transaction(ctx.member),
+        *ctx.state.ruleGroup,
+        *ctx.transaction,
         chosen.rule.name,
         valueOf,
         {cotangent},
@@ -419,7 +421,8 @@ gc_node_ref_t zeroOfCotangentType(WalkContext &ctx, const Type *primal, Type *ta
             if (!memberSpace.hasSpace() || memberSpace.space == nullptr) {
                 return rt::kInvalidNodeRef;
             }
-            gc_node_ref_t part = zeroOfSpaceOf(*ctx.draft, memberSpace.space, rt::kInvalidNodeRef);
+            gc_node_ref_t part =
+                zeroOfSpaceOf(*ctx.transaction, memberSpace.space, rt::kInvalidNodeRef);
             if (part == rt::kInvalidNodeRef) {
                 part = zeroOfCotangentType(ctx, memberType, memberSpace.space);
             }
@@ -428,7 +431,7 @@ gc_node_ref_t zeroOfCotangentType(WalkContext &ctx, const Type *primal, Type *ta
                 // the sum a loop carries across its rounds starts at the rank-zero zero for it:
                 // what the rounds contribute is the shape (`zeroOfOpenRankSum`), the same start a
                 // bare open-rank state or escape gets.
-                part = zeroOfOpenRankSum(*ctx.draft, memberSpace.space);
+                part = zeroOfOpenRankSum(*ctx.transaction, memberSpace.space);
             }
             if (part == rt::kInvalidNodeRef) {
                 return rt::kInvalidNodeRef;
@@ -471,7 +474,7 @@ gc_node_ref_t zeroOfCotangentType(WalkContext &ctx, const Type *primal, Type *ta
     if (zeros == nullptr) {
         return rt::kInvalidNodeRef;
     }
-    return ctx.draft->materializeStaticValue(
+    return ctx.transaction->edit().materializeStaticValue(
         camel::core::rtdata::toSlot<::Array *>(zeros),
         const_cast<Type *>(primal),
         0);
@@ -486,7 +489,7 @@ gc_node_ref_t zeroOfValue(WalkContext &ctx, gc_node_ref_t valueRef) {
                                         ? (*ctx.forwardOf)[valueRef]
                                         : rt::kInvalidNodeRef;
     const gc_node_ref_t built =
-        zeroOfSpaceOf(*ctx.draft, space.hasSpace() ? space.space : nullptr, forwarded);
+        zeroOfSpaceOf(*ctx.transaction, space.hasSpace() ? space.space : nullptr, forwarded);
     if (built != rt::kInvalidNodeRef) {
         return built;
     }
@@ -502,8 +505,8 @@ namespace {
 /// One operator node of the new graph, with its operands.
 gc_node_ref_t
 primitiveOf(WalkContext &ctx, Type *type, const char *uri, std::vector<gc_node_ref_t> inputs) {
-    const gc_node_ref_t made = ctx.draft->addOperNode(type, nullptr, uri);
-    ctx.draft->setNormInputs(made, std::span<const gc_node_ref_t>(inputs));
+    const gc_node_ref_t made = ctx.transaction->edit().addOperNode(type, nullptr, uri);
+    ctx.transaction->edit().setNormInputs(made, std::span<const gc_node_ref_t>(inputs));
     return made;
 }
 
@@ -523,11 +526,12 @@ memberOf(WalkContext &ctx, gc_node_ref_t value, const Type *aggregateType, size_
         if (structure == nullptr || place >= structure->size()) {
             return rt::kInvalidNodeRef;
         }
-        member = ctx.draft->addMemberReadNode(memberType, structure->fieldName(place));
+        member = ctx.transaction->edit().addMemberReadNode(memberType, structure->fieldName(place));
     } else {
-        member = ctx.draft->addMemberReadNode(memberType, static_cast<uint32_t>(place));
+        member =
+            ctx.transaction->edit().addMemberReadNode(memberType, static_cast<uint32_t>(place));
     }
-    ctx.draft->setNormInputs(member, std::span<const gc_node_ref_t>(&value, 1));
+    ctx.transaction->edit().setNormInputs(member, std::span<const gc_node_ref_t>(&value, 1));
     return member;
 }
 
@@ -547,10 +551,13 @@ aggregateOfMembers(WalkContext &ctx, Type *aggregateType, const std::vector<gc_n
     if (empty == nullptr) {
         return rt::kInvalidNodeRef;
     }
-    const gc_node_ref_t source = ctx.draft->materializeStaticValue(
+    const gc_node_ref_t source = ctx.transaction->edit().materializeStaticValue(
         camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(empty),
         aggregateType);
-    return ctx.draft->addConstruction(aggregateType, source, std::span<const gc_node_ref_t>(parts));
+    return ctx.transaction->edit().addConstruction(
+        aggregateType,
+        source,
+        std::span<const gc_node_ref_t>(parts));
 }
 
 /// The extents list `[] as int[]`: no dimension, which is the shape a rank-zero answer states. It
@@ -566,7 +573,7 @@ gc_node_ref_t emptyExtentsNode(WalkContext &ctx) {
     if (empty == nullptr) {
         return rt::kInvalidNodeRef;
     }
-    return ctx.draft->materializeStaticValue(
+    return ctx.transaction->edit().materializeStaticValue(
         camel::core::rtdata::toSlot<::Array *>(empty),
         extentsType,
         0);
@@ -592,7 +599,7 @@ gc_node_ref_t elementOfArrayAnswer(WalkContext &ctx, Type *space, gc_node_ref_t 
     if (space->code() == camel::core::type::TypeCode::Array) {
         return node; // the place reads an array, and an array is what it was answered
     }
-    const camel::runtime::DraftNode *const answer = ctx.draft->node(node);
+    const auto *const answer     = ctx.transaction->edit().node(node);
     const Type *const answerType = answer != nullptr ? answer->header.dataType : nullptr;
     if (answerType == nullptr || answerType->code() != camel::core::type::TypeCode::Array) {
         return node;
@@ -767,7 +774,7 @@ gc_node_ref_t constantValueOf(WalkContext &ctx, gc_node_ref_t ref) {
     const std::optional<slot_t> value = ctx.function->view().constantOf(ref);
     if (value.has_value()) {
         // The value is the source graph's: the copy takes a count of its own.
-        constantOf[ref] = ctx.draft->materializeBorrowedStaticValue(
+        constantOf[ref] = ctx.transaction->edit().materializeBorrowedStaticValue(
             *value,
             const_cast<Type *>(ctx.function->view().typeOf(ref)),
             0);
@@ -780,11 +787,13 @@ std::pair<gc_node_ref_t, Type *> tupleOfValues(
     const std::vector<Type *> &partTypes) {
     Type *const tupleType      = camel::core::type::TupleType::create(partTypes);
     ::Tuple *emptyTuple        = ::Tuple::create(parts.size(), camel::core::mm::autoSpace());
-    const gc_node_ref_t source = ctx.draft->materializeStaticValue(
+    const gc_node_ref_t source = ctx.transaction->edit().materializeStaticValue(
         camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(emptyTuple),
         tupleType);
-    const gc_node_ref_t tuple =
-        ctx.draft->addConstruction(tupleType, source, std::span<const gc_node_ref_t>(parts));
+    const gc_node_ref_t tuple = ctx.transaction->edit().addConstruction(
+        tupleType,
+        source,
+        std::span<const gc_node_ref_t>(parts));
     return std::pair<gc_node_ref_t, Type *>{tuple, tupleType};
 }
 
@@ -1106,8 +1115,8 @@ gc_node_ref_t ruleCotangentOf(
             // `test/plans/feat/transforms/cotangent_enter.plan.toml` asks.
             const camel::core::OperId entrance = camel::core::constructedOperators().enter;
 
-            handed = ctx.draft->addOperNode(port, nullptr, entrance);
-            ctx.draft->setNormInputs(handed, std::span<const gc_node_ref_t>(source));
+            handed = ctx.transaction->edit().addOperNode(port, nullptr, entrance);
+            ctx.transaction->edit().setNormInputs(handed, std::span<const gc_node_ref_t>(source));
             ctx.os << "TRANSPOSE function=" << ctx.function->name()
                    << " entrance=" << camel::core::kEnterOperatorUri << " law=" << ruleName
                    << " port=" << port->toString() << " ct=" << ctType->toString() << '\n';
@@ -1168,8 +1177,8 @@ gc_node_ref_t ruleCotangentOf(
     size_t unbound               = std::numeric_limits<size_t>::max();
     const gc_node_ref_t expanded = camel::transforms::expandRuleByName(
         *ctx.state.context,
-        ctx.state.group,
-        ctx.state.group.transaction(ctx.member),
+        *ctx.state.ruleGroup,
+        *ctx.transaction,
         ruleName,
         valueOf,
         {handed},
@@ -1196,7 +1205,7 @@ gc_node_ref_t ruleCotangentOf(
     // (`buildTransposeMember` throws the whole member away on a refusal), so nothing half-built
     // survives.
     if (expanded != rt::kInvalidNodeRef) {
-        const camel::runtime::DraftNodeHeader *const answered = ctx.draft->header(expanded);
+        const auto *const answered   = ctx.transaction->edit().header(expanded);
         const Type *const answerType = answered != nullptr ? answered->dataType : nullptr;
         const Type *const answeredOperand =
             position + 1 < operandTypes.size() ? operandTypes[position + 1] : nullptr;
@@ -1278,13 +1287,13 @@ gc_node_ref_t splitWholeMemberIntoSlot(
     if (whole == rt::kInvalidNodeRef) {
         return slot;
     }
-    const uint32_t sumRegion = ctx.draft->insertRegion();
+    const uint32_t sumRegion = ctx.transaction->edit().insertRegion();
     if (readRegion != sumRegion) {
-        ctx.draft->setInsertRegion(readRegion);
+        ctx.transaction->edit().setInsertRegion(readRegion);
     }
     const gc_node_ref_t held = memberOf(ctx, whole, wholeType, place);
     if (readRegion != sumRegion) {
-        ctx.draft->setInsertRegion(sumRegion);
+        ctx.transaction->edit().setInsertRegion(sumRegion);
     }
     return addMemberCotangentToSlot(ctx, memberSpace, held, slot);
 }
@@ -1330,13 +1339,15 @@ gc_node_ref_t memberJoinOf(
     const auto memberOfWitness = [&](size_t i, Type *memberType, gc_node_ref_t witness) {
         const gc_node_ref_t memberValue =
             joinPrimal->code() == camel::core::type::TypeCode::Struct
-                ? ctx.draft->addMemberReadNode(
+                ? ctx.transaction->edit().addMemberReadNode(
                       memberType,
                       std::string(
                           tt::as_ptr<camel::core::type::StructType>(const_cast<Type *>(joinPrimal))
                               ->fieldName(i)))
-                : ctx.draft->addMemberReadNode(memberType, static_cast<uint32_t>(i));
-        ctx.draft->setNormInputs(memberValue, std::span<const gc_node_ref_t>(&witness, 1));
+                : ctx.transaction->edit().addMemberReadNode(memberType, static_cast<uint32_t>(i));
+        ctx.transaction->edit().setNormInputs(
+            memberValue,
+            std::span<const gc_node_ref_t>(&witness, 1));
         return memberValue;
     };
     std::vector<gc_node_ref_t> parts;
@@ -1351,7 +1362,8 @@ gc_node_ref_t memberJoinOf(
             // for a scalar and the space's `zeros_like` of the member of the value the cut carried
             // for the parameter for an array.
             if (const std::optional<slot_t> discrete = camel::core::discreteZeroSlot(memberType)) {
-                parts.push_back(ctx.draft->materializeStaticValue(*discrete, memberType, 0));
+                parts.push_back(
+                    ctx.transaction->edit().materializeStaticValue(*discrete, memberType, 0));
                 continue;
             }
             const gc_node_ref_t witness = ctx.forwardOf != nullptr && ref < ctx.forwardOf->size()
@@ -1365,11 +1377,13 @@ gc_node_ref_t memberJoinOf(
                 return rt::kInvalidNodeRef;
             }
             const gc_node_ref_t memberValue = memberOfWitness(i, memberType, witness);
-            const gc_node_ref_t zeros       = ctx.draft->addOperNode(
+            const gc_node_ref_t zeros       = ctx.transaction->edit().addOperNode(
                 memberType,
                 nullptr,
                 camel::core::discreteZeroOperatorOf(memberType).c_str());
-            ctx.draft->setNormInputs(zeros, std::span<const gc_node_ref_t>(&memberValue, 1));
+            ctx.transaction->edit().setNormInputs(
+                zeros,
+                std::span<const gc_node_ref_t>(&memberValue, 1));
             parts.push_back(zeros);
             continue;
         }
@@ -1393,7 +1407,7 @@ gc_node_ref_t memberJoinOf(
                 i,
                 memberSpace.space,
                 part,
-                ctx.draft->insertRegion());
+                ctx.transaction->edit().insertRegion());
             if (part == rt::kInvalidNodeRef) {
                 refuseMember(ctx, TransposeRefusalCause::Component);
                 ctx.os << " node=" << ref << " member=" << i
@@ -1415,8 +1429,8 @@ gc_node_ref_t memberJoinOf(
             if (modelValue == rt::kInvalidNodeRef && ctx.forwardValue) {
                 modelValue = ctx.forwardValue(ref);
             }
-            part                           = zeroOfSpaceOf(
-                *ctx.draft,
+            part = zeroOfSpaceOf(
+                *ctx.transaction,
                 memberSpace.space,
                 modelValue != rt::kInvalidNodeRef ? memberOfWitness(i, memberType, modelValue)
                                                   : rt::kInvalidNodeRef);
@@ -1490,7 +1504,7 @@ gc_node_ref_t armCotangentOf(
                 ctx.forwardOf != nullptr && stops.front() < ctx.forwardOf->size()
                     ? (*ctx.forwardOf)[stops.front()]
                     : rt::kInvalidNodeRef;
-            answered = zeroOfSpaceOf(*ctx.draft, space.space, shapeFrom);
+            answered = zeroOfSpaceOf(*ctx.transaction, space.space, shapeFrom);
         }
     }
     return answered;
@@ -1593,7 +1607,7 @@ void deliverCotangent(
 }
 
 gc_node_ref_t intConstantNode(WalkContext &ctx, int64_t value) {
-    return ctx.draft->materializeStaticValue(
+    return ctx.transaction->edit().materializeStaticValue(
         camel::core::rtdata::toSlot<camel::core::rtdata::Int64>(value),
         Type::Int64(),
         0);
@@ -1610,8 +1624,8 @@ gc_node_ref_t componentReadOf(
     if (componentType == nullptr) {
         return rt::kInvalidNodeRef;
     }
-    const gc_node_ref_t part = ctx.draft->addMemberReadNode(componentType, index);
-    ctx.draft->setNormInputs(part, std::span<const gc_node_ref_t>(&loopNode, 1));
+    const gc_node_ref_t part = ctx.transaction->edit().addMemberReadNode(componentType, index);
+    ctx.transaction->edit().setNormInputs(part, std::span<const gc_node_ref_t>(&loopNode, 1));
     return part;
 }
 
@@ -1640,7 +1654,7 @@ void noteUnforwardedCause(
 
 gc_node_ref_t unitMemberOf(WalkContext &ctx, Type *unitType) {
     ::Tuple *emptyTuple = ::Tuple::create(0, camel::core::mm::autoSpace());
-    return ctx.draft->materializeStaticValue(
+    return ctx.transaction->edit().materializeStaticValue(
         camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(emptyTuple),
         unitType);
 }
