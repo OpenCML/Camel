@@ -19,13 +19,12 @@ camel dump_renumbered.cml std::gir
         label="main";
         O7A [label="EXIT", type="EXIT"];
         N7A [label="1", type="DATA", origin=35, span="1:12-1:13", srcfile="./dump_renumbered.cml", value_type="int"];
-        N7B [label=":io/println", type="OPER", origin=36, span="1:4-1:11", srcfile="./dump_renumbered.cml", value_type="int"];
+        N7B [label="std:io/println", type="OPER", origin=36, span="1:4-1:11", srcfile="./dump_renumbered.cml", value_type="void"];
         N7C [label="0", type="DATA", origin=37, span="2:11-2:12", srcfile="./dump_renumbered.cml", value_type="int"];
         N7D [label="GATE", type="GATE", value_type="int"];
         N7D -> O7A [label="0", type="EXIT"];
         N7A -> N7B [label="0|0", type="NORM"];
         N7C -> N7D [label="0|0", type="NORM"];
-        N7B -> N7D [label="0|0", type="CTRL"];
         N7B -> N7D [label="SYNC", type="SYNC"];
     }
 ```
