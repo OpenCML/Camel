@@ -21,6 +21,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 
 class Function;
 
@@ -58,6 +59,14 @@ class GraphBuildSession {
     /// call one another name it here, and it has to be created (`create`) before commit. Every call
     /// answers an identity of its own; `name` is the graph's display name and names no identity.
     GraphId declare(const std::string &name, camel::core::type::FunctionType *type);
+    /// The identity of a graph derived from `source`, named `prefix + source.name() + suffix`, with
+    /// signature `type`, before it is built. The name is the source's in the sense `graph.h` gives
+    /// `nameComesFromSource`: a name made from a name the source wrote still comes from the source,
+    /// and one made from a name the compiler made up does not. The name and that fact are decided
+    /// together here, so a graph made from another names it through this entry.
+    GraphId declareDerived(
+        const GCGraph &source, std::string_view prefix, std::string_view suffix,
+        camel::core::type::FunctionType *type);
     /// Makes the graphs of `program` that the session's program lacks visible to the graphs it
     /// builds as graphs they may call (the specializations and copies a transformation made on
     /// the way).

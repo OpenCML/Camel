@@ -220,9 +220,8 @@ const ClosureExpansion *expandedClosureCode(
         why = "the-expansion-has-no-signature";
         return nullptr;
     }
-    auto group             = std::make_unique<rt::GraphBuildSession>(state.context, state.program);
-    const std::string name = std::string(code->name()) + "__closure";
-    const GraphId id       = group->declare(name, signature);
+    auto group       = std::make_unique<rt::GraphBuildSession>(state.context, state.program);
+    const GraphId id = group->declareDerived(*code, "", "__closure", signature);
     {
         auto &transaction = group->create(id);
         auto &draft       = transaction.edit();
@@ -325,9 +324,11 @@ const ClosureExpansion *expandedCalleeOverBind(
         why = "the-expansion-has-no-signature";
         return nullptr;
     }
-    auto group             = std::make_unique<rt::GraphBuildSession>(state.context, state.program);
-    const std::string name = std::string(callee->name()) + "__with_" + code->name();
-    const GraphId id       = group->declare(name, signature);
+    auto group = std::make_unique<rt::GraphBuildSession>(state.context, state.program);
+    // The expansion is of the callee's body; the code's name only tells one expansion of it from
+    // another, so the callee is the graph the name is derived from.
+    const std::string suffix = std::string("__with_") + code->name();
+    const GraphId id         = group->declareDerived(*callee, "", suffix, signature);
     {
         auto &transaction = group->create(id);
         auto &draft       = transaction.edit();

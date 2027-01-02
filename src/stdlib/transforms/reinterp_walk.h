@@ -108,18 +108,19 @@ struct WalkState {
 
     /// The graph a callee's lift is written in, made once per key: the one already filed when there
     /// is one, else a new member named `<host>_of_<callee>` that is filed before it is written, so
-    /// a body that calls itself finds its own graph. `fresh` says the caller has to write it.
+    /// a body that calls itself finds its own graph. `fresh` says the caller has to write it. The
+    /// member is derived from the callee it lifts, so it answers about its name as the callee does.
     struct LiftedCallee {
         camel::runtime::GraphId member;
         bool fresh;
     };
-    LiftedCallee
-    liftedCalleeOnce(const std::string &key, std::string_view host, std::string_view callee) {
+    LiftedCallee liftedCalleeOnce(
+        const std::string &key, std::string_view host, const camel::runtime::GCGraph &callee) {
         if (const auto known = callees.find(key); known != callees.end()) {
             return {known->second, false};
         }
-        const std::string name               = std::string(host) + "_of_" + std::string(callee);
-        const camel::runtime::GraphId member = session.declare(name, nullptr);
+        const std::string prefix             = std::string(host) + "_of_";
+        const camel::runtime::GraphId member = session.declareDerived(callee, prefix, "", nullptr);
         callees.emplace(key, member);
         return {member, true};
     }
@@ -129,13 +130,13 @@ struct WalkState {
     /// and the identity of the function members it carries, not the code's id alone. A member's
     /// own entries are in `callees` and are not shared with these.
     std::unordered_map<std::string, camel::runtime::GraphId> closureCallees;
-    LiftedCallee
-    closureCalleeOnce(const std::string &key, std::string_view host, std::string_view callee) {
+    LiftedCallee closureCalleeOnce(
+        const std::string &key, std::string_view host, const camel::runtime::GCGraph &callee) {
         if (const auto known = closureCallees.find(key); known != closureCallees.end()) {
             return {known->second, false};
         }
-        const std::string name               = std::string(host) + "_of_" + std::string(callee);
-        const camel::runtime::GraphId member = session.declare(name, nullptr);
+        const std::string prefix             = std::string(host) + "_of_";
+        const camel::runtime::GraphId member = session.declareDerived(callee, prefix, "", nullptr);
         closureCallees.emplace(key, member);
         return {member, true};
     }

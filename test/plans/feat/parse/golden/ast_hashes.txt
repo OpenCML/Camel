@@ -2828,6 +2828,7 @@ b35365dce35770b3 ok test/cases/compile/transforms/closure_call_capture_cotangent
 7e8fc85ca9a49321 ok test/cases/compile/transforms/cml_var_holding_a_lambda.cml
 2fdc87b16575a01b ok test/cases/compile/transforms/cross_call_gradient_is_not_zero.cml
 e07293b15111fd5d ok test/cases/compile/transforms/derivative_of_one_hot.cml
+189228dc15c35882 ok test/cases/compile/transforms/derived_name_used_twice.cml
 ef3fda9b25897a39 ok test/cases/compile/transforms/device_value_into_transpose.cml
 eb2f3d7ba6e0cd51 ok test/cases/compile/transforms/divide_gradient_both_legs.cml
 b968da315066b641 ok test/cases/compile/transforms/erf_gradient_both_legs.cml

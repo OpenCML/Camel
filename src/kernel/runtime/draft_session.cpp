@@ -651,6 +651,16 @@ std::vector<GraphId> collectDraftStaticGraphRefs(
             slots[i] = NullSlot;
         }
     }
+    // A pending slot may already hold the function value encode() filled in before the members were
+    // built, and that value names a member block that is only constructed when its own turn comes:
+    // the graph id in it is not readable yet. The graph is counted through `pending`, at the slot
+    // the value stands in; walking the value too could only repeat that reference, and until the
+    // member is built it would not even repeat the same id.
+    for (const PendingStaticGraphRef &ref : pending) {
+        if (ref.slot < slots.size()) {
+            slots[ref.slot] = NullSlot;
+        }
+    }
     // A pending function value's graph is counted at its slot only while the node that reads the
     // slot is live: a dead one is freed before encode writes it, as a dead value would be.
     std::vector<PendingStaticGraphRef> livePending;

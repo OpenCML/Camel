@@ -770,13 +770,13 @@ bool boundaryLayerNeeded(const camel::runtime::GCGraph &function) {
 /// lifted closures directly and has no judgement about a value it is handed.
 camel::runtime::GraphId buildBoundaryLayer(
     camel::runtime::GraphBuildSession &session, const camel::runtime::GCGraph &function,
-    camel::runtime::GraphId member, std::string_view name) {
+    camel::runtime::GraphId member) {
     FunctionType *const sourceType   = function.funcType();
     FunctionType *const boundaryType = jvpBoundarySignature(sourceType);
     FunctionType *const liftedType   = liftSignature(sourceType);
-    const std::string layerName      = "jvp_boundary_of_" + std::string(name);
-    const camel::runtime::GraphId layer = session.declare(layerName, nullptr);
-    auto &draft                         = session.create(layer).edit();
+    const camel::runtime::GraphId layer =
+        session.declareDerived(function, "jvp_boundary_of_", "", nullptr);
+    auto &draft = session.create(layer).edit();
     draft.setFuncType(boundaryType);
     draft.setDeclarationFacts(function.declarationFacts());
     const size_t places = liftedType->normTypesCount() / 2;
@@ -853,7 +853,7 @@ bool closureLayerNeeded(const camel::runtime::GCGraph &function, uint32_t moving
 /// place names: its closure is that lifted closure's layout and travels as it stands.
 camel::runtime::GraphId buildClosureLayer(
     camel::runtime::GraphBuildSession &session, const camel::runtime::GCGraph &function,
-    camel::runtime::GraphId member, std::string_view name, bool boundary, uint32_t movingWith) {
+    camel::runtime::GraphId member, bool boundary, uint32_t movingWith) {
     FunctionType *const sourceType = function.funcType();
     FunctionType *const liftedType = liftSignature(sourceType, movingWith);
     FunctionType *const answerType = boundary ? jvpBoundarySignature(sourceType) : liftedType;
@@ -861,10 +861,12 @@ camel::runtime::GraphId buildClosureLayer(
         return rt::kInvalidGraphId;
     }
     const bool capturesMove = (movingWith & kMovingCaptures) != 0;
-    const std::string layerName =
-        std::string(boundary ? "jvp_boundary_of_" : "jvp_closure_of_") + std::string(name);
-    const camel::runtime::GraphId layer = session.declare(layerName, nullptr);
-    auto &draft                         = session.create(layer).edit();
+    const camel::runtime::GraphId layer = session.declareDerived(
+        function,
+        boundary ? "jvp_boundary_of_" : "jvp_closure_of_",
+        "",
+        nullptr);
+    auto &draft = session.create(layer).edit();
     draft.setFuncType(answerType);
     draft.setDeclarationFacts(function.declarationFacts());
     const std::vector<gc_node_ref_t> captures =
@@ -1028,7 +1030,7 @@ JvpGraph buildJvpGraphInSession(
         noteRefusal(RefusalReading("jvp", name, RefusalCause::Signature));
         return JvpGraph{};
     }
-    const GraphId member = session.declare("jvp_of_" + std::string(name), nullptr);
+    const GraphId member = session.declareDerived(function, "jvp_of_", "", nullptr);
     // The lifted graph runs the source's code -- it answers the primal alongside the tangent -- so
     // it carries the source's body tags: placement is a fact of the body region
     // (`#on(tiles::gpu(0))` written on the function, which the back end reads from region 0), and a
@@ -1082,9 +1084,9 @@ JvpGraph buildJvpGraphInSession(
     // in and binds the lifted graph over the lifted captures.
     const GraphId answer =
         boundary && boundaryLayerNeeded(function)
-            ? buildBoundaryLayer(session, function, member, name)
+            ? buildBoundaryLayer(session, function, member)
             : (closureLayerNeeded(function, movingWith)
-                   ? buildClosureLayer(session, function, member, name, boundary, movingWith)
+                   ? buildClosureLayer(session, function, member, boundary, movingWith)
                    : member);
     session.commit();
     const auto *made = session.graph(answer);
@@ -1245,8 +1247,7 @@ std::optional<GraphId> reverseStubOf(
     if (stubType == nullptr) {
         return refuseWith("the stub has no lifted signature");
     }
-    const GraphId stub =
-        state.session.declare("vjp_stub_of_" + std::string(callee.name()), nullptr);
+    const GraphId stub = state.session.declareDerived(callee, "vjp_stub_of_", "", nullptr);
     auto &draft = state.session.create(stub).edit();
     draft.setFuncType(stubType);
     for (size_t i = 0; i < stubType->normTypesCount(); ++i) {
@@ -3206,7 +3207,7 @@ struct JvpLift {
         const std::string key = flatten != nullptr
                                     ? calleeKey(calleeId, moving) + flattenedClosureKeyOf(*flatten)
                                     : calleeKey(calleeId, moving);
-        const WalkState::LiftedCallee once = state.liftedCalleeOnce(key, "jvp", callee.name());
+        const WalkState::LiftedCallee once = state.liftedCalleeOnce(key, "jvp", callee);
         if (!once.fresh) {
             return once.member;
         }
@@ -5284,7 +5285,7 @@ JvpLift::liftedCapturedFunction(const ::Function *member, Type *type, uint32_t w
     // hash of it: two closures share a lift only when their readings agree item by item.
     const std::string key = "closure|" + std::to_string(rt::toValue(code->id())) + "|" +
                             std::to_string(moving) + "|" + closureFingerprintOf(member);
-    const WalkState::LiftedCallee once = state.liftedCalleeOnce(key, "jvp", code->name());
+    const WalkState::LiftedCallee once = state.liftedCalleeOnce(key, "jvp", *code);
     if (once.fresh) {
         JvpGraph sub;
         if (!liftGraph(
@@ -10386,9 +10387,8 @@ AnswerBody inlinedAnswerCallsOf(
     }
     rt::RuntimeGraphDraftSession session(context, program, const_cast<rt::GCGraph *>(&function));
     rt::GraphBuildSession build(context, program);
-    const rt::GraphId member = build.declare(
-        std::string(function.name()),
-        const_cast<FunctionType *>(function.funcType()));
+    const rt::GraphId member =
+        build.declareDerived(function, "", "", const_cast<FunctionType *>(function.funcType()));
     rt::GraphTransaction &transaction      = build.create(member);
     const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphWhole(transaction, &function);
     if (cloned.exitNode == rt::kInvalidNodeRef) {
