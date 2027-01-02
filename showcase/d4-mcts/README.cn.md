@@ -119,38 +119,11 @@ MCTS 的取值方式，不是算错（`test/plans/feat/showcase_d4.plan.toml` �
 
 ## 遇到的问题
 
-- **结构体字面量里的 `[]`**（本次唯一的语言缺陷）：当一个结构体字面量里同时有 `[]` 和另一个
-  值是**变量**（类型是命名 struct）的字段时，`[]` 被推断成 `void[]`，整个字面量就不是声明的
-  类型了：
-
-  ```camel
-  type State = { board: int[], to_move: int }
-  type Node = { state: State, children: Node[] }
-
-  func main(): int sync {
-      let state: State = { board: [0, 0, 0, 0, 0, 0, 0, 0, 0], to_move: 1 }
-      let node: Node = { state: state, children: [] }   // <-- 这一行
-      println(node.state.to_move, len(node.children))
-      return 0
-  }
-  ```
-
-  ```
-  [Error]: This value has type '{ …, children: void[] }', which is not the declared type 'Node'
-      (name=SemanticDiag::…, on the line of the `Node` literal)
-  ```
-
-  二分出来的触发条件：同一个字面量里另有一个字段的值是**变量**，且它的类型是命名
-  struct。全是常量或字面量就没事：`{ value: 4, children: [] }`、
-  `{ value: 1, moves: [1, 2], children: [] }`、六个标量字段的结构体都能通过；把空数组
-  放进一个带类型的局部量（`let none: Node[] = []`）再写进去也通过。示例里就是后者：
-  `open_node` 先用 `let none: Node[] = []` 接住，再放进结点字面量——**这是一个绕法**，
-  示例并没有绕开缺陷本身。
-
-  评审里已经裁定：空数组字面量 `[]` 按上下文取类型（与字面量取类型同一规则，5.1），
-  这一条不必等。上面"只有字面量"的写法确实取到了 `Node[]`，而带变量兄弟字段的那个
-  位置没取到并推成了 `void[]`，所以这是那条规则在这个位置上没落地，不是缺功能。真正的
-  修法是让 `[]` 在结构体字面量里一律按声明的字段类型推断。
+- **结构体字面量里的 `[]`**：空数组字面量按声明的字段类型取类型，所以
+  `{ state: state, children: [] }` 无论兄弟字段是字面量还是变量都是一个 `Node`
+  （设计原则 7.1、7.2），不必再放进带类型的局部量。`search.cml` 的 `open_node` 和根结点
+  字面量直接写 `children: []`；命名 struct 的**变量**旁边写 `[]` 的位置钉在
+  `test/cases/compile/contextual_empty_array/named_sibling.cml`。
 - **`return` 写在 `if`/`match` 分支里不算离开函数**（`SemanticDiag::ExitInUnusedBranch` 警告）：
   `visit` 三个分支各写一个 `return` 会有两个警告，改成一个
   `return if … then … else if … then … else …` 表达式就好了。
@@ -166,13 +139,15 @@ MCTS 的取值方式，不是算错（`test/plans/feat/showcase_d4.plan.toml` �
 
 ## 测试
 
-- `test/plans/feat/showcase_d4.plan.toml`（fast）：4 个搜索算例各跑四个后端，加上三个拒绝
-  算例（试走 0 次、不可能的局面、已经结束的局面），再加一条跑学习那一半的，共 20 个用例。
-  stdout 逐字节收紧，另外用 `verify_script` 断言那些"搜索错了就会变"的性质：现在就能赢的着法
-  均值正好 1.0、其它着法一定小于 1、所有孩子的访问数加起来等于 `playouts`、空棋盘上中心均值
-  最高、试走 0 次必须非零退出且**不能**打印选中着法。自对弈那一条只断言两行打印了、每局结果
-  是个分数、每个 loss 是有限数——**不断言 loss 是多少**（见 `mcts.selfplay.curve`）。
-- `test/plans/perf/showcase_d4.plan.toml`（slow）：跑 `compare.py --profile small`，
+- `test/plans/feat/showcase_d4.plan.toml`（slow）：四个 2000/5000 次试走的搜索算例各跑四个后端、
+  三个拒绝算例（试走 0 次、不可能的局面、已经结束的局面）、跑学习那一半的一条，以及
+  `search.small`——同一个"现在就能赢"的搜索缩到 200 次试走、跑四个后端；共 24 个用例。快层装的是
+  三个拒绝、自对弈那一条和四条 `search.small`。stdout 逐字节收紧，另外用 `verify_script` 断言那些
+  "搜索错了就会变"的性质：现在就能赢的着法均值正好 1.0、其它着法一定小于 1、所有孩子的访问数
+  加起来等于 `playouts`、空棋盘上中心均值最高、试走 0 次必须非零退出且**不能**打印选中着法。自对弈
+  那一条只断言两行打印了、每局结果是个分数、每个 loss 是有限数——**不断言 loss 是多少**
+  （见 `mcts.selfplay.curve`）。
+- `test/plans/perf/showcase_d4.plan.toml`（milestone）：跑 `compare.py --profile small`，
   整条计划约 8 秒；任何一行不同就失败。
 
 ## 不提交的东西
