@@ -46,13 +46,29 @@ using namespace camel::core::data;
 using namespace camel::core::type;
 
 namespace camel::compile::gir {
+
+/// What the value a callee name denotes is, as far as this layer can say before the call is
+/// built: a function of the program, whose signature the declaration carries; an operator
+/// group, whose type the arguments choose; or nothing this scan can name.
+///
+/// A `var` position is a property of a function type, so the answer to "does this call write
+/// this argument back" is read off the value the name stands for -- its signature when it is a
+/// function, its kind when it is a set of overloads -- never off the spelling of the name. The
+/// spelling only says *which* value is meant (`calleeValueOf`), through the same layers
+/// `visitDRefNode` resolves them in.
+enum class CalleeValueKind : uint8_t { Unknown, Operator, Function };
+struct CalleeValue {
+    CalleeValueKind kind = CalleeValueKind::Unknown;
+    std::vector<const FunctionType *> signatures;
+};
+
 std::string Builder::bindTemporary(node_handle_t node) {
     std::string name = "$tagged" + std::to_string(tagTemporaries_++);
     insertNode(name, node);
     return name;
 }
 
-Builder::CalleeValue Builder::calleeValueOf(const GCT::Node *callee) {
+CalleeValue Builder::calleeValueOf(const GCT::Node *callee) {
     CalleeValue value;
     if (callee == nullptr) {
         return value;

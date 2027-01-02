@@ -59,6 +59,24 @@ namespace camel::compile::gir {
 class OverloadCandidates;
 class DeferredFunctionValues;
 
+// The records the builder's own steps exchange: each is defined in the one file that uses it.
+struct CalleeDeclaration;
+struct CalleeSet;
+struct CalleeValue;
+enum class CalleeValueKind : uint8_t;
+struct CallResolutionInputs;
+struct EachCombiner;
+struct ImportClosureRow;
+struct InstanceArguments;
+struct LoopCarriedState;
+struct PassedTemplateArgument;
+struct RecordedInstance;
+struct RuleCaptureRef;
+struct RuleCondition;
+struct SplitPart;
+struct TemplateEffect;
+struct WhenFrame;
+
 /// The source positions of a declaration's parameters, in the order their ports are made.
 std::vector<camel::source::origin_id_t> parameterPortOrigins(
     const camel::core::context::context_ptr_t &context, const GCT::node_ptr_t &gct);
@@ -812,14 +830,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// module's is a miss, never a hit whose body would run under another program's rule numbers.
     std::string
     ruleRecordDetail(const ModuleUnit &unit, const camel::compile::cache::UnitRecord &record);
-    /// One unit a unit's imports reach: its module's name and source path, and the fingerprints
-    /// of the interface and of the arrangement facts its program entry holds.
-    struct ImportClosureRow {
-        std::string name;
-        std::string path;
-        std::string interfaceKey;
-        std::string arrangementKey;
-    };
     /// The units this one imports, directly or through the imports of those units, sorted by
     /// name, interface key and arrangement key; false when one of their interfaces is not known
     /// yet. A module the compiler is built with has an identity of its own for its interface key
@@ -1335,15 +1345,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::unordered_map<node_handle_t, node_handle_t> topNodeRoots;
     };
 
-    /// One top-level value a rule declaration's templates read, as the rule value carries it: the
-    /// declaration identity (the module it is declared in, the name it is declared with) and the
-    /// value's node in the graph that read it.
-    struct RuleCaptureRef {
-        std::string module;
-        std::string name;
-        node_handle_t value = nullptr;
-    };
-
     /// The top-level values the templates of one rule declaration read, each once, in the order
     /// they were found: what the templates' bodies read by name, directly and through the functions
     /// and generic functions they name (every overload). The value nodes are the module's own
@@ -1472,15 +1473,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     camel::source::origin_id_t graphOriginOf(const compile_graph_ptr_t &graph) const {
         return graphOriginOf(graph.get());
     }
-    /// Which unit owns each graph the program holds and how many graphs each unit's segment holds:
-    /// the claim walk the readings cut on. A graph belongs to the unit whose top graph encloses
-    /// it (`ownerUnitOfGraph`); a body's inner function is its body's unit's.
-    struct SegmentOutline {
-        /// The graphs each unit's segment holds, by unit.
-        std::unordered_map<const ModuleUnit *, std::uint32_t> graphs;
-        /// The unit that owns the graph with an id, by that id.
-        std::unordered_map<std::uint32_t, const ModuleUnit *> ownerOf;
-    };
+    struct SegmentOutline;
     SegmentOutline segmentOutline() const;
 
     // The full name of `name` of `unit`: `module::path::name`, without the module for the
@@ -1867,31 +1860,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// instance has built, and a name of the head's module is in scope there as it is in the body
     /// the build would make, so that check reads the same layer the build does (design 15.1).
     std::vector<camel::core::module::module_ptr_t> staticBodyHeadModules_;
-    /// Pushes one such module for the build of a body and pops it however the build ends: a body
-    /// that does not compile is answered rather than fatal in a speculative instantiation, and the
-    /// layer must not outlive the body either way.
-    class BlockHeadModuleScope {
-      public:
-        BlockHeadModuleScope(
-            std::vector<camel::core::module::module_ptr_t> &stack,
-            camel::core::module::module_ptr_t module)
-            : stack_(stack), pushed_(module != nullptr) {
-            if (pushed_) {
-                stack_.push_back(std::move(module));
-            }
-        }
-        ~BlockHeadModuleScope() {
-            if (pushed_) {
-                stack_.pop_back();
-            }
-        }
-        BlockHeadModuleScope(const BlockHeadModuleScope &)            = delete;
-        BlockHeadModuleScope &operator=(const BlockHeadModuleScope &) = delete;
-
-      private:
-        std::vector<camel::core::module::module_ptr_t> &stack_;
-        bool pushed_;
-    };
 
     /// Whether the statement being built is one of a sync chain, and whether it varied (the two
     /// decide how a statement is chained, design principles 7.2). Initialized here and not left to
@@ -1911,17 +1879,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // in force where it is built from.
     camel::core::sem::PermissionMask numericPermissions_ = 0;
     void stampPermissions(node_handle_t operNode) const;
-    /// Sets numericPermissions_ for a scope and puts the previous value back at its end.
-    struct NumericPermissionScope {
-        camel::core::sem::PermissionMask &current;
-        camel::core::sem::PermissionMask outer;
-        NumericPermissionScope(
-            camel::core::sem::PermissionMask &c, camel::core::sem::PermissionMask permissions)
-            : current(c), outer(c) {
-            current = permissions;
-        }
-        ~NumericPermissionScope() { current = outer; }
-    };
     // The node attributes in force where the builder is (camel/core/node_attrs.h): those
     // decorators granted, as the program is built, to the functions
     // and decorated blocks the builder is in, lexically: a function built from elsewhere (a
@@ -2295,27 +2252,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     bool completeNormDefaultsFor(
         FunctionType *declaration, camel::core::type::type_vec_t &normTypes,
         std::vector<camel::core::type::StaticArg> &statics) const;
-    /// One declaration a name stands for: the names of its parameters -- `with` ones first, then
-    /// the ordinary ones -- and the owner its parameter defaults are kept under (a graph, a
-    /// generic template, or a native declaration's signature).
-    struct CalleeDeclaration {
-        const void *owner = nullptr;
-        /// A native rule's URI, for a report that names its rule.
-        std::string uri;
-        std::vector<std::string> withNames;
-        std::vector<std::string> normNames;
-        /// Whether the declaration gives every parameter a name: one that does not is one a named
-        /// argument cannot reach, and the call is refused rather than bound to a guess.
-        bool readable = false;
-    };
-    /// The declarations a callee stands for and the name they are written under: a generic
-    /// function's templates, the graphs of a name with several functions, or the rules of an
-    /// operator group. Null for a value and for a name with one Camel declaration (whose call
-    /// reads its signature).
-    struct CalleeSet {
-        std::string label;
-        std::vector<CalleeDeclaration> declarations;
-    };
     std::optional<CalleeSet> declarationsOfCallee(node_handle_t callee) const;
     /// Whether one of the declarations gives the parameter at `position` of `isWith`'s list a
     /// default. A call whose callee is several declarations fills no default (one declaration
@@ -2409,20 +2345,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// wrote the plain operator's resolution on that assignment node, so the rebuilt call reads it
     /// from here (`recordedCompoundOperator`).
     GCT::node_ptr_t compoundAssignmentSource_;
-    /// What the value a callee name denotes is, as far as this layer can say before the call is
-    /// built: a function of the program, whose signature the declaration carries; an operator
-    /// group, whose type the arguments choose; or nothing this scan can name.
-    ///
-    /// A `var` position is a property of a function type, so the answer to "does this call write
-    /// this argument back" is read off the value the name stands for -- its signature when it is a
-    /// function, its kind when it is a set of overloads -- never off the spelling of the name. The
-    /// spelling only says *which* value is meant (`calleeValueOf`), through the same layers
-    /// `visitDRefNode` resolves them in.
-    enum class CalleeValueKind : uint8_t { Unknown, Operator, Function };
-    struct CalleeValue {
-        CalleeValueKind kind = CalleeValueKind::Unknown;
-        std::vector<const FunctionType *> signatures;
-    };
     /// The value the callee node names: this module's own functions, then what its imports bring
     /// (design principles 14.2, layers 2 to 5), and the groups the compiler made for operators it
     /// knows by id. Answered `Unknown` for a name whose value this layer cannot see -- a generic, a
@@ -2459,42 +2381,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// rebinds the name, so that a write inside an arm of the body (a join) or inside a loop body
     /// of the body (its own head) reaches the head too.
     void noteLoopStateWrite(const std::string &name, node_handle_t value);
-    /// A `var` a loop's body writes: the state the loop carries for it (design principles 3.5).
-    struct LoopCarriedState {
-        /// The value the loop starts from: the `var` as it stands where the loop is written.
-        node_handle_t start = nullptr;
-        std::string name;
-        /// The body's port for the state, once the body's region declares it.
-        node_handle_t port = nullptr;
-    };
-    /// The table a loop keeps for the `var`s its body writes, saved when the loop starts and put
-    /// back when it is built: a loop written in a body of its own has its own. A record this loop
-    /// wrote on an enclosing head's port is that head's next value, not this loop's -- the port
-    /// outlives this loop -- so it goes back with the value the body wrote.
-    class LoopStateTables {
-      public:
-        explicit LoopStateTables(Builder &self) : self_(self), outerWrites_(self.loopStateWrites_) {
-            for (const node_handle_t port : self.ssa_.portsInScope(self.nodeScope_)) {
-                enclosing_.insert(port);
-            }
-        }
-        ~LoopStateTables() {
-            for (const auto &entry : self_.loopStateWrites_) {
-                if (!enclosing_.contains(entry.first)) {
-                    continue;
-                }
-                outerWrites_[entry.first] = entry.second;
-            }
-            self_.loopStateWrites_ = std::move(outerWrites_);
-        }
-        LoopStateTables(const LoopStateTables &)            = delete;
-        LoopStateTables &operator=(const LoopStateTables &) = delete;
-
-      private:
-        Builder &self_;
-        std::unordered_map<node_handle_t, node_handle_t> outerWrites_;
-        std::unordered_set<node_handle_t> enclosing_;
-    };
+    class LoopStateTables;
     /// The access node of each part of a call's value made so far (callValuePartOf): a call of a
     /// function with `var` parameters hands on a tuple, its result first.
     /// The place each value handed back for a `var` argument stands for: the node the call received
@@ -3083,17 +2970,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     bool rejectVarFunctionArgument(
         const std::vector<generic_template_ptr_t> &candidates,
         const std::vector<Argument> &withInputs, const camel::core::type::type_vec_t &withTypes);
-    /// A generic call the chosen declaration does not take: the call, the name, the arguments as
-    /// a report writes them, why the declaration refused them, and the signature it refused them
-    /// by. The chosen declaration is the checker's record or the one declaration a name carries;
-    /// the builder does not ask another body before it reports this.
-    struct GenericCallRejected {
-        GCT::node_ptr_t call;
-        std::string name;
-        std::string arguments;
-        std::string why;
-        std::string signature;
-    };
     /// The binding itself: the one declaration of the name against the arguments of the call,
     /// throwing `GenericCallRejected` where it does not hold.
     compile_graph_ptr_t instantiateForCallBinding(
@@ -3263,17 +3139,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     node_handle_t genericValueFor(
         node_handle_t node, camel::core::type::Type *expected, const GCT::node_ptr_t &origin,
         bool allowBareBinding = false);
-    /// A generic function value a call gives to a parameter whose type is a generic function type
-    /// (`id` to `both`, `opt::inline<growth_budget: 0>` to `to_fixpoint`): the template the value
-    /// names and the `with` parameters its value binds, by the template's declared names and the
-    /// concrete types they take, in declaration order. Its applications in the receiver's body
-    /// instantiate the template; the `with` values travel through the receiver call in a tuple.
-    struct PassedTemplateArgument {
-        generic_template_ptr_t tmpl;
-        std::vector<std::string> withNames;
-        std::vector<camel::core::type::Type *> withTypes;
-        std::vector<node_handle_t> withValues;
-    };
     /// Reads the generic function value at `node` for a position whose declared type is a generic
     /// function type: the template (from `tmpl` when the position's candidate is already chosen)
     /// and its bound `with` arguments. False when the node names no single template, or when a
@@ -3434,7 +3299,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// matched from both ends of the target's argument list (rules.cn.md section 2). An ordinary
     /// call still writes its rest argument last.
     bool buildingRuleSide_ = false;
-    bool buildingRuleSide() const { return buildingRuleSide_; }
     /// Whether the body being built is the declaration of a rule's right side that is not a
     /// template (an ordinary rule): a `static` step that cannot be done there is not an error --
     /// the application of the rule is void and `why_not` says why (principles 9.7; the reference,
@@ -3520,33 +3384,12 @@ class Builder : public std::enable_shared_from_this<Builder> {
     node_handle_t expandTreeCall(
         const oper_group_ptr_t &ops, const std::vector<Argument> &with,
         const std::vector<Argument> &norm, const GCT::node_ptr_t &call);
-    /// The instance the checker selected for a call, when it made the instance's copy: the key
-    /// the copy is checked and kept under, the concrete type the copy was checked at and the copy
-    /// itself. A call the checker left to the builder, or an instance it checked without a copy,
-    /// has no entry here: its instance is the builder's, from the bindings the call's record
-    /// states or from the binding plan when the record states none.
-    struct RecordedInstance {
-        std::string key;                 ///< the checker's key for the copy
-        FunctionType *type    = nullptr; ///< the concrete type the copy was checked at
-        const GCT::Node *body = nullptr; ///< the checked copy of the body
-        /// The receiver parameters' generic function values the copy was checked at: each
-        /// parameter's name and the tuple of the passed template's bound `with` argument types
-        /// its type takes in this instance. The builder overrides the same positions with these
-        /// tuples; it does not derive them a second time.
-        std::vector<std::pair<std::string, camel::core::type::Type *>> genericOverrides;
-    };
     compile_graph_ptr_t instantiateGeneric(
         const generic_template_ptr_t &tmpl, const camel::core::type::type_bindings_t &bindings,
         const camel::core::type::ExtentValues &extents, const ConstasValues &constas,
         const GCT::node_ptr_t &call,
         const std::vector<GenericValueParameter> *genericValueParameters = nullptr,
         const RecordedInstance *recordedInstance                         = nullptr);
-    /// The type and `constas` argument texts of one instance, in the program manifest's order.
-    /// The instance key and the manifest row's argument lists are built from this one helper.
-    struct InstanceArguments {
-        std::vector<std::string> typeArgs;
-        std::vector<std::string> constArgs;
-    };
     InstanceArguments instanceArgumentsOf(
         const generic_template_ptr_t &tmpl, const camel::core::type::type_bindings_t &bindings,
         const ConstasValues *constas) const;
@@ -3721,17 +3564,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         const camel::core::type::type_vec_t &withTypes,
         const camel::core::type::type_vec_t &normTypes, std::string *conditionText = nullptr,
         const camel::core::type::type_vec_t &explicitTypes = {});
-    /// The two lists the resolver reads besides the argument types, taken for `target`: the
-    /// constants among the arguments, and the explicit type arguments the call wrote.
-    ///
-    /// The with-arguments' constants follow the ordinary ones because an operator's kernel reads
-    /// one list (kernelArgumentsOf). Taking the explicit type arguments **empties** the record for
-    /// this call node: a call states them once, so the list is consumed here and nowhere else,
-    /// which is also why this is asked at the resolution and not before it.
-    struct CallResolutionInputs {
-        std::vector<camel::core::type::StaticArg> statics;
-        camel::core::type::type_vec_t explicitTypes;
-    };
     CallResolutionInputs takeCallResolutionInputs(
         node_handle_t target, const std::vector<Argument> &withInputs,
         const std::vector<Argument> &normInputs);
@@ -3905,49 +3737,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// (TagScope). The subject arrives substituted and with no type variable in it, so no bindings
     /// come with it (typevar.h `TypeCaseTagEvaluator`).
     std::optional<bool> caseTagAnswer(const std::string &tag, camel::core::type::Type *subject);
-    /// Makes this builder the one the type layer asks whether a type carries a tag, and puts the
-    /// previous one back when it goes out of scope. Beside GuardScope and for the same reason: the
-    /// type layer selects a `match type` case with no builder in hand.
-    class TagScope {
-      public:
-        explicit TagScope(Builder &self) : previous_(camel::core::type::typeCaseTagEvaluator()) {
-            camel::core::type::typeCaseTagEvaluator() =
-                [&self](const std::string &tag, camel::core::type::Type *subject) {
-                    return self.caseTagAnswer(tag, subject);
-                };
-        }
-        ~TagScope() { camel::core::type::typeCaseTagEvaluator() = previous_; }
-        TagScope(const TagScope &)            = delete;
-        TagScope &operator=(const TagScope &) = delete;
-
-      private:
-        camel::core::type::TypeCaseTagEvaluator previous_;
-    };
-    /// Makes this builder the one the type layer asks for case guards, and puts the previous one
-    /// back when it goes out of scope. Nested builds (a predicate's instance inside the selection
-    /// that asks for it) each answer for themselves.
-    class GuardScope {
-      public:
-        explicit GuardScope(Builder &self)
-            : previous_(camel::core::type::typeCaseGuardEvaluator()) {
-            // The type layer selects a `match type` case deep inside `substituteTypeVars`, with no
-            // builder in hand; this makes `self` the one it asks, and the case's own guard says
-            // which module reads it (evaluateCaseGuard).
-            camel::core::type::typeCaseGuardEvaluator() =
-                [&self](
-                    const std::shared_ptr<const camel::core::type::TypeCaseGuard> &guard,
-                    camel::core::type::Type *subject,
-                    const camel::core::type::type_bindings_t &bindings) {
-                    return self.caseGuardAnswer(guard, subject, bindings);
-                };
-        }
-        ~GuardScope() { camel::core::type::typeCaseGuardEvaluator() = previous_; }
-        GuardScope(const GuardScope &)            = delete;
-        GuardScope &operator=(const GuardScope &) = delete;
-
-      private:
-        camel::core::type::TypeCaseGuardEvaluator previous_;
-    };
+    class TagScope;
+    class GuardScope;
     /// The one line a reading of the counts reads: how many predicates ran for a guard, how many
     /// guard questions were answered from the cache, and how many distinct (function, type
     /// arguments) pairs those questions were about.
@@ -3967,13 +3758,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         const std::string &written, const GCT::node_ptr_t &at, WhenResult &problem,
         bool allTemplates = false, bool *held = nullptr);
     // ---- evaluateWhenCondition, in the steps it is made of ----
-    /// What a condition is read against: the declaration's signature, the bindings of its type
-    /// variables and the `with` values the call gave.
-    struct WhenFrame {
-        FunctionType *signature;
-        const camel::core::type::type_bindings_t &bindings;
-        const std::unordered_map<std::string, data_ptr_t> &withValues;
-    };
     WhenResult whenOf(const WhenFrame &frame, const GCT::node_ptr_t &node);
     /// `&&`, `||` and a conditional expression.
     WhenResult whenOfBranch(const WhenFrame &frame, const GCT::node_ptr_t &node);
@@ -4907,20 +4691,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // templates instead, and its condition is read from the template here and from the instance
     // where the tuple is known (`reportEffectInRuleInstance`). `ownedByUnit` reads only the values
     // of the current module, for the root graph, which holds the top levels of every module.
-    struct RuleCondition {
-        // The condition graph of an ordinary rule, null for a generic one.
-        compile_graph_ptr_t graph;
-        // Where the rule is written: the maker call of the declaration.
-        camel::source::origin_id_t where = camel::source::kInvalidOriginId;
-        // The templates of a generic rule, null for an ordinary one.
-        const GenericRuleEntry *entry = nullptr;
-        // The block of an action rule (`=> edit { … }`), null for every other rule. Its effect type
-        // is checked at the definition: the block may write its own draft and observed resources,
-        // and nothing outside the draft (graph-editing README 16.4).
-        compile_graph_ptr_t action;
-        // The rule's name as the declaration wrote it (the maker's name argument).
-        std::string ruleName;
-    };
     std::vector<RuleCondition> ruleConditionsIn(
         const compile_graph_ptr_t &graph, std::unordered_set<const void *> &visited,
         bool ownedByUnit) const;
@@ -4938,11 +4708,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // template is built once per type tuple, so at the declaration only the tree the declaration
     // wrote can be read. `found` false: the rule's own writing has no effect, and only the
     // instance can still say (`reportEffectInRuleInstance`).
-    struct TemplateEffect {
-        bool found = false;
-        std::string subject;
-        camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
-    };
     TemplateEffect effectOfConditionTemplate(const GenericRuleEntry &entry);
     // Whether the name is a call of a generic function: its body exists per type tuple, and only
     // the type arguments of an instance say which candidate it takes.
@@ -5307,12 +5072,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         node_handle_t intervalFrom, node_handle_t intervalTo, Type *elementType, Type *resultType,
         const arm_ptr_t &bodyPart, const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made,
         const std::string &orderedAs);
-    /// The one place the written form of a repetition is mapped to the way its rounds join: `each`
-    /// and the bracket comprehension collect by position (or keep, when a condition tells the
-    /// rounds apart).
-    struct EachCombiner {
-        runtime::EachJoin join;
-    };
     EachCombiner eachJoinOf(const GCT::node_ptr_t &gct);
     /// The value a LOOP hands the program, once the loop is built (visitLoopNode): the states its
     /// head declares, and nothing of the loop's own -- not the collection slots beside a state
@@ -5373,21 +5132,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     void attachLoopParts(
         node_handle_t loopNode, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
         const GCT::node_ptr_t &gct, const arm_ptr_t &filterPart = nullptr);
-    /// One part of the state a loop's struct state was split into (design principles 3.5): a leaf
-    /// is a state of the loop, and an aggregate is rebuilt from its children where a round's value
-    /// is one struct. `steps` are the part's indices from the state the loop declared, which is the
-    /// path the graph and the diagnostics name it by; `bodyNodes`/`condNodes` are the reads of the
-    /// old state this part replaces; `component` is a leaf's position among the loop's states.
-    struct SplitPart {
-        Type *type = nullptr;
-        std::vector<size_t> steps;
-        std::string name;
-        bool split = false;
-        std::vector<node_handle_t> bodyNodes;
-        std::vector<node_handle_t> condNodes;
-        std::vector<SplitPart> children;
-        size_t component = 0;
-    };
     /// Recognises a state that starts as an empty array and whose only use is appending one
     /// value per round, and gives the loop a collection slot for the appended values
     /// (design principles 4.3). The state itself stays: it is the value the program sees and
@@ -6497,13 +6241,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
         InProgressMap &inProgressReachFor(const Builder &host) {
             return inProgressReachByHost_[&host];
         }
-        InProgressMap &inProgressReach() { return inProgressReachFor(*host_); }
-        bool &measuredThroughOpenCallee() { return measuredThroughOpenCallee_; }
-        std::unordered_map<runtime::gc_node_ref_t, bool> &regionWrites() { return regionWrites_; }
         std::unordered_set<DraftGraphBuilder *> &inferredSignatures() {
             return inferredSignatures_;
         }
-        std::vector<ResourceConflict> &resourceConflicts() { return resourceConflicts_; }
         std::unordered_map<uint32_t, std::vector<runtime::gc_node_ref_t>> &
         blockTailEffectsFor(DraftGraphBuilder *graph) {
             return blockTailEffectsByGraph_[graph];

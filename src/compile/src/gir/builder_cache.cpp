@@ -111,6 +111,15 @@ Reference defaultImportNamespace(const std::string &path);
 
 namespace camel::compile::gir {
 
+/// One unit a unit's imports reach: its module's name and source path, and the fingerprints
+/// of the interface and of the arrangement facts its program entry holds.
+struct ImportClosureRow {
+    std::string name;
+    std::string path;
+    std::string interfaceKey;
+    std::string arrangementKey;
+};
+
 namespace {
 
 std::uint32_t graphNumber(const camel::runtime::GraphId id) {

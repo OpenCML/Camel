@@ -58,6 +58,62 @@ using namespace camel::core::type;
 
 namespace camel::compile::gir {
 
+/// One top-level value a rule declaration's templates read, as the rule value carries it: the
+/// declaration identity (the module it is declared in, the name it is declared with) and the
+/// value's node in the graph that read it.
+struct RuleCaptureRef {
+    std::string module;
+    std::string name;
+    node_handle_t value = nullptr;
+};
+
+/// A generic call the chosen declaration does not take: the call, the name, the arguments as
+/// a report writes them, why the declaration refused them, and the signature it refused them
+/// by. The chosen declaration is the checker's record or the one declaration a name carries;
+/// the builder does not ask another body before it reports this.
+struct GenericCallRejected {
+    GCT::node_ptr_t call;
+    std::string name;
+    std::string arguments;
+    std::string why;
+    std::string signature;
+};
+
+/// A generic function value a call gives to a parameter whose type is a generic function type
+/// (`id` to `both`, `opt::inline<growth_budget: 0>` to `to_fixpoint`): the template the value
+/// names and the `with` parameters its value binds, by the template's declared names and the
+/// concrete types they take, in declaration order. Its applications in the receiver's body
+/// instantiate the template; the `with` values travel through the receiver call in a tuple.
+struct PassedTemplateArgument {
+    generic_template_ptr_t tmpl;
+    std::vector<std::string> withNames;
+    std::vector<camel::core::type::Type *> withTypes;
+    std::vector<node_handle_t> withValues;
+};
+
+/// The instance the checker selected for a call, when it made the instance's copy: the key
+/// the copy is checked and kept under, the concrete type the copy was checked at and the copy
+/// itself. A call the checker left to the builder, or an instance it checked without a copy,
+/// has no entry here: its instance is the builder's, from the bindings the call's record
+/// states or from the binding plan when the record states none.
+struct RecordedInstance {
+    std::string key;                 ///< the checker's key for the copy
+    FunctionType *type    = nullptr; ///< the concrete type the copy was checked at
+    const GCT::Node *body = nullptr; ///< the checked copy of the body
+    /// The receiver parameters' generic function values the copy was checked at: each
+    /// parameter's name and the tuple of the passed template's bound `with` argument types
+    /// its type takes in this instance. The builder overrides the same positions with these
+    /// tuples; it does not derive them a second time.
+    std::vector<std::pair<std::string, camel::core::type::Type *>> genericOverrides;
+};
+
+/// The type and `constas` argument texts of one instance, in the program manifest's order.
+/// The instance key and the manifest row's argument lists are built from this one helper.
+struct InstanceArguments {
+    std::vector<std::string> typeArgs;
+    std::vector<std::string> constArgs;
+};
+
 /// Whether an argument's own type is an unnamed struct. Such an argument is the entering form of
 /// a named type (design principles 7.2: an unnamed struct value may be used directly as the
 /// structurally identical named type), so where a type variable occurs at this position and at a
@@ -1267,7 +1323,7 @@ Builder::resolveHostEntry(const std::string &entryName, const std::vector<Type *
 
 // ---- A generic rule where a rule is expected (rewrite design 2 (second version) 8.5) ----
 
-std::vector<Builder::RuleCaptureRef> Builder::ruleCapturesOf(
+std::vector<RuleCaptureRef> Builder::ruleCapturesOf(
     const std::vector<generic_template_ptr_t> &templates,
     const std::vector<compile_graph_ptr_t> &graphs) {
     std::vector<RuleCaptureRef> captures;
@@ -5378,7 +5434,7 @@ std::map<std::string, camel::core::data::data_ptr_t> constasDataOf(const Constas
 
 } // namespace
 
-Builder::InstanceArguments Builder::instanceArgumentsOf(
+InstanceArguments Builder::instanceArgumentsOf(
     const generic_template_ptr_t &tmpl, const type_bindings_t &bindings,
     const ConstasValues *constas) const {
     // The program manifest's argument texts: the instance's own bindings in the order the
@@ -5386,7 +5442,7 @@ Builder::InstanceArguments Builder::instanceArgumentsOf(
     // and a dependent value binding is not a type argument), and its `constas` values in the
     // order the declaration writes them. The shared helper builds the list; the instance key and
     // the manifest row both read it, so they agree.
-    Builder::InstanceArguments arguments;
+    InstanceArguments arguments;
     if (tmpl == nullptr) {
         return arguments;
     }

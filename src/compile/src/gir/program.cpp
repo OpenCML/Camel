@@ -74,6 +74,60 @@ using camel::runtime::gc_node_ref_t;
 
 namespace camel::compile::gir {
 
+/// Which unit owns each graph the program holds and how many graphs each unit's segment holds:
+/// the claim walk the readings cut on. A graph belongs to the unit whose top graph encloses
+/// it (`ownerUnitOfGraph`); a body's inner function is its body's unit's.
+struct Builder::SegmentOutline {
+    /// The graphs each unit's segment holds, by unit.
+    std::unordered_map<const ModuleUnit *, std::uint32_t> graphs;
+    /// The unit that owns the graph with an id, by that id.
+    std::unordered_map<std::uint32_t, const ModuleUnit *> ownerOf;
+};
+
+/// Makes this builder the one the type layer asks whether a type carries a tag, and puts the
+/// previous one back when it goes out of scope. Beside GuardScope and for the same reason: the
+/// type layer selects a `match type` case with no builder in hand.
+class Builder::TagScope {
+  public:
+    explicit TagScope(Builder &self) : previous_(camel::core::type::typeCaseTagEvaluator()) {
+        camel::core::type::typeCaseTagEvaluator() =
+            [&self](const std::string &tag, camel::core::type::Type *subject) {
+                return self.caseTagAnswer(tag, subject);
+            };
+    }
+    ~TagScope() { camel::core::type::typeCaseTagEvaluator() = previous_; }
+    TagScope(const TagScope &)            = delete;
+    TagScope &operator=(const TagScope &) = delete;
+
+  private:
+    camel::core::type::TypeCaseTagEvaluator previous_;
+};
+
+/// Makes this builder the one the type layer asks for case guards, and puts the previous one
+/// back when it goes out of scope. Nested builds (a predicate's instance inside the selection
+/// that asks for it) each answer for themselves.
+class Builder::GuardScope {
+  public:
+    explicit GuardScope(Builder &self) : previous_(camel::core::type::typeCaseGuardEvaluator()) {
+        // The type layer selects a `match type` case deep inside `substituteTypeVars`, with no
+        // builder in hand; this makes `self` the one it asks, and the case's own guard says
+        // which module reads it (evaluateCaseGuard).
+        camel::core::type::typeCaseGuardEvaluator() =
+            [&self](
+                const std::shared_ptr<const camel::core::type::TypeCaseGuard> &guard,
+                camel::core::type::Type *subject,
+                const camel::core::type::type_bindings_t &bindings) {
+                return self.caseGuardAnswer(guard, subject, bindings);
+            };
+    }
+    ~GuardScope() { camel::core::type::typeCaseGuardEvaluator() = previous_; }
+    GuardScope(const GuardScope &)            = delete;
+    GuardScope &operator=(const GuardScope &) = delete;
+
+  private:
+    camel::core::type::TypeCaseGuardEvaluator previous_;
+};
+
 /// Puts the builder at the top level of a module (its tree, diagnostics and scopes, the root
 /// graph as the current graph, nothing of an enclosing construct in force) for as long as it
 /// lives, and back to where it was. Step two builds one module's declarations from inside

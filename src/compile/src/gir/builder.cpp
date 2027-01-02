@@ -53,6 +53,44 @@ using namespace camel::core::type;
 
 namespace camel::compile::gir {
 
+/// Pushes one such module for the build of a body and pops it however the build ends: a body
+/// that does not compile is answered rather than fatal in a speculative instantiation, and the
+/// layer must not outlive the body either way.
+class BlockHeadModuleScope {
+  public:
+    BlockHeadModuleScope(
+        std::vector<camel::core::module::module_ptr_t> &stack,
+        camel::core::module::module_ptr_t module)
+        : stack_(stack), pushed_(module != nullptr) {
+        if (pushed_) {
+            stack_.push_back(std::move(module));
+        }
+    }
+    ~BlockHeadModuleScope() {
+        if (pushed_) {
+            stack_.pop_back();
+        }
+    }
+    BlockHeadModuleScope(const BlockHeadModuleScope &)            = delete;
+    BlockHeadModuleScope &operator=(const BlockHeadModuleScope &) = delete;
+
+  private:
+    std::vector<camel::core::module::module_ptr_t> &stack_;
+    bool pushed_;
+};
+
+/// Sets numericPermissions_ for a scope and puts the previous value back at its end.
+struct NumericPermissionScope {
+    camel::core::sem::PermissionMask &current;
+    camel::core::sem::PermissionMask outer;
+    NumericPermissionScope(
+        camel::core::sem::PermissionMask &c, camel::core::sem::PermissionMask permissions)
+        : current(c), outer(c) {
+        current = permissions;
+    }
+    ~NumericPermissionScope() { current = outer; }
+};
+
 Builder::Builder(
     const camel::core::context::context_ptr_t &context,
     camel::core::module::ProgramExports &exports)
@@ -2318,15 +2356,15 @@ void Builder::buildFuncBody(
                 bottom.onlySelectors = graph->funcType()->resources().onlySelectors;
             }
             effects().inProgressReachFor(*this)[graph.get()] = bottom;
-            effects().measuredThroughOpenCallee()            = false;
+            effects().measuredThroughOpenCallee_             = false;
             const runtime::ResourceOwner owner               = resourceOwner();
             const runtime::GraphFootprint measured = runtime::footprintOf(owner, graph->view());
-            if (!effects().measuredThroughOpenCallee()) {
+            if (!effects().measuredThroughOpenCallee_) {
                 // The measurement read no body of its own component, so it is settled: the entry
                 // has nothing left to say and a caller reads the signature.
                 effects().inProgressReachFor(*this).erase(graph.get());
             }
-            if (!effects().measuredThroughOpenCallee() && !measured.usedOpenCallback &&
+            if (!effects().measuredThroughOpenCallee_ && !measured.usedOpenCallback &&
                 (measured.anyOf.empty() ||
                  (!camel::core::type::hasOpenFunctionParameter(graph->funcType()) &&
                   !bodyWrittenInPlace(graph.get())))) {
@@ -2349,7 +2387,7 @@ void Builder::buildFuncBody(
                 }
                 graph->setResources(published);
             }
-            effects().measuredThroughOpenCallee() = false;
+            effects().measuredThroughOpenCallee_ = false;
         }
         if (summaryClosedGraphs_.contains(graph.get()) && graph->funcType() != nullptr) {
             // The checker's summary typed this lambda while its body was being built, and it stays
@@ -2362,7 +2400,7 @@ void Builder::buildFuncBody(
             const runtime::ResourceOwner owner = resourceOwner();
             const camel::core::sem::ResourceSignature measured =
                 runtime::bodySignature(owner, graph->view());
-            effects().measuredThroughOpenCallee()     = false;
+            effects().measuredThroughOpenCallee_      = false;
             camel::core::sem::ResourceSignature typed = graph->funcType()->resources();
             if (typed.captures != measured.captures) {
                 typed.captures = measured.captures;

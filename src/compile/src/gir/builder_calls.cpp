@@ -47,6 +47,28 @@ namespace sem = camel::core::sem;
 
 namespace camel::compile::gir {
 
+/// One declaration a name stands for: the names of its parameters -- `with` ones first, then
+/// the ordinary ones -- and the owner its parameter defaults are kept under (a graph, a
+/// generic template, or a native declaration's signature).
+struct CalleeDeclaration {
+    const void *owner = nullptr;
+    /// A native rule's URI, for a report that names its rule.
+    std::string uri;
+    std::vector<std::string> withNames;
+    std::vector<std::string> normNames;
+    /// Whether the declaration gives every parameter a name: one that does not is one a named
+    /// argument cannot reach, and the call is refused rather than bound to a guess.
+    bool readable = false;
+};
+/// The declarations a callee stands for and the name they are written under: a generic
+/// function's templates, the graphs of a name with several functions, or the rules of an
+/// operator group. Null for a value and for a name with one Camel declaration (whose call
+/// reads its signature).
+struct CalleeSet {
+    std::string label;
+    std::vector<CalleeDeclaration> declarations;
+};
+
 // Create a function-producing node for `graph` in the current owner graph.
 //
 // This helper is the canonical point where compile-time graph references become IR-level
@@ -1479,7 +1501,7 @@ Builder::defaultsOfCallee(node_handle_t callee, bool isWith) const {
     return defaultsOf(graphs->front().get());
 }
 
-std::optional<Builder::CalleeSet> Builder::declarationsOfCallee(node_handle_t callee) const {
+std::optional<CalleeSet> Builder::declarationsOfCallee(node_handle_t callee) const {
     if (callee == nullptr) {
         return std::nullopt;
     }
