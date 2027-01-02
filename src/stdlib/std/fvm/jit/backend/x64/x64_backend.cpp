@@ -1800,9 +1800,14 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                         break;
                     }
                 }
-                const bool arm0Empty = joinPc < pcEnd && base[joinPc].withCnt() == 2 &&
-                                       base[t0].opcode == OpCode::JUMP &&
-                                       getJumpTargetPc(&base[t0]) == joinPc;
+                // Arm 0 leaves by a JUMP with no rows of its own. A jump that carries rows runs
+                // them where it enters the arm and then falls into the merge like any path; the
+                // JOIN then has both arms to select between and takes neither alone.
+                const RowSite *arm0Site = siteAtPc(t0);
+                const bool arm0Empty    = joinPc < pcEnd && base[joinPc].withCnt() == 2 &&
+                                          base[t0].opcode == OpCode::JUMP &&
+                                          getJumpTargetPc(&base[t0]) == joinPc &&
+                                          (arm0Site == nullptr || !arm0Site->hasRows);
                 if (arm0Empty && !joinHasRows(joinPc)) {
                     joinsTakingArm1.insert(bc.result);
                 }
