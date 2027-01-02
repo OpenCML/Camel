@@ -1521,3 +1521,5 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T08:45+08:00 关卡 C-1216-1474（2a8d7b9fa4）：批二十九落 2a8d7b9fa4（链上 1474 枝尖 927634462b）：grad value partial 修复已入；点名四后端绿、NEW 0（读数见 release history 988/996）。
 
 ## 2027-01-02T09:14+08:00 关卡 C-1216-1461（478c55c12e）：批三十一落 478c55c12e（枝 50f28ad18ce4，与 1443 同枝）：holdsADifferentiable 深度 4 删除（jvp.cpp）；jvp/transpose 同查按名。
+
+## 2027-01-02T09:37+08:00 关卡 C-1216-1489（d49a17f2a5）：benchmarks 自拼命令改走 _camel_command（train/capability_demo/grad_referee/check-arrangeable）；test/cases 旁 80 条写者=check-arrangeable.mjs（脚本）已同笔改缓存根；e8 冷启动口径不变；4 probe 3P/1F 既有红表:28；TREE clean 无 __cmc__ 留。快车道落 d49a17f2a5（no compile）。

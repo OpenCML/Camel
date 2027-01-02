@@ -2,5 +2,5 @@ title = "缺陷"
 kind  = "defect"
 seats = 3
 done  = ["没有挡住发布或合并的缺陷"]
-next = "850（reds-448：rows/arm-skip）；1471（stream：rows 落后批三十）；1407（reds-448）；1443→1461；1451；1460；1481；1482"
+next = "1481（fact-query，docs.links 4 慢红）；1385（stream，1478 后）；1460/1471 在批；1471 余 8 图（graph-fuse，1460 落点后）；1407"
 pause = ""
