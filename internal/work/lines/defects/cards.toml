@@ -265,3 +265,8 @@ done = "①②③④各最小程序证实（证实不了的写明被哪步挡住
 id = "C-1216-1593"
 do = "规则改写⑤–⑦（40a5eb842e）：⑤check 对无实例泛型规则跳过、无报告→写\"没有一组类型适用\"与原因；⑥无动作规则：WhenCall 看 when 或 action、check/why_not 只看 when、actionCallback 解空→合成一处；⑦规则按根图号缓存而闭包裸抓 program→证同根图号能否两程序，能则换键持有。每条先最小程序证实；⑤一条用例。"
 done = "⑤给\"无一组类型适用\"报告原文；⑥三处合成一个函数；⑦给同根图号是否两程序与键改法；⑤⑥⑦各最小程序证实；guards/AST/traces/树净/mt。"
+
+[[card]]
+id = "C-1216-1594"
+do = "`vjp(dot)` 向量×向量（`dot` 里 `matmul(v,u)`，pullback 取标量）`std::nvm` 内错：`split_of_jvp_of_dot_backward` 节点交 `float[...]` 图声明 `float`；R 与 `4795059303` 同错（非 1541）；`jvp(dot)` R SIGSEGV。定位并修到绿或按名拒绝。"
+done = "根因写明（是否标量余切经 `:op/enter` 进 `add_stated_t` 闭包签名）；最小例四后端绿或按名拒绝+依据；`jvp(dot)` SIGSEGV 同判；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
