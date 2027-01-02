@@ -36,13 +36,18 @@ do = "D-0101-78 四读数：用户模块 helper.cml 声明两个函数、程序�
 done = "两例冷/二次读数（写记录/命中/原文）；结论与 1437 改法；若退步进 1437 同枝修。"
 
 [[card]]
-id = "C-1216-1493"
-do = "1483 第二笔：规则形状随记录走、Context 持有、不补进程表；两现象各一最小例（冷写缓存第二进程等、带 const 参数规则）；点名四后端；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-done = "两现象最小例两进程都编过、命中缓存、结果同；形状随模块记录走；无进程静态表；点名四后端；R29/30；guards/AST/traces；树净/merge-tree。"
-after = ["C-1216-1483"]
-
-[[card]]
 id = "C-1216-1494"
 do = "1231 余项：prelude/types 读回不抵源编（热比冷慢 fib +23/alloc +11 ms）；读回/事实装配/待读行加分相；评估 prelude/types 回源或行也写事实；冷侧 declare 再涨一并量。"
 done = "读回与待读行分相读数；prelude/types 走源或行走事实二者择一并有依据；热/冷同程序对比出数；-Changed NEW 0；树净/底尖/merge-tree。"
 after = ["C-1216-1231"]
+
+[[card]]
+id = "C-1216-1493"
+do = "1483 第二笔（D-0102-72）：命中只解析一次——结果先放手里、全读通再一次提交给程序，读不通丢掉走源码；规则形状进 Context 与缓存记录；删 fileRuleHeads 与试读函数；切片起止由写缓存时从语法树记准，不在读回时猜。"
+done = "命中一次解析、无试读/无 fileRuleHeads；写缓存记准切片起止；冷/热两进程结果同；热加载同窗配对不慢 >2%、命中单位数；点名四后端；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+after = ["C-1216-1483"]
+
+[[card]]
+id = "C-1216-1495"
+do = "profile 构建假红在打印处改：prl_sched.cpp:745 reportJoinWait 改成只 gc_stats=1 才打（同 [prl] threads）；prl_timing.py 读它的路径没有 gc_stats 就补；test-plans.md:473 与 prl_sched.h:510 说明跟改。"
+done = "profile 默认无 [prl-join] 行、gc_stats=1 时有；prl_timing 照常读；rules_actions/graph_function 点名 profile 绿；Release 不变；R29/30；树净/merge-tree。"
