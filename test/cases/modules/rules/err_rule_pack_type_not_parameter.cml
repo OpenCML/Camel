@@ -1,0 +1,9 @@
+/**
+ * A rule's pack parameter written with a pack type the rule does not declare: `...xs: ...int`
+ * writes the pack type out, so no length an instance could give it exists and the parameter is
+ * refused where it is written (graph.cn.md 3.1, rules.cn.md section 2).
+ */
+
+rule written_run::<...P, R>(...xs: ...int, h: (...P) => R) {
+    h(...xs) => static h(...xs)
+}

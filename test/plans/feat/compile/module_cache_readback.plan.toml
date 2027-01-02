@@ -54,6 +54,13 @@ expect_stdout_contains = ["checks, 0 failed", "module-cache-pending-rows:"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+# Two refusals of the cache have no program that shapes them: `SemanticDiag::ModuleCacheBodyMissing`
+# (code 0x030000F5), raised when a unit whose declarations were read as facts from its cache record
+# has no body the run can take, and `SemanticDiag::CacheBodyLoadFailed` (code 0x03000244), raised
+# when a cached body passes the checks that need no program and then fails to bind into this one. A
+# damaged or hand-written container holds both states; a body that fails its trial load is a miss
+# that compiles from source, with nothing reported. No case asserts either code, and both are listed
+# under `PINNED_COVERAGE_UNASSERTED` in `scripts/diagnostics-catalog.mjs` with their reasons.
 [[tests]]
 name = "reader.container_readback"
 desc = "Container read and write sides: function-only and top-level-value units are written cold and hit warm with the same bytes as `--no-cache`; a top-level value holding a lambda is not written; a lambda inside a lambda holds its inner function in a frame slot (capturing) or a static slot (not capturing) of a nested graph and is written cold and read warm; a body of another version, a redirected callee or an emptied operator table is a miss; a refusal is only a `cache.keymismatch` row and a `log WARN`; a hand-written or key-mutated container changes nothing."

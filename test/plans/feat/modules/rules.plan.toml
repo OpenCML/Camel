@@ -2145,6 +2145,19 @@ expect_output_contains = ["The `const` parameter 'xs' of the rule 'const_run' is
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
+[[tests]]
+name = "rules.pack_type_not_parameter_refused"
+desc = "A rule's pack parameter written with a pack type the rule does not declare (`...xs: ...int`): a pack type written out has no length an instance could give it, so the parameter is refused where it is written (RulePackTypeNotParameter), naming the parameter and the rule; the `...P` the rule declares as a pack is the one its function parameter writes."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_pack_type_not_parameter.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RulePackTypeNotParameter"
+expect_diagnostic_line = 7
+expect_output_contains = ["The parameter 'xs' of the rule 'written_run' is written as a pack, but its type is not a pack type parameter the rule declares."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
 # A rule with a body formal (`body e(s: S, k: K) => R`, graph.cn.md 3.6): the formals, their
 # entries and the placements are read at the definition, and the declaration is refused at the
 # rule itself until the region matcher exists. Each new case runs over the four back ends and
