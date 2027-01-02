@@ -18,8 +18,8 @@
  * up. The EACH's condition (when the loop kept a value) is its own region over the same element,
  * copied as written -- constants, primitives, calls and the element -- so that the lift reads one
  * condition for the batch. Nothing of the loop's own regions is left: the nodes of a round that
- * answer nothing are dropped, and a loop whose body holds anything else is refused by name rather
- * than half rewritten.
+ * answer nothing are dropped, and a loop whose body holds anything else is refused by name and
+ * the whole attempt is abandoned: no half-rewritten version of the function is ever published.
  */
 
 #include "loop_to_each.h"
@@ -1379,13 +1379,13 @@ bool rewriteLoop(
     const gc_node_ref_t oldLoop   = plan.loop;
     const gc_node_ref_t oldAccess = plan.valueAccess;
     if (oldAccess != rt::kInvalidNodeRef) {
-        if (!transaction.replace(oldAccess, each)) {
+        if (transaction.replace(oldAccess, each) != rt::GraphTransaction::Refusal::None) {
             why = "the read of the loop's array cannot be replaced by the repetition";
             return false;
         }
         (void)transaction.erase(oldAccess);
     }
-    if (!transaction.replace(oldLoop, each)) {
+    if (transaction.replace(oldLoop, each) != rt::GraphTransaction::Refusal::None) {
         why = "the loop cannot be replaced by its repetition";
         return false;
     }
@@ -1685,7 +1685,7 @@ bool rewriteLoopPlaces(
             if (!transaction.graph().alive(r)) {
                 continue;
             }
-            if (!transaction.replace(r, placeValue[p])) {
+            if (transaction.replace(r, placeValue[p]) != rt::GraphTransaction::Refusal::None) {
                 why = "a read of the loop's place cannot be replaced by its repetition";
                 return false;
             }
@@ -1699,7 +1699,8 @@ bool rewriteLoopPlaces(
     // does: a read the graph names (the function's exit) has handed the name on and is dropped
     // here.
     eraseWhenUnread(transaction, replacedReaders);
-    if (firstEach != rt::kInvalidNodeRef && !transaction.replace(oldLoop, firstEach)) {
+    if (firstEach != rt::kInvalidNodeRef &&
+        transaction.replace(oldLoop, firstEach) != rt::GraphTransaction::Refusal::None) {
         why = "the loop cannot be replaced by its repetitions";
         return false;
     }
@@ -1764,12 +1765,14 @@ LoopToEach loopToEachOf(
             made.refusedLoop = ref;
             made.construct   = std::move(construct);
             made.why         = std::move(why);
-            break;
+            return made;
         }
         plans.push_back(std::move(plan));
     }
     // The function's new version: the loops the judgment took are written as repetitions in
-    // place, and the rest stay LOOPs, which the caller refuses by name.
+    // place. A loop the edit cannot write abandons the whole attempt -- the session is destroyed
+    // without a commit, so no half-rewritten version is published and the function keeps the
+    // version it had -- and the caller refuses that loop by name.
     rt::GraphBuildSession session(context, program);
     rt::GraphTransaction &transaction = session.open(function);
     for (const LoopPlan &plan : plans) {
@@ -1778,11 +1781,10 @@ LoopToEach loopToEachOf(
             plan.general ? rewriteLoopPlaces(context, program, function, transaction, plan, why)
                          : rewriteLoop(context, program, function, transaction, plan, why);
         if (!written) {
-            // A loop the edit cannot write keeps its LOOP and is refused by name.
             made.refusedLoop = plan.loop;
             made.construct   = "a loop whose rounds cannot be written as a repetition";
             made.why         = why;
-            break;
+            return made;
         }
     }
     const rt::Program *committed = session.commit();

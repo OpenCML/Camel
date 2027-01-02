@@ -815,7 +815,7 @@ gc_node_ref_t emitCallThroughValue(
     if (place != kInvalidNodeRef) {
         const uint32_t displayName = draft.nodeName(place);
         GUARD(
-            transaction.replace(place, dispatch),
+            transaction.replace(place, dispatch) == GraphTransaction::Refusal::None,
             "the dispatch of a call through a value could not replace the call it was written into "
             "(a defect of the pass, not of the program).");
         // A region whose result is the call names it the way a reader does, and `replace` hands on

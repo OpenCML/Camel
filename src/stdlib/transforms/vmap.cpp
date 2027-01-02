@@ -876,9 +876,8 @@ class VmapHost final : public WalkHost {
             return true;
         }
         LoopToEach asked = loopToEachOf(st_.context, program, *graph);
-        if (asked.graph == nullptr) {
-            return true;
-        }
+        // A refused loop commits nothing and leaves no rewritten graph; the refusal is answered
+        // before the missing graph is read as "nothing to rewrite".
         if (asked.refusedLoop != rt::kInvalidNodeRef) {
             st_.stop.origin =
                 static_cast<camel::source::origin_id_t>(graph->nodeOrigin(asked.refusedLoop));
@@ -890,6 +889,9 @@ class VmapHost final : public WalkHost {
             noteRefusal(RefusalReading("vmap", graph->name(), RefusalCause::Loop)
                             .atConstruct(asked.construct));
             return false;
+        }
+        if (asked.graph == nullptr) {
+            return true;
         }
         st_.session.adopt(*asked.program.get());
         rewrittenCallees.push_back(std::move(asked));
@@ -2266,18 +2268,21 @@ class VmapHost final : public WalkHost {
 
   private:
     /// The graph a rule's right side calls (`rulesets.vmap::vmap_mul<float>`), for the batched
-    /// graph to name as its callee. The rule instance holds a program of its own, with that graph
-    /// in it; adopting the program into this build's program makes the graph one this program
-    /// holds, so the function value the batched graph carries names a graph the batched graph
-    /// records as a static reference (its program's table resolves the id). Without the adoption
-    /// the value points at a graph no program of the batched graph's program holds, its static
-    /// reference is left empty, and a transpose of the batched graph cannot read the callee's
-    /// code (`staticFunctionGraphOf`: `not-a-static-reference`; nested-transforms 2.5: a call's
-    /// callee is its static code).
+    /// graph to name as its callee. The graph is the one the call inside the right side's
+    /// answered function names (by its key, or by the identity a by-value call records), not the
+    /// first graph of that leaf name in the instance's program
+    /// (`split.cpp#calleeGraphOfRuleRightSide`). The rule instance holds a program of its own,
+    /// with that graph in it; adopting the program into this build's program makes the graph one
+    /// this program holds, so the function value the batched graph carries names a graph the
+    /// batched graph records as a static reference (its program's table resolves the id). Without
+    /// the adoption the value points at a graph no program of the batched graph's program holds,
+    /// its static reference is left empty, and a transpose of the batched graph cannot read the
+    /// callee's code (`staticFunctionGraphOf`: `not-a-static-reference`; nested-transforms 2.5: a
+    /// call's callee is its static code).
     rt::GCGraph *ruleCalleeOf(
         const camel::runtime::GenericRuleInstance &instance, const std::string &name,
         std::string &why) {
-        auto *callee = calleeGraphNamedOf(instance.program, name, &why);
+        auto *callee = calleeGraphOfRuleRightSide(instance, name, &why);
         if (callee != nullptr && instance.program != nullptr) {
             st_.session.adopt(*instance.program);
         }

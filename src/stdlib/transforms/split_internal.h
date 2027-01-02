@@ -14,6 +14,7 @@
 
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/rule_templates.h"
 #include "split.h"
 #include <functional>
 
@@ -256,8 +257,12 @@ const rt::GCGraph *calleeGraphOf(
 
 std::string graphLeafNameOf(const std::string &filed);
 
-rt::GCGraph *
-calleeGraphNamedOf(const rt::Program *program, const std::string &name, std::string *why = nullptr);
+/// The graph a rule's right side calls (`rulesets.vmap::vmap_mul<float>`), read from the call the
+/// right side makes: the key or the graph id its node records, resolved in the instance's
+/// program. `name` is the leaf name the caller asks for; the answer is the graph that call names,
+/// which a scan of the program's graphs by leaf name need not be.
+rt::GCGraph *calleeGraphOfRuleRightSide(
+    const rt::GenericRuleInstance &instance, const std::string &name, std::string *why = nullptr);
 
 /// Whether the `Bind` at `ref` is a lifted closure over moving captures: its code is a lifted graph
 /// (a graph with a lineage), and its context inputs are the captures. One criterion, asked by the

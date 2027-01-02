@@ -1052,11 +1052,15 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
             }
         }
     }
+    // An order edge is not read by the `EffectAfter` walk (`GraphDraft::dependenciesOf` leaves the
+    // order inputs out), so the one table stays true while the edges below are written.
+    std::vector<gc_node_ref_t> orderStations = armRoots;
+    orderStations.insert(orderStations.end(), branchOrderPreds.begin(), branchOrderPreds.end());
+    camel::runtime::EffectAfter orderAfter(draft, orderStations);
     for (gc_node_ref_t root : armRoots) {
         for (gc_node_ref_t pred : branchOrderPreds) {
-            if (draft.alive(root) && draft.alive(pred) &&
-                !camel::runtime::isComputedAfter(transaction, root, pred) &&
-                !camel::runtime::isComputedAfter(transaction, pred, root)) {
+            if (draft.alive(root) && draft.alive(pred) && !orderAfter.computedAfter(root, pred) &&
+                !orderAfter.computedAfter(pred, root)) {
                 (void)draft.appendOrderDependency(root, pred);
             }
         }
@@ -1119,17 +1123,20 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
             armEntries.push_back(n);
         }
     }
+    std::vector<gc_node_ref_t> entryStations = armEntries;
+    entryStations.insert(entryStations.end(), armEntryPreds.begin(), armEntryPreds.end());
+    camel::runtime::EffectAfter entryAfter(draft, entryStations);
     for (gc_node_ref_t root : armEntries) {
         if (!draft.alive(root) || removed(root)) {
             continue;
         }
         for (gc_node_ref_t pred : armEntryPreds) {
             if (pred == root || !draft.alive(pred) || removed(pred) || pred == pick ||
-                pred == join || inArmRegion(pred) ||
-                camel::runtime::isComputedAfter(transaction, pred, root)) {
+                pred == join || inArmRegion(pred) || entryAfter.computedAfter(pred, root)) {
                 continue;
             }
             camel::runtime::appendWait(transaction, pred, root);
+            entryAfter.reset();
         }
     }
 
@@ -1443,6 +1450,9 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
     const auto *stoodHeader = stood == kInvalidNodeRef ? nullptr : draft.header(stood);
     if (stoodHeader != nullptr && stoodHeader->kind != GCNodeKind::Data &&
         stoodHeader->kind != GCNodeKind::Port) {
+        std::vector<gc_node_ref_t> placeStations = branchOrdered;
+        placeStations.push_back(stood);
+        camel::runtime::EffectAfter placeAfter(draft, placeStations);
         for (gc_node_ref_t user : branchOrdered) {
             if (!draft.alive(user) || removed(user) || user == stood) {
                 continue;
@@ -1450,11 +1460,11 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
             // Only between two nodes that are neither ahead of the other: a statement the place
             // already runs after needs nothing, and one the place runs after would close a cycle of
             // inputs.
-            if (camel::runtime::isComputedAfter(transaction, user, stood) ||
-                camel::runtime::isComputedAfter(transaction, stood, user)) {
+            if (placeAfter.computedAfter(user, stood) || placeAfter.computedAfter(stood, user)) {
                 continue;
             }
             camel::runtime::appendWait(transaction, stood, user);
+            placeAfter.reset();
         }
     }
     // An effect among those reads that only the dropped arm used runs where the branch stood,
@@ -1527,17 +1537,21 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
                 targets.push_back(result);
             }
         }
+        std::vector<gc_node_ref_t> effectStations = lost;
+        effectStations.insert(effectStations.end(), targets.begin(), targets.end());
+        camel::runtime::EffectAfter effectAfter(draft, effectStations);
         for (gc_node_ref_t source : lost) {
             for (gc_node_ref_t target : targets) {
                 // The wait is written only between two nodes that are neither ahead of the other.
                 // A place that reads the effect already runs after it -- it is the effect's own
                 // argument, a gate the effect passes on, or the code the effect calls -- so there
                 // is nothing to order there, and writing the edge would close a cycle of inputs.
-                if (camel::runtime::isComputedAfter(transaction, target, source) ||
-                    camel::runtime::isComputedAfter(transaction, source, target)) {
+                if (effectAfter.computedAfter(target, source) ||
+                    effectAfter.computedAfter(source, target)) {
                     continue;
                 }
                 camel::runtime::appendWait(transaction, source, target);
+                effectAfter.reset();
             }
         }
     }

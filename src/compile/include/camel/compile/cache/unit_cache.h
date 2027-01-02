@@ -477,6 +477,11 @@ struct UnitCacheReading {
     /// takes the record's facts before its imports are known compares the field with the closure
     /// rows the record carries.
     std::string importsKey;
+    /// The header's `digest` field as the container states it: the sha256 of the source the record
+    /// and the body were written from, or `-` when the header names none. A reader that is about to
+    /// read a row's declaration from the unit's source compares the source text with this digest,
+    /// so a record written from another source is not taken as this source's record.
+    std::string sourceDigest;
     /// For a hit: how many of the unit's declaration rows were rebuilt from the record's catalogue
     /// rows, and how many rows the record lists (`decls=K/M`). A unit declared from its record's
     /// rows rebuilds all of them before its source is read; a unit declared from its source

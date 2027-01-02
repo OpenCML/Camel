@@ -170,6 +170,7 @@ std::size_t installAll() {
     camelRegisterPass_testSaturateKernel();
     camelRegisterPass_throwBadAllocKernel();
     camelRegisterPass_treeReparentGuardKernel();
+    camelRegisterPass_txnRefusalKernel();
     camelRegisterPass_undoSelfCheckKernel();
     camelRegisterPass_unitGraphsPairKernel();
     camelRegisterPass_valueRetypeTwiceKernel();

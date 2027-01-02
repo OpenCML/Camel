@@ -666,23 +666,18 @@ class Builder : public std::enable_shared_from_this<Builder> {
         const std::function<void()> &clearCheck,
         const std::function<std::shared_ptr<camel::compile::detail::DeclarationCheck>(
             std::unique_ptr<camel::compile::gct::Tree>)> &evaluationCheck);
-    /// The imports a record names, compiled to their declarations and checked against the closure
-    /// the record states, their bindings noted on the module in the order they were written.
-    /// `declareUnitFromCatalogueFacts` takes the record's imports this way. False leaves the
-    /// module to the source path.
-    bool adoptCatalogueImports(
-        const camel::core::module::module_ptr_t &module,
-        const camel::compile::cache::UnitRecord &record);
-    /// The first half of `adoptCatalogueImports`: the imports are compiled to their declarations
-    /// and the closure the record states is checked against the records they carry, nothing is
-    /// noted on the module. A unit whose facts are read before its record is taken compiles its
-    /// imports with this, so a record the read then declines leaves the module's import bindings
-    /// to the path that takes it.
+    /// The imports the record names are compiled to their declarations and the closure the record
+    /// states is checked against the records they carry, nothing noted on the module: a unit whose
+    /// facts are read before its record is taken compiles its imports with this, so a record the
+    /// read then declines leaves the module's import bindings to the path that takes it. False
+    /// leaves the module to the source path.
     bool prepareCatalogueImports(
         const camel::core::module::module_ptr_t &module,
         const camel::compile::cache::UnitRecord &record);
-    /// The second half of `adoptCatalogueImports`: the record's import statements are replayed on
-    /// the module in the order they were written, the bindings the construction tree would note.
+    /// The record's import statements are replayed on the module in the order they were written,
+    /// the bindings the construction tree would note. The imports were compiled by
+    /// `prepareCatalogueImports`; a read of a module's interface is not an import and notes only
+    /// the read.
     bool noteCatalogueImports(
         const camel::core::module::module_ptr_t &module,
         const camel::compile::cache::UnitRecord &record);
@@ -7032,6 +7027,15 @@ class Builder : public std::enable_shared_from_this<Builder> {
     bool recordBad(
         camel::core::module::Module &module,
         const camel::compile::cache::UnitCacheReading &reading);
+    /// Drops the record a unit is declared from when a read of it fails after the record was
+    /// taken: the check the facts read makes before it declares anything has compared the record's
+    /// rows and source digest with the unit's source, so a row that does not read back at a lookup
+    /// or at an evaluation is a defect of the record reader, not of the source. A debug build
+    /// asserts; both builds count the miss and the decline, name the failure in the log, forget
+    /// the container and its image, and leave the record no longer a hit, so the next run compiles
+    /// the unit from its source.
+    void dropCatalogueRecord(
+        const camel::core::module::Module &module, const char *stage, const std::string &detail);
     EffectAnalysis &effects() {
         // The analysis of the import-graph component the builder stands in. A builder that
         // stands in a unit without one keeps the analysis that reads only the published tables,

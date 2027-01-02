@@ -233,18 +233,19 @@ func sgd_tree::<P, G>(p: P, g: G, rate: float) {
 // One leaf of `sgd`. A number is updated in double and rounded once on the store, as the native
 // leaf does (`floatSlot`); a tensor leaf is updated at the element type its type writes, with the
 // rate rounded to it first, which is the arithmetic the native loop does (`pp[i] - float(lr) *
-// pg[i]` for an f32 leaf, `pp[i] - lr * pg[i]` for an f64 one). A tensor leaf of any other rank
-// takes the same per-element-type writing through `sgd_value_leaf`, because the element type, not
-// the rank, is what decides it; a leaf of another element type is not converted, because a `float`
-// rate does not widen a tensor (`floatTensor` in the native path converted both the parameter and
-// the gradient to f32 first, which narrowed an f64 value; design principles 8.4: the element type
-// is exact).
+// pg[i]` for an f32 leaf, `pp[i] - lr * pg[i]` for an f64 one). The tensor arms name any rank with
+// `[...]`, so a tensor leaf keeps a fixed shape instead of falling through to the open-rank helper;
+// a tensor leaf of another element type takes the same per-element-type writing through
+// `sgd_value_leaf`, because the element type, not the rank, is what decides it; a leaf of another
+// element type is not converted, because a `float` rate does not widen a tensor (`floatTensor` in
+// the native path converted both the parameter and the gradient to f32 first, which narrowed an
+// f64 value; design principles 8.4: the element type is exact).
 func sgd_leaf::<P, G>(p: P, g: G, rate: float) {
     return match type P {
         case f32 => f32(float(p) - rate * float(g))
         case float => p - rate * g
-        case f32[?] => p - f32(rate) * g
-        case f64[?] => p - rate * g
+        case f32[...] => p - f32(rate) * g
+        case f64[...] => p - rate * g
         case _ => sgd_value_leaf(p, g, rate)
     }
 }
@@ -293,14 +294,15 @@ func decay_tree::<P>(p: P, rate_decay: float) {
 // element type its type writes, because the rate is a `float` and a `float` does not widen a
 // tensor, and the factors are rounded to the leaf's element type as the native kernel rounds its
 // rate (design principles 8.4). A number written as f32 is computed in double and rounded once, like
-// every other f32 number here, and a tensor leaf of any other rank takes the same per-element-type
-// writing through `decay_value_leaf`, because the element type, not the rank, is what decides it.
+// every other f32 number here. The tensor arms name any rank with `[...]`, so a tensor leaf keeps a
+// fixed shape; a tensor leaf of another element type takes the same per-element-type writing
+// through `decay_value_leaf`, because the element type, not the rank, is what decides it.
 func decay_leaf::<L>(x: L, rate_decay: float) {
     return match type L {
         case f32 => f32(float(x) * (1.0 - rate_decay))
         case float => x * (1.0 - rate_decay)
-        case f32[?] => x * f32(1.0 - rate_decay)
-        case f64[?] => x * (1.0 - rate_decay)
+        case f32[...] => x * f32(1.0 - rate_decay)
+        case f64[...] => x * (1.0 - rate_decay)
         case _ => decay_value_leaf(x, rate_decay)
     }
 }
@@ -325,15 +327,15 @@ func adam_tree::<P, G, M, V>(p: P, g: G, m: M, v: V, c: Rates) {
 // One leaf of `adam`, as a triple of the new parameter and the two new moments. A number is
 // updated in double and stored once into its own type; a tensor leaf keeps the element type its
 // type writes, which is the element type of every value of that leaf and of its two moments: an f64
-// leaf stays f64, and an f32 leaf keeps f32, computed in double and stored once. A tensor leaf the
-// two written cases above do not name (another rank, another floating element type) takes the same
-// per-element-type writing through `adam_value_leaf`.
+// leaf stays f64, and an f32 leaf keeps f32, computed in double and stored once. The tensor arms
+// name any rank with `[...]`, so a fixed shape is kept; a tensor leaf of another floating element
+// type takes the same per-element-type writing through `adam_value_leaf`.
 func adam_leaf::<P, G, M, V>(p: P, g: G, m: M, v: V, c: Rates) {
     return match type P {
         case f32 => narrow_numbers(adam_number(float(p), float(g), float(m), float(v), c))
         case float => adam_number(p, g, m, v, c)
-        case f32[?] => narrow_tensors(adam_wide(p, g, m, v, c))
-        case f64[?] => adam_wide(p, g, m, v, c)
+        case f32[...] => narrow_tensors(adam_wide(p, g, m, v, c))
+        case f64[...] => adam_wide(p, g, m, v, c)
         case _ => adam_value_leaf(p, g, m, v, c)
     }
 }

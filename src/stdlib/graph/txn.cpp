@@ -359,7 +359,6 @@ slot_t replaceKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *from            = norm.get<Handle *>(0);
     const auto *to              = norm.get<Handle *>(1);
     auto [transaction, fromRef] = draftOf(from, "graph.replace");
-    auto &draft                 = transaction.edit();
     // A saturation's block gives the root's new writing as the block's value; replacing a node
     // rewires its readers and erases it, which is no operation a saturated block writes (README
     // 16.2: the non-root readers a replace rewires are the row this refuses).
@@ -371,45 +370,35 @@ slot_t replaceKernel(ArgsView &, ArgsView &norm, Context &) {
     // refused with the rest.
     const bool sameGraph  = to->graph() == from->graph();
     const bool knownOwner = to->transaction() == from->transaction();
-    if (!sameGraph || !knownOwner || !draft.alive(to->index())) {
+    if (!sameGraph || !knownOwner) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             "graph.replace",
             "the replacement is not a node of the same graph");
     }
-    const auto toRef = to->index();
-    if (fromRef == toRef || camel::runtime::reaches(transaction, fromRef, toRef)) {
+    // The graph's questions about the edit -- a live node, not itself or its dependent, the anchor,
+    // the reads -- are the transaction's `replace`, asked once there; what is left here is the
+    // handle's own question (same graph, same transaction) and the reason's words.
+    switch (transaction.replace(fromRef, to->index())) {
+    case camel::runtime::GraphTransaction::Refusal::None:
+        break;
+    case camel::runtime::GraphTransaction::Refusal::NotANode:
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.replace",
+            "the node or the replacement is not a node of this graph");
+    case camel::runtime::GraphTransaction::Refusal::ItsDependent:
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             "graph.replace",
             "the replacement is the node itself or is computed from it");
-    }
-    // A node the graph anchors is not deleted by a replacement: which node the graph hands out is a
-    // read of the node it hands out, so a replacement re-points that read and leaves both nodes in
-    // the graph -- `replace(exit(d)!, v)` changes what the function gives without taking the exit
-    // away, and a value that was the result before is still a node of the graph. A value node that
-    // is the exit hands on itself; an exit GATE hands on its first normal input (the ones after it
-    // are the region's reads). Deleting an anchor is a different question and stays refused;
-    // `erase` asks it (`isReplaceable`).
-    if (!camel::runtime::isReplaceable(transaction, fromRef)) {
-        const camel::runtime::DraftNodeHeader *const anchor = draft.header(fromRef);
-        const bool handsOne = anchor == nullptr || anchor->kind != GCNodeKind::Gate ||
-                              !draft.normInputsOf(fromRef).empty();
-        if (!handsOne) {
-            err::throwRuntimeFault(
-                err::RuntimeDiag::InvalidArgument,
-                "graph.replace",
-                "the node anchors its graph and hands out no one value to point at another node");
-        }
-    }
-    // A named edit of the table (docs/design/evaluation/effect-facts.cn.md 4), whose answer to the
-    // effect and the order checks is a theorem about `replace` itself: the transaction makes the
-    // edit and records it as one named edit (`GraphDraft::NamedEdit`).
-    if (!transaction.replace(fromRef, toRef)) {
+    case camel::runtime::GraphTransaction::Refusal::Anchored:
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             "graph.replace",
-            "the replacement is the node itself or is computed from it");
+            "the node anchors its graph and hands out no one value to point at another node");
+    case camel::runtime::GraphTransaction::Refusal::Read:
+        break; // `replace` never refuses for a read: the replacement takes the reads.
     }
     return NullSlot;
 }
@@ -667,27 +656,29 @@ slot_t mergeAttributesKernel(ArgsView &, ArgsView &norm, Context &) {
 /// Removes a node nothing reads the value of.
 slot_t eraseKernel(ArgsView &, ArgsView &norm, Context &) {
     auto [transaction, ref] = draftOf(norm.get<Handle *>(0), "graph.erase");
-    auto &draft             = transaction.edit();
     refuseInSaturateAction(norm.get<Handle *>(0), "graph.erase", "erase");
-    if (!camel::runtime::isReplaceable(transaction, ref)) {
+    // The graph's questions about the edit -- a live node, the anchor, the reads -- are the
+    // transaction's `erase`, asked once there; what is left here is the reason's words.
+    switch (transaction.erase(ref)) {
+    case camel::runtime::GraphTransaction::Refusal::None:
+        break;
+    case camel::runtime::GraphTransaction::Refusal::NotANode:
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.erase",
+            "the node was removed");
+    case camel::runtime::GraphTransaction::Refusal::Anchored:
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             "graph.erase",
             "the node anchors its graph (an exit, an output, a return or the end of a branch arm)");
-    }
-    if (!draft.normUsersOf(ref).empty() || !draft.withUsersOf(ref).empty()) {
+    case camel::runtime::GraphTransaction::Refusal::Read:
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             "graph.erase",
             "the value of the node is still read");
-    }
-    // A named edit: what `erase` re-sequences is the erase's, not a low-level change of the graph.
-    // The transaction makes the edit and records it as one named edit.
-    if (!transaction.erase(ref)) {
-        err::throwRuntimeFault(
-            err::RuntimeDiag::InvalidArgument,
-            "graph.erase",
-            "the node cannot be taken out of the graph");
+    case camel::runtime::GraphTransaction::Refusal::ItsDependent:
+        break; // `erase` never refuses for a dependency: it has no replacement to depend on it.
     }
     return NullSlot;
 }

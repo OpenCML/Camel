@@ -1,0 +1,17 @@
+id = "runtime.txn_refusal"
+order = 1027
+tier = "fast"
+tags = ["feat", "runtime", "graph", "draft", "transaction", "witness"]
+desc = "What a refused `pick`, `loop` or `each` leaves -- nothing, the draft at the place it was handed -- what `pick`'s close hook says about the pick's type and its arm results (and that a hook answering nothing, or results that are not live nodes of the arm regions, refuses the whole pick and leaves nothing), and the reason `replace` and `erase` hand back: the graph's questions about an edit are asked once, in the transaction."
+# `test::txn_refusal` builds the graphs itself and asks the interface: no program's own shape reaches
+# a pick whose arm refuses after writing, and no program can see the nodes a refusal took away.
+[[tests]]
+name = "runtime.txn_refusal.a_refused_construction_leaves_nothing"
+desc = "A pick whose second arm writes and then refuses leaves no live node and no live region; the same for a loop's round and an each's round, and the same construction accepted afterwards is the control. A pick's close hook moves the arm results into nodes it writes in the arm regions and answers the pick's type; a hook answering no type, or results not of their arm region, refuses the whole pick and leaves nothing. replace and erase answer the reason that refused: the replacement is the node itself or computed from it, the node is read, the node anchors the graph, a node that is gone -- and replacing an anchor value is made and leaves the anchor alive under its new name."
+kind = "behavior"
+case = "../../../cases/runtime/txn_refusal/refusals_leave_nothing.cml"
+args = ["${case}", "test::txn_refusal"]
+expect_exit = 0
+expect_stdout_matches = ['\[TXN_REFUSAL\] pick_refusal_nothing_left=1', '\[TXN_REFUSAL\] pick_after_refusal=1', '\[TXN_REFUSAL\] loop_refusal_nothing_left=1', '\[TXN_REFUSAL\] loop_after_refusal=1', '\[TXN_REFUSAL\] each_refusal_nothing_left=1', '\[TXN_REFUSAL\] each_after_refusal=1', '\[TXN_REFUSAL\] pick_close_results=1', '\[TXN_REFUSAL\] pick_close_refusal_nothing_left=1', '\[TXN_REFUSAL\] pick_close_wrong_region_nothing_left=1', '\[TXN_REFUSAL\] pick_close_invalid_result_nothing_left=1', '\[TXN_REFUSAL\] edit_reasons=1', '\[TXN_REFUSAL\] anchor_rules=1', '\[TXN_REFUSAL\] ok']
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

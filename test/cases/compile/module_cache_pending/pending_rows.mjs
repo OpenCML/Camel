@@ -11,6 +11,11 @@
  * program of a pass (`std::opt` builds `rules` as a program of its own) declares the same unit
  * again from its tree, and must run.
  *
+ * A record whose rows no longer read back from the source (a row's text hash or span changed, or
+ * the container's source digest another source's, or the source unreadable) is not taken at all:
+ * the unit is compiled from its source, the run is the cold run's character for character, the
+ * miss names the item, and the container is written again as the clean record.
+ *
  * Run with `node test/cases/compile/module_cache_pending/pending_rows.mjs`. It needs an install (this
  * tree's `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine
  * that never built the tree has measured nothing and a check that answers nothing must not read
@@ -154,6 +159,68 @@ function declarationsVersionOfUnit(dir, unit) {
     return at < 0 ? null : bytes.readUInt32LE(at + 8)
 }
 
+/** Patches one declaration row's text in place, same length: the container header and the record's
+ * fingerprints stay as the run wrote them, and only the row's own fields differ. */
+function patchRowInPlace(file, edit) {
+    const bytes = fs.readFileSync(file)
+    const container = readContainer(bytes)
+    const rowsText = parseRecord(container.record).declaredInterface
+    const before = rowsText.toString('latin1')
+    const after = edit(before)
+    if (after === before) throw new Error('the patch changed no row text')
+    if (after.length !== before.length) throw new Error('the patch changed the rows text length')
+    const at = bytes.indexOf(rowsText, container.recordStart)
+    if (at < 0) throw new Error('the record does not hold the declared interface bytes')
+    bytes.write(after, at, 'latin1')
+    fs.writeFileSync(file, bytes)
+}
+
+/** The row of `name` with its `field` hash text changed in its last character. */
+function flipHashField(text, name, field) {
+    const rowAt = text.indexOf(`decl names=${name} `)
+    if (rowAt < 0) throw new Error(`the rows have no row for ${name}`)
+    const at = text.indexOf(` ${field}=`, rowAt)
+    if (at < 0) throw new Error(`the row for ${name} has no ${field} field`)
+    const start = at + 1 + field.length + 1
+    const space = text.indexOf(' ', start)
+    const end = space < 0 ? text.length : space
+    const value = text.slice(start, end)
+    const last = value[value.length - 1]
+    const next = value.slice(0, -1) + (last === '0' ? '1' : '0')
+    return text.slice(0, start) + next + text.slice(start + value.length)
+}
+
+/** The row of `name` with its span made a place no text has (its end before its start), the same
+ * number of digits: every numeric field around it stays what the run wrote. */
+function bendSpan(text, name) {
+    const rowAt = text.indexOf(`decl names=${name} `)
+    if (rowAt < 0) throw new Error(`the rows have no row for ${name}`)
+    const at = text.indexOf(' span=', rowAt)
+    if (at < 0) throw new Error(`the row for ${name} has no span field`)
+    const start = at + 1 + 'span'.length + 1
+    const space = text.indexOf(' ', start)
+    const end = space < 0 ? text.length : space
+    const span = text.slice(start, end)
+    const digits = span.replace(':', '').length
+    if (digits < 2) throw new Error(`the span of ${name} is too short to bend: ${span}`)
+    const bent = `${'9'.repeat(digits - 1)}:9`
+    if (bent.length !== span.length) throw new Error(`the bent span of ${name} changed its length`)
+    return text.slice(0, start) + bent + text.slice(end)
+}
+
+/** The container bytes with the header field `name` changed by `change`, same length. */
+function patchHeaderField(bytes, name, change) {
+    const at = bytes.indexOf(Buffer.from(`\n${name} `, 'latin1'))
+    if (at < 0) throw new Error(`the container header has no ${name} field`)
+    const valueAt = at + 1 + name.length + 1
+    const valueEnd = bytes.indexOf(0x0a, valueAt)
+    const value = bytes.subarray(valueAt, valueEnd).toString('latin1')
+    const next = change(value)
+    if (next.length !== value.length) throw new Error(`the change of ${name} changed its length`)
+    bytes.write(next, valueAt, 'latin1')
+    return bytes
+}
+
 // A module a writer of Camel writes: a type with a parameter and two generic functions. Its
 // declaration rows state no facts -- a type with parameters and a generic function are read from
 // their text -- so the record declares the module without them and a lookup reads them.
@@ -274,35 +341,163 @@ check(
     `cold ${JSON.stringify(rows)}, warm ${JSON.stringify(recordAfterWarm)}`
 )
 
-// The pending rows' source unreadable: the file still stands with the size and time the record
-// was keyed under, so the record is still read as a hit; the names its rows leave to the source
-// cannot be read back. The lookup of `Pair` is answered from the declaration the record gave,
-// which holds no such name: the read is a miss of the pending stage, counted and logged, and the
-// lookup fails.
 const shapesFile = path.join(dir, 'shapes.cml')
+const shapesContainer = path.join(dir, '__cmc__', 'shapes.cmc')
+const recordedContainer = fs.readFileSync(shapesContainer)
+// The pending rows' source unreadable: the file still stands with the size and time the record
+// was keyed under, so the keys agree and the record is a candidate for the declaration; the rows
+// it leaves to the source cannot be checked against that source. The record is not taken at all:
+// the unit is compiled from its source, which cannot be read either, so the run is the one a
+// build with no record and the same unreadable source makes. The miss and the decline are
+// counted as a bad record, the line names what did not read, and the container is left as found.
 const undoRead = denyRead(shapesFile)
 if (undoRead !== null) {
-    const gone = runIn(dir, ['-vv', '--time-phases'])
+    const goneColdDir = path.join(work, 'pending-gone')
+    writeFiles(goneColdDir, { shapes: LIB, main: MAIN })
+    const undoGoneCold = denyRead(path.join(goneColdDir, 'shapes.cml'))
+    const goneCold = undoGoneCold === null ? null : runIn(goneColdDir)
+    if (undoGoneCold !== null) undoGoneCold()
+    const gonePlain = runIn(dir)
+    const goneTrace = runIn(dir, ['-vv', '--time-phases'])
+    const goneCounters = reportOf(goneTrace.stderr)?.counters ?? {}
     undoRead()
-    const goneCounters = reportOf(gone.stderr)?.counters ?? {}
-    const gonePicked = String(gone.stderr)
+    const goneBack = runIn(dir, ['--time-phases'])
+    const goneBackCounters = reportOf(goneBack.stderr)?.counters ?? {}
+    const gonePicked = String(goneTrace.stderr)
         .split('\n')
-        .filter((line) => !line.startsWith('{"schema"') && /shapes|Pair|keeps|error\[|decls=/.test(line))
-        .slice(-14)
+        .filter(
+            (line) =>
+                !line.startsWith('{"schema"') &&
+                /shapes|badrecord|source|error\[|decls=/.test(line)
+        )
+        .slice(-10)
         .join(' | ')
         .slice(0, 900)
+    // The two directories name different paths in the diagnostics: the runs are compared with the
+    // cold run's own directory put to the warm run's.
+    const asWarmDir = (text) => String(text).split(goneColdDir).join(dir)
     check(
-        'a pending read whose source is unreadable is a miss: the miss is counted, the reason logged, and the lookup has no declaration to answer it',
-        gone.status !== 0 &&
-            gone.stdout === '' &&
-            (goneCounters['cache.miss.pending.source-context'] ?? 0) >= 1 &&
-            String(gone.stderr).includes("keeps its record's declaration") &&
-            String(gone.stderr).includes("the pending rows read for 'Pair' do not read back") &&
-            String(gone.stderr).includes("the unit's source file cannot be read") &&
-            String(gone.stderr).includes("Module 'shapes' is declared from the 0 fact row(s)") &&
-            String(gone.stderr).includes("error[SemanticDiag::UnresolvedTypeReference]: Unresolved type reference: 'Pair'") &&
+        'a record whose rows cannot be checked against the unreadable source is not taken: the run is the cold run of the same unreadable source, character for character',
+        goneCold !== null &&
+            goneCold.status !== 0 &&
+            gonePlain.status === goneCold.status &&
+            asWarmDir(gonePlain.stdout) === asWarmDir(goneCold.stdout) &&
+            asWarmDir(gonePlain.stderr) === asWarmDir(goneCold.stderr),
+        `cold exit ${goneCold?.status} ${JSON.stringify(String(goneCold?.stderr)).slice(0, 400)}, warm exit ${gonePlain.status} ${JSON.stringify(String(gonePlain.stderr)).slice(0, 400)}`
+    )
+    check(
+        'the failed run counts the record as a bad record, names what did not read, and leaves its container as it found it',
+        (goneCounters['cache.miss.read.badrecord'] ?? 0) >= 1 &&
+            (goneCounters['cache.source.badrecord'] ?? 0) >= 1 &&
+            String(goneTrace.stderr).includes(
+                "Module 'shapes' is not declared from its record: the record does not read back: the unit's source cannot be read: the unit's source file cannot be read."
+            ) &&
+            Buffer.compare(fs.readFileSync(shapesContainer), recordedContainer) === 0 &&
             JSON.stringify(rowsOfUnit(dir, 'shapes')) === JSON.stringify(rows),
-        `exit ${gone.status}, stdout ${JSON.stringify(gone.stdout)}, counters ${JSON.stringify(Object.fromEntries(Object.entries(goneCounters).filter(([key]) => key.startsWith('cache.'))))}, rows same ${JSON.stringify(rowsOfUnit(dir, 'shapes')) === JSON.stringify(rows)}, lines ${JSON.stringify(gonePicked)}`
+        `counters ${JSON.stringify(Object.fromEntries(Object.entries(goneCounters).filter(([key]) => key.startsWith('cache.'))))}, rows same ${JSON.stringify(rowsOfUnit(dir, 'shapes')) === JSON.stringify(rows)}, lines ${JSON.stringify(gonePicked)}`
+    )
+    check(
+        'once the source reads again the record is taken: no bad record and no row of the unit opened',
+        goneBack.status === 0 &&
+            goneBack.stdout === '2\n' &&
+            (goneBackCounters['cache.miss.read.badrecord'] ?? 0) === 0 &&
+            (goneBackCounters['cache.source.badrecord'] ?? 0) === 0 &&
+            String(goneBack.stderr).includes(`shapes (decls=0/${rows === null ? 3 : rows.length})`) &&
+            (phaseRowsOf(goneBack.stderr, 'parse', 'shapes') ?? []).length === 0,
+        `exit ${goneBack.status}, stdout ${JSON.stringify(goneBack.stdout)}, counters ${JSON.stringify(Object.fromEntries(Object.entries(goneBackCounters).filter(([key]) => key.startsWith('cache.'))))}, stderr ${JSON.stringify(String(goneBack.stderr)).slice(-500)}`
+    )
+}
+
+// A record whose rows no longer read back from the source the unit still holds: the record is
+// not taken at all, and the unit is compiled from its source, so the run prints what a cold
+// compile prints, character for character, and the container written again is the clean one.
+// The plain run is the result; the traced run names the item, counts the miss, and its record is
+// then taken again by the run after it.
+const plainDir = path.join(work, 'pending-plain')
+writeFiles(plainDir, { shapes: LIB, main: MAIN })
+const plainCold = runIn(plainDir)
+const corruptions = [
+    {
+        name: 'a pending declaration row whose text hash is not its span\'s',
+        patch: () => patchRowInPlace(shapesContainer, (text) => flipHashField(text, 'first', 'text')),
+        said: 'a pending declaration row does not read back: hash:',
+    },
+    {
+        name: 'a pending declaration row whose span is not a place in the source',
+        patch: () => patchRowInPlace(shapesContainer, (text) => bendSpan(text, 'Pair')),
+        said: 'a pending declaration row does not read back: span:',
+    },
+    {
+        name: 'a container whose source content digest is not the source\'s',
+        patch: () =>
+            fs.writeFileSync(
+                shapesContainer,
+                patchHeaderField(fs.readFileSync(shapesContainer), 'digest', (value) =>
+                    `${value.slice(0, -1)}${value.endsWith('0') ? '1' : '0'}`
+                )
+            ),
+        said: 'the source content digest is not the one the record was written from',
+    },
+]
+for (const corruption of corruptions) {
+    let patched = false
+    let problem = ''
+    try {
+        corruption.patch()
+        patched = true
+    } catch (error) {
+        problem = String(error)
+    }
+    const plain = patched ? runIn(dir) : null
+    const plainSame =
+        plain !== null &&
+        plain.status === plainCold.status &&
+        plain.stdout === plainCold.stdout &&
+        String(plain.stderr) === String(plainCold.stderr)
+    const plainDetail = `patch ${problem}, cold exit ${plainCold.status} ${JSON.stringify(plainCold.stdout)} ${JSON.stringify(String(plainCold.stderr)).slice(0, 300)}, warm exit ${plain?.status} ${JSON.stringify(plain?.stdout)} ${JSON.stringify(String(plain?.stderr)).slice(0, 300)}`
+    const rewritten = plain === null ? null : fs.readFileSync(shapesContainer)
+    try {
+        if (patched) corruption.patch()
+    } catch (error) {
+        problem = String(error)
+    }
+    const traced = patched ? runIn(dir, ['-vv', '--time-phases']) : null
+    const tracedCounters = reportOf(traced?.stderr ?? '')?.counters ?? {}
+    const rewrittenAfter = traced === null ? null : fs.readFileSync(shapesContainer)
+    const again = traced === null ? null : runIn(dir, ['--time-phases'])
+    const againCounters = reportOf(again?.stderr ?? '')?.counters ?? {}
+    const line =
+        "Module 'shapes' is not declared from its record: the record does not read back: " +
+        corruption.said
+    check(
+        `${corruption.name}: the record is not taken, and the warm run is the cold run, character for character`,
+        patched && plainSame,
+        plainDetail
+    )
+    check(
+        `${corruption.name}: the miss is counted and names the item, and the container is written again as the clean record`,
+        patched &&
+            traced !== null &&
+            traced.status === 0 &&
+            traced.stdout === '2\n' &&
+            (tracedCounters['cache.miss.read.badrecord'] ?? 0) >= 1 &&
+            (tracedCounters['cache.source.badrecord'] ?? 0) >= 1 &&
+            String(traced.stderr).includes(line) &&
+            rewritten !== null &&
+            Buffer.compare(rewritten, recordedContainer) === 0 &&
+            rewrittenAfter !== null &&
+            Buffer.compare(rewrittenAfter, recordedContainer) === 0,
+        `patch ${problem}, exit ${traced?.status}, stdout ${JSON.stringify(traced?.stdout)}, counters ${JSON.stringify(Object.fromEntries(Object.entries(tracedCounters).filter(([key]) => key.startsWith('cache.'))))}, same ${rewritten !== null && Buffer.compare(rewritten, recordedContainer) === 0}/${rewrittenAfter !== null && Buffer.compare(rewrittenAfter, recordedContainer) === 0}, stderr ${JSON.stringify(String(traced?.stderr)).slice(-700)}`
+    )
+    check(
+        `${corruption.name}: the run after it takes the rewritten record with no bad record`,
+        patched &&
+            again !== null &&
+            again.status === 0 &&
+            again.stdout === '2\n' &&
+            (againCounters['cache.miss.read.badrecord'] ?? 0) === 0 &&
+            (againCounters['cache.source.badrecord'] ?? 0) === 0,
+        `exit ${again?.status}, stdout ${JSON.stringify(again?.stdout)}, counters ${JSON.stringify(Object.fromEntries(Object.entries(againCounters).filter(([key]) => key.startsWith('cache.'))))}`
     )
 }
 

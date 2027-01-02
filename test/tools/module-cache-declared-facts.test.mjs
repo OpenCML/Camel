@@ -910,6 +910,60 @@ check(
         : `cold ${operatorCase.cold.status}, patch ${operatorCase.problem}, warm exit ${operatorCase.warm.status}, stdout ${JSON.stringify(operatorCase.warm.stdout)}, rows ${JSON.stringify(cacheRowsOf(operatorCase.warm.stderr, 'graph'))}, counters ${JSON.stringify(reportOf(operatorCase.warm.stderr)?.counters)}, log ${JSON.stringify(String(operatorCase.warm.stderr).slice(-1100))}, again exit ${operatorCase.again.status}, rows ${JSON.stringify(cacheRowsOf(operatorCase.again.stderr, 'graph'))}, parse ${JSON.stringify(phaseRowsOf(operatorCase.again.stderr, 'parse', 'graph'))}, counters ${JSON.stringify(reportOf(operatorCase.again.stderr)?.counters)}`
 )
 
+// A fact function row whose text hash is not the hash its span gives: the row's `text=` field is
+// changed in place, the row text and the fingerprints stay as the run wrote them. The record is a
+// bad record for both reads, the reason names the function row and the hash, the unit compiles
+// from its source, and the run after the rewrite is a hit.
+const functionRowDir = path.join(work, 'function-row-hash')
+const functionRowCase = corruptRecord(
+    functionRowDir,
+    { lib: LIB, main: MAIN },
+    (dir) => {
+        patchRowsInPlace(path.join(dir, '__cmc__', 'lib.cmc'), (text) => {
+            const rowAt = text.indexOf('decl names=twice ')
+            if (rowAt < 0) throw new Error('the rows have no row for twice')
+            const at = text.indexOf(' text=', rowAt)
+            if (at < 0) throw new Error('the row for twice has no text field')
+            const start = at + ' text='.length
+            const space = text.indexOf(' ', start)
+            const end = space < 0 ? text.length : space
+            const value = text.slice(start, end)
+            if (!/^[0-9a-f]+$/.test(value)) {
+                throw new Error(`the text field of twice is not a hash: ${value}`)
+            }
+            const changed = value.slice(0, -1) + (value.endsWith('0') ? '1' : '0')
+            return text.slice(0, start) + changed + text.slice(end)
+        })
+    }
+)
+check(
+    'a record whose fact function row no longer reads back at its source is a bad record, missing both reads once, and the rewritten record is a hit',
+    functionRowCase.cold.status === 0 &&
+        functionRowCase.cold.stdout === '42\n' &&
+        functionRowCase.patched &&
+        functionRowCase.warm !== null &&
+        functionRowCase.again !== null &&
+        functionRowCase.warm.status === 0 &&
+        functionRowCase.warm.stdout === '42\n' &&
+        badRecordRun(
+            functionRowCase.warm.stderr,
+            'lib',
+            "a fact function row does not read back: hash: a row's text hash is not the one its span gives"
+        ) &&
+        String(functionRowCase.warm.stderr).includes(
+            "Module 'lib' is not declared from its record: the record does not read back: a fact function row does not read back: hash: a row's text hash is not the one its span gives."
+        ) &&
+        (reportOf(functionRowCase.warm.stderr)?.counters?.['cache.miss.read.badrecord'] ?? 0) === 1 &&
+        (reportOf(functionRowCase.warm.stderr)?.counters?.['cache.source.badrecord'] ?? 0) === 1 &&
+        (phaseRowsOf(functionRowCase.warm.stderr, 'parse', 'lib') ?? []).length > 0 &&
+        functionRowCase.again.status === 0 &&
+        functionRowCase.again.stdout === '42\n' &&
+        healedRun(functionRowCase.again.stderr, 'lib'),
+    functionRowCase.warm === null || functionRowCase.again === null
+        ? `cold ${functionRowCase.cold.status}, patch ${functionRowCase.problem}, not run`
+        : `cold ${functionRowCase.cold.status}, patch ${functionRowCase.problem}, warm exit ${functionRowCase.warm.status}, stdout ${JSON.stringify(functionRowCase.warm.stdout)}, warm rows ${JSON.stringify(cacheRowsOf(functionRowCase.warm.stderr, 'lib'))}, again exit ${functionRowCase.again.status}, rows ${JSON.stringify(cacheRowsOf(functionRowCase.again.stderr, 'lib'))}, stderr ${JSON.stringify(String(functionRowCase.warm.stderr)).slice(-900)}`
+)
+
 // A function exported as an operator (`export func operator +`): its declaration row states its
 // facts as an ordinary function's, and its export names the operator group the declaration belongs
 // to. The record reads back: the warm run declares the type, the operator and the maker from the

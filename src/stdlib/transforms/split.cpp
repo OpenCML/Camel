@@ -1716,24 +1716,79 @@ std::string graphLeafNameOf(const std::string &filed) {
     return leaf;
 }
 
-rt::GCGraph *
-calleeGraphNamedOf(const rt::Program *program, const std::string &name, std::string *why) {
-    if (program == nullptr || name.empty()) {
+/// The graph a rule's right side calls (`rulesets.vmap::vmap_mul<float>`), read from the call the
+/// right side makes and not from a scan of the program's graphs by name.
+///
+/// The instance's right side is a graph of its own program, and the function it answers with --
+/// the code a `Bind` names, or the graph a static function value holds -- is a graph of that
+/// program too; the helper stands where that function calls it. The call is read the way every
+/// call of a graph is (`calleeGraphOf`): by the key its node records, or by the graph identity a
+/// by-value call carries, whichever the right side was built with, and the answer is the graph
+/// that identity names in the instance's program. A scan of the program's graphs by leaf name
+/// would instead take the first graph that happens to share the name, which two versions of a
+/// name -- or a closure whose leaf name matches the helper's -- need not be the one the call
+/// names.
+rt::GCGraph *calleeGraphOfRuleRightSide(
+    const rt::GenericRuleInstance &instance, const std::string &name, std::string *why) {
+    const auto refuse = [&](std::string reason) -> rt::GCGraph * {
         if (why != nullptr) {
-            *why = program == nullptr ? "the rule has no right side to read"
-                                      : "the rule's right side calls no named function";
+            *why = std::move(reason);
         }
         return nullptr;
+    };
+    const rt::Program *const program = instance.program;
+    const rt::GCGraph *const side    = instance.rhs;
+    if (program == nullptr || side == nullptr) {
+        return refuse(
+            program == nullptr ? "the rule has no right side to read"
+                               : "the rule's right side is not a graph the program holds");
     }
-    for (auto *graph : program->graphs()) {
-        if (graph != nullptr && (graph->name() == name || graphLeafNameOf(graph->name()) == name)) {
-            return graph;
+    if (name.empty()) {
+        return refuse("the rule's right side calls no named function");
+    }
+    // The graphs the right side answers with: the right side itself, the code its answered
+    // closure binds, and the graph a static function value holds. The call to the helper is a
+    // node of one of them.
+    std::vector<const rt::GCGraph *> answered;
+    answered.push_back(side);
+    const gc_node_ref_t exitRef = ungated(side, side->exitNodeRef());
+    if (const rt::GCNode *const exit =
+            exitRef == rt::kInvalidNodeRef ? nullptr : side->node(exitRef);
+        exit != nullptr) {
+        if (const auto bound = rt::bindOf(*side, exitRef)) {
+            if (const rt::GCGraph *code = program->graph(bound->target); code != nullptr) {
+                answered.push_back(code);
+            }
+        } else if (exit->kind == rt::GCNodeKind::Data && exit->dataIndex < 0) {
+            const std::span<const slot_t> slots = side->staticSlots();
+            const size_t at = static_cast<size_t>(-static_cast<std::ptrdiff_t>(exit->dataIndex));
+            if (at < slots.size()) {
+                const ::Function *const function =
+                    camel::core::rtdata::fromSlot<const ::Function *>(slots[at]);
+                if (function != nullptr && function->graph() != nullptr) {
+                    if (const rt::GCGraph *code = program->graph(function->graph()->id());
+                        code != nullptr) {
+                        answered.push_back(code);
+                    }
+                }
+            }
         }
     }
-    if (why != nullptr) {
-        *why = "no graph of the rule's instance is named `" + name + "`";
+    for (const rt::GCGraph *const graph : answered) {
+        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+            const gc_node_ref_t ref = it.ref();
+            if (graph->calleeNameOf(ref) == camel::core::kEmptySym &&
+                !rt::isValid(graph->calleeIdOf(ref))) {
+                continue;
+            }
+            const rt::GCGraph *const target = calleeGraphOf(*graph, program, ref);
+            if (target != nullptr &&
+                (target->name() == name || graphLeafNameOf(target->name()) == name)) {
+                return const_cast<rt::GCGraph *>(target);
+            }
+        }
     }
-    return nullptr;
+    return refuse("no graph the rule's right side calls is named `" + name + "`");
 }
 
 const rt::GCGraph *calleeGraphOf(
