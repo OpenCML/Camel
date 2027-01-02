@@ -261,3 +261,8 @@ done = "最小例入现有计划、先证红；修或按名拒单列依据；点
 id = "C-1216-1545"
 do = "递归类型作 Map 键（collectionKeyProblem，src/kernel/core/type/collection.cpp:32）沿成员递归无已访集合 → SIGSEGV（探针 k1）；修：带已访类型集合（或按名拒）、不加深度上限；查同族沿字段递归的 Map/集合键函数并列表。"
 done = "k1 修后绿；同族函数清单（停/无限递归）；一处遍历带已访集合；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
+
+[[card]]
+id = "C-1216-1549"
+do = "444 新崩溃：benchmarks.rq3.rnn_varlen、early_stop_train 均 SIGABRT，FVM compile 不变量 a bind names a graph that is not in the program（fvm/compile.cpp:822，calleeOf 空）；443 绿 a500 红，区间批 38..42。二分锁到批/笔后修，两例入计划。"
+done = "两例在 443 绿、修复枝绿、四后端；根因与责任提交写明；最小例入计划；-Changed NEW 0 对 443；R29/30；guards/AST/traces；树净/底尖/merge-tree；444/445 可发布。"
