@@ -702,3 +702,14 @@
 ## 2027-01-02T21:40+08:00 1577 落快车道 `628ec9cf99`（21:39）；1573 重搬 14 含目录项；1572 只读扫描
 - **1577 落点** `628ec9cf99fa21a1314d75d0de5d18da9bd95cb7` = merge(p1 `98cf5fe3b1` docs, p2 `c53828246397` = 1577 枝 `2cac7780c9`)；**快车道 builds 0、total 149.6 s**；ancestor 全 rc0；diff `98cf5fe3b1..628ec9cf99` = 2 文件 +70/−16（`scripts/host-cleanup-list.sh` +59/−10、`internal/tools/README.md` +7/−4）；moved 9474→9474；guards 全 0；seat 净。**规则 10 最小运行（两半都真跑，合并树 `038c1ddff2`）**：① 合并树版脚本到宿主跑 `bash host-cleanup-list.sh --self-test` → **185 checks, 0 failed, RC=0**；② `camel-remote.ps1 -Path <seat> -HostCleanupCandidates /tmp/…` → `host cold-data entry exit 0`、`candidates: 71 path(s) (57 reading pack(s), 14 run temp item(s)); 2305615 KB; nothing moved; list: written`、`70 item(s) left out`；临时 list/脚本已从宿主删。**1577 关卡**（commit=`628ec9cf99`）。
 - **1573 余项**：tools-cleanup 收到落点即用 `dirs-wait.all.txt` 重搬 **14 个目录**（C-1216-1130、s1-3-syntax + 12 个；含两 FAIL）→ 报实搬/字节/跳过/FAIL/前后盘/fetch；**1572** 只读扫描继续（/tmp 清单+来源+老 home+关闭工作树；不搬不删；页只 totals+我们类别；`--apply` 保留）；**1578** 待 1573 完。
+
+## 2027-01-02T22:06+08:00 1573 搬 14 目录进行中（5/14）；1577 落点 hc_manifest 目录内文件不散列 → 开 1585
+- **1573**：14 目录已 MOVED 5/14、无 FAIL（4 个各约 12.5k 条目；落点脚本逐文件 sha；预计再 20–30 分钟）；**搬前清单是坏算法生成的**（未散列），已改用 Python 真散列清单做**搬后**内容/条目数/大小核对（cp -a、无 FAIL）；**不宣称按散列校验了搬前/搬后一致**。
+- **1577 落点 hc_manifest 缺陷**：`cd "$parent"` 后 `sha256sum -- "$f"` 找不到文件（`$f` 是相对 `$name` 的 `%P`）、stderr 被吞 → `F\t<rel>\t<size>\t` 后 SHA 为空、行粘连；同大小异内容不发觉。宿主同 md5 脚本复现：探针 `F\tg\t6\tF\tsub/f\t6\t`（两 F 粘一行、无 64 位散列）；自测 185 未覆盖"目录内同大小内容不同"；23a–f 只测 inode/名字复用/异内容包。**不是 1577 新引入（base 也有），但 1577 的 done"文件比大小+散列"未满足** → **开卡 C-1216-1585（tools）**：修 `sha256sum -- "$name/$f"`（或 F 循环 `cd "$name"`）+ 两自测（64 位散列在清单；同大小异内容 `hc_signature` 不同、`--move` 应判 FAIL）；改了 `scripts/host-cleanup-list.sh`（host-*）→ 自测后按规则 10 在合并树上经 camel-remote 真跑一次不带计划的最小运行（`-HostCleanupCandidates`）→ 快车道。**排序：1573 搬完（别停、别边跑边改脚本）再开 `lane/C-1216-1585-hc-manifest-hash`**。
+
+## 2027-01-02T22:13+08:00 D-0102-222 六：a5_collatz_plain 基准写错 → 开 C-1216-1588（last_or(初值)）
+- **C-1216-1588（tools，do 76/done 44）**：`a5_collatz_plain` 基准写错——`steps(1)` 0 轮 `->last` 空流报错（空流 last 是现行为、不改）；改用 `last_or(初值)`（0 轮给 `(n, 0)` → `steps(1)=0`；`lim=30000` 跑通）。单开快车道小枝（`lane/C-1216-1588-a5-bench`，底 R 或最新），不混 1580 语义；交回报输出与耗时。pack-params 做。**1580 ① 只做 `last`/`last_or`、流上不加 `len`/`is_empty`**。
+
+## 2027-01-02T22:22+08:00 关卡 C-1216-1573（28ce4e02f7）：14 目录搬完：112 项全落位（98 单文件+14 目录）、MOVED=14/FAIL=0/SKIP=0、59,408 条目、2,241,892 KB；搬后真散列 md5 ee1a1b2db1b170da60981e0cdf094f53；A 58 包 1 link+57 regular；cold 112=112 link；fetch 取回正常、探针已清；1577 缺陷注明（搬前清单空散列、不作搬前核对）。
+
+## 2027-01-02T22:22+08:00 关卡 C-1216-1572（28ce4e02f7）：只读三清单页交 DM（/tmp 46.28 GB、旧 home 84.1 GB、worktrees 25.47 GB、仅存一份读数 17 MB、测试泄漏 31.77 GB 中 7 处无 rmSync）；只读、不搬不删；页 D:\Temp\lane-tools-clean\1572-tmp-home-worktrees.md。

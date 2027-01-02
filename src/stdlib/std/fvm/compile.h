@@ -86,10 +86,6 @@ struct LinkedBytecodeResult {
     std::vector<BytecodeIndex> graphs;
     std::unordered_map<camel::runtime::GCGraph *, size_t> offsetMap;
     std::unordered_map<camel::runtime::GCGraph *, std::vector<LoopPc>> loopPcs;
-    /// The image's row sites by absolute pc, and the flat sites they name. `pcRowSites` is sized
-    /// to the extent this compile linked (`baseOffset` onward filled, earlier pcs left empty).
-    std::vector<PcRowSites> pcRowSites;
-    std::vector<RowSite> rowSites;
 };
 
 bytecode_vec_t compile(
@@ -97,8 +93,7 @@ bytecode_vec_t compile(
     camel::runtime::GCGraph *graph, const CompileStrategy &opt = {},
     std::unordered_map<size_t, camel::source::origin_id_t> *localPcOrigins  = nullptr,
     std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *localPcNodes = nullptr,
-    std::vector<LoopPc> *localLoopPcs = nullptr, std::vector<PcRowSites> *localPcRowSites = nullptr,
-    std::vector<RowSite> *localRowSites = nullptr);
+    std::vector<LoopPc> *localLoopPcs                                       = nullptr);
 
 /// `image`: the code image whose instruction origins the compile publishes into the context's
 /// debug map (DebugMap::setPcOrigins), one range per graph with the rows of the graph's bytecode

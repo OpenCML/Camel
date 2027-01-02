@@ -24,7 +24,7 @@
 5. 宏调用的值与后端在同一表达式上算出的相同：同一份执行关系、节点语义、算子实现、循环与故障规则。
 6. 宏求值不改写被读的图：重写只作用在事务的草稿上，提交一次发布；一轮之内先求完全部候选再应用重写，求值与草稿不同时存在（求值经安全点，回收器会移动值，草稿里的槽拷贝没有根覆盖）。
 7. 超限是失败：嵌套深度（`--max-macro-depth`，默认 64）与循环轮数（`--max-static-rounds`，`src/kernel/include/camel/execute/limits.h#staticRoundLimit`，`std::macro` 与构建期求值共用同一个上限）都有上限，不挂起流水线；构建期只顺手算的已知调用超过轮数上限时留给运行时，不报错。
-8. 宏求值器的调用走与其他后端同一条调用边界：进帧时 `prepareCallFrame`（调用者调用前的行、再被调形参的进入行；运算符把借来的实参交给函数值时用 `applyBorrowedIncomingFormals` 先为计数的形参取引用），返回时 `finishCallResult` 处理结果槽：返回行把字和它所持的那份引用一起从被调槽取出（`Frame::takeSlot`），调用者结果槽写入时结清旧值、接过字，不另取引用；丢弃的结果在这里把那一份交还（原生入口的结果自带一份、丢弃时同由它交还），正常出口在放帧前 `releaseHeldCounts(true)` 交还帧上还持有的计数（形参的预取副本、闭包捕获），异常路径照旧交还全部。宏求值不走这条边界，计数模式下调用者的取回与释放就对不上：调用前该留的没留、返回后该还的多还，形参的副本也没有人持有。
+8. 宏求值器的调用走与其他后端同一条调用边界：进帧时 `prepareCallFrame`（调用者调用前的行、再被调形参的进入行；运算符把借来的实参交给函数值时用 `applyBorrowedIncomingFormals` 先为计数的形参取引用），返回时 `finishCallResult` 交还调用者丢掉的结果引用，正常出口在放帧前 `releaseHeldCounts(true)` 交还帧上还持有的计数（形参的预取副本、闭包捕获），异常路径照旧交还全部。宏求值不走这条边界，计数模式下调用者的取回与释放就对不上：调用前该留的没留、返回后该还的多还，形参的副本也没有人持有。
 
 
 ## 4. 关键数据结构
@@ -50,7 +50,7 @@
 
 ## 6. 宏求值器怎样执行
 
-读计划，与具体后端无关：按 `topo` 逐位置执行，先问 `positionValueAt`，节点按 `nodeActionOf` 分类；分支、循环（`stepLoops`）、`JOIN` 与 `std::nvm` 同一读法；形状算子走 `runShapedOperator`，与其余算子一样经 `callOperator` 走自己位置的行：构造把计数成员留给那些行装（读出的成员由算子取一份引用），所以形状算子写完自己的槽之后行才执行；其余按 `ExecPlan::operatorUriFor` 取出经 `callNativeOperator` 执行；按调用形状调用函数值参数的算子由算子表登记的 `OperatorTable::elementCalls` 决定，求值器不按名字列举，说不出的按名拒绝。调用与返回按第 3 节第 8 条走共享的调用边界，不另有一套计数行；其余节点经 `runNode` 走自己位置的行。回收器的安全点在每个静态算子之前、每次进入函数与每个节点处。
+读计划，与具体后端无关：按 `topo` 逐位置执行，先问 `positionValueAt`，节点按 `nodeActionOf` 分类；分支、循环（`stepLoops`）、`JOIN` 与 `std::nvm` 同一读法；形状算子走 `runShapedOperator`，其余按 `ExecPlan::operatorUriFor` 取出经 `callNativeOperator` 执行；按调用形状调用函数值参数的算子由算子表登记的 `OperatorTable::elementCalls` 决定，求值器不按名字列举，说不出的按名拒绝。调用与返回按第 3 节第 8 条走共享的调用边界，不另有一套计数行；其余节点经 `runNode` 走自己位置的行。回收器的安全点在每个静态算子之前、每次进入函数与每个节点处。
 
 ## 7. 与相邻组件
 

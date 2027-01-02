@@ -5,7 +5,6 @@
  * The static check of the slot table (camel/runtime/exec_plan.h, checkSlotOwnership).
  */
 
-#include "camel/execute/slot_presence.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/node_operator.h"
 #include "slot_rows_internal.h"
@@ -29,9 +28,7 @@ namespace {
 /// branch reads the branch's value from then on: the record's value is followed through the
 /// installs to the value the group's chains actually read. `kInvalidNodeRef` when an arm installs
 /// the value where the group's chains meet: that install hands the reference on, so the group
-/// lays no release of its own. The walk stops at an installed value that has no runtime slot -- a
-/// zero or a negative data index, the latter a constant in the graph's static area -- and answers
-/// the holder it had reached; the planner's copy of this walk reads the two cases the same way.
+/// lays no release of its own.
 gc_node_ref_t forkSharedHolder(const ExecPlan &plan, const ExecPlan::ForkShared &shared) {
     if (plan.graph == nullptr || shared.value == kInvalidNodeRef) {
         return kInvalidNodeRef;
@@ -61,7 +58,7 @@ gc_node_ref_t forkSharedHolder(const ExecPlan &plan, const ExecPlan::ForkShared 
         if (installing->merge > shared.returnAt || installing->value == kInvalidNodeRef ||
             installing->value == holder ||
             (installing->value < plan.dataIndexByRef.size() &&
-             plan.dataIndexByRef[installing->value] <= 0)) {
+             plan.dataIndexByRef[installing->value] == 0)) {
             return holder;
         }
         holder = installing->value;
@@ -102,66 +99,11 @@ bool forkRecordAnsweredByItsArm(
     const gc_data_idx_t slot =
         holder < plan.dataIndexByRef.size() ? plan.dataIndexByRef[holder] : 0;
     for (const gc_data_idx_t formalSlot : plan.slotFormalSlots) {
-        if (formalSlot != slot) {
-            continue;
+        if (formalSlot == slot) {
+            return true;
         }
-        // The arms answer a formal or capture only when one of their results is installed into
-        // that slot at this merge. A formal the arms merely read keeps the value it arrived with,
-        // so the group's chains hold the reference to the merge and the group lays its release
-        // there, as it does for every other shared value.
-        for (const ExecBranch &branch : plan.branches) {
-            if (branch.merge != shared.returnAt || plan.graph == nullptr) {
-                continue;
-            }
-            for (const gc_node_ref_t result : plan.graph->view().armResultsOf(branch.pick)) {
-                if (result < plan.dataIndexByRef.size() &&
-                    plan.dataIndexByRef[result] == formalSlot) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
     return false;
-}
-
-/// The values a node reads before the rows of its position run: the operands an operator or a bind
-/// reads, and the selector and the arm cases a pick reads to choose its arm (`refuseEmptyInputs`,
-/// slot_exec.cpp; a pick's selector and case values are read where it stands, `selectBranchArm`).
-/// The rest of a pick's inputs are the values its arms hand on: they are made where the arms run,
-/// not where the pick stands. A gate forwards the value its first ordinary input holds and no
-/// instruction reads that input at the gate's position (`positionValueAt`); it is a reader only
-/// where a branch head runs the gate, the head reading the value to pick its arm. A loop, an each,
-/// a join and a call hand their inputs to the driver, which the rows answer at the entries and the
-/// space; their inputs are not read here.
-template <typename Each>
-void eachValueInputRead(const GCGraph &graph, gc_node_ref_t node, bool branchHead, Each each) {
-    const camel::graph::NodeKind kind = graph.view().kindOf(node);
-    const auto norm                   = graph.normInputsOf(node);
-    if (kind == camel::graph::NodeKind::Gate) {
-        if (branchHead && !norm.empty()) {
-            each(norm.front());
-        }
-        return;
-    }
-    if (kind == camel::graph::NodeKind::Pick) {
-        if (!norm.empty()) {
-            each(norm.front());
-        }
-        for (const gc_node_ref_t input : graph.withInputsOf(node)) {
-            each(input);
-        }
-        return;
-    }
-    if (kind != camel::graph::NodeKind::Oper && kind != camel::graph::NodeKind::Bind) {
-        return;
-    }
-    for (const gc_node_ref_t input : norm) {
-        each(input);
-    }
-    for (const gc_node_ref_t input : graph.withInputsOf(node)) {
-        each(input);
-    }
 }
 
 } // namespace
@@ -216,42 +158,17 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
         }
         return {};
     };
-    // The frame slot a row reads its source out of: a frame slot of the frame, or a capture the
-    // frame copied in from a slot outside it (a capture index above zero names that frame slot; a
-    // capture of zero or below is the constant pool or the static area, which no frame slot holds;
-    // slot_exec.cpp `readSource`). A row that reads a capture reads the slot the run reads, and
-    // the check holds it to the same fullness as a plain frame-slot source.
-    const auto readSlot = [](const SlotRef &ref) -> gc_data_idx_t {
-        if (ref.kind == SlotHolderKind::FrameSlot) {
-            return static_cast<gc_data_idx_t>(ref.index);
-        }
-        if (ref.kind == SlotHolderKind::Capture && static_cast<int32_t>(ref.index) > 0) {
-            return static_cast<gc_data_idx_t>(static_cast<int32_t>(ref.index));
-        }
-        return 0;
-    };
     gc_data_idx_t widest = 0;
     for (const SlotRow &row : rows) {
-        widest = std::max(widest, readSlot(row.from));
+        if (row.from.kind == SlotHolderKind::FrameSlot) {
+            widest = std::max(widest, static_cast<gc_data_idx_t>(row.from.index));
+        }
         if (row.to.kind == SlotHolderKind::FrameSlot || row.to.kind == SlotHolderKind::Element) {
             widest = std::max(widest, static_cast<gc_data_idx_t>(row.to.index));
         }
     }
     for (const gc_data_idx_t slot : slotFormalSlots) {
         widest = std::max(widest, slot);
-    }
-    // The values the nodes read: an input slot no row names is still one the check must see at
-    // the node's position (an empty record is a read before any fill), so the record covers the
-    // slots the reads name as well.
-    for (const gc_node_ref_t node : topo) {
-        eachValueInputRead(graph, node, true, [&](gc_node_ref_t input) {
-            if (input < dataIndexByRef.size()) {
-                const gc_data_idx_t slot = dataIndexByRef[input];
-                if (slot > 0) {
-                    widest = std::max(widest, slot);
-                }
-            }
-        });
     }
     std::vector<uint8_t> full(static_cast<size_t>(widest) + 1, 0);
     for (const gc_data_idx_t slot : slotFormalSlots) {
@@ -275,17 +192,12 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
         const auto holds = [&](const SlotRef &r) {
             return r.index < state.size() && state[r.index] != 0;
         };
-        const auto holdsSlot = [&](gc_data_idx_t slot) {
-            return static_cast<size_t>(slot) < state.size() && state[slot] != 0;
-        };
         switch (row.kind) {
-        case SlotRowKind::Read: {
-            const gc_data_idx_t from = readSlot(row.from);
-            if (from != 0 && !holdsSlot(from)) {
-                return says(std::format("read of empty slot {}", from));
+        case SlotRowKind::Read:
+            if (row.from.kind == SlotHolderKind::FrameSlot && !holds(row.from)) {
+                return says(std::format("read of empty slot {}", row.from.index));
             }
             return true;
-        }
         case SlotRowKind::Drop:
             if (row.from.kind == SlotHolderKind::FrameSlot) {
                 if (!holds(row.from)) {
@@ -294,10 +206,9 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                 state[row.from.index] = 0;
             }
             return true;
-        case SlotRowKind::Copy: {
-            const gc_data_idx_t from = readSlot(row.from);
-            if (from != 0 && !holdsSlot(from)) {
-                return says(std::format("copy from empty slot {}", from));
+        case SlotRowKind::Copy:
+            if (row.from.kind == SlotHolderKind::FrameSlot && !holds(row.from)) {
+                return says(std::format("copy from empty slot {}", row.from.index));
             }
             if (row.to.kind == SlotHolderKind::FrameSlot) {
                 if (!row.to.index || row.to.index >= state.size() || state[row.to.index] != 0) {
@@ -307,14 +218,12 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                 written[row.to.index] = 1;
             }
             return true;
-        }
-        case SlotRowKind::Move: {
-            const gc_data_idx_t from = readSlot(row.from);
-            if (from != 0) {
-                if (!holdsSlot(from)) {
-                    return says(std::format("move from empty slot {}", from));
+        case SlotRowKind::Move:
+            if (row.from.kind == SlotHolderKind::FrameSlot) {
+                if (!holds(row.from)) {
+                    return says(std::format("move from empty slot {}", row.from.index));
                 }
-                state[from] = 0;
+                state[row.from.index] = 0;
             }
             if (row.to.kind == SlotHolderKind::FrameSlot) {
                 if (!row.to.index || row.to.index >= state.size() || state[row.to.index] != 0) {
@@ -324,7 +233,6 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                 written[row.to.index] = 1;
             }
             return true;
-        }
         case SlotRowKind::Make:
             if (row.to.kind == SlotHolderKind::FrameSlot) {
                 if (!row.to.index || row.to.index >= state.size() || state[row.to.index] != 0) {
@@ -337,9 +245,11 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
         case SlotRowKind::Word: {
             // A plain value's word: the check only asks that the source slot was
             // written and the target slot is valid; no fullness is recorded.
-            const gc_data_idx_t from = readSlot(row.from);
-            if (from != 0 && (static_cast<size_t>(from) >= state.size() || written[from] == 0)) {
-                return says(std::format("word from unwritten slot {}", from));
+            if (row.from.kind == SlotHolderKind::FrameSlot) {
+                if (row.from.index == 0 || row.from.index >= state.size() ||
+                    written[row.from.index] == 0) {
+                    return says(std::format("word from unwritten slot {}", row.from.index));
+                }
             }
             if (row.to.kind == SlotHolderKind::FrameSlot) {
                 if (row.to.index == 0 || row.to.index >= state.size()) {
@@ -357,10 +267,9 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
             // One whole action: the tuple is full and every port is empty before it, and after it
             // the tuple is empty and every port full -- or, when the members are copied and the
             // tuple kept, the tuple stays full. A table with a half-unpacked tuple is refused here.
-            const gc_data_idx_t from = readSlot(row.from);
-            const bool fromSlot      = from != 0;
-            if (fromSlot && !holdsSlot(from)) {
-                return says(std::format("unpack of empty slot {}", from));
+            const bool fromSlot = row.from.kind == SlotHolderKind::FrameSlot;
+            if (fromSlot && !holds(row.from)) {
+                return says(std::format("unpack of empty slot {}", row.from.index));
             }
             for (uint32_t port = 0; port < row.portCount; ++port) {
                 const SlotRef &target = slotRowUnpackPorts[row.portsOffset + port];
@@ -371,7 +280,7 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                 }
             }
             if (fromSlot && !row.unpackCopies) {
-                state[from] = 0;
+                state[row.from.index] = 0;
             }
             for (uint32_t port = 0; port < row.portCount; ++port) {
                 const SlotRef &target = slotRowUnpackPorts[row.portsOffset + port];
@@ -386,16 +295,15 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
             // One whole action: the run and the holder are full before it; the run's members become
             // the holder's elements and the holder keeps its own reference. The run's slot empties
             // unless the run is kept and each member copied.
-            const gc_data_idx_t from = readSlot(row.from);
-            const bool fromSlot      = from != 0;
-            if (fromSlot && !holdsSlot(from)) {
-                return says(std::format("spread of empty slot {}", from));
+            const bool fromSlot = row.from.kind == SlotHolderKind::FrameSlot;
+            if (fromSlot && !holds(row.from)) {
+                return says(std::format("spread of empty slot {}", row.from.index));
             }
             if (!holds(row.to)) {
                 return says(std::format("spread into empty holder {}", row.to.index));
             }
             if (fromSlot && !row.unpackCopies) {
-                state[from] = 0;
+                state[row.from.index] = 0;
             }
             return true;
         }
@@ -412,63 +320,11 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
     // its first position, or an arm's own rows at its branch's head. The innermost scope is the
     // one that moment belongs to, and its segment holds that moment's rows alone.
     const auto runRows = [&](size_t position, std::vector<uint8_t> &state, int mode) {
-        const uint32_t scope = (mode == 2 || mode == 3 || !armPath.empty()) ? armPath.back() : 0u;
-        // The node at its position reads its value inputs before the position's rows run; the
-        // executor refuses a counted value whose slot holds no value there (`refuseEmptyInputs`).
-        // The record says the slot is full when a row filled it and none cleared it since, so a
-        // read of a slot the record has empty asks the table for the fill it left out. A moment of
-        // a structure (mode 2) is before the node runs; a merge carries an arm's value in, a leave
-        // ends the path, and an elided position does not run its node. The rows a path that takes
-        // no round owns (mode 3) stand for no node of that path: the executor only runs the exit
-        // scope's own rows there (`applySlotRowsOwnedAtPosition`), and no node runs before them.
-        if (mode != 2 && mode != 3 && position < topo.size() && position < step.size()) {
-            const ExecStep at = step[position];
-            if ((at == ExecStep::Node || at == ExecStep::BranchHead) &&
-                (position >= elidedAt.size() || elidedAt[position] == 0)) {
-                const gc_node_ref_t node = topo[position];
-                if (node < graph.nodeCount()) {
-                    bool read = true;
-                    eachValueInputRead(
-                        graph,
-                        node,
-                        at == ExecStep::BranchHead,
-                        [&](gc_node_ref_t input) {
-                            if (!read || input >= dataIndexByRef.size()) {
-                                return;
-                            }
-                            const gc_data_idx_t slot = dataIndexByRef[input];
-                            if (slot <= 0 || static_cast<size_t>(slot) >= state.size()) {
-                                return;
-                            }
-                            if (state[slot] != 0) {
-                                return;
-                            }
-                            if (!slotHoldsNoValue(graph.view().typeOf(input), NullSlot)) {
-                                return;
-                            }
-                            if (why.empty()) {
-                                why = std::format(
-                                    "at {}: node {} reads slot {} and the slot holds no value "
-                                    "(kind "
-                                    "{}, input {})",
-                                    position,
-                                    node,
-                                    slot,
-                                    static_cast<int>(graph.view().kindOf(node)),
-                                    input);
-                            }
-                            read = false;
-                        });
-                    if (!read) {
-                        return false;
-                    }
-                }
-            }
-        }
+        const uint32_t scope = (mode == 2 || !armPath.empty()) ? armPath.back() : 0u;
         // The node at the position writes its own value before the position's rows (a moment of a
         // structure, mode 2, is before the node runs): a plain word the node makes is written for
         // the Word rows that follow it. The record is the weak one Word asks for.
-        if (mode != 2 && mode != 3 && position < topo.size()) {
+        if (mode != 2 && position < topo.size()) {
             const gc_node_ref_t node = topo[position];
             if (node < dataIndexByRef.size()) {
                 const gc_data_idx_t slot = dataIndexByRef[node];
@@ -477,10 +333,7 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                 }
             }
         }
-        for (const SlotRow &row : rowSegment(position, scope, mode == 2 || mode == 3)) {
-            if (mode == 3 && row.scope != scope) {
-                continue; // a row every path through the position runs is no row of the stop's
-            }
+        for (const SlotRow &row : rowSegment(position, scope, mode == 2)) {
             if (!applyRow(row, state, position)) {
                 return false;
             }
@@ -585,28 +438,6 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                     }
                     return false;
                 }
-                // Every later round starts from the state the round before it left, and the
-                // entry's rows ran once: the round's rows have to hold on that state as well, not
-                // only on the entry's (where a slot a later round reads was filled).
-                if (!roundLeft) {
-                    std::vector<uint8_t> later = roundState;
-                    bool laterLeft             = false;
-                    armPath.push_back(roundScope);
-                    ok = self(self, loop.begin, loop.position, later, laterLeft, &loop);
-                    armPath.pop_back();
-                    if (!ok) {
-                        return false;
-                    }
-                    if (!laterLeft && later != roundState) {
-                        if (why.empty()) {
-                            why = std::format(
-                                "at {}: a later round of the repetition does not leave the state "
-                                "its round left",
-                                loop.begin);
-                        }
-                        return false;
-                    }
-                }
                 std::vector<uint8_t> exitState = entry;
                 bool exitLeft                  = false;
                 armPath.push_back(exitScope);
@@ -614,29 +445,9 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                     // The exit path walks the same walk: the condition's positions -- a
                     // repetition's first position when it has no condition -- are the path's
                     // own, a branch among them is walked as a branch and another repetition in
-                    // them is not met. A LOOP's condition is the path's: the condition is
-                    // evaluated and its test then decides whether a round is taken. An EACH's
-                    // condition is the round's own: the element is taken before it runs, so a
-                    // space with no element fails the test before it runs (see below). The
-                    // test's position and the repetition's own position then run on the exit
-                    // scope. A keyed each's positions before its test are the key region: a key
-                    // region runs with the keys the rounds group, so the path that takes no
-                    // round runs none of its rows or nodes.
-                    if (loop.keyed) {
-                        // The test's rows (run below) are the path's own.
-                    } else if (
-                        loop.join != ExecLoop::Join::Loop && loop.hasCond &&
-                        loop.testAt > loop.begin) {
-                        // An EACH's condition is the round's own: the test takes the round's
-                        // element before the condition's positions run, and a space with no element
-                        // left fails the test before they run. The path that takes no round runs
-                        // none of their nodes and so none of their reads; the rows the exit scope
-                        // itself owns at those positions -- the only ones the stop runs
-                        // (`applySlotRowsOwnedAtPosition`) -- still run.
-                        for (uint32_t at = loop.begin; ok && at < loop.testAt; ++at) {
-                            ok = runRows(at, exitState, 3);
-                        }
-                    } else if (loop.testAt > loop.begin) {
+                    // them is not met. The test's position and the repetition's own position
+                    // then run on the exit scope.
+                    if (loop.testAt > loop.begin) {
                         ok = self(self, loop.begin, loop.testAt - 1, exitState, exitLeft, &loop);
                     } else {
                         ok = runRows(loop.begin, exitState, 1);
@@ -777,7 +588,7 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                 for (uint32_t r = segment.begin; r < segment.end; ++r) {
                     const SlotRow &row = rows[r];
                     if ((row.kind == SlotRowKind::Move || row.kind == SlotRowKind::Drop) &&
-                        readSlot(row.from) == slot) {
+                        row.from.kind == SlotHolderKind::FrameSlot && row.from.index == slot) {
                         answer.passed = false;
                         answer.reason = std::format(
                             "at {}: slot {} is shared by a fork group's chains and is taken inside "

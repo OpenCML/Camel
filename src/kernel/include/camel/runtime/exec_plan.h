@@ -1036,10 +1036,13 @@ class ExecPlan {
         /// keep: the give-back returns the slot's hold as well as the use's, so the owning frame
         /// clears the slot after applying it. A value the program keeps is not marked, except a
         /// kept arm result of a tail branch: its last give-back clears the arm slot after the
-        /// merge's result slot holds the answer. That row is still marked here because it releases
-        /// the slot; that it also returns no base is the planner's own question and stays with the
-        /// planner's rows, not in this table.
+        /// merge's result slot holds the answer (`keptRelease`).
         bool releasesSlot = false;
+        /// The last row of a kept arm result of a tail branch clears the arm's slot after the
+        /// merge has carried the answer on. The kept reference itself is not the use the row
+        /// counts: the row returns its copies, and the producing reference stays with the merge's
+        /// result. This is not `returnsBase`; the row gives back uses, not the slot's base.
+        bool keptRelease = false;
     };
     /// By topo index: the node makes the value the plan counts (it is neither a port, nor a
     /// constant, nor a node that only forwards).
@@ -1179,6 +1182,7 @@ class ExecPlan {
         gc_node_ref_t value = kInvalidNodeRef; // the value the reference belongs to
         uint32_t count      = 0;
         bool releasesSlot   = false; // this give-back also returns the value's frame-slot hold
+        bool keptRelease    = false; // a kept tail arm result clears its slot at its last row
         bool preCall        = false; // run before the call at this position (handoff / call retain)
         // A handoff that moves the caller's own base reference (a produced or incoming value) to
         // the callee's formal; every other handoff moves a copy the caller retained for the call.
@@ -1286,11 +1290,7 @@ class ExecPlan {
     // operator's result owns its own reference, and an operator that answers its argument adds one
     // itself. A round that hands out a run spreads it into the collection's elements (`Spread`: the
     // run's members become the holder's, the run's slot empties unless the run is kept and each
-    // member copied, the holder keeps its own reference). A value the count does not own has its
-    // install as a row too (`Word`: the target takes the source slot's word as it stands, no
-    // reference is counted and the source slot keeps its word); whether an install writes a row is
-    // never in question, the value's type only says which kind of row it writes. Two
-    // more row kinds are the check's view
+    // member copied, the holder keeps its own reference). Two more row kinds are the check's view
     // of the node and not actions of a back end: `Make` is the node at the position making its own
     // value in its slot, `Read` is a use the node makes of a slot (the check asks the source is
     // full, the node itself does nothing else).
@@ -1359,8 +1359,8 @@ class ExecPlan {
     };
     struct SlotRow {
         SlotRowKind kind = SlotRowKind::Drop;
-        SlotRef from;             // Drop/Read/Word: the source; Copy/Move: the source; Make: unused
-        SlotRef to;               // Copy/Move/Make/Word: the target; Drop/Read/Unpack: unused
+        SlotRef from;             // Drop/Read: the source; Copy/Move: the source; Make: unused
+        SlotRef to;               // Copy/Move/Make: the target; Drop/Read/Unpack: unused
         uint32_t portsOffset = 0; // Unpack: where its port slots begin in slotRowUnpackPorts
         uint32_t portCount   = 0; // Unpack: how many port slots follow, one per member
         bool unpackCopies =
@@ -1387,9 +1387,9 @@ class ExecPlan {
     std::vector<SlotRow> slotRows;           // the laid-out rows, segment by segment
     std::vector<SlotRef> slotRowUnpackPorts; // Unpack rows' port slots, by row
     /// The rows of one segment of the laid-out table, in the order the executor runs them (reads,
-    /// copies, unpacks, spreads, words, moves, makes, drops). Empty when no segment of that pair
-    /// holds rows. A position whose rows are only scope zero's has one segment with scope zero; a
-    /// path that asks for its own scope there gets that segment.
+    /// copies, unpacks, spreads, moves, makes, drops). Empty when no segment of that pair holds
+    /// rows. A position whose rows are only scope zero's has one segment with scope zero; a path
+    /// that asks for its own scope there gets that segment.
     std::span<const SlotRow> slotRowSegment(size_t position, uint32_t scope) const;
     /// Every segment of one position, by scope (empty when the position has no rows).
     std::span<const SlotRowSegment> slotRowSegmentsAt(size_t position) const;
@@ -1433,6 +1433,25 @@ class ExecPlan {
         std::string reason;
     };
     SlotAudit auditSlotTable(const GCGraph &graph) const;
+    /// By data slot: the position in `topo` of the node whose rows run where the instruction that
+    /// writes the slot runs, and `kNotInPlan` for a slot no such node writes. A back end that runs
+    /// bytecode has the instruction's destination slot where the node-form back ends have the
+    /// position, and the rows are keyed by the position; this is that translation, filled once with
+    /// the rows, so that all four back ends reach the count through the same one function. Filled
+    /// for the kinds that have an instruction of their own writing their own slot -- the operator,
+    /// the two calls, a FILL, a COPY, an ACCS and a merge -- and never for a port or a GATE: both
+    /// only carry another node's slot, so a lookup that landed on one of them would apply a row at
+    /// the wrong place.
+    std::vector<uint32_t> refRowPositionBySlot;
+    /// The position in `topo` whose rows run where the instruction that writes `slot` runs;
+    /// `kNotInPlan` when no such node writes it (including every static slot, which the negative
+    /// index says is a constant).
+    uint32_t refPositionOfSlot(gc_data_idx_t slot) const {
+        if (slot <= 0 || static_cast<size_t>(slot) >= refRowPositionBySlot.size()) {
+            return kNotInPlan;
+        }
+        return refRowPositionBySlot[static_cast<size_t>(slot)];
+    }
     /// How many entries of each kind the plan holds, which is the balance read row by row:
     /// `produced + retains == giveBacks + kept`.
     size_t refEntriesOfKind(RefEntryKind kind) const;
@@ -1495,12 +1514,6 @@ class ExecPlan {
     std::span<const uint32_t> armTailsOf(const ExecBranch &branch) const {
         return {branchArmTails.data() + branch.armBegin, branch.armCount};
     }
-    /// The innermost scope a path stands at `position` on: the arm of the branch whose range
-    /// holds the position, or the round of the repetition whose body holds it; zero when neither
-    /// does. A walk that enters the plan in the middle of an arm or a repetition -- a join's
-    /// segment, a producer's rounds -- starts on the scope that arm or round runs on instead of
-    /// meeting its head; this is the answer for that start.
-    uint32_t scopeAtPosition(uint32_t position) const;
 };
 
 /// Whether two plans plan the same graph version in the same order. Every other table of a plan is
@@ -1683,10 +1696,11 @@ void noteCountedCreationAt(const void *graph, size_t pc, uint64_t boxes) noexcep
 //
 // This is the one entry point, and it is the same one for all four back ends -- no back end derives
 // which rows are due from what it knows about the instruction it is running. The two things a back
-// end supplies are the position it has just run and the value that run made; the position and scope
-// travel on the instruction itself (the row sites of the compiled bytecode), so no back end looks
-// a position up from a result slot. Its callers are `camel::execute::callOperator` for the
-// operator kind and `camel::execute::runNode` for every other node kind a back end runs
+// end supplies are the position it has just run and the value that run made; a back end that holds
+// a slot and not a position asks the plan which position's rows run at that slot
+// (`refPositionOfSlot`), and that lookup is the plan's table and not a second reading of the
+// program. Its callers are `camel::execute::callOperator` for the operator kind and
+// `camel::execute::runNode` for every other node kind a back end runs
 // (include/camel/execute/operator_call.h): both reach this one function, so a place that runs a
 // node has no way to skip the rows and no way to run them twice.
 /// Whether the rows at a node of this kind are not run where the node runs but where its
@@ -1732,63 +1746,6 @@ constexpr PositionValue positionValueAt(GCNodeKind kind, ExecStep step) noexcept
     }
     return PositionValue::Own;
 }
-
-// ---- The slot rows run ----------------------------------------------------------------
-//
-// The rows are carried out by one walk (slot_exec.cpp): one segment of the table at a time, the
-// rows of one (position, scope) pair in the order the segment holds them. A back end states the
-// position (and the scope the path is in) it has reached; it does not decide which rows are due.
-//
-// `applySlotRowsAtPosition` runs the segment's rows that act on the frame the back end is in. An
-// operator's value is in its result slot before the position's rows run (a Move to the operator's
-// operand compares the result with the operand: the same object is the operand's reference
-// transferred, another is the operator's own answer and the operand's reference comes back). A
-// call's `CalleeFormal` rows are not run here: `applySlotRowsBeforeCall` moves or copies the
-// caller's values into the callee's formal slots, before the call runs.
-//
-// `applySlotRowsAtEnd` runs the rows at the graph's end (position topo.size()): the result moves
-// or copies to `Return(0)`, and the other end rows (drops) run as any other row. A Move takes the
-// word out of its slot without a settle (`Frame::takeSlot`): the reference the slot held travels
-// with the word, the caller's result slot takes the word as it stands, and that write settles the
-// value the slot held before. A Copy leaves the holder's own reference and the word carries one
-// for the caller's result slot. The caller's write is the call site's (`finishCallResult` settles
-// a result the caller drops by giving its one reference back); a host entry has no caller frame
-// and takes the word as it stands, with its reference. The caller's other end rows run here too.
-//
-// A row the executor cannot carry out is a plan defect: the walk throws `std::logic_error` whose
-// message begins `slot-row-exec-`, the family the plan build refuses too
-// (`validateSlotRowsForExecution`).
-void applySlotRowsAtPosition(
-    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position, uint32_t scope);
-// `applySlotRowsOwnedAtPosition` runs the rows of one position's segment that the scope itself
-// owns: a row whose own scope is `scope`, not a row every path through the position runs (scope
-// zero, or an enclosing one), which the path took before. A back end uses it where a path that
-// shares positions with the round still owns rows there -- the exit rows before a failed test
-// (`loopTest`), which the round has not run.
-void applySlotRowsOwnedAtPosition(
-    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position, uint32_t scope);
-// A position two paths reach with different rows puts the rows every path runs on the instruction
-// both paths share (the merge) and the rows one path adds on the instruction that path reaches
-// last (the arm's exit). `applySlotRowsCommonAtPosition` runs the segment's rows of scope zero --
-// the ones a path that asks for the position's scope gets from any arm, so a merge runs them
-// once; `applySlotRowsScopedAtPosition` runs the rows whose own scope is not zero -- the ones a
-// single path adds at a shared position. Both still name the (position, scope) whose segment is
-// asked for; a static caller with no scope of its own names any scope of that position.
-void applySlotRowsCommonAtPosition(
-    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position, uint32_t scope);
-void applySlotRowsScopedAtPosition(
-    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position, uint32_t scope);
-void applySlotRowsBeforeCall(
-    const ExecPlan &plan, camel::core::context::Frame *caller, uint32_t position, uint32_t scope,
-    const ExecPlan &calleePlan, camel::core::context::Frame *callee);
-slot_t applySlotRowsAtEnd(const ExecPlan &plan, camel::core::context::Frame *frame);
-
-/// The plan build's half of the executor's guarantee: every row of the table is one the walk can
-/// carry out. Throws `std::logic_error("slot-row-exec-...")` for a row whose holders the table
-/// cannot resolve: a source that holds no value, a target no row writes, an Operator row naming
-/// another node, a Return row outside the graph's end, a CalleeFormal row outside a call, an
-/// Aggregate member the node's type does not have, a scope naming no arm or repetition.
-void validateSlotRowsForExecution(const GCGraph &graph, const ExecPlan &plan);
 
 /// The rows at `position` that run after the node there has run, with the value that run made.
 /// The position is the one the back end ran; a position no node occupies (`kNotInPlan`) runs
@@ -1953,16 +1910,6 @@ ChainCut cutChains(std::vector<std::vector<uint32_t>> &next);
 /// `chains` holds node references; a Data/Port node, or a node with no slot, is not a write.
 std::vector<ChainWriteConflict>
 chainWriteConflicts(const GCGraph &graph, const std::vector<std::vector<gc_node_ref_t>> &chains);
-
-/// Orders the chains of every region by what the slot rows do to the frame: a chain whose row
-/// empties a slot (a drop, a move's handed-over source, an unpack's or spread's emptied source)
-/// waits for every other chain that reads that slot. The chain graph is the cut's chain edges
-/// plus those ordering edges; read chains stay parallel and meet at the emptying chain. A row
-/// that fills a slot (a copy, a move's target, an unpack's ports, a word's target) across chains,
-/// or two chains that both write one slot, cannot be ordered without changing what the rows do,
-/// so that region's chains are ordered one after another along their cut order instead. Called
-/// after the slot table is laid out: at region-cut time the table does not exist yet.
-void orderRegionChainsByRows(ExecPlan &plan);
 
 /// TEST-ONLY: builds the loop tables of `plan` again from `plan.topo`, exactly as buildExecPlan
 /// does once (buildLoopTables), so that a test pass that reorders a plan's `topo` gets the tables

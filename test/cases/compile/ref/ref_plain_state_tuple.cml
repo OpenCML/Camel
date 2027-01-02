@@ -1,8 +1,0 @@
-func sumt(t: (int, int)) => int { return t.0 + t.1 }
-
-// The round's plain state goes into a tuple the body makes, and the tuple is an argument: the
-// construction writes its plain member and the callee's formal takes its word from the slot.
-func main() sync {
-    let r = (loop acc = 0 for x in [1, 2, 3] do sumt((acc, x)))->last_or<0>
-    println("r", r)
-}

@@ -605,10 +605,6 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
     auto &writings = match.writings;
     // One slot per parameter: a rooted Node handle for a node parameter, a rooted object for a
     // constant the collector can move, and nothing for a constant whose bits are copied below.
-    // `owned` holds the references the handles and arrays made here were created with; each root
-    // writes its object's new place into the handle, and the references come back after the call
-    // (roots are destroyed before `owned`, which is declared first).
-    std::vector<std::unique_ptr<camel::rt::heap::ValueHandle>> owned;
     std::vector<std::unique_ptr<mm::RootHandle>> roots;
     std::vector<slot_t> args;
     roots.reserve(arity);
@@ -668,15 +664,12 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
                     camel::core::type::asArrayType(conditionType->normTypeAt(i));
                 ArrayType *arrayType = const_cast<ArrayType *>(conditionArray);
                 Array *array         = Array::create(mm::autoSpace(), span);
-                auto ownedArray      = std::make_unique<camel::rt::heap::ValueHandle>(array);
                 roots.push_back(
                     std::make_unique<mm::RootHandle>(
                         mm::autoSpace(),
                         array,
                         arrayType,
-                        "rewrite.whenPack",
-                        ownedArray.get()));
-                owned.push_back(std::move(ownedArray));
+                        "rewrite.whenPack"));
                 for (uint32_t k = 0; k < span; ++k) {
                     const uint32_t at = start + k;
                     const camel::runtime::gc_node_ref_t ref =
@@ -684,25 +677,22 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
                     if (ref == camel::runtime::kInvalidNodeRef) {
                         continue;
                     }
-                    camel::graphmod::HandleRef handle(nodeHandleOf(writings, ref));
-                    // Making a handle can collect: the array is read from its root after that.
-                    auto *array = static_cast<::Array *>(roots.back()->get());
-                    array->set<Object *>(k, handle.get(), arrayType);
+                    Handle *handle = nodeHandleOf(writings, ref);
+                    auto *array    = static_cast<::Array *>(roots.back()->get());
+                    array->set<Object *>(k, handle, arrayType);
+                    handle->releaseCount();
                 }
                 continue;
             }
             const camel::runtime::gc_node_ref_t ref =
                 start < match.vars.size() ? match.vars[start] : camel::runtime::kInvalidNodeRef;
             Handle *handle = nodeHandleOf(writings, ref);
-            auto ownedHandle = std::make_unique<camel::rt::heap::ValueHandle>(handle);
             roots.push_back(
                 std::make_unique<mm::RootHandle>(
                     mm::autoSpace(),
                     handle,
                     HandleType::get(HandleKind::Node),
-                    "rewrite.whenArg",
-                    ownedHandle.get()));
-            owned.push_back(std::move(ownedHandle));
+                    "rewrite.whenArg"));
             continue;
         }
         // A hidden node parameter: the node the `const` parameter it belongs to was bound to.
@@ -727,15 +717,12 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
                     i + 1));
         }
         Handle *handle = nodeHandleOf(writings, bound);
-        auto ownedHandle = std::make_unique<camel::rt::heap::ValueHandle>(handle);
         roots.push_back(
             std::make_unique<mm::RootHandle>(
                 mm::autoSpace(),
                 handle,
                 HandleType::get(HandleKind::Node),
-                "rewrite.whenNodeArg",
-                ownedHandle.get()));
-        owned.push_back(std::move(ownedHandle));
+                "rewrite.whenNodeArg"));
     }
     // Making a handle can collect: the arguments are read from the roots after the last one, so
     // each slot names where the collector put it, or the constant's bits.
@@ -772,11 +759,7 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
     // the closure was filled from the rule value when the instance was made (`call.when`), and this
     // call hands it the arguments the way an ordinary rule's condition is called. Only an instance
     // whose condition captures nothing runs its graph directly, with no closure to bind.
-    // The arguments are borrowed by the callee (`callFunction` takes one reference for each counted
-    // formal and gives it back): the handles and arrays made here stay owned by `owned` until the
-    // call has returned. The answer is the caller's own result; a condition answers `Bool`, which
-    // carries no reference.
-    const camel::execute::CallResult result = [&]() -> camel::execute::CallResult {
+    const slot_t result = [&]() -> slot_t {
         // This call runs on a VM of its own, taken from the set's pool and returned at the end;
         // another worker asking a rule of the same set runs on another VM of the pool, not behind
         // this one.
@@ -799,10 +782,10 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
             // condition is false -- this rule does not apply here -- and not a failure of the pass.
             // A condition is a question of whether the rule applies, so a query that finds nothing
             // answers no rather than ending the run.
-            return camel::execute::CallResult(toSlot<rtdata::Bool>(false), nullptr);
+            return toSlot<rtdata::Bool>(false);
         }
     }();
-    return fromSlot<rtdata::Bool>(result.slot());
+    return fromSlot<rtdata::Bool>(result);
 }
 
 /// Runs the block of an action rule over the draft (graph-editing README 16.1, 16.2).
@@ -836,8 +819,6 @@ callAction(const WhenCall &call, const camel::runtime::Match &match) {
     auto &writings             = match.writings;
     // One slot per parameter: a rooted Node handle for a node parameter, a rooted object for a
     // constant the collector can move, and nothing for a constant whose bits are copied below.
-    // `owned` holds the handles' own references until the block has returned; roots destroy first.
-    std::vector<std::unique_ptr<camel::rt::heap::ValueHandle>> owned;
     std::vector<std::unique_ptr<mm::RootHandle>> roots;
     roots.reserve(arity);
     for (size_t i = 0; i < arity; ++i) {
@@ -868,15 +849,12 @@ callAction(const WhenCall &call, const camel::runtime::Match &match) {
             ref = i < match.vars.size() ? match.vars[i] : camel::runtime::kInvalidNodeRef;
         }
         Handle *handle = nodeHandleOf(writings, ref);
-        auto ownedHandle = std::make_unique<camel::rt::heap::ValueHandle>(handle);
         roots.push_back(
             std::make_unique<mm::RootHandle>(
                 mm::autoSpace(),
                 handle,
                 HandleType::get(HandleKind::Node),
-                "rewrite.actionArg",
-                ownedHandle.get()));
-        owned.push_back(std::move(ownedHandle));
+                "rewrite.actionArg"));
     }
     // Making a handle can collect: the arguments are read from the roots after the last one, so
     // each slot names where the collector put it, or the constant's bits.
@@ -898,7 +876,7 @@ callAction(const WhenCall &call, const camel::runtime::Match &match) {
         outcome.reason = "the rule has no block to run";
         return outcome;
     }
-    camel::execute::CallResult result;
+    slot_t result = 0;
     {
         // Two workers can run the set's action rules at once: each block runs on a VM of its own,
         // taken from the set's pool and returned when the block ends.
@@ -920,11 +898,6 @@ callAction(const WhenCall &call, const camel::runtime::Match &match) {
             return outcome;
         }
     }
-    // The answer is the caller's own result: it holds the reference the block held its answer
-    // with and keeps it rooted while the tagged value is read. The arguments above were borrowed
-    // and are given back when `owned` leaves scope.
-    Type *exit        = block->graph()->funcType()->exitType();
-    slot_t answerSlot = result.slot();
     // The block's value is the new writing, with the one tag the engine reads over it: `eval` and
     // `fuse` answer `Node?`, so the node comes out of the tagged value, and a block whose value
     // is `Node!` answers the tagged form an error or a node. That the block answers a node at all
@@ -933,6 +906,7 @@ callAction(const WhenCall &call, const camel::runtime::Match &match) {
     // should have been refused at its declaration. Report it as the internal error it is
     // (`reportPassFailure` names the pass and records `RuntimeDiag::PassInternalError`) and do
     // not read the slot: a number read as a handle is a crash, not a report.
+    Type *exit   = block->graph()->funcType()->exitType();
     Type *answer = exit;
     if (auto *nullable = asNullable(answer); nullable != nullptr) {
         answer = nullable->payloadType();
@@ -951,19 +925,19 @@ callAction(const WhenCall &call, const camel::runtime::Match &match) {
     }
     // A block that answered no node has no new writing to give, and the application is dropped.
     if (asNullable(exit) != nullptr) {
-        if (answerSlot == NullSlot) {
+        if (result == NullSlot) {
             outcome.reason = "its block answered no node";
             return outcome;
         }
-        answerSlot = nullablePayload(answerSlot);
+        result = nullablePayload(result);
     } else if (asFallible(exit) != nullptr) {
-        if (isErrorValue(answerSlot)) {
+        if (isErrorValue(result)) {
             outcome.reason = "its block answered an error";
             return outcome;
         }
-        answerSlot = falliblePayload(answerSlot);
+        result = falliblePayload(result);
     }
-    Handle *value = fromSlot<Handle *>(answerSlot);
+    Handle *value = fromSlot<Handle *>(result);
     if (value == nullptr || value->kind() != HandleKind::Node) {
         outcome.reason = "its block answered no node";
         return outcome;
@@ -2002,10 +1976,8 @@ bool specializeConstantCalls(
 }
 
 /// The value a metric reads as `Match<rules>`, with the roots of the handles and values in it.
-/// `value` owns the Match's one reference and keeps it rooted for the argument's lifetime; the
-/// field roots in `roots` die first, then the Match's reference is given back.
 struct MetricMatchArg {
-    camel::execute::CallResult value;
+    slot_t slot = NullSlot;
     std::vector<std::unique_ptr<mm::RootHandle>> roots;
 };
 
@@ -2016,10 +1988,11 @@ struct MetricField {
     bool rooted   = false;
     size_t rootAt = 0;
     slot_t raw    = NullSlot;
-    /// A field made here with one reference of its own. The Match record retains it when it stores
-    /// the field; this handle gives the maker's reference back when the fields leave scope. A value
-    /// the candidate already owns (a constant, the graph handle it passed) leaves this empty.
-    std::unique_ptr<camel::rt::heap::ValueHandle> owned;
+    /// The field's value was made here with one reference of its own. The Match record takes that
+    /// reference over when it stores the field, so the maker gives it back once the store has
+    /// retained it; a value the candidate already owns (a constant, the graph handle it passed)
+    /// leaves this false.
+    bool owned = false;
 };
 
 /// The id of the graph `program` resolves a by-name callee `name` of the graph `graphId` to: the
@@ -2062,38 +2035,31 @@ MetricMatchArg matchValueOf(
     // draft's program is the program its graphs are read in.
     const camel::runtime::Program *draftProgram = writings.transaction().graph().program();
     const camel::runtime::Program *program      = draftProgram != nullptr ? draftProgram : base;
-    auto rootHandle = [&](Handle *handle,
-                          HandleKind kind,
-                          camel::rt::heap::ValueHandle *relocated = nullptr) -> MetricField {
+    auto rootHandle = [&](Handle *handle, HandleKind kind) -> MetricField {
         out.roots.push_back(
             std::make_unique<mm::RootHandle>(
                 mm::autoSpace(),
                 handle,
                 HandleType::get(kind),
-                "rewrite.metric",
-                relocated));
+                "rewrite.metric"));
         return MetricField{true, out.roots.size() - 1, NullSlot};
     };
-    auto rootValue = [&](slot_t value,
-                         Type *type,
-                         camel::rt::heap::ValueHandle *relocated = nullptr) -> MetricField {
+    auto rootValue = [&](slot_t value, Type *type) -> MetricField {
         if (type != nullptr && type->isGCTraced()) {
             out.roots.push_back(
                 std::make_unique<mm::RootHandle>(
                     mm::autoSpace(),
                     rtdata::fromSlot<rtdata::Object *>(value),
                     type,
-                    "rewrite.metricValue",
-                    relocated));
+                    "rewrite.metricValue"));
             return MetricField{true, out.roots.size() - 1, NullSlot};
         }
         return MetricField{false, 0, value};
     };
     auto nodeOf = [&](camel::runtime::gc_node_ref_t ref) -> MetricField {
-        Handle *handle    = matchNodeHandleOf(writings, ref, graphHandle);
-        auto owned        = std::make_unique<camel::rt::heap::ValueHandle>(handle);
-        MetricField field = rootHandle(handle, HandleKind::Node, owned.get());
-        field.owned       = std::move(owned);
+        MetricField field =
+            rootHandle(matchNodeHandleOf(writings, ref, graphHandle), HandleKind::Node);
+        field.owned = true;
         return field;
     };
     auto functionOf = [&](camel::runtime::gc_node_ref_t node, Type *fieldType) -> MetricField {
@@ -2125,16 +2091,14 @@ MetricMatchArg matchValueOf(
         const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(*program, graph);
         ::Function *function =
             ::Function::create(graph, graph->closureTupleType(), mm::autoSpace(), table);
-        auto owned = std::make_unique<camel::rt::heap::ValueHandle>(function);
         out.roots.push_back(
             std::make_unique<mm::RootHandle>(
                 mm::autoSpace(),
                 function,
                 fieldType != nullptr ? fieldType : graph->funcType(),
-                "rewrite.metricFunction",
-                owned.get()));
+                "rewrite.metricFunction"));
         MetricField field{true, out.roots.size() - 1, NullSlot};
-        field.owned = std::move(owned);
+        field.owned = true;
         return field;
     };
     const auto *enumType = camel::core::type::asEnumType(matchType);
@@ -2267,21 +2231,20 @@ MetricMatchArg matchValueOf(
             // an empty run is the empty array, a value the metric can read the length of.
             const auto *arrayType = camel::core::type::asArrayType(fieldType);
             Array *array          = Array::create(mm::autoSpace(), portWidth);
-            auto owned            = std::make_unique<camel::rt::heap::ValueHandle>(array);
-            MetricField field     = rootValue(toSlot(array), fieldType, owned.get());
-            field.owned           = std::move(owned);
+            MetricField field     = rootValue(toSlot(array), fieldType);
+            field.owned           = true;
             for (uint32_t k = 0; k < portWidth; ++k) {
                 const uint32_t at = portStart + k;
                 if (at >= match.vars.size() || match.vars[at] == camel::runtime::kInvalidNodeRef) {
                     continue;
                 }
-                camel::graphmod::HandleRef member(
-                    matchNodeHandleOf(writings, match.vars[at], graphHandle));
+                Handle *handle = matchNodeHandleOf(writings, match.vars[at], graphHandle);
                 // Making a handle can collect: the array is read from its root after that.
                 auto *held = static_cast<::Array *>(out.roots[field.rootAt]->get());
-                held->set<Object *>(k, member.get(), arrayType);
+                held->set<Object *>(k, handle, arrayType);
+                handle->releaseCount();
             }
-            values.push_back(std::move(field));
+            values.push_back(field);
             continue;
         }
         if (bound == camel::runtime::kInvalidNodeRef) {
@@ -2322,10 +2285,9 @@ MetricMatchArg matchValueOf(
                         0,
                         nullptr,
                         mm::autoSpace());
-                    auto owned        = std::make_unique<camel::rt::heap::ValueHandle>(handle);
-                    MetricField field = rootHandle(handle, HandleKind::Graph, owned.get());
-                    field.owned       = std::move(owned);
-                    values.push_back(std::move(field));
+                    MetricField field = rootHandle(handle, HandleKind::Graph);
+                    field.owned       = true;
+                    values.push_back(field);
                 } else {
                     values.push_back(nodeOf(bound));
                 }
@@ -2348,6 +2310,13 @@ MetricMatchArg matchValueOf(
         }
         return slots;
     };
+    auto releaseOwned = [&](const std::vector<MetricField> &pending) {
+        for (const MetricField &field : pending) {
+            if (field.owned) {
+                out.roots[field.rootAt]->get()->releaseCount();
+            }
+        }
+    };
     if (singleRecord != nullptr) {
         const auto slots    = materialize(values, fieldCount);
         Struct *recordValue = Struct::create(fieldCount, mm::autoSpace());
@@ -2357,15 +2326,15 @@ MetricMatchArg matchValueOf(
         for (size_t i = 0; i < slots.size(); ++i) {
             recordValue->set(i, slots[i]);
         }
-        out.value = camel::execute::CallResult(toSlot(recordValue), matchType);
-        // The record holds the fields now; the references their makers held come back when the
-        // fields leave scope. `out.value` keeps the record rooted and holds the one reference the
-        // record was made with.
-        // The record owns its fields; the roots that only kept the makers' values alive are no
-        // longer needed. Drop those roots while the handles they write into are still alive, then
-        // give the makers' references back.
-        out.roots.clear();
-        values.clear();
+        out.roots.push_back(
+            std::make_unique<mm::RootHandle>(
+                mm::autoSpace(),
+                recordValue,
+                matchType,
+                "rewrite.metricMatch"));
+        // The record holds the fields now; the references their makers held come back.
+        releaseOwned(values);
+        out.slot = toSlot(out.roots.back()->get());
         return out;
     }
     const auto slots = materialize(values, fieldCount);
@@ -2381,22 +2350,19 @@ MetricMatchArg matchValueOf(
             record,
             "rewrite.metricPayload"));
     const size_t payloadAt = out.roots.size() - 1;
+    releaseOwned(values);
     Variant *variantValue = Variant::create(tag, 1, mm::autoSpace());
     variantValue->setType(enumType);
-    out.value = camel::execute::CallResult(toSlot(variantValue), matchType);
     variantValue->set(0, toSlot(out.roots[payloadAt]->get()));
-    // The variant holds the payload's fields now; the reference the payload itself was made with
-    // comes back before any further safepoint. Neither the payload root nor a counted handle may
-    // outlive the other here, so the root goes first and the handle releases at once.
-    {
-        camel::rt::heap::ValueHandle payloadOwned(out.roots[payloadAt]->get());
-        out.roots[payloadAt].reset();
-    }
-    // The variant (and its payload) owns the fields now; drop the field roots while the handles
-    // they write into are still alive, then give the makers' references back. `out.value` keeps
-    // the Match rooted and holds its one reference.
-    out.roots.clear();
-    values.clear();
+    out.roots.push_back(
+        std::make_unique<mm::RootHandle>(
+            mm::autoSpace(),
+            variantValue,
+            matchType,
+            "rewrite.metricMatch"));
+    // The variant holds the payload now; the reference the payload was made with comes back.
+    out.roots[payloadAt]->getAs<Struct>()->releaseCount();
+    out.slot = toSlot(out.roots.back()->get());
     return out;
 }
 
@@ -2464,8 +2430,9 @@ camel::runtime::RewriteSelection makeRewriteSelection(
         }
     }
     struct KeyEntry {
-        Type *type = nullptr;
-        camel::execute::CallResult owned;
+        slot_t slot = NullSlot;
+        Type *type  = nullptr;
+        std::unique_ptr<mm::RootHandle> root;
     };
     auto keys = std::make_shared<std::vector<KeyEntry>>();
     auto vm   = std::make_shared<NodeVMRunner>(ctx.shared_from_this());
@@ -2489,16 +2456,39 @@ camel::runtime::RewriteSelection makeRewriteSelection(
                     "array, `Match<rule>` one rule).");
             }
             MetricMatchArg argument = metricMatchOf(base, candidate, matchType);
-            // A call keeps the caller's references (`callGraph` takes one of its own for every
-            // counted formal and gives that back at the formal's last use). A candidate's Match is
-            // one value given to every metric it names (`score`, `charge`, `key`); `argument.value`
-            // owns the reference the Match was made with and keeps it rooted and current after
-            // every trace, and gives it back when the argument leaves scope, after its roots.
-            const auto callMetric = [&](::Function *function) -> camel::execute::CallResult {
-                if (function == nullptr) {
-                    return {};
+            // The references a call is handed are the callee's (`callGraph`): it owns one reference
+            // per counted formal and gives it back at the formal's last use. A candidate's Match is
+            // one value given to every metric it names (`score`, `charge`, `key`), so each call
+            // hands over a reference of its own. The root handles keep the Match traced and do not
+            // count it, so without that reference the first metric would give the argument back,
+            // its count would reach zero, and the second metric would be given a released Match --
+            // in count mode the argument is freed there. The one reference the Match was made with
+            // is the candidate's own and comes back when the last metric has run, from the root,
+            // because the last metric's safepoint may have moved the Match; `argument` is declared
+            // before this guard, so the roots that name it outlive the guard's destructor.
+            struct MatchReference {
+                const MetricMatchArg *argument = nullptr;
+                ~MatchReference() {
+                    if (argument == nullptr || argument->roots.empty()) {
+                        return;
+                    }
+                    // The last metric's safepoint may have moved the Match: the root names where it
+                    // is now, and the reference the candidate held is handed back from there.
+                    if (rtdata::Object *value = argument->roots.back()->get(); value != nullptr) {
+                        value->releaseCount();
+                    }
                 }
-                std::vector<slot_t> args{argument.value.slot()};
+            } candidateMatch{&argument};
+            const auto callMetric = [&](::Function *function) -> slot_t {
+                if (function == nullptr) {
+                    return NullSlot;
+                }
+                // The argument is a rooted value: a safepoint in the call moves it, so the value
+                // is read from the root immediately before each call, not kept from before the
+                // last one.
+                rtdata::Object *value = argument.roots.back()->get();
+                value->retainCount();
+                std::vector<slot_t> args{toSlot(value)};
                 return vm->callFunction(function, args);
             };
             const auto numberOf = [](slot_t slot, Type *type, double fallback) -> double {
@@ -2519,14 +2509,14 @@ camel::runtime::RewriteSelection makeRewriteSelection(
                 }
             };
             if (score != nullptr) {
-                const auto value = callMetric(score);
+                const slot_t value = callMetric(score);
                 answer.score =
-                    numberOf(value.slot(), score->graph()->funcType()->exitType(), answer.score);
+                    numberOf(value, score->graph()->funcType()->exitType(), answer.score);
             }
             if (cost != nullptr) {
-                const auto value    = callMetric(cost);
+                const slot_t value  = callMetric(cost);
                 const double number = numberOf(
-                    value.slot(),
+                    value,
                     cost->graph()->funcType()->exitType(),
                     static_cast<double>(answer.cost));
                 answer.cost = static_cast<int64_t>(number);
@@ -2537,16 +2527,25 @@ camel::runtime::RewriteSelection makeRewriteSelection(
                 answer.cost = 0;
             }
             if (key != nullptr) {
-                Type *keyType = key->graph()->funcType()->exitType();
-                KeyEntry current{keyType, callMetric(key)};
+                const slot_t value = callMetric(key);
+                Type *keyType      = key->graph()->funcType()->exitType();
+                KeyEntry current{value, keyType, nullptr};
+                if (keyType != nullptr && keyType->isGCTraced()) {
+                    current.root = std::make_unique<mm::RootHandle>(
+                        mm::autoSpace(),
+                        rtdata::fromSlot<rtdata::Object *>(value),
+                        keyType,
+                        "rewrite.metricKey");
+                    current.slot = toSlot(current.root->get());
+                }
                 size_t id = 0;
                 for (size_t at = 0; at < keys->size(); ++at) {
                     const KeyEntry &known = (*keys)[at];
+                    const slot_t a = known.root != nullptr ? toSlot(known.root->get()) : known.slot;
+                    const slot_t b =
+                        current.root != nullptr ? toSlot(current.root->get()) : current.slot;
                     if (known.type != nullptr && keyType != nullptr &&
-                        camel::core::rtdata::valuesEqualByContent(
-                            known.owned.slot(),
-                            current.owned.slot(),
-                            keyType)) {
+                        camel::core::rtdata::valuesEqualByContent(a, b, keyType)) {
                         id = at + 1;
                         break;
                     }
@@ -3158,7 +3157,7 @@ slot_t matchesKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     Array *array = Array::create(mm::autoSpace(), arrayType, records.size());
     for (size_t i = 0; i < records.size(); ++i) {
-        array->setSlot(i, records[i].value.slot(), arrayType);
+        array->setSlot(i, toSlot(records[i].roots.back()->get()), arrayType);
     }
     return toSlot(array);
 }
@@ -4085,25 +4084,19 @@ class CamelCostModel final : public camel::runtime::CostModel {
         }
         // The node handle is rooted while the call runs: the cost function may allocate and
         // collect.
-        auto *subjectHandle = camel::graphmod::Handle::createInTransaction(
+        auto *subject = camel::graphmod::Handle::createInTransaction(
             context.transaction,
             node,
             nullptr,
             mm::autoSpace());
-        camel::graphmod::HandleRef subject(subjectHandle);
         mm::RootHandle subjectRoot(
             mm::autoSpace(),
-            subjectHandle,
+            subject,
             camel::graphmod::HandleType::get(camel::graphmod::HandleKind::Node),
-            "rewrite.cost.node",
-            &subject);
-        const slot_t args[1] = {toSlot(subject.get())};
-        // The handle is borrowed by the callee; `subject` keeps this caller's reference while the
-        // call runs (the root writes the handle's new place into it) and gives it back when it
-        // leaves scope. The answer is the caller's own result and is a scalar `float`, which
-        // carries no reference.
-        const auto answer  = vm_->callFunction(cost_.getAs<::Function>(), args);
-        const double price = fromSlot<Float64>(answer.slot());
+            "rewrite.cost.node");
+        const slot_t args[1] = {toSlot(subjectRoot.getAs<camel::graphmod::Handle>())};
+        const slot_t answer  = vm_->callFunction(cost_.getAs<::Function>(), args);
+        const double price   = fromSlot<Float64>(answer);
         if (!(price > 0.0)) {
             throw std::logic_error("A cost function gives every node a positive price.");
         }
@@ -6167,25 +6160,23 @@ std::string sampleText(const Sample &s) {
     }
 }
 
-Sample resultOf(camel::execute::CallResult result, const Type *type) {
+Sample resultOf(slot_t slot, const Type *type) {
     if (camel::runtime::fact::shapeOfType(type)) {
-        auto *array   = fromSlot<Array *>(result.slot());
-        auto tensor   = std::make_shared<TensorSample>();
-        tensor->dtype = array->dtype();
+        const auto *array = fromSlot<Array *>(slot);
+        auto tensor       = std::make_shared<TensorSample>();
+        tensor->dtype     = array->dtype();
         tensor->shape.assign(array->shape(), array->shape() + array->rank());
         if (array->byteSize() != 0) {
             array->requireHostElements("rewrite result");
-            array             = fromSlot<Array *>(result.slot());
             const auto *bytes = array->dataAs<uint8_t>();
             tensor->bytes.assign(bytes, bytes + array->byteSize());
         }
         Sample sample;
         sample.code   = type->code();
-        sample.slot   = result.slot();
+        sample.slot   = slot;
         sample.tensor = std::move(tensor);
         return sample;
     }
-    const slot_t slot = result.slot();
     switch (type->code()) {
     case TypeCode::Int64:
         return {TypeCode::Int64, slot, static_cast<double>(fromSlot<Int64>(slot)), nullptr};

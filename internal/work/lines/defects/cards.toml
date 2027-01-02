@@ -237,7 +237,11 @@ do = "1519 的 `fold_keeps_recursion_arm_effect.opt.prl` 打印次序互换（�
 done = "缺边补回（`n9 twice 1→n3 visit 2`）；四后端该例多次稳过；effects_kept 点名+`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"
 
 [[card]]
-id = "C-1216-1576"
-do = "`--no-cache` 下 JIT 尾部挂起：200 轮停 iter 180、20 轮停 last done 后 final loss 前（per-iter 值正确）；关 JIT 或加 println/let next 则过；标准口径已由 1546 转绿（jit 5.2 s、执行 4.84 s、编译 0.0064 s）。定性到修或按规格，加最小例四后端。"
-done = "定性（为何无缓存图 JIT 尾部挂起）并修到绿或按规格改期望并单列；最小例四后端；读数/Chenged NEW 0/guards/AST/traces/树净/mt。"
-after = ["C-1216-1548"]
+id = "C-1216-1584"
+do = "452 新崩 4/4：`loop_collect_copy.full_pipeline_counts.{nvm,fvm,jit,prl}` SIGSEGV（451 记录 pass、452 全崩；批 52 引入；850 枝尖 cc29851250 已 4/4 崩）。定位首红笔并修绿；四后端点名、-Changed NEW 0、R29/R30/guards/AST/traces/树净/底尖/mt。"
+done = "四后端 full_pipeline_counts 绿；首红笔与根因；点名、-Changed NEW 0、R29/R30/guards/AST/traces/树净/底尖/mt。"
+
+[[card]]
+id = "C-1216-1589"
+do = "撤 850 后 `--no-cache` 下 JIT 尾部挂起回来（52 的 850 掩蔽了它）：查清为何编出长度为 0 的指令，在产出处修；`compileAndCacheGraph` 遇它报内部错误，不许死循环；最小例四后端。"
+done = "根因在产出处修（不止 guard）；compileAndCacheGraph 对零长指令报内部错；200 轮 no-cache jit 四后端绿；最小例；点名/-Changed NEW 0/R29/R30/guards/AST/traces/树净/底尖/mt。"

@@ -1,8 +1,8 @@
-// A stop after the last use of a formal and of a local in a sequential body: the last use has
-// emptied their slots, so the debugger must say where they were last used instead of showing
-// `null`. A true null that is still live stays `null`. Commands that need a value refuse a
-// returned name by name, and neither refusal nor the check leaves the worker dead: the session
-// stays paused and the later reads and `continue` still work.
+// A stop after the last use of a formal and of a local: the call-boundary give-back has emptied
+// their slots, so the debugger must say where they were last used instead of showing `null`.
+// A true null that is still live stays `null`. Commands that need a value refuse a returned name
+// by name, and neither refusal nor the check leaves the worker dead: the session stays paused and
+// the later reads and `continue` still work.
 
 import { runTest, check, fixture, lineOf } from '../../../tools/debugger/client.mjs'
 
