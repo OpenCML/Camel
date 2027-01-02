@@ -100,3 +100,8 @@ id = "C-1216-1498"
 do = "规则注册表/实例表 API（rule_templates.h 的 GenericRule*/StaticBinding*/ruleStaticBindings/declaredRuleId 等）从 compiler 挪 kernel 运行时、与规则类型放一起；编译器写、变换读、不用回调绕；接 1493 与 1478 之后；挪完 module→compiler 归零。"
 done = "3 真用边（rewrite/module.cpp、rule_expand.h、vmap.cpp）不再含 compiler 头；module→compiler 0 边；layer 读数、点名四后端、-Changed NEW 0、guards/AST/traces、树净/merge-tree。"
 after = ["C-1216-1493"]
+
+[[card]]
+id = "C-1216-1501"
+do = "1431+1487 两处随规模涨的点同窗配对量（478c vs f94b）：graph_encode.cpp reaskOrderReadings 收尾每图每节点重问可换序、facts.cpp graphReadsHoldLocked 每读数线性扫 closureVersions；冷编总时/建图段/编码段，fib + 一大 autodiff 例，标准库冷编单列，2% 线。"
+done = "两处 ms 与 %（478c 对比、同窗配对、R≥5、注明负载）；>2% 立卡修（只重问读数失效节点、closureVersions 集合查）；供 1500 重交参考。"
