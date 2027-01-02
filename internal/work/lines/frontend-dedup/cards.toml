@@ -26,5 +26,5 @@ done = "1459 用例与 rules 各计划四后端期望不变；冷暖缓存一致
 
 [[card]]
 id = "C-1216-1491"
-do = "批三十 1473 内部错族 ecord of call … gives no effect for parameter …：29 例红（autodiff 19、jvp_closure_call 4、loop_gradient 4、readback 2、wrap 例 1），裸底红、437/438 表无。修：函数值实参效应未知记 unknown、按规格诊断；缺签名按裁定补。"
+do = "批三十 1473 内部错族 `record of call … gives no effect for parameter …`：29 例红（autodiff 19、jvp_closure_call 4、loop_gradient 4、readback 2、wrap 例 1），裸底红、437/438 表无。修：函数值实参效应未知记 unknown、按规格诊断；缺签名按裁定补。"
 done = "该族 29 例回绿或按规格按名拒；1473 族不回归；四后端、guards/AST/traces、树净/底尖/merge-tree；R29/30。"
