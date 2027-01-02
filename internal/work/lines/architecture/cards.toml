@@ -76,11 +76,6 @@ do = "D-0101-62 两处改问同一读者：`callCalleeIsCarriedWithParameter`、
 done = "两处改问同一读者；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1469"
-do = "tiles/src 的 GraphDraftGroup 迁 graph-edit 事务（补派；不迁旧接口删不掉）：tiles/src 30 处用者逐个迁；等 1439 第一段落地后接。"
-done = "tiles/src 无 GraphDraftGroup；接口删净；tiles 点名四后端绿；src 净减；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1480"
 do = "1347 余项（头文件牵连第二段剩余）：①draft.h/program.h/resources.h/context.h 未收的包含（只用句柄/接口/布局三类数，窄头/挪 .cpp）；②graph.h 分读接口与布局两头（等 850A）；③gir/builder.h 私有成员单用者移 .cpp；④收窄公开包含目录至 layer-includes 归零后删检查。"
 done = "每次一步单独可合；改 graph.h 后构建机增量编译快一倍以上、fvm 热路径不慢（偏差一成内）；layer-includes 归零并删检查；净行数不涨；-Changed NEW 0（整层则点名）；四后端；R29/30；guards/AST/traces；树净/merge-tree。"
@@ -125,3 +120,8 @@ done = "无 branch_draft 用者、接口与挂钩删净；两段式按回调重�
 id = "C-1216-1468"
 do = "defunctionalize 的 branch_draft 迁 graph-edit 事务：defun 改走 pick；并迁 pick 内部 beginBranch、连续 6 处、broken_boundary snapshotOf（迁得动才做，迁不动写明留 1511）；branch_arms 校验保留。"
 done = "defun 不读 branch_draft；已迁处清单+两段式 3 处留 1511 的说明；点名四后端绿；src 净减；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1469"
+do = "tiles/src 的 GraphDraftGroup 直用（实测 3 处/2 文件）迁 GraphBuildSession，同处 include 改 graph_session.h；tiles 旧 draft 面 ~30 站点另卡 1514（等 1439/1448、1511）。"
+done = "tiles/src 无 GraphDraftGroup 直用（3 处经 GraphBuildSession）；tiles 点名四后端绿；-Changed NEW 0；guards/AST/traces；R29/30；树净/底尖/merge-tree。"
