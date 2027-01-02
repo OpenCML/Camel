@@ -168,6 +168,33 @@ bool functionTypeFillsDefaults(
     return fillsDefaults(signature, bound, expected, hasDefault, fills, refusal);
 }
 
+/// An array parameter whose element the declaration leaves to a type variable takes a range
+/// written in its position. The range's array stands in for the argument while the type
+/// variables are bound and while the parameter is checked (an array of unknown size, the array
+/// the range answers with, design principles 7.4); a fixed length, a fixed rank or another
+/// element type is a different entrance and not this one. The resolver's entering check and the
+/// graph builder's operator call ask this one rule.
+bool rangeEntersArray(
+    camel::core::type::Type *param, camel::core::type::Type *value,
+    camel::core::type::Type *rangeValue, camel::core::type::Type *rangeArray) {
+    if (param == nullptr || value == nullptr || rangeValue == nullptr || rangeArray == nullptr ||
+        param->code() != camel::core::type::TypeCode::Array || !value->equals(rangeValue)) {
+        return false;
+    }
+    if (param->assignableFrom(rangeArray)) {
+        return true;
+    }
+    const auto *array = dynamic_cast<const camel::core::type::ArrayType *>(param);
+    if (array == nullptr || array->anyRank() || array->rank() > 1) {
+        return false;
+    }
+    if (array->rank() == 1 && !array->extents().front().isUnknown()) {
+        return false;
+    }
+    camel::core::type::Type *element = array->elemType();
+    return element != nullptr && element->code() == camel::core::type::TypeCode::TypeVar;
+}
+
 namespace {
 
 namespace sem = camel::core::sem;
@@ -844,30 +871,6 @@ bool argumentFitsParameter(
         }
     }
     return evidence.compositeEnters && evidence.compositeEnters(parameter, arg.type);
-}
-
-/// An array parameter whose element the declaration leaves to a type variable takes a range
-/// written in its position. The range's array stands in for the argument while the type
-/// variables are bound and while the parameter is checked (an array of unknown size, the array
-/// the range answers with, design principles 7.4); a fixed length, a fixed rank or another
-/// element type is a different entrance and not this one.
-bool rangeEntersArray(Type *param, Type *value, Type *rangeValue, Type *rangeArray) {
-    if (param == nullptr || value == nullptr || rangeValue == nullptr || rangeArray == nullptr ||
-        param->code() != TypeCode::Array || !value->equals(rangeValue)) {
-        return false;
-    }
-    if (param->assignableFrom(rangeArray)) {
-        return true;
-    }
-    const auto *array = dynamic_cast<const camel::core::type::ArrayType *>(param);
-    if (array == nullptr || array->anyRank() || array->rank() > 1) {
-        return false;
-    }
-    if (array->rank() == 1 && !array->extents().front().isUnknown()) {
-        return false;
-    }
-    Type *element = array->elemType();
-    return element != nullptr && element->code() == TypeCode::TypeVar;
 }
 
 /// Whether the lambda writes its exit type. The type a lambda declares is its own: an exit it
@@ -4432,6 +4435,60 @@ void enterGraphAsk(GraphAsk &ask, const UseSite &site, const FunctionType *selec
     }
 }
 
+/// The effect arguments a resource-generic template call gives its open parameters, recorded in
+/// the instance's bindings. A parameter the body reads and the call's value fixes carries
+/// `$resources:<name>` with the filled parameter type, so the instance identity and name the
+/// checker records already state the callback's resources. The builder builds the instance from
+/// these bindings; it does not compute the effect arguments again.
+void recordResourceEffectBindings(
+    const UseSite &site, const BindingPlan *plan, const Candidate &candidate,
+    Resolution &resolution, const ResolveEnv &env) {
+    if (site.kind != UseSiteKind::Call || plan == nullptr || candidate.templateDecl == nullptr ||
+        !camel::compile::isResourceGenericTemplate(*candidate.templateDecl)) {
+        return;
+    }
+    const camel::core::type::FunctionType *declared = resolution.selectedSignature;
+    if (declared == nullptr) {
+        return;
+    }
+    const auto add = [&](Type *before, Type *actual, size_t at) {
+        if (before == nullptr || actual == nullptr) {
+            return;
+        }
+        Type *filled = fillOpenResources(before, actual);
+        if (filled == before) {
+            return;
+        }
+        const std::string name(declared->argNameAt(at));
+        if (name.empty() || !bodyReadsParameter(candidate.templateDecl->func, name)) {
+            return;
+        }
+        const std::string binding = "$resources:" + name;
+        if (findTypeBinding(resolution.instanceBindings, binding) != nullptr) {
+            return;
+        }
+        resolution.instanceBindings.emplace_back(binding, filled);
+    };
+    for (size_t at = 0; at < declared->withTypesCount(); ++at) {
+        const int source = at < plan->withSlots.size() ? plan->withSlots[at].source : -1;
+        if (source < 0 || static_cast<size_t>(source) >= site.withArgs.size()) {
+            continue;
+        }
+        add(declared->withTypeAt(at),
+            graphArgumentType(site.withArgs[static_cast<size_t>(source)], env),
+            at);
+    }
+    for (size_t at = 0; at < declared->normTypesCount(); ++at) {
+        const int source = at < plan->normSlots.size() ? plan->normSlots[at].source : -1;
+        if (source < 0 || static_cast<size_t>(source) >= site.normArgs.size()) {
+            continue;
+        }
+        add(declared->normTypeAt(at),
+            graphArgumentType(site.normArgs[static_cast<size_t>(source)], env),
+            declared->withTypesCount() + at);
+    }
+}
+
 } // namespace
 
 /// The graph signature a selected native call answers with. An operator rule is asked with the
@@ -5228,7 +5285,23 @@ Resolution resolveStage(
             if (candidate.form == Candidate::Form::NativeGeneric || graph != nullptr) {
                 resolution.graphSignature = graph;
             }
+            // A native declaration whose result is computed from its arguments (an autodiff
+            // transform giving back the function it builds) is read by the graph through what its
+            // arguments' bodies state. The result type is the exit of that same signature: the
+            // fit's own result was computed before the arguments' effects were read and keeps their
+            // clauses open, and a call through that value then finds no summary to read.
+            if (candidate.form == Candidate::Form::NativeGeneric &&
+                resolution.graphSignature != nullptr && resolution.graphSignature->hasExitType()) {
+                Type *graphExit = resolution.graphSignature->exitType();
+                if (typeStageStated(graphExit)) {
+                    resolution.resultType = graphExit;
+                }
+            }
         }
+        // A resource-generic template's instance identity (its effect arguments included) is
+        // recorded here, from the values the call gives each open parameter. The builder builds
+        // that identity and does not name the instance from its own reading of the arguments.
+        recordResourceEffectBindings(effectiveSite, plan, candidate, resolution, env);
         resolution.filledDefaults = fit.defaultFills;
         // A call that reaches an operator group by its name (`print`, `slice`, `len`) records the
         // same group identity as an operator written as one: the graph builder's group path and

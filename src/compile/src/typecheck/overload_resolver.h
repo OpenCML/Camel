@@ -142,6 +142,16 @@ struct ResolveEnv {
 /// types. The resolver and the checker's value recording use this one rule.
 bool typeStageStated(camel::core::type::Type *type);
 
+/// An array parameter whose element the declaration leaves to a type variable takes a range
+/// written in its position. The range's array stands in for the argument while the type variables
+/// are bound and while the parameter is checked (an array of unknown size, the array the range
+/// answers with, design principles 7.4); a fixed length, a fixed rank or another element type is
+/// a different entrance and not this one. The resolver's entering check and the graph builder's
+/// operator call read this one implementation.
+bool rangeEntersArray(
+    camel::core::type::Type *param, camel::core::type::Type *value,
+    camel::core::type::Type *rangeValue, camel::core::type::Type *rangeArray);
+
 /// Resolve one use site against its first name row and candidate source.
 Resolution resolveOverload(const UseSite &site, const ResolveEnv &env);
 

@@ -17,6 +17,7 @@
 #include "camel/core/context/context_fwd.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/numeric_convert.h"
+#include "camel/core/operator.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/type/composite/stream.h"
@@ -51,6 +52,57 @@ using namespace camel::core::data;
 using namespace camel::core::type;
 
 namespace camel::compile::gir {
+const GCT::TypedTree::TypedNode *
+Builder::recordedCompoundOperator(const GCT::node_ptr_t &source, const std::string &group) const {
+    const GCT::TypedTree::TypedNode *record = source != nullptr ? typedRecordOf(source) : nullptr;
+    if (record == nullptr || record->resolution == nullptr ||
+        record->resolution->status != GCT::TypedTree::ResolutionRecord::Status::Selected ||
+        record->selected.kind == GCT::TypedTree::SelectedDecl::Kind::None) {
+        return nullptr;
+    }
+    // The written `op=` group has no rules to select (a compound write the checker keeps on it is
+    // a NoMatch), so a selected rule of another group is not this write's plain operator. A
+    // program's own operator body and a native declaration carry no group identity: a selected
+    // one on a compound write is the plain operator.
+    const OperatorGroup *owner = record->selected.resolvedOperator.group;
+    if (owner != nullptr && owner->name() != group) {
+        return nullptr;
+    }
+    return record;
+}
+
+Type *Builder::recordedPlainOperatorParameter(
+    const GCT::node_ptr_t &source, const std::string &group, size_t index) const {
+    const GCT::TypedTree::TypedNode *record = recordedCompoundOperator(source, group);
+    if (record == nullptr || record->selected.signature == nullptr ||
+        index >= record->selected.signature->normTypesCount()) {
+        return nullptr;
+    }
+    Type *parameter = record->selected.signature->normTypeAt(index);
+    // A parameter that still names a type variable gives its operand no type here: the answer
+    // the instance gives it is the instance's, not the declaration record's.
+    return parameter != nullptr && !camel::core::type::containsTypeVar(parameter) ? parameter
+                                                                                  : nullptr;
+}
+
+void Builder::attachRecordedOperator(
+    const GCT::node_ptr_t &call, const GCT::TypedTree::TypedNode *record) {
+    if (call == nullptr || record == nullptr || record->resolution == nullptr || tree_ == nullptr) {
+        return;
+    }
+    const GCT::Tree::NodeId id = tree_->idOf(call);
+    if (id == GCT::Tree::kInvalidNodeId) {
+        return;
+    }
+    // The record is copied before the entry is taken: the entry may add to the record table and
+    // move the source record.
+    const std::shared_ptr<GCT::TypedTree::ResolutionRecord> resolution = record->resolution;
+    const GCT::TypedTree::SelectedDecl selected                        = record->selected;
+    GCT::TypedTree::TypedNode &node                                    = tree_->typed().entry(id);
+    node.resolution                                                    = resolution;
+    node.selected                                                      = selected;
+}
+
 node_handle_t Builder::compoundAssignmentByRebinding(
     const std::string &group, const GCT::node_ptr_t &gct, const std::vector<Argument> &operands,
     const type_vec_t &normTypes) {
@@ -68,15 +120,28 @@ node_handle_t Builder::compoundAssignmentByRebinding(
         return nullptr;
     }
     const std::string plainName(*plainGroup);
-    if (!plainOperatorAvailableFor(plainName, operands, normTypes)) {
+    // The checker resolved the plain operator at the assignment node and recorded its answer
+    // there: a selected plain group is the whole availability question -- what the builder used
+    // to ask the group again (`plainOperatorAvailableFor`) -- and the rebuilt call reads that
+    // record as its own (below). Without such a record (a target the checker keeps on the
+    // written `op=` group) the group is asked as before.
+    const GCT::TypedTree::TypedNode *recorded =
+        recordedCompoundOperator(compoundAssignmentSource_, plainName);
+    if (recorded == nullptr && !plainOperatorAvailableFor(plainName, operands, normTypes)) {
         return nullptr;
+    }
+    // A literal the checker read in the plain operator's type (the other operand's, or its element
+    // type) is built in that type here too: the store built the written value in its own type
+    // before the operator was the question, and the plain operator's call is the reading the
+    // record names.
+    std::vector<Argument> inputs = operands;
+    type_vec_t inputTypes        = normTypes;
+    if (recorded != nullptr) {
+        adaptLiteralOperands(plainName, inputs, inputTypes, gct);
     }
     // `a`'s type as the operator of `a op b` sees it: the two are compared where the operator
     // is resolved, so the comparison asks about one and the same reading of the type.
     Type *target = valueTypeOf(normTypes[0]);
-    if (target == nullptr) {
-        return nullptr;
-    }
     const auto make = [&](GCT::node_ptr_t node) {
         node->setOrigin(gct->origin());
         return node;
@@ -92,7 +157,7 @@ node_handle_t Builder::compoundAssignmentByRebinding(
         return node;
     };
     // The right operand is evaluated once: it was built already, and is named here.
-    const std::string right = bindTemporary(operands[1].node);
+    const std::string right = bindTemporary(inputs[1].node);
     // The place is read as it is written, by the link below: `a op= b` reads `a` with the read
     // `a = a op b` reads it with, built where that reading is built and settled by the same rule
     // (design principles 2.1, 3.5: whether the read keeps the place's array for the store to
@@ -104,6 +169,9 @@ node_handle_t Builder::compoundAssignmentByRebinding(
     *value << makeOperator(tree_->makeDRef(plainName));
     *value << cloneWithRecords(operands[0].expr);
     *value << make(tree_->makeDRef(right));
+    // The rebuilt call is the plain operator the checker resolved at the assignment: it reads
+    // that answer as its record and resolves nothing again.
+    attachRecordedOperator(value, recorded);
     // The plain operator is resolved as one written by itself would be: this is where its
     // availability is settled for the arguments, and where its result type is known. A result
     // the assignment to `a` would not take is not this assignment's meaning, so the rebinding
@@ -119,7 +187,16 @@ node_handle_t Builder::compoundAssignmentByRebinding(
     } compoundGuard(inCompoundAssignment_);
     const node_handle_t plain = visitLinkNode(value);
     Type *result              = valueTypeOf(nodeTypeOf(plain));
-    if (result == nullptr || !target->assignableFrom(result)) {
+    // A compound write is the `a = a op b` assignment: the operator's value has to fit the place
+    // the write rebinds. The checker asked that of the type it read the target with -- the type a
+    // `var` holds -- and recorded the answer at the assignment; the builder reads it there and
+    // does not compare a second reading of the types (a `var`'s held type is open while its
+    // present value's shape is fixed, so the two readings can differ). Without such a record the
+    // group was asked here, and the answer is made here too.
+    const bool fits = recorded != nullptr ? recorded->resolution->compoundResultFitsTarget
+                                          : target != nullptr && result != nullptr &&
+                                                target->assignableFrom(result);
+    if (!fits) {
         return nullptr;
     }
     // The value the plain operator gave is named for the assignment, so that it is computed
@@ -338,11 +415,23 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
             rejectNameWithoutValue(right, "the value", written);
         }
         if (plainGroup.has_value()) {
+            // `a op= b` is `a = a op b`: the written value is read in the type the plain operator
+            // reads it in beside the place's value -- a literal beside a tensor in the tensor's
+            // element type, as the checker read it before its first selection. The place's own
+            // type is the reading `v = e` would give it, not this operator's.
+            std::vector<Argument> operands{
+                {nullptr, nullptr, std::nullopt},
+                {right, written, std::nullopt}};
+            type_vec_t operandTypes{type, valueTypeOf(nodeTypeOf(right))};
+            adaptLiteralOperands(std::string(*plainGroup), operands, operandTypes, gct);
+            right                       = operands[1].node;
             const std::string rightName = bindTemporary(right);
             GCT::node_ptr_t plain       = make(tree_->makeLink(2), gct);
             *plain << make(tree_->makeDRef(std::string(*plainGroup)), gct)
                    << make(tree_->makeDRef(steps.back().value), chain.back())
                    << make(tree_->makeDRef(rightName), written);
+            // The checker recorded the plain operator's answer at the assignment this rebuilds.
+            attachRecordedOperator(plain, recordedCompoundOperator(gct, std::string(*plainGroup)));
             right = visitLinkNode(plain);
         }
         // The value enters the place's type as it enters a declaration's and a parameter's
@@ -640,6 +729,17 @@ node_handle_t Builder::visitAssignNode(const GCT::node_ptr_t &gct) {
     GCT::node_ptr_t storeValue      = cloneWithRecords(gct->assignmentValue());
     *store << storeOperator << cloneWithRecords(gct->assignmentTarget()) << storeValue;
     store->setOrigin(gct->origin());
+    // The compound rewrite (`compoundAssignmentByRebinding`) reads the checker's record of the
+    // plain operator from the assignment node the store is built for.
+    struct CompoundSource {
+        GCT::node_ptr_t &slot;
+        GCT::node_ptr_t outer;
+        CompoundSource(GCT::node_ptr_t &slot, const GCT::node_ptr_t &source)
+            : slot(slot), outer(std::move(slot)) {
+            slot = source;
+        }
+        ~CompoundSource() { slot = std::move(outer); }
+    } compoundSource(compoundAssignmentSource_, gct);
     node_handle_t stored = visitLinkNode(store, form);
     LEAVE("ASSIGN");
     return stored;

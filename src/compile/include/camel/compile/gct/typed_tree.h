@@ -215,6 +215,12 @@ class TypedTree {
         /// The operator report belongs to the program-overload path (a program candidate took
         /// part), so its wording uses that path's argument rendering.
         bool operatorProgram = false;
+        /// A compound write (`a op= b`): whether the plain operator's value fits the place the
+        /// write rebinds, which is the `a = a op b` assignment the write is (design principles
+        /// 6.2). The checker answers it at the assignment, over the type the fit read the target
+        /// with and the operator's result; the graph builder reads the answer and does not
+        /// compare the types again.
+        bool compoundResultFitsTarget = false;
         /// Applicable candidates, in the order the report lists them.
         std::vector<std::string> ambiguity;
         /// Conditions that held and failed, in report order: the candidate as the report names

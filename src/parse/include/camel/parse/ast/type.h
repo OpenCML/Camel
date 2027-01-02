@@ -194,7 +194,6 @@ class FuncTypeLoad : public TypeLoad {
     const std::string toString() const override;
 
     const std::string uri() const { return uri_; }
-    void setUri(const std::string &uri) { uri_ = uri; }
     const ModifierSet &modifiers() const { return modifiers_; }
     void setModifiers(const ModifierSet &modifiers) { modifiers_ = modifiers; }
     /// The type parameters a declaration declares at its head (design principles 7.5, 7.6):

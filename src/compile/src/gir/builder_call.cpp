@@ -1017,10 +1017,35 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // has no cell and gives its arguments no expected type.
     for (size_t i = 1; i < gct->size(); i++) {
         Type *wanted = typedArgumentExpectedOf(gct->at(i));
+        if (wanted == nullptr && i == 2 && store.has_value() &&
+            *store == GCT::AssignmentForm::Compound && compoundAssignmentSource_ != nullptr &&
+            gct->at(0) != nullptr && gct->at(0)->type() == GCT::NodeKind::DREF) {
+            // `a op= b` is `a = a op b`: the written value is built at the value parameter the
+            // checker's record names for the plain operator (`t += 2.0` reads the literal in the
+            // tensor's element type, as `t + 2.0` does), so the store's operand is the one the
+            // rebuilt call reads.
+            if (const auto plain = camel::core::plainGroupOfCompoundAssignment(gct->at(0)->name());
+                plain.has_value()) {
+                wanted = recordedPlainOperatorParameter(
+                    compoundAssignmentSource_,
+                    std::string(*plain),
+                    1);
+            }
+        }
         // The type variables the position solved are in the parameter now (design principles
         // 7.1, 7.5): a parameter that still mentions one gives its argument no expected type,
         // as it did.
         wanted = parameterInPosition(wanted);
+        if (i == 2 && store.has_value() && *store == GCT::AssignmentForm::Compound &&
+            wanted != nullptr && !containsTypeVar(wanted) && argumentNames == nullptr &&
+            gct->at(i)->type() == GCT::NodeKind::DATA) {
+            // The written literal is made in the plain operator's type itself: one made in its
+            // own type and converted afterwards would leave that one unused beside the call.
+            if (node_handle_t literal = literalDataInType(gct->at(i), wanted); literal != nullptr) {
+                normInputs.push_back({literal, gct->at(i), std::nullopt});
+                continue;
+            }
+        }
         ExpectedValueScope argumentScope(
             expectedValueType_,
             wanted && !containsTypeVar(wanted) ? wanted : nullptr);

@@ -1464,6 +1464,7 @@ d1d1dd388cdb4394 ok test/cases/compile/join/join_stream_spread.cml
 dedfc9f67fe4ee24 ok test/cases/compile/join/loop_spread_stream.cml
 ea860ad1626ecce4 ok test/cases/compile/join/loop_spread_stream_run.cml
 6e29edae6ff093c3 ok test/cases/compile/join/read_lines_order.cml
+60458d0b61b8ca47 ok test/cases/compile/join/unselected_arm_print.cml
 8673266bc0714390 ok test/cases/compile/lambda_inference/arity.cml
 56a9cd3a0c456b01 ok test/cases/compile/lambda_inference/array_filter.cml
 105a9fb684688876 ok test/cases/compile/lambda_inference/array_fold.cml
@@ -6250,6 +6251,7 @@ e9975d3894227f82 ok test/cases/opt/inline/specialized_arg_keeps_order.cml
 eacbd96b93033049 ok test/cases/opt/inline/strategy_small_non_arm.cml
 df0eee84d01ab294 ok test/cases/opt/inline/tagged_block_body_between_effects.cml
 677674d7a3968463 ok test/cases/opt/inline/tagged_block_inlined_into_sync.cml
+3aa36e005a64e45a ok test/cases/opt/inline/tail_value_write_order.cml
 f59f79bfee45de08 ok test/cases/opt/inline/value_ctrl_gate_anchor.cml
 0b26ea2b23db757e ok test/cases/opt/inline/var_array_loop_then_write.cml
 0800fe588b4a81bb ok test/cases/opt/inline_cycle/seed23_fold_inline.cml

@@ -318,8 +318,6 @@ class Object {
         }
     }
 
-    /// The count reached zero at some point: the check mode's "released too early" side.
-    bool countZeroRecorded() const noexcept { return (flags_ & kFlagCountZero) != 0; }
 
     /// Whether the collector marked this object in the cycle under way. Every object a collection
     /// marks answers here -- a value, a `Program`, a `GCGraph` -- so one bit in the object covers

@@ -1,0 +1,12 @@
+// The arm a branch does not take does not run. The arm it does take ends in a spread: the JOIN is
+// that arm's tail, so the walk that hands the join on has to go on at the branch's merge, not at
+// the first node of the arm that was not chosen. That arm prints, so a walk that runs it is seen
+// in the output, not only in a count.
+
+func main() sync {
+    let a: int.. = stream([1, 2, 3])
+    let b: int.. = stream([4, 5, 6])
+    let take = true
+    let s: int.. = if take then [...a, ...b] else { println("the arm not taken ran"); [...b, ...a] }
+    println(s->collect)
+}

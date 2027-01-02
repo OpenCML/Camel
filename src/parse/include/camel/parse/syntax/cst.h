@@ -132,7 +132,6 @@ class Tree {
     const std::string &source() const { return tokens_.source(); }
     Node root() const;
     size_t nodeCount() const { return nodes_.size(); }
-    size_t childSlotCount() const { return children_.size(); }
     const std::vector<SyntaxError> &errors() const { return errors_; }
     bool hasErrors() const { return !errors_.empty() || !tokens_.errors().empty(); }
 

@@ -652,8 +652,6 @@ class Tree {
 
     /// The number of nodes made so far, attached to the root or not.
     size_t nodeCount() const { return nodeCount_; }
-    /// The bytes taken from the system for nodes, child arrays and name lists.
-    size_t arenaBytes() const { return arenaBytes_; }
 
     /// The number of `node` in the order the tree made its nodes. `kInvalidNodeId` for a node
     /// another tree made.

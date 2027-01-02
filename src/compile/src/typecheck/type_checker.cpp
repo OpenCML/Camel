@@ -2637,6 +2637,16 @@ struct TypeChecker::Impl {
             facts->initialAdapted      = resolution.initialAdapted;
             facts->literalRetryAdapted = resolution.literalRetryAdapted;
             facts->operatorProgram     = resolution.operatorProgram;
+            // A compound write is the `a = a op b` assignment: the plain operator's value has to
+            // fit the place the write rebinds. The target's type is the one the fit read the
+            // place with (the type a `var` holds), so the answer is the checker's; the record
+            // carries it and the graph builder does not compare the types again.
+            if (site.compoundWrite && resolution.status == Resolution::Status::Selected &&
+                !site.normArgs.empty() && site.normArgs[0].type != nullptr &&
+                resolution.resultType != nullptr) {
+                facts->compoundResultFitsTarget =
+                    site.normArgs[0].type->assignableFrom(resolution.resultType);
+            }
             facts->ambiguity           = resolution.ambiguity;
             facts->unmetConditions     = resolution.unmetConditions;
             facts->bindings            = resolution.instanceBindings;

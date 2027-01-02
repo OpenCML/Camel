@@ -151,14 +151,6 @@ class RuntimeSpecializationTable {
         return nullptr;
     }
 
-    /// Copies the entries `other` has that this table does not (a commit that merged into another
-    /// program's lineage: both tables hold specializations of the graphs the merge was made over).
-    void adoptMissingFrom(const RuntimeSpecializationTable &other) {
-        for (const auto &[key, graph] : other.entries_) {
-            entries_.insert({key, graph});
-        }
-    }
-
     /// Drops the entries `keep` rejects: `keep(key, graph)` says whether the program still
     /// resolves the entry. A commit keeps only what its program holds, so that the table names
     /// no graph the snapshot collected and no callee whose revision changed.
