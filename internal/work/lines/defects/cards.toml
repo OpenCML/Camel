@@ -268,3 +268,18 @@ done = "两例慢层转绿或明确归并；diag_catalog 点慢层绿；`-Change
 id = "C-1216-1564"
 do = "1519 的 `fold_keeps_recursion_arm_effect.opt.prl` 打印次序互换（非抖动）：优化后图缺 `twice 1→visit 2` 先后边，两条打印链只由 total 汇聚；主线 61a/443/445/447 同有；断在第二次递归内联（budget 160）——inline splice 或 fold pruneBranch 丢边；定位哪遍/提交并修。"
 done = "缺边补回（`n9 twice 1→n3 visit 2`）；四后端该例多次稳过；effects_kept 点名+`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"
+
+[[card]]
+id = "C-1216-1567"
+do = "daily-all 01-02（8e91 慢表）新慢红：compile.type_text/type_text.roundtrip exit 1（expected exit 0；01-01 表无）。先在届时尖慢层点名重跑验是否仍红；仍红→定位修或按规格改期望单列（R29）；转绿→关并记读数。"
+done = "仍红→根因+修好（或按规格改期望单列，R29）；转绿→读数+关闭理由。"
+
+[[card]]
+id = "C-1216-1568"
+do = "daily-all 01-02（8e91 慢表）新慢红：consistency.runner/runner.backend_matrix exit 1（expected exit 0；01-01 表无；与 1562 相关，先核 1562 是否已含它、不另立第二份）。届时尖慢层点名重跑验；仍红→定位修/按规格改期望（R29）；转绿→关并记读数。"
+done = "仍红→根因+修好（或按规格改期望单列，R29）；转绿→读数+关闭理由。"
+
+[[card]]
+id = "C-1216-1569"
+do = "daily-all 01-02（8e91 慢表）新慢红：examples/examples.functions.closures.fvm exit 1（expected exit 0；01-01 表无）。届时尖慢层点名重跑验是否仍红；仍红→定位修或按规格改期望单列（R29）；转绿→关并记读数。"
+done = "仍红→根因+修好（或按规格改期望单列，R29）；转绿→读数+关闭理由。"
