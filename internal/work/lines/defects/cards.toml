@@ -139,11 +139,6 @@ do = "1373 原形状本就不切：loop 在分支外、只在臂内被读，loop
 done = "规格依据；该切→四后端绿+例；不该切→写明；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1407"
-do = "432 daily-all 新慢红（12-31 表无、432 晋级表无）：tools.debugger/debugger.http_gateway exit 1（expected exit 0）。自 9da9f85ca2 起未动 test/tools/debugger 与计划/用例；先在新尖单条重跑判偶发/稳定；稳定则二分首红提交；修或按规格改期望单列。"
-done = "偶发/首红提交写明；修好或改期望单列；点名计划四后端；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1408"
 do = "A 例：尾递归 go(n,v) 循环调非内联可微 bump(v) → cutLoopGraph forward Half 无 calleeCuts、collectCalleeCuts 未以轮次 pair call 为根 → split no rule；基线与 B1 后同拒。修：forward Half 传 calleeCuts、接 closureValue、adopt nested；或按名拒单列。"
 done = "A 例四后端绿（47.25=fd）或按规格按名拒单列（含依据行）；点名计划四后端；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/底尖/merge-tree。"
@@ -247,12 +242,6 @@ id = "C-1216-1558"
 do = "850 引入 UAF：runFaultBoundaryNested 持 rowSitesAtPc span，callElement 间 compileLate 追加 ownRowSites_ 扩容→悬垂；ASAN 3/3；两例时红时绿；gotovm 同路径与 across-call 持有点全查；修：按值快照/稳定存储。"
 done = "ASAN 干净构建同例不报；两时红时绿例各 6/6 绿；四后端；含 850 栈复测；-Changed NEW 0 对 443；R29/30、guards/AST/traces、树净/底尖/merge-tree。"
 after = ["C-1216-850"]
-
-[[card]]
-id = "C-1216-1560"
-do = "1550 退步：graphHolders_ 行只增不减（programForFacts 读时不再摘已释放程序，清扫也不摘）。读行时摘 liveProgramLocked 为空的编号（erase_if 或尾弹），头注 \"the read skips it\" 同步；不加字段/不清扫。"
-done = "行长不随轮数增长（临时打印读数入交回，不新增用例）；四后端；-Changed NEW 0 对 443；R29/30、guards/AST/traces、树净/merge-tree。"
-after = ["C-1216-1550"]
 
 [[card]]
 id = "C-1216-1562"
