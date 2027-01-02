@@ -1977,6 +1977,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // body declared `: void` follows (design principles 14.5). The set is emptied when a module's
     // body begins, for the reason `droppedBodies_` is.
     std::unordered_set<const GCT::Node *> droppedByPosition_;
+    // The lambda graphs whose type was closed from the effect summary the checker recorded on
+    // the lambda's value: the body is then built with the summary's set already on it, and once
+    // the body is in hand the measured signature is the reading that also carries the closure's
+    // captures. A graph outlives the module that built it, so the set is not emptied with one.
+    std::unordered_set<const DraftGraphBuilder *> summaryClosedGraphs_;
     /// The declaration facts of the named function whose body is being built, or `kNoAttrs`: a
     /// lambda written in the body of a `#macro` function is part of that function and is evaluated
     /// with it (`std::macro`), so it takes the `macro` fact of the declaration it is written in.

@@ -90,6 +90,7 @@
 #include "checker_helpers.h"
 #include "condition_oracle.h"
 #include "const_oracle.h"
+#include "effect_summary.h"
 #include "enum_construction.h"
 #include "field_tag_uses.h"
 #include "field_tags.h"
@@ -493,6 +494,20 @@ struct TypeChecker::Impl {
     };
     std::unordered_map<const gct::Node *, FunctionFacts> functionFacts_;
     std::unordered_set<const gct::Node *> walkedBodies_;
+    /// The effects each function body reaches, read once from the checker's records through the
+    /// overlay the other body reads use (`effect_summary.h`).
+    EffectSummaries &effectSummaries() {
+        if (effectSummaries_ == nullptr) {
+            effectSummaries_ = std::make_unique<EffectSummaries>(
+                &tree,
+                [](void *context, const gct::Node *node) -> const gct::TypedTree::TypedNode * {
+                    return static_cast<Impl *>(context)->findSelectionRecord(node);
+                },
+                this);
+        }
+        return *effectSummaries_;
+    }
+    std::unique_ptr<EffectSummaries> effectSummaries_;
     /// Whether this module marks a type it declares with `#ruleset`: the rules of such a module
     /// are one rule set whose sides answer the transform's value and its derivative, so their
     /// result types are not one type and are left to the transform that reads the set.
@@ -12134,17 +12149,37 @@ struct TypeChecker::Impl {
             openExit = false;
         }
         storeFunctionFacts(node, exitType, openExit, sawRecursion, inconclusive);
-        if (node->name().empty() && funcType != nullptr && !funcType->hasExitType() &&
-            exitType != nullptr && isConcrete(exitType) && !inconclusive && !sawRecursion) {
-            // A lambda that writes no exit has the one its body states, the type the graph
-            // builder completes it with: `func (x: int) { ... }` is `(x: int) => void`. The
+        if (node->name().empty() && funcType != nullptr) {
+            // A lambda's value is the function type it states, its exit completed from the body
+            // where the lambda wrote none: `func (x: int) { ... }` is `(x: int) => void`. The
             // record carries that function type so a value built from the lambda -- a record
             // literal whose field is the lambda, a rule's function argument -- has the type the
             // builder reads for it. A position that states an exit still states it: the call's
             // completion walks the lambda again against the position it fixed.
-            if (FunctionType *withExit = functionTypeWithExit(funcType, exitType)) {
-                recordType(node, withExit);
+            FunctionType *valueType = funcType;
+            if (!funcType->hasExitType() && exitType != nullptr && isConcrete(exitType) &&
+                !inconclusive && !sawRecursion) {
+                if (FunctionType *withExit = functionTypeWithExit(funcType, exitType)) {
+                    valueType = withExit;
+                }
             }
+            // A lambda that wrote no clause has the one its body reaches: the effect summary read
+            // once for the body, the same reading the graph builder gives the graph it builds for
+            // the lambda. The value's recorded type then carries the resources its calls see. A
+            // set naming no class the clause language has a word for (`anyOf`) is not written on a
+            // lambda written in place: its signature is the position's (design principles 7.9).
+            if (valueType->resources().mode == sem::ResourceSignature::Mode::Generic) {
+                const EffectSummary effect = effectSummaries().of(node);
+                if (effect.complete && !effect.writes &&
+                    effect.resources.mode == sem::ResourceSignature::Mode::Concrete &&
+                    effect.resources.anyOf.empty()) {
+                    if (FunctionType *closed =
+                            functionTypeWithResources(valueType, effect.resources)) {
+                        valueType = closed;
+                    }
+                }
+            }
+            recordType(node, valueType);
         }
     }
 
