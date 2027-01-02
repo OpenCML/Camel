@@ -1,0 +1,21 @@
+// The two effects written around a call through a function value keep their places when the
+// defunctionalizer lowers the call to its specializations: `before`, the callee's print, `after`
+// -- in that order for each call, whichever function value is passed.
+func run(h: (x: int) => void, x: int) => void sync {
+    println('before')
+    h(x)
+    println('after')
+}
+
+func first(x: int) => void sync {
+    println(`first ${x}`)
+}
+
+func second(x: int) => void sync {
+    println(`second ${x}`)
+}
+
+func main() sync {
+    run(first, 1)
+    run(second, 2)
+}

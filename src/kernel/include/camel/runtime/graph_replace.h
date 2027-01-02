@@ -67,8 +67,15 @@ bool reaches(
 /// producer and a constant replacing it would not. This cannot create a cycle (predecessors run
 /// before `id`, which runs before its users). The caller must ensure `replacement` is not
 /// downstream of `id` (see reaches()).
+///
+/// `takesPlace` says `replacement` was made to stand for `id` (an `At` with a `standsFor`): it
+/// takes `id`'s place in its block's chain, the order edges written at it, what waits on it and the
+/// graph's names for it in this same step (`takeStatementPlace`, `replaceCompletionRefs`), so the
+/// caller hands nothing on and the place is not closed over `id`. A replacement that stands for
+/// nothing (`false`) leaves the place to be closed over `id` by the erasure.
 void replaceNode(
-    camel::runtime::GraphTransaction &transaction, gc_node_ref_t id, gc_node_ref_t replacement);
+    camel::runtime::GraphTransaction &transaction, gc_node_ref_t id, gc_node_ref_t replacement,
+    bool takesPlace = false);
 
 /// True for nodes whose only observable result is their value, so that a pass may arrange them
 /// anywhere: static DATA and the COPY/ACCS/FILL/CAST/OPER nodes that are freely schedulable (pure

@@ -111,7 +111,12 @@ FoldLoop foldLoopOf(
     // function spliced into the loop's round.
     rt::GraphBuildSession session(context, program);
     rt::GraphTransaction &tx = session.open(function);
-    const rt::At where       = tx.at(fold);
+    // The loop is written where the fold stood and is made to stand for it: when it replaces the
+    // fold it takes the fold's place in the chain, the order edges written at it, what waits on it
+    // and the names it holds (`replace`). What the fold waited for is what the loop waits for, so a
+    // fault ahead of the fold is still reported ahead of the loop.
+    rt::At where             = tx.at(fold);
+    where.standsFor          = fold;
     const gc_node_ref_t loop = tx.loop(
         where,
         sequence,
