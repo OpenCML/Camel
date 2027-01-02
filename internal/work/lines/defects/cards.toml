@@ -211,3 +211,8 @@ done = "复现例入计划（红→绿）或局限写进 history/文档；修法
 id = "C-1216-1490"
 do = "改写闭出环时 rewrite.cpp 把整次提交丢掉、只记计数，程序照跑（少做优化看不见）；改成报内部错并点名哪条规则、哪张图：先用点名计划清点撞上的现存规则、逐条修（超过三条先把清单报决策者），修齐再合，删计数（含进程级那份）。"
 done = "报错点名规则+图；点名计划清点并修齐现存规则；计数（含进程级）删除；读数（点名计划四后端、guards/AST/traces、树净/merge-tree、R29/30）；环不再静默丢。"
+
+[[card]]
+id = "C-1216-1497"
+do = "批三十二后新红（440 表无；478c 绿）：module_cache_readback::reader.container_readback、module_cache_result_alias::result_alias.cold_and_warm——warm 读回/jgir 与 cold 差 sync 节点；f94be 底同红、1237 枝绿→批三十二组合引入。定首红笔、修绿，不改语义。"
+done = "两例四后端绿；首红笔与修法写明；点名计划四后端；-Changed NEW 0；guards/AST/traces；R29/R30；树净/merge-tree；进批三十四/三十五。"
