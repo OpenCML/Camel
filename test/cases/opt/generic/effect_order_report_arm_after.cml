@@ -1,0 +1,27 @@
+/**
+ * A statement after a call must wait for the call's last effect when the
+ * callee's value comes from an arm that prints. `repeat_steps` binds the
+ * result of `report` to an unused name inside its arm; main calls the recursion
+ * and then prints. The gate that leads the statement after the call waits on
+ * the arm's tail and on the call; folding the branch must not carry that gate
+ * into the arm, which would cut the chain link from the call to the statement
+ * after it.
+ */
+func report(i: int) => int sync {
+    return if i >= 0 then sync {
+        'report {}'->format<i>->println
+        return 0
+    } else 0
+}
+
+func repeat_steps(n: int, i: int) => int sync {
+    return if n <= 0 then 0 else sync {
+        let logged = report(i)
+        return repeat_steps(n - 1, i + 1)
+    }
+}
+
+func main() sync {
+    let r = repeat_steps(3, 0)
+    'after'->println
+}
