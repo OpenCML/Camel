@@ -734,3 +734,8 @@
 - **1468（exec-unify）**：枝 `lane/C-1216-1468-branch-draft` @ `821724b801`（父 ca6829，1 笔，树净；src 净 +64：graph_txn +18、defun +29 含 region-result 小修 4、pullback +13、each +10、split −6、broken_boundary −1）；run A `-Changed -ChangedBase ca6829b5db` `20270102_113415_28116_nn89` 10741=10681/12/28（35 目标，wall 577.1 s），12 红全基上既有，`[NEW] 0`；run B defun 点名 `-Tier all -Backends all` 37/37（含 slow 四后端 4.21 s）；9+1+1 处迁 pick，两段式 3 处+walk 留 1511；`branch_arms.cpp` 不删（`validateRuntimeBranchArms` 不读 branch_draft，提交封印的一部分）；merge-tree vs `0b3b099d28` rc0（`66b6e1a70ae`）；D-86 行在；进批 36。
 - **1517 开卡**（architecture）：1441① 两 part 同形足迹收尾（三个 own* 字段），因约 +210/−150 超 150 行按 D-0102-103 先落 (A)+(B)；grad-slow 的 (A)+(B) 已报 patch 行数（src +107/−11 + 2 新例 + 2 `.cml`）。
 - **④-2..④-5 链**换底 `227b92bca8` 起 19 计划；`lane/C-1216-1480-nvm-public` 9 笔（提醒）：若为逐步可合各步保留并说明，中间态先并；读数已做过的原样进批。
+
+## 2027-01-02T12:16+08:00 批 35 落 e3e216f0f（1493 + ④-1）
+- **落点** e3e216f0f（12:12；p1 5f0f1a716c 自动重合（远端在批中前进 3cc69cd813→205d2512d4→5f0f1a716c）；p2  b21e850cb（守卫棘轮 layer-includes 26→23）→3cc382185261（④-1 合并：p1 76dde7b9d61b + p2 227b92bca8）→76dde7b9d61b（1493 合并：p1 3cc69cd813 + p2  b29f89576））。1493=37 文件 +1044/−418；④-1=13 文件 +81/−27；moved 9421→9422（+1 compile.module_cache_match_shape/module_cache.match_shape_record）；guards 只降；builds 1×309.7 s、total 1196.2 s（两轮重合+97 s 生成物）；祖先三枝 rc=0。
+- **1493 卡关**（module-cache）；**④-1（1480 步骤①）落**，1480 余项（graph.h 分两头等）仍开；④-1 旧枝名 lane/C-1216-1480-header-edges 仍留作 C-1216-1480 头文件牵连。
+- **后端口径**（D-0102-106 一）：1493 两跑显式 -Backends nvm,fvm,jit,prl；④-1 与 ④链 显式 -Backends all；1468（-Changed + -Backends all）、1469、1449 均已全后端。DM 已改 camel-remote：-Plan 点名不写 -Backends 一律四后端（合入前各线显式写 all）。
