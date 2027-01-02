@@ -217,12 +217,6 @@ do = "1490 报内部错后暴露 `std::cxx::fold` 闭出输入环：`compile.col
 done = "两例在 478c 同形绿；fold 不再闭出输入环；点名四后端+`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"
 
 [[card]]
-id = "C-1216-1465"
-do = "CI win-x64 独占 16 红（84e3→8dbcd；不设闸）：一根=退出期 AV（静态析构，早于 flush；4096/32768B 截断；4 条 python 同码；label_loss 非值错）。负责人批：工作站编一次 435（8dbcd017ff）Release 复现定位（一次、低优先、≤半核、D:\\Temp 单独目录、不装不改系统、D:\\ >40GB、用完删报量）；乙读销毁次序。"
-done = "16 条根因+修好（或按根拆卡点名）；435 复现读数+定位；win 点名读数；不设闸；guards/AST/traces；树净/底尖/merge-tree。"
-after = ["C-1216-1451"]
-
-[[card]]
 id = "C-1216-1527"
 do = "c3 train.stops_at_the_wall 记下 READING_REFUSAL jvp tensor:take 后 gotovm.cpp:1560 报空被调 SIGABRT。查拒绝结果在哪层丢（变换交回错误值/遍的失败/程序装载），在产生处停下、诊断+非零退出，四后端同停；不在 VM 判空。最小程序进现有拒绝类计划、先证修前红；旧钉改 expect_refusal。"
 done = "根因层与修法写清；最小程序入现有拒绝类计划、修前红；修后四后端诊断+非零退出；旧钉改 expect_refusal；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
@@ -277,3 +271,8 @@ id = "C-1216-1555"
 do = "捕获值上的可隔离故障不挡 loop 节点：故障被记程序故障后继续、loop 体拿到 null；使故障后依赖节点不执行/不拿到 null，四后端一致；与拒绝正交（1527 不修）。"
 done = "最小例先证红后绿、四后端同停/同报；-Changed NEW 0 对 443；点名四后端、R29/30、guards/AST/traces、树净/底尖/merge-tree。"
 after = ["C-1216-1527"]
+
+[[card]]
+id = "C-1216-1556"
+do = "1465 余：落点后 CI win-x64 退出崩溃数修前/修后；余下红逐条点名/分卡；435 复现读数+定位归档；不设闸。"
+done = "CI 数报出（修前/修后）；余下红有卡或点名；435 数归档；读数留证。"

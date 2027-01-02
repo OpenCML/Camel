@@ -1661,3 +1661,8 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **修法**（准）：新增注册的运行期拒绝诊断 RuntimeDiag::TransformRefused（message {0}，**不在 isIsolatableFault 白名单→不可隔离**）；aiseRefusal 与 transpose 兜底拒绝改抛它；四后端在产生处停、报诊断、exit 1；**不改 VM 判空、不碰 jvp.cpp 语义**。scope：egistry.tsv+生成物（untime.h/.cpp、docs/diagnostics.md、camel-for-ai 生成页）+efusal_text.cpp+两个计划条目。
 - **正交缺口另开卡 C-1216-1555**（defects，after 1527）：可隔离故障在 loop 体仍拿到 null（"捕获值上的故障不挡 loop 节点"），1527 不修。
 - **850 调度更正**：315 只含 c1b 的 I、旧基缺后 3 笔 → 最终尖＝**9e80259ac3**（c1b 把 I 重放到 reds 的 d395f26dae；树与 reds 的 105703476 完全相同；a315 读数作废）。
+## 2027-01-02T16:00+08:00 关卡 C-1216-1465（c45b45b25b）：win-exit 已落批 42（c45b45b25b）；余下 CI 复测/余下红另开 1556
+
+## 2027-01-02T16:00+08:00 1465 关（win-exit 落批 42 c45b45b25b）；余下 CI 复测/余下红开 1556
+- 提醒"枝已合入、卡还开着：C-1216-1465"：lane/C-1216-1465-win-exit@c45b45b25b 已落批 42 → **1465 于 c45b45b25b 关**（结果：win-exit 已落批 42；余下另开）。**新卡 C-1216-1556**（defects）：1465 余——落点后 CI win-x64 退出崩溃数修前/修后（D-161 口径：以 CI 退出崩溃数为准，本地 7/40 不作判据）；余下红逐条点名/分卡；435 复现读数+定位归档；不设闸。
+- **1533② 红形状裁**（stream）：卡面"条件里 let n=1; n>0 而模块另有顶层 n"是 shorthand（when {…} 非法）；先读旧 uleCapturesOf 确认 let 作用域错是多捕获还是漏捕获——漏→造显形红（缺捕获内部错/值错）；多→运行值不变，用 std::gir/std::stats 图钉（多余 capture port/WITH 实参/边数）修前红修后消；两者都造不出则回报改判据，不为造红改修法。② 口径照 D-56/1488；③ 先做，④ 等 1491② 落点。
