@@ -4178,6 +4178,7 @@ ec2079817dd33421 ok test/cases/linear/jit/framed_operators.cml
 e9ab2bd778e12409 ok test/cases/linear/jit/lambda_points.cml
 5c84a31f891a43ad ok test/cases/linear/jit/list_transform.cml
 80855f728345fd39 ok test/cases/linear/jit/list_transform_chain.cml
+7587cb4e9643e208 ok test/cases/linear/jit/loop_delivers_faulty_local.cml
 1791e8d32a215434 ok test/cases/linear/jit/loop_reads_faulty_local.cml
 fb2b8735807c7286 ok test/cases/linear/jit/loop_reads_faulty_state.cml
 cab35215497da96b ok test/cases/linear/jit/mutual_tail_check.cml

@@ -1,0 +1,16 @@
+/**
+ * A loop that delivers its rounds as a stream is defined where it stands, and a value a fault took
+ * is no value in the recipe: the loop waits on the faulted definition and does not run, its body
+ * never sees the value as zero, and the `println` that reads the stream does not run. The
+ * `println` before the fault runs and the fault is reported once.
+ */
+func main() sync {
+    println('before')
+    let zero = 0
+    let bad = 100 / zero
+    let rounds = loop n = 0 while n < 3 do {
+        println('round', bad)
+        n + 1
+    }
+    println(rounds->last)
+}

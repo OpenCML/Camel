@@ -2,11 +2,11 @@ id = "linear.jit_faults"
 order = 361
 tier = "fast"
 tags = ["feat", "linear", "jit", "faults", "evaluation"]
-desc = "A fault a node takes is recorded at that node and the activation's independent work runs, on compiled code as in the interpreter (docs/reference/evaluation.cn.md 11): a fault between independent prints and a loop, a loop that reads the faulty local or the faulty state, a fault in a loop body, a fault of a compiled callee, of a callee a compiled caller calls, and of a compiled callee an interpreted caller calls. Each probe runs on six back ends that must agree on exit code, text and diagnostics; the `.compiled` entries read the -vv log to show the functions ran as compiled code, so that an agreement reached by falling back to the interpreter does not pass."
+desc = "A fault a node takes is recorded at that node and the activation's independent work runs, on compiled code as in the interpreter (docs/reference/evaluation.cn.md 11): a fault between independent prints and a loop, a loop that reads the faulty local or the faulty state, a loop that delivers its rounds as a stream and reads the faulty local, a fault in a loop body, a fault of a compiled callee, of a callee a compiled caller calls, and of a compiled callee an interpreted caller calls. Each probe runs on six back ends that must agree on exit code, text and diagnostics; the `.compiled` entries read the -vv log to show the functions ran as compiled code, so that an agreement reached by falling back to the interpreter does not pass."
 
 # Faults of compiled code: the fault is the activation's at its exit, the work of the activation
 # that does not read it runs (docs/reference/evaluation.cn.md 11), and the caller's call node takes
-# a callee's fault. Seven probes, each a small program with a loop (the loop makes its graph compiled
+# a callee's fault. Eight probes, each a small program with a loop (the loop makes its graph compiled
 # code on std::jit) and a fault that a node takes; every probe runs on the back ends and they must
 # agree. The `.compiled` entries then check in the -vv log that the graph was compiled, and as which
 # kind of code, so that an agreement reached because everything fell back to the interpreter does
@@ -65,6 +65,17 @@ expect_stdout_exact = "before\nafter\n"
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 12
 expect_diagnostic_column = 29
+
+[[tests]]
+name = "jit_faults.loop_delivers_faulty_local"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+desc = "A loop that delivers its rounds as a stream is defined where it stands: a fault on the value it reads from outside itself leaves the loop no value, so the loop does not run, its body does not read the value as zero, and the print that reads the stream does not run; the print before the fault runs."
+case = "../../../cases/linear/jit/loop_delivers_faulty_local.cml"
+expect_exit = 1
+expect_stdout_exact = "before\n"
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 10
+expect_diagnostic_column = 19
 
 [[tests]]
 name = "jit_faults.fault_in_loop_body"
