@@ -98,10 +98,11 @@ const fixture = (name) => path.join(here, 'selftest', 'cap', name)
     check('the cap reads nothing before the first case starts', capReached(null, 1e9, 1000) === false)
     check('the cap fires at the limit and not before', capReached(0, 999, 1000) === false && capReached(0, 1000, 1000) === true)
 
-    const env = { CAMEL_RUNNER_TEST_CAP_MS_FOR_SELFTEST: '1500' }
+    // The quick case has to end before the cap on a loaded host too; the slow one sleeps 15 s.
+    const env = { CAMEL_RUNNER_TEST_CAP_MS_FOR_SELFTEST: '6000' }
     const green = run([fixture('cap_green.plan.toml')], env)
     check('a capped run whose cases that ran are green exits 0', green.status === 0, green.output)
-    check('it prints the cap heading with the count of cases not run', /\[CAP\] 1500 ms: not run \(3 case\(s\)\)/.test(green.output), green.output)
+    check('it prints the cap heading with the count of cases not run', /\[CAP\] 6000 ms: not run \(3 case\(s\)\)/.test(green.output), green.output)
     check('the running slow case and the two behind it are listed', ['cap.slow', 'cap.after_one', 'cap.after_two'].every((name) => green.output.includes(`/${name}`)), green.output)
     check('unrun cases are not counted as passed', /\bpass: 1\b/.test(green.output) && /fail: 0/.test(green.output), green.output)
 
@@ -109,7 +110,7 @@ const fixture = (name) => path.join(here, 'selftest', 'cap', name)
     check('a capped run with a red among the cases that ran exits non-zero', red.status === 1, red.output)
     check('the red is reported and the unrun are listed apart', /\[FAIL\] cap\.red/.test(red.output) && /not run \(2 case\(s\)\)/.test(red.output), red.output)
 
-    const none = run([fixture('cap_none.plan.toml')], env)
+    const none = run([fixture('cap_none.plan.toml')], { CAMEL_RUNNER_TEST_CAP_MS_FOR_SELFTEST: '1500' })
     check('a run capped before any case completed exits 0, never 2', none.status === 0, none.output)
     check('it lists every case as not run', none.output.includes('not run (2 case(s))') && none.output.includes('/cap.first') && none.output.includes('/cap.second'), none.output)
 

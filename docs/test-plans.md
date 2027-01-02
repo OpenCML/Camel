@@ -2790,6 +2790,11 @@ instances run at the same time without seeing each other's files. A case run out
 `get_env('CAMEL_TEST_TMPDIR') ?? ''`, and the ONNX pass rows name their model file with the pass
 parameter `out` (`onnx::export_model out="${test_tmp}/..."`).
 
+On a POSIX host the system temporary directory of a test is its own too: the runner sets `TMPDIR` to
+`<temp>/camel-test-<pid>/<n>` and removes it with the scratch directory, so a program that leaves
+temporary files behind leaves none on the host. Nothing that two tests share, and nothing worth
+keeping, belongs there. A run also removes the roots of runs whose process is gone.
+
 **A test's own program runs from the checkout root, and a program that starts other programs must
 give them a directory of their own.** That is the rule this section is about, stated twice because
 the two halves are what a defect of 2026-11-16 got wrong. `${test_tmp}` is a *repository-relative*
