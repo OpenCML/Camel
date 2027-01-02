@@ -213,7 +213,7 @@ inline void syncHelperOrigin(FastVMSchedPass *vm, const Frame *frame, size_t pc)
 } // namespace
 } // extern "C++"
 
-static slot_t jitHelperOperImpl(slot_t *slots, void *ctx, size_t pc, bool runRows) {
+static slot_t jitHelperOperImpl(slot_t *slots, void *ctx, size_t pc) {
     return runJitHelper(ctx, pc, [&]() -> slot_t {
         auto *jc     = static_cast<JitContext *>(ctx);
         auto *vm     = jc->vm;
@@ -232,7 +232,7 @@ static slot_t jitHelperOperImpl(slot_t *slots, void *ctx, size_t pc, bool runRow
         // activation's remaining bytecodes on, as the interpreter does for such a fault.
         slot_t result;
         try {
-            result = vm->invokeNativeOperator(bc, *frame, pc, runRows, false);
+            result = vm->invokeNativeOperator(bc, *frame, pc, false);
         } catch (const camel::core::mm::MemoryExhausted &e) {
             // The exception is stored by runJitHelper and rethrown by the JIT; it carries the
             // place the program asked for the memory.
@@ -245,9 +245,8 @@ static slot_t jitHelperOperImpl(slot_t *slots, void *ctx, size_t pc, bool runRow
                     : camel::source::kInvalidOriginId);
         }
         const auto &plan = camel::execute::planOf(*frame);
-        const auto site  = camel::execute::siteOfSlot(*frame, bc.result, plan);
-        if (!runRows ||
-            !camel::execute::positionReleasesProducedValue(plan, site.position, frame)) {
+        const auto site  = vm->rowSiteAtPc(*frame, pc);
+        if (!camel::execute::positionReleasesProducedValue(plan, site.position, frame)) {
             frame->set(bc.result, result);
         }
         return result;
@@ -255,14 +254,10 @@ static slot_t jitHelperOperImpl(slot_t *slots, void *ctx, size_t pc, bool runRow
 }
 
 slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc) {
-    return jitHelperOperImpl(slots, ctx, pc, true);
+    return jitHelperOperImpl(slots, ctx, pc);
 }
 
-slot_t jitHelperOperInline(slot_t *slots, void *ctx, size_t pc) {
-    return jitHelperOperImpl(slots, ctx, pc, false);
-}
-
-static slot_t jitHelperIndexReadImpl(slot_t *slots, void *ctx, size_t pc, bool runRows) {
+static slot_t jitHelperIndexReadImpl(slot_t *slots, void *ctx, size_t pc) {
     auto *jc           = static_cast<JitContext *>(ctx);
     const Bytecode &bc = static_cast<const Bytecode *>(jc->base)[pc];
     Frame *frame       = reinterpret_cast<Frame *>(slots[0]);
@@ -273,32 +268,24 @@ static slot_t jitHelperIndexReadImpl(slot_t *slots, void *ctx, size_t pc, bool r
         if (array != nullptr && array->rank() == 1 && raw >= 0 && raw < array->dim(0) &&
             !array->isAggregateElement()) {
             const slot_t value = array->getSlot(static_cast<uint64_t>(raw));
-            const auto &plan   = camel::execute::planOf(*frame);
-            const auto site    = camel::execute::siteOfSlot(*frame, bc.result, plan);
+            const auto site    = jc->vm->rowSiteAtPc(*frame, pc);
             // The element an array holds is read for this answer: a counted element is retained for
             // the value the read makes its own, as the operator does, and the give-back belongs
             // where the answer is last read.
             camel::fvm::detail::retainForFrame(*frame, value);
             frame->set(bc.result, value);
-            if (runRows)
-                (void)camel::execute::runNode(site, [&] { return value; }, false);
-            else
-                (void)camel::execute::runNodeWithoutRows(site, [&] { return value; });
+            (void)camel::execute::runNode(site, [&] { return value; }, false);
             return value;
         }
     }
-    return jitHelperOperImpl(slots, ctx, pc, runRows);
+    return jitHelperOperImpl(slots, ctx, pc);
 }
 
 slot_t jitHelperIndexRead(slot_t *slots, void *ctx, size_t pc) {
-    return jitHelperIndexReadImpl(slots, ctx, pc, true);
+    return jitHelperIndexReadImpl(slots, ctx, pc);
 }
 
-slot_t jitHelperIndexReadInline(slot_t *slots, void *ctx, size_t pc) {
-    return jitHelperIndexReadImpl(slots, ctx, pc, false);
-}
-
-static slot_t jitHelperIndexWriteImpl(slot_t *slots, void *ctx, size_t pc, bool runRows) {
+static slot_t jitHelperIndexWriteImpl(slot_t *slots, void *ctx, size_t pc) {
     auto *jc           = static_cast<JitContext *>(ctx);
     const Bytecode &bc = static_cast<const Bytecode *>(jc->base)[pc];
     Frame *frame       = reinterpret_cast<Frame *>(slots[0]);
@@ -318,27 +305,19 @@ static slot_t jitHelperIndexWriteImpl(slot_t *slots, void *ctx, size_t pc, bool 
             const auto *arrayType = frame->typeAt<ArrayType>(n[0]);
             array->setSlot(static_cast<size_t>(raw), frame->get<slot_t>(n[2]), arrayType);
             const slot_t result = rtdata::toSlot(array);
-            const auto &plan    = camel::execute::planOf(*frame);
-            const auto site     = camel::execute::siteOfSlot(*frame, bc.result, plan);
+            const auto site     = jc->vm->rowSiteAtPc(*frame, pc);
             frame->set(bc.result, result);
             // The in-place form answers the array it was given; its rows run at the write's
             // position like the operator's, so the result's and the operand's counts agree.
-            if (runRows)
-                (void)camel::execute::runNode(site, [&] { return result; }, false);
-            else
-                (void)camel::execute::runNodeWithoutRows(site, [&] { return result; });
+            (void)camel::execute::runNode(site, [&] { return result; }, false);
             return result;
         }
     }
-    return jitHelperOperImpl(slots, ctx, pc, runRows);
+    return jitHelperOperImpl(slots, ctx, pc);
 }
 
 slot_t jitHelperIndexWrite(slot_t *slots, void *ctx, size_t pc) {
-    return jitHelperIndexWriteImpl(slots, ctx, pc, true);
-}
-
-slot_t jitHelperIndexWriteInline(slot_t *slots, void *ctx, size_t pc) {
-    return jitHelperIndexWriteImpl(slots, ctx, pc, false);
+    return jitHelperIndexWriteImpl(slots, ctx, pc);
 }
 
 slot_t jitHelperDirectCall(slot_t *slots, void *ctx, size_t pc) {
@@ -357,11 +336,15 @@ slot_t jitHelperTailSelf(slot_t *slots, void *ctx, size_t pc) {
         syncHelperOrigin(vm, frame, pc);
         std::vector<slot_t> values;
         vm->captureCallArgValues(frame, bc.directCallSrcArgs(), values);
-        const bool ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
-            frame->graph(),
-            std::span<const slot_t>(values.data(), values.size()),
-            bc.directCallDstSlots());
-        camel::execute::applyTailCallRowsForSlot(*frame, bc.result, false);
+        // The target frame is this one filled again: its counted formals take their references
+        // before the release gives this frame's slots back, so the count of a value the call
+        // passes never passes through zero (camel/execute/operator_call.h, holdIncomingFormals).
+        if (frame->holdsCounts()) {
+            camel::execute::holdIncomingFormals(
+                camel::execute::planOf(*frame),
+                bc.directCallDstSlots(),
+                values);
+        }
         if (bc.result != 0) {
             frame->set(bc.result, NullSlot);
         }
@@ -371,10 +354,6 @@ slot_t jitHelperTailSelf(slot_t *slots, void *ctx, size_t pc) {
             bc.directCallDstSlots(),
             bc.directCallArgTypes(),
             values);
-        camel::execute::applyCalleeIncoming(camel::execute::planOf(*frame), frame);
-        if (ownsClosureCaptures) {
-            frame->markClosureCapturesOwned();
-        }
         return NullSlot;
     });
 }
@@ -403,25 +382,37 @@ slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc) {
         Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
         Frame *frame = reinterpret_cast<Frame *>(slots[0]);
         syncHelperOrigin(vm, frame, pc);
+        // The operands a node reads are full when it runs (`refuseEmptyInputs`,
+        // camel/execute/slot_presence.h): the helpers that read their operands before the rows
+        // run ask the question first, as the interpreter's specialization of them does.
+        const auto requireInputs = [&]() {
+            const auto site = vm->rowSiteAtPc(*frame, pc);
+            camel::runtime::refuseEmptyInputs(site.plan, &site.frame, site.position);
+        };
         slot_t result = NullSlot;
         switch (bc.opcode) {
         case OpCode::CAST: {
+            requireInputs();
             result = camel::fvm::castOf(*frame, bc);
             break;
         }
         case OpCode::COPY: {
+            requireInputs();
             result = camel::fvm::copyOf(*frame, bc);
             break;
         }
         case OpCode::LEN: {
+            requireInputs();
             result = camel::fvm::lenOf(*frame, bc, "JIT helper");
             break;
         }
         case OpCode::ACCS: {
+            requireInputs();
             result = camel::fvm::accsOf(*frame, bc, "JIT helper");
             break;
         }
         case OpCode::CONSTRUCT: {
+            requireInputs();
             result = camel::fvm::constructOf(*frame, bc);
             break;
         }
@@ -459,7 +450,17 @@ slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc) {
                 "Unsupported opcode in jitHelperBytecode.: the dispatch reached a case no "
                 "handler covers");
         }
-        if (bc.result != 0) {
+        // A JOIN's rows are the chosen arm's at the merge, and the arm is the one the JOIN has
+        // just read from the choice slot.
+        const int32_t joinArm = bc.opcode == OpCode::JOIN ? frame->get<int32_t>(bc.nargs()[0]) : -1;
+        const camel::execute::OperatorCallSite rowSite = jc->vm->rowSiteAtPc(*frame, pc, joinArm);
+        // A branch value the plan installs at the merge with its own rows (a counted value) is
+        // handed to the merge's slot by that install: the helper leaves the slot empty and the
+        // rows move the arm's reference in. A plain value has no install row, and the helper
+        // writes its word here.
+        if (bc.result != 0 &&
+            !(bc.opcode == OpCode::JOIN &&
+              camel::execute::positionInstallsProducedValue(rowSite.plan, rowSite.position))) {
             frame->set(bc.result, result);
         }
         // The rows the plan has at this instruction's position, in the place the node ran
@@ -467,10 +468,7 @@ slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc) {
         // and ACCS (`gotovm.cpp`); the JIT runs the same instructions through this helper, so it
         // asks the same question here -- every operator's answer is owned and the plan's rows live
         // at the position that made it.
-        (void)camel::execute::runNode(
-            camel::execute::siteOfSlot(*frame, bc.result, camel::execute::planOf(*frame)),
-            [&] { return result; },
-            false);
+        (void)camel::execute::runNode(rowSite, [&] { return result; }, false);
         return result;
     });
 }
@@ -482,7 +480,51 @@ slot_t jitHelperBranchArm(slot_t *slots, void *ctx, size_t pc) {
         Frame *frame     = reinterpret_cast<Frame *>(slots[0]);
         const size_t arm = camel::passes::sched::fastvm::selectBranchArm(bc, frame, false);
         frame->set(bc.result, fromSlot<Int32>(arm));
+        // The head's rows: the selector's use and the arm's share of the head, as the interpreter
+        // runs them at PICK. The selected arm's own rows at the head run on the entry jump the
+        // compiled code takes next.
+        (void)camel::execute::runNode(
+            jc->vm->rowSiteAtPc(*frame, pc),
+            [&] { return NullSlot; },
+            false);
         return static_cast<slot_t>(arm);
+    });
+}
+
+// The rows a node instruction carries that the compiled code did not run with the instruction:
+// the rows of its position on the frame, in the place the node ran (an operator the helper called
+// has already stored its result in the instruction's slot).
+slot_t jitHelperNodeRows(slot_t *slots, void *ctx, size_t pc) {
+    return runJitHelper(ctx, pc, [&]() -> slot_t {
+        auto *jc     = static_cast<JitContext *>(ctx);
+        Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
+        Frame *frame = reinterpret_cast<Frame *>(slots[0]);
+        slot_t value = NullSlot;
+        if (bc.result != 0) {
+            value = frame->get<slot_t>(bc.result);
+        }
+        (void)
+            camel::execute::runNode(jc->vm->rowSiteAtPc(*frame, pc), [&] { return value; }, false);
+        return NullSlot;
+    });
+}
+
+// The rows a jump carries: the arm's rows at the branch head, run where the jump enters the arm.
+slot_t jitHelperJumpRows(slot_t *slots, void *ctx, size_t pc) {
+    return runJitHelper(ctx, pc, [&]() -> slot_t {
+        auto *jc         = static_cast<JitContext *>(ctx);
+        Frame *frame     = reinterpret_cast<Frame *>(slots[0]);
+        const auto &plan = camel::execute::planOf(*frame);
+        for (const RowSite &site : jc->vm->rowSitesAtPc(pc)) {
+            if (site.mode == kRowSiteScoped) {
+                camel::runtime::applySlotRowsScopedAtPosition(
+                    plan,
+                    frame,
+                    site.position,
+                    site.scope);
+            }
+        }
+        return NullSlot;
     });
 }
 
@@ -536,7 +578,9 @@ slot_t jitHelperLoopFilter(slot_t *slots, void *ctx, size_t pc) {
         Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
         Frame *frame = reinterpret_cast<Frame *>(slots[0]);
         GUARD(bc.extra()->loop != nullptr, "A loop bytecode has no ExecLoop.");
-        return camel::execute::loopFilter(*frame, *bc.extra()->loop) ? slot_t{1} : slot_t{0};
+        return camel::execute::loopFilter(*frame, *bc.extra()->loop, camel::execute::planOf(*frame))
+                   ? slot_t{1}
+                   : slot_t{0};
     });
 }
 

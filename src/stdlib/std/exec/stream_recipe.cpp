@@ -8,6 +8,7 @@
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/execute/fault_propagation.h"
+#include "camel/execute/loop_frame.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/loop.h"
 
@@ -253,6 +254,7 @@ void writeRegionRecipe(
     camel::core::context::Frame &frame, const camel::runtime::ExecPlan &plan,
     const camel::runtime::ExecLoop &construct, const camel::runtime::Program *program,
     camel::runtime::GCGraph *graph, bool parallelChains) {
+    (void)parallelChains;
     if (program == nullptr || graph == nullptr) {
         return;
     }
@@ -336,16 +338,18 @@ void writeRegionRecipe(
     if (captures != nullptr) {
         captures->releaseCount();
     }
-    // The rows laid at the construct's position give back what a round held a value for. They are
-    // about this value -- the recipe just written into the slot -- so they run here, where it
-    // exists, and not where the construct leaves (`applyRefEntriesForLoopExit` skips a delivering
-    // construct). The holding period is from this write to the reader that gives it back.
-    camel::runtime::applyRefEntriesForDeliveredValue(
+    // The rows laid at the construct's position are its exit rows: they give back what a round held
+    // a value for and place the value. They are about this value -- the recipe just written into
+    // the slot -- so they run here, where it exists, and not where the construct leaves. The
+    // holding period is from this write to the reader that gives it back.
+    camel::runtime::applySlotRowsAtPosition(
         plan,
         &frame,
         construct.position,
-        frame.get<slot_t>(slot),
-        parallelChains);
+        camel::execute::detail::loopRowScope(
+            plan,
+            static_cast<size_t>(&construct - plan.loops.data()),
+            2));
 }
 
 void putRecipeCapturesBack(
@@ -408,6 +412,7 @@ void writeJoinRecipe(
     camel::core::context::Frame &frame, const camel::runtime::ExecPlan &plan,
     const camel::runtime::ExecJoin &construct, const camel::runtime::Program *program,
     camel::runtime::GCGraph *graph, bool parallelChains) {
+    (void)parallelChains;
     if (program == nullptr || graph == nullptr) {
         return;
     }
@@ -453,13 +458,9 @@ void writeJoinRecipe(
     if (captures != nullptr) {
         captures->releaseCount();
     }
-
-    camel::runtime::applyRefEntriesForDeliveredValue(
-        plan,
-        &frame,
-        construct.position,
-        frame.get<slot_t>(slot),
-        parallelChains);
+    // The rows of the join's own position -- the reads of its captures, the writing of its value
+    // and the give-backs, the arm's tail among them -- are the walk's to run: the walk reaches
+    // that position before it hands the segments to the consumption (nodevm.cpp, `deliveringJoin`).
 }
 
 void putRecipeCapturesBack(

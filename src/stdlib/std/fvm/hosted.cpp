@@ -10,6 +10,7 @@
 #include "camel/core/build_mode.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
+#include "camel/execute/loop_frame.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"
@@ -109,8 +110,10 @@ void FastVMHostImage::build(
         [](camel::runtime::GCGraph *) { return std::optional<size_t>{}; },
         0,
         pcOriginsImage_);
-    codes_  = std::move(linked.codes);
-    graphs_ = std::move(linked.graphs);
+    codes_      = std::move(linked.codes);
+    graphs_     = std::move(linked.graphs);
+    pcRowSites_ = std::move(linked.pcRowSites);
+    rowSites_   = std::move(linked.rowSites);
     // This program's entries are the build's; another program's are appended when a function
     // value names it at run time.
     auto built     = std::make_unique<ProgramBytecode>();
@@ -146,8 +149,11 @@ void FastVMHostImage::build(
     }
     if (appendAllowed_) {
         // Reserve before any interpreter runs: appending only inserts at the end, and the vector's
-        // storage must stay where it is while frames hold pcs into it.
+        // storage must stay where it is while frames hold pcs into it. The row-site arrays the
+        // same readers read are reserved the same way.
         codes_.reserve(std::max(kHostImageBytecodeReserve, codes_.size() * 4));
+        pcRowSites_.reserve(std::max(kHostImageBytecodeReserve, pcRowSites_.size() * 4));
+        rowSites_.reserve(std::max(kHostImageBytecodeReserve, rowSites_.size() * 8));
     }
     codeCount_.store(codes_.size(), std::memory_order_release);
     // Every graph version made before this moment existed before the run: a version appended at
@@ -300,7 +306,32 @@ size_t FastVMHostImage::appendGraph(
                 codes_.capacity()));
     }
     const size_t entry = graphEntry->second;
+    // The appended graphs' row sites join the image's arrays. A reader may be holding a view of
+    // both, so they must already have room: the same refusal as for the codes.
+    const size_t newSites = linked.pcRowSites.size() > base ? linked.pcRowSites.size() - base : 0;
+    if (pcRowSites_.size() + newSites > pcRowSites_.capacity() ||
+        rowSites_.size() + linked.rowSites.size() > rowSites_.capacity()) {
+        throwRuntimeFault(
+            RuntimeDiag::RuntimeError,
+            std::format(
+                "FastVM: no room left to append the row sites of graph '{}' created at run time",
+                graph->name()));
+    }
     codes_.insert(codes_.end(), linked.codes.begin(), linked.codes.end());
+    {
+        const uint32_t siteBase = static_cast<uint32_t>(rowSites_.size());
+        rowSites_.insert(rowSites_.end(), linked.rowSites.begin(), linked.rowSites.end());
+        if (pcRowSites_.size() < base) {
+            pcRowSites_.resize(base);
+        }
+        for (size_t localPc = base; localPc < linked.pcRowSites.size(); ++localPc) {
+            PcRowSites entry = linked.pcRowSites[localPc];
+            if (entry.count != 0) {
+                entry.begin += siteBase;
+            }
+            pcRowSites_.push_back(entry);
+        }
+    }
     codeCount_.store(codes_.size(), std::memory_order_release);
     {
         // The entries cleared here belong to ranges this image is just publishing. `entryOf`
@@ -406,6 +437,67 @@ const std::vector<LoopPc> *FastVMSchedPass::loopPcsOf(
                                                        : nullptr;
 }
 
+std::span<const RowSite> FastVMSchedPass::rowSitesAtPc(size_t pc) const {
+    const std::vector<PcRowSites> *table = &ownPcRowSites_;
+    const std::vector<RowSite> *sites    = &ownRowSites_;
+    if (pc >= table->size() && hostImage_ != nullptr) {
+        // A pass over a host image publishes no sites of its own: the image's pcs are its pcs.
+        table = &hostImage_->pcRowSites();
+        sites = &hostImage_->rowSites();
+    }
+    if (pc >= table->size()) {
+        return {};
+    }
+    const PcRowSites entry = (*table)[pc];
+    if (entry.count == 0 || entry.begin >= sites->size()) {
+        return {};
+    }
+    const size_t count = std::min<size_t>(entry.count, sites->size() - entry.begin);
+    return std::span<const RowSite>(sites->data() + entry.begin, count);
+}
+
+camel::execute::OperatorCallSite
+FastVMSchedPass::rowSiteAtPc(camel::core::context::Frame &frame, size_t pc, int32_t joinArm) const {
+    const camel::runtime::ExecPlan &plan = camel::execute::planOf(frame);
+    const auto sites                     = rowSitesAtPc(pc);
+    if (!sites.empty()) {
+        const RowSite &site                      = sites.front();
+        const camel::runtime::gc_node_ref_t node = site.position < plan.topo.size()
+                                                       ? plan.topo[site.position]
+                                                       : camel::runtime::kInvalidNodeRef;
+        uint32_t scope                           = site.scope;
+        if (site.mode == kRowSiteJoin) {
+            // The merge runs the rows of the chosen arm's path; the JOIN already read the choice
+            // slot, and the arm's scope follows from the branch the merge belongs to.
+            const camel::runtime::ExecBranch *branch = plan.branchAtStep(site.position);
+            if (branch != nullptr && joinArm >= 0 &&
+                static_cast<uint32_t>(joinArm) < branch->armCount) {
+                scope = 1u + branch->armBegin + static_cast<uint32_t>(joinArm);
+            }
+        }
+        return camel::execute::siteOfPosition(
+            plan,
+            frame,
+            node,
+            site.position,
+            scope,
+            site.mode == kRowSiteCommon ? camel::execute::kSiteRowsCommon
+                                        : camel::execute::kSiteRowsWhole,
+            site.hasRows);
+    }
+    // An instruction the compiler gave no site runs no rows: a site with no position and no node
+    // still runs the node's own boundary (the fault question answers nothing for a node that is not
+    // one) and reads no row.
+    return camel::execute::siteOfPosition(
+        plan,
+        frame,
+        camel::runtime::kInvalidNodeRef,
+        camel::runtime::ExecPlan::kNotInPlan,
+        0,
+        camel::execute::kSiteRowsWhole,
+        false);
+}
+
 void FastVMSchedPass::beginHostedRun(const camel::runtime::Program &program) {
     if (!programs_.hasRunFor(&program)) {
         programs_.begin(*context_, &program);
@@ -472,7 +564,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callEachRange(
     FastVmEachHook eachHook) {
     const size_t savedNested       = nestedCalls_;
     const bool savedDelivered      = producerDelivered_;
-    const slot_t savedElement      = producerElement_;
+    camel::execute::detail::DeliveredValue savedElement = std::move(producerElement_);
     const size_t savedResume       = producerResumePc_;
     const auto *savedRangeLoop     = eachRangeLoop_;
     ctx::Frame *savedBorrowed      = borrowedRootFrame_;
@@ -494,7 +586,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callEachRange(
             callBorrowedEachRange(roundStartPc, frame, &loop, /*rootActivation=*/true);
         nestedCalls_       = savedNested;
         producerDelivered_ = savedDelivered;
-        producerElement_   = savedElement;
+        producerElement_   = std::move(savedElement);
         producerResumePc_  = savedResume;
         eachRangeLoop_     = savedRangeLoop;
         borrowedRootFrame_ = savedBorrowed;
@@ -519,7 +611,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callEachRange(
     } catch (...) {
         nestedCalls_       = savedNested;
         producerDelivered_ = savedDelivered;
-        producerElement_   = savedElement;
+        producerElement_   = std::move(savedElement);
         producerResumePc_  = savedResume;
         eachRangeLoop_     = savedRangeLoop;
         borrowedRootFrame_ = savedBorrowed;

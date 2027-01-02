@@ -112,22 +112,39 @@ class Frame : public rtdata::Object {
     /// kernel/runtime/exec_plan_store.cpp, which can name the plan's types without putting them in
     /// the core layer.
     ///
-    /// `normalEnd` is the activation's own ending, including a graph result and a join handover:
-    /// a slot the plan keeps for the program transferred its reference to the caller and is not
-    /// given back. A fault or an abandoned activation passes false and gives every held slot back.
+    /// The sweep is the same however the frame ends: the rows have emptied every slot on the path
+    /// that reaches the frame's end, and an activation that left early gives back what it still
+    /// holds.
     void releaseHeldCounts(bool normalEnd = false) noexcept;
 
-    /// A new value comes to a slot that held an old one: what the frame still counts for the old
-    /// value -- the producing reference it took for it, and the copies its Retain rows took and its
-    /// give-back rows have not returned -- belongs to the value that stops being the slot's and
-    /// comes back here, where that happens. Without this a loop's round that writes its producer's
-    /// slot again (an EACH's round result, a loop's state component) leaves the earlier rounds'
-    /// copies on the slot, and the frame's end gives them all to the value the slot holds then --
-    /// the last round's. A borrowed slot and the loop's own state base have no reference of the
-    /// frame's to give back (`slotIsBorrowed`, `loopOwnsBase`). The last value in a slot is
-    /// `releaseHeldCounts`' business. Defined beside it in kernel/runtime/exec_plan_store.cpp for
-    /// the same layer reason.
-    void settleReplacedCountedValue(size_t index, slot_t oldValue, slot_t newValue) noexcept;
+    /// A new value comes to a slot that held an old one: the slot's own reference for the old
+    /// value comes back here, before the new value is stored. Only a write that lands on a slot a
+    /// blocked node left full does anything: the rows empty every slot on the path that runs them.
+    /// A view is not a counted value. The last value in a slot is `releaseHeldCounts`' business.
+    /// Defined beside it in kernel/runtime/exec_plan_store.cpp for the same layer reason.
+    void releaseReplacedCountedValue(size_t index, slot_t oldValue) noexcept;
+
+    /// Moves the value in slot `from` into slot `to` without counting it: the target slot first
+    /// settles the value it held the way a write does (the reference that slot owned comes back),
+    /// then the word and the unreturned copies of `from` move to `to`, and `from` is emptied
+    /// without a settle. The reference the source slot owned is the target slot's now, so a Move
+    /// neither retains nor gives back: only the target's old value, if any, is given back.
+    /// `from == to` changes nothing. Defined beside `releaseHeldCounts`.
+    void moveSlot(data_idx_t from, data_idx_t to) noexcept;
+
+    /// The same move across frames: the value in `source`'s slot `from` lands in this frame's
+    /// slot `to` (an argument in a callee's formal, a result in the caller's slot). This frame's
+    /// slot settles its own old value, the word and the unreturned copies of the source slot move
+    /// here, and the source slot is emptied without a settle. Defined beside `releaseHeldCounts`.
+    void moveSlotFrom(Frame &source, data_idx_t from, data_idx_t to) noexcept;
+
+    /// Takes a slot's word out without settling it: the slot is emptied and the reference it held
+    /// travels with the word. A graph's Return row hands its result out this way (a Move to
+    /// Return, camel/execute/slot_exec.cpp `applySlotRowsAtEnd`): the caller's result slot takes
+    /// the word as it stands, and its write settles the value that slot held. The word is the
+    /// caller's from here on, so the frame that returned no longer holds a reference in the slot
+    /// and its release does not give one back. Defined beside `releaseHeldCounts`.
+    slot_t takeSlot(data_idx_t from) noexcept;
 
     /// Sets every loop's round slot to -1 when a frame is acquired for its graph. A loop the frame
     /// never enters has no `loopBegin` to write 0 and no `loopEnd` to write -1, so without this the
@@ -347,18 +364,41 @@ class Frame : public rtdata::Object {
                 throwMisplacedFrameValue(graphName(), idx, slot, declared, site);
             }
 #endif
+            // A view is a cell of this thread's view ring (`view.h`, `isViewPointer`): an element
+            // of a compact array read as a tuple or a struct is handed out as a view of that
+            // element, whose type is the element's own (`Tuple::ViewData::type`). The view test
+            // asks the ring whether the word is a view instead of reading its header as the
+            // declared type's: a view cell is not a managed object, and the type it was made from
+            // need not be the slot's declared one ('field count' of a longer tuple misread as a
+            // shorter one is the kind of check the store above makes); a view is materialised as
+            // the type it was made from, falling back to the slot's declared type.
             if ((code == type::TypeCode::Struct || code == type::TypeCode::Tuple) &&
-                rtdata::isViewValue(slot, code)) {
-                slot = rtdata::materializeIfViewAt(
-                    std::source_location::current(),
-                    slot,
-                    dynamicAreaType_->typeAt(idx));
+                rtdata::isViewPointer(
+                    reinterpret_cast<const void *>(static_cast<uintptr_t>(slot)))) {
+                const type::Type *viewType = dynamicAreaType_->typeAt(idx);
+                if (const auto *object = rtdata::fromSlot<const rtdata::Object *>(slot);
+                    object != nullptr) {
+                    if (object->kind() == rtdata::ValueKind::Tuple) {
+                        const auto *view = static_cast<const ::Tuple *>(object);
+                        if (view->isView() && view->viewData() != nullptr &&
+                            view->viewData()->type != nullptr) {
+                            viewType = view->viewData()->type;
+                        }
+                    } else if (object->kind() == rtdata::ValueKind::Struct) {
+                        const auto *view = static_cast<const ::Struct *>(object);
+                        if (view->isView() && view->viewData() != nullptr &&
+                            view->viewData()->type != nullptr) {
+                            viewType = view->viewData()->type;
+                        }
+                    }
+                }
+                slot = rtdata::materializeIfViewAt(std::source_location::current(), slot, viewType);
             }
-            // A value the slot held before is no longer the slot's: the reference the frame still
-            // counts for it (its base and the copies not yet given back) comes back where the
-            // value is replaced, so the frame's end answers only for the value the slot holds then.
+            // A value the slot held before is no longer the slot's: the reference the slot owns for
+            // it comes back where the value is replaced, so the frame's end answers only for the
+            // value the slot holds then.
             if (holdsCounts() && dynamicArea_[idx] != slot) {
-                settleReplacedCountedValue(idx, dynamicArea_[idx], slot);
+                releaseReplacedCountedValue(idx, dynamicArea_[idx]);
             }
             dynamicArea_[idx] = slot;
         } else {

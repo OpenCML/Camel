@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/core/mm/root_handle.h"
+#include "camel/core/rtdata/handle.h"
 
 #include <utility>
 
@@ -16,8 +17,9 @@ RootHandle::RootHandle(GenerationalAllocatorWithGC &allocator, std::string name)
 
 RootHandle::RootHandle(
     GenerationalAllocatorWithGC &allocator, rtdata::Object *object, const type::Type *type,
-    std::string name)
+    std::string name, camel::rt::heap::detail::ValueHandle *relocated)
     : RootHandle(allocator, std::move(name)) {
+    relocated_ = relocated;
     reset(object, type);
 }
 
@@ -47,6 +49,9 @@ void RootHandle::trace(const GenerationalAllocatorWithGC::RefRelocator &relocate
             .slotName  = name_,
             .slotIndex = rtdata::RefTraceInfo::npos,
         });
+    if (relocated_ != nullptr) {
+        relocated_->relocate(object_);
+    }
 }
 
 } // namespace camel::core::mm

@@ -792,11 +792,33 @@ void BytecodeHandoff::runEachRange(EachRun &run, EachRange &range, FastVmEachHoo
         }
         if (loop.join == camel::runtime::ExecLoop::Join::Loop) {
             // A LOOP the hook may split carries no state; what its rounds collect is its own
-            // tapes, so each range makes an empty value tuple of its own and the merge appends
-            // the ranges' tapes in index order. A LOOP that collects nothing still starts the
-            // (empty) value its Begin would have made.
-            camel::execute::detail::LoopFrameHost host{*child, loop};
-            camel::execute::startLoopState(camel::execute::detail::loopShapeOf(loop), host);
+            // tapes. A rows run keeps them in the collection slots and builds the value at the
+            // exit (the entry rows do the same), so a range starts with the same empty shells;
+            // a run without rows starts the value tuple the old driver reads.
+            const auto &plan = camel::execute::planOf(*child);
+            if (camel::execute::detail::loopRunsByRows(plan, loop)) {
+                if (loop.collectionCount != 0) {
+                    if (!loop.collectionSlotList.empty()) {
+                        camel::execute::detail::initCollectionTapes(*child, loop);
+                    } else {
+                        const auto *arrayType =
+                            child->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
+                        GUARD(
+                            arrayType != nullptr,
+                            "A repetition that collects with no state keeps its array in its own "
+                            "slot.");
+                        child->set(
+                            loop.stateSlot,
+                            ::Array::create(
+                                camel::core::mm::autoSpace(),
+                                const_cast<camel::core::type::ArrayType *>(arrayType),
+                                0));
+                    }
+                }
+            } else {
+                camel::execute::detail::LoopFrameHost host{*child, loop};
+                camel::execute::startLoopState(camel::execute::detail::loopShapeOf(loop), host);
+            }
         } else {
             if (!run.collects && !run.givesNothing && loop.stateSlot > 0 &&
                 loop.stateSlot < static_cast<camel::runtime::gc_data_idx_t>(
@@ -1228,48 +1250,81 @@ bool BytecodeHandoff::runEach(
     std::sort(ordered.begin(), ordered.end(), [](const EachRange *a, const EachRange *b) {
         return a->begin < b->begin;
     });
-    if (loopCollecting) {
-        // A LOOP split by the hook carries no state; its value is the tuple of its empty state and
-        // its collection tapes, each range has its own tapes, and the merge appends them in index
-        // order, so a reader after the loop sees the rounds' values as one run would have written
-        // them.
-        auto *value = frame.get<::Tuple *>(loop.stateSlot);
-        GUARD(value != nullptr, "A collecting loop's value tuple is not in its slot.");
-        for (size_t c = 0; c < loop.collectionCount; ++c) {
-            const size_t index = loop.layout.collectionValueIndex(c);
-            const auto *arrayType =
-                static_cast<const camel::core::type::ArrayType *>(loop.valueType->typeAt(index));
-            ::Array *target = value->get<::Array *>(index);
-            GUARD(target != nullptr, "A collecting loop's tape is not in its value tuple.");
-            if (!target->appendableInPlace()) {
-                ::Array *copy = static_cast<::Array *>(
-                    target->clone(camel::core::mm::autoSpace(), arrayType, true));
-                value->set(index, camel::core::rtdata::toSlot(copy), loop.valueType);
-                target = copy;
+    const bool loopRunsByRows = camel::execute::detail::loopRunsByRows(plan, loop);
+    if (loopCollecting && (!loopRunsByRows || !loop.collectionSlotList.empty())) {
+        // A LOOP split by the hook carries no state; each range collects its own tapes, and the
+        // merge appends them in index order, so a reader after the loop sees the rounds' values
+        // as one run would have written them. A rows run keeps the tapes in the frame's
+        // collection slots and builds the value tuple at the exit; a run without rows keeps them
+        // in the value tuple itself.
+        if (loopRunsByRows) {
+            for (size_t c = 0; c < loop.collectionCount; ++c) {
+                const camel::runtime::gc_data_idx_t slot = loop.collectionSlotList[c];
+                const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(slot);
+                ::Array *target       = frame.get<::Array *>(slot);
+                GUARD(target != nullptr, "A collecting loop's tape is not in its collection slot.");
+                if (!target->appendableInPlace()) {
+                    ::Array *copy = static_cast<::Array *>(
+                        target->clone(camel::core::mm::autoSpace(), arrayType, true));
+                    frame.set(slot, camel::core::rtdata::toSlot(copy));
+                    target = copy;
+                }
+                for (EachRange *range : ordered) {
+                    if (range->frame == nullptr) {
+                        continue;
+                    }
+                    ::Array *kept = range->frame->get<::Array *>(slot);
+                    if (kept == nullptr) {
+                        continue;
+                    }
+                    for (size_t i = 0; i < kept->size(); ++i) {
+                        target->appendSlot(kept->get<slot_t>(i), arrayType);
+                    }
+                }
+                camel::prl::handed_over::markSlotHandedOver(
+                    camel::core::rtdata::toSlot(target),
+                    arrayType);
             }
-            for (EachRange *range : ordered) {
-                if (range->frame == nullptr) {
-                    continue;
+        } else {
+            auto *value = frame.get<::Tuple *>(loop.stateSlot);
+            GUARD(value != nullptr, "A collecting loop's value tuple is not in its slot.");
+            for (size_t c = 0; c < loop.collectionCount; ++c) {
+                const size_t index    = loop.layout.collectionValueIndex(c);
+                const auto *arrayType = static_cast<const camel::core::type::ArrayType *>(
+                    loop.valueType->typeAt(index));
+                ::Array *target = value->get<::Array *>(index);
+                GUARD(target != nullptr, "A collecting loop's tape is not in its value tuple.");
+                if (!target->appendableInPlace()) {
+                    ::Array *copy = static_cast<::Array *>(
+                        target->clone(camel::core::mm::autoSpace(), arrayType, true));
+                    value->set(index, camel::core::rtdata::toSlot(copy), loop.valueType);
+                    target = copy;
                 }
-                auto *keptValue = range->frame->get<::Tuple *>(loop.stateSlot);
-                if (keptValue == nullptr) {
-                    continue;
-                }
-                ::Array *kept = keptValue->get<::Array *>(index);
-                if (kept == nullptr) {
-                    continue;
-                }
-                for (size_t i = 0; i < kept->size(); ++i) {
-                    target->appendSlot(kept->get<slot_t>(i), arrayType);
+                for (EachRange *range : ordered) {
+                    if (range->frame == nullptr) {
+                        continue;
+                    }
+                    auto *keptValue = range->frame->get<::Tuple *>(loop.stateSlot);
+                    if (keptValue == nullptr) {
+                        continue;
+                    }
+                    ::Array *kept = keptValue->get<::Array *>(index);
+                    if (kept == nullptr) {
+                        continue;
+                    }
+                    for (size_t i = 0; i < kept->size(); ++i) {
+                        target->appendSlot(kept->get<slot_t>(i), arrayType);
+                    }
                 }
             }
+            // The ranges' tapes were theirs until the merge: the parent now holds the same
+            // elements the ranges' frames are about to give back, so mark the merged value once
+            // before those frames go. Marking each range would walk the same array once per
+            // range.
+            camel::prl::handed_over::markSlotHandedOver(
+                camel::core::rtdata::toSlot(value),
+                loop.valueType);
         }
-        // The ranges' tapes were theirs until the merge: the parent now holds the same elements
-        // the ranges' frames are about to give back, so mark the merged value once before those
-        // frames go. Marking each range would walk the same array once per range.
-        camel::prl::handed_over::markSlotHandedOver(
-            camel::core::rtdata::toSlot(value),
-            loop.valueType);
     } else if (collects && !givesNothing) {
         auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
         ::Array *value  = frame.get<::Array *>(loop.stateSlot);

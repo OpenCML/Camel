@@ -26,6 +26,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -123,6 +124,314 @@ chainWriteConflicts(const GCGraph &graph, const std::vector<std::vector<gc_node_
         }
     }
     return conflicts;
+}
+
+namespace {
+
+struct ChainRowAccess {
+    std::set<uint32_t> reads;
+    std::set<uint32_t> clearWrites;
+    std::set<uint32_t> fillWrites;
+    std::set<uint32_t> nodeWrites;
+};
+
+} // namespace
+
+void orderRegionChainsByRows(ExecPlan &plan) {
+    const std::vector<uint32_t> oldFrom = plan.regionChainEdgeFrom;
+    const std::vector<uint32_t> oldTo   = plan.regionChainEdgeTo;
+    std::vector<uint32_t> newFrom;
+    std::vector<uint32_t> newTo;
+    const GCGraph *graph = plan.graph;
+    for (size_t regionIndex = 0; regionIndex < plan.regions.size(); ++regionIndex) {
+        ExecPlan::ExecRegion &region = plan.regions[regionIndex];
+        const uint32_t oldBegin      = region.chainEdgeBegin;
+        const uint32_t oldCount      = region.chainEdgeCount;
+        region.chainEdgeBegin        = static_cast<uint32_t>(newFrom.size());
+        const size_t chainCount      = region.chainCount;
+        std::vector<std::pair<uint32_t, uint32_t>> edges;
+        if (oldBegin <= oldFrom.size() && oldCount <= oldFrom.size() - oldBegin) {
+            for (uint32_t e = 0; e < oldCount; ++e) {
+                edges.emplace_back(oldFrom[oldBegin + e], oldTo[oldBegin + e]);
+            }
+        }
+        if (chainCount < 2 || region.chainBegin + chainCount > plan.regionChainHeadPlaces.size() ||
+            region.chainBegin + chainCount > plan.regionChainAfterPlaces.size()) {
+            for (const auto &[from, to] : edges) {
+                newFrom.push_back(from);
+                newTo.push_back(to);
+            }
+            region.chainEdgeCount = static_cast<uint32_t>(newFrom.size()) - region.chainEdgeBegin;
+            continue;
+        }
+
+        // The rows a chain runs at a place are its path's: a region that is a branch arm asks
+        // for that arm's scope, and a region outside the arms for scope zero. At a branch head
+        // the arms' rows belong to the child regions, not to the chain that reaches the head.
+        uint32_t chainScope = 0;
+        for (uint32_t arm = 0; arm < plan.branchArmRegion.size(); ++arm) {
+            if (plan.branchArmRegion[arm] == static_cast<uint32_t>(regionIndex)) {
+                chainScope = arm + 1;
+                break;
+            }
+        }
+
+        std::vector<ChainRowAccess> access(chainCount);
+        for (uint32_t c = 0; c < chainCount; ++c) {
+            const uint32_t first = region.chainBegin + c;
+            const uint32_t last  = first + 1;
+            if (last >= plan.regionChainStarts.size()) {
+                continue;
+            }
+            const auto visit = [&](uint32_t place) {
+                if (place >= plan.topo.size()) {
+                    return;
+                }
+                if (graph != nullptr) {
+                    const gc_node_ref_t ref = plan.topo[place];
+                    if (const GCNode *node = graph->node(ref); node != nullptr) {
+                        for (gc_node_ref_t input : graph->normInputsOf(ref)) {
+                            if (const GCNode *source = graph->node(input);
+                                source != nullptr && source->dataIndex > 0) {
+                                access[c].reads.insert(static_cast<uint32_t>(source->dataIndex));
+                            }
+                        }
+                        for (gc_node_ref_t input : graph->withInputsOf(ref)) {
+                            if (const GCNode *source = graph->node(input);
+                                source != nullptr && source->dataIndex > 0) {
+                                access[c].reads.insert(static_cast<uint32_t>(source->dataIndex));
+                            }
+                        }
+                        if (node->kind != GCNodeKind::Data && node->kind != GCNodeKind::Port &&
+                            node->dataIndex > 0) {
+                            access[c].nodeWrites.insert(static_cast<uint32_t>(node->dataIndex));
+                        }
+                    }
+                }
+                for (const ExecPlan::SlotRow &row : plan.slotRowSegment(place, chainScope)) {
+                    const auto frame = [](const ExecPlan::SlotRef &ref) -> uint32_t {
+                        return ref.kind == ExecPlan::SlotHolderKind::FrameSlot ? ref.index : 0;
+                    };
+                    const uint32_t from = frame(row.from);
+                    const uint32_t to   = frame(row.to);
+                    using Kind          = ExecPlan::SlotRowKind;
+                    switch (row.kind) {
+                    case Kind::Copy:
+                        access[c].reads.insert(from);
+                        access[c].fillWrites.insert(to);
+                        break;
+                    case Kind::Move:
+                        access[c].reads.insert(from);
+                        access[c].clearWrites.insert(from);
+                        access[c].fillWrites.insert(to);
+                        break;
+                    case Kind::Drop:
+                        access[c].clearWrites.insert(from);
+                        break;
+                    case Kind::Make:
+                        // The node's result write: the graph's edges order it.
+                        break;
+                    case Kind::Read:
+                        access[c].reads.insert(from);
+                        break;
+                    case Kind::Unpack:
+                        access[c].reads.insert(from);
+                        if (!row.unpackCopies) {
+                            access[c].clearWrites.insert(from);
+                        }
+                        for (uint32_t port = row.portsOffset;
+                             port < row.portsOffset + row.portCount &&
+                             port < plan.slotRowUnpackPorts.size();
+                             ++port) {
+                            access[c].fillWrites.insert(frame(plan.slotRowUnpackPorts[port]));
+                        }
+                        break;
+                    case Kind::Spread:
+                        access[c].reads.insert(from);
+                        access[c].reads.insert(to);
+                        if (!row.unpackCopies) {
+                            access[c].clearWrites.insert(from);
+                        }
+                        access[c].fillWrites.insert(to);
+                        break;
+                    case Kind::Word:
+                        access[c].reads.insert(from);
+                        access[c].fillWrites.insert(to);
+                        break;
+                    }
+                }
+            };
+            for (uint32_t k = plan.regionChainStarts[first]; k < plan.regionChainStarts[last];
+                 ++k) {
+                if (k >= plan.regionChains.size()) {
+                    continue;
+                }
+                const uint32_t at = plan.regionChains[k];
+                if (at >= region.itemCount) {
+                    continue;
+                }
+                const uint32_t item = plan.regionItems[region.itemBegin + at];
+                if (item >= plan.items.size() || item >= plan.itemHeadPlaces.size() ||
+                    item >= plan.itemAfterPlaces.size()) {
+                    continue;
+                }
+                const ExecPlan::ExecItem &entry = plan.items[item];
+                const uint32_t head             = plan.itemHeadPlaces[item];
+                const uint32_t after            = plan.itemAfterPlaces[item];
+                if (entry.kind == ExecPlan::ExecItemKind::Branch &&
+                    entry.branch < plan.branches.size()) {
+                    // A branch item's arms are the child region's items: this chain runs the
+                    // PICK's head and its merge, not the rows the child regions lay in between.
+                    const ExecBranch &branch = plan.branches[entry.branch];
+                    visit(branch.head);
+                    if (branch.merge != branch.head) {
+                        visit(branch.merge);
+                    }
+                    continue;
+                }
+                for (uint32_t place = head; place < after; ++place) {
+                    visit(place);
+                }
+            }
+            access[c].reads.erase(0);
+            access[c].clearWrites.erase(0);
+            access[c].fillWrites.erase(0);
+            access[c].nodeWrites.erase(0);
+        }
+
+        std::vector<std::vector<uint32_t>> adjacency(chainCount);
+        for (const auto &[from, to] : edges) {
+            if (from < chainCount && to < chainCount) {
+                adjacency[from].push_back(to);
+            }
+        }
+        const auto reaches = [&](uint32_t from, uint32_t to) {
+            std::vector<uint8_t> seen(chainCount, 0);
+            std::vector<uint32_t> work{from};
+            while (!work.empty()) {
+                const uint32_t at = work.back();
+                work.pop_back();
+                if (at == to) {
+                    return true;
+                }
+                if (seen[at] != 0) {
+                    continue;
+                }
+                seen[at] = 1;
+                for (uint32_t next : adjacency[at]) {
+                    if (next < chainCount) {
+                        work.push_back(next);
+                    }
+                }
+            }
+            return false;
+        };
+        bool conflict = false;
+        std::set<std::pair<uint32_t, uint32_t>> added;
+        const auto addEdge = [&](uint32_t from, uint32_t to) {
+            if (from == to || from >= chainCount || to >= chainCount) {
+                return false;
+            }
+            if (reaches(to, from)) {
+                return false;
+            }
+            if (added.emplace(from, to).second) {
+                adjacency[from].push_back(to);
+            }
+            return true;
+        };
+        std::set<uint32_t> slots;
+        for (const ChainRowAccess &a : access) {
+            slots.insert(a.reads.begin(), a.reads.end());
+            slots.insert(a.clearWrites.begin(), a.clearWrites.end());
+            slots.insert(a.fillWrites.begin(), a.fillWrites.end());
+            slots.insert(a.nodeWrites.begin(), a.nodeWrites.end());
+        }
+        for (uint32_t slot : slots) {
+            std::vector<uint32_t> readers;
+            std::vector<uint32_t> clears;
+            std::vector<uint32_t> fills;
+            std::vector<uint32_t> nodeWriters;
+            for (uint32_t c = 0; c < chainCount; ++c) {
+                if (access[c].reads.contains(slot)) {
+                    readers.push_back(c);
+                }
+                if (access[c].clearWrites.contains(slot)) {
+                    clears.push_back(c);
+                }
+                if (access[c].fillWrites.contains(slot)) {
+                    fills.push_back(c);
+                }
+                if (access[c].nodeWrites.contains(slot)) {
+                    nodeWriters.push_back(c);
+                }
+            }
+            std::set<uint32_t> writers;
+            writers.insert(clears.begin(), clears.end());
+            writers.insert(fills.begin(), fills.end());
+            writers.insert(nodeWriters.begin(), nodeWriters.end());
+            const std::vector<uint32_t> orderedWriters(writers.begin(), writers.end());
+            for (size_t w1 = 0; w1 < orderedWriters.size(); ++w1) {
+                for (size_t w2 = w1 + 1; w2 < orderedWriters.size(); ++w2) {
+                    const uint32_t a = orderedWriters[w1];
+                    const uint32_t b = orderedWriters[w2];
+                    if (!reaches(a, b) && !reaches(b, a)) {
+                        conflict = true; // two chains write one slot, neither ordered before
+                    }
+                }
+            }
+            for (uint32_t fill : fills) {
+                for (uint32_t reader : readers) {
+                    if (reader != fill && !reaches(fill, reader) && !reaches(reader, fill)) {
+                        conflict = true; // a fill and another chain's read of the slot
+                    }
+                }
+            }
+            for (uint32_t clear : clears) {
+                for (uint32_t reader : readers) {
+                    if (reader == clear) {
+                        continue;
+                    }
+                    if (reaches(reader, clear)) {
+                        continue; // the cut already runs the chain after this read
+                    }
+                    if (reaches(clear, reader)) {
+                        conflict = true; // the emptying chain runs before a later read
+                        continue;
+                    }
+                    // The emptying chain waits for every chain that reads the slot. A reader
+                    // whose chain comes after the emptying chain in cut order cannot be ordered
+                    // by a forward edge, so the region falls back to a total chain order.
+                    if (reader < clear && addEdge(reader, clear)) {
+                        continue;
+                    }
+                    conflict = true;
+                }
+            }
+        }
+        if (conflict) {
+            added.clear();
+            adjacency.assign(chainCount, {});
+            for (const auto &[from, to] : edges) {
+                if (from < chainCount && to < chainCount) {
+                    adjacency[from].push_back(to);
+                }
+            }
+            for (uint32_t c = 0; c + 1 < chainCount; ++c) {
+                added.emplace(c, c + 1);
+            }
+        }
+        edges.insert(edges.end(), added.begin(), added.end());
+        std::sort(edges.begin(), edges.end());
+        edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
+        for (const auto &[from, to] : edges) {
+            newFrom.push_back(from);
+            newTo.push_back(to);
+        }
+        region.chainEdgeCount = static_cast<uint32_t>(newFrom.size()) - region.chainEdgeBegin;
+    }
+    plan.regionChainEdgeFrom = std::move(newFrom);
+    plan.regionChainEdgeTo   = std::move(newTo);
 }
 
 namespace {

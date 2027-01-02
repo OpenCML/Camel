@@ -14,6 +14,7 @@
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/collection.h"
 #include "camel/core/type/collection.h"
+#include "camel/execute/call_result.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/limits.h"
 #include "camel/execute/loop_frame.h"
@@ -122,8 +123,10 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
 
     struct WalkOutcome {
         WalkAnswer answer = WalkAnswer::Done;
-        /// The graph's value for `Done`, the element handed out for `Yielded`.
-        slot_t value = NullSlot;
+        /// The graph's value for `Done`, the element handed out for `Yielded`. A round's element
+        /// arrives as a `DeliveredValue` that carries the reference its round took, so a walk that
+        /// hands out a run in its place lets that reference go where the outcome is replaced.
+        camel::execute::detail::DeliveredValue value{};
     };
 
     /// One walk over one graph: what `run` reads and writes while it runs the graph's nodes in the
@@ -175,6 +178,14 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
         /// Every branch the walk is inside, outermost first: (start, end) in `topo`, which is what
         /// a skip from an arm has to respect.
         std::vector<std::pair<size_t, size_t>> enclosingArms;
+        /// The innermost scope the walk's current position is on: the arm of the branch it took,
+        /// or the round of the repetition it is inside; zero on neither. A position's rows are the
+        /// segment of this scope (`ExecPlan::slotRowSegment`).
+        uint32_t scope = 0;
+        /// Every arm and round the walk is inside, innermost last: the position whose rows end it
+        /// and the scope to go back to -- an arm at its merge, a round at the repetition's
+        /// position.
+        std::vector<std::pair<size_t, uint32_t>> scopesBelow;
         /// The loop the walk is in the middle of: the `kNoLoop` a round's guard test is skipped
         /// for.
         uint32_t resumedLoop = camel::execute::kNoLoop;
@@ -366,8 +377,11 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     /// the value has no way of leaving those captures empty. `callGraph` is the entry point below
     /// it, for the graph of a function whose value the caller does not hold -- a graph a context
     /// published for an instance, or the entry of a program -- and there the closure is the
-    /// caller's to pass, and empty when the caller has none.
-    slot_t callFunction(
+    /// caller's to pass, and empty when the caller has none. Arguments are borrowed: the callee
+    /// takes its own reference for every counted formal and gives it back. The answer is the
+    /// caller's own result: a counted object carries one reference and is rooted while the result
+    /// lives, and gives that reference back when the result leaves scope; a scalar carries none.
+    camel::execute::CallResult callFunction(
         ::Function *function, std::span<const slot_t> arguments,
         std::span<const slot_t> withArguments = {});
 
@@ -380,13 +394,10 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     /// (what the indirect calls of the graph runtime do), and a caller that passes no closure
     /// leaves them empty.
     ///
-    /// The references the arguments carry are handed to the callee: it owns one reference per
-    /// counted formal, runs the formal's entry rows before its first node, and gives that reference
-    /// back at the formal's last use (`values-and-memory` 3). A caller that keeps a holder of its
-    /// own keeps a reference for it -- the arguments are the references the call hands over. A
-    /// kernel that passes the operands it was handed (borrowed) is the `invoke`/`invokeFunction`
-    /// caller instead, whose entry takes the callee's references and leaves the caller's alone.
-    slot_t callGraph(
+    /// Arguments are borrowed: the entry takes one reference for every counted formal and the
+    /// callee gives that reference back at the formal's last use (`values-and-memory` 3). The
+    /// answer is the caller's own result, as `callFunction` states.
+    camel::execute::CallResult callGraph(
         const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
         std::span<const slot_t> arguments, std::span<const slot_t> withArguments = {},
         std::span<const slot_t> closure = {});

@@ -78,6 +78,7 @@ SemanticDiag::AtomicListedUntouched	test/cases/effects/atomic_list_untouched.cml
 SemanticDiag::AtomicNested	test/cases/effects/err_atomic_nested.cml
 SemanticDiag::AtomicUnknownFootprint	test/cases/effects/err_atomic_unknown_footprint_refused.cml
 SemanticDiag::BlockBodyExitSkipsTheCommit	test/cases/compile/edit_view/body_return.cml
+SemanticDiag::BodyEntryNotBound	test/cases/modules/rules/err_rule_body_entries.cml
 SemanticDiag::BodyGivesNoValue	test/cases/compile/semantic/body_gives_no_value.cml
 SemanticDiag::BranchElementTypeMismatch	test/cases/compile/semantic/branch_element_type_mismatch.cml
 SemanticDiag::BranchReturnTypeMismatch	test/cases/compile/semantic/branch_return_mismatch.cml
@@ -151,6 +152,7 @@ SemanticDiag::FoldCallNotEvaluable	test/cases/compile/fold_calls/not_evaluable.c
 SemanticDiag::FoldCallResultNotConstant	test/cases/compile/fold_calls/result_kind.cml
 SemanticDiag::FoldCallTooDeep	test/cases/compile/fold_calls/depth_limit.cml
 SemanticDiag::FunctionInUsesWritable	test/cases/effects/err_uses_var_function.cml
+SemanticDiag::FunctionMatchUnavailable	test/cases/modules/rules/err_rule_func_match.cml
 SemanticDiag::FunctionNameAsValue	test/cases/compile/function_values/literal_operator_name.cml
 SemanticDiag::FunctionTypeArgumentNotInferred	test/cases/compile/native/tensor_show_empty_array.cml
 SemanticDiag::GenericArgumentsMismatch	test/cases/compile/constas/constas_argument_shape.cml
@@ -252,9 +254,15 @@ SemanticDiag::ReturnNeedsConversion	test/cases/compile/array_shape/err_return_sh
 SemanticDiag::ReturnTypeMismatch	test/cases/compile/return_type/string_as_int.cml
 SemanticDiag::RuleActionAnswerNotNode	test/cases/modules/rules/actions/answer_literal.cml
 SemanticDiag::RuleActionUnsupported	test/cases/modules/rules/actions/unsupported_two_way.cml
+SemanticDiag::RuleBodyFormalUnavailable	test/cases/modules/rules/err_rule_body_formal.cml
+SemanticDiag::RuleConstPackParam	test/cases/modules/rules/err_rule_pack_const.cml
 SemanticDiag::RuleConstParamNotMatched	test/cases/modules/rules/const_param_unbound.cml
+SemanticDiag::RuleFunctionPackCount	test/cases/modules/rules/err_rule_pack_function_two.cml
 SemanticDiag::RuleLeftIsNotAnOperator	test/cases/compile/rulesets/rulesets.err_left_not_operator.cml
 SemanticDiag::RuleNotTopLevel	test/cases/modules/rules/err_rule_in_body.cml
+SemanticDiag::RulePackCount	test/cases/modules/rules/err_rule_pack_two.cml
+SemanticDiag::RulePackOnCommutativeOperator	test/cases/modules/rules/err_rule_pack_commutative_call.cml
+SemanticDiag::RulePackTypeNotParameter	test/cases/modules/rules/err_rule_pack_type_not_parameter.cml
 SemanticDiag::RuleRightUsesOuterVariable	test/cases/compile/transforms/vmap_rule_outer_variable.cml
 SemanticDiag::RuleSidesResultTypeMismatch	test/cases/modules/rules/err_rule_sides_result.cml
 SemanticDiag::RuleTagNotRequires	test/cases/modules/rules/err_rule_tag.cml
@@ -308,6 +316,7 @@ SemanticDiag::TaggedMatchCases	test/cases/compile/match_guard/tagged_missing_nul
 SemanticDiag::TaggedOperandMismatch	test/cases/compile/tagged/err_wrong_form.cml
 SemanticDiag::TaggedTypeNesting	test/cases/compile/generic_explicit_nullable_error.cml
 SemanticDiag::TaggedValueNotOpened	test/cases/compile/tagged/err_member.cml
+SemanticDiag::TooManyStaticRounds	test/cases/compile/static_expansion/static_loop_round_limit.cml
 SemanticDiag::TopLevelValueHasEffect	test/cases/compile/module_root/top_level_effect_refused.cml
 SemanticDiag::TopLevelVarMutable	test/cases/compile/module_root/top_level_var_refused.cml
 SemanticDiag::TupleUnpackingCountMismatch	test/cases/compile/err_lambda_tuple_arity.cml
@@ -344,6 +353,9 @@ SemanticDiag::WhenPredicateNotCompileTime	test/cases/compile/when_import/not_pre
 SemanticDiag::WhenPredicateNotImported	test/cases/compile/when_import/not_imported.cml
 SemanticDiag::WhenTypeQueryNotConcrete	test/cases/compile/when/open_type.cml
 SemanticDiag::WhenUnknownName	test/cases/compile/when/unknown_name.cml
+SemanticDiag::WhereBaseNotBodyVariable	test/cases/modules/rules/err_rule_body_when.cml
+SemanticDiag::WhereEntryNotDeclared	test/cases/modules/rules/err_rule_body_entries.cml
+SemanticDiag::WhereEntryRepeated	test/cases/modules/rules/err_rule_body_entries.cml
 SemanticDiag::WithArgumentCallee	test/cases/compile/with_defaults/callee_unknown.cml
 SemanticDiag::WithArgumentDuplicate	test/cases/compile/with_defaults/duplicate.cml
 SemanticDiag::WithArgumentInValue	test/cases/compile/with_defaults/in_value.cml

@@ -274,123 +274,40 @@ PlanBuildReport planBuildReport() {
 
 namespace camel::core::context {
 
-/// The slots a frame still holds when it leaves before the plan's last-use rows ran. The plan names
-/// them (`frameHeldSlots`), says whether each slot's own reference is the producing reference
-/// (`frameHeldBase`) or a copy another owner holds, and how many prefetched copies the
-/// frame's leave-unreturned-copy tail still counts for that slot. The number of references to give
-/// back is `base + copies`: a frame that reached its own normal end and keeps the value leaves one
-/// transferred reference and gives back the rest (`base + copies - 1`); a fault or an abandoned
-/// activation gives all of them back and empties the slot. A slot a final give-back already emptied
-/// has no value to give back, so its count is cleared and it is skipped. The plan is attached to
-/// every frame that can be running, by its acquisition or by the walk that entered it; only a frame
-/// whose layout cannot run (no graph, or a graph with several writings) has none, and that frame
-/// holds nothing this step knows about. Defining this here rather than in frame.cpp keeps the
-/// plan's types out of the core layer.
+/// The slots a frame still holds when it leaves: every counted slot that holds a value gives that
+/// reference back and empties the slot. The rows leave every slot empty on the path that reaches
+/// the frame's end, so the sweep finds nothing there; it is the release of an activation that left
+/// early -- a fault, or a frame handed on to another graph -- and of a frame the pool reuses. No
+/// position, path or plan is asked: a full counted slot is one holder of one reference the frame
+/// owns (a slot is one holder; a container's members hold their own references), so the sweep is
+/// one give-back per full counted slot.
 void Frame::releaseHeldCounts(bool normalEnd) noexcept {
-    if (!holdsCounts() || layout_ == nullptr || dynamicAreaType_ == nullptr ||
-        layout_->execPlan.load(std::memory_order_acquire) == nullptr) {
+    (void)normalEnd;
+    if (!holdsCounts() || layout_ == nullptr || dynamicAreaType_ == nullptr) {
         return;
     }
-    const camel::runtime::ExecPlan &plan = camel::runtime::execPlanAtVersion(*layout_);
-    const auto heldSlots                 = plan.frameHeldSlots();
-    const auto heldKept                  = plan.frameHeldKept();
-    const auto heldBase                  = plan.frameHeldBase();
-    const size_t slots                   = dynamicAreaType_->size();
-    for (size_t held = 0; held < heldSlots.size(); ++held) {
-        const camel::runtime::gc_data_idx_t slot = heldSlots[held];
-        if (slot <= 0 || static_cast<size_t>(slot) >= slots) {
-            continue;
-        }
-        const uint32_t copies =
-            camel::core::context::takeUnreturnedCopies(*this, static_cast<data_idx_t>(slot));
-        const size_t slotIndex  = static_cast<size_t>(slot);
-        const slot_t value      = dynamicArea_[slotIndex];
-        if (value == ::NullSlot || value == ::DeadSlot ||
-            value == camel::core::mm::kDebugUninitializedSlot) {
-            dynamicArea_[slotIndex] = ::NullSlot;
-            continue;
-        }
-        auto *object         = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
-        const bool borrowed  = slotIsBorrowed(slot);
-        const bool loopOwned = loopOwnsBase(object);
-        const uint32_t base =
-            held < heldBase.size() && heldBase[held] != 0 && !borrowed && !loopOwned ? 1u : 0u;
-        const uint32_t total    = base + copies;
-        const bool keepOnNormal = normalEnd && held < heldKept.size() && heldKept[held] != 0;
-        if (keepOnNormal) {
-            // The caller takes the one reference the slot holds over; the rest of what the frame
-            // still counted comes back. A producing value's base is that one reference; a further
-            // holder's own reference is among its copies. When the loop-owned base is the one
-            // transferred, the loop's registration ends here and the frame-end release skips it.
-            const bool baseKeptHere      = held < heldBase.size() && heldBase[held] != 0;
-            const bool transferOwnedBase = loopOwned && baseKeptHere;
-            if (transferOwnedBase) {
-                removeLoopOwnedBase(object);
-            }
-            const uint32_t giveBacks = transferOwnedBase ? total : (total > 0 ? total - 1 : 0);
-            if (object != nullptr) {
-                for (uint32_t i = 0; i < giveBacks; ++i) {
-                    camel::core::rtdata::giveBackTracedCount(object);
-                }
-            }
-            continue;
-        }
-        dynamicArea_[slotIndex] = ::NullSlot;
-        if (object != nullptr) {
-            for (uint32_t i = 0; i < total; ++i) {
-                camel::core::rtdata::giveBackTracedCount(object);
-            }
-        }
-    }
-    // A loop that delivers its rounds keeps its final state base until the frame that ran its
-    // rounds ends; the held slots above did not release it while registered. Give back what is
-    // still registered now, once per current state, whether the loop reached its end or a fault
-    // abandoned it.
-    if (uint32_t *count = loopOwnedCountBase(); count != nullptr && *count != 0) {
-        for (uint32_t i = 0; i < *count; ++i) {
-            auto *object = loopOwnedBasesBase()[i];
-            if (object == nullptr) {
-                continue;
-            }
-            camel::core::rtdata::giveBackTracedCount(object);
-            // Two loops may name the same state object; it has one base, so it comes back once.
-            for (uint32_t j = i + 1; j < *count; ++j) {
-                if (loopOwnedBasesBase()[j] == object) {
-                    loopOwnedBasesBase()[j] = nullptr;
-                }
-            }
-            loopOwnedBasesBase()[i] = nullptr;
-        }
-        *count = 0;
-    }
-    // An indirect tail call releases the caller's function value before the target frame runs.
-    // The target frame took one reference for each counted capture in its closure ports before
-    // that release; these are not the plan's held slots, so they come back here. A capture the
-    // graph returns has already taken its own reference at the return.
+    const size_t slots = dynamicAreaType_->size();
+    // An indirect tail call retains the counted closure captures while it stages the arguments,
+    // so the values are still counted when the source frame goes; the target frame takes its own
+    // references for the capture ports with its other formals. That staged hold comes back here,
+    // apart from the slot's own reference, which the sweep below returns.
     if (ownsClosureCaptures()) {
         clearClosureCapturesOwnedInFrame();
-        camel::runtime::GCGraph *closureGraph = graph();
-        if (closureGraph != nullptr && !plan.refBorrowedAt.empty()) {
+        if (camel::runtime::GCGraph *closureGraph = graph(); closureGraph != nullptr) {
             for (const camel::runtime::gc_node_ref_t nodeRef : closureGraph->closureNodes()) {
-                if (nodeRef >= plan.refBorrowedAt.size() || plan.refBorrowedAt[nodeRef] == 0) {
-                    continue;
-                }
                 const camel::runtime::GCNode *record = closureGraph->node(nodeRef);
-                if (record == nullptr) {
+                if (record == nullptr || !camel::runtime::isCountedType(record->dataType())) {
                     continue;
                 }
                 const camel::runtime::gc_data_idx_t slot = record->dataIndex;
                 if (slot <= 0 || static_cast<size_t>(slot) >= slots) {
                     continue;
                 }
-                const size_t slotIndex = static_cast<size_t>(slot);
-                const slot_t value     = dynamicArea_[slotIndex];
+                const slot_t value = dynamicArea_[static_cast<size_t>(slot)];
                 if (value == ::NullSlot || value == ::DeadSlot ||
                     value == camel::core::mm::kDebugUninitializedSlot) {
-                    dynamicArea_[slotIndex] = ::NullSlot;
                     continue;
                 }
-                dynamicArea_[slotIndex] = ::NullSlot;
                 auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
                 if (object != nullptr) {
                     camel::core::rtdata::giveBackTracedCount(object);
@@ -398,18 +315,20 @@ void Frame::releaseHeldCounts(bool normalEnd) noexcept {
             }
         }
     }
-    // An activation that ends anywhere but its own end holds nothing the program keeps, and what
-    // is left in its other slots is a reference it never counted: a merge's slot holds the value
-    // an arm answered, handed on by the PICK without a reference of its own, and the rows that
-    // would have carried it on past the cut `!normalEnd` names did not run. The frame is still an
-    // active root while it waits for the walk to end or for the pool to hand it to a callee, so a
-    // slot left standing would keep a value reachable whose reference the release above just put
-    // back -- `--gc-check counts` reported exactly those boxes as premature. The slots the normal
-    // end keeps are the ones the caller takes over, and those stay.
-    if (!normalEnd && dynamicAreaType_->refCount() != 0) {
-        const size_t *traced = dynamicAreaType_->refs();
-        for (size_t i = 0; i < dynamicAreaType_->refCount(); ++i) {
-            dynamicArea_[traced[i]] = ::NullSlot;
+    for (size_t index = 0; index < slots; ++index) {
+        const slot_t value = dynamicArea_[index];
+        if (value == ::NullSlot || value == ::DeadSlot ||
+            value == camel::core::mm::kDebugUninitializedSlot) {
+            dynamicArea_[index] = ::NullSlot;
+            continue;
+        }
+        if (!camel::runtime::isCountedType(dynamicAreaType_->typeAt(index))) {
+            continue;
+        }
+        dynamicArea_[index] = ::NullSlot;
+        auto *object        = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
+        if (object != nullptr) {
+            camel::core::rtdata::giveBackTracedCount(object);
         }
     }
 }
@@ -444,57 +363,100 @@ void FramePool::releaseFrom(Frame *first) {
     }
 }
 
-/// A new value comes to a slot that held an old one. The frame's count for the old value -- the
-/// producing reference it took (the slot the plan names with `frameHeldBase`, unless the value is
-/// borrowed or the loop owns its base) and the copies its Retain rows took and its give-back rows
-/// have not returned -- is the old value's, not the new one's, and comes back here. A slot's old
-/// value that is replaced after its last-use rows ran has nothing left to give back (its base row
-/// emptied the slot, or its tail is empty); what this answers is the value a loop's round rewrites
-/// before those rows ran: an EACH's round result and a loop's state component. Without it each
-/// round's Retain copies stayed on the slot and the frame's end gave them all to the value the slot
-/// held at the end, the last round's, while the earlier rounds' values kept a reference each.
-void Frame::settleReplacedCountedValue(size_t index, slot_t oldValue, slot_t newValue) noexcept {
-    if (!holdsCounts() || layout_ == nullptr || dynamicAreaType_ == nullptr ||
-        layout_->execPlan.load(std::memory_order_acquire) == nullptr) {
+/// A new value comes to a slot that held an old one: the slot is one holder, so the reference it
+/// owns for the old value comes back here before the new value is stored. The rows empty a slot
+/// before the next write on every path that runs them; this give-back is for a write that lands on
+/// a slot a blocked node left full (its rows did not run) -- the old value would otherwise stay
+/// counted by the slot for good. A view is not a counted value, and a slot of no counted type
+/// holds no reference of the frame's to give back.
+void Frame::releaseReplacedCountedValue(size_t index, slot_t oldValue) noexcept {
+    if (!holdsCounts() || dynamicAreaType_ == nullptr) {
         return;
     }
-    // A row's final give-back empties the slot; emptying is not a new value replacing the old, and
-    // the row has already returned what it returned. Only a real value coming to the slot counts.
-    if (newValue == ::NullSlot || newValue == ::DeadSlot ||
-        newValue == camel::core::mm::kDebugUninitializedSlot || oldValue == newValue ||
-        oldValue == ::NullSlot || oldValue == ::DeadSlot ||
+    if (oldValue == ::NullSlot || oldValue == ::DeadSlot ||
         oldValue == camel::core::mm::kDebugUninitializedSlot) {
         return;
     }
     if (!camel::runtime::isCountedType(dynamicAreaType_->typeAt(index))) {
         return;
     }
+    const bool isView = camel::core::rtdata::isViewPointer(
+        reinterpret_cast<void *>(static_cast<uintptr_t>(oldValue)));
+    if (isView) {
+        return;
+    }
     auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(oldValue);
     if (object == nullptr) {
         return;
     }
-    const camel::runtime::ExecPlan &plan     = camel::runtime::execPlanAtVersion(*layout_);
-    const auto heldSlots                     = plan.frameHeldSlots();
-    const auto heldBase                      = plan.frameHeldBase();
-    const camel::runtime::gc_data_idx_t slot = static_cast<camel::runtime::gc_data_idx_t>(index);
-    uint32_t base                            = 0;
-    for (size_t held = 0; held < heldSlots.size() && held < heldBase.size(); ++held) {
-        if (heldSlots[held] == slot) {
-            base = heldBase[held] != 0 && !slotIsBorrowed(slot) && !loopOwnsBase(object) ? 1u : 0u;
-            break;
-        }
+    camel::core::rtdata::giveBackTracedCount(object);
+}
+
+/// Moves one slot's value to another without counting it: the word and the unreturned copies
+/// travel, the target slot's old value is settled the way a write settles it, and the source slot
+/// is emptied without a settle. The reference the source slot held is the target's now, so the move
+/// is neither a retain nor a give-back.
+void Frame::moveSlot(data_idx_t from, data_idx_t to) noexcept {
+    if (from == to || !hasDynamicSlot(from) || !hasDynamicSlot(to)) {
+        return;
     }
-    const uint32_t copies =
-        camel::core::context::takeUnreturnedCopies(*this, static_cast<data_idx_t>(slot));
-    for (uint32_t i = 0, total = base + copies; i < total; ++i) {
-        camel::core::rtdata::giveBackTracedCount(object);
+    const size_t fromIndex = static_cast<size_t>(from);
+    const size_t toIndex   = static_cast<size_t>(to);
+    const slot_t value     = dynamicArea_[fromIndex];
+    const uint32_t copies  = camel::core::context::takeUnreturnedCopies(*this, from);
+    (void)camel::core::context::takeUnreturnedCopies(*this, to);
+    // The target's old value settles whatever it holds: a move lands on a slot the rows left
+    // empty, and a slot that already holds a value has one holder's reference to give back.
+    releaseReplacedCountedValue(toIndex, dynamicArea_[toIndex]);
+    dynamicArea_[toIndex] = value;
+    if (copies != 0) {
+        camel::core::context::retainUnreturnedCopies(*this, to, copies);
     }
+    dynamicArea_[fromIndex] = ::NullSlot;
+}
+
+/// The same move across frames: the source slot's word and unreturned copies land in this frame's
+/// slot, this frame's slot settles its own old value, and the source slot is emptied without a
+/// settle.
+void Frame::moveSlotFrom(Frame &source, data_idx_t from, data_idx_t to) noexcept {
+    if (&source == this) {
+        moveSlot(from, to);
+        return;
+    }
+    if (!source.hasDynamicSlot(from) || !hasDynamicSlot(to)) {
+        return;
+    }
+    const size_t fromIndex = static_cast<size_t>(from);
+    const size_t toIndex   = static_cast<size_t>(to);
+    const slot_t value     = source.dynamicArea_[fromIndex];
+    const uint32_t copies  = camel::core::context::takeUnreturnedCopies(source, from);
+    (void)camel::core::context::takeUnreturnedCopies(*this, to);
+    releaseReplacedCountedValue(toIndex, dynamicArea_[toIndex]);
+    dynamicArea_[toIndex] = value;
+    if (copies != 0) {
+        camel::core::context::retainUnreturnedCopies(*this, to, copies);
+    }
+    source.dynamicArea_[fromIndex] = ::NullSlot;
+}
+
+/// A graph's Return row answers its result with the word its slot holds: the slot is emptied
+/// without a settle, so the reference the frame owned for it travels with the word to the caller's
+/// result slot, whose write settles the old value there. The frame's release finds the slot empty
+/// and gives no reference back. Defined beside the moves for the same layer reason.
+slot_t Frame::takeSlot(data_idx_t from) noexcept {
+    if (!hasDynamicSlot(from)) {
+        return ::NullSlot;
+    }
+    const size_t index  = static_cast<size_t>(from);
+    const slot_t value  = dynamicArea_[index];
+    dynamicArea_[index] = ::NullSlot;
+    return value;
 }
 
 /// A loop the frame has not entered has no `loopBegin` to write its round slot and no `loopEnd` to
-/// write -1 when it stops: the slot would hold whatever the frame memory held before. The open-loop
-/// cleanup reads every loop's round slot when an activation leaves, so an unentered loop must read
-/// as stopped from the start. A frame is acquired before the walk that runs it publishes the
+/// write -1 when it stops: the slot would hold whatever the frame memory held before. A loop's
+/// round count is read from its round slot when the loop ends, so an unentered loop must read as
+/// stopped from the start. A frame is acquired before the walk that runs it publishes the
 /// version's plan, so the plan is attached here when the layout can run: the acquisition path must
 /// not wait for the walk to do it. The plan's compute is a fact of the graph (its own state and the
 /// program's callees; it reads no frame and asks for no other plan), the store keeps it once for

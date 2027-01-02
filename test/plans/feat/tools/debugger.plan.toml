@@ -140,8 +140,14 @@ timeout_ms = 300000
 
 [[tests]]
 name = "debugger.explain_returned"
-desc = "A stop after the last use of a formal and of a local: the returned slots show `已交还（最后一次使用在 文件:行）` in `print` and `locals` (the display path DAP uses) while a live true null stays `null`; commands that need a returned name (`explain`, `why_not`) refuse it by name and last use, and the worker stays paused and usable for the later reads and `continue`."
+desc = "A stop after the last use of a formal and of a local in a sequential body: the returned slots show `已交还（最后一次使用在 文件:行）` in `print` and `locals` (the display path DAP uses) while a live true null stays `null`; commands that need a returned name (`explain`, `why_not`) refuse it by name and last use, and the worker stays paused and usable for the later reads and `continue`."
 case = "../../../cases/tools/debugger/explain_returned.test.mjs"
+timeout_ms = 300000
+
+[[tests]]
+name = "debugger.explain_shared_live"
+desc = "A stop after the last read of a value shared by two arms of a `sync` group and before the group joins: the value is still held, so `print` shows it in use rather than as returned."
+case = "../../../cases/tools/debugger/explain_shared_live.test.mjs"
 timeout_ms = 300000
 
 [[tests]]

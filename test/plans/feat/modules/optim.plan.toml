@@ -329,3 +329,13 @@ case = "../../../cases/modules/optim/pass_imported_name.cml"
 args = ["${case}"]
 expect_stdout_exact = "12.0\n"
 timeout_ms = 20000
+
+[[tests]]
+name = "optim.neural_ode_training"
+desc = "A fixed-shape `Theta` through a 20-step training loop of the adaptive-step neural ODE: `with_grad` gives the gradient at the current `Theta`, `optim.update` advances the parameters and the Adam state, and the loop's last state is read with `->last`. The loss falls from 3.6705601662466316 to 0.10040067857302361; a zero gradient would leave the initial loss in place."
+case = "../../../cases/modules/optim/neural_ode_training.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_contains = ["neural_ode_train initial 3.6705601662466316 final 0.10040067857302361"]
+timeout_ms = 30000

@@ -297,7 +297,7 @@ inline void fastFrameSetSlot(Frame *frame, data_idx_t index, slot_t value) {
     if (LIKELY(index > 0)) {
         const size_t at = static_cast<size_t>(index);
         if (UNLIKELY(frame->holdsCounts()) && frame->slotBase()[at] != value) {
-            frame->settleReplacedCountedValue(at, frame->slotBase()[at], value);
+            frame->releaseReplacedCountedValue(at, frame->slotBase()[at]);
         }
         frame->slotBase()[at] = value;
         return;
@@ -542,43 +542,32 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         cachedPlanEpoch  = camel::runtime::environmentTableEpoch();
         return plan;
     };
-    // The boundary of the call the current instruction makes: the caller's pre-call rows and the
-    // callee's incoming formals, each skipped when the flags say the plan has none of them. Both
-    // skipped is the ordinary call of a scalar function: it enters the callee with no rows to run
-    // and asks no plan for either frame.
+    // Whether the caller's plan writes the callee's formals at the call position's rows: then the
+    // caller puts no word in a formal ahead of them. A plan without rows (refused, or the old
+    // driver) keeps the caller's pre-fill.
+    const auto formalsByRowsAtCall = [&]() { return planFor(currFrame).slotRowRefusal.empty(); };
+    // The boundary of the call the current instruction makes: the rows at the call's position,
+    // skipped when the plan has none there. A callee's own formals are not a reason to skip it: a
+    // formal is written by the caller's row at this position (a Word for a plain argument, which
+    // the callee's plan knows nothing of), so `kNoCalleeFormals` -- the callee's counted formals
+    // taking their own entry copies on a path that does not run the caller's rows -- says nothing
+    // about this one.
     const auto prepareCallFrameAt = [&](Frame *calleeFrame) {
-        constexpr std::uint8_t skippable =
-            BytecodeHeader::kNoPositionRows | BytecodeHeader::kNoCalleeFormals;
-        if ((bc->flags & skippable) == skippable) {
-            return;
-        }
-        camel::execute::prepareCallFrameForSlotWithPlan(
-            *currFrame,
-            bc->result,
-            planFor(currFrame),
-            planFor(calleeFrame),
-            calleeFrame,
-            parallelChains,
-            (bc->flags & BytecodeHeader::kNoPositionRows) == 0,
-            (bc->flags & BytecodeHeader::kNoCalleeFormals) == 0);
-    };
-    // The source position's tail rows, and the target's incoming formals, each skipped when the
-    // plan has none at the position or none for the callee.
-    const auto applyTailCallRowsAtSource = [&]() {
         if ((bc->flags & BytecodeHeader::kNoPositionRows) != 0) {
             return;
         }
-        camel::execute::applyTailCallRowsForSlotWithPlan(
-            planFor(currFrame),
-            *currFrame,
-            bc->result,
-            parallelChains);
-    };
-    const auto applyCalleeIncomingAt = [&](Frame *calleeFrame) {
-        if ((bc->flags & BytecodeHeader::kNoCalleeFormals) != 0) {
+        const auto sites = rowSitesAtPc(pc);
+        if (sites.empty()) {
             return;
         }
-        camel::execute::applyCalleeIncoming(planFor(calleeFrame), calleeFrame);
+        const RowSite &site = sites.front();
+        camel::execute::prepareCallFrameAtPosition(
+            planFor(currFrame),
+            currFrame,
+            site.position,
+            site.scope,
+            planFor(calleeFrame),
+            calleeFrame);
     };
 #if ENABLE_FASTVM_JIT
     const bool useJit = jitEnabled();
@@ -761,8 +750,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 // its caller hands it back through `leaveActivationWith` below rather than falling
                 // through to the call's target.
                 const auto callInputFailure = [&](slot_t &failure) -> bool {
-                    const auto site =
-                        camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame));
+                    const auto site = rowSiteAtPc(*currFrame, pc);
                     if (!camel::execute::faultOfInputs(site).has_value()) {
                         return false;
                     }
@@ -801,7 +789,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     // the caller.
                     if ((lbc.flags & BytecodeHeader::kNoPositionRows) == 0) {
                         (void)camel::execute::runNode(
-                            camel::execute::siteOfSlot(*currFrame, lbc.result, planFor(currFrame)),
+                            rowSiteAtPc(*currFrame, pc),
                             [&] { return settled; },
                             parallelChains);
                     }
@@ -940,12 +928,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
 
                 opperf::ScopeTimer _timer(bc->opcode);
 
-                slot_t result =
-                    bc->fastop[0] == 0 ? NullSlot : fastFrameGetSlot(currFrame, bc->fastop[0]);
-                camel::execute::retainBorrowedGraphReturn(
-                    currFrame->runtimeGraph(),
-                    currFrame,
-                    result);
+                // The end rows at the graph's last position answer its value: a Move to Return
+                // takes the word and the reference its slot held out together for the caller's
+                // result slot, a Copy leaves the holder's own reference with the word carrying one
+                // for the caller's slot, and every other slot is empty from here on.
+                slot_t result = camel::runtime::applySlotRowsAtEnd(planFor(currFrame), currFrame);
                 if (currFrame == rootActiveFrame) {
                     return CallResult{result, currFrame};
                 }
@@ -967,6 +954,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
 
+                // The operands a node reads are full when it runs (`refuseEmptyInputs`,
+                // camel/execute/slot_presence.h): checked before the instruction reads them, where
+                // this loop runs the instruction before the rows.
+                const auto site = rowSiteAtPc(*currFrame, pc);
+                camel::runtime::refuseEmptyInputs(site.plan, &site.frame, site.position);
                 slot_t result = camel::fvm::castOf(*currFrame, *bc);
                 if (bc->result != 0) {
                     currFrame->set(bc->result, result);
@@ -975,7 +967,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 // The rows the plan has at this CAST position: a conversion's answer is a value of
                 // its own, and the operand's last use is here when this is the node that reads it.
                 (void)camel::execute::runNode(
-                    camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame)),
+                    site,
                     [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); },
                     parallelChains);
 
@@ -989,12 +981,14 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
 
+                const auto site = rowSiteAtPc(*currFrame, pc);
+                camel::runtime::refuseEmptyInputs(site.plan, &site.frame, site.position);
                 currFrame->set(bc->result, camel::fvm::copyOf(*currFrame, *bc));
 
                 // The rows the plan has at this COPY position: the copy is a value of its own,
                 // and its operand's last use is here when nothing later reads it.
                 (void)camel::execute::runNode(
-                    camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame)),
+                    site,
                     [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); },
                     parallelChains);
 
@@ -1008,11 +1002,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
 
+                const auto site = rowSiteAtPc(*currFrame, pc);
+                camel::runtime::refuseEmptyInputs(site.plan, &site.frame, site.position);
                 fastFrameSet(currFrame, bc->result, camel::fvm::lenOf(*currFrame, *bc, "FastVM"));
 
                 // The rows the plan has at this LEN position: the operand's last use may be here.
                 (void)camel::execute::runNode(
-                    camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame)),
+                    site,
                     [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); },
                     parallelChains);
 
@@ -1149,6 +1145,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
 
+                const auto site = rowSiteAtPc(*currFrame, pc);
+                camel::runtime::refuseEmptyInputs(site.plan, &site.frame, site.position);
                 currFrame->set(bc->result, camel::fvm::accsOf(*currFrame, *bc, "FastVM"));
 
                 // The rows the plan has at this ACCS position, in the place the node ran
@@ -1157,7 +1155,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 // do for every operator's answer. The CONSTRUCT instruction has the same hook
                 // below.
                 (void)camel::execute::runNode(
-                    camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame)),
+                    site,
                     [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); },
                     parallelChains);
 
@@ -1170,6 +1168,18 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     "Executing bytecode: {}",
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
+
+                // The rows an arm keeps at the merge: an arm's exit jump, or an empty arm's entry
+                // jump, runs them before it reaches the merge's instruction.
+                for (const RowSite &site : rowSitesAtPc(pc)) {
+                    if (site.mode == kRowSiteScoped) {
+                        camel::runtime::applySlotRowsScopedAtPosition(
+                            planFor(currFrame),
+                            currFrame,
+                            site.position,
+                            site.scope);
+                    }
+                }
 
                 pc = getJumpTargetPc(bc);
 
@@ -1304,13 +1314,15 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 opperf::ScopeTimer _timer(bc->opcode);
 
-                const bool refused =
-                    (bc->flags & BytecodeHeader::kLoopFilter) != 0
-                        ? camel::execute::loopFilter(*currFrame, *bc->loopPayload())
-                        : camel::execute::loopTest(
-                              *currFrame,
-                              *bc->loopPayload(),
-                              loopPlanOf(currFrame));
+                const bool refused = (bc->flags & BytecodeHeader::kLoopFilter) != 0
+                                         ? camel::execute::loopFilter(
+                                               *currFrame,
+                                               *bc->loopPayload(),
+                                               loopPlanOf(currFrame))
+                                         : camel::execute::loopTest(
+                                               *currFrame,
+                                               *bc->loopPayload(),
+                                               loopPlanOf(currFrame));
                 if (refused) {
                     pc = getJumpTargetPc(bc);
                     JUMP();
@@ -1356,13 +1368,15 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                             JUMP();
                         }
                         producerDelivered_ = true;
-                        producerElement_ =
-                            camel::execute::detail::deliveredRoundValue(*currFrame, *producing);
+                        producerElement_   = camel::execute::detail::deliveredRoundValue(
+                            *currFrame,
+                            *producing,
+                            loopPlanOf(currFrame));
                         producerResumePc_ = getJumpTargetPc(bc);
                     } else {
                         producerDelivered_ = false;
                     }
-                    return CallResult{producerElement_, currFrame};
+                    return CallResult{producerElement_.get(), currFrame};
                 }
 
                 {
@@ -1397,9 +1411,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
 
                 // A condition branch whose plan releases no arm refs chooses between its two arms
                 // from the selector alone: reading the boolean here skips the helper's guards,
-                // arm scan, plan lookup and release walk for the ordinary `if`.
+                // arm scan, plan lookup and release walk for the ordinary `if`. A plan whose arms
+                // are given by its row table releases nothing here: the rows release what each
+                // path leaves.
+                const bool rowsDrive = planFor(currFrame).slotRowRefusal.empty();
                 const size_t jumpIdx =
-                    ((bc->flags & BytecodeHeader::kNoArmRelease) != 0 && bc->withCnt() == 0)
+                    (bc->withCnt() == 0 &&
+                     (rowsDrive || (bc->flags & BytecodeHeader::kNoArmRelease) != 0))
                         ? (fastFrameGet<bool>(currFrame, bc->nargs()[0]) ? 0u : 1u)
                         : camel::passes::sched::fastvm::selectBranchArm(
                               *bc,
@@ -1407,6 +1425,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                               parallelChains);
 
                 fastFrameSet(currFrame, bc->result, fromSlot<Int32>(jumpIdx));
+                // The head's rows: the selector's use and the arm's share of the head. The selected
+                // arm's own rows at the head run on the entry jump this dispatch takes.
+                (void)camel::execute::runNode(
+                    rowSiteAtPc(*currFrame, pc),
+                    [&] { return NullSlot; },
+                    parallelChains);
                 pc += bc->opsize + jumpIdx;
 
                 JUMP();
@@ -1434,8 +1458,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     // question is asked on every faulted frame, not only where an input may hold
                     // a failure value (kNoInputFailure speaks of error values, not of faults).
                     if (camel::execute::frameHasFaults(*currFrame)) {
-                        const auto merge =
-                            camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame));
+                        const auto merge = rowSiteAtPc(*currFrame, pc);
                         if (camel::execute::nodeIsFaulted(*currFrame, merge.node)) {
                             NEXT();
                         }
@@ -1453,25 +1476,44 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     // one that answers "is this void".
                     if (joinType != nullptr && joinType->code() == TypeCode::Void) {
                         fastFrameSetSlot(currFrame, bc->result, NullSlot);
+                        if ((bc->flags & BytecodeHeader::kNoPositionRows) == 0) {
+                            (void)camel::execute::runNode(
+                                rowSiteAtPc(*currFrame, pc, brIndex),
+                                [&] { return NullSlot; },
+                                parallelChains);
+                        }
                         NEXT();
                     }
                     slot_t result =
                         fastFrameGetSlot(currFrame, wargs[static_cast<size_t>(brIndex)]);
-                    fastFrameSetSlot(currFrame, bc->result, result);
+                    const camel::execute::OperatorCallSite mergeSite =
+                        rowSiteAtPc(*currFrame, pc, brIndex);
+                    // A branch value the plan installs at the merge with its own rows (a counted
+                    // value) is handed to the merge's slot by that install: the join leaves the
+                    // slot empty and the rows move the arm's reference in. A plain value has no
+                    // install row, and the join writes its word here.
+                    if (!camel::execute::positionInstallsProducedValue(
+                            mergeSite.plan,
+                            mergeSite.position)) {
+                        fastFrameSetSlot(currFrame, bc->result, result);
+                    }
                     // The rows the plan has at this JOIN's position (camel/execute/operator_call.h,
                     // `runNode`): the arm value this node hands on is a use of its own, and the
                     // plan laid that use's reference down at the node whose value it is handed to.
-                    // A merge with no rows and no fallible input has neither a row to run nor a
+                    // The rows are the chosen arm's at the merge (the arm index the JOIN read), and
+                    // the arm's install of its value runs there after the choice is copied in. A
+                    // merge with no rows and no fallible input has neither a row to run nor a
                     // failure to ask about, and one with no rows but a fallible input only asks.
                     if ((bc->flags & BytecodeHeader::kNoPositionRows) == 0) {
                         (void)camel::execute::runNode(
-                            camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame)),
+                            mergeSite,
                             [&] { return result; },
                             parallelChains);
                     } else if ((bc->flags & BytecodeHeader::kNoInputFailure) == 0) {
-                        (void)camel::execute::runNodeWithoutRows(
-                            camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame)),
-                            [&] { return result; });
+                        (void)camel::execute::runNode(
+                            mergeSite,
+                            [&] { return result; },
+                            parallelChains);
                     }
                 }
                 NEXT();
@@ -1485,13 +1527,15 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 opperf::ScopeTimer _timer(bc->opcode);
 
                 const data_arr_t nargs = bc->nargs();
+                const auto site        = rowSiteAtPc(*currFrame, pc);
+                camel::runtime::refuseEmptyInputs(site.plan, &site.frame, site.position);
 
                 if (nargs.empty()) {
                     // A bind: the function value of the graph the instruction names, closed over
                     // its context operands.
                     currFrame->set(bc->result, camel::fvm::constructOf(*currFrame, *bc));
                     (void)camel::execute::runNode(
-                        camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame)),
+                        site,
                         [&] {
                             return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result);
                         },
@@ -1508,7 +1552,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 // (camel/execute/operator_call.h, `runNode`): a CONSTRUCT makes a value and reads
                 // the values it packs, and its position is the one the plan laid its rows out at.
                 (void)camel::execute::runNode(
-                    camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame)),
+                    site,
                     [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); },
                     parallelChains);
 
@@ -1544,11 +1588,15 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     callInputFailure(gateFailure)) {
                     if (tailReplacesActivation) {
                         // The call's value is this activation's value; the callee was never
-                        // entered.
+                        // entered. The failure is the call's word, and it leaves the slot it was
+                        // written in with the reference that slot held: the frame's release has no
+                        // reference of it to give back (camel/execute/call_result.h).
+                        const slot_t result =
+                            bc->result == 0 ? gateFailure : currFrame->takeSlot(bc->result);
                         if (currFrame == rootActiveFrame) {
-                            return CallResult{gateFailure, currFrame};
+                            return CallResult{result, currFrame};
                         }
-                        leaveActivationWith(gateFailure);
+                        leaveActivationWith(result);
                     }
                     NEXT();
                 }
@@ -1583,12 +1631,16 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                         nargs,
                         wargs,
                         *currFrame,
-                        (bc->flags & BytecodeHeader::kDropsResult) != 0);
+                        (bc->flags & BytecodeHeader::kDropsResult) != 0,
+                        firstRowSiteAtPc(pc));
                     if (tailReplacesActivation) {
                         // The boundary call kept its own activation and counted itself. Its value
-                        // is this tail call's value, so this activation ends with it.
+                        // is this tail call's value, so this activation ends with it: the word
+                        // leaves the call's slot with the reference the slot held, and the frame's
+                        // release has no reference of it to give back
+                        // (camel/execute/call_result.h).
                         const slot_t result =
-                            bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result);
+                            bc->result == 0 ? NullSlot : currFrame->takeSlot(bc->result);
                         if (currFrame == rootActiveFrame) {
                             return CallResult{result, currFrame};
                         }
@@ -1615,7 +1667,25 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 {
                     const IndirectCallValues values =
                         captureIndirectCallValues(site, currFrame, function);
-                    applyTailCallRowsAtSource();
+                    // The target frame's counted formals take their references before this frame
+                    // goes back, so the count of a value the call passes never passes through zero
+                    // on its way to the target (camel/execute/operator_call.h, holdIncomingFormal).
+                    if (currFrame->holdsCounts()) {
+                        const auto &tailTargetPlan =
+                            camel::runtime::execPlanAtVersion(*runtimeTarget->frameLayout());
+                        for (size_t i = 0; i < site.ports.size(); ++i) {
+                            camel::execute::holdIncomingFormal(
+                                tailTargetPlan,
+                                site.ports[i].dst,
+                                values.ports[i]);
+                        }
+                        for (size_t i = 0; i < site.closure.size(); ++i) {
+                            camel::execute::holdIncomingFormal(
+                                tailTargetPlan,
+                                site.closure[i].first,
+                                values.closure[i]);
+                        }
+                    }
                     if (bc->result != 0) {
                         currFrame->set(bc->result, NullSlot);
                     }
@@ -1623,7 +1693,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     framePool_.release(currFrame);
                     funcFrame = acquireFrameForTail(runtimeTarget);
                     fillIndirectCallFrameFromValues(site, funcFrame, function, values);
-                    applyCalleeIncomingAt(funcFrame);
                 }
                 JitEntryFn fn = jitFnOf(runtimeTarget);
 #ifdef CAMEL_FVM_INSPECTED_LOOP
@@ -1671,7 +1740,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 fastFrameSetSlot(currFrame, bc->result, settled);
                 if ((bc->flags & BytecodeHeader::kNoPositionRows) == 0) {
                     (void)camel::execute::runNode(
-                        camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame)),
+                        rowSiteAtPc(*currFrame, pc),
                         [&] { return settled; },
                         parallelChains);
                 }
@@ -1718,7 +1787,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             // and the uses the call made of a value it was given come back here.
             if ((bc->flags & BytecodeHeader::kNoPositionRows) == 0) {
                 (void)camel::execute::runNode(
-                    camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame)),
+                    rowSiteAtPc(*currFrame, pc),
                     [&] { return settled; },
                     parallelChains);
             }
@@ -1734,7 +1803,25 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             {
                 const IndirectCallValues values =
                     captureIndirectCallValues(site, currFrame, function);
-                applyTailCallRowsAtSource();
+                // The target frame's counted formals take their references before this frame goes
+                // back, so the count of a value the call passes never passes through zero on its
+                // way to the target (camel/execute/operator_call.h, holdIncomingFormal).
+                if (currFrame->holdsCounts()) {
+                    const auto &tailTargetPlan =
+                        camel::runtime::execPlanAtVersion(*site.target->frameLayout());
+                    for (size_t i = 0; i < site.ports.size(); ++i) {
+                        camel::execute::holdIncomingFormal(
+                            tailTargetPlan,
+                            site.ports[i].dst,
+                            values.ports[i]);
+                    }
+                    for (size_t i = 0; i < site.closure.size(); ++i) {
+                        camel::execute::holdIncomingFormal(
+                            tailTargetPlan,
+                            site.closure[i].first,
+                            values.closure[i]);
+                    }
+                }
                 if (bc->result != 0) {
                     currFrame->set(bc->result, NullSlot);
                 }
@@ -1742,7 +1829,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 framePool_.release(currFrame);
                 funcFrame = acquireFrameForTail(site.target);
                 fillIndirectCallFrameFromValues(site, funcFrame, function, values);
-                applyCalleeIncomingAt(funcFrame);
             }
             if (currFrame == rootActiveFrame) {
                 rootActiveFrame = funcFrame;
@@ -1809,7 +1895,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                             bc->directCallArgTypes());
                     },
                     nullptr,
-                    (bc->flags & BytecodeHeader::kDropsResult) != 0);
+                    (bc->flags & BytecodeHeader::kDropsResult) != 0,
+                    firstRowSiteAtPc(pc));
                 NEXT();
             }
             // The push comes before the frame is taken: `push` is where the recursion limit is
@@ -1821,8 +1908,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             Frame *funcFrame = acquireFrameForCall(runtimeTarget);
             // Recursive scalar functions are commonly unary after inlining/normalization. Keep that
             // arity in the bytecode hot path and fall back to the generic copier only for wider
-            // calls and for a callee that hands an array on from a var parameter or a capture.
-            if (LIKELY(srcArgs.size() == 1 && !camel::runtime::hasArrayHandoff(*runtimeTarget))) {
+            // calls and for a callee that hands an array on from a var parameter or a capture. A
+            // plan with rows writes its formals at the call position's rows: the caller's word is
+            // not put in the formal ahead of them.
+            if (LIKELY(srcArgs.size() == 1 && !camel::runtime::hasArrayHandoff(*runtimeTarget)) &&
+                !formalsByRowsAtCall()) {
                 fastFrameSetSlot(funcFrame, dstSlots[0], fastFrameGetSlot(currFrame, srcArgs[0]));
             } else {
                 populateDirectCallFrame(
@@ -1864,7 +1954,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                         bc->directCallArgTypes());
                 },
                 nullptr,
-                (bc->flags & BytecodeHeader::kDropsResult) != 0);
+                (bc->flags & BytecodeHeader::kDropsResult) != 0,
+                firstRowSiteAtPc(pc));
             NEXT();
         }
         if (getFuncExtraFn(bc) != nullptr) {
@@ -1877,7 +1968,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 Frame *frame = framePool_.acquire(runtimeTarget->frameLayout());
                 if (LIKELY(
                         callSrcArgs.size() == 1 &&
-                        !camel::runtime::hasArrayHandoff(*runtimeTarget))) {
+                        !camel::runtime::hasArrayHandoff(*runtimeTarget)) &&
+                    !formalsByRowsAtCall()) {
                     fastFrameSetSlot(
                         frame,
                         callDstSlots[0],
@@ -1916,7 +2008,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             }
             if ((bc->flags & BytecodeHeader::kNoPositionRows) == 0) {
                 (void)camel::execute::runNode(
-                    camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame)),
+                    rowSiteAtPc(*currFrame, pc),
                     [&] { return settled; },
                     parallelChains);
             }
@@ -1926,7 +2018,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         Frame *funcFrame = [&]() {
             Frame *frame = framePool_.acquire(runtimeTarget->frameLayout());
             if (LIKELY(
-                    callSrcArgs.size() == 1 && !camel::runtime::hasArrayHandoff(*runtimeTarget))) {
+                    callSrcArgs.size() == 1 && !camel::runtime::hasArrayHandoff(*runtimeTarget)) &&
+                !formalsByRowsAtCall()) {
                 fastFrameSetSlot(
                     frame,
                     callDstSlots[0],
@@ -1951,7 +2044,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             runtimeTarget != nullptr,
             "FastVM direct FUNC target must have a materialized runtime graph.");
         Frame *funcFrame = acquireFrameForCall(runtimeTarget);
-        if (LIKELY(srcArgs.size() == 1 && !camel::runtime::hasArrayHandoff(*runtimeTarget))) {
+        if (LIKELY(srcArgs.size() == 1 && !camel::runtime::hasArrayHandoff(*runtimeTarget)) &&
+            !formalsByRowsAtCall()) {
             fastFrameSetSlot(funcFrame, dstSlots[0], fastFrameGetSlot(currFrame, srcArgs[0]));
         } else {
             populateDirectCallFrame(
@@ -1979,10 +2073,14 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         // value back.
         slot_t gateFailure = NullSlot;
         if ((bc->flags & BytecodeHeader::kNoInputFailure) == 0 && callInputFailure(gateFailure)) {
+            // The failure is the call's word: it leaves the slot it was written in with the
+            // reference that slot held, so the frame's release has no reference of it to give back
+            // (camel/execute/call_result.h).
+            const slot_t result = bc->result == 0 ? gateFailure : currFrame->takeSlot(bc->result);
             if (currFrame == rootActiveFrame) {
-                return CallResult{gateFailure, currFrame};
+                return CallResult{result, currFrame};
             }
-            leaveActivationWith(gateFailure);
+            leaveActivationWith(result);
             NEXT();
         }
         fastVmCallBoundarySafepoint();
@@ -2046,22 +2144,21 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             } else {
                 captureCallArgValues(currFrame, srcArgs, tailArgValuesScratch_);
             }
-            bool ownsClosureCaptures = false;
-            if (fastSingle) {
-                slot_t single[1]    = {tailArg0};
-                ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
-                    runtimeTailTarget,
-                    std::span<const slot_t>(single, 1),
-                    dstSlots);
-            } else {
-                ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
-                    runtimeTailTarget,
-                    std::span<const slot_t>(
-                        tailArgValuesScratch_.data(),
-                        tailArgValuesScratch_.size()),
-                    dstSlots);
+            if (currFrame->holdsCounts()) {
+                // The target frame's counted formals take their references before this frame goes
+                // back, so the count of a value the call passes never passes through zero on its
+                // way to the target (camel/execute/operator_call.h, holdIncomingFormal).
+                const auto &tailTargetPlan =
+                    camel::runtime::execPlanAtVersion(*runtimeTailTarget->frameLayout());
+                if (fastSingle) {
+                    camel::execute::holdIncomingFormal(tailTargetPlan, dstSlots[0], tailArg0);
+                } else {
+                    camel::execute::holdIncomingFormals(
+                        tailTargetPlan,
+                        dstSlots,
+                        tailArgValuesScratch_);
+                }
             }
-            applyTailCallRowsAtSource();
             if (bc->result != 0) {
                 currFrame->set(bc->result, NullSlot);
             }
@@ -2079,10 +2176,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             }
             if (targetGraph != lastGraph) {
                 framePool_._resetTop();
-            }
-            applyCalleeIncomingAt(currFrame);
-            if (ownsClosureCaptures) {
-                currFrame->markClosureCapturesOwned();
             }
             pc = getFuncExtraTargetPc(bc);
             JUMP();
@@ -2105,22 +2198,21 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             } else {
                 captureCallArgValues(currFrame, srcArgs, tailArgValuesScratch_);
             }
-            bool ownsClosureCaptures = false;
-            if (fastSingle) {
-                slot_t single[1]    = {tailArg0};
-                ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
-                    runtimeTailTarget,
-                    std::span<const slot_t>(single, 1),
-                    dstSlots);
-            } else {
-                ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
-                    runtimeTailTarget,
-                    std::span<const slot_t>(
-                        tailArgValuesScratch_.data(),
-                        tailArgValuesScratch_.size()),
-                    dstSlots);
+            if (currFrame->holdsCounts()) {
+                // The target frame's counted formals take their references before this frame goes
+                // back, so the count of a value the call passes never passes through zero on its
+                // way to the target (camel/execute/operator_call.h, holdIncomingFormal).
+                const auto &tailTargetPlan =
+                    camel::runtime::execPlanAtVersion(*runtimeTailTarget->frameLayout());
+                if (fastSingle) {
+                    camel::execute::holdIncomingFormal(tailTargetPlan, dstSlots[0], tailArg0);
+                } else {
+                    camel::execute::holdIncomingFormals(
+                        tailTargetPlan,
+                        dstSlots,
+                        tailArgValuesScratch_);
+                }
             }
-            applyTailCallRowsAtSource();
             if (bc->result != 0) {
                 currFrame->set(bc->result, NullSlot);
             }
@@ -2140,10 +2232,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 framePool_._resetTop();
                 return frame;
             }();
-            applyCalleeIncomingAt(newFrame);
-            if (ownsClosureCaptures) {
-                newFrame->markClosureCapturesOwned();
-            }
 #ifdef CAMEL_FVM_INSPECTED_LOOP
             // Under an execution observer the target stays on this loop, whose hooks compiled
             // code does not have. (A debugger runs std::jit as std::fvm, so this is not
@@ -2192,7 +2280,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             fastFrameSetSlot(currFrame, bc->result, settled);
             if ((bc->flags & BytecodeHeader::kNoPositionRows) == 0) {
                 (void)camel::execute::runNode(
-                    camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame)),
+                    rowSiteAtPc(*currFrame, pc),
                     [&] { return settled; },
                     parallelChains);
             }
@@ -2208,20 +2296,21 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         } else {
             captureCallArgValues(currFrame, srcArgs, tailArgValuesScratch_);
         }
-        bool ownsClosureCaptures = false;
-        if (fastSingle) {
-            slot_t single[1]    = {tailArg0};
-            ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
-                runtimeTailTarget,
-                std::span<const slot_t>(single, 1),
-                dstSlots);
-        } else {
-            ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
-                runtimeTailTarget,
-                std::span<const slot_t>(tailArgValuesScratch_.data(), tailArgValuesScratch_.size()),
-                dstSlots);
+        if (currFrame->holdsCounts()) {
+            // The target frame's counted formals take their references before this frame goes
+            // back, so the count of a value the call passes never passes through zero on its way
+            // to the target (camel/execute/operator_call.h, holdIncomingFormal).
+            const auto &tailTargetPlan =
+                camel::runtime::execPlanAtVersion(*runtimeTailTarget->frameLayout());
+            if (fastSingle) {
+                camel::execute::holdIncomingFormal(tailTargetPlan, dstSlots[0], tailArg0);
+            } else {
+                camel::execute::holdIncomingFormals(
+                    tailTargetPlan,
+                    dstSlots,
+                    tailArgValuesScratch_);
+            }
         }
-        applyTailCallRowsAtSource();
         if (bc->result != 0) {
             currFrame->set(bc->result, NullSlot);
         }
@@ -2241,10 +2330,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             framePool_._resetTop();
             return frame;
         }();
-        applyCalleeIncomingAt(currFrame);
-        if (ownsClosureCaptures) {
-            currFrame->markClosureCapturesOwned();
-        }
         pc = targetPc;
         JUMP();
 #else
@@ -2262,20 +2347,21 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         } else {
             captureCallArgValues(currFrame, srcArgs, tailArgValuesScratch_);
         }
-        bool ownsClosureCaptures = false;
-        if (fastSingle) {
-            slot_t single[1]    = {tailArg0};
-            ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
-                runtimeTailTarget,
-                std::span<const slot_t>(single, 1),
-                dstSlots);
-        } else {
-            ownsClosureCaptures = camel::execute::holdDirectTailClosureCaptures(
-                runtimeTailTarget,
-                std::span<const slot_t>(tailArgValuesScratch_.data(), tailArgValuesScratch_.size()),
-                dstSlots);
+        if (currFrame->holdsCounts()) {
+            // The target frame's counted formals take their references before this frame goes
+            // back, so the count of a value the call passes never passes through zero on its way
+            // to the target (camel/execute/operator_call.h, holdIncomingFormal).
+            const auto &tailTargetPlan =
+                camel::runtime::execPlanAtVersion(*runtimeTailTarget->frameLayout());
+            if (fastSingle) {
+                camel::execute::holdIncomingFormal(tailTargetPlan, dstSlots[0], tailArg0);
+            } else {
+                camel::execute::holdIncomingFormals(
+                    tailTargetPlan,
+                    dstSlots,
+                    tailArgValuesScratch_);
+            }
         }
-        applyTailCallRowsAtSource();
         if (bc->result != 0) {
             currFrame->set(bc->result, NullSlot);
         }
@@ -2293,10 +2379,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         }
         if (targetGraph != lastGraph) {
             framePool_._resetTop();
-        }
-        applyCalleeIncomingAt(currFrame);
-        if (ownsClosureCaptures) {
-            currFrame->markClosureCapturesOwned();
         }
         pc = getFuncExtraTargetPc(bc);
         JUMP();
@@ -2437,7 +2519,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     }
                 }
                 if (!completed) {
-                    result = invokeNativeOperator(*bc, *currFrame, pc, true, parallelChains);
+                    result = invokeNativeOperator(*bc, *currFrame, pc, parallelChains);
                 }
             } catch (const camel::core::mm::MemoryExhausted &e) {
                 // The allocator names the space and the size; the instruction names the place
@@ -2451,7 +2533,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                         : camel::source::kInvalidOriginId);
             }
             const auto &plan = planFor(currFrame);
-            const auto site  = camel::execute::siteOfSlot(*currFrame, bc->result, plan);
+            const auto site  = rowSiteAtPc(*currFrame, pc);
             if (!camel::execute::positionReleasesProducedValue(plan, site.position, currFrame)) {
                 currFrame->set(bc->result, result);
             }
@@ -2474,7 +2556,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             // are run here as they are at OPER's -- the missing place that made std::fvm keep a
             // counted box that std::nvm released.
             camel::execute::callOperator(
-                camel::execute::siteOfSlot(*currFrame, bc->result, planFor(currFrame)),
+                rowSiteAtPc(*currFrame, pc),
                 [&] {
                     evalMarkedOperator(mark, bc->result, nargs, wargs, *currFrame);
                     return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result);
@@ -2703,7 +2785,7 @@ void FastVMSchedPass::runStreamWork(StreamWork work, void *context) {
 FastVMSchedPass::ProducerPull
 FastVMSchedPass::pullProducer(Frame &frame, size_t pc, const camel::runtime::ExecLoop &producing) {
     producerDelivered_ = false;
-    producerElement_   = NullSlot;
+    producerElement_   = {};
     producerResumePc_  = 0;
     callBorrowed(pc, &frame, &producing);
     if (limitStop_) [[unlikely]] {
@@ -2716,7 +2798,7 @@ FastVMSchedPass::pullProducer(Frame &frame, size_t pc, const camel::runtime::Exe
     }
     ProducerPull pull;
     pull.delivered = producerDelivered_;
-    pull.element   = producerElement_;
+    pull.element   = std::move(producerElement_);
     pull.resumePc  = producerResumePc_;
     return pull;
 }
@@ -2899,14 +2981,18 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
             if (!started_ || !pull_.delivered) {
                 return false;
             }
-            element = pull_.element;
+            element = pull_.element.take();
             return true;
         }
         bool endedWith(slot_t &value) const override {
             if (faulted_ || !done() || frame_ == nullptr || loop_ == nullptr) {
                 return false;
             }
-            return camel::execute::endedWithRepetition(*frame_, *loop_, value);
+            return camel::execute::endedWithRepetition(
+                *frame_,
+                *loop_,
+                camel::execute::planOf(*frame_),
+                value);
         }
 
       private:
@@ -2986,7 +3072,9 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
         /// so a producer that stopped between two pulls keeps what it computed.
         std::unique_ptr<ActiveFrameStore> frames_;
         bool started_ = false;
-        ProducerPull pull_{};
+        /// The last pull is the activity's: `delivered` takes the element out of it, and a round's
+        /// value a run takes the place of gives its reference back where the pull is replaced.
+        mutable ProducerPull pull_{};
         camel::execute::detail::DeliveringRun pending_{};
         camel::execute::detail::EachRunWindow window_;
         bool exhausted_ = false;

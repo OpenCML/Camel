@@ -1,0 +1,21 @@
+/// A `fold` over an array of functions: the accumulator starts as a pure function and its step is
+/// the clauseless `compose`, whose open parameters and return state what the accumulator takes.
+/// The pure initial value fits that open function type, so the call compiles and composes the
+/// steps in order.
+type IntFn = (x: int) => int
+
+func offset(n: int) => IntFn {
+    return func (x: int) => int { x + n }
+}
+
+func compose(f: IntFn, g: IntFn) => IntFn {
+    return func (x: int) => int { g(f(x)) }
+}
+
+func pipeline(steps: IntFn[]) => IntFn {
+    return steps->fold<compose, func (x: int) => int { x }>
+}
+
+func main() sync {
+    println(pipeline([offset(3), offset(4)])(1))
+}
