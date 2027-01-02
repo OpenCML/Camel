@@ -10,11 +10,6 @@ do = "编译时间变慢归因：std::nop 编译 base→尖涨（fib 45→105、
 done = "冷/热与分阶段读数两版各列；多出阶段写明并归因；属缺陷则开卡/属已定项则写依据；树净/枝底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1237"
-do = "热编诊断不等：命中被调方无体时 effectOfGraph 回退到调用节点，EffectInRuleCondition 的 subject/位置与冷编不同（modules.cn.md §6：是否缓存输出与诊断完全一样）。做法：要报该错时把被调方体从容器装进来找位置；装不进来按未命中从源码编；不往记录写位置。"
-done = "冷/热编同一 EffectInRuleCondition 用例 subject/位置逐字相同；装不进来按未命中从源码编（有自测）；记录不新增字段；-Changed NEW 0；树净/枝底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1346"
 do = "1265 ③b：unit cache 的 tag/resource 两路活（tags+restoreTagDecls vs 行 on/params+install/declareCatalogueAuxRows），并一份要动 UnitRecord 与 CatalogueAuxRow；checkInterfaceAuxFacts 与 addAuxRow 两处清单；并一份 helper，行为不变。"
 done = "接口声明事实只有一处；两路/两清单并一，旧路删净；点名 module_cache/unitcache 计划+工具单测绿；-Changed 对 427 表 NEW 0（16 底红剔除）；规则 29/30；树净/底/尖/merge-tree。"
