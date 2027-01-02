@@ -210,35 +210,40 @@ desc = "The same matrix-times-column law as `matmul_t.vector_rhs_law`, with the 
 case = "../../cases/compile/transforms/matmul_transpose_vector_rhs_stated_extent.cml"
 expect_output_contains = ["matmul_t vector_rhs value=3.5 dL/dx=[[0.5, 0.25], [0.5, 0.25]] dL/du=[4.0, 6.0]", "matmul_t vector_rhs engine value=3.5 dL/dx=[[0.5, 0.25], [0.5, 0.25]] dL/du=[4.0, 6.0]", "matmul_t vector_rhs engine_u value=3.5", "matmul_t vector_rhs max_abs_diff_library_vs_engine u=0.000000000000e+00 x=0.000000000000e+00 value=0.000000000000e+00"]
 
-# The shapes the law leaves out, pinned as a reading. Rank three and above, and the vector-vector product
-# whose answer is a number, have no cotangent overload, so the law is *chosen* and its own body has nothing
-# for these operands. The walk refuses that by name, with the law, the operator and the ranks:
+# The batched product, read as a gradient: `q @ transpose(k)` with both
+# operands rank four (`(2, 2, 2, 2)`: two batch axes and a 2x2 matrix, the product a multi-head
+# attention block makes). The forward call is `matmul`, so its linear form is `matmul_stated` and the
+# backward half meets `matmul_stated_t`. The law's helpers read the operands' ranks from their values
+# and hand the batch axes to `matmul`'s own broadcast and to `sum_to`, so this shape is served by the
+# same product and reduction a two-dimensional product uses; the case is
+# `test/cases/compile/transforms/matmul_transpose_rank_three.cml`.
 #
-#     skip=rule-ranks uri=tensor:matmul_stated rule=matmul_stated_t node=<> position=0
-#     ranks=(3, 2, 1, 1) operands=4
-#
-#     the law `matmul_stated_t` has no cotangent for `tensor:matmul_stated` at operands of rank
-#     (3, 2, 1, 1), and it serves the ranks its cotangents are written for (node <>)
-#
-# `rule-ranks` is its own word, not `rule-shape`: that one means the law's *pattern* rejected the operand
-# types and nothing was built, which is where this reading stood while the law named its ranks in the
-# pattern. A rule is instantiated with three type parameters -- the cotangent's element
-# type and the two operand types -- so a head that names one shape's ranks serves that shape alone, and a
-# ruleset files one rule per operator and arity (`SemanticDiag::DuplicateRuleForOperator`). Serving all three
-# shapes from one key is what moved the ranks into the helpers, and the classification moved with them: one
-# tells a reader to widen a pattern, the other to write the missing shape's law.
-# The entry pins both sentences, not the exit code, so the day a batch axis is served it fails and names
-# what replaced this.
+# What the entry pins: the pair `vjp` answers for `q` and `k` against central finite differences of
+# the loss in every entry of both operands (16 each), the largest absolute difference over each
+# operand's entries, and the loss value `33.08203125` -- exact in binary at every operand. A refusal
+# (`skip=rule-ranks`, `ranks=(4, 4, 1, 1)`) is what this same case read before the helpers were
+# written over the operands' values; the entry is positive on all four back ends (`nvm`, `fvm`, `jit`,
+# `prl`), so the day the batched product is refused again it fails by name.
 [[tests]]
-name = "matmul_t.rank_three_is_refused_by_name"
+name = "matmul_t.rank_three_finite_difference"
 build = ["release"]
-desc = "The product's linear call is `matmul_stated`, so the law that answers it is `matmul_stated_t`; it serves ranks one and two and refuses a batched operand by naming the law, the operator and the ranks: `skip=rule-ranks uri=tensor:matmul_stated rule=matmul_stated_t node=11 position=0 ranks=(3, 2, 1, 1) operands=4`, with the sentence `the law `matmul_stated_t` has no cotangent for `tensor:matmul_stated` at operands of rank (3, 2, 1, 1)`. Its own word and not `rule-shape`, because the pattern took the operands and the law's body is what declined. Pinned on stderr as the skip word, the law and the ranks, not as an exit code, so the day the batch axis is served this entry fails rather than passing silently. The ranks list has one entry per operand -- the two tensors and the two stated lists -- and the `reason=` string is left unpinned because it names the helper's argument list rather than the law's"
-kind = "negative"
+backends = ["nvm", "fvm", "jit", "prl"]
+desc = "The product's transpose law at a batch: `q @ transpose(k)` with `q` and `k` both `(2, 2, 2, 2)` (two batch axes and a 2x2 matrix, the product a multi-head attention block makes), read through `vjp` against central finite differences of `sum((q @ kᵀ) * (q @ kᵀ))` in every entry of both operands, `h = 1e-4`. The loss is `33.08203125` -- exact in binary at every operand, so it is pinned exactly -- and the largest absolute difference between `vjp`'s answer and the central difference over the 16 entries of each operand is read with a tolerance of `1e-6` (the truncation error of a central difference on this polynomial is `O(h²)`). The same case read `skip=rule-ranks` and `ranks=(4, 4, 1, 1)` before the law's helpers took the ranks from the operands' values, so this entry is what says the batched product is answered rather than refused"
 case = "../../cases/compile/transforms/matmul_transpose_rank_three.cml"
-args = ["--trace", "transforms", "${case}", "${backend}"]
-expect_exit = 1
-expect_stderr_contains = ["skip=rule-ranks", "rule=matmul_stated_t", "ranks=(3, 2, 1, 1)"]
-# The assertions pin the observable refusal: the skip word, the law that declined, and the ranks.
+expect_stdout_contains = ["matmul_t rank_three value=3.308203125e+01"]
+verify_script = '''
+({ input, assert }) => {
+const text = input.normalized.stdout.trim()
+const m = text.match(/^matmul_t rank_three value=([-+0-9.eE]+) dq_max_abs_diff=([-+0-9.eE]+) dk_max_abs_diff=([-+0-9.eE]+)$/)
+assert(m !== null, `expected one rank_three line, found: ${text}`)
+const value = Number(m[1])
+const dq = Number(m[2])
+const dk = Number(m[3])
+assert(Math.abs(value - 33.08203125) < 1e-9, `the loss is ${value}, not 33.08203125`)
+assert(Number.isFinite(dq) && dq < 1e-6, `dL/dq differs from the central difference by ${dq}`)
+assert(Number.isFinite(dk) && dk < 1e-6, `dL/dk differs from the central difference by ${dk}`)
+}
+'''
 
 # The loop, which is the thing S2 is. Every row above is a first step, and a first step is not
 # training. "The loss went down" is what any wrong gradient satisfies -- a gradient off by a constant
