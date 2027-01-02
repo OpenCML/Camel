@@ -57,7 +57,12 @@ python showcase/c1-linear-logistic/baseline/train_torch.py `
 ```powershell
 python showcase/c1-linear-logistic/compare.py --profile small
 python showcase/c1-linear-logistic/compare.py --profile standard   # writes RESULTS.md
+python showcase/c1-linear-logistic/compare.py --profile tiny --camel-only --backend std::nvm  # Camel only, fast plan
 ```
+
+`--profile tiny` is 32 training rows, 16 validation rows, two steps, batch 8; `--camel-only`
+prints the Camel program's output without the PyTorch counterpart, which is what the fast plan
+pins on each back end.
 
 ## Results (standard, 1000 steps, one thread)
 
@@ -98,7 +103,7 @@ numeric disagreement.
 | loss | hand-written formula reduced with `mean` | `F.mse_loss` / `F.binary_cross_entropy_with_logits` |
 | gradient | `with_grad(loss)<m>(x, y, kind)` | `value.backward()` |
 | update | `sgd(m, gradient, lr)`, returns a tree of the same type | `optimizer.step()` |
-| loop | `loop m = initial, step = 0 while ... do sync { ... }` | `for step in range(steps)` |
+| loop | `(loop m = initial, step = 0 while ... do sync { ... })->last` | `for step in range(steps)` |
 | printing | backtick interpolation `` `c1 step=${step} loss=${value:.9f}` `` | f-string |
 
 ### Differentiation spelling
@@ -122,9 +127,18 @@ inside.
 
 ## Tests
 
+`test/plans/feat/showcase_c1.plan.toml` (`tier = "fast"`) runs `compare.py --profile tiny
+--camel-only` on the four back ends: 32 training rows, 16 validation rows, two steps, batch 8,
+one thread, only the Camel program.  It pins the config, the initial reading, both step losses
+and the trained reading, and checks that the loss falls from step 0 to step 1 and that the
+trained validation loss is below the initial one.
+
 `test/plans/perf/showcase_c1.plan.toml` (`tier = "milestone"`) runs `--profile small`: 512 rows,
 200 steps, batch 32, about five seconds including both PyTorch imports.  It fails when a
 numeric bound is exceeded.
+
+`test/plan-selection.json` maps `showcase/c1-linear-logistic/` to the fast plan, so `--changed`
+selects it when the example changes.
 
 ## Not committed
 

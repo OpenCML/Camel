@@ -96,21 +96,23 @@ func main(
     `c1 init loss=${before.0:.9f} metric=${before.1:.9f}`->println
     
     // == train ==
-    // The loop carries the model and the step counter.  `with_grad` gives the loss and the
-    // gradient of the same tree; the pair is taken apart by destructuring.  `sgd` returns a
-    // model of the same type, so the loop state needs no casts.
+    // The loop's value is the sequence of its states after each round; `->last` takes the final
+    // one, the pair of the trained model and the step counter, and destructuring takes it apart.
+    // `with_grad` gives the loss and the gradient of the same tree.  `sgd` returns a model of the
+    // same type, so the loop state needs no casts.  A batch is a slice of the first dimension:
+    // `train_x[start..start + batch]` takes `batch` rows starting at `start`.
     let started = now()
     let loss_with_grad = with_grad(loss)
-    let (trained, finished) = loop m = initial, step = 0 while step < steps do sync {
+    let (trained, finished) = (loop m = initial, step = 0 while step < steps do sync {
         let start = (step % batches) * batch
-        let x = slice(train_x, 0, start, start + batch)
-        let y = slice(train_y, 0, start, start + batch)
+        let x = train_x[start..start + batch]
+        let y = train_y[start..start + batch]
         let (value, gradient) = loss_with_grad<m>(x, y, kind)
         if step % log_every == 0 then {
             `c1 step=${step} loss=${value:.9f}`->println
         }
         (sgd(m, gradient, lr), step + 1)
-    }
+    })->last
     let elapsed = now() - started
     
     // == evaluate ==

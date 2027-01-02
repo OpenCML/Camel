@@ -5,7 +5,10 @@
 # non-zero when a bound is exceeded, so the plan entry fails with it.
 #
 # Profiles: `small` is the one the slow test plan runs (a few hundred steps, seconds); the
-# `standard` profile produces the numbers quoted in the README.
+# `standard` profile produces the numbers quoted in the README; `tiny` (a few dozen rows, two
+# steps) is the fast plan's data.  `--camel-only --backend <pass>` runs just the Camel program
+# on the chosen back end and prints its output, with no PyTorch counterpart: that is how the
+# fast plan pins the example's own readings on four back ends without importing torch.
 
 from __future__ import annotations
 
@@ -30,6 +33,8 @@ TOL_VAL_LOSS = 1e-2        # relative
 TOL_METRIC = 1e-2          # absolute (MAE for linear, accuracy for logistic)
 
 PROFILES = {
+    "tiny": {"train": 32, "val": 16, "steps": 2, "batch": 8,
+             "lr": {"linear": 0.1, "logistic": 0.05}, "log_every": 1},
     "small": {"train": 512, "val": 128, "steps": 200, "batch": 32,
               "lr": {"linear": 0.1, "logistic": 0.05}, "log_every": 20},
     "standard": {"train": 512, "val": 128, "steps": 1000, "batch": 32,
@@ -43,7 +48,7 @@ def camel_executable(explicit: str | None) -> Path:
     return REPO / "out" / "latest" / "bin" / ("camel.exe" if sys.platform == "win32" else "camel")
 
 
-def prepare_data(data: Path, profile: dict) -> None:
+def prepare_data(data: Path, profile: dict, quiet: bool = False) -> None:
     result = run_command([
         sys.executable, str(HERE / "make_data.py"), "--out", str(data),
         "--train", str(profile["train"]), "--val", str(profile["val"]),
@@ -51,7 +56,8 @@ def prepare_data(data: Path, profile: dict) -> None:
     if result["exit"] != 0:
         sys.stderr.write(result["stdout"] + result["stderr"])
         raise SystemExit("make_data.py failed")
-    sys.stdout.write(result["stdout"])
+    if not quiet:
+        sys.stdout.write(result["stdout"])
 
 
 def camel_command(camel: Path, data: Path, model: str, profile: dict, passes: list[str]) -> list[str]:
@@ -138,13 +144,25 @@ def main() -> int:
     parser.add_argument("--data", default=None)
     parser.add_argument("--results", default=None)
     parser.add_argument("--camel", default=None)
+    parser.add_argument("--camel-only", action="store_true",
+                        help="run only the Camel program and print its output; no PyTorch counterpart")
+    parser.add_argument("--backend", default="std::nvm",
+                        help="the scheduling pass for the Camel run in --camel-only mode")
     args = parser.parse_args()
     profile = PROFILES[args.profile]
     data = Path(args.data or (HERE / "artifacts" / args.profile))
     results = Path(args.results or (HERE / "RESULTS.md"))
     camel = camel_executable(args.camel)
 
-    prepare_data(data, profile)
+    prepare_data(data, profile, quiet=args.camel_only)
+    if args.camel_only:
+        code = 0
+        for model in ("linear", "logistic"):
+            c = run_command(camel_command(camel, data, model, profile, [args.backend]), camel_env(REPO))
+            sys.stdout.write(c["stdout"])
+            sys.stderr.write(c["stderr"])
+            code = code or c["exit"]
+        return 1 if code else 0
     runs = {}
     for model in ("linear", "logistic"):
         c = run_command(camel_command(camel, data, model, profile, ["std::macro", "std::nvm"]),
