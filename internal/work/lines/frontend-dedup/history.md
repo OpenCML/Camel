@@ -453,3 +453,7 @@
 ## 2027-01-02T14:32+08:00 D-0102-154 开 1533（规则记录）→ rule-engine-b 排 1527 后；fmt 第一笔 9 新红=P3，准并进第一笔
 - **C-1216-1533（frontend-dedup）**：① `rule_match_table.cpp:43-52` 表以裸规则名为键、第二个同名规则原地改第一个对象字段（a::r 仍指它）→ 按限定名建对象、裸名只索引、重名按歧义报错；`addRecordShape`/`ofModule` 同改；② `builder_generics.cpp:1326` 约 380 行建图器重算规则自由变量、let 作用域错 → 检查器记每条规则读到的顶层值（声明身份）、建图器只读记录、删 380 行；③ `rule_head.cpp:484` 只查第一处包展开 → 全查；④ `builder_generics.cpp:4306-4312` `unifyTypeVars` 与 `:4410` `unifyTypeVarsWithPosition` 只差资源期望型 → 统一或删。例子进现有规则计划先证红。
 - **fmt 第一笔读数（`f5d2a7a610`，48 计划快层）**：23 红；对 442 表既有 14 红新增 9——mm.blocks 8 + effects.open_resource_members.stream_callback.edges 1；**根因=写自己的句柄形参被 BodyReader 当 Local 丢掉（D-150① P3）**。fmt 已落 P3（own 参数写/别名映射到 own index、cellOf 追 let 别名）验 4 计划。**裁**：9 红清零且无新红就把 P3 小块并入第一笔（LeNet 修法本缺它；D-128(b) 的"收紧留第二笔"不变）；重跑 48 计划 + LeNet 报读数。
+
+## 2027-01-02T14:36+08:00 D-0102-156③ / D-0102-157：fmt 第一笔、1498 照现状交
+- **fmt 第一笔**并入具名函数 DREF 产生处闭合最小块：同意；牵出新红即停、按原计划留第二笔；"缺记录即内部错"收紧仍留第二笔。
+- **1498**：照现状交、同意（头在 runtime、`.cpp` 留 compile、符号仍链 COMPILER 写出；include 边 0）。

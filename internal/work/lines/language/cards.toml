@@ -67,8 +67,8 @@ done = "六例现写法改完、过期 README/WALLS 改成现状；每例快层�
 
 [[card]]
 id = "C-1216-1529"
-do = "字符级 Transformer 余下四件：① take(m.emb,window) 仍拒而单用已通，查差别补规则或走法；② 数组下标（m.w[0]/idx_arr）求导规则；③ 指定元素类型造常量张量（full 无类型参数写不出 f32）：先看 zeros/ones 写法、同族同写法、签名过决策者再改；④ 端口个数潜在问题前三件通后复现，在就修、不在注明。规则补在求导规则库、不按名特判。"
-done = "c3 完整训练四后端跑完、损失下降、与 PyTorch 基准误差内一致；拒绝类用例只留仍该拒的；四件各有交代；签名先过决策者；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
+do = "字符级 Transformer 余下四件：① take(m.emb,window) 仍拒而单用已通，查差别补规则或走法；② 数组下标（m.w[0]/idx_arr）求导规则；③ 常量张量与 like 族按 T 定型（full::<T> 等），签名已过决策者；④ 端口个数潜在问题前三件通后复现，在就修、不在注明。规则补在求导规则库、不按名特判。"
+done = "c3 训练四后端跑完、损失降、对 PyTorch 误差内一致；拒绝类只留该拒者；③ full::<T>(shape,value:T)、zeros_like/ones_like 随输入、转置/批处理规则、靠 float 调用、整数叶子零用切空间类型、签名页重生成；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
 
 [[card]]
 id = "C-1216-1537"
