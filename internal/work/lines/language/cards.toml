@@ -61,11 +61,6 @@ do = "1478 回顾小改：holdsPlacement 对每个函数都走函数体、嵌套
 done = "两表都空时 holdsPlacement 不遍历（零成本）；行为不变；点名四后端（-Backends all）+`-Changed` NEW 0；R29/30；guards/AST/traces；树净/merge-tree。"
 
 [[card]]
-id = "C-1216-1528"
-do = "c1/c2/c3/c6/d4/d5 按 1520 页③改现写法（循环取末值/切片/下标取/按键随机数/叶子编号），只用对外文档写法、别扭记缺口不绕；过期 README/WALLS 改成现状；每例留快层小配置（单例≤1s 四后端、超时缩数据不放宽）、补选中规则、大配置留慢层；i2 差 9.3e-11 先说明来源再定容差、不钉型号；c2 补 build=[\"profile\"]；一例一笔，c3 最后。"
-done = "六例现写法改完、过期 README/WALLS 改成现状；每例快层小配置四后端≤1s 绿且 -Changed 选得中、大配置留慢层、无新增例；i2 差值来源与容差说明、不钉型号；c2 profile 声明；一例一笔；c3 在求导四件后；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree；缺口逐条列出。"
-
-[[card]]
 id = "C-1216-1529"
 do = "字符级 Transformer 余下四件：① take(m.emb,window) 仍拒而单用已通，查差别补规则或走法；② 数组下标（m.w[0]/idx_arr）求导规则；③ 常量张量与 like 族按 T 定型（full::<T> 等），签名已过决策者；④ 端口个数潜在问题前三件通后复现，在就修、不在注明。规则补在求导规则库、不按名特判。"
 done = "c3 训练四后端跑完、损失降、对 PyTorch 误差内一致；拒绝类只留该拒者；③ full::<T>(shape,value:T)、zeros_like/ones_like 随输入、转置/批处理规则、靠 float 调用、整数叶子零用切空间类型、签名页重生成；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
@@ -105,3 +100,9 @@ id = "C-1216-1548"
 do = "neural-ode jit 训练 300s 超时（nvm/fvm/prl 跑完）：量编译 vs 执行各多少秒，定位慢在哪（编译/lift/求导）；修或按名拒；排 1547 后。"
 done = "四后端同等规模跑完或按名拒；编译/执行各多少秒原文；最小例/计划；-Changed NEW 0 对 443；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 after = ["C-1216-1547"]
+
+[[card]]
+id = "C-1216-1551"
+do = "1528 余下：c1/c2/c3/c6/d5 按 1520 页③改现写法（循环取末值/切片/下标取/按键随机数/叶子编号），只用对外写法、别扭记缺口；过期 README/WALLS 改现状；每例快层小配置（单例≤1s 四后端）+选中规则、大配置留慢层；c2 补 build=[\"profile\"]；一例一笔，c3 最后。"
+done = "五例改完、README/WALLS 现状；每例快层四后端≤1s 绿且 -Changed 选得中；c2 profile；一例一笔；c3 在 1529③ 后；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree；缺口逐条列。"
+after = ["C-1216-1505"]
