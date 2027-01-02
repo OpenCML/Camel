@@ -714,3 +714,5 @@
 - 已转 lane-fmt；次序：1491（1473 内部错族，挡 439）先，然后 1441 第①步；第②步的"编译器认不认 `uses F`"可先只读核查。
 - **439 暂停中**（seat-1 未起，等 1491 修复落点+卡表行确认）；**批三十一**照起（seat-1 做预检：merge-tree rc + changed 读数对照 438 表 ∪ 28 条 base-new `081610_45148_dqbd`）。
 - **1460/1410 次序**：1460（grad-slow，`generic.cpp` pruneBranch carried-gate 循环 ~1366-1373 窄修）先落；1410（graph-fuse，同文件 `joinBlockFragments`/980/1015/1536）换底到 1460 落点重验再落；1410 枝探针 `PROBE fprintf` 交回前删净。
+## 2027-01-02T08:40+08:00 D-0102-68：1473 退回重交；1441 不受影响（第①步另枝）
+- 1473 现在就退回（`revert -m 1 0857ccb67f`，只退 6 文件），批三十一在退回落点后起；1473 内容+1491+`uses F` 一枝重交（先撤退回），交回全绿才合；1441 第①步（摘要+互递归）另枝、退回落点后换底；第②步"检查器从值类型读效应、删猜法与 4 层上限"与重交枝协调（lane-fmt 定，交回写明）。点名规则：改 typecheck 的枝固定加 modules.autodiff、transforms.*、compile.module_cache_readback 三组。
