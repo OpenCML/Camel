@@ -13,8 +13,8 @@
 // keeps: the newest record's name and the time inside it are the clock. No record, or one measured
 // 20 hours ago or longer, starts a reading; a newer one makes this call a no-op.
 //
-// The slow reading is the whole plan tree at `-Tier slow -Backends fvm -Build release -NoBuild`,
-// the build the promotion's readings use, with concurrency 16 and the standing approval, no stress
+// The slow reading is the whole plan tree at `-Tier slow -Backends fvm -Build release`,
+// the build the promotion's readings use, made in the checkout it is given, with concurrency 16 and the standing approval, no stress
 // plans. If the runner's 30-minute test-time cap leaves
 // cases unrun, the next pass names exactly those entries, at 16 jobs, on the same commit. The two
 // passes are one table and one record, said as two runs; what the second pass still cannot run is
@@ -91,12 +91,12 @@ export function profileCasesOf(worktree) {
 
 export const DEFAULT_SLOW_COMMAND =
     'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" ' +
-    '-Plan test/plans -Tier slow -Backends fvm -Build release -NoBuild -ApprovedBy {approvedBy} -Jobs {jobs} ' +
+    '-Plan test/plans -Tier slow -Backends fvm -Build release -SlotWaitSeconds 3600 -ApprovedBy {approvedBy} -Jobs {jobs} ' +
     '-FetchFile summary.json -FromThisRun {entries}'
 
 export const DEFAULT_PROFILE_COMMAND =
     'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" ' +
-    '-Plan test/plans -Tier fast,slow -Build profile -ApprovedBy {approvedBy} -Jobs {jobs} ' +
+    '-Plan test/plans -Tier fast,slow -Build profile -SlotWaitSeconds 3600 -ApprovedBy {approvedBy} -Jobs {jobs} ' +
     '-Entry "{profileEntries}" -FetchFile summary.json -FromThisRun'
 
 const USAGE = [

@@ -94,7 +94,7 @@
  *   --cleanup <command>     ends and drops the remote run of {worktree}; used when a job ends abnormally
  *   --publish-command <c>   publishes {sha} to develop from {worktree}
  *   --daily-all-command <c>  the independent whole-tree daily reading started after a successful publish;
- *                           {readingTree} is the measured tree and {dir} the job directory; its output goes to
+ *                           {readingTree} is the reading's own tree at the published commit and {dir} the job directory; its output goes to
  *                           <dir>/daily-all.log. It is never awaited and cannot change the publication; an
  *                           explicit empty string turns the hook off
  *   --publish-worktree <p>  the tree the publish runs in (default: mergeWorktree of the local settings)
@@ -957,7 +957,7 @@ async function doStart(flags) {
             worker: null,
             children: [],
             config,
-            paths: { root, dir, tree: path.join(root, 'tree'), compileTree: path.join(root, 'tree-debug-info') },
+            paths: { root, dir, tree: path.join(root, 'tree'), compileTree: path.join(root, 'tree-debug-info'), dailyTree: path.join(root, 'tree-daily') },
         })
         const pid = startDetached([SCRIPT, 'run', '--job', id, '--state-dir', path.dirname(root)], {
             logFile: path.join(dir, 'worker.log'),
@@ -2837,22 +2837,20 @@ function notFastForward(config, repo, developBefore, tip) {
  * under the job directory and is never awaited: a script that is not there, or cannot start, writes
  * one line to the job log and leaves the publication exactly as it was.
  */
-function startDailyAll({ config, dir, repo, tip, values }) {
+function startDailyAll({ config, dir, repo, tip }) {
     // An older job's config predates the hook: undefined means the default, and only an explicit empty
     // string turns it off.
     const template = config.dailyAllCommand === undefined ? DEFAULT_DAILY_ALL : config.dailyAllCommand
     if (!template) return
-    const command = fill(template, { ...values, sha: tip, dir, repo })
     try {
-        const [program, ...args] = splitCommand(command)
-        if (!program) throw new Error('the daily-all command is empty')
+        if (!template.trim()) throw new Error('the daily-all command is empty')
         const logFile = path.join(dir, 'daily-all.log')
         const fd = fs.openSync(logFile, 'a')
         // The detached process is this script, and it starts the command as an ordinary child: on
         // Windows a detached process has no console, and a PowerShell started that way ends at once
         // without running its script, printing nothing and failing nothing.
-        const child = spawn(process.execPath, [SCRIPT, 'run-daily-all', program, ...args], {
-            cwd: values.readingTree || repo,
+        const child = spawn(process.execPath, [SCRIPT, 'run-daily-all', dir, tip, repo], {
+            cwd: repo,
             env: process.env,
             detached: true,
             stdio: ['ignore', fd, fd],
@@ -2868,13 +2866,45 @@ function startDailyAll({ config, dir, repo, tip, values }) {
 }
 
 /**
- * The detached half of `startDailyAll`: runs the command with this process's output, which is the log,
- * and writes there how it ended, since the worker that started it is gone by then.
+ * The detached half of `startDailyAll`: puts the reading's own tree at `tip`, runs the command with
+ * this process's output, which is the log, and writes there how it ended, since the worker that
+ * started it is gone by then. The reading outlives the job that started it, so it does not run in the
+ * measuring tree: the next job moves that tree to its own commit, and ends and drops what runs there
+ * when it fails. One reading at a time holds the tree; a publish that finds it held starts none.
  */
-function runDailyAll([program, ...args]) {
-    const run = spawnSync(program, args, { stdio: 'inherit', windowsHide: true })
-    console.log(run.error ? `[daily-all] could not start: ${run.error.message}` : `[daily-all] ended with exit ${run.status ?? run.signal}`)
-    process.exitCode = run.status ?? 1
+function runDailyAll([dir, tip, repo]) {
+    const job = readJob(dir)
+    const { config } = job
+    const tree = job.paths.dailyTree ?? path.join(job.paths.root, 'tree-daily')
+    const lock = path.join(job.paths.root, 'daily-lock')
+    const got = acquireLock(lock, { jobId: job.id, pid: process.pid, start: startTimeOf(process.pid) }, mayStillRun)
+    if (!got.ok) {
+        console.log(`[daily-all] not started: the reading of job ${got.holder?.jobId ?? '(unknown)'} is still running`)
+        return
+    }
+    try {
+        const run = (command, options = {}) => {
+            const [program, ...args] = splitCommand(command)
+            const done = spawnSync(program, args, { stdio: 'inherit', windowsHide: true, ...options })
+            if (done.error) throw done.error
+            return done
+        }
+        if (!fs.existsSync(path.join(tree, '.git'))) {
+            const made = run(fill(config.treeMaker, { repo, tree, sha: tip }), { cwd: repo, timeout: config.shortTimeout * 1000 })
+            if (made.status !== 0) throw new Error(`the tree ${tree} could not be made: the tree-maker exited ${made.status ?? made.signal}`)
+        }
+        git(tree, ['checkout', '--quiet', '--detach', '--force', tip])
+        git(tree, ['clean', '-fdq'])
+        const template = config.dailyAllCommand ?? DEFAULT_DAILY_ALL
+        const ended = run(fill(template, { readingTree: tree, sha: tip, tip, dir, repo, remote: config.remote, develop: config.develop, jobs: config.jobs }), { cwd: tree })
+        console.log(`[daily-all] ended with exit ${ended.status ?? ended.signal}`)
+        process.exitCode = ended.status ?? 1
+    } catch (error) {
+        console.log(`[daily-all] could not start: ${error.message}`)
+        process.exitCode = 1
+    } finally {
+        releaseLock(lock, job.id)
+    }
 }
 
 /**
@@ -3137,7 +3167,7 @@ async function publish({ config, repo, tip, dir, out, names, promotion, recordBr
     for (const number of retired) appendLog(dir, `retention: dropped promotion ${number} (${RETENTION_KEEP} kept)`)
     // The daily whole-tree reading follows a published promotion, in its own detached run: this hook is
     // after the publication is complete, and nothing it does can change the verdict or the exit code.
-    startDailyAll({ config, dir, repo, tip, values })
+    startDailyAll({ config, dir, repo, tip })
 }
 
 /**
@@ -3609,7 +3639,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === SCRIPT) {
     // A command whose output a program reads (`status`, `cancel`) and the detached worker (started by a run that
     // passed this check) do not print the version line; `start`, `publish` and `tag` do, on standard output.
     if (command === 'run-daily-all') {
-        // started by the worker with another program's arguments: none of them is a flag of this script
+        // started by the worker with the job directory, the commit and the repository: none is a flag
         runDailyAll(rest)
         process.exit()
     }
