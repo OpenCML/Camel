@@ -10,7 +10,6 @@
 #include "const_eval.h"
 
 #include "camel/compile/gir/draft_graph_builder.h"
-#include "camel/compile/gir/rule_templates.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
@@ -19,6 +18,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/conv.h"
 #include "camel/execute/executor.h"
+#include "camel/runtime/rule_templates.h"
 
 #include <deque>
 #include <memory>
@@ -162,7 +162,7 @@ data_ptr_t invokeOperatorKernel(
             result = camel::core::rtdata::toSlot(rootedResult->get());
         }
     }
-    data_ptr_t data = camel::compile::gir::dataOfConstantSlot(result, resultType);
+    data_ptr_t data = camel::runtime::dataOfConstantSlot(result, resultType);
     if (data == nullptr) {
         throw EvalFailure{
             EvalProblem::ResultNotConstantKind,

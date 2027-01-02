@@ -3,11 +3,11 @@
 
 #pragma once
 
-#include "camel/compile/gir/rule_templates.h"
 #include "camel/core/rule_index.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/rule_templates.h"
 
 #include <functional>
 #include <optional>
@@ -33,7 +33,7 @@ inline constexpr size_t kWholeAnswer = static_cast<size_t>(-1);
 /// The ports a rule instance asks for, in port order -- `T[..]|T`'s two, and so on. This is what a
 /// choice between two laws of one key is made on.
 std::vector<camel::core::type::Type *>
-rulePortsOf(const camel::compile::gir::GenericRuleInstance &instance);
+rulePortsOf(const camel::runtime::GenericRuleInstance &instance);
 
 /// The ports of the closure a law's right side answers with: the **tangents** it takes, in the
 /// order its right side writes them, or empty when the right side is not a function of the
@@ -46,7 +46,7 @@ rulePortsOf(const camel::compile::gir::GenericRuleInstance &instance);
 /// => mean_axis_cotangent(ct, at)`), which `findRuleRightSide` already reads in order to expand
 /// that closure. A family that must judge a cotangent against the port it is entering asks here.
 std::vector<camel::core::type::Type *>
-ruleCotangentPortsOf(const camel::compile::gir::GenericRuleInstance &instance);
+ruleCotangentPortsOf(const camel::runtime::GenericRuleInstance &instance);
 
 /// The extents a type's shape states, or nothing when the type leaves one of them open.
 ///
@@ -112,7 +112,7 @@ enum class RuleRefusal {
 
 struct RuleChoice {
     /// The law that answers, null when none does.
-    const camel::compile::gir::GenericRuleInstance *instance = nullptr;
+    const camel::runtime::GenericRuleInstance *instance = nullptr;
     /// The law itself, as the rule set filed it: what the log writes as its name, and what a caller
     /// that has to answer a later question about the same law (its right side's callee, the names
     /// its left side binds) reads instead of asking the index by name a second time.
@@ -208,7 +208,7 @@ RuleChoice chooseRuleAmong(
 /// happens, so a caller clears it first and reads it only on a `kInvalidNodeRef` answer.
 camel::runtime::gc_node_ref_t expandRuleRightSide(
     camel::runtime::GraphDraftGroup &group, camel::runtime::GraphTransaction &transaction,
-    const camel::compile::gir::GenericRuleInstance &instance,
+    const camel::runtime::GenericRuleInstance &instance,
     const std::function<camel::runtime::gc_node_ref_t(size_t)> &valueOf,
     const std::vector<camel::runtime::gc_node_ref_t> &tangents, std::string &why,
     size_t position                                                           = kWholeAnswer,

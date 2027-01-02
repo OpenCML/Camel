@@ -25,7 +25,6 @@
 #include "rule_expand.h"
 #include "rule_types.h"
 
-#include "camel/compile/gir/rule_templates.h"
 #include "camel/core/derivative.h"
 #include "camel/core/forward.h"
 #include "camel/core/mm.h"
@@ -43,6 +42,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/rule_templates.h"
 
 #include <algorithm>
 #include <cstring>
@@ -182,7 +182,7 @@ ruleOfUri(const camel::core::RuleFamily &family, const std::string &uri, std::st
 
 /// The rule's templates, by the name the index answered: what `genericRuleInstance` is asked for.
 uint64_t ruleIdOf(camel::core::context::Context &context, const std::string &name) {
-    const auto &table = camel::compile::gir::genericRuleTable(context);
+    const auto &table = camel::runtime::genericRuleTable(context);
     for (size_t i = 0; i < table.size(); ++i) {
         if (table[i] != nullptr && table[i]->name == name) {
             return static_cast<uint64_t>(i) + 1;
@@ -1111,15 +1111,15 @@ class VmapHost final : public WalkHost {
         if (ruleId == 0) {
             return fail("the rule is named in the index but not registered");
         }
-        const size_t at0 = camel::compile::gir::genericRuleInstance(
+        const size_t at0 = camel::runtime::genericRuleInstance(
             *context,
             st_.program(),
             ruleId,
             std::vector<Type *>(types.begin(), types.end()),
             {});
-        const auto *entry = camel::compile::gir::genericRuleEntry(*context, ruleId);
-        const camel::compile::gir::GenericRuleInstance *found =
-            camel::compile::gir::genericRuleInstanceAt(*context, st_.program(), ruleId, at0);
+        const auto *entry = camel::runtime::genericRuleEntry(*context, ruleId);
+        const camel::runtime::GenericRuleInstance *found =
+            camel::runtime::genericRuleInstanceAt(*context, st_.program(), ruleId, at0);
         if (entry == nullptr || found == nullptr || !found->made) {
             return fail(
                 found != nullptr && !found->why.empty() ? found->why
@@ -2276,7 +2276,7 @@ class VmapHost final : public WalkHost {
     /// code (`staticFunctionGraphOf`: `not-a-static-reference`; nested-transforms 2.5: a call's
     /// callee is its static code).
     rt::GCGraph *ruleCalleeOf(
-        const camel::compile::gir::GenericRuleInstance &instance, const std::string &name,
+        const camel::runtime::GenericRuleInstance &instance, const std::string &name,
         std::string &why) {
         auto *callee = calleeGraphNamedOf(instance.program, name, &why);
         if (callee != nullptr && instance.program != nullptr) {
@@ -2322,15 +2322,15 @@ class VmapHost final : public WalkHost {
             refused.why    = "the rule is named in the index but not registered";
             return rt::kInvalidNodeRef;
         }
-        const size_t at = camel::compile::gir::genericRuleInstance(
+        const size_t at = camel::runtime::genericRuleInstance(
             *context,
             st_.program(),
             ruleId,
             std::vector<Type *>{elementType},
             {});
-        const auto *entry = camel::compile::gir::genericRuleEntry(*context, ruleId);
-        const camel::compile::gir::GenericRuleInstance *found =
-            camel::compile::gir::genericRuleInstanceAt(*context, st_.program(), ruleId, at);
+        const auto *entry = camel::runtime::genericRuleEntry(*context, ruleId);
+        const camel::runtime::GenericRuleInstance *found =
+            camel::runtime::genericRuleInstanceAt(*context, st_.program(), ruleId, at);
         if (entry == nullptr || found == nullptr || !found->made) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
@@ -2418,15 +2418,15 @@ class VmapHost final : public WalkHost {
             refused.why    = "the rule is named in the index but not registered";
             return rt::kInvalidNodeRef;
         }
-        const size_t at = camel::compile::gir::genericRuleInstance(
+        const size_t at = camel::runtime::genericRuleInstance(
             *context,
             st_.program(),
             ruleId,
             std::vector<Type *>{elementType},
             {});
-        const auto *entry = camel::compile::gir::genericRuleEntry(*context, ruleId);
-        const camel::compile::gir::GenericRuleInstance *found =
-            camel::compile::gir::genericRuleInstanceAt(*context, st_.program(), ruleId, at);
+        const auto *entry = camel::runtime::genericRuleEntry(*context, ruleId);
+        const camel::runtime::GenericRuleInstance *found =
+            camel::runtime::genericRuleInstanceAt(*context, st_.program(), ruleId, at);
         if (entry == nullptr || found == nullptr || !found->made) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;

@@ -46,14 +46,8 @@ Type *cotangentPortOf(
     camel::core::context::Context &context, const camel::runtime::Program *program,
     const std::string &rule, const std::vector<Type *> &instanceTypes, size_t position) {
     std::string why;
-    const camel::compile::gir::GenericRuleInstance *instance =
-        camel::compile::gir::genericRuleInstanceByName(
-            context,
-            program,
-            rule,
-            instanceTypes,
-            {},
-            why);
+    const camel::runtime::GenericRuleInstance *instance =
+        camel::runtime::genericRuleInstanceByName(context, program, rule, instanceTypes, {}, why);
     if (instance == nullptr) {
         return nullptr;
     }
@@ -415,13 +409,8 @@ std::vector<Type *> lawInstanceTypes(
     if (types.empty()) {
         return types;
     }
-    if (camel::compile::gir::genericRuleInstanceByName(
-            context,
-            program,
-            ruleName,
-            types,
-            {},
-            unused) != nullptr) {
+    if (camel::runtime::genericRuleInstanceByName(context, program, ruleName, types, {}, unused) !=
+        nullptr) {
         return types;
     }
     if (types.front() == nullptr) {
@@ -436,13 +425,8 @@ std::vector<Type *> lawInstanceTypes(
         }
     }
     const std::vector<Type *> single{sole};
-    if (camel::compile::gir::genericRuleInstanceByName(
-            context,
-            program,
-            ruleName,
-            single,
-            {},
-            unused) != nullptr) {
+    if (camel::runtime::genericRuleInstanceByName(context, program, ruleName, single, {}, unused) !=
+        nullptr) {
         return single;
     }
     // Neither tuple has an instance: the ports' own is asked again, so the expansion says what it
@@ -457,13 +441,8 @@ bool ruleTakesOperands(
     std::string unused;
     // The same types the expansion asks for: a rule is judged at the types it will be built at.
     const std::vector<Type *> types = lawInstanceTypes(context, program, ruleName, operandTypes);
-    const auto *instance            = camel::compile::gir::genericRuleInstanceByName(
-        context,
-        program,
-        ruleName,
-        types,
-        {},
-        unused);
+    const auto *instance =
+        camel::runtime::genericRuleInstanceByName(context, program, ruleName, types, {}, unused);
     const FunctionType *ports =
         instance != nullptr && instance->lhs != nullptr ? instance->lhs->funcType() : nullptr;
     if (ports == nullptr) {

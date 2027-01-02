@@ -19,13 +19,14 @@
  * An instance built without the bindings its right side reads is not made, and `why` names the
  * binding it needed.
  *
- * A binding and the entry points that take bindings are declared in `rule_templates.h`, beside the
- * instances they make, so a module that already reads rule templates need not include this header.
+ * A binding and the entry points that take bindings are declared in
+ * `camel/runtime/rule_templates.h`, beside the instances they make, so a module that already reads
+ * rule templates need not include this header.
  */
 
 #pragma once
 
-#include "rule_templates.h"
+#include "camel/runtime/rule_templates.h"
 #include "types.h"
 
 #include "camel/core/data/base.h"

@@ -11,14 +11,15 @@
  * type tuple, kept for the life of the context, so a second application at the same types reuses
  * the first.
  *
- * This header is the compile side's record of that. The rewrite module reads it through the
- * context, which holds the table opaquely; what a template is stays private to
- * `src/compile/src/gir/builder.h`.
+ * This is the runtime's record of that. The compiler writes the table and makes the instances;
+ * a transform reads them through this API, without knowing what a template is
+ * (`src/compile/src/gir/builder.h` keeps that private). The rule value's node types are the
+ * runtime's (`camel/runtime/writings.h#RuleNodeTypes`), not a second copy here.
  */
 
 #pragma once
 
-#include "types.h"
+#include "camel/runtime/writings.h"
 
 #include "camel/core/data/base.h"
 #include "camel/core/rule_index.h"
@@ -49,9 +50,9 @@ class FunctionType;
 namespace camel::runtime {
 class EnvTable;
 class Program;
-}
+} // namespace camel::runtime
 
-namespace camel::compile::gir {
+namespace camel::runtime {
 
 /// The values a rule value was bound to, one per `with` parameter of the declaration, in the order
 /// the declaration writes them: what a rule that declares `with` parameters is specialised by. They
@@ -77,7 +78,7 @@ struct GenericRuleInstance {
     std::string boundText;
     /// False when no instance could be made, with `why` saying why. A failed instantiation is
     /// silent: nothing of what the compiler said about the types it was tried with is reported
-    /// 
+    ///
     bool made = false;
     std::string why;
     /// The instance itself, when it was made: its two sides and its condition, in one program of
@@ -86,8 +87,8 @@ struct GenericRuleInstance {
     // program-holder-exempt: long-lived-cache -- the instance table lives for the context's
     // lifetime, and the context pins the instance's program (rule_templates.cpp).
     const camel::runtime::Program *program = nullptr;
-    const camel::runtime::GCGraph *lhs   = nullptr;
-    const camel::runtime::GCGraph *rhs   = nullptr;
+    const camel::runtime::GCGraph *lhs     = nullptr;
+    const camel::runtime::GCGraph *rhs     = nullptr;
     /// The function values of the instance's static areas, when the instance was published
     /// before its program had tables: the program's tables are attached when it takes them in,
     /// and `materializeDeferredRuleInstances` then makes the values with the table of each graph.
@@ -97,7 +98,7 @@ struct GenericRuleInstance {
     /// `materializeDeferredRuleInstances` after the tables are attached.
     std::shared_ptr<void> deferredGraphFunctionValues;
     /// The condition graph, null when the rule has none.
-    const camel::runtime::GCGraph *when  = nullptr;
+    const camel::runtime::GCGraph *when = nullptr;
     /// The number of parameters of the condition, which is the arity of its node list.
     uint32_t whenArity = 0;
     /// For each capture port of the condition graph, in the order the captures were taken, the
@@ -112,14 +113,11 @@ struct GenericRuleInstance {
     /// readers of the instance's Match record and of a `when` call fall back to one port each.
     std::vector<uint32_t> paramPorts;
 
-    /// The compile-time builder the right side was built with (`compile_graph_ptr_t`, a
-    /// `shared_ptr<DraftGraphBuilder>`). Kept because a function value naming a graph is made from
-    /// the callee's *builder*, not from its `GraphId`:
-    /// `StaticFunction::create(const std::shared_ptr<DraftGraphBuilder> &graph, ...)`
-    /// (include/camel/compile/gir/static_function.h#StaticFunction::create). The graphs are already the context's --
-    /// `publish` encodes them into a pinned program -- so keeping this handle keeps nothing alive
-    /// that would otherwise be released; it keeps the *name* a rewritten graph has to write down.
-    std::shared_ptr<camel::compile::gir::DraftGraphBuilder> rhsBuilder;
+    /// The compile-time builder the right side was built with. The compiler keeps it opaque here
+    /// (a `shared_ptr<DraftGraphBuilder>` on its side): the graphs are already the context's, so
+    /// keeping the handle keeps nothing alive that would otherwise be released; it keeps the
+    /// *name* a rewritten graph has to write down.
+    std::shared_ptr<void> rhsBuilder;
 
     /// The engine's compiled rules for this instance, when an engine has asked for them: an opaque
     /// `std::shared_ptr<std::vector<camel::runtime::Rule>>` the rewrite module fills through
@@ -188,7 +186,7 @@ size_t genericRuleInstanceBound(
     const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
     const StaticBindings &bindings);
 
-const camel::compile::gir::GenericRuleInstance *genericRuleInstanceBoundByName(
+const GenericRuleInstance *genericRuleInstanceBoundByName(
     camel::core::context::Context &context, const camel::runtime::Program *program,
     std::string_view name, const std::vector<camel::core::type::Type *> &types,
     const RuleWithArguments &with, const StaticBindings &bindings, std::string &why);
@@ -202,7 +200,7 @@ const camel::compile::gir::GenericRuleInstance *genericRuleInstanceBoundByName(
 /// application, or a build failure); `why` says why an instance was not made; `instanceIndex`, when
 /// asked for, is the place of the instance in this program's instances of the rule. An application
 /// that knows its matched values supplies only the provider's answer.
-const camel::compile::gir::GenericRuleInstance *genericRuleInstanceBound(
+const GenericRuleInstance *genericRuleInstanceBound(
     camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
     const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
     const StaticBindingProvider &provider, std::string &why, StaticBindingLookup *lookup = nullptr,
@@ -212,7 +210,7 @@ const camel::compile::gir::GenericRuleInstance *genericRuleInstanceBound(
 /// by-name instance ask reaches. A rule the context does not hold, a provider that has no constant,
 /// a value the build cannot convert, and an instance that was not made are answered by `lookup`
 /// and `why`; a made instance without a right side is not an instance here.
-const camel::compile::gir::GenericRuleInstance *genericRuleInstanceBoundByName(
+const GenericRuleInstance *genericRuleInstanceBoundByName(
     camel::core::context::Context &context, const camel::runtime::Program *program,
     std::string_view name, const std::vector<camel::core::type::Type *> &types,
     const RuleWithArguments &with, const StaticBindingProvider &provider, std::string &why,
@@ -414,10 +412,10 @@ std::shared_ptr<void> genericRuleInstanceCompiled(
 /// writes them, and `condition` is its condition's compiled signature -- null when the rule has no
 /// condition.
 ///
-/// This is the answer the rule index files (`camel/core/rule_index.h`): a rule's parameter types are
-/// *types*, and the declaration's text is not one -- two spellings of one type would read as two
-/// laws, and two types spelled alike would read as one. The compiled signatures are the only truth
-/// about them, and they exist here, on the sides the maker registered.
+/// This is the answer the rule index files (`camel/core/rule_index.h`): a rule's parameter types
+/// are *types*, and the declaration's text is not one -- two spellings of one type would read as
+/// two laws, and two types spelled alike would read as one. The compiled signatures are the only
+/// truth about them, and they exist here, on the sides the maker registered.
 ///
 /// `rule` is the name the declaration gives itself. The table is walked for it, and the **last**
 /// entry of that name answers: the index files a module's rules right after the module's body is
@@ -470,33 +468,12 @@ uint64_t declaredRuleId(
 /// context holds no such rule or the program that built it recorded no head.
 bool ruleHead(camel::core::context::Context &context, uint64_t ruleId, GenericRuleHead &head);
 
-/// The types of the node a generic rule is matched at: what it evaluates to, the operands the
-/// operator or call takes (its callee excluded), and its callee's value type for a call or function
-/// node. A node's operands and result are the types its matched subexpressions have; a call to a
-/// rule parameter has the parameter's function type at the operand positions, so the parameter's
-/// signature is how a law over `fold` or `unfold` reads a node.
-struct RuleNodeSite {
-    /// How the node is written: 0 = other/unknown, 1 = call or function (arguments), 2 = aggregate
-    /// construction (tuple, members without the template), 3 = operator (operands).
-    uint8_t kind = 0;
-    std::vector<camel::core::type::Type *> operands;
-    /// The sites of the operands this node is written with, in the order of `operands`; each
-    /// carries its own operand sites down the pack's path. Built only for a rule that writes a
-    /// pack spread, and only as deep as that rule's `RulePackSite::path` reads.
-    std::vector<RuleNodeSite> sites;
-};
-struct RuleNodeTypes {
-    camel::core::type::Type *result = nullptr;
-    std::vector<camel::core::type::Type *> operands;
-    camel::core::type::Type *callee = nullptr;
-    /// The root node's own shape and operand sites, so a pack written in an argument list or
-    /// tuple reads that list's actual members (`graph.cn.md` 3.1): `h(...xs) + 1` takes the run
-    /// from the arguments of the `h` call at operand 0, `(a, ...xs)` from the tuple's members,
-    /// and a spread deeper than that is reached by walking `RuleNodeSite::sites` along the
-    /// declaration's `RulePackSite::path`. Empty for a rule that writes no pack spread.
-    RuleNodeSite root;
-};
-
+/// The node types a rule is matched at are the runtime's
+/// (`camel/runtime/writings.h#RuleNodeTypes`): the same struct the engine hands a materializer, so
+/// the solver and the engine name one shape. A node's operands and result are the types its matched
+/// subexpressions have; a call to a rule parameter has the parameter's function type at the operand
+/// positions, so the parameter's signature is how a law over `fold` or `unfold` reads a node.
+///
 /// The type tuples at which the generic rule `ruleId` can be instantiated at a node with `node`'s
 /// types, in the order the rule's type parameters are declared. The solver reads the left side's
 /// signature: it unifies the pattern's result type with the node's result and, when the head names
@@ -540,13 +517,13 @@ uint64_t registerGenericRule(
 
 /// Register a rule whose head declares **no** type parameters: one law, one instance, made from the
 /// two graphs the declaration already built. `lhs`/`rhs`/`when` are the sides' builders
-/// (`compile_graph_ptr_t`, `DraftGraphBuilder`), not templates -- there is nothing to instantiate, so
-/// `genericRuleInstance` answers this rule's only instance for every tuple it is asked about.
+/// (`compile_graph_ptr_t`, `DraftGraphBuilder`), not templates -- there is nothing to instantiate,
+/// so `genericRuleInstance` answers this rule's only instance for every tuple it is asked about.
 ///
-/// Kept beside `registerGenericRule` rather than inside it because the two differ in what a side is:
-/// a template is instantiated per type tuple, a graph is already the instance. The rule value the
-/// declaration makes is untouched -- it keeps id 0 and the function values it held -- so an ordinary
-/// rule stays an ordinary rule for the rewrite engines; only the table of templates grows.
+/// Kept beside `registerGenericRule` rather than inside it because the two differ in what a side
+/// is: a template is instantiated per type tuple, a graph is already the instance. The rule value
+/// the declaration makes is untouched -- it keeps id 0 and the function values it held -- so an
+/// ordinary rule stays an ordinary rule for the rewrite engines; only the table of templates grows.
 uint64_t registerMonomorphicRule(
     camel::core::context::Context &context, void *owner, std::string name,
     const std::shared_ptr<void> &lhs, const std::shared_ptr<void> &rhs,
@@ -586,4 +563,4 @@ const GenericRuleInstance *genericRuleInstanceByName(
     std::string_view name, const std::vector<camel::core::type::Type *> &types,
     const RuleWithArguments &with, std::string &why);
 
-} // namespace camel::compile::gir
+} // namespace camel::runtime
