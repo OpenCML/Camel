@@ -38,7 +38,8 @@ work that is not a full gate run and hold a machine-wide lock so two of them can
 | `branch-check-strings.mjs` | The list a merge was audited by had four cells -- `GCNodeKind::Copy|::Cast` references, `addCopyNode|addCastNode` calls, diagnostic names in `registry.tsv` / `examples.tsv` / `semantic.h` -- and it passed in all four while a merge still broke a reading, because what the reading depended on was a string label: a seat commit deleted two `return "CAST"` from `src/stdlib/std/gir/gir_metadata.cpp`, git saw no conflict on those lines and took the base's version. So this program walks the population the old list had no cell for: every `"..."` / `'...'` span on every line `git diff -M -U0 <base> <lane>` puts on the lane's side, checked against the base's copy of the **same file** (and against the scan set `src/**`, `stdlib/**`, `test/tools/**` for "does the base spell it anywhere"). One row per (lane file, literal) site in three buckets: ① still spelled (in that file, or marked `elsewhere` in another), ② gone from that file while the fork point had it -- with the commit `git log -S` names, and split into `file-lost`, `file-gone` (collapsed to one line per file, and named as a modify/delete the merge stops on anyway) and `tree-gone`; ③ new to both. Exit 1 when ② is not empty, 0 when it is; `--json`, `--limit`, `--match`, `--history`, `--paths`. Prose (`.md`, `.txt`) is counted and not listed. Read-only: no file written, no ref moved, no index or build lock taken, nothing fetched, and the three shas are re-read after the run (a ref that moved is exit 4). Its header lists the seven things it cannot answer -- same spelling with another meaning, cross-file producers, run-time assembly, text-not-syntax (comments, JS regex), everything that is not a literal, undetected renames, and whether the line mattered. |
 | `camel-cleanup.sh` | The cleanup door: a run's temporaries live under `~/camel-work/tmp/<lane>-<time>/` and are judged by the manifest the run wrote when it created them. `rm` accepts a path only when it is under that root **and** in a manifest. |
 | `camel-cleanup.test.ps1` | Its test: the six readings against a fake home (never the real one). `pwsh -NoProfile -File internal/tools/camel-cleanup.test.ps1 -BashHost <alias>`. |
-| `camel-remote-cleanup.test.ps1` | The host sweep's test. Part A is the decision — which checkouts may be removed, and the failed and foreign `git worktree list` readings it must refuse to act on; part B extracts the shipped bash guard from `camel-remote.ps1` and runs it against a fake `~/camel-work` through a real bash. `pwsh -NoProfile -File internal/tools/camel-remote-cleanup.test.ps1 -BashHost <alias>` prints `105 checks, 0 failed`; a local bash is used when it can read a Windows path, and with neither, part B's checks are counted as **skipped** and the reason printed, so a reading cannot omit a part and still read as green. Part B's two fixtures (a held lock, a process inside a checkout) live until the harness ends instead of for a timed interval: the sweep forks twice per host process per candidate checkout, one candidate took 35 s on the loaded host, and a 30 s fixture expired in the middle of the sweep — which read as the guard ignoring a process it could see. No plan starts this file: the build host has no pwsh, so it is recorded in `scripts/plan-inventory.mjs#SELF_CHECK_EXCEPTIONS` and run by hand from the workstation. |
+| `scripts/host-cleanup-list.sh` | The explicit-list host cleanup: `--apply` removes exactly the paths a written list names; `--move --target DIR` moves the cold ones (packed readings under `.readings`, run temp items under `.tmp`) to the mechanical-disk directory: copy, verify hash and entry count, put a symlink where the original was, remove the original, resume on a rerun, record each item; `--candidates` prints the explicit paths the cold rule selects and moves nothing; with `--out` it writes them to that new file and prints only the totals and sizes. A shell pattern is never accepted; a target that is missing, not ours, not writable or inside the cleanup roots refuses the whole list. `bash scripts/host-cleanup-list.sh --self-test` runs its checks on the host (a fake home and temporary root); the build host has no pwsh, so no plan starts it. See "Moving cold data to the mechanical disk" below. |
+| `camel-remote-cleanup.test.ps1` | The host sweep's test. Part A is the decision — which checkouts may be removed, and the failed and foreign `git worktree list` readings it must refuse to act on; part B extracts the shipped bash guard from `camel-remote.ps1` and runs it against a fake `~/camel-work` through a real bash. `pwsh -NoProfile -File internal/tools/camel-remote-cleanup.test.ps1 -BashHost <alias>` prints `259 checks, 0 failed`; a local bash is used when it can read a Windows path, and with neither, part B's checks are counted as **skipped** and the reason printed, so a reading cannot omit a part and still read as green. Part B's two fixtures (a held lock, a process inside a checkout) live until the harness ends instead of for a timed interval: the sweep forks twice per host process per candidate checkout, one candidate took 35 s on the loaded host, and a 30 s fixture expired in the middle of the sweep — which read as the guard ignoring a process it could see. No plan starts this file: the build host has no pwsh, so it is recorded in `scripts/plan-inventory.mjs#SELF_CHECK_EXCEPTIONS` and run by hand from the workstation. |
 | `camel-gate.example.json` | The shape of the local settings file, placeholders only. |
 | `camel-remote-cleanup-sweep-cost.test.ps1` | The price of the sweep's "is any process inside this checkout" reading, and the four ways a process can be inside one. `cleanup_host_checkouts` used to answer it with two `readlink` calls per host process per candidate, so a candidate cost the host's process count times two forks and a sweep cost that times its candidates: 7.0 s per candidate and 290 s for forty on 2026-11-25 (~1780 processes), which left the reading that judged the last candidate minutes old. It is now one `ls -l /proc/*/cwd /proc/*/exe` per sweep (3544 links in 88 ms). The test shims `readlink` and `ls` on PATH and counts them: **0** readlink calls and **1** `ls` for seven candidates and for four alike, while a process in the cwd, in a subdirectory and in an executable is still named, `cand-1`'s process does not reach `cand-10`, a process that has exited stops being named, and a process list that could not be read keeps the checkout instead of reading as "nothing is using it" (21 checks). `pwsh -NoProfile -File internal/tools/camel-remote-cleanup-sweep-cost.test.ps1 -BashHost <alias>`. |
 | `red-table.mjs` | Regenerates `out/red-table/<date>-develop-reds.cn.md`, the table of what is red on `develop`, from the recorded readings alone — it starts no build and no test, and takes about 6 seconds. `--tsv <file>` writes the same rows with a header stating the `tip`, `jobs`, `load` and `tier` it was taken at; `--diff <a.tsv> <b.tsv>` compares two such tables and **refuses (exit 2, "not directly comparable")** when their `jobs`/`load`/`tier` differ instead of listing every row as `new`. In a red table `fixed` means **"this red no longer appears"**, not "this case was repaired" — a table of reds cannot tell repaired from deleted, and `--cases <list>` is what separates the two (`removed`). `red-table.md` says what each of its seven columns may and may not claim. |
@@ -131,6 +132,7 @@ The keys, and what each decides:
 | `hostLibStdCxxDir` | On the host, the toolchain's libstdc++ directory, exported for installs that predate carrying their own copy. |
 | `watchRepo` | The checkout `watch-fsh-dev.ps1` reads. |
 | `mergeWorktree` | The one worktree allowed to push `develop` (`scripts/hooks/pre-push`). One absolute path, or several separated by `;`. Leaving it out means no tree may push develop. |
+| `coldMoveTarget` | On the host, the one directory on the mechanical disk that cold readings and run temp items may be moved into (`camel-remote.ps1 -HostCleanupMove`). One absolute path. Leaving it out means a move is refused (exit 2) and a list still lists. |
 
 ## `camel-remote.ps1`
 
@@ -373,6 +375,45 @@ taken at the first candidate that needs it; a sweep whose process table cannot b
 every checkout and says so, rather than reading "I could not look" as "nothing is using it". What
 keeps a run that entered a checkout after the snapshot is not the reading but the per-checkout lock,
 which the removal takes again.
+
+### Moving cold data to the mechanical disk
+
+The home disk holds old packed readings (`.readings/<run>.tar.gz`) and old run temporary items
+(`.tmp/<name>`); the cold ones go to a directory on the mechanical disk, named by the machine-local
+setting `coldMoveTarget` and never by a value in this repository. `scripts/host-cleanup-list.sh`
+takes no pattern: a written list is judged whole before anything is touched, and only a packed
+reading or a run temp item may be on a move list -- not a build slot, a compiler cache, a checkout,
+an install, a `*.size` record, the shared `camel-reading-fetch` scratch, or a line with another
+line inside it.
+
+`--candidates` selects what the cold rule names and only prints (with `--out`, writes) the explicit
+paths: a top-level regular `*.tar.gz` under `.readings` at least three days old; our own top-level
+`.tmp` item whose newest file is at least three days old and that no process holds or is working in.
+The scan moves nothing and refuses to overwrite an existing list. A move (`--move --target DIR`)
+copies one item at a time to the target, verifies the copy against the source (a file by SHA-256; a
+directory by entry count and a manifest of names, kinds, sizes, link targets and file hashes),
+renames the original aside, puts a symlink in its place and removes the original; a rerun finishes
+an interrupted step, an item already a link to its target is skipped, and every step is recorded in
+`<list>.moved.tsv`. A hash or entry-count mismatch removes the copy and keeps the original.
+
+The move is entered from the gate as an action of its own (like `-CleanupOnly`): it builds and
+measures nothing.
+
+| Switch | What it does |
+|---|---|
+| `-HostCleanupCandidates <host file>` | Scan for the cold-rule candidates and write them as an explicit list. Nothing is moved. |
+| `-HostCleanupList <host file>` | Judge and list one written list. Nothing is moved (the default; a list never moves on its own). |
+| `-HostCleanupList <host file> -HostCleanupMove` | Move exactly that list into `coldMoveTarget`. Refused (exit 2) when the setting is empty. |
+
+The readers follow a moved pack's link: `-FetchFile -FromThisRun`, the red-text gatherer and the
+bound reading fetch read `[ -f "$pkg" ]` through the symlink, and none of them writes or removes
+through a symlinked `.tmp` or `.tmp/camel-reading-fetch` (the scratch extraction refuses, and the
+cleanup removes nothing when either parent is a link). The readings cap does not count moved packs
+against its cap and reports their count and size on a line of its own; `reclaim_readings` never
+judges or removes them. `host-slots.sh usage` counts a moved pack or run temp item as `cold_MB`, not
+in `readings_MB` or `tmp_MB`, and the oversight band shows it as `冷存`. A host with the old
+`host-slots.sh` installed reports no `cold_MB`; run `camel-run.sh install` from the merged tip to
+refresh it.
 
 ## The host's slots: four for builds, five for tests
 

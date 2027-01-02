@@ -391,3 +391,97 @@ function Get-CamelLastBuildSlot {
     }
     return $null
 }
+
+# The host cold-move entry, as one decision: which of its three switches was asked, what the host
+# script is to be told, and the one sentence that refuses a combination. The entry is narrower than
+# a run, so it is decided here, without a host, and tested by `camel-remote-args.test.ps1`.
+#
+#   -HostCleanupCandidates <host file>  scan for the cold-rule candidates and write the explicit list;
+#                                       nothing is moved
+#   -HostCleanupList <host file>        judge and list one written list; nothing is moved (default)
+#   -HostCleanupList <host file> -HostCleanupMove
+#                                       move exactly what that list names into the machine-local
+#                                       cold target (coldMoveTarget in the local settings file)
+#
+# A list without -HostCleanupMove lists even when the target is set; a move without a target in the
+# settings is refused (the target is a machine-local value and is never read from the repository).
+# Kind is '' when none of the switches was given, so the caller can tell "this is not the entry" from
+# a refusal. An absolute path is required because the value names a host path, not a workstation one.
+function Get-CamelHostCleanupPlan {
+    param(
+        [string]$List = '',
+        [bool]$Move = $false,
+        [string]$Candidates = '',
+        [string]$ColdMoveTarget = ''
+    )
+    $plan = [pscustomobject]@{ Kind = ''; List = $List; Candidates = $Candidates; Target = ''; Problem = '' }
+    if ($Move -and $List -eq '') {
+        $plan.Problem = '-HostCleanupMove moves the paths in -HostCleanupList, and no -HostCleanupList was given. Give the one written list to move, or use -HostCleanupCandidates to scan and write one.'
+        return $plan
+    }
+    if ($List -ne '' -and $Candidates -ne '') {
+        $plan.Problem = '-HostCleanupList and -HostCleanupCandidates are two different host cleanups and cannot be given together: list the one written list, or scan for candidates to write one.'
+        return $plan
+    }
+    if ($List -eq '' -and $Candidates -eq '') { return $plan }
+    $name = if ($Candidates -ne '') { '-HostCleanupCandidates' } else { '-HostCleanupList' }
+    $value = if ($Candidates -ne '') { $Candidates } else { $List }
+    if ($value -notmatch '^/') {
+        $plan.Problem = "$name needs an absolute path on the host (it starts with '/'), not '$value'."
+        return $plan
+    }
+    if ($value -match "['`r`n]") {
+        $plan.Problem = "$name cannot pass '$value' to the host script: the path contains a quote or a line break."
+        return $plan
+    }
+    if ($Candidates -ne '') {
+        $plan.Kind = 'candidates'
+        return $plan
+    }
+    $target = "$ColdMoveTarget".Trim()
+    if ($target -ne '') {
+        if ($target -notmatch '^/') {
+            $plan.Problem = "coldMoveTarget must be an absolute path on the host (it starts with '/')."
+            return $plan
+        }
+        if ($target -match "['`r`n]") {
+            $plan.Problem = 'coldMoveTarget cannot be passed to the host script: it contains a quote or a line break.'
+            return $plan
+        }
+    }
+    if ($Move) {
+        if ($target -eq '') {
+            $plan.Problem = '-HostCleanupMove needs the cold target: set coldMoveTarget in the machine-local settings file (camel-gate.local.json; camel-gate.example.json shows its shape) to the directory on the mechanical disk that cold readings and run temp items move into. The target is a machine-local value and is never read from the repository. -HostCleanupList without -HostCleanupMove lists and moves nothing.'
+            return $plan
+        }
+        $plan.Kind = 'move'
+        $plan.Target = $target
+        return $plan
+    }
+    $plan.Kind = 'list'
+    $plan.Target = $target
+    return $plan
+}
+
+# The words after `bash '<host script>'`: the mode the plan names, and the host paths as single-quoted
+# shell words (Get-CamelHostCleanupPlan has already refused a value that would leave that quoting).
+# The candidate scan writes its explicit list with --out; a list is judged as a move list (`--move
+# --list`), so a path the move would refuse is refused at listing time too, and nothing is moved.
+function Get-CamelHostCleanupArgs {
+    param(
+        [string]$Kind = '',
+        [string]$List = '',
+        [string]$Candidates = '',
+        [string]$Target = '',
+        [int]$Days = 3
+    )
+    switch ($Kind) {
+        'candidates' { return "--candidates --days $Days --out '$Candidates'" }
+        'list' {
+            $targetWord = if ($Target -ne '') { " --target '$Target'" } else { '' }
+            return "--move --list$targetWord '$List'"
+        }
+        'move' { return "--move --target '$Target' '$List'" }
+        default { return '' }
+    }
+}

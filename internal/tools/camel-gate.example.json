@@ -17,5 +17,7 @@
 
   "watchRepo": "<absolute path of the checkout watch-fsh-dev.ps1 follows>",
 
-  "mergeWorktree": "<absolute path of the ONE worktree allowed to push develop -- scripts/hooks/pre-push refuses every other tree; a JSON array or a ';'-separated list when this machine keeps more than one, and leaving the key out means no tree may push develop>"
+  "mergeWorktree": "<absolute path of the ONE worktree allowed to push develop -- scripts/hooks/pre-push refuses every other tree; a JSON array or a ';'-separated list when this machine keeps more than one, and leaving the key out means no tree may push develop>",
+
+  "coldMoveTarget": "<absolute path, on the host, of the one directory on the mechanical disk that cold readings and run temp items may be moved into -- camel-remote -HostCleanupMove refuses when it is empty; -HostCleanupList still lists>"
 }

@@ -428,9 +428,12 @@ async function buildHostOf(host, probe) {
     // without being one of these.
     // The fourth line is the four size records (`host-slots.sh usage`), each in MiB: retained installs,
     // the readings archive, old slot labels and .tmp. A line that does not read as records is absent,
-    // not a zero: the band says the host did not report them.
+    // not a zero: the band says the host did not report them. `cold_MB` is the fifth record when the
+    // host reports it: readings and run temporary items moved to the mechanical cold store (the
+    // readings and .tmp numbers above then count only what is still on the home disk). An older
+    // host-slots.sh has no cold record; the band then shows no cold number rather than a zero.
     const disk = {}
-    for (const match of usage.matchAll(/(retained|readings|slots_old|tmp|free)_MB=(\d+)/g)) {
+    for (const match of usage.matchAll(/(retained|readings|slots_old|tmp|free|cold)_MB=(\d+)/g)) {
         disk[match[1]] = Number(match[2])
     }
     const hasDisk = ['retained', 'readings', 'slots_old', 'tmp'].every((key) => Number.isFinite(disk[key]))
