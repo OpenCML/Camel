@@ -13,6 +13,7 @@
 
 #pragma once
 
+#include "camel/core/type/base.h"
 #include "camel/runtime/draft_fwd.h"
 
 #include <optional>

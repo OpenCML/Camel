@@ -5,6 +5,10 @@
  * DraftGraphAdapter: `GraphView` over the graph a session is building or editing (`GraphDraft`,
  * camel/runtime/draft.h), reached through the `GraphTransaction` that owns it.
  *
+ * The header names the two without their definitions; the adapter's implementation, which reads the
+ * draft's layout, is `src/kernel/runtime/draft_view.cpp`, so a reader of the view stays on the
+ * graph layer's vocabulary (`node_kind.h`) and does not take that layout.
+ *
  * The draft side of the two adapters a graph is read through. It keeps the encoder's id table,
  * `kept`: that table is the only way a draft's ids and a graph's ids can be the same answer.
  *
@@ -64,13 +68,20 @@
 
 #include "camel/graph/callee_graph_of.h"
 #include "camel/graph/graph_view.h"
-#include "camel/runtime/graph_txn.h"
+#include "camel/graph/node_kind.h"
 
 #include <optional>
 #include <span>
 #include <type_traits>
 #include <unordered_map>
 #include <vector>
+
+namespace camel::runtime {
+
+class GraphDraft;
+class GraphTransaction;
+
+} // namespace camel::runtime
 
 namespace camel::graph {
 
@@ -85,31 +96,19 @@ class DraftGraphAdapter final : public GraphView {
     /// draft stores a `GraphId` and its owner holds the graph. Without it the adapter answers
     /// every other question and refuses a callee, rather than answering that a node calls nothing.
     explicit DraftGraphAdapter(
-        const camel::runtime::GraphTransaction &transaction, CalleeGraphOf calleeGraphOf = {})
-        : graph_(&transaction.graph()), calleeGraphOf_(std::move(calleeGraphOf)) {}
+        const camel::runtime::GraphTransaction &transaction, CalleeGraphOf calleeGraphOf = {});
 
     /// The face of a draft its owner holds directly -- a builder mid-construction has the draft and
     /// no transaction, and a transaction is only the handle to it. The two forms answer the same
     /// draft; a caller that has a transaction passes it, so the handle it holds and the graph this
     /// reads cannot be two different ones.
     explicit DraftGraphAdapter(
-        const camel::runtime::GraphDraft &draft, CalleeGraphOf calleeGraphOf = {})
-        : graph_(&draft), calleeGraphOf_(std::move(calleeGraphOf)) {}
+        const camel::runtime::GraphDraft &draft, CalleeGraphOf calleeGraphOf = {});
 
     /// The face of a draft read beside the graph it was encoded to, through the encoder's id table.
     DraftGraphAdapter(
         const camel::runtime::GraphTransaction &transaction, std::span<const NodeRef> kept,
-        CalleeGraphOf calleeGraphOf = {})
-        : graph_(&transaction.graph()), kept_(kept), calleeGraphOf_(std::move(calleeGraphOf)) {
-        if (!kept_.empty()) {
-            viewOf_.assign(graph_->nodeSlotCount(), kNoNode);
-            for (std::size_t view = 0; view < kept_.size(); ++view) {
-                if (kept_[view] < viewOf_.size()) {
-                    viewOf_[kept_[view]] = static_cast<NodeRef>(view);
-                }
-            }
-        }
-    }
+        CalleeGraphOf calleeGraphOf = {});
 
     camel::core::type::FunctionType *funcType() const override;
     std::vector<NodeRef> ports(PortGroup group) const override;

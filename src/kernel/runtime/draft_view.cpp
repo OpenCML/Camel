@@ -27,6 +27,8 @@
 #include "graph/region_kind_table.h"
 
 #include "camel/core/tags.h"
+#include "camel/runtime/draft.h"
+#include "camel/runtime/graph_txn.h"
 #include "camel/utils/assert.h"
 
 #include <algorithm>
@@ -48,6 +50,29 @@ const camel::graph::GraphView &camel::runtime::GraphDraft::view() const {
 }
 
 namespace camel::graph {
+
+DraftGraphAdapter::DraftGraphAdapter(
+    const camel::runtime::GraphTransaction &transaction, CalleeGraphOf calleeGraphOf)
+    : graph_(&transaction.graph()), calleeGraphOf_(std::move(calleeGraphOf)) {}
+
+DraftGraphAdapter::DraftGraphAdapter(
+    const camel::runtime::GraphDraft &draft, CalleeGraphOf calleeGraphOf)
+    : graph_(&draft), calleeGraphOf_(std::move(calleeGraphOf)) {}
+
+DraftGraphAdapter::DraftGraphAdapter(
+    const camel::runtime::GraphTransaction &transaction, std::span<const NodeRef> kept,
+    CalleeGraphOf calleeGraphOf)
+    : graph_(&transaction.graph()), kept_(kept), calleeGraphOf_(std::move(calleeGraphOf)) {
+    if (!kept_.empty()) {
+        viewOf_.assign(graph_->nodeSlotCount(), kNoNode);
+        for (std::size_t view = 0; view < kept_.size(); ++view) {
+            if (kept_[view] < viewOf_.size()) {
+                viewOf_[kept_[view]] = static_cast<NodeRef>(view);
+            }
+        }
+    }
+}
+
 namespace {
 
 using camel::runtime::DraftNodeHeader;
