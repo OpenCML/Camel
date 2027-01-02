@@ -561,3 +561,5 @@
 - **850**：`lane/C-1216-850-execution`（12 笔）读数已做过，原样进批不压枝；`lane/C-1216-1439-s-transforms`（10 笔）run157 读数在取，同样原样。
 ## 2027-01-02T08:12+08:00 卡 1471 从 prl 移入本线；例外清单余 14 行按类分两条常驻车道
 - 卡 1471（24 图例外清单）：body-port 类 10 图已交回（`9cc7dd16e6`，清单 24→14 行、余全 refuse 8 类）。**reds-448 = 状态族 6 图**（loop-deliver-states 4：transpose_loop_condition_reads_state/loop_phi_two_sources/loop_stream_readers/rc03_seed56；loop-deliver-state-slots：owner_refused；loop-components-use：append_after_a_snapshot）；**graph-fuse = deliver 族 8 图**（loop-deliver-filter 2：loop_filter/loop_terminal_ending；loop-deliver-value-branch 3：merge_values/merge_early_stop_pulls/merge_controlled_arrival；loop-deliver-value-slots：read_lines_order；loop-collect-entry：loop_in_arm_carries_var；install-word：followed_by）。错开 `slot_rows.cpp` 段、不改同一段；每类删行+重扫（`SLOTS_BADSLOT=0`）+点名四后端；每次回报带余行数。
+## 2027-01-02T09:00+08:00 D-0102-69：850A 判"不变"不重跑；两套 profile 安装现在放掉；新行表那一步再量（同窗交替配对）
+- **D-0102-69（refcount-default）**：850A 读数收下、判"不变"、**不重跑**；为这次对照留的**两套 profile 安装现在放掉**（自己建的可重建；构建机剩余 54 GB）；**切到新行表那一步再量一次建计划与执行耗时，用同窗交替配对的做法**。已令 reds-448 删两套安装报释放量/路径，并记入 850 后续（新行表那一步）。

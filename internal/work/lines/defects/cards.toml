@@ -191,11 +191,6 @@ do = "fold 折臂/链位失序（grad-slow，非 0b7a 回归）：`benchmarks/mi
 done = "最小例先红；定位 fold 折臂/链位哪一步丢序；修好四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1461"
-do = "1447 ⑥：`holdsADifferentiable` 去深度 4（jvp.cpp；与 1434 同文件，归 1434 车道顺做；jvp/transpose 同查按名）。"
-done = "例先红后绿（深度>4 的形状）；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
-
-[[card]]
 id = "C-1216-1464"
 do = "c12 在 3519 上 std::macro std::opt 报告顺序错（旧缺陷，非 0b7a 首红）：输出 protocol,warm_ms,latency_ms,warmup_ms,compile_ms,final（warmup/compile 挪后且互换）；单跑 std::macro/无遍 std::nvm 正确；诱因未读 let first = log_ms(...)。"
 done = "std::opt 下六条报告全序正确（含未读 let 的调用）；c12 断言收紧到全序；-Changed NEW 0；点名四后端；R29/30；guards/AST/traces；树净/底尖/merge-tree。"

@@ -66,11 +66,6 @@ do = "1411 后 transforms 其余迁 graph-edit 事务（共用件+split 族+tail
 done = "草稿词归零（交回附数）；helper 换事务、edit() 桥只在两车道交界、交回报余几处、第 5 步归零；split/jvp/Half 在 1434 落点后；每段报草稿词数几到几+src 净行数（不降停报）；点名/B16 四计划/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1443"
-do = "用户算子收带移动捕获的闭包参数丢捕获方向：`with <x> func h()=>… let g=make(x); let k=-g; return k()` 的 `grad(h)<2.0>()` 读 0.0（换 g() 读 4.0；干净基 33d8770002 也 0.0）；非 1434 旧类型读法，既有缺口。"
-done = "提升保留捕获方向；例读 4.0；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
-
-[[card]]
 id = "C-1216-1385"
 do = "daily-all 12-31 新慢层红（430 表无、无卡）：modules.autodiff benchmark_gradients_vs_torch。先核自哪笔起（旧红或新出）、归因（期望/实现/标定）；修到绿或按规格改期望并单列。"
 done = "归因写明（首红提交或旧红）；例绿或按规格改期望单列；-Changed NEW 0；规则 29/30；四后端/点名计划绿；guards/AST/traces；树净/底/尖/merge-tree。"

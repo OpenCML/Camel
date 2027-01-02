@@ -716,3 +716,4 @@
 - **1460/1410 次序**：1460（grad-slow，`generic.cpp` pruneBranch carried-gate 循环 ~1366-1373 窄修）先落；1410（graph-fuse，同文件 `joinBlockFragments`/980/1015/1536）换底到 1460 落点重验再落；1410 枝探针 `PROBE fprintf` 交回前删净。
 ## 2027-01-02T08:40+08:00 D-0102-68：1473 退回重交；1441 不受影响（第①步另枝）
 - 1473 现在就退回（`revert -m 1 0857ccb67f`，只退 6 文件），批三十一在退回落点后起；1473 内容+1491+`uses F` 一枝重交（先撤退回），交回全绿才合；1441 第①步（摘要+互递归）另枝、退回落点后换底；第②步"检查器从值类型读效应、删猜法与 4 层上限"与重交枝协调（lane-fmt 定，交回写明）。点名规则：改 typecheck 的枝固定加 modules.autodiff、transforms.*、compile.module_cache_readback 三组。
+## 2027-01-02T09:14+08:00 关卡 C-1216-1443（478c55c12e）：批三十一落 478c55c12e（枝 50f28ad18ce4，与 1461 同枝）：用户算子收带移动捕获闭包参数保留捕获方向；例读 4.0；点名四后端 888=867/1/20 known（唯一旧红 transpose_loop_condition_reads_state）。
