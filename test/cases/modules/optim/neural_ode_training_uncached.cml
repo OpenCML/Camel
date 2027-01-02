@@ -1,0 +1,150 @@
+/**
+ * The adaptive-step neural ODE training loop under `--no-cache`: a dynamic `Theta` through a
+ * 20-step `with_grad` loop with `optim.update`, then a final-loss evaluation after the loop.
+ * The `last done` print separates the loop's `->last` read from that loss, which must fall from
+ * 3.6705601662466316 to 0.10040067857302361.
+ */
+
+import { grad, with_grad } from autodiff
+import { stop_gradient } from laws
+import { tanh, abs, maximum } from tensor
+import { sqrt, pow, clamp, min, exp, cos, sin } from math
+import { mean } from array
+import random
+import { adam, constant, init, update } from optim
+import optim
+
+// ---------- 求解器 ----------
+
+type Solve = { t: float, y: f64[?, ?], h: float, accepted: int, rejected: int }
+
+// 一步尝试：算出 3 阶解与误差估计，接受或拒绝，并给出下一步长
+with <field: (y: f64[?, ?]) => f64[?, ?], t1: float, rtol: float, atol: float>
+func attempt(s: Solve) => Solve {
+    let h = min(s.h, t1 - s.t)
+
+    let k1 = field(s.y)
+    let k2 = field(s.y + h * (0.5 * k1))
+    let k3 = field(s.y + h * (0.75 * k2))
+    let y3 = s.y + h * ((2.0 / 9.0) * k1 + (1.0 / 3.0) * k2 + (4.0 / 9.0) * k3)
+    let k4 = field(y3)
+    let y2 = s.y + h * ((7.0 / 24.0) * k1 + 0.25 * k2 + (1.0 / 3.0) * k3 + 0.125 * k4)
+
+    let scaled = (y3 - y2) / (atol + rtol * maximum(abs(s.y), abs(y3)))
+    // 步长控制不参与求导
+    let err = stop_gradient(sqrt(mean(scaled * scaled)))
+    let h_next = stop_gradient(h * clamp(0.9 * pow(err, -1.0 / 3.0), 0.2, 5.0))
+
+    return if err <= 1.0
+        then { t: s.t + h, y: y3, h: h_next, accepted: s.accepted + 1, rejected: s.rejected }
+        else { t: s.t,     y: s.y, h: h_next, accepted: s.accepted,    rejected: s.rejected + 1 }
+}
+
+// 轮数由误差估计决定
+with <field: (y: f64[?, ?]) => f64[?, ?], rtol: float = 0.000001, atol: float = 0.000001, max_steps: int = 10000>
+func odeint(y0: f64[?, ?], t0: float, t1: float) => Solve {
+    let start: Solve = { t: t0, y: y0, h: (t1 - t0) / 10.0, accepted: 0, rejected: 0 }
+    let last = (loop s = start
+                while s.t < t1 && s.accepted + s.rejected < max_steps
+                do s->attempt<field, t1, rtol, atol>)->last_or<start>
+    if last.t < t1 then fail('StepLimit', `stopped at t=${last.t}`)
+    return last
+}
+
+// ---------- 情形一：小型向量场 ----------
+
+type Theta = { w1: f64[...], b1: f64[...], w2: f64[...], b2: f64[...] } // dynamic shapes so optim.update accepts the generic loss
+
+with <theta: Theta>
+func mlp(y: f64[?, ?]) => f64[?, ?] {
+    return (tanh(y @ theta.w1 + theta.b1) @ theta.w2 + theta.b2) as f64[?, ?]
+}
+
+with <theta: Theta, tol: float>
+func node_loss(y0: f64[?, ?], target: f64[?, ?]) => (float, Solve) {
+    let sol = odeint<mlp<theta>, rtol: tol, atol: tol>(y0, 0.0, 1.0)
+    let d = sol.y - target
+    return (mean(d * d), sol)
+}
+
+func init_theta(key: random::Key) => Theta {
+    let (ka, kb) = random::split(key)
+    return {
+        w1: 0.2 * (ka->random::normal::<f64><[2, 16]>) as f64[2, 16],
+        b1: 0.0 * (ka->random::normal::<f64><[16]>) as f64[16],
+        w2: 0.2 * (kb->random::normal::<f64><[16, 2]>) as f64[16, 2],
+        b2: 0.0 * (kb->random::normal::<f64><[2]>) as f64[2]
+    }
+}
+
+func train(theta0: Theta, y0: f64[?, ?], target: f64[?, ?], iters: int, tol: float) => Theta sync {
+    let step = with_grad(node_loss, has_aux: true)
+    let opt = adam(constant(0.02))
+    let trained = loop theta = theta0, state = init(opt, theta0) for it in 0 .. iters do {
+        let (step_out, g) = step<theta, tol>(y0, target)
+        let (loss, sol) = step_out
+        let grads: Theta = g
+        if it % 20 == 0 then println(`iter ${it} loss ${loss:.6f} accepted ${sol.accepted} rejected ${sol.rejected} g00 ${grads.w1[0, 0]:.6f} t00 ${theta.w1[0, 0]:.6f}`)
+        optim::update(opt, theta, grads, state) // loop body value advances (theta, state)
+    }
+    let (theta, _) = trained->last
+    println(`last done`)
+    return theta
+}
+
+// ---------- 情形二：dy/dt = -k*y，梯度有解析式 ----------
+
+with <k: float>
+func decay(y: f64[?, ?]) => f64[?, ?] {
+    return -k * y
+}
+
+with <k: float, tol: float>
+func decay_loss(y0: f64[?, ?], target: float) => float {
+    let sol = odeint<decay<k>, rtol: tol, atol: tol>(y0, 0.0, 1.0)
+    let d = sol.y[0, 0] - target
+    return d * d
+}
+
+func check_decay() sync {
+    let k = 0.7
+    let c = 0.2
+    let y0: f64[1, 1] = [[2.0]]
+    let tol = 0.000000001
+
+    let yT = 2.0 * exp(-k)
+    // L = (y0 e^{-kT} - c)^2，T = 1
+    let exact = 2.0 * (yT - c) * (-yT)
+
+    let auto = grad(decay_loss)<k, tol>(y0, c)
+    let eps = 0.00001
+    let fd = (decay_loss<k + eps, tol>(y0, c) - decay_loss<k - eps, tol>(y0, c)) / (2.0 * eps)
+
+    println('grad autodiff', auto)
+    println('grad exact   ', exact)
+    println('grad fdiff   ', fd)
+}
+
+// ---------- 入口 ----------
+
+func main() sync {
+    check_decay()
+
+    // 目标：带衰减的旋转在 t = 1 的位置
+    let y0: f64[4, 2] = [[2.0, 0.0], [0.0, 2.0], [-2.0, 0.0], [0.0, -2.0]]
+    let a = exp(-0.1)
+    let rot: f64[2, 2] = [[a * cos(1.5), a * sin(1.5)], [-a * sin(1.5), a * cos(1.5)]]
+    let target = y0 @ rot
+
+    let theta0 = init_theta(random::key(0))
+
+    // 步数随误差限变化
+    loop for tol in [0.001, 0.000001, 0.000000001] do {
+        let sol = odeint<mlp<theta0>, rtol: tol, atol: tol>(y0, 0.0, 1.0)
+        println('tol', tol, 'accepted', sol.accepted, 'rejected', sol.rejected)
+    }
+
+    let theta = train(theta0, y0, target, 20, 0.000001)
+    let (final_loss, _) = node_loss<theta, 0.000001>(y0, target)
+    println('final loss', final_loss)
+}
