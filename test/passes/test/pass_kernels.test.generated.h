@@ -55,6 +55,7 @@ void camelRegisterPass_deadWriteKernel(); // test/passes/test/deadwrite.cpp
 void camelRegisterPass_declaredEffectKernel(); // test/passes/test/atomic.cpp
 void camelRegisterPass_definitionsKernel(); // test/passes/test/definitions.cpp
 void camelRegisterPass_derivativesKernel(); // test/passes/test/derivatives.cpp
+void camelRegisterPass_derivedNameUsedTwiceKernel(); // test/passes/test/derived_name_used_twice.cpp
 void camelRegisterPass_draftEraseUnreadKernel(); // test/passes/test/draft_erase_unread.cpp
 void camelRegisterPass_draftNodeOwnerKernel(); // test/passes/test/draft_node_owner.cpp
 void camelRegisterPass_draftOriginIdentityKernel(); // test/passes/test/draft_origin_identity.cpp
@@ -187,7 +188,7 @@ namespace test {
 /// The number of kernels this table carries.
 /// A kernel the source writes under `#ifndef NDEBUG` is in a debug build only, so a release
 /// build registers one fewer than this counts.
-constexpr std::size_t kernelCount() { return 163; }
+constexpr std::size_t kernelCount() { return 164; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the test module's load entry (camel_module_create_test()); the kernels register nothing while the library loads.

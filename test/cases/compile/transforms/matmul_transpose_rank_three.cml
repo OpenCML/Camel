@@ -1,41 +1,71 @@
-// The shapes the product's transpose law does not serve, pinned as the reading.
+// The transpose law of a batched product, read against finite differences.
 //
-// The product's linear call is `matmul_stated` and not `matmul` (`stdlib/rulesets/jvp.cml#jvp_matmul`
-// states both operands' extents, so the cotangents can be reduced to them without reading a tangent),
-// and its transpose law is `matmul_stated_t` (`stdlib/rulesets/transpose.cml`). That law serves the
-// same shapes `matmul_t` does -- the two-matrix product and the two shapes a vector makes with a
-// matrix -- through the stated helpers (`ct_of_a_stated` / `ct_of_b_stated`, one overload per shape).
-// What is left out is a product with a batch axis, rank three and above, and the vector-vector product
-// whose answer is a number. The ranks are told apart by the helpers, so the law is *chosen* and its own
-// body is what has nothing for these operands. The walk refuses that by name, and the two readings say
-// which law, which operator and which ranks:
+// `q @ transpose(k)` is the product a multi-head attention block makes: both operands are rank four,
+// `(2, 2, 2, 2)` -- two batch axes, then a 2x2 matrix -- and both ranks are stated in the types. The
+// forward call is `matmul`, so the linear form the forward rule states is
+// `matmul_stated(q, k, shape(q), shape(k))` and the backward half meets `matmul_stated_t`. The law's
+// helpers take both ranks from the operands' values and answer the product's two cotangents at any
+// rank, so this case reads those two answers.
 //
-//     TRANSPOSE function=split_of_jvp_of_batched_sum_of_product_backward skip=rule-ranks
-//     uri=tensor:matmul_stated rule=matmul_stated_t node=11 position=0 ranks=(3, 2, 1, 1) operands=4
+// What is compared here is the pair `vjp` answers for `q` and `k` against central finite differences
+// of the same loss, element by element, both operands:
 //
-//     transforms: transpose has no transpose for this function: the law `matmul_stated_t` has no
-//     cotangent for `tensor:matmul_stated` at operands of rank (3, 2, 1, 1) ...
+//     L(q, k) = sum((q @ kᵀ) * (q @ kᵀ))
+//     dL/dq[i] = (L(q + h e_i, k) - L(q - h e_i, k)) / (2h)
 //
-// The ranks list is one entry per operand (four: the two tensors and the two stated lists), which is
-// why it is longer here than the two entries a bare `matmul` node gave.
+// `h = 1e-4`. The loss is a polynomial, so the central difference differs from the derivative by
+// `O(h²)`, and what is printed is the largest absolute difference over the 16 entries of each
+// operand. The loss itself, `33.08203125`, is exact in binary at every operand, so the value the two
+// halves answer is pinned exactly; the difference field is the one the entry reads with a tolerance.
 //
-// `rule-ranks` and not `rule-shape`: the law's *pattern* took the operand types -- its head is type
-// variables for the four ports and the shapes live in the helpers -- and the law's body is what
-// declines. The two want different edits: a wider pattern, or the missing shape's law.
+// The finite-difference leg builds its one-hot perturbation as a flat `float[]` of 16 entries and
+// `reshape`s it to `[2, 2, 2, 2]`: a nested comprehension has the nested array type, which the flat
+// array operations of the library do not take, and no cast turns one into the other. The perturbed
+// operand is handed to `open_attention_loss`, the same expression with the rank written nowhere.
 //
 //     camel test/cases/compile/transforms/matmul_transpose_rank_three.cml
-import { matmul, sum } from tensor
+import { abs, matmul, max, reshape, sum, transpose } from tensor
 import { vjp } from vjp
 
-/// A batched product: a (3, 2, 2) operand times a matrix, which the law does not take.
-func batched_sum_of_product(a: float[3, 2, 2], b: float[2, 2]) => float {
-    return sum(matmul(a, b))
+/// The batched attention product under a sum of squares, `(2, 2, 2, 2)` on both sides.
+func attention_loss(q: float[2, 2, 2, 2], k: float[2, 2, 2, 2]) => float {
+    let out = matmul(q, transpose(k))
+    return sum(out * out)
+}
+
+/// The same loss with no rank written, for the finite-difference leg's rebuilt operands.
+func open_attention_loss(q: float[...], k: float[...]) => float {
+    let out = matmul(q, transpose(k))
+    return sum(out * out)
+}
+
+/// The 16-entry basis vector `e_idx`, reshaped to the operand's shape.
+func onehot(idx: int) => float[...] {
+    return reshape<[2, 2, 2, 2]>([if idx == 0 then 1.0 else 0.0, if idx == 1 then 1.0 else 0.0, if idx == 2 then 1.0 else 0.0, if idx == 3 then 1.0 else 0.0, if idx == 4 then 1.0 else 0.0, if idx == 5 then 1.0 else 0.0, if idx == 6 then 1.0 else 0.0, if idx == 7 then 1.0 else 0.0, if idx == 8 then 1.0 else 0.0, if idx == 9 then 1.0 else 0.0, if idx == 10 then 1.0 else 0.0, if idx == 11 then 1.0 else 0.0, if idx == 12 then 1.0 else 0.0, if idx == 13 then 1.0 else 0.0, if idx == 14 then 1.0 else 0.0, if idx == 15 then 1.0 else 0.0])
+}
+
+/// `q` moved by `h` along entry `idx` (row-major over `(2, 2, 2, 2)`).
+func perturb(q: float[...], idx: int, h: float) => float[...] {
+    return q + h * onehot(idx)
+}
+
+/// The central difference of the loss in every entry of `q`, row-major over `(2, 2, 2, 2)`.
+func finite_q(q: float[...], k: float[...], h: float) => float[...] {
+    return reshape<[2, 2, 2, 2]>([(open_attention_loss(perturb(q, idx, h), k) - open_attention_loss(perturb(q, idx, -h), k)) / (2.0 * h) for idx in 0 .. 16])
+}
+
+/// The central difference of the loss in every entry of `k`, row-major over `(2, 2, 2, 2)`.
+func finite_k(q: float[...], k: float[...], h: float) => float[...] {
+    return reshape<[2, 2, 2, 2]>([(open_attention_loss(q, perturb(k, idx, h)) - open_attention_loss(q, perturb(k, idx, -h))) / (2.0 * h) for idx in 0 .. 16])
 }
 
 func main() sync {
-    let a = [[[1.0, 2.0], [3.0, 4.0]], [[5.0, 6.0], [7.0, 8.0]], [[9.0, 10.0], [11.0, 12.0]]] as float[3, 2, 2]
-    let b = [[0.5, 0.25], [0.125, 1.0]] as float[2, 2]
-    let (value, pullback) = vjp(batched_sum_of_product)(a, b)
-    let (da, db) = pullback(1.0)
-    `matmul_t rank_three value={} dL/da={} dL/db={}`->format<value, da, db>->println
+    let q = [[[[0.5, -1.0], [0.25, 0.75]], [[1.5, -0.5], [-0.25, 2.0]]], [[[0.125, 1.0], [-0.75, 0.5]], [[0.25, -1.5], [1.0, 0.5]]]] as float[2, 2, 2, 2]
+    let k = [[[[0.25, 1.0], [-0.5, 0.75]], [[1.0, -0.25], [0.5, -1.5]]], [[[-0.5, 0.5], [1.5, -1.0]], [[0.75, 0.25], [-1.0, 2.0]]]] as float[2, 2, 2, 2]
+    let (value, pullback) = vjp(attention_loss)(q, k)
+    let (dq, dk) = pullback(1.0)
+    let h = 1.0e-4
+    let dq_diff = max(abs(dq - finite_q(q, k, h)))
+    let dk_diff = max(abs(dk - finite_k(q, k, h)))
+    `matmul_t rank_three value={:.9e} dq_max_abs_diff={:.9e} dk_max_abs_diff={:.9e}`->format<value, dq_diff, dk_diff>->println
 }

@@ -256,11 +256,11 @@ std::optional<GraphId> ReinterpWalk::liftedFunction(
     }
     GraphId member;
     if (closed) {
-        member = state_.liftedCalleeOnce(key, host_.name(), graph.name()).member;
+        member = state_.liftedCalleeOnce(key, host_.name(), graph).member;
         state_.calleeTypes.emplace(key, signature);
     } else {
-        const std::string name = std::string(host_.name()) + "_of_" + std::string(graph.name());
-        member                 = state_.session.declare(name, nullptr);
+        member =
+            state_.session.declareDerived(graph, std::string(host_.name()) + "_of_", "", nullptr);
     }
     // The callee's body is read in the program this walk reads its own body in: a body of a program
     // a transform built at run time (a transpose's graph, a split's) calls the graphs of that
@@ -291,7 +291,7 @@ std::optional<GraphId> ReinterpWalk::liftedClosureCode(
     // members). One member per code graph, keyed apart from the closed callees and from a lift of
     // the same code reached through a value's closure, whose captures are constants.
     const std::string key = "bind|" + std::to_string(rt::toValue(codeId));
-    const WalkState::LiftedCallee once = state_.closureCalleeOnce(key, host_.name(), code.name());
+    const WalkState::LiftedCallee once = state_.closureCalleeOnce(key, host_.name(), code);
     if (once.fresh) {
         // A closure's code is read the way a callee's body is: the host may rewrite its loops
         // before its lift.

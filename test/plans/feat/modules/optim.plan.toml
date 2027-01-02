@@ -339,3 +339,13 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["neural_ode_train initial 3.6705601662466316 final 0.10040067857302361"]
 timeout_ms = 30000
+
+[[tests]]
+name = "optim.neural_ode_training_uncached"
+desc = "The adaptive-step neural ODE training loop under `--no-cache`: a dynamic `Theta`, `with_grad` and `optim.update` over 20 steps, and a final-loss evaluation after the loop. The `last done` print separates the loop's `->last` read from the final loss, which must be 0.10040067857302361; a run that stops before printing it fails."
+case = "../../../cases/modules/optim/neural_ode_training_uncached.cml"
+args = ["--no-cache", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_contains = ["final loss 0.10040067857302361"]
+timeout_ms = 30000

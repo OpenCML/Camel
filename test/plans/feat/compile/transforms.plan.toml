@@ -1031,6 +1031,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 15000
 
 [[tests]]
+name = "derived_name_used_twice"
+desc = "A graph named from a source function keeps that name: `test::derived_name_used_twice` copies `f` into `jvp_of_f` and hands both function values of `f` the program holds values of the copy. `std::cml` prints `func jvp_of_f(x: float) => float` as a named function and does not refuse the two values; a graph whose name did not come from its source is a lambda to the printer, and one lambda held as more than one function value is refused."
+case = "../../../cases/compile/transforms/derived_name_used_twice.cml"
+args = ["${case}", "test::derived_name_used_twice", "std::cml", "std::nop"]
+expect_exit = 0
+expect_output_contains = ["[DERIVED_NAME_USED_TWICE] uses=2", "func jvp_of_f(x: float) => float"]
+expect_output_not_contains = ["more than one function value"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 15000
+
+[[tests]]
 name = "grad_of_an_array_parameter"
 desc = "The handed-over program: `xs[1] * xs[0]` over `[3.0, 2.0]`, read through `vjp` -- `6.0` and the array cotangent `[2.0, 3.0]`, each operator's value landing in the other's place. Same wall as the rest of the block: the element read's member is built, and the call site still needs the array's **value** (`param=0`, then `skip=call-value-missing ... arg=5`)."
 case = "../../../cases/compile/transforms/grad_of_an_array_parameter.cml"
