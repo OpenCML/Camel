@@ -641,3 +641,25 @@ assert(eachSplit >= eachTaken, `each_split=${eachSplit} is below each_taken=${ea
 }
 """
 timeout_ms = 120000
+
+[[tests]]
+name = "recursive_closure_depth_1000"
+tier = "slow"
+desc = "A local closure calls itself through a copy of its own function value at depth 1000, with a collection every 500 safepoints: the Programs a collection sees do not grow with the depth. On all four back ends the graph-space reading's `graph_programs_max` stays at the entry program, the run's program and one closure program; a closure program built per level would read one per level."
+case = "../../../cases/para/handoff/recursive_closure_depth_1000.cml"
+args = ["--gc-stress", "safepoint=500", "--max-recursion-depth", "20000", "${case}", "std::profile", "gc_stats=1", "report=false", "hints=false", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_stdout_exact = "1000\n"
+verify_script = """
+({ input, assert }) => {
+// The graph-space reading the allocator prints at exit (`[camel] spaces:`): the most Programs
+// any collection saw, in every build (`std::profile gc_stats=1`).
+const line = input.normalized.stderr.split('\n').find((one) => one.startsWith('[camel] spaces:'))
+assert(line !== undefined, `no graph-space reading in the run: ${input.normalized.stderr}`)
+const m = /graph_programs_max=([0-9]+)/.exec(line)
+assert(m !== null, `the reading names no graph_programs_max: ${line}`)
+const programs = Number(m[1])
+assert(programs <= 4, `a collection saw ${programs} program(s) at depth 1000; the entry program, the run's program and one closure program are three`)
+}
+"""
+timeout_ms = 120000
