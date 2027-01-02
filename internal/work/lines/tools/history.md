@@ -750,3 +750,9 @@
 
 ## 2027-01-02T23:30+08:00 453 发布后记录（develop=28ce4e02f7）
 - 453 发布、c1b 无停止线、54 首试被守卫挡后改 3 枝起、1571 转 nvm-residual 等见 release/module-cache/defects history；此处只记 tools 侧：D: 46.27 GB（23:29，清理+54 编译中）。
+
+## 2027-01-02T23:35+08:00 D-235 报告已报（三表+前五工具+3 包归档）；D-242：/tmp 未删任何一类；7 测试收尾由决策者工具改
+- **D-235 三表**：`/tmp` 21:21 = 37,082 项/46.28 GB（43.10 GiB）；23:36 复量 = 41,530 项/**52.93 GB（49.30 GiB）**（2 小时 +6.20 GiB）；旧 home = 416 顶层项/84.10 GB（78.4 GiB，35–92 天前）；已关车道工作树 = 4 棵/3.93 GB（今日 09:17–18:13，可重建）。唯一读数 3 包 17,064 KB（16.66 MiB）已先归档读数仓库（`.readings/<run>/late/` 展开、逐包核名字/数/字节一致；原件仍在 /tmp）。
+- **前五工具（23:36 du；行号 integration 4c58b10906）**：① `module-cache-graph-compare-*` 906 目录/20.27 GiB `test/tools/module-cache-graph-compare.test.mjs:291` 无 `rmSync`；② `camel-static-link-*` 6/3.20 GiB `test/cases/modules/static_link/link_map_readings.mjs:343` 清理只在 `process.on('exit')`；③ `module-cache-rule-instances-*` 897/2.83 GiB `:45`；④ `module-cache-rule-declarations-*` 859/1.36 GiB `:54`；⑤ `module-cache-capture-shape-*` 880/1.32 GiB `:51`；7 个 module-cache 测试共约 28.4 GiB（另 definition-expansion/output-closure/rule-identifiers）；`camel-phases-*` 4.25 MB `compiler_load_is_timed_once.mjs:42`；`camel-doc-lib-*` 84 MB `stdlib-reference.mjs:1880`。
+- **D-242**：`/tmp` 删除全停；**已删 = 0 类/0 目录/0 GB**（只写本地脚本 `D:\Temp\lane-tools-clean\work-236\host_clean_tmp_leaks.py`，未执行；主机复量七类 906/897/859/880/853/872/562、static-link 6、phases 403、doc-lib 3 与删前一致；无 `.cleanup-1595`）；**7 个测试收尾卡不开、不做**（决策者工具里改 TMPDIR/整清，改好推上后装一次）；旧 home 不动；4 棵已关树中 `agree-red` 是 1595 工作树不算已关 → 核其余 3 棵 + `f94b-build` 保留；D: 已批名单继续。先前删的 2,828 个/1,757 MB 是工作站 `D:\Temp\camel-remote-*` scratch（D-236/237 ④），非主机 `/tmp`。
+- **D: 49.13 GB**（23:36）；`dumps-stacks-20270102`、`old-top-files-20270102.tar.gz` 保留；`host-slots` 自测锁项待低负载 3 连跑。
