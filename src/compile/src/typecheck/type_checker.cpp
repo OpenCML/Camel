@@ -11772,11 +11772,14 @@ struct TypeChecker::Impl {
             }
             // A lambda that wrote no clause has the one its body reaches: the effect summary read
             // once for the body, the same reading the graph builder gives the graph it builds for
-            // the lambda. The value's recorded type then carries the resources its calls see.
+            // the lambda. The value's recorded type then carries the resources its calls see. A
+            // set naming no class the clause language has a word for (`anyOf`) is not written on a
+            // lambda written in place: its signature is the position's (design principles 7.9).
             if (valueType->resources().mode == sem::ResourceSignature::Mode::Generic) {
                 const EffectSummary effect = effectSummaries().of(node);
                 if (effect.complete && !effect.writes &&
-                    effect.resources.mode == sem::ResourceSignature::Mode::Concrete) {
+                    effect.resources.mode == sem::ResourceSignature::Mode::Concrete &&
+                    effect.resources.anyOf.empty()) {
                     if (FunctionType *closed =
                             functionTypeWithResources(valueType, effect.resources)) {
                         valueType = closed;

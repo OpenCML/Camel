@@ -281,6 +281,42 @@ class EffectSummaries {
         addValueEffect(walk, calleeNode, callee);
     }
 
+    /// Whether a signature's parameter position holds a function value. The clause reads such a
+    /// position through the value handed to it (`uses f`), the same reading the declaration's
+    /// clause gives a function-typed parameter. `constas` parameters take no runtime position and
+    /// are not in the numbering of a parameter use, so the index counts the other parameters only.
+    bool
+    parameterIsFunction(const camel::core::type::FunctionType *signature, uint8_t index) const {
+        if (signature == nullptr) {
+            return false;
+        }
+        const camel::core::type::Type *type = nullptr;
+        size_t runtime                      = 0;
+        for (size_t i = 0; i < signature->withTypesCount(); ++i) {
+            if (signature->withIsConstasAt(i)) {
+                continue;
+            }
+            if (runtime == index) {
+                type = signature->withTypeAt(i);
+                break;
+            }
+            ++runtime;
+        }
+        if (type == nullptr) {
+            for (size_t i = 0; i < signature->normTypesCount(); ++i) {
+                if (signature->normIsConstasAt(i)) {
+                    continue;
+                }
+                if (runtime == index) {
+                    type = signature->normTypeAt(i);
+                    break;
+                }
+                ++runtime;
+            }
+        }
+        return type != nullptr && type->code() == camel::core::type::TypeCode::Function;
+    }
+
     /// The effect a concrete signature states at a call: its ambient resources and the resources
     /// of the function values its function parameter positions receive; a parameter's cell write is
     /// read as the argument's place.
@@ -289,20 +325,31 @@ class EffectSummaries {
         const camel::core::type::FunctionType *signature, const CalleeFn &callee) const {
         sem::ResourceSignature taken = clause;
         taken.params.clear();
+        if (!taken.captures.empty()) {
+            // A closure value's captures are values of the frame the value was made in: a call
+            // through it reaches what its accesses stand for through those values, which this
+            // walk does not follow. The reading is not an exact set this walk can hand to a caller.
+            walk.complete = false;
+            taken.captures.clear();
+        }
         for (const sem::ResourceSignature::ParamUse &use : clause.params) {
             const gct::Node *arg = callArgument(node, use, signature->withTypesCount());
-            if (use.kind == sem::ResourceSignature::ParamKind::Function) {
+            if (use.kind == sem::ResourceSignature::ParamKind::Function ||
+                parameterIsFunction(signature, use.index)) {
                 addValueEffect(walk, arg, callee);
                 continue;
             }
             if (!sem::writes(use.mode)) {
-                const int own = ownParameterIndex(walk, arg);
-                if (own >= 0) {
-                    sem::ResourceSignature::ParamUse mapped = use;
-                    mapped.index                            = static_cast<uint8_t>(own);
-                    taken.params.push_back(mapped);
-                } else if (cellOf(walk, arg) == Cell::Unknown) {
-                    walk.complete = false;
+                // Reading a value parameter is no resource of the call. Only a handle names a
+                // resource read: the caller's own handle parameter carries the read through, as
+                // the body's own read of it would.
+                if (use.cls == sem::ResourceClass::Handle) {
+                    const int own = ownParameterIndex(walk, arg);
+                    if (own >= 0) {
+                        sem::ResourceSignature::ParamUse mapped = use;
+                        mapped.index                            = static_cast<uint8_t>(own);
+                        taken.params.push_back(mapped);
+                    }
                 }
                 continue;
             }

@@ -1228,6 +1228,15 @@ void Builder::checkInferredResources() {
         if (type == nullptr) {
             return;
         }
+        if (summaryClosedGraphs_.contains(graph.get())) {
+            // This value's promise is the checker's effect summary of its body: the one walk of the
+            // calls the value's type is read with. The measurement is a second, coarser reading
+            // that is open wherever a callee's body is still open or a callback value carries
+            // captures, so a promise it cannot see to the end of is not one it can judge. The
+            // summary is published only for a body the checker's walk read to the end, so the
+            // promise has one reader and the check has nothing to add about its classes.
+            return;
+        }
         // The measurement states an ambient resource in the spelling of this module's clause: an
         // operator record's `tiles:driver` is read as the `tiles::driver` a clause writes, and a
         // resource of the module declaring itself bare. A promise is written in that spelling, but

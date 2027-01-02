@@ -4,6 +4,7 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "typecheck/checker_helpers.h"
 
 #include "camel/compile/expression_depth.h"
 #include "camel/compile/gir/draft_graph_builder.h"
@@ -1602,9 +1603,44 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
             droppedByPosition_.insert(gct->at(1));
         }
     }
+    bool summaryClosed = false;
+    if (name.empty() && funcType != nullptr &&
+        funcType->resources().mode == camel::core::sem::ResourceSignature::Mode::Generic) {
+        // A lambda that wrote no clause has the set its body reaches, which the checker records as
+        // the value's type (effect_summary.h). That is the reading a named declaration's value
+        // carries from its own signature: the value is typed with it here, so a position the
+        // lambda is handed to fills the position's open clause from the value at the call's
+        // binding instead of waiting for the body's measurement. The summary is the checker's
+        // answer; this build keeps its own shape and only reads the clause. The type has to be
+        // open for that reading to be the one the position left to the value -- a clause written
+        // on the position stands -- and the recorded set has to be concrete and name no class the
+        // clause language has no word for. A closure's captures are the body's, not the summary's:
+        // once the body is built, `buildFuncBody` adds the captures the measurement found to this
+        // set, which is otherwise the reading the value keeps.
+        if (const GCT::TypedTree::TypedNode *record = typedRecordOf(gct);
+            record != nullptr && record->type != nullptr &&
+            record->type->code() == TypeCode::Function) {
+            const auto *stated = tt::as_ptr<FunctionType>(record->type);
+            if (stated != nullptr && stated->withTypesCount() == funcType->withTypesCount() &&
+                stated->normTypesCount() == funcType->normTypesCount() &&
+                stated->resources().mode == camel::core::sem::ResourceSignature::Mode::Concrete &&
+                stated->resources().anyOf.empty()) {
+                if (FunctionType *closed =
+                        camel::compile::typecheck::checker_helpers::functionTypeWithResources(
+                            funcType,
+                            stated->resources())) {
+                    funcType      = closed;
+                    summaryClosed = true;
+                }
+            }
+        }
+    }
     rejectRedeclaredFunction(name, funcType, gct, true);
     rejectOperatorConflict(name, funcType, gct);
     compile_graph_ptr_t graph = enterScope(funcType, name, parameterPortOrigins(context_, gct));
+    if (summaryClosed) {
+        summaryClosedGraphs_.insert(graph.get());
+    }
     // A `try` block's body is its own fault boundary (design principles 3.6): what its graph does
     // with a fault that reaches its exit is written on the graph itself -- the faults that arise in
     // it become error values -- so a reader of the graph (a scheduler, a pass that must not weld
@@ -2314,6 +2350,24 @@ void Builder::buildFuncBody(
                 graph->setResources(published);
             }
             effects().measuredThroughOpenCallee() = false;
+        }
+        if (summaryClosedGraphs_.contains(graph.get()) && graph->funcType() != nullptr) {
+            // The checker's summary typed this lambda while its body was being built, and it stays
+            // the value's reading: the summary is the one walk of the body's calls, while the
+            // measurement here is the second, coarser one that is open wherever a callee's body is
+            // still open or a callback value carries captures. What the summary cannot state is the
+            // closure's captures -- the body's accesses through the values the function around it
+            // holds -- so those are taken from the measurement, in this graph's own capture
+            // numbering, which is the one the value is built with.
+            const runtime::ResourceOwner owner = resourceOwner();
+            const camel::core::sem::ResourceSignature measured =
+                runtime::bodySignature(owner, graph->view());
+            effects().measuredThroughOpenCallee()     = false;
+            camel::core::sem::ResourceSignature typed = graph->funcType()->resources();
+            if (typed.captures != measured.captures) {
+                typed.captures = measured.captures;
+                graph->setResources(typed);
+            }
         }
         // A repetition's delivered stream carries what its space, body and condition reach. It is
         // filled as soon as the repetition is built, so a consumer in the same body reads those
