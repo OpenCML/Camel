@@ -3588,7 +3588,7 @@ export function slotPriority(entry) {
 /**
  * The word a binary names its build by in `--version`: `(Build …)`, `(Debug …)` or `(Profile …)`,
  * `null` when the line names none. The word is the compile-time switch that decides whether the
- * build carries the run-time diagnostics (`src/kernel/include/camel/profile/build_mode.h`), so it is
+ * build carries the run-time diagnostics (`src/kernel/include/camel/core/build_mode.h`), so it is
  * the binary's own answer about what it can print. A probe that gets no answer is not an answer.
  */
 export function buildWordOfVersion(text) {

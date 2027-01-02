@@ -29,12 +29,12 @@
 
 #pragma once
 
+#include "camel/core/build_mode.h"
 #include "camel/core/context/frame.h"
 #include "camel/core/rtdata.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/execute/fault_inputs.h"
-#include "camel/profile/build_mode.h"
 #include "camel/profile/counters.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/formal_slot.h"
@@ -86,7 +86,7 @@ namespace camel::execute {
 /// (design principles 10.3), so a normal run prints nothing new and nothing outside the command
 /// line turns the print on.
 ///
-/// The counting is compiled in only by the profile build (`camel/profile/build_mode.h`): every
+/// The counting is compiled in only by the profile build (`camel/core/build_mode.h`): every
 /// addition stands in `if constexpr (camel::profile::kProfile)`, and a Release build discards the
 /// branch and, with it, every reference to the per-thread records -- so a normal build carries no
 /// counter and no instruction for one. Asking a build that has none for the counts says so, on the

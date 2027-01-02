@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "camel/core/build_mode.h"
 #include "camel/core/context/context_fwd.h"
 #include "camel/core/context/frame.h"
 #include "camel/core/error/runtime.h"
@@ -13,7 +14,6 @@
 #include "camel/execute/limits.h"
 #include "camel/execute/node_dispatch.h"
 #include "camel/execute/pass/runtime_sched.h"
-#include "camel/profile/build_mode.h"
 #include "camel/profile/counters.h"
 #include "camel/runtime/freed_graph_watch.h"
 

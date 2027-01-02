@@ -114,7 +114,7 @@ if (!fs.existsSync(bin)) {
 // The allocation reading: the counters the run-time keeps, read from the report `std::profile` writes
 // when the run ends. The report's `allocations` object counts what the Camel allocators served -- an
 // object from the collected heap, an object from the permanent space, and the payload of a data block
-// (`src/kernel/include/camel/profile/allocation.h`) -- and those counts are properties of the program
+// (`src/kernel/include/camel/core/profile_hooks.h`) -- and those counts are properties of the program
 // and the build, not of the machine, which is why they are the criterion a value-representation change
 // is judged by. `json=` puts the report in a file, which is the form read here: the text report prints
 // per-operator rows, and a total summed from rows would be a second reading of the same thing.

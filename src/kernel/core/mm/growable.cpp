@@ -7,7 +7,7 @@
 
 #include "camel/core/mm/alloc/growable.h"
 
-#include "camel/profile/allocation.h"
+#include "camel/core/profile_hooks.h"
 
 #include <algorithm>
 #include <format>

@@ -20,7 +20,7 @@
 
 #include "build_stamp.h"
 #include "cache_options.h"
-#include "camel/profile/build_mode.h"
+#include "camel/core/build_mode.h"
 #include "command/dispatcher.h"
 #include "repl.h"
 #include "state.h"
