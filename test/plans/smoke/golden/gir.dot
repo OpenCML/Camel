@@ -53,6 +53,7 @@ digraph GraphIR {
         N0E -> N0F [label="SYNC", type="SYNC"];
         N0B -> N10 [label="0|0", type="NORM"];
         N0F -> N10 [label="SYNC", type="SYNC"];
+        N0F -> N11 [label="SYNC", type="SYNC"];
         N10 -> N11 [label="SYNC", type="SYNC"];
         N11 -> N12 [label="0|0", type="NORM"];
         N0F -> N12 [label="0|1", type="NORM"];
