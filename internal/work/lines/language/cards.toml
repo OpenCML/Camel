@@ -61,11 +61,6 @@ do = "1478 回顾小改：holdsPlacement 对每个函数都走函数体、嵌套
 done = "两表都空时 holdsPlacement 不遍历（零成本）；行为不变；点名四后端（-Backends all）+`-Changed` NEW 0；R29/30；guards/AST/traces；树净/merge-tree。"
 
 [[card]]
-id = "C-1216-1529"
-do = "字符级 Transformer 余下四件：① take(m.emb,window) 仍拒而单用已通，查差别补规则或走法；② 数组下标（m.w[0]/idx_arr）求导规则；③ 常量张量与 like 族按 T 定型（full::<T> 等），签名已过决策者；④ 端口个数潜在问题前三件通后复现，在就修、不在注明。规则补在求导规则库、不按名特判。"
-done = "c3 训练四后端跑完、损失降、对 PyTorch 误差内一致；拒绝类只留该拒者；③ full::<T>(shape,value:T)、zeros_like/ones_like 随输入、转置/批处理规则、靠 float 调用、整数叶子零用切空间类型、签名页重生成；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
-
-[[card]]
 id = "C-1216-1540"
 do = "@、matmul、linear 签名声明 f64 但实现只 f32：补 f64 前向与求导（四后端）；最小例入现有计划。"
 done = "f64 前向+求导四后端绿；最小例入现有计划；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
