@@ -1612,3 +1612,10 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **1531（grad-slow）**：`holdsAFunction`/`holdsADifferentiable` 合 `holdsInType(谓词 + std::unordered_set<const Type*> 已访)`、无深度上限；写后节点记录五条（只挂 `set_index`/`set_field` 新节点、读只取自身节点记录、成员用 `liftedValueOf`、多次写各记、无记录基不记）；三新例红证：递归枚举 rc=139 SIGSEGV、数组写 `jvp_of_f` node 19 arity mismatch、结构体字段写 node 20；枝换底 `b05337e5b0` 上 `eba0ccb704`+`e4df203246`，`-Changed` 重取中。同族清单已查（tangent_space 归 1538；collectionKeyProblem 归 1545；其余安全）。
 - **新卡 `C-1216-1545`（defects）**：递归类型作 Map 键 `collectionKeyProblem`（`src/kernel/core/type/collection.cpp:32`）沿成员递归无已访集合 → SIGSEGV（探针 k1）；修带已访集合、查同族；不属 1531。
 - **车道**：**1527 → tools-cleanup**（1513 复量 5 计划后绑；注意 1513 曾占 tools 常驻线名额，seat 强制通过换绑）；**1544 → lane-refcount-c1b**（先 1544 后 1545）；1537+1539 → fact-query；graph-fuse 1410 交回后 → 1542→1540→1543；1544/1545 的最小例向 grad-slow 要。**ghost `92f856d1`（C-1216-1449 死绑定、无会话无树）已解绑腾出 dev 名额；队伍 16 人上限到顶，不再新增车道。**
+
+## 2027-01-02T16:05+08:00 批 42 落、批 43 起；1531 进批 43；1533② 等 1491②
+- **批 41 落 `b05337e5b0`**（1439-2）；**批 42 落 `19d320bb61`**（两步 `a1c8c1f217`=1491① `2a74d79808`、`19d320bb61`=1465 `c45b45b25b`；builds 1×102.8s、moved 9428→9431 +3）；**1517 被跳**（lane 表枝名写成 …-dependent-record，真枝 `lane/C-1216-1517@3e889d105d`）→ 批 43 重钉。
+- **批 43 起（15:05）**：1517 `3e889d105d` + 1498 `37d055e7f8` + 1531 `e4df203246`（三枝对尖 `a50077c0b7` merge-tree 全 rc0）。
+- **1531 交回**（grad-slow）：`e4df203246`（底 b053，2 笔，6 文件 +249/−40；src +116/−40 净 +76）；`-Changed` 1509=1488/1、NEW 0、唯一红 transpose_loop（旧）；3 新例四后端 12/12；AST 6908(+3)、slow ast_record 1/1；R29 无、R30、D-86 齐；同族清单（1538 tangent_space、1545 collection、其余无环）。**下一件 1529③（先报落地方式）**。
+- **1491 第二笔文件清单**（fmt→stream）：`typecheck/{type_checker.cpp, overload_resolver.cpp, effect_summary.h, body_reader.h, generic_function_value.h, rule_side.h}` + `gir/{builder_generics.cpp, builder.h}`；不碰 `rule_match_table.cpp`、不碰 `builder_generics.cpp:1326`、不加新 `ResolutionRecord` 键。**裁：1533② 等 1491② 落点后做**（同 builder_generics/builder.h）；1533① 先单独交。
+- **1385 未解锁**（等 1491②；D-161），reds-448 留 850（850 枝对现尖 merge-tree 冲 `operator_call.h`，需修红+rebase）。**444 已令 seat-2 起。**
