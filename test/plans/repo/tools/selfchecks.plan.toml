@@ -941,6 +941,16 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 180000
 
 [[tests]]
+name = "selfchecks.test_temp_dir"
+desc = "What a test leaves in the system temporary directory is removed with the test, passed or failed, and a run removes the temporary roots of runs whose process is gone. On Windows, which keeps its own temporary directory, there is nothing to read."
+tier = "slow"
+case = "../../../../test/tools/test-temp-dir.test.mjs"
+expect_exit = 0
+expect_stdout_contains = ["test-temp-dir: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
 name = "selfchecks.golden_scope"
 desc = "Re-recording goldens with `--entry` rewrites only the selected entries' goldens and leaves the others' bytes alone; a plan-qualified name and a wildcard select the same way; with no selection every entry of the plan is rewritten; an entry that names nothing refuses the run and changes nothing."
 tier = "slow"

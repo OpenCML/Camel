@@ -1159,6 +1159,37 @@ const COLORS = {
 const TEST_SCRATCH_ROOT = runnerOutputPath(SCRATCH_DIR, REPO_ROOT)
 const TEST_SCRATCH_RUN = path.join(TEST_SCRATCH_ROOT, `run-${process.pid}`)
 
+// The system temporary directory of every test, on a POSIX host: `<temp>/camel-test-<pid>/<n>`, given to
+// the child as TMPDIR and removed with the test's scratch directory, so a program that leaves its
+// temporary files behind leaves them nowhere. It is outside the checkout because a test may ask for a
+// directory that is in no repository. Windows keeps its own: the lock that serializes the cases of a
+// card stands in that directory there (gpu-case-lock.mjs), and a nested runner has to find it.
+const TEST_TEMP_PREFIX = 'camel-test-'
+const TEST_TEMP_RUN = process.platform === 'win32' ? null : path.join(os.tmpdir(), `${TEST_TEMP_PREFIX}${process.pid}`)
+const testTempDirs = new Map()
+let testTempCount = 0
+
+/** What a test's child starts with so that its temporary files land in the test's own directory. */
+function tempEnv(scratch) {
+    const temp = testTempDirs.get(scratch)
+    return temp === undefined ? {} : { TMPDIR: temp }
+}
+
+/** Removes the temporary roots of runs whose process is gone: a run that was killed cleans nothing. */
+function removeDeadTempRoots() {
+    if (TEST_TEMP_RUN === null) return
+    for (const name of fs.readdirSync(os.tmpdir())) {
+        const owner = name.startsWith(TEST_TEMP_PREFIX) ? Number(name.slice(TEST_TEMP_PREFIX.length)) : NaN
+        if (!Number.isInteger(owner) || owner <= 0) continue
+        try {
+            if (owner !== process.pid) process.kill(owner, 0)
+        } catch (error) {
+            // EPERM is a live process of another user, whose directory is not ours to remove.
+            if (error.code === 'ESRCH') fs.rmSync(path.join(os.tmpdir(), name), { recursive: true, force: true })
+        }
+    }
+}
+
 function timestamp() {
     const now = new Date()
     const pad = (n) => String(n).padStart(2, '0')
@@ -3569,7 +3600,7 @@ async function selectCudaDeviceFor(test, { excludeOrdinal = null } = {}) {
  * make a different build.
  */
 export function preconditionEnv(options, scratch, base = process.env) {
-    return { ...base, CAMEL_TEST_TMPDIR: scratch, CAMEL_HOME: camelInstall(options) }
+    return { ...base, ...tempEnv(scratch), CAMEL_TEST_TMPDIR: scratch, CAMEL_HOME: camelInstall(options) }
 }
 
 /**
@@ -3880,7 +3911,21 @@ function createTestScratchDir(test) {
         dir = path.join(TEST_SCRATCH_RUN, planBase, `${base}-${suffix}`)
     }
     ensureDir(dir)
+    if (TEST_TEMP_RUN !== null) {
+        const temp = path.join(TEST_TEMP_RUN, String(++testTempCount))
+        ensureDir(temp)
+        testTempDirs.set(dir, temp)
+    }
     return dir
+}
+
+/** Removes a test's scratch directory and the temporary directory that goes with it. */
+function removeTestScratchDir(dir) {
+    fs.rmSync(dir, { recursive: true, force: true })
+    const temp = testTempDirs.get(dir)
+    if (temp === undefined) return
+    testTempDirs.delete(dir)
+    fs.rmSync(temp, { recursive: true, force: true })
 }
 
 function snapshotCompare(actual, expected, mode) {
@@ -4121,7 +4166,7 @@ async function runVerification(test, result) {
 
     const proc = await runProcess(process.execPath, [scriptPath, payloadPath], {
         cwd: REPO_ROOT,
-        env: process.env,
+        env: { ...process.env, ...tempEnv(result.testTmp) },
         timeoutMs: (test.verify_timeout_ms || 5000) * TIMEOUT_SCALE,
         marks,
     })
@@ -4863,6 +4908,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     }
     const env = { ...process.env }
     env.CAMEL_TEST_TMPDIR = scratch
+    Object.assign(env, tempEnv(scratch))
     // Before the test's own `envs`: a value the test writes for itself wins over the default.
     if (pythonEntryPoints(test).tool) hideCudaDevicesFrom(env, test)
     // The card this test was chosen to run on, when it did not name one: before its own `envs`, so
@@ -7889,7 +7935,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
                         // its state. The first attempt's output is replaced below by the second's;
                         // the OOM line in the run's output and this record name what was tried.
                         if (scratch) {
-                            fs.rmSync(scratch, { recursive: true, force: true })
+                            removeTestScratchDir(scratch)
                         }
                         scratch = createTestScratchDir(entry.test)
                         clock.scratchAt = performance.now()
@@ -8059,7 +8105,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
                     // test passed or failed. The run root stays on failure (main prints it).
                     const removeStarted = performance.now()
                     if (scratch) {
-                        fs.rmSync(scratch, { recursive: true, force: true })
+                        removeTestScratchDir(scratch)
                     }
                     clock.removeAt = performance.now()
                     clock.removeMs = clock.removeAt - removeStarted
@@ -8322,7 +8368,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
         // attempt that decided it, not the one that timed out.
         completed.set(`${plan.id}/${test.name}`, result)
         completed.set(test.name, result)
-        fs.rmSync(scratch, { recursive: true, force: true })
+        removeTestScratchDir(scratch)
     }
     for (const wave of rerunWaves) {
         const beside = wave.filter((entry) => !isSerial(entry.plan, entry.test))
@@ -8749,6 +8795,11 @@ async function main() {
     // The run owns tmp/test/run-<pid>: a root left by an earlier process with this pid (the pid
     // was reused) must not be read as this run's files.
     fs.rmSync(TEST_SCRATCH_RUN, { recursive: true, force: true })
+    if (TEST_TEMP_RUN !== null) {
+        removeDeadTempRoots()
+        fs.rmSync(TEST_TEMP_RUN, { recursive: true, force: true })
+        process.once('exit', () => fs.rmSync(TEST_TEMP_RUN, { recursive: true, force: true }))
+    }
     // What the tree was before the first test, and a watcher that records when a path appears
     // beside the tests that were running at that moment. Both are read here and judged after the
     // last test: the question is what *this run* left, so the reading has to bracket it
