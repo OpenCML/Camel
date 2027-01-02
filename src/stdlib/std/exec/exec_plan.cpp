@@ -3712,8 +3712,15 @@ void planRefRows(
     plan.refGiveBacks.clear();
     plan.refEntryFormalGiveBacks.clear();
 
-    // The rows, in topo order so that the table is a function of the graph and nothing else.
-    std::vector<std::vector<ExecPlan::RefGiveBack>> rows(count);
+    // The rows, in topo order so that the table is a function of the graph and nothing else. A
+    // give-back row is laid out with one question only the planner asks: whether it is the last row
+    // of a kept arm result of a tail branch. That question decides whether the row returns the
+    // slot's base, and no back end reads it, so it stays beside the plan's row and not in it.
+    struct PlannedGiveBack {
+        ExecPlan::RefGiveBack row;
+        bool keptRelease = false;
+    };
+    std::vector<std::vector<PlannedGiveBack>> rows(count);
     struct HoldRow {
         gc_node_ref_t value;
         uint32_t count;
@@ -3842,7 +3849,7 @@ void planRefRows(
                 lastGiveAt    = at;
                 lastGiveIndex = rows[at].size();
             }
-            rows[at].push_back(row);
+            rows[at].push_back(PlannedGiveBack{.row = row});
         };
         for (const uint32_t usePosition : usePositions) {
             if (auto hand = remainingHandoffs.find(usePosition);
@@ -3923,23 +3930,24 @@ void planRefRows(
         // leaves its reference in the slot for the caller; none of its rows may clear it.
         if (baseMode == BaseMode::Give) {
             if (lastGiveAt != SIZE_MAX) {
-                rows[lastGiveAt][lastGiveIndex].releasesSlot = true;
+                rows[lastGiveAt][lastGiveIndex].row.releasesSlot = true;
             }
         } else if (baseMode == BaseMode::KeptRelease) {
             // An arm result the tail PICK may hand on: its last use empties the arm slot. The row
             // still gives back the use it counts (not the base), and the slot's emptied hold and
             // any prefetched copies left for the unselected arm come back with it. The chosen
             // arm's result reference is copied to the PICK's slot at the merge before this row
-            // runs, so the caller takes the one reference over from there.
+            // runs, so the caller takes the one reference over from there. The planner's own mark
+            // says this row returns no base; the plan's row only says it releases the slot.
             if (lastGiveAt != SIZE_MAX) {
-                rows[lastGiveAt][lastGiveIndex].releasesSlot = true;
-                rows[lastGiveAt][lastGiveIndex].keptRelease  = true;
+                rows[lastGiveAt][lastGiveIndex].row.releasesSlot = true;
+                rows[lastGiveAt][lastGiveIndex].keptRelease      = true;
             }
         } else if (baseMode == BaseMode::Handoff) {
             handoffRows[lastHandoffAt][lastHandoffIndex].releasesSlot = true;
             handoffRows[lastHandoffAt][lastHandoffIndex].returnsBase  = produced || incomingFormal;
         } else if (baseMode == BaseMode::Synthetic) {
-            rows[lastGiveAt][lastGiveIndex].releasesSlot = true;
+            rows[lastGiveAt][lastGiveIndex].row.releasesSlot = true;
         }
         // The holds the plan takes, beyond the reference a value is born with: one for each
         // reference it gives back or hands off, less that own reference, and one more when the
@@ -4032,10 +4040,17 @@ void planRefRows(
             HandoffRow{.value = external.value, .returnsBase = false, .releasesSlot = false});
     }
     plan.refGiveBackAt.assign(count, 0);
+    // The planner's mark for each give-back, in the order the plan's rows are laid out: the plan's
+    // row says a kept arm result releases its slot, and this says the row is that kept arm result
+    // and so returns no base. Only the entry-to-action step below reads it.
+    std::vector<uint8_t> keptGiveBack;
+    keptGiveBack.reserve(rows.size());
     for (size_t idx = 0; idx < count; ++idx) {
         plan.refGiveBackOffsets[idx] = static_cast<uint32_t>(plan.refGiveBacks.size());
-        for (const ExecPlan::RefGiveBack &row : rows[idx]) {
+        for (const PlannedGiveBack &planned : rows[idx]) {
+            const ExecPlan::RefGiveBack &row = planned.row;
             plan.refGiveBacks.push_back(row);
+            keptGiveBack.push_back(planned.keptRelease ? 1 : 0);
             // The same schedule as a per-position count: what an instruction emitted at this
             // position would do -- the holds taken are the table's copies, these are the
             // give-backs.
@@ -4046,7 +4061,10 @@ void planRefRows(
 
     // The same schedule as the entries a back end reads, one row per thing to do. The holds are the
     // references beyond a value's own that the position takes, the give-backs the rows just laid
-    // out, in the same order at the same positions.
+    // out, in the same order at the same positions. The planner's mark for each entry stays beside
+    // the entries here, aligned with them: it is not one of the plan's columns.
+    std::vector<uint8_t> keptEntry;
+    keptEntry.reserve(plan.refEntries.size() + plan.refEntryFormalGiveBacks.size());
     plan.refEntryOffsets[0] = 0;
     for (size_t idx = 0; idx < count; ++idx) {
         for (const HoldRow &hold : holds[idx]) {
@@ -4056,6 +4074,7 @@ void planRefRows(
                     .value   = hold.value,
                     .count   = hold.count,
                     .preCall = hold.preCall});
+            keptEntry.push_back(0);
         }
         for (const HandoffRow &row : handoffRows[idx]) {
             plan.refEntries.push_back(
@@ -4066,7 +4085,9 @@ void planRefRows(
                     .releasesSlot = row.releasesSlot,
                     .preCall      = true,
                     .returnsBase  = row.returnsBase});
+            keptEntry.push_back(0);
         }
+        size_t giveBack = plan.refGiveBackOffsets[idx];
         for (const ExecPlan::RefGiveBack &row : plan.refGiveBacksAt(idx)) {
             // A zero-use formal's give-back is its entry row: it runs with the other entry rows
             // when the frame arrives, not again when the walk passes the port.
@@ -4079,8 +4100,8 @@ void planRefRows(
                     .value        = row.value,
                     .count        = row.count,
                     .releasesSlot = row.releasesSlot,
-                    .keptRelease  = row.keptRelease,
                     .preCall      = incomingEntry});
+            keptEntry.push_back(keptGiveBack[giveBack++]);
         }
         plan.refEntryOffsets[idx + 1] = static_cast<uint32_t>(plan.refEntries.size());
     }
@@ -4095,6 +4116,7 @@ void planRefRows(
                 .count        = action.count,
                 .releasesSlot = true,
                 .preCall      = true});
+        keptEntry.push_back(0);
     }
 
     // The same rows with the plan-side questions already answered: which slot a row reads, whether
@@ -4113,7 +4135,10 @@ void planRefRows(
                plan.refProducedAt[position] != 0;
     };
     for (size_t idx = 0; idx < count; ++idx) {
+        size_t entryIndex = plan.refEntryOffsets[idx];
         for (const ExecPlan::RefEntry &entry : plan.refEntriesAt(idx)) {
+            // The entry's own planner mark, read before any `continue` so that it stays aligned.
+            const bool keptReleaseRow = keptEntry[entryIndex++] != 0;
             if (!rowsOfValueAreExecuted(plan, entry.value)) {
                 continue;
             }
@@ -4151,7 +4176,7 @@ void planRefRows(
                     .usesProduced = usesProduced,
                     .releasesSlot = entry.releasesSlot,
                     .returnsBase =
-                        staticHandoff ? false : (entry.keptRelease ? false : returnsBaseFor(entry)),
+                        staticHandoff ? false : (keptReleaseRow ? false : returnsBaseFor(entry)),
                     .preCall    = entry.preCall,
                     .fromStatic = fromStatic,
                     .value      = entry.value});
@@ -4527,11 +4552,11 @@ void planRefRows(
                         }
                         if (readAfterSelection) {
                             // The chosen path still reads the value, so its slot stays for those
-                            // reads. For an arm's own kept result the last row empties the arm slot
-                            // and returns any copy its unselected arm would have consumed
-                            // (`keptRelease`); returning the one kept reference here stops it from
-                            // outliving that row. A carried value that is not the arm's result has
-                            // no such row and keeps its slot for the read as before.
+                            // reads. For an arm's own kept result the last give-back empties the
+                            // arm slot and returns any copy its unselected arm would have consumed;
+                            // returning the one kept reference here stops it from outliving that
+                            // row. A carried value that is not the arm's result has no such row and
+                            // keeps its slot for the read as before.
                             if (tailArmResult[value] != 0) {
                                 addAction(value, 1, false);
                             }
