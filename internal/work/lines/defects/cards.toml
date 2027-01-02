@@ -216,3 +216,8 @@ done = "两例四后端绿；首红笔与修法写明；点名计划四后端；
 id = "C-1216-1499"
 do = "批三十二后新红（1478 的 -Changed 暴露；440 全后端读过且绿）：36 例 FastVM 崩/红——gotovm.cpp:1215 afterEnd != 0（fvm/jit/prl SIGABRT、nvm 过）与 startLoopState SIGSEGV；首红最可能 1485（闭包预编译 hosted/handoff/reachable）。定首红、修或倒回。"
 done = "36 例回绿（或倒回 1485）；首红笔与修法写明；点名四后端；-Changed NEW 0；guards/AST/traces；R29/R30；树净/merge-tree；进批。"
+
+[[card]]
+id = "C-1216-1500"
+do = "1431 重交（含 1487、1497 并入）：① 记录 freelyArranged 接回事实层；② 映像持有编译时计划、循环位置写进指令或由映像计划算，不拿当前计划减；③ 执行计划是否依赖被调可换序写明理由、不因环境表换代整份重造；④ 冷编与计划次数读数（478c，2% 线）；⑤ 点名 fvm/jit/prl 流与循环计划 + module_cache 族。"
+done = "36 新红+1497 两条（含 ONNX 两例）回绿；冷编与计划次数 ≤2%；点名计划四后端、-Changed NEW 0、guards/AST/traces、R29/R30、树净/merge-tree；1409 据此换底。"
