@@ -617,11 +617,13 @@ cleanup_tmp() {
     return 0
 }
 
-# A category's entry can have a size record beside it (the readings archive writes one per run; a slot
-# label or a tmp snapshot gets one the first time this tool counts it). A missing record is measured
+# A readings directory or a slot label can have a size record beside it (the readings archive writes
+# one per run; a slot label gets one the first time this tool counts it). A missing record is measured
 # once and written, so later reads add the small records and never walk the trees again -- EXCEPT for
 # a legacy `.keep` copy and an old whole-run pack (no `packed=1` mark), which are read-only: measured
-# now with du -sk and left without any record beside them.
+# now with du -sk and left without any record beside them, and the `.tmp` items and cold links, which
+# are always measured because a run fills a temporary item after any record beside it was taken and
+# moving it does not refresh that record.
 # Read one item's size record into SIDECAR_SIZE_KIB without a subshell. The usage loops read
 # thousands of records; a command substitution per item costs minutes on the build host.
 sidecar_read() {
@@ -677,10 +679,14 @@ sidecar_pack_read() {
 #
 # What is a symbolic link is not on the home disk: a reading pack or run temporary item moved to the
 # mechanical cold store is a link here and its bytes are there. Those entries are counted in their
-# own `cold_MB`, by their size record when one is beside them and otherwise by du -skL (following the
-# link); they are NOT counted in readings_MB or tmp_MB, and this loop never writes a record beside a
-# link. The numbers therefore still say how much the home disk holds, and the band still sees how
-# much the cold store holds.
+# own `cold_MB`, measured with du -skL (following the link); they are NOT counted in readings_MB or
+# tmp_MB, and this loop never writes a record beside a link. A record beside a link is not trusted
+# here: a run temporary item's record was written before the item was complete, moving it does not
+# refresh the record, and a cold pack is one file whose size du gives directly.
+# The `.tmp` items that are still here are measured with du -sk for the same reason: a run fills a
+# temporary item after any record beside it would have been taken. Their records are not read.
+# The numbers therefore still say how much the home disk holds, and the band still sees how much the
+# cold store holds.
 # The output is one line of key=MiB pairs, which the oversight band reads.
 usage() {
     local workroot="${1:-$HOME/camel-work}" root out p name size retained_kib=0 readings_kib=0 labels_kib=0 tmp_kib=0 cold_kib=0 free_mb
@@ -718,13 +724,12 @@ usage() {
             readings_kib=$((readings_kib + size))
         done < <(find "$workroot/.readings" -mindepth 1 -maxdepth 1 -type f -name '*.tar.gz' ! -name '.*' -print0 2>/dev/null)
         # A pack moved to the cold store is a symlink here: its bytes are on the mechanical disk. It
-        # counts in cold_kib, through its record when there is one and otherwise with du -skL; it is
-        # not counted in readings_kib. Nothing is written beside a link.
+        # counts in cold_kib, measured with du -skL; its record is not trusted here, because moving a
+        # pack keeps the old record beside the link and the pack is one file du can size directly. It
+        # is not counted in readings_kib. Nothing is written beside a link.
         while IFS= read -r -d '' p; do
-            if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else
-                size=$(du -skL -- "$p" 2>/dev/null | awk '{print $1}')
-                case "$size" in ''|*[!0-9]*) size=0;; esac
-            fi
+            size=$(du -skL -- "$p" 2>/dev/null | awk '{print $1}')
+            case "$size" in ''|*[!0-9]*) size=0;; esac
             cold_kib=$((cold_kib + size))
         done < <(find "$workroot/.readings" -mindepth 1 -maxdepth 1 -type l -name '*.tar.gz' ! -name '.*' -print0 2>/dev/null)
     fi
@@ -745,14 +750,17 @@ usage() {
             case "$name" in *.size) continue;; esac
             if [ -L "$p" ]; then
                 # A run temporary item moved to the cold store: counted in cold_kib, not in tmp_kib.
-                if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else
-                    size=$(du -skL -- "$p" 2>/dev/null | awk '{print $1}')
-                    case "$size" in ''|*[!0-9]*) size=0;; esac
-                fi
+                # Its record is not read: it was written before the run filled the item and moving it
+                # does not refresh it, so the link is measured now.
+                size=$(du -skL -- "$p" 2>/dev/null | awk '{print $1}')
+                case "$size" in ''|*[!0-9]*) size=0;; esac
                 cold_kib=$((cold_kib + size))
                 continue
             fi
-            if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else size=$(sidecar_size_kib "$p"); fi
+            # A run temporary item still here: measured now, not through a record written before the
+            # run finished filling it.
+            size=$(du -sk -- "$p" 2>/dev/null | awk '{print $1}')
+            case "$size" in ''|*[!0-9]*) size=0;; esac
             tmp_kib=$((tmp_kib + size))
         done
     fi
@@ -1167,6 +1175,31 @@ st_usage_counts_packs() {
     [ "$ok" = 1 ]
 }
 
+# A run temporary item's record is written before the run fills it, and moving the item to the cold
+# store does not refresh the record beside the link. An old pack can likewise keep a record that no
+# longer matches the file. tmp_MB and cold_MB must measure both now, not read those records.
+st_usage_measures_stale_items() {
+    local base out cold tmp exp_tmp exp_cold ok=0
+    base=$(mktemp -d "$st_dir/usage-stale.XXXXXX") || return 1
+    mkdir -p "$base/work/.tmp/stale-dir" "$base/cold/tmp/stale-link" "$base/cold/readings" "$base/work/.readings" || return 1
+    head -c 524288 /dev/zero > "$base/work/.tmp/stale-dir/blob" || return 1
+    printf '4\t1700000000\n' > "$base/work/.tmp/stale-dir.size"
+    head -c 2097152 /dev/zero > "$base/cold/tmp/stale-link/blob" || return 1
+    ln -s "$base/cold/tmp/stale-link" "$base/work/.tmp/stale-link" || return 1
+    printf '4\t1700000000\n' > "$base/work/.tmp/stale-link.size"
+    head -c 262144 /dev/zero > "$base/cold/readings/20261201_010109_1_jjjj.tar.gz" || return 1
+    ln -s "$base/cold/readings/20261201_010109_1_jjjj.tar.gz" "$base/work/.readings/20261201_010109_1_jjjj.tar.gz" || return 1
+    printf '4\t1700000000\tpacked=1\n' > "$base/work/.readings/20261201_010109_1_jjjj.tar.gz.size"
+    out=$(CAMEL_SLOT_DIR="$st_dir" bash "$0" usage "$base/work" 2>/dev/null)
+    cold=$(printf '%s\n' "$out" | sed -n 's/.*cold_MB=\([0-9][0-9]*\).*/\1/p')
+    tmp=$(printf '%s\n' "$out" | sed -n 's/.*tmp_MB=\([0-9][0-9]*\).*/\1/p')
+    exp_tmp=$(( ($(du -sk -- "$base/work/.tmp/stale-dir" | awk '{print $1}') + 1023) / 1024 ))
+    exp_cold=$(( ($(du -skL -- "$base/work/.tmp/stale-link" | awk '{print $1}') \
+        + $(du -skL -- "$base/work/.readings/20261201_010109_1_jjjj.tar.gz" | awk '{print $1}') + 1023) / 1024 ))
+    if [ "$tmp" = "$exp_tmp" ] && [ "$cold" = "$exp_cold" ] && [ "$exp_tmp" -gt 0 ] && [ "$exp_cold" -gt 0 ]; then ok=1; fi
+    [ "$ok" = 1 ]
+}
+
 st_stale_record_enforce() {
     local old base src p ok=0
     old="$st_dir"
@@ -1442,6 +1475,7 @@ self_test() {
     st_check "a retained install of a key is replaced by the next one of that key" st_with_slots st_retain_replaces
     st_check "usage measures an install replaced without its record, not a stale file beside it" st_stale_record_usage
     st_check "usage counts a marked pack through its record and an old pack or keep copy measured now, writing nothing beside them" st_usage_counts_packs
+    st_check "usage measures .tmp items and cold links instead of reading a stale record beside them" st_usage_measures_stale_items
     st_check "the cap measures an install replaced without its record, not a stale file beside it" st_stale_record_enforce
     st_check "keeping an install neither waits for a reading of the earlier one nor takes it away" st_with_slots st_retain_beside_reader
     st_check "the cleanup removes an old key's copy and spares a held one and a recent one" st_with_slots st_clean_spares_held
