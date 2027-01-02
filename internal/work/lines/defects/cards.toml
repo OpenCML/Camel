@@ -237,11 +237,6 @@ do = "递归结构体切空间无限递归：tangent_space.cpp 的 hasPartialTan
 done = "r3 与递归枚举例四后端（算对或点名拒）；同族沿字段递归函数清单（停/无限递归）；一处遍历带已访集合、无深度上限；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
 
 [[card]]
-id = "C-1216-1544"
-do = "jvp 写后读走通用路崩：数组/结构体在函数内写后读（动态下标/非已知聚合，或未走 1531 写后记录时）→ PassInternalError: Runtime indirect call norm-arity mismatch（caller 2 args、target 1 port）；写最小例；修通用路或按名拒；与 1531 写后记录分开。"
-done = "最小例入现有计划、先证红；修或按名拒单列依据；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
-
-[[card]]
 id = "C-1216-1545"
 do = "递归类型作 Map 键（collectionKeyProblem，src/kernel/core/type/collection.cpp:32）沿成员递归无已访集合 → SIGSEGV（探针 k1）；修：带已访类型集合（或按名拒）、不加深度上限；查同族沿字段递归的 Map/集合键函数并列表。"
 done = "k1 修后绿；同族函数清单（停/无限递归）；一处遍历带已访集合；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"

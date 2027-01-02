@@ -476,3 +476,10 @@
 - **下一步**：② 按裁等 1491② 落点；落点后给 fmt+我精确文件/记录/行段再动（`builder_generics.cpp` `ruleCapturesOf` 1326–1700 段 + 记录写入，绝不新增/改 `ResolutionRecord` 键）。1534 / 1385 排队不变。**→ 批 45 候选**（交回发 seat-1 抄我）。
 ### 1533① 修前读数补记（stream，临时枝已删）
 - `tmp-1533-before`（= `cd9de176bb`，仅把 `ambiguous.cml` 与 plan 负例放工作树）同 plan：run `20270102_153155_34960_yc3d`，binary 15:34:26 `27fd9a4e3abc` → `[SUMMARY] total: 5, pass: 0, fail: 5`：4 个正例 exit 1（`InvalidAccessIndex: 'step'`），负例 `expected exit 1, got exit 0`（修前 `Match<r>` 静默编过并印 1，不报歧义）。两条修前红都直接测到；枝尖/四栏/merge-tree 不变。
+## 2027-01-02T17:58+08:00 关卡 C-1216-1533（8e91f493c7）：③ 落 8e91f493c7（批 46）：-Changed 7627=7597/4/26 NEW 0、4 红全 445 表；新两例 PASS；rules 224=221/0/3；② 等 1409、④ 等 1491②
+
+## 2027-01-02T17:59+08:00 C-1216-1533③ 交回（stream；`d054d4670b` 基 61a）与关
+- 枝 `lane/C-1216-1533-rule-record` 尖 `d054d4670b`（base `61a2b16517`；5 笔=①3+③2；range-diff 5 笔全 `=`；树净；mt 对 387a rc0）；旧底 fe05186644 两趟读数作废。落点 `8e91f493c7`（批 46，批内 `7d91668f4371`）。
+- 读数：`-Changed -ChangedBase 61a2b16517 -Tier fast` run `20270102_172556_22648_6zve` 320 计划 7627 例：7597 pass / 4 fail / 26 skip；**NEW 0 vs 445**；4 红全 445 表（transpose_loop_condition_reads_state、gpu_scope.placement_without_a_device、block_scheduler、block_identity）；新例 `rules.pack_second_place_on_commutative_refused`、`rules.pack_two_places_in_plain_calls_accepted`、`frontend.ast_record_changed` PASS；rules fast `20270102_162609_40884_tco8` 224=221/0/3。
+- 修 `ba3eeaa93f`：`rule_head.cpp#packSitesOf` 收集全部 spread（`RulePackSite::spreads`）、`program.cpp` 解析到全部 `operatorUris`，删 `packSiteOf`/`packSiteHeadOf`，`graph.cn.md` 3.1；AST `20270102_162911_37752_gpg5` 6909 +2；R29 无；R30 旧路删；guards 0；traces 5 笔 0 trace；doc-links 55 篇 0 断链；树净。
+- ② 等 1409（等 1500）；④ 等 1491②；1533 线余项另卡。
