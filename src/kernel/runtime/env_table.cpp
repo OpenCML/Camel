@@ -5,6 +5,7 @@
 #include "camel/core/mm.h"
 
 #include <algorithm>
+#include <atomic>
 #include <map>
 #include <new>
 #include <set>
@@ -75,8 +76,9 @@ std::string envEntryKey(const EnvEntryKey &key) {
 }
 
 EnvTable::EnvTable(
-    std::string moduleKey, std::vector<EnvEntry> entries, std::vector<std::string> encodedKeys)
-    : moduleKey_(std::move(moduleKey)), entries_(std::move(entries)),
+    std::string moduleKey, std::uint64_t envId, std::vector<EnvEntry> entries,
+    std::vector<std::string> encodedKeys)
+    : moduleKey_(std::move(moduleKey)), envId_(envId), entries_(std::move(entries)),
       encodedKeys_(std::move(encodedKeys)) {}
 
 bool EnvTable::equals(
@@ -271,11 +273,23 @@ const EnvTable *EnvTableSet::tableOwning(const GCGraph *graph) const {
     return found != graphTables_.end() ? tables_[found->second] : nullptr;
 }
 
+namespace {
+
+/// The number the next new environment gets: process-wide and never reused, so two environments
+/// never share a number even after one's tables are freed and its memory is handed out again.
+std::uint64_t nextEnvironmentNumber() {
+    static std::atomic<std::uint64_t> numbers{0};
+    return numbers.fetch_add(1, std::memory_order_relaxed) + 1;
+}
+
+} // namespace
+
 struct EnvTableSetBuilder::Impl {
     struct Module {
         std::vector<EnvEntry> entries;
         std::set<std::string> imports;
         std::unordered_set<std::string> encodedKeys;
+        std::uint64_t envId = 0;
     };
 
     std::map<std::string, Module> modules;
@@ -299,7 +313,7 @@ EnvTableSetBuilder::~EnvTableSetBuilder() = default;
 
 const std::string &EnvTableSetBuilder::error() const { return impl_->error; }
 
-void EnvTableSetBuilder::addModule(std::string moduleKey) {
+void EnvTableSetBuilder::addModule(std::string moduleKey, const EnvTable *sameEnvironment) {
     if (impl_->built || impl_->failed()) {
         return;
     }
@@ -311,7 +325,13 @@ void EnvTableSetBuilder::addModule(std::string moduleKey) {
         impl_->fail("environment table module '" + moduleKey + "' is declared twice");
         return;
     }
-    impl_->modules.emplace(std::move(moduleKey), Impl::Module{});
+    Impl::Module module;
+    module.envId = sameEnvironment != nullptr ? sameEnvironment->envId() : nextEnvironmentNumber();
+    if (module.envId == 0) {
+        impl_->fail("environment table module '" + moduleKey + "' names no environment");
+        return;
+    }
+    impl_->modules.emplace(std::move(moduleKey), std::move(module));
 }
 
 void EnvTableSetBuilder::addEntry(EnvEntryKey key, GCGraph *graph) {
@@ -434,7 +454,8 @@ EnvTableSet *EnvTableSetBuilder::build() {
         try {
             tables.emplace(
                 moduleKey,
-                new (mem) EnvTable(moduleKey, std::move(entries), std::move(encodedKeys)));
+                new (mem)
+                    EnvTable(moduleKey, module.envId, std::move(entries), std::move(encodedKeys)));
         } catch (...) {
             mm::graphSpace().freeRecorded(mem);
             freeTables();
@@ -540,7 +561,7 @@ EnvTableSet *copyEnvTableSet(const EnvTableSet &tables) {
     EnvTableSetBuilder builder;
     for (const EnvTable *table : tables.all()) {
         if (table != nullptr) {
-            builder.addModule(table->moduleKey());
+            builder.addModule(table->moduleKey(), table);
         }
     }
     for (const EnvTable *table : tables.all()) {
@@ -579,7 +600,7 @@ EnvTableSet *copyEnvTableClosure(
     }
     EnvTableSetBuilder builder;
     for (const EnvTable *table : tables) {
-        builder.addModule(table->moduleKey());
+        builder.addModule(table->moduleKey(), table);
     }
     for (const EnvTable *table : tables) {
         for (const EnvEntry &entry : table->entries()) {

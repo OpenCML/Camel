@@ -78,6 +78,15 @@
 
 namespace camel::runtime {
 
+namespace {
+
+/// The process-wide revision counter: every new graph version takes the next number, so a
+/// reader that records the latest number at one moment knows that any version made later is
+/// above it (`GCGraph::latestRevision`).
+std::atomic<std::uint64_t> graphRevisions{0};
+
+} // namespace
+
 bool ownsControlRegions(GCNodeKind kind) {
     return camel::graph::kindInfo(camel::graph::viewKindOf(kind)).ownsRegions;
 }
@@ -3213,8 +3222,7 @@ GCGraph::GCGraph(
     }
     // A new graph: a revision of its own (graph facts, facts.h). A commit that encoded it as
     // the copy of an unchanged graph replaces it (GCGraphBuildAccess::inheritRevision).
-    static std::atomic<uint64_t> revisions{0};
-    revision_ = revisions.fetch_add(1, std::memory_order_relaxed) + 1;
+    revision_ = graphRevisions.fetch_add(1, std::memory_order_relaxed) + 1;
 
     // The frame's view of this graph (camel/core/frame_layout.h): a plain heap object and not a
     // value of the graph, so it stays where it is made when a collection moves the graph and a
@@ -3243,6 +3251,8 @@ GCGraph::GCGraph(
         frameLayout_->name = debugRecord->name;
     }
 }
+
+std::uint64_t GCGraph::latestRevision() { return graphRevisions.load(std::memory_order_relaxed); }
 
 GCGraphPayloadShape describeDraftNativePayload(
     const GraphDraft &draft, std::optional<std::span<const gc_node_ref_t>> live) {
