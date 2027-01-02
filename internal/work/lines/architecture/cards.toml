@@ -50,11 +50,6 @@ done = "fold_loop.cpp 与 `prelude::fold<` 前缀特例删净、无按名路径�
 after = ["C-1216-1411"]
 
 [[card]]
-id = "C-1216-1385"
-do = "D-239：旧枝退场存档，不搬旧代码；先读现状——在 R 或 453 红表看本卡慢层红（modules.autodiff/benchmark_gradients_vs_torch 及同族）是否还红；绿则以 1410 关卡并写明是哪条读数；仍红则在 chainPrev 的底子上重找根因；不等 1491②。"
-done = "读数写明（哪条、哪棵树/哪份 453 表）；绿则以 1410 归因关；仍红则根因+最小例+修到绿（四后端/点名计划）、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1458"
 do = "D-0101-62 两处改问同一读者：`callCalleeIsCarriedWithParameter`、`liftedClosureAt`/`split_loop_cut.cpp liftedFromRecursion`——1434 基 `33d8770002` 不含 1401/1413；在 1401/1413 落点后/整合时指派改问同一读者并点名。"
 done = "两处改问同一读者；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
