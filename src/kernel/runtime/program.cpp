@@ -427,45 +427,44 @@ void ProgramEnvTables::adoptEnvironmentTables(const Program &other) {
     setEnvTables(own, ownRoot);
 }
 
-Program *ClosurePrograms::find(const EnvTable *table) const {
+bool ClosurePrograms::anchors(std::uint64_t revision, std::uint64_t envId) const {
     std::lock_guard lock(*mutex_);
-    for (const Entry &entry : entries_) {
-        if (entry.table == table) {
-            return entry.program;
+    for (const Anchor &anchor : anchors_) {
+        if (anchor.revision == revision && anchor.envId == envId) {
+            return true;
         }
     }
-    return nullptr;
+    return false;
 }
 
-void ClosurePrograms::add(const EnvTable *table, Program *program) {
+void ClosurePrograms::addAnchor(
+    std::uint64_t revision, std::uint64_t envId, Program *program, bool owner) {
     std::lock_guard lock(*mutex_);
-    entries_.push_back(Entry{table, program});
+    for (const Anchor &anchor : anchors_) {
+        if (anchor.revision == revision && anchor.envId == envId) {
+            return;
+        }
+    }
+    anchors_.push_back(Anchor{revision, envId, program, owner});
+}
+
+void ClosurePrograms::eachAnchor(const std::function<void(const Anchor &)> &visit) const {
+    std::lock_guard lock(*mutex_);
+    for (const Anchor &anchor : anchors_) {
+        visit(anchor);
+    }
 }
 
 void ClosurePrograms::trace(
     const camel::core::rtdata::Object::RefRelocator &relocate, const camel::core::type::Type *type,
     const GCGraph &graph) {
     std::lock_guard lock(*mutex_);
-    for (size_t i = 0; i < entries_.size(); ++i) {
-        Entry &entry = entries_[i];
-        if (entry.table != nullptr &&
-            mm::graphSpace().isAllocated(const_cast<EnvTable *>(entry.table))) {
-            entry.table = static_cast<const EnvTable *>(relocate(
-                const_cast<EnvTable *>(entry.table),
-                nullptr,
-                camel::core::rtdata::RefTraceInfo{
-                    .owner     = const_cast<GCGraph *>(&graph),
-                    .ownerType = type,
-                    .slotType  = nullptr,
-                    .ownerKind = "GCGraph",
-                    .slotName  = "closureTable",
-                    .slotIndex = i,
-                }));
-        }
-        if (entry.program != nullptr &&
-            mm::graphSpace().isAllocated(static_cast<Object *>(entry.program))) {
-            entry.program = static_cast<Program *>(relocate(
-                static_cast<Object *>(entry.program),
+    for (size_t i = 0; i < anchors_.size(); ++i) {
+        Anchor &anchor = anchors_[i];
+        if (anchor.program != nullptr &&
+            mm::graphSpace().isAllocated(static_cast<Object *>(anchor.program))) {
+            anchor.program = static_cast<Program *>(relocate(
+                static_cast<Object *>(anchor.program),
                 nullptr,
                 camel::core::rtdata::RefTraceInfo{
                     .owner     = const_cast<GCGraph *>(&graph),
@@ -489,7 +488,21 @@ void ClosureProgramCache::forgetFreedLocked() {
         return;
     }
     for (const GCGraph *graph : watch_->take()) {
-        graphs_.erase(graph);
+        const auto found = graphs_.find(graph);
+        if (found == graphs_.end()) {
+            continue;
+        }
+        const ClosurePrograms *closures = found->second.get();
+        closures->eachAnchor([this](const ClosurePrograms::Anchor &anchor) {
+            if (!anchor.owner) {
+                return;
+            }
+            const auto entry = programs_.find(PairKey{anchor.revision, anchor.envId});
+            if (entry != programs_.end() && entry->second == anchor.program) {
+                programs_.erase(entry);
+            }
+        });
+        graphs_.erase(found);
     }
     watch_->settled();
 }
@@ -509,18 +522,29 @@ ClosurePrograms *ClosureProgramCache::bucketLocked(const GCGraph *graph, bool cr
     return raw;
 }
 
-Program *ClosureProgramCache::find(const GCGraph *graph, const EnvTable *table) {
+Program *ClosureProgramCache::find(const GCGraph *graph, std::uint64_t envId) {
     std::lock_guard lock(mutex_);
     forgetFreedLocked();
-    ClosurePrograms *closures = bucketLocked(graph, false);
-    return closures != nullptr ? closures->find(table) : nullptr;
+    const PairKey key{graph->revision(), envId};
+    const auto found = programs_.find(key);
+    if (found == programs_.end()) {
+        return nullptr;
+    }
+    // The graph version keeps the program alive from here on, as well as the version that
+    // created the pair: a version that asks for a program another version built is one of the
+    // versions the program's graphs answer for.
+    ClosurePrograms *closures = bucketLocked(graph, true);
+    closures->addAnchor(key.revision, key.envId, found->second, false);
+    return found->second;
 }
 
-void ClosureProgramCache::add(const GCGraph *graph, const EnvTable *table, Program *program) {
+void ClosureProgramCache::add(const GCGraph *graph, std::uint64_t envId, Program *program) {
     std::lock_guard lock(mutex_);
     forgetFreedLocked();
+    const PairKey key{graph->revision(), envId};
+    programs_[key]            = program;
     ClosurePrograms *closures = bucketLocked(graph, true);
-    closures->add(table, program);
+    closures->addAnchor(key.revision, key.envId, program, true);
 }
 
 const Program *closureProgramFor(camel::core::context::Context &context, Function *&function) {
@@ -536,34 +560,37 @@ const Program *closureProgramFor(camel::core::context::Context &context, Functio
         table != nullptr,
         std::format(
             "Internal error: function value over graph '{}' (#{}) carries no environment table; "
-            "a closure program is determined by the graph version and the table the value carries.",
+            "a closure program is determined by the graph version's content and the environment "
+            "the value carries.",
             root->name(),
             toValue(root->id())));
     ClosureProgramCache &cache = context.closureProgramCache();
-    if (Program *found = cache.find(root, table)) {
+    const std::uint64_t envId  = table->envId();
+    if (Program *found = cache.find(root, envId)) {
         return found;
     }
     // The pair has no closure program yet: root the value across the build (the collector may
-    // move it), then build the one program for (this graph version, this table). A second caller
-    // for the same pair finds it above or under the fill lock and does not build another.
+    // move it), then build the one program for (this graph version, this environment). A second
+    // caller for the same pair finds it above or under the fill lock and does not build another.
     camel::core::mm::RootHandle functionRoot(
         camel::core::mm::autoSpace(),
         function,
         nullptr,
         "camel.runtime.closure");
     std::lock_guard fill(cache.fillMutex());
-    if (Program *found = cache.find(root, table)) {
-        function = functionRoot.getAs<Function>();
+    Function *current = functionRoot.getAs<Function>();
+    if (Program *found = cache.find(current->graph(), envId)) {
+        function = current;
         return found;
     }
     Program *closure = context.reserveClosureProgram();
     ProgramHold hold(context, closure);
-    ProgramGraphHold(*closure).holdClosureOf(*functionRoot.getAs<Function>());
+    ProgramGraphHold(*closure).holdClosureOf(*current);
     // The closure program is finished and read-only, and it is not committed: a fact about one
     // of its graphs still resolves in it (facts-only visibility, not `programOf`).
     camel::core::context::ContextRuntimeFacts(context).noteFactsRuntimeProgram(closure);
-    cache.add(root, table, closure);
-    function = functionRoot.getAs<Function>();
+    cache.add(current->graph(), envId, closure);
+    function = current;
     return closure;
 }
 

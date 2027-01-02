@@ -59,3 +59,8 @@ done = "表驱动用例各类型一行四后端；u8 图像 [h,w,3] 建出转 f3
 id = "C-1216-1518"
 do = "1478 回顾小改：holdsPlacement 对每个函数都走函数体、嵌套会重走——树上 where 与 case func 两张旁表都空时直接不走（多数程序零成本）；随规则引擎区域匹配下一段带上。"
 done = "两表都空时 holdsPlacement 不遍历（零成本）；行为不变；点名四后端（-Backends all）+`-Changed` NEW 0；R29/30；guards/AST/traces；树净/merge-tree。"
+
+[[card]]
+id = "C-1216-1520"
+do = "showcase/ 八目录 + examples/models/naive-in-expert-out：444 发布后的 develop 经 camel-remote 按 README 小规模跑（不改、不跑整层、不量性能、数据只用仓库脚本）；每目录四样：能否跑通/对照界内、c3 WALLS 十三逐条重判、未用 0.3.0 写法或绕缺口处（文件行+本怎么写）、有无测试计划盯着。"
+done = "交回一页给决策者：每目录四样齐；跑不通的给最小复现与诊断原文；无计划盯的列出（先不加）；不改任何文件；树净。"
