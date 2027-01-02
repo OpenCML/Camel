@@ -740,6 +740,11 @@
             "plans": ["feat/showcase_d4.plan.toml"]
         },
         {
+            "comment": "The Tree-LSTM showcase: showcase/d5-tree-lstm/train.cml is pinned by a fast plan (two steps of Adam on tiny deterministic trees, the word-id leaves, the config, the falling loss and the trained accuracy on the four back ends), and the numbers are compared with the PyTorch counterpart by the slow perf cases (compare.py), which stay where the perf layer keeps them; an edit to the example runs the fast plan. Directories without a rule and the shared compare helper stay on the rule-less allowlist, which is why `showcase/` is still listed there.",
+            "paths": ["showcase/d5-tree-lstm/"],
+            "plans": ["feat/showcase_d5.plan.toml"]
+        },
+        {
             "comment": "The diffusion training step (I2's CPU precursor): showcase/i2-diffusion-step/step.cml is pinned by a fast plan (the whole standard output of two DDPM steps at a stated seed on the four back ends, plus the property that the loss falls) and by slow entries that pin the three-step curve on the default back end and std::prl; the GPU probe is the plan's milestone entry. An edit to the example runs the plan. Directories without a rule and the shared compare helper stay on the rule-less allowlist, which is why `showcase/` is still listed there.",
             "paths": ["showcase/i2-diffusion-step/"],
             "plans": ["feat/showcase_i2.plan.toml"]

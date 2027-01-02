@@ -25,6 +25,7 @@ TOL_STEP_LOSS = 1e-2
 TOL_ACCURACY = 1e-2
 
 PROFILES = {
+    "tiny": {"train": 64, "val": 32, "steps": 2, "lr": 0.01, "log_every": 1},
     "small": {"train": 256, "val": 64, "steps": 200, "lr": 0.01, "log_every": 20},
     "standard": {"train": 256, "val": 64, "steps": 1000, "lr": 0.01, "log_every": 100},
 }
@@ -36,7 +37,7 @@ def camel_executable(explicit: str | None) -> Path:
     return REPO / "out" / "latest" / "bin" / ("camel.exe" if sys.platform == "win32" else "camel")
 
 
-def prepare_data(data: Path, profile: dict) -> None:
+def prepare_data(data: Path, profile: dict, quiet: bool = False) -> None:
     result = run_command([
         sys.executable, str(HERE / "make_data.py"), "--out", str(data),
         "--train", str(profile["train"]), "--val", str(profile["val"]),
@@ -44,7 +45,8 @@ def prepare_data(data: Path, profile: dict) -> None:
     if result["exit"] != 0:
         sys.stderr.write(result["stdout"] + result["stderr"])
         raise SystemExit("make_data.py failed")
-    sys.stdout.write(result["stdout"])
+    if not quiet:
+        sys.stdout.write(result["stdout"])
 
 
 def camel_command(camel: Path, data: Path, profile: dict, passes: list[str]) -> list[str]:
@@ -103,11 +105,24 @@ def main() -> int:
     parser.add_argument("--data", default=None)
     parser.add_argument("--results", default=None)
     parser.add_argument("--camel", default=None)
+    parser.add_argument("--camel-only", action="store_true",
+                        help="run only the Camel side on one back end and print its output")
+    parser.add_argument("--backend", default="std::nvm")
     args = parser.parse_args()
     profile = PROFILES[args.profile]
     data = Path(args.data or (HERE / "artifacts" / args.profile))
     results = Path(args.results or (HERE / "RESULTS.md"))
     camel = camel_executable(args.camel)
+
+    if args.camel_only:
+        prepare_data(data, profile, quiet=True)
+        print(f"d5 compare: profile={args.profile} train={profile['train']} val={profile['val']} "
+              f"steps={profile['steps']} lr={profile['lr']} log_every={profile['log_every']} "
+              f"threads=1", flush=True)
+        camel_run = run_command(camel_command(camel, data, profile, [args.backend]), camel_env(REPO))
+        sys.stdout.write(camel_run["stdout"])
+        sys.stderr.write(camel_run["stderr"])
+        return 1 if camel_run["exit"] != 0 else 0
 
     prepare_data(data, profile)
     c = run_command(camel_command(camel, data, profile, ["std::macro", "std::nvm"]), camel_env(REPO))
@@ -153,7 +168,7 @@ def main() -> int:
     lines.append(f"- Camel: {version['stdout'].strip() or version['stderr'].strip()}")
     lines.append(f"- PyTorch: {__import__('torch').__version__}, Python {sys.version.split()[0]}, "
                  f"NumPy {__import__('numpy').__version__}")
-    lines.append(f"- command: `{' '.join([Path(sys.executable).name, *sys.argv])}`")
+    lines.append(f"- command: `python showcase/d5-tree-lstm/compare.py --profile {args.profile}`")
     lines.append(f"- profile: {args.profile}; {profile['steps']} steps, lr {profile['lr']}, "
                  f"one sample per step, threads 1; train {profile['train']}, val {profile['val']}")
     lines.append("")
