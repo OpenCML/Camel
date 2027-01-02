@@ -33,10 +33,11 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CASE = REPO_ROOT / "test" / "cases" / "modules" / "onnx" / "export_capability.cml"
 OPSET = 17
 
+BENCH_ROOT = Path(__file__).resolve().parent
+if str(BENCH_ROOT) not in sys.path:
+    sys.path.insert(0, str(BENCH_ROOT))
 
-def camel_binary() -> Path:
-    exe = "camel.exe" if os.name == "nt" else "camel"
-    return Path(os.environ.get("CAMEL_BENCH_BIN", REPO_ROOT / "out" / "latest" / "bin" / exe))
+from common.camel import _camel_command  # noqa: E402
 
 
 def ort_load_error(path: Path) -> str | None:
@@ -53,7 +54,7 @@ def camel_path(tmp: Path) -> bool:
     checked, unchecked = tmp / "camel.onnx", tmp / "camel_unchecked.onnx"
     env = {**os.environ, "ONNX_OUT": str(checked), "ONNX_OUT_UNCHECKED": str(unchecked)}
     env.setdefault("CAMEL_HOME", str(REPO_ROOT / "out" / "latest"))
-    proc = subprocess.run([str(camel_binary()), str(CASE)], capture_output=True, text=True, env=env)
+    proc = subprocess.run(_camel_command(CASE), capture_output=True, text=True, env=env)
     out = re.sub(r"\x1b\[[0-9;]*m", "", proc.stdout + proc.stderr)
     # The refusal is an error value of the export_model call, and nothing handles it, so the
     # exit reports it: the reason is the message, the source the position the value carries.

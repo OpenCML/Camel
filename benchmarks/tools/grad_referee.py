@@ -78,8 +78,8 @@ BENCH_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BENCH_ROOT))
 
 import train  # noqa: E402
-from common.camel import _camel_env  # noqa: E402
-from common.configs import camel_binary, camel_model  # noqa: E402
+from common.camel import _camel_command, _camel_env  # noqa: E402
+from common.configs import camel_model  # noqa: E402
 from common.models import MODELS  # noqa: E402
 from common.weights import load  # noqa: E402
 
@@ -227,10 +227,8 @@ def camel_run(model: str, artifacts: Optional[Path], model_file: Optional[Path],
     env.setdefault("CAMEL_BENCH_THREADS", str(os.cpu_count() or 1))
     if artifacts is not None:
         env["CAMEL_BENCH_WEIGHTS"], env["CAMEL_BENCH_INPUT"] = str(artifacts / "weights"), str(artifacts / "input.npy")
-    cmd = [str(camel_binary())]
-    if _block_limit_mb is not None:
-        cmd += ["--spaces", f"block_mb={_block_limit_mb}"]
-    cmd += [str(file), *passes]
+    options = ["--spaces", f"block_mb={_block_limit_mb}"] if _block_limit_mb is not None else []
+    cmd = _camel_command(file, passes, options)
     proc = subprocess.run(cmd, cwd=camel_model(model).parent, env=env, capture_output=True, text=True, timeout=1800)
     if proc.returncode != 0:
         raise RuntimeError(f"{' '.join(cmd)} failed ({proc.returncode}):\n{proc.stdout}\n{proc.stderr}")

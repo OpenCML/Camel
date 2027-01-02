@@ -89,22 +89,25 @@ def _camel_env(model: str, extra: Dict[str, str]) -> Dict[str, str]:
     return child_env
 
 
-def _camel_command(cml: Path, passes: Sequence[str] = ()) -> List[str]:
-    """The Camel command line for `cml`: the binary, the cache root, the program, the passes.
+def _camel_command(cml: Path, passes: Sequence[str] = (), options: Sequence[str] = ()) -> List[str]:
+    """The Camel command line for `cml`: the binary, `options`, the cache root, the program, the passes.
 
-    The plan runner gives every case a scratch directory under `tmp/test` and names it
-    `--cache-dir` for a `camel` entry, so no case leaves a module cache beside a source in the
-    checkout. A benchmark case starts Camel itself, and the runner names the same scratch directory
-    in `CAMEL_TEST_TMPDIR`; the command line built here names it as the cache root too. A run by
-    hand has no such variable and keeps the cache beside the source, and a pass list that already
-    names `--cache-dir` or `--no-cache` keeps that choice.
+    `options` are switches that take a value and stand before the program (`--spaces block_mb=64`);
+    they come first, and the cache root follows them. The plan runner gives every case a scratch
+    directory under `tmp/test` and names it `--cache-dir` for a `camel` entry, so no case leaves a
+    module cache beside a source in the checkout. A benchmark case starts Camel itself, and the
+    runner names the same scratch directory in `CAMEL_TEST_TMPDIR`; the command line built here
+    names it as the cache root too. A run by hand has no such variable and keeps the cache beside
+    the source, and an option or a pass list that already names `--cache-dir` or `--no-cache`
+    keeps that choice.
     """
     root = os.environ.get("CAMEL_TEST_TMPDIR")
     names_cache = any(
-        word == "--cache-dir" or word.startswith("--cache-dir=") or word == "--no-cache" for word in passes
+        word == "--cache-dir" or word.startswith("--cache-dir=") or word == "--no-cache"
+        for word in (*options, *passes)
     )
     cache = ["--cache-dir", root] if root and not names_cache else []
-    return [str(camel_binary()), *cache, str(cml), *passes]
+    return [str(camel_binary()), *options, *cache, str(cml), *passes]
 
 
 def export_onnx(model: str, path: Path) -> float:

@@ -76,8 +76,8 @@ BENCH_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(BENCH_ROOT))
 
 from common import envinfo, stats  # noqa: E402
-from common.camel import _camel_env, parse_bench_lines  # noqa: E402
-from common.configs import camel_binary, camel_model  # noqa: E402
+from common.camel import _camel_command, _camel_env, parse_bench_lines  # noqa: E402
+from common.configs import camel_model  # noqa: E402
 from run import _write_csv  # noqa: E402
 from common.weights import load  # noqa: E402
 
@@ -127,10 +127,6 @@ ALL_CONFIGS = list(config_commands())
 # ---------------------------------------------------------------- camel
 
 
-def camel_command(model: str, passes: Tuple[str, ...]) -> List[str]:
-    return [str(camel_binary()), str(camel_model(model)), *passes]
-
-
 def write_raw_log(path: Path, cmd: List[str], env: Dict[str, str], code: int, stdout: str, stderr: str) -> None:
     """One file per run: the command, the CAMEL_* environment, then stdout and stderr as produced."""
     shown = {k: v for k, v in sorted(env.items()) if k.startswith("CAMEL_")}
@@ -149,7 +145,7 @@ def run_camel_full(
     child_env.setdefault("CAMEL_BENCH_THREADS", str(os.cpu_count() or 1))
     child_env.setdefault("CAMEL_BENCH_WARMUP", "2")
     child_env.setdefault("CAMEL_BENCH_REPS", "10")
-    cmd = camel_command(model, passes)
+    cmd = _camel_command(camel_model(model), passes)
     proc = subprocess.run(
         cmd, cwd=camel_model(model).parent, env=child_env, capture_output=True, text=True, timeout=timeout
     )
@@ -671,7 +667,7 @@ def camel_trial_row(
             "CAMEL_BENCH_THREADS": str(threads),
         },
     )
-    cmd = camel_command(model, passes)
+    cmd = _camel_command(camel_model(model), passes)
     code, stdout, stderr, peak_kb = run_with_peak_rss(cmd, camel_model(model).parent, env)
     if log:
         write_raw_log(Path(log), cmd, env, code, stdout, stderr)
