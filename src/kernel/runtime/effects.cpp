@@ -16,7 +16,7 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/resource_semantics.h"
-#include "camel/runtime/draft.h"
+#include "camel/runtime/draft_fwd.h"
 #include "camel/runtime/resources.h"
 
 #include <algorithm>

@@ -1438,7 +1438,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     }
     /// The slot that holds the speculative scope of the unit in force; only a scope opened while
     /// that unit is being built writes it.
-    SpeculativeInstantiation *&speculativeSlot() { return unitState_->speculative; }
+    SpeculativeInstantiation *&speculativeSlot();
     /// The state of `unit`, made on first use.
     UnitState &unitStateOf(ModuleUnit &unit);
     /// The unit a graph of this builder belongs to: the unit whose top graph is the outermost
@@ -2777,20 +2777,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
     std::vector<InstanceFrame> instanceFrames_;
     /// Records a static binding (a round value of a `static for` / `static loop`) on the innermost
     /// open instance, for the chain a `static error` reports; nothing outside an instance.
-    void recordStaticBinding(const std::string &name, const std::string &value) {
-        if (!instanceFrames_.empty()) {
-            instanceFrames_.back().bindings.emplace_back(name, value);
-        }
-    }
+    void recordStaticBinding(const std::string &name, const std::string &value);
     /// Where the innermost instance's bindings stood before a round added its own.
-    size_t staticBindingMark() const {
-        return instanceFrames_.empty() ? 0 : instanceFrames_.back().bindings.size();
-    }
-    void restoreStaticBindings(size_t mark) {
-        if (!instanceFrames_.empty() && instanceFrames_.back().bindings.size() > mark) {
-            instanceFrames_.back().bindings.resize(mark);
-        }
-    }
+    size_t staticBindingMark() const;
+    void restoreStaticBindings(size_t mark);
     /// The chain a `static error` carries: for each open instance, the instance name and the
     /// round bindings it is under; the outermost names the call it was instantiated by.
     void noteInstantiationChain(camel::core::error::DiagnosticBuilder &builder) const;
@@ -5708,9 +5698,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// Keeps an operator group the checker gathered its candidates from alive with the program:
     /// a typed call records the group it was resolved in, and a unit's body may be built after
     /// the check that typed it has been replaced (a pending read runs a check of its own).
-    void keepCheckedOperatorGroup(const oper_group_ptr_t &group) {
-        program_->checkedOperatorGroups_.push_back(group);
-    }
+    void keepCheckedOperatorGroup(const oper_group_ptr_t &group);
     /// The built-in layer's name, assembled from the two places its halves live: the rules of the
     /// built-in module's group of `name` and the functions the prelude declares under it. The
     /// prelude IS the built-in layer (design principles 14.2), and a `from` declaration of the

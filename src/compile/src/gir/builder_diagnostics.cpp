@@ -2838,4 +2838,6 @@ Builder::BodyDiagnostics::~BodyDiagnostics() {
     }
 }
 
+Builder::SpeculativeInstantiation *&Builder::speculativeSlot() { return unitState_->speculative; }
+
 } // namespace camel::compile::gir

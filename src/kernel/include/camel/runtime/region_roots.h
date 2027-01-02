@@ -34,7 +34,7 @@
  */
 
 #include "camel/graph/graph_view.h"
-#include "camel/runtime/draft.h"
+#include "camel/runtime/draft_fwd.h"
 
 #include <cstdint>
 #include <span>

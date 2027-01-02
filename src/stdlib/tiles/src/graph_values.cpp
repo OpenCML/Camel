@@ -10,6 +10,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/intern.h"
+#include "camel/runtime/draft.h"
 #include "tiles/device.h"
 #include <mutex>
 #include <numeric>

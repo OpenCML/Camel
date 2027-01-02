@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include "camel/runtime/draft.h"
+#include "camel/runtime/draft_fwd.h"
 #include "camel/runtime/graph_txn.h"
 
 namespace camel::runtime {

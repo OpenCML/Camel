@@ -19,7 +19,7 @@
 #include "camel/core/derivative.h"
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/composite/tuple.h"
-#include "camel/runtime/draft.h"
+#include "camel/runtime/draft_fwd.h"
 #include "camel/runtime/draft_session.h"
 
 namespace camel::transforms {
