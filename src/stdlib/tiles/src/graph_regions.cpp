@@ -16,9 +16,9 @@
 #include "camel/graph/oper_shape.h"
 #include "camel/ops/operator_record.h"
 #include "camel/runtime/control_regions.h"
-#include "camel/runtime/draft_session.h"
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_session.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/operator_instance.h"
@@ -859,7 +859,7 @@ std::string inspectRegions(
     // The table is the compiler's view of the value's closure, so it says the same thing the pass
     // would: code written in a `#on(tiles::gpu(0))` scope's arm or loop is a segment of that region
     // (docs/design/targets/gpu/compile.cn.md 2).
-    camel::runtime::GraphDraftGroup closure(
+    camel::runtime::GraphBuildSession closure(
         context,
         &function,
         camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
@@ -886,7 +886,7 @@ std::string inspectRegions(
         // The segment's own regions: the code the pass moved into it, cut as the graph it now is.
         // No scope covers a segment's graphs; the analysis a graph with no scope takes is the one
         // the report has always shown.
-        camel::runtime::GraphDraftGroup segmentClosure(
+        camel::runtime::GraphBuildSession segmentClosure(
             context,
             segment.graph,
             segment.graph->graph() != nullptr
