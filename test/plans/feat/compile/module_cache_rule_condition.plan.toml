@@ -1,0 +1,35 @@
+id = "compile.module_cache_rule_condition"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "A rule's condition calls a function of a unit the module cache served, and that function writes. The report names the write, the function it is in and its position the way the cold compile names them, on all four back ends; a pure callee stays accepted; a container whose body cannot be read is not a hit, the unit compiles from its source, and the report is the cold one; the unit's record gains no field."
+build = ["release"]
+
+# The case is `test/tools/module-cache-rule-condition.test.mjs`; its fixture (`lib.cml` with
+# `publish_now`, `outer` and `peek`, plus `warmup.cml`, `main.cml` and `main_pure.cml`) is written
+# in a scratch directory by the tool. On a hit, the cached unit's declared function graphs are
+# placeholders: the write is in the unit's body, which is loaded after the program is encoded, so
+# the report walked the graph and stopped at the call node in the rule's condition, naming
+# `lib::outer` where the cold compile named `println` in `lib::publish_now`, at the write. The
+# report now reads the declaration text the unit's own record points at, parses and checks it the
+# way the unit's other source reads are done, builds the body on a draft of its own (the hit's
+# placeholder keeps no body and the unit's built bodies do not take it), and walks that draft the
+# way the cold compile walks the body's own graph. A body that does not read back leaves the call
+# node, as the report names a signature that promises a write without a body to show it. The case
+# checks, for each of `std::nvm`, `std::fvm`, `std::jit` and `std::prl`, that the cold and warm
+# reports are the same subject and positions verbatim, that a pure callee in the condition is
+# accepted cold and warm, that the cache rows show the unit a miss then a hit, that the unit's
+# container is the format this tree reads and renders back unchanged with no field carrying a
+# position, and that a container whose payload count was shortened is not a hit: the unit is
+# compiled from its source and the report is the cold one.
+
+[[tests]]
+name = "rule_condition.report"
+desc = "an effect in a cached unit's function called from a rule condition is reported at the write on a hit as on a cold compile, on nvm, fvm, jit and prl; a pure callee stays accepted; a container whose body cannot be read is a miss with the cold report; the record gains no position field"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-rule-condition.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-rule-condition: ok"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 600000
