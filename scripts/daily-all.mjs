@@ -63,10 +63,13 @@ export const DEFAULT_JOBS = 16
  * entry says nothing, declares `build = ["profile"]`, or its device question asks for a profile
  * build (`have-cuda-device.mjs ... --profile`). A whole-tree release reading skips them, so
  * the follow-up names them. Kinds and layers the whole-tree reading leaves out are left out here too.
+ *
+ * The names are the runner's own (`--list-cases`): an entry that names its back ends runs as one
+ * copy per back end, `<entry>.<back end>`, and the runner refuses a whole run over one name no case has.
  */
 export function profileCasesOf(worktree) {
     const root = path.join(worktree, 'test', 'plans')
-    const names = new Set()
+    const wanted = []
     const walk = (dir) => {
         for (const one of fs.readdirSync(dir, { withFileTypes: true })) {
             const file = path.join(dir, one.name)
@@ -76,17 +79,46 @@ export function profileCasesOf(worktree) {
             }
             if (!one.name.endsWith('.plan.toml') || excludedFromWholeTree(file, root)) continue
             const plan = parseTomlFile(file)
+            const written = new Set((plan.tests ?? []).map((entry) => entry.name))
             for (const entry of plan.tests ?? []) {
                 const tier = entry.tier ?? plan.tier
                 if (tier !== 'fast' && tier !== 'slow') continue
                 const build = [entry.build ?? plan.defaults?.build ?? plan.build ?? []].flat()
                 const question = [entry.skip_unless ?? plan.defaults?.skip_unless ?? []].flat()
-                if ((build.length === 1 && build[0] === 'profile') || question.includes('--profile')) names.add(entry.name)
+                if ((build.length === 1 && build[0] === 'profile') || question.includes('--profile')) {
+                    wanted.push({ plan: path.relative(worktree, file).replace(/\\/g, '/'), name: entry.name, written })
+                }
             }
         }
     }
     if (fs.existsSync(root)) walk(root)
+    if (wanted.length === 0) return []
+    const casesOfPlan = new Map()
+    for (const row of listedCases(worktree)) {
+        const names = casesOfPlan.get(row.plan) ?? []
+        names.push(row.name.slice(row.name.indexOf('/') + 1))
+        casesOfPlan.set(row.plan, names)
+    }
+    const names = new Set()
+    for (const { plan, name, written } of wanted) {
+        for (const one of casesOfPlan.get(plan) ?? []) {
+            const copy = one.startsWith(`${name}.`) && !one.slice(name.length + 1).includes('.') && !written.has(one)
+            if (one === name || copy) names.add(one)
+        }
+    }
     return [...names].sort()
+}
+
+/** The cases the runner of `worktree` has in the fast and slow layers of a profile build. */
+function listedCases(worktree) {
+    const runner = path.join(worktree, 'test', 'tools', 'run-tests.mjs')
+    const listed = spawnSync(process.execPath, [runner, 'test/plans', '--tier', 'fast,slow', '--build', 'profile', '--list-cases'], {
+        cwd: worktree, encoding: 'utf8', maxBuffer: 128 * 1024 * 1024,
+    })
+    if (listed.status !== 0) {
+        throw new Error(`the runner could not list the profile cases: ${String(listed.stderr || listed.error?.message || '').trim().split(/\r?\n/)[0] || `exit ${listed.status}`}`)
+    }
+    return listed.stdout.split(/\r?\n/).filter((line) => line.startsWith('{')).map((line) => JSON.parse(line))
 }
 
 export const DEFAULT_SLOW_COMMAND =
@@ -669,8 +701,10 @@ function walkFiles(dir) {
 }
 
 function profileFollowUp({ args, worktree, logDir, tip, host }) {
-    if (args.noProfile || args.profileEntries.length === 0) return { skipped: true, entries: [], results: [] }
+    if (args.noProfile) return { skipped: true, entries: [], results: [] }
     try {
+        args.profileEntries ??= profileCasesOf(worktree)
+        if (args.profileEntries.length === 0) return { skipped: true, entries: [], results: [] }
         const pass = runReading({
             label: 'profile',
             command: args.profileCommand,
@@ -721,7 +755,7 @@ function profileFollowUp({ args, worktree, logDir, tip, host }) {
             error: null,
         }
     } catch (error) {
-        return { entries: args.profileEntries, results: [], error: String(error.message || error) }
+        return { entries: args.profileEntries ?? [], results: [], error: String(error.message || error) }
     }
 }
 
@@ -799,7 +833,6 @@ async function main(argv = process.argv.slice(2)) {
     const outDir = path.resolve(args.outDir || path.join(worktree, reportsRel))
     const logDir = path.resolve(args.logDir || path.join(os.tmpdir(), 'camel-daily-all', `${new Date(nowMs).toISOString().replace(/[:.]/g, '-')}-${tip.slice(0, 10)}`))
     const recordsRef = args.recordsRef || `${args.remote}/integration`
-    if (!args.noProfile) args.profileEntries ??= profileCasesOf(worktree)
 
     if (!args.noFetch) {
         const fetched = git(worktree, ['fetch', '--quiet', '--no-tags', args.remote, 'integration'], true)
