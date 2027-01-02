@@ -38,9 +38,8 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/extent.h"
 #include "camel/core/type/tree.h"
-#include "camel/runtime/draft_fwd.h"
-#include "camel/runtime/draft_session.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/graph_session.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/rule_templates.h"
 
@@ -892,7 +891,7 @@ class VmapHost final : public WalkHost {
                             .atConstruct(asked.construct));
             return false;
         }
-        st_.group.adopt(*asked.program.get());
+        st_.session.adopt(*asked.program.get());
         rewrittenCallees.push_back(std::move(asked));
         graph   = rewrittenCallees.back().graph;
         program = rewrittenCallees.back().program.get();
@@ -2280,7 +2279,7 @@ class VmapHost final : public WalkHost {
         std::string &why) {
         auto *callee = calleeGraphNamedOf(instance.program, name, &why);
         if (callee != nullptr && instance.program != nullptr) {
-            st_.group.adopt(*instance.program);
+            st_.session.adopt(*instance.program);
         }
         return callee;
     }
@@ -2515,12 +2514,9 @@ static VmapGraph buildVmapGraphInProgram(
     if (rewritten.graph == nullptr || rewritten.program.get() == nullptr) {
         return VmapGraph{};
     }
-    camel::runtime::GraphDraftGroup group(context, rewritten.program.get());
-    const GraphId member = group.reserve(
-        "vmap_of_" + std::string(function->name()),
-        "vmap_of_" + std::string(function->name()),
-        function->nameComesFromSource());
-    WalkState state{context, group, os, {}, {}, {}, {}, family};
+    camel::runtime::GraphBuildSession session(context, rewritten.program.get());
+    const GraphId member = session.declare("vmap_of_" + std::string(function->name()), nullptr);
+    WalkState state{context, session, os, {}, {}, {}, {}, family};
     VmapHost host(state);
     ReinterpWalk
         walk(state, host, *rewritten.graph, member, signature, captured, rewritten.program.get());
@@ -2537,10 +2533,10 @@ static VmapGraph buildVmapGraphInProgram(
     if (!walk.run()) {
         return asGraph();
     }
-    group.encode();
-    const auto *made = group.encoded(member);
+    session.commit();
+    const auto *made = session.graph(member);
     VmapGraph built  = asGraph();
-    built.program    = camel::runtime::ProgramHold(*context, group.program());
+    built.program    = camel::runtime::ProgramHold(*context, session.program());
     built.graph      = const_cast<rt::GCGraph *>(made);
     built.rules      = std::move(host.usedRules);
     return built;
@@ -2579,7 +2575,7 @@ VmapGraph buildVmapGraph(
         }
     }
     // The built graph's direct calls name graphs of the program the source value lives in: the
-    // group that builds it is made over that program, not over a closure copy of the value's
+    // session that builds it is made over that program, not over a closure copy of the value's
     // graphs, so every direct call keeps its target in the program the value is run with. A
     // closure copy holds only the graphs the value reaches and leaves the call target out, and
     // the node VM refuses a direct call whose graph the program does not hold.

@@ -38,8 +38,8 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/source/ids.h"
 #include "camel/core/type/composite/func.h"
-#include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_session.h"
 
 #include <iosfwd>
 #include <memory>
@@ -80,18 +80,18 @@ inline std::string calleeKey(camel::runtime::GraphId callee, uint32_t variant = 
            std::to_string(camel::runtime::toValue(callee));
 }
 
-/// What the members of one build share: where the graphs are written, the callees already lifted,
-/// so a function called twice is one graph, and the ruleset family every question of the walk is
-/// filed in.
+/// What the members of one build share: the session the graphs are made in, the callees already
+/// lifted, so a function called twice is one graph, and the ruleset family every question of the
+/// walk is filed in.
 struct WalkState {
     const camel::core::context::context_ptr_t &context;
-    camel::runtime::GraphDraftGroup &group;
+    camel::runtime::GraphBuildSession &session;
     std::ostream &os;
     WalkStop stop;
-    /// The program the walk's graphs are written in and resolve their names in: the group's own
-    /// program. It is asked for, not kept: the base the group was made over is the function
-    /// value's, and the program the graphs belong to is the group's.
-    const camel::runtime::Program *program() const { return group.program(); }
+    /// The program the walk's graphs are written in and resolve their names in: the session's own
+    /// program. It is asked for, not kept: the base the session was made over is the function
+    /// value's, and the program the graphs belong to is the session's.
+    const camel::runtime::Program *program() const { return session.program(); }
     std::unordered_map<std::string, camel::runtime::GraphId> callees;
     std::unordered_map<std::string, camel::core::type::FunctionType *> calleeTypes;
     /// The helper variant graphs this build made, keyed by `(helper, F, T)`: a rule's right side
@@ -113,16 +113,13 @@ struct WalkState {
         camel::runtime::GraphId member;
         bool fresh;
     };
-    LiftedCallee liftedCalleeOnce(
-        const std::string &key, std::string_view host, std::string_view callee,
-        bool nameComesFromSource) {
+    LiftedCallee
+    liftedCalleeOnce(const std::string &key, std::string_view host, std::string_view callee) {
         if (const auto known = callees.find(key); known != callees.end()) {
             return {known->second, false};
         }
-        const std::string name = std::string(host) + "_of_" + std::string(callee);
-        // `<host>_of_<callee>` is both names joined, so it comes from the source only when both
-        // do; the walk's caller says so, since it holds the callee graph and this does not.
-        const camel::runtime::GraphId member = group.reserve(name, name, nameComesFromSource);
+        const std::string name               = std::string(host) + "_of_" + std::string(callee);
+        const camel::runtime::GraphId member = session.declare(name, nullptr);
         callees.emplace(key, member);
         return {member, true};
     }
@@ -132,14 +129,13 @@ struct WalkState {
     /// and the identity of the function members it carries, not the code's id alone. A member's
     /// own entries are in `callees` and are not shared with these.
     std::unordered_map<std::string, camel::runtime::GraphId> closureCallees;
-    LiftedCallee closureCalleeOnce(
-        const std::string &key, std::string_view host, std::string_view callee,
-        bool nameComesFromSource) {
+    LiftedCallee
+    closureCalleeOnce(const std::string &key, std::string_view host, std::string_view callee) {
         if (const auto known = closureCallees.find(key); known != closureCallees.end()) {
             return {known->second, false};
         }
         const std::string name               = std::string(host) + "_of_" + std::string(callee);
-        const camel::runtime::GraphId member = group.reserve(name, name, nameComesFromSource);
+        const camel::runtime::GraphId member = session.declare(name, nullptr);
         closureCallees.emplace(key, member);
         return {member, true};
     }
