@@ -915,3 +915,8 @@
 
 ## 2027-01-02T21:15+08:00 1385 提醒（末提交 20：00 前）判读：D-161 四问——仍 hold 等 1491② 落点，非废弃/非可合
 - 1385（`56881eac8a`，早 01:12）末提交后 20 h：① 仍是 benchmark slow red 的真活；② 依赖 1491②（effect/record 语义）落地后才可换底重算；③ 非被取代；④ 不挡新批（无编入排队的枝）。**保持 hold，1491② 绿后再换底重读**；1491② 现仍 8 红（fmt：decorated apply 4 + two_loops 4）。不按"20 h 未动"弃。
+
+## 2027-01-02T22:31+08:00 1579 换底 R 在编；1579 item5 口径；1586 起（850 枝）
+- 1579（graph-fuse）：rebase 到 R（尖 `bb18eb2f95`，树净），R 上编 1579 代码+新例；item1/2/3/4 已落（item1 最少例 GATE 两 wait 被替换；item3 最少例两写同值后写接不了位）；**item5 口径**：三程序（prelude/tensor/transformer_step，`std::nop --time-phases` 编译相）在 `109236c51f0` vs `49e36c09f02a` 同构建/宿主各 N 次中位，**用 `--no-cache`**（让 stdlib 导入从源码走；单列说明非热缓存口径）；调用次数按等价站点插桩（109236 `handChainPlaceTo`/`chainEndAfter` vs 49e36 `chainPlaceFits`/`placeUserInChain`），临时计数不提交。交回写基=R。
+- 1586（rule-engine-b）：从 850 枝（`cc29851250`）切 `lane/C-1216-1586-one-plan` 先起（不依赖 1581）：复现 plan_image AV；一次运行只取一份计划；plan_image 三样从 `backup/1500-b54` 复位；四后端绿。
+- 1500 在 R 上做完（`9ea4045fcd`，67 文件）；等 L54。

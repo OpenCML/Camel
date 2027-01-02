@@ -713,3 +713,16 @@
 ## 2027-01-02T22:22+08:00 关卡 C-1216-1573（28ce4e02f7）：14 目录搬完：112 项全落位（98 单文件+14 目录）、MOVED=14/FAIL=0/SKIP=0、59,408 条目、2,241,892 KB；搬后真散列 md5 ee1a1b2db1b170da60981e0cdf094f53；A 58 包 1 link+57 regular；cold 112=112 link；fetch 取回正常、探针已清；1577 缺陷注明（搬前清单空散列、不作搬前核对）。
 
 ## 2027-01-02T22:22+08:00 关卡 C-1216-1572（28ce4e02f7）：只读三清单页交 DM（/tmp 46.28 GB、旧 home 84.1 GB、worktrees 25.47 GB、仅存一份读数 17 MB、测试泄漏 31.77 GB 中 7 处无 rmSync）；只读、不搬不删；页 D:\Temp\lane-tools-clean\1572-tmp-home-worktrees.md。
+
+## 2027-01-02T22:31+08:00 1585 交回（快车道）；1578 起；1572/1573 已关
+- **1585**（tools-cleanup）：枝 `lane/C-1216-1585-hc-manifest-hash` @ `eaeb026c59`（底 R；只 `scripts/host-cleanup-list.sh` +41/−5）：`hc_manifest` 目录 F 循环 `sha256sum -- ""`→`"/"`（cwd 在 parent）；自测 24a–f（目录内 64 hex、同大小异内容 `hc_signature` 不同、`HOST_CLEANUP_LIST_TEST_CORRUPT_SAME_SIZE=1` 下 `--move` rc=1 且不留最终副本）；宿主自测 191/0；规则 10 最小运行 exit 0（host cold-data entry，`57 paths…nothing moved`）；merge-tree rc0。**走快车道、不捆 54**（seat-1 合，落点后关）。
+- **1578** 起（`lane/C-1216-1578-size-sidecar`，基 1585 落点）。
+- 1572/1573 已以 R `28ce4e02f7` 关；`/tmp`、旧 home、旧工作树**先都不动**（决策者看过只读页，等他问）。
+
+## 2027-01-02T23:00+08:00 关卡 C-1216-1585（59607e6a85）：1585 快车道落 59607e6a85（builds 0；host-cleanup-list.sh 1 文件；规则10 最小运行 57/63723/nothing moved）；1578 已起
+
+## 2027-01-02T23:00+08:00 1585 落 59607e6a85；1578 交回 3a788a685a（等快车道）
+- **1585 落**：`59607e6a85` = merge(p1 `ac9b8f2a3a74`, p2 `eaeb026c59`)；builds **0**；total 372.5 s；diff（ac9b8f2a3a..59607e6a85）= 1 文件 +41/−5（`scripts/host-cleanup-list.sh`）；moved 9466→9466；guards 0；规则 10 最小运行在落点树：自测 191 checks/0 failed；`-HostCleanupCandidates` exit 0（57 path(s)/63723 KB/nothing moved/list written/84 left out）；首推因 D: 满（`index.lock` Out of diskspace）失败、未绕钩，D: 回升后重起即过。卡 C-1216-1585 关（commit 59607e6a85）。
+- **1578 交回**：`lane/C-1216-1578-size-sidecar` @ **`3a788a685a`**（基 1585 落点 59607e6a85；2 文件 +56/−20：`internal/tools/host-slots.sh`、`internal/tools/README.md`；树净）；`usage` 对 `.readings` 冷存链接、`.tmp` 冷存链接与未搬项一律 du 实测、不读旧 `.size` 旁车；旧 `tmp_MB=1512 cold_MB=2424` vs 新 **`1231 / 5983`**，与 du 完全一致（旧 tmp 多报 281 MiB、cold 少报 3,559 MiB）；`bash host-slots.sh self-test` **23/0**；规则 10 最小运行 exit 0（57 paths/63723 KB/nothing moved/84 left out）；merge-tree rc0 ff（树 9446cfd780）；host install 待落点后由 tools-cleanup 做并核 panel `冷存` 对 du。
+- **D-0102-235（tools 两件，等 1578 落点/install 后做）**：① /tmp、旧 home、旧工作树三样各按类别（类别/几项/GB/最近改动/能否再生/谁产生）一条消息，只总数；唯一 17 MB 读数单列先归档读数仓库，其余不动；② 留 /tmp 前五个工具及各自代码行号。
+- **D-0102-236/237（盘）**：工作站本地编译全停；清理由本车道统删：批1 `D:\Temp\518\installs` 13,007 MB + 空闲四树 build/out 9,519 MB（prl-584b/tools-buildcheck/closure-cache/agree-red；保留三树 test/results 待定），D: 6.56→28.60 GB；续做 1565、dumps（先存栈文本再删）、旧日志与 7 天前 gate 任务打包、scratch。过 40 GB 报协调者放开本地编译。

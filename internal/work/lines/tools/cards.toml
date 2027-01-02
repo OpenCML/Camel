@@ -5,11 +5,6 @@ done = "冷存/临时记账与实际字节一致（du 对 usage/面板 cold_MB�
 after = ["C-1216-1573"]
 
 [[card]]
-id = "C-1216-1585"
-do = "1577 落点 hc_manifest 对目录内文件不散列：cd $parent 后 sha256sum -- \"$f\" 找不到文件、stderr 被吞 → SHA 空且行粘连；同大小异内容不发觉。修 -- \"$name/$f\" 或 F 循环 cd \"$name\"；补两自测（64 位散列在清单；同大小异内容 hc_signature 不同、--move 判 FAIL）；自测+规则 10 最小运行。"
-done = "目录内文件散列进清单；两自测绿；自测 185+ 绿；规则 10 最小运行 exit 0；guards/AST/traces/树净/底尖/mt。"
-
-[[card]]
 id = "C-1216-1588"
 do = "a5_collatz_plain 基准写错：steps(1) 0 轮 ->last 空流报错；改用 last_or(初值)（0 轮给 (n,0)，steps(1)=0）；lim=30000 跑通、输出与耗时可比。"
 done = "基准绿（lim=30000 输出正、耗时可报）；只改该基准；快车道到达；树净/mt。"
