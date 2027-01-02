@@ -6192,7 +6192,7 @@ a83e5d36bea79c35 ok test/cases/opt/generic/budget_bound.cml
 79eb22973a9a870d ok test/cases/opt/generic/control_data_paths.cml
 f0d9715a6cd14d03 ok test/cases/opt/generic/control_unused_argument.cml
 a6a3f2bd08b7e267 ok test/cases/opt/generic/cse_arm_constants.cml
-e803eb0d18093b67 ok test/cases/opt/generic/cycle_drops.cml
+9279fd4ff9a10663 ok test/cases/opt/generic/cycle_drops.cml
 21fdc2c51ebc8eda ok test/cases/opt/generic/effect_order_folded.cml
 8ad73a63581feb95 ok test/cases/opt/generic/equal_branch_values.cml
 591df590445d9b8f ok test/cases/opt/generic/fold_cast.cml
