@@ -1538,3 +1538,5 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T11:34+08:00 不做 C-1216-1503：D-0102-101 二：1485 预编译不回来，泄漏随 collectReachableClosurePrograms 那段代码一起没有；枝与量测证据保留作 1510 参考
 
 ## 2027-01-02T11:35+08:00 关卡 C-1216-1509（ca6829b5db）：倒 1485 落 ca6829b5db（p2 7dca1f85e3）；named 6 timeout 214–655ms 全绿、3 例 slow+profile 归 1510；-Changed 2 红皆 440 表旧红；1503 随预编译不回来关闭
+
+## 2027-01-02T11:48+08:00 关卡 C-1216-1490（388bd7196a）：闭出环报内部错并点名规则+图；计数（含进程级）删；批三十三 388bd7196a 落（枝 a5de766b44）；环不再静默丢
