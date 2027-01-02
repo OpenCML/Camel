@@ -1608,28 +1608,28 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **1527**（jvp 拒绝丢失，挡 Transformer 示例）→ **tools-cleanup**（1513 交回后立即绑）；**1544**（jvp 写后读通用路 `norm-arity mismatch` 崩）暂留队尾、给下一个空出车道（原定 grad-slow 队尾已撤）。
 - **1540/1542/1543** 归另一条空出车道（先空先接；graph-fuse 若未接 1537+1539 则接这三件，1542 先）。
 
-## 2027-01-02T16:00+08:00 1531 进展、1544/1545 新卡与车道、1527 归 tools-cleanup
+## 2027-01-02T14:56+08:00 1531 进展、1544/1545 新卡与车道、1527 归 tools-cleanup
 - **1531（grad-slow）**：`holdsAFunction`/`holdsADifferentiable` 合 `holdsInType(谓词 + std::unordered_set<const Type*> 已访)`、无深度上限；写后节点记录五条（只挂 `set_index`/`set_field` 新节点、读只取自身节点记录、成员用 `liftedValueOf`、多次写各记、无记录基不记）；三新例红证：递归枚举 rc=139 SIGSEGV、数组写 `jvp_of_f` node 19 arity mismatch、结构体字段写 node 20；枝换底 `b05337e5b0` 上 `eba0ccb704`+`e4df203246`，`-Changed` 重取中。同族清单已查（tangent_space 归 1538；collectionKeyProblem 归 1545；其余安全）。
 - **新卡 `C-1216-1545`（defects）**：递归类型作 Map 键 `collectionKeyProblem`（`src/kernel/core/type/collection.cpp:32`）沿成员递归无已访集合 → SIGSEGV（探针 k1）；修带已访集合、查同族；不属 1531。
 - **车道**：**1527 → tools-cleanup**（1513 复量 5 计划后绑；注意 1513 曾占 tools 常驻线名额，seat 强制通过换绑）；**1544 → lane-refcount-c1b**（先 1544 后 1545）；1537+1539 → fact-query；graph-fuse 1410 交回后 → 1542→1540→1543；1544/1545 的最小例向 grad-slow 要。**ghost `92f856d1`（C-1216-1449 死绑定、无会话无树）已解绑腾出 dev 名额；队伍 16 人上限到顶，不再新增车道。**
 
-## 2027-01-02T16:05+08:00 批 42 落、批 43 起；1531 进批 43；1533② 等 1491②
+## 2027-01-02T15:04+08:00 批 42 落、批 43 起；1531 进批 43；1533② 等 1491②
 - **批 41 落 `b05337e5b0`**（1439-2）；**批 42 落 `19d320bb61`**（两步 `a1c8c1f217`=1491① `2a74d79808`、`19d320bb61`=1465 `c45b45b25b`；builds 1×102.8s、moved 9428→9431 +3）；**1517 被跳**（lane 表枝名写成 …-dependent-record，真枝 `lane/C-1216-1517@3e889d105d`）→ 批 43 重钉。
 - **批 43 起（15:05）**：1517 `3e889d105d` + 1498 `37d055e7f8` + 1531 `e4df203246`（三枝对尖 `a50077c0b7` merge-tree 全 rc0）。
 - **1531 交回**（grad-slow）：`e4df203246`（底 b053，2 笔，6 文件 +249/−40；src +116/−40 净 +76）；`-Changed` 1509=1488/1、NEW 0、唯一红 transpose_loop（旧）；3 新例四后端 12/12；AST 6908(+3)、slow ast_record 1/1；R29 无、R30、D-86 齐；同族清单（1538 tangent_space、1545 collection、其余无环）。**下一件 1529③（先报落地方式）**。
 - **1491 第二笔文件清单**（fmt→stream）：`typecheck/{type_checker.cpp, overload_resolver.cpp, effect_summary.h, body_reader.h, generic_function_value.h, rule_side.h}` + `gir/{builder_generics.cpp, builder.h}`；不碰 `rule_match_table.cpp`、不碰 `builder_generics.cpp:1326`、不加新 `ResolutionRecord` 键。**裁：1533② 等 1491② 落点后做**（同 builder_generics/builder.h）；1533① 先单独交。
 - **1385 未解锁**（等 1491②；D-161），reds-448 留 850（850 枝对现尖 merge-tree 冲 `operator_call.h`，需修红+rebase）。**444 已令 seat-2 起。**
 
-## 2027-01-02T16:20+08:00 批 43 落：1531/1498/1517 入集成；p6 S1 提交
+## 2027-01-02T15:14+08:00 批 43 落：1531/1498/1517 入集成；p6 S1 提交
 - 批 43 落 `9afee603b6`：1517、1498、1531（三新例 moved +3）；1531 落地后 grad-slow 接 1529③（先报落地方式）。
 - p6 1448 **S1 已提交 `aa804ea539`**（底 a50077c0b7，5 文件 transforms +101/−124；`-Changed -Tier all -Backends all` run 20270102_150701_39760_frth 在跑，25 计划/1631 格，~20 min）；② 已备好（loop_to_each 整弃 + round_copy 位图 + vmap calleeToLift 顺序）；交回→seat-1 批 44。
 
-## 2027-01-02T16:45+08:00 1546/1547 开卡后转 language（defects 名额满）；批 44 起；1513 复量
+## 2027-01-02T15:18+08:00 1546/1547 开卡后转 language（defects 名额满）；批 44 起；1513 复量
 - **C-1216-1546**：未知步数循环（odeint `->last_or`）反向对模型参数 theta 的梯度四后端恒 0（标量 k 梯度正常 ~1e-8）；固定形状 Theta 探针 loss 3.670560 两百轮不变；最小例入计划先证红；修或按名拒。
 - **C-1216-1547**：固定形状结构体 Theta 下 `optim.update<Theta,Theta>` 报 ReturnNeedsConversion（optim.cml:162，6 字段丢形状）；字段改 `f64[...]` 才跑；不丢形状。
 - **批 44 起（15:18）**：②-1 `8e71dce122` + 1513 `e473a49313`（对 `372feb69a9` merge-tree rc0）；②-1 读数 `-Changed` 77→65 计划 11068=10991/9/48、9 红全 443 表、NEW 0、AST 0；1513 a500 上 5 计划 121/121 + selfchecks 2/2；**1513 已在 372 复读（按规则 16 新底再点名）**。
 - tools-cleanup：1513 复量已交、**自绑 1527**、在 `372feb69a9` 复现 c3 红后开工（a500→372 重写 `jvp.cpp` 156 行，以 372 现码为准）；1519 已再现尖 rebase `f42c2a21cf` 读数/交回；p6 S1 `aa804ea539` 读数中；850 新笔 `a315bd0ad2`/`c7027aab95`。
 
-## 2027-01-02T17:00+08:00 444 中途警讯：fast 层 2 个新红均为 SIGABRT → 新卡 1549（不发布）
+## 2027-01-02T15:22+08:00 444 中途警讯：fast 层 2 个新红均为 SIGABRT → 新卡 1549（不发布）
 - **444 中途（fast 层完成、verdict 未出）**：`[SUMMARY] total 11668, pass 11570, fail 16, skip 62, skipped by build 43, known failures 20, killed by a signal 2`；对 443（11647/11551/14/...）：**fail 16 = 14 旧红 + 2 个新红且都是 SIGABRT**：`benchmarks.rq3.rnn_varlen`（8.37 s）、`benchmarks.rq3.early_stop_train`（5.22 s），均 `SIGABRT rc=134`、stdout 空、不在 443 红表；host 日志同：`Camel Invariant Violation: Location ../src/stdlib/std/fvm/compile.cpp(822) Function bytecode_vec_t compileRuntimeGraph(...) Guarantee target != nullptr Reading: a bind names a graph that is not in the program.` + `[crash backtrace] signal=SIGABRT`，栈顶 `FastVMSchedPass::graphEntry → indirectSiteFor → callBorrowed → apply`。**443 绿、a500 红 → 区间批 38..42**（候选 1482 rule-param-record/1441 effect-summary、1510 env-key、③ builder-private、1439-2、1491 effect-record/1465 win-exit）。**规则 11：新增崩溃不能发布；若 verdict 判 new red/crash → 444 不发布、develop 保持 `3aabf328e4`；444 不重起、不避让。**
 - **开卡 `C-1216-1549`（defects）**：二分锁到批/笔后修；两例入计划；443 vs a500 对照；`a bind` 是构造指令（闭包）的 Bind 节点，extra 操作数指目标图，`program.calleeOf` 为空——重点查 1439-2 新 GraphId staging 后 bind 指旧图/图未交付，及 1491/1465。
