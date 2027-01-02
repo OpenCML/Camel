@@ -1292,3 +1292,15 @@
 - **1493 补 AST**：`module_cache_match_shape/{main,match_lib}.cml` 两行缺于 `ast_hashes.txt`（fact-query 发现）；令 tools-cleanup 换底后落前 `-UpdateAstHashes -AstOnly` 同笔补；1482 三个 `.cml` 落点后同笔 amend。
 - **1502 只读成文**（exec-unify）：159 处=一处根因（记录键/型写于资源子句发布前）：M1 型实参文本开口、M2 隐藏 `$resources:<arg>`；都等 1441①+1491；`__g_950__`=被 lift 的函数、与 159 同根。
 - **D-0102-86 新规**：每条车道交回加一行"为什么这些计划够"（影响哪些后端/变换/语言构造、各由哪个计划覆盖）；合并席不见不收；不加新测试不跑整层。已广播 14 车道。
+## 2027-01-02T11:31+08:00 倒 1485 落 `ca6829b5db`、442 停、443 起（钉落点 `--publish`）、D-0102-97..100
+- **落点**：合并提交 **`ca6829b5dbfbfe27ab178d9f75ad1709477b0629`**（p1 `3f6274cdee` + p2 `7dca1f85e3`；树 `40936ad9d6ab`；diff 6 文件 +15/−191；推 11:29）。p2 = seat-1 倒 1485（`revert -m 1 8965032ee6`，无冲突；reachable/hosted/prl handoff）。**named 11 计划**（底 7dca1f85e3，四后端，run `20270102_110854_23036_ehvj`）：231=228/0/3（skip 3 = `runtime_graph_appended`/`.jit`/`commit_made_no_append`）；**6 条 timeout 全绿**（fold 655 ms、inline 423、recursive_late_local_var 214、mutual_recursive_late_let 214、nested_closure_late_capture 229、attempt.nested 225）→ 1485 断因坐实（D-87）。`-Changed`（底 7dca，基 f980，run `20270102_112340_32828_09fu`）：2698=2667/2/29；**2 红=440 表旧红**（runtime.block_identity/block_scheduler）→ NEW 0；1431/1499 系与 6 timeout 消。merge 尖记录另建（`-Kind merge`，11:28）；push 11:29。
+- **D-0102-97 一/98 一**：`commit_made_no_append`/`runtime_graph_appended(.jit)` 实为 **tier=slow + build=profile**（1485 前慢层旧红，release 只 skip）→ 不在 440 快层表；**不算新红、不挡 443、记 1510 名下**（重做时带 profile 跑 handoff）。
+- **442 停**：c1b 从 442 出 SUMMARY（total 11642、fail 20 全已知、**40 新红全消**、**6 timeout 仍在**=1485、重跑 0）作 1499 读数；442 卡在 gpu 观察段占槽 → 按 DM（判词无用、构建机紧）`promote.mjs cancel`（11:16:30，未 publish），槽放；倒 1485 点名 run 11:18:56 得槽。
+- **443**：11:29:23 起 `promote.mjs start --publish --tip ca6829b5db`（job `20270102-032923-ca6829b5`），树已含 0ed40af12d 新判据（runaway：同例上次过、这次超时且 CPU≥上次墙钟 3×=红）；判据：6 timeout 绿、新红 0、新崩 0、旧红 2。
+- **D-0102-97 二/100（1485 重做）**：开 **1510**（prl，nvm-residual）：先答"同图版本、同内容环境为何不同表"（该同表修造表处）；**不加深度上限、不提前编**；计数口径只数运行中新造图版本、断言不改，实现用 `graph.revision()` 进程内只增号（运行开始记最大号、追加只数更大者；同版本一次由映像入口表判），**不给图加运行标记**；两答定了再写码。1503 保留枝/证据随 1510 重做。
+- **D-0102-97 三（850）**：reds-448 先按首条报错分类（每类条数/最小一例/缺哪条行规则或哪个后端漏读）→ 表先发 DM；互不相干类分空车道，850 拆类优先于 P160/P97。
+- **D-0102-97 四（1491）**：效应写在类型上；凡含函数类型的开放位置走同一个"取类型里效应"递归；停逐处补。
+- **D-0102-99（1494）**：走 B 不做 A；先交记录布局一页（按声明种类：签名事实+体位置；命中只用签名层、体首次实例化/求值取原文；回源/待读行与 policy 消失；规则集 5 单位最后一步）+ 两核对数字（print/merge 公共开销；print/bf16 每行微秒），DM 看过再写码；1409=record 4、这份=record 5、字段一次定齐不再升版。1494 复量（底 1493 尖 24849676f5）：热加载 −4.30..−5.67 ms（−9.6..−12.1%）、fib 热 total 48.3–50.6 已快于冷 52.1；冷 fib declare +2.4%（21.53→21.87）；剩余读回 20.4 ms；A 热路无收益不立。
+- **P160/P97 全文（D-0102-98 三）**：开 **1512**（language）、**1513**（tools）；槽位空即放行；850 拆类优先。
+- **文档**：1509/1510/1511/1512/1513/1514 卡与 1468/1469 改面已推（`037471e423`/`68d7b04762`/`31b5ef56d4`/`3f6274cdee`）。
+

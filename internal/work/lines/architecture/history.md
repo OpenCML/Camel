@@ -721,3 +721,10 @@
 ## 2027-01-02T09:44+08:00 关卡 C-1216-1431（f94be44401）：批三十二落 f94be44401（合并 8b925f96e9，枝 5deb2bb187）：建图器效应与可换序改由事实层答（EffectAnalysis/core.effects）；建图器走查与缓存删净；点名四后端 NEW 0；guards/AST/traces。
 
 ## 2027-01-02T10:08+08:00 关卡 C-1216-1470（388bd7196a）：批三十三落 388bd7196a（合并 dbf3516b60，枝 a39ffe561e）：transpose 迁 graph-edit 事务余项；7 点名 359=327/0/32 known xfail；-Changed 3573=3538/3/12 NEW 0；21 文件 +503/−379；transforms 净 vs 478c +118；R29/R30。
+
+## 2027-01-02T11:28+08:00 1468/1469/1511/1514 卡面与 ④-1 交回
+- **1468**（exec-unify）：裁 = defun→`pick` + `pick` 去 `beginBranch` + 连续 6 处 + `broken_boundary.cpp:160 snapshotOf`；两段式 3 处（jvp beginBranchesIn、rule_expand、branch_walk→reinterp）不改 → **1511**（after 1439/1448，S 族回调重写）+ 补迁不动者 + 删 `branch_draft.h`；`branch_arms.cpp` 保留（`validateRuntimeBranchArms` graph.cpp:3261 payload 校验）。卡面改（`037471e423`）。
+- **1469**（pack-params）：实测 `GraphDraftGroup` tiles/src **3 处/2 文件**（compiler.cpp:1038、graph_regions.cpp:862/:889），非 30 → 卡面收窄 (a)：3 处改 `GraphBuildSession`（净 0 可）；tiles 旧 draft 面（RuntimeGraphDraftSession 13 行/7 文件 + GraphDraft/NamedEdit/decode 24 行 + include 8 行 ≈30 站点）→ **1514**（排 S/R/pullback 迁完 1439/1448、1511 后）。起枝等 1485 落点 `ca6829b5db`。
+- **④-1 交回**（kernel-tidy）：`lane/C-1216-1480-header-edges` @ `033485651b`（底 a3df，3 笔，13 文件 +81/−27）：13 计划四后端 1040=1035/1/4（唯一红=旧 tiles.gpu_scope.placement_without_a_device）；guards 0/layer-includes 23/AST/doc-links 981/R29 无/R30；"为什么够"。**底变**：倒 1485 落 ca6829b5db → 换底重取 13 计划再进批 34；随后 ④-2..④-5 链（尖 b8bffb583e 重取）19 计划进批 35；②-1 其后。
+- **1491/1502**：1491 改法见 frontend-dedup history（D-97 四）；1502 等 1491+1441①。
+

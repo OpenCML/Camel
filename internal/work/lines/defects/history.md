@@ -1531,3 +1531,6 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T09:51+08:00 关卡 C-1216-1481（a5de766b44）：快车道落 a5de766b44（no compile；5 个 test/plans/repo/docs_links/fixture/snippets/*.md +28/−20）；夹具旧非 dump 回归（15fa0660c56/8b11c48a910/96ae9cb656f）；slow docs_links 27/27；checks 7/0；AST 0；R29 六项、R30 仅 fixture。
 
 ## 2027-01-02T10:08+08:00 关卡 C-1216-1284（388bd7196a）：批三十三落 388bd7196a（合并 7a4a0c5889，枝 4f3a4aae26）：with_grad 派生函数/反向闭包补资源子句、声明侧 uses F 与 checker 记录一致；8 组点名 896=875/1/20（唯一旧红 transpose_loop_condition_reads_state），camel_inline.fs_copies_order PASS、function_type_clause.* 绿；--changed 54 计划/9994 例 widened=false；R29 四项、R30。
+
+## 2027-01-02T11:29+08:00 落点 C-1216-1509（ca6829b5db，卡待 443 后关）：倒 1485 落 `ca6829b5db`（p2 `7dca1f85e3`，6 文件 +15/−191）；named 231=228/0/3（6 timeout 214–655 ms 全绿；3 skip-by-build 归 1510 profile 复核）；-Changed 2698=2667/2/29（2 红=440 表旧红 block_identity/block_scheduler，NEW 0）。根因：`collectReachableClosurePrograms` 按程序去重而每闭包程序新环境表→递归闭包走不完（1503 泄漏同源）；重做 1510。
+
