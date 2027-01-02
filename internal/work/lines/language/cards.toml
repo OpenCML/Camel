@@ -54,3 +54,8 @@ done = "三处各只剩一处（给行）；记录带选中的内建与字段；
 id = "C-1216-1478"
 do = "规则引擎第三阶段（区域匹配）第一段：名字解析只留检查器一处——解析器只记写了什么（引用 e、where 的入口与值）不查作用域；e 是 body 形参时检查器按入口顺序补齐参数、缺入口用平常名字解析报现有 BodyEntryNotBound；where 三错也归检查器；删 valueScopes_ 及登记处，错误码与期望不变。"
 done = "valueScopes_ 等登记处删净；解析器不判名字在不在作用域；检查器按入口顺序补齐、缺入口报现有 BodyEntryNotBound、where 三错一处报；错误码与现有期望不变；先答“声明处拒绝挪到两边检查之后”可行否，可行则单独一笔；-Changed NEW 0；四后端；R29/30；guards/AST/traces；树净/merge-tree。"
+
+[[card]]
+id = "C-1216-1512"
+do = "小整数进张量与 ONNX（P160）：i8/i16/u8/u16/u32/u64 可作张量元素（建/取/改/转/逐元素算术比较按标量溢出规则），ONNX 导出映射对应 dtype；元素类型事实只写一张表，张量与 ONNX 共读；做不到的算子具名拒绝。"
+done = "表驱动用例各类型一行四后端；u8 图像 [h,w,3] 建出转 f32 例；ONNX Runtime 读回同值；点名四后端+Changed NEW 0+R29/30+guards/AST/traces+树净/底尖/merge-tree。"
