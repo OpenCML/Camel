@@ -692,3 +692,7 @@
 - ③ `examples.tsv`/`registry.tsv` 的选计划规则 DM 已改顺序并推 fsh-dev（快车道带进），以后只选 `diag_catalog`、`docs_links`；**1562 那趟整层按参考处理、不追究**；上限仍是"选到 ≥2/3 先停改点名"（"以后不用 `-Changed`"不写进规矩）。
 - ④ 顺序：1573 单文件搬完（C 余 74 + B 28 中单文件）→ **1577（先落）** → 重搬 2 FAIL + 其余含目录项 → 1572（只读 /tmp + 来源）→ 1578。
 - ⑤ 1565 在 language 线：继续切，切到单个合并报"哪笔、改了什么、每算子多出的时间花在哪"；早期崩溃已修不再追。451 判词/52 落点照常报。
+
+## 2027-01-02T21:15+08:00 1573 中途：单文件 70/70 成；98/112 已软链、14 含目录待 1577；1577 已起（底 `ae00e3d66a15`）
+- **1573**：单文件批 **70/70 搬成、0 FAIL**（B 28 包全成 + C 单文件 42）；此前消息到达前已启动的 crest 批搬了 **20 项（13 目录 + 7 单文件）0 FAIL** 后停住（无 `.partial`/`.moving` 残留、未再动含目录项）；C-10 仍 8 成 + 2 FAIL（`C-1216-1130`、`s1-3-syntax`）。现 112 项：**98 已软链、14 含目录待 1577**（两 FAIL + fe2-s3-loop-snap-before、fe2-t1/t2/t3-snap-after、nks-1084、nks-1103、nks-cache-1084、nks-cache-1103、nks-tip、node-kind-outside-261、node-kind-outside-261-evidence、s1-3-files；清单 `cleanup-lists/dirs-wait.all.txt`）。A 58：1 软链 + 57 原件、0 缺失。盘：`/` 20:32 92.21 → 21:13 **94.93 GB**；data3 1119.63 → 1105.73 GB（其他账号也在写）。`host-slots usage` 现 cold_MB=1300 / tmp_MB=2240（旁车账，1578 修；最终按实际 du 报）。
+- **1577 已起**：`lane/C-1216-1577-manifest-dir`，底 `ae00e3d66a15`（已 fetch 确认），已 `oversight_bind`（dev/1577）；改 `hc_manifest`（目录比类型/名字、文件比大小+散列）+ 自测；用 `C-1216-1130`、`s1-3-syntax` 实测 `--move`；**落点到达后通知重搬 14 目录 → 1572 → 1578**（1572 扫描段可并行）。
