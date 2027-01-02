@@ -906,3 +906,9 @@
   4. `redirectWaitsOver` 里同一问题（出口算不算这次读的等待）按目标是不是 `Oper` 分两条路答：说明为何非分不可；能统一就统一成一条。
   5. 开销：`chainPlaceFits` 与 `placeUserInChain` 每次新建 `EffectAfter`（按全图节点数开三张表），`placeUserInChain` 还是每个使用者一次。给 prelude、tensor、GPT 训练步三程序编译时与两函数调用次数，对照落点前；明显变慢就改成一次交接共用一张表。
 - **安排**：1579 起卡排队（`architecture`，after `C-1216-1410`），**不打断在做的**；1、3 各带一条最少用例；计划点名，不跑整层。**owner = graph-fuse**（做完 1575 deliver 族 8 图后接；它也是 1410 作者）；**先与 p6/1566 对一次接口**（jvp 五处归 1566、入口+四处归 1579）。已 `oversight_ack` taken。
+
+## 2027-01-02T21:10+08:00 1480 旧枝存档；②-1 放行（归因已结）；1480 现况；1579 排 graph-fuse 1575 之后
+- **1480 三条旧枝已存档删除**（kernel-tidy 核 `git cherry origin/integration` 全 `-`、补丁等价已入：`4dcd38b9ab`/`5e602dba52`/`fa48dabd22`/`3263d7de07` 经 `768a2fd36c`；`a94acd1a65` 同题已由 `e5c1ab73dc` 落）：`1480-layer-edges` `95e30c4ac1`、`1480-operator-record` `416e4aea76`、`1480-fact-types` `e73dd5e82e` → 改名 `wip/…`（本地存档）；`c8bffb583e` 非有效对象、不追。
+- **②-1 `8e71dce122` 放行**：扣因（444 两新 SIGABRT 归因）已结——1549 撤回落 `f2657281e8`（1439-2 三笔）、445 发布 0 new red/0 new crash、rq3 两例转绿；②-1 非肇因。令 kernel-tidy：rebase 到 52 落点（≈21:20–21:30，sha 另发）→ `-Changed`/点名/AST/traces/guards/moved/layer 读数 + **1480 卡级测**（改 graph.h 后构建机增量编译快一倍以上、fvm 热路径偏差一成内；②-1 前后对照）→ 交回 54；**不挡 1502**（仍等 1491② 落点=53 单枝）。
+- **1480 现况**：① 余 handle includers 已了；②-2 布局目标 202 等 850A；③ builder.h 私有成员已落（批 40）；④ 收窄链已落，`check-layer-includes` 现 3 counted includes（`facts.cpp`/`gc_graph_view.h` 仍引 `runtime/graph.h`）→ 归零后删检查；卡级增量编译测随 ②-1；**1504/1506 待排（1480 后）**；1498 已随批 43 落。
+- **1579**（D-0102-202）：排 graph-fuse **1575 之后**；p6/1566 接口已送；卡面 190 字、五项全文见上文 D-0102-202 条。
