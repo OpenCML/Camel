@@ -1502,3 +1502,12 @@
 - **1579 交回**（graph-fuse）：`d346f164d9`（基 R，4 笔）：R29 0、R30 源净 +80、小集 13 计划 750 = 739/0/11、item5 三程序（`--no-cache` 口径；prelude CPU +40%、tensor 0%、GPT load 不同不可比；调用次数旧 2/1/1、新 1/1/0 无更多）、item3 保守形、guards/AST/traces/mt rc0、`-Changed` 整层按 D-102-79 取消；**进 55 第 1 位**（rebase 到 L54 重取）。
 - **1462 交回**（grad-slow）：`a04256b0af`（基 R，2 笔，1 文件 +8/−20）：`-Changed` 259 计划/6842 = 6825/2/15、**NEW 0 对 451**（2 红 = 451 表旧红）、点名 23 计划 663 = 660/0/3 四后端、计数回读 1 例 `recorded_key_mismatch:6`（25 例总读未重取）、guards/AST 6934/0/traces/mt rc0；**进 55**；甲归零等 1502/1431、卡开。
 - **1608（冷编 prelude）**：pack-params 发现 R `--no-cache`/删 `prelude.cmc` 下 stream `followed_by` + `collect`/`take` 推断 `T=int[1]`（缓存齐全时绿）；既有缺陷，非 1580 引入；开 defects 卡 1608，不挡 1580/1588。
+
+## 2027-01-03T00:42+08:00 454 发布并入记录；fsh-dev 宽 cap 自测快车道换尖重试；1588 换尖重试；1564 返修交回；1614 开卡
+
+- **454 发布**（00:21:45）：`[records] 2027-01-03-promotion-454: 11773 cases, 14 red, 0 new, 0 new crash, 0/0 re-run timeouts green`；`[gpu] 0 red, 0 new`；known 20；record `cebfa1f33db2` → 记录枝 `record/promotion-454-b6e66d509c35` @ `10cd6aeaccbb`，**已落 integration `473cdfed14`**（`cebfa1f33d` 作第二父合入）；**develop = `b6e66d509c35`**；daily-all 未到点（上趟 01-02 18:29、20 h 锁 → 约 14:30）。
+- **fsh-dev 快车道**：DM 把 cap 自测放宽到 6 s（`5a941bcd99`）后立刻重跑，不等 454/负载；与 1588、454 记录落点互相让尖（`cannot lock ref ... is at 473cdfed14`）→ 换尖重取重跑中，未落。
+- **1588**：首跑 host 生成 `ast_hashes.txt` payload 回传不完整（652198 chars）失败（非 AST 行错）；重跑在推时尖已动两次（`b6b7059a53`、`473cdfed14`）→ merge-batch 自动换尖重取重跑，未落。
+- **1564 返修交回**（exec-unify，55）：`lane/C-1216-1564-fold-keeps-arm-entry` 新尖 **`ee3aa187dbb`**（底 R；2 笔：`7a75b0cdf9` 未动 + 新笔 +2/−2；`e009dbeac06` 应急版未推已 `reset --soft` 丢弃）。按 D-241①：`generic.cpp:1491` 改问 `draft.hasWaits(root)`、`:1527` 改问 `draft.orderedAfterOf(root)`，不读 header 字段、不新增 runtime API；`edge-kind-layer 0`；四后端×5 20/20；effects_kept 155/155；`-Changed` 5696 = 5683/2/11 NEW 0 对 451；mt 对 `b6b7059a53` rc0。
+- **1571 进展**（nvm-residual）：第二笔 `429d5c4999`（共 2 笔）；本地 D-214③ post 9/9、pending_rows 20/20、rules_simplify_warm 13/13、declared-facts 18/18、declaration-hits 15/15、unit-cache-readback 71/71；guards/doc-links/traces/format 0；host 点名 33 计划在跑，随后 `-Changed -ChangedBase ae860fe61b -Check all`；读数齐后交回。
+- **D-0103-4**：1541 已发布；开 language 卡 `1614` 交 grad-slow（`1596` 交回后即做，排 `1598` 前；两示例全量重跑，见 language history）。

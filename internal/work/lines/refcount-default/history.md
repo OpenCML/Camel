@@ -637,3 +637,9 @@
 - **1581 口径**（回 c1b）：② 71da 用 **R-release `28ce4e02f7` 作代理、不重建 71da**（D-236 已删；同窗 e5 差 ≤1.1%）；③ fib30 = `benchmarks/rq1/matrix/a1_fib.cml --arg n=30`，GPT = `examples/models/naive-in-expert-out/train_step.cml --arg bench=true --arg init_dir= --arg final_dir=`，`--timeit <pass>/3`，四后端同窗，判不慢于 5%（逐后端中位）；① L' 1000/16000/32000/200000 × 四后端，逐轮中位判平坦（中位 max/min ≤1.20），200000 必完成，min/max 超 20% 照实记；`-Changed` 用新选择规则（~104 计划；>2/3 停手报）。
 - **1586 交回**（rule-engine-b）：`lane/C-1216-1586-one-plan` @ `237cc90d40`（底 850 尖 `cc29851250`，3 笔，21 文件 +521/−175）：`-Changed`（新规则）24 files→15 plans、2727 = 2698/5/24、NEW 4 全为新增 plan_image 行、无既有 NEW；`-Check all` 5 红 = 2 决定性（gate-static/ast-hashes，只因别人 scratch1581）+ 3 report-only；guards 0；mt vs 850 rc0、vs integration 12 冲突。**底 850 不在 integration → 不进批、卡开**；等 850 重合并到含新 nvm 底再换底重验：
 - **1584**（reds-448）：旧路归还账（`releaseHeldCounts` 按 full counted slot 归还 + `loopPortSet` 写词不 retain/old ref actions 旧模型）→ 在 1584 枝按旧路给回，保持语义；非行路径，与 1581 Unpack→Discard 无关；D 盘 40 GB+ 时停本地重编，等 D 恢复。
+
+## 2027-01-03T00:42+08:00 1581 perf 拆分与计划期预计算（D-0103-3）；454 发布（含 850 撤回后的 54）
+
+- **1581 perf 拆分**（c1b，`__rdtsc` 本地，nvm；高步 CPU/step 只作归因）：e5 高步 CPU/step R→1581：nvm T8 1.128、S8 1.118、B 1.155、S/T/L 1.13–1.17；fvm 1.13–1.57；jit 1.20–1.41；prl 1.11–1.41（千步 wall 的 T8"快一倍"是短段噪声，不以它为准）。L' 32000：apply ~2.3k cyc/轮（0.66 µs），占 R→1581 差 ~1.4 µs 的 47%；T8 50000：55 calls/step（32 空）apply ≈9.4k cyc/step（2.7 µs）占 ~70%；S8 79 calls（40 空）≈4.5 µs 占 ~90%；B 13 calls ≈0.95 µs 占 ~53%。大头 `slotRowSegment` 线性扫全 segment（T8 1.15 µs/step、S8 1.96、B 0.39），次 RowRunner ctor 每步扫 loops/重建向量（0.4/0.6/0.16 µs），空段调用占 58/51/54%。
+- **D-0103-3（taken）**：① 不回退旧 driver；② 行引擎计划期预计算（`ExecPlan::slotRowSegment` 二分；RowRunner lastOnly/position tape 存 `ExecPlan`；空段/仅 Read·Make 段短路）；③ `collect→last` 整数组归 1580①，判 1581 用不含它的循环（T8/S8/B + L'）；④ 判据 wall 同窗四后端逐项 ≤5%、fib30/GPT 单步；1581 保持开、不带红进批。
+- **454 发布**：develop=`b6e66d509c35`（54，含 850 撤回后的尖）；454 records 无新红/无新崩；daily-all 约 14:30 due。

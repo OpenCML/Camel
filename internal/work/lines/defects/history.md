@@ -1852,3 +1852,11 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **D-244 结论**：`benchmark_gradients_vs_torch`（slow）**不是 1410 引入**——12-31 daily-all（尖 `9da9f85ca2`）已 `# new` 红，01-01、01-02 连续；01-02 尖 `8e91` 是 `49e36` 祖先（pre-1410），失败同 `std::opt` 二前驱、15 违例（R 12 违例）。慢层只在 daily-all 记账、不进快层红表，故不挡发布；已报 DM 并转 graph-fuse（109236 照跑作确认，不写"1410 引入"）。1385 范围：最小例 GRU 走 `std::opt` 二前驱边 → **快层四后端**；`benchmark_gradients_vs_torch` 四后端绿；不新开慢红表；1579 先、1385 后。
 - **1608**：冷编 prelude 缺陷（R `--no-cache`/删 `prelude.cmc` → stream followed_by+collect/take 推断 `T=int[1]`）→ defects 卡，不挡 1580/1588。
 - **1564**（exec-unify）：按 D-241① 改 `generic.cpp:1491/1527` 问法（`camel/runtime` 有名字的查询，守卫 0→2 不涨不降），新提交不 amend，重取读数 → 55。
+
+## 2027-01-03T00:42+08:00 D-0103-1 按序派工；1564 返修交回；D-0103-2/3/4；1571 进展
+
+- **D-0103-1（taken）派工**（不打断在手卡）：1608→pack-params（当轮；问仅 `--no-cache`/删 prelude 缓存红 vs 用户泛型冷编也红、R 与 `109236c51f` 读数）；1601→tools-cleanup（library_gradients 先、capacity 次）；1610→exec-unify（1564 后）；1604→stream-s3-fuse（1587 后）；1602→fact-query（1592 后）；1600/1612→p6-audit（1591 后）；1607→fmt（1491② 后）；1611→kernel-tidy（1480②-1 后）；1613→rule-engine-b（1500 后）；1598→grad-slow（1596/1614 后，先单跑计时）；1599→c1b（1581 后）；`1597/1603/1605/1606/1609` 分诊→tools-cleanup（1601 后一枝攒改：过时的逐条写哪次改动使之过时，放宽不做，判不清当真缺陷留）。
+- **1564 返修交回**：见 release（新尖 `ee3aa187db`；守卫按 D-241① 改问 runtime 命名问题；NEW 0；进 55）。
+- **D-0103-2（taken）**：fsh-dev 宽 cap 自测后快车道立刻重跑（不等 454/负载）；`free-recorded` 与 PID 11460/34052 留着不动。
+- **D-0103-3（taken）**：1581 不退回旧 driver；只做行引擎计划期预计算/二分定位/空段与 Read·Make 段短路；collect→last 归 1580①；判词仍 wall 同窗 ≤5% + fib30/GPT 单步。
+- **D-0103-4（taken）**：1541 已发布；开 language `1614` 交 grad-slow（1596 后）；Transformer/Neural ODE 两示例全量重跑 + 缺口记录。
