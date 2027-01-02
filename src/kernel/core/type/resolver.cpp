@@ -632,15 +632,25 @@ std::optional<FunctionType *> DeclaredFuncTypeResolver::resolveForCall(
         bindings.emplace_back(bindable_[i], types[i]);
     }
     auto *concrete = static_cast<FunctionType *>(substituteTypeVars(type(), bindings));
+    // A variable the call did not write -- the element a rest pack takes (`fill::<(int, int)>...`
+    // writes the template's type and leaves the fields') -- is read from the arguments, against
+    // the declaration with the written variables in place: the ordinary resolution binds what is
+    // left, and its instance is the same statement a call without written types gets. An
+    // argument that states none of what is left is refused here.
+    if (containsTypeVar(concrete)) {
+        if (auto instance = resolve(
+                type_vec_t(concrete->withTypesSpan().begin(), concrete->withTypesSpan().end()),
+                type_vec_t(concrete->normTypesSpan().begin(), concrete->normTypesSpan().end()))) {
+            return settle(instance);
+        }
+        return std::nullopt;
+    }
     // The variables the call writes are fixed by position, and the arguments are read against
     // the declaration with those variables written in: a value of another type is refused here,
     // the same statement the written fit makes. The empty literal `[]` takes the element of the
     // array parameter it stands in. A variable the declaration leaves unwritten -- one only the
     // result mentions (`constant::<int>(n): int?`) -- must have been written, or nothing states
     // it.
-    if (containsTypeVar(concrete)) {
-        return std::nullopt;
-    }
     if (with.size() != concrete->withTypesCount() || norm.size() != concrete->normTypesCount()) {
         return std::nullopt;
     }
