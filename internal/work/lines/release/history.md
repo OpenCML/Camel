@@ -1341,3 +1341,9 @@ o compile），②-1 扣住等 1549。
 o compile）；total 210.8 s；ls-remote==origin==seat ✓。
 - 1513 读数：底 78d0 复读 5 计划 20270102_153310_4040_p0n2 121/121（TREE 0/0、CACHE 51/0、reds 0）；selfchecks 20270102_154237_37404_mw1w 2/2；与 a500 那份（20270102_150340_44536_4nsq 121/121）两份在手。**②-1 8e71dce122 仍扣**。
 - **批 45 候选（等 1549 结论/放行）**：S1 a804ea539（mt 对现尖 rc0 c0d6c3f90a）、1533① 72d71ea104（mt rc0 c4dcda6d54）、1519 42c2a21cf（读数/交回待）、850（最终尖 315bd0ad2，c1b 交回中）、graph-fuse、1500、②B、1491②、1527；**1549 修好先合 → 445（钉修好落点、不等别的批）**；**1550 若先交回单独先合**。
+## 2027-01-02T16:05+08:00 1551 i2 落： 78c929228（16:04；快车道 
+o compile）；moved +1；R29 放宽已记
+- p1 c5355f5c02 + p2 1ed68e3e5c（单笔直合）；祖先 1ed68e3e5c/c5355f5c02 rc0；diff c5355..078 = 4 文件 +70/−28（showcase/i2-diffusion-step/README{,.cn}.md、	est/plan-selection.json、	est/plans/feat/showcase_i2.plan.toml）；**moved 9436→9437：+1 showcase_i2_diffusion/diffusion_step.small**（0 removed/0 moved）；total 131.3 s；ls-remote==origin==seat ✓。
+- **R29**：GPU 断言 gap==0→gap<=1.6e-5（放宽；依据 
+umerical-contract-audit.md + 推导；阳性对照 O(1)；现状 9.3e-11）。读数 8/8 四后端 + gpu 1 pass（run 20270102_155630_24940_1lth）。
+- **待办照旧**：1549 两支任一先到 → 核 → 先落 → 报 seat-2 起 445（钉该落点）；1550 先交回单独先合；②-1 扣住；S1 若撤回落则换底重读；1519 等 exec-unify 终尖；1530/1527/850/1410/1500/②B/1491② 在途。
