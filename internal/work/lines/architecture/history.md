@@ -728,3 +728,9 @@
 - **④-1 交回**（kernel-tidy）：`lane/C-1216-1480-header-edges` @ `033485651b`（底 a3df，3 笔，13 文件 +81/−27）：13 计划四后端 1040=1035/1/4（唯一红=旧 tiles.gpu_scope.placement_without_a_device）；guards 0/layer-includes 23/AST/doc-links 981/R29 无/R30；"为什么够"。**底变**：倒 1485 落 ca6829b5db → 换底重取 13 计划再进批 34；随后 ④-2..④-5 链（尖 b8bffb583e 重取）19 计划进批 35；②-1 其后。
 - **1491/1502**：1491 改法见 frontend-dedup history（D-97 四）；1502 等 1491+1441①。
 
+
+## 2027-01-02T11:56+08:00 ④-1 交回（`227b92bca8` 换底）、1468 交回（`821724b801`）、1517 开卡
+- **④-1（kernel-tidy）**：新尖 `227b92bca8`（3 笔，底 `ca6829b5db`；旧尖 `bd0486ae54` 只含 a3df 不含 ca6829 → 已换）；重取 `20270102_113345_18184_i2on` 13 计划四后端 1040=1035/1/4，唯一红 `modules.tiles::gpu_scope.placement_without_a_device`（440 表）；binary sha `8792be4f52c9`（11:38:52）、layer 23、AST 0、traces 旧账 1081、树净、merge-tree rc0、D-86 行在；进批 35。
+- **1468（exec-unify）**：枝 `lane/C-1216-1468-branch-draft` @ `821724b801`（父 ca6829，1 笔，树净；src 净 +64：graph_txn +18、defun +29 含 region-result 小修 4、pullback +13、each +10、split −6、broken_boundary −1）；run A `-Changed -ChangedBase ca6829b5db` `20270102_113415_28116_nn89` 10741=10681/12/28（35 目标，wall 577.1 s），12 红全基上既有，`[NEW] 0`；run B defun 点名 `-Tier all -Backends all` 37/37（含 slow 四后端 4.21 s）；9+1+1 处迁 pick，两段式 3 处+walk 留 1511；`branch_arms.cpp` 不删（`validateRuntimeBranchArms` 不读 branch_draft，提交封印的一部分）；merge-tree vs `0b3b099d28` rc0（`66b6e1a70ae`）；D-86 行在；进批 36。
+- **1517 开卡**（architecture）：1441① 两 part 同形足迹收尾（三个 own* 字段），因约 +210/−150 超 150 行按 D-0102-103 先落 (A)+(B)；grad-slow 的 (A)+(B) 已报 patch 行数（src +107/−11 + 2 新例 + 2 `.cml`）。
+- **④-2..④-5 链**换底 `227b92bca8` 起 19 计划；`lane/C-1216-1480-nvm-public` 9 笔（提醒）：若为逐步可合各步保留并说明，中间态先并；读数已做过的原样进批。
