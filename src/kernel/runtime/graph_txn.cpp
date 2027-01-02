@@ -13,7 +13,6 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/intern.h"
 #include "camel/graph/graph_view.h"
-#include "camel/runtime/branch_draft.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_replace.h"
@@ -590,22 +589,25 @@ gc_node_ref_t GraphTransaction::pick(
     const uint32_t outer = draft.insertRegion();
     draft.setInsertRegion(at.region);
     const uint64_t origin = originAt(draft, at);
-    auto branch           = beginBranch(draft);
+    // The choice is a node of the region the arms are regions of, so it is made before them (each
+    // arm region names it as its owner) and written once its selector and arm count are known.
+    const gc_node_ref_t made = draft.addPickNode(nullptr, 0);
+    std::vector<uint32_t> armRegions;
+    armRegions.reserve(armCount);
     std::vector<gc_node_ref_t> results;
     results.reserve(armCount);
     for (size_t arm = 0; arm < armCount; ++arm) {
-        const uint32_t armRegion = branch.addArm(at.region);
+        const uint32_t armRegion =
+            draft.addRegion(GCRegionKind::Arm, at.region, made, static_cast<uint32_t>(arm));
+        armRegions.push_back(armRegion);
         draft.setInsertRegion(armRegion);
         const gc_node_ref_t result = arms(arm, At{.region = armRegion, .origin = origin});
         draft.setInsertRegion(at.region);
         if (result == kInvalidNodeRef || !draft.alive(result)) {
-            const gc_node_ref_t begun = branch.pick();
-            branch.discard();
-            draft.eraseNode(begun);
+            draft.eraseNode(made);
             draft.setInsertRegion(outer);
             return kInvalidNodeRef;
         }
-        branch.setArmResult(armRegion, result);
         results.push_back(result);
     }
     if (type == nullptr) {
@@ -614,14 +616,30 @@ gc_node_ref_t GraphTransaction::pick(
         const DraftNodeHeader *const first = draft.header(results.front());
         type                               = first != nullptr ? first->dataType : nullptr;
         if (type == nullptr) {
-            const gc_node_ref_t begun = branch.pick();
-            branch.discard();
-            draft.eraseNode(begun);
+            draft.eraseNode(made);
             draft.setInsertRegion(outer);
             return kInvalidNodeRef;
         }
     }
-    const gc_node_ref_t made = branch.finishBranch(type, selector);
+    DraftNodeInit init;
+    init.kind      = GCNodeKind::Pick;
+    init.dataType  = type;
+    init.dataIndex = draft.allocateRuntimeSlot(type);
+    GCPickBody body;
+    body.armCount = static_cast<gc_cnt_t>(armCount);
+    init.payload =
+        std::span<const std::byte>(reinterpret_cast<const std::byte *>(&body), sizeof(body));
+    std::vector<gc_node_ref_t> inputs;
+    inputs.reserve(1 + armCount);
+    inputs.push_back(selector);
+    inputs.insert(inputs.end(), results.begin(), results.end());
+    init.normInputs = inputs;
+    draft.rewriteNode(made, init);
+    // Each arm's result is what the region of that arm hands on: the choice reads it as an input
+    // and the region says it as its result, so the two cannot name different nodes.
+    for (size_t arm = 0; arm < armCount; ++arm) {
+        draft.setRegionResult(armRegions[arm], results[arm]);
+    }
     carryPlace(draft, at, made);
     draft.setInsertRegion(outer);
     return made;

@@ -94,7 +94,6 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/execute/pass/warnings.h"
 #include "camel/execute/shaped_operators.h"
-#include "camel/runtime/branch_draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"
@@ -645,10 +644,10 @@ void parameterizeCaptures(Draft &draft, const camel::runtime::GraphFootprint &fo
 /// reference table: this only names them in the payloads.
 template <class Draft>
 gc_node_ref_t emitCallThroughValue(
-    Draft &draft, const Family &family, std::span<const Variant *const> arms,
-    std::span<const gc_node_ref_t> arguments, std::span<const gc_node_ref_t> withArguments,
-    gc_node_ref_t value, ty::Type *resultType, uint32_t region, gc_node_ref_t place,
-    const GraphTypeSubstitution *types = nullptr) {
+    Draft &draft, GraphTransaction &transaction, const Family &family,
+    std::span<const Variant *const> arms, std::span<const gc_node_ref_t> arguments,
+    std::span<const gc_node_ref_t> withArguments, gc_node_ref_t value, ty::Type *resultType,
+    uint32_t region, gc_node_ref_t place, const GraphTypeSubstitution *types = nullptr) {
     // A dispatch written while the program is being retyped hands the call the types the function
     // it reaches has now: the variant's captures and the call's result are members of the old
     // table, and a capture that is a value of another family lowered in the same change is named by
@@ -775,13 +774,14 @@ gc_node_ref_t emitCallThroughValue(
         return place;
     }
 
-    // The `PICK` names the `merge` and the `merge` names the `PICK`: when the caller has no node
-    // for the result, the `merge` is made first so the branch can name it. One branch, written in
-    // three steps (`camel/runtime/branch_draft.h`): the pair exists from here, each arm hands back
-    // the call it made, and the close writes the tag as the condition, the case patterns and the
-    // arm count together. When the caller already has the node, it is the pair's `Join` (`place`),
-    // so the branch is the same branch and the node keeps its identity.
-    camel::runtime::BranchScope<decltype(draft)> branch(draft, place);
+    // The dispatch is one `pick` of the graph's transaction: the tag is the selector, the case tags
+    // are what it compares against, and each arm builds the call it reaches and hands that call
+    // back as the arm's value. The cases are made before the pick, in the region the dispatch is
+    // in. A caller that already holds the node the call was written into has the pick stand for
+    // that node (its origin, labels, permissions and runtime flags are taken from it) and replaces
+    // it, so the branch is the same branch and every reader reaches the choice; what anchored the
+    // old node -- the graph's exit, output or return -- moves to the pick, and the old node is
+    // taken out.
     const gc_node_ref_t tag =
         draft.addOperNode(ty::Type::Int64(), nullptr, camel::core::uri::EnumTag);
     draft.setNormInputs(tag, std::span<const gc_node_ref_t>(&value, 1));
@@ -794,19 +794,45 @@ gc_node_ref_t emitCallThroughValue(
                 static_cast<camel::core::rtdata::Int64>(arms[k]->tag)),
             ty::Type::Int64()));
     }
-    draft.setWithInputs(branch.pick(), cases);
-    for (size_t k = 0; k < arms.size(); ++k) {
-        const Variant &variant   = *arms[k];
-        const uint32_t armRegion = branch.addArm(region);
-        draft.setInsertRegion(armRegion);
-        const std::vector<gc_node_ref_t> norm = argumentsOf(variant);
-        const gc_node_ref_t call              = draft.addFuncNode(variant.graph, resultType, 0, 0);
-        draft.setNormInputs(call, norm);
-        draft.setWithInputs(call, withArguments);
-        branch.setArmResult(armRegion, call);
-        draft.setInsertRegion(region);
+    const gc_node_ref_t dispatch = transaction.pick(
+        At{.region = region, .standsFor = place},
+        tag,
+        arms.size(),
+        [&](size_t k, const At &) {
+            const Variant &variant                = *arms[k];
+            const std::vector<gc_node_ref_t> norm = argumentsOf(variant);
+            const gc_node_ref_t call = draft.addFuncNode(variant.graph, resultType, 0, 0);
+            draft.setNormInputs(call, norm);
+            draft.setWithInputs(call, withArguments);
+            return call;
+        },
+        resultType);
+    GUARD(
+        dispatch != kInvalidNodeRef,
+        "the dispatch of a call through a value was not built (a defect of the pass, not of the "
+        "program).");
+    draft.setWithInputs(dispatch, cases);
+    if (place != kInvalidNodeRef) {
+        const uint32_t displayName = draft.nodeName(place);
+        GUARD(
+            transaction.replace(place, dispatch),
+            "the dispatch of a call through a value could not replace the call it was written into "
+            "(a defect of the pass, not of the program).");
+        // A region whose result is the call names it the way a reader does, and `replace` hands on
+        // the reads of the value rather than the regions: the result moves with the value.
+        for (uint32_t r = 1; r < draft.regionCount(); ++r) {
+            if (draft.region(r).result == place) {
+                draft.setRegionResult(r, dispatch);
+            }
+        }
+        // A node that anchors the graph (its exit, output or return) is not taken out by
+        // `replace`: the name it held moved to the dispatch and the old node stays for `erase`.
+        (void)transaction.erase(place);
+        if (displayName != 0) {
+            draft.setNodeName(dispatch, displayName);
+        }
     }
-    return branch.finishBranch(resultType, tag);
+    return dispatch;
 }
 
 /// The wrapper a widening is written with: a graph of the parameter's type whose last parameter is
@@ -815,9 +841,9 @@ gc_node_ref_t emitCallThroughValue(
 /// `void` drops what the function it reaches gives, by the call alone.
 template <class Draft>
 GCGraph *writeWrapperGraph(
-    Draft &draft, RuntimeGraphDraftSession &session, const Family &from,
-    ty::FunctionType *signature, const std::string &name, bool nameComesFromSource,
-    const GraphTypeSubstitution *types = nullptr) {
+    Draft &draft, GraphTransaction &transaction, RuntimeGraphDraftSession &session,
+    const Family &from, ty::FunctionType *signature, const std::string &name,
+    bool nameComesFromSource, const GraphTypeSubstitution *types = nullptr) {
     draft.setProgram(&session.work());
     std::vector<gc_node_ref_t> ports;
     for (ty::Type *type : signature->normTypesSpan()) {
@@ -843,6 +869,7 @@ GCGraph *writeWrapperGraph(
     }
     const gc_node_ref_t result = emitCallThroughValue(
         draft,
+        transaction,
         from,
         arms,
         arguments,
@@ -2098,6 +2125,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 });
             auto *made = writeWrapperGraph(
                 transaction->edit(),
+                *transaction,
                 session,
                 *wrapper.from,
                 signature,
@@ -2427,6 +2455,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 // `merge`.
                 emitCallThroughValue(
                     draft,
+                    transaction,
                     *owner,
                     arms,
                     arguments,

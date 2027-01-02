@@ -16,7 +16,6 @@
 #include "camel/core/source/ids.h"
 #include "camel/core/tags.h"
 #include "camel/core/type/enum.h"
-#include "camel/runtime/branch_draft.h"
 #include "camel/runtime/draft_inline.h"
 
 #include "camel/core/operator_names.h"
@@ -4697,146 +4696,143 @@ bool buildForwardBranch(
             return false;
         }
     }
-    rt::BranchScope<Draft> branch(draft);
-    for (size_t i = 0; i < plan.arms.size(); ++i) {
-        const ArmCut &arm     = plan.arms[i];
-        const uint32_t region = branch.addArm(home);
-        draft.setInsertRegion(region);
-        if (arm.fault) {
-            if (!half.copyHalf(arm.result, refusal)) {
-                draft.setInsertRegion(home);
-                branch.discard();
-                return false;
-            }
-            const gc_node_ref_t fault = half.copyOf[arm.result];
-            draft.setInsertRegion(home);
-            draft.setRegionResult(region, fault);
-            branch.setArmResult(region, fault);
-            continue;
-        }
-        std::unordered_map<gc_node_ref_t, gc_node_ref_t> armTapeValues;
-        for (const std::shared_ptr<InnerLoopCut> &loop : arm.loops) {
-            LoopSubCut::ForwardOut loopOut;
-            if (!LoopSubCut::buildForward(
-                    draft,
-                    half,
-                    refusal,
-                    half.source,
-                    *loop->cut,
-                    loop->tape,
-                    loopOut,
-                    [&]() {
-                        if (refusal.stop.why.empty()) {
-                            refusal.stop = loop->cut->stop;
-                        }
-                    })) {
-                draft.setInsertRegion(home);
-                branch.discard();
-                return false;
-            }
+    // The branch is one pick of the graph's transaction: the condition picks the arm, each
+    // arm builds its pair in the region it is handed and answers it, and the pick is the
+    // branch's value in the region the branch stands in.
+    const auto transaction = rt::GraphTransaction::borrow(draft);
+    joinOut                = transaction->pick(
+        rt::At{.region = home},
+        conditionCopy,
+        plan.arms.size(),
+        [&](size_t i, const rt::At &armAt) -> gc_node_ref_t {
+            const ArmCut &arm     = plan.arms[i];
+            const uint32_t region = armAt.region;
             draft.setInsertRegion(region);
-            armTapeValues[loop->loop] = loopOut.tapeValue;
-            seedForwardProjections(half, *loop->cut, loopOut);
-        }
-        bool ok = true;
-        if (plan.shape == BranchShape::Mixed) {
-            for (gc_node_ref_t member : arm.memberValue) {
-                if (member != rt::kInvalidNodeRef) {
-                    ok = ok && half.copyHalf(member, refusal);
+            if (arm.fault) {
+                if (!half.copyHalf(arm.result, refusal)) {
+                    return rt::kInvalidNodeRef;
                 }
+                const gc_node_ref_t fault = half.copyOf[arm.result];
+                return fault;
             }
-        } else if (!plan.tangentOnly) {
-            ok = half.copyHalf(arm.value, refusal);
-        }
-        if (plan.shape == BranchShape::Pure) {
-            if (!ok) {
-                draft.setInsertRegion(home);
-                branch.discard();
-                return false;
+            std::unordered_map<gc_node_ref_t, gc_node_ref_t> armTapeValues;
+            for (const std::shared_ptr<InnerLoopCut> &loop : arm.loops) {
+                LoopSubCut::ForwardOut loopOut;
+                if (!LoopSubCut::buildForward(
+                        draft,
+                        half,
+                        refusal,
+                        half.source,
+                        *loop->cut,
+                        loop->tape,
+                        loopOut,
+                        [&]() {
+                            if (refusal.stop.why.empty()) {
+                                refusal.stop = loop->cut->stop;
+                            }
+                        })) {
+                    return rt::kInvalidNodeRef;
+                }
+                draft.setInsertRegion(region);
+                armTapeValues[loop->loop] = loopOut.tapeValue;
+                seedForwardProjections(half, *loop->cut, loopOut);
             }
-            const gc_node_ref_t yielded = ownedByArm(arm.value, half.copyOf[arm.value]);
-            draft.setInsertRegion(home);
-            draft.setRegionResult(region, yielded);
-            branch.setArmResult(region, yielded);
-            continue;
-        }
-        std::vector<gc_node_ref_t> made;
-        if (!plan.fieldless) {
-            made.push_back(draft.materializeStaticValue(
-                camel::core::rtdata::toSlot<int64_t>(static_cast<int64_t>(i)),
-                Type::Int64(),
-                0));
-        }
-        for (gc_node_ref_t field : plan.fields[i]) {
-            if (const auto tape = armTapeValues.find(field); tape != armTapeValues.end()) {
-                made.push_back(tape->second);
-                continue;
+            bool ok = true;
+            if (plan.shape == BranchShape::Mixed) {
+                for (gc_node_ref_t member : arm.memberValue) {
+                    if (member != rt::kInvalidNodeRef) {
+                        ok = ok && half.copyHalf(member, refusal);
+                    }
+                }
+            } else if (!plan.tangentOnly) {
+                ok = half.copyHalf(arm.value, refusal);
             }
-            ok = ok && half.copyHalf(field, refusal);
-            // A branch nested in the arm is carried as the enum its own forward branch made.
-            const auto nested = half.branchEnum.find(field);
-            if (const auto linear = plan.linearFields.find(field);
-                linear != plan.linearFields.end() && ok) {
-                // The field is the linear half of the call: the second component of what the
-                // callee's forward half answered.
-                const gc_node_ref_t lin   = draft.addMemberReadNode(linear->second, 1);
-                const gc_node_ref_t whole = half.copyOf[field];
-                draft.setNormInputs(lin, std::span<const gc_node_ref_t>(&whole, 1));
-                made.push_back(lin);
-                continue;
+            if (plan.shape == BranchShape::Pure) {
+                if (!ok) {
+                    return rt::kInvalidNodeRef;
+                }
+                const gc_node_ref_t yielded = ownedByArm(arm.value, half.copyOf[arm.value]);
+                return yielded;
             }
-            made.push_back(
-                plan.branchFields.contains(field) && nested != half.branchEnum.end()
-                    ? nested->second
-                    : half.copyOf[field]);
-        }
-        if (!ok) {
-            draft.setInsertRegion(home);
-            branch.discard();
-            return false;
-        }
-        // An arm with nothing to keep hands on the condition itself: it is the arm that ran.
-        gc_node_ref_t variant = conditionCopy;
-        if (!plan.fieldless) {
-            variant = draft.addOperNode(plan.residualType, nullptr, camel::core::uri::EnumMake);
-            draft.setNormInputs(variant, std::span<const gc_node_ref_t>(made.data(), made.size()));
-        }
-        std::vector<gc_node_ref_t> yields;
-        if (plan.shape == BranchShape::Mixed) {
-            for (size_t j = 0; j < arm.memberValue.size(); ++j) {
-                const gc_node_ref_t member = arm.memberValue[j];
-                if (member == rt::kInvalidNodeRef) {
-                    // A constant the literal leaves to its template: the template's value is the
-                    // source graph's, so the arm's copy takes a count of its own.
-                    const gc_node_ref_t constant = draft.materializeBorrowedStaticValue(
-                        arm.memberSlot[j],
-                        plan.memberTypes[j],
-                        0);
-                    const gc_node_ref_t again = draft.addOperNode(
-                        plan.memberTypes[j],
-                        nullptr,
-                        camel::core::kCopyOperatorUri);
-                    draft.setNormInputs(again, std::span<const gc_node_ref_t>(&constant, 1));
-                    yields.push_back(again);
+            std::vector<gc_node_ref_t> made;
+            if (!plan.fieldless) {
+                made.push_back(draft.materializeStaticValue(
+                    camel::core::rtdata::toSlot<int64_t>(static_cast<int64_t>(i)),
+                    Type::Int64(),
+                    0));
+            }
+            for (gc_node_ref_t field : plan.fields[i]) {
+                if (const auto tape = armTapeValues.find(field); tape != armTapeValues.end()) {
+                    made.push_back(tape->second);
                     continue;
                 }
-                yields.push_back(ownedByArm(member, half.copyOf[member]));
+                ok = ok && half.copyHalf(field, refusal);
+                // A branch nested in the arm is carried as the enum its own forward branch made.
+                const auto nested = half.branchEnum.find(field);
+                if (const auto linear = plan.linearFields.find(field);
+                    linear != plan.linearFields.end() && ok) {
+                    // The field is the linear half of the call: the second component of what the
+                    // callee's forward half answered.
+                    const gc_node_ref_t lin   = draft.addMemberReadNode(linear->second, 1);
+                    const gc_node_ref_t whole = half.copyOf[field];
+                    draft.setNormInputs(lin, std::span<const gc_node_ref_t>(&whole, 1));
+                    made.push_back(lin);
+                    continue;
+                }
+                made.push_back(
+                    plan.branchFields.contains(field) && nested != half.branchEnum.end()
+                        ? nested->second
+                        : half.copyOf[field]);
             }
-        } else if (!plan.tangentOnly) {
-            yields.push_back(half.copyOf[arm.value]);
-        }
-        yields.push_back(variant);
-        const gc_node_ref_t pair =
-            plan.tangentOnly ? variant
-                             : fillTuple(
-                                   draft,
-                                   pairType,
-                                   std::span<const gc_node_ref_t>(yields.data(), yields.size()));
-        draft.setInsertRegion(home);
-        draft.setRegionResult(region, pair);
-        branch.setArmResult(region, pair);
+            if (!ok) {
+                return rt::kInvalidNodeRef;
+            }
+            // An arm with nothing to keep hands on the condition itself: it is the arm that ran.
+            gc_node_ref_t variant = conditionCopy;
+            if (!plan.fieldless) {
+                variant = draft.addOperNode(plan.residualType, nullptr, camel::core::uri::EnumMake);
+                draft.setNormInputs(
+                    variant,
+                    std::span<const gc_node_ref_t>(made.data(), made.size()));
+            }
+            std::vector<gc_node_ref_t> yields;
+            if (plan.shape == BranchShape::Mixed) {
+                for (size_t j = 0; j < arm.memberValue.size(); ++j) {
+                    const gc_node_ref_t member = arm.memberValue[j];
+                    if (member == rt::kInvalidNodeRef) {
+                        // A constant the literal leaves to its template: the template's value is
+                        // the source graph's, so the arm's copy takes a count of its own.
+                        const gc_node_ref_t constant = draft.materializeBorrowedStaticValue(
+                            arm.memberSlot[j],
+                            plan.memberTypes[j],
+                            0);
+                        const gc_node_ref_t again = draft.addOperNode(
+                            plan.memberTypes[j],
+                            nullptr,
+                            camel::core::kCopyOperatorUri);
+                        draft.setNormInputs(again, std::span<const gc_node_ref_t>(&constant, 1));
+                        yields.push_back(again);
+                        continue;
+                    }
+                    yields.push_back(ownedByArm(member, half.copyOf[member]));
+                }
+            } else if (!plan.tangentOnly) {
+                yields.push_back(half.copyOf[arm.value]);
+            }
+            yields.push_back(variant);
+            const gc_node_ref_t pair =
+                plan.tangentOnly
+                    ? variant
+                    : fillTuple(
+                          draft,
+                          pairType,
+                          std::span<const gc_node_ref_t>(yields.data(), yields.size()));
+            return pair;
+        },
+        pairType);
+    if (joinOut == rt::kInvalidNodeRef) {
+        return false;
     }
-    joinOut = branch.finishBranch(pairType, conditionCopy);
     draft.setInsertRegion(home);
     if (plan.shape == BranchShape::Pure) {
         return true;
@@ -4912,124 +4908,122 @@ bool buildBackwardBranch(
             return false;
         }
     }
-    rt::BranchScope<Draft> branch(draft);
-    for (size_t i = 0; i < plan.arms.size(); ++i) {
-        const ArmCut &arm     = plan.arms[i];
-        const uint32_t region = branch.addArm(home);
-        draft.setInsertRegion(region);
-        if (arm.fault) {
-            if (!half.copyHalf(arm.result, refusal)) {
-                draft.setInsertRegion(home);
-                branch.discard();
-                return false;
-            }
-            const gc_node_ref_t fault = half.copyOf[arm.result];
-            draft.setInsertRegion(home);
-            draft.setRegionResult(region, fault);
-            branch.setArmResult(region, fault);
-            continue;
-        }
-        std::unordered_map<gc_node_ref_t, const InnerLoopCut *> armLoops;
-        for (const std::shared_ptr<InnerLoopCut> &loop : arm.loops) {
-            armLoops[loop->loop] = loop.get();
-        }
-        std::unordered_map<gc_node_ref_t, gc_node_ref_t> loopTapeReads;
-        for (size_t k = 0; k < plan.fields[i].size(); ++k) {
-            const gc_node_ref_t field = plan.fields[i][k];
-            const gc_node_ref_t read =
-                draft.addOperNode(plan.fieldTypes[i][k], nullptr, camel::core::uri::EnumField);
-            const std::array<gc_node_ref_t, 3> at{
-                constant(static_cast<int64_t>(i)),
-                constant(static_cast<int64_t>(k)),
-                enumPort};
-            draft.setNormInputs(read, std::span<const gc_node_ref_t>(at.data(), at.size()));
-            if (armLoops.contains(field)) {
-                // The loop's tape is this field: its backward loop walks it, and the loop's cell
-                // is not a value of the backward arm.
-                loopTapeReads[field] = read;
-            } else if (plan.branchFields.contains(field)) {
-                half.branchEnum[field] = read;
-            } else {
-                if (plan.linearFields.contains(field)) {
-                    half.linearFields.insert(field);
-                }
-                half.seed(field, read);
-            }
-        }
-        for (const std::shared_ptr<InnerLoopCut> &loop : arm.loops) {
-            const auto tape = loopTapeReads.find(loop->loop);
-            if (tape == loopTapeReads.end()) {
-                draft.setInsertRegion(home);
-                branch.discard();
-                return false;
-            }
-            LoopSubCut::BackwardOut loopOut;
-            if (!LoopSubCut::buildBackward(
-                    draft,
-                    half,
-                    refusal,
-                    half.source,
-                    *loop->cut,
-                    loop->tape,
-                    tape->second,
-                    loopOut,
-                    [&]() {
-                        if (refusal.stop.why.empty()) {
-                            refusal.stop = loop->cut->stop;
-                        }
-                    })) {
-                draft.setInsertRegion(home);
-                branch.discard();
-                return false;
-            }
+    // The branch is one pick of the graph's transaction: the condition picks the arm, each
+    // arm builds its pair in the region it is handed and answers it, and the pick is the
+    // branch's value in the region the branch stands in.
+    const auto transaction = rt::GraphTransaction::borrow(draft);
+    joinOut                = transaction->pick(
+        rt::At{.region = home},
+        isFirst,
+        plan.arms.size(),
+        [&](size_t i, const rt::At &armAt) -> gc_node_ref_t {
+            const ArmCut &arm     = plan.arms[i];
+            const uint32_t region = armAt.region;
             draft.setInsertRegion(region);
-            seedBackwardProjections(draft, half, half.source, *loop->cut, loopOut.loop);
-        }
-        bool ok = true;
-        for (gc_node_ref_t root : tangentRootsOf(arm)) {
-            ok = ok && half.copyHalf(root, refusal);
-        }
-        if (!ok) {
-            draft.setInsertRegion(home);
-            branch.discard();
-            return false;
-        }
-        // An arm yields a node of its own region: a tangent that is a constant (an arm that does
-        // not move) is a node of no region, so the arm yields a copy of it.
-        const auto ownedByArm = [&](gc_node_ref_t source, Type *type) {
-            gc_node_ref_t made = half.copyOf[source];
-            if (half.source->node(source) != nullptr &&
-                half.source->node(source)->kind == rt::GCNodeKind::Data) {
-                const gc_node_ref_t copy =
-                    draft.addOperNode(type, nullptr, camel::core::kCopyOperatorUri);
-                draft.setNormInputs(copy, std::span<const gc_node_ref_t>(&made, 1));
-                made = copy;
+            if (arm.fault) {
+                if (!half.copyHalf(arm.result, refusal)) {
+                    return rt::kInvalidNodeRef;
+                }
+                const gc_node_ref_t fault = half.copyOf[arm.result];
+                return fault;
             }
-            return made;
-        };
-        gc_node_ref_t yielded = rt::kInvalidNodeRef;
-        if (plan.shape == BranchShape::Pair) {
-            yielded = ownedByArm(arm.tangent, plan.tangentType);
-        } else {
-            std::vector<gc_node_ref_t> tangents;
-            size_t at = 0;
-            for (gc_node_ref_t member : arm.memberTangent) {
-                if (member != rt::kInvalidNodeRef) {
-                    tangents.push_back(ownedByArm(member, plan.pairTangentTypes[at++]));
+            std::unordered_map<gc_node_ref_t, const InnerLoopCut *> armLoops;
+            for (const std::shared_ptr<InnerLoopCut> &loop : arm.loops) {
+                armLoops[loop->loop] = loop.get();
+            }
+            std::unordered_map<gc_node_ref_t, gc_node_ref_t> loopTapeReads;
+            for (size_t k = 0; k < plan.fields[i].size(); ++k) {
+                const gc_node_ref_t field = plan.fields[i][k];
+                const gc_node_ref_t read =
+                    draft.addOperNode(plan.fieldTypes[i][k], nullptr, camel::core::uri::EnumField);
+                const std::array<gc_node_ref_t, 3> at{
+                    constant(static_cast<int64_t>(i)),
+                    constant(static_cast<int64_t>(k)),
+                    enumPort};
+                draft.setNormInputs(read, std::span<const gc_node_ref_t>(at.data(), at.size()));
+                if (armLoops.contains(field)) {
+                    // The loop's tape is this field: its backward loop walks it, and the loop's
+                    // cell is not a value of the backward arm.
+                    loopTapeReads[field] = read;
+                } else if (plan.branchFields.contains(field)) {
+                    half.branchEnum[field] = read;
+                } else {
+                    if (plan.linearFields.contains(field)) {
+                        half.linearFields.insert(field);
+                    }
+                    half.seed(field, read);
                 }
             }
-            yielded = tangents.size() == 1
-                          ? tangents.front()
-                          : fillTuple(
-                                draft,
-                                plan.tangentType,
-                                std::span<const gc_node_ref_t>(tangents.data(), tangents.size()));
-        }
-        draft.setInsertRegion(home);
-        draft.setRegionResult(region, yielded);
-        branch.setArmResult(region, yielded);
+            for (const std::shared_ptr<InnerLoopCut> &loop : arm.loops) {
+                const auto tape = loopTapeReads.find(loop->loop);
+                if (tape == loopTapeReads.end()) {
+                    return rt::kInvalidNodeRef;
+                }
+                LoopSubCut::BackwardOut loopOut;
+                if (!LoopSubCut::buildBackward(
+                        draft,
+                        half,
+                        refusal,
+                        half.source,
+                        *loop->cut,
+                        loop->tape,
+                        tape->second,
+                        loopOut,
+                        [&]() {
+                            if (refusal.stop.why.empty()) {
+                                refusal.stop = loop->cut->stop;
+                            }
+                        })) {
+                    return rt::kInvalidNodeRef;
+                }
+                draft.setInsertRegion(region);
+                seedBackwardProjections(draft, half, half.source, *loop->cut, loopOut.loop);
+            }
+            bool ok = true;
+            for (gc_node_ref_t root : tangentRootsOf(arm)) {
+                ok = ok && half.copyHalf(root, refusal);
+            }
+            if (!ok) {
+                return rt::kInvalidNodeRef;
+            }
+            // An arm yields a node of its own region: a tangent that is a constant (an arm that
+            // does not move) is a node of no region, so the arm yields a copy of it.
+            const auto ownedByArm = [&](gc_node_ref_t source, Type *type) {
+                gc_node_ref_t made = half.copyOf[source];
+                if (half.source->node(source) != nullptr &&
+                    half.source->node(source)->kind == rt::GCNodeKind::Data) {
+                    const gc_node_ref_t copy =
+                        draft.addOperNode(type, nullptr, camel::core::kCopyOperatorUri);
+                    draft.setNormInputs(copy, std::span<const gc_node_ref_t>(&made, 1));
+                    made = copy;
+                }
+                return made;
+            };
+            gc_node_ref_t yielded = rt::kInvalidNodeRef;
+            if (plan.shape == BranchShape::Pair) {
+                yielded = ownedByArm(arm.tangent, plan.tangentType);
+            } else {
+                std::vector<gc_node_ref_t> tangents;
+                size_t at = 0;
+                for (gc_node_ref_t member : arm.memberTangent) {
+                    if (member != rt::kInvalidNodeRef) {
+                        tangents.push_back(ownedByArm(member, plan.pairTangentTypes[at++]));
+                    }
+                }
+                yielded =
+                    tangents.size() == 1
+                        ? tangents.front()
+                        : fillTuple(
+                              draft,
+                              plan.tangentType,
+                              std::span<const gc_node_ref_t>(tangents.data(), tangents.size()));
+            }
+            return yielded;
+        },
+        plan.tangentType);
+    if (joinOut == rt::kInvalidNodeRef) {
+        return false;
     }
-    joinOut = branch.finishBranch(plan.tangentType, isFirst);
     draft.setInsertRegion(home);
     return true;
 }
