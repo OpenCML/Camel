@@ -1675,9 +1675,16 @@ const listingCold = listingRun()
 const listingWarm = listingRun()
 function firstDifference(left, right) {
     if (left === right) return 'identical'
+    const a = left.split('\n')
+    const b = right.split('\n')
     let at = 0
-    while (at < left.length && at < right.length && left[at] === right[at]) at += 1
-    return `differ at ${at}: ${JSON.stringify(left.slice(at, at + 80))} vs ${JSON.stringify(right.slice(at, at + 80))}`
+    while (at < a.length && at < b.length && a[at] === b[at]) at += 1
+    // The listing is a list of entries: a reader wants the entries that moved, not only the byte.
+    const shown = []
+    for (let line = at; line < Math.min(at + 8, Math.max(a.length, b.length)); line += 1) {
+        shown.push(`line ${line + 1}: ${JSON.stringify(a[line] ?? null)} vs ${JSON.stringify(b[line] ?? null)}`)
+    }
+    return `lines ${a.length}/${b.length}, first differ at line ${at + 1}: ${shown.join(' | ')}`
 }
 check(
     'a cold run and a warm run answer the rulesets listing with the same text',

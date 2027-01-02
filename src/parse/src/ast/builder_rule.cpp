@@ -553,7 +553,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // key the compiler files its heads under, the same key a unit's record rows carry. A parse
     // that was not made from a module has no identity there and falls back to the name it was
     // given (no compiler reader asks the pool under that name).
-    if (diags_ != nullptr && sides[0]) {
+    if (fileRuleHeads_ && diags_ != nullptr && sides[0]) {
         std::string shape;
         uint32_t arity        = 0;
         std::string head      = leftHeadOf(sides[0], shape, arity);

@@ -1,0 +1,31 @@
+/**
+ * A library module whose exported interface carries a `Match` record and whose exported
+ * `dependent_checks` asks for a generic instance with a literal rule set. Its functions include
+ * `sync` ones and a rule, so a warm run reads their declaration rows from the cache record.
+ */
+import { Graph, Node } from graph
+import { Rule } from rewrite
+
+export rule add_const(x: int) { x + 0 => x + 1000 }
+
+export func redex_add(x: int) => int {
+    return x + 10
+}
+
+export func metric_add_const(m: Match<add_const>) => int {
+    return 1
+}
+
+func subject(x: int) => int sync {
+    return x
+}
+
+with <rules: Rule[], score: ((m: Match<rules>) => int)? = null>
+func read_metric::<F>(f: F) => int sync {
+    return 1
+}
+
+export func dependent_checks() => int sync {
+    let a = subject->read_metric<[add_const], score: func (m: Match<add_const>) => int { 1 }>
+    return a + 5
+}
