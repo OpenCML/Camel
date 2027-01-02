@@ -1091,3 +1091,5 @@
 - **1439-2（p6）**：seg3 15 NEW 红二分锁 `11236228f4`（"Stage the reverse split through a graph session"）；run163 在 112 上 76 红、run164 前一笔 0 红；剩：新 forward 换新 GraphId 后 `buildSplitGraph` 产物/旧引用/adopt 绑定指旧图或解析不到；预计 >30 分钟；若须改回旧 id 语义（B-②）先报决策者。
 - **1237（nvm-residual）**：首轮四后端核心判据绿（冷/热 `EffectInRuleCondition` subject+位置逐字同、纯被调不误报、坏 body→非命中+冷报告）；42 checks 4 条自测读法错已修重跑；`--changed --list` + 命名计划四后端 `-NoBuild` 复跑；1409 等 1431+1487 落。
 - **1480④ 清单**：26 边 → ④-1 三条 26→23、④-2 →17、④-3 →15、④-4 →12、④-5 →10；剩 10 边（gc_graph_view 等 ②/850A；facts.cpp 2 边；module→compiler 7 边需裁定）。
+## 2027-01-02T08:19+08:00 D-0102-65（1441 两步）与起批口径（就绪几条起几条）；卡 1441 改写
+- 见 architecture 2027-01-02T08:19 节。卡 1441 改写 do/done；lane-fmt 已令停加按写法分支、先交四样（最小例/停点行/签名清单/行数估计）。**批三十一**：决策者令"就绪几条起几条，不用等 6 条"（已告 seat-2；不等 08:50）；**439** 照 seat-1 08:26 起。
