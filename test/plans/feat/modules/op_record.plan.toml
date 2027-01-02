@@ -3,7 +3,7 @@ order = 1014
 tier = "fast"
 tags = ["feat", "modules", "registry", "record", "panic"]
 
-# The operator record has two equal entrances (`kernel/ops/include/camel/ops/operator_record.h`):
+# The operator record has two equal entrances (`kernel/include/camel/core/operator_record.h`):
 # a Camel declaration the compiler compiles in, and the C++ registration API. Until this case
 # existed `Registry` had declarations and no definitions anywhere in the tree (`instance`, both
 # `intern`s, `find`, `declare`, `registerOperator`, `complete`, `epoch`, `Record::effect` and

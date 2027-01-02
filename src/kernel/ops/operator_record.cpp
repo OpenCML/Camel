@@ -26,7 +26,7 @@
  * declared" class, which is the one reading of that member a statement can be told from.
  */
 
-#include "camel/ops/operator_record.h"
+#include "camel/core/operator_record.h"
 
 #include <format>
 #include <stdexcept>

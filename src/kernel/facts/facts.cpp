@@ -1846,7 +1846,7 @@ Arrangeable andTerms(const Arrangeable &left, const Arrangeable &right) {
 }
 
 /// The four terms of an OPER node, read from the operator and from nothing else. The first three
-/// are what the operator record states (`camel/ops/operator_record.h`: `pure` is the empty `uses`
+/// are what the operator record states (`camel/core/operator_record.h`: `pure` is the empty `uses`
 /// clause, `external` is what an access outside the program or an unstated clause amounts to, and
 /// `panic` is the fault fact); the fourth is the node's form -- an operator node computes a value
 /// and hands it on, so whatever it runs is bounded by the call that asked for that value, and a
