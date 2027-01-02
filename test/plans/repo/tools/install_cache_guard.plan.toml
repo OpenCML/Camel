@@ -1,0 +1,16 @@
+id = "feat.tools.install_cache_guard"
+tier = "fast"
+tags = ["feat", "tools"]
+desc = "The `[CACHE]` line is a verdict over two readings of the install's standard-library caches rather than advice: a file a run wrote beside the installed sources fails the run and is named with both readings, a run that only read the pre-generated containers stays clean, an install with no stdlib is not judged rather than called clean, and a run inside another run's window defers the verdict to the outer run. The guard is pinned on artificial readings, so it can be shown to go red on demand; the end-to-end run with a writing case is `repo/tools/selfchecks` (selfchecks.install_cache_guard)."
+
+[[tests]]
+name = "runner.install_cache_verdict_names_the_file"
+desc = "A pure function over two readings of the install's stdlib caches, measured on temp directories: an identical pair passes and counts the files and `__cmc__` directories read; a file that appeared, changed bytes, changed only its mtime or went fails and is named with both readings; a `__cmc__` directory that appeared or went fails; an install with no stdlib is `not judged` and not clean, while a run that created the tree fails; an unreadable or missing reading is a failure; and which run judges is pinned at both ends -- a nested run defers and the same readings make the outer run fail, and a run nobody marked still judges. The case writes only under the system temporary directory and removes it, so it leaves nothing in the checkout."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/repo/tools/install_cache_guard.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
