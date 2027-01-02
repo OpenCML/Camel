@@ -35,8 +35,8 @@
 #include "camel/core/resource_semantics.h"
 
 #include "camel/core/operator_names.h"
+#include "camel/core/operator_record.h"
 #include "camel/core/operator_table.h"
-#include "camel/ops/operator_record.h"
 
 #include <bit>
 #include <stdexcept>

@@ -87,13 +87,6 @@ inline void appendJsonMember(std::string &out, const char *name, std::string_vie
 
 } // namespace detail
 
-/// Whether this run asked for the readings of this area: the switch and the stream are the core's
-/// (`camel/core/trace.h`, whose registry has one row for `transforms`), so this module is one
-/// reader of a channel it does not own.
-inline bool readingsAsked() {
-    return camel::core::traceEnabled(camel::core::TraceArea::Transforms);
-}
-
 /// The stream a transform writes its step-by-step walk to. Never `std::cout`: see above. A
 /// discarded stream when the run did not ask, so every call site stays one expression.
 inline std::ostream &readings() { return camel::core::trace(camel::core::TraceArea::Transforms); }

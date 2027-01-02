@@ -1,4 +1,4 @@
-"""Checks the allocation row of `std::profile` (camel/profile/allocation.h).
+"""Checks the allocation row of `std::profile` (camel/core/profile_hooks.h).
 
   count  two `zeros` of 1024 f32 and their `add` allocate exactly three data blocks of 4096
          bytes. The profile must report exactly three block payloads and 12288 bytes, and the

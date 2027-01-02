@@ -17,6 +17,7 @@
 #pragma once
 
 #include "camel/core/operator_semantics.h"
+#include "camel/facts/operator_instances.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/graph.h"
 
@@ -44,23 +45,10 @@ KernelArguments kernelArgumentsOf(const class GraphDraft &draft, gc_node_ref_t n
 
 /// The index semantics of the OPER node `node` of `graph`, or nullopt when the node is not an
 /// OPER, its operator declares none, or the facts at the node do not fix it (sem::instantiate).
+/// The view's reading, which a facts computation calls, is `camel/facts/operator_instances.h`; this
+/// overload reads the node off the graph and converts.
 std::optional<camel::core::sem::IndexedInstance>
 instanceOf(const GCGraph &graph, gc_node_ref_t node);
-
-/// The same question asked of a view: what a facts computation has in its hands, since a store
-/// hands its computations a view and not a representation (`camel/facts/facts.h`, `GraphAccess`).
-/// One body answers both -- this overload reads the node through the view, and the one above
-/// converts.
-/// `reads`, when given, is told every node whose type, kind or constant the answer was read from
-/// (the node's inputs, and the nodes a gate chain passes through to a constant), and `readsUsers`
-/// when the answer also depended on who uses a constant -- a read no node's own version covers.
-struct InstanceReads {
-    std::function<void(camel::graph::NodeRef)> node;
-    std::function<void()> users;
-};
-std::optional<camel::core::sem::IndexedInstance> instanceOf(
-    const camel::graph::GraphView &view, camel::graph::NodeRef node,
-    const InstanceReads &reads = {});
 
 /**
  * What a back end may do with the reduction of the OPER node `node` (design 7.3): the law its
@@ -71,14 +59,6 @@ std::optional<camel::core::sem::IndexedInstance> instanceOf(
  */
 std::optional<camel::core::sem::ReorderFreedom> reorderFreedomOf(
     const GCGraph &graph, gc_node_ref_t node,
-    const camel::core::sem::NumericPolicy &policy =
-        camel::core::sem::NumericPolicy::explicitOnly());
-
-/// The same for a view, and for the same reason: the permissions come from the view's own answer
-/// (`effectivePermissionsOf`) and the reading from the view, so this is the body the overload above
-/// converts to.
-std::optional<camel::core::sem::ReorderFreedom> reorderFreedomOf(
-    const camel::graph::GraphView &view, camel::graph::NodeRef node,
     const camel::core::sem::NumericPolicy &policy =
         camel::core::sem::NumericPolicy::explicitOnly());
 

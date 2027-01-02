@@ -172,7 +172,7 @@ class BytecodeHandoff {
         /// executes a graph created while it runs).
         size_t appended = 0;
         /// Counts of the hosted wait path (`wait_stats=true`); collected only by a profile build
-        /// (`camel/profile/build_mode.h`), and left zero by a Release build, which never reads
+        /// (`camel/core/build_mode.h`), and left zero by a Release build, which never reads
         /// them. All zero when no operator stopped the activation. `fallbackOther` includes a
         /// non-root call, an operator without a hook declaration and a table that refused to
         /// hold the wait.

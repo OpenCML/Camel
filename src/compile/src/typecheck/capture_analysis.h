@@ -119,13 +119,6 @@ class CaptureAnalysis {
     std::size_t functions() const { return functions_; }
     std::size_t uses() const { return uses_; }
     std::size_t bindings() const { return capturedBindings_.size(); }
-    std::size_t streamCandidates() const { return streamCandidates_; }
-    std::size_t streamReports() const { return streamReports_; }
-    std::size_t directCandidates() const { return directCandidates_; }
-    std::size_t compoundCandidates() const { return compoundCandidates_; }
-    std::size_t pathCandidates() const { return pathCandidates_; }
-    std::size_t varArgCandidates() const { return varArgCandidates_; }
-    std::size_t writeReports() const { return writeReports_; }
 
   private:
     struct Key {

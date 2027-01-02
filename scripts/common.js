@@ -691,7 +691,7 @@ export function copyBuildArtifacts(config) {
 
 // --- the reading a core library carries -------------------------------------
 //
-// `CAMEL_PROFILE_BUILD` is an `if constexpr` switch (`src/kernel/include/camel/profile/build_mode.h`),
+// `CAMEL_PROFILE_BUILD` is an `if constexpr` switch (`src/kernel/include/camel/core/build_mode.h`),
 // so a branch it discards is not emitted. A profile build's core library carries the
 // `[commit-check-count]` line (`src/kernel/runtime/draft_session.cpp`), which only a `kProfile`
 // block prints, and not the sentence a non-profile build prints when a run asks for the session
@@ -739,7 +739,7 @@ function assertReading(files, expectProfile, where) {
                       .join('; ')
         logFail(
             `${where} is not the ${reading} reading: ${how}. A ${reading} core is one built with ` +
-                `CAMEL_PROFILE_BUILD=${expectProfile ? '1' : '0'} (src/kernel/include/camel/profile/build_mode.h).`
+                `CAMEL_PROFILE_BUILD=${expectProfile ? '1' : '0'} (src/kernel/include/camel/core/build_mode.h).`
         )
         process.exit(1)
     }

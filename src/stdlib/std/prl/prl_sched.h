@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "camel/core/build_mode.h"
 #include "camel/core/context/context_fwd.h"
 #include "camel/core/context/frame.h"
 #include "camel/core/error/runtime.h"
@@ -13,7 +14,6 @@
 #include "camel/execute/limits.h"
 #include "camel/execute/node_dispatch.h"
 #include "camel/execute/pass/runtime_sched.h"
-#include "camel/profile/build_mode.h"
 #include "camel/profile/counters.h"
 #include "camel/runtime/freed_graph_watch.h"
 
@@ -437,12 +437,6 @@ class PrlSchedPass : public RuntimeGraphSchedulePass {
     /// the activation is read in this table.
     const camel::runtime::Program &
     activeProgram(const GcGate::ThreadState &thread, const camel::runtime::GCGraph *graph) const;
-    // The fault domain of everything outside a fault-isolation boundary. A failure in it ends
-    // the run.
-    FaultDomain rootDomain_;
-    FaultDomain &domainOf(const GcGate::ThreadState &thread) {
-        return thread.faultDomain ? *thread.faultDomain : rootDomain_;
-    }
     // What a failure stops, for a fault that is isolated and for one that ends the run alike
     // (design principles 4.2): tasks that have started run to their end (with everything
     // they start), tasks that have not started do not start, and whoever started the flow

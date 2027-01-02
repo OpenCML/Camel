@@ -102,6 +102,7 @@ set(CAMEL_LAYOUT_CATCHALL_ROOTS
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/macro/include
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/nop
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/nvm
+    ${PROJECT_SOURCE_DIR}/src/stdlib/std/nvm/include
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/prl
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/profile
     ${PROJECT_SOURCE_DIR}/src/stdlib/std/rulesets

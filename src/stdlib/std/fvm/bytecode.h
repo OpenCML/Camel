@@ -340,11 +340,6 @@ struct BytecodeHeader {                  // 16 bytes
     size_t withCnt() const { return static_cast<size_t>(fastop[1]); }
     size_t argsCnt() const { return normCnt() + withCnt(); }
 
-    size_t directCallArgCnt() const {
-        GUARD(isDirectCallOpcode(opcode), "Direct-call arg count requires FUNC/TAIL bytecode.");
-        return normCnt();
-    }
-
     const data_arr_t nargs() const {
         return data_arr_t{reinterpret_cast<const data_idx_t *>(this + 1), normCnt()};
     }

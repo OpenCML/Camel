@@ -3,8 +3,8 @@
 
 #include "camel/execute/work_pool.h"
 
+#include "camel/core/build_mode.h"
 #include "camel/execute/limits.h"
-#include "camel/profile/build_mode.h"
 #include "camel/utils/big_stack_thread.h"
 
 #include <algorithm>

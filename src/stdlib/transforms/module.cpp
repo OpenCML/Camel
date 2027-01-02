@@ -20,8 +20,6 @@
 #include "vmap.h"
 #include "vmap_operator.h"
 
-#include "camel/compile/gir/rule_templates.h"
-#include "camel/compile/gir/static_function.h"
 #include "camel/core/forward.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/rtdata/tuple.h"

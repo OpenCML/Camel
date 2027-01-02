@@ -52,12 +52,12 @@
 #include "camel/core/type/enum.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/facts/facts.h"
+#include "camel/nvm/schedule.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/program.h"
-#include "src/stdlib/std/nvm/nodevm.h"
 
 #include <algorithm>
 #include <format>
@@ -259,7 +259,7 @@ struct Frame {
     const Definition *definition = nullptr;
     Source source;
     camel::core::context::Context *context = nullptr;
-    std::unique_ptr<NodeVMSchedPass> vm;
+    std::unique_ptr<NodeVMRunner> vm;
     /// Whether this evaluation is one node's local computation in a value solve, and which node
     /// and kind it is. A dependency below the root is then read from the solve, not recomputed.
     bool solverValues               = false;
@@ -809,7 +809,7 @@ camel::facts::KindId factKindOf(
         Frame frame;
         frame.definition     = definition.get();
         frame.context        = context.get();
-        frame.vm             = std::make_unique<NodeVMSchedPass>(context);
+        frame.vm             = std::make_unique<NodeVMRunner>(context);
         const slot_t args[2] = {left.value, right.value};
         const slot_t value   = frame.call(functionIndex, args);
         return FactValue{value, left.code};
@@ -861,7 +861,7 @@ camel::facts::KindId factKindOf(
                 frame.definition   = definition.get();
                 frame.source       = source;
                 frame.context      = context.get();
-                frame.vm           = std::make_unique<NodeVMSchedPass>(context);
+                frame.vm           = std::make_unique<NodeVMRunner>(context);
                 frame.solverValues = true;
                 frame.solverKind   = *kindId;
                 frame.solverRoot   = static_cast<gc_node_ref_t>(anchors[0].node);
@@ -1107,7 +1107,7 @@ slot_t factKernel(ArgsView &, ArgsView &norm, camel::core::context::Context &ctx
     frame.definition     = definition.get();
     frame.source         = source;
     frame.context        = &ctx;
-    frame.vm             = std::make_unique<NodeVMSchedPass>(ctx.shared_from_this());
+    frame.vm             = std::make_unique<NodeVMRunner>(ctx.shared_from_this());
     gc_node_ref_t anchor = camel::runtime::kInvalidNodeRef;
     // `currentFrame` says which evaluation a nested query may answer from, and it names a frame on
     // this thread's stack: it has to name this frame exactly while this evaluation runs, and the

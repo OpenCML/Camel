@@ -5,6 +5,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/context/context_runtime_facts.h"
+#include "camel/core/operator_record.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"
@@ -14,7 +15,6 @@
 #include "camel/core/type/tree.h"
 #include "camel/graph/graph_view.h"
 #include "camel/graph/oper_shape.h"
-#include "camel/ops/operator_record.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"

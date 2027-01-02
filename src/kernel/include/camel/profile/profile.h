@@ -18,8 +18,8 @@
  *     while the session is on). One entry per URI, with its calls and its total time. The same
  *     row says how much of that time was inside the Camel allocators, how many allocations the
  *     call made, how many were data blocks and how many payload bytes they asked for
- *     (profile/allocation.h): an operator boundary alone cannot separate a kernel's arithmetic
- *     from the allocation and packing it does, and this column does the allocation part.
+ *     (camel/core/profile_hooks.h): an operator boundary alone cannot separate a kernel's
+ * arithmetic from the allocation and packing it does, and this column does the allocation part.
  *   - steps: a step is one round of a loop of the program (`loopRound`), which every back end
  *     reports from camel/execute/loop_frame.h: nvm, fvm, jit and the macro evaluator share
  *     `loopEnd`. The report reads the numbers per round of every loop that ran, and picks the
@@ -46,51 +46,17 @@
 
 #pragma once
 
-#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <iosfwd>
 #include <ostream>
 #include <span>
-
-#include "camel/profile/build_mode.h"
-
 #include <string>
 #include <string_view>
 
+#include "camel/core/profile_hooks.h"
+
 namespace camel::profile {
-
-#ifdef CAMEL_DLL_EXPORTS
-namespace detail {
-/// The flag enabled() reads. Only the core's own translation units see it: libcamel exports
-/// functions, not variables, so a module (and the tool) keeps calling the function.
-extern std::atomic<bool> enabledFlag;
-} // namespace detail
-#endif
-
-/// Whether the session is recording. Out of line on purpose: libcamel is a DLL on Windows,
-/// which exports functions but not variables. One call, no branch in the caller's hot path.
-bool enabled() noexcept;
-
-/// `enabled()` for the core's own hot paths, where the call is measurable: an interpreter asks
-/// once a round of a loop (camel/execute/loop_frame.h). Inside libcamel it is the flag itself;
-/// anywhere else it is the exported call.
-///
-/// The answer is a constant `false` in a build without the session (`camel/profile/build_mode.h`):
-/// the session's recorders and its per-round call stand in `if constexpr (kProfile)` at their call
-/// sites, so a Release build carries neither the load nor the call, and the compiler folds the
-/// branch away. A profile build reads the flag exactly as before, so what it prints is decided by
-/// the pass parameters as it always was.
-inline bool enabledInline() noexcept {
-    if constexpr (!camel::profile::kProfile) {
-        return false;
-    }
-#ifdef CAMEL_DLL_EXPORTS
-    return detail::enabledFlag.load(std::memory_order_relaxed);
-#else
-    return enabled();
-#endif
-}
 
 /// Starts recording (the driver's thread). Idempotent; `reset` empties what was recorded.
 void enable();
@@ -118,33 +84,6 @@ void fusionGroup(
 /// (layer 2), and how many it decided copy (layer 3) (docs/design/values/semantics.cn.md
 /// 2). Every plan of the run reports its own marks; a plan built and never run counts too.
 void planUpdateMarks(size_t reuseInput, size_t byArrayCount, size_t copy) noexcept;
-/// An update operator asked the array itself whether its storage may be written where it is
-/// (Array::canWriteInPlace) and this is the answer: true when the only reference to a block the
-/// array owns is its own, so the update changed it there, false when the update copied. Asked at
-/// every update an in-place form runs.
-void arrayCountAnswer(bool inPlace) noexcept;
-
-/// Which array primitive moved the payload: one per place that copies a whole array's elements --
-/// the array primitives of `camel/core/rtdata/array.cpp`, and `Block::grow` in
-/// `camel/core/mm/block.cpp`, which moves the bytes when the block under a growing array is
-/// reallocated -- so a reading says where the copy came from and not only that one happened. The
-/// primitive names the storage it moved as well: `GrowSlots` copies a slot array's own storage, the
-/// others copy a compact array's data block.
-enum class ArrayCopySite : std::uint8_t {
-    GrowSlots,   ///< `Array::reallocateSlots`: a slot array grew into its own storage
-    GrowBlock,   ///< `Array::growCompact`: inline data, or a shared block, moved into a fresh block
-    BlockGrow,   ///< `Block::grow`: the block under a growing array was reallocated and its bytes
-                 ///< moved
-    ReuseBlock,  ///< `Array::reusableBlock`: an update moved the payload into the block it will
-                 ///< write
-    EnsureBlock, ///< `Array::ensureBlock`: inline data moved into a block so another name can share
-                 ///< it
-    Clone,       ///< `Array::clone`: a whole array copied (the copying form of an operator runs it)
-    Count
-};
-
-inline constexpr size_t kArrayCopySites = static_cast<size_t>(ArrayCopySite::Count);
-
 /// What one array copy moved: how many elements it copied and the payload bytes they took.
 struct ArrayCopyCounts {
     uint64_t calls    = 0;
@@ -157,11 +96,6 @@ struct ArrayCopyReading {
     ArrayCopyCounts sites[kArrayCopySites];
 };
 
-/// Records one array copy: `site` is the primitive that moved the payload, `elements` how many
-/// elements it copied and `bytes` the payload bytes they took. Called from the array primitives
-/// while the session is on.
-void arrayCopied(ArrayCopySite site, uint64_t elements, uint64_t bytes) noexcept;
-
 /// What `arrayCopied` has recorded so far: the reading of what the arrays copied, and where from.
 /// It is the half the allocation counters cannot see -- a copy that reuses a block allocates
 /// nothing, so it is absent from every allocation count.
@@ -169,17 +103,6 @@ ArrayCopyReading arrayCopyReading() noexcept;
 
 /// The name a reading prints for a site ("grow-block", "clone", ...).
 std::string_view arrayCopySiteName(ArrayCopySite site) noexcept;
-
-/// `arrayCopied`, asked the way the array primitives ask it: the call and its branch are absent
-/// from a release build (`camel/profile/build_mode.h`, `kProfile`), and a run with no session
-/// (`std::profile` off) pays one flag read and no atomic.
-inline void arrayCopy(ArrayCopySite site, uint64_t elements, uint64_t bytes) noexcept {
-    if constexpr (camel::profile::kProfile) {
-        if (enabledInline()) {
-            arrayCopied(site, elements, bytes);
-        }
-    }
-}
 
 /// What `planUpdateMarks` and `arrayCountAnswer` have recorded so far, together: the marks are what
 /// the plans decided and the counts are what the arrays answered when an in-place update asked, so
@@ -293,18 +216,11 @@ std::string jsonPath();
 void setKernelTiming(bool on);
 bool kernelTiming() noexcept;
 
-/// The variant trace (`std::profile variant_trace=true`): one line for every value whose type the
-/// runtime reads while relocating it, with the three things that can disagree -- the value, the
-/// type it is read as, and the tag and field count it carries. A reading of its own; it starts
-/// nothing.
-void setVariantTrace(bool on);
-bool variantTrace() noexcept;
-
 /// The commit-check counts (`std::profile commit_check_counts=true`): one line per commit with the
 /// `--commit-check` reading in force, the graphs the published and the starting program hold, the
 /// graphs the commit re-encoded, and the entries the check loop walked. A reading of its own; it
 /// starts nothing, and it is set before any pass can execute the program. Only a profile build
-/// carries the code that prints it (`camel/profile/build_mode.h`, `kProfile`); the flag itself is
+/// carries the code that prints it (`camel/core/build_mode.h`, `kProfile`); the flag itself is
 /// kept in every build so that the site which prints needs no second question.
 void setCommitCheckCounts(bool on);
 bool commitCheckCounts() noexcept;
@@ -313,7 +229,7 @@ bool commitCheckCounts() noexcept;
 /// every sweep -- the current, detached, pinned, provisional and run-rooted programs and graphs,
 /// the marked graphs no root holds, and the marked programs outside every root. A reading of what a
 /// sweep still finds rooted; it starts nothing, and it is set before any pass can execute the
-/// program. Only a profile build carries the code that prints it (`camel/profile/build_mode.h`,
+/// program. Only a profile build carries the code that prints it (`camel/core/build_mode.h`,
 /// `kProfile`), and off is the default in every build, so a profile run prints this line only when
 /// it names the parameter.
 void setLiveVersionHolders(bool on);

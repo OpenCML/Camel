@@ -10,6 +10,7 @@
 #include "fastvm.h"
 #include "hosted.h"
 
+#include "camel/core/build_mode.h"
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/exec/stream_activity.h"
@@ -25,7 +26,6 @@
 #include "camel/execute/loop_frame.h"
 #include "camel/execute/operator_call.h"
 #include "camel/execute/stream_recipe.h"
-#include "camel/profile/build_mode.h"
 #include "camel/runtime/call_handoff.h"
 #include "runtime_support.h"
 #include "version_state.h"

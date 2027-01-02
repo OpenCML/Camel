@@ -25,8 +25,7 @@
 #pragma once
 
 #include "camel/facts/core_kinds.h"
-
-#include "camel/runtime/core_facts.h"
+#include "camel/facts/core_value_types.h"
 
 #include <optional>
 

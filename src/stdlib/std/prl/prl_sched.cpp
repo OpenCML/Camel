@@ -593,7 +593,7 @@ const Function *PrlSchedPass::apply(const camel::runtime::Program *program, std:
     };
     // The wait path has its own line, asked for by `wait_stats=true`: it is a diagnostic of
     // which kernels a run stopped at and which stayed blocking, not a second gate. The counts
-    // are kept only by a profile build (`camel/profile/build_mode.h`); a Release build names
+    // are kept only by a profile build (`camel/core/build_mode.h`); a Release build names
     // them as not recorded, and a run that does not ask prints nothing either way.
     const auto reportWaitStats = [this]() {
         if (!options_.waitStats) {
@@ -666,7 +666,7 @@ const Function *PrlSchedPass::apply(const camel::runtime::Program *program, std:
         // runs `in_place`, or -- in the `fanout_all` comparison reading -- is `forced` out without
         // asking the pool. The three answers add up: `taken + in_place + forced == asked`. The
         // numbers are a diagnostic and exist only in the profile build
-        // (camel/profile/build_mode.h); a Release build says which reading is missing instead of
+        // (camel/core/build_mode.h); a Release build says which reading is missing instead of
         // printing zeros.
         //
         // `mask` is the cores this process may run on, read here from the process's own affinity

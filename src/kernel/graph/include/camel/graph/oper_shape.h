@@ -34,10 +34,10 @@
 #include <string_view>
 
 #include "camel/core/oper_shape.h"
+#include "camel/core/operator_record.h"
 #include "camel/core/operator_table.h"
 #include "camel/graph/node_kind.h"
 #include "camel/graph/stored_kind_name.h"
-#include "camel/ops/operator_record.h"
 
 namespace camel::runtime {
 

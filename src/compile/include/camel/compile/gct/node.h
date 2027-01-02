@@ -264,10 +264,6 @@ class Node {
         check(NodeKind::ASSIGN);
         return static_cast<AssignmentForm>(tag_);
     }
-    void setAssignmentForm(AssignmentForm form) {
-        check(NodeKind::ASSIGN);
-        tag_ = static_cast<uint16_t>(form);
-    }
     /// ASSIGN: the place written (child 0) and the value written into it (child 1).
     node_ptr_t assignmentTarget() const {
         check(NodeKind::ASSIGN);
@@ -497,13 +493,6 @@ class Node {
         checkRepetition();
         return at(2 + (eachKeeps() ? 1 : 0) + (eachHasKey() ? 1 : 0) + i);
     }
-    /// Whether this node is a repetition, whose two shapes are one EACH and the two built-in calls.
-    bool isRepetition() const {
-        return kind_ == NodeKind::EACH || kind_ == NodeKind::COMPREHENSION;
-    }
-    /// Whether this repetition is the comprehension the graph builder has still to pick a shape
-    /// for (a COMPREHENSION).
-    bool isComprehension() const { return kind_ == NodeKind::COMPREHENSION; }
 
     /// ACCS: an element by position (`t.0`) or a field by name (`s.x`).
     bool accessByIndex() const {

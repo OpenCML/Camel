@@ -70,7 +70,7 @@ struct WorkPoolStats {
     std::vector<std::uint64_t> helpNs; ///< per worker: a token taken from another's queue running
     std::vector<std::uint64_t> idleNs; ///< per worker: stopped, waiting for work or at a join
     /// Per worker: its thread's CPU time (user + system) since it entered the pool, kept only by a
-    /// profile build (`camel/profile/build_mode.h`); zeros in Release.
+    /// profile build (`camel/core/build_mode.h`); zeros in Release.
     std::vector<std::uint64_t> cpuNs;
 };
 

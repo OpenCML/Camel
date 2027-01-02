@@ -24,6 +24,7 @@
 #include "runtime/graph_build.h"
 #include "runtime/graph_validate.h"
 
+#include "camel/core/build_mode.h"
 #include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator_table.h"
@@ -35,7 +36,6 @@
 #include "camel/core/type/composite/composite.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/intern.h"
-#include "camel/profile/build_mode.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/frozen_resource_owner.h"
@@ -2238,7 +2238,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
     // timed where every commit starts and not per call site. A profile build reports it as the
     // phase `commit`, which `--time-phases` writes beside the other phases; a Release build
     // carries no phase here, so the reader finds the key only in the build that can measure it
-    // (`camel/profile/build_mode.h`). Opening it after the guard keeps a commit that does nothing
+    // (`camel/core/build_mode.h`). Opening it after the guard keeps a commit that does nothing
     // out of the reading.
     std::optional<camel::utils::phase::Scope> commitPhase;
     if constexpr (camel::profile::kProfile) {

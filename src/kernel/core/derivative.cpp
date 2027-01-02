@@ -63,7 +63,7 @@ std::vector<std::string> DerivativeRegistry::tangentSpaceDescriptions() const {
 
 void DerivativeRegistry::setRule(std::string_view uri, VjpRule rule) {
     // The module writes the operator's name; the map is keyed by the operator, which is what a
-    // reader holds when it stands at a node (camel/ops/operator_record.h: a rule's key "is an
+    // reader holds when it stands at a node (camel/core/operator_record.h: a rule's key "is an
     // OperId like every other key in this file -- never the URI text a rule happens to be named
     // after"). Interning here is what makes the two meet, including for a rule registered before
     // the operator was first mentioned.

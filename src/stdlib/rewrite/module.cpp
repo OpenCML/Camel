@@ -66,6 +66,7 @@
 #include "camel/execute/shaped_operators.h"
 #include "camel/graph/graph.h"
 #include "camel/graph/graph_view.h"
+#include "camel/nvm/schedule.h"
 #include "camel/passes/opt/static_access.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/draft_inline.h"
@@ -81,7 +82,6 @@
 #include "camel/runtime/writings.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/phase_timer.h"
-#include "src/stdlib/std/nvm/nodevm.h"
 #include "verify/translate.h"
 
 #include "camel/core/error/diagnostics/messages/runtime.h"
@@ -138,6 +138,7 @@ using camel::rewritemod::RewriteRecord;
 using camel::rewritemod::RuleCapture;
 using camel::rewritemod::RuleObject;
 using camel::rewritemod::RuleType;
+using camel::runtime::gc_node_ref_t;
 
 namespace {
 
@@ -342,9 +343,8 @@ slot_t constsKernel(ArgsView &, ArgsView &norm, Context &) {
 /// takes a VM of its own; the pool below hands one out and takes it back, and nothing else holds a
 /// VM across user code.
 struct WhenVM {
-    explicit WhenVM(Context &ctx)
-        : pass(std::make_shared<NodeVMSchedPass>(ctx.shared_from_this())) {}
-    std::shared_ptr<NodeVMSchedPass> pass;
+    explicit WhenVM(Context &ctx) : pass(std::make_shared<NodeVMRunner>(ctx.shared_from_this())) {}
+    std::shared_ptr<NodeVMRunner> pass;
 };
 
 /// The idle node VMs of one compiled rule set (or of one condition and action set a report
@@ -2463,7 +2463,7 @@ camel::runtime::RewriteSelection makeRewriteSelection(
         std::unique_ptr<mm::RootHandle> root;
     };
     auto keys = std::make_shared<std::vector<KeyEntry>>();
-    auto vm   = std::make_shared<NodeVMSchedPass>(ctx.shared_from_this());
+    auto vm   = std::make_shared<NodeVMRunner>(ctx.shared_from_this());
     camel::runtime::RewriteSelection selection;
     selection.budget = budget;
     if (by != nullptr) {
@@ -4098,7 +4098,7 @@ slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 class CamelCostModel final : public camel::runtime::CostModel {
   public:
     CamelCostModel(Context &ctx, ::Function *cost, Type *costType)
-        : vm_(std::make_shared<NodeVMSchedPass>(ctx.shared_from_this())),
+        : vm_(std::make_shared<NodeVMRunner>(ctx.shared_from_this())),
           cost_(mm::autoSpace(), cost, costType, "rewrite.cost") {}
 
     double nodeCost(const camel::runtime::CostContext &context, camel::runtime::gc_node_ref_t node)
@@ -4133,7 +4133,7 @@ class CamelCostModel final : public camel::runtime::CostModel {
     }
 
   private:
-    std::shared_ptr<NodeVMSchedPass> vm_;
+    std::shared_ptr<NodeVMRunner> vm_;
     mutable mm::RootHandle cost_;
 };
 
@@ -6444,7 +6444,7 @@ void checkOneRule(
         }
         return drawn;
     };
-    NodeVMSchedPass vm(ctx.shared_from_this());
+    NodeVMRunner vm(ctx.shared_from_this());
     // What went wrong, in the shape a row wants it: the `detail` line, the `evidence` the verdict
     // rests on ("counterexample" when a value is the witness, "none" when nothing could be
     // compared), and the `reason` the rule has written apart from the verdict.

@@ -11,8 +11,8 @@
 
 #include "camel/core/mm.h"
 #include "camel/core/mm/deferred.h"
+#include "camel/core/profile_hooks.h"
 #include "camel/core/slot.h"
-#include "camel/profile/allocation.h"
 #include "camel/utils/assert.h"
 
 #include <algorithm>

@@ -320,7 +320,7 @@ set(CAMEL_OPTIONS_TARGET camel_options)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Options.cmake)
 
 # The one switch that decides whether a build carries the run-time diagnostics
-# (src/kernel/include/camel/profile/build_mode.h): 1 for the profile configuration (`npm run
+# (src/kernel/include/camel/core/build_mode.h): 1 for the profile configuration (`npm run
 # profile`, RelWithDebInfo) and 0 for Release and Debug, given to every target that links
 # `camel_options` -- libcamel, the blocks and the tools. A translation unit that sees no definition
 # compiles as Release, so a file added later cannot become a diagnostic by omission. Both
