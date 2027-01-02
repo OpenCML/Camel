@@ -1203,3 +1203,9 @@
 - **line next 刷新**（release/module-cache/defects/architecture/language/frontend-dedup/prl/tools/refcount-default 各自改到现况；`lines check` 过、109 open/801 closed）。
 ## 2027-01-02T10:08+08:00 D-0102-73：1493 验收=prelude 命中段不高于 648；1494 先交待读行清单+两方案
 - **D-0102-73（module-cache）**：① 1493 验收改：**prelude 命中段不高于 648（≤38.2–39.4 ms 量级 / prelude hitload ≤40–41 ms）、命中单位数不变**（不只回到 648）；② **1494 对着 `cache.pending`（21.6–22.5 ms，占 fib 热加载一半：命中后仍从源码文字解析声明）做**：**先交清单+两方案给决策者看过再动手**——清单：现在还有哪几类声明是待读行、各占多少行、多少毫秒、为什么记录里放不下；能直接进记录的进记录、命中时不再读源码；两方案并列取舍；③ 478c 工作站构建只用于测速（已同意范围内），**复量完把安装删掉**（b478c 留到 1493 交回复量用）。已分派：1493 给 tools-cleanup（验收口径已更新）、1494 给 nvm-residual（先清单+两方案、再看批三十二落点核 1237、1493 落地后起 1494）。
+## 2027-01-02T10:18+08:00 面板处理：主检出快进 478c；check-base-478c=graph-fuse 基点对照；1407 卡已在；1409 合笔
+- **主检出快进到 `478c55c12e`**（=origin/develop，干净、porcelain 0；告警 checkout 消）。
+- **`check-base-478c`（`fn-values-r2`）= lane-graph-fuse 的 1410 基点对照**（不是 lane-fmt；其绑定 lane 仍是 `lane/C-1216-1410-chain-place-2`，卡 1410）→ 已令用完切回卡枝、删 `check-base-478c`、基线读数写交回；1410 进批三十三（叠 1460 落点重跑）。
+- **daily-all alert `tools.debugger/debugger.http_gateway`**：已有卡 **C-1216-1407**（defects；432 daily-all 新慢红同条目；重跑判偶发/稳定）→ 不重复开卡。
+- **分支噪声**：`lane/C-1216-1409-recorded-facts` 9 笔 → 令 rule-engine-b 换底批三十二落点时合 1–2 笔再重取读数；`lane/C-1216-850-execution` 12 笔是 reds-448 旧枝不动。
+- **批三十二**在编 `[434/502]` + regen/guards 后推（尖 d49a 含 1489/440 记录，预期自动重叠）；落点我验归属后关 1485/1237/1431/1487/1460、发各枝。
