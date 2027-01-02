@@ -134,8 +134,12 @@ export function checkEq(actual, expected, what) {
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+/** How long a test waits for an answer or an event before it calls it missing. Generous: the
+ *  test machines run several builds at once, and a wait that is satisfied returns at once. */
+export const WAIT_MS = 60000
+
 /** Polls `probe` until it returns something truthy; null after `timeoutMs`. */
-export async function until(probe, timeoutMs = 15000, stepMs = 25) {
+export async function until(probe, timeoutMs = WAIT_MS, stepMs = 25) {
     const deadline = Date.now() + timeoutMs
     for (;;) {
         const v = await probe()
@@ -219,7 +223,7 @@ export class Gateway {
         gw.proc.stdout.on('data', (d) => (gw.output += d))
         gw.proc.stderr.on('data', (d) => (gw.output += d))
         gw.exited = new Promise((resolve) => gw.proc.on('exit', (code, signal) => resolve({ code, signal })))
-        const up = await until(async () => (await gw.get('/api/state')).status === 200, 15000)
+        const up = await until(async () => (await gw.get('/api/state')).status === 200, WAIT_MS)
         if (!up) {
             throw new Error(`the gateway did not start: ${gw.output}`)
         }
@@ -241,7 +245,7 @@ export class Gateway {
     }
 
     /** Waits until the task satisfies `predicate`; returns its entry, or null on timeout. */
-    waitTask(id, predicate, timeoutMs = 15000) {
+    waitTask(id, predicate, timeoutMs = WAIT_MS) {
         return until(async () => {
             const t = await this.task(id)
             return t && predicate(t) ? t : null
@@ -255,10 +259,6 @@ export class Gateway {
         }
     }
 }
-
-/** How long a test waits for an answer or an event before it calls it missing. Generous: the
- *  test machines run several builds at once, and a wait that is satisfied returns at once. */
-export const WAIT_MS = 60000
 
 /**
  * The debug adapter: `camel-db --dap`, spoken to over its standard input and output as an
