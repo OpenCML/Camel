@@ -1047,3 +1047,7 @@
 - **注意**：`-Changed` 37 文件→57 目标→321 计划（feat/compile 等 7 个整目录被规则带上），计划段 648 s、load 26.8→46.8；下次宽改动先 `--changed --list`。
 
 ## 2027-01-02T12:15+08:00 关卡 C-1216-1493（ae3e216f0f）：批三十五落 ae3e216f0f（本枝合并 76dde7b9d61b，枝 0b29f89576）：命中只解析一次（PreparedRead/prepared）、规则形状进记录（kRecordVersion 2→3、kFormatVersion 5→6）、切片起止写缓存时记准、删 fileRuleHeads/试读；新计划 module_cache_match_shape；-Changed 7618=7588/4/26 NEW 0；run A 81 计划四后端 842；热加载同窗 A/B −2.4%；moved 9421→9422；guards 只降
+
+## 2027-01-02T13:20+08:00 1494 做法（1409 等 1500/1431）；135 行清单
+- **1494 挡点/做法**：1409 两笔建在 1431 效应事实层上，1431 已按 D-0102-79 在 10:19 倒回（`c7dc4170ca5`），现尖无 `GraphRecordFacts`/`calleeArrangeable` 等符号 → 不能直接 rebase。定：**1494 先在现尖起枝做不依赖 1409 的行事实主体**；**1500（含 1431 重交）落点后**把 1409 两笔 rebase 到含 1500 的尖（record 4）→ 叠 1494（record 5）→ 整枝 rebase 复取；最终一枝 = 1500 尖 + 1409(record4) + 1494(record5)；1409 旧枝留到 1494 落。
+- **135 行清单（现尖 1493 实测）**：prelude 563 行 = 475 事实行 + 88 待读（generic 59：`__idx__`/filter/find/foreach/map/merge/zip…；operator 19：15 个 skip 形 native-func 转换 bf16/f16/f32/f64/float/i8..i64/u8..u64/int/extent_of + is_empty/len×2/zip；function 8：is_empty,len,print,range_count,range_nth,range_stream,shortest,to_array——**已有 sig=N 事实但读侧 `functionsFromFacts = hasBody && !prelude` 拒收 prelude 函数**；type 2：FoldItem/RankStatement 泛型 match type 别名）；types 47 行全待读（type 29 泛型 + generic 18 泛型函数）。增量 = 泛型函数模板事实 77 + 泛型类型/match-type 31 + 函数形/skip 形算子行 19 + prelude 函数按 sig 事实放行 8；读侧拒收记进 ④ 归因。
