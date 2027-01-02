@@ -1,11 +1,11 @@
 /**
- * Inputs for the reading that says no rule closed a cycle while simplifying: after
- * `std::opt`, the two `std::stats` readings print without a cycle error, and the two
- * program prints come out in the order they are written.
+ * Inputs for the reading that says no rewrite session was dropped for closing a cycle:
+ * after `std::opt`, `std::stats` reports `"cycle_dropped_sessions": 0`, and the two
+ * prints come out in the order they are written.
  *
  * The program is ordinary work for the rewrites -- a duplicate expression, a branch, a
  * call that inlines, and a product with no user inside a sync chain -- so on a rule set
- * that composed a cycle the pass would fail naming the rule and the graph.
+ * that composed a cycle the session would have been dropped and the count would be 1.
  */
 
 import { get_env } from env

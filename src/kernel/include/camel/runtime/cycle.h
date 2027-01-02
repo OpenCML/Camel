@@ -5,22 +5,21 @@
  * One judgement of whether a graph closes a cycle, for the draft an optimisation writes and for
  * the frozen graph a back end is handed.
  *
- * A cycle is not something a single rewrite can see: each rewrite is legal by its own rule, and a
+ * A cycle is not a rule that got a rewrite wrong: each rewrite is legal by its own rule, and a
  * cycle can be composed out of several of them (a merge hands one node's waits to another node's
  * users, a splice moves a body's chain into its caller). Nothing at the rule layer can see that,
  * so the judgement is made on the whole graph -- once for the draft, and again when the graph is
- * frozen. A draft that closes one fails the pass as an internal error naming the pass and the
- * graph, instead of dropping the session and quietly doing less work. Both sides walk the edge
- * kinds listed here, and only here: a sync edge is a real ordering
- * (docs/design/evaluation/evaluation.cn.md, section 2), so a graph that closes a cycle on any of
- * the kinds has no order its back ends could run, and a difference between the two lists would be
- * a graph one side accepts and the other refuses.
+ * frozen. Both sides walk the edge kinds listed here, and only here: a sync edge is a real
+ * ordering (docs/design/evaluation/evaluation.cn.md, section 2), so a graph that closes a cycle on
+ * any of the kinds has no order its back ends could run, and a difference between the two lists
+ * would be a graph one side accepts and the other refuses.
  */
 
 #pragma once
 
 #include "camel/runtime/node_ref.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -101,6 +100,30 @@ gc_node_ref_t findInputCycle(Edges &edges, std::vector<gc_node_ref_t> *path = nu
         }
     }
     return kInvalidNodeRef;
+}
+
+/**
+ * Rewrite sessions dropped because the graph they wrote closed a cycle.
+ *
+ * A dropped session is not a repair: the program keeps the graph it had, so one optimisation is
+ * skipped and nothing else changes. Which is why the count has to be readable rather than the
+ * drop staying invisible -- `std::stats` prints it as `cycle_dropped_sessions`, so a rule that
+ * composes a cycle shows up in a reading instead of quietly doing less work. One counter for the
+ * process: a run reports what it did.
+ */
+inline std::atomic<size_t> &cycleDroppedSessionsCounter() {
+    static std::atomic<size_t> counter{0};
+    return counter;
+}
+
+/// How many rewrite sessions this process has dropped for closing a cycle.
+inline size_t cycleDroppedSessions() {
+    return cycleDroppedSessionsCounter().load(std::memory_order_relaxed);
+}
+
+/// Called where a session is dropped: the rewrite's draft closed a cycle.
+inline void recordCycleDroppedSession() {
+    cycleDroppedSessionsCounter().fetch_add(1, std::memory_order_relaxed);
 }
 
 /**
