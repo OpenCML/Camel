@@ -1625,6 +1625,8 @@ fdab8c0eaee72e13 ok test/cases/compile/module_cache_capture_names/one/lib.cml
 3091220c2938723a ok test/cases/compile/module_cache_capture_names/one/one.cml
 238324cf5231c1bc ok test/cases/compile/module_cache_capture_names/one/x/lib.cml
 eca0d7db3dc0910b ok test/cases/compile/module_cache_capture_names/one/x/x.cml
+5d4a92ef6c11eb28 ok test/cases/compile/module_cache_const_rule/main.cml
+091b8594d51615aa ok test/cases/compile/module_cache_const_rule/match_lib.cml
 11dde9908a372d66 ok test/cases/compile/module_cache_readback/lib.cml
 4bfd658a44d16a99 ok test/cases/compile/module_cache_readback/main.cml
 9642f3f2cc6b04d1 ok test/cases/compile/module_cache_rule_heads/main.cml
@@ -1651,6 +1653,8 @@ f45d20d0249a5065 ok test/cases/compile/module_cache_same_name_rules/main.cml
 222990435fe4012c ok test/cases/compile/module_cache_same_name_rules/a/one.cml
 44dfdc7484a4e08f ok test/cases/compile/module_cache_same_name_rules/b/lib.cml
 e80ca6a3749f449b ok test/cases/compile/module_cache_same_name_rules/b/one.cml
+88516f5e5bf7c0e1 ok test/cases/compile/module_cache_sync_pending/main.cml
+dbfa9d600aa82a21 ok test/cases/compile/module_cache_sync_pending/match_lib.cml
 57425f3a4acefac4 ok test/cases/compile/module_imports/conf_b.cml
 042ee245437b4f37 ok test/cases/compile/module_imports/conf_c.cml
 ec54e48653a7d2e1 ok test/cases/compile/module_imports/conf_s.cml
@@ -2868,6 +2872,7 @@ b67b23475e86253f ok test/cases/compile/transforms/jvp_call_three_times_one_body.
 52f24c699abb8742 ok test/cases/compile/transforms/jvp_captures_a_function.cml
 9e74029497c46b04 ok test/cases/compile/transforms/jvp_carries_its_ruleset.cml
 c5bf67ae3955092d ok test/cases/compile/transforms/jvp_closure_capture_moves.cml
+c6e99788cae14fdc ok test/cases/compile/transforms/jvp_deep_answer_holds_a_value.cml
 244c616cdae1a2cf ok test/cases/compile/transforms/jvp_effect.cml
 380b772b76bb0356 ok test/cases/compile/transforms/jvp_idx_take.cml
 7dade7c5bb61521b ok test/cases/compile/transforms/jvp_laws_a_gradient_reaches.cml
@@ -3099,6 +3104,7 @@ d8350dd83878e910 ok test/cases/compile/transforms/transpose_tuple_nested.cml
 8da204d2a00c5098 ok test/cases/compile/transforms/tuple_passed_function_call.cml
 868af3020977dae6 ok test/cases/compile/transforms/two_same_named_members_call_each_other.cml
 600fc260652fb65f ok test/cases/compile/transforms/unread_parameter_zero_after_keepdims.cml
+13a140a256f8e5ef ok test/cases/compile/transforms/user_operator_moving_capture.cml
 2acd427a2217841d ok test/cases/compile/transforms/user_operator_same_lifted_type.cml
 af3342da4163d4a4 ok test/cases/compile/transforms/value_call_with_a_function_parameter.cml
 fb16d36de9b92630 ok test/cases/compile/transforms/var_parameter_is_refused_by_name.cml

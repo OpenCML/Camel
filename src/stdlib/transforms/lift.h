@@ -81,8 +81,9 @@ LiftedShape liftedShapeOf(camel::core::type::Type *type);
 /// boundary `Jvp<F>` a source program writes is `jvpBoundarySignature`. Defined in
 /// `lift_shape.cpp`; `jvpSignature` (`jvp.h`) is the boundary, and `liftedValueTypeOf` is this with
 /// the captures moving.
-camel::core::type::FunctionType *
-liftSignature(camel::core::type::FunctionType *function, uint32_t movingWith = 0);
+camel::core::type::FunctionType *liftSignature(
+    camel::core::type::FunctionType *function, uint32_t movingWith = 0,
+    bool exitClosureMoves = false);
 
 /// The signature of `jvp(f)` at the boundary a source program writes: every value place is the
 /// source's own type (`F`'s parameter type), so the source calls `jvp(f)`'s answer with the values

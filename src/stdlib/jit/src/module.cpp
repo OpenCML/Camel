@@ -34,7 +34,7 @@
 #include "camel/execute/executor.h"
 #include "camel/execute/function_call.h"
 #include "camel/execute/pass/opt.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 #include "camel/runtime/program_graph_hold.h"
 
 #include "registrations.gen.h"

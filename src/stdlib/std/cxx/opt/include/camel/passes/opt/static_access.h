@@ -17,7 +17,7 @@
 
 #include <cstddef>
 
-#include "camel/runtime/draft.h"
+#include "camel/runtime/draft_fwd.h"
 
 namespace camel::passes::opt {
 

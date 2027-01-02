@@ -13,7 +13,8 @@
 
 #pragma once
 
-#include "camel/runtime/draft.h"
+#include "camel/runtime/draft_fwd.h"
+#include "camel/runtime/graph.h"
 
 #include <unordered_map>
 #include <unordered_set>

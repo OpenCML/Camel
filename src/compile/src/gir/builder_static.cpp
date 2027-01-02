@@ -2359,4 +2359,20 @@ node_handle_t Builder::visitStaticErrorNode(const GCT::node_ptr_t &gct) {
     throw BuildAbortException();
 }
 
+void Builder::recordStaticBinding(const std::string &name, const std::string &value) {
+    if (!instanceFrames_.empty()) {
+        instanceFrames_.back().bindings.emplace_back(name, value);
+    }
+}
+
+size_t Builder::staticBindingMark() const {
+    return instanceFrames_.empty() ? 0 : instanceFrames_.back().bindings.size();
+}
+
+void Builder::restoreStaticBindings(size_t mark) {
+    if (!instanceFrames_.empty() && instanceFrames_.back().bindings.size() > mark) {
+        instanceFrames_.back().bindings.resize(mark);
+    }
+}
+
 } // namespace camel::compile::gir

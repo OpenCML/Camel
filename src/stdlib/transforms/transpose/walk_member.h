@@ -52,7 +52,7 @@
 #include "camel/graph/gc_graph_view.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/branch_draft.h"
-#include "camel/runtime/draft.h"
+#include "camel/runtime/draft_fwd.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 #include "camel/utils/assert.h"

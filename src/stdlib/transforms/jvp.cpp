@@ -412,12 +412,49 @@ gc_node_ref_t buildRuleTangent(
 // header: `foldLoopOf` reaches them through `split.cpp`, and `onnx` links that chain in a static
 // closure without `jvp.cpp`.
 
+/// Whether `type` is a function or an aggregate that holds one in one of its members.
+bool holdsAFunction(Type *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    if (type->code() == camel::core::type::TypeCode::Function) {
+        return true;
+    }
+    switch (type->code()) {
+    case camel::core::type::TypeCode::Tuple:
+    case camel::core::type::TypeCode::Struct: {
+        const size_t count = camel::core::aggregateSize(type);
+        for (size_t i = 0; i < count; ++i) {
+            if (holdsAFunction(camel::core::aggregateElement(type, i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case camel::core::type::TypeCode::Array:
+        return holdsAFunction(static_cast<ArrayType *>(type)->elemType());
+    default:
+        break;
+    }
+    if (const auto *enumType = camel::core::type::asEnumType(type);
+        enumType != nullptr && enumType->complete() && !enumType->pending()) {
+        for (const camel::core::type::EnumVariant &variant : enumType->variants()) {
+            for (Type *field : variant.fieldTypes) {
+                if (holdsAFunction(field)) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
 /// Whether a value of `type` holds something a direction can flow through: a type with a tangent
 /// space, or a tuple, struct, array or enum (a nullable, a fallible) that holds one. A value of
 /// such a type whose type has no tangent space *as a whole* is not a discrete value: copying it
 /// with no tangent would drop the direction without a word.
-bool holdsADifferentiable(Type *type, int depth = 0) {
-    if (type == nullptr || depth > 4) {
+bool holdsADifferentiable(Type *type) {
+    if (type == nullptr) {
         return false;
     }
     if (camel::core::tangentSpaceOf(type).hasSpace()) {
@@ -428,14 +465,14 @@ bool holdsADifferentiable(Type *type, int depth = 0) {
     case camel::core::type::TypeCode::Struct: {
         const size_t count = camel::core::aggregateSize(type);
         for (size_t i = 0; i < count; ++i) {
-            if (holdsADifferentiable(camel::core::aggregateElement(type, i), depth + 1)) {
+            if (holdsADifferentiable(camel::core::aggregateElement(type, i))) {
                 return true;
             }
         }
         return false;
     }
     case camel::core::type::TypeCode::Array:
-        return holdsADifferentiable(static_cast<ArrayType *>(type)->elemType(), depth + 1);
+        return holdsADifferentiable(static_cast<ArrayType *>(type)->elemType());
     default:
         break;
     }
@@ -443,7 +480,7 @@ bool holdsADifferentiable(Type *type, int depth = 0) {
         enumType != nullptr && enumType->complete() && !enumType->pending()) {
         for (const camel::core::type::EnumVariant &variant : enumType->variants()) {
             for (Type *field : variant.fieldTypes) {
-                if (holdsADifferentiable(field, depth + 1)) {
+                if (holdsADifferentiable(field)) {
                     return true;
                 }
             }
@@ -451,7 +488,6 @@ bool holdsADifferentiable(Type *type, int depth = 0) {
     }
     return false;
 }
-
 
 namespace {
 
@@ -959,6 +995,9 @@ camel::runtime::GraphId buildClosureLayer(
     return layer;
 }
 
+/// Whether `function` answers a closure whose captures move; defined with the movement walk below.
+bool answerClosureMoves(const rt::GCGraph &function);
+
 } // namespace
 
 /// The build itself, for a caller that has already decided which program the lift's graphs go into:
@@ -990,7 +1029,7 @@ JvpGraph buildJvpGraphInGroup(
     // no ordinary parameter has one of its own only in those two readings. `liftGraph` asks the
     // same question again and answers the refusal with its own place and sentence when it is
     // refused there.
-    if (liftSignature(function.funcType(), movingWith) == nullptr) {
+    if (liftSignature(function.funcType(), movingWith, answerClosureMoves(function)) == nullptr) {
         os << "REINTERP jvp function=" << name
            << " skip=" << refusalCauseName(RefusalCause::Signature) << '\n';
         noteRefusal(RefusalReading("jvp", name, RefusalCause::Signature));
@@ -1316,6 +1355,11 @@ bool liftLeavesTransformWrapper(const camel::runtime::GCGraph &graph);
 
 std::vector<bool> movingValuesOf(
     const rt::GCGraph &function, const std::function<bool(gc_node_ref_t)> &portMoves = {});
+
+/// Whether `function` answers a closure whose captures move. The judgment is `movingValuesOf`'s:
+/// a bind node moves when one of the values it closes over moves, and the answer closure of a call
+/// is a value the caller can carry a direction for exactly when its own captures do.
+bool answerClosureMoves(const rt::GCGraph &function);
 
 struct MovingClosureCode {
     GraphId lifted;
@@ -1673,6 +1717,10 @@ struct JvpLift {
     }
     std::unordered_set<gc_node_ref_t> pairIsTheCopy;
     std::unordered_map<gc_node_ref_t, std::vector<gc_node_ref_t>> membersOfFill;
+    /// The elements an array fill the lift built holds, by slot: an index read of that fill is
+    /// the element node itself, as a tuple read of a fill is its member (`membersOfFill`). A
+    /// closure element is the lifted closure the fill stored, so the read keeps its captures.
+    std::unordered_map<gc_node_ref_t, std::vector<gc_node_ref_t>> arrayFillMembers;
     std::unordered_map<gc_node_ref_t, std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>>>
         fieldsOfStructFill;
     bool complete = false;
@@ -1940,7 +1988,7 @@ struct JvpLift {
         // law answers for it is made below. The node's type does not decide it: a node's type is
         // the source's or the lift's whoever made the node.
         const auto isLiftedSelf = [&](gc_node_ref_t held) {
-            if (shape.type == nullptr || type == nullptr || type->code() != TypeCode::Function) {
+            if (type == nullptr || type->code() != TypeCode::Function) {
                 return false;
             }
             return liftedSelfOf(held) != rt::kInvalidNodeRef;
@@ -3389,8 +3437,9 @@ struct JvpLift {
         const bool answersFunction =
             calledType != nullptr && calledType->exitType() != nullptr &&
             calledType->exitType()->code() == TypeCode::Function &&
-            liftedShapeOf(const_cast<Type *>(static_cast<const Type *>(calledType->exitType())))
-                    .type != nullptr;
+            (liftedShapeOf(const_cast<Type *>(static_cast<const Type *>(calledType->exitType())))
+                     .type != nullptr ||
+             answerClosureMoves(*callee));
         const bool answersNoTangentSpace =
             calledType != nullptr && !answersFunction &&
             !camel::core::tangentSpaceOf(calledType->exitType()).hasSpace() &&
@@ -3440,7 +3489,8 @@ struct JvpLift {
         // The signature the call site fills in has to be the one the callee's lift declared,
         // and it is already there (the lift recorded it): asking for it again is how the two
         // could drift apart.
-        FunctionType *calleeSignature = liftSignature(callee->funcType(), moving);
+        FunctionType *calleeSignature =
+            liftSignature(callee->funcType(), moving, answerClosureMoves(*callee));
         if (calleeSignature == nullptr) {
             return false;
         }
@@ -3930,13 +3980,17 @@ std::optional<bool> JvpLift::liftFill(
     const bool structToTuple =
         mixedFillType != nullptr && node->dataType()->code() == camel::core::type::TypeCode::Struct;
     std::vector<gc_node_ref_t> values;
+    std::vector<gc_node_ref_t> memberValues;
     std::vector<gc_node_ref_t> memberTangents;
     std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> memberParts;
     // A constant member a tuple fill leaves to its template is still one of the fields a
     // boundary pair reads; record it by field without listing it in the fill.
     std::vector<std::pair<size_t, gc_node_ref_t>> templateOnlyFields;
     values.reserve(members.size());
+    memberValues.reserve(members.size());
     memberTangents.reserve(members.size());
+    const bool arrayFill = node->dataType() != nullptr &&
+                           node->dataType()->code() == camel::core::type::TypeCode::Array;
     bool allCopied = true;
     for (gc_node_ref_t member : members) {
         if (member >= function.nodeCount() || !copied[member]) {
@@ -3945,12 +3999,26 @@ std::optional<bool> JvpLift::liftFill(
             allCopied = false;
             break;
         }
+        const rt::GCNode *memberFace = nodeOf(function, member);
+        Type *memberType =
+            memberFace != nullptr ? const_cast<Type *>(memberFace->dataType()) : nullptr;
+        // A function member is stored as its lifted self: a closure the body made over moving
+        // captures is the lifted closure, whose captures carry the directions, and the reader of
+        // the member (`liftAccess` / the array index) hands that value on as the member's value.
+        // An array fill keeps the source-shaped element (its type is the source's element type)
+        // and the index read takes the lifted element from the record instead; a struct fill can
+        // carry the lifted member in the field without changing the struct's type.
+        const gc_node_ref_t plainMember =
+            valueOf[member] != rt::kInvalidNodeRef ? valueOf[member] : copyOf[member];
+        gc_node_ref_t memberValue = plainMember;
+        if (memberType != nullptr && memberType->code() == TypeCode::Function) {
+            const gc_node_ref_t liftedMember = liftedValueOf(member, memberType);
+            if (liftedMember != rt::kInvalidNodeRef) {
+                memberValue = liftedMember;
+            }
+        }
         if (mixedFillType != nullptr) {
-            const rt::GCNode *memberFace = nodeOf(function, member);
-            Type *memberType =
-                memberFace != nullptr ? const_cast<Type *>(memberFace->dataType()) : nullptr;
-            const gc_node_ref_t plain =
-                valueOf[member] != rt::kInvalidNodeRef ? valueOf[member] : copyOf[member];
+            const gc_node_ref_t plain = memberValue;
             memberParts.emplace_back(
                 plain,
                 interiorPairOf(memberType) != nullptr ? tangentOf[member] : rt::kInvalidNodeRef);
@@ -3970,19 +4038,16 @@ std::optional<bool> JvpLift::liftFill(
                 break;
             }
         } else if (liftsByComponent) {
-            const rt::GCNode *memberFace = nodeOf(function, member);
-            const gc_node_ref_t lifted   = liftedValueOf(
-                member,
-                memberFace != nullptr ? const_cast<Type *>(memberFace->dataType()) : nullptr);
+            const gc_node_ref_t lifted = liftedValueOf(member, memberType);
             if (lifted == rt::kInvalidNodeRef) {
                 allCopied = false;
                 break;
             }
             values.push_back(lifted);
         } else {
-            values.push_back(
-                valueOf[member] != rt::kInvalidNodeRef ? valueOf[member] : copyOf[member]);
+            values.push_back(arrayFill ? plainMember : memberValue);
         }
+        memberValues.push_back(memberValue);
         memberTangents.push_back(tangentOf[member]);
     }
     if (!allCopied) {
@@ -4098,6 +4163,25 @@ std::optional<bool> JvpLift::liftFill(
             }
         }
         fieldsOfStructFill[made] = std::move(byField);
+    } else if (
+        node->dataType() != nullptr &&
+        node->dataType()->code() == camel::core::type::TypeCode::Struct) {
+        // A struct the lift carries as it stands (no member the lift pairs: a closure member is
+        // the one such case) still records which value each field holds, so a reader of a
+        // function member answers the lifted self the fill stored rather than a plain read of
+        // the source-shaped struct.
+        const size_t fields = camel::core::aggregateSize(node->dataType());
+        std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> byField(
+            fields,
+            {rt::kInvalidNodeRef, rt::kInvalidNodeRef});
+        for (size_t i = 0; i < fillSlots.size() && i < values.size(); ++i) {
+            if (fillSlots[i] < fields) {
+                byField[fillSlots[i]] = {
+                    values[i],
+                    i < memberTangents.size() ? memberTangents[i] : rt::kInvalidNodeRef};
+            }
+        }
+        fieldsOfStructFill[made] = std::move(byField);
     }
     // A projection of this tuple is its member's half, not an index into a tuple built
     // for readers who want the whole thing (see `membersOfFill`).
@@ -4123,6 +4207,17 @@ std::optional<bool> JvpLift::liftFill(
                 }
             }
         }
+    }
+    if (node->dataType() != nullptr &&
+        node->dataType()->code() == camel::core::type::TypeCode::Array) {
+        const size_t count = arity;
+        std::vector<gc_node_ref_t> bySlot(count, rt::kInvalidNodeRef);
+        for (size_t i = 0; i < fillSlots.size() && i < memberValues.size(); ++i) {
+            if (fillSlots[i] < count) {
+                bySlot[fillSlots[i]] = memberValues[i];
+            }
+        }
+        arrayFillMembers[made] = std::move(bySlot);
     }
     if (pairOf(node->dataType()) != nullptr) {
         // The components in slot order, with a zero for every slot the payload leaves
@@ -4342,6 +4437,30 @@ std::optional<bool> JvpLift::liftAccs(
             copied[ref]                            = true;
             ++copiedKinds;
             return std::nullopt;
+        }
+    }
+    if (!liftedField.has_value() && keyed && node->dataType() != nullptr &&
+        node->dataType()->code() == camel::core::type::TypeCode::Function && tupleFace != nullptr &&
+        tupleFace->dataType() != nullptr &&
+        tupleFace->dataType()->code() == camel::core::type::TypeCode::Struct) {
+        // A struct carried as it stands whose field holds the lifted closure the body filled
+        // (`liftFill`): the member read is that value, the lifted self, not a read of the
+        // source-shaped struct. A field with no value the fill recorded keeps the plain read.
+        if (const auto fields = fieldsOfStructFill.find(copyOf[tuple]);
+            fields != fieldsOfStructFill.end()) {
+            const auto field =
+                static_cast<const camel::core::type::StructType *>(tupleFace->dataType())
+                    ->findField(read->key);
+            if (field.has_value() && *field < fields->second.size() &&
+                fields->second[*field].first != rt::kInvalidNodeRef) {
+                const auto &[fieldValue, fieldTangent] = fields->second[*field];
+                copyOf[ref]                            = fieldValue;
+                valueOf[ref]                           = fieldValue;
+                tangentOf[ref]                         = fieldTangent;
+                copied[ref]                            = true;
+                ++copiedKinds;
+                return std::nullopt;
+            }
         }
     }
     if (aggregate.type == nullptr || liftedField.has_value()) {
@@ -4814,9 +4933,9 @@ std::optional<bool> JvpLift::liftFunc(
         }
     } else {
         const auto declared = state.calleeTypes.find(calleeKey(calleeIdAt(ref), moving));
-        calleeLifted        = declared != state.calleeTypes.end()
-                                  ? declared->second
-                                  : liftSignature(callee->funcType(), moving);
+        calleeLifted = declared != state.calleeTypes.end()
+                           ? declared->second
+                           : liftSignature(callee->funcType(), moving, answerClosureMoves(*callee));
         if (calleeLifted == nullptr) {
             discardBranches();
             return std::optional<bool>(fail(refusal));
@@ -5845,13 +5964,40 @@ std::optional<bool> JvpLift::liftCall(
                                      knownType->code() == TypeCode::Function &&
                                      knownType->equals(calleeType);
     const bool calleeIsOwnLiftCall = calleeFaceIsLift || knownClosure != rt::kInvalidNodeRef;
+    // A capture the lift rebuilt from the parent's leaves is already the lifted closure of a
+    // zero-parameter function whose captures move (`flattenedBindOf`, `liftedSelves`): its type is
+    // the captures-moving lift, and a call through it is the lifted call, not the constant call of
+    // a function of no ordinary parameter.
+    const gc_node_ref_t heldLiftedCallee =
+        valueOf[calleeValue] != rt::kInvalidNodeRef
+            ? valueOf[calleeValue]
+            : (knownClosure != rt::kInvalidNodeRef ? knownClosure : copyOf[calleeValue]);
+    const bool calleeIsClosure =
+        calleeFace != nullptr &&
+        (calleeFace->kind == rt::GCNodeKind::Bind || calleeFace->kind == rt::GCNodeKind::Func ||
+         calleeFace->kind == rt::GCNodeKind::Port);
+    // A closure's answer holding a function member is lifted member by member; the call through
+    // that member is the lifted-member case below, not the call of a closure whose lifted self is
+    // the whole answer.
+    // A closure with no ordinary parameter whose captures move is the lifted closure itself: its
+    // source type has no ordinary parameter, so the call through it has no `with` list of its own
+    // to build and nothing to lose by reading its value as the lift. A closure that takes an
+    // argument is code the lift has not built for the call's `with` list; reading its lifted
+    // value as the closure would hand on a lift of a different `with` list, so it stays with the
+    // call path below.
+    const bool calleeHoldsLift =
+        calleeIsClosure && heldLiftedCallee != rt::kInvalidNodeRef &&
+        liftedSelfOf(heldLiftedCallee) != rt::kInvalidNodeRef && calleeType != nullptr &&
+        calleeType->normTypesCount() == 0 &&
+        !holdsAFunction(calleeType != nullptr ? calleeType->exitType() : nullptr);
     // A call that hands a direction to a `with` parameter of the callee needs the callee's own
     // code lifted for that moving set (`liftSignature`), which is the next branch's reading: the
     // callee's value is its own lift here only when nothing about the call's `with` list moves.
     // A callee value the walk has already lifted is the same case: calling the lifted closure
     // would carry the direction of the captures the closure was made over and drop the one this
     // call hands its `with` parameter (`movingWith`), which is the branch below's reading.
-    if (movingWith == 0 && (calleeIsOwnLiftCall || valueOf[calleeValue] != rt::kInvalidNodeRef)) {
+    if (movingWith == 0 &&
+        (calleeIsOwnLiftCall || calleeHoldsLift || valueOf[calleeValue] != rt::kInvalidNodeRef)) {
         FunctionType *liftedSignature = nullptr;
         if (calleeFaceIsLift) {
             // Its lifted signature is the type it already has; the moving set is the label the
@@ -5880,7 +6026,8 @@ std::optional<bool> JvpLift::liftCall(
                 Type *const liftedCalleeType =
                     liftedHeader != nullptr ? const_cast<Type *>(liftedHeader->dataType) : nullptr;
                 if (liftedCalleeType != nullptr && liftedCalleeType->code() == TypeCode::Function &&
-                    isLiftedCalleeType(tt::as_ptr<FunctionType>(liftedCalleeType))) {
+                    (isLiftedCalleeType(tt::as_ptr<FunctionType>(liftedCalleeType)) ||
+                     calleeHoldsLift)) {
                     liftedSignature = tt::as_ptr<FunctionType>(liftedCalleeType);
                 } else if (movingClosureFills.contains(calleeValue)) {
                     if (FunctionType *liftedClosure = liftSignature(calleeType, kMovingCaptures)) {
@@ -6991,6 +7138,45 @@ std::optional<bool> JvpLift::liftOper(
         }
     }
     const auto *body = nodeBodyOrNull<camel::runtime::GCOperBody>(function, ref);
+    if (body != nullptr && body->uri() == camel::core::uri::IndexArr) {
+        // An array the body filled in this graph read at a constant index: the element is the
+        // node the fill stored, not a read of the source-shaped array. A function element is
+        // the lifted closure the fill's member value is (`liftFill`), so the read keeps the
+        // captures' directions rather than handing on a source closure.
+        const std::span<const gc_node_ref_t> operands = function.normInputsOf(ref);
+        if (operands.size() >= 2 && operands.front() < function.nodeCount() &&
+            operands.front() < copied.size() && copied[operands.front()] &&
+            operands[1] < function.nodeCount()) {
+            if (const auto at = arrayFillMembers.find(copyOf[operands.front()]);
+                at != arrayFillMembers.end()) {
+                if (const std::optional<slot_t> index = function.view().constantOf(operands[1]);
+                    index.has_value()) {
+                    const int64_t position = camel::core::rtdata::fromSlot<int64_t>(*index);
+                    if (position >= 0 && static_cast<size_t>(position) < at->second.size() &&
+                        at->second[static_cast<size_t>(position)] != rt::kInvalidNodeRef) {
+                        const gc_node_ref_t element = at->second[static_cast<size_t>(position)];
+                        // Only a closure element is read as the lifted closure itself: it is the
+                        // value the fill stored, and it carries its captures' directions as one
+                        // function value. An element with a tangent space of its own (a record,
+                        // a tuple, an array) is not the pair the reader needs; it goes through
+                        // the lifted index below so the element and its direction are both
+                        // read.
+                        const bool closureElement =
+                            (node->dataType() != nullptr &&
+                             node->dataType()->code() == TypeCode::Function) ||
+                            liftedSelfOf(element) != rt::kInvalidNodeRef;
+                        if (closureElement) {
+                            copyOf[ref]  = element;
+                            valueOf[ref] = element;
+                            copied[ref]  = true;
+                            ++copiedKinds;
+                            return std::nullopt;
+                        }
+                    }
+                }
+            }
+        }
+    }
     // A transform this lift asks for a function value answers its refusal by name in the same
     // record the outer lift answers. Carry it up as this lift's refusal: a fallback to the
     // run-time operator would hand on a value the nested transform refused to build, and the
@@ -9758,7 +9944,11 @@ bool JvpLift::run() {
     const rt::DraftNodeHeader *chain = transaction.edit().header(chainValue);
     TupleType *exitPair              = pairOf(valueTypeOf(oldValue));
     const LiftedShape exitShape      = liftedShapeOf(valueTypeOf(oldValue));
-    const bool exitIsLiftedValue     = exitShape.type != nullptr && !exitShape.pair;
+    const bool exitClosureMoves = exitShape.type == nullptr && valueTypeOf(oldValue) != nullptr &&
+                                  valueTypeOf(oldValue)->code() == TypeCode::Function &&
+                                  answerClosureMoves(function);
+    const bool exitIsLiftedValue =
+        (exitShape.type != nullptr && !exitShape.pair) || exitClosureMoves;
     const bool alreadyLifted = chain != nullptr && exitPair != nullptr &&
                                chain->dataType == exitPair && pairIsTheCopy.contains(oldValue);
     if (chainTangent == rt::kInvalidNodeRef && !alreadyLifted && !exitIsLiftedValue) {
@@ -9934,6 +10124,24 @@ movingValuesOf(const rt::GCGraph &function, const std::function<bool(gc_node_ref
     return moves;
 }
 
+bool answerClosureMoves(const rt::GCGraph &function) {
+    if (function.funcType() == nullptr || function.funcType()->exitType() == nullptr ||
+        function.funcType()->exitType()->code() != TypeCode::Function) {
+        return false;
+    }
+    const std::optional<rt::BindPayload> bound = rt::bindOf(function, function.exitNodeRef());
+    if (!bound.has_value()) {
+        return false;
+    }
+    const std::vector<bool> moves = movingValuesOf(function);
+    for (const gc_node_ref_t capture : bound->captures) {
+        if (capture < moves.size() && moves[capture]) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// One call whose answer is a function value that the same body calls, where the value comes from a
 /// function the program holds, and the callee graph that answers it.
 struct AnswerCallSite {
@@ -9954,6 +10162,7 @@ std::vector<AnswerCallSite> answerCallsOf(
     if (program == nullptr || function.funcType() == nullptr) {
         return sites;
     }
+    std::unordered_set<gc_node_ref_t> calledAnswers;
     for (gc_node_ref_t call = 0; call < function.nodeCount(); ++call) {
         const rt::GCNode *face = function.node(call);
         if (face == nullptr || face->kind != rt::GCNodeKind::Call) {
@@ -9979,7 +10188,36 @@ std::vector<AnswerCallSite> answerCallsOf(
             callee->funcType()->exitType()->code() != TypeCode::Function) {
             continue;
         }
+        calledAnswers.insert(answer);
         sites.push_back(AnswerCallSite{answer, call, callee});
+    }
+    // A closure answer that is not called in this body but handed to something else -- captured by
+    // another closure the body makes, stored in a struct, an array, or passed to another callee --
+    // is a value the lift has to rebuild from its captures: an answer call left standing is an
+    // opaque function value, and its captures' directions have nowhere to enter the lift through.
+    // Inline it at the node that answers it exactly as a called answer is inlined, so the closure
+    // becomes one the body made (`Bind`), whose captures this lift reads like any other.
+    for (gc_node_ref_t answer = 0; answer < function.nodeCount(); ++answer) {
+        if (calledAnswers.contains(answer) || answer >= moves.size()) {
+            continue;
+        }
+        const rt::GCNode *answerFace = function.node(answer);
+        if (answerFace == nullptr || answerFace->kind != rt::GCNodeKind::Func ||
+            answerFace->dataType() == nullptr ||
+            answerFace->dataType()->code() != TypeCode::Function) {
+            continue;
+        }
+        const rt::GCGraph *callee = calleeGraphOf(function, program, answer);
+        if (callee == nullptr || callee == &function || callee->funcType() == nullptr ||
+            callee->funcType()->exitType() == nullptr ||
+            callee->funcType()->exitType()->code() != TypeCode::Function ||
+            callee->funcType()->exitType() != answerFace->dataType()) {
+            continue;
+        }
+        if (!answerClosureMoves(*callee)) {
+            continue;
+        }
+        sites.push_back(AnswerCallSite{answer, answer, callee});
     }
     return sites;
 }
@@ -10286,7 +10524,7 @@ bool liftGraph(
     // The one lifted signature: `f`'s `with` list stays its own in every lift, so the graph a
     // callee gets and the type a call site fills in are the same list.
     FunctionType *const sourceType = function.funcType();
-    FunctionType *signature        = liftSignature(sourceType, movingWith);
+    FunctionType *signature = liftSignature(sourceType, movingWith, answerClosureMoves(function));
     if (signature == nullptr) {
         // A graph with no lift of its own is refused **here**, and the refusal says so. What the
         // transform refused, it says (`readings.h`), and a caller one level up must not be handed

@@ -5,6 +5,7 @@
 // header).
 
 #include "camel/runtime/atomic_region.h"
+#include "camel/runtime/draft.h"
 
 #include "camel/core/type/composite/func.h"
 #include "camel/runtime/resources.h"

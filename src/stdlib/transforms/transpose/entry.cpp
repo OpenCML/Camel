@@ -17,7 +17,7 @@
 #include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/type/text.h"
-#include "camel/runtime/draft.h"
+#include "camel/runtime/draft_fwd.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 

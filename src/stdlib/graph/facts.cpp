@@ -33,7 +33,7 @@
 #include "camel/facts/core_values.h"
 #include "camel/facts/range.h"
 #include "camel/runtime/core_facts.h"
-#include "camel/runtime/draft.h"
+#include "camel/runtime/draft_fwd.h"
 #include "camel/runtime/effects.h"
 #include "camel/runtime/program.h"
 

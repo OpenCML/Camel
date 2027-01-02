@@ -4,7 +4,7 @@
 // Typed aggregate construction shared by GPU wrappers and extracted regions.
 
 #pragma once
-#include "camel/runtime/draft.h"
+#include "camel/runtime/draft_fwd.h"
 #include <span>
 namespace camel::tiles {
 // Preserve aggregate structure, wrapping only tensor/f64 leaves. Null means unsupported.
