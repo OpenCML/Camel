@@ -58,6 +58,7 @@ RuntimeDiag::RangeWithoutEnd	test/cases/compile/stream/open_range_has_no_rounds.
 RuntimeDiag::RuleActionVoided	test/cases/modules/rules/actions/saturate_add_void.cml
 RuntimeDiag::RuntimeError	test/cases/compile/collections/refuse_grad.cml
 RuntimeDiag::SliceOutOfRange	test/cases/consistency/faults/slice_out_of_range.cml
+RuntimeDiag::TransformRefused	test/cases/compile/transforms/jvp_with_call_unruled_rule.cml
 RuntimeDiag::TranslationLinksRuntime	test/cases/trans/cpp/runtime_bridge.cml
 RuntimeDiag::TranslationRefused	test/cases/compile/collections/refuse_export.cml
 RuntimeDiag::TransposeNeedsParameterShape	test/cases/modules/autodiff/transpose_needs_parameter_shape.cml

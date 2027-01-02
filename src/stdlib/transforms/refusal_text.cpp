@@ -499,12 +499,18 @@ std::string refusalText(TransformName which, const WalkStop &stop) {
 }
 
 void raiseRefusal(TransformName which, const WalkStop &stop) {
+    // The refusal is a registered diagnostic and not the catch-all: the registry's whitelist of
+    // faults a program may carry on after (`isIsolatableFault`) does not name it, so the run stops
+    // where the transform refuses instead of recording a program fault and carrying on with a
+    // value the transform never built (design principles 12.1; docs/design/transforms/README.cn.md
+    // 3: `std::macro` collects every refusal, the runtime stops at the first).
+    //
     // A refusal with a sentence of its own says that sentence, at the node that stopped the build:
     // the sentence is the language's, and the place is what tells two calls of the same transform
     // apart.
     if (!stop.sentence.empty()) {
         throw RuntimeFault(
-            RuntimeDiag::RuntimeError,
+            RuntimeDiag::TransformRefused,
             {stop.sentence},
             "",
             nullptr,
@@ -514,7 +520,7 @@ void raiseRefusal(TransformName which, const WalkStop &stop) {
     if (stop.origin == camel::source::kInvalidOriginId) {
         // No place is known, so the fault stays where it was raised and the sentence is the whole
         // answer.
-        throwRuntimeFault(RuntimeDiag::RuntimeError, text);
+        throwRuntimeFault(RuntimeDiag::TransformRefused, text);
     }
     // The fault stands where the construct was written, not where the transform was called: the
     // hint names the node's origin and keeps the raising site as a related position, so the error
@@ -522,7 +528,7 @@ void raiseRefusal(TransformName which, const WalkStop &stop) {
     // (`ExecutionSiteHint::keepRaiseSite`). A refusal that only printed a reading would leave the
     // reader at the call site, guessing which operator in the body it was.
     throw RuntimeFault(
-        RuntimeDiag::RuntimeError,
+        RuntimeDiag::TransformRefused,
         {text},
         "",
         nullptr,
@@ -554,8 +560,9 @@ void throwTransposeRefusal(const TransposeRefusal &refusal) {
     // A cause the language has a rule for is raised as the diagnostic the registry declares for it,
     // not as the catch-all: `ParameterShape` is the shape rule -- the adjoint of a linear map needs
     // the shape of its domain, and the program's type does not state it -- so a reader is told to
-    // write the shape in the type. Everything else keeps the sentence `refusalSentence`
-    // renders from the cause.
+    // write the shape in the type. Everything else is the registered refusal diagnostic, with the
+    // sentence `refusalSentence` renders from the cause: like every refusal it stops the run where
+    // it is raised.
     if (refusal.cause == TransposeRefusalCause::ParameterShape) {
         const std::string named =
             refusal.paramName.empty()
@@ -570,7 +577,7 @@ void throwTransposeRefusal(const TransposeRefusal &refusal) {
             refusal.paramType);
     }
     throwRuntimeFault(
-        RuntimeDiag::RuntimeError,
+        RuntimeDiag::TransformRefused,
         "transforms: transpose has no transpose for this function: " + refusalSentence(refusal));
 }
 

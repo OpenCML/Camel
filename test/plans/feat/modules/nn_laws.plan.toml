@@ -58,7 +58,7 @@ desc = "The transpose law of a convolution names the node's own window as its tw
 kind = "negative"
 case = "../../../cases/modules/nn/conv2d_stride2_transpose.cml"
 expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::RuntimeError"
+expect_diagnostic_name = "RuntimeDiag::TransformRefused"
 expect_output_contains = ["cause=parameter-value-not-promised", "transpose has no transpose for this function"]
 expect_output_not_contains = ["transpose should have been refused, and it answered"]
 [[tests]]
@@ -67,6 +67,6 @@ desc = "A pooling's transposed law is refused, not answered -- and the refusal i
 kind = "negative"
 case = "../../../cases/modules/nn/max_pool2d_window_transpose.cml"
 expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::RuntimeError"
+expect_diagnostic_name = "RuntimeDiag::TransformRefused"
 expect_output_contains = ["the body reads the value of the parameter at position 1, so its transpose takes that value as a port"]
 expect_output_not_contains = ["pooling transpose should have been refused, and it answered"]

@@ -2919,6 +2919,7 @@ ae565c7b50f651f5 ok test/cases/compile/transforms/jvp_rule_at_the_operand_type.c
 fdfc173aa428881a ok test/cases/compile/transforms/jvp_structural_zero_at_the_wide_widths.cml
 3463f2c835f19daa ok test/cases/compile/transforms/jvp_through_while_stream.cml
 afe0c38b1e3918f4 ok test/cases/compile/transforms/jvp_vjp_array_product_cross.cml
+f2327fb65e0360ab ok test/cases/compile/transforms/jvp_with_call_unruled_rule.cml
 a5c59b296eb5e0fd ok test/cases/compile/transforms/jvp_wrapped_closure.cml
 16726d3b41f3e517 ok test/cases/compile/transforms/jvp_wrapped_closure_captures.cml
 46c7213c9387afc7 ok test/cases/compile/transforms/jvp_wrapped_closure_floor.cml
@@ -6622,7 +6623,7 @@ b1765e2213a31308 ok test/cases/trans/compositions/hessian_of_a_quadratic.cml
 4be1da55b584714d ok test/cases/trans/compositions/hessian_with_an_int_with.cml
 0e5447acd293add6 ok test/cases/trans/compositions/jvp_recursive_self_pass.cml
 f1c4cfb37fba6471 ok test/cases/trans/compositions/jvp_vjp_f.cml
-31b4acbcf0f621c8 ok test/cases/trans/compositions/nested_grad_min.cml
+e291a062d5872c9f ok test/cases/trans/compositions/nested_grad_min.cml
 e46fc346a5c8e646 ok test/cases/trans/compositions/nested_grad_through_a_binding.cml
 b4ae013e36b77c0d ok test/cases/trans/compositions/pullback_of_a_sum_of_squares.cml
 0f50590c76f37dbd ok test/cases/trans/compositions/pullback_read_at_a_cotangent.cml
@@ -6832,7 +6833,7 @@ d1dd5f02129d2526 ok test/cases/trans/split/split_linear_in_dx.cml
 6f47ebc29b4b868f ok test/cases/trans/split/split_loop_before_branch.cml
 e19cfc7909ecb84a ok test/cases/trans/split/split_loop_in_loop.cml
 d08521f2463e4028 ok test/cases/trans/split/split_loop_taped_rounds.cml
-b08101d0fc074fc6 ok test/cases/trans/split/split_loop_two_collections_not_lifted.cml
+8e5a84f9257150bc ok test/cases/trans/split/split_loop_two_collections_not_lifted.cml
 7ea7c660d9a49224 ok test/cases/trans/split/split_loop_value_projected.cml
 e84f677c69837b7f ok test/cases/trans/split/split_print.cml
 f29af9d61a5a43a1 ok test/cases/trans/split/split_product_chain.cml
