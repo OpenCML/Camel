@@ -2804,11 +2804,11 @@ and `数据 文件 🐪.txt` from `env_paths.cml`, which writes beside `get_cwd(
 `test/plans/repo/tools/plan_refs_sweep.plan.toml` starts one `camel` per case in the tree
 (`scripts/check-plan-refs.mjs`) and those 3,844 case programs were executed from the checkout root.
 That script now runs each case in a directory of its own under `CAMEL_TEST_TMPDIR`, removed with the
-case: what a case writes lands where the test's other output goes and goes with it. The plan-table
-sweeps (`scripts/check-plan-refs.mjs` and `scripts/check-plan-slots.mjs`) name their module cache
-root in that scratch too (`--cache-dir`): a case that imports a module under `test/cases` would
-otherwise write `__cmc__/<stem>.cmc` beside the module's source, in the checkout. Any other harness
-that runs case programs owes the same.
+case: what a case writes lands where the test's other output goes and goes with it. The sweeps
+(`scripts/check-plan-refs.mjs`, `scripts/check-plan-slots.mjs` and `scripts/check-arrangeable.mjs`)
+name their module cache root in that scratch too (`--cache-dir`): a case that imports a module under
+`test/cases` would otherwise write `__cmc__/<stem>.cmc` beside the module's source, in the checkout.
+Any other harness that runs case programs owes the same.
 
 **A program's own save can choose its directory.** `save<out: p>` takes a runtime path, so a case can
 go further and take `get_env('CAMEL_TEST_TMPDIR') ?? ...`: `test/cases/modules/std/env/unicode/env_paths.cml`
