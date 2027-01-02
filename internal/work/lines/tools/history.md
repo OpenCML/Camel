@@ -709,3 +709,7 @@
 
 ## 2027-01-02T22:13+08:00 D-0102-222 六：a5_collatz_plain 基准写错 → 开 C-1216-1588（last_or(初值)）
 - **C-1216-1588（tools，do 76/done 44）**：`a5_collatz_plain` 基准写错——`steps(1)` 0 轮 `->last` 空流报错（空流 last 是现行为、不改）；改用 `last_or(初值)`（0 轮给 `(n, 0)` → `steps(1)=0`；`lim=30000` 跑通）。单开快车道小枝（`lane/C-1216-1588-a5-bench`，底 R 或最新），不混 1580 语义；交回报输出与耗时。pack-params 做。**1580 ① 只做 `last`/`last_or`、流上不加 `len`/`is_empty`**。
+
+## 2027-01-02T22:22+08:00 关卡 C-1216-1573（28ce4e02f7）：14 目录搬完：112 项全落位（98 单文件+14 目录）、MOVED=14/FAIL=0/SKIP=0、59,408 条目、2,241,892 KB；搬后真散列 md5 ee1a1b2db1b170da60981e0cdf094f53；A 58 包 1 link+57 regular；cold 112=112 link；fetch 取回正常、探针已清；1577 缺陷注明（搬前清单空散列、不作搬前核对）。
+
+## 2027-01-02T22:22+08:00 关卡 C-1216-1572（28ce4e02f7）：只读三清单页交 DM（/tmp 46.28 GB、旧 home 84.1 GB、worktrees 25.47 GB、仅存一份读数 17 MB、测试泄漏 31.77 GB 中 7 处无 rmSync）；只读、不搬不删；页 D:\Temp\lane-tools-clean\1572-tmp-home-worktrees.md。
