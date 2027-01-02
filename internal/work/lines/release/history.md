@@ -1351,3 +1351,5 @@ umerical-contract-audit.md + 推导；阳性对照 O(1)；现状 9.3e-11）。�
 - p1 28f82615f7（docs）+ p2 290465e69a（revert 1439-2 三笔、留 1531）；祖先 290465e69a/28f82615f7/c5355f5c02 rc0；diff c5355f5c02..f265 = 25 文件 +994/−914 = revert 10 文件 +739/−851 + i2 4/70 + c1 7/148 + docs；**moved 9438→9438（0/0/0）**；builds 1×28.1 s（revert 回旧对象、ccache/增量命中，BUILD_SECONDS=0.0，exit 0）；total 225.9 s；ls-remote==origin==seat ✓。
 - 已同步 p6（换底重读 S1 a804ea539）与 seat-2（**445 钉 2657281e83f3ae0c686b25dc4433422148546d1 起 --publish**）。
 - 1551 c2 随即起快车道（9e5224e62；底 27ddbac41a、8 文件 +251/−119、4/4、R29 无放宽、R30 src 0）；1532 换底重取中；1550 交回单独先合；②-1 扣；850 按裁不落（等 1558 修好 + c1b 换底重挑）。
+## 2027-01-02T16:39+08:00 1551 c2 落：c7a80b3b98（16:38；快车道）；445 在跑
+- 1549 撤回落 2657281e8 已记；其后尖  18a4ca8e0（docs）→ **c7a80b3b98**（1551 c2 快车道：p2 a4a66cebf 修正版，moved +1 showcase_c2_mlp_mnist/small，total 179.1 s）。445 由 seat-2 钉 2657281e8 起，worker.log 已过 transforms 段；判词到即记。
