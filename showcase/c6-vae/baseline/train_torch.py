@@ -1,7 +1,7 @@
 # C6 -- the PyTorch counterpart of train.cml.
 #
-# The same ten tensors, the same initial values, the same pre-generated epsilons and the same
-# Adam hyperparameters.  The only difference is the implementation.
+# The same ten tensors, the same initial values, the same keyed epsilons drawn from the shared
+# seed and the same Adam hyperparameters.  The only difference is the implementation.
 
 import argparse
 import time
@@ -11,6 +11,8 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+
+import keyed_normal
 
 
 # == model ==
@@ -53,7 +55,6 @@ def load(data: Path):
     return (
         torch.from_numpy(np.load(data / "train_x.npy")),
         torch.from_numpy(np.load(data / "val_x.npy")),
-        torch.from_numpy(np.load(data / "noise.npy")),
         init,
     )
 
@@ -77,11 +78,12 @@ def main() -> int:
     parser.add_argument("--lr", type=float, default=0.005)
     parser.add_argument("--log_every", type=int, default=10)
     parser.add_argument("--threads", type=int, default=1)
+    parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
 
     torch.set_num_threads(args.threads)
     data = Path(args.data)
-    train_x, val_x, noise, init = load(data)
+    train_x, val_x, init = load(data)
     model = Vae(init)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
@@ -90,9 +92,10 @@ def main() -> int:
     batches = train_x.shape[0] // args.batch
     before = evaluate(model, val_x)
     print(f"c6 config steps={args.steps} batch={args.batch} lr={args.lr} "
-          f"threads={args.threads} params={params} batches={batches}", flush=True)
+          f"threads={args.threads} seed={args.seed} params={params} batches={batches}", flush=True)
     print(f"c6 init val_loss={before[2]:.9f} recon={before[0]:.9f} kl={before[1]:.9f}", flush=True)
 
+    noise = torch.from_numpy(keyed_normal.normal_array(args.seed, args.steps * args.batch, 2))
     started = time.perf_counter()
     for step in range(args.steps):
         start = (step % batches) * args.batch

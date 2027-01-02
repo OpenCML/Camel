@@ -2,17 +2,18 @@
 //
 // The encoder maps a point to (mu, log variance); the reparameterization `mu + exp(logvar/2)*eps`
 // turns it into a sample; the decoder maps the sample back.  The loss is reconstruction plus the
-// closed-form KL term.  The epsilons come from `make_data.py`, so the run is deterministic and
-// the PyTorch counterpart can use exactly the same samples (keyed random numbers will
-// replace that file when they land).
+// closed-form KL term.  The epsilons are the keyed draws of `random`, so the run is
+// deterministic and the PyTorch counterpart can draw exactly the same samples from the same
+// seed (`baseline/keyed_normal.py`).
 //
 // Run:
 //   camel train.cml --arg data=artifacts/small --arg steps=200 --arg batch=32 \
-//         --arg lr=0.005 --arg log_every=20 --arg threads=1 std::macro std::nvm
+//         --arg lr=0.005 --arg log_every=20 --arg threads=1 --arg seed=7 std::macro std::nvm
 
 // == imports ==
 import { with_grad } from autodiff
 import { adam, adam_state } from nn
+import { fold_in, key, normal } from random
 import { exp, load_npy, mean, numel, relu, set_num_threads, shape, sum } from tensor
 import { now } from time
 
@@ -95,39 +96,42 @@ func main(
     batch: int,
     lr: float,
     log_every: int,
-    threads: int
+    threads: int,
+    seed: int = 7
 ) sync {
     set_num_threads(threads)
     
     // == data ==
     let train_x = load_npy::<f32>(data + '/train_x.npy')
     let val_x = load_npy::<f32>(data + '/val_x.npy')
-    let noise = load_npy::<f32>(data + '/noise.npy')
     let initial = load_model(data)
     let batches = shape(train_x)[0] / batch
     let before = evaluate(initial, val_x)
-    `c6 config steps=${steps} batch=${batch} lr=${lr} threads=${threads} params=${count_params(initial)} batches=${batches}`->println
+    `c6 config steps=${steps} batch=${batch} lr=${lr} threads=${threads} seed=${seed} params=${count_params(initial)} batches=${batches}`->println
     `c6 init val_loss=${before.2:.9f} recon=${before.0:.9f} kl=${before.1:.9f}`->println
     
     // == train ==
-    // The optimizer state is part of the loop state, as in C2.  The noise row for a step is a
-    // contiguous slice, so no sampling happens inside the loop.
+    // The optimizer state is part of the loop state, as in C2.  The epsilons are the keyed draws
+    // of the whole run: element i (row-major) of the [steps * batch, 2] block is the scalar
+    // `normal` of fold_in(fold_in(key(seed), 1), i), the same in any partition, and a step reads
+    // its batch as a range slice of the block, so no sampling happens inside the loop.
+    let eps_all = normal::<f32><shape: [steps * batch, 2]>(fold_in(key(seed), 1))
     let started = now()
     let loss_with_grad = with_grad(loss)
     // The loop carries three states and this declaration wants two of them: `_` is the third, a
     // value dropped on purpose (design principles 3.6), which is also what a name too few has to
     // be written as now.
-    let (trained, optimizer, _) = loop m = initial, opt = adam_state(initial), step = 0 while step < steps do sync {
+    let (trained, optimizer, _) = (loop m = initial, opt = adam_state(initial), step = 0 while step < steps do sync {
         let start = (step % batches) * batch
-        let x = slice(train_x, 0, start, start + batch)
-        let eps = slice(noise, 0, step * batch, step * batch + batch)
+        let x = train_x[start..start + batch]
+        let eps = eps_all[step * batch..step * batch + batch]
         let (value, gradient) = loss_with_grad<m>(x, eps)
         if step % log_every == 0 then {
             `c6 step=${step} loss=${value:.9f}`->println
         }
         let next = adam(m, gradient, opt, lr)
         (next.0, next.1, step + 1)
-    }
+    })->last
     let elapsed = now() - started
     
     // == evaluate ==

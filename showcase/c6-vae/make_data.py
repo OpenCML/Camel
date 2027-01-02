@@ -1,9 +1,10 @@
 # C6 -- deterministic data for the 2-D variational autoencoder.
 #
-# The data is a mixture of four Gaussian clusters in the plane; the noise for the
-# reparameterization is generated here, not inside either implementation, so both sides see the
-# same epsilons and the comparison isolates the implementation.  Keyed random numbers
-# will replace the pre-generated file once they land.
+# The data is a mixture of four Gaussian clusters in the plane, and the initial weights are drawn
+# from the same seeded generator.  The noise for the reparameterization is not generated here:
+# both implementations draw it themselves from the shared seed with the keyed `normal` of the
+# Camel library, so both sides see the same epsilons and the comparison isolates the
+# implementation.
 
 import argparse
 import json
@@ -31,7 +32,6 @@ def main() -> int:
     parser.add_argument("--train", type=int, default=1024)
     parser.add_argument("--val", type=int, default=256)
     parser.add_argument("--hidden", type=int, default=16)
-    parser.add_argument("--noise", type=int, default=40000)
     parser.add_argument("--seed", type=int, default=20261020)
     args = parser.parse_args()
 
@@ -39,12 +39,11 @@ def main() -> int:
     out = Path(args.out)
     train_x, train_cluster = sample(rng, args.train)
     val_x, val_cluster = sample(rng, args.val)
-    eps = rng.normal(0.0, 1.0, size=(args.noise, 2)).astype(np.float32)
 
     def weights(rows: int, cols: int, scale: float):
         return (rng.normal(0.0, scale, size=(rows, cols))).astype(np.float32)
 
-    save(out, {"train_x": train_x, "val_x": val_x, "noise": eps,
+    save(out, {"train_x": train_x, "val_x": val_x,
                "train_cluster": train_cluster, "val_cluster": val_cluster})
     h = args.hidden
     save(out / "init", {
@@ -56,9 +55,9 @@ def main() -> int:
     })
     (out / "meta.json").write_text(json.dumps({
         "seed": args.seed, "train": args.train, "val": args.val,
-        "hidden": h, "noise": args.noise,
+        "hidden": h,
     }, indent=2) + "\n", encoding="utf-8")
-    print(f"c6 data: train={args.train} val={args.val} hidden={h} noise={args.noise}")
+    print(f"c6 data: train={args.train} val={args.val} hidden={h}")
     return 0
 
 
