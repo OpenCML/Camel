@@ -1336,3 +1336,8 @@
 ## 2027-01-02T15:44+08:00 1513 的 372 复读绿（批 44 = 1513 单独快车道）；②-1 仍扣
 - lane/C-1216-1513-test-cache-dir@6ffe23109f（rebase 到 78d02c1cb7；range-diff 对 473a49313 等价；10 files +782/−15 未变）：5 计划 run 20270102_153310_4040_p0n2 = **121/121** exit 0（TREE 0/0、CACHE 51/0、checks 7 run/0 failed/1 report-only process-traces 旧史、reds 0）；selfchecks run 20270102_154237_37404_mw1w = 2/2。**可落；批 44 = 1513 单独快车道**（
 o compile），②-1 扣住等 1549。
+## 2027-01-02T15:46+08:00 批 44 落：476ae83404（15:46；1513 单独快车道 no compile）；②-1 扣住；批 45 候选
+- 结构：p1 1c3c7dc15e（docs 4 笔；批中远端 e4f2d9b05→1c3c7dc15e9 自动重合）+ p2 8f0dff5f8fc（= merge(e4f2d9b05,6ffe23109f)）；祖先 6ffe23109f/e4f2d9b05/1c3c7dc15e 全 rc0；diff e4f2d9b05..476 14 文件 +793/−20（1513 的 10 文件 +782/−15 原样 + docs）；moved 9434→9436 +2（eat.tools.install_cache_guard/runner.install_cache_verdict_names_the_file、	ools.selfchecks/selfchecks.install_cache_guard）；builds 0（
+o compile）；total 210.8 s；ls-remote==origin==seat ✓。
+- 1513 读数：底 78d0 复读 5 计划 20270102_153310_4040_p0n2 121/121（TREE 0/0、CACHE 51/0、reds 0）；selfchecks 20270102_154237_37404_mw1w 2/2；与 a500 那份（20270102_150340_44536_4nsq 121/121）两份在手。**②-1 8e71dce122 仍扣**。
+- **批 45 候选（等 1549 结论/放行）**：S1 a804ea539（mt 对现尖 rc0 c0d6c3f90a）、1533① 72d71ea104（mt rc0 c4dcda6d54）、1519 42c2a21cf（读数/交回待）、850（最终尖 315bd0ad2，c1b 交回中）、graph-fuse、1500、②B、1491②、1527；**1549 修好先合 → 445（钉修好落点、不等别的批）**；**1550 若先交回单独先合**。
