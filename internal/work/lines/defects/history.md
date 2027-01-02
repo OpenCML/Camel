@@ -1834,3 +1834,8 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **1541 补读齐**：`benchmarks.smoke` 39=**37 pass/2 fail**（两 jit 60 s 超时：`benchmarks.rq3.rnn_residual.jit`、`rnn_residual_one_round.jit`，load 82.52/75.82/70.14；旧基 22:06 同两条超时；held-back 计划不在快层/451 表）；`loop_collect_copy` 点名 15/15，`full_pipeline_counts.{nvm,fvm,jit,prl}` 全绿（498.28/478.45/483.47/497.90 ms）→ 4 崩不在。
 - **1586 定 (a)**：等 850 换到含新 nvm 的底再验四后端，**不回补旧 nvm**（850 旧底 nvm 少 `0` 步系 850 尖早于新 nvm 重写、旧底自带；含新 nvm 的 R 系四后端全过；fvm/jit/prl 在 850 旧底 AV 已消、逐字对）；850 再合条件 = D-222 二（D-207 item3 + `full_pipeline_counts`×4 绿 + `plan_image` 绿 + 计数模式归零；先撤撤回再叠修复）。
 - **1566 a1 实跑整层已记**（`-Changed` 因新 test pass 规则映射：31 selector → **526 plan files / 13,735 例 / `-Tier all`**，30 min 截断 1084 未跑；NEW 0 对 451、35 红全 451 表 22 行、`gc_pacing.churn_prl` 单跑绿 572.40 s；D-240③：已向 p6 要映射规则原文 + 31 个选择项，拿到转决策者改选择规则）。本应见选择≈整层即停（D-102-79），实跑已发生，按实记录。
+
+## 2027-01-02T23:30+08:00 1385 三底定位已派（graph-fuse）；1462 `-Changed` 规模 58% 照跑；c1b 量测无停止线（453 已发布）
+- 1385（graph-fuse，1579 item5 后立刻）：三底 `109236c51f`（1410 前）/`49e36c09f0`（1410 落点）/R 各单跑 `benchmark_gradients_vs_torch` 报原文，49e36 就红当轮报 DM；再 `std::opt` 逐遍定位→写出处单入口修（入口拒绝已有前驱目标、调用者不忽略返回值）；最小例四后端。D-240 派工已 ack。
+- 1462（grad-slow）：`-Changed` 29 目标 = 259 计划/6842 例（58% 条目，未过 2/3 线）→ 照跑；点名 439 例 + `recorded_key_mismatch` 计数回读；交回 55。
+- 453 已发布（develop=28ce4e02f7；records 0 new/0 new crash）；c1b 停止线未触发（L' 平坦、probe-e5 无 >5%）。**D-240②：453 未因 1385 停**。
