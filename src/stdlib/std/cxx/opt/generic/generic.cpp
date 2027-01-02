@@ -2371,6 +2371,45 @@ bool gateInputsSurvive(const camel::runtime::GraphTransaction &transaction, gc_n
     return true;
 }
 
+/// A GATE with one input takes the place of the statements that follow it in the chain. When that
+/// input already leads a chain that is ordered after the gate's follower, chaining the follower
+/// there would close the ordering back on itself, and leaving it at the input would make a second
+/// follower of that statement. The gate is the fork that holds the two apart, so it is not dead.
+bool gateHandoverWouldFork(const camel::runtime::GraphDraft &draft, gc_node_ref_t gate) {
+    const auto *gateHeader = draft.header(gate);
+    if (gateHeader == nullptr || gateHeader->kind != GCNodeKind::Gate) {
+        return false;
+    }
+    const gc_node_ref_t input = draft.soleWaitOf(gate);
+    if (input == kInvalidNodeRef) {
+        return false;
+    }
+    for (gc_node_ref_t user : draft.syncUsersOf(gate)) {
+        if (user == gate || !draft.alive(user) || !draft.isChainFollowerOf(gate, user)) {
+            continue;
+        }
+        gc_node_ref_t at = input;
+        for (size_t step = 0; step < 4096; ++step) {
+            gc_node_ref_t next = kInvalidNodeRef;
+            for (gc_node_ref_t follower : draft.syncUsersOf(at)) {
+                if (follower != user && follower != gate && draft.alive(follower) &&
+                    draft.isChainFollowerOf(at, follower)) {
+                    next = follower;
+                    break;
+                }
+            }
+            if (next == kInvalidNodeRef) {
+                break;
+            }
+            if (draft.waitsOn(next, user, camel::runtime::GraphDraft::WaitEdges::All)) {
+                return true;
+            }
+            at = next;
+        }
+    }
+    return false;
+}
+
 /// With valuesOnly, only the nodes that are no more than their value: constants and pure
 /// operations (also casts, copies, accesses and fills) that no node reads; gates and syncs stay.
 size_t dceDraft(camel::runtime::GraphTransaction &transaction, bool valuesOnly = false) {
@@ -2390,7 +2429,8 @@ size_t dceDraft(camel::runtime::GraphTransaction &transaction, bool valuesOnly =
             const auto *h = draft.header(id);
             const bool isDeadGate =
                 !valuesOnly && h && h->kind == GCNodeKind::Gate &&
-                (!draft.waitUsersOf(id).empty() || gateInputsSurvive(transaction, id));
+                (!draft.waitUsersOf(id).empty() || gateInputsSurvive(transaction, id)) &&
+                !gateHandoverWouldFork(draft, id);
             if ((camel::runtime::isDeadWhenUnread(transaction, id) || isDeadGate) &&
                 // A control region's result is read by its owner through the use relation, even
                 // when the owner has no input port for it (a loop filter's test, a region JOIN's
