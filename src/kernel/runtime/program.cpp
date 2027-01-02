@@ -852,7 +852,10 @@ const Program *GCGraphManager::programForFacts(
     // the moment a program became readable, so its last entry is the answer unless that program
     // has since been forgotten or freed; nothing walks the programs the manager keeps. A holder
     // entry records a registration number: a program the sweep freed has no number left to
-    // resolve, so an entry that still names it resolves to nothing and is skipped, not rewritten.
+    // resolve, so the read drops the entries that name no live program while the row is in hand.
+    // A number is never handed out again, so such an entry can never answer, and a row that kept
+    // it would only grow with the short-lived programs that held the graph and make every later
+    // read walk them.
     const auto *runtime = dynamic_cast<const GCGraph *>(&graph);
     if (runtime == nullptr) {
         return nullptr;
@@ -861,6 +864,9 @@ const Program *GCGraphManager::programForFacts(
     if (holders == graphHolders_.end()) {
         return nullptr;
     }
+    std::erase_if(holders->second, [this](std::uint64_t holder) {
+        return liveProgramLocked(holder) == nullptr;
+    });
     for (auto holder = holders->second.rbegin(); holder != holders->second.rend(); ++holder) {
         const Program *program = liveProgramLocked(*holder);
         if (program == nullptr || !visible(program) || !program->holds(graph)) {
