@@ -14,8 +14,7 @@
 ## 2. `loop`
 
 ```
-loopExpr  : 'loop' loopState (',' loopState)* loopFor loopWhile? loopIf? 'do' blockExpr
-          | 'loop' loopState (',' loopState)* loopWhile loopIf? 'do' blockExpr
+loopExpr  : 'loop' loopState (',' loopState)* loopFor? loopWhile? loopIf? 'do' blockExpr
           | 'loop' loopFor loopWhile? loopIf? 'do' blockExpr
 loopState : identDef (':' typeExpr)? '=' logicalOrExpr
 loopFor   : 'for' pattern 'in' logicalOrExpr

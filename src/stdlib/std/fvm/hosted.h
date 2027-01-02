@@ -93,10 +93,6 @@ class FastVMHostImage {
     const camel::runtime::Program *program() const { return program_.get(); }
     /// What an interpreter is constructed over.
     bytecode_vec_t &codes() { return codes_; }
-    /// The row sites of the image, by pc and flat (bytecode.h, RowSite). The image carries the
-    /// sites of the graphs it holds; a pc outside its ranges answers none.
-    const std::vector<PcRowSites> &pcRowSites() const { return pcRowSites_; }
-    const std::vector<RowSite> &rowSites() const { return rowSites_; }
     /// How many bytecodes the image has published. `appendGraph` writes the vector while other
     /// threads read the ranges already in it, so readers take the count from here rather than
     /// from the vector's own end pointer.
@@ -138,10 +134,6 @@ class FastVMHostImage {
     // parallel host asks for it; graphs appended at run time use the same answer as build().
     bool emitWaits_ = false;
     bytecode_vec_t codes_;
-    // The image's row sites: by pc and flat. Appending only adds to them, and the capacity is
-    // reserved before any interpreter runs so a reader's view stays where it is, as codes_.
-    std::vector<PcRowSites> pcRowSites_;
-    std::vector<RowSite> rowSites_;
     std::vector<BytecodeIndex> graphs_;
     /// One program the image has bytecode for: the entry of each graph version in this image and
     /// the loop places of that entry. A graph version can be held by several programs and each

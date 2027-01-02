@@ -9,7 +9,7 @@
 ## 2. 边界与接口
 
 - 入口遍：`src/stdlib/std/fvm/fastvm.h#FastVMSchedPass`（`std::fvm`、`std::jit` 共用）。
-- 输入：`src/kernel/include/camel/runtime/exec_plan.h#ExecPlan`（`positionValueAt`、`slotRowSegment`、`slotRowSegmentsAt`、`crossesFaultBoundaryAt`）。
+- 输入：`src/kernel/include/camel/runtime/exec_plan.h#ExecPlan`（`positionValueAt`、`refPositionOfSlot`、`refActionsAt`、`crossesFaultBoundaryAt`）。
 - 编译与链接：`src/stdlib/std/fvm/compile.h`（`compile`、`compileAndLink`、`compileAndLinkFrom`、`compileAndLinkGraphs`、`CompileStrategy`）。窥孔：`src/stdlib/std/fvm/optimize.h#BytecodeOptimizer`。
 - 算子名到快捷指令：`src/stdlib/std/fvm/inline_operators_registry.cpp`，后端里唯一写算子名之处。
 - 版本状态：`src/stdlib/std/fvm/version_state.h#FastVmVersionState`。
@@ -23,14 +23,14 @@
 
 1. 同一张图不论由谁到达，编出的字节码相同：调用者只能改说明谁在问的 `passName`。一图一版本一份，首次执行时编译（`compileLate`），版本回收时还回其代码租约（`CodeLease`）。
 2. 槽编号为正是帧槽，为负是静态区槽，0 为空；`pc` 以 16 字节单元计。新增指令追加在最后，已有编号不动。
-3. `PICK` 写**臂序号**（真为 0、假为 1，`match` 按序、都不中走最后一项），再落到其后的 `JUMP` 分派表；`JOIN` 用同一选择槽取臂的结果，计数类型的臂结果由汇合处的安装行进结果槽（见 [slot-ownership.cn.md](slot-ownership.cn.md) 第 4 节），`JOIN` 与合并自身不写那个槽，普通字由它写。解释器、机器码、`std::prl` 必须一致。
+3. `PICK` 写**臂序号**（真为 0、假为 1，`match` 按序、都不中走最后一项），再落到其后的 `JUMP` 分派表；`JOIN` 用同一选择槽取臂的结果。解释器、机器码、`std::prl` 必须一致。
 4. 尾调用由计划判定；`TAIL` 与带 `kTailCall` 的 `CALL` 替换活动而不嵌套；出口把故障变成错误值的被调图不做尾调用。`CALL`/`FUNC`/`TAIL` 的额外字在所有构建里布局固定。
-5. 重复规则只在 `loop_frame.h` 一处，`LBEG`/`LTST`/`LEND` 与机器码的循环辅助函数都只调用它。引用计数的行按指令携带的行段执行：发射时把位置与作用域写进每条指令（`RowSite`），执行直接取，不按结果槽查位置。整数除法语义与算子定义一份。
+5. 重复规则只在 `loop_frame.h` 一处，`LBEG`/`LTST`/`LEND` 与机器码的循环辅助函数都只调用它。引用计数的行不在字节码里另写，经 `refPositionOfSlot` 换成位置调同一入口。整数除法语义与算子定义一份。
 6. 解释循环是 `callBorrowed`（computed goto）；带观察者的循环另编（`inspectvm.cpp`）。`FUNC`、`TAIL` 在同一循环内继续；`CALL` 与高阶算子元素调用走嵌套 `call`；两者同受递归上限。安全点只在调用边界、高阶算子每个元素、循环每轮结束。
 7. 故障门：每次进入分派先用 `faultNodeAtPc` 问当前节点，再问 `faultGateSkipsNode`；被挡住则移到不属于该节点的第一条指令并继续问。`JOIN` 读臂结果前先问自己的节点是否已被标记。不依赖故障的节点照常执行；活动出口取规范顺序里第一个故障，与 `std::nvm` 同一份。
 8. 窥孔只让指令更少，不改变执行什么：`JumpToJump`、`JumpToNext`、`JumpToRetn`、`JoinCleanup`。`PICK` 后的分派 `JUMP` 靠位置工作，任何策略不得动（`isPickDispatchJump`）；删除与移动同步更新跳转目标与 pc 到来源位置的表。
 9. 宿主镜像对直接调用封闭；去掉宿主特有指令（`FORK`、`JOINCHAIN`、`ENDCHAIN`、`ATOMICLOCK`、`ATOMICUNLOCK`）后与 `std::fvm` 的镜像逐条相同；一个线程的故障留给宿主按自己的位置报告。
-10. 机器码分两种：无帧（`collectRuntimeConstructs` 为空：整图没有计数动作，行段只含 `Word`；只含 `Word` 的行段直接发成搬字机器码，不调辅助函数；自调用是原生 `call`，`PICK`/`JOIN`/`JUMP`/`RETN` 与自身的 `FUNC`/`TAIL` 留在其中）与有帧（其余；两条字节码之间一切都在帧里，故可在任意一条处停下再进入）。有帧代码里调用别的 Camel 函数的指令经 `ExitToDriver` 回到驱动循环 `runFramedJit`，按解释器的做法处理。
+10. 机器码分两种：无帧（只含算术、比较、`PICK`/`JOIN`/`JUMP`/`RETN` 与自身的 `FUNC`/`TAIL`，自调用是原生 `call`）与有帧（其余；两条字节码之间一切都在帧里，故可在任意一条处停下再进入）。有帧代码里调用别的 Camel 函数的指令经 `ExitToDriver` 回到驱动循环 `runFramedJit`，按解释器的做法处理。
 11. 机器码与解释器行为一致：不改变故障的种类、消息与位置，不改变递归深度与回收次数；故障不用 C++ 异常，经故障桩写入 `JitContext` 后由包装器返回，边界判定仍归内核（`reportRuntimeFault`）。无帧代码期间不回收；有帧代码的安全点与解释器相同，故不需要栈映射。编码器没有溢出代码，分配不下即编译失败并给出原因，留给解释器。
 12. 编译时机（`TierPolicy::shouldJit`）：`OnDemand` 在调用计数超过 `hot_threshold` 时编译，含循环的图在阈值为 0 或 1 时首次调用即编译；热点编出的与 `#jit` 提前编出的是同一种目标事实，记在图的版本上；被 `#jit` 标签的函数不静默回退。
 13. C++ 异常不越过机器码：机器码的帧没有展开信息。有帧代码调用的辅助函数一律包在 `src/stdlib/std/fvm/jit/runtime/trampoline.cpp#runJitHelper` 里，它接住异常存进 `JitContext::pending`、把 `faultKind` 置为 `PendingException`、把 `faultPc` 置为该辅助函数的字节码后正常返回；机器码在每次辅助调用之后查 `faultKind`，非零就走故障出口。驱动循环（`runFramedJit`、`invokeOwnedJitFrame`）按 `faultPc` 在故障节点表里找到节点：可隔离的故障记在该节点上，这次活动余下的字节码交解释器从该节点之后跑完，解释器的故障门、交给调用节点的故障与出口取规范顺序里第一个故障都照旧；结束整个运行的故障（递归与栈的上限、内存、诊断）不落到节点上，照 `raiseJitFault` 抛出。无帧被调代码的故障由 `tryDirectFramelessCall` 交回调用方的机器码（以调用字节码的 pc），调用方走同一个故障出口，驱动把它记在调用节点上。新增辅助函数必须经过这层包装。

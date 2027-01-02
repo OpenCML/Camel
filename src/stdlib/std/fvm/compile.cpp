@@ -70,22 +70,8 @@ static bool positionInputsMayHoldFailure(const camel::runtime::ExecPlan &plan, s
     return false;
 }
 
-/// Whether the plan has no rows at `position`: neither a reference action nor a slot row. A back
-/// end runs the plan's rows at the node's position, so an instruction whose position has a row --
-/// of either table the plan states them in -- must reach the boundary that runs it; one whose
-/// position has none skips the boundary. A position with a slot row and no reference action (a
-/// plain argument's Word row, say) is a position with rows.
-static bool positionHasNoRows(const camel::runtime::ExecPlan &plan, size_t position) {
-    return plan.refActionsAt(position).empty() && plan.slotRowSegmentsAt(position).empty();
-}
-
-/// Whether the callee has no counted formal whose incoming reference the caller's rows do not
-/// take: a call's formal rows install the arguments (a Copy retains the reference, a Move hands it
-/// over, a Word writes a plain word), so a caller that runs its rows fills the callee's frame.
-/// The one path that does not run them -- a tail call's target frame, filled from the caller's
-/// values -- takes the counted formals' references before the frame it leaves gives its slots back
-/// (`holdIncomingFormal`), and this answer is what lets it skip that when the callee has none. A
-/// callee whose plan is not readable keeps the rows.
+/// A callee's plan has no incoming-formal rows, so a direct call need not run any after binding
+/// the arguments. A callee whose plan is not readable keeps the rows.
 static bool calleeHasNoIncomingRows(camel::runtime::GCGraph &callee) {
     const auto plan = callee.execPlan();
     return plan != nullptr && plan->refIncomingPositions.empty() &&
@@ -154,8 +140,7 @@ static bytecode_vec_t compileRuntimeGraph(
     camel::runtime::GCGraph *graph, const CompileStrategy &opt,
     std::unordered_map<size_t, camel::source::origin_id_t> *localPcOrigins,
     std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *localPcNodes,
-    std::vector<LoopPc> *localLoopPcs, std::vector<PcRowSites> *localPcRowSites,
-    std::vector<RowSite> *localRowSites) {
+    std::vector<LoopPc> *localLoopPcs) {
     GUARD(graph != nullptr, "FastVM compile requires a non-null runtime graph.");
     GUARD(
         graph->hasNodePayload(),
@@ -163,68 +148,6 @@ static bytecode_vec_t compileRuntimeGraph(
 
     const auto heldPlan = graph->execPlan();
     const auto &plan    = *heldPlan;
-
-    // The scopes the plan's rows name (exec_plan.h, SlotRow::scope): an arm is
-    // `1 + branch.armBegin + arm`, a repetition's entry, round and exit are three in a row after
-    // the arms. A position's rows live in the segment of the path's innermost scope, so the scope
-    // an instruction at a position runs under is the innermost arm range or round that holds it.
-    const uint32_t planArmCount = static_cast<uint32_t>(plan.branchArmEntries.size());
-    const auto loopRoundScopeOf = [&](size_t loopIndex) -> uint32_t {
-        return 1u + planArmCount + 3u * static_cast<uint32_t>(loopIndex) + 1u;
-    };
-    const auto pathScopeAt = [&](size_t position) -> uint32_t {
-        uint32_t scope = 0;
-        size_t best    = 0;
-        bool have      = false;
-        for (const camel::runtime::ExecBranch &branch : plan.branches) {
-            for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
-                const size_t entry = plan.branchArmEntries[branch.armBegin + arm];
-                const size_t tail  = plan.branchArmTails[branch.armBegin + arm];
-                if (position >= entry && position <= tail && position < branch.merge) {
-                    if (!have || entry >= best) {
-                        scope = 1u + branch.armBegin + arm;
-                        best  = entry;
-                        have  = true;
-                    }
-                }
-            }
-        }
-        for (size_t li = 0; li < plan.loops.size(); ++li) {
-            const camel::runtime::ExecLoop &loop = plan.loops[li];
-            if (loop.guard) {
-                continue;
-            }
-            if (position >= loop.begin && position <= loop.position) {
-                if (!have || loop.begin >= best) {
-                    scope = loopRoundScopeOf(li);
-                    best  = loop.begin;
-                    have  = true;
-                }
-            }
-        }
-        return scope;
-    };
-    // Whether the segment at (position, scope) has rows -- for a whole segment, or only those of
-    // scope zero / of the arm's own scope. `slotRowSegment` answers a scope-zero segment for any
-    // path, and the halves keep those rows on the instruction every path reaches.
-    const auto wholeRowsAt = [&](size_t position) -> bool {
-        return !plan.slotRowSegmentsAt(position).empty();
-    };
-    const auto segmentRowsAt = [&](size_t position, uint32_t scope) -> bool {
-        return !plan.slotRowSegment(position, scope).empty();
-    };
-    // The rows an instruction runs, by its pc. The optimizer moves them with the instruction and
-    // a JUMP that carries rows is not folded away (optimize.h).
-    std::unordered_map<size_t, std::vector<RowSite>> rowSitesAt;
-    const auto addRowSite =
-        [&](size_t atPc, size_t position, uint32_t scope, uint8_t mode, bool hasRows) {
-            rowSitesAt[atPc].push_back(
-                RowSite{
-                    .position = static_cast<uint32_t>(position),
-                    .scope    = scope,
-                    .mode     = mode,
-                    .hasRows  = hasRows});
-        };
     // A loop that delivers its product as a stream is not run where it stands: the image skips the
     // whole construct, writes the recipe of its product in the node's own slot (LBEG below, and
     // `FastVMSchedPass::openRegion` in gotovm.cpp), and the rounds run when a consumer pulls, in a
@@ -891,11 +814,6 @@ static bytecode_vec_t compileRuntimeGraph(
         const camel::graph::NodeKind nodeKindOrBind =
             nodeKind.value_or(camel::graph::NodeKind::Bind);
 
-        // The first instruction of the node's own emission: the loop events above may stand before
-        // it. A position whose node emits no instruction (a port, a gate, a loop, a data node) has
-        // no node pc here and carries no site of its own.
-        const size_t nodePc = bytecodes.size();
-
         if (nodeKind == camel::graph::NodeKind::Bind) {
             // A bind is the CONSTRUCT instruction with no ordinary operand: its context operands
             // are the captured values and its extra operand names the target graph.
@@ -925,26 +843,15 @@ static bytecode_vec_t compileRuntimeGraph(
             // The head reads the selector alone of the normal inputs; the rest are the arms'
             // values.
             normOps.resize(1);
-            const size_t pickPc = bytecodes.size();
             Bytecode *pickBc =
                 appendBytecode(bytecodes, OpCode::PICK, branch.choiceSlot, {}, normOps, withOps);
             if (plan.armReleaseActions.empty()) {
                 pickBc->flags |= BytecodeHeader::kNoArmRelease;
             }
-            // The head's instruction runs the rows every path through the head runs; an arm's own
-            // rows at the head run on that arm's entry jump.
-            const uint32_t headScope = pathScopeAt(i);
-            addRowSite(pickPc, i, headScope, kRowSiteWhole, segmentRowsAt(i, headScope));
             const size_t pickEnd = bytecodes.size();
             for (size_t armIndex = 0; armIndex < branch.armCount; ++armIndex) {
-                const size_t jumpPc     = bytecodes.size();
-                const uint32_t armScope = 1u + branch.armBegin + static_cast<uint32_t>(armIndex);
-                const size_t armEntry   = plan.branchArmEntries[branch.armBegin + armIndex];
-                pickTargetMap[armEntry].push_back(jumpPc);
+                pickTargetMap[plan.armEntriesOf(branch)[armIndex]].push_back(bytecodes.size());
                 appendBytecode(bytecodes, OpCode::JUMP, 0, {0});
-                if (segmentRowsAt(i, armScope)) {
-                    addRowSite(jumpPc, i, armScope, kRowSiteScoped, true);
-                }
             }
             if (localPcOrigins && nodeOrigin != camel::source::kInvalidOriginId) {
                 (*localPcOrigins)[currIdx] = nodeOrigin;
@@ -971,7 +878,6 @@ static bytecode_vec_t compileRuntimeGraph(
             for (const auto armValue : graph->view().armResultsOf(branch.pick)) {
                 withOps.push_back(runtimeDataIndexOf(graph, armValue));
             }
-            const size_t joinPc = bytecodes.size();
             Bytecode *joinBc = appendBytecode(
                 bytecodes,
                 OpCode::JOIN,
@@ -981,16 +887,12 @@ static bytecode_vec_t compileRuntimeGraph(
                 withOps,
                 true,
                 {.pType = record->dataType()});
-            if (positionHasNoRows(plan, i)) {
+            if (plan.refActionsAt(i).empty()) {
                 joinBc->flags |= BytecodeHeader::kNoPositionRows;
             }
             if (!positionInputsMayHoldFailure(plan, i)) {
                 joinBc->flags |= BytecodeHeader::kNoInputFailure;
             }
-            // The merge's instruction runs the rows at the merge on the chosen arm's path: scope
-            // zero's and the chosen arm's, the arm being the index the JOIN already reads from the
-            // choice slot.
-            addRowSite(joinPc, i, 0u, kRowSiteJoin, wholeRowsAt(i));
         } else if (
             const camel::runtime::PositionValue producedAtPosition =
                 camel::runtime::positionValueAt(record->kind, plan.step[i]);
@@ -1020,7 +922,7 @@ static bytecode_vec_t compileRuntimeGraph(
                 if (plan.dropsCallResultAt(i)) {
                     callBc->flags |= BytecodeHeader::kDropsResult;
                 }
-                if (positionHasNoRows(plan, i)) {
+                if (plan.refActionsAt(i).empty()) {
                     callBc->flags |= BytecodeHeader::kNoPositionRows;
                 }
                 if (!positionInputsMayHoldFailure(plan, i)) {
@@ -1065,7 +967,7 @@ static bytecode_vec_t compileRuntimeGraph(
                 if (plan.dropsCallResultAt(i)) {
                     callBc->flags |= BytecodeHeader::kDropsResult;
                 }
-                if (positionHasNoRows(plan, i)) {
+                if (plan.refActionsAt(i).empty()) {
                     callBc->flags |= BytecodeHeader::kNoPositionRows;
                 }
                 if (!positionInputsMayHoldFailure(plan, i)) {
@@ -1101,7 +1003,7 @@ static bytecode_vec_t compileRuntimeGraph(
                     camel::core::mm::allocatorChecks().checkCounts ||
                     camel::core::mm::allocatorChecks().printForeignResources;
                 if (opt.enableInlineOperators &&
-                    (!countRowsMustRun || positionHasNoRows(plan, i))) {
+                    (!countRowsMustRun || plan.refActionsAt(i).empty())) {
                     const auto &inlineOpMap = getSupportedInlineOperatorsMap();
                     auto it                 = inlineOpMap.find(operId);
                     if (it != inlineOpMap.end() && it->second == OpCode::LEN) {
@@ -1218,80 +1120,6 @@ static bytecode_vec_t compileRuntimeGraph(
                         static_cast<int>(record->kind)));
             }
 
-        // The node's own instruction (not the loop events that may stand before it) runs the rows
-        // of its position. A node that emits no instruction has no instruction to run them, and
-        // the table places no rows there. A position that is an event of the round this
-        // instruction stands in is the loop's own: the driver runs the rows of the round's head,
-        // test and end at the moment of the event (loop_frame.h), and the instruction runs none.
-        if (bytecodes.size() > nodePc && plan.step[i] != camel::runtime::ExecStep::BranchMerge) {
-            const uint32_t scope = pathScopeAt(i);
-            bool eventRows       = false;
-            for (size_t li = 0; li < plan.loops.size() && !eventRows; ++li) {
-                const camel::runtime::ExecLoop &loop = plan.loops[li];
-                if (loop.guard || loopRoundScopeOf(li) != scope) {
-                    continue;
-                }
-                eventRows = i == loop.begin || i == loop.testAt ||
-                            (loop.hasFilter && i == loop.condEnd) || i == loop.position;
-            }
-            // A position's segments name the path's innermost scopes. The instruction runs the
-            // segment of the scope it stands on (`pathScopeAt`, or the scope-zero segment when the
-            // rows are common); at a branch head or a merge the other scopes are the arms' rows the
-            // PICK's jumps and the JOIN run. A position the path that leaves a repetition also
-            // walks through (the condition's positions before the test) has the exit scope's
-            // segment beside the round's: its rows are the rows every path through the position
-            // runs, which the instruction's own segment already holds, and the rows the exit scope
-            // owns, which the stop runs (`loopTest` runs the rows the exit scope owns at the
-            // positions before the test). Emission asserts exactly that: every row of every
-            // segment at a node instruction is a row the instruction runs, or a leave-path row of
-            // a repetition's exit scope the stop runs. Any other row would be a row no path runs,
-            // which the plan refuses at its build (`rows-segment-paths`).
-            if (plan.slotRowRefusal.empty() && !eventRows) {
-                const auto holds = [](std::span<const camel::runtime::ExecPlan::SlotRow> rows,
-                                      const camel::runtime::ExecPlan::SlotRow &row) -> bool {
-                    for (const camel::runtime::ExecPlan::SlotRow &other : rows) {
-                        if (other.kind == row.kind && other.from.kind == row.from.kind &&
-                            other.from.index == row.from.index && other.to.kind == row.to.kind &&
-                            other.to.index == row.to.index &&
-                            other.portsOffset == row.portsOffset &&
-                            other.portCount == row.portCount &&
-                            other.unpackCopies == row.unpackCopies && other.scope == row.scope) {
-                            return true;
-                        }
-                    }
-                    return false;
-                };
-                const auto ownRows = plan.slotRowSegment(i, scope);
-                for (const auto &segment : plan.slotRowSegmentsAt(i)) {
-                    for (uint32_t r = segment.begin; r < segment.end; ++r) {
-                        const camel::runtime::ExecPlan::SlotRow &row = plan.slotRows[r];
-                        if (holds(ownRows, row)) {
-                            continue;
-                        }
-                        bool leaveRuns = false;
-                        for (size_t li = 0; li < plan.loops.size() && !leaveRuns; ++li) {
-                            const camel::runtime::ExecLoop &loop = plan.loops[li];
-                            if (loop.guard || loopRoundScopeOf(li) + 1u != row.scope) {
-                                continue;
-                            }
-                            leaveRuns = i >= loop.begin && i <= loop.testAt &&
-                                        holds(plan.slotRowSegment(i, row.scope), row);
-                        }
-                        GUARD(
-                            leaveRuns,
-                            std::format(
-                                "A node instruction carries a row that no path through it runs: "
-                                "position={} scope={} other={}.",
-                                i,
-                                scope,
-                                row.scope));
-                    }
-                }
-            }
-            const bool rows = !eventRows && segmentRowsAt(i, scope);
-            addRowSite(nodePc, i, scope, kRowSiteWhole, rows);
-        }
-
         if (localPcOrigins && nodeOrigin != camel::source::kInvalidOriginId) {
             (*localPcOrigins)[currIdx] = nodeOrigin;
         }
@@ -1323,38 +1151,7 @@ static bytecode_vec_t compileRuntimeGraph(
         "Some JOIN nodes have unmatched JUMP instructions without corresponding targets.");
 
     BytecodeOptimizer optimizer(opt.optimizationStrategies);
-    optimizer.optimize(bytecodes, 0, localPcOrigins, faultNodes, &rowSitesAt);
-
-    // The row sites the instructions still carry, in pc order: the flat array is what an image
-    // keeps, and a pc's entry names its run in it.
-    if (localPcRowSites != nullptr || localRowSites != nullptr) {
-        std::vector<size_t> sitePcs;
-        sitePcs.reserve(rowSitesAt.size());
-        for (const auto &[pc, sites] : rowSitesAt) {
-            if (!sites.empty()) {
-                sitePcs.push_back(pc);
-            }
-        }
-        std::sort(sitePcs.begin(), sitePcs.end());
-        if (localPcRowSites != nullptr) {
-            localPcRowSites->assign(bytecodes.size(), PcRowSites{});
-        }
-        if (localRowSites != nullptr) {
-            localRowSites->clear();
-        }
-        for (const size_t pc : sitePcs) {
-            GUARD(pc < bytecodes.size(), "A row site names an instruction the optimizer removed.");
-            const std::vector<RowSite> &sites = rowSitesAt[pc];
-            const uint32_t begin =
-                localRowSites != nullptr ? static_cast<uint32_t>(localRowSites->size()) : 0u;
-            if (localRowSites != nullptr) {
-                localRowSites->insert(localRowSites->end(), sites.begin(), sites.end());
-            }
-            if (localPcRowSites != nullptr) {
-                (*localPcRowSites)[pc] = PcRowSites{begin, static_cast<uint32_t>(sites.size())};
-            }
-        }
-    }
+    optimizer.optimize(bytecodes, 0, localPcOrigins, faultNodes);
 
     if (anchorSitesWanted) {
         // Read back out of the table the run will read: what is printed here and what the anchor
@@ -1471,8 +1268,7 @@ bytecode_vec_t compile(
     camel::runtime::GCGraph *graph, const CompileStrategy &opt,
     std::unordered_map<size_t, camel::source::origin_id_t> *localPcOrigins,
     std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *localPcNodes,
-    std::vector<LoopPc> *localLoopPcs, std::vector<PcRowSites> *localPcRowSites,
-    std::vector<RowSite> *localRowSites) {
+    std::vector<LoopPc> *localLoopPcs) {
     return compileRuntimeGraph(
         ctx,
         program,
@@ -1480,9 +1276,7 @@ bytecode_vec_t compile(
         opt,
         localPcOrigins,
         localPcNodes,
-        localLoopPcs,
-        localPcRowSites,
-        localRowSites);
+        localLoopPcs);
 }
 
 LinkedBytecodeResult compileAndLink(
@@ -1524,9 +1318,6 @@ LinkedBytecodeResult compileAndLinkGraphs(
     std::unordered_map<camel::runtime::GCGraph *, size_t> offsetMap;
     // By graph: where each of its loops' three events sits, absolute in the image `linked` builds.
     std::unordered_map<camel::runtime::GCGraph *, std::vector<LoopPc>> loopPcs;
-    // The row sites of the image this compile links: by absolute pc, and the flat sites they name.
-    std::vector<PcRowSites> pcRowSites;
-    std::vector<RowSite> rowSites;
 
     for (auto *runtimeGraph : uniqueGraphs) {
         GUARD(runtimeGraph != nullptr, "Reachable runtime graph set contains null.");
@@ -1548,20 +1339,10 @@ LinkedBytecodeResult compileAndLinkGraphs(
         size_t start = baseOffset + linked.size();
         std::unordered_map<size_t, camel::source::origin_id_t> localPcOrigins;
         std::vector<LoopPc> localLoopPcs;
-        std::vector<PcRowSites> localPcRowSites;
-        std::vector<RowSite> localRowSites;
         bytecode_vec_t codes;
         try {
-            codes = compile(
-                ctx,
-                program,
-                runtimeGraph,
-                opt,
-                &localPcOrigins,
-                nullptr,
-                &localLoopPcs,
-                &localPcRowSites,
-                &localRowSites);
+            codes =
+                compile(ctx, program, runtimeGraph, opt, &localPcOrigins, nullptr, &localLoopPcs);
         } catch (const std::bad_alloc &) {
             throw std::runtime_error(
                 std::format(
@@ -1582,22 +1363,6 @@ LinkedBytecodeResult compileAndLinkGraphs(
         }
         if (!localLoopPcs.empty()) {
             loopPcs[runtimeGraph] = std::move(localLoopPcs);
-        }
-
-        // The row sites, made absolute and laid into the image's arrays. The flat array grows by
-        // this graph's sites; the pc table covers every pc the image has so far.
-        if (pcRowSites.size() < start + localPcRowSites.size()) {
-            pcRowSites.resize(start + localPcRowSites.size());
-        }
-        const uint32_t siteBase = static_cast<uint32_t>(rowSites.size());
-        rowSites.insert(rowSites.end(), localRowSites.begin(), localRowSites.end());
-        for (size_t localPc = 0; localPc < localPcRowSites.size(); ++localPc) {
-            if (localPcRowSites[localPc].count == 0) {
-                continue;
-            }
-            pcRowSites[start + localPc] = PcRowSites{
-                siteBase + localPcRowSites[localPc].begin,
-                localPcRowSites[localPc].count};
         }
 
         // Where the table's own pc numbering starts in the image this run executes. Set from the
@@ -1684,12 +1449,10 @@ LinkedBytecodeResult compileAndLinkGraphs(
     }
 
     return {
-        .codes      = std::move(linked),
-        .graphs     = std::move(graphs),
-        .offsetMap  = std::move(offsetMap),
-        .loopPcs    = std::move(loopPcs),
-        .pcRowSites = std::move(pcRowSites),
-        .rowSites   = std::move(rowSites),
+        .codes     = std::move(linked),
+        .graphs    = std::move(graphs),
+        .offsetMap = std::move(offsetMap),
+        .loopPcs   = std::move(loopPcs),
     };
 }
 
