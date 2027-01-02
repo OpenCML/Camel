@@ -25,6 +25,15 @@
   "red_table": "2027-01-02-daily-all-8e91f493c7-reds.tsv",
   "red_table_format": "plan\ttest\tclass\tevidence\tfamily\ttier",
   "red_table_rows": 47,
+  "first_pass": {
+    "state": "void",
+    "note": "01-02 第一趟作废：旧工具在测量树 tree（f2657281e8）上的 slow-1 run 20270102_164729_50092_zruf（2031 例、19 未跑）与 446 发布后触发的旧工具 daily-all 趟（在 slow-1 即被停止）作废；其 slow-2 的 19 项不补。本表/本记录为 447 发布后新工具在自身检出 tree-daily（8e91f493c7）上的整趟读数。",
+    "void_runs": [
+      "20270102_164729_50092_zruf (old tool, measurement tree tree at f2657281e8, slow-1: 2031 cases, 19 unrun)",
+      "old-tool daily-all pass started by promotion 446 (stopped at slow-1)"
+    ],
+    "old_slow2_19_not_rerun": true
+  },
   "families": {
     "modules.onnx": 4,
     "para.exec_pred": 4,
