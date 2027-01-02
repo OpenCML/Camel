@@ -266,3 +266,8 @@ done = "k1 修后绿；同族函数清单（停/无限递归）；一处遍历�
 id = "C-1216-1549"
 do = "444 新崩溃：benchmarks.rq3.rnn_varlen、early_stop_train 均 SIGABRT，FVM compile 不变量 a bind names a graph that is not in the program（fvm/compile.cpp:822，calleeOf 空）；443 绿 a500 红，区间批 38..42。二分锁到批/笔后修，两例入计划。"
 done = "两例在 443 绿、修复枝绿、四后端；根因与责任提交写明；最小例入计划；-Changed NEW 0 对 443；R29/30；guards/AST/traces；树净/底尖/merge-tree；444/445 可发布。"
+
+[[card]]
+id = "C-1216-1550"
+do = "程序登记发只增不复用编号；各表行记编号、查时由管理器按编号找活着的程序（找不到落按图找）；删 isAllocated/读时丢弃；指针键表释放时确删的不动、没删的改。独立一笔先合。"
+done = "编号制落地、旧地址判断删净；in_program_fold 绿；同族表列齐；每次编译 CPU before/after；-Changed NEW 0 对 443；R29/30；guards/AST/traces；树净/底尖/merge-tree；1500 在其上重跑。"
