@@ -116,6 +116,11 @@ struct NodeResources {
     bool declared = true;
     /// The node reads the spelling of a value.
     bool spelling = false;
+    /// The part of `spelling` that is the node's own: a read it makes itself, or one through a
+    /// callee whose body or declaration names it. A spelling that a function value handed in by
+    /// the node's caller states in its own type -- the value a call runs, or the value an operand
+    /// of a function-typed parameter carries -- is the caller's reach, not the node's.
+    bool ownSpelling = false;
     /// The node hands a call a value whose function type leaves the callback's reach open.
     bool usedOpenCallback = false;
     /// The node's reading includes the conservative value of something that names no resources:
@@ -232,6 +237,11 @@ struct GraphFootprint {
     /// body with an open callback parameter).
     std::vector<sem::AnyUse> ownAnyOf;
     bool ownExternal = false;
+    /// The part of `spelling` that is the graph's own: what its body reads itself, not what a
+    /// function value supplied at its parameters states in its type (the spelling check reads this
+    /// part for an instance whose callbacks the instantiation bound, as it reads `ownAnyOf` and
+    /// `ownExternal` for the body's own resources).
+    bool ownSpelling = false;
 
     bool operator==(const GraphFootprint &) const = default;
 };

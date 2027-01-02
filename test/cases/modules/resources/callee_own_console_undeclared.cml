@@ -1,0 +1,17 @@
+/**
+ * A function with an open callback parameter that writes the console itself and declares only
+ * `pure` is refused: the callback's resources are the caller's count, but the body's own write is
+ * the body's, and `pure` does not cover it.
+ *
+ * The pair is `callback_console_undeclared.cml`: the callback's console write is not counted
+ * against the declaration, the declaration's own write still is.
+ */
+
+func apply(step: (x: int) => int, n: int) => int pure {
+    'own'->println
+    return step(n)
+}
+
+func main() sync {
+    apply(func (x: int) => int { return x + 1 }, 2)
+}

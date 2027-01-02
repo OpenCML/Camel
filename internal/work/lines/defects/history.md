@@ -1544,3 +1544,9 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T11:56+08:00 1490 关（批三十三 `388bd7196a`）；1465 卡面改为工作站编一次 435
 - **1490 关**：批三十三 `388bd7196a` 落（枝 `a5de766b44`，`lane/C-1216-1490-cycle-drop` 已并 develop）；闭出环报内部错点名规则+图、计数（含进程级）删、环不再静默丢。
 - **1465**（D-0102-105 二；负责人批）：工作站编一次 435（`8dbcd017ff`）Release 复现定位（只一次、低优先、≤半核、D:\Temp 单独目录、不装不改系统、D:\>40GB、用完删并报量）；派 stream；卡面已改；交回复现了哪几条+原文、再读销毁次序定位。
+
+## 2027-01-02T13:08+08:00 关卡 C-1216-1482（1ab0f03efa）：批三十八落（1ab0f03efa）：枝 cfdc9d5b34（8 文件 +295）；点名 compile.module_cache_rule_shape_record 四后端 1/1、frontend.ast_record slow 1/1；-Changed 6925=2/15 NEW 0（两旧红：transpose_loop_condition_reads_state、tiles.gpu_scope.placement_without_a_device）；AST 6901 0 stale；R29 三行新增；moved +1
+
+## 2027-01-02T13:07+08:00 批三十八落 1ab0f03efa：1482 卡关
+- **落点** 1ab0f03efa（p1 06df615065 记录批自动重合；p2 48efabfbd39c）；1482 枝 cfdc9d5b34（8 文件 +295）；1441① 同批（见 architecture history 同刻）。
+- **1482 读数**：规则形状进记录；点名 `compile.module_cache_rule_shape_record` 四后端 1/1（run 20270102_123342_9884_z95c）、`frontend.ast_record` slow 1/1（20270102_124910_46880_m00d）；`-Changed` 6925=2/15 NEW 0（旧红：transforms.transpose_loop_condition_reads_state、modules.tiles.gpu_scope.placement_without_a_device；run 20270102_123626_47764_a9fq）；AST 6901/0 stale；R29 三行（const_lib/main/with_lib）；guards 0；doc-links 54；traces 0；merge-tree rc0；moved +1。

@@ -739,3 +739,24 @@
 - **落点** e3e216f0f（12:12；p1 5f0f1a716c 自动重合（远端在批中前进 3cc69cd813→205d2512d4→5f0f1a716c）；p2  b21e850cb（守卫棘轮 layer-includes 26→23）→3cc382185261（④-1 合并：p1 76dde7b9d61b + p2 227b92bca8）→76dde7b9d61b（1493 合并：p1 3cc69cd813 + p2  b29f89576））。1493=37 文件 +1044/−418；④-1=13 文件 +81/−27；moved 9421→9422（+1 compile.module_cache_match_shape/module_cache.match_shape_record）；guards 只降；builds 1×309.7 s、total 1196.2 s（两轮重合+97 s 生成物）；祖先三枝 rc=0。
 - **1493 卡关**（module-cache）；**④-1（1480 步骤①）落**，1480 余项（graph.h 分两头等）仍开；④-1 旧枝名 lane/C-1216-1480-header-edges 仍留作 C-1216-1480 头文件牵连。
 - **后端口径**（D-0102-106 一）：1493 两跑显式 -Backends nvm,fvm,jit,prl；④-1 与 ④链 显式 -Backends all；1468（-Changed + -Backends all）、1469、1449 均已全后端。DM 已改 camel-remote：-Plan 点名不写 -Backends 一律四后端（合入前各线显式写 all）。
+
+## 2027-01-02T13:01+08:00 关卡 C-1216-1468（963fc58f98）：批三十六落（963fc58f98）：枝 821724b801（6 文件 +625/−562，src 净 +63/+64）；defun 改走 pick、pick 去 beginBranch、两段式 3 处、broken_boundary snapshotOf；9 个 pick 迁移；LeNet 37/37；-Changed NEW 0；moved 0；build 96.1 s
+
+## 2027-01-02T13:01+08:00 关卡 C-1216-1469（963fc58f98）：批三十六落（963fc58f98）：枝 ad74e9a33b（2 文件 +5/−5）；点名四后端显式（nvm,fvm,jit,prl）；-Changed NEW 0；moved 0；build 96.1 s
+
+## 2027-01-02T12:23+08:00 批三十六落 963fc58f98（1468 + 1469）
+- **落点** 963fc58f98（p1 39102180dc 文档批自动重合；p2 f6516809a9 → 9be8f9da98（1468 合并，p1 ae3e216f0f + p2 821724b801）→ 1469 合并（p2 ad74e9a33b））；moved 9422→9422（0/0/0）；builds 1×96.1 s、total 515.3 s；推成。
+- **1468**（exec-unify，枝 821724b801）：6 文件 +625/−562（src 净 +63/+64）：defun 改走 pick、pick 去 beginBranch、连续 6 处、broken_boundary snapshotOf、两段式 3 处；9 个 pick 迁移；LeNet 37/37；-Changed NEW 0。**卡关**。
+- **1469**（pack-params，枝 ad74e9a33b）：2 文件 +5/−5；点名四后端显式（nvm,fvm,jit,prl）；-Changed NEW 0。**卡关**。
+
+## 2027-01-02T12:54+08:00 批三十七之 b 落 b826493f6c（1449 + 1480 ④链）
+- **落点** b826493f6c（p1 cb92161304 fsh-dev 合并，自动重合；p2 d6602850a4 守卫降基线提交，check-layer-includes 23→6）→ 768a2fd36c（④链合并，p1 13bc739059 + p2 da1d7dae51）→ 13bc739059（1449 合并，p2 7220837966）→ 底 03cdc99ec9；**1449** = 22 文件 +8/−230、**④链** = 6 笔 83 文件 +507/−346（底 39102180dc 起，④-1 已先落）；1441① 不在祖先链；moved 9422→9422（0/0/0）；builds 1×919.2 s（近满编：④链 83 文件头搬家 + 1449）、total 1631.2 s（含 87.9 s 生成物重录与自动重合）。
+- **1449 卡关**（tools）：43 个无人调用的头内访问器/辅助删除（第 2 批）；-Changed 8839=8757/7/55 NEW 0（7 红皆 440/442 旧表）；-Check all 唯一红 clang-syntax 为环境缺头/源（非本枝）；guards/AST/traces 绿。
+- **1480 ④链（nvm-public）落**：节点 VM 的 run 经自有头到 modules，6 笔（e5c1ab73dc error site 经 core accessors；4dcd38b9ab profile hooks 与 build-mode switch 入 core；5e602dba52 modules 去 transforms 不名的 compiler 包含；fa48dabd22 operator record 入 core；3263d7de07 kinds 的值在 facts 层声明；da1d7dae51 node VM 经自有头到 modules）；layer-includes 23→6。**1480 仍开**：①剩余包含收窄、② graph.h 分两头（②-1 预备 915dd03aed，待换底；等 850A）、③ gir/builder.h 私有成员（kernel-tidy 在 lane/C-1216-1480-builder-private，24 组单用者私有类型移 .cpp，builder.h ≈−282、净约 +40，按整卡结算、规则 30 行数只作进度）、④ 收窄公开包含目录至 layer-includes 0 后删检查。
+## 2027-01-02T13:08+08:00 关卡 C-1216-1441（1ab0f03efa）：批三十八落（1ab0f03efa）：枝 bc051604c9（12 文件 +878/−18，src +772/−17）；冷编 CPU 同窗 A/B 三组不慢（stdlib −2.0%、big_grad −5.9%/−2.6%、fib 噪声内）；772 行去处：②B 删旧读法净约 −420（1491 后重算）、+87 消费方删 0、约 70 归 1517；单一出口只 type_checker.cpp:11779 读摘要；点名 51 目标/50 计划 2321 例 NEW 0；-Changed 7651=3 旧红/28 skip NEW 0；新例 3 条+AST 2 行；moved +3
+
+## 2027-01-02T13:07+08:00 批三十八落 1ab0f03efa（1482 + 1441①）
+- **落点** 1ab0f03efa（p1 06df615065 记录批自动重合；p2 48efabfbd39c）→ 48efabfbd39c（p1 0d4979617990 合并 1482 的 p2 cfdc9d5b34；p2 = 1441① 枝尖 bc051604c9）→ 底 b826493f6c；**1441① 首次落**（祖先 bc051604c9/cfdc9d5b34 rc=0）；moved 9422→9426（+4：1482 的 rule_shape_record + 1441① 三条 callback/effect 例）；guards 0 升无降；builds 1×360.1 s（1482 8 文件 + 1441① 12 文件 → 306 targets；含 builder/type_checker/effect_summary 头）；total 583.3 s。
+- **1482 卡关**（defects）：规则形状进记录；8 文件 +295；点名 `compile.module_cache_rule_shape_record` 四后端 1/1、`frontend.ast_record` slow 1/1；-Changed 6925=2/15 NEW 0（两旧红：transpose_loop_condition_reads_state、tiles.gpu_scope.placement_without_a_device）；AST 6901 0 stale；R29 三行；moved +1。
+- **1441① 卡关**（architecture）：效应摘要；12 文件 +878/−18（src +772/−17，test +106/−1）；**CPU 口径 A/B**（--no-cache --time-phases，taskset -c 2，R=5，90 runs）：wall 不可用（load 50–77），CPU 编译 stdlib −2.0%、big_grad −5.9%/−2.6%、fib 噪声；fvm stdlib −3.1%、big_grad −3.8%、fib −1.8%；**772 行账**：+556 effect_summary.h；旧 BodyReader 563 → ②B 净约 −420（1491 后重算）；+87 消费方删 0；约 70 归 1517；`buildFuncBody` 2342/2364 重复算 bodySignature → ②B 必删；**单一出口**：只 `type_checker.cpp:11779` 读摘要（其余 0）；点名 51 目标/50 计划 2321 例 2297/1/3/20 NEW 0（旧红 transpose_loop_condition_reads_state）；-Changed 7682=7651/3/28 三红旧 NEW 0；新例 3 + AST 2 行；moved +3。**D-116 走 A 路**（1491 先落、②B 紧随）。
+- **1519 新开**（architecture）：新面 `GraphDraftGroup::encode` 的 commit 缺旧 `closeDrafts` 三步收尾（normalizeChainPlaces/dissolveUnorderedGates/rehomeOrderEdges）→ order-only gate 令 encode 报 GATE 无 sync 前驱；D-119 定：收尾抽一份、新旧提交面都调它，p6 在 split 的绕过随卡去掉；已派 exec-unify（A 交回后空出）。
