@@ -552,3 +552,10 @@
 - **1539 闭卡**：`check-doc-snippets --pages docs/reference/stdlib-tensor.cn.md` 在 `372feb69a9` 页 → **5/5 camel 片段编译过、0 stale、0 pending**；5 段 × nvm/fvm/jit/prl 全 rc0、输出与页注释一致；**训练循环四后端一致：step0 2.8466812611909407 → step99 0.010581437521177905，末重算 0.010414974906104657（损失下降）**，墙钟 nvm 3.06/fvm 2.23/jit 1.84/prl 2.15s；**页无错、不改页、无 docsgen**；1540–1543 仍是代码缺口（已与 graph-fuse 对齐）。报告 `D:\Temp\1539\report.md`。
 - **1537 闭卡（只读第二遍试编译）**：Neural ODE 副本编译过、nvm/fvm/prl 跑完（**jit 训练 300s 超时**停在 iter 180 后）；标量 k 梯度四后端同（−1.5755074781 / exact −1.5755074685 / fdiff −1.5755074677）；**theta 梯度四后端恒 0、loss 200 轮恒 3.670560 → 新卡 1546**；固定形状 Theta 下 `optim.update<Theta,Theta>` 报 `ReturnNeedsConversion`（optim.cml:162，6 字段丢形状）→ **新卡 1547**；RL：去 vmap 的 with 后 `rollout` 得 `Step[?,?]` 不能标注 `Step[][]`（甲7），剩 `steps.obs` 取列（丙3）、元组赋值（甲5），未运行；智能体：`with_timeout` 缺（乙7/A4），临时删后四后端跑 `timed` 5.33s 首断言 `<1.6` 失败、prl 总 5.81s（nvm 5.73/fvm 5.78/jit 6.03/prl 5.81）；prob：修 `}!` 后停 GAP-2 甲3 `UnknownResource: rng`，main 停甲5；五处自写错按副本改；**1531/1527 未直接挡住任何一份**。报告 `D:\Temp\1537\report.md`、草稿 `D:\Temp\1537\work`。
 - **1546/1547 新卡（开在 defects，defects 名额满转 language）**：1546 未知步数循环反向对模型参数 theta 梯度恒 0；1547 固定形状结构体 Theta 的 `optim.update<Theta,Theta>` ReturnNeedsConversion；→ fact-query（闭卡后接）。
+
+## 2027-01-02T16:55+08:00 D-0102-179：1546 最要紧（先缩最小例）；jit 超时开 1548；full 例外表改注册
+- **1546（悄悄零梯度）只 fact-query 做，构建机排队排前**：① 先缩最小例——标量 k 梯度对、theta 梯度 0，差别在哪，逐项换掉（数组参数、结构体字段、经函数值传入、`loop … while` 里读捕获、`stop_gradient`、`->last` 之后），**一小时内报**缩到哪、差分值、**已发布版是否同样**；② 修时问两句：方向在哪一步丢的、那一步为什么没报拒绝；**"没有方向就当零"只有能证明该值与参数无关才可以给零，证明不了要点名拒绝**；同写法列齐一起改；③ 判据：四后端与有限差分一致、最小例进快层、再跑 `neural-ode` 副本看损失下降。
+- **jit 训练 300s 超时**（其余三后端跑完）：量编译 vs 执行各多少秒，另开卡 **C-1216-1548（language，排 1547 后）**。
+- **智能体 5.33s 没并行起来**与 `sleep` 写时钟有关、规则在等答复：先不动；`with_timeout` 也等它。
+- **`full` 例外表**：不加例外——改算子注册让它写 `value: T`，与声明一致；**注册确实写不出类型变量时才保留那一行，并写明缺什么**（→ grad-slow 1529③）。
+- 1539 训练循环损失降下来：决策者认可。
