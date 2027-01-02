@@ -122,9 +122,14 @@ assert(lastBaseline < firstBaseline, 'the baseline loss does not fall: ' + first
 # on this network (0.485 s against 0.343 s), and the optimizer's own 0.168 s is measured rather than
 # lost in the interpreter's per-node time.  Neither says how fast anything should be -- they say the
 # three blocks are three blocks and not one block counted three ways.
+#
+# This entry and `implementations` below read the operator rows and the pipeline record that only a
+# profile build writes (`std::profile`), so both declare `build = ["profile"]`: a Release run skips
+# them with that reason, and a profile build runs them.
 [[tests]]
 name = "phases"
 desc = "C2 standard profile: one training step's time splits into forward, backward and optimizer blocks that add up to the loop's own seconds within 5%, with backward the largest of the three; the table is printed and the last logged loss is read back."
+build = ["profile"]
 case = "../../../showcase/c2-mlp-mnist/phases.py"
 args = ["${case}", "--data", "${test_tmp}/c2-phases/data", "--steps", "1000"]
 skip_unless = ["${python}", "-c", "import numpy, psutil"]
@@ -187,6 +192,7 @@ timeout_ms = 300000
 [[tests]]
 name = "implementations"
 desc = "C2 standard profile, twice: the with_grad pipeline and the library-grad pipeline print the same three-block table, and their last logged losses agree within the hand-written 1e-4 relative tolerance."
+build = ["profile"]
 case = "../../../showcase/c2-mlp-mnist/compare_implementations.py"
 args = ["${case}", "--data", "${test_tmp}/c2-implementations/data", "--steps", "1000"]
 verify_script = """

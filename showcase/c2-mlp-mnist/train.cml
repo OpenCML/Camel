@@ -8,7 +8,8 @@
 //
 // The batch order comes from `train_order.npy`, which make_data.py wrote: one permutation
 // per epoch, shared with the PyTorch counterpart so a step sees the same rows on both
-// sides.  `take` gathers the rows and the labels of a batch from it.
+// sides.  A step reads the range `order[offset..offset + batch]` and gathers the rows with
+// `train_x[chosen]` and `train_labels[chosen]`.
 //
 // The `// == name ==` lines delimit the sections compare.py counts, so the two
 // implementations can be lined up side by side in RESULTS.md.
@@ -24,7 +25,7 @@ import { read_text } from fs
 import tiles
 import { OptimizerState, adam, adam_state, softmax_cross_entropy } from nn
 import { trim } from str
-import { abs, argmax, load_npy, numel, relu, set_num_threads, shape, sum, take } from tensor
+import { abs, argmax, load_npy, numel, relu, set_num_threads, shape, sum } from tensor
 import { now } from time
 import { tree_paths, tree_map, tree_fold } from tree
 
@@ -78,13 +79,12 @@ func evaluate(m: Mlp, x: f32[...], labels: int[...]) => (float, float) {
 // == entry ==
 // The loop collects the loss of every step; the curve is printed afterwards, outside the
 // timed region, in the order the steps produced it.
-func report(losses: float[], steps: int, log_every: int) {
-    (0 .. steps)->filter<func (i: int) => bool {
-        i % log_every == 0
-    }>->foreach<func (i: int) sync {
-        `c2 step=${i} loss=${losses[i]:.9f}`->println
-        return null
-    }>
+func report(losses: float[], steps: int, log_every: int) sync {
+    loop for i in 0 .. steps do sync {
+        if i % log_every == 0 then {
+            `c2 step=${i} loss=${losses[i]:.9f}`->println
+        }
+    }
 }
 
 #on(tiles::gpu(0))
@@ -128,15 +128,16 @@ func main(
     
     // == train ==
     // One loop carries the model, the optimizer state, the step number and the loss curve.
-    // A step's rows come from the epoch's permutation in the flat `order` tensor: every
-    // epoch reshuffles, and the PyTorch counterpart walks the same order.
+    // A step's rows come from the epoch's permutation in the flat `order` tensor: the batch is
+    // the range `order[offset..offset + batch]`, and `train_x[chosen]` and `train_labels[chosen]`
+    // gather those rows; every epoch reshuffles, and the PyTorch counterpart walks the same order.
     let started = now()
     let loss_with_grad = with_grad(loss)
     let (trained, state, final_step, losses) = (loop m = model, opt = initial_state(model), step = 0, losses = [] as float[] while step < steps do {
         let offset = (step / batches) * rows + (step % batches) * batch
-        let chosen = slice(order, 0, offset, offset + batch)
-        let x = take(train_x, chosen)
-        let y = take(train_labels, chosen)
+        let chosen = order[offset..offset + batch]
+        let x = train_x[chosen]
+        let y = train_labels[chosen]
         let (value, gradient) = loss_with_grad<m>(x, y)
         let next = update_model(m, gradient, opt, lr)
         (next.0, next.1, step + 1, losses->append<value>)
