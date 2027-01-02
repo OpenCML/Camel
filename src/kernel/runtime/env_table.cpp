@@ -579,8 +579,7 @@ EnvTableSet *copyEnvTableSet(const EnvTableSet &tables) {
     return builder.build();
 }
 
-EnvTableSet *copyEnvTableClosure(
-    const EnvTable *root, const std::unordered_map<const GCGraph *, GCGraph *> &fresh) {
+EnvTableSet *copyEnvTableClosure(const EnvTable *root) {
     if (root == nullptr) {
         return nullptr;
     }
@@ -604,11 +603,7 @@ EnvTableSet *copyEnvTableClosure(
     }
     for (const EnvTable *table : tables) {
         for (const EnvEntry &entry : table->entries()) {
-            GCGraph *graph = entry.graph;
-            if (const auto mapped = fresh.find(graph); mapped != fresh.end()) {
-                graph = mapped->second;
-            }
-            builder.addEntry(entry.key, graph);
+            builder.addEntry(entry.key, entry.graph);
         }
         for (const auto &[target, targetTable] : table->imports()) {
             (void)targetTable;

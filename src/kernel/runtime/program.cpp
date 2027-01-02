@@ -427,14 +427,52 @@ void ProgramEnvTables::adoptEnvironmentTables(const Program &other) {
     setEnvTables(own, ownRoot);
 }
 
-bool ClosurePrograms::anchors(std::uint64_t revision, std::uint64_t envId) const {
-    std::lock_guard lock(*mutex_);
-    for (const Anchor &anchor : anchors_) {
-        if (anchor.revision == revision && anchor.envId == envId) {
-            return true;
+Program *ClosurePrograms::programFor(std::uint64_t envId) const {
+    // The generation is read before and after the record: a publication between the two reads
+    // (the version anchored another program, or a collection moved one and published the record
+    // again) says this read may have taken a record the version has already left, so it reads
+    // again. A record the reader accepts was current for the whole read, and a record is never
+    // edited after it is published.
+    for (;;) {
+        const std::uint64_t before = generation_.load(std::memory_order_acquire);
+        const Record *record       = record_.load(std::memory_order_acquire);
+        const std::uint64_t after  = generation_.load(std::memory_order_acquire);
+        if (before != after) {
+            continue;
         }
+        if (record == nullptr) {
+            return nullptr;
+        }
+        const std::vector<Entry> &entries = record->entries;
+        const auto found                  = std::lower_bound(
+            entries.begin(),
+            entries.end(),
+            envId,
+            [](const Entry &entry, std::uint64_t value) { return entry.envId < value; });
+        if (found != entries.end() && found->envId == envId) {
+            return found->program;
+        }
+        return nullptr;
     }
-    return false;
+}
+
+void ClosurePrograms::publishLocked() {
+    auto next = std::make_unique<Record>();
+    next->entries.reserve(anchors_.size());
+    for (const Anchor &anchor : anchors_) {
+        next->entries.push_back(Entry{anchor.envId, anchor.program});
+    }
+    std::sort(
+        next->entries.begin(),
+        next->entries.end(),
+        [](const Entry &left, const Entry &right) { return left.envId < right.envId; });
+    const Record *published = next.get();
+    records_.push_back(std::move(next));
+    // The record is stored before the generation moves: a reader that reads the new generation
+    // finds the new record, and a reader that read the old generation and the new record on one
+    // side of it retries.
+    record_.store(published, std::memory_order_release);
+    generation_.store(generation_.load(std::memory_order_relaxed) + 1, std::memory_order_release);
 }
 
 void ClosurePrograms::addAnchor(
@@ -442,10 +480,19 @@ void ClosurePrograms::addAnchor(
     std::lock_guard lock(*mutex_);
     for (const Anchor &anchor : anchors_) {
         if (anchor.revision == revision && anchor.envId == envId) {
+            GUARD(
+                anchor.program == program,
+                std::format(
+                    "Internal error: the graph version keeps a closure program for environment "
+                    "{} (revision {}), and anchoring another program for the same pair would "
+                    "replace it",
+                    envId,
+                    revision));
             return;
         }
     }
     anchors_.push_back(Anchor{revision, envId, program, owner});
+    publishLocked();
 }
 
 void ClosurePrograms::eachAnchor(const std::function<void(const Anchor &)> &visit) const {
@@ -459,11 +506,12 @@ void ClosurePrograms::trace(
     const camel::core::rtdata::Object::RefRelocator &relocate, const camel::core::type::Type *type,
     const GCGraph &graph) {
     std::lock_guard lock(*mutex_);
+    bool moved = false;
     for (size_t i = 0; i < anchors_.size(); ++i) {
         Anchor &anchor = anchors_[i];
         if (anchor.program != nullptr &&
             mm::graphSpace().isAllocated(static_cast<Object *>(anchor.program))) {
-            anchor.program = static_cast<Program *>(relocate(
+            Program *relocated = static_cast<Program *>(relocate(
                 static_cast<Object *>(anchor.program),
                 nullptr,
                 camel::core::rtdata::RefTraceInfo{
@@ -474,7 +522,18 @@ void ClosurePrograms::trace(
                     .slotName  = "closureProgram",
                     .slotIndex = i,
                 }));
+            if (relocated != anchor.program) {
+                anchor.program = relocated;
+                moved          = true;
+            }
         }
+    }
+    // A graph space that does not move its objects leaves the programs where they were, so the
+    // record stays true; a trace that moved one publishes the record again over the moved
+    // programs, and a reader that loaded the old record sees the new generation and reads the new
+    // record.
+    if (moved) {
+        publishLocked();
     }
 }
 
@@ -523,6 +582,15 @@ ClosurePrograms *ClosureProgramCache::bucketLocked(const GCGraph *graph, bool cr
 }
 
 Program *ClosureProgramCache::find(const GCGraph *graph, std::uint64_t envId) {
+    // The version's published record is the whole answer for a pair the version already keeps: the
+    // path a call through a function value takes each time it runs reads no lock and no hash. The
+    // cache's lock and tables are for a pair the version has not kept yet, and are where the freed
+    // versions are dropped.
+    if (const ClosurePrograms *closures = graph->closurePrograms()) {
+        if (Program *found = closures->programFor(envId)) {
+            return found;
+        }
+    }
     std::lock_guard lock(mutex_);
     forgetFreedLocked();
     const PairKey key{graph->revision(), envId};
@@ -532,7 +600,8 @@ Program *ClosureProgramCache::find(const GCGraph *graph, std::uint64_t envId) {
     }
     // The graph version keeps the program alive from here on, as well as the version that
     // created the pair: a version that asks for a program another version built is one of the
-    // versions the program's graphs answer for.
+    // versions the program's graphs answer for. Its anchor publishes the version's record, so the
+    // next ask for the same pair is answered without the lock.
     ClosurePrograms *closures = bucketLocked(graph, true);
     closures->addAnchor(key.revision, key.envId, found->second, false);
     return found->second;
@@ -542,9 +611,9 @@ void ClosureProgramCache::add(const GCGraph *graph, std::uint64_t envId, Program
     std::lock_guard lock(mutex_);
     forgetFreedLocked();
     const PairKey key{graph->revision(), envId};
-    programs_[key]            = program;
     ClosurePrograms *closures = bucketLocked(graph, true);
     closures->addAnchor(key.revision, key.envId, program, true);
+    programs_[key] = program;
 }
 
 const Program *closureProgramFor(camel::core::context::Context &context, Function *&function) {

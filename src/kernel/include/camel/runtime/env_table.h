@@ -321,14 +321,12 @@ EnvTableSet *copyEnvTableSet(const EnvTableSet &tables);
 /// A new table set holding `root` and the tables it imports, transitively: the same modules, the
 /// same entries (naming the same graphs) and the same import links, built from the tables a
 /// function value carries without the set the load they came from built. Null when `root` is null.
-/// An entry whose graph is a key of `fresh` names the mapped graph instead, so a value's tables
-/// can be rebuilt over the graph versions a commit made. Every table keeps the environment number
-/// of the table it copies (a remap, which states other graph versions, is the new environment).
-/// The returned set is independent of the
-/// set `root` belongs to; the old set and its tables stay as they were. Throws when the replay
-/// fails a check of the builder (the tables come from a valid set, so the failure is an
-/// allocation or an inconsistency in already-built tables).
-EnvTableSet *copyEnvTableClosure(
-    const EnvTable *root, const std::unordered_map<const GCGraph *, GCGraph *> &fresh = {});
+/// Every table keeps the environment number of the table it copies (a remap, which states other
+/// graph versions, is the new environment). A set over other graph versions is
+/// `remapEnvTableGraphs`'s, not this copy's. The returned set is independent of the set `root`
+/// belongs to; the old set and its tables stay as they were. Throws when the replay fails a check
+/// of the builder (the tables come from a valid set, so the failure is an allocation or an
+/// inconsistency in already-built tables).
+EnvTableSet *copyEnvTableClosure(const EnvTable *root);
 
 } // namespace camel::runtime
