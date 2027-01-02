@@ -276,3 +276,9 @@ after = ["C-1216-1527"]
 id = "C-1216-1556"
 do = "1465 余：落点后 CI win-x64 退出崩溃数修前/修后；余下红逐条点名/分卡；435 复现读数+定位归档；不设闸。"
 done = "CI 数报出（修前/修后）；余下红有卡或点名；435 数归档；读数留证。"
+
+[[card]]
+id = "C-1216-1557"
+do = "850-execution 8 笔引入 3 新红：value.non_tail_deep.jit、framed.loops.regions.compiled.inline、loops.nested_branch_tail_capture.jit（443 表无、非信号、d395/9e8025 都红）；逐条定位/修/证伪；若与 1558 同根，写同根并随 1558 收。"
+done = "三条逐条修好或证伪；四后端定向；-Changed NEW 0 对 443；R29/30、guards/AST/traces、树净/底尖/merge-tree。"
+after = ["C-1216-850"]
