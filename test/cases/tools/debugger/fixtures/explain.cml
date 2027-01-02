@@ -36,8 +36,10 @@ func operIn(d: Graph, function: string) => Node spelling {
 }
 
 /// The run, the value it started from and the values it produced are parameters here, so every
-/// one of them is a name of this frame when the program stops inside it.
-func show::<F>(r: Run<F>, produced: Graph, before: Node, after: Node, other: Node, failing: Rule) => int spelling sync {
+/// one of them is a name of this frame when the program stops inside it. The body is sequential:
+/// a value shared by the arms of a `sync` group stays held until the group joins (slot-ownership
+/// §8), so it has no last-use return before that join; `explain_shared_live` covers that case.
+func show::<F>(r: Run<F>, produced: Graph, before: Node, after: Node, other: Node, failing: Rule) => int spelling {
     let chain = match r->explain<before, after> {
         case error e => sync {
             println(e)
@@ -58,13 +60,13 @@ func show::<F>(r: Run<F>, produced: Graph, before: Node, after: Node, other: Nod
             0
         }
     }
-    // The names are used again after the stops, so they are still live at the first stop; the
-    // second stop is after their last use, and after the last use of `afterLocal`, while
-    // `nullable` (a true null used at the return) is still live.
+    // The first stop is at the call that uses the formals, so they are still held there; the second
+    // stop is after their last use, and after the last use of `afterLocal`, while `nullable` (a true
+    // null used at the return) is still live.
     let nullable: int? = null
-    println(f(5)) // mark:stop
     let afterLocal = nodes(produced)[0]
-    let again = match r->explain<before, after> {
+    let again = match
+        r->explain<before, after> { // mark:stop
         case error e => sync {
             println(e)
             0

@@ -77,11 +77,6 @@ static_assert(offsetof(JitContext, poolTop) == x64::kJitCtxPoolTopOffset);
 // event at a round boundary (jitHelperLoopEnd) polls the same safepoint with the same argument.
 // OPER: calls the operator, stores and returns its result.
 extern "C" slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc);
-// The same call with the position's count rows left to the compiled code. The result is stored
-// either way: the code that calls this helper runs the rows after the store, and a row whose
-// value is the produced one reads it from its slot. The plain helper above runs the rows itself;
-// the two are the fallback and the inline path of the same position.
-extern "C" slot_t jitHelperOperInline(slot_t *slots, void *ctx, size_t pc);
 // The two element operators a round of a loop runs most -- the read of an array's position
 // (`:op/idx_arr`) and the write that updates it in place (`:op/set_index`, in the form the plan gave
 // the node) -- without the operator call: a position of a rank-one array of scalars or references
@@ -90,10 +85,6 @@ extern "C" slot_t jitHelperOperInline(slot_t *slots, void *ctx, size_t pc);
 // also reports a fault. Neither allocates on its fast path.
 extern "C" slot_t jitHelperIndexRead(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperIndexWrite(slot_t *slots, void *ctx, size_t pc);
-// The same two element helpers with the position's count rows left to the compiled code; their
-// result is already in the frame slot when they return.
-extern "C" slot_t jitHelperIndexReadInline(slot_t *slots, void *ctx, size_t pc);
-extern "C" slot_t jitHelperIndexWriteInline(slot_t *slots, void *ctx, size_t pc);
 // Scalar operators whose whole work is one machine operation on one operand: the helper reads the
 // operand from the frame, writes the result there and returns it, with no operator call and nothing
 // that can fault, allocate or poll. `ltod` widens an int to a float; `sqrt_d` is the square root.
@@ -110,6 +101,11 @@ extern "C" slot_t jitHelperSqrt(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc);
 // PICK with case values (match): the index of the arm taken, also stored in the result slot.
 extern "C" slot_t jitHelperBranchArm(slot_t *slots, void *ctx, size_t pc);
+// The rows a node instruction carries that the compiled code did not run with the instruction:
+// the rows of its position on the frame, in the place the node ran.
+extern "C" slot_t jitHelperNodeRows(slot_t *slots, void *ctx, size_t pc);
+// The rows a jump carries: the arm's rows at a branch head, run where the jump enters the arm.
+extern "C" slot_t jitHelperJumpRows(slot_t *slots, void *ctx, size_t pc);
 // The events of a loop of regions (camel/execute/loop_frame.h), on the frame of the activation
 // exactly as the interpreters run them: LBEG starts a loop (its first state), LTST returns 1 when
 // the round's condition stops the loop (or the iterable is exhausted) and otherwise binds the

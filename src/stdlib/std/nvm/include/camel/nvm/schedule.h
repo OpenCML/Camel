@@ -16,6 +16,7 @@
 
 #include "camel/core/context/context_fwd.h"
 #include "camel/core/slot.h"
+#include "camel/execute/call_result.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program_fwd.h"
 
@@ -41,8 +42,11 @@ class NodeVMRunner {
     /// (`function->tuple()`), which only the holder of the value knows, so a caller that holds the
     /// value has no way of leaving those captures empty. `callGraph` is the entry point below it,
     /// for the graph of a function whose value the caller does not hold, and there the closure is
-    /// the caller's to pass, and empty when the caller has none.
-    slot_t callFunction(
+    /// the caller's to pass, and empty when the caller has none. Arguments are borrowed: the callee
+    /// takes its own reference for every counted formal and gives it back. The answer is the
+    /// caller's own result: a counted object carries one reference and is rooted while the result
+    /// lives, and gives that reference back when the result leaves scope; a scalar carries none.
+    camel::execute::CallResult callFunction(
         ::Function *function, std::span<const slot_t> arguments,
         std::span<const slot_t> withArguments = {});
 
@@ -53,8 +57,9 @@ class NodeVMRunner {
     /// and so must the arguments. A body that captured values reads them from the closure nodes of
     /// its graph, which only the caller can fill: a caller holding the function value passes
     /// `function->tuple()` (what the indirect calls of the graph runtime do), and a caller that
-    /// passes no closure leaves them empty.
-    slot_t callGraph(
+    /// passes no closure leaves them empty. Arguments are borrowed and the answer is the caller's
+    /// own result, as `callFunction` states.
+    camel::execute::CallResult callGraph(
         const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
         std::span<const slot_t> arguments, std::span<const slot_t> withArguments = {},
         std::span<const slot_t> closure = {});

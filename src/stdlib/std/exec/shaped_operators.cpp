@@ -43,6 +43,18 @@ using camel::runtime::gc_node_ref_t;
 using camel::runtime::GCGraph;
 using camel::runtime::GCNode;
 
+/// Whether the plan of `graph` accepted its slot rows. An accepted plan's rows install the counted
+/// members of a construction and the counted captures of a bind; a refused plan has no rows, so the
+/// operator kernel itself writes them. When every plan accepts its rows this question and the
+/// switch beside it go, with the old road.
+bool rowsRunFor(const GCGraph &graph) {
+    const camel::runtime::FrameLayout *layout = graph.frameLayout();
+    if (layout == nullptr) {
+        return false;
+    }
+    return camel::runtime::execPlanAtVersion(*layout).slotRowRefusal.empty();
+}
+
 /// The data slot of `ref` in the frame of its graph. Every plan caches this per node
 /// (`ExecPlan::dataIndexByRef`), and the cache is filled with exactly this reading, so a node's own
 /// record is the one place the answer comes from.
@@ -123,7 +135,9 @@ slot_t runConstruction(
     }
     // Each value is read from the frame as it is written into the target, and each component is
     // asked of the construction at that same step: neither the values nor the slots are gathered
-    // into an array first.
+    // into an array first. An accepted plan's rows install the counted members of this
+    // construction; a refused plan has no rows, so the operator writes every member itself (see
+    // rowsRunFor).
     camel::core::rtdata::writeRuntimeFillSlots(
         made,
         type,
@@ -135,7 +149,8 @@ slot_t runConstruction(
         },
         [&graph, &frame, &inputs](size_t k) {
             return frame.get<slot_t>(slotOf(graph, inputs[k + 1]));
-        });
+        },
+        rowsRunFor(graph));
     frame.set(node.node->dataIndex, made);
     return camel::core::rtdata::toSlot(made);
 }
@@ -199,8 +214,14 @@ slot_t runBind(
         GUARD(closure != nullptr, "a bind's closure storage is null.");
         tupleType = function->tupleType();
         for (size_t k = 0; k < captures.size(); ++k) {
+            const camel::core::type::Type *captureType = tupleType->typeAt(k);
+            // An accepted plan's rows install a counted capture; a refused plan has none, so the
+            // bind writes it here with the plain words (see rowsRunFor).
+            if (rowsRunFor(graph) && camel::core::type::isGCTraced(captureType->code())) {
+                continue;
+            }
             const slot_t value = frame.get<slot_t>(slotOf(graph, captures[k]));
-            CAMEL_ASSERT_NOT_VIEW(value, tupleType->typeAt(k), "a closure capture");
+            CAMEL_ASSERT_NOT_VIEW(value, captureType, "a closure capture");
             closure->set<slot_t>(k, value, tupleType);
         }
     }
