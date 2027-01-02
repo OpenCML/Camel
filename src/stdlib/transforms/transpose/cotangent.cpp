@@ -16,8 +16,8 @@
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/tree.h"
-#include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_txn.h"
 #include "camel/utils/type.h"
 
 #include <algorithm>
@@ -282,7 +282,8 @@ LiftedParameters transposedPlacesOf(
 /// `zerosLikeUri`: a cotangent that has no zero cannot be accumulated, and the caller refuses by
 /// name instead of handing the slot a `float` zero.
 gc_node_ref_t
-zeroOfSpaceOf(camel::runtime::GraphDraft &draft, Type *space, gc_node_ref_t shapeFrom) {
+zeroOfSpaceOf(camel::runtime::GraphTransaction &transaction, Type *space, gc_node_ref_t shapeFrom) {
+    auto &draft = transaction.edit();
     if (space == nullptr) {
         return rt::kInvalidNodeRef;
     }
@@ -308,7 +309,8 @@ zeroOfSpaceOf(camel::runtime::GraphDraft &draft, Type *space, gc_node_ref_t shap
     return zeros;
 }
 
-gc_node_ref_t zeroOfOpenRankSum(camel::runtime::GraphDraft &draft, Type *space) {
+gc_node_ref_t zeroOfOpenRankSum(camel::runtime::GraphTransaction &transaction, Type *space) {
+    auto &draft = transaction.edit();
     if (space == nullptr || space->code() != camel::core::type::TypeCode::Array) {
         return rt::kInvalidNodeRef;
     }

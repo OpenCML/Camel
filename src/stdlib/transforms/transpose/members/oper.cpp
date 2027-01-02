@@ -44,6 +44,7 @@ using camel::runtime::gc_node_ref_t;
 using camel::runtime::GraphId;
 
 bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node) {
+    auto &draft = transaction.edit();
     // An operator whose answer is an aggregate the body read member by member (the
     // record `pick_at` reads out of an array): its cotangent is the aggregate the
     // members' cotangents join into, as it is for a call's answer, and the law is
@@ -275,8 +276,8 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                     size_t unbound             = std::numeric_limits<size_t>::max();
                     const gc_node_ref_t answer = expandRuleByName(
                         *state.context,
-                        state.group,
-                        state.group.transaction(walkCtx.member),
+                        *state.ruleGroup,
+                        *walkCtx.transaction,
                         chosen.rule.name,
                         valueOf,
                         {cotangent[ref]},
@@ -483,7 +484,7 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                 operandTypes   = widened;
                 offeredExtents = true;
                 fits           = true;
-                extentsNode    = statedExtentsNodeOf(draft, extentsOf);
+                extentsNode    = statedExtentsNodeOf(transaction, extentsOf);
             }
         }
     }
@@ -656,7 +657,7 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         gc_node_ref_t entering = answer;
         {
             const rt::GCNode *const target                        = function->node(inputs[i]);
-            const camel::runtime::DraftNodeHeader *const answered = draft.header(answer);
+            const auto *const answered                            = draft.header(answer);
             if (target != nullptr && target->dataType() != nullptr && answered != nullptr &&
                 answered->dataType != nullptr &&
                 camel::core::type::isFloatingScalar(target->dataType()->code()) &&

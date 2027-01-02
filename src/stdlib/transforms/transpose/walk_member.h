@@ -91,8 +91,8 @@ struct MemberWalk {
     // ----
     WalkContext &walkCtx;
     TransposeState &state;
-    /// The group every member of this transpose is built into (`state.group`).
-    camel::runtime::GraphDraftGroup &group;
+    /// The transaction the member is being written into.
+    camel::runtime::GraphTransaction &transaction;
     camel::runtime::GCGraph *function;
     std::ostream &os;
     /// The places this member answers for, as the call site wrote them (empty for the whole
@@ -102,8 +102,6 @@ struct MemberWalk {
     /// each input before it asks for that input's cotangent (the reading `walk.cpp` already keeps
     /// for the top of the graph).
     const std::function<bool(gc_node_ref_t)> &reachesAParticipant;
-    /// The graph the member is being written into (`group.transaction(member).edit()`).
-    camel::runtime::GraphDraft &draft;
 
     // ---- the tables, by reference (their length is a fact about the graph being read) ----
     std::vector<gc_node_ref_t> &cotangent;

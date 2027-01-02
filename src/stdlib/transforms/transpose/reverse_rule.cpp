@@ -31,9 +31,10 @@ using camel::core::type::Type;
 using camel::runtime::gc_node_ref_t;
 using camel::runtime::GraphId;
 
-bool buildReverseRuleMember(
-    TransposeState &state, camel::runtime::GCGraph *stub, const GraphId member, std::ostream &os,
-    const std::vector<bool> &participates) {
+bool planReverseRuleMember(
+    TransposeState &state, camel::runtime::GCGraph *stub, std::ostream &os,
+    const std::vector<bool> &participates, FunctionType *&signature,
+    const camel::runtime::GCGraph *&ruleGraph, std::vector<size_t> &differentiable) {
     const auto refuse = [&](std::string_view why) {
         os << "TRANSPOSE function=" << stub->name() << " skip=call-no-transpose why=" << why
            << '\n';
@@ -44,11 +45,10 @@ bool buildReverseRuleMember(
     // in answers the key (`Program::ruleGraphs`).
     const std::vector<rt::GCGraph *> rules =
         state.program != nullptr ? state.program->ruleGraphs(*stub) : stub->ruleGraphs();
-    const rt::GCGraph *ruleGraph = rules.empty() ? nullptr : rules.front();
+    ruleGraph = rules.empty() ? nullptr : rules.front();
     if (stubType == nullptr || ruleGraph == nullptr || !state.program->holds(*ruleGraph)) {
         return refuse("the declaration's rule is not a graph of the program");
     }
-    const GraphId ruleId         = ruleGraph->id();
     const FunctionType *ruleType = ruleGraph->funcType();
     // The stub takes the values and then their directions, and the call marks the directions.
     const size_t values = stubType->normTypesCount() / 2;
@@ -63,7 +63,7 @@ bool buildReverseRuleMember(
     }
     // Which parameters the rule answers a gradient for: the ones whose type has a tangent space,
     // in the order they stand -- the rule answers the one gradient itself, or a tuple of them.
-    std::vector<size_t> differentiable;
+    differentiable.clear();
     for (size_t i = 0; i < values; ++i) {
         if (camel::core::tangentSpaceOf(stubType->normTypeAt(i)).hasSpace()) {
             differentiable.push_back(i);
@@ -80,12 +80,33 @@ bool buildReverseRuleMember(
         return refuse("the rule's answer is not one gradient per differentiable parameter");
     }
     needsOf(state, state.program, stub, participates).clear();
-    FunctionType *signature =
-        transposeSignature(stub->funcType(), participates, nullptr, nullptr, false);
+    signature = transposeSignature(stub->funcType(), participates, nullptr, nullptr, false);
     if (signature == nullptr || signature->normTypesCount() != values + 1) {
         return refuse("the stub has no transposed signature");
     }
-    auto &draft = state.group.transaction(member).edit();
+    return true;
+}
+
+bool buildReverseRuleMember(
+    camel::runtime::GCGraph *stub, camel::runtime::GraphTransaction &transaction, std::ostream &os,
+    FunctionType *signature, const camel::runtime::GCGraph *ruleGraph,
+    const std::vector<size_t> &differentiable) {
+    const auto refuse = [&](std::string_view why) {
+        os << "TRANSPOSE function=" << stub->name() << " skip=call-no-transpose why=" << why
+           << '\n';
+        return false;
+    };
+    const FunctionType *stubType = stub->funcType();
+    const GraphId ruleId         = ruleGraph->id();
+    const FunctionType *ruleType = ruleGraph->funcType();
+    const size_t values          = stubType->normTypesCount() / 2;
+    const auto *ruleTuple =
+        ruleType->exitType() != nullptr &&
+                ruleType->exitType()->code() == camel::core::type::TypeCode::Tuple
+            ? static_cast<const TupleType *>(ruleType->exitType())
+            : nullptr;
+    const GraphId member = transaction.id();
+    auto &draft          = transaction.edit();
     draft.setFuncType(signature);
     std::vector<gc_node_ref_t> ports;
     for (size_t i = 0; i < signature->normTypesCount(); ++i) {

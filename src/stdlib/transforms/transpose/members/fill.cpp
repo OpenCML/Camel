@@ -127,14 +127,17 @@ FillProjection projectFillCotangent(
             // the operand's own place states. Two operands: the array and the
             // position; the axis word stays the declaration's default, the first
             // dimension, which is the only one a rank-one value has.
-            const gc_node_ref_t at = ctx.draft->materializeStaticValue(
+            const gc_node_ref_t at = ctx.transaction->edit().materializeStaticValue(
                 camel::core::rtdata::toSlot<camel::core::rtdata::Int64>(
                     static_cast<int64_t>(fillPayload->slotOf(i))),
                 Type::Int64(),
                 0);
             const std::array<gc_node_ref_t, 2> indexed{whole, at};
-            member = ctx.draft->addOperNode(indexedElement, nullptr, camel::core::uri::IndexArr);
-            ctx.draft->setNormInputs(
+            member = ctx.transaction->edit().addOperNode(
+                indexedElement,
+                nullptr,
+                camel::core::uri::IndexArr);
+            ctx.transaction->edit().setNormInputs(
                 member,
                 std::span<const gc_node_ref_t>(indexed.data(), indexed.size()));
         } else {
@@ -147,13 +150,17 @@ FillProjection projectFillCotangent(
                 return projection;
             }
             member = wholeType->code() == camel::core::type::TypeCode::Struct
-                         ? ctx.draft->addMemberReadNode(
+                         ? ctx.transaction->edit().addMemberReadNode(
                                memberType,
                                std::string(
                                    tt::as_ptr<camel::core::type::StructType>(wholeType)->fieldName(
                                        place)))
-                         : ctx.draft->addMemberReadNode(memberType, static_cast<uint32_t>(place));
-            ctx.draft->setNormInputs(member, std::span<const gc_node_ref_t>(&whole, 1));
+                         : ctx.transaction->edit().addMemberReadNode(
+                               memberType,
+                               static_cast<uint32_t>(place));
+            ctx.transaction->edit().setNormInputs(
+                member,
+                std::span<const gc_node_ref_t>(&whole, 1));
         }
         if (member == rt::kInvalidNodeRef) {
             projection.failure = FillProjectionFailure::UnreadableMember;

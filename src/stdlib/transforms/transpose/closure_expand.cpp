@@ -14,8 +14,8 @@
 
 #include "camel/core/type/composite/func.h"
 #include "camel/runtime/draft_clone.h"
-#include "camel/runtime/draft_session.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/graph_session.h"
 #include "camel/runtime/program.h"
 
 #include <cstddef>
@@ -81,21 +81,18 @@ bool capturePortsOf(
     return true;
 }
 
-/// The declared `with` and ordinary ports of `code`, in the order the signature names them. The
-/// signature and its port lists agree one to one; a code that declares a `()` parameter has no port
-/// for it and is refused rather than read one place off.
-bool declaredPortsOf(
-    const rt::GCGraph *code, std::vector<gc_node_ref_t> &normPorts,
-    std::vector<gc_node_ref_t> &withPorts, std::string &why) {
+/// True when `code`'s declared `with` and ordinary ports agree one to one with its signature, in
+/// the order the signature names them. A code that declares a `()` parameter has no port for it
+/// and is refused rather than read one place off.
+bool declaredPortsOf(const rt::GCGraph *code, std::string &why) {
     const FunctionType *const type = code->funcType();
-    normPorts.assign(code->normPorts().begin(), code->normPorts().end());
-    withPorts.assign(code->withPorts().begin(), code->withPorts().end());
-    const size_t declaredWiths = type != nullptr ? type->withTypesCount() : 0;
-    if (normPorts.size() != (type != nullptr ? type->normTypesCount() : 0)) {
+    const size_t declaredWiths     = type != nullptr ? type->withTypesCount() : 0;
+    const size_t declaredNorms     = type != nullptr ? type->normTypesCount() : 0;
+    if (code->normPorts().size() != declaredNorms) {
         why = "the-closure-declares-a-unit-parameter";
         return false;
     }
-    if (withPorts.size() != declaredWiths) {
+    if (code->withPorts().size() != declaredWiths) {
         why = "the-closure-has-no-port-for-a-with-parameter";
         return false;
     }
@@ -168,11 +165,10 @@ bool captureTypesOf(
     return true;
 }
 
-/// Registers the clone's graph-level facts the plain clone leaves to the caller (the plain clone
-/// copies the nodes, the references and the regions, and not the entry, exit or flags).
-void finishCopy(
-    rt::GraphTransaction &transaction, const rt::GCGraph *source,
-    const rt::DraftGraphCloneResult &cloned) {
+/// Registers the clone's graph-level facts the whole-graph clone leaves to the caller (the clone
+/// copies the nodes, the ports, the references and the regions, and not the declaration facts).
+template <typename Clone>
+void finishCopy(rt::GraphTransaction &transaction, const rt::GCGraph *source, const Clone &cloned) {
     auto &draft = transaction.edit();
     if (cloned.entryNode != rt::kInvalidNodeRef) {
         draft.setEntryNode(cloned.entryNode);
@@ -215,49 +211,52 @@ const ClosureExpansion *expandedClosureCode(
     if (!captureTypesOf(code, captures, expansion->captures, why)) {
         return nullptr;
     }
-    std::vector<gc_node_ref_t> capturePorts;
-    if (!capturePortsOf(code, captures, capturePorts, why)) {
+    if (!declaredPortsOf(code, why)) {
         return nullptr;
     }
-    std::vector<gc_node_ref_t> normPorts;
-    std::vector<gc_node_ref_t> withPorts;
-    if (!declaredPortsOf(code, normPorts, withPorts, why)) {
+
+    FunctionType *const signature = expandedTypeOf(code->funcType(), expansion->captures);
+    if (signature == nullptr) {
+        why = "the-expansion-has-no-signature";
         return nullptr;
     }
-    auto group             = std::make_unique<rt::GraphDraftGroup>(state.context, state.program);
+    auto group             = std::make_unique<rt::GraphBuildSession>(state.context, state.program);
     const std::string name = std::string(code->name()) + "__closure";
-    const GraphId id       = group->reserve(name, name, code->nameComesFromSource());
-    rt::DraftGraphCloneResult cloned;
+    const GraphId id       = group->declare(name, signature);
     {
-        auto &transaction = group->transaction(id);
+        auto &transaction = group->create(id);
         auto &draft       = transaction.edit();
-        cloned            = rt::cloneRuntimeGraphIntoDraft(transaction, code);
-        draft.setFuncType(expandedTypeOf(code->funcType(), expansion->captures));
-        for (const gc_node_ref_t port : capturePorts) {
-            draft.appendNormPort(port);
+        auto cloned       = rt::cloneRuntimeGraphWhole(transaction, code);
+        draft.setFuncType(signature);
+        // The clone registered the code's ordinary, `with` and capture ports in its own order. The
+        // expansion leads with the captures as ordinary parameters, then the code's own ordinary
+        // parameters, then its `with` parameters.
+        std::vector<gc_node_ref_t> expandedNorm;
+        expandedNorm.reserve(cloned.closureNodes.size() + cloned.normPorts.size());
+        expandedNorm.insert(
+            expandedNorm.end(),
+            cloned.closureNodes.begin(),
+            cloned.closureNodes.end());
+        expandedNorm.insert(expandedNorm.end(), cloned.normPorts.begin(), cloned.normPorts.end());
+        draft.setNormPorts(expandedNorm);
+        for (const gc_node_ref_t port : cloned.closureNodes) {
             // A capture the code kept as a closure port is now a leading ordinary parameter: it is
             // no longer a capture the copied graph would read from its environment.
             draft.removeClosureNode(port);
         }
-        for (const gc_node_ref_t port : normPorts) {
-            draft.appendNormPort(port);
-        }
-        for (const gc_node_ref_t port : withPorts) {
-            draft.appendWithPort(port);
-        }
         finishCopy(transaction, code, cloned);
     }
-    group->encode();
-    // The group keeps the graph alive for the cache's lifetime; the walk transposes a graph and
-    // reads it the way every callee graph is read (`entry.cpp` returns the encoded graph the same
-    // way, the draft's view being the only one that holds it).
-    expansion->graph   = const_cast<rt::GCGraph *>(group->encoded(id));
+    group->commit();
+    // The session keeps the graph alive for the cache's lifetime; the walk transposes a graph and
+    // reads it the way every callee graph is read (`entry.cpp` returns the committed graph the same
+    // way).
+    expansion->graph   = const_cast<rt::GCGraph *>(group->graph(id));
     expansion->program = group->program();
     if (expansion->graph == nullptr) {
         why = "the-expansion-did-not-encode";
         return nullptr;
     }
-    expansion->group = std::move(group);
+    expansion->session = std::move(group);
     return cache.add(key, std::move(expansion));
 }
 
@@ -303,14 +302,36 @@ const ClosureExpansion *expandedCalleeOverBind(
                      : "the-callee-declares-a-unit-parameter";
         return nullptr;
     }
-    auto group             = std::make_unique<rt::GraphDraftGroup>(state.context, state.program);
+    camel::core::type::param_vec_t withParams;
+    for (size_t i = 0; i < calleeType->withTypesCount(); ++i) {
+        if (atWith && i == slot) {
+            continue;
+        }
+        withParams.emplace_back(calleeType->withTypeAt(i), calleeType->withIsVarAt(i));
+    }
+    camel::core::type::param_vec_t normParams;
+    for (Type *const type : expansion->captures) {
+        normParams.emplace_back(type, false);
+    }
+    for (size_t i = 0; i < calleeType->normTypesCount(); ++i) {
+        if (!atWith && i == slot) {
+            continue;
+        }
+        normParams.emplace_back(calleeType->normTypeAt(i), calleeType->normIsVarAt(i));
+    }
+    FunctionType *const signature =
+        FunctionType::create(withParams, normParams, calleeType->exitType());
+    if (signature == nullptr) {
+        why = "the-expansion-has-no-signature";
+        return nullptr;
+    }
+    auto group             = std::make_unique<rt::GraphBuildSession>(state.context, state.program);
     const std::string name = std::string(callee->name()) + "__with_" + code->name();
-    const GraphId id       = group->reserve(name, name, callee->nameComesFromSource());
-    rt::DraftGraphCloneResult cloned;
+    const GraphId id       = group->declare(name, signature);
     {
-        auto &transaction = group->transaction(id);
+        auto &transaction = group->create(id);
         auto &draft       = transaction.edit();
-        cloned            = rt::cloneRuntimeGraphIntoDraft(transaction, callee);
+        auto cloned       = rt::cloneRuntimeGraphWhole(transaction, callee);
         const std::vector<gc_node_ref_t> normPorts(
             cloned.normPorts.begin(),
             cloned.normPorts.end());
@@ -329,24 +350,7 @@ const ClosureExpansion *expandedCalleeOverBind(
             capturePorts,
             draft.allocateRuntimeSlot(const_cast<FunctionType *>(code->funcType())));
         draft.addDependency(code->id());
-        camel::core::type::param_vec_t withParams;
-        for (size_t i = 0; i < calleeType->withTypesCount(); ++i) {
-            if (atWith && i == slot) {
-                continue;
-            }
-            withParams.emplace_back(calleeType->withTypeAt(i), calleeType->withIsVarAt(i));
-        }
-        camel::core::type::param_vec_t normParams;
-        for (Type *const type : expansion->captures) {
-            normParams.emplace_back(type, false);
-        }
-        for (size_t i = 0; i < calleeType->normTypesCount(); ++i) {
-            if (!atWith && i == slot) {
-                continue;
-            }
-            normParams.emplace_back(calleeType->normTypeAt(i), calleeType->normIsVarAt(i));
-        }
-        draft.setFuncType(FunctionType::create(withParams, normParams, calleeType->exitType()));
+        draft.setFuncType(signature);
         // Every node that read the bound port reads the value it now stands for: the closure the
         // caller handed there, as a `Bind` of the code over the new leading parameters. The uses
         // are replaced through the draft's own replace-by-producer operations, so the edge kinds
@@ -356,35 +360,33 @@ const ClosureExpansion *expandedCalleeOverBind(
         draft.replaceAllWithUses(bound, bind);
         draft.replaceAllOrderUses(bound, bind);
         draft.replaceAllValueUses(bound, bind);
-        for (const gc_node_ref_t port : capturePorts) {
-            draft.appendNormPort(port);
-        }
+        std::vector<gc_node_ref_t> expandedNorm;
+        expandedNorm.reserve(capturePorts.size() + normPorts.size());
+        expandedNorm.insert(expandedNorm.end(), capturePorts.begin(), capturePorts.end());
         for (size_t i = 0; i < normPorts.size(); ++i) {
             if (!atWith && i == slot) {
                 continue;
             }
-            draft.appendNormPort(normPorts[i]);
+            expandedNorm.push_back(normPorts[i]);
         }
-        for (size_t i = 0; i < withPorts.size(); ++i) {
-            if (atWith && i == slot) {
-                continue;
-            }
-            draft.appendWithPort(withPorts[i]);
+        draft.setNormPorts(expandedNorm);
+        if (atWith) {
+            draft.removeWithPort(withPorts[slot]);
         }
         finishCopy(transaction, callee, cloned);
         draft.eraseNode(bound);
     }
-    group->encode();
-    // The group keeps the graph alive for the cache's lifetime; the walk transposes a graph and
-    // reads it the way every callee graph is read (`entry.cpp` returns the encoded graph the same
-    // way, the draft's view being the only one that holds it).
-    expansion->graph   = const_cast<rt::GCGraph *>(group->encoded(id));
+    group->commit();
+    // The session keeps the graph alive for the cache's lifetime; the walk transposes a graph and
+    // reads it the way every callee graph is read (`entry.cpp` returns the committed graph the same
+    // way).
+    expansion->graph   = const_cast<rt::GCGraph *>(group->graph(id));
     expansion->program = group->program();
     if (expansion->graph == nullptr) {
         why = "the-expansion-did-not-encode";
         return nullptr;
     }
-    expansion->group = std::move(group);
+    expansion->session = std::move(group);
     return cache.add(key, std::move(expansion));
 }
 
