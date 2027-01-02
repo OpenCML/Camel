@@ -3,5 +3,5 @@ kind  = "standing"
 seats = 2
 rank  = 1
 done  = ["建图器里没有推类型、选重载、查名字的代码", "同一条诊断只在检查器里报"]
-next = "1367（fmt）；1462（nvm-residual，instantiateGeneric 两路归零）；1463（决议与 when 只留检查器）；1488（1479 后：查器记声明、删走查；1463 后）；1432；1348"
+next = "1462（exec-unify 换底）；1492（1463 余项，after 1462）；1491（fmt）；1488（rule-engine-b，1409 后）"
 pause = ""

@@ -56,11 +56,6 @@ done = "fold_loop.cpp 与 `prelude::fold<` 前缀特例删净、无按名路径�
 after = ["C-1216-1411"]
 
 [[card]]
-id = "C-1216-1431"
-do = "建图器效应与可换序改由事实层答：EffectAnalysis（settleEffects/isEffectNode/writesForRegionOf/calleeIsFreelyArranged）与 core.effects/nodeEffects/arrangeable 各算一遍；图建完由事实层答一次、顺序边按它落，删建图器走查与缓存。先交设计：递归/互递归次序、哪些现有顺序边会消失。"
-done = "设计先交（递归/互递归次序、消失的顺序边清单）；打印/统计/建图同一份答案；建图器走查与缓存删净；净行数为负；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1439"
 do = "1411 后 transforms 其余迁 graph-edit 事务（共用件+split 族+tail_loop+jvp+loop 建图；次序见 history）；Half 随 split 段（1434 后，补 copy 动作）；vmap 归 1424；1434 落前不动 jvp/split；内核动作面本车道统一加。"
 done = "草稿词归零（交回附数）；helper 换事务、edit() 桥只在两车道交界、交回报余几处、第 5 步归零；split/jvp/Half 在 1434 落点后；每段报草稿词数几到几+src 净行数（不降停报）；点名/B16 四计划/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
