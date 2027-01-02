@@ -16,8 +16,10 @@
 #include "camel/facts/chain_place.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/draft_writes.h"
+#include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph_replace.h"
 #include "camel/runtime/region_roots.h"
+#include "camel/runtime/resources.h"
 #include "runtime/graph_build.h"
 
 #include "camel/graph/draft_view.h"
@@ -2742,8 +2744,28 @@ void GraphDraft::redirectWaitsOver(gc_node_ref_t gone, std::span<const gc_node_r
             }
         }
         // The exits a waiter waits on are all the exits that are waits for it -- writes it reads,
-        // or a body's wait. An exit that is no wait for it can only be the place it stands after,
-        // and it is added only while the node has no place left.
+        // or a body's wait. What kind of wait the gone node was for the user decides what may
+        // take its place: a read's wait on a write is carried only to an exit that writes what
+        // the user reads, not to a pure value of the inlined body beside it. An exit that is no
+        // wait for it can only be the place it stands after, and it is added only while the node
+        // has no place left.
+        const SyncWaitKind waitOnGone = userHeader->kind == GCNodeKind::Gate
+                                            ? SyncWaitKind::None
+                                            : syncWaitOf(*this, gone, user);
+        // A read's wait on a write is carried to the exit that writes what it reads. An ordinary
+        // operator that owns a region stands for the region's writes while the splice is still
+        // being built, but it is not itself the writer: its own accesses are what the edge may be
+        // judged by, or the wait lands on a pure read and is no wait once the regions are settled.
+        const Program *const graphProgram = program();
+        const auto readsOwnWrite          = [&](gc_node_ref_t target) {
+            if (graphProgram != nullptr) {
+                const ResourceOwner owner = frozenResourceOwner(*graphProgram);
+                return readsWaitOnWrite(
+                    resourcesOf(owner, *this, target),
+                    resourcesOf(owner, *this, user));
+            }
+            return readsWaitOnWrite(*this, target, user);
+        };
         std::vector<gc_node_ref_t> later;
         for (const gc_node_ref_t target : targets) {
             if (target == user || target == gone || !alive(target) ||
@@ -2751,8 +2773,21 @@ void GraphDraft::redirectWaitsOver(gc_node_ref_t gone, std::span<const gc_node_r
                 !sameSyncBlock(*this, target, user)) {
                 continue;
             }
-            if (userHeader->kind == GCNodeKind::Gate ||
-                syncWaitOf(*this, target, user) != SyncWaitKind::None) {
+            const SyncWaitKind waitOnTarget     = syncWaitOf(*this, target, user);
+            const DraftNodeHeader *targetHeader = header(target);
+            const bool operTarget =
+                targetHeader != nullptr && targetHeader->kind == GCNodeKind::Oper;
+            bool isWait = true;
+            if (userHeader->kind != GCNodeKind::Gate) {
+                if (waitOnGone != SyncWaitKind::ReadOnWrite) {
+                    isWait = waitOnTarget != SyncWaitKind::None;
+                } else if (operTarget) {
+                    isWait = readsOwnWrite(target);
+                } else {
+                    isWait = waitOnTarget == SyncWaitKind::ReadOnWrite;
+                }
+            }
+            if (isWait) {
                 waits.push_back(target);
             } else {
                 later.push_back(target);
@@ -2761,7 +2796,11 @@ void GraphDraft::redirectWaitsOver(gc_node_ref_t gone, std::span<const gc_node_r
         const bool wasChainFollower = isChainFollowerOf(gone, user);
         gc_node_ref_t newPlace      = kInvalidNodeRef;
         if (userHeader->kind != GCNodeKind::Gate) {
-            bool hasPlace = false;
+            // The recorded chain predecessor is the statement's place, even when that predecessor
+            // also stands for writes the statement reads (a GATE of the block, a region owner): the
+            // wait it carries does not make the place missing, and the statement must not take a
+            // second place from the exits beside it.
+            bool hasPlace = chainPrevOf(user) != kInvalidNodeRef;
             for (const gc_node_ref_t pred : waits) {
                 hasPlace = hasPlace || syncWaitOf(*this, pred, user) == SyncWaitKind::None;
             }
