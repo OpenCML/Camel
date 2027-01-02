@@ -374,6 +374,8 @@ export function loadSelectionRules() {
         return {
             paths: (rule.paths || []).map((entry) => String(entry).replace(/\\/g, '/')),
             plans: (rule.plans || []).map((entry) => selectionPlan(entry)).filter((plan) => plan.name),
+            // The word a plan, or a program it runs, has to contain for the rule to select it.
+            plansNaming: rule.plansNaming ? String(rule.plansNaming) : null,
             // A rule may name no plans but select the changed plan file itself (`test/plans/`).
             self: rule.self === true,
             // Plans the selection must not reach by the self rule (perf, GC stress, progen): a
@@ -382,6 +384,40 @@ export function loadSelectionRules() {
         }
     })
     return selectionRulesCache
+}
+
+const plansNamingCache = new Map()
+
+/**
+ * The plans of the everyday layers that contain `word` themselves or run a file that does, as paths
+ * under `test/plans`. A rule asks for them by the word (`plansNaming`) where the changed files are
+ * reached by name only, so a plan that starts using the name is selected without an edit to the rule.
+ */
+export function plansNaming(word) {
+    if (plansNamingCache.has(word)) return plansNamingCache.get(word)
+    const found = []
+    const visit = (directory) => {
+        for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+            const file = path.join(directory, entry.name)
+            if (entry.isDirectory()) {
+                visit(file)
+            } else if (entry.name.endsWith('.plan.toml')) {
+                const text = fs.readFileSync(file, 'utf8')
+                const programs = [...text.matchAll(/"([^"\n]+\.(?:cml|mjs))"/g)].map((match) => path.resolve(directory, match[1]))
+                const names =
+                    text.includes(word) ||
+                    programs.some((program) => fs.existsSync(program) && fs.readFileSync(program, 'utf8').includes(word))
+                if (names) found.push(path.relative(PLANS_ROOT, file).replace(/\\/g, '/'))
+            }
+        }
+    }
+    for (const layer of ['feat', 'regress']) {
+        const directory = path.join(PLANS_ROOT, layer)
+        if (fs.existsSync(directory)) visit(directory)
+    }
+    const kept = found.filter((name) => !excludedByRule(loadSelectionRules(), `test/plans/${name}`)).sort()
+    plansNamingCache.set(word, kept)
+    return kept
 }
 
 let everywhereRulesCache = null
@@ -709,7 +745,8 @@ export function plansForChanges(files, { naming: byName = true } = {}) {
                     hits.push(`directory rule ${byDirectory.prefix} -> also ${plan.name}`)
                 }
             }
-            for (const plan of rule.plans) {
+            const byWord = rule.plansNaming ? plansNaming(rule.plansNaming) : []
+            for (const plan of [...rule.plans, ...byWord.map((name) => selectionPlan(name))]) {
                 // An `ownCases` plan is added only for a case it actually names, so an edit that
                 // never touches it does not select it.
                 if (plan.ownCases && !selectionPlanRunsFile(plan.name, file)) continue

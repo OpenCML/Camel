@@ -66,6 +66,16 @@ check(
     JSON.stringify(pins && pins.names),
 )
 
+// A test-only pass is reached by its name alone: the plans that name one, and no whole directory.
+const testPass = plansForChanges(['test/passes/test/commit_checks.cpp'])
+check(
+    'a test-only pass selects the plans that name one, and no directory of plans beside smoke',
+    testPass !== null &&
+        testPass.names.includes('feat/opt/commit_checks.plan.toml') &&
+        testPass.names.every((name) => name === 'smoke' || name.endsWith('.plan.toml')),
+    JSON.stringify(testPass && testPass.names),
+)
+
 const everyFile = astHits.find((hit) => hit.includes(FRONTEND) && /^rule \S+ -> /.test(hit))
 const pattern = everyFile ? (/^(?:every-file |)rule (\S+) -> /.exec(everyFile) || [])[1] : null
 check(
