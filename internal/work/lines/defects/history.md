@@ -1788,3 +1788,33 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T22:31+08:00 1589 根因与 R 复现；1584 根因（与 1581 同族）
 - **1589**（承接 1576）：fact-query 在 R `28ce4e02f7` 上复现——200 轮 no-cache jit 探针 run `20270102_222433_51840_p9dc`，子进程 **exit 124**、stdout 停 `iter 180 loss 0.000000`（与 1548 旧基一致）。**根因**：零长指令不是编码器写的（`appendBytecode` 总长恒 ≥1）；`CodeSpace` 复用旧图代码段时 `allocate(新长度)` 在旧指令边界中间切开，剩余空闲段从旧指令中间起，`compileAndCacheGraph` 整段扫描读成 `opcode=2(COPY), opsize=0` → `pc+=0` 死循环。**修法（D-233 ③ 同意）**：①产出处——切开旧代码段时把剩余部分铺成合法 1-unit 指令（如 RETN）；②扫描遇 `opsize==0` 报内部错（只作第二道，不许 break/死循环）；③最小例四后端。枝 `lane/C-1216-1589-zero-opsize` 基 R；交回争取进 54（否则 55）。
 - **1584**（reds-448，850 枝，基 `cc29851250`）：4 例 `full_pipeline_counts.{nvm,fvm,jit,prl}` 4/4 SIGSEGV（rc=139）；gdb：退出 `checkCountsAtExit→markPhase(true)→RootHandle::trace→markObject` 空 vtable；悬空 root 名 `rewrite.rule`（HeldRule）；watchpoint：创建 1→Tuple 2→Frame::set 1→Array 2→Frame::set 1→HeldRule 2→Array 释放 1→闭包释放 0（HeldRule 悬空）。**根因：行式执行器一处 frame 槽归还多还一次引用**（槽未持有）；非 fold 单跑先崩在 `setSlotSlow→assertStoredValueIsNotView`（UAF），同源。**与 1581 同一本行式计数/归还账**；等 c1b 修复树跑 4 例：绿→并在 1581 交回；仍崩→1584 枝自修。不另二分提交。
+
+## 2027-01-02T22:35+08:00 D-0102-234 三件审查缺陷落卡 1590–1593（排 defects 队；不停在办 1564/1584/1589，车道空出按序接）
+**来源 40a5eb842e 代码审查（给出错结果/不报错），每条先最小程序证实再修；证实不了的写明被哪步挡住。**
+
+### C-1216-1590 反向求导六处（优先）
+1. 	ransforms/transpose/walkmachinery.cpp:1576-1586：臂里读的成员属于函数形参（在 stops 里）时，余切写进 esidualBack，全仓无读者。只有切分带来的残差形参才该丢。现把所有端口都算进去（pick.cpp:94 addPortStops）。例：(p: (float, float), y) = { let a = p.0; if y > 0 { a * y } else { a } } 看 p.0 的梯度。修法：可导形参按成员把余切补成整个聚合形状送回那个 stop；只有残差丢，且由切分说明哪个是残差，不按"是不是端口"猜；删 esidualBack。
+2. members/access.cpp:59 与 walk.cpp:1802 各跳一次：臂内隔两层读外层聚合（例 p: ((float, float), float) 臂里 p.0.1 * x；另试循环体、each 体内同写法）。
+3. members/call_func.cpp:235：间接调用闭包、结果只按成员读时 cotangent[ref] 空却直接当实参；例 let g = 捕获 a 的闭包, 返回元组; let r = g(x); r.0 + r.1；在所有调用形式之前统一先合成员余切。
+4. 推断：pair 调闭包值由 esidualsOf 凑（walk.cpp:2971），切分结果由 uildSplitGraph 造，出口是 if 时可能一个给 0 个、一来给多个。uildLinearClosure 先加个数核对（对不上内部错），再把两套收成切分结果自带的一份。
+5. split.cpp:2507 枚举表是进程级静态表→改挂 Context。
+6. split_loop_cut.cpp:171 不认 LoopFilter，与转置 P215 第 1 条同一处理：点名拒绝。
+**判据**：1、2、3 各一条与有限差分比的最小用例，四后端；GRU、LeNet、enchmarks.rq3.rnn_varlen、arly_stop_train 不变红。
+
+### C-1216-1591 转置不认循环过滤；闭包程序记录只增不删
+1. 	ransforms/transpose/members/loop.cpp:45 起只找 LoopBody，transpose 目录无一处提 LoopFilter；ach.cpp:314 对带条件 EACH 拒绝、jvp.cpp:6590 也拒绝。vjp 先过 jvp 会被挡；直接对线性函数调 transpose 时被过滤轮次仍传余切，结果错（例：只累加正元素的带状态 for）。本次点名拒绝，和 EACH 同一原因名；members/oper.cpp:174 用可迭代长度当收集长度对过滤循环也不对，确认拒绝在它之前。
+2. kernel/runtime/program.cpp ClosurePrograms::publishLocked 每加一个环境整表复制、旧记录全留（同图版本 n 环境占 n²）；ddAnchor 查重线性扫。先数：实际程序一个图版本最多几个环境、循环造闭包含不会每轮加一个；随轮数涨就改（旧记录无读者后释放、查重走有序表），不会就写明上界、不改。
+3. 删不可达分支 	ranspose/members/oper.cpp:524-536 内层第一个分支。
+
+### C-1216-1592 规则改写①–④（src/stdlib/rewrite/module.cpp）
+1. t: 只比节点号+规则名（3226），存下的图（3076）没用；可达图每张用同一谓词，别函数同号节点被一起改；校验只比图号不比所属程序（3062-3070），旧版本取到的匹配也放行。pickRoot 收图，按图身份+版本比。
+2. 规则名用枚举变体名（3042、3047），引擎给具体规则名：泛型 dd<int>、反向 dd_reversed（kernel/runtime/rules.cpp:595）；ewrite(at:) 对泛型与反向匹配什么都不改也不报。按规则身份（id+方向+实例）比。
+3. 匹配记录变体按名前缀回退、全不中取第 0（2153-2170）：dd 与反向 dd_zero 标错。按规则身份取，取不到报内部错，删前缀段。
+4. why_not 节点号（3709）是那次运行草稿里的却用在重新解码的草稿上；3774 取类型用 alue->index()——两处统一。
+
+### C-1216-1593 规则改写⑤–⑦
+5. check 对造不出任何实例的泛型规则跳过（6958），报告无行→写出"没有一组类型适用"与原因。
+6. 推断：无条件动作规则 uildEngineRules 建 WhenCall 看 when 或 action（1602），check/why_not 只看 when（3923、7134），ctionCallback（1022）会解引用空 call→三处合成一个函数。
+7. 推断：已编译规则按根图号缓存（1642），闭包裸指针抓 program（1518）→证实同一根图号能否对应两个程序；能就换键并持有程序。
+**判据**：1-3、5 各一条用例，四后端不必都跑，编译期行为跑一个即可。
+- **排队**：defects 三名额现满（在办 1564、1584、1589）；1590 最先，车道空出按 1590→1591→1592→1593 接；优先匹配：autodiff 经验（grad-slow）→1590，闭包/运行期（p6）→1591，规则/内核（fact-query）→1592，重取后余下 1593。
