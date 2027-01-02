@@ -1659,11 +1659,16 @@ void FastVMSchedPass::runFaultBoundaryNested(
     // The call's rows, at the position and scope the call's bytecode carries (RowSite, bytecode.h).
     // The call runs the rows at its own position on both paths -- before the callee enters and
     // after its value is born -- and never reads its position from the result slot.
+    // The site is taken by value here: the span names this pass's flat row table, and a callee
+    // graph compiled at run time appends its sites to that table (`compileLate`), which moves it.
+    // A reference kept across the callee's entry would read a freed table.
+    const std::optional<RowSite> callSiteRow =
+        callSites.empty() ? std::nullopt : std::optional<RowSite>(callSites.front());
     const auto callSite = [&]() -> std::optional<camel::execute::OperatorCallSite> {
-        if (callSites.empty()) {
+        if (!callSiteRow.has_value()) {
             return std::nullopt;
         }
-        const RowSite &rowSite                   = callSites.front();
+        const RowSite &rowSite                   = *callSiteRow;
         const camel::runtime::ExecPlan &plan     = camel::execute::planOf(callerFrame);
         const camel::runtime::gc_node_ref_t node = rowSite.position < plan.topo.size()
                                                        ? plan.topo[rowSite.position]
