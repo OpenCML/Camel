@@ -244,5 +244,5 @@ done = "五条各改净、各一最小例先证红（loop 内赋值后 while 条
 
 [[card]]
 id = "C-1216-1536"
-do = "变换四条：① vmap 拒带 with 形参函数→with 参数各行共享不带批；② vmap 对结构体/元组参数运行时拒→三结构节点由三图算子统一处理；③ reinterp<H> 不收用户规则集→export let rules 可用；④ 捕获结构体字段函数值的 split 只说 no rule→能定出照常求导、定不出变换处报错点字段与调用行。与 1448 S2/S3 对齐、不写第二份。"
+do = "变换两条（原 ①② vmap with 形参、结构体/元组三结构节点归 1448 S2，不另做）：① reinterp<H> 不收用户模块规则集→原语与用户规则一视同仁、export let rules 可用；② 捕获结构体字段函数值的 split 只说 no rule→能定出照常求导、定不出变换处报错点字段与调用行。与 1448 S2/S3 对齐、不写第二份。"
 done = "四条各改净、各一最小例先证红（vmap 带 with 形参；vmap 结构体/元组参数三结构节点统一处理；reinterp 用户规则集；split 捕获结构体字段函数值在变换时定出或报错点名）；与 1448 S2/S3 先后对齐、不写第二份；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/merge-tree、D-86。"

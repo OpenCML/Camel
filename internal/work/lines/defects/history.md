@@ -1572,3 +1572,7 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **C-1216-1535（defects，五条各一笔）**：① `var s: f32[4]` 在 loop 内赋值后 while 条件形状丢成 f32[]（循环状态取声明类型；没写取初值与赋值合、推不出同形状才退不定）；② 本地模块查找不含导入方目录（只有 `-I .` 找到）；③ `matches<r>(d)` 不写标注类型是 `never`（返回 `Match<rules>[]` 由 with 实参算、同类查）；④ `Match<r>` 加 `root` 字段（根结点句柄、同 result；规则形参不能取 root/result）；⑤ `timed` 收捕获 state 引用的闭包被拒而打印闭包可以（调用资源=形参子句+实参资源）。
 - **C-1216-1536（defects，四条各一笔，与 1448 S2/S3 对齐、不写第二份）**：① vmap 拒带 with 形参函数（with 参数各行共享、不带批、结果保留 with 形参）；② vmap 对结构体/元组参数运行时拒（三结构节点由三图算子统一处理、不进规则集，带批形状由 Vmap<F> 定）；③ reinterp<H> 不收用户模块规则集（原语与用户规则一视同仁）；④ 捕获结构体字段里是函数值时 split 说 no rule（能定出照常求导、定不出变换处报错点字段与调用行）。
 - **1530 甲初步红**（exec-unify）：`std::defunctionalize` 在 `run` 提交即报 `PassEffectOrder`（node 3 println 与 node 10 无 order），exit 1 无输出；探针树 `wait-fallback`（枝 `lane/C-1216-1530-replace-place` = 3aabf328e4 + 3 探针文件），用 443 保留安装；乙与 baseline 正在跑。
+
+## 2027-01-02T14:36+08:00 D-0102-157：1536 缩为 ③④（①②归 1448 S2）；D-0102-156② 1530 甲乙口径
+- **1536 改**：原 ①②（vmap 带 `with` 形参；vmap 结构体/元组三结构节点）归 **1448 S2**（p6 一起写、不另做，卡面已改）；**1536 只做 ③ `reinterp<H>` 用户模块规则集、④ `split` 捕获结构体字段函数值**（grad-slow，与 p6 对先后、不写第二份）。
+- **1530（D-156②）**：甲修好后四后端按原次序打印；**乙出结果直接说"拒绝"还是"跑出错次序"；后者优先于 1519 其余各笔、单独先合**。

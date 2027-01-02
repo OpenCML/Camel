@@ -518,3 +518,9 @@
 - **1529③ 半页（grad-slow）**：`full` 现状无 `::<T>`、固定 `float[...]`、`value: number`；提案 `export native func full::<T>(shape: int[], value: T) => T[...] pure when is_numeric::<T>()`（同 `zeros/ones/eye` 写法；`full([2],3)` 新推 `int[...]` 为唯一可见变化；备选 T 只从实参/期望来会推不出，不取）；`zeros_like`/`ones_like`（注释"typed like t"、签名固定 float[...]）同族是否并入 1529③待裁；未动文件。
 
 ## 2027-01-02T14:26+08:00 关卡 C-1216-1524（6d52323d87）：四份示例初稿四后端试编完成：甲5×2、乙3×2/乙4/乙6/乙7×2/乙10、初稿自写错 5；甲1–甲2、乙1–乙14 逐条读数四后端一致；清单外 5 条；留底 D:\Temp\1524-showcase.md
+
+## 2027-01-02T14:36+08:00 D-0102-156：full 签名已过（含 like 族/转置批处理/库调用/整数叶子零/签名页）；1528 d4 落点
+- **D-156① `full` 同意**：`full::<T>(shape: int[], value: T) => T[...] pure when is_numeric::<T>()`，`full([2], 3)` 交整数数组是对的；**`zeros_like`/`ones_like` 一并改**（结果元素类型与输入同：f32→f32、整数→整数；注释早这么写、签名对不上即缺陷）；**转置与批处理规则、标准库里靠 `float` 结果的调用处一起查**；**求导里给整数叶子造零以切空间类型为准**；**签名页重新生成**（生成物走 `docsgen/<主题>` 枝）。1529 card 更新（③ 含 like 族；done 列细项）。**→ grad-slow：1531 → 1529③（一笔）→ 1536③④ → 1537 → 1529①②④**。
+- **D-156② 替换语句**：甲修好后四后端按原次序打印（`before/first/second/after`）；**乙出结果直接说"拒绝"还是"跑出错次序"；后者优先于 1519 其余各笔、单独先合**（已转 exec-unify）。
+- **D-156③ fmt 第一笔**并入具名函数 DREF 产生处闭合最小块：同意，牵出新红即停、按原计划留第二笔。
+- **1528 d4 落点 `08a196f1ff`**（快车道，p1 `12f6b4db36`+p2 `3b3daf22ba`，含 `e18b71e4cc` 与 ast_hashes 1 行，moved +1 `search.small`）。**⚠ 尾注：`showcase_d4_mcts/search.win` 在 `showcase_d4.plan.toml` 声明两次**（59 行只 `timeout_ms` + 68 行完整条目）→ 令 pack-params 确认/清理。
