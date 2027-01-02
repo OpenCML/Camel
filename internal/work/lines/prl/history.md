@@ -431,3 +431,8 @@ test/cases/opt/generic/owner_refused.cml	owner_read	refuse:loop-deliver-state-sl
 - **D-0102-51（defects）**：1474 编译器修复（`grad(f)` 无声明时从节点类型取签名）同意、带新例进批二十九；**不同意 appended 期望 0→4、1→5，两条撤回**：`commit_made_no_append` 是"运行中有没有补编图"的反例对照、改成 4 就什么也对照不了；规格写运行能到达的图全部事先编好，函数值改在闭包程序运行后入口能到达的图没变、变的是预编译那步没从闭包程序出发 → **675 带进来的回归**（本该开跑前发布的图改成首调才编）。**新卡 C-1216-1485**（prl 线，中等优先、**不挡 438**）：运行开始前收集可到达图时把函数值对应闭包程序算进去，appended 回 0 和 1；交回报 675 前/现在/修后三个 appended 数与首调耗时粗略对比；若闭包程序确实不能事先知道，给例子报决策者再谈改规格。**修好前两条按已知红留着、期望一个字不改。** 磁盘接法与次序同意、不换车道。
 - **1485 卡**（do 198/done 102；prl next 置顶 1485）；已告 grad-slow 撤回两条期望（若已改回原样、R29 写"拟改经裁撤回、期望未改"）；1474 交回只含编译器修复+新例+点名读数（两例若红=已知红归 1485）。tools-cleanup 顺序不变。
 ## 2027-01-02T09:44+08:00 关卡 C-1216-1485（f94be44401）：批三十二落 f94be44401（合并 8965032ee6，枝 585d528be7）：预编译含函数值闭包程序，runtime_graph_appended.jit appended 回 1、commit_made_n 0；点名四后端；guards/AST/traces；R29 按交回。
+
+## 2027-01-02T11:29+08:00 1485 倒回落 `ca6829b5db`；1510 重做开卡
+- 1485 倒回（枝 7dca1f85e3，6 文件 +15/−191）落 `ca6829b5db`；named 231=228/0/3、6 timeout 214–655 ms 全绿；-Changed 2 红=440 表旧红。根因：`collectReachableClosurePrograms` 按程序去重而每闭包程序新环境表 → 递归闭包走不完（无深度上限、不提前编）。
+- **1510**（nvm-residual）：先答"同图同内容环境为何不同表"（该同表改造表处）；计数用 `graph.revision()` 最大号比较（D-100），不给图加运行标记；断言不改；两答定了再写码；3 个 profile 慢例（commit_made_no_append/runtime_graph_appended(.jit)）重做时 profile 复核。
+

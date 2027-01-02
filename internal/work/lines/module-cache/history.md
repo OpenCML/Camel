@@ -1037,3 +1037,7 @@
 ## 2027-01-02T09:14+08:00 关卡 C-1216-1483（478c55c12e）：批三十一落 478c55c12e（枝 b447f66274 commit1）：底线——读不回按源码正常编译；新计划 3 条 4/4 过；58 计划 28 红全 1473 族扣后 0；R29 仅 golden +4。第二笔（形状随记录/Context 表）另开 C-1216-1493。
 
 ## 2027-01-02T09:44+08:00 关卡 C-1216-1237（f94be44401）：批三十二落 f94be44401（合并 715222c7d0，枝 3303f2263f）：热编诊断与冷编逐字同；装不进来按未命中从源码编（有自测）；记录不新增字段；84/84 NEW 0，四后端。
+
+## 2027-01-02T11:30+08:00 1493 进展与 1494 裁定
+- 1493（tools-cleanup，`24849676f5`→`99c210ffbc` 补 AST 两行；底 f980）：run A 81 计划四后端 842 例 792/3/27/20；3 红 = ast_record_changed（两行已补，提交 99c210ffbc）、tools.program_facts.known_targets（旧红）、arrangeable_families.loops_and_branches（440 表旧红）。run B `-Changed` 首次被 stale-tool 挡（origin/integration 已含 0ed40af12d 的 promote 两文件）→ 等 1485 落点 `ca6829b5db` 后换底重跑。热加载：fib hitload 46.2→41.1（−5.13 ms/−11.0%）、prelude 44.0→38.9（−5.07/−11.5%）；timed hitload 53.1→50.3、prelude 45.1→40.5；validate 1.9/2.0→0；命中单位/事实/待读行逐字同。冷编 fib declare +2.4% 原因：写记录多写规则形状行（ofModule 拷贝 + Const/Function 字段 encodeStableType）与声明行 slice=start:end，只在冷编写、命中不付。1494 复量见 release history；D-99：B 分步（先布局一页+两核对数字再写码；1409=record 4、这份=record 5）。
+

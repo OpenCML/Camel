@@ -594,3 +594,7 @@
 - **未删待批（~8.6G，拿不准只列不删）**：base-0b7acfe158/latest 3.66G（RelWithDebInfo @ acadb6a35e，detached `camel-sha-acadb6a35e52`，05:17 建、05:38 读；旧 promotion 710 合并基线；已问 grad-slow 是否还要）；prl-584b/latest 0.38G（与 1471 当前尖 a1c66f373f 同树 detached 快照）；fast-lane/latest 0.38G @ 225af3a1c4（旧 fsh-dev 基线）；fn-values-r2/latest 0.38G @ f978ed5fe9（05:55 新提交 detached，1410 在用的树）；4 个空键 + c880-e5ae（<0.2MB）。**必留已留**：promotion 437（2effb42f）+ 旧 2 份 promotion（共 1.12G）、tree @2effb42f、merge-seat-2 @e595a51cbd（=批二十八 Merge 1438 在用）、refcount-base 3.95G（1471 当前尖）及各开卡车道当前尖 12 份（1443/1480/1392/1367/1473/1474/1470/1431/1471/1409/1463 + 1476 尖）。**已合/已关且无读的留存：无**。
 - **卡 C-1216-1484 收**（只读审计卡，按现尖收）；tools 线 next 改 1483、去掉暂停行（工具线复工）；**1483 开工**（先修底线：读不回按源码正常编译不报错，含进程内二轮；再查为何读不回；两缺陷 (a)(b) 最小例；形状随记录走、Context 持有）。
 ## 2027-01-02T06:10+08:00 关卡 C-1216-1484（da402f8fbc）：只读审计+清理：retained 20.24→15.31GB（−4.93GB）、安装 24→21、df 58→61GB、.tmp 未动；增长=每活工作树一份 Release+3 大件（Debug 旧修订/RelWithDebInfo 挂 latest）；脚本：retained-clean 7 天 age、instrumented-age 只认 debug|sanitize-* 且 1 天、40GiB cap 未触顶、*.new.* 永跳过；待批 8.6G 列而不删；详见 tools history 06:15
+
+## 2027-01-02T11:28+08:00 P97 开卡 1513
+- P97（D-0102-98 三）→ **1513**（tools）：测试不往安装目录标准库旁写缓存；1493 落点后由 tools-cleanup 接（bind 改 dev/1513/lane/C-1216-1513-test-cache-dir）；判据：整趟快层前后安装目录 __cmc__ 逐字节不变、跑测工具收尾报改动文件名。1449 由 c1b 做（bind 改 1449）。
+
