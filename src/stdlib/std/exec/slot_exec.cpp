@@ -34,6 +34,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/execute/loop_driver.h"
+#include "camel/execute/observer.h"
 #include "camel/execute/slot_presence.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/graph.h"
@@ -81,6 +82,24 @@ bool frameSlotOf(const Frame *frame, gc_data_idx_t slot) {
 
 const Type *slotTypeOf(Frame *frame, gc_data_idx_t slot) {
     return frame->typeAt<Type>(static_cast<data_idx_t>(slot));
+}
+
+/// A counted value's last use gives its frame slot back: tell the observer before the row empties
+/// the slot, so a name that has run still says where it was last used without keeping the value.
+/// A slot that holds no value has no last use to report.
+void announceSlotReturned(Frame *frame, gc_data_idx_t slot, gc_node_ref_t useNode) {
+    if (frame == nullptr || !frame->holdsCounts()) {
+        return;
+    }
+    const Type *type   = slotTypeOf(frame, slot);
+    const slot_t value = frame->get<slot_t>(static_cast<data_idx_t>(slot));
+    if (!isCountedType(type) || value == NullSlot || value == ::DeadSlot ||
+        value == camel::core::mm::kDebugUninitializedSlot) {
+        return;
+    }
+    if (camel::execute::ExecutionObserver *observer = camel::execute::executionObserver()) {
+        observer->slotReturned(frame, slot, useNode);
+    }
 }
 
 /// The count a row applies is the frame's own mode: a frame that holds counts counts every traced
@@ -329,6 +348,15 @@ class RowRunner {
             return;
         }
         const Source source = readSource(plan_, frame_, row.from, position_);
+        // A Move out of the frame into a callee, a container or an in-place operand hands the
+        // slot's reference over: the source slot is emptied here, its value's last use.
+        if (source.inFrame && row.to.kind != Holder::FrameSlot) {
+            announceSlotReturned(
+                frame_,
+                source.slot,
+                position_ < plan_.topo.size() ? plan_.topo[position_]
+                                              : camel::runtime::kInvalidNodeRef);
+        }
         install(row.to, source, /*moving=*/true);
     }
 
@@ -639,6 +667,12 @@ class RowRunner {
         // A drop of an empty slot gives nothing back: no value is copied out of it or handed on,
         // so the empty read this guard is for does not happen here. A plan that drops a slot it
         // never filled is a defect the plan's own check reports, not a value used as a handle.
+        // A drop is a value's last use: tell the observer before the slot is emptied.
+        announceSlotReturned(
+            frame_,
+            slot,
+            position_ < plan_.topo.size() ? plan_.topo[position_]
+                                          : camel::runtime::kInvalidNodeRef);
         releaseSlot(slot);
     }
 
@@ -1202,7 +1236,13 @@ void applySlotRowsBeforeCall(
                 continue;
             }
             // The argument's word and the reference the caller's slot held move into the formal
-            // together; the formal settles the value it held before.
+            // together; the formal settles the value it held before. The move empties the caller's
+            // slot at the call, the value's last use there: tell the observer before it moves.
+            announceSlotReturned(
+                caller,
+                source.slot,
+                position < plan.topo.size() ? plan.topo[position]
+                                            : camel::runtime::kInvalidNodeRef);
             callee->moveSlotFrom(
                 *caller,
                 static_cast<data_idx_t>(source.slot),
