@@ -1902,15 +1902,21 @@ slot_t NodeVMSchedPass::keyedRunRegion(
     sub.stopPosition  = end;
     sub.started       = true;
     sub.keyedRegionOf = keyedRegionOf;
-    // The region starts inside the keyed repetition's body, not at its head: the walk enters on
-    // the scope that body runs on, as the join's segment walk does.
+    // The region starts inside the keyed repetition's rounds, not at the graph's head: the walk
+    // enters on the scope the repetition's round runs on, as the join's segment walk does. A
+    // region that begins where the repetition does is the round's all the same: the repetition's
+    // first position is its entry moment to the position's own scope, and only the repetition
+    // names its round's scope, which is the scope a call in a key or condition region reads its
+    // arguments' rows by.
     sub.scope = walk.plan != nullptr ? walk.plan->scopeAtPosition(begin) : 0u;
     // A key region may start at the same node as its keyed EACH. The outer construct is already
     // running and must not start again; the resumed record suppresses its Begin event.
     if (keyedRegionOf != nullptr && walk.plan != nullptr &&
         keyedRegionOf >= walk.plan->loops.data() &&
         keyedRegionOf < walk.plan->loops.data() + walk.plan->loops.size()) {
-        sub.resumedLoop = static_cast<uint32_t>(keyedRegionOf - walk.plan->loops.data());
+        const uint32_t index = static_cast<uint32_t>(keyedRegionOf - walk.plan->loops.data());
+        sub.scope            = camel::execute::detail::loopRowScope(*walk.plan, index, 1);
+        sub.resumedLoop      = index;
     }
     runLoop<false>(sub, false);
     releaseTailFrames(sub.tailLow, sub.tailHigh);

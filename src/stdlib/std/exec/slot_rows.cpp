@@ -1916,6 +1916,24 @@ void planSlotRows(
                 }
             }
         }
+        // A keyed EACH's body result is read by the runtime's keyed driver when the body region
+        // ends: the group's value the driver hands to the map's member or to the consumer of the
+        // stream. The read stands where the body's round ends, and is recorded before any
+        // repetition's value rows are written: the result may be made by a repetition of its own,
+        // which stays full through its rounds and gives the reference back at the round's end.
+        for (size_t li = 0; li < plan.loops.size(); ++li) {
+            const ExecLoop &keyed = plan.loops[li];
+            if (!keyed.keyed || keyed.guard || keyed.position >= count ||
+                keyed.bodyResultNode >= nodeCount || keyed.bodyResultSlot <= 0 ||
+                graph.view().kindOf(keyed.bodyResultNode) == camel::graph::NodeKind::Port ||
+                !valueIsCounted(graph.view(), keyed.bodyResultNode) ||
+                !usesOf[keyed.bodyResultNode].empty()) {
+                continue;
+            }
+            const uint32_t roundScope = 1u + armCount + 3u * static_cast<uint32_t>(li) + 1u;
+            usesOf[keyed.bodyResultNode].push_back(
+                Use{.position = keyed.position, .install = false, .scope = roundScope});
+        }
         for (size_t li = 0; li < plan.loops.size(); ++li) {
             const ExecLoop &loop         = plan.loops[li];
             if (loop.guard) {
