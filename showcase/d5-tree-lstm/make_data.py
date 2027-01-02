@@ -19,7 +19,7 @@ HIDDEN = 8
 def save(directory: Path, arrays: dict[str, np.ndarray]):
     directory.mkdir(parents=True, exist_ok=True)
     for name, array in arrays.items():
-        np.save(directory / f"{name}.npy", np.asarray(array, dtype=np.float32))
+        np.save(directory / f"{name}.npy", np.asarray(array))
 
 
 def make(rng, n: int):
@@ -30,13 +30,9 @@ def make(rng, n: int):
     left = polarity[:, :2].sum(axis=1) > 0
     right = polarity[:, 2:].sum(axis=1) > 0
     ids = (left != right).astype(np.int64)
-    onehot = np.zeros((n, 4, VOCAB), dtype=np.float32)
-    for sample in range(n):
-        for position in range(4):
-            onehot[sample, position, words[sample, position]] = 1.0
     labels = np.zeros((n, 2), dtype=np.float32)
     labels[np.arange(n), ids] = 1.0
-    return onehot, labels, ids
+    return words, labels, ids
 
 
 def main() -> int:
@@ -65,10 +61,11 @@ def main() -> int:
         "wo": w(HIDDEN, HIDDEN), "wu": w(HIDDEN, HIDDEN),
         "ui": w(HIDDEN, HIDDEN), "ufl": w(HIDDEN, HIDDEN), "ufr": w(HIDDEN, HIDDEN),
         "uo": w(HIDDEN, HIDDEN), "uu": w(HIDDEN, HIDDEN),
-        "bi": np.zeros(HIDDEN), "bfl": np.zeros(HIDDEN), "bfr": np.zeros(HIDDEN),
-        "bo": np.zeros(HIDDEN), "bu": np.zeros(HIDDEN),
+        "bi": np.zeros(HIDDEN, dtype=np.float32), "bfl": np.zeros(HIDDEN, dtype=np.float32),
+        "bfr": np.zeros(HIDDEN, dtype=np.float32),
+        "bo": np.zeros(HIDDEN, dtype=np.float32), "bu": np.zeros(HIDDEN, dtype=np.float32),
         "wout": rng.normal(0.0, 0.3, size=(HIDDEN, 2)).astype(np.float32),
-        "bout": np.zeros(2),
+        "bout": np.zeros(2, dtype=np.float32),
     }
     save(out / "init", init)
     (out / "meta.json").write_text(json.dumps({
