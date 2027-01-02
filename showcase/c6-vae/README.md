@@ -18,7 +18,8 @@ encode-sample-decode-KL path runs in seconds and can be lined up against PyTorch
 showcase/c6-vae/
 ├── train.cml                 the Camel program
 ├── baseline/train_torch.py   the PyTorch counterpart
-├── make_data.py              four Gaussian clusters, initial weights, fixed epsilons
+├── baseline/keyed_normal.py  the keyed draws the PyTorch side trains on
+├── make_data.py              four Gaussian clusters and the initial weights
 ├── compare.py                runs both, compares, measures, writes RESULTS.md
 ├── RESULTS.md                measured results of the standard profile (generated)
 ├── README.cn.md
@@ -28,15 +29,18 @@ showcase/c6-vae/
 ## Data and randomness
 
 `make_data.py` uses a fixed seed to draw four 2-D Gaussian clusters (centres `(-2,-1)`,
-`(1.5,2)`, `(-1.5,2)`, `(2,-2)`), 1024 training and 256 validation rows, plus 40000 rows of
-standard-normal `eps` that both sides slice per step.
+`(1.5,2)`, `(-1.5,2)`, `(2,-2)`), 1024 training and 256 validation rows, and the initial weights.
 
-**Why the epsilons are in the data**: the language currently has only the effectful
-`random::randn` that advances a global state, with no keyed random numbers.  Sampling inside the
-program would give the two runs different noise and the PyTorch comparison would be meaningless.
-Keyed random numbers add `random::key(seed)` / `split` / `permutation` (Philox, pure); after it lands the loop
-will split a key per step instead of reading the file.  The README and the report record this
-dependency.
+**Where the epsilons come from**: both sides draw them from the run's seed with the keyed
+generator of `random`.  `train.cml#main` draws the whole run before the loop as
+`normal::<f32><shape: [steps * batch, 2]>(fold_in(key(seed), 1))`, and a step reads its rows as
+the range slice `eps_all[step * batch..step * batch + batch]`.  Element `i` of the block is the
+scalar `normal` of `fold_in(fold_in(key(seed), 1), i)`: Philox4x32-10 with Box–Muller, a pure
+function of the seed and the position, so every back end draws the same numbers and no
+partition changes them.  `--arg seed` (default 7) is the noise seed, and `compare.py` passes the
+same profile seed to both sides.  The PyTorch counterpart reproduces those draws bit for bit with
+the same integer generator in `baseline/keyed_normal.py` (`normal_array`), so after `make_data.py`
+the two runs train on the same epsilons without a pre-generated file.
 
 ## Running
 
@@ -46,7 +50,7 @@ $env:CAMEL_HOME = "out\latest"
 $env:PATH = "$env:CAMEL_HOME\bin;$env:PATH"
 camel showcase/c6-vae/train.cml --arg data=showcase/c6-vae/artifacts/small `
     --arg steps=200 --arg batch=32 --arg lr=0.005 --arg log_every=20 --arg threads=1 `
-    std::macro std::nvm
+    --arg seed=7 std::macro std::nvm
 python showcase/c6-vae/compare.py --profile small
 python showcase/c6-vae/compare.py --profile standard   # writes RESULTS.md
 ```
@@ -55,25 +59,30 @@ python showcase/c6-vae/compare.py --profile standard   # writes RESULTS.md
 
 | metric | Camel | PyTorch | difference |
 |---|---|---|---|
-| initial validation loss | 7.212991182 | 7.212991089 | 1.3e-08 |
-| worst logged loss (step 800) | 2.647558995 | 2.647559404 | 1.5e-07 |
-| final validation loss | 1.996342750 | 1.996342555 | 9.8e-08 |
-| final reconstruction MSE | 0.213992766 | 0.213992611 | 7.2e-07 |
-| final KL | 1.782349985 | 1.782349944 | 4.1e-08 |
+| initial validation loss | 9.999570847 | 9.999571085 | 2.4e-08 |
+| first logged training loss (step 0) | 11.179568052 | 11.179568291 | 2.1e-08 |
+| worst logged loss (step 700) | 2.830340147 | 2.830340862 | 2.5e-07 |
+| final validation loss | 1.919612288 | 1.919611752 | 2.8e-07 |
+| final reconstruction MSE | 0.195143819 | 0.195143759 | 3.1e-07 |
+| final KL | 1.724468470 | 1.724467993 | 2.8e-07 |
 
-Training time 0.034 s vs 1.629 s, peak memory 18.7 MiB vs 274.8 MiB, compile 0.046 s.  The full
+Training time 0.433 s vs 1.827 s, peak memory 95.8 MiB vs 656.3 MiB, compile 1.147 s.  The full
 tables are in `RESULTS.md`.
 
 **On performance**: the model has 198 parameters, so PyTorch's per-step time is dominated by
-Python, autograd and optimizer overhead while Camel's loop runs in C++.  The 0.021 ratio says
-"framework overhead dominates on a tiny model"; it is **not** "the Camel kernels are 40x
+Python, autograd and optimizer overhead while Camel's loop runs in C++.  The 0.237 ratio says
+"framework overhead dominates on a tiny model"; it is **not** "the Camel kernels are 4x
 faster".  The C2 MLP (784→128→10) is the compute-dominated comparison, and there Camel is
-17–21% slower.  The memory ratio has the same caveat: the 274.8 MiB is mostly the PyTorch
+17–21% slower.  The memory ratio has the same caveat: the 656.3 MiB is mostly the PyTorch
 runtime.
 
 ## Tolerances
 
 - Initial loss: `1e-05` relative (only the order of the matrix products and bias adds differs).
+- The first training step's loss: `1e-05` relative.  Both sides start from the same weights and
+  draw the same epsilons, so that step differs only in the same ordering way; a different noise
+  draw on either side moves this row by orders of magnitude more, which is what makes the
+  agreement of the keyed draws part of the comparison rather than an assumption.
 - Every logged loss, the final loss and the reconstruction MSE: `1e-02` relative.  The measured
   differences are below 1e-6 because the model is small and both sides do the same Adam bias
   correction.
@@ -88,6 +97,7 @@ runtime.
 |---|---|---|
 | encoder | `relu(x @ ew1 + eb1)` then two heads | two `nn.Linear`s and a hidden layer |
 | sampling | `mu + exp(0.5 * logvar) * eps` | the same expression |
+| epsilons | `normal::<f32><shape: [steps * batch, 2]>(fold_in(key(seed), 1))` | the same draws by `baseline/keyed_normal.py` |
 | KL | `-0.5 * mean(sum(1 + logvar - mu² - exp(logvar), 1))` | the same expression |
 | update | `adam(m, gradient, opt, lr)`, optimizer state in the loop | `optimizer.step()` |
 | loop | `loop m, opt, step ... do sync { ... }` | `for step in range(...)` |
@@ -101,20 +111,27 @@ a gradient of the same type as `m`; the other parameters are data.  The example 
 
 ## Problems found
 
-- **No keyed random numbers**: worked around with a pre-generated epsilon file; keyed random numbers should
-  replace it.  This is not a pattern to copy, only the only way today to guarantee identical
-  noise on both sides.
-- **No checkpoint**: atomic replacement of `save_tree` is unlanded, and C2 already hit the
-  "directory exists" error.  C6 does not need a checkpoint, so it does not repeat the
-  workaround; saving VAE parameters waits for the atomic replacement to land.
+- **Keyed random numbers**: closed.  `random` has `key(seed)`, `fold_in` and the pure `normal`
+  draws, so both sides derive the epsilons from the seed and the pre-generated epsilon file is
+  gone from `make_data.py`.  The PyTorch counterpart carries the same integer generator
+  (`baseline/keyed_normal.py`); the first-step loss row checks that the two draws agree.
+- **Checkpoint**: closed as a gap.  `save_tree` atomically replaces a directory now (C2 uses it);
+  C6 does not need a checkpoint, so it writes none.
 - Sampling uses `exp(0.5 * logvar)` rather than a separate standard-deviation head, one tensor
   fewer; a spelling choice with no semantic effect.
 
 ## Tests
 
+`test/plans/feat/showcase_c6.plan.toml` (`tier = "fast"`) runs
+`compare.py --profile tiny --camel-only --backend <pass>` on the four back ends: 64 synthetic
+rows, 32 validation rows, two Adam steps, batch 16, one thread.  It pins the config, the initial
+validation loss, both step losses, the fall of the loss, the trained reading and the parameter
+count, so each back end shows the keyed draw and the training step in well under a second.
+
 `test/plans/perf/showcase_c6.plan.toml` (`tier = "milestone"`) runs `--profile small`: 1024 rows,
-200 steps, batch 32, about six seconds for the whole plan (mostly the two PyTorch imports).  It
-fails when a bound is exceeded.
+200 steps, batch 32, against the PyTorch counterpart; it fails when a bound is exceeded.  Its
+`standard` entry runs the 1000-step profile and is the one `RESULTS.md` records; it also fails
+when a bound is exceeded.
 
 ## Not committed
 

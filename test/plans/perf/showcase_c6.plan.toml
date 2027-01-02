@@ -3,15 +3,16 @@ order = 902
 tier = "milestone"
 tags = ["showcase", "slow", "c6", "vae", "autoencoder"]
 
-# The small configuration of showcase/c6-vae: four Gaussian clusters in the plane, a
-# 2-16-2 VAE, 200 Adam steps, and a fixed epsilon file shared by both implementations.  It
-# runs in seconds and fails when the losses disagree beyond the tolerances.  The data and the
-# report go under ${test_tmp}, this run's own scratch directory: a literal `tmp/...` is one
-# place two runs would write.
+# The slow layer of showcase/c6-vae: four Gaussian clusters in the plane, a 2-16-2 VAE, and the
+# same keyed epsilons drawn from the shared seed by both implementations.  `small` is the
+# 200-step configuration that runs in seconds; `standard` is the 1000-step configuration whose
+# agreement table `RESULTS.md` records.  Both fail when the losses disagree beyond the
+# tolerances.  The data and the report go under ${test_tmp}, this run's own scratch directory: a
+# literal `tmp/...` is one place two runs would write.
 
 [[tests]]
 name = "small"
-desc = "C6 small configuration: compare.py runs the Camel VAE and its PyTorch counterpart on the same data and epsilons and checks the initial loss, every logged training loss, the final validation loss and the reconstruction error; it exits non-zero when a bound is exceeded."
+desc = "C6 small configuration: compare.py runs the Camel VAE and its PyTorch counterpart on the same data and epsilons and checks the initial loss, the first training step's loss, every logged training loss, the final validation loss and the reconstruction error; it exits non-zero when a bound is exceeded."
 kind = "behavior"
 tool = "python"
 case = "../../../showcase/c6-vae/compare.py"
@@ -39,3 +40,16 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # referees of feat/modules/autodiff.plan.toml took -- and 1.65x the busiest reading seen.
 # The timeout below stays; it is only the liveness bound.
 timeout_ms = 120000
+
+[[tests]]
+name = "standard"
+desc = "C6 standard configuration: compare.py runs the 1000-step Camel VAE and its PyTorch counterpart on the same data and keyed epsilons and checks the initial loss, the first training step's loss, every logged training loss, the final validation loss and the reconstruction error; the same run writes the RESULTS.md agreement table.  It exits non-zero when a bound is exceeded."
+kind = "behavior"
+tool = "python"
+case = "../../../showcase/c6-vae/compare.py"
+args = ["${case}", "--profile", "standard", "--data", "${test_tmp}/c6-showcase-standard", "--results", "${test_tmp}/c6-showcase-standard/RESULTS.md"]
+skip_unless = ["${python}", "-c", "import numpy, torch, psutil"]
+expect_exit = 0
+expect_stdout_contains = ["c6 compare: PASS"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 180000
