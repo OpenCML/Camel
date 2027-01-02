@@ -822,3 +822,7 @@
 ## 2027-01-02T15:00+08:00 D-142① 分支收口：(A) kernel 归 exec-unify、p6 消费；1385 再催维持判定
 - **D-142①**：两种拼写（`GraphTransaction` 面 `pick` vs `branch_draft.h` 模板）收口——**留 transaction 面、加"先开后关"句柄**（beginBranch/addArm/setArmResult/finishBranch/discard，pick 保留），**kernel 增量由 exec-unify 落（additive、不碰 replace/handOff/closing），p6 一笔迁 5 处 include 用户 + 3 注释 + 删 `branch_draft.h`**；位置 **S3 开头独立一笔**；`beginBranch(existing)` 无调用则随句柄删；行为零变化、净行粗估 −150。p6 S2 末/S3 时点发 exec-unify 以便排期。
 - **1385 再次催（13.4h、落后 126）**：维持 13:07 四问判定——被 1491 挡着，不合并、不撤不删、留队；1491 第二笔落点后 stream 换底+解冲突+复取读数（D-161：1385 等 1491 第二笔）。
+
+## 2027-01-02T15:20+08:00 撤回 (A)：分支收口按 1511 回调口径（p6 纠）；1511 归 p6
+- **撤回本日 15:00 的 (A)**：与 1468 裁（defun→`pick`、**`pick` 去 `beginBranch`**；两段式 3 处不改→**1511 回调重写**+补迁+删 `branch_draft.h`；`branch_arms` 保留）相抵，作废；已直接发 exec-unify：**不写 kernel 句柄增量、不加 `beginBranch`**，1519 现有两笔照旧（1519②③ 碰 `graph_txn.*`）。
+- **1511 归 p6**：① S3 里 jvp 分支处理改 `GraphTransaction::pick` 回调、`branch_walk.h` 随 `reinterp_walk` 整删、`beginBranchesIn`/`branchOfPick` 随 S3 离开 jvp.cpp；② `rule_expand.cpp` 与 `transpose/walk.cpp`（`BranchScope`）两处也归 p6 改 pick 回调（两段式 3 处一人收口）；③ exec-unify 在 1519/1530 落完后一笔删 `branch_draft.h` + `draft.h`/`draft_regions.cpp`/`draft_session.cpp` 的 `note*Branch`/begun/finished/discarded 挂钩 + compile `draft_graph_builder.h` 三个转发器（`branch_arms` 不动），p6 交回"无 include 无用户"后它删、p6 复核。次序：S1→②→S2→[1519 落点]③→S3(含①)→2 两处→交回→exec-unify 删头挂钩→p6 复核。
