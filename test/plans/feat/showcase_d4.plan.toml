@@ -12,6 +12,51 @@ tags = ["feat", "showcase", "d4", "mcts", "search", "recursion"]
 #
 # `guard.*` are the refusals: an unreachable position, a position that is already over, and a
 # search with no playouts.  Each exits 1 with its own message and never prints a chosen move.
+#
+# The four 2000/5000-playout searches are the slow layer; the fast layer carries the three
+# refusals, the self-play curve and the 200-playout search `search.small`, which keeps the
+# win-in-one assertion in under a second per back end.
+
+[[tests]]
+name = "search.small"
+tier = "fast"
+build = ["release"]
+desc = "`XX.OO....` at 200 playouts: X takes the win (best=2), the child that wins is worth exactly 1.0 -- its position is over, so every playout through it is the game's result -- and no other move is worth 1.0."
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["${case}", "--arg", "seed=42", "--arg", "playouts=200", "--arg", "position=XX.OO....", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "d4 config seed=42 playouts=200 position=XX.OO.... to_move=1\nd4 search root_visits=200 nodes=46 children=5 best=2\nd4 child place=2 visits=146 score=146.000000 mean=1.000000\nd4 child place=5 visits=20 score=10.500000 mean=0.525000\nd4 child place=6 visits=14 score=5.000000 mean=0.357143\nd4 child place=7 visits=10 score=2.000000 mean=0.200000\nd4 child place=8 visits=10 score=2.000000 mean=0.200000\n"
+verify_script = """
+({ input, assert }) => {
+assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
+assert(input.normalized.stderr === '', `it must compile without a warning: ${input.normalized.stderr}`)
+const out = input.normalized.stdout
+const search = out.match(/d4 search root_visits=(\d+) nodes=(\d+) children=(\d+) best=(\d+)/)
+assert(search, 'no search line')
+assert(Number(search[1]) === 200, `the root must count every playout, got ${search[1]}`)
+assert(Number(search[3]) === 5, `X has five moves here, got ${search[3]}`)
+assert(Number(search[4]) === 2, `the winning place is 2, got ${search[4]}`)
+const children = new Map()
+for (const m of out.matchAll(/d4 child place=(\d+) visits=(\d+) score=([0-9.]+) mean=([0-9.]+)/g)) {
+  children.set(Number(m[1]), { visits: Number(m[2]), mean: Number(m[4]) })
+}
+assert(children.size === 5, `expected five expanded children, got ${children.size}`)
+const winner = children.get(2)
+assert(winner.mean === 1, `the winning move must be worth exactly 1, got ${winner.mean}`)
+assert(winner.visits > 120, `the search must spend most of its playouts on the win, got ${winner.visits}`)
+let visits = 0
+for (const [place, child] of children) {
+  visits += child.visits
+  if (place !== 2) assert(child.mean < 1, `place ${place} cannot be worth 1: ${child.mean}`)
+}
+assert(visits === 200, `every playout must pass through one child, got ${visits}`)
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
+name = "search.win"
 
 [defaults]
 kind = "behavior"
@@ -157,6 +202,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "guard.no_playouts"
+tier = "fast"
 build = ["release"]
 desc = "`--arg playouts=0` is the guard the example must not pass silently: the search examined nothing, so there is no move to report. The program prints `d4 no search` and exits 1 instead of naming the first place."
 args = ["${case}", "--arg", "seed=42", "--arg", "playouts=0", "--arg", "position=XX.OO....", "std::nvm"]
@@ -175,6 +221,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "guard.unreachable"
+tier = "fast"
 desc = "`XXXX.....` has more X than O, which no game of tic-tac-toe reaches. The program refuses it and exits 1 rather than searching a position that cannot happen."
 args = ["${case}", "--arg", "seed=42", "--arg", "playouts=100", "--arg", "position=XXXX.....", "std::nvm"]
 expect_exit = 1
@@ -191,6 +238,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "guard.finished"
+tier = "fast"
 desc = "`XXXOO....` is over: X has completed 0-1-2. There is no move to search for, and the program says which line won and exits 1."
 args = ["${case}", "--arg", "seed=42", "--arg", "playouts=100", "--arg", "position=XXXOO....", "std::nvm"]
 expect_exit = 1
@@ -211,6 +259,7 @@ timeout_ms = 60000
 # reading, and RESULTS.md's "Self-play" section is where a run's losses are recorded.
 [[tests]]
 name = "mcts.selfplay.curve"
+tier = "fast"
 desc = "Sixteen self-play games (scripted: a player takes a free place drawn from the game's key), ten Adam steps on the batch of them, and the results and the loss sequence printed as two lines."
 case = "../../../showcase/d4-mcts/selfplay.cml"
 args = ["${case}"]

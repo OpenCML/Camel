@@ -46,3 +46,8 @@ id = "C-1216-1496"
 do = "1409 后建图器自算效应/可换序四处→事实层：①资源可达/推断签名/足迹（effect_analysis.cpp 八函数）；②原子可达（graphReachesAtomic/settleAtomic）；③带资源流消费节点 order（builder_helpers.h）；④规则条件写诊断（builder_diagnostics.cpp 五函数+conditionCalleeBody）。"
 done = "清单每个函数一行（名/文件:行/等什么）；按清单删净旧算处、无第二处判断；点名四后端 + -Changed NEW 0；guards/AST/traces；R29/R30；树净/merge-tree。"
 after = ["C-1216-1409"]
+
+[[card]]
+id = "C-1216-1534"
+do = "缓存读回失败：① builder_cache:4355 失败只记日志置 built、余名不读→整单元丢记录、按源码重编、--trace 说明、调试断言；② builder_when:1355 取不到体不折叠→同上；③ 导入加载、读源各三合一份，只接 BuildAbortException/Diagnostic；删 adoptCatalogueImports；④ 同名序号改记录行自带声明序号直接取。"
+done = "四处改净；加例：弄坏一行记录，结果与冷编译逐字相同；导入加载/读源各合一份、不 catch(...)；无调用者删；④与 1494 新记录格式同落；同一件事一处/旧路删（R30）；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"

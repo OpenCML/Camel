@@ -226,3 +226,23 @@ after = ["C-1216-1451"]
 id = "C-1216-1527"
 do = "c3 train.stops_at_the_wall 记下 READING_REFUSAL jvp tensor:take 后 gotovm.cpp:1560 报空被调 SIGABRT。查拒绝结果在哪层丢（变换交回错误值/遍的失败/程序装载），在产生处停下、诊断+非零退出，四后端同停；不在 VM 判空。最小程序进现有拒绝类计划、先证修前红；旧钉改 expect_refusal。"
 done = "根因层与修法写清；最小程序入现有拒绝类计划、修前红；修后四后端诊断+非零退出；旧钉改 expect_refusal；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
+
+[[card]]
+id = "C-1216-1530"
+do = "replace 语句不交链位：replaceNode 只交值，eraseNode 把前后直连；defunctionalize:797、loop_to_each:1388。半小时证甲（defunctionalize 调用）乙（loop_to_each 后写），不红回哪段补次序；修在事务里一次：standsFor 替身由 replace 交链位/顺序边/同步边/完成引用、遍不补；两例进计划先证修前红。"
+done = "甲/乙先证（修前红或指出补次序处）；standsFor 替身的链位/顺序边/同步边/完成引用由 replace 一次交出、遍不补；其余 standsFor+replace 点查清；两例进现有计划四后端；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
+
+[[card]]
+id = "C-1216-1531"
+do = "① holdsAFunction:415/holdsADifferentiable:455 沿字段递归无已访集合、递归类型不停——合为带谓词遍历+已访集合，不加深度上限；递归枚举求 jvp 算对或点名拒；tangentSpaceOf 等同类函数列出。② jvp:7140 常下标读本函数造数组：核对数组后写过（fs[0]=g3 后 fs[0](x) 用 g3）与字段读；有写不走捷径；先写例、不红注明"
+done = "两处根因/修法写清；递归类型用例（算对或点名拒）、写入后常下标用例、结构体字段例四后端；沿字段递归函数清单；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
+
+[[card]]
+id = "C-1216-1535"
+do = "检查器与模块五条：① var s: f32[4] 在 loop 内赋值后 while 条件形状丢成 f32[]→循环状态取声明类型；② 本地模块查找漏导入方目录；③ matches<r>(d) 无标注类型是 never→返回 Match<rules>[] 由 with 实参算；④ Match<r> 加 root 字段；⑤ timed 收捕获 state 引用闭包被拒→调用资源=形参子句+实参资源。"
+done = "五条各改净、各一最小例先证红（loop 内赋值后 while 条件形状；本地模块不带 -I .；matches 不写标注类型；Match.root 可读且规则形参不能取 root/result；timed 收捕获 state 引用闭包）；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/merge-tree、D-86。"
+
+[[card]]
+id = "C-1216-1536"
+do = "变换四条：① vmap 拒带 with 形参函数→with 参数各行共享不带批；② vmap 对结构体/元组参数运行时拒→三结构节点由三图算子统一处理；③ reinterp<H> 不收用户规则集→export let rules 可用；④ 捕获结构体字段函数值的 split 只说 no rule→能定出照常求导、定不出变换处报错点字段与调用行。与 1448 S2/S3 对齐、不写第二份。"
+done = "四条各改净、各一最小例先证红（vmap 带 with 形参；vmap 结构体/元组参数三结构节点统一处理；reinterp 用户规则集；split 捕获结构体字段函数值在变换时定出或报错点名）；与 1448 S2/S3 先后对齐、不写第二份；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/merge-tree、D-86。"
