@@ -117,11 +117,6 @@ do = "branch_draft 收口：两段式 3 处（jvp beginBranchesIn、rule_expand�
 done = "无 branch_draft 用者、接口与挂钩删净；两段式按回调重写；点名四后端绿；src 净减；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1468"
-do = "defunctionalize 的 branch_draft 迁 graph-edit 事务：defun 改走 pick；并迁 pick 内部 beginBranch、连续 6 处、broken_boundary snapshotOf（迁得动才做，迁不动写明留 1511）；branch_arms 校验保留。"
-done = "defun 不读 branch_draft；已迁处清单+两段式 3 处留 1511 的说明；点名四后端绿；src 净减；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1469"
 do = "tiles/src 的 GraphDraftGroup 直用（实测 3 处/2 文件）迁 GraphBuildSession，同处 include 改 graph_session.h；tiles 旧 draft 面 ~30 站点另卡 1514（等 1439/1448、1511）。"
 done = "tiles/src 无 GraphDraftGroup 直用（3 处经 GraphBuildSession）；tiles 点名四后端绿；-Changed NEW 0；guards/AST/traces；R29/30；树净/底尖/merge-tree。"
@@ -130,3 +125,8 @@ done = "tiles/src 无 GraphDraftGroup 直用（3 处经 GraphBuildSession）；t
 id = "C-1216-1514"
 do = "tiles 旧 draft 面迁 graph-edit：RuntimeGraphDraftSession 13 行/7 文件、GraphDraft/NamedEdit/decode 24 行、include 8 行≈30 站点及 8 个动作去向；排 S/R/pullback 迁完（1439/1448、1511）后。"
 done = "tiles/src 无 RuntimeGraphDraftSession/GraphDraft/NamedEdit/decode 直用；旧 draft 面删净；tiles 点名四后端绿；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1468"
+do = "defunctionalize 的 branch_draft 迁 graph-edit 事务：defun 改走 pick；并迁 pick 内部 beginBranch、连续 6 处、broken_boundary snapshotOf（迁得动才做，迁不动写明留 1511）；branch_arms 校验保留。"
+done = "defun 不读 branch_draft；已迁处清单+两段式 3 处留 1511 的说明；点名四后端绿；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；行数账如实。"

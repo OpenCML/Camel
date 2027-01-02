@@ -1534,3 +1534,7 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 
 ## 2027-01-02T11:29+08:00 落点 C-1216-1509（ca6829b5db，卡待 443 后关）：倒 1485 落 `ca6829b5db`（p2 `7dca1f85e3`，6 文件 +15/−191）；named 231=228/0/3（6 timeout 214–655 ms 全绿；3 skip-by-build 归 1510 profile 复核）；-Changed 2698=2667/2/29（2 红=440 表旧红 block_identity/block_scheduler，NEW 0）。根因：`collectReachableClosurePrograms` 按程序去重而每闭包程序新环境表→递归闭包走不完（1503 泄漏同源）；重做 1510。
 
+
+## 2027-01-02T11:34+08:00 不做 C-1216-1503：D-0102-101 二：1485 预编译不回来，泄漏随 collectReachableClosurePrograms 那段代码一起没有；枝与量测证据保留作 1510 参考
+
+## 2027-01-02T11:35+08:00 关卡 C-1216-1509（ca6829b5db）：倒 1485 落 ca6829b5db（p2 7dca1f85e3）；named 6 timeout 214–655ms 全绿、3 例 slow+profile 归 1510；-Changed 2 红皆 440 表旧红；1503 随预编译不回来关闭
