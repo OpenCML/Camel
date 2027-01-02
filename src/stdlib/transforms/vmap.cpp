@@ -2520,7 +2520,7 @@ static VmapGraph buildVmapGraphInProgram(
         return VmapGraph{};
     }
     camel::runtime::GraphBuildSession session(context, rewritten.program.get());
-    const GraphId member = session.declare("vmap_of_" + std::string(function->name()), nullptr);
+    const GraphId member = session.declareDerived(*function, "vmap_of_", "", nullptr);
     WalkState state{context, session, os, {}, {}, {}, {}, family};
     VmapHost host(state);
     ReinterpWalk

@@ -8,6 +8,7 @@
 #include "camel/runtime/graph_session.h"
 
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/graph.h"
 
 namespace camel::runtime {
 
@@ -32,6 +33,20 @@ GraphId GraphBuildSession::declare(const std::string &name, camel::core::type::F
     // show one name (two overloads of a member, two inner functions of one name) are two graphs.
     // The identity a caller builds is the one this call handed it, never a lookup by the name.
     const GraphId id = group_->reserve(name, name, false);
+    group_->transaction(id).edit().setFuncType(type);
+    return id;
+}
+
+GraphId GraphBuildSession::declareDerived(
+    const GCGraph &source, std::string_view prefix, std::string_view suffix,
+    camel::core::type::FunctionType *type) {
+    // The name is built from the source's, so where the name comes from is the source's fact: a
+    // derived name stands to the source as the source's own name stands to the source
+    // (`graph.h#nameComesFromSource`). Both are settled here, where the name is made.
+    std::string name;
+    name.reserve(prefix.size() + source.name().size() + suffix.size());
+    name.append(prefix).append(source.name()).append(suffix);
+    const GraphId id = group_->reserve(name, name, source.nameComesFromSource());
     group_->transaction(id).edit().setFuncType(type);
     return id;
 }
