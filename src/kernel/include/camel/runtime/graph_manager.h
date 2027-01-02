@@ -133,11 +133,13 @@ class GCGraphManager {
     /// (`ProgramEnvTables::setEnvTables`, `programOfEnvTable`): two program versions can hold the
     /// same graph while only the value's own program carries the table it was made with, so that
     /// owner answers when it is facts-visible and holds the graph -- a published program, a closure
-    /// program, or the program a pass runs on while it runs. Only the graph-only answer is used
-    /// when the owner is not facts-visible or does not hold the graph. The graph-only answer is the
-    /// newest holder the manager indexed for that graph when the program became readable
-    /// (`publish`, `noteFactsProgram`), in the order the programs became readable; no list of
-    /// programs is walked for it. A graph the manager never indexed has no holder to name.
+    /// program, or the program a pass runs on while it runs. The row records the owner's
+    /// registration number, so a program the manager freed names none; the graph-only answer below
+    /// stands when the owner is not facts-visible, does not hold the graph, or is gone. The
+    /// graph-only answer is the newest holder the manager indexed for that graph when the program
+    /// became readable (`publish`, `noteFactsProgram`), in the order the programs became readable;
+    /// no list of programs is walked for it. A graph the manager never indexed has no holder to
+    /// name.
     const Program *
     programForFacts(const camel::graph::Graph &graph, const EnvTable *valueTable = nullptr) const;
     /// Visits every published program the manager holds, newest first, under one hold of the graph
@@ -199,12 +201,13 @@ class GCGraphManager {
     void traceAttachedTables(
         const Program *program, const camel::core::rtdata::Object::RefRelocator &relocate);
     /// The program that attached `tables` (`ProgramEnvTables::setEnvTables`), or nullptr when no
-    /// program did. A set belongs to one program; the returned program may have been freed since
-    /// the attach (the set outlives it), so a caller compares the pointer or asks the graph space
-    /// before reading it.
+    /// program the manager keeps did. A set belongs to one program; the row records the program's
+    /// registration number, so a program freed since the attach (the set outlives it) is not
+    /// returned, and the caller gets nullptr rather than whatever object now sits at its address.
     const Program *envTableSetOwner(const EnvTableSet *tables) const;
-    /// The program that attached the set `table` is in, or nullptr when no program did. The table
-    /// names no program of its own; the returned program may have been freed since the attach.
+    /// The program that attached the set `table` is in, or nullptr when no program the manager
+    /// keeps did. The table names no program of its own; the row records the program's
+    /// registration number, so a program freed since the attach is not returned.
     const Program *programOfEnvTable(const EnvTable *table) const;
 
     /// The graph-space roots this manager owns: every program it roots (the entry program, the
@@ -278,6 +281,15 @@ class GCGraphManager {
 
     mutable std::recursive_mutex mutex_;
     std::vector<Program *> programs_;
+    /// A program's registration number, given once when it enters `programs_` and never given
+    /// again. Rows that can outlive the program -- the environment-table owner rows and the
+    /// holder rows -- record the number, and a lookup through `programById_` finds the program
+    /// only while the manager still keeps it. A freed program's number leaves both maps at the
+    /// sweep that frees it, so a row that names it resolves to nothing, never to whatever object
+    /// now sits at its old address.
+    std::uint64_t nextProgramId_ = 1;
+    std::unordered_map<const Program *, std::uint64_t> programIdOf_;
+    std::unordered_map<std::uint64_t, const Program *> programById_;
     /// How many programs are marked facts-visible (`noteFactsProgram`): a pass registers its
     /// closure program and forgets it when the pass is over, so the count returns to what it was.
     size_t factsPrograms_ = 0;
@@ -304,15 +316,15 @@ class GCGraphManager {
     /// until the last one lets go.
     std::unordered_map<const Program *, uint32_t> rooted_;
     /// The environment tables and table sets a Program attached (noteEnvTableSet): the graph-space
-    /// sweep frees the ones nothing marks. The owner maps record which program attached each set
-    /// and table: a table names no program, and a value's table names the program it was made in
-    /// through this record (`programForFacts`). A row stays while the set or table is alive: a
-    /// freed program's row is no answer (`programForFacts` checks the space), and a row leaves
-    /// with the set or table the sweep frees.
+    /// sweep frees the ones nothing marks. The owner maps record the registration number of the
+    /// program that attached each set and table, not its address: a table names no program, and a
+    /// value's table names the program it was made in through this record (`programForFacts`). A
+    /// row stays while the set or table is alive; a number the manager no longer keeps a program
+    /// for is a program that is gone, never whatever object now sits at its old address.
     std::unordered_set<const EnvTableSet *> envTableSets_;
     std::unordered_set<const EnvTable *> envTables_;
-    std::unordered_map<const EnvTableSet *, const Program *> envTableSetOwners_;
-    std::unordered_map<const EnvTable *, const Program *> envTableOwners_;
+    std::unordered_map<const EnvTableSet *, std::uint64_t> envTableSetOwners_;
+    std::unordered_map<const EnvTable *, std::uint64_t> envTableOwners_;
     /// The table set and root table each program attached: what `Program::envTables` and
     /// `Program::rootTable` read (one-line forwards to these rows). The set and its tables are
     /// graph-space objects; while the program is rooted (it is in `programs_`) the manager marks
@@ -321,18 +333,24 @@ class GCGraphManager {
     mutable std::unordered_map<const Program *, const EnvTable *> envTableRootOfProgram_;
     /// Adds `program` to `queryable_` once; the caller holds `mutex_`.
     void publishLocked(const Program *program);
-    /// The graphs that became readable (published or facts-visible) and the programs that hold
-    /// them, oldest first: what a graph-only `programForFacts` asks instead of walking `programs_`.
-    /// A program enters it once when it becomes readable; an entry whose program was freed is
-    /// dropped from the row by the read that meets it, and a forgotten one is taken out. The
-    /// entry records that the program held the graph when it became readable, and a reader still
-    /// checks `holds` against the graph it was asked about. The rows are the manager's cache of
-    /// that order: a read keeps them, it does not change what the manager answers.
-    mutable std::unordered_map<const GCGraph *, std::vector<const Program *>> graphHolders_;
+    /// The graphs that became readable (published or facts-visible) and the registration numbers
+    /// of the programs that hold them, oldest first: what a graph-only `programForFacts` asks
+    /// instead of walking `programs_`. A program enters it once when it becomes readable; its
+    /// number is taken out when it is forgotten, and the sweep that frees it releases its number,
+    /// so an entry that still names it resolves to no program and the read skips it. The entry
+    /// records that the program held the graph when it became readable, and a reader still checks
+    /// `holds` against the graph it was asked about.
+    mutable std::unordered_map<const GCGraph *, std::vector<std::uint64_t>> graphHolders_;
     /// Records `program` as a holder of every graph it holds, once; the caller holds `mutex_`.
     void indexHoldersLocked(const Program *program);
     /// Takes `program` out of every holder row; the caller holds `mutex_`.
     void unindexHoldersLocked(const Program *program);
+    /// Gives `program` its registration number; the caller holds `mutex_` and put it in
+    /// `programs_`.
+    std::uint64_t registerProgramLocked(const Program *program);
+    /// The program the number names while the manager still keeps it, or nullptr; the caller
+    /// holds `mutex_`.
+    const Program *liveProgramLocked(std::uint64_t id) const;
     bool isRootedLocked(const Program *program) const;
     /// Frees an environment table set or table nothing marked: the destructor runs and the graph
     /// space gives the memory back.

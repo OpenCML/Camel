@@ -1616,16 +1616,10 @@ ContextRuntimeFacts::programOfEnvTable(const camel::runtime::EnvTable *valueTabl
     if (valueTable == nullptr || context_->runtimeGraphMgr_ == nullptr) {
         return nullptr;
     }
-    const camel::runtime::Program *owner =
-        context_->runtimeGraphMgr_->programOfEnvTable(valueTable);
-    // A table can outlive the program that attached it (a value is no longer a root of its
-    // program), and a caller of this reader is about to read the program: a freed one is no
-    // answer.
-    if (owner == nullptr ||
-        !camel::core::mm::graphSpace().isAllocated(const_cast<camel::runtime::Program *>(owner))) {
-        return nullptr;
-    }
-    return owner;
+    // The owner row records the registration number of the program that attached the table's set,
+    // and the manager answers it only while that program is alive: a freed owner (a table can
+    // outlive the program that attached it) resolves to none, and no address is judged here.
+    return context_->runtimeGraphMgr_->programOfEnvTable(valueTable);
 }
 
 camel::runtime::ClosureProgramCache &Context::closureProgramCache() {
