@@ -1624,7 +1624,7 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - 批 43 落 `9afee603b6`：1517、1498、1531（三新例 moved +3）；1531 落地后 grad-slow 接 1529③（先报落地方式）。
 - p6 1448 **S1 已提交 `aa804ea539`**（底 a50077c0b7，5 文件 transforms +101/−124；`-Changed -Tier all -Backends all` run 20270102_150701_39760_frth 在跑，25 计划/1631 格，~20 min）；② 已备好（loop_to_each 整弃 + round_copy 位图 + vmap calleeToLift 顺序）；交回→seat-1 批 44。
 
-## 2027-01-02T16:45+08:00 1546/1547 开卡（fact-query 1537 新挡点）；批 44 起；1513 复量
+## 2027-01-02T16:45+08:00 1546/1547 开卡后转 language（defects 名额满）；批 44 起；1513 复量
 - **C-1216-1546**：未知步数循环（odeint `->last_or`）反向对模型参数 theta 的梯度四后端恒 0（标量 k 梯度正常 ~1e-8）；固定形状 Theta 探针 loss 3.670560 两百轮不变；最小例入计划先证红；修或按名拒。
 - **C-1216-1547**：固定形状结构体 Theta 下 `optim.update<Theta,Theta>` 报 ReturnNeedsConversion（optim.cml:162，6 字段丢形状）；字段改 `f64[...]` 才跑；不丢形状。
 - **批 44 起（15:18）**：②-1 `8e71dce122` + 1513 `e473a49313`（对 `372feb69a9` merge-tree rc0）；②-1 读数 `-Changed` 77→65 计划 11068=10991/9/48、9 红全 443 表、NEW 0、AST 0；1513 a500 上 5 计划 121/121 + selfchecks 2/2；**1513 已在 372 复读（按规则 16 新底再点名）**。
