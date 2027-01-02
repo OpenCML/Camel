@@ -713,3 +713,8 @@
 ## 2027-01-02T22:22+08:00 关卡 C-1216-1573（28ce4e02f7）：14 目录搬完：112 项全落位（98 单文件+14 目录）、MOVED=14/FAIL=0/SKIP=0、59,408 条目、2,241,892 KB；搬后真散列 md5 ee1a1b2db1b170da60981e0cdf094f53；A 58 包 1 link+57 regular；cold 112=112 link；fetch 取回正常、探针已清；1577 缺陷注明（搬前清单空散列、不作搬前核对）。
 
 ## 2027-01-02T22:22+08:00 关卡 C-1216-1572（28ce4e02f7）：只读三清单页交 DM（/tmp 46.28 GB、旧 home 84.1 GB、worktrees 25.47 GB、仅存一份读数 17 MB、测试泄漏 31.77 GB 中 7 处无 rmSync）；只读、不搬不删；页 D:\Temp\lane-tools-clean\1572-tmp-home-worktrees.md。
+
+## 2027-01-02T22:31+08:00 1585 交回（快车道）；1578 起；1572/1573 已关
+- **1585**（tools-cleanup）：枝 `lane/C-1216-1585-hc-manifest-hash` @ `eaeb026c59`（底 R；只 `scripts/host-cleanup-list.sh` +41/−5）：`hc_manifest` 目录 F 循环 `sha256sum -- ""`→`"/"`（cwd 在 parent）；自测 24a–f（目录内 64 hex、同大小异内容 `hc_signature` 不同、`HOST_CLEANUP_LIST_TEST_CORRUPT_SAME_SIZE=1` 下 `--move` rc=1 且不留最终副本）；宿主自测 191/0；规则 10 最小运行 exit 0（host cold-data entry，`57 paths…nothing moved`）；merge-tree rc0。**走快车道、不捆 54**（seat-1 合，落点后关）。
+- **1578** 起（`lane/C-1216-1578-size-sidecar`，基 1585 落点）。
+- 1572/1573 已以 R `28ce4e02f7` 关；`/tmp`、旧 home、旧工作树**先都不动**（决策者看过只读页，等他问）。
