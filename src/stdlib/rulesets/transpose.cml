@@ -761,274 +761,72 @@ export rule subtract_stated_t::<T, X, W, AX, AW>(x: X, w: W, ax: AX, aw: AW) { s
 // the way that forward rule is -- the key `tensor:matmul` needs no exception in `ruleKeyExceptions()`
 // because the name derives it.
 //
-// **Every shape `matmul` takes is served, and the shapes are told apart by the cotangent helpers.** A
-// vector operand is not the matrix shape with a smaller extent: the product reads a rank-one operand
+// **Every shape `matmul` takes is served, and the two cotangent helpers are written for every rank.**
+// A vector operand is not the matrix shape with a smaller extent: the product reads a rank-one operand
 // as a row or a column and drops that axis from the answer (`lib/tensor/kernels/gemm.cpp#planMatmul`),
-// so the cotangent that comes back is a rank-one value where the operand is rank one, and the cotangent
-// that goes to the *other* operand is an outer product the matmul cannot write -- the product of a
-// rank-one value with a rank-one value is a number. That outer product is a **spread**, so it is
-// `broadcast_like`'s, and it is written in the two lane orderings the shapes allow:
+// so the cotangent that goes to the *other* operand is an outer product the matmul cannot write --
+// the product of a rank-one value with a rank-one value is a number. That outer product is a
+// **spread**, so it is `broadcast_like`'s, and it is written in the lane orderings the shapes allow:
 //
-//   * `a` a vector (k), `b` a matrix (k, n): the cotangent of the answer (n) spreads along `b`'s last
-//     axis, and `a` runs down its first -- `broadcast_like(ct, b)` has `ct[j]` at `[i][j]`, and
-//     `broadcast_like(a, bᵀ)` turned round has `a[i]` there, so their product is the (k, n) outer
-//     product `a ⊗ ct` that goes back to `b`. A spread lines a vector up with the *last* axis, which
-//     is why `a` is spread into `bᵀ` and turned round. The shape is `b`'s own, read from a known
+//   * `a` a vector (k), `b` a matrix (..., k, n): the cotangent of the answer (..., n) spreads along
+//     `b`'s last axis and `a` runs down the axis before it -- `broadcast_like(unsqueeze<rank_b - 2>(ct),
+//     b)` has `ct[...][j]` at `[...][i][j]`, and `transpose(broadcast_like(a,
+//     permute<swap_last_two_axes(rank_b)>(b)))` has `a[i]` there, so their product is the (..., k, n)
+//     outer product `a ⊗ ct` that goes back to `b`. A spread lines a vector up with the *last* axis,
+//     which is why `a` is spread into `bᵀ` and turned round. The shape is `b`'s own, read from a known
 //     operand; no extent is reconstructed.
-//   * `a` a matrix (m, k), `b` a vector (k): the cotangent of the answer (m) runs down `a`'s first
-//     axis and `b` along its last -- `broadcast_like(ct, aᵀ)` turned round has `ct[i]` at `[i][j]`
-//     and `broadcast_like(b, a)` has `b[j]` there, so their product is `ct ⊗ b`.
+//   * `a` a matrix (..., m, k), `b` a vector (k): the cotangent of the answer (..., m) runs down `a`'s
+//     first matrix axis and `b` along its last -- `broadcast_like(unsqueeze<rank_a - 1>(ct), a)` has
+//     `ct[...][i]` at `[...][i][j]` and `broadcast_like(b, a)` has `b[j]` there, so their product is
+//     `ct ⊗ b`.
 //
-// The spread is a different operator and not a direction of `sum_to`: a reduction
-// removes leading axes from a target that is a suffix of its operand's shape, and `sum_to` refuses a
-// target longer than its operand by name (`lib/tensor/tensor.cml#sum_to`). Using it for the spread was
-// the wrong operator, and the two rules read better apart: the reduction names extents, the spread
-// names the value whose lanes are wanted.
+// The spread is a different operator and not a direction of `sum_to`: a reduction removes leading
+// axes from a target that is a suffix of its operand's shape, and `sum_to` refuses a target longer
+// than its operand by name (`lib/tensor/tensor.cml#sum_to`).
 //
-// Both are the same law `matmul` states, read at the rank the operands have; nothing here reads a
-// linear operand's value or asks for a count. What the matrix form needs is the reduction
-// `sum_to(matmul(ct, bᵀ), shape(a))`: the identity when the shapes agree, and the sum over a batch
-// axis the day an operand carries one -- the reduction half of this law, written where it belongs
-// rather than left to the day a batch appears.
+// The matrix part needs no rank dispatch at all, because `matmul` itself is defined over any number
+// of batch axes: the last two axes are the matrix axes, every earlier axis is a batch axis the two
+// operands broadcast over, and a rank-one operand is the row or the column above. So for two operands
+// of rank two or more the answers are, whatever their ranks:
 //
-// **The rank dispatch lives in the helpers, because a ruleset files one rule per operator and arity.**
-// A second `matmul(a, b)` rule is refused by name (`SemanticDiag::DuplicateRuleForOperator`, 0x03000205:
-// the transform would otherwise choose between them by the order they are written in), and a pattern
-// cannot name a set of ranks. The head of the instance is type variables for a second reason: the walk
-// hands a rule one type per value it can see -- the cotangent's element type, then each operand's own
-// type (`ruleCotangent`, `lib/transforms/transpose/walk.cpp`) -- so a head that wrote `T[?, k], T[k, ?]`
-// would state *one* shape and be instantiated for all three numbers anyway. `mul_tensor_t` above is
-// `<T, X, W>` for the same reason. The shapes are therefore stated by the two cotangent helpers,
-// overloaded on the operands' ranks.
+//     sum_to(matmul(ct, permute(b, swap_last_two_axes(rank_b))), shape(a))
+//     sum_to(matmul(permute(a, swap_last_two_axes(rank_a)), ct), shape(b))
 //
-// What a helper must not do is build a shape: every one of them ends by naming the extents of the
-// *known* operand -- `sum_to(..., shape(a))` or `sum_to(..., shape(b))` -- so the extents are
-// computed from a value the cut already carries and a shape is never reconstructed from a count
-// (design principles 7.4: a shape may be taken from an operand, never
-// read off the linear operand). `shape(x)` is the extents of a runtime value, which is the layer
-// the extents belong to; the operator that reduces reads the list and never
-// the operand's type. `sum_to` is also where the reduction half of this law lives: for two matrices
-// the call is the identity, and it becomes the sum over a batch axis the day an operand has one.
+// One permutation, one product and one reduction; rank two, three and above are the same expression.
+// `sum_to` folds back the batch axes the answered operand does not have (the broadcast axes are
+// leading axes of the answer's batch, and `shape(a)` is a suffix of it), and for two matrices the
+// call is the identity -- the reduction half of this law is written where it belongs, not left to the
+// day a batch appears. `test/cases/compile/transforms/matmul_transpose_rank_three.cml` is the batched
+// shape the law answers (`q @ transpose(k)`), read against finite differences.
 //
-// **What is outside the law stops in the helpers, and the walk has a word for it.** Rank three and
-// above, and the vector-vector product whose answer is a number, have no overload; the law is chosen,
-// its own body has nothing for these operands, and the walk refuses that by name -- the law, the
-// operator and the ranks:
+// **The rank is read from the operands' values, because a ruleset files one rule per operator and
+// arity.** A second `matmul(a, b)` rule is refused by name (`SemanticDiag::DuplicateRuleForOperator`,
+// 0x03000205: the transform would otherwise choose between them by the order they are written in), and
+// a pattern cannot name a set of ranks. The head of the instance is type variables for a second
+// reason: the walk hands a rule one type per value it can see -- the cotangent's element type, then
+// each operand's own type (`ruleCotangent`, `lib/transforms/transpose/walk.cpp`) -- so a head that
+// wrote `T[?, k], T[k, ?]` would state *one* shape and be instantiated for all three numbers anyway.
+// `mul_tensor_t` above is `<T, X, W>` for the same reason. The two helpers therefore take the
+// operands' types whole and read their ranks from the values (`len(shape(...))`); the one thing they
+// tell apart is a vector from a matrix, because a rank-one operand has no two trailing matrix axes and
+// `matmul` reads it as a row or a column. The answer is an open `T[...]` and the law casts it to the
+// answered operand's own type (`as A` / `as B`).
 //
-//     skip=rule-ranks uri=tensor:matmul rule=matmul_t node=6 position=0 ranks=(3, 2) operands=2
-//     reason=No matching function found for argument types: <> (float[...], float[3, 2, 2], float[2, 2]).
+// What a helper must not do is build a shape: every answer ends by naming the extents of the
+// *known* operand -- `sum_to(..., shape(a))` / `sum_to(..., shape(b))` in the plain pair, `sa` / `sb`
+// in the stated pair -- so the extents are computed from a value the cut already carries and a shape
+// is never reconstructed from a count (design principles 7.4: a shape may be taken from an operand,
+// never read off the linear operand). `shape(x)` is the extents of a runtime value, which is the
+// layer the extents belong to; the operator that reduces reads the list and never the operand's
+// type.
 //
-// `rule-ranks` is not `rule-shape`, and the two must not be merged: `rule-shape` means the law's
-// *pattern* rejected the operand types and nothing was built, which is where a reading stands when
-// the law names its ranks in the pattern. A reader fixes those two differently -- widen the
-// pattern, or write the missing shape's law -- so they are two words; both sentences below are
-// pinned by
-// `test/cases/compile/transforms/matmul_transpose_rank_three.cml`, and the day a batch axis is served
-// that case fails and names what replaced them.
-//
-// The two matrices are also what makes the law checkable: the model it was written for multiplies a
-// batch by a weight, both two-dimensional (`test/cases/compile/transforms/matmul_transpose_law.cml`),
-// and the vector lanes are read in `matmul_transpose_vector_lhs.cml` and
-// `matmul_transpose_vector_rhs.cml`.
-
-/// The cotangent of the left operand, both operands matrices: `ct · bᵀ`, reduced to `a`'s extents.
-func ct_of_a::<T>(ct: T[...], a: T[?, ?], b: T[?, ?]) => T[?, ?]
-    when is_float::<T>() {
-    return sum_to(matmul(ct, transpose(b)), shape(a)) as T[?, ?]
-}
-
-/// The cotangent of the left operand when it is a row: `ct · bᵀ` is already its own shape.
-func ct_of_a::<T>(ct: T[...], a: T[?], b: T[?, ?]) => T[?] when is_float::<T>() {
-    return sum_to(matmul(ct, transpose(b)), shape(a)) as T[?]
-}
-
-/// The cotangent of the left operand when the right one is a column: the outer product `ct ⊗ b`,
-/// with `ct` spread down `a`'s rows (into `aᵀ` and turned round) and `b` along its columns.
-func ct_of_a::<T>(ct: T[...], a: T[?, ?], b: T[?]) => T[?, ?]
-    when is_float::<T>() {
-    return transpose(broadcast_like(ct, transpose(a))) * broadcast_like(b, a)
-}
-
-/// The cotangent of the right operand, both matrices: `aᵀ · ct`, reduced to `b`'s extents.
-func ct_of_b::<T>(ct: T[...], a: T[?, ?], b: T[?, ?]) => T[?, ?]
-    when is_float::<T>() {
-    return sum_to(matmul(transpose(a), ct), shape(b)) as T[?, ?]
-}
-
-/// The cotangent of the right operand when the left one is a row: the outer product `a ⊗ ct`, with
-/// `ct` spread along `b`'s columns and `a` spread into `bᵀ` and turned round to run down its rows.
-func ct_of_b::<T>(ct: T[...], a: T[?], b: T[?, ?]) => T[?, ?]
-    when is_float::<T>() {
-    return sum_to(
-        broadcast_like(ct, b) * transpose(broadcast_like(a, transpose(b))),
-        shape(b)
-    ) as T[?, ?]
-}
-
-/// The cotangent of the right operand when it is a column: `aᵀ · ct` is already its own shape.
-func ct_of_b::<T>(ct: T[...], a: T[?, ?], b: T[?]) => T[?] when is_float::<T>() {
-    return sum_to(matmul(transpose(a), ct), shape(b)) as T[?]
-}
-
-/// `bool` for an array type that states its rank, `int` for one that does not: only the answer's
-/// being one type or the other is read (`has_open_rank`).
-type RankStatement<A> = match type A {
-    case E[...Dims] => bool
-    case E[...] => int
-}
-
-/// True when `A` is an array type that states no rank, `float[...]`. A type that states a rank --
-/// `float[]` (a rank, no length) as much as `float[3, 2]` -- is not one.
-func has_open_rank::<A>() => bool {
-    return is_same::<RankStatement<A>, int>()
-}
-
-/// **A left operand whose type states no rank** -- the answer of an earlier product, `float[...]` --
-/// has no rank for the helpers above to be chosen by, and the two laws below read it from the value
-/// (`shape`). The condition is exactly the open rank (`has_open_rank`), so a product whose operand states a rank of its
-/// own that no helper takes (three, a batch axis) is still refused by name and not read as open.
-///
-/// The cotangent of the left operand against a matrix `b`: `ct · bᵀ` is already `a`'s own shape at
-/// either rank `a` can have, a row or a matrix.
-func ct_of_a::<T, A>(ct: T[...], a: A, b: T[?, ?]) => T[...]
-    when is_float::<T>() && has_open_rank::<A>() {
-    return sum_to(matmul(ct, transpose(b)), shape(a)) as T[...]
-}
-
-/// The cotangent of the right operand, a matrix, against a left operand of open rank.
-func ct_of_b::<T, A>(ct: T[...], a: A, b: T[?, ?]) => T[?, ?]
-    when is_float::<T>() && has_open_rank::<A>() {
-    return ct_of_b_stated(ct, a, b, shape(b)) as T[?, ?]
-}
-
-// ---- the same answers, with the extents handed over instead of computed ----
-//
-// `matmul_stated_t` below answers a node whose two operands' shapes are ports (`sa`, `sb`) rather
-// than values in the cut: `lib/rulesets/jvp.cml#jvp_matmul` states `shape(a)` and `shape(b)` in
-// the linear call, where both operands are values. So each helper here is its `ct_of_a` / `ct_of_b`
-// counterpart with `shape(a)` replaced by `sa` -- and that is the whole difference, which is why the
-// helpers are written out rather than folded into the ones above: what changes is where the list comes
-// from, and the reduction itself is the same reduction. Both spellings pass a list into `sum_to`,
-// which is the one signature (`lib/tensor/tensor.cml#sum_to`): one operator, one spelling of the call.
-//
-// **What they still need of the answered operand is its rank, and what they may not ask the
-// caller for is its value.** The rank picks the helper (`matmul` reads a row operand as a row and
-// contracts its extent against the matrix's first axis), and the walk never holds a value for the
-// position it is answering (`buildTransposeMember`: the transposition is handed the cotangent and the
-// *other* operand). The plain helpers above therefore reach `float[]` and stop: `ct_of_a(ct, a, b)`
-// names `a`, the expansion asks for a value behind it, the type states no extents, and the walk builds
-// no zero array to stand in for it (`lib/transforms/transpose/walk.cpp#buildTransposeMember`), so the step is refused by name.
-// The two vector cases of `test/plans/feat/showcase_s2.plan.toml` show it:
-//
-//     skip=parameter-shape uri=tensor:matmul_stated node=11 position=0 param=0 param-type=float[]
-//
-// So the law builds the carrier itself, from the list, and hands it over in the answered operand's
-// place -- with the extents taken from `sa` / `sb` instead of from the type.
-//
-// **The carrier is not where the length comes from; `sa` is, and it goes straight into `sum_to`.**
-// The reduction reads `at`, and here that is `sa`: the known argument of the linear
-// call, written by the forward half (`matmul_stated(da, b, shape(a), shape(b))`) where `a` is a
-// value, and carried to the backward half as a port. The carrier's extents agree with it -- `sa`
-// *is* `shape(a)` -- but nothing reads the length off the carrier or off the type; what the carrier
-// is read for is the **rank**, which is the part of the declaration the type does state. The cast
-// keeps that rank: `float[]` says rank one and no extent, and `float[3, 2, 2]` still matches no
-// helper, so a batched product is refused exactly as before (`skip=rule-ranks`). Where an answer is
-// a spread instead of a reduction, the carrier's extents are the lanes it spreads into and
-// `broadcast_like` reads them -- the same value, read for its shape, in the one operator that owns
-// that direction.
-//
-// The alternative -- dropping the answered operand from the helpers and dispatching on the cotangent's
-// rank -- does not exist: the law's closure types the cotangent `T[...]`, so a helper
-// over `float[?]` / `float[?, ?]` never takes it (`No matching function found for argument
-// types: <> (float[...], ...)`).
-//
-// The law's domain is unchanged: `mul_stated_t` and `matmul_stated_t` answer a product reached
-// through a forward rule that states `shape(...)` in the half where both operands are values
-// (`lib/rulesets/jvp.cml#jvp_mul_tensor`, `#jvp_matmul`, `#jvp_linear`,
-// `#jvp_erf` and `#jvp_erfc` too). A product whose forward rule writes the bare operator still meets
-// `mul_tensor_t` / `matmul_t`, and those compute the lists from the operands' values where the walk
-// holds them.
-//
-// Twelve helpers, one family: `T` is the element type of every array here, and the guard
-// `is_float::<T>()` is what the helpers above and the ones below both say. They were written for
-// `float[...]` and `float[?, ?]` outright, so a product over `f32` arrays had no law to reach -- the
-// case study's tensors are `f32` -- and the walk reported it as a shape the law does not take. The
-// cotangent of a product has the element type of its operands (`Tangent<f32[...]>` is `f32[...]`),
-// so one type parameter per helper covers every float width and a second set is not owed.
-
-/// Both operands matrices: `ct · bᵀ`, reduced to `sa`.
-func ct_of_a_stated::<T>(
-    ct: T[...],
-    a: T[?, ?],
-    b: T[?, ?],
-    sa: int[]
-) => T[?, ?]
-    when is_float::<T>() {
-    return sum_to(matmul(ct, transpose(b)), sa) as T[?, ?]
-}
-
-/// The left operand a row: `ct · bᵀ` is already its own shape, and `sa` is that shape.
-func ct_of_a_stated::<T>(ct: T[...], a: T[?], b: T[?, ?], sa: int[]) => T[?]
-    when is_float::<T>() {
-    return sum_to(matmul(ct, transpose(b)), sa) as T[?]
-}
-
-/// The right operand a column: the outer product `ct ⊗ b`, spread into `a`'s lanes (the carrier's
-/// extents are `sa`, so this is the spread into `sa`).
-func ct_of_a_stated::<T>(ct: T[...], a: T[?, ?], b: T[?], sa: int[]) => T[?, ?]
-    when is_float::<T>() {
-    return transpose(broadcast_like(ct, transpose(a))) * broadcast_like(b, a)
-}
-
-/// Both operands matrices: `aᵀ · ct`, reduced to `sb`.
-func ct_of_b_stated::<T>(
-    ct: T[...],
-    a: T[?, ?],
-    b: T[?, ?],
-    sb: int[]
-) => T[?, ?]
-    when is_float::<T>() {
-    return sum_to(matmul(transpose(a), ct), sb) as T[?, ?]
-}
-
-/// The left operand a row: the outer product `a ⊗ ct` (see `ct_of_b`), then reduced to `sb`. `b` here is the carrier, so `transpose(b)`'s lanes are `b`'s own extents.
-func ct_of_b_stated::<T>(ct: T[...], a: T[?], b: T[?, ?], sb: int[]) => T[?, ?]
-    when is_float::<T>() {
-    return sum_to(
-        broadcast_like(ct, b) * transpose(broadcast_like(a, transpose(b))),
-        sb
-    ) as T[?, ?]
-}
-
-/// The right operand a column: `aᵀ · ct` is already its own shape, and `sb` is that shape.
-func ct_of_b_stated::<T>(ct: T[...], a: T[?, ?], b: T[?], sb: int[]) => T[?]
-    when is_float::<T>() {
-    return sum_to(matmul(transpose(a), ct), sb) as T[?]
-}
-
-/// **A product some operand of which states no rank** -- an earlier product's answer, `float[...]` -- has
-/// no rank for the helpers above to be chosen by, so the two helpers below read each rank from a
-/// value the law holds: the answered operand's from its shape list (`sa` / `sb`, the extents the
-/// forward half stated), the other operand's from the value itself (`shape`), which the walk holds
-/// when it answers the opposite position. The condition is that some operand states no rank
-/// (`has_open_rank`), so a product whose operands both state a rank no helper takes (three, a batch
-/// axis) is still refused by name and not read as open; a rank the lists carry that none of the
-/// branches serves faults here instead of being read as a matrix.
-///
-/// The permutation that brings the last axis to the front and keeps the others in order: the
-/// layout a vector laid along the last axis of a batched operand is broadcast in.
-func last_axis_first(rank: int) => int[] {
-    return range(0, rank, 1)->map<func (i: int) => int {
-        if i == 0 then rank - 1 else i - 1
-    }>
-}
-
-/// The inverse of `last_axis_first`: the first axis goes last.
-func first_axis_last(rank: int) => int[] {
-    return range(0, rank, 1)->map<func (i: int) => int {
-        if i == rank - 1 then 0 else i + 1
-    }>
-}
+// **The stated pair is the same two answers with the extents handed over**, not a second arithmetic:
+// what changes is where the list comes from. `matmul_stated` is the linear call the forward rule
+// writes (`lib/rulesets/jvp.cml#jvp_matmul`), where `shape(a)` and `shape(b)` are values the cut
+// carries to the backward half as ports; the walk holds the *other* operand's value either way, and
+// the answered position's extents are its list alone -- no zero carrier is built for it, because the
+// rank is `len(sa)` and not a helper overload. `sa` / `sb` go straight into `sum_to`, and the law
+// casts each answer to the operand's own type.
 
 /// The permutation that exchanges the last two axes and leaves every earlier one where it is: the
 /// transposition a product with batch axes applies, the same exchange at each batch index.
@@ -1037,77 +835,111 @@ func swap_last_two_axes(rank: int) => int[] {
         if i == rank - 2 then rank - 1 else if i == rank - 1 then rank - 2 else i
     }>
 }
-/// The cotangent of the left operand: `ct · bᵀ` reduced to `sa` when `a` is a row or a matrix and
-/// `b` a matrix, the outer product `ct ⊗ b` when `a` is a matrix and `b` a column.
-func ct_of_a_stated::<T, A, B>(ct: T[...], a: A, b: B, sa: int[]) => T[...]
-    when is_float::<T>() && (has_open_rank::<A>() || has_open_rank::<B>()) {
-    let rank_a = len(sa)
+
+/// The cotangent of the left operand: `ct · bᵀ` reduced to `a`'s extents, at every rank. The shapes
+/// are the ones the comment above writes: one product and one spread, told apart by whether an
+/// operand is a vector.
+func ct_of_a::<T, A, B>(ct: T[...], a: A, b: B) => T[...] when is_float::<T>() {
+    let rank_a = len(shape(a))
     let rank_b = len(shape(b))
-    return if (rank_a == 1 || rank_a == 2) && rank_b == 2 then
-        sum_to(matmul(ct, transpose(b)), sa) as T[...]
-    else if rank_a == 2 && rank_b == 1 then
-        transpose(broadcast_like(ct, transpose(a))) * broadcast_like(b, a) as T[...]
-    else if rank_a >= 3 && rank_b == rank_a then
-        sum_to(matmul(ct, permute<swap_last_two_axes(rank_a)>(b)), sa) as T[...]
-    else if rank_a >= 3 && rank_b == 2 then
-        sum_to(matmul(ct, transpose(b)), sa) as T[...]
-    else if rank_a == 1 && rank_b == 1 then
-        broadcast_like(ct, b) * b as T[...]
-    else if rank_a >= 3 && rank_b == 1 then
-        permute<first_axis_last(rank_a)>(broadcast_like(ct, permute<last_axis_first(rank_a)>(a))) * broadcast_like(b, a) as T[...]
+    return if rank_a == 1 && rank_b == 1 then
+        (broadcast_like(ct, b) * b) as T[...]
+    else if rank_b == 1 then
+        sum_to(matmul(unsqueeze<rank_a - 1>(ct), unsqueeze<0>(b)), shape(a)) as T[...]
+    else if rank_a == 1 then
+        sum_to(
+            matmul(unsqueeze<rank_b - 2>(ct), permute<swap_last_two_axes(rank_b)>(b)),
+            shape(a)
+        ) as T[...]
     else
-        fail('InvalidArgument', 'the transpose of a product with a batch axis is not written')
+        sum_to(matmul(ct, permute<swap_last_two_axes(rank_b)>(b)), shape(a)) as T[...]
 }
 
-/// The cotangent of the right operand: for a row `a` the outer product `a ⊗ ct` (`ct` along `b`'s
-/// columns, `a` down its rows), and `aᵀ · ct` for a matrix `a`, both reduced to `sb`.
-func ct_of_b_stated::<T, A, B>(ct: T[...], a: A, b: B, sb: int[]) => T[...]
-    when is_float::<T>() && (has_open_rank::<A>() || has_open_rank::<B>()) {
+/// The cotangent of the right operand: `aᵀ · ct` reduced to `b`'s extents for a matrix `a`, and the
+/// outer product `a ⊗ ct` for a vector `a`, at every rank.
+func ct_of_b::<T, A, B>(ct: T[...], a: A, b: B) => T[...] when is_float::<T>() {
+    let rank_a = len(shape(a))
+    let rank_b = len(shape(b))
+    return if rank_a == 1 && rank_b == 1 then
+        (broadcast_like(ct, a) * a) as T[...]
+    else if rank_b == 1 then
+        sum_to((broadcast_like(unsqueeze<rank_a - 1>(ct), a) * a) as T[...], shape(b))
+    else if rank_a == 1 then
+        sum_to(
+            (broadcast_like(unsqueeze<rank_b - 2>(ct), b)
+                * transpose(broadcast_like(a, permute<swap_last_two_axes(rank_b)>(b)))) as T[...],
+            shape(b)
+        )
+    else
+        sum_to(matmul(permute<swap_last_two_axes(rank_a)>(a), ct), shape(b)) as T[...]
+}
+
+/// The cotangent of the left operand when the extents are handed over: `ct · bᵀ` reduced to `sa`,
+/// with `b` the operand the walk holds and `sa` the answered operand's own list.
+func ct_of_a_stated::<T, B>(ct: T[...], b: B, sa: int[]) => T[...] when is_float::<T>() {
+    let rank_a = len(sa)
+    let rank_b = len(shape(b))
+    return if rank_a == 1 && rank_b == 1 then
+        (broadcast_like(ct, b) * b) as T[...]
+    else if rank_b == 1 then
+        sum_to(matmul(unsqueeze<rank_a - 1>(ct), unsqueeze<0>(b)), sa) as T[...]
+    else if rank_a == 1 then
+        sum_to(
+            matmul(unsqueeze<rank_b - 2>(ct), permute<swap_last_two_axes(rank_b)>(b)),
+            sa
+        ) as T[...]
+    else
+        sum_to(matmul(ct, permute<swap_last_two_axes(rank_b)>(b)), sa) as T[...]
+}
+
+/// The cotangent of the right operand when the extents are handed over: `aᵀ · ct` reduced to `sb`,
+/// with `a` the operand the walk holds and `sb` the answered operand's own list. The outer product
+/// of a vector `a` into a matrix `b` needs `b`'s lanes only for the broadcast, so it takes a zero
+/// array of `sb` as the shape (`zeros::<T>(sb)`), the same way the old carrier was built from a list.
+func ct_of_b_stated::<T, A>(ct: T[...], a: A, sb: int[]) => T[...] when is_float::<T>() {
     let rank_a = len(shape(a))
     let rank_b = len(sb)
-    return if rank_a == 1 && rank_b == 2 then
-        sum_to(broadcast_like(ct, b) * transpose(broadcast_like(a, transpose(b))), sb) as T[...]
-    else if rank_a == 2 && (rank_b == 1 || rank_b == 2) then
-        sum_to(matmul(transpose(a), ct), sb) as T[...]
-    else if rank_a >= 3 && rank_b >= 2 then
-        sum_to(matmul(permute<swap_last_two_axes(rank_a)>(a), ct), sb) as T[...]
-    else if rank_a == 1 && rank_b == 1 then
-        broadcast_like(ct, a) * a as T[...]
-    else if rank_a >= 3 && rank_b == 1 then
-        sum_to(permute<first_axis_last(rank_a)>(broadcast_like(ct, permute<last_axis_first(rank_a)>(a))) * a, sb) as T[...]
+    let b_lanes = zeros::<T>(sb)
+    return if rank_a == 1 && rank_b == 1 then
+        (broadcast_like(ct, a) * a) as T[...]
+    else if rank_b == 1 then
+        sum_to((broadcast_like(unsqueeze<rank_a - 1>(ct), a) * a) as T[...], sb)
+    else if rank_a == 1 then
+        sum_to(
+            (broadcast_like(unsqueeze<rank_b - 2>(ct), b_lanes)
+                * transpose(broadcast_like(a, permute<swap_last_two_axes(rank_b)>(b_lanes)))) as T[...],
+            sb
+        )
     else
-        fail('InvalidArgument', 'the transpose of a product with a batch axis is not written')
+        sum_to(matmul(permute<swap_last_two_axes(rank_a)>(a), ct), sb) as T[...]
 }
 
 // The head takes three type parameters because the walk hands a rule one type per value it can see:
 // the cotangent's element type first, then the operands' own types (`lib/transforms/transpose/walk.cpp`
 // `ruleCotangent`). `mul_tensor_t` above is written `<T, X, W>` for the same reason. `A` and `B` are
-// the operand types whole -- their ranks live in them, which is what the helpers above dispatch on --
-// and `T` is only the element type every cotangent here has.
+// the operand types whole -- the helpers read the ranks from the values and the answer is cast back
+// to those types -- and `T` is only the element type every cotangent here has.
 export rule matmul_t::<T, A, B>(a: A, b: B) when is_float::<T>() { matmul(a, b) => func (ct: T[...]) {
-    (ct_of_a(ct, a, b), ct_of_b(ct, a, b))
+    (ct_of_a(ct, a, b) as A, ct_of_b(ct, a, b) as B)
 } }
 
 /// The transpose of `matmul_stated(a, b, sa, sb)`: `ct · bᵀ` reduced to `sa` for `a`, and `aᵀ · ct`
 /// reduced to `sb` for `b` -- `matmul_t`'s two answers with the two shapes **handed over**.
 ///
-/// It serves the same three shapes `matmul_t` does. What differs is where each answer's extents come
-/// from: the `sa` / `sb` port the forward half computed, instead of `shape(a)` / `shape(b)` computed
-/// here; and the answered operand arrives as the carrier the law builds from that list
-/// (`zeros::<T>(sa) as A`), not as a value the walk would have to hold -- the carrier is what picks
-/// the helper by rank, and `sa` is what `sum_to` reduces to. The rank is still the declaration's --
-/// `A` and `B` are the operands' own types, so `float[3, 2, 2]` still matches nothing and a batched
-/// product is refused by name in this law's body, the way `matmul_t` refuses one (`skip=rule-ranks`,
-/// and the reading says which law declined:
-/// `test/cases/compile/transforms/matmul_transpose_rank_three.cml`).
+/// It serves the same shapes `matmul_t` does, rank one to any batch rank: each answer's extents come
+/// from the `sa` / `sb` port the forward half computed instead of a `shape` read here, and the
+/// answered operand's rank is `len(sa)` / `len(sb)`. No value of that operand is needed, so no
+/// carrier is built for it; the other operand is the value the walk holds. The rank is still the
+/// declaration's -- `A` and `B` are the operands' own types, and the answers are cast back to them.
+/// `test/cases/compile/transforms/matmul_transpose_rank_three.cml` reads the batched shape this law
+/// answers (`q @ transpose(k)`), against finite differences.
 export rule matmul_stated_t::<T, A, B, SA, SB>(a: A, b: B, sa: SA, sb: SB)
     when is_float::<T>() { matmul_stated(a, b, sa, sb) => func (ct: T[...]) {
     (
-        ct_of_a_stated(ct, zeros::<T>(sa) as A, b, sa),
-        ct_of_b_stated(ct, a, zeros::<T>(sb) as B, sb)
+        ct_of_a_stated(ct, b, sa) as A,
+        ct_of_b_stated(ct, a, sb) as B
     )
 } }
-// ---- the transpose rules of the reductions and the layout ----
 //
 // A forward rule that answers with the operator itself (`d(sum(xs)) = sum(dxs)`, `rulesets.jvp`)
 // leaves the pullback one question: the adjoint of that operator. A sum is linear in the value, so
