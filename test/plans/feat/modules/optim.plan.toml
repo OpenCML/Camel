@@ -268,6 +268,17 @@ assert(mismatches === 0, `the case counted ${mismatches} mismatches`)
 """
 
 [[tests]]
+name = "optim.fixed_shape_theta"
+desc = "A fixed-shape `Theta` through `optim.update`: four fields, two of them rank-2 tensors. The leaf arms name any rank with `[...]`, so the returned parameters and moments keep the shape the type fixes rather than the open rank of the shared value helpers. One Adam step and one sgd step are read back at that shape."
+case = "../../../cases/modules/optim/fixed_shape_theta.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_contains = ["optim fixed_shape adam q 0.900000009999999 3.9000000025 0.4000000999999 -0.400000049999975 0.3000000249999938 0.5000000166666638 9.999900000973172e-07 -4.99997500014171e-07 m 0.029999999999999992 0.003999999999999999 v 9.000000000000007e-05 1.6000000000000016e-06 step 1", "optim fixed_shape sgd q 0.99 3.96 0.396 0.594 -0.498 0.0999 step 1"]
+expect_stdout_not_contains = ["ReturnNeedsConversion", "error["]
+timeout_ms = 10000
+
+[[tests]]
 name = "optim.unknown_optimizer_is_refused"
 desc = "An optimization that is neither `Sgd` nor `Adam` is not one the module knows: `init` has one overload per optimizer, so a call with any other type is refused where it is written. The type used to be accepted whatever it was and answered with the state `adam` builds; the call is now a `SemanticDiag::NoMatchingFunction` that lists the two overloads and nothing else."
 kind = "negative"

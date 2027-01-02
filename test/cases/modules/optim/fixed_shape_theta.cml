@@ -1,0 +1,31 @@
+/**
+ * A fixed-shape `Theta` through `optim.update`: four fields, two of them rank-2 tensors. The leaf
+ * arms name any rank with `[...]`, so the returned parameter and both moment trees keep the shape
+ * the type fixes rather than the open rank of the shared value helpers. One Adam step and one sgd
+ * step are read back at that shape.
+ */
+import { adam, constant, init, sgd } from optim
+import optim
+
+type Theta = { w1: f64[2, 2], b1: f64[2], w2: f64[2, 2], b2: f64[2] }
+
+func theta() => Theta {
+    return { w1: [[1.0, 2.0], [3.0, 4.0]], b1: [0.5, -0.5], w2: [[0.2, 0.4], [0.6, 0.8]], b2: [0.1, -0.1] }
+}
+
+func gradient() => Theta {
+    return { w1: [[0.1, 0.2], [0.3, 0.4]], b1: [0.01, -0.02], w2: [[0.02, 0.04], [0.06, 0.08]], b2: [0.001, -0.002] }
+}
+
+func main() sync {
+    let p = theta()
+    let g = gradient()
+    let opt = adam(constant(0.1))
+    let st = init(opt, p)
+    let (q, st2) = optim::update(opt, p, g, st)
+    println('optim fixed_shape adam', 'q', q.w1[0, 0], q.w1[1, 1], q.b1[0], q.b1[1], q.w2[0, 1], q.w2[1, 0], q.b2[0], q.b2[1], 'm', st2.m.w1[1, 0], st2.m.w2[0, 1], 'v', st2.v.w1[1, 0], st2.v.w2[0, 1], 'step', st2.step)
+    let sopt = sgd(constant(0.1))
+    let sst = init(sopt, p)
+    let (sq, sst2) = optim::update(sopt, p, g, sst)
+    println('optim fixed_shape sgd', 'q', sq.w1[0, 0], sq.w1[1, 1], sq.w2[0, 1], sq.w2[1, 0], sq.b1[1], sq.b2[0], 'step', sst2.step)
+}
