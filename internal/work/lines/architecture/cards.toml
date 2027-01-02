@@ -9,12 +9,6 @@ do = "vmap 认带状态循环：①shape/sum_stated/full 批量规则用 .cml；
 done = "两例四后端与逐行一致；补零轮、两状态各一例；EACH 老例输出不变；①各最小例；③点名拒；④删后结果不变或报慢数；若 ② 要改 loop_to_each 停下说清；规则 29/30；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1410"
-do = "1354 余项：克隆融合重建解码搬运、进散列/规范形、图块版本升一次；链位前驱记在节点上、判据改读字段；删 chainPlaceOf/chainPredsOf 推断、后继过滤与 joinBlockFragments 取链头那几行（遇非语句顺到接位 GATE；执行计划/后端不读）；编辑块先写后读一例四后端仍对；链位检查过；内联折叠+read_dependency+edges 全绿；删前一条后重算。"
-done = "同一件事只在一处（链位写入口/判据各一处，旧推断源码已删）；analysis/opt 的 op_text、ports_of 有读的边；编辑块先写后读一例四后端仍对；链位检查通过；内联折叠+read_dependency+edges 全绿；删前一条后等待重算一例；joinBlockFragments 猜法已删、标准库全编零失败；四后端、规则 29/30；树净/底/尖/merge-tree。"
-after = ["C-1216-1400"]
-
-[[card]]
 id = "C-1216-1412"
 do = "D-0101-28 ③④（1351 审后余项）：程序根子图表现挂每个单元全部子图（program.cpp ~1268）与注释（~2653）不符——量：导入只在顶层写未用 lambda 的模块后编出的图多不多；拿导入标准库较多的程序比改动前后图数与建图毫秒；多了就挂时只挂可达（不在编码器补滤）；没多改注释；builder.h ownerUnitOfGraph 注释（说根属入口单元、实现返空）改对。"
 done = "量数（两例图数/建图毫秒）；只挂可达或注释改对；ownerUnitOfGraph 注释改对；四后端/点名；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
