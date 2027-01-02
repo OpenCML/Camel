@@ -101,3 +101,8 @@ id = "C-1216-1583"
 do = "计数模式错：⑦分支头 nvm 无臂段退公共段→公共行跑两次，四后端同一入口；⑧尾调用各后端\"先取再扫\"收一处并改行（规格§6）；⑨normalEnd 参数不用→调试构建非空槽断言；⑩删 planRefRows/RefAction/armReleaseActions 与死入口报净行数；forkSharedHolder 两份收一份。推断先最小例。"
 done = "⑦四后端同入口；⑧尾调用一处成行；⑨调试断言；⑩旧表删+净行数、forkSharedHolder 收一份；推断有最小例；点名/guards/AST/traces/树净/底尖/mt/R29/R30。"
 after = ["C-1216-850"]
+
+[[card]]
+id = "C-1216-1586"
+do = "52 引入 AV：环境表移动后版本记录重问计划，行/分支取记录新计划、循环仍取镜像计划 → &loop - plan.loops.data() 越界，loopEnd AV（plan_image 用例，fvm/jit/prl）。一次运行只取一份计划（进入时取，循环/行/分支同读，移动不换）；10 处指针差可留并断言 &loop 在 plan.loops 内；做不到先报哪个调用处换计划。"
+done = "plan_image.stream_loop_across_generation 四后端绿；一次运行一份计划（取点写明）；断言在；点名、-Changed NEW 0、R29/R30、guards/AST/traces/树净/底尖/mt。"
