@@ -223,11 +223,6 @@ do = "1431 重交（含 1487、1497 并入）：① 记录 freelyArranged 接回
 done = "36 新红+1497 两条（含 ONNX 两例）回绿；冷编与计划次数 ≤2%；点名计划四后端、-Changed NEW 0、guards/AST/traces、R29/R30、树净/merge-tree；1409 据此换底。"
 
 [[card]]
-id = "C-1216-1503"
-do = "prl 闭包预编译链派发 Function 实参计数泄漏（850 新用例 plain_closure_state.check.prl safepoint leak=2；478c 对照定来路；reachable.cpp collectReachableClosurePrograms 每 BIND 现造 Function、计数谁释放；建议 closureProgramFor 按图+环境表直查不造值）。"
-done = "478c 对照定来路；泄漏修好、不改 850 断言；mm.blocks 四后端绿；点名+Changed NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"
-
-[[card]]
 id = "C-1216-1505"
 do = "1392 的 ContainmentAnswers（pass.cpp）改走事实库：效应包含答案与调用处足迹各登记成一种事实，键与失效归事实库；删 ContainmentAnswers 与自走闭包代码（净行数应降）；运行期状态归 Context（thread_local+Context 裸指针会撞地址复用漏查）；耗时守 1.1%。"
 done = "效应包含答案/调用处足迹为事实；ContainmentAnswers 与自走闭包删净；净行数下降；耗时守本次 1.1%；点名四后端+module_cache 族、-Changed NEW 0、guards/AST/traces、R29/30、树净/merge-tree；1500 先落。"
@@ -236,8 +231,3 @@ done = "效应包含答案/调用处足迹为事实；ContainmentAnswers 与自�
 id = "C-1216-1507"
 do = "1490 报内部错后暴露 `std::cxx::fold` 闭出输入环：`compile.collections edges.opt`、`opt.screens nn.siamese_shared_encoder` 两例为 441 新红（478c 绿）；修 fold 不应闭出输入环（或 1490 边界处理），不改期望。"
 done = "两例在 478c 同形绿；fold 不再闭出输入环；点名四后端+`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"
-
-[[card]]
-id = "C-1216-1509"
-do = "1485（`8965032ee6`，prl 闭包预编译）新红：倒回尖上 `load.recursive_late_local_var.cml std::prl` 60 s 未结束、CPU 59 s、`MemoryExhausted`（256 MB）；478c 147 ms；6 条 prl timeout 同源；倒 1485 一笔，442 不发布。"
-done = "倒 1485 落点；6 条 timeout 族 + `mm.blocks` 四后端绿；点名+`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree；1503 重做排 1485 重交后（连 1485 一起）。"
