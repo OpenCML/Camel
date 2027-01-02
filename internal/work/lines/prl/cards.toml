@@ -7,8 +7,3 @@ done = "共享例回 9/1/0 与 8320/1/1（期望不改）；两新例（第 k �
 id = "C-1216-1525"
 do = "1510 两处尾巴（并进下一笔碰 env_table 的活）：(a) 删 copyEnvTableClosure 的 fresh 参数（无调用者传；传了会换图留旧环境编号、调用者拿旧程序）与 env_table.h 相应两句注释；换图只走 remapEnvTableGraphs。(b) ClosurePrograms::addAnchor 同对已有锚点时程序不同→内部错误，不静默返回。"
 done = "两处改完并在碰 env_table 的那笔里；点名/四后端/guards/AST/traces/树净/merge-tree/R29/30。"
-
-[[card]]
-id = "C-1216-1532"
-do = "经函数值调用每次拿全局锁：ClosureProgramCache::find 命中加锁、清图、查表、addAnchor 再锁扫，五调用处每次问。命中路径无锁无哈希：图版本已装 closurePrograms() 指针，环境编号→程序做成只读、建好一次发布记录（同 execPlan 发布），未命中才进锁；五处不各自缓存；删 anchors()；并 1525 尾巴。"
-done = "命中路径无锁无哈希；环境编号→程序只读记录一次发布（同 execPlanAtVersion）、未命中才进锁；五处不各自缓存；anchors() 删；1525 两尾巴并入；读数 map/fold 四后端每调用 CPU、prl -t1/-t4 前后对照（构建机粗比）；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
