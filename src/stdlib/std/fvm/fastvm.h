@@ -201,18 +201,27 @@ struct FastVMConfig {
 /// the vector.
 class CodeSpace {
   public:
-    /// The start of a free range of `length` bytecodes (taken), if there is one.
-    std::optional<size_t> allocate(size_t length) {
+    /// The range of `length` bytecodes taken from a free range: where the new code starts and where
+    /// the old free range ends. What lies between the new code's end and `end` belongs to the free
+    /// range still, and the caller writes whole instructions through it so no walk of the image
+    /// meets half an old instruction.
+    struct Range {
+        size_t start;
+        size_t end;
+    };
+    /// The range of `length` bytecodes taken from a free range, if there is one.
+    std::optional<Range> allocate(size_t length) {
         std::lock_guard lock(mutex_);
         for (auto it = free_.begin(); it != free_.end(); ++it) {
             if (it->second >= length) {
                 const size_t start = it->first;
+                const size_t end   = start + it->second;
                 const size_t left  = it->second - length;
                 free_.erase(it);
                 if (left != 0) {
                     free_.emplace(start + length, left);
                 }
-                return start;
+                return Range{start, end};
             }
         }
         return std::nullopt;

@@ -5146,6 +5146,7 @@ f155a9e2b75c9135 ok test/cases/modules/onnx/refusals/unended_unrolling_model.cml
 4c2fa5f3e70e3071 ok test/cases/modules/optim/named_args.cml
 62601a63bca8fb2d ok test/cases/modules/optim/native_dtype_exact.cml
 3e13c9d9842e9717 ok test/cases/modules/optim/neural_ode_training.cml
+1926136a3b47ea2d ok test/cases/modules/optim/neural_ode_training_uncached.cml
 a45e497f0bee295a ok test/cases/modules/optim/pass_imported_name.cml
 27cca2d5c362040f ok test/cases/modules/optim/pass_qualified.cml
 e293604faac0b0c4 ok test/cases/modules/optim/training.cml
