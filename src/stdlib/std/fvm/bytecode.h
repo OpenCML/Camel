@@ -316,19 +316,16 @@ struct BytecodeHeader {                  // 16 bytes
     /// the same operator without the flag runs its blocking kernel, and the bytecode image a
     /// mirror compares is unchanged (flags are never part of that image).
     static constexpr uint8_t kArrivesLater = 1u << 0;
-    /// CALL/FUNC/TAIL/JOIN's no-position-rows flag: the plan has no rows at the instruction's
-    /// position -- no reference action and no slot row -- so a call boundary runs none and a join
-    /// runs no use rows. A call whose only rows are the ones that write its plain arguments still
-    /// has rows and keeps the boundary. PICK uses the bit for kNoArmRelease.
+    /// CALL/FUNC/TAIL/JOIN's no-position-rows flag: the plan has no reference rows at the
+    /// instruction's position, so a call boundary runs no pre-call or post-call rows and a join
+    /// runs no use rows. PICK uses the bit for kNoArmRelease.
     static constexpr uint8_t kNoPositionRows = 1u << 2;
     /// CALL/FUNC/TAIL/JOIN's no-input-failure flag: no input of the instruction's node can carry
     /// a failure, so the call does not ask whether an input failed before entering the callee and
     /// the join does not ask before taking the arm value.
     static constexpr uint8_t kNoInputFailure = 1u << 3;
-    /// FUNC/TAIL's no-callee-formals flag: the callee has no counted formal whose reference the
-    /// entry has to take. A caller that runs its rows writes the formals itself; a tail target
-    /// frame, filled from the caller's values without those rows, takes the counted formals at
-    /// its entry and skips that when this flag is set.
+    /// FUNC/TAIL's no-callee-formals flag: the callee's plan has no incoming-formal rows, so the
+    /// call boundary runs none after the arguments are bound.
     static constexpr uint8_t kNoCalleeFormals = 1u << 4;
     /// PICK's no-arm-release flag: the plan has no arm-release rows anywhere, so the selection
     /// chooses the arm without releasing anything the unselected arms would have used.
@@ -647,33 +644,6 @@ inline void setFuncExtraFn(BytecodeHeader *bc, void *fn) {
         .store(reinterpret_cast<uint64_t>(fn), std::memory_order_release);
 }
 #endif
-
-/// One place an instruction runs the plan's rows: the position whose segment it asks for, the
-/// scope it asks with, and which half of that segment it runs. A branch head's instruction runs
-/// the rows every path through the head runs; each arm's rows at the head run on that arm's entry
-/// trampoline. A merge's instruction runs the rows the chosen arm's path keeps at the merge: the
-/// rows every path runs and the chosen arm's own (the JOIN reads the arm from the choice slot and
-/// asks that arm's scope). A jump runs only the rows of the arm it enters. The instruction carries
-/// the answer, so no back end keeps a scope stack of its own. A node instruction always carries its
-/// site, with `hasRows` saying whether there is anything to run, so its position is the one place a
-/// back end reads it from.
-struct RowSite {
-    uint32_t position = 0;
-    uint32_t scope    = 0;
-    uint8_t mode = 0; // 0: the whole segment; 1: its scope-zero rows; 2: its rows of other scopes;
-                      // 3: the merge's rows on the chosen arm's scope
-    bool hasRows = false;
-};
-constexpr uint8_t kRowSiteWhole  = 0;
-constexpr uint8_t kRowSiteCommon = 1;
-constexpr uint8_t kRowSiteScoped = 2;
-constexpr uint8_t kRowSiteJoin   = 3;
-
-/// Where one pc's row sites begin in the image's flat `rowSites` array.
-struct PcRowSites {
-    uint32_t begin = 0;
-    uint32_t count = 0;
-};
 
 static_assert(sizeof(Bytecode) == 16, "Bytecode must be exactly 16 bytes");
 static_assert(sizeof(BytecodeHeader) == 16, "BytecodeHeader must be exactly 16 bytes");

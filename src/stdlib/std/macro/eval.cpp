@@ -1296,10 +1296,6 @@ struct MacroEvaluator::NodePolicy {
     /// node walk, so a node's branch or operator rows read it here instead of asking the fact
     /// store.
     const camel::runtime::ExecPlan &plan;
-    /// The innermost scope the walk's path stands on at this node: the arm of the branch it is
-    /// inside or the round of the repetition it is inside, zero outside both. The rows at the
-    /// node's position are the ones that scope holds, as the node VM reads them.
-    uint32_t scope = 0;
 
     CAMEL_ALWAYS_INLINE NodeOutcome onBind() {
         camel::execute::runBind(*owner.program_, runtimeGraph, runtimeNodeIndex, frame);
@@ -1307,16 +1303,7 @@ struct MacroEvaluator::NodePolicy {
     }
 
     CAMEL_ALWAYS_INLINE NodeOutcome onShaped() {
-        // The shaped fast path writes the node's slot itself, so it has to hand its value to the
-        // plan's rows at the node's position the way every other operator does: an accepted plan's
-        // construction leaves the counted members its rows install, so the rows are this
-        // instruction's own (camel/execute/operator_call.h, `callOperator`).
-        (void)camel::execute::callOperator(
-            {plan, frame, runtimeNodeIndex, static_cast<uint32_t>(at), scope},
-            [&] {
-                return camel::execute::runShapedOperator(runtimeGraph, runtimeNodeIndex, frame);
-            },
-            false);
+        (void)camel::execute::runShapedOperator(runtimeGraph, runtimeNodeIndex, frame);
         return NodeOutcome::Continue;
     }
 
@@ -1330,11 +1317,6 @@ struct MacroEvaluator::NodePolicy {
 
     CAMEL_ALWAYS_INLINE NodeOutcome onBranchMerge() {
         const camel::runtime::ExecBranch &branch = *plan.branchAtStep(at);
-        // A branch value the plan installs at the merge is handed over by the merge's own row (the
-        // arm's slot to the merge's): the merge leaves its slot empty here, as the node VM's does.
-        if (camel::execute::positionInstallsProducedValue(plan, static_cast<uint32_t>(at))) {
-            return NodeOutcome::Continue;
-        }
         (void)camel::execute::mergeRuntimeBranch(runtimeGraph, branch, *node, frame);
         return NodeOutcome::Continue;
     }
@@ -1370,26 +1352,24 @@ struct MacroEvaluator::NodePolicy {
         slot_t result              = owner.executeFunction(
             funcObj,
             [&](Frame *calleeFrame, GCGraph *) {
-                // A plan with rows writes the call's arguments into the callee's formals at the
-                // position's rows; this fills only the captures the function value hands over.
                 camel::execute::fillFrameForIndirectCall(
                     &frame,
                     calleeFrame,
                     &runtimeGraph,
-                    runtimeNodeIndex,
-                    plan.slotRowRefusal.empty());
-                // The call boundary: the rows at the call position, whose targets are the callee's
-                // formals -- the caller's own uses of the arguments come back there, and every
-                // formal is written once, by its row. A call inside an arm or a round reaches its
-                // rows on the scope the walk stands in.
+                    runtimeNodeIndex);
+                // The call boundary: the caller's pre-call rows (the copies it retains for a
+                // constant, a capture or a per-round argument, and the handoffs into the callee's
+                // formals), then the callee's incoming rows (the prefetched copies of a formal
+                // read more than once and the give-back of one never read). A frame entered from
+                // another activation takes them here or not at all: the caller's rows give back
+                // what they retain, and the formal's uses spend the base its entry rows set up.
                 camel::execute::prepareCallFrame(
                     plan,
                     &frame,
                     static_cast<uint32_t>(at),
                     camel::execute::planOf(*calleeGraph),
                     calleeFrame,
-                    false,
-                    scope);
+                    false);
             },
             false,
             runtimeGraph.nodeOrigin(runtimeNodeIndex));
@@ -1416,27 +1396,21 @@ struct MacroEvaluator::NodePolicy {
         slot_t result = owner.executeFunction(
             funcObj,
             [&](Frame *calleeFrame, GCGraph *) {
-                // A plan with rows writes the callee's formals at the call position's rows: the
-                // caller fills none of them, or a formal's word would be written twice. A plan
-                // without rows (refused, or the old driver) binds all its ports here.
-                if (!plan.slotRowRefusal.empty()) {
-                    camel::execute::fillFrameForDirectInvoke(
-                        &frame,
-                        calleeFrame,
-                        &runtimeGraph,
-                        runtimeNodeIndex);
-                }
-                // The same call boundary as a call through a function value: the rows at the
-                // position write the callee's formals whichever spelling the call has. A call
-                // inside an arm or a round reaches its rows on the scope the walk stands in.
+                camel::execute::fillFrameForDirectInvoke(
+                    &frame,
+                    calleeFrame,
+                    &runtimeGraph,
+                    runtimeNodeIndex);
+                // The same call boundary as a call through a function value: the caller's
+                // pre-call rows and the callee's incoming rows belong to the position, whichever
+                // spelling the call has.
                 camel::execute::prepareCallFrame(
                     plan,
                     &frame,
                     static_cast<uint32_t>(at),
                     camel::execute::planOf(*calleeRuntimeGraph),
                     calleeFrame,
-                    false,
-                    scope);
+                    false);
             },
             false,
             runtimeGraph.nodeOrigin(runtimeNodeIndex),
@@ -1497,7 +1471,7 @@ struct MacroEvaluator::NodePolicy {
         // would see what the plan left. The call is the one hook every back end uses
         // (camel/execute/operator_call.h).
         slot_t result = camel::execute::callOperator(
-            {plan, frame, runtimeNodeIndex, static_cast<uint32_t>(at), scope},
+            {plan, frame, runtimeNodeIndex, static_cast<uint32_t>(at)},
             [&] {
                 slot_t value = owner.callNativeOperator(op, body->oper, withView, normView);
                 frame.set(node->dataIndex, value);
@@ -1548,11 +1522,6 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
     std::optional<size_t> joinRuntimeIndex;
     // Same as the schedulers: the (tail, merge) pairs of the arms that enclose a nested branch.
     std::vector<std::pair<size_t, std::optional<size_t>>> enclosingArms;
-    // The scope the walk stands on, and the scopes an arm or a round was entered from with the
-    // position that ends it: at the position after a merge or a repetition the walk is back on
-    // the scope outside it, as the node VM's walk is.
-    uint32_t scope = 0;
-    std::vector<std::pair<size_t, uint32_t>> scopesBelow;
 
     auto executeNode = [&](uint32_t runtimeNodeIndex, size_t at) {
         const auto *node = runtimeGraph->node(runtimeNodeIndex);
@@ -1578,51 +1547,33 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
             const auto &en = runtimeRecords[at];
             const NodeAction action =
                 camel::execute::nodeActionOf(*runtimeGraph, en, execPlan.step[at]);
-            NodePolicy
-                policy{*this, *runtimeGraph, *frame, node, runtimeNodeIndex, at, execPlan, scope};
+            NodePolicy policy{*this, *runtimeGraph, *frame, node, runtimeNodeIndex, at, execPlan};
             const NodeOutcome outcome = camel::execute::dispatchNode(action, policy);
             GUARD(
                 outcome == NodeOutcome::Continue,
                 "Macro evaluation cannot tail-call or yield through the node dispatch.");
-            // The rows the plan has at this node's position, as the node VM runs them: an
-            // operator's inside `callOperator` (its `onOper` above, on the scope the walk stands
-            // on); a LOOP's and an EACH's at the exit the loop driver reaches; a branch head's own
-            // rows here on the scope the path reached it on, with the arm's rows at the head run
-            // where the arm is chosen; every other node's after the node stored its value. A
-            // position whose value a gate forwards runs none: its readers find the value behind the
-            // gate. The rows of a repetition's own moments (its begin, its test, its condition's
-            // end, its end) ran in the driver at the moment the event happened, so the walk runs
-            // only the rows of the positions between them, on the round's scope. The failure
-            // question in `runNode` is still asked at every position the walk runs rows for, so an
-            // input failure stops the node at its head as it does at every other node; the merge's
-            // value is written by `onBranchMerge` before these rows run, and the rows run on the
-            // arm's scope.
-            const camel::runtime::PositionValue producedAtPosition =
-                camel::runtime::positionValueAt(node->kind, execPlan.step[at]);
-            const camel::runtime::ExecLoop *roundLoop =
-                !execPlan.loops.empty() ? camel::execute::detail::loopOfRoundScope(execPlan, scope)
-                                        : nullptr;
-            const bool eventRows =
-                roundLoop != nullptr &&
-                (at == roundLoop->begin || at == roundLoop->testAt ||
-                 (roundLoop->hasFilter && at == roundLoop->condEnd) || at == roundLoop->position);
-            if (execPlan.step[at] == camel::runtime::ExecStep::BranchHead) {
-                // The head's own rows run on the scope the path reached it on; the rows the arm
-                // keeps at the head run where the arm is chosen, on the arm's scope. The head's
-                // slot holds the branch's value only once the merge has written it, so no produced
-                // value is handed to the failure question here.
+            // The rows the plan has at this node's position, as every other back end runs them: an
+            // operator's inside `callOperator` (its `onOper` above); a LOOP's and an EACH's at the
+            // exit the loop driver reaches; every other node's after the node stored its value. A
+            // branch head (`camel::runtime::positionValueAt` answers `AtAnotherStep`) is this
+            // loop's node too: the plan leaves its position without rows (the unselected arm is
+            // released by the branch selector), and the rows a PICK carries belong to its merge,
+            // the same node at its second position. The failure question in `runNode` is still
+            // asked here, so an input failure the branch does not see stops it at the head as it
+            // does at every other node; a branch head's own slot is the branch result, which the
+            // merge writes, so there is no produced value to hand to that question. Every other
+            // position reads its own slot as before: a gate's slot is the value it forwards (the
+            // node a rewrite leaves in place of a value keeps that value's slot,
+            // camel/runtime/draft.cpp), which is what the gate's value is.
+            if (node->kind != camel::runtime::GCNodeKind::Oper &&
+                !camel::runtime::rowsRunAtRegionExit(node->kind)) {
+                const bool atAnotherPosition =
+                    camel::runtime::positionValueAt(node->kind, execPlan.step[at]) ==
+                    camel::runtime::PositionValue::AtAnotherStep;
                 (void)camel::execute::runNode(
-                    {execPlan, *frame, runtimeNodeIndex, static_cast<uint32_t>(at), scope},
-                    [] { return NullSlot; },
-                    false);
-            } else if (
-                !camel::runtime::rowsRunAtRegionExit(node->kind) && !eventRows &&
-                producedAtPosition != camel::runtime::PositionValue::Forwarded) {
-                (void)camel::execute::runNode(
-                    {execPlan, *frame, runtimeNodeIndex, static_cast<uint32_t>(at), scope},
+                    {execPlan, *frame, runtimeNodeIndex, static_cast<uint32_t>(at)},
                     [&] {
-                        if (producedAtPosition != camel::runtime::PositionValue::Own ||
-                            node->dataIndex == 0) {
+                        if (atAnotherPosition || node->dataIndex == 0) {
                             return NullSlot;
                         }
                         return frame->get<slot_t>(node->dataIndex);
@@ -1654,12 +1605,6 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
     for (size_t at = 0; at < runtimeTopoIndices.size(); ++at) {
         const uint32_t runtimeNodeIndex = runtimeTopoIndices[at];
         mm::safepoint("macro node boundary");
-        // A scope's rows end at the position it names: the node after an arm's merge, or after a
-        // repetition's position, is back on the scope that arm or round was entered from.
-        while (!scopesBelow.empty() && scopesBelow.back().first < at) {
-            scope = scopesBelow.back().second;
-            scopesBelow.pop_back();
-        }
         if (tillRuntimeIndex.has_value()) {
             if (*tillRuntimeIndex == at) {
                 tillRuntimeIndex.reset();
@@ -1669,7 +1614,6 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
         }
         // A loop of the graph starts, tests its round, or ends one here (stepLoops).
         if (!plan.loops.empty()) {
-            const uint32_t resumedBefore = resumedLoop;
             const size_t resume = camel::execute::stepLoops(
                 plan,
                 at,
@@ -1691,27 +1635,6 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
                 false,
                 false); // This evaluator runs the state tuple's FILL: a round's row gives the tuple
                         // back.
-            if (resume == camel::execute::kNoLoopJump) {
-                // The round of each loop that starts here runs its body inside the round's scope:
-                // the rows of the positions the body holds are the round's own, until the position
-                // that ends the round gives the walk back the scope it came from.
-                for (const uint32_t code : plan.loopEventsAt(at)) {
-                    if (camel::runtime::execLoopEventOf(code) !=
-                        camel::runtime::ExecLoopEvent::Begin) {
-                        continue;
-                    }
-                    const uint32_t index = camel::runtime::execLoopIndexOf(code);
-                    if (index == resumedBefore) {
-                        continue;
-                    }
-                    const camel::runtime::ExecLoop &started = plan.loops[index];
-                    if (!camel::execute::detail::loopRunsByRows(plan, started)) {
-                        continue;
-                    }
-                    scopesBelow.emplace_back(started.position, scope);
-                    scope = camel::execute::detail::loopRowScope(plan, index, 1);
-                }
-            }
             if (resume != camel::execute::kNoLoopJump) {
                 at = resume - 1;
                 continue;
@@ -1736,17 +1659,6 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
             const camel::runtime::ExecBranch &branch = *plan.branchAtStep(at);
             size_t jumpIdx = static_cast<size_t>(frame->get<Int32>(branch.choiceSlot));
             GUARD(jumpIdx < branch.armCount, "Macro PICK arm index is out of range.");
-            // The chosen arm runs on the arm's scope: the rows the arm keeps at the head run here,
-            // in front of the arm's first node, and the arm's positions read that scope from now
-            // on until the walk passes the merge.
-            const uint32_t armScope = 1u + branch.armBegin + static_cast<uint32_t>(jumpIdx);
-            scopesBelow.emplace_back(branch.merge, scope);
-            scope = armScope;
-            camel::runtime::applySlotRowsAtPosition(
-                plan,
-                frame,
-                static_cast<uint32_t>(at),
-                armScope);
             const size_t entry = plan.armEntriesOf(branch)[jumpIdx];
             if (skipRuntimeIndex.has_value()) {
                 enclosingArms.emplace_back(*skipRuntimeIndex, joinRuntimeIndex);
@@ -1767,11 +1679,7 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
     if (camel::execute::frameHasFaults(*frame)) {
         return NullSlot;
     }
-    // The end rows at the graph's last position answer its value: a Move to Return takes the word
-    // and the reference its slot held out together for the caller's result slot, a Copy leaves the
-    // holder's own reference with the word carrying one for the caller's slot, and every other
-    // slot is empty from here on.
-    return camel::runtime::applySlotRowsAtEnd(plan, frame);
+    return camel::execute::readRuntimeGraphReturn(runtimeGraph, frame);
 }
 
 } // namespace camel::execute::macro_runtime

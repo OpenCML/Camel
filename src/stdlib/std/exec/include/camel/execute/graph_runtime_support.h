@@ -307,27 +307,88 @@ void fillFrameForDirectInvoke(
 /// would alias its own arguments when both are the same frame.
 struct StagedIndirectCall {
     std::vector<std::pair<camel::runtime::gc_data_idx_t, slot_t>> writes;
+    /// The captures in `writes` were counted for the target frame before the source frame was
+    /// released; the frame this fills owns them until it ends.
+    bool ownsClosureCaptures = false;
 };
+
+/// Takes one reference for a closure capture the graph's plan marks borrowed (`refBorrowedAt`) and
+/// that carries a count. Returns whether it took one. A tail call uses this for the captures its
+/// target frame receives from the released caller's function value; the target frame gives them
+/// back through `Frame::releaseHeldCounts`.
+bool holdClosureCapture(
+    const camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t port, slot_t value);
+
+/// A direct call hands the callee's captured values as trailing context arguments; the callee
+/// borrows them from the caller's frame. A direct tail call releases that frame, so the target
+/// takes one reference for each counted capture before the release, as an indirect tail call does
+/// with the function value's closure tuple. `values` are the arguments the call staged, in the
+/// order of `dstSlots`, the target ports they fill. Returns whether any reference was taken; the
+/// target frame then owns its closure captures (`markClosureCapturesOwned`).
+///
+/// The target's capture ports are the ports to hold: a direct call hands their values as its
+/// trailing context arguments, and an indirect call reads them from the function value's closure
+/// tuple. Both the declared `with` ports and the capture ports are visited; only a borrowed,
+/// counted port takes a reference.
+inline bool holdDirectTailClosureCaptures(
+    const camel::runtime::GCGraph *target, std::span<const slot_t> values,
+    std::span<const camel::runtime::gc_data_idx_t> dstSlots) {
+    if (target == nullptr) {
+        return false;
+    }
+    bool ownsClosureCaptures = false;
+    const auto holdPort      = [&](camel::runtime::gc_node_ref_t portRef) {
+        const camel::runtime::GCNode *port = target->node(portRef);
+        if (port == nullptr) {
+            return;
+        }
+        for (size_t argIndex = 0; argIndex < dstSlots.size() && argIndex < values.size();
+             ++argIndex) {
+            if (dstSlots[argIndex] != port->dataIndex) {
+                continue;
+            }
+            if (holdClosureCapture(target, portRef, values[argIndex])) {
+                ownsClosureCaptures = true;
+            }
+            return;
+        }
+    };
+    for (const camel::runtime::gc_node_ref_t portRef : target->withPorts()) {
+        holdPort(portRef);
+    }
+    for (const camel::runtime::gc_node_ref_t portRef : target->closureNodes()) {
+        bool alsoWithPort = false;
+        for (const camel::runtime::gc_node_ref_t withRef : target->withPorts()) {
+            if (withRef == portRef) {
+                alsoWithPort = true;
+                break;
+            }
+        }
+        if (!alsoWithPort) {
+            holdPort(portRef);
+        }
+    }
+    return ownsClosureCaptures;
+}
 
 /// Reads the norm arguments, with arguments and closure tuple an indirect call hands its callee
 /// from `from`, laid out for `targetGraph`, without writing any frame. `callerGraph` is the graph
-/// that holds the CALL node `callNodeRef`. With `argumentsByRows`, the caller's plan writes the
-/// arguments at the call position's rows and only the closure tuple is read here; the callee's
-/// captures are the ports such a call's rows leave to the function value.
+/// that holds the CALL node `callNodeRef`. With `holdClosureCaptures`, the counted captures of the
+/// closure tuple are also taken for the target frame before the caller can be released.
 StagedIndirectCall stageIndirectCall(
     camel::core::context::Frame *from, camel::runtime::GCGraph *callerGraph,
     camel::runtime::gc_node_ref_t callNodeRef, camel::runtime::GCGraph *targetGraph,
-    bool argumentsByRows = false);
+    bool holdClosureCaptures = false);
 
 /// Writes the pairs `stageIndirectCall` read into `dest`, which must be a frame of the staged
-/// target graph. Safe when `dest` is the source frame the pairs were read from.
+/// target graph. Safe when `dest` is the source frame the pairs were read from. When the staged
+/// call holds its closure captures, `dest` becomes their owner.
 void fillFrameFromStagedIndirectCall(
     camel::core::context::Frame *dest, const StagedIndirectCall &staged);
 
 void fillFrameForIndirectCall(
     camel::core::context::Frame *from, camel::core::context::Frame *dest,
-    camel::runtime::GCGraph *callerGraph, camel::runtime::gc_node_ref_t callNodeRef,
-    bool argumentsByRows = false);
+    camel::runtime::GCGraph *callerGraph, camel::runtime::gc_node_ref_t callNodeRef);
 
 /**
  * Cuts the successors at each item down to the edges the other edges do not already imply, so that

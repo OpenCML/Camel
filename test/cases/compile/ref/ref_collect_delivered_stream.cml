@@ -1,1 +1,0 @@
-func main() sync { let c = loop a = [0], b = [1] for y in [1, 2] do (a + [y], b + [y]); println(c->collect) }

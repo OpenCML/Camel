@@ -12,9 +12,7 @@
 #include "camel/core/mm.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/limits.h"
-#include "camel/execute/loop_frame.h"
 #include "camel/execute/observer.h"
-#include "camel/execute/operator_call.h"
 #include "camel/execute/pass/runtime_sched.h"
 #include "camel/runtime/freed_graph_watch.h"
 #include "camel/runtime/graph.h"
@@ -428,6 +426,8 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     struct IndirectCallValues {
         std::vector<slot_t> ports;
         std::vector<slot_t> closure;
+        /// The closure captures were counted for the target frame before the caller was released.
+        bool ownsClosureCaptures = false;
     };
     IndirectCallValues captureIndirectCallValues(
         const IndirectSite &site, ctx::Frame *callerFrame, Function *function);
@@ -483,19 +483,12 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     // from the link and read by the scheduler that drives the rounds of an EACH itself; nothing
     // here reads it yet, which is why carrying it changes no reading.
     std::unordered_map<camel::runtime::GCGraph *, std::vector<LoopPc>> loopPcs_;
-    // The row sites of this pass's own image, by pc and flat; a pass over a host image reads the
-    // host's (`rowSitesAtPc`). The image carries the sites as instructions carry them.
-    std::vector<PcRowSites> ownPcRowSites_;
-    std::vector<RowSite> ownRowSites_;
     /// What the last producer's run of `callBorrowed` stopped with. A producer's run ends at its
     /// own construct's round boundary, which is a return like any other, so where it stopped comes
     /// back here rather than in the call's result: the rounds of a construct that delivers a
     /// stream are the consumer's to pull, one per pull, and the run itself answers one round.
-    bool producerDelivered_ = false;
-    /// What the last round handed out, with the reference its round took for the one that keeps it
-    /// (`camel::execute::detail::DeliveredValue`): a pull takes it over, and a round value a run
-    /// takes the place of gives its reference back when this name is replaced.
-    camel::execute::detail::DeliveredValue producerElement_{};
+    bool producerDelivered_  = false;
+    slot_t producerElement_  = NullSlot;
     size_t producerResumePc_ = 0;
     /// The construct whose range a call runs (`callEachRange`); null for every other run. The
     /// loop's End event leaves at every round of a range, as a producer's leaves after one round.
@@ -735,33 +728,21 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// callee runs in an activation of its own, so a fault raised inside it becomes the failed form
     /// of the result. `func` is the callee the call site resolved, `nargs` the call's actual
     /// arguments and `wargs` the sites the call names -- `wargs[0]` is the function and the rest
-    /// are the call's `with` arguments, the layout `populateIndirectCallFrame` reads. `callSite`
-    /// is the call's row site taken by value (`firstRowSiteAtPc`): the callee's graph may be
-    /// compiled here, which appends its sites to the pass's row table and moves it.
+    /// are the call's `with` arguments, the layout `populateIndirectCallFrame` reads.
     void runFaultBoundaryCall(
         data_idx_t self, Function *func, const camel::runtime::Program *closure, data_arr_t nargs,
-        data_arr_t wargs, ctx::Frame &currFrame, bool resultIsDropped,
-        std::optional<RowSite> callSite = std::nullopt);
+        data_arr_t wargs, ctx::Frame &currFrame, bool resultIsDropped);
     /// A call whose callee graph's exit turns faults into errors, for a call site that fills the
     /// callee frame its own way: the frames of the call are the ones a fault inside it unwinds and
     /// the caller's are not (the callee's activation knows its start, the frame acquired here), the
     /// callee runs in an activation of its own, and the exit is the kernel's -- a fault becomes the
     /// failed form of the result and a value is boxed by the type the graph's exit node carries.
     /// The plan's rows at the call's position run on both paths, the way the return instruction
-    /// would have run them: `callSite` is the row site of the call's bytecode taken by value, and
-    /// its position and scope name the rows the call runs (`RowSite`, bytecode.h). `fillFrame`
-    /// fills the acquired callee frame; it runs before the call.
+    /// would have run them. `fillFrame` fills the acquired callee frame; it runs before the call.
     void runFaultBoundaryNested(
         data_idx_t self, ctx::Frame &callerFrame, camel::runtime::GCGraph *calleeGraph,
         const std::function<void(ctx::Frame *)> &fillFrame, const camel::runtime::Program *program,
-        bool resultIsDropped, std::optional<RowSite> callSite = std::nullopt);
-    /// The first row site at `pc`, by value. The pass's row table is flat and a graph compiled at
-    /// run time appends its sites to it (`compileLate`), which moves the table a span of it names,
-    /// so a call that keeps its site across such a compile holds the value, not a view of it.
-    std::optional<RowSite> firstRowSiteAtPc(size_t pc) const {
-        const auto sites = rowSitesAtPc(pc);
-        return sites.empty() ? std::nullopt : std::optional<RowSite>(sites.front());
-    }
+        bool resultIsDropped);
 
   public:
     /// `hostImage`: the bytecode of a host scheduler to interpret in place of the pass's own
@@ -869,17 +850,6 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// consumption asks by that program rather than by a pc of its own.
     const std::vector<LoopPc> *
     loopPcsOf(camel::runtime::GCGraph *graph, const camel::runtime::Program *program) const;
-    /// The row sites of the instruction at `pc`: the positions and scopes whose rows it runs. The
-    /// interpreter and the JIT helpers read them off the instruction's pc; a pc outside the image,
-    /// or one that carries no site, answers none.
-    std::span<const RowSite> rowSitesAtPc(size_t pc) const;
-    /// The site of the instruction at `pc` on `frame`: the position, the node, the scope and the
-    /// mode off the instruction's row site. An instruction the image gives no site runs no rows and
-    /// answers a site no position and no node; nothing reads a position off the result slot. A
-    /// merge site names the scope the chosen arm keeps at the merge, and `joinArm` is the arm the
-    /// choice slot picked (a negative value for an instruction that is not a merge).
-    camel::execute::OperatorCallSite
-    rowSiteAtPc(camel::core::context::Frame &frame, size_t pc, int32_t joinArm = -1) const;
 
     /// Tells this pass that it interprets `image`, whose own entry and loop-place tables are the
     /// ones to use. The image outlives the pass (the host owns both).
@@ -978,11 +948,8 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// What one pull of a producer's activity answered: the element a round handed out and the pc
     /// the next pull goes on from, or that the construct has no round left.
     struct ProducerPull {
-        bool delivered = false;
-        /// The element a round handed out, with the reference its round took for the one that
-        /// keeps it (`camel::execute::detail::DeliveredValue`); a run the pull hands out instead
-        /// replaces it and the round value's reference goes back with it.
-        camel::execute::detail::DeliveredValue element{};
+        bool delivered  = false;
+        slot_t element  = NullSlot;
         size_t resumePc = 0;
     };
     ProducerPull
@@ -1040,11 +1007,12 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
 
     // Shared by interpreted and JIT native-operator paths. `pc` is the instruction this operator
     // is, in the image the caller executes: the anchor names the node it belongs to through it
-    // (native_call.cpp), so it is stated rather than found. The operator's rows run at its
-    // position on the frame, inside the hook the operator runs through. `parallelChains` is the
-    // interpreter loop's answer to the fork-shared question, handed to the rows.
-    slot_t
-    invokeNativeOperator(const Bytecode &bc, ctx::Frame &frame, size_t pc, bool parallelChains);
+    // (native_call.cpp), so it is stated rather than found. `runRows` is false only for the JIT
+    // helper that left the position's count rows to the compiled code; an input failure still
+    // reaches the slot and is answered, as it is with the rows. `parallelChains` is the interpreter
+    // loop's answer to the fork-shared question (`applyRefEntriesAtPosition`), handed to the rows.
+    slot_t invokeNativeOperator(
+        const Bytecode &bc, ctx::Frame &frame, size_t pc, bool runRows, bool parallelChains);
     /// Forms the arrival request of an `arrivesLater` operator without running its kernel. The
     /// views are the ones invokeNativeOperator builds, so the declaration sees the same call.
     bool invokeArrivalHook(

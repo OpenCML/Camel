@@ -502,17 +502,6 @@ std::vector<LoopRound> loopRoundsOf(const CompilationUnit &unit) {
                 break;
             }
         }
-        // The plan lays the rows of a loop's head, test and end at the event positions, and the
-        // events' helpers run them (camel/execute/loop_frame.h, loopBegin/loopTest/loopEnd). A
-        // round lowered here would bind the state itself and run no row of the plan: the events go
-        // to the helpers. The round's own shape says why it keeps the helpers first, whatever the
-        // plan lays: a loop that cannot go native says so, and the plan's rows decide only a round
-        // the lowering would otherwise lower natively.
-        const auto heldLoopPlan = unit.runtimeGraph->execPlan();
-        if (heldLoopPlan && heldLoopPlan->slotRowRefusal.empty() && round.native()) {
-            why("the plan lays the loop's rows, which the round's events run");
-            continue;
-        }
         if (round.native() && round.polls && unit.safepointFlagAddr == nullptr)
             why("the round reaches the runtime and the collector's flag is not known");
     }
@@ -704,63 +693,6 @@ std::vector<JitBlocker> collectRuntimeConstructs(const CompilationUnit &unit, bo
         }
         pc += bc.opsize;
     }
-    // Plain word rows of a node or of an arm entry are lowered to machine moves in frameless code;
-    // a segment with a counted row runs on the helper and needs the frame, so the graph is framed
-    // code. A call's handoff to the callee's formals is the native argument passing.
-    if (const auto held = unit.runtimeGraph->execPlan(); held) {
-        const camel::runtime::ExecPlan &plan = *held;
-        const auto countedRow                = [](const camel::runtime::ExecPlan::SlotRow &row) {
-            if (row.kind != camel::runtime::ExecPlan::SlotRowKind::Word) {
-                return true;
-            }
-            if (row.to.kind == camel::runtime::ExecPlan::SlotHolderKind::CalleeFormal) {
-                return false;
-            }
-            return row.from.kind != camel::runtime::ExecPlan::SlotHolderKind::FrameSlot ||
-                   row.to.kind != camel::runtime::ExecPlan::SlotHolderKind::FrameSlot;
-        };
-        for (size_t pc = unit.entryPc; pc < graphEnd && !(firstOnly && !found.empty());) {
-            const Bytecode &bc = unit.bytecodes[pc];
-            if (pc < unit.pcRowSites.size()) {
-                const PcRowSites entry = unit.pcRowSites[pc];
-                std::string why;
-                for (uint32_t s = 0;
-                     s < entry.count && entry.begin + s < unit.rowSites.size() && why.empty();
-                     ++s) {
-                    const RowSite &site = unit.rowSites[entry.begin + s];
-                    if (!site.hasRows) {
-                        continue;
-                    }
-                    if (site.mode == kRowSiteJoin) {
-                        for (const auto &segment : plan.slotRowSegmentsAt(site.position)) {
-                            for (uint32_t r = segment.begin; r < segment.end; ++r) {
-                                if (countedRow(plan.slotRows[r])) {
-                                    why = "a merge's rows count references";
-                                    break;
-                                }
-                            }
-                            if (!why.empty()) {
-                                break;
-                            }
-                        }
-                    } else {
-                        for (const auto &row : plan.slotRowSegment(site.position, site.scope)) {
-                            if (countedRow(row)) {
-                                why = "its rows count references";
-                                break;
-                            }
-                        }
-                    }
-                }
-                if (!why.empty()) {
-                    add(pc,
-                        "ROWS",
-                        "graph needs the runtime: pc=" + std::to_string(pc) + " " + why);
-                }
-            }
-            pc += bc.opsize;
-        }
-    }
     return found;
 }
 
@@ -911,8 +843,16 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         emitLoadStaticConst(staticBase, idx, v, build);
     };
     const uint64_t helperOper             = reinterpret_cast<uint64_t>(&jitHelperOper);
+    const uint64_t helperOperInline       = reinterpret_cast<uint64_t>(&jitHelperOperInline);
     const uint64_t helperIndexRead        = reinterpret_cast<uint64_t>(&jitHelperIndexRead);
     const uint64_t helperIndexWrite       = reinterpret_cast<uint64_t>(&jitHelperIndexWrite);
+    const uint64_t helperIndexReadInline  = reinterpret_cast<uint64_t>(&jitHelperIndexReadInline);
+    const uint64_t helperIndexWriteInline = reinterpret_cast<uint64_t>(&jitHelperIndexWriteInline);
+    // The slow half of an inline count row: the same pair `applyRefActions` calls.
+    const uint64_t countRetainSlow =
+        reinterpret_cast<uint64_t>(&camel::core::rtdata::retainTracedCount);
+    const uint64_t countGiveBackSlow =
+        reinterpret_cast<uint64_t>(&camel::core::rtdata::giveBackTracedCount);
     // The operators the node names whose element read or write has a leaf helper. The node's
     // operator is the graph's own (the plan may run another form of it: the helper asks).
     const auto &operatorTable             = camel::core::OperatorTable::instance();
@@ -925,6 +865,100 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     // Whether every argument of the call is a scalar: no object travels into a frame the collector
     // does not see.
     const auto *runtimeLayout = unit.runtimeGraph->runtimeDataType();
+    // A count row the compiled code can apply itself: one reference to a counted slot, taken or
+    // given back, with the result already stored (the rows a position runs always read a produced
+    // value from its slot here). A row that names the result slot as an input, meets a handoff or
+    // a static value, or empties a slot a later row still names, keeps the position on the helper
+    // that runs the rows. The rows a position runs are all of one kind when it is expanded: either
+    // every one is expanded or the position goes through the helper, so a row never runs twice.
+    struct InlineCountRow {
+        int32_t slotDisp;
+        int32_t tailDisp;
+        uint32_t kind;
+        uint32_t flags;
+        uint64_t slowHelper;
+    };
+    std::vector<InlineCountRow> inlineCountRows;
+    const auto collectInlineCountRows = [&](const Bytecode &oper) {
+        inlineCountRows.clear();
+        if (!unit.runtimeGraph || oper.result == 0 || runtimeLayout == nullptr) {
+            return false;
+        }
+        const auto heldPlan = unit.runtimeGraph->execPlan();
+        if (!heldPlan) {
+            return false;
+        }
+        const camel::runtime::ExecPlan &plan = *heldPlan;
+        const uint32_t position              = plan.refPositionOfSlot(oper.result);
+        if (position == camel::runtime::ExecPlan::kNotInPlan) {
+            return false;
+        }
+        // An update that reuses its operand's storage answers that operand's own value: the
+        // operand's base is the result's, so the row walk skips the operand's give-back when
+        // the produced object is the operand. Compiled rows have no transfer to consult and
+        // would return the base twice; the position keeps to the helper, which runs the rows.
+        if (position < plan.refTransfersOperandAt.size() &&
+            plan.refTransfersOperandAt[position] != 0) {
+            return false;
+        }
+        std::vector<uint32_t> closedSlots;
+        bool any = false;
+        for (const camel::runtime::ExecPlan::RefAction &action : plan.refActionsAt(position)) {
+            if (action.preCall) {
+                continue;
+            }
+            if (action.fromStatic || action.slot <= 0 || action.count != 1) {
+                return false;
+            }
+            const size_t slot = static_cast<size_t>(action.slot);
+            if (slot >= runtimeLayout->size()) {
+                return false;
+            }
+            if (!camel::runtime::isCountedType(runtimeLayout->typeAt(slot))) {
+                continue;
+            }
+            if (action.kind != camel::runtime::ExecPlan::RefEntryKind::Retain &&
+                action.kind != camel::runtime::ExecPlan::RefEntryKind::GiveBack) {
+                return false;
+            }
+            if (action.usesProduced ? action.slot != oper.result : action.slot == oper.result) {
+                return false;
+            }
+            for (const uint32_t closed : closedSlots) {
+                if (closed == action.slot) {
+                    return false;
+                }
+            }
+            InlineCountRow row;
+            row.slotDisp = slotDisp(action.slot);
+            row.tailDisp = static_cast<int32_t>(
+                runtimeLayout->size() * sizeof(slot_t) +
+                static_cast<size_t>(action.slot) * sizeof(uint32_t));
+            row.kind  = action.kind == camel::runtime::ExecPlan::RefEntryKind::Retain
+                            ? x64::kJitCountRetain
+                            : x64::kJitCountGiveBack;
+            row.flags = 0;
+            if (action.kind == camel::runtime::ExecPlan::RefEntryKind::GiveBack &&
+                action.releasesSlot) {
+                row.flags |= x64::kJitCountReleaseSlot;
+            }
+            if (action.kind == camel::runtime::ExecPlan::RefEntryKind::Retain) {
+                row.flags |= x64::kJitCountAddCopies;
+            } else if (!action.returnsBase) {
+                row.flags |= x64::kJitCountConsumeCopies;
+            }
+            row.slowHelper = action.kind == camel::runtime::ExecPlan::RefEntryKind::Retain
+                                 ? countRetainSlow
+                                 : countGiveBackSlow;
+            inlineCountRows.push_back(row);
+            if (action.kind == camel::runtime::ExecPlan::RefEntryKind::GiveBack &&
+                action.releasesSlot) {
+                closedSlots.push_back(action.slot);
+            }
+            any = true;
+        }
+        return any;
+    };
     auto callArgumentsAreScalar = [&](const Bytecode &call) {
         for (const data_idx_t source : call.directCallSrcArgs()) {
             const camel::core::type::TypeCode code =
@@ -942,131 +976,55 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     const uint64_t helperSqrt        = reinterpret_cast<uint64_t>(&jitHelperSqrt);
     const uint64_t helperBytecode    = reinterpret_cast<uint64_t>(&jitHelperBytecode);
     const uint64_t helperBranchArm   = reinterpret_cast<uint64_t>(&jitHelperBranchArm);
-    const uint64_t helperNodeRows    = reinterpret_cast<uint64_t>(&jitHelperNodeRows);
-    const uint64_t helperJumpRows    = reinterpret_cast<uint64_t>(&jitHelperJumpRows);
     const uint64_t helperLoopBegin   = reinterpret_cast<uint64_t>(&jitHelperLoopBegin);
     const uint64_t helperDeliverLoop = reinterpret_cast<uint64_t>(&jitHelperDeliverLoop);
     const uint64_t helperLoopTest    = reinterpret_cast<uint64_t>(&jitHelperLoopTest);
     const uint64_t helperLoopFilter  = reinterpret_cast<uint64_t>(&jitHelperLoopFilter);
     const uint64_t helperLoopEnd     = reinterpret_cast<uint64_t>(&jitHelperLoopEnd);
     const uint64_t helperChainJoin   = reinterpret_cast<uint64_t>(&jitHelperChainJoin);
-    // The row sites of an instruction, off the image's table: the compiler attaches one to every
-    // node instruction and to a jump that enters an arm, and the optimizer moves it with the
-    // instruction. An instruction the image gives no site runs no rows.
-    const auto siteAtPc = [&](size_t atPc) -> const RowSite * {
-        if (atPc >= unit.pcRowSites.size()) {
-            return nullptr;
-        }
-        const PcRowSites entry = unit.pcRowSites[atPc];
-        if (entry.count == 0 || entry.begin >= unit.rowSites.size()) {
-            return nullptr;
-        }
-        return &unit.rowSites[entry.begin];
-    };
-    const auto planOfUnit = [&]() -> const camel::runtime::ExecPlan * {
-        if (!unit.runtimeGraph) {
-            return nullptr;
-        }
-        const auto held = unit.runtimeGraph->execPlan();
-        return held ? &*held : nullptr;
-    };
-    // Whether the rows a site runs are plain word moves of one frame slot to another. A call's
-    // rows to the callee's formals are the native argument passing's and stay out of the count. A
-    // segment with any counted row -- and a merge's rows of another scope than zero's -- run on
-    // the helper.
-    const auto siteRowsAreWords = [&](const RowSite *site) -> bool {
-        if (site == nullptr || !site->hasRows) {
-            return true;
-        }
-        const camel::runtime::ExecPlan *plan = planOfUnit();
-        if (plan == nullptr) {
-            return true;
-        }
-        const auto wordRow = [&](const camel::runtime::ExecPlan::SlotRow &row) {
-            if (row.kind != camel::runtime::ExecPlan::SlotRowKind::Word) {
-                return false;
-            }
-            if (row.to.kind == camel::runtime::ExecPlan::SlotHolderKind::CalleeFormal) {
-                return true;
-            }
-            return row.from.kind == camel::runtime::ExecPlan::SlotHolderKind::FrameSlot &&
-                   row.to.kind == camel::runtime::ExecPlan::SlotHolderKind::FrameSlot;
-        };
-        if (site->mode == kRowSiteJoin) {
-            for (const auto &segment : plan->slotRowSegmentsAt(site->position)) {
-                for (uint32_t r = segment.begin; r < segment.end; ++r) {
-                    if (!wordRow(plan->slotRows[r]) || plan->slotRows[r].scope != 0) {
-                        return false;
-                    }
-                }
-            }
-            return true;
-        }
-        for (const auto &row : plan->slotRowSegment(site->position, site->scope)) {
-            if (!wordRow(row)) {
-                return false;
-            }
-        }
-        return true;
-    };
-    // The plain word moves of a site's rows, as machine moves on the frame: one value word read
-    // from a slot and written to another, with no count taken or given back.
-    const auto emitWordRows = [&](const RowSite *site, bool skipFormalRows) {
-        if (site == nullptr || !site->hasRows) {
-            return;
-        }
-        const camel::runtime::ExecPlan *plan = planOfUnit();
-        if (plan == nullptr) {
-            return;
-        }
-        const auto move = [&](const camel::runtime::ExecPlan::SlotRow &row) {
-            if (skipFormalRows &&
-                row.to.kind == camel::runtime::ExecPlan::SlotHolderKind::CalleeFormal) {
-                return;
-            }
-            x64::VRegId v = nextVReg++;
-            build.emitVLoadFromFrame(v, slotDisp(static_cast<int>(row.from.index)));
-            build.emitVStoreToFrame(slotDisp(static_cast<int>(row.to.index)), v);
-        };
-        if (site->mode == kRowSiteJoin) {
-            for (const auto &row : plan->slotRowSegment(site->position, 0)) {
-                move(row);
-            }
-            return;
-        }
-        for (const auto &row : plan->slotRowSegment(site->position, site->scope)) {
-            move(row);
-        }
-    };
-    // A PICK whose head's rows count references has them run by the arm selector's helper, which
-    // runs the head's rows and asks the selector the interpreter asks. A plan without a row
-    // table's arm releases keeps the old helper too.
+    // A PICK's chosen arm may have references that only the arm not taken would have used. A
+    // fused compare-branch does not materialize the arm index, so it cannot release them; such a
+    // branch is lowered through the helper below, which asks the same arm selector as the
+    // interpreter and reaches the same release entry.
     const auto pickHasArmRelease = [&](const Bytecode &pick) {
         if (!unit.runtimeGraph) {
             return false;
         }
-        const camel::runtime::ExecPlan *plan = planOfUnit();
-        if (plan == nullptr || plan->slotRowRefusal.empty()) {
-            return false;
-        }
-        const camel::runtime::ExecBranch *branch = plan->branchByChoiceSlot(pick.result);
+        const auto heldPlan                      = unit.runtimeGraph->execPlan();
+        const camel::runtime::ExecPlan &plan     = *heldPlan;
+        const camel::runtime::ExecBranch *branch = plan.branchByChoiceSlot(pick.result);
         if (branch == nullptr) {
             return false;
         }
         for (size_t arm = 0; arm < branch->armCount; ++arm) {
-            if (!plan->armReleasesAt(*branch, arm).empty()) {
+            if (!plan.armReleasesAt(*branch, arm).empty()) {
                 return true;
             }
         }
         return false;
     };
-    // A JOIN whose position has rows of its own: the inline select and the jump straight out of a
-    // branch to a returning JOIN skip the merge's instruction, and with it the rows it carries;
-    // those shapes run through the helper, as the match JOIN already does. A merge whose rows are
-    // plain word moves runs them inline before its select.
-    const auto joinHasRows = [&](size_t joinPc) {
-        const RowSite *site = siteAtPc(joinPc);
-        return site != nullptr && site->hasRows;
+    // A JOIN that hands on a counted arm value has rows at its own position: the reference the
+    // arm carried is given back where that value is last read, and the rows are the plan's.
+    // The inline select and the jump straight out of a branch to a returning JOIN do not run
+    // them; those shapes go through the bytecode helper, as the match JOIN already does.
+    const auto joinHasRows = [&](const Bytecode &join) {
+        if (!unit.runtimeGraph || join.result == 0) {
+            return false;
+        }
+        // The slot-to-row table names the last node with rows that writes a slot, and a slot can
+        // be reused: an integer JOIN whose result slot held a counted value earlier must not take
+        // the counted value's rows. The result type is the JOIN's own answer.
+        if (join.extra() == nullptr || !camel::runtime::isCountedType(join.extra()->pType)) {
+            return false;
+        }
+        const auto heldPlan = unit.runtimeGraph->execPlan();
+        if (!heldPlan) {
+            return false;
+        }
+        const camel::runtime::ExecPlan &plan = *heldPlan;
+        const uint32_t position              = plan.refPositionOfSlot(join.result);
+        return position != camel::runtime::ExecPlan::kNotInPlan &&
+               !plan.refActionsAt(position).empty();
     };
     // Owns the parameter blocks the NativeJitFuncCall MIRs point to, until encoding is done.
     std::vector<std::unique_ptr<NativeJitCallParams>> callParams;
@@ -1338,48 +1296,6 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             x64::VRegId vIdx = nextVReg++;
             build.emitVLoadImm32(vIdx, write->second.armIndex);
             build.emitVStoreToFrame(slotDisp(write->second.idxSlot), vIdx);
-        }
-        // An instruction lowered inline that runs no rows of its own still owes its position's
-        // rows: a plain word segment is emitted here as the moves it is, and a counted segment is
-        // a shape this generator does not lower inline (the graph stays with the interpreter).
-        // The branch, jump, operator and call cases below run their own rows.
-        if (const RowSite *site = siteAtPc(pc); site != nullptr && site->hasRows) {
-            switch (bc.opcode) {
-            case OpCode::PICK:
-            case OpCode::JUMP:
-            case OpCode::JOIN:
-            case OpCode::OPER:
-            case OpCode::CAST:
-            case OpCode::COPY:
-            case OpCode::CONSTRUCT:
-            case OpCode::ACCS:
-            case OpCode::LEN:
-            case OpCode::IMOD:
-            case OpCode::LMOD:
-            case OpCode::FUNC:
-            case OpCode::TAIL:
-            case OpCode::CALL:
-            case OpCode::SCHD:
-            case OpCode::FORK:
-            case OpCode::JOINCHAIN:
-            case OpCode::ENDCHAIN:
-            case OpCode::ATOMICLOCK:
-            case OpCode::ATOMICUNLOCK:
-            case OpCode::LBEG:
-            case OpCode::LTST:
-            case OpCode::LEND:
-            case OpCode::RETN:
-                break;
-            default:
-                if (!siteRowsAreWords(site)) {
-                    return fail(
-                        "pc=" + std::to_string(pc) + " " + to_string(bc.opcode) +
-                        " carries rows that count references");
-                }
-                emitWordRows(site, false);
-                slotCache.clear();
-                break;
-            }
         }
         switch (bc.opcode) {
         case OpCode::LADD: {
@@ -1731,7 +1647,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         if (nextPc < pcEnd && base[nextPc].opcode == OpCode::PICK &&                               \
             base[nextPc].withCnt() == 0 && base[nextPc].nargs()[0] == bc.result &&                 \
             !pickHasArmRelease(base[nextPc]) && tryGetStaticImm32(bc, 1, staticBase, imm) &&       \
-            siteRowsAreWords(siteAtPc(nextPc)) && !slotReadOutside(bc.result, nextPc)) {           \
+            !slotReadOutside(bc.result, nextPc)) {                                                 \
             fuse           = true;                                                                 \
             x64::VRegId v0 = nextVReg++;                                                           \
             loadOperandToVReg(bc, 0, slotDisp(bc.fastop[0]), staticBase, v0, build);               \
@@ -1764,9 +1680,6 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             int dr    = slotDisp(bc.result);
             size_t t0 = pc + bc.opsize;
             size_t t1 = pc + bc.opsize + 1;
-            const RowSite *headSite    = siteAtPc(pc);
-            const bool headRows        = headSite != nullptr && headSite->hasRows;
-            const bool headByHelper    = headRows && !siteRowsAreWords(headSite);
             const bool needsArmRelease = pickHasArmRelease(bc);
             if (bc.withCnt() != 0) {
                 // A match (framed code only): the helper compares the value with the case
@@ -1791,9 +1704,6 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                         "pc=" + std::to_string(pc) +
                         " fused compare-branch has references for the arm not taken");
                 }
-                // The head's plain word rows move words; the comparison's flags are still the ones
-                // the preceding handler set, so the moves run before the branch on them.
-                emitWordRows(headSite, false);
                 size_t joinPc = pcEnd;
                 for (size_t p = t1 + 1; p < pcEnd; p += base[p].opsize) {
                     if (base[p].opcode == OpCode::JOIN && base[p].normCnt() > 0 &&
@@ -1802,15 +1712,10 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                         break;
                     }
                 }
-                // Arm 0 leaves by a JUMP with no rows of its own. A jump that carries rows runs
-                // them where it enters the arm and then falls into the merge like any path; the
-                // JOIN then has both arms to select between and takes neither alone.
-                const RowSite *arm0Site = siteAtPc(t0);
-                const bool arm0Empty    = joinPc < pcEnd && base[joinPc].withCnt() == 2 &&
-                                          base[t0].opcode == OpCode::JUMP &&
-                                          getJumpTargetPc(&base[t0]) == joinPc &&
-                                          (arm0Site == nullptr || !arm0Site->hasRows);
-                if (arm0Empty && !joinHasRows(joinPc)) {
+                const bool arm0Empty = joinPc < pcEnd && base[joinPc].withCnt() == 2 &&
+                                       base[t0].opcode == OpCode::JUMP &&
+                                       getJumpTargetPc(&base[t0]) == joinPc;
+                if (arm0Empty && !joinHasRows(base[joinPc])) {
                     joinsTakingArm1.insert(bc.result);
                 }
                 if (bc.result > 0) {
@@ -1843,10 +1748,9 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                 }
                 // Fall through to t0 (then body)
                 fusedCmp.active = false;
-            } else if (headByHelper || needsArmRelease) {
-                // The chosen arm's helper runs the head's rows, asks the interpreter's selector
-                // and releases what the unchosen arm would have used; it also stores the arm index
-                // in the choice slot.
+            } else if (needsArmRelease) {
+                // The chosen arm's helper asks the interpreter's selector and releases what the
+                // unchosen arm would have used; it also stores the arm index in the choice slot.
                 build.emitCallHelper(static_cast<uint32_t>(pc), helperBranchArm);
                 x64::VRegId vArm = nextVReg++;
                 build.emitVMovFromRax(vArm);
@@ -1857,9 +1761,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             } else {
                 // Generic lowering keeps PICK as a data-flow construct:
                 // materialize the branch index into the result slot, then emit
-                // the actual branch. Later JOIN may simplify this pattern. The head's plain word
-                // rows run before it, in the order the plan lays them down.
-                emitWordRows(headSite, false);
+                // the actual branch. Later JOIN may simplify this pattern.
                 data_idx_t condIdx = bc.nargs()[0];
                 if (condIdx == 0)
                     return fail("pc=" + std::to_string(pc) + " PICK has no condition operand");
@@ -1884,22 +1786,12 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             break;
         }
         case OpCode::JOIN: {
-            const RowSite *joinSite = siteAtPc(pc);
-            const bool joinRows     = joinSite != nullptr && joinSite->hasRows;
-            if (joinRows && !siteRowsAreWords(joinSite)) {
-                // The merge's rows count references (or pick a scope by the chosen arm): the
-                // bytecode helper runs them after its select, as the interpreter does.
-                build.emitCallHelper(static_cast<uint32_t>(pc), helperBytecode);
-                slotCache.clear();
+            if (bc.result == 0) {
                 break;
             }
-            if (joinRows) {
-                // The merge's rows are plain word moves of every path: they run after the select
-                // the merge makes of the arm's value.
-                emitWordRows(joinSite, false);
+            if (joinHasRows(bc)) {
+                build.emitCallHelper(static_cast<uint32_t>(pc), helperBytecode);
                 slotCache.clear();
-            }
-            if (bc.result == 0) {
                 break;
             }
             if (bc.extra()->pType == camel::core::type::Type::Void()) {
@@ -1928,12 +1820,10 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                 loadSlot(w1, d1, v1, false);
 
                 // Phase N: if JOIN is immediately followed by RETN reading
-                // JOIN's result, emit VRet directly but keep the store: the graph's end rows
-                // answer its value from the result slot (applySlotRowsAtEnd).
+                // JOIN's result, emit VRet directly — skip the intermediate store.
                 size_t nextPc = pc + bc.opsize;
                 if (nextPc < pcEnd && base[nextPc].opcode == OpCode::RETN &&
                     base[nextPc].fastop[0] == bc.result && !blockStarts.count(nextPc)) {
-                    build.emitVStoreToFrame(dr, v1);
                     build.emitVRet(v1);
                     // Advance pc so the loop's `pc += bc.opsize` lands past RETN.
                     pc = nextPc + base[nextPc].opsize - bc.opsize;
@@ -2116,25 +2006,12 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         }
         case OpCode::JUMP: {
             size_t target = getJumpTargetPc(&bc);
-            const RowSite *jumpSite = siteAtPc(pc);
-            const bool jumpRows     = jumpSite != nullptr && jumpSite->hasRows;
-            if (jumpRows) {
-                // The rows a jump carries are the chosen arm's at a branch head, run where the
-                // jump enters the arm: plain word moves inline, counted rows on the helper.
-                if (siteRowsAreWords(jumpSite)) {
-                    emitWordRows(jumpSite, false);
-                } else {
-                    build.emitCallHelper(static_cast<uint32_t>(pc), helperJumpRows);
-                }
-                slotCache.clear();
-            }
             // If the target is JOIN and the current block is the PICK "first branch" (only this
             // JUMP), write back w0 directly and jump to JOIN afterward, to avoid reading an
-            // uninitialized w1 through JOIN. A jump that carries rows does not take the shortcut:
-            // the merge is the place its rows would run, and the shortcut skips that instruction.
+            // uninitialized w1 through JOIN.
             bool isFirstBranchToJoin = false;
-            if (!jumpRows && target < pcEnd && base[target].opcode == OpCode::JOIN &&
-                !joinHasRows(target)) {
+            if (target < pcEnd && base[target].opcode == OpCode::JOIN &&
+                !joinHasRows(base[target])) {
                 for (size_t p = entryPc; p < pc; p += base[p].opsize) {
                     if (base[p].opcode == OpCode::PICK && p + base[p].opsize == pc) {
                         isFirstBranchToJoin = true;
@@ -2148,27 +2025,22 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                     int d0 = slotDisp(joinBc.wargs()[0]);
 
                     // Phase M: if JOIN is immediately followed by RETN reading
-                    // JOIN's result, emit VRet directly instead of store+jmp. The merge's value
-                    // still goes into the result slot: the graph's end rows read the slot to
-                    // answer its value (camel/execute/operator_call.h, `applySlotRowsAtEnd`).
+                    // JOIN's result, emit VRet directly instead of store+jmp.
                     size_t afterJoin = target + joinBc.opsize;
                     if (afterJoin < pcEnd && base[afterJoin].opcode == OpCode::RETN &&
                         base[afterJoin].fastop[0] == joinBc.result) {
                         // Phase O+M: if the slot is already in the cache, emit
                         // VRet(cached) directly — avoids a VCopy that the
                         // allocator might assign to a different register.
-                        const int dr = slotDisp(joinBc.result);
                         if (joinBc.wargs()[0] > 0) {
                             auto cacheIt = slotCache.find(d0);
                             if (cacheIt != slotCache.end()) {
-                                build.emitVStoreToFrame(dr, cacheIt->second);
                                 build.emitVRet(cacheIt->second);
                                 break;
                             }
                         }
                         x64::VRegId v0 = nextVReg++;
                         loadSlot(joinBc.wargs()[0], d0, v0);
-                        build.emitVStoreToFrame(dr, v0);
                         build.emitVRet(v0);
                     } else {
                         x64::VRegId v0 = nextVReg++;
@@ -2310,16 +2182,6 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                 else
                     build.emitVCvtI2D(vr, vs);
                 storeResultFromVReg(slotDisp(bc.result), vr, build);
-                // The node's rows: plain word moves inline, a segment that counts references
-                // through the helper that runs them on the frame with the result in its slot.
-                if (const RowSite *site = siteAtPc(pc); site != nullptr && site->hasRows) {
-                    if (siteRowsAreWords(site)) {
-                        emitWordRows(site, false);
-                    } else {
-                        build.emitCallHelper(static_cast<uint32_t>(pc), helperNodeRows);
-                    }
-                    slotCache.clear();
-                }
                 break;
             }
             // The helper calls the operator on the frame and stores its result there. The element
@@ -2330,20 +2192,32 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             const bool isIntToFloat =
                 intToFloatId && *bc.extra2() == static_cast<uint64_t>(*intToFloatId);
             const bool isSqrt = sqrtId && *bc.extra2() == static_cast<uint64_t>(*sqrtId);
-            // Every operator helper runs the rows of the node's position on the frame itself,
-            // so the compiled code leaves the rows to the helper it calls.
+            // The scalar helpers run no rows; every other operator helper has the rows left to
+            // the compiled code when it can expand them all, and runs them itself otherwise.
+            const bool inlineCount = (isIndexRead || isIndexWrite || (!isIntToFloat && !isSqrt)) &&
+                                     collectInlineCountRows(bc);
             uint64_t helper;
             if (isIndexRead)
-                helper = helperIndexRead;
+                helper = inlineCount ? helperIndexReadInline : helperIndexRead;
             else if (isIndexWrite)
-                helper = helperIndexWrite;
+                helper = inlineCount ? helperIndexWriteInline : helperIndexWrite;
             else if (isIntToFloat)
                 helper = helperIntToFloat;
             else if (isSqrt)
                 helper = helperSqrt;
             else
-                helper = helperOper;
+                helper = inlineCount ? helperOperInline : helperOper;
             build.emitCallHelper(static_cast<uint32_t>(pc), helper);
+            if (inlineCount) {
+                for (const InlineCountRow &row : inlineCountRows) {
+                    build.emitJitCountAction(
+                        row.kind,
+                        row.flags,
+                        row.slotDisp,
+                        row.tailDisp,
+                        row.slowHelper);
+                }
+            }
             slotCache.clear();
             break;
         }
@@ -2429,38 +2303,12 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     // A branch's choice slot is read from the resting frame after a return (the graph's
     // return rule follows a tail branch through it), so no bytecode inside the function may
     // read it; keep its store from being eliminated as dead at VRet.
-    // The end rows answer the graph's value from the resting frame (applySlotRowsAtEnd): a row to
-    // Return names its source slot, and a plain result is read from its tail value's slot. Those
-    // stores are read after the native return, so no bytecode inside the function reads them and
-    // the pass must keep them.
     std::vector<int32_t> exitLiveSlots;
     if (unit.runtimeGraph != nullptr) {
         if (const auto heldPlan = unit.runtimeGraph->execPlan()) {
-            const camel::runtime::ExecPlan &plan = *heldPlan;
-            exitLiveSlots.reserve(plan.branches.size() + 2);
-            for (const camel::runtime::ExecBranch &branch : plan.branches)
+            exitLiveSlots.reserve(heldPlan->branches.size());
+            for (const camel::runtime::ExecBranch &branch : heldPlan->branches)
                 exitLiveSlots.push_back(slotDisp(branch.choiceSlot));
-            if (plan.tailValueRef != camel::runtime::kInvalidNodeRef &&
-                plan.tailValueRef < plan.dataIndexByRef.size()) {
-                const camel::runtime::gc_data_idx_t tailSlot =
-                    plan.dataIndexByRef[plan.tailValueRef];
-                if (tailSlot != 0)
-                    exitLiveSlots.push_back(slotDisp(tailSlot));
-            }
-            for (const camel::runtime::ExecPlan::SlotRowSegment &segment : plan.slotRowSegments) {
-                if (segment.position != plan.topo.size())
-                    continue;
-                for (uint32_t index = segment.begin; index < segment.end; ++index) {
-                    const camel::runtime::ExecPlan::SlotRow &row = plan.slotRows[index];
-                    if ((row.kind == camel::runtime::ExecPlan::SlotRowKind::Move ||
-                         row.kind == camel::runtime::ExecPlan::SlotRowKind::Copy ||
-                         row.kind == camel::runtime::ExecPlan::SlotRowKind::Word) &&
-                        row.to.kind == camel::runtime::ExecPlan::SlotHolderKind::Return &&
-                        row.from.kind == camel::runtime::ExecPlan::SlotHolderKind::FrameSlot &&
-                        row.from.index != 0)
-                        exitLiveSlots.push_back(slotDisp(row.from.index));
-                }
-            }
         }
     }
     x64::runMirOptimizationPasses(mirBuf, keepValuesInRegisters, exitLiveSlots);

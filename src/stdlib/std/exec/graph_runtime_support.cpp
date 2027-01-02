@@ -1745,15 +1745,13 @@ Function *makeBoundFunction(
         // the writer a construction uses fills it, so neither gathers an array of captures. Filling
         // stores and retains only, so no collection point falls between reading a capture and the
         // caller writing the result slot: a result slot that is also a capture's source still
-        // reads the value from before the bind. The counted captures are installed by the rows
-        // that hand them over; a plain word is written here, with the shell.
+        // reads the value from before the bind.
         camel::core::rtdata::writeRuntimeFillSlots(
             closure,
             tupleType,
             valueSlots.size(),
             [](size_t k) { return k; },
-            [&frame, valueSlots](size_t k) { return frame.get<slot_t>(valueSlots[k]); },
-            /*countedByRows=*/true);
+            [&frame, valueSlots](size_t k) { return frame.get<slot_t>(valueSlots[k]); });
     }
     return function;
 }
@@ -1921,9 +1919,32 @@ void fillFrameForDirectInvoke(
     bind.epoch  = directInvokeBindEpoch.load(std::memory_order_relaxed);
 }
 
+bool holdClosureCapture(
+    const camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t port, slot_t value) {
+    if (graph == nullptr || value == ::NullSlot || value == ::DeadSlot ||
+        value == camel::core::mm::kDebugUninitializedSlot) {
+        return false;
+    }
+    // The plan is borrowed from the graph version's own record: this runs per captured value of a
+    // call, so it must not ask the fact store for the plan again.
+    const auto *layout = graph->frameLayout();
+    if (layout == nullptr) {
+        return false;
+    }
+    const camel::runtime::ExecPlan &heldPlan = camel::runtime::execPlanAtVersion(*layout);
+    if (port >= heldPlan.refBorrowedAt.size() || heldPlan.refBorrowedAt[port] == 0) {
+        return false;
+    }
+    auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
+    if (object == nullptr) {
+        return false;
+    }
+    return camel::core::rtdata::retainTracedCount(object);
+}
+
 StagedIndirectCall stageIndirectCall(
     Frame *from, camel::runtime::GCGraph *callerGraph, gc_node_ref_t callNodeIndex,
-    camel::runtime::GCGraph *targetGraph, bool argumentsByRows) {
+    camel::runtime::GCGraph *targetGraph, bool holdClosureCaptures) {
     if (from == nullptr) {
         throw std::runtime_error("Frame pointer is null in runtime indirect call binding.");
     }
@@ -1960,12 +1981,6 @@ StagedIndirectCall stageIndirectCall(
         const auto *portRecord = targetGraph->node(targetNormPorts[i]);
         if (argRecord == nullptr || portRecord == nullptr) {
             throw std::runtime_error("Runtime indirect call norm argument/port record is null.");
-        }
-        // A plan with rows writes its arguments into the callee's formals at the call position
-        // (`applySlotRowsBeforeCall`): the caller does not fill them here, or the formal's word
-        // would be written twice. The closure tuple is the one thing the rows leave to the value.
-        if (argumentsByRows) {
-            continue;
         }
         staged.writes.emplace_back(portRecord->dataIndex, from->get<slot_t>(argRecord->dataIndex));
     }
@@ -2037,9 +2052,6 @@ StagedIndirectCall stageIndirectCall(
         if (argRecord == nullptr || portRecord == nullptr) {
             throw std::runtime_error("Runtime indirect call with argument/port record is null.");
         }
-        if (argumentsByRows) {
-            continue;
-        }
         staged.writes.emplace_back(portRecord->dataIndex, from->get<slot_t>(argRecord->dataIndex));
     }
 
@@ -2066,6 +2078,10 @@ StagedIndirectCall stageIndirectCall(
         }
         const slot_t value = closure->get<slot_t>(i);
         staged.writes.emplace_back(closureRecord->dataIndex, value);
+        if (holdClosureCaptures && from->holdsCounts() &&
+            holdClosureCapture(targetGraph, targetClosureNodes[i], value)) {
+            staged.ownsClosureCaptures = true;
+        }
     }
     return staged;
 }
@@ -2077,11 +2093,13 @@ void fillFrameFromStagedIndirectCall(Frame *dest, const StagedIndirectCall &stag
     for (const auto &[slot, value] : staged.writes) {
         dest->set(slot, value);
     }
+    if (staged.ownsClosureCaptures) {
+        dest->markClosureCapturesOwned();
+    }
 }
 
 void fillFrameForIndirectCall(
-    Frame *from, Frame *dest, camel::runtime::GCGraph *callerGraph, gc_node_ref_t callNodeIndex,
-    bool argumentsByRows) {
+    Frame *from, Frame *dest, camel::runtime::GCGraph *callerGraph, gc_node_ref_t callNodeIndex) {
     if (from == nullptr || dest == nullptr) {
         throw std::runtime_error("Frame pointer is null in runtime indirect call binding.");
     }
@@ -2094,7 +2112,7 @@ void fillFrameForIndirectCall(
             "Destination frame is missing runtime graph in runtime indirect call binding.");
     }
     const StagedIndirectCall staged =
-        stageIndirectCall(from, callerGraph, callNodeIndex, targetGraph, argumentsByRows);
+        stageIndirectCall(from, callerGraph, callNodeIndex, targetGraph);
     fillFrameFromStagedIndirectCall(dest, staged);
 }
 
