@@ -376,8 +376,9 @@ hc_candidates() {
             name=${p##*/}
             kb=$(( ($(stat -c %s -- "$p" 2>/dev/null || echo 0) + 1023) / 1024 ))
             total=$((total + kb)); n=$((n + 1)); nr=$((nr + 1))
-            [ -n "$out" ] && printf '%s\n' "$p" >> "$tmpout"
-            hc_out "candidate  reading-pack  $p  ($kb KB, last write $mt)"
+            # With --out the list is the output; the scan's own lines stay a summary, so a caller
+            # that only returns totals and sizes does not echo a path for every candidate.
+            if [ -n "$out" ]; then printf '%s\n' "$p" >> "$tmpout"; else hc_out "candidate  reading-pack  $p  ($kb KB, last write $mt)"; fi
         done < <(find "$readings_root" -mindepth 1 -maxdepth 1 -type f -name '*.tar.gz' ! -name '.*' -print0 2>/dev/null | sort -z)
     fi
     while IFS= read -r -d '' p; do
@@ -390,8 +391,7 @@ hc_candidates() {
         if hc_in_use "$p"; then skip=$((skip + 1)); continue; fi
         kb=$(hc_kb "$p"); kb=${kb:-0}
         total=$((total + kb)); n=$((n + 1)); nt=$((nt + 1))
-        [ -n "$out" ] && printf '%s\n' "$p" >> "$tmpout"
-        hc_out "candidate  run-temp  $p  ($kb KB)"
+        if [ -n "$out" ]; then printf '%s\n' "$p" >> "$tmpout"; else hc_out "candidate  run-temp  $p  ($kb KB)"; fi
     done < <(find "$run_root" -mindepth 1 -maxdepth 1 -print0 2>/dev/null | sort -z)
     if [ -n "$out" ]; then
         if ! mv -- "$tmpout" "$out" 2>/dev/null; then
@@ -400,7 +400,7 @@ hc_candidates() {
             return 3
         fi
     fi
-    hc_out "[host-cleanup-list] candidates: $n path(s) ($nr reading pack(s), $nt run temp item(s)); $total KB; nothing moved; list: ${out:-not written}"
+    hc_out "[host-cleanup-list] candidates: $n path(s) ($nr reading pack(s), $nt run temp item(s)); $total KB; nothing moved; list: $([ -n "$out" ] && echo written || echo "not written")"
     [ "$skip" -eq 0 ] || hc_out "[host-cleanup-list] candidates: $skip item(s) left out (already linked or in use)"
     return 0
 }
@@ -858,6 +858,8 @@ hc_selftest() {
     [ "$(grep -c '^/' "$T/cand.txt" 2>/dev/null)" = 2 ] && pass '17l the written list holds exactly two explicit paths' || bad '17l two paths in candidate list'
     want '17m the list names the old pack' "$(cat "$T/cand.txt" 2>/dev/null)" "$RPK"
     want '17n the list names the old temp item' "$(cat "$T/cand.txt" 2>/dev/null)" "$R/cand-old"
+    [ "$(printf '%s\n' "$out" | grep -c '^candidate  ')" = 0 ] && pass '17n2 with --out the scan prints no candidate path, only the summary' || bad '17n2 with --out the scan is quiet' "out=$out"
+    case "$out" in *"list: written"*) case "$out" in *"$T"*) bad '17n3 the summary names no list path' "out=$out";; *) pass '17n3 the summary says the list was written and names no path';; esac;; *) bad '17n3 the summary says the list was written' "out=$out";; esac
     out=$(hc --candidates --days 3 --out "$T/cand.txt" 2>&1); rc=$?
     [ "$rc" = 3 ] && pass '17o an existing candidate list is not overwritten' || bad '17o candidate list existing rc=3' "rc=$rc out=$out"
     out=$(hc --move --list --target "$C" "$T/cand.txt" 2>&1); rc=$?
