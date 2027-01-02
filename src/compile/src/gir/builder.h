@@ -13,6 +13,7 @@
 #include "name_resolver.h"
 #include "name_table.h"
 
+#include "src/compile/src/declaration_check.h"
 #include "src/compile/src/typecheck/generics.h"
 
 #include "camel/compile/cache/unit_cache.h"
@@ -609,12 +610,18 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// changed. `typeCheck` is the check of the declarations the record states as facts; the rows
     /// a types-only unit's record leaves to its text are checked by `declarationCheck`, which
     /// `ensurePending` runs over the tree those rows are lowered into (units.cn.md 6).
+    /// `evaluationCheck` checks a body read back from the unit's source for an evaluation: it
+    /// builds the body's own tree, checks it on a diagnostics of its own and returns the set that
+    /// owns the tree with its candidates and checker, or null when the check does not accept the
+    /// body. The set is the evaluation's own; the module's front end is not touched by it.
     bool declareUnitBeforeParse(
         const camel::core::module::module_ptr_t &module,
         std::unique_ptr<camel::compile::gct::Tree> &tree,
         const std::function<bool(camel::compile::gct::Tree &)> &typeCheck,
         const std::function<bool(camel::compile::gct::Tree &)> &declarationCheck,
-        const std::function<void()> &clearCheck);
+        const std::function<void()> &clearCheck,
+        const std::function<std::shared_ptr<camel::compile::detail::DeclarationCheck>(
+            std::unique_ptr<camel::compile::gct::Tree>)> &evaluationCheck);
     /// The one entry a lookup asks when a name of a module declared from its record is not
     /// declared yet: the record left rows without facts pending, and the unit's declaration rows
     /// are parsed from its record's slices and declared here. A name no pending row holds, and a
@@ -641,14 +648,17 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// drops the check's objects `typeCheck` made on the front end before the trial tree is
     /// released. A unit whose rows are all types and generic functions is declared with those
     /// rows pending, `declarationCheck` kept for the check `ensurePending` runs when a lookup
-    /// reads them.
+    /// reads them. `evaluationCheck` is kept the same way for a body an evaluation reads back
+    /// from the unit's source, and checks that body on its own tree and its own set.
     bool declareUnitFromCatalogueFacts(
         const camel::core::module::module_ptr_t &module,
         const camel::compile::cache::UnitCacheReading &reading,
         std::unique_ptr<camel::compile::gct::Tree> &tree,
         const std::function<bool(camel::compile::gct::Tree &)> &typeCheck,
         const std::function<bool(camel::compile::gct::Tree &)> &declarationCheck,
-        const std::function<void()> &clearCheck);
+        const std::function<void()> &clearCheck,
+        const std::function<std::shared_ptr<camel::compile::detail::DeclarationCheck>(
+            std::unique_ptr<camel::compile::gct::Tree>)> &evaluationCheck);
     /// The imports a record names, compiled to their declarations and checked against the closure
     /// the record states, their bindings noted on the module in the order they were written.
     /// `declareUnitFromCatalogueFacts` takes the record's imports this way. False leaves the
