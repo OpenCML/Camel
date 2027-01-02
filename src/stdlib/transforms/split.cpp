@@ -16,6 +16,8 @@
 #include "camel/core/source/ids.h"
 #include "camel/core/tags.h"
 #include "camel/core/type/enum.h"
+#include "camel/runtime/draft_clone.h"
+
 #include "camel/runtime/draft_inline.h"
 
 #include "camel/core/operator_names.h"
@@ -215,11 +217,13 @@ std::vector<gc_node_ref_t> callCarriesOf(const rt::GCGraph &graph, gc_node_ref_t
 /// A construction that makes the tuple `type` out of `members`, in order: the static template is
 /// the first ordinary operand (the shape the fill copies) and the values follow it. Every writer of
 /// a tuple in a runtime graph uses this shape (modules/transforms/jvp.cpp, `liftedPair`).
-gc_node_ref_t fillTuple(rt::GraphDraft &draft, Type *type, std::span<const gc_node_ref_t> members) {
+gc_node_ref_t
+fillTuple(rt::GraphTransaction &transaction, Type *type, std::span<const gc_node_ref_t> members) {
+    auto &edit            = transaction.edit();
     ::Tuple *emptyMembers = ::Tuple::create(members.size(), mm::autoSpace());
     const gc_node_ref_t source =
-        draft.materializeStaticValue(toSlot<camel::core::rtdata::Object *>(emptyMembers), type);
-    return draft.addConstruction(type, source, members);
+        edit.materializeStaticValue(toSlot<camel::core::rtdata::Object *>(emptyMembers), type);
+    return edit.addConstruction(type, source, members);
 }
 
 /// The **lifted signature** a function value stands for, read from its type alone: a value of a
@@ -1135,16 +1139,21 @@ bool readFunctionAnswer(
     }
     const auto &bound         = *resolved.bound;
     const rt::GCGraph *target = program != nullptr ? program->graph(bound.target) : nullptr;
-    // The code the lifted graph was made from lives in the program the lift read it from, which is
-    // not the program the lifted value names. The lifted graph's own reference table holds it when
-    // the lift names it; a lift that read the code's body into its own graph names it nowhere, and
-    // then the published programs are asked for the identity the lineage states.
+    // The primal is a graph of the program the cut reads once that program takes what the program
+    // that made the lifted value made (`buildSplitGraph`): the cut asks that program first. A lift
+    // whose primal the program does not hold names it in the lifted graph's own reference table;
+    // the published programs are asked last for the identity the lineage states.
     const rt::GCGraph *primal = nullptr;
     if (target != nullptr && rt::isValid(target->lineage())) {
+        if (program != nullptr) {
+            primal = program->graph(target->lineage());
+        }
         for (rt::GCGraph *candidate : target->refs()) {
+            if (primal != nullptr) {
+                break;
+            }
             if (candidate != nullptr && candidate->id() == target->lineage()) {
                 primal = candidate;
-                break;
             }
         }
         if (primal == nullptr && context != nullptr) {
@@ -1975,14 +1984,14 @@ const rt::GCGraph *inlineLayerGraph(
     rt::GraphTransaction &transaction = group.transaction(made);
     gc_node_ref_t exit                = rt::kInvalidNodeRef;
     {
-        auto &draft                            = transaction.edit();
+        auto &edit                             = transaction.edit();
         const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphWhole(transaction, &layer);
         exit                                   = cloned.exitNode;
         if (exit == rt::kInvalidNodeRef) {
             return nullptr;
         }
-        draft.setFuncType(const_cast<FunctionType *>(layer.funcType()));
-        draft.setDeclarationFacts(named.declarationFacts());
+        edit.setFuncType(const_cast<FunctionType *>(layer.funcType()));
+        edit.setDeclarationFacts(named.declarationFacts());
     }
     if (transaction.edit().header(exit)->kind == rt::GCNodeKind::Call) {
         // A call through the bind of the lifted graph becomes the direct call
@@ -2005,14 +2014,14 @@ const rt::GCGraph *inlineLayerGraph(
         // An order edge from a node the layer brought in to a node the splice made is the
         // splice's own; the body's own statements keep theirs. Dropped, so the cut reads the body
         // the splice inlined and not the order the splice invented for it.
-        auto &draft = transaction.edit();
-        for (gc_node_ref_t id = static_cast<gc_node_ref_t>(slotsBefore); id < draft.nodeSlotCount();
+        auto &edit = transaction.edit();
+        for (gc_node_ref_t id = static_cast<gc_node_ref_t>(slotsBefore); id < edit.nodeSlotCount();
              ++id) {
-            if (!draft.alive(id)) {
+            if (!edit.alive(id)) {
                 continue;
             }
             const std::vector<gc_node_ref_t> order =
-                draft.view().predecessors(id, camel::graph::EdgeKind::Order);
+                edit.view().predecessors(id, camel::graph::EdgeKind::Order);
             if (order.empty()) {
                 continue;
             }
@@ -2024,16 +2033,16 @@ const rt::GCGraph *inlineLayerGraph(
                 }
             }
             if (kept.size() != order.size()) {
-                draft.setOrderInputs(id, kept);
+                edit.setOrderInputs(id, kept);
             }
         }
     }
     group.adopt(session.work());
     {
-        auto &draft = transaction.edit();
-        draft.setExitNode(splice.valueExit);
-        draft.setOutputNode(splice.valueExit);
-        draft.setReturnNode(splice.valueExit, rt::GCReturnKind::Self);
+        auto &edit = transaction.edit();
+        edit.setExitNode(splice.valueExit);
+        edit.setOutputNode(splice.valueExit);
+        edit.setReturnNode(splice.valueExit, rt::GCReturnKind::Self);
     }
     group.encode();
     return group.encoded(made);
@@ -2398,12 +2407,20 @@ componentTangentReadOf(const rt::GCGraph &graph, const rt::Program *program, gc_
 /// (`transpose/walk.cpp`, `transposePairCall`). One writer, so a closure a cut made and a closure a
 /// call site made are the same value.
 gc_node_ref_t buildLinearClosure(
-    rt::GraphDraft &draft, const rt::Program *program, GraphId backwardId,
+    rt::GraphDraft &view, const rt::Program *program, GraphId backwardId,
+    const camel::core::type::TupleType *closure, FunctionType *linType,
+    std::span<const gc_node_ref_t> residuals) {
+    auto transaction = rt::GraphTransaction::borrow(view);
+    return buildLinearClosure(*transaction, program, backwardId, closure, linType, residuals);
+}
+
+gc_node_ref_t buildLinearClosure(
+    rt::GraphTransaction &transaction, const rt::Program *program, GraphId backwardId,
     const camel::core::type::TupleType *closure, FunctionType *linType,
     std::span<const gc_node_ref_t> residuals) {
     (void)program;
     (void)closure;
-    return draft.addBindNode(backwardId, linType, residuals);
+    return transaction.edit().addBindNode(backwardId, linType, residuals);
 }
 
 bool typeNeedsAShapeWitness(const camel::core::type::Type *type) {
@@ -4629,12 +4646,12 @@ inline bool copyArmInputs(
 /// each arm yielding `(the arm's value, the enum variant of this arm)` -- the variant carries the
 /// values the arm's tangent side reads that the arm itself computed. Answers the branch value and
 /// the node holding the enum.
-template <typename Draft>
 bool buildForwardBranch(
-    Draft &draft, Half &half, const BranchPlan &plan, SplitGraph &refusal, gc_node_ref_t &joinOut,
-    gc_node_ref_t &enumOut) {
-    // The branch stands where the draft is writing: a function's body, or a round of a loop.
-    const uint32_t home = draft.insertRegion();
+    rt::GraphTransaction &transaction, Half &half, const BranchPlan &plan, SplitGraph &refusal,
+    gc_node_ref_t &joinOut, gc_node_ref_t &enumOut) {
+    auto &edit = transaction.edit();
+    // The branch stands where the edit view is writing: a function's body, or a round of a loop.
+    const uint32_t home = edit.insertRegion();
     if (!half.copyHalf(plan.condition, refusal)) {
         return false;
     }
@@ -4659,8 +4676,8 @@ bool buildForwardBranch(
             return copy;
         }
         const gc_node_ref_t again =
-            draft.addOperNode(face->dataType(), nullptr, camel::core::kCopyOperatorUri);
-        draft.setNormInputs(again, std::span<const gc_node_ref_t>(&copy, 1));
+            edit.addOperNode(face->dataType(), nullptr, camel::core::kCopyOperatorUri);
+        edit.setNormInputs(again, std::span<const gc_node_ref_t>(&copy, 1));
         return again;
     };
     for (size_t i = 0; i < plan.arms.size(); ++i) {
@@ -4699,15 +4716,14 @@ bool buildForwardBranch(
     // The branch is one pick of the graph's transaction: the condition picks the arm, each
     // arm builds its pair in the region it is handed and answers it, and the pick is the
     // branch's value in the region the branch stands in.
-    const auto transaction = rt::GraphTransaction::borrow(draft);
-    joinOut                = transaction->pick(
+    joinOut = transaction.pick(
         rt::At{.region = home},
         conditionCopy,
         plan.arms.size(),
         [&](size_t i, const rt::At &armAt) -> gc_node_ref_t {
             const ArmCut &arm     = plan.arms[i];
             const uint32_t region = armAt.region;
-            draft.setInsertRegion(region);
+            edit.setInsertRegion(region);
             if (arm.fault) {
                 if (!half.copyHalf(arm.result, refusal)) {
                     return rt::kInvalidNodeRef;
@@ -4719,7 +4735,7 @@ bool buildForwardBranch(
             for (const std::shared_ptr<InnerLoopCut> &loop : arm.loops) {
                 LoopSubCut::ForwardOut loopOut;
                 if (!LoopSubCut::buildForward(
-                        draft,
+                        transaction,
                         half,
                         refusal,
                         half.source,
@@ -4733,7 +4749,7 @@ bool buildForwardBranch(
                         })) {
                     return rt::kInvalidNodeRef;
                 }
-                draft.setInsertRegion(region);
+                edit.setInsertRegion(region);
                 armTapeValues[loop->loop] = loopOut.tapeValue;
                 seedForwardProjections(half, *loop->cut, loopOut);
             }
@@ -4756,7 +4772,7 @@ bool buildForwardBranch(
             }
             std::vector<gc_node_ref_t> made;
             if (!plan.fieldless) {
-                made.push_back(draft.materializeStaticValue(
+                made.push_back(edit.materializeStaticValue(
                     camel::core::rtdata::toSlot<int64_t>(static_cast<int64_t>(i)),
                     Type::Int64(),
                     0));
@@ -4773,9 +4789,9 @@ bool buildForwardBranch(
                     linear != plan.linearFields.end() && ok) {
                     // The field is the linear half of the call: the second component of what the
                     // callee's forward half answered.
-                    const gc_node_ref_t lin   = draft.addMemberReadNode(linear->second, 1);
+                    const gc_node_ref_t lin   = edit.addMemberReadNode(linear->second, 1);
                     const gc_node_ref_t whole = half.copyOf[field];
-                    draft.setNormInputs(lin, std::span<const gc_node_ref_t>(&whole, 1));
+                    edit.setNormInputs(lin, std::span<const gc_node_ref_t>(&whole, 1));
                     made.push_back(lin);
                     continue;
                 }
@@ -4790,8 +4806,8 @@ bool buildForwardBranch(
             // An arm with nothing to keep hands on the condition itself: it is the arm that ran.
             gc_node_ref_t variant = conditionCopy;
             if (!plan.fieldless) {
-                variant = draft.addOperNode(plan.residualType, nullptr, camel::core::uri::EnumMake);
-                draft.setNormInputs(
+                variant = edit.addOperNode(plan.residualType, nullptr, camel::core::uri::EnumMake);
+                edit.setNormInputs(
                     variant,
                     std::span<const gc_node_ref_t>(made.data(), made.size()));
             }
@@ -4802,15 +4818,15 @@ bool buildForwardBranch(
                     if (member == rt::kInvalidNodeRef) {
                         // A constant the literal leaves to its template: the template's value is
                         // the source graph's, so the arm's copy takes a count of its own.
-                        const gc_node_ref_t constant = draft.materializeBorrowedStaticValue(
+                        const gc_node_ref_t constant = edit.materializeBorrowedStaticValue(
                             arm.memberSlot[j],
                             plan.memberTypes[j],
                             0);
-                        const gc_node_ref_t again = draft.addOperNode(
+                        const gc_node_ref_t again = edit.addOperNode(
                             plan.memberTypes[j],
                             nullptr,
                             camel::core::kCopyOperatorUri);
-                        draft.setNormInputs(again, std::span<const gc_node_ref_t>(&constant, 1));
+                        edit.setNormInputs(again, std::span<const gc_node_ref_t>(&constant, 1));
                         yields.push_back(again);
                         continue;
                     }
@@ -4824,7 +4840,7 @@ bool buildForwardBranch(
                 plan.tangentOnly
                     ? variant
                     : fillTuple(
-                          draft,
+                          transaction,
                           pairType,
                           std::span<const gc_node_ref_t>(yields.data(), yields.size()));
             return pair;
@@ -4833,7 +4849,7 @@ bool buildForwardBranch(
     if (joinOut == rt::kInvalidNodeRef) {
         return false;
     }
-    draft.setInsertRegion(home);
+    edit.setInsertRegion(home);
     if (plan.shape == BranchShape::Pure) {
         return true;
     }
@@ -4841,22 +4857,22 @@ bool buildForwardBranch(
         enumOut = joinOut;
         return true;
     }
-    enumOut = draft.addMemberReadNode(
+    enumOut = edit.addMemberReadNode(
         plan.residualType,
         plan.shape == BranchShape::Mixed ? plan.memberTypes.size() : 1);
-    draft.setNormInputs(enumOut, std::span<const gc_node_ref_t>(&joinOut, 1));
+    edit.setNormInputs(enumOut, std::span<const gc_node_ref_t>(&joinOut, 1));
     return true;
 }
 
 /// The backward half of the same branch: a branch whose condition is "the enum's tag is the first
 /// arm's", each arm reading its values out of the enum and yielding the arm's tangent.
-template <typename Draft>
 bool buildBackwardBranch(
-    Draft &draft, Half &half, const BranchPlan &plan, gc_node_ref_t enumPort, SplitGraph &refusal,
-    gc_node_ref_t &joinOut) {
-    const uint32_t home = draft.insertRegion();
-    const auto constant = [&draft](int64_t value) {
-        return draft.materializeStaticValue(
+    rt::GraphTransaction &transaction, Half &half, const BranchPlan &plan, gc_node_ref_t enumPort,
+    SplitGraph &refusal, gc_node_ref_t &joinOut) {
+    auto &edit          = transaction.edit();
+    const uint32_t home = edit.insertRegion();
+    const auto constant = [&edit](int64_t value) {
+        return edit.materializeStaticValue(
             camel::core::rtdata::toSlot<int64_t>(value),
             Type::Int64(),
             0);
@@ -4864,11 +4880,11 @@ bool buildBackwardBranch(
     gc_node_ref_t isFirst = enumPort;
     if (!plan.fieldless) {
         const gc_node_ref_t tag =
-            draft.addOperNode(Type::Int64(), nullptr, camel::core::uri::EnumTag);
-        draft.setNormInputs(tag, std::span<const gc_node_ref_t>(&enumPort, 1));
-        isFirst = draft.addOperNode(Type::Bool(), nullptr, camel::core::uri::EqualsInt64);
+            edit.addOperNode(Type::Int64(), nullptr, camel::core::uri::EnumTag);
+        edit.setNormInputs(tag, std::span<const gc_node_ref_t>(&enumPort, 1));
+        isFirst = edit.addOperNode(Type::Bool(), nullptr, camel::core::uri::EqualsInt64);
         const std::array<gc_node_ref_t, 2> compared{tag, constant(0)};
-        draft.setNormInputs(
+        edit.setNormInputs(
             isFirst,
             std::span<const gc_node_ref_t>(compared.data(), compared.size()));
     }
@@ -4911,15 +4927,14 @@ bool buildBackwardBranch(
     // The branch is one pick of the graph's transaction: the condition picks the arm, each
     // arm builds its pair in the region it is handed and answers it, and the pick is the
     // branch's value in the region the branch stands in.
-    const auto transaction = rt::GraphTransaction::borrow(draft);
-    joinOut                = transaction->pick(
+    joinOut = transaction.pick(
         rt::At{.region = home},
         isFirst,
         plan.arms.size(),
         [&](size_t i, const rt::At &armAt) -> gc_node_ref_t {
             const ArmCut &arm     = plan.arms[i];
             const uint32_t region = armAt.region;
-            draft.setInsertRegion(region);
+            edit.setInsertRegion(region);
             if (arm.fault) {
                 if (!half.copyHalf(arm.result, refusal)) {
                     return rt::kInvalidNodeRef;
@@ -4935,12 +4950,12 @@ bool buildBackwardBranch(
             for (size_t k = 0; k < plan.fields[i].size(); ++k) {
                 const gc_node_ref_t field = plan.fields[i][k];
                 const gc_node_ref_t read =
-                    draft.addOperNode(plan.fieldTypes[i][k], nullptr, camel::core::uri::EnumField);
+                    edit.addOperNode(plan.fieldTypes[i][k], nullptr, camel::core::uri::EnumField);
                 const std::array<gc_node_ref_t, 3> at{
                     constant(static_cast<int64_t>(i)),
                     constant(static_cast<int64_t>(k)),
                     enumPort};
-                draft.setNormInputs(read, std::span<const gc_node_ref_t>(at.data(), at.size()));
+                edit.setNormInputs(read, std::span<const gc_node_ref_t>(at.data(), at.size()));
                 if (armLoops.contains(field)) {
                     // The loop's tape is this field: its backward loop walks it, and the loop's
                     // cell is not a value of the backward arm.
@@ -4961,7 +4976,7 @@ bool buildBackwardBranch(
                 }
                 LoopSubCut::BackwardOut loopOut;
                 if (!LoopSubCut::buildBackward(
-                        draft,
+                        transaction,
                         half,
                         refusal,
                         half.source,
@@ -4976,8 +4991,8 @@ bool buildBackwardBranch(
                         })) {
                     return rt::kInvalidNodeRef;
                 }
-                draft.setInsertRegion(region);
-                seedBackwardProjections(draft, half, half.source, *loop->cut, loopOut.loop);
+                edit.setInsertRegion(region);
+                seedBackwardProjections(transaction, half, half.source, *loop->cut, loopOut.loop);
             }
             bool ok = true;
             for (gc_node_ref_t root : tangentRootsOf(arm)) {
@@ -4993,8 +5008,8 @@ bool buildBackwardBranch(
                 if (half.source->node(source) != nullptr &&
                     half.source->node(source)->kind == rt::GCNodeKind::Data) {
                     const gc_node_ref_t copy =
-                        draft.addOperNode(type, nullptr, camel::core::kCopyOperatorUri);
-                    draft.setNormInputs(copy, std::span<const gc_node_ref_t>(&made, 1));
+                        edit.addOperNode(type, nullptr, camel::core::kCopyOperatorUri);
+                    edit.setNormInputs(copy, std::span<const gc_node_ref_t>(&made, 1));
                     made = copy;
                 }
                 return made;
@@ -5014,7 +5029,7 @@ bool buildBackwardBranch(
                     tangents.size() == 1
                         ? tangents.front()
                         : fillTuple(
-                              draft,
+                              transaction,
                               plan.tangentType,
                               std::span<const gc_node_ref_t>(tangents.data(), tangents.size()));
             }
@@ -5024,7 +5039,7 @@ bool buildBackwardBranch(
     if (joinOut == rt::kInvalidNodeRef) {
         return false;
     }
-    draft.setInsertRegion(home);
+    edit.setInsertRegion(home);
     return true;
 }
 
@@ -5202,10 +5217,10 @@ bool isPairMemberRead(const rt::GCGraph *function, gc_node_ref_t ref) {
 }
 
 std::function<bool(gc_node_ref_t, SplitGraph &)> forwardBranchHook(
-    rt::GraphDraft &draft, Half &forward, const rt::GCGraph *function, const rt::Program *program,
-    const std::unordered_set<gc_node_ref_t> *tangentPorts) {
+    rt::GraphTransaction &transaction, Half &forward, const rt::GCGraph *function,
+    const rt::Program *program, const std::unordered_set<gc_node_ref_t> *tangentPorts) {
     forward.roundTangentPorts = tangentPorts;
-    return [&draft, &forward, function, program, tangentPorts](
+    return [&transaction, &forward, function, program, tangentPorts](
                gc_node_ref_t join,
                SplitGraph &refusal) -> bool {
         BranchPlan plan;
@@ -5215,7 +5230,7 @@ std::function<bool(gc_node_ref_t, SplitGraph &)> forwardBranchHook(
         }
         gc_node_ref_t joinOut = rt::kInvalidNodeRef;
         gc_node_ref_t enumOut = rt::kInvalidNodeRef;
-        if (!buildForwardBranch(draft, forward, plan, refusal, joinOut, enumOut)) {
+        if (!buildForwardBranch(transaction, forward, plan, refusal, joinOut, enumOut)) {
             return false;
         }
         forward.copyOf[join] = joinOut;
@@ -5240,29 +5255,31 @@ std::function<bool(gc_node_ref_t, SplitGraph &)> forwardBranchHook(
 }
 
 std::function<bool(gc_node_ref_t, SplitGraph &)> plainBranchHook(
-    rt::GraphDraft &draft, Half &half, const rt::GCGraph *function, const rt::Program *program) {
-    return [&draft, &half, function, program](gc_node_ref_t join, SplitGraph &refusal) -> bool {
-        BranchPlan plan;
-        std::string planWhy;
-        if (!planBranch(function, program, join, plan, planWhy, nullptr, true)) {
-            return refuseAt(refusal, function->view(), join, "a branch", planWhy);
-        }
-        gc_node_ref_t joinOut = rt::kInvalidNodeRef;
-        gc_node_ref_t enumOut = rt::kInvalidNodeRef;
-        if (!buildForwardBranch(draft, half, plan, refusal, joinOut, enumOut)) {
-            return false;
-        }
-        half.copyOf[join] = joinOut;
-        return true;
-    };
+    rt::GraphTransaction &transaction, Half &half, const rt::GCGraph *function,
+    const rt::Program *program) {
+    return
+        [&transaction, &half, function, program](gc_node_ref_t join, SplitGraph &refusal) -> bool {
+            BranchPlan plan;
+            std::string planWhy;
+            if (!planBranch(function, program, join, plan, planWhy, nullptr, true)) {
+                return refuseAt(refusal, function->view(), join, "a branch", planWhy);
+            }
+            gc_node_ref_t joinOut = rt::kInvalidNodeRef;
+            gc_node_ref_t enumOut = rt::kInvalidNodeRef;
+            if (!buildForwardBranch(transaction, half, plan, refusal, joinOut, enumOut)) {
+                return false;
+            }
+            half.copyOf[join] = joinOut;
+            return true;
+        };
 }
 
 std::function<bool(gc_node_ref_t, SplitGraph &)> backwardBranchHook(
-    rt::GraphDraft &draft, Half &backward, const rt::GCGraph *function, const rt::Program *program,
-    const std::unordered_set<gc_node_ref_t> *tangentPorts,
+    rt::GraphTransaction &transaction, Half &backward, const rt::GCGraph *function,
+    const rt::Program *program, const std::unordered_set<gc_node_ref_t> *tangentPorts,
     std::function<gc_node_ref_t(gc_node_ref_t, SplitGraph &)> enumPortOf) {
     backward.roundTangentPorts = tangentPorts;
-    return [&draft, &backward, function, program, tangentPorts, enumPortOf](
+    return [&transaction, &backward, function, program, tangentPorts, enumPortOf](
                gc_node_ref_t join,
                SplitGraph &refusal) -> bool {
         BranchPlan plan;
@@ -5281,7 +5298,7 @@ std::function<bool(gc_node_ref_t, SplitGraph &)> backwardBranchHook(
                                             : false;
         }
         gc_node_ref_t joinOut = rt::kInvalidNodeRef;
-        if (!buildBackwardBranch(draft, backward, plan, enumPort, refusal, joinOut)) {
+        if (!buildBackwardBranch(transaction, backward, plan, enumPort, refusal, joinOut)) {
             return false;
         }
         backward.copyOf[join] = joinOut;
@@ -5664,14 +5681,12 @@ SplitGraph cutBranchGraph(
         residualIndexOf[cuts[i].node] = i;
     }
     const std::string base = "split_of_" + std::string(function->name());
-    rt::GraphDraftGroup group(context, program);
+    rt::GraphBuildSession session(context, program);
     // The two halves are named after the function they cut, so they answer about their names the
     // way it does: a derived name inherits the source graph's answer, and is a made-up name only
     // when the name it is derived from is one.
-    const GraphId forwardId =
-        group.reserve(base + "_forward", base + "_forward", function->nameComesFromSource());
-    const GraphId backwardId =
-        group.reserve(base + "_backward", base + "_backward", function->nameComesFromSource());
+    const GraphId forwardId  = session.declare(base + "_forward", nullptr);
+    const GraphId backwardId = session.declare(base + "_backward", nullptr);
     // The function being cut is a callee of its own body: a call of it inside an arm is a call of
     // the forward half under construction, whose answer is this half's own exit type. The branch's
     // forward half copies the condition, each arm's value, and the fields the arm's tangent side
@@ -5748,12 +5763,13 @@ SplitGraph cutBranchGraph(
     }
     {
         // The forward half: the value parameters in, (the value the arm yields, the residuals) out.
-        auto &draft = group.transaction(forwardId).edit();
-        draft.setFuncType(branchHalves.forward);
-        Half forward(draft, function, program, false, nullptr, nullptr, &armCalleeCuts);
+        rt::GraphTransaction &transaction = session.create(forwardId);
+        auto &edit                        = transaction.edit();
+        edit.setFuncType(branchHalves.forward);
+        Half forward(transaction, function, program, false, nullptr, nullptr, &armCalleeCuts);
         // The condition of the branch may itself be a branch (a `||` is one) that no half before it
         // has made a residual of: the forward half builds it as it builds any branch it meets.
-        forward.branchHook      = forwardBranchHook(draft, forward, function, program);
+        forward.branchHook = forwardBranchHook(transaction, forward, function, program);
         if (!addWithPorts(forward, function->view())) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Forward)
@@ -5771,13 +5787,19 @@ SplitGraph cutBranchGraph(
         const size_t valueCount = sourcePorts.size() / 2;
         for (size_t i = 0; i < valueCount; ++i) {
             Type *type               = sourceValueTypeAt(function->funcType(), i);
-            const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
-            draft.appendNormPort(port);
+            const gc_node_ref_t port = edit.addPortNode(type, edit.allocateRuntimeSlot(type));
+            edit.appendNormPort(port);
             forward.portOf[i] = port;
         }
         // The loops the straight body runs before the branch are built here: their values and
         // projections are what the condition and the arms read, and their tapes join the closure.
-        if (!buildOuterLoopsForward(outerLoops, draft, forward, built, function, loopTapeValues)) {
+        if (!buildOuterLoopsForward(
+                outerLoops,
+                transaction,
+                forward,
+                built,
+                function,
+                loopTapeValues)) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Forward)
                << " construct=" << built.stop.construct
@@ -5812,11 +5834,11 @@ SplitGraph cutBranchGraph(
         gc_node_ref_t planEnum   = rt::kInvalidNodeRef;
         const auto forwardBranch = [&]() -> bool {
             gc_node_ref_t joined = rt::kInvalidNodeRef;
-            if (!buildForwardBranch(draft, forward, armPlan, built, joined, planEnum)) {
+            if (!buildForwardBranch(transaction, forward, armPlan, built, joined, planEnum)) {
                 return false;
             }
-            join = draft.addMemberReadNode(valueType, 0);
-            draft.setNormInputs(join, std::span<const gc_node_ref_t>(&joined, 1));
+            join = edit.addMemberReadNode(valueType, 0);
+            edit.setNormInputs(join, std::span<const gc_node_ref_t>(&joined, 1));
             return true;
         };
         if (!forwardBranch()) {
@@ -5860,8 +5882,8 @@ SplitGraph cutBranchGraph(
                     noteRefusal(RefusalReading("split", function->name(), RefusalCause::Residual));
                     return built;
                 }
-                const gc_node_ref_t lin = draft.addMemberReadNode(one.type, 1, 0);
-                draft.setNormInputs(lin, std::span<const gc_node_ref_t>(&call, 1));
+                const gc_node_ref_t lin = edit.addMemberReadNode(one.type, 1, 0);
+                edit.setNormInputs(lin, std::span<const gc_node_ref_t>(&call, 1));
                 residualMembers.push_back(lin);
                 continue;
             }
@@ -5905,7 +5927,7 @@ SplitGraph cutBranchGraph(
         // values the cut carries -- the condition among them (design 4.2), which is what lets the
         // backward half pick the arm by the value the forward half picked it by.
         const gc_node_ref_t linValue = buildLinearClosure(
-            draft,
+            transaction,
             program,
             backwardId,
             branchHalves.closure,
@@ -5913,23 +5935,24 @@ SplitGraph cutBranchGraph(
             std::span<const gc_node_ref_t>(residualMembers.data(), residualMembers.size()));
         const std::array<gc_node_ref_t, 2> exitHalves{join, linValue};
         const gc_node_ref_t out = fillTuple(
-            draft,
+            transaction,
             branchHalves.forward->exitType(),
             std::span<const gc_node_ref_t>(exitHalves.data(), exitHalves.size()));
-        draft.setExitNode(out);
-        draft.setOutputNode(out);
-        draft.setReturnNode(out, rt::GCReturnKind::Self);
+        edit.setExitNode(out);
+        edit.setOutputNode(out);
+        edit.setReturnNode(out, rt::GCReturnKind::Self);
     }
     {
         // The backward half: the seeds in -- the residuals arrive by its closure ports -- and the
         // tangent the picked arm yields out.
-        auto &draft = group.transaction(backwardId).edit();
-        draft.setFuncType(branchHalves.backward);
-        Half backward(draft, function, program, true, &cuts, &residualIndexOf);
-        addResidualCaptures(draft, cuts, backward);
+        rt::GraphTransaction &transaction = session.create(backwardId);
+        auto &edit                        = transaction.edit();
+        edit.setFuncType(branchHalves.backward);
+        Half backward(transaction, function, program, true, &cuts, &residualIndexOf);
+        addResidualCaptures(transaction, cuts, backward);
         // A branch nested in an arm is read through the enum its own field carries.
         backward.branchHook = backwardBranchHook(
-            draft,
+            transaction,
             backward,
             function,
             program,
@@ -5946,14 +5969,14 @@ SplitGraph cutBranchGraph(
                 return backward.projectResidual(at->second, refusal);
             });
         {
-            const gc_node_ref_t enumPort = draft.addPortNode(
+            const gc_node_ref_t enumPort = edit.addPortNode(
                 armPlan.residualType,
-                draft.allocateRuntimeSlot(armPlan.residualType));
-            draft.appendClosureNode(enumPort);
+                edit.allocateRuntimeSlot(armPlan.residualType));
+            edit.appendClosureNode(enumPort);
             backward.closurePorts.push_back(enumPort);
         }
         // The backward half's closure ports are complete now (the residuals, then the branch's
-        // enum): the ports are the closure the half carries (`GraphDraft::closureType`), the same
+        // enum): the ports are the closure the half carries (the closure its ports state), the same
         // list and order the value the operator makes for the half carries.
         // Which parameters take a port is **read, not decided here**: `portParametersOf`
         // (`transpose/signature.h`) is the one place the rule is written, and the half's type --
@@ -5975,13 +5998,19 @@ SplitGraph cutBranchGraph(
                 continue;
             }
             Type *type               = function->funcType()->normTypeAt(i);
-            const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
-            draft.appendNormPort(port);
+            const gc_node_ref_t port = edit.addPortNode(type, edit.allocateRuntimeSlot(type));
+            edit.appendNormPort(port);
             backward.portOf[i] = port;
         }
         // The loops' backward halves run before the branch's own tangent, each reading its tape
         // from the closure and seeding the tangent projections the arms may read.
-        if (!buildOuterLoopsBackward(outerLoops, loopTapeAt, draft, backward, built, function)) {
+        if (!buildOuterLoopsBackward(
+                outerLoops,
+                loopTapeAt,
+                transaction,
+                backward,
+                built,
+                function)) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Backward)
                << " construct=" << built.stop.construct
@@ -6011,7 +6040,7 @@ SplitGraph cutBranchGraph(
         gc_node_ref_t join        = rt::kInvalidNodeRef;
         const auto backwardBranch = [&]() -> bool {
             return buildBackwardBranch(
-                draft,
+                transaction,
                 backward,
                 armPlan,
                 backward.closurePorts.back(),
@@ -6028,20 +6057,20 @@ SplitGraph cutBranchGraph(
                             .atConstruct(built.stop.construct));
             return built;
         }
-        draft.setExitNode(join);
-        draft.setOutputNode(join);
-        draft.setReturnNode(join, rt::GCReturnKind::Self);
+        edit.setExitNode(join);
+        edit.setOutputNode(join);
+        edit.setReturnNode(join, rt::GCReturnKind::Self);
     }
     // The graphs of the direct callee cuts join this build's program, so the calls this forward
     // half wrote resolve at run time; whatever those programs took travels with them.
     for (const rt::ProgramHold &nested : nestedPrograms) {
         if (nested) {
-            group.adopt(*nested);
+            session.adopt(*nested);
         }
     }
-    group.encode();
-    const auto *forwardMade  = group.encoded(forwardId);
-    const auto *backwardMade = group.encoded(backwardId);
+    session.commit();
+    const auto *forwardMade  = session.graph(forwardId);
+    const auto *backwardMade = session.graph(backwardId);
     built.residuals          = cuts.size() + 1;
     os << "REINTERP split function=" << function->name() << " forward=" << rt::toValue(forwardId)
        << " backward=" << rt::toValue(backwardId) << " type="
@@ -6078,7 +6107,7 @@ SplitGraph cutBranchGraph(
         os << " kind=" << camel::core::loopKindName(cut.body.kind)
            << " states=" << cut.states.size() << " tangents=" << cut.paired.size() << '\n';
     }
-    built.program  = rt::ProgramHold(*context, group.program());
+    built.program        = rt::ProgramHold(*context, session.program());
     built.forward  = const_cast<rt::GCGraph *>(forwardMade);
     built.backward = const_cast<rt::GCGraph *>(backwardMade);
     built.nestedPrograms = std::move(nestedPrograms);
@@ -6453,9 +6482,10 @@ bool addWithPorts(Half &half, const camel::graph::GraphView &view) {
                 withType = value;
             }
         }
-        const gc_node_ref_t port =
-            half.draft.addPortNode(withType, half.draft.allocateRuntimeSlot(withType));
-        half.draft.appendWithPort(port);
+        const gc_node_ref_t port = half.transaction.edit().addPortNode(
+            withType,
+            half.transaction.edit().allocateRuntimeSlot(withType));
+        half.transaction.edit().appendWithPort(port);
         half.withPortOf[sourceWith[i]] = port;
     }
     // The variables the body captured and its callers hand over as `with` arguments stand after the
@@ -6465,16 +6495,17 @@ bool addWithPorts(Half &half, const camel::graph::GraphView &view) {
         if (captureType == nullptr) {
             return false;
         }
-        const gc_node_ref_t port =
-            half.draft.addPortNode(captureType, half.draft.allocateRuntimeSlot(captureType));
-        half.draft.appendWithPort(port);
+        const gc_node_ref_t port = half.transaction.edit().addPortNode(
+            captureType,
+            half.transaction.edit().allocateRuntimeSlot(captureType));
+        half.transaction.edit().appendWithPort(port);
         half.withPortOf[sourceWith[i]] = port;
     }
     // A graph tells a port past the declared ones (a capture) from a declared one by its capture
     // names: the effect check reads a write through such a port as a capture's, which the type's
     // clause covers, and not as a declared `with` port's.
     if (sourceWith.size() > withCount) {
-        half.draft.setCaptureNames(half.source->captureNames());
+        half.transaction.edit().setCaptureNames(half.source->captureNames());
     }
     return true;
 }
@@ -6664,8 +6695,8 @@ bool addCapturePorts(Half &half, const rt::GCGraph *function) {
     // already holds, and the forward half hands them to `lin` as closure ports like the residuals
     // A capture's type is on the source's port node, and the half declares one port of
     // that type per capture it closes over, in the same order: the ports are the closure the half
-    // carries (`GraphDraft::closureType`), and the operator that hands the half out reads the same
-    // list (`splitKernel`, `forwardClosureIndexesOf`).
+    // carries (the closure its ports state), and the operator that hands the half out reads the
+    // same list (`splitKernel`, `forwardClosureIndexesOf`).
     const std::vector<size_t> carried =
         splitCutIsExternal() ? std::vector<size_t>{} : forwardClosureIndexesOf(*function);
     const std::span<const camel::core::SymId> sourceNames = function->captureNames();
@@ -6681,9 +6712,10 @@ bool addCapturePorts(Half &half, const rt::GCGraph *function) {
         if (captureType == nullptr) {
             return false;
         }
-        const gc_node_ref_t port =
-            half.draft.addPortNode(captureType, half.draft.allocateRuntimeSlot(captureType));
-        half.draft.appendClosureNode(port);
+        const gc_node_ref_t port = half.transaction.edit().addPortNode(
+            captureType,
+            half.transaction.edit().allocateRuntimeSlot(captureType));
+        half.transaction.edit().appendClosureNode(port);
         half.capturePortOf[original] = port;
         if (at < sourceNames.size()) {
             names.push_back(sourceNames[at]);
@@ -6694,7 +6726,7 @@ bool addCapturePorts(Half &half, const rt::GCGraph *function) {
     // (`guard_capture_closure`: `g`), not by its port number. An internal cut that left a capture
     // out keeps the table in step with the ports it did carry.
     if (!names.empty()) {
-        half.draft.setCaptureNames(names);
+        half.transaction.edit().setCaptureNames(names);
     }
     return true;
 }
@@ -6759,12 +6791,12 @@ const rt::GCGraph *buildClosureCodeAsParams(ClosureScope &scope, const rt::GCGra
     if (own == nullptr || scope.context == nullptr) {
         return nullptr;
     }
-    rt::GraphDraftGroup group(scope.context, scope.program);
+    rt::GraphBuildSession session(scope.context, scope.program);
     const std::string name = std::format("{}__closure_params", source.name());
-    const rt::GraphId made = group.reserve(name, name, source.nameComesFromSource());
+    const rt::GraphId made = session.declare(name, nullptr);
     {
-        auto &transaction = group.transaction(made);
-        auto &draft       = transaction.edit();
+        rt::GraphTransaction &transaction = session.create(made);
+        auto &edit                        = transaction.edit();
         const rt::DraftGraphCloneResult cloned =
             rt::cloneRuntimeGraphIntoDraft(transaction, &source);
         const size_t half = cloned.normPorts.size() / 2;
@@ -6774,8 +6806,8 @@ const rt::GCGraph *buildClosureCodeAsParams(ClosureScope &scope, const rt::GCGra
         const size_t captures = cloned.closureNodes.size() / 2;
         // The signature: argument values, captured values, argument tangents, directions.
         camel::core::type::param_vec_t params;
-        const auto typeOfNode = [&draft](gc_node_ref_t node) -> camel::core::type::Type * {
-            const rt::DraftNodeHeader *header = draft.header(node);
+        const auto typeOfNode = [&edit](gc_node_ref_t node) -> camel::core::type::Type * {
+            const rt::DraftNodeHeader *header = edit.header(node);
             return header != nullptr ? const_cast<camel::core::type::Type *>(header->dataType)
                                      : nullptr;
         };
@@ -6916,21 +6948,21 @@ const rt::GCGraph *buildClosureCodeAsParams(ClosureScope &scope, const rt::GCGra
                 }
             }
         }
-        draft.setFuncType(signature);
+        edit.setFuncType(signature);
         for (size_t i = 0; i < half; ++i) {
-            draft.appendNormPort(cloned.normPorts[i]);
+            edit.appendNormPort(cloned.normPorts[i]);
         }
         for (size_t j = 0; j < captures; ++j) {
-            draft.appendNormPort(cloned.closureNodes[j]);
+            edit.appendNormPort(cloned.closureNodes[j]);
         }
         for (size_t i = half; i < 2 * half; ++i) {
-            draft.appendNormPort(cloned.normPorts[i]);
+            edit.appendNormPort(cloned.normPorts[i]);
         }
         for (size_t j = 0; j < captures; ++j) {
-            draft.appendNormPort(cloned.closureNodes[captures + j]);
+            edit.appendNormPort(cloned.closureNodes[captures + j]);
         }
         for (const gc_node_ref_t port : cloned.withPorts) {
-            draft.appendWithPort(port);
+            edit.appendWithPort(port);
         }
         // The code closes over nothing: the captures entered as parameters, and the direction half
         // of each capture is its tangent parameter. This cut is **internal** --
@@ -6938,23 +6970,23 @@ const rt::GCGraph *buildClosureCodeAsParams(ClosureScope &scope, const rt::GCGra
         // values alone and its backward half takes the directions as parameters after the tangents;
         // nothing of the closure crosses the cut as a direction bound into `lin`.
         if (cloned.entryNode != rt::kInvalidNodeRef) {
-            draft.setEntryNode(cloned.entryNode);
+            edit.setEntryNode(cloned.entryNode);
         }
         if (cloned.exitNode != rt::kInvalidNodeRef) {
-            draft.setExitNode(cloned.exitNode);
+            edit.setExitNode(cloned.exitNode);
         }
         if (cloned.outputNode != rt::kInvalidNodeRef) {
-            draft.setOutputNode(cloned.outputNode);
+            edit.setOutputNode(cloned.outputNode);
         }
         if (cloned.returnNode != rt::kInvalidNodeRef) {
-            draft.setReturnNode(cloned.returnNode, cloned.returnKind);
+            edit.setReturnNode(cloned.returnNode, cloned.returnKind);
         }
-        draft.setFlags(source.flags());
+        edit.setFlags(source.flags());
     }
-    group.encode();
-    const rt::GCGraph *encoded = group.encoded(made);
+    session.commit();
+    const rt::GCGraph *encoded = session.graph(made);
     if (encoded != nullptr) {
-        scope.holds.emplace_back(*scope.context, group.program());
+        scope.holds.emplace_back(*scope.context, session.program());
     }
     return encoded;
 }
@@ -7201,7 +7233,7 @@ SplitGraph buildSplitGraph(
             // Fill's with
             // inputs, never guessed from the arm's shape.
             //
-            // No probe draft is made here: how many members an arm has and which values they
+            // No probe graph is made here: how many members an arm has and which values they
             // read from outside it are numbers the source graph answers directly, and `from=[...]`
             // names source nodes.
             Type *pairType = exitNode->dataType();
@@ -7456,13 +7488,11 @@ SplitGraph buildSplitGraph(
     }
 
     const std::string base = "split_of_" + std::string(function->name());
-    rt::GraphDraftGroup group(context, program);
-    // Both members are reserved before either is built: they are the two graphs of one call, and
-    // the first reserved one is the group's root (the forward half, which a caller runs first).
-    const GraphId forwardId =
-        group.reserve(base + "_forward", base + "_forward", function->nameComesFromSource());
-    const GraphId backwardId =
-        group.reserve(base + "_backward", base + "_backward", function->nameComesFromSource());
+    rt::GraphBuildSession session(context, program);
+    // Both members are declared before either is built: they are the two graphs of one call, and
+    // the first declared one is the session's root (the forward half, which a caller runs first).
+    const GraphId forwardId  = session.declare(base + "_forward", nullptr);
+    const GraphId backwardId = session.declare(base + "_backward", nullptr);
     // Both halves run the source's code, so both carry the source's body tags: a placement is a
     // fact of the body region (`#on(tiles::gpu(0))` written on the function, which the back end
     // reads from region 0), and a cut of a device function is device code in both halves -- the
@@ -7521,10 +7551,11 @@ SplitGraph buildSplitGraph(
 
     {
         // The forward half: the value of every parameter in, (result, residuals) out.
-        auto &draft = group.transaction(forwardId).edit();
-        draft.setFuncType(halves.forward);
-        Half forward(draft, function, program, false, nullptr, nullptr, &calleeCuts);
-        forward.branchHook = forwardBranchHook(draft, forward, function, program);
+        rt::GraphTransaction &transaction = session.create(forwardId);
+        auto &edit                        = transaction.edit();
+        edit.setFuncType(halves.forward);
+        Half forward(transaction, function, program, false, nullptr, nullptr, &calleeCuts);
+        forward.branchHook = forwardBranchHook(transaction, forward, function, program);
         if (function != nullptr && !addWithPorts(forward, function->view())) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Forward)
@@ -7547,14 +7578,20 @@ SplitGraph buildSplitGraph(
             if (type == nullptr) {
                 continue;
             }
-            const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
-            draft.appendNormPort(port);
+            const gc_node_ref_t port = edit.addPortNode(type, edit.allocateRuntimeSlot(type));
+            edit.appendNormPort(port);
             forward.portOf[i] = port;
         }
         // The loops the straight body runs before its exit come before what the answer reads of
         // them: the forward half runs the primal loop and holds the tape each loop's backward half
         // will read from its closure.
-        if (!buildOuterLoopsForward(outerLoops, draft, forward, built, function, loopTapeValues)) {
+        if (!buildOuterLoopsForward(
+                outerLoops,
+                transaction,
+                forward,
+                built,
+                function,
+                loopTapeValues)) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Forward)
                << " construct=" << built.stop.construct
@@ -7607,7 +7644,7 @@ SplitGraph buildSplitGraph(
         if (answerMembers.size() == 1 && answerType != nullptr) {
             answerValue = answerMembers.front();
         } else if (answerType != nullptr) {
-            answerValue = fillTuple(draft, answerType, answerMembers);
+            answerValue = fillTuple(transaction, answerType, answerMembers);
         }
         if (answerValue == rt::kInvalidNodeRef) {
             os << "REINTERP split function=" << function->name()
@@ -7762,8 +7799,8 @@ SplitGraph buildSplitGraph(
                     noteRefusal(RefusalReading("split", function->name(), RefusalCause::Residual));
                     return built;
                 }
-                const gc_node_ref_t lin = draft.addMemberReadNode(residual.type, 1, 0);
-                draft.setNormInputs(lin, std::span<const gc_node_ref_t>(&call, 1));
+                const gc_node_ref_t lin = edit.addMemberReadNode(residual.type, 1, 0);
+                edit.setNormInputs(lin, std::span<const gc_node_ref_t>(&call, 1));
                 residualMembers.push_back(lin);
                 continue;
             }
@@ -7820,7 +7857,7 @@ SplitGraph buildSplitGraph(
                 // crosses as the value it is, written here where the closure is built. It is the
                 // lifted graph's value; the closure's slot takes a count of its own.
                 if (const auto constant = function->view().constantOf(residual.node)) {
-                    value = draft.materializeBorrowedStaticValue(
+                    value = edit.materializeBorrowedStaticValue(
                         *constant,
                         const_cast<camel::core::type::Type *>(
                             function->view().typeOf(residual.node)),
@@ -7857,7 +7894,7 @@ SplitGraph buildSplitGraph(
         // exist. Its closure layout is the one this build read from the backward graph, so the
         // collector scans it by exactly the type the graph states.
         const gc_node_ref_t linValue = buildLinearClosure(
-            draft,
+            transaction,
             program,
             backwardId,
             halves.closure,
@@ -7865,7 +7902,7 @@ SplitGraph buildSplitGraph(
             std::span<const gc_node_ref_t>(residualMembers.data(), residualMembers.size()));
         const std::array<gc_node_ref_t, 2> forwardExit{answerValue, linValue};
         const gc_node_ref_t out = fillTuple(
-            draft,
+            transaction,
             halves.forward->exitType(),
             std::span<const gc_node_ref_t>(forwardExit.data(), forwardExit.size()));
         // The exit: the pair, and -- when the body wrote statements the source's exit waited on --
@@ -7873,41 +7910,44 @@ SplitGraph buildSplitGraph(
         // once prints once here too, because a call of this half calls the lift's forward side
         // once.
         gc_node_ref_t exit = out;
-        if (!exitWaits.empty() || !exitOrder.empty() || !exitSync.empty()) {
-            // A gate has one data input, the value it forwards; the statements it waits for are
-            // its sync predecessors (graph.h, gateWaitsOf), never trailing ordinary inputs. Keep
-            // the waits the source's exit carried and the statements read off its gates together
-            // in the sync list, once each.
-            std::vector<gc_node_ref_t> gateWaits = exitSync;
-            for (gc_node_ref_t wait : exitWaits) {
-                if (std::find(gateWaits.begin(), gateWaits.end(), wait) == gateWaits.end()) {
-                    gateWaits.push_back(wait);
-                }
+        // A gate has one data input, the value it forwards; the statements it waits for are its
+        // sync predecessors (graph.h, gateWaitsOf), never trailing ordinary inputs. Keep the waits
+        // the source's exit carried and the statements read off its gates together in the sync
+        // list, once each.
+        std::vector<gc_node_ref_t> gateWaits = exitSync;
+        for (gc_node_ref_t wait : exitWaits) {
+            if (std::find(gateWaits.begin(), gateWaits.end(), wait) == gateWaits.end()) {
+                gateWaits.push_back(wait);
             }
+        }
+        // A gate that waits on nothing is plain forwarding (graph.cpp, the GATE check): an order
+        // predecessor alone is not a wait. The session commits the graph as it is built, so the
+        // gate is written only when it has a sync predecessor. Without one the exit is the value
+        // itself, with the statements beside it still copied and ordered among themselves.
+        if (!gateWaits.empty()) {
             std::vector<gc_node_ref_t> gateInputs{out};
             Type *gateType = halves.forward->exitType();
             const gc_node_ref_t gate =
-                draft.addGateNode(gateType, draft.allocateRuntimeSlot(gateType));
-            draft.setNormInputs(gate, gateInputs);
+                edit.addGateNode(gateType, edit.allocateRuntimeSlot(gateType));
+            edit.setNormInputs(gate, gateInputs);
             if (!exitOrder.empty()) {
-                draft.setOrderInputs(gate, exitOrder);
+                edit.setOrderInputs(gate, exitOrder);
             }
-            if (!gateWaits.empty()) {
-                draft.setSyncInputs(gate, gateWaits);
-            }
+            edit.setSyncInputs(gate, gateWaits);
             exit = gate;
         }
-        draft.setExitNode(exit);
-        draft.setOutputNode(exit);
-        draft.setReturnNode(exit, rt::GCReturnKind::Self);
+        edit.setExitNode(exit);
+        edit.setOutputNode(exit);
+        edit.setReturnNode(exit, rt::GCReturnKind::Self);
     }
     {
         // The backward half: the tangent of every parameter in -- the residuals arrive by its
         // closure ports, a `with` value among them -- and the tangent out. No `with` list is
         // declared here, so there are no `with` ports to make either: a
         // read of one is a read of the closure port `addResidualCaptures` gave it.
-        auto &draft = group.transaction(backwardId).edit();
-        draft.setFuncType(halves.backward);
+        rt::GraphTransaction &transaction = session.create(backwardId);
+        auto &edit                        = transaction.edit();
+        edit.setFuncType(halves.backward);
         std::unordered_map<gc_node_ref_t, size_t> residualIndexOf;
         std::unordered_map<gc_node_ref_t, size_t> branchResidualAt;
         for (size_t i = 0; i < graphResiduals.size(); ++i) {
@@ -7922,14 +7962,14 @@ SplitGraph buildSplitGraph(
             }
             residualIndexOf[graphResiduals[i].node] = i;
         }
-        Half backward(draft, function, program, true, &graphResiduals, &residualIndexOf);
-        addResidualCaptures(draft, graphResiduals, backward);
+        Half backward(transaction, function, program, true, &graphResiduals, &residualIndexOf);
+        addResidualCaptures(transaction, graphResiduals, backward);
         // The backward half's closure ports are complete now -- one per residual -- and the ports
-        // are the closure the half carries (`GraphDraft::closureType`): the value the operator
+        // are the closure the half carries (the closure its ports state): the value the operator
         // makes for the half carries the same list.
         if (!branchResidualAt.empty()) {
             backward.branchHook = backwardBranchHook(
-                draft,
+                transaction,
                 backward,
                 function,
                 program,
@@ -7979,8 +8019,8 @@ SplitGraph buildSplitGraph(
                 continue;
             }
             Type *type               = function->funcType()->normTypeAt(i);
-            const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
-            draft.appendNormPort(port);
+            const gc_node_ref_t port = edit.addPortNode(type, edit.allocateRuntimeSlot(type));
+            edit.appendNormPort(port);
             backward.portOf[i] = port;
         }
         // The directions of a moved closure's captures, as the layer places them: an
@@ -7990,17 +8030,23 @@ SplitGraph buildSplitGraph(
         // it only for the external cut.
         for (size_t at = 0; at < directions.types.size(); ++at) {
             Type *type               = directions.types[at];
-            const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+            const gc_node_ref_t port = edit.addPortNode(type, edit.allocateRuntimeSlot(type));
             if (directions.inClosure) {
-                draft.appendClosureNode(port);
+                edit.appendClosureNode(port);
             } else {
-                draft.appendNormPort(port);
+                edit.appendNormPort(port);
             }
             backward.capturePortOf[directions.nodes[at]] = port;
         }
         // The loops' backward halves run before the answer's tangent: each reads its tape from the
         // closure and seeds the tangent projections the tangent chain above it uses.
-        if (!buildOuterLoopsBackward(outerLoops, loopTapeAt, draft, backward, built, function)) {
+        if (!buildOuterLoopsBackward(
+                outerLoops,
+                loopTapeAt,
+                transaction,
+                backward,
+                built,
+                function)) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Backward)
                << " construct=" << built.stop.construct
@@ -8032,7 +8078,7 @@ SplitGraph buildSplitGraph(
         if (tangentMembers.size() == 1) {
             out = tangentMembers.front();
         } else if (tangentAnswerType != nullptr) {
-            out = fillTuple(draft, tangentAnswerType, tangentMembers);
+            out = fillTuple(transaction, tangentAnswerType, tangentMembers);
         }
         if (out == rt::kInvalidNodeRef) {
             os << "REINTERP split function=" << function->name()
@@ -8041,9 +8087,9 @@ SplitGraph buildSplitGraph(
             noteRefusal(RefusalReading("split", function->name(), RefusalCause::Backward));
             return built;
         }
-        draft.setExitNode(out);
-        draft.setOutputNode(out);
-        draft.setReturnNode(out, rt::GCReturnKind::Self);
+        edit.setExitNode(out);
+        edit.setOutputNode(out);
+        edit.setReturnNode(out, rt::GCReturnKind::Self);
     }
     // The programs of the cuts this one calls: the graphs of those two halves join this build's
     // program, so the calls this half wrote resolve at run time. Adopted, not rebuilt -- the ids
@@ -8051,19 +8097,19 @@ SplitGraph buildSplitGraph(
     // direct callee cuts' own programs; whatever those programs took travels with them by adoption.
     for (const rt::ProgramHold &nested : nestedPrograms) {
         if (nested) {
-            group.adopt(*nested);
+            session.adopt(*nested);
         }
     }
-    // Both halves carry the source's body tags (see the reservation above): a placement is a fact
-    // of a region, and a draft's region 0 exists only once the member has a body, so the fact is
+    // Both halves carry the source's body tags (see the declaration above): a placement is a fact
+    // of a region, and a graph's region 0 exists only once the member has a body, so the fact is
     // handed over here, where both halves are complete.
     if (bodyTags != camel::core::attr::kNoAttrs) {
-        group.transaction(forwardId).edit().setRegionAttrs(0, bodyTags);
-        group.transaction(backwardId).edit().setRegionAttrs(0, bodyTags);
+        session.create(forwardId).edit().setRegionAttrs(0, bodyTags);
+        session.create(backwardId).edit().setRegionAttrs(0, bodyTags);
     }
-    group.encode();
-    const auto *forwardMade  = group.encoded(forwardId);
-    const auto *backwardMade = group.encoded(backwardId);
+    session.commit();
+    const auto *forwardMade  = session.graph(forwardId);
+    const auto *backwardMade = session.graph(backwardId);
     built.residuals          = graphResiduals.size();
     os << "REINTERP split function=" << function->name() << " forward=" << rt::toValue(forwardId)
        << " backward=" << rt::toValue(backwardId) << " type="
@@ -8103,7 +8149,7 @@ SplitGraph buildSplitGraph(
         os << " kind=" << camel::core::loopKindName(cut.body.kind)
            << " states=" << cut.states.size() << " tangents=" << cut.paired.size() << '\n';
     }
-    built.program  = rt::ProgramHold(*context, group.program());
+    built.program  = rt::ProgramHold(*context, session.program());
     built.forward  = const_cast<rt::GCGraph *>(forwardMade);
     built.backward = const_cast<rt::GCGraph *>(backwardMade);
     // What this cut stands on, past the graphs `program` already holds: one program per direct
@@ -8119,12 +8165,22 @@ SplitGraph buildSplitGraph(
     if (function == nullptr || function->graph() == nullptr) {
         return SplitGraph{};
     }
-    camel::runtime::GraphDraftGroup closure(
-        context,
-        function,
+    const camel::runtime::Program *const codeProgram =
         camel::core::context::ContextRuntimeFacts(*context).programOfRuntimeGraphForFacts(
             *function->graph(),
-            function->envTable()));
+            function->envTable());
+    camel::runtime::GraphDraftGroup closure(context, function, codeProgram);
+    // The cut reads the closure of the value it cuts; a code a transform made says in its value's
+    // environment tables which program made it. What that program made travels with the value, so
+    // the cut's program takes it here: a lift names its primal only by id (`jvp.cpp`, the lift of
+    // the code a captured value names), and a staged forward and the transpose its pullback was
+    // staged from are no module-table entries for the closure walk to reach, so the cut would
+    // otherwise read the lifted member without the function value whose closure it names
+    // (`readFunctionAnswer` asks this program for the primal). Only a program that made the code
+    // carries it: a program that merely holds the code made nothing to take.
+    if (codeProgram != nullptr && codeProgram->owns(function->graph()->id())) {
+        closure.adopt(*codeProgram);
+    }
     // A lifted layer is cut with the layer inlined down to the lifted graph it calls; the internal
     // build reads the layer by its structure (`layerToInline`) and does the splice. This is the
     // **external** cut: `split`/`split_transpose` of a bound lifted value, whose

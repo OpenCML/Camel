@@ -36,10 +36,8 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
 #include "camel/facts/arrangeable.h"
-#include "camel/runtime/draft.h"
-#include "camel/runtime/draft_clone.h"
-#include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_session.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
 #include "camel/utils/type.h"
@@ -229,7 +227,8 @@ inline std::string_view halfAbsentWordOf(const rt::GCNode *node) {
 }
 
 /// A `Tuple` fill of `members`, with the empty tuple as the static operand the fill reads.
-gc_node_ref_t fillTuple(rt::GraphDraft &draft, Type *type, std::span<const gc_node_ref_t> members);
+gc_node_ref_t
+fillTuple(rt::GraphTransaction &transaction, Type *type, std::span<const gc_node_ref_t> members);
 
 /// The type of the operator itself: `f`'s lifted type with the pair it answers as the exit.
 FunctionType *splitOperatorType(FunctionType *function);
@@ -443,14 +442,15 @@ bool planBranch(
 /// backward hook matches the enum `enumPortOf` answers for the Join.
 struct Half;
 std::function<bool(gc_node_ref_t, SplitGraph &)> forwardBranchHook(
-    rt::GraphDraft &draft, Half &forward, const rt::GCGraph *function, const rt::Program *program,
-    const std::unordered_set<gc_node_ref_t> *tangentPorts = nullptr);
+    rt::GraphTransaction &transaction, Half &forward, const rt::GCGraph *function,
+    const rt::Program *program, const std::unordered_set<gc_node_ref_t> *tangentPorts = nullptr);
 /// A branch of a graph that is not lifted: its arms yield plain values, and the half copies it whole.
 std::function<bool(gc_node_ref_t, SplitGraph &)> plainBranchHook(
-    rt::GraphDraft &draft, Half &half, const rt::GCGraph *function, const rt::Program *program);
+    rt::GraphTransaction &transaction, Half &half, const rt::GCGraph *function,
+    const rt::Program *program);
 std::function<bool(gc_node_ref_t, SplitGraph &)> backwardBranchHook(
-    rt::GraphDraft &draft, Half &backward, const rt::GCGraph *function, const rt::Program *program,
-    const std::unordered_set<gc_node_ref_t> *tangentPorts,
+    rt::GraphTransaction &transaction, Half &backward, const rt::GCGraph *function,
+    const rt::Program *program, const std::unordered_set<gc_node_ref_t> *tangentPorts,
     std::function<gc_node_ref_t(gc_node_ref_t, SplitGraph &)> enumPortOf);
 
 /// The source-world function a **lifted self** is the lift of. A value a lift wrote of a function
@@ -488,12 +488,12 @@ liftedSelfSourceType(camel::core::type::Type *type, bool unmovedIsLift = false) 
                : nullptr;
 }
 
-/// One half of the split while it is being built: the member's draft, the source graph it copies
-/// from, and the port this member gives each parameter of the source (`kInvalidNodeRef` where the
-/// half does not take that component -- the forward half does not take tangents, and the backward
-/// half reads values only as residuals).
+/// One half of the split while it is being built: the member's transaction, the source graph it
+/// copies from, and the port this member gives each parameter of the source (`kInvalidNodeRef`
+/// where the half does not take that component -- the forward half does not take tangents, and the
+/// backward half reads values only as residuals).
 struct Half {
-    rt::GraphDraft &draft;
+    rt::GraphTransaction &transaction;
     const rt::GCGraph *source;
     /// The program the graphs belong to, so a call node's callee can be read: a lifted graph's
     /// record of the graph it was lifted from is the only way to reach the primal from the call.
@@ -560,6 +560,7 @@ struct Half {
     /// The copy of a read of a Mixed branch's member, or of a half of a pair member, or false when
     /// `ref` is none of these. `copyOf[join]` is the half's own tuple.
     bool copyMixedRead(gc_node_ref_t ref, bool &answered) {
+        auto &edit                              = transaction.edit();
         answered = false;
         const std::optional<MemberRead> read = memberReadOf(*source, ref);
         const std::span<const gc_node_ref_t> in = source->normInputsOf(ref);
@@ -592,8 +593,8 @@ struct Half {
                 answered    = true;
                 return true;
             }
-            const gc_node_ref_t made = draft.addMemberReadNode(kept, place);
-            draft.setNormInputs(made, std::span<const gc_node_ref_t>(&copyOf[from], 1));
+            const gc_node_ref_t made = edit.addMemberReadNode(kept, place);
+            edit.setNormInputs(made, std::span<const gc_node_ref_t>(&copyOf[from], 1));
             copyOf[ref] = made;
             answered    = true;
             return true;
@@ -622,13 +623,14 @@ struct Half {
     }
 
     Half(
-        rt::GraphDraft &memberDraft, const rt::GCGraph *sourceGraph,
+        rt::GraphTransaction &memberTransaction, const rt::GCGraph *sourceGraph,
         const rt::Program *programGraph, bool tangentHalf,
         const std::vector<Residual> *crossing                            = nullptr,
         const std::unordered_map<gc_node_ref_t, size_t> *crossingIndexOf = nullptr,
         const std::unordered_map<GraphId, CutMember> *cuts               = nullptr)
-        : draft(memberDraft), source(sourceGraph), program(programGraph), tangent(tangentHalf),
-          residuals(crossing), residualIndexOf(crossingIndexOf), calleeCuts(cuts) {
+        : transaction(memberTransaction), source(sourceGraph), program(programGraph),
+          tangent(tangentHalf), residuals(crossing), residualIndexOf(crossingIndexOf),
+          calleeCuts(cuts) {
         const std::span<const gc_node_ref_t> ports = source->normPorts();
         portOf.assign(ports.size(), rt::kInvalidNodeRef);
         for (size_t i = 0; i < ports.size(); ++i) {
@@ -869,10 +871,10 @@ struct Half {
         if (exit >= callee->nodeCount()) {
             return false;
         }
-        Half child(draft, callee, program, false);
+        Half child(transaction, callee, program, false);
         child.inlineCallees = true;
         child.inlineDepth   = inlineDepth + 1;
-        child.branchHook    = plainBranchHook(draft, child, callee, program);
+        child.branchHook    = plainBranchHook(transaction, child, callee, program);
         for (size_t i = 0; i < ports.size(); ++i) {
             child.seed(ports[i], inputs[i]);
         }
@@ -894,6 +896,7 @@ struct Half {
     /// `materializeBorrowedStaticValue` takes a count of its own for the new slot, so each graph
     /// holding the constant releases a count it owns.
     gc_node_ref_t writeConstant(gc_node_ref_t ref) {
+        auto &edit = transaction.edit();
         if (ref >= source->nodeCount()) {
             return rt::kInvalidNodeRef;
         }
@@ -906,7 +909,7 @@ struct Half {
         if (node->dataIndex >= 0 || index < 0 || static_cast<size_t>(index) >= slots.size()) {
             return rt::kInvalidNodeRef;
         }
-        return draft.materializeBorrowedStaticValue(
+        return edit.materializeBorrowedStaticValue(
             slots[static_cast<size_t>(index)],
             node->dataType());
     }
@@ -921,13 +924,14 @@ struct Half {
     /// arguments to 'weighted', which takes 1 and 1`.
     void placeCallArguments(
         gc_node_ref_t made, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &placed) {
+        auto &edit       = transaction.edit();
         size_t withCount = callCarriesOf(*source, ref).size();
         if (withCount > placed.size()) {
             withCount = placed.size();
         }
         const size_t normCount = placed.size() - withCount;
-        draft.setNormInputs(made, std::span<const gc_node_ref_t>(placed.data(), normCount));
-        draft.setWithInputs(
+        edit.setNormInputs(made, std::span<const gc_node_ref_t>(placed.data(), normCount));
+        edit.setWithInputs(
             made,
             std::span<const gc_node_ref_t>(placed.data() + normCount, withCount));
     }
@@ -949,6 +953,7 @@ struct Half {
     /// forward half of the callee, at the values the caller passes.
     bool
     copyPairCall(gc_node_ref_t ref, const std::vector<gc_node_ref_t> &inputs, SplitGraph &refusal) {
+        auto &edit             = transaction.edit();
         const rt::GCNode *node = source->node(ref);
         // The callee answers the pair (value, tangent) by its content (`answersAPair`), so
         // the value half answers the call with **`split`'s forward half of that callee**:
@@ -1071,17 +1076,17 @@ struct Half {
                     "the forward half of that callee declares no function type for the bind of its "
                     "captures");
             }
-            const gc_node_ref_t bound = draft.addBindNode(
+            const gc_node_ref_t bound = edit.addBindNode(
                 nested.forwardId,
                 nested.forwardType,
                 madeCaptures,
-                draft.allocateRuntimeSlot(nested.forwardType));
-            draft.addDependency(nested.forwardId);
-            const gc_node_ref_t made = draft.addCallNode(nested.answer);
+                edit.allocateRuntimeSlot(nested.forwardType));
+            edit.addDependency(nested.forwardId);
+            const gc_node_ref_t made = edit.addCallNode(nested.answer);
             const size_t withCount   = callCarriesOf(*source, ref).size();
             const size_t normCount   = inputs.size() > withCount ? inputs.size() - withCount : 0;
             if (normCount > 0) {
-                draft.setNormInputs(made, std::span<const gc_node_ref_t>(inputs.data(), normCount));
+                edit.setNormInputs(made, std::span<const gc_node_ref_t>(inputs.data(), normCount));
             }
             std::vector<gc_node_ref_t> withInputs;
             withInputs.push_back(bound);
@@ -1095,17 +1100,17 @@ struct Half {
                 withInputs.end(),
                 inputs.begin() + static_cast<std::ptrdiff_t>(normCount),
                 inputs.begin() + static_cast<std::ptrdiff_t>(normCount + carried));
-            draft.setWithInputs(made, withInputs);
+            edit.setWithInputs(made, withInputs);
             copyOf[ref] = made;
             return true;
         }
-        const gc_node_ref_t made = draft.addFuncNode(
+        const gc_node_ref_t made = edit.addFuncNode(
             nested.forwardId,
             nested.answer,
             0,
-            draft.allocateRuntimeSlot(nested.answer));
+            edit.allocateRuntimeSlot(nested.answer));
         placeCallArguments(made, ref, inputs);
-        draft.addDependency(nested.forwardId);
+        edit.addDependency(nested.forwardId);
         copyOf[ref] = made;
         return true;
     }
@@ -1120,6 +1125,7 @@ struct Half {
         const LiftedMemberCallSite &site, gc_node_ref_t capture,
         std::unordered_map<gc_node_ref_t, gc_node_ref_t> &madeOf, SplitGraph &refusal,
         gc_node_ref_t &made, std::string &why) {
+        auto &edit = transaction.edit();
         made = rt::kInvalidNodeRef;
         if (const auto known = madeOf.find(capture); known != madeOf.end()) {
             made = known->second;
@@ -1179,7 +1185,7 @@ struct Half {
                       "cannot read";
                 return true;
             }
-            made = draft.materializeBorrowedStaticValue(
+            made = edit.materializeBorrowedStaticValue(
                 slots[static_cast<size_t>(index)],
                 node->dataType());
             if (made == rt::kInvalidNodeRef) {
@@ -1196,7 +1202,7 @@ struct Half {
                       "readable";
                 return true;
             }
-            made = draft.addOperNode(node->dataType(), nullptr, body->uri());
+            made = edit.addOperNode(node->dataType(), nullptr, body->uri());
             break;
         }
         case rt::GCNodeKind::Func: {
@@ -1205,12 +1211,12 @@ struct Half {
                 why = "the lifted body computes a capture by a call whose callee is not readable";
                 return true;
             }
-            made = draft.addFuncNode(
+            made = edit.addFuncNode(
                 callee->id(),
                 node->dataType(),
                 0,
-                draft.allocateRuntimeSlot(node->dataType()));
-            draft.addDependency(callee->id());
+                edit.allocateRuntimeSlot(node->dataType()));
+            edit.addDependency(callee->id());
             break;
         }
         case rt::GCNodeKind::Call: {
@@ -1226,8 +1232,8 @@ struct Half {
                 return true;
             }
             const auto *callBody = site.lifted->nodeBodyAs<rt::GCCallBody>(capture);
-            made = callBody != nullptr ? draft.addCallNode(node->dataType(), *callBody)
-                                       : draft.addCallNode(node->dataType());
+            made = callBody != nullptr ? edit.addCallNode(node->dataType(), *callBody)
+                                       : edit.addCallNode(node->dataType());
             if (made == rt::kInvalidNodeRef) {
                 why = "the lifted body computes a capture by a call the cut cannot add";
                 return true;
@@ -1239,10 +1245,10 @@ struct Half {
             return true;
         }
         if (!inputs.empty()) {
-            draft.setNormInputs(made, std::span<const gc_node_ref_t>(inputs.data(), inputs.size()));
+            edit.setNormInputs(made, std::span<const gc_node_ref_t>(inputs.data(), inputs.size()));
         }
         if (!contextInputs.empty()) {
-            draft.setWithInputs(
+            edit.setWithInputs(
                 made,
                 std::span<const gc_node_ref_t>(contextInputs.data(), contextInputs.size()));
         }
@@ -1258,6 +1264,7 @@ struct Half {
     bool copyMemberPairCall(
         gc_node_ref_t ref, const std::vector<gc_node_ref_t> &inputs,
         const LiftedMemberCallSite &site, SplitGraph &refusal) {
+        auto &edit = transaction.edit();
         CutMember nested;
         const rt::GCGraph *params =
             site.code != nullptr ? closureCodeAsParams(program, site.code->id()) : nullptr;
@@ -1395,13 +1402,13 @@ struct Half {
                 "a call through a function member of a lifted answer",
                 "the forward half of the member's cut closes over captures the call cannot bind");
         }
-        const gc_node_ref_t made = draft.addFuncNode(
+        const gc_node_ref_t made = edit.addFuncNode(
             nested.forwardId,
             nested.answer,
             0,
-            draft.allocateRuntimeSlot(nested.answer));
-        draft.setNormInputs(made, placed);
-        draft.addDependency(nested.forwardId);
+            edit.allocateRuntimeSlot(nested.answer));
+        edit.setNormInputs(made, placed);
+        edit.addDependency(nested.forwardId);
         copyOf[ref] = made;
         return true;
     }
@@ -1409,6 +1416,7 @@ struct Half {
     /// The copy of one source node, its inputs already copied. The kinds below are the tier the
     /// plumbing copies; every other kind is refused at the node.
     bool makeCopy(gc_node_ref_t ref, SplitGraph &refusal) {
+        auto &edit = transaction.edit();
         if (crossesCut(ref)) {
             const size_t at = residualIndexOf->at(ref);
             if (residuals != nullptr && at < residuals->size() && (*residuals)[at].linearHalf) {
@@ -1598,8 +1606,8 @@ struct Half {
                     "a bind",
                     "the node names no graph to close over the captures");
             }
-            copyOf[ref] = draft.addBindNode(target, node->dataType(), inputs);
-            draft.addDependency(target);
+            copyOf[ref] = edit.addBindNode(target, node->dataType(), inputs);
+            edit.addDependency(target);
             return true;
         }
         const NodeCase nodeCase = nodeCaseOf(*source, ref);
@@ -1760,7 +1768,7 @@ struct Half {
             // way they were found: a member read's place, an `append`'s value or a `softmax<1>`'s
             // axis handed to `setNormInputs` would be an ordinary operand of a different call.
             const auto *body         = source->nodeBodyAs<rt::GCOperBody>(ref);
-            const gc_node_ref_t made = draft.addOperNode(node->dataType(), nullptr, body->uri());
+            const gc_node_ref_t made = edit.addOperNode(node->dataType(), nullptr, body->uri());
             placeCallArguments(made, ref, inputs);
             copyOf[ref] = made;
             return true;
@@ -1789,7 +1797,7 @@ struct Half {
                     "a construction",
                     "an operand of the construction is not reachable from the half's exit");
             }
-            copyOf[ref] = draft.addConstruction(
+            copyOf[ref] = edit.addConstruction(
                 node->dataType(),
                 inputs.front(),
                 std::span<const gc_node_ref_t>(inputs.data() + 1, body->values.size()),
@@ -1815,14 +1823,12 @@ struct Half {
             // read freed memory.
             const std::vector<gc_node_ref_t> waits = gateWaitsOf(*source, ref);
             if (waits.empty() && !tangent && waitsOnAStatement(*source, ref)) {
-                // A gate that waits on statements only (control, order or sync edges): the value
-                // half keeps it as a gate over the copied value, and `wireStatementEdges` places
-                // the statements it waits on.
-                const gc_node_ref_t gate = draft.addGateNode(
-                    node->dataType(),
-                    draft.allocateRuntimeSlot(node->dataType()));
-                draft.setNormInputs(gate, std::span<const gc_node_ref_t>(inputs.data(), 1));
-                copyOf[ref] = gate;
+                // A gate that waits on statements only is an order-only gate: it has no sync
+                // predecessor, so it waits on nothing (graph.h, gateWaitsOf) and is plain
+                // forwarding. The value it forwards is what this half copies; the statements the
+                // source gate was ordered after are still copied (the walk takes them as reads)
+                // and keep their own order, and no edge is wired to the value.
+                copyOf[ref] = inputs.front();
                 return true;
             }
             if (!waits.empty()) {
@@ -1940,8 +1946,8 @@ struct Half {
                 // answers the lift of a value whose graph is not known here, and `split` of it is
                 // the cut of the value the lift would have made.
                 Type *const copiedCalleeType =
-                    draft.header(placed[values]) != nullptr
-                        ? const_cast<Type *>(draft.header(placed[values])->dataType)
+                    edit.header(placed[values]) != nullptr
+                        ? const_cast<Type *>(edit.header(placed[values])->dataType)
                         : nullptr;
                 const bool sourceCalleeLifted =
                     valueType != nullptr && valueType->code() == TypeCode::Function &&
@@ -1965,8 +1971,8 @@ struct Half {
                             "so the cut of the call has no code to read");
                     }
                     const gc_node_ref_t liftedCallee =
-                        draft.addOperNode(liftedCalleeType, nullptr, "transforms:jvp");
-                    draft.setNormInputs(
+                        edit.addOperNode(liftedCalleeType, nullptr, "transforms:jvp");
+                    edit.setNormInputs(
                         liftedCallee,
                         std::span<const gc_node_ref_t>(&placed[values], size_t(1)));
                     placed[values] = liftedCallee;
@@ -1985,25 +1991,25 @@ struct Half {
                     splitAnswer = liftedHalves.forward;
                 }
                 const gc_node_ref_t splitValue =
-                    draft.addOperNode(splitAnswer, nullptr, "transforms:split");
-                draft.setNormInputs(
+                    edit.addOperNode(splitAnswer, nullptr, "transforms:split");
+                edit.setNormInputs(
                     splitValue,
                     std::span<const gc_node_ref_t>(&placed[values], size_t(1)));
                 placed[values]           = splitValue;
-                const gc_node_ref_t made = draft.addCallNode(halves.forward->exitType());
+                const gc_node_ref_t made = edit.addCallNode(halves.forward->exitType());
                 placeCallArguments(made, ref, placed);
                 copyOf[ref] = made;
                 return true;
             }
             const auto *body         = source->nodeBodyAs<rt::GCCallBody>(ref);
-            const gc_node_ref_t made = body != nullptr ? draft.addCallNode(node->dataType(), *body)
-                                                       : draft.addCallNode(node->dataType());
+            const gc_node_ref_t made = body != nullptr ? edit.addCallNode(node->dataType(), *body)
+                                                       : edit.addCallNode(node->dataType());
             const size_t normCount   = source->normInputsOf(ref).size();
             if (normCount > 0) {
-                draft.setNormInputs(made, std::span<const gc_node_ref_t>(inputs.data(), normCount));
+                edit.setNormInputs(made, std::span<const gc_node_ref_t>(inputs.data(), normCount));
             }
             if (inputs.size() > normCount) {
-                draft.setWithInputs(
+                edit.setWithInputs(
                     made,
                     std::span<const gc_node_ref_t>(
                         inputs.data() + normCount,
@@ -2045,13 +2051,13 @@ struct Half {
             // arguments are tangents is the callee's own lifted label (`Jvp<F, m>` /
             // `JvpTangent<F, T, m>`), which both halves read through `liftedCallLayoutOf`; the
             // call node carries no split of its own.
-            const gc_node_ref_t made = draft.addFuncNode(
+            const gc_node_ref_t made = edit.addFuncNode(
                 callee,
                 node->dataType(),
                 0,
-                draft.allocateRuntimeSlot(node->dataType()));
+                edit.allocateRuntimeSlot(node->dataType()));
             placeCallArguments(made, ref, inputs);
-            draft.addDependency(callee);
+            edit.addDependency(callee);
             copyOf[ref] = made;
             return true;
         }
@@ -2081,8 +2087,8 @@ struct Half {
                     "the node reads no input, so the half has nothing to project");
             }
             // A member of a **struct** is read by name (`qq.a`, `MemberKind::StructKey`) and a
-            // member of a tuple by place (`qq.0`, `MemberKind::TupleIndex`). The draft writes both
-            // forms
+            // member of a tuple by place (`qq.0`, `MemberKind::TupleIndex`). The editing view
+            // writes both forms
             // (`addMemberReadNode(type, key)` and `addMemberReadNode(type, index)`), and the copy
             // says whichever one the source said: a keyed read copied as a place would name another
             // member, and on a `Struct` it would index the value as if it were a `Tuple` -- `idx <
@@ -2109,7 +2115,7 @@ struct Half {
                 answersAPairAt(*source, program, read->value, /*acceptLiftedCallExit=*/true) &&
                 callAnswerLiftsByComponent(*source, program, read->value)) {
                 const gc_node_ref_t callCopy            = inputs.front();
-                const rt::DraftNode *const callCopyNode = draft.node(callCopy);
+                const rt::DraftNode *const callCopyNode = edit.node(callCopy);
                 const Type *const copyType =
                     callCopyNode != nullptr ? callCopyNode->header.dataType : nullptr;
                 const auto *const copyPair =
@@ -2172,12 +2178,10 @@ struct Half {
                             " of its first component is not the member the source reads");
                 }
                 const gc_node_ref_t valueHalf =
-                    draft.addMemberReadNode(const_cast<Type *>(valueHalfType), 0);
-                draft.setNormInputs(
-                    valueHalf,
-                    std::span<const gc_node_ref_t>(&callCopy, size_t(1)));
-                const gc_node_ref_t made = draft.addMemberReadNode(copyReadType, read->place);
-                draft.setNormInputs(made, std::span<const gc_node_ref_t>(&valueHalf, size_t(1)));
+                    edit.addMemberReadNode(const_cast<Type *>(valueHalfType), 0);
+                edit.setNormInputs(valueHalf, std::span<const gc_node_ref_t>(&callCopy, size_t(1)));
+                const gc_node_ref_t made = edit.addMemberReadNode(copyReadType, read->place);
+                edit.setNormInputs(made, std::span<const gc_node_ref_t>(&valueHalf, size_t(1)));
                 copyOf[ref] = made;
                 return true;
             }
@@ -2257,11 +2261,11 @@ struct Half {
                     // value handed on is `jvp` of it, typed by the one spelling of that operator's
                     // signature (`liftedOperatorType`).
                     const gc_node_ref_t callCopy = inputs.front();
-                    const gc_node_ref_t lin      = draft.addMemberReadNode(linType, 1);
-                    draft.setNormInputs(lin, std::span<const gc_node_ref_t>(&callCopy, size_t(1)));
+                    const gc_node_ref_t lin      = edit.addMemberReadNode(linType, 1);
+                    edit.setNormInputs(lin, std::span<const gc_node_ref_t>(&callCopy, size_t(1)));
                     const gc_node_ref_t lifted =
-                        draft.addOperNode(liftedOperatorType(linType), nullptr, "transforms:jvp");
-                    draft.setNormInputs(lifted, std::span<const gc_node_ref_t>(&lin, size_t(1)));
+                        edit.addOperNode(liftedOperatorType(linType), nullptr, "transforms:jvp");
+                    edit.setNormInputs(lifted, std::span<const gc_node_ref_t>(&lin, size_t(1)));
                     copyOf[ref] = lifted;
                     return true;
                 }
@@ -2349,13 +2353,13 @@ struct Half {
                 }
                 Type *linearAnswer = linearAnswerTypeOf(*source, program, call);
                 const gc_node_ref_t made =
-                    draft.addCallNode(linearAnswer != nullptr ? linearAnswer : node->dataType());
+                    edit.addCallNode(linearAnswer != nullptr ? linearAnswer : node->dataType());
                 if (!placedInputs.empty()) {
-                    draft.setNormInputs(
+                    edit.setNormInputs(
                         made,
                         std::span<const gc_node_ref_t>(placedInputs.data(), placedInputs.size()));
                 }
-                draft.setWithInputs(made, std::span<const gc_node_ref_t>(&lin, 1));
+                edit.setWithInputs(made, std::span<const gc_node_ref_t>(&lin, 1));
                 copyOf[ref] = made;
                 return true;
             }
@@ -2391,13 +2395,13 @@ struct Half {
                         return false;
                     }
                 }
-                const gc_node_ref_t made = draft.addCallNode(node->dataType());
+                const gc_node_ref_t made = edit.addCallNode(node->dataType());
                 if (!inputs.empty()) {
-                    draft.setNormInputs(
+                    edit.setNormInputs(
                         made,
                         std::span<const gc_node_ref_t>(inputs.data(), inputs.size()));
                 }
-                draft.setWithInputs(made, std::span<const gc_node_ref_t>(&lin, 1));
+                edit.setWithInputs(made, std::span<const gc_node_ref_t>(&lin, 1));
                 copyOf[ref] = made;
                 return true;
             }
@@ -2411,7 +2415,7 @@ struct Half {
             // the call answers `(float, fn)`.
             if (!tangent && read->kind == rt::MemberKind::TupleIndex && !inputs.empty() &&
                 answersAPairAt(*source, program, read->value, /*acceptLiftedCallExit=*/true)) {
-                const Type *copied = draft.node(inputs.front())->header.dataType;
+                const Type *copied = edit.node(inputs.front())->header.dataType;
                 if (copied != nullptr && copied->code() == TypeCode::Tuple &&
                     read->place < static_cast<const TupleType *>(copied)->size() &&
                     static_cast<const TupleType *>(copied)->typeAt(read->place) != readType &&
@@ -2458,12 +2462,12 @@ struct Half {
                 }
             }
             const gc_node_ref_t made = read->kind == rt::MemberKind::StructKey
-                                           ? draft.addMemberReadNode(readType, read->key)
-                                           : draft.addMemberReadNode(readType, read->place);
+                                           ? edit.addMemberReadNode(readType, read->key)
+                                           : edit.addMemberReadNode(readType, read->place);
             // The read's one ordinary operand is the aggregate; the member is the constant
             // `addMemberReadNode` already linked, and `inputs` also holds the source's own copy of
             // it.
-            draft.setNormInputs(made, std::span<const gc_node_ref_t>(inputs.data(), 1));
+            edit.setNormInputs(made, std::span<const gc_node_ref_t>(inputs.data(), 1));
             copyOf[ref] = made;
             return true;
         }
@@ -2482,6 +2486,7 @@ struct Half {
     /// control predecessors, in the order the source stores them. Only the value half carries
     /// statements (`makeCopy`), and every predecessor was copied before `ref` (`copyHalf`).
     bool wireStatementEdges(gc_node_ref_t ref, SplitGraph &refusal) {
+        auto &edit                 = transaction.edit();
         const StatementPreds preds = statementPredsOf(*source, ref);
         const auto mapped          = [&](const std::vector<gc_node_ref_t> &from,
                                          std::vector<gc_node_ref_t> &into) {
@@ -2503,10 +2508,10 @@ struct Half {
                 "a statement the node waits for has no copy in this half");
         }
         if (!order.empty()) {
-            draft.setOrderInputs(copyOf[ref], order);
+            edit.setOrderInputs(copyOf[ref], order);
         }
         if (!sync.empty()) {
-            draft.setSyncInputs(copyOf[ref], sync);
+            edit.setSyncInputs(copyOf[ref], sync);
         }
         return true;
     }
@@ -2756,6 +2761,7 @@ struct Half {
     std::optional<bool> copySourceWorldFunction(
         gc_node_ref_t ref, const rt::GCNode *node, const std::vector<gc_node_ref_t> &inputs,
         SplitGraph &refusal) {
+        auto &edit                                 = transaction.edit();
         const std::optional<LiftedFunction> lifted = liftedFunctionOf(ref, node);
         if (!lifted.has_value()) {
             return std::nullopt;
@@ -2775,24 +2781,24 @@ struct Half {
             }
             const GraphId primal = code->lineage();
             const gc_node_ref_t made =
-                draft.addFuncNode(primal, sourceType, 0, draft.allocateRuntimeSlot(sourceType));
+                edit.addFuncNode(primal, sourceType, 0, edit.allocateRuntimeSlot(sourceType));
             const size_t normCount = inputs.size() - carries;
             if (normCount > 0) {
-                draft.setNormInputs(made, std::span<const gc_node_ref_t>(inputs.data(), normCount));
+                edit.setNormInputs(made, std::span<const gc_node_ref_t>(inputs.data(), normCount));
             }
             if (carries > 0) {
-                draft.setWithInputs(
+                edit.setWithInputs(
                     made,
                     std::span<const gc_node_ref_t>(inputs.data() + normCount, carries));
             }
-            draft.addDependency(primal);
+            edit.addDependency(primal);
             copyOf[ref] = made;
             return made != rt::kInvalidNodeRef;
         }
         if (node->kind == rt::GCNodeKind::Bind) {
             const GraphId primal = lifted->code->lineage();
-            copyOf[ref]          = draft.addBindNode(primal, sourceType, inputs);
-            draft.addDependency(primal);
+            copyOf[ref]          = edit.addBindNode(primal, sourceType, inputs);
+            edit.addDependency(primal);
             return copyOf[ref] != rt::kInvalidNodeRef;
         }
         if (node->kind != rt::GCNodeKind::Oper) {
@@ -2834,7 +2840,7 @@ struct Half {
             }
             primal = body->oper;
         }
-        const gc_node_ref_t made = draft.addOperNode(sourceType, nullptr, primal);
+        const gc_node_ref_t made = edit.addOperNode(sourceType, nullptr, primal);
         placeCallArguments(made, ref, inputs);
         copyOf[ref] = made;
         return made != rt::kInvalidNodeRef;
@@ -2911,7 +2917,10 @@ struct Half {
             if (!makeCopy(ref, refusal)) {
                 return false;
             }
-            if (!tangent && waitsOnAStatement(*source, ref) && !wireStatementEdges(ref, refusal)) {
+            if (!tangent && waitsOnAStatement(*source, ref) &&
+                !(source->node(ref) != nullptr && source->node(ref)->kind == rt::GCNodeKind::Gate &&
+                  gateWaitsOf(*source, ref).empty()) &&
+                !wireStatementEdges(ref, refusal)) {
                 return false;
             }
         }
@@ -2928,6 +2937,7 @@ struct Half {
     bool copyFunctionAnswer(
         gc_node_ref_t sourceFunction, GraphId primalCode,
         std::span<const gc_node_ref_t> valueCaptures, SplitGraph &refusal) {
+        auto &edit = transaction.edit();
         if (!rt::isValid(primalCode)) {
             return copyHalf(sourceFunction, refusal);
         }
@@ -2941,8 +2951,8 @@ struct Half {
         }
         const rt::GCNode *face = source->node(sourceFunction);
         Type *type             = face != nullptr ? const_cast<Type *>(face->dataType()) : nullptr;
-        copyOf[sourceFunction] = draft.addBindNode(primalCode, type, captures);
-        draft.addDependency(primalCode);
+        copyOf[sourceFunction] = edit.addBindNode(primalCode, type, captures);
+        edit.addDependency(primalCode);
         return copyOf[sourceFunction] != rt::kInvalidNodeRef;
     }
 };
@@ -2951,19 +2961,17 @@ struct Half {
 /// numbered them, each of the residual's own type. The order and the count are the graph's answer,
 /// so the closure tuple the forward half builds and the ports this declares are read off the same
 /// list.
-///
-/// The draft is a template parameter for the reason the branch helpers give: this file builds
-/// through what the transaction hands it, and a parameter written as the type would name it.
-template <typename Draft>
-void addResidualCaptures(Draft &draft, const std::vector<Residual> &residuals, Half &backward) {
+inline void addResidualCaptures(
+    rt::GraphTransaction &transaction, const std::vector<Residual> &residuals, Half &backward) {
+    auto &edit = transaction.edit();
     backward.closurePorts.reserve(residuals.size());
     for (const Residual &residual : residuals) {
         if (residual.type == nullptr) {
             continue;
         }
         const gc_node_ref_t port =
-            draft.addPortNode(residual.type, draft.allocateRuntimeSlot(residual.type));
-        draft.appendClosureNode(port);
+            edit.addPortNode(residual.type, edit.allocateRuntimeSlot(residual.type));
+        edit.appendClosureNode(port);
         backward.closurePorts.push_back(port);
     }
 }
@@ -3219,18 +3227,19 @@ struct LoopSubCut {
     /// The forward loop over the value states, with one collection slot for the tape. `stop` is
     /// called before a false return, so a caller that names its refusal does so once.
     static bool buildForward(
-        rt::GraphDraft &draft, Half &forward, SplitGraph &built, const rt::GCGraph *function,
-        LoopCut &cut, const LoopTape &tape, ForwardOut &out, const std::function<void()> &stop);
+        rt::GraphTransaction &transaction, Half &forward, SplitGraph &built,
+        const rt::GCGraph *function, LoopCut &cut, const LoopTape &tape, ForwardOut &out,
+        const std::function<void()> &stop);
 
     /// The backward loop over the tape. `tapePort` is the closure port the tape arrives on.
     static bool buildBackward(
-        rt::GraphDraft &draft, Half &backward, SplitGraph &built, const rt::GCGraph *function,
-        LoopCut &cut, const LoopTape &tape, gc_node_ref_t tapePort, BackwardOut &out,
-        const std::function<void()> &stop);
+        rt::GraphTransaction &transaction, Half &backward, SplitGraph &built,
+        const rt::GCGraph *function, LoopCut &cut, const LoopTape &tape, gc_node_ref_t tapePort,
+        BackwardOut &out, const std::function<void()> &stop);
 
     /// The tangent states a backward loop ends on, as the readers of its cell see them.
     static std::vector<gc_node_ref_t> tangentValues(
-        rt::GraphDraft &draft, const rt::GCGraph *function, const LoopCut &cut,
+        rt::GraphTransaction &transaction, const rt::GCGraph *function, const LoopCut &cut,
         gc_node_ref_t backwardLoop);
 };
 
@@ -3240,8 +3249,8 @@ void seedForwardProjections(Half &forward, const LoopCut &cut, const LoopSubCut:
 /// Seeds the tangent projections of a loop's cell with the tangent states its backward loop ends
 /// on.
 void seedBackwardProjections(
-    rt::GraphDraft &draft, Half &backward, const rt::GCGraph *function, const LoopCut &cut,
-    gc_node_ref_t backwardLoop);
+    rt::GraphTransaction &transaction, Half &backward, const rt::GCGraph *function,
+    const LoopCut &cut, gc_node_ref_t backwardLoop);
 
 /// Plans the loops that run in a branch arm: the loops reachable from the arm's roots and standing
 /// in `armRegion`, in the order they run. A loop's tape becomes a field of the arm's variant; its
@@ -3284,13 +3293,13 @@ void mergeLoopResiduals(
 /// values taken after it after it; seeds every value projection its readers use. `tapeValues` is
 /// each loop's tape, in the plan's order, for the closure the outer cut builds.
 bool buildOuterLoopsForward(
-    const OuterLoopPlan &plan, rt::GraphDraft &draft, Half &forward, SplitGraph &built,
+    const OuterLoopPlan &plan, rt::GraphTransaction &transaction, Half &forward, SplitGraph &built,
     const rt::GCGraph *function, std::vector<gc_node_ref_t> &tapeValues);
 
 /// Builds the plan's backward loops in order from their closure tapes, and seeds every tangent
 /// projection. `tapeAt` says where each tape sits in the backward half's closure ports.
 bool buildOuterLoopsBackward(
-    const OuterLoopPlan &plan, const std::vector<size_t> &tapeAt, rt::GraphDraft &draft,
+    const OuterLoopPlan &plan, const std::vector<size_t> &tapeAt, rt::GraphTransaction &transaction,
     Half &backward, SplitGraph &built, const rt::GCGraph *function);
 
 /// The whole cut of a loop: the forward half runs the primal loop and tapes each round, the
