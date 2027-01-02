@@ -40,12 +40,10 @@ uint64_t originAt(const GraphDraft &draft, const At &at) {
     return at.origin;
 }
 
-/// Puts what a construction made into its place: a node made to stand for another node of this
-/// graph takes that node's origin, labels (its attributes), permissions and runtime flags, and one
-/// that stands for nothing carries the origin its place names. Every construction goes through
-/// here, so a node that stands for another says the same thing about itself as the node it stands
-/// for, and no action has to remember which of the four to copy.
-void carryPlace(GraphDraft &draft, const At &at, gc_node_ref_t made) {
+} // namespace
+
+void GraphTransaction::carryPlace(const At &at, gc_node_ref_t made) {
+    GraphDraft &draft = edit();
     if (made == kInvalidNodeRef || !draft.alive(made)) {
         return;
     }
@@ -61,9 +59,8 @@ void carryPlace(GraphDraft &draft, const At &at, gc_node_ref_t made) {
     draft.setNodeAttrs(made, draft.nodeAttrs(at.standsFor));
     draft.setNodePermissions(made, draft.nodePermissions(at.standsFor));
     draft.setNodeRuntimeFlags(made, stood->runtimeFlags);
+    standIns_.insert(made);
 }
-
-} // namespace
 
 std::unique_ptr<GraphTransaction>
 GraphTransaction::open(GraphId id, camel::core::type::FunctionType *funcType) {
@@ -355,7 +352,7 @@ gc_node_ref_t GraphTransaction::loop(
     const uint32_t outer     = draft.insertRegion();
     draft.setInsertRegion(at.region);
     const gc_node_ref_t loop = draft.addLoopNode(loopBody, stateType);
-    carryPlace(draft, at, loop);
+    carryPlace(at, loop);
     const uint32_t bodyRegion = draft.addRegion(GCRegionKind::LoopBody, at.region, loop, 1);
     draft.setInsertRegion(bodyRegion);
     const gc_node_ref_t elementPort =
@@ -414,7 +411,7 @@ gc_node_ref_t GraphTransaction::call(
     const uint32_t outer = draft.insertRegion();
     draft.setInsertRegion(at.region);
     const gc_node_ref_t call = draft.addFuncNode(callee, resultType);
-    carryPlace(draft, at, call);
+    carryPlace(at, call);
     draft.setNormInputs(call, args);
     if (!with.empty()) {
         draft.setWithInputs(call, with);
@@ -432,7 +429,7 @@ GraphTransaction::constant(const At &at, slot_t value, camel::core::type::Type *
     const uint32_t outer = draft.insertRegion();
     draft.setInsertRegion(at.region);
     const gc_node_ref_t made = draft.materializeStaticValue(value, type);
-    carryPlace(draft, at, made);
+    carryPlace(at, made);
     draft.setInsertRegion(outer);
     return made;
 }
@@ -479,7 +476,7 @@ gc_node_ref_t GraphTransaction::oper(
             ? draft.addOperNode(result, instance.op, instance.oper, 0, instance.signature)
             : draft.addOperNode(result, instance.op, instance.uri, 0, instance.signature);
     if (made != kInvalidNodeRef) {
-        carryPlace(draft, at, made);
+        carryPlace(at, made);
         if (!inputs.empty()) {
             draft.setNormInputs(made, inputs);
         }
@@ -514,7 +511,7 @@ gc_node_ref_t GraphTransaction::closure(
     const uint32_t outer = draft.insertRegion();
     draft.setInsertRegion(at.region);
     const gc_node_ref_t made = draft.addBindNode(graph, type, captures);
-    carryPlace(draft, at, made);
+    carryPlace(at, made);
     draft.setInsertRegion(outer);
     return made;
 }
@@ -541,7 +538,7 @@ gc_node_ref_t GraphTransaction::project(const At &at, gc_node_ref_t value, uint3
     draft.setInsertRegion(at.region);
     const gc_node_ref_t made = draft.addMemberReadNode(member, index);
     if (made != kInvalidNodeRef) {
-        carryPlace(draft, at, made);
+        carryPlace(at, made);
         draft.setNormInputs(made, std::span<const gc_node_ref_t>(&value, 1));
     }
     draft.setInsertRegion(outer);
@@ -571,7 +568,7 @@ gc_node_ref_t GraphTransaction::project(const At &at, gc_node_ref_t value, std::
     draft.setInsertRegion(at.region);
     const gc_node_ref_t made = draft.addMemberReadNode(member, key);
     if (made != kInvalidNodeRef) {
-        carryPlace(draft, at, made);
+        carryPlace(at, made);
         draft.setNormInputs(made, std::span<const gc_node_ref_t>(&value, 1));
     }
     draft.setInsertRegion(outer);
@@ -640,7 +637,7 @@ gc_node_ref_t GraphTransaction::pick(
     for (size_t arm = 0; arm < armCount; ++arm) {
         draft.setRegionResult(armRegions[arm], results[arm]);
     }
-    carryPlace(draft, at, made);
+    carryPlace(at, made);
     draft.setInsertRegion(outer);
     return made;
 }
@@ -730,7 +727,7 @@ gc_node_ref_t GraphTransaction::each(
     if (each == kInvalidNodeRef) {
         return refuse();
     }
-    carryPlace(draft, at, each);
+    carryPlace(at, each);
     draft.setRegionOwner(bodyRegion, each, 1);
     draft.setRegionResult(bodyRegion, value);
     const std::array<gc_node_ref_t, 2> withs{value, countPort};
@@ -764,7 +761,7 @@ gc_node_ref_t GraphTransaction::join(
     draft.setInsertRegion(at.region);
     const gc_node_ref_t made = draft.addJoinNode(type);
     if (made != kInvalidNodeRef) {
-        carryPlace(draft, at, made);
+        carryPlace(at, made);
         for (size_t k = 0; k < segments.size(); ++k) {
             const uint32_t region = draft.addRegion(
                 GCRegionKind::JoinSegment,
@@ -859,7 +856,10 @@ bool GraphTransaction::replace(gc_node_ref_t from, gc_node_ref_t to) {
     // effect and the order checks is a theorem about `replace` itself: the nodes this touches are
     // therefore not the low-level changes that would make the commit answer for them.
     const GraphDraft::NamedEdit named(draft, EditKind::Replace, draft.nodeOrigin(from));
-    replaceNode(*this, from, to);
+    // A replacement made to stand for this node takes its place in the read of `replaceNode`: the
+    // place in its block's chain, the order edges written at it, what waits on it and the graph's
+    // names for it, in that one step.
+    replaceNode(*this, from, to, standIns_.contains(to));
     return true;
 }
 

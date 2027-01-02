@@ -1,0 +1,22 @@
+// A collecting loop reads an array's elements and a write to that array follows it, so the write is
+// on the exit's cone and cannot be dropped. Lifted by `loop_to_each`, the repetition must keep the
+// loop's place in the statement chain: the write stays after the loop's EACH, and the graph the
+// batched walk reads is a sound one. `vmap` has no law for the write (`std:op/set_index`), so the
+// walk refuses the function by name; before the place was handed over the graph itself was refused,
+// as an internal error (a gate with no wait).
+import rulesets.vmap
+import { vmap } from transforms
+
+func g(x: f32) => f32[] {
+    var a: f32[3] = [1.0, 2.0, 3.0]
+    let ys = [a[i] * x for i in 0 .. 3]
+    a[0] = x * 2.0
+    return [ys[0], ys[1], ys[2], a[0]]
+}
+
+func main() sync {
+    let xs: f32[2] = [2.0, 3.0]
+    let rows = vmap(g)(xs)
+    println(`row0={}`->format<rows[0]>)
+    println(`row1={}`->format<rows[1]>)
+}

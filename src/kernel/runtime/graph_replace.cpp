@@ -540,7 +540,8 @@ bool waitsHoldItsLastReads(const camel::runtime::GraphTransaction &transaction, 
 }
 
 void replaceNode(
-    camel::runtime::GraphTransaction &transaction, gc_node_ref_t id, gc_node_ref_t replacement) {
+    camel::runtime::GraphTransaction &transaction, gc_node_ref_t id, gc_node_ref_t replacement,
+    bool takesPlace) {
     auto &draft     = transaction.edit();
     const auto copy = [](std::span<const gc_node_ref_t> refs) {
         return std::vector<gc_node_ref_t>(refs.begin(), refs.end());
@@ -574,6 +575,16 @@ void replaceNode(
     // (resources.cn.md 7) is not a place, and is handed on as a wait (`appendWait`), never as a
     // chain link.
     const auto chainPlace = draft.chainPredecessorsOf(id);
+    // A replacement made to stand for this node takes its place in the same step: the place in its
+    // block's chain, the order edges written at it, what waits on it and the graph's names for it
+    // (`takeStatementPlace`, `replaceCompletionRefs`). What waits on it runs after it by that place
+    // then, and the graph names it where it named the old node, so nothing below hands the place on
+    // a second time or keeps a place for the node that goes.
+    const bool handed = takesPlace && replacement != kInvalidNodeRef;
+    if (handed) {
+        draft.takeStatementPlace(id, replacement);
+        draft.replaceCompletionRefs(id, replacement);
+    }
     // The wait the removed node carried for its successor, when the chain does not hand one on.
     // A branch is not one of them: what waits on a PICK is in one of its arms, and the successor
     // standing where the removed node stood keeps its own arm (src/kernel/runtime/branch_arms.cpp).
@@ -605,14 +616,15 @@ void replaceNode(
         // a branch hands its place to the taken arm's tail (`handChainPlaceTo`).
         std::vector<gc_node_ref_t> keepPlace;
         const camel::runtime::DraftNodeHeader *removedHeader = draft.header(id);
-        if (syncUsers.empty() && removedHeader != nullptr &&
+        if (!handed && syncUsers.empty() && removedHeader != nullptr &&
             removedHeader->kind != GCNodeKind::Gate &&
             camel::runtime::isChainStatement(draft, id)) {
             keepPlace = chainPlace;
         }
         const gc_node_ref_t stood =
-            syncUsers.empty() ? keepThroughValue(transaction, id, replacement, {}, keepPlace)
-                              : replacement;
+            (!handed && syncUsers.empty())
+                ? keepThroughValue(transaction, id, replacement, {}, keepPlace)
+                : replacement;
         draft.replaceAllValueUses(id, stood);
         // A value computed elsewhere (a constant, a forwarded input) now stands for this node's
         // source: diagnostics on it point where the replaced node came from.
@@ -637,21 +649,25 @@ void replaceNode(
             draft.setReturnNode(stood, draft.returnKind());
         }
     }
-    for (gc_node_ref_t user : users) {
-        if (std::ranges::find(syncUsers, user) != syncUsers.end()) {
-            // Its place in the chain orders it, and eraseNode writes the edge that says so.
-            continue;
-        }
-        for (gc_node_ref_t pred : preds) {
-            // A place in the chain is handed on in that kind: the consumer that is a statement of
-            // the block follows the same predecessor through a sync edge. A wait on a write is a
-            // wait for the consumer too, and `appendWait` writes it as a sync edge exactly when the
-            // consumer reads that write.
-            if (std::ranges::find(chainPlace, pred) != chainPlace.end() &&
-                handOverSyncWait(transaction, pred, user)) {
+    // A replacement that took the place already carries the waits: a reader runs after it by its
+    // value edge and after what it runs after, so nothing is written for the readers here.
+    if (!handed) {
+        for (gc_node_ref_t user : users) {
+            if (std::ranges::find(syncUsers, user) != syncUsers.end()) {
+                // Its place in the chain orders it, and eraseNode writes the edge that says so.
                 continue;
             }
-            camel::runtime::appendWait(transaction, pred, user);
+            for (gc_node_ref_t pred : preds) {
+                // A place in the chain is handed on in that kind: the consumer that is a statement
+                // of the block follows the same predecessor through a sync edge. A wait on a write
+                // is a wait for the consumer too, and `appendWait` writes it as a sync edge exactly
+                // when the consumer reads that write.
+                if (std::ranges::find(chainPlace, pred) != chainPlace.end() &&
+                    handOverSyncWait(transaction, pred, user)) {
+                    continue;
+                }
+                camel::runtime::appendWait(transaction, pred, user);
+            }
         }
     }
     // An effect this node was the last reader of keeps running where the node stood (design
@@ -662,7 +678,7 @@ void replaceNode(
     // place in the chain -- what follows the statement follows the effect (5.7's handover, the same
     // one a splice uses) -- rather than being left reached by nothing when the chain closes over
     // the node.
-    if (!draft.syncUsersOf(id).empty() && !waitsHoldItsLastReads(transaction, id)) {
+    if (!handed && !draft.syncUsersOf(id).empty() && !waitsHoldItsLastReads(transaction, id)) {
         std::vector<gc_node_ref_t> lastRead;
         for (gc_node_ref_t source : orderedSources(transaction, id)) {
             if (!camel::runtime::carriesOrdering(draft, source)) {
