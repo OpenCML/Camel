@@ -1102,3 +1102,6 @@
 - **1483 commit1 读数（tools-cleanup；`00a1777fdf`，底 a564，单笔 13 文件 +993/−18、src 3 文件 +203/−16 净 +187）**：58 点名四后端 run `20270102_081610_45148_dqbd` 1251=1200/28/3、known 20、NEW 28 全为 1473 族（单列）；`module_cache_invalidation` 1/1 绿；3 新计划全过；AST 0、traces 0 提交面、doc-links 0、树净、guards 0、merge-base a564。令其交回（单列 28 base-new）待进批；1489 随后。
 - **1237 交回（nvm-residual；`b0d6a5e962`，底 e34e，1 笔，树净）**：run5 `-Check all` exit 0 红 0；run6 `-NoBuild` 7 命名四后端 84/84；`--changed --list` 34 计划；guards 0；机制（缓存占位被调时从 record 行 span 读源切片、在 inModule(callee) 里建 draft 走冷编路径；placeholder 不装体/不登记 builtBodies/记录版本未动）。**令其换底现尖 `7930c2e989` 重取 7 点名**（`module_cache_readback` 2 条会命中 1473 族→单列 base-new），交回；随后接 1231；1409 等 1431+1487 落点。
 - **状态**：exec-unify 未绑卡已催（1462 先乙）；stream 绑 1478 在做 1471（换回后 rebind）；lane-fmt 绑 1441 在做 1491。
+## 2027-01-02T08:27+08:00 D-0102-66（1441 `uses F` 写法定）；439 暂停等 1491 落点；1460 先于 1410
+- 见 architecture 2027-01-02T08:27 节。1441 第①步开工；第②步先查编译器认不认 `uses F`（不认先单独实现，作第②步第一笔），再补 `types.cml` 别名 `uses F`/`Pullback` pure，检查器从值类型读效应、删猜法与 4 层上限。
+- **439 暂停**（seat-1 未起；等 1491 修复落点+卡表行确认）；**批三十一**照起（seat-1 预检 merge-tree/changed 对照 438 表 ∪ 28 条 base-new）。**1460 先落，1410 换底后落**（同 `generic.cpp` 不同 hunk；1410 探针删净）。**卡 1491 家族 29 例**（lane-fmt 急修）。
