@@ -1,0 +1,35 @@
+// A function value written into an array the body built: `var fs = [g2, g2]; fs[0] = g3;
+// fs[0] = g4; fs[1] = g3; fs[0](x) + fs[1](x)`. The read of a constant index takes the member the
+// array holds at that index from the record the array's node carries. The write answers a new
+// node (`std:op/set_index`), and its record is the record of the array it wrote with the written
+// member replaced by the lifted value of what was written: so the second write to slot 0 records
+// `g4`, the write to slot 1 records `g3`, and the first slot keeps `g2` nowhere the read can see.
+// The read of the written node never falls back to the creation's `g2`.
+// `g4(3) = 12` with tangent 4, `g3(3) = 9` with tangent 3: the value is 21.0 and the tangent 7.0.
+import { jvp } from transforms
+
+func g2(x: float) => float {
+    return x * 2.0
+}
+
+func g3(x: float) => float {
+    return x * 3.0
+}
+
+func g4(x: float) => float {
+    return x * 4.0
+}
+
+func f(x: float) => float {
+    var fs: ((x: float) => float)[] = [g2, g2]
+    fs[0] = g3
+    fs[0] = g4
+    fs[1] = g3
+    return fs[0](x) + fs[1](x)
+}
+
+func main() sync {
+    let (value, tangent) = jvp(f)(3.0, 1.0)
+    println(value)
+    println(tangent)
+}

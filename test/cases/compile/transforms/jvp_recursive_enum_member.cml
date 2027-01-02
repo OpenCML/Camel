@@ -1,0 +1,31 @@
+// A recursive enum as a value the differentiated function carries: `List` names itself in a
+// variant's field (`Cons(int, List)`). The lift asks whether the type of each value it copies as
+// it stands holds something a direction can flow through (`holdsADifferentiable`); the walk and
+// the type's fields name each other, so a walk without a visited set never came back. The walk
+// now visits each type once: `List` holds no value with a tangent space (its integer fields do
+// not, and the recursive occurrence is already visited), so the enum construction is copied as
+// it stands and `jvp` computes the derivative of the arithmetic beside it. `total` reads 4 at
+// `x = 3` through two recursive rounds (`1 + int(3)`), the branch takes `x * x`, so the value is
+// 9 and the tangent is 2x = 6.
+import { jvp } from transforms
+
+type List = enum { Nil, Cons(int, List) }
+
+func total(xs: List) => int {
+    match xs {
+        case List::Nil => 0
+        case List::Cons(n, rest) => n + total(rest)
+    }
+}
+
+func f(x: float) => float {
+    let xs = List::Cons(1, List::Cons(int(x), List::Nil))
+    let n = total(xs)
+    if n > 0 then x * x else x
+}
+
+func main() sync {
+    let (value, tangent) = jvp(f)(3.0, 1.0)
+    println(value)
+    println(tangent)
+}

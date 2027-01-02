@@ -3214,3 +3214,30 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::RuntimeError"
 expect_stderr_contains = ["an operator whose answer holds a value that moves", "std:op/idx_arr"]
 timeout_ms = 60000
+
+[[tests]]
+name = "transforms.jvp_recursive_enum_member"
+desc = "A recursive enum (`List = enum { Nil, Cons(int, List) }`) carried by the differentiated function: `List` names itself in a variant's field, so the lift's walk over a type's fields (`holdsADifferentiable`, the same walk `holdsAFunction` asks) visits each type once with a visited set and does not follow its own fields forever. `List` holds nothing a direction can flow through, the enum construction is copied as it stands, and `jvp` computes the arithmetic beside it: `f(3) = x*x = 9`, `f'(3) = 2x = 6` on all four back ends."
+case = "../../../cases/compile/transforms/jvp_recursive_enum_member.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_contains = ["9.0\n6.0"]
+timeout_ms = 30000
+
+[[tests]]
+name = "transforms.jvp_array_write_function_member"
+desc = "A function value written into an array the body built: `var fs = [g2, g2]; fs[0] = g3; fs[0] = g4; fs[1] = g3; fs[0](x) + fs[1](x)`. The read of a constant index takes the element the array holds at that index from the record of the array node it reads; the write answers a new node (`std:op/set_index`) whose record is the record of the array it wrote with the written member replaced by the lifted value of what was written. The second write to slot 0 records `g4`, the write to slot 1 records `g3`, and the read of the written node never falls back to the creation's `g2`: `g4(3) = 12` with tangent 4 and `g3(3) = 9` with tangent 3, so the value is 21.0 and the tangent 7.0 on all four back ends."
+case = "../../../cases/compile/transforms/jvp_array_write_function_member.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_contains = ["21.0\n7.0"]
+timeout_ms = 30000
+
+[[tests]]
+name = "transforms.jvp_struct_field_write_function_member"
+desc = "A function value written into a struct field the body built: `var b = { f: g2, g: g2 }; b.f = g3; b.f = g4; b.g = g3; b.f(x) + b.g(x)`. The keyed field read takes the field from the record of the struct node it reads; the write answers a new node (`std:op/set_field`) whose record is the record of the struct it wrote with the written field replaced by the lifted value of what was written. The second write to `f` records `g4`, the write to `g` records `g3`, and the read of the written node never falls back to the creation's `g2`: `g4(3) = 12` with tangent 4 and `g3(3) = 9` with tangent 3, so the value is 21.0 and the tangent 7.0 on all four back ends."
+case = "../../../cases/compile/transforms/jvp_struct_field_write_function_member.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_contains = ["21.0\n7.0"]
+timeout_ms = 30000
