@@ -70,6 +70,14 @@ using namespace camel::core::type;
 
 namespace camel::compile::gir {
 
+/// What a condition is read against: the declaration's signature, the bindings of its type
+/// variables and the `with` values the call gave.
+struct WhenFrame {
+    FunctionType *signature;
+    const camel::core::type::type_bindings_t &bindings;
+    const std::unordered_map<std::string, data_ptr_t> &withValues;
+};
+
 using camel::core::module::ImportLayer;
 
 using namespace camel::compile::const_eval;
