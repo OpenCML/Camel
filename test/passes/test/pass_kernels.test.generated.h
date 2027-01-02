@@ -172,6 +172,7 @@ void camelRegisterPass_tangentSpaceKernel(); // test/passes/test/tangent_space.c
 void camelRegisterPass_testSaturateKernel(); // test/passes/test/saturate.cpp
 void camelRegisterPass_throwBadAllocKernel(); // test/passes/test/throw_bad_alloc.cpp
 void camelRegisterPass_treeReparentGuardKernel(); // test/passes/test/tree_reparent_guard.cpp
+void camelRegisterPass_txnRefusalKernel(); // test/passes/test/txn_refusal.cpp
 void camelRegisterPass_undoSelfCheckKernel(); // test/passes/test/undo_selfcheck.cpp
 void camelRegisterPass_unitGraphsPairKernel(); // test/passes/test/unit_graphs_pair.cpp
 void camelRegisterPass_valueRetypeTwiceKernel(); // test/passes/test/commit_checks.cpp
@@ -185,7 +186,7 @@ namespace test {
 /// The number of kernels this table carries.
 /// A kernel the source writes under `#ifndef NDEBUG` is in a debug build only, so a release
 /// build registers one fewer than this counts.
-constexpr std::size_t kernelCount() { return 161; }
+constexpr std::size_t kernelCount() { return 162; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the test module's load entry (camel_module_create_test()); the kernels register nothing while the library loads.
