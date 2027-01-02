@@ -51,13 +51,10 @@ class BytecodeHandoff {
     BytecodeHandoff &operator=(const BytecodeHandoff &) = delete;
 
     /// Compiles `graphs` (closed under direct calls) into the image. Once, before the run. With
-    /// `allowRuntimeGraphs`, the image may also append a graph created at run time. `closures` are
-    /// the closure programs of the function values the entry program reaches; their graphs are
-    /// compiled under those programs with the entry program's, not as runtime appends.
+    /// `allowRuntimeGraphs`, the image may also append a graph created at run time.
     void build(
         const camel::runtime::Program &program, std::span<camel::runtime::GCGraph *const> graphs,
-        bool allowRuntimeGraphs = false, bool emitWaits = false,
-        std::span<const camel::runtime::Program *const> closures = {});
+        bool allowRuntimeGraphs = false, bool emitWaits = false);
     /// Graph -> entry pc, for the graphs build() compiled.
     const std::unordered_map<camel::runtime::GCGraph *, size_t> &entries() const {
         return image_.entries();
@@ -69,10 +66,9 @@ class BytecodeHandoff {
         return image_.entryOf(graph, program);
     }
     /// The entry pc of `graph` for `program`, compiling and appending it when the image was
-    /// built open to runtime graphs. A function value names a program of its own; a graph the
-    /// value reached before the run was compiled under that program with the entry image, and a
-    /// graph the value reaches for the first time after the run began is compiled for the
-    /// program's tables when a call reaches it, as the interpreter does for the same call.
+    /// built open to runtime graphs. A function value names a program of its own; the graph it
+    /// calls is compiled for that program's tables the first time a call reaches it, as the
+    /// interpreter does for the same call.
     std::optional<size_t>
     entryFor(camel::runtime::GCGraph *graph, const camel::runtime::Program *program) {
         if (const auto entry = image_.entryOf(graph, program)) {
