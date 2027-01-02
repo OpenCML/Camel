@@ -211,3 +211,8 @@ done = "报错点名规则+图；点名计划清点并修齐现存规则；计�
 id = "C-1216-1497"
 do = "批三十二后新红（440 表无；478c 绿）：module_cache_readback::reader.container_readback、module_cache_result_alias::result_alias.cold_and_warm——warm 读回/jgir 与 cold 差 sync 节点；f94be 底同红、1237 枝绿→批三十二组合引入。定首红笔、修绿，不改语义。"
 done = "两例四后端绿；首红笔与修法写明；点名计划四后端；-Changed NEW 0；guards/AST/traces；R29/R30；树净/merge-tree；进批三十四/三十五。"
+
+[[card]]
+id = "C-1216-1499"
+do = "批三十二后新红（1478 的 -Changed 暴露；440 全后端读过且绿）：36 例 FastVM 崩/红——gotovm.cpp:1215 afterEnd != 0（fvm/jit/prl SIGABRT、nvm 过）与 startLoopState SIGSEGV；首红最可能 1485（闭包预编译 hosted/handoff/reachable）。定首红、修或倒回。"
+done = "36 例回绿（或倒回 1485）；首红笔与修法写明；点名四后端；-Changed NEW 0；guards/AST/traces；R29/R30；树净/merge-tree；进批。"
