@@ -393,9 +393,19 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         // sides of the rule take is written in this expression and nowhere else.
         std::string variables = variableNamesOf(sides[0]);
         // Where the left side writes a pack's spread, read here for the same reason: the call or
-        // tuple that holds it is written in this expression and nowhere else, and whether a
-        // commutative operator is the pack's call (the refusal) is asked of that call alone.
-        camel::core::RulePackSite packSite = packSiteHeadOf(sides[0]);
+        // tuple that holds it is written in this expression and nowhere else. A left side may write
+        // the spread at more than one place (`g(...xs) + h(...xs)`): the first site is where the
+        // pack's run is matched, and every site is asked whether its call is a commutative
+        // operator's (the refusal).
+        const std::vector<camel::core::RulePackSite> packSites = packSitesHeadOf(sides[0]);
+        camel::core::RulePackSite packSite;
+        if (!packSites.empty()) {
+            packSite = packSites.front();
+            packSite.spreads.reserve(packSites.size());
+            for (const camel::core::RulePackSite &site : packSites) {
+                packSite.spreads.push_back(camel::core::RulePackSpread{site.head, site.arity});
+            }
+        }
         // Which of the pattern's names the right side writes: a family whose transform calls only
         // the name the right side names has nothing to bind them with, so the index refuses such a
         // rule where it is written (the rule is wrong here, not at the call that would use it).

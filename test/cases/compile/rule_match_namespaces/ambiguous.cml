@@ -1,0 +1,23 @@
+/**
+ * One module declares two rules named `r`, in `a` and in `b`, and a metric that names the rule
+ * bare: the bare name is two rules' and no record can be built from it. The name is refused,
+ * naming the rules that answer, and the program prints nothing.
+ */
+
+import { Graph, Node } from graph
+
+namespace a {
+    export rule r(x: int, const step: int) { x + step => x + 100 }
+}
+
+namespace b {
+    export rule r(x: int, const by: int) { x * by => x + 200 }
+}
+
+func metric(m: Match<r>) => int {
+    return m.by
+}
+
+func main() sync {
+    println(1)
+}

@@ -55,14 +55,24 @@ class FunctionType;
 
 namespace camel::core {
 
+/// One place a rule's left side writes a pack parameter's spread (`...xs`): the head the call,
+/// operator or tuple holding the spread answers by and the operand count it is written at. The
+/// commutative refusal is asked of every place the left side writes the spread (`graph.cn.md` 3.1),
+/// because a both-sided law may spread one pack twice (`g(...xs) + h(...xs)`): the run is matched
+/// at the first place, and every place is asked whether its call is a commutative operator's.
+struct RulePackSpread {
+    std::string head;
+    uint32_t arity = 0;
+};
+
 /// Where a rule's left side writes a pack parameter's spread (`...xs`) as syntax reads it
 /// (`graph.cn.md` 3.1): the call, tuple or operator node that holds the spread, the head it names,
 /// the operand count it is written at, whether it is a tuple or an operator token, the fixed items
 /// written before and after the run, and the operand/argument path from the expression's root down
 /// to it (empty for the root). One type for the three readers of that site: the parser that reads
 /// the path off the syntax, the rule index that files it, and the instance solver that walks the
-/// path to the node's own site. An empty `head` means the left side writes no spread at all -- the
-/// pack is then the empty run.
+/// path to the node's own site. `head` is the first of `spreads`; an empty `spreads` means the left
+/// side writes no spread at all -- the pack is then the empty run.
 struct RulePackSite {
     std::string head;
     uint32_t arity = 0;
@@ -75,8 +85,12 @@ struct RulePackSite {
     uint32_t before = 0;
     uint32_t after  = 0;
     std::vector<uint32_t> path;
-    /// The operators the site names, resolved by the program that built the rule as
-    /// `lhsOperatorUris` are: a site whose head is an operator group names its entries (a pack
+    /// Every place the left side writes the spread, in the order it writes them, this site
+    /// (`head`, `arity`, `before`, `after`, `path`) first: a left side that writes the pack in two
+    /// calls lists both, and the run is matched at this site alone. Empty when it writes none.
+    std::vector<RulePackSpread> spreads;
+    /// The operators every place in `spreads` names, resolved by the program that built the rule as
+    /// `lhsOperatorUris` are: a place whose head is an operator group names its entries (a pack
     /// written inside `__add__(x, ...xs)`), an operator token names its group, a call-form operator
     /// declared `from 'std:op/...'` names that operator, and a call of a function names nothing.
     /// The commutative refusal is asked of these alone: a rule for `x + y` whose pack is written

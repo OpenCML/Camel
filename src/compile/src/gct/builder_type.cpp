@@ -1439,9 +1439,10 @@ SpecType : Type base, RepeatedLoad typeOrData ;
 */
 namespace {
 
-const camel::compile::RuleMatchShape *
+const camel::compile::RuleMatchLookup
 ruleShapeOf(const camel::core::module::Module *module, const std::string &name) {
-    return module != nullptr ? camel::compile::ruleShapeInScope(*module, name) : nullptr;
+    return module != nullptr ? camel::compile::ruleShapeInScope(*module, name)
+                             : camel::compile::RuleMatchLookup{};
 }
 
 } // namespace
@@ -1508,8 +1509,9 @@ Type *Builder::matchTypeForRuleSet(
                 // The type the record's field is built from is kept with the shape, so the unit's
                 // record can state it without reading the type again.
                 if (fieldType != nullptr && context_ != nullptr) {
-                    if (RuleMatchShape *owned =
-                            ruleMatchTableOf(*context_).findMutable(shape.module, shape.name);
+                    if (RuleMatchShape *owned = ruleMatchTableOf(*context_).findMutable(
+                            shape.module,
+                            ruleMatchKey(shape));
                         owned != nullptr && index < owned->fields.size()) {
                         owned->fields[index].resolved = fieldType;
                     }
@@ -1593,9 +1595,9 @@ void Builder::buildRuleMatchTypes(const AST::node_ptr_t &ast) {
             shape->qualified.empty() ? std::vector<std::string>{shape->name}
                                      : std::vector<std::string>{shape->qualified, shape->name};
         for (const std::string &name : names) {
-            // The table files a shape under its rule's name and its qualified name; a later
-            // declaration of this module may have taken one of the two names: only the name that
-            // still answers with this declaration is the one a Match<name> reads here.
+            // A rule answers to its qualified name and, while no other rule of the module shares
+            // it, to its own name: the name a `Match<name>` reads here is the one that answers
+            // with this rule's declaration.
             if (context_ == nullptr || ruleMatchTableOf(*context_).find(moduleKey, name) != shape) {
                 continue;
             }
@@ -1707,21 +1709,36 @@ Type *Builder::visitValueTypeFunctionType(const AST::node_ptr_t &ast, const std:
             "names (`Match<rule>`, `Match<[rule,...]>`); a rule set held in a variable or "
             "computed is not supported");
     }
-    if (valueRef && ruleNames.size() == 1 &&
-        ruleShapeOf(module_.get(), ruleNames.front()) == nullptr) {
-        // A name written as a value that is neither a rule nor a value parameter of the
-        // declaration is a local variable (or another value computed at run time).
-        return fail(
-            "its argument is a rule set written as a literal rule name or a literal array of rule "
-            "names (`Match<rule>`, `Match<[rule,...]>`); a rule set held in a variable or "
-            "computed is not supported");
+    if (valueRef && ruleNames.size() == 1) {
+        const camel::compile::RuleMatchLookup borrowed =
+            ruleShapeOf(module_.get(), ruleNames.front());
+        if (borrowed.shape == nullptr && !borrowed.ambiguous()) {
+            // A name written as a value that is neither a rule nor a value parameter of the
+            // declaration is a local variable (or another value computed at run time).
+            return fail(
+                "its argument is a rule set written as a literal rule name or a literal array of "
+                "rule names (`Match<rule>`, `Match<[rule,...]>`); a rule set held in a variable or "
+                "computed is not supported");
+        }
     }
     std::vector<std::string> canonical;
     std::vector<const camel::compile::RuleMatchShape *> shapes;
     canonical.reserve(ruleNames.size());
     shapes.reserve(ruleNames.size());
     for (const std::string &written : ruleNames) {
-        const auto *shape = ruleShapeOf(module_.get(), written);
+        const camel::compile::RuleMatchLookup found = ruleShapeOf(module_.get(), written);
+        if (found.ambiguous()) {
+            std::string candidates;
+            for (size_t i = 0; i < found.rules.size(); ++i) {
+                candidates += (i == 0 ? "" : ", ") + found.rules[i];
+            }
+            return fail(
+                std::format(
+                    "the rule name '{}' names more than one rule ({}); write the qualified name",
+                    written,
+                    candidates));
+        }
+        const auto *shape = found.shape;
         if (shape == nullptr) {
             return fail(
                 std::format(

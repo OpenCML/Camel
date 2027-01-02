@@ -1922,45 +1922,49 @@ std::vector<camel::core::RuleObject> Builder::computeResolvedRuleHeads(const Mod
         // (`forward.cpp`'s rows), and a law no operator is about keeps its written name.
         rule.lhsOperatorUris.push_back(rule.head);
     }
-    // The operators the *pack's* site names, resolved the same way the head's are: the call or
-    // tuple that holds the spread is where the pack matches its run, so a commutative operator is
-    // worth refusing only when it is that call -- a rule for `x + y` whose pack sits inside
-    // `h(...xs)` writes the pack in `h`, not in `+` (graph.cn.md 3.1).
+    // The operators *every* place the pack is written names, resolved the same way the head's are:
+    // the call or tuple that holds the spread is where the pack matches its run, so a commutative
+    // operator is worth refusing only when it is that call -- a rule for `x + y` whose pack sits
+    // inside `h(...xs)` writes the pack in `h`, not in `+` (graph.cn.md 3.1). A left side that
+    // writes the spread at two places (`g(...xs) + h(...xs)`) writes the pack in both calls, and
+    // each of them is asked.
     for (camel::core::RuleObject &rule : rules) {
         camel::core::RulePackSite &packSite = rule.packSite;
-        if (packSite.head.empty()) {
-            continue;
-        }
-        std::string groupName = packSite.head;
-        bool token            = false;
-        if (const auto byToken =
-                camel::core::overloadableOperatorGroup(packSite.head, packSite.arity)) {
-            groupName = std::string(*byToken);
-            token     = true;
-        } else if (!isReferenceName(packSite.head)) {
-            continue;
-        }
-        const oper_group_ptr_t group = groupNamed(groupName);
-        if (group != nullptr) {
-            for (const auto &entry : group->resolvers()) {
-                if (entry.second == nullptr) {
-                    continue;
+        for (const camel::core::RulePackSpread &spread : packSite.spreads) {
+            if (spread.head.empty()) {
+                continue;
+            }
+            std::string groupName = spread.head;
+            bool token            = false;
+            if (const auto byToken =
+                    camel::core::overloadableOperatorGroup(spread.head, spread.arity)) {
+                groupName = std::string(*byToken);
+                token     = true;
+            } else if (!isReferenceName(spread.head)) {
+                continue;
+            }
+            const oper_group_ptr_t group = groupNamed(groupName);
+            if (group != nullptr) {
+                for (const auto &entry : group->resolvers()) {
+                    if (entry.second == nullptr) {
+                        continue;
+                    }
+                    packSite.operatorUris.push_back(entry.first);
                 }
-                packSite.operatorUris.push_back(entry.first);
+                if (!token) {
+                    // A site written as a call (`__add__(x, ...xs)`): the name is the word the
+                    // operator answers by, as for a head written as a call.
+                    packSite.operatorUris.push_back(spread.head);
+                }
+                continue;
             }
-            if (!token) {
-                // A site written as a call (`__add__(x, ...xs)`): the name is the word the
-                // operator answers by, as for a head written as a call.
-                packSite.operatorUris.push_back(packSite.head);
+            // A call-form operator the declaration of the name states (`from 'std:op/...'`): the
+            // site names that operator at the argument count the pack is written at.
+            if (const auto named =
+                    camel::core::OperatorTable::instance().uriOfCallForm(spread.head, spread.arity);
+                named.has_value()) {
+                packSite.operatorUris.push_back(*named);
             }
-            continue;
-        }
-        // A call-form operator the declaration of the name states (`from 'std:op/...'`): the site
-        // names that operator at the argument count the pack is written at.
-        if (const auto named =
-                camel::core::OperatorTable::instance().uriOfCallForm(packSite.head, packSite.arity);
-            named.has_value()) {
-            packSite.operatorUris.push_back(*named);
         }
     }
     return rules;
@@ -2108,8 +2112,10 @@ void Builder::fileRuleHeads(ModuleUnit &unit) {
             // could stand as an operand. The operator is the one the *pack's* call resolved to,
             // not the rule's head: `h(...xs) + 1` writes its pack in `h`, and a rule for `x + y`
             // that declares a pack but spreads it nowhere writes the empty run -- neither is a pack
-            // on `+`. The law is refused here, where it is written, for every type its call can
-            // stand for.
+            // on `+`. A left side that writes the pack at two places (`g(...xs) + h(...xs)`) is
+            // asked at each of them, so a second place inside a commutative call is refused too.
+            // The law is refused here, where it is written, for every type its call can stand
+            // for.
             const bool hasPack = rule.parameterTypes.has_value() &&
                                  std::any_of(
                                      rule.parameterTypes->begin(),

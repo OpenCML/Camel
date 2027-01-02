@@ -39,19 +39,22 @@ namespace camel::parse::ast {
 /// level): the caller reports it, and the shape's name says what was written.
 std::string leftHeadOf(syntax::Node left, std::string &shape, uint32_t &arity);
 
-/// Where the left side writes a pack parameter's spread (`...xs`): the call, tuple or operator
-/// node that holds it, read as the site the rule index files and the instance solver walks
+/// Where the left side writes a pack parameter's spread (`...xs`), one site for every place it is
+/// written, in the order the left side writes them: each is the call, tuple or operator node that
+/// holds a spread, read as the site the rule index files and the instance solver walks
 /// (`camel::core::RulePackSite`): the head it answers by (`h` for `h(...xs)`, `__add__` for
 /// `__add__(x, ...xs)`, the operator token for `a + b`), how many operands it is written with,
 /// whether it is a tuple, and whether the head is an operator token; `path` is the operand/argument
 /// indices from the expression's root down to that node (empty when the spread is in the root), and
 /// `before`/`after` say how many fixed arguments/members the list writes before and after the
-/// spread. The head is empty and the path empty when the left side writes no spread at all.
+/// spread. The answer is empty when the left side writes no spread at all.
 ///
 /// `graph.cn.md` 3.1: the pack matches a run in the argument list or tuple it is written in; the
 /// fixed arguments before and after it are those of that list. A rule whose head is `+` but whose
-/// pack is written inside `h(...xs)` writes the pack in `h`'s argument list, not in the `+`.
-camel::core::RulePackSite packSiteHeadOf(syntax::Node left);
+/// pack is written inside `h(...xs)` writes the pack in `h`'s argument list, not in the `+`. A left
+/// side may write the spread at two places (`g(...xs) + h(...xs)`): the first site is where the run
+/// is matched, and every site is asked whether its call is a commutative operator's.
+std::vector<camel::core::RulePackSite> packSitesHeadOf(syntax::Node left);
 
 /// The function a rule's right side calls, e.g. `add_tangent` for `x + w => (dx, dw) =>
 /// add_tangent(x, w, dx, dw)`, or empty when the right side calls nothing (it is a value).
