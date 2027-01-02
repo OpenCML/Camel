@@ -54,7 +54,7 @@ timeout_ms = 120000
 # the walls fall this entry is the one that has to become a training run and a falling loss.
 [[tests]]
 name = "train.stops_at_the_wall"
-desc = "train.cml --arg mode=train: the training loop loads the corpus, prints the cross-entropy of the first window and then reaches the library's `vjp` at the model's parameter tree, where it stops.  The loop's value is the sequence of its rounds, so the program reads the last round with `->last`; after that the walk reaches `jvp` at `take(m.emb, window)` and refuses with `transforms: jvp has no rule for `tensor:take``: the forward rule takes `(float[...], int[])`, while the program passes an `int[...]` window.  The expectation is the refusal's own words, so the entry reports the wall instead of hiding it behind `known_fail`.  The model's own two lines are pinned as well, so a run that stopped before the model ran cannot satisfy this entry."
+desc = "train.cml --arg mode=train: the training loop loads the corpus, prints the cross-entropy of the first window and then reaches the library's `vjp` at the model's parameter tree, where it stops.  The loop's value is the sequence of its rounds, so the program reads the last round with `->last`; after that the walk reaches `jvp` at `take(m.emb, window)` and refuses with `transforms: jvp has no rule for `tensor:take``: the forward rule takes `(float[...], int[])`, while the program passes an `int[...]` window.  The expectation is the refusal's own reading (`expect_refusal`) and its registered diagnostic (`RuntimeDiag::TransformRefused`, on which the run stops where the lift refuses), so the entry reports the wall instead of hiding it behind `known_fail`.  The model's own two lines are pinned as well, so a run that stopped before the model ran cannot satisfy this entry."
 case = "../../../showcase/c3-char-transformer/train.cml"
 # `main` declares five parameters and the entry graph binds only what `--arg` names: a declared
 # default is not assumed at the entry (the runtime says so itself,
@@ -64,7 +64,8 @@ case = "../../../showcase/c3-char-transformer/train.cml"
 args = ["${case}", "--arg", "corpus=showcase/c3-char-transformer/corpus.txt", "--arg", "mode=train", "--arg", "steps=2", "--arg", "lr=0.002", "--arg", "seed=7"]
 expect_exit = 1
 expect_stdout_contains = ["c3 config steps=2 mode=train lr=0.0020 seed=7", "c3 init loss=3.303745"]
-expect_stderr_contains = ["transforms: jvp has no rule for `tensor:take`"]
+expect_refusal = ["jvp cause=rule function=logits uri=tensor:take"]
+expect_diagnostic_name = "RuntimeDiag::TransformRefused"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 # The parity table: the same block on both sides, five readings compared, RESULTS.md written.

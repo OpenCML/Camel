@@ -1,0 +1,34 @@
+// The smallest program whose forward lift reaches an operator the rule set has no forward rule
+// for through a `with` function called with a value that moves, and whose lifted closure is then
+// called from a loop: `lookup<m>(window)` is a call through the function value `lookup` closed
+// over the with argument `m`, and `take(m, window)` is the operator inside `lookup` that the
+// forward rule set cannot answer -- its rule takes `(float[...], int[])` while the call gives it
+// an `int[...]` window. `vjp(loss)` builds the derivative once, before the loop, and the loop
+// calls it; the build refuses at `take`, and the refusal is the registered diagnostic
+// `RuntimeDiag::TransformRefused`, which the run stops on where it is raised. The program must
+// end there, on that diagnostic, not run the loop with a call to a closure the lift never wrote.
+import rulesets.jvp
+import { numel, sum, take } from tensor
+import { vjp } from vjp
+
+with <m: float[...]>
+func lookup(window: int[...]) => float {
+    return sum(take(m, window))
+}
+
+func loss(m: float[...], window: int[...]) => float {
+    return lookup<m>(window)
+}
+
+func main() sync {
+    let table = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
+    let window = [1] as int[1]
+    let differentiate = vjp(loss)
+    let (total, final) = (loop total = 0.0, step = 0 while step < 2 do {
+        let (value, pullback) = differentiate(table, window)
+        let gradient = pullback(1.0).0
+        (total + value + numel(gradient) as float, step + 1)
+    })->last
+    `total={:.6f}`->format<total>->println
+    let _ = final
+}

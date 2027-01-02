@@ -2919,6 +2919,7 @@ ae565c7b50f651f5 ok test/cases/compile/transforms/jvp_rule_at_the_operand_type.c
 fdfc173aa428881a ok test/cases/compile/transforms/jvp_structural_zero_at_the_wide_widths.cml
 3463f2c835f19daa ok test/cases/compile/transforms/jvp_through_while_stream.cml
 afe0c38b1e3918f4 ok test/cases/compile/transforms/jvp_vjp_array_product_cross.cml
+f2327fb65e0360ab ok test/cases/compile/transforms/jvp_with_call_unruled_rule.cml
 a5c59b296eb5e0fd ok test/cases/compile/transforms/jvp_wrapped_closure.cml
 16726d3b41f3e517 ok test/cases/compile/transforms/jvp_wrapped_closure_captures.cml
 46c7213c9387afc7 ok test/cases/compile/transforms/jvp_wrapped_closure_floor.cml
