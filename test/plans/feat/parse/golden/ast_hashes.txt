@@ -689,7 +689,7 @@ b2e928b15bc1a229 ok src/stdlib/rules.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
 3948f5b3c273a24a ok src/stdlib/std.cml
 6faf0319129bd1c9 ok src/stdlib/str.cml
-ca0b73c0f6d68e0b ok src/stdlib/tensor.cml
+5dc4ce1ef0d226fa ok src/stdlib/tensor.cml
 32b68851fe6a22f9 ok src/stdlib/tensor_definitions.cml
 115928372c23dff9 ok src/stdlib/test_support.cml
 ca541240c06e52b2 ok src/stdlib/this.cml
@@ -703,13 +703,13 @@ e0280b0ec045a1b1 ok src/stdlib/vjp.cml
 0565f1c1fde67d1a ok src/stdlib/ckpt/signatures/ckpt.cml
 6ab6137d1efb4e2f no src/stdlib/nn/signatures/nn.cml
 2902973bf634a421 ok src/stdlib/rulesets/int8.cml
-59a760db57b61099 ok src/stdlib/rulesets/jvp.cml
+2550ce7292846a14 ok src/stdlib/rulesets/jvp.cml
 74a591d5f46d5a9d ok src/stdlib/rulesets/probe_batch.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
 2461e6bfafddc636 ok src/stdlib/rulesets/transpose.cml
 039096e9aa44e2ad ok src/stdlib/rulesets/vmap.cml
 6557f0a131d92a16 ok src/stdlib/std/cxx/autodiff.cml
-957eee9814bdc397 no src/stdlib/tensor/signatures/tensor.cml
+762d3540ed2a37c7 no src/stdlib/tensor/signatures/tensor.cml
 14ba3e4643ad8497 ok src/stdlib/tiles/signatures/tiles.cml
 06dbac24f9ad4387 no src/stdlib/transforms/signatures/transforms.cml
 58f2a1144eea4ff4 ok test/cases/bindings/python_boundary.cml
@@ -1919,6 +1919,8 @@ b89e47a6c51de9c4 ok test/cases/compile/native/env_type.cml
 0816658ecba766ab ok test/cases/compile/native/fs_arity.cml
 554e02331923704e ok test/cases/compile/native/fs_declaration_import.cml
 05cc0e948d0de823 ok test/cases/compile/native/fs_type.cml
+a27cef877090fbc5 ok test/cases/compile/native/full_not_numeric.cml
+5b3bb17b8b1f9991 ok test/cases/compile/native/full_value_type.cml
 5c27b106e4b69c39 ok test/cases/compile/native/generic.cml
 0d4a4b36bdf1c997 ok test/cases/compile/native/generic_qualified.cml
 169fa1acf3aabe0d ok test/cases/compile/native/graph_arity.cml
@@ -1958,6 +1960,7 @@ b6efdaf91992f483 ok test/cases/compile/native/io_type.cml
 9658ec8a64dcec12 ok test/cases/compile/native/json_arity.cml
 8177d2714bcf0e94 ok test/cases/compile/native/json_declaration_import.cml
 7d19cf9bc6303711 ok test/cases/compile/native/json_type.cml
+35397506bcad5aa1 ok test/cases/compile/native/like_stated_type.cml
 458b94a83cce0280 ok test/cases/compile/native/math_arity.cml
 ee460a89cb1a15fd ok test/cases/compile/native/math_declaration_import.cml
 6d1615aa188c7f26 ok test/cases/compile/native/math_sqrt_arity.cml
@@ -2278,6 +2281,7 @@ cad029ab06f72d6e ok test/cases/compile/return_type/accepted.cml
 12221593fa464848 ok test/cases/compile/rulesets/declared_rules_are_indexed_plain.cml
 6782c032d95ef726 ok test/cases/compile/rulesets/exported_group_name_is_callable.cml
 925253c9e6503aa2 ok test/cases/compile/rulesets/jvp_lift.cml
+875aa1381676b0ba ok test/cases/compile/rulesets/jvp_like_element_types.cml
 32a7172259256645 ok test/cases/compile/rulesets/rule_heads_twice_is_idempotent.cml
 01d20193bc490b82 ok test/cases/compile/rulesets/ruleset_index_bodies.cml
 3cdd87a9af38dc5d ok test/cases/compile/rulesets/ruleset_index_only.cml
@@ -4451,6 +4455,7 @@ c5cb76b8f119971c ok test/cases/modules/autodiff/fused_grad_check.cml
 2edc8d07260b2eb1 ok test/cases/modules/autodiff/grad_closure.cml
 0fcb2ddb33e74e62 ok test/cases/modules/autodiff/grad_data_input.cml
 a9af8ae6a6b30837 ok test/cases/modules/autodiff/grad_discrete_zero.cml
+b8b7e6f17a76676b ok test/cases/modules/autodiff/grad_discrete_zero_type.cml
 708771546b4d662d ok test/cases/modules/autodiff/grad_effects_kept.cml
 58d76cd82e2fd0f8 ok test/cases/modules/autodiff/grad_first_with_parameter.cml
 ce5fdbe24596ea06 ok test/cases/modules/autodiff/grad_function_value_branch.cml
@@ -5620,6 +5625,7 @@ b9565c38f52068fa ok test/cases/modules/tensor/comparison.cml
 189b96bca085a4a9 ok test/cases/modules/tensor/comparison_shape_error.cml
 2b8c6452aa3dcf3f ok test/cases/modules/tensor/compound_assign.cml
 f9f0f0adc072dcdd ok test/cases/modules/tensor/creation_element.cml
+ebc6e8abd96cf279 ok test/cases/modules/tensor/creation_element_type.cml
 4afe082e5cb7e028 ok test/cases/modules/tensor/creation_no_default.cml
 bb9b137a7505d02b ok test/cases/modules/tensor/erf_grad_f64.cml
 5afb47dba5500674 ok test/cases/modules/tensor/erfc_grad_f64.cml
@@ -5650,6 +5656,7 @@ f8d65f153ac95c81 ok test/cases/modules/tensor/int64_sum.cml
 63ada1bdf2bb1440 ok test/cases/modules/tensor/int_division.cml
 bde8826fdb1fd3bd ok test/cases/modules/tensor/int_division_by_zero.cml
 2af95c7089798ad8 ok test/cases/modules/tensor/int_remainder_by_zero.cml
+e9b098b7d8f1a2fd ok test/cases/modules/tensor/like_element_type.cml
 a46b27bc580e0a74 ok test/cases/modules/tensor/linalg_layout.cml
 96ee859b3213f714 ok test/cases/modules/tensor/mean_axis_elements.cml
 a55393247042bc2f ok test/cases/modules/tensor/mean_axis_narrow.cml
