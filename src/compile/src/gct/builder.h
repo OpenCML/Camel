@@ -14,6 +14,7 @@
 #include "camel/common/scope.h"
 #include "camel/compile/expression_depth.h"
 #include "camel/compile/gct.h"
+#include "camel/compile/rule_match_table.h"
 #include "camel/core/context/context_fwd.h"
 #include "camel/core/error/abort.h"
 #include "camel/core/error/diagnostics.h"
@@ -23,7 +24,6 @@
 #include "camel/core/type/enum.h"
 #include "camel/core/type/typecall.h"
 #include "camel/parse/ast.h"
-#include "camel/parse/ast/rule_match.h"
 #include "name_resolver.h"
 
 namespace camel::compile::gct {
@@ -644,8 +644,8 @@ class Builder {
     /// declarations of the set in source order; the type is keyed by the rules they name, which
     /// include the module that declares each rule, so two modules' rules of one name are two.
     Type *matchTypeForRuleSet(
-        const std::vector<const camel::parse::ast::RuleMatchShape *> &shapes,
-        const std::string &text, const AST::node_ptr_t &ast);
+        const std::vector<const camel::compile::RuleMatchShape *> &shapes, const std::string &text,
+        const AST::node_ptr_t &ast);
     /// Builds the `Match<rule>` record of every rule this module declares, so a single-rule set a
     /// call hands to a function whose signature names `Match<rules>` has its type without the
     /// program writing the type out. A module that cannot read `Node` and `Graph` has no such

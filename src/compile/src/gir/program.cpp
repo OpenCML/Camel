@@ -52,10 +52,10 @@
 
 #include "camel/compile/gir/reachable.h"
 #include "camel/compile/gir/rule_templates.h"
+#include "camel/compile/rule_match_table.h"
 #include "camel/core/error/diagnostics/messages/internal.h"
 #include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
-#include "camel/parse/ast/rule_match.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1980,7 +1980,9 @@ void Builder::fileRuleHeads(ModuleUnit &unit) {
             // program that would need the region matcher does not run without it. The body
             // variables are read from the shape the declaration filed (they are the fields of
             // kind `Body`), which is also what a `Match<rule>` reads them as: `Region` handles.
-            if (const auto *shape = camel::parse::ast::findRuleMatchShape(moduleKey, rule.name)) {
+            if (const auto *shape = context_ != nullptr
+                                        ? ruleMatchTableOf(*context_).find(moduleKey, rule.name)
+                                        : nullptr) {
                 std::string bodyVars;
                 for (const auto &field : shape->fields) {
                     if (field.kind != camel::parse::ast::RuleFieldKind::Body) {

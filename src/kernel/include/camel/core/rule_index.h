@@ -41,6 +41,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -196,6 +197,15 @@ void collectRuleHead(
 /// one process files its rules again rather than nothing. Filing the same rule twice is not a
 /// duplicate -- `indexRule` answers the empty string for a name the family already holds.
 std::vector<RuleObject> ruleHeads(const std::string &moduleKey);
+
+/// How many rule heads the pool holds for `moduleKey` now. A declaration that parses rows ahead of
+/// standing records this before the parse and hands it to `dropRuleHeadsFrom` when the record is
+/// declined, so the parse it threw away leaves no head behind for the source build to file beside.
+std::size_t ruleHeadCount(const std::string &moduleKey);
+
+/// Drops the heads `moduleKey` collected after `count` (`ruleHeadCount`): the rules of a read that
+/// was declined and left the unit to its source.
+void dropRuleHeadsFrom(const std::string &moduleKey, std::size_t count);
 
 /// Files `rule` in `family`'s index under each operator its head resolved to
 /// (`RuleObject::lhsOperatorUris`) and that operator's operand count. A head that names a function

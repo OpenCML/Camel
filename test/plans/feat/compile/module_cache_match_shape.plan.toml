@@ -1,0 +1,19 @@
+id = "compile.module_cache_match_shape"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "A library whose only declaration is a rule with a `const` parameter is compiled cold by one process and read from its cache record by the next: the record carries the rule's shape, the warm run resolves a `Match<library::rule>` named by the program from the shape the record states without the rule's text being read for the consumer, both runs print the same answer, the library is hit and its container is the bytes the cold run wrote; two iterations of one process over a cache root of its own do the same, and a run with the cache off prints the same answer."
+
+build = ["release"]
+
+[[tests]]
+name = "module_cache.match_shape_record"
+desc = "the cold run writes the library's record with the rule's shape (its fields in order and the stable description of the `const` field's type); the next process answers a `Match<library::rule>` from the record's shape, hits the library, leaves the container as written and prints the answer with no error; two iterations of one process do the same; a run with the cache off prints the answer."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/compile/module_cache_match_shape/shape_record.mjs"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-match-shape:"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000

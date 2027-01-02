@@ -93,6 +93,23 @@ std::vector<RuleObject> ruleHeads(const std::string &moduleKey) {
     return at->second;
 }
 
+std::size_t ruleHeadCount(const std::string &moduleKey) {
+    std::lock_guard<std::mutex> lock(registryMutex);
+    const auto at = collected.find(moduleKey);
+    return at == collected.end() ? 0 : at->second.size();
+}
+
+void dropRuleHeadsFrom(const std::string &moduleKey, std::size_t count) {
+    std::lock_guard<std::mutex> lock(registryMutex);
+    const auto at = collected.find(moduleKey);
+    if (at == collected.end()) {
+        return;
+    }
+    if (at->second.size() > count) {
+        at->second.resize(count);
+    }
+}
+
 std::string indexRule(const std::string &family, const RuleObject &rule) {
     std::lock_guard<std::mutex> lock(registryMutex);
     std::map<std::string, std::vector<RuleObject>> &rules = indexed[family];

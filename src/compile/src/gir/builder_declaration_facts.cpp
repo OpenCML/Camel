@@ -811,6 +811,16 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
                 extendToExportKeyword(source, span);
             }
         }
+        // The slice the reader parses the declaration from: the declaration's text begins at the
+        // row's span start and runs to the end the syntax tree gives the declaration. A function
+        // row's span names its head, and its slice adds the body the declaration writes.
+        std::size_t sliceEnd = span.end;
+        if (headOnly) {
+            const SourceChunk whole = chunkOfOrigin(source, node->origin());
+            if (whole.valid) {
+                sliceEnd = whole.end;
+            }
+        }
         std::string text = textOfChunk(source, span);
         if (headOnly) {
             text = trimmedRight(std::move(text));
@@ -1211,6 +1221,7 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         std::string row = "decl names=" + joinLines(rowNames, ",") + " kind=" + kind +
                           " forms=" + joinLines(forms, ",") +
                           " span=" + std::to_string(span.start) + ":" + std::to_string(span.end) +
+                          " slice=" + std::to_string(span.start) + ":" + std::to_string(sliceEnd) +
                           " hash=" + hash + " text=" + textHash +
                           " ns=" + (ns.empty() ? std::string("-") : ns) +
                           " using=" + (usings.empty() ? std::string("-") : usings) +
@@ -1317,6 +1328,7 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         writtenRows.push_back(
             {"decl names=" + declared.name + " kind=" + kindWord + " forms=" + rowForm +
                  " span=" + std::to_string(span.start) + ":" + std::to_string(span.end) +
+                 " slice=" + std::to_string(span.start) + ":" + std::to_string(span.end) +
                  " hash=" + textHash + " text=" + textHash +
                  " ns=" + (ns.empty() ? std::string("-") : ns) + " using=- load=0" + auxFacts,
              text,

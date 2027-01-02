@@ -84,7 +84,7 @@ bool CamelParser::buildCST(std::istream &is) {
 }
 
 bool CamelParser::buildAST() {
-    ast_ = AST::Builder().build(*tree_, diagnostics_);
+    ast_ = AST::Builder().ruleMatchSink(ruleMatchSink_).build(*tree_, diagnostics_);
     if (diagnostics_->hasErrors()) {
         ast_ = nullptr;
         return false;

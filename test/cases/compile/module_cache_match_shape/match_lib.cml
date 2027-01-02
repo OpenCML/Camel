@@ -1,0 +1,6 @@
+/**
+ * A library module that declares a rule with a `const` parameter and nothing else. A consumer names
+ * the rule in a `Match` record; the shape of the rule is the declaration the record carries, and
+ * no function of this module has to read the rule's text for the consumer to resolve it.
+ */
+export rule add_const(x: int, const k: int) { x + k => x + 1000 }

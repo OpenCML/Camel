@@ -78,8 +78,12 @@ inline constexpr std::string_view kRecordMagic = "CAMELCMR";
 /// of a body's footprint a function type does not carry, which a caller reads when a hit left the
 /// body unbuilt -- and whether the graph reaches an atomic region, which the caller's `do atomic`
 /// block reads the same way. A version-1 record carries none of them and is a miss, because a hit
-/// that answered "fresh" for a result it never recorded dropped writes through it.
-inline constexpr std::uint32_t kRecordVersion = 2;
+/// that answered "fresh" for a result it never recorded dropped writes through it. Version 3 adds
+/// the shapes of the rules the unit declares: what `Match<rule>` is built from, so a module
+/// declared from its record answers the match records of its rules before their text is read;
+/// its declaration rows also carry the slice each declaration is parsed from
+/// (`kDeclarationsVersion` 11).
+inline constexpr std::uint32_t kRecordVersion = 3;
 
 /// The line `payload <bytes>` counts: a container with nothing after the header carries no unit.
 inline constexpr std::uint64_t kNoPayload = 0;
@@ -271,6 +275,30 @@ struct UnitRecord {
         std::vector<std::string> operatorUris;
     };
     std::vector<RuleRow> rules;
+    /// One parameter of a rule as its `Match<rule>` record carries it: the name the declaration
+    /// gave it, the kind the declaration read (`RuleFieldKind`: 0 Value, 1 Const, 2 Function,
+    /// 3 Pack, 4 Body), and -- for a field whose type the declaration states (a `const`
+    /// parameter, or a function parameter of a non-generic rule) -- the stable description of
+    /// the type. A shape the parse read files its fields here as the record's declaration of
+    /// what `Match<rule>` holds.
+    struct ShapeField {
+        std::string name;
+        std::uint8_t kind = 0;
+        std::string type;
+    };
+    /// The shape of one rule the unit declares: its name, the name its declaration qualified it
+    /// as, the module identity of the declaring module, whether the rule is generic, and its
+    /// fields in parameter order. A module declared from its record installs these shapes in its
+    /// context's rule shape table, so a `Match<rule>` a later module names is answered from the
+    /// record; a reader of the shape never parses the rule's text for it.
+    struct ShapeRow {
+        std::string module;
+        std::string name;
+        std::string qualified;
+        bool generic = false;
+        std::vector<ShapeField> fields;
+    };
+    std::vector<ShapeRow> shapes;
     /// The generic instances the unit asked for, each named "template entity + type arguments",
     /// as that page defines the key. Sorted and without repeats when rendered, so that two records
     /// of the same unit compare equal.
@@ -307,7 +335,9 @@ struct UnitRecord {
 /// flag, the type parameters and function type parameters, the condition, the aliases and the
 /// parameters, each with its name, type, kind and value type, sorted by ident), the rules (module,
 /// name, head, the operator-head flag, arity and the operator URIs, sorted as `describeUnitRecord`
-/// sorts them), the generic instances (sorted and without repeats), the warnings in the order they
+/// sorts them), the rule shapes (module, name, qualified name, the generic flag, and the fields:
+/// each with its name, kind and the stable description of its type, sorted by module and name),
+/// the generic instances (sorted and without repeats), the warnings in the order they
 /// were produced, the import statements, the units those imports reach, and the declared interface
 /// bytes. The bytes after the version are all the record holds: a reader refuses trailing bytes.
 std::string renderUnitRecord(const UnitRecord &record);
