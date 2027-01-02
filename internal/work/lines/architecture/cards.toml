@@ -81,11 +81,6 @@ do = "1347 余项（头文件牵连第二段剩余）：①draft.h/program.h/res
 done = "每次一步单独可合；改 graph.h 后构建机增量编译快一倍以上、fvm 热路径不慢（偏差一成内）；layer-includes 归零并删检查；净行数不涨；-Changed NEW 0（整层则点名）；四后端；R29/30；guards/AST/traces；树净/merge-tree。"
 
 [[card]]
-id = "C-1216-1441"
-do = "GRU/stateless_training 效应断边，不加按写法分支：① 每函数声明/泛型实例效应只算一次存摘要（直接资源+调谁+传哪个函数参数给谁；互递归空集并到不动点）；最小例（收回调、自递归、传回调）效应等于回调；② 穿函数值调用的效应从值类型读（签名写明；没写的列清单先报决策者）；删旧分支与 4 层上限，净行数降；bodyReadsParameter 需要则从摘要答。"
-done = "先交：最小例、现在停在哪一行、要补签名清单、行数估计（决策者看过再写第二步）；两步做完 GRU/LeNet 两检查与 stateless_training 例绿；删旧分支与 4 层上限、净行数下降；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1498"
 do = "规则注册表/实例表 API（rule_templates.h 的 GenericRule*/StaticBinding*/ruleStaticBindings/declaredRuleId 等）从 compiler 挪 kernel 运行时、与规则类型放一起；编译器写、变换读、不用回调绕；接 1493 与 1478 之后；挪完 module→compiler 归零。"
 done = "3 真用边（rewrite/module.cpp、rule_expand.h、vmap.cpp）不再含 compiler 头；module→compiler 0 边；layer 读数、点名四后端、-Changed NEW 0、guards/AST/traces、树净/merge-tree。"
@@ -125,3 +120,8 @@ done = "tiles/src 无 RuntimeGraphDraftSession/GraphDraft/NamedEdit/decode 直�
 id = "C-1216-1517"
 do = "1441① 足迹拆两份同形（自己的/来自形参函数值的；总量并出、不另存），替代 ownAnyOf/ownExternal/ownSpelling 三字段；拼写/资源/提交三处读自己的；含 test/passes 两文件字段名（约 +210/−150）。"
 done = "三个 own* 字段没了；两 part 同形、总量并出；三检查读自己；test/passes 改名后编译过；点名+`-Changed` NEW 0；R29/30；guards/AST/traces；树净/merge-tree。"
+
+[[card]]
+id = "C-1216-1519"
+do = "提交时的收尾（理顺链位、化掉没有等待的 gate、归位先后边）抽成一份，新旧两个提交面都调它（不照抄到新面）；new GraphDraftGroup::encode 的 commit 缺这套收尾：order-only gate 令 encode 报 GATE 无 sync 前驱；p6 在 split 的绕过随卡去掉。"
+done = "新旧两提交面同一份收尾；order-only gate 不再令 encode 报错；p6 在 split 的绕过（builder 不再写无 sync 等待 gate、stageSplitPullback 提交前自做三步）去掉；点名 + -Changed NEW 0；R29/30；guards/AST/traces；树净/merge-tree。"
