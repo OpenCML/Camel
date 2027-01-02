@@ -778,3 +778,9 @@
 - **批 40（单条）落 `fd906dedb6`**（p1 `a22b5b03b8` fsh-dev 文档/计划笔 + p2 `218ffe4c16`=1480③合并；枝 `8b33314b50` 祖先 rc=0）；13:39 推成；**moved 0**；guards 0；**builds 1×177.5 s、total 485.2 s**（builder.h 私有类型入 cpp，42 闭包 TU 等）；推时被拒一次（尖被 444 钉点/文档笔推过），自动重合后成。
 - **1480 ③**：13 文件 +342/−305（净 +37）；builder.h 7422→7162（−260 行私有类型入 9 个 .cpp）；读数 6782=6765/2/15 **NEW 0**，2 红旧表；layer/AST/doc-links/traces；R29 无。**卡 1480 不关**（②-1 `915dd03aed` 待批、④ layer-includes 归零待做）。
 - **1448**：S1 可起（1439-2 落点之上）；S7 并进 S1（1526 已撤）；S2 前交一页接口；每段报 liftNode 回退类别数、`jvp`/`grad` 编译 CPU 时间对照；净行数非指标。
+## 2027-01-02T13:52+08:00 D-0102-128：1517 新尖只跑 14 点名、整层由晋级覆盖
+- **1517**：旧尖整层已零新红（477 计划/10571 条：10528/12/31；12 红全 442 表）；换底只解 `builder.cpp buildFuncBody` 一处相邻行（批 40 的 `_` + 它的 `measured.anyOf().empty()`），新尖 `3e889d105d`（底 `466a6a7544`，range-diff 1→1，7 文件 +130/−162，merge-tree rc=0 树 `75e54ce2d4`）→ **新尖只跑 14 份点名即可交回，整层由晋级覆盖**；已起跑的整快层让它跑完、不必停；**整层选法不各再跑一遍**。交回后接 1524。
+
+## 2027-01-02T13:57+08:00 graph-fuse 探针：9276 次 handover、insert 10、clamp 0；5 红判
+- 探针（30 计划 1353 例，临时已删）：handover 9276 次（Pick/分支 5055、Gate 2368、Func 1666、Oper 187）；**insert 仅 10**（Gate 8、Oper 2）、clamp 0 → 真实分支 5055 次零插入，支撑 D-120 退路注释。
+- 5 红判：② `opt.inline_cycle::inline_cycle.within_call_no_pass`、③ `transforms::transpose_loop_condition_reads_state` **是 442 表旧红**；④⑤ `with_grad_case_study` nvm/fvm = load 60–72 超时（load-induced）；**① `opt.effects_kept::pass_written.inventory.nvm` 不在 442 的 14 fail、444 在 3aabf328e4 fail 14 同 442 → 尖上绿**；它枝底 `b826493f6c`（批 38 前）→ 令其 **rebase 到 `466a6a7544` 复跑**：新尖仍红 = 其 fix 引入（PassEffectOrder）要修；绿 = 旧底相对。DCE 旧码红证可用；fold 退路例因 DCE 先 abort 未拿红证 → 照实写+计数为据。
