@@ -1220,7 +1220,7 @@ void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
         }
         const runtime::GraphFootprint measured = runtime::footprintOf(owner, graph->view());
         if (measured.usedOpenCallback ||
-            (!measured.anyOf.empty() &&
+            (!measured.anyOf().empty() &&
              (graph->funcType() == nullptr ||
               camel::core::type::hasOpenFunctionParameter(graph->funcType()) ||
               host_->bodyWrittenInPlace(graph.get())))) {

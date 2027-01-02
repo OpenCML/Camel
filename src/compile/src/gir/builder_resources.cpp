@@ -1281,15 +1281,12 @@ void Builder::checkInferredResources() {
         // effect_analysis.cpp#publishInferredResources), so this asks the declaration the writer
         // made and not the body's own reach.
         //
-        // A concrete instance of a generic template is asked for its own reading: the callbacks
-        // its instantiation bound -- a type or `with` argument, the host's resolved value -- are
-        // the caller's values, and the spelling their types state is the caller's reach, not the
-        // instance body's promise. The declaration check of a template and every other graph are
-        // asked for the whole measurement: a callback the declaration itself wrote is the
-        // declaration's own, and what it states the body declares.
+        // A body is asked for the spelling it reads itself: the spelling the function values its
+        // caller hands it state in their types is the caller's reach, not this body's promise
+        // (`GraphFootprint::own`). That is so for the declaration check of a template, for an
+        // instance whose instantiation bound the callbacks, and for every other graph alike.
         const bool writtenHere = bodyWrittenInPlace(graph.get());
-        const bool spellingHere =
-            (tmpl != nullptr && !fromDeclarationCheck) ? measured.ownSpelling : measured.spelling;
+        const bool spellingHere = measured.own.spelling;
         if (spellingHere && !writtenHere && !promised.spelling) {
             reportSpellingNotDeclared(graph);
             return;
@@ -1297,34 +1294,21 @@ void Builder::checkInferredResources() {
         if (promised.mode != ResourceSignature::Mode::Concrete) {
             return; // the declaration wrote no clause: it promised nothing to break
         }
-        // A call through an open function parameter reaches whatever its instantiation writes,
-        // and the declaration does not count that: the caller counts the actual argument. The
-        // footprint keeps those placeholder classes and external flag apart from the body's own
-        // accesses (`GraphFootprint::ownAnyOf`, `ownExternal`); for the declaration's own check
-        // `bodyOwnSignature` drops the callback's part, so a `pure` or `uses only [...]`
-        // declaration with a callback parameter is not refused for the callback's own resources,
-        // while a direct use the clause leaves out is still measured and still refused.
-        //
-        // An instance of a template whose declaration has an open function parameter is not the
-        // declaration: the callback is bound to the concrete argument and the body is measured
-        // with it, so the instance's type has no open slot left to tell the callback's resources
-        // apart. They belong to the argument and are checked at the call; this instance reads the
-        // body's own part, like a declaration with an open slot.
+        // What the declaration is asked to cover is the body's own reading: the placeholder
+        // classes and outside effect an open callback parameter contributes belong to the
+        // argument at the call, not to the body's promise (`GraphFootprint::fromParameters`), so
+        // a `pure` or `uses only [...]` declaration with a callback parameter is not refused for
+        // the callback's own resources, while a direct use the clause leaves out is still
+        // measured and still refused. The same part is what a call site and a commit are judged
+        // against.
         //
         // The host's instance of a resource-generic template is not the declaration: the host
         // resolves its callback to the widest signature it can pass, and the body is measured
         // with that concrete callback. Those classes are not the declaration's own, and the
         // declaration-check graph reports the direct uses; this instance keeps the measure
         // without them rather than counting the host's callback as a direct write.
-        ResourceSignature accessed = runtime::bodySignature(owner, graph->view());
-        const bool templateOpenCallback =
-            tmpl != nullptr && tmpl->funcType != nullptr &&
-            camel::core::type::hasOpenResourceParameter(tmpl->funcType);
-        const bool hasOpenCallback =
-            camel::core::type::hasOpenResourceParameter(type) || templateOpenCallback;
-        if (hasOpenCallback) {
-            accessed = runtime::bodyOwnSignature(owner, graph->view());
-        } else if (hostGlobalInstanceGraphs_.contains(graph.get())) {
+        ResourceSignature accessed = runtime::bodyOwnSignature(owner, graph->view());
+        if (hostGlobalInstanceGraphs_.contains(graph.get())) {
             accessed.anyOf.clear();
             accessed.external = false;
         }

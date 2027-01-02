@@ -71,10 +71,10 @@ std::string runtimeAnswer(const rt::GraphFootprint &footprint) {
         }
         parts.push_back(sem::toString(access));
     }
-    for (const AnyUse &use : footprint.anyOf) {
+    for (const AnyUse &use : footprint.anyOf()) {
         parts.push_back(anyPart(use));
     }
-    if (footprint.external) {
+    if (footprint.external()) {
         parts.push_back("external");
     }
     return answerText(std::move(parts));
@@ -98,7 +98,8 @@ const Function *ResourceViewsTestPass::apply(const camel::runtime::Program *prog
         const std::string draftText                = runtimeAnswer(draftView);
         const bool same = frozenText == draftText && frozen.result == draftView.result &&
                           frozen.allocates == draftView.allocates &&
-                          frozen.external == draftView.external && frozen.declared == draftView.declared;
+                          frozen.external() == draftView.external() &&
+                          frozen.declared == draftView.declared;
         os << "VIEW " << graph->name() << " frozen=" << frozenText << " draft=" << draftText
            << " same=" << (same ? "yes" : "no") << "\n";
     }
