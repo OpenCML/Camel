@@ -23,8 +23,8 @@ namespace camel::transforms {
  *     and a frozen graph keeps the ids of the version it came from, so a node a rewrite removed
  *     leaves a `Dead` place with its old id and the replacements sit past the readers they now
  *     feed (`include/camel/graph/node_kind.h`, `GCNodeKind::Dead`);
- *   * a graph rewritten into an editable version numbers its nodes by their place in that version
- *     when it does not keep the ids of the graph it came from, which is the order the pass wrote
+ *   * a draft that is numbered anew (`GraphDraft::keepsNodeIds`, include/camel/runtime/draft.h)
+ *     numbers the nodes by their place in the rewritten draft, which is the order the pass wrote
  *     them in and not the order of construction either.
  *
  * So after `std::opt` the ids are neither construction order nor dependency order, and a walk in id

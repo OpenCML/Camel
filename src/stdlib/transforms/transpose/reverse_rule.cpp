@@ -141,7 +141,7 @@ bool buildReverseRuleMember(
             return refuse("a parameter without a tangent space has no zero to answer");
         }
     }
-    const gc_node_ref_t answer = fillTuple(transaction, signature->exitType(), answers);
+    const gc_node_ref_t answer = fillTuple(draft, signature->exitType(), answers);
     draft.setExitNode(answer);
     draft.setOutputNode(answer);
     draft.setReturnNode(answer, rt::GCReturnKind::Self);

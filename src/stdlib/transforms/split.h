@@ -51,7 +51,6 @@
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/draft_fwd.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program_hold.h"
 
 #include <iosfwd>
@@ -282,15 +281,7 @@ bool answersAPair(
 /// pair-answering callee uses it to close the same graph over the values it stands on, so the two
 /// are the same value and neither states a count.
 camel::runtime::gc_node_ref_t buildLinearClosure(
-    camel::runtime::GraphDraft &view, const camel::runtime::Program *program,
-    camel::runtime::GraphId backwardId, const camel::core::type::TupleType *closure,
-    camel::core::type::FunctionType *linType,
-    std::span<const camel::runtime::gc_node_ref_t> residuals);
-
-/// The same closure written through the transaction that edits the graph: a BIND has no action of
-/// its own, so the node is written through the transaction's editing view.
-camel::runtime::gc_node_ref_t buildLinearClosure(
-    camel::runtime::GraphTransaction &transaction, const camel::runtime::Program *program,
+    camel::runtime::GraphDraft &draft, const camel::runtime::Program *program,
     camel::runtime::GraphId backwardId, const camel::core::type::TupleType *closure,
     camel::core::type::FunctionType *linType,
     std::span<const camel::runtime::gc_node_ref_t> residuals);
@@ -335,15 +326,9 @@ struct SplitGraph {
 camel::core::type::FunctionType *
 reverseCutType(camel::core::type::FunctionType *forward, camel::core::type::FunctionType *backward);
 
-/// The program the reverse cut committed and the forward half the caller hands out in it: the
-/// version the program holds, not the graph the split build started from.
-struct StagedSplit {
-    camel::runtime::ProgramHold program;
-    camel::runtime::GCGraph *forward = nullptr;
-};
-
 /// Stage the reverse graph and bind it at each invocation of the forward graph.
-StagedSplit stageSplitPullback(camel::core::context::Context &context, const SplitGraph &built);
+camel::runtime::ProgramHold
+stageSplitPullback(camel::core::context::Context &context, const SplitGraph &built);
 
 /// Builds the two graphs of `split(f)` and prints what it built. `f`'s graph is read, never
 /// changed. `origin` is the function value whose closure holds the graphs the build reads and names
