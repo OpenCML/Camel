@@ -3927,6 +3927,30 @@ DraftInlineResult inlineCallableInDraft(
             }
         }
     }
+    if (!callHasSyncPlace && bodyHasChain && draft.alive(bodyHead) && draft.alive(bodyTail)) {
+        // A call that stands in no sync chain is ordered only by its order edges. The body's chain
+        // is still written where the call was, so the statement ordered before the call has to be
+        // ordered before the body's head; a head GATE takes it among its waits, and a statement
+        // head takes it as its chain predecessor. Without that, the effect before the call and an
+        // effect inside the body were left with no path between them.
+        for (gc_node_ref_t pred : callOrderInputs) {
+            if (pred == funcNodeId || pred == bodyHead || !draft.alive(pred) ||
+                !sameSyncBlock(draft, bodyHead, pred)) {
+                continue;
+            }
+            if (draft.header(bodyHead)->kind == GCNodeKind::Gate) {
+                const std::span<const gc_node_ref_t> before = draft.syncInputsOf(bodyHead);
+                std::vector<gc_node_ref_t> waits(before.begin(), before.end());
+                if (std::ranges::find(waits, pred) == waits.end()) {
+                    waits.push_back(pred);
+                    draft.setSyncInputs(bodyHead, waits);
+                }
+            } else if (draft.chainPrevOf(bodyHead) == kInvalidNodeRef) {
+                (void)draft.appendChainStatement(bodyHead, pred);
+            }
+            break;
+        }
+    }
     // The body's chain stands where the call stood; now the wait the statement before the call
     // owes the body's effects is written (evaluation 4, `addSpliceChainReach`).
     addSpliceChainReach(transaction, slotsBefore, funcNodeId, ctrlPreds, bodyHead);
