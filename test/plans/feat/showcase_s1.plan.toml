@@ -1,6 +1,6 @@
 id = "showcase_s1_stream_fib"
 order = 914
-tier = "slow"
+tier = "fast"
 tags = ["feat", "showcase", "s1", "stream", "generator"]
 
 # The showcase's stream row asks for a program whose batch and stream schedules agree. This is the
@@ -11,6 +11,9 @@ tags = ["feat", "showcase", "s1", "stream", "generator"]
 # state machine that dropped one of the two carried values, or wrote the second before reading
 # what the first replaced, would print another sequence -- that second mistake is exactly what the
 # two-state lowering had to fix, so the sequence is the reading that keeps it fixed.
+#
+# It runs in the fast layer on the four back ends: the program is small enough that one case stays
+# well under a second per back end.
 
 [[tests]]
 name = "stream_fib.default"
@@ -18,7 +21,7 @@ desc = "`fib(50)` hands out 0, 1, 1, 2, 3, 5, 8, 13, 21, 34 and the same stream 
 kind = "behavior"
 case = "../../../showcase/s1-stream-fib/fib.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "prl"]
+backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
