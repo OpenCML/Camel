@@ -6,9 +6,10 @@ tags = ["feat", "showcase", "i2", "diffusion", "training"]
 # I2, the CPU precursor of the diffusion training step (showcase/i2-diffusion-step).  The whole
 # standard output is pinned at a stated seed, timestep and learning rate: every number comes from
 # the counter-based generator in `random`, so the loss of each step is reproducible, and a trainer
-# that mixed up the forward process, the objective or the update would print another curve.  Two
-# back ends only -- the default one and `std::prl` -- because the example is there to be read, not
-# to cover every scheduler, and both must print the same numbers.
+# that mixed up the forward process, the objective or the update would print another curve.
+#
+# The fast layer carries a two-step run on the four back ends, which must all print the same
+# numbers; the slow layer pins the three-step curve on the default back end and `std::prl`.
 #
 # The verify scripts check the property a reader can check by hand: at a fixed seed the loss falls
 # from the first step to the last, and the trained reading falls below the last step's.  No test
@@ -19,6 +20,26 @@ kind = "behavior"
 case = "../../../showcase/i2-diffusion-step/step.cml"
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "diffusion_step.small"
+tier = "fast"
+desc = "Two DDPM steps at seed 7, timestep 1 of the four, on the four back ends: the loss of each step falls (1.202875 -> 1.103411) and the reading on the trained parameters falls below the last step, and every back end prints the same numbers."
+args = ["${case}", "--arg", "seed=7", "--arg", "steps=2", "--arg", "lr=0.02", "--arg", "t=1", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "i2 config seed=7 steps=2 lr=0.02 t=1 bar=0.93100 image=4x4 batch=4\ni2 step=0 loss=1.202875\ni2 step=1 loss=1.103411\ni2 trained t=1 loss=1.020298\n"
+verify_script = """
+({ input, assert }) => {
+const losses = [...input.normalized.stdout.matchAll(/^i2 step=[0-9]+ loss=([0-9.]+)$/gm)].map(m => Number(m[1]))
+assert(losses.length === 2, 'two steps, got ' + losses.length)
+assert(losses[0] > losses[1], 'the loss falls from step 0 to 1: ' + losses.join(' -> '))
+const trained = /^i2 trained t=[0-9]+ loss=([0-9.]+)$/m.exec(input.normalized.stdout)
+assert(trained !== null, 'no reading on the trained parameters')
+assert(Number(trained[1]) < losses[1], 'the trained reading is below the last step: ' + trained[1])
+}
+"""
+timeout_ms = 30000
 
 [[tests]]
 name = "diffusion_step.seed7.default"
@@ -72,14 +93,19 @@ assert(losses[0] > losses[1] && losses[1] > losses[2], 'the loss falls at seed 8
 }
 """
 
-# The device half: the same denoiser expression, run through `tiles` on a GPU. It asserts the one
-# thing a device run can assert without pinning a machine -- the device's answer equals the host's
-# answer for the step's own arithmetic (the sum of squared differences is zero when every element
-# agrees). What it does not assert is a duration, an ordinal or a device name: those are the
-# machine's, and the entry is skipped where there is no device.
+# The device half: the same denoiser expression, run through `tiles` on a GPU. It asserts that the
+# device's answer is the host's up to float32 rounding, not that the bits are equal: the device's
+# `matmul` is one increasing-k `fmaf` chain while the host's is a blocked GEMM with panel
+# accumulators, so the same products are summed in a different order and fused differently, and the
+# tiles numerical contract notes do not promise cross-back-end bitwise equivalence. The step has
+# two float32 matmuls -- a 16-term one feeding an 8-term one, operands in [0, 1) -- so one output
+# can differ by up to 5e-4 (about the u = 2^-24 bound for these dot lengths), and the 64 squared
+# differences sum to at most 64 * (5e-4)^2 = 1.6e-5. A lost relu, a wrong weight or a swapped
+# order moves that sum to O(1). What the entry does not assert is a duration, an ordinal or a
+# device name: those are the machine's, and the entry is skipped where there is no device.
 [[tests]]
 name = "diffusion_step.gpu.denoise"
-desc = "The denoiser's forward pass on the device against the same call on the host: the sum of squared differences over every element is zero, so the device's arithmetic and the host's agree on the step's own expression (matmul, add, relu, matmul, add)."
+desc = "The denoiser's forward pass on the device against the same call on the host: the sum of squared differences over every element is within 1.6e-5, the float32 rounding bound for the step's two matmuls, so the device's arithmetic and the host's agree on the step's own expression (matmul, add, relu, matmul, add)."
 case = "../../../showcase/i2-diffusion-step/step_gpu.cml"
 # The card is the runner's to pick, never an ordinal written here: `--devices 0` names the one card
 # the child can see, whichever ordinal the host gave it, and `cuda_free_device` makes the runner
@@ -88,12 +114,14 @@ case = "../../../showcase/i2-diffusion-step/step_gpu.cml"
 cuda_free_device = true
 args = ["--devices", "0", "${case}"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_stdout_contains = ["i2gpu device=", "i2gpu gap=0"]
+expect_stdout_contains = ["i2gpu device=", "i2gpu gap="]
 tier = "milestone"
 verify_script = """
 ({ input, assert }) => {
 const gap = /^i2gpu gap=([0-9.eE+-]+)$/m.exec(input.normalized.stdout)
 assert(gap !== null, 'no disagreement reading on stdout')
-assert(Number(gap[1]) === 0, 'the device and the host disagree: ' + gap[1])
+const value = Number(gap[1])
+assert(Number.isFinite(value) && value >= 0, 'the disagreement reading is a sum of squares: ' + gap[1])
+assert(value <= 1.6e-5, 'the device and the host disagree beyond the float32 rounding bound: ' + gap[1])
 }
 """
