@@ -231,3 +231,8 @@ done = "478c 对照定来路；泄漏修好、不改 850 断言；mm.blocks 四�
 id = "C-1216-1505"
 do = "1392 的 ContainmentAnswers（pass.cpp）改走事实库：效应包含答案与调用处足迹各登记成一种事实，键与失效归事实库；删 ContainmentAnswers 与自走闭包代码（净行数应降）；运行期状态归 Context（thread_local+Context 裸指针会撞地址复用漏查）；耗时守 1.1%。"
 done = "效应包含答案/调用处足迹为事实；ContainmentAnswers 与自走闭包删净；净行数下降；耗时守本次 1.1%；点名四后端+module_cache 族、-Changed NEW 0、guards/AST/traces、R29/30、树净/merge-tree；1500 先落。"
+
+[[card]]
+id = "C-1216-1507"
+do = "1490 报内部错后暴露 `std::cxx::fold` 闭出输入环：`compile.collections edges.opt`、`opt.screens nn.siamese_shared_encoder` 两例为 441 新红（478c 绿）；修 fold 不应闭出输入环（或 1490 边界处理），不改期望。"
+done = "两例在 478c 同形绿；fold 不再闭出输入环；点名四后端+`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"

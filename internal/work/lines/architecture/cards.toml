@@ -110,3 +110,13 @@ done = "两处 ms 与 %（478c 对比、同窗配对、R≥5、注明负载）�
 id = "C-1216-1504"
 do = "降 program.h（185）与 rtdata/base.h（707）的后续路线：168 cpp 要 Program 布局、62 直接用 Object 布局；须把读方法全改自由读/视图（约百级 cpp 改写）才动得了；先写清原因与路线，再定目标与分段。"
 done = "原因/路线写进线记录；真做时目标与分段在卡上更新；点名+读数照旧。"
+
+[[card]]
+id = "C-1216-1506"
+do = "读接口改造（②-3 的 202 目标）：83 个 R2 文件只读图者形参改 const graph::Graph& 或 GraphView（视图缺的读法补在视图上，不新造第二套读接口；122 直接文件、数百调用点）；graph.h 目标 layout 202/read 415；②-1 落地后按目录小批改、每批可单独合。"
+done = "83 R2 文件改走 Graph/GraphView（补视图读法）；graph.h 416→202；按目录小批交回各报单位数；hot 路径（fvm、执行计划）最后并量速；点名+读数+guards/AST/traces+R29/30+树净/merge-tree；排序在 1480 之后。"
+
+[[card]]
+id = "C-1216-1508"
+do = "事实层冷编代价（478c vs f94b 实测）：graphReadsHoldLocked 的 closureVersions 扫描改集合查（建图段大头：big_grad +27~29%、stdlib_all +19~24%）+ reaskOrderReadings 只重问失效节点（encode 段 +21~52%）；1500 重交 ④ 必过 2% 线。"
+done = "两处改法落地；同量具两窗复量 478c vs 修后（total/compile/gir/encode，R=5，2% 线）；点名四后端+`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree；与 1500 同枝或紧随。"
