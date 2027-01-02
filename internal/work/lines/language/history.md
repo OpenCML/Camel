@@ -472,3 +472,9 @@
 ## 2027-01-02T06:37+08:00 关卡 C-1216-1479（9ff5c6b128）：调查：三种名字都无记录（generic 重载/with 参数/inline rewrite 仅集合身份），无替换 ruleCapturesOf 的集合；D-0102-56 裁另开 C-1216-1488 补检查器记录并删走查，本卡收口
 
 ## 2027-01-02T10:08+08:00 关卡 C-1216-1392（388bd7196a）：批三十三落 388bd7196a（合并 748950d49e，枝 37589de32b）：提交边界收紧；12 点名 464=463/1；提交代价 std::opt −0.05%、opt::optimize +1.07%（≤2%，load 45.2→23.9，run 094318_47040_gr4i）；四后端/-Changed NEW 0；R29/R30。
+
+## 2027-01-02T11:55+08:00 关卡 C-1216-1478（3cc69cd813）：按名拒收顺序：named 564=561/0/3 四后端；-Changed 6984=6967/2/15 NEW 0；批三十四 3cc69cd813 落（枝 cd8336403c）
+
+## 2027-01-02T11:56+08:00 1478 交回并落批 34（`3cc69cd813`）
+- **1478（stream）**：枝 `lane/C-1216-1478-refusal-order` @ `cd8336403c`（父 `ca6829b5db`，21 文件 +773/−568，树净）；R29/R30 `20270102_112939_44296_oyh6` 564=561/0/3 四后端、ast 6896/0、doc-links 0、traces 0、binary sha `2843e0c2da20`；`-Changed -Backends all` `20270102_113231_46476_m1nj` 6984=6967/2/15，`[NEW] 0`（2 红皆 440 表：transforms.transpose_loop_condition_reads_state、modules.tiles.gpu_scope.placement_without_a_device；6 条 prl 超时随 1485 倒回全绿）；merge-tree `88f6fe0790` rc0；D-86 行在。
+- **批 34 落 `3cc69cd813`**（11:51，p2 `d28d7ef79e50`=1478 的合并）；卡 1478 关。

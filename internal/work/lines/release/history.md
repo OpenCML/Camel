@@ -1304,3 +1304,9 @@
 - **P160/P97 全文（D-0102-98 三）**：开 **1512**（language）、**1513**（tools）；槽位空即放行；850 拆类优先。
 - **文档**：1509/1510/1511/1512/1513/1514 卡与 1468/1469 改面已推（`037471e423`/`68d7b04762`/`31b5ef56d4`/`3f6274cdee`）。
 
+
+## 2027-01-02T11:56+08:00 晋级 442 发布：`ca6829b5db` → develop；批 34（1478）落 `3cc69cd813`；批 35 起
+- **442 发布**（pin `ca6829b5db`，11:29:23 起，11:51:57 records / 11:53:32 tag）：11642 cases = pass 11546 / fail 14（全在 441/440 表：graph_read_facts、onnx export_each_if、index_semantics、tiles gpu_scope、graph_inline、block_body×3、block_scheduler、block_identity、inline_cycle、program_facts、transpose、arrangeable_families.loops_and_branches）/ skip 62 / skipped-by-build 43 / known 20；**0 new、0 new crash、0/0 re-run timeouts green**；40 条 441 新红消失（1485 倒回），6 条 timeout 全绿；gpu 观测 0 红 0 new（**只报不判**）；record 2027-01-02-promotion-442（records commit `a301d0c9d9e6`，枝 `record/promotion-442-ca6829b5dbfb` @ `dc8383de`，tag `promotion/442`）；develop `478c55c12e`→`ca6829b5db`。**gpu 观测 11:41:43–11:51 因跨 run gpu case 锁排到 1469 的 `--tier all` 后面（~480 s 静默），不是死锁**。
+- **批 34 落 `3cc69cd813`**（11:51；p1 `0b3b099d28` + p2 `d28d7ef79e50`；只 1478；首推被拒→自动重合；moved 9421→9421；builds 1×42.1 s；total 352.5 s）。
+- **批 35 起 11:53**（seat-1）：**1493**（`0b29f89576`，37 文件 +1044/−418）+ **④-1**（`227b92bca8`，13 文件 +81/−27），底/尖 `3cc69cd813`；预计 ~5–10 min。
+- 1468 交回齐（`821724b801`，父 ca6829，1 笔 +64 src）→ 批 36；④ 链（kernel-tidy）换底 `227b92bca8` 起 19 计划。
