@@ -709,8 +709,7 @@ handedBackPlaceOf(const GCGraph &graph, gc_node_ref_t value, const CalleeGraphOf
 //
 // It is a query rather than a check here because what to do with the answer -- which diagnostic,
 // carrying which pass name -- belongs to the pass boundary that knows the pass (execute/pass.cpp).
-// A pass that rewrites through the graph module alone cannot build an effectful node, so for it the
-// answer is a theorem and it does not ask (GraphIRPass::rewritesThroughTheGraphModuleOnly).
+// The boundary asks it of every pass in every build: there is no build-tier exemption.
 
 /// A call site of one graph that does more than its type says: the node, the type it declares as
 /// the declaration spells it, and the accesses of the footprint the declaration does not cover.
@@ -1151,19 +1150,5 @@ std::string commitViolationMessage(const std::string &site, const CommitViolatio
 void reportCommitViolation(
     const std::shared_ptr<camel::core::context::Context> &ctx, const std::string &site,
     const CommitViolation &violation);
-
-/// Whether a pass written in Camel is asked the call-site containment check of the pass boundary
-/// (`camel::execute::passBoundaryViolation`, src/kernel/execute/pass.cpp). It is not asked
-/// of a pass whose only rewriting interface is the graph module, because such a pass cannot make
-/// a node that carries an access; that theorem is read where a build can afford it -- a shipped
-/// build (`NDEBUG`) does not ask, a debug build asks, and a test asks through
-/// `setCommitChecksEnabled` -- and the two paths read one cell so they cannot drift.
-///
-/// This cell is the pass boundary's answer and not the commit's: the commit checks are asked
-/// by what the draft added (`commitAddsAccess`), in every build. A cell
-/// that decided both would be one setting with two meanings, because the tier of the commit is a
-/// fact about the draft and not a build's answer.
-bool commitChecksEnabled();
-void setCommitChecksEnabled(bool enabled);
 
 } // namespace camel::runtime

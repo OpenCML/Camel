@@ -41,7 +41,6 @@
 #include "resource_resolution.h"
 
 #include <algorithm>
-#include <atomic>
 #include <format>
 #include <functional>
 #include <map>
@@ -4818,28 +4817,6 @@ void reportCommitViolation(
         diag.relatedOrigin(violation.editOrigin, "the edit that made this node was made here");
     }
     diag.commit(site, violation.text);
-}
-
-namespace {
-
-/// The one cell the pass boundary reads (`commitChecksEnabled` below). It is not in the header: the
-/// question is a build's answer, and a header that held it would offer a second copy of it to every
-/// translation unit, which is exactly what the two paths must not have. The commit checks do not
-/// read it: their tier is what the draft added (`commitAddsAccess`), which is a fact about the
-/// draft, and a build that decided it would be a second answer to that fact.
-std::atomic<bool> commitChecksCell =
-#ifndef NDEBUG
-    true;
-#else
-    false;
-#endif
-
-} // namespace
-
-bool commitChecksEnabled() { return commitChecksCell.load(std::memory_order_relaxed); }
-
-void setCommitChecksEnabled(bool enabled) {
-    commitChecksCell.store(enabled, std::memory_order_relaxed);
 }
 
 // ---- The clause of a function value at an operand ----------------------------------------------
