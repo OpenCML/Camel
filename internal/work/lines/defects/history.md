@@ -1553,3 +1553,6 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T13:57+08:00 1500 两处期望补改（判准）并 rebase 到 466a6a7544；待落
 - 1500 两处期望改：`tools.facts` golden `facts.fact_kinds.txt` 补 `core.calleeArrangeable` 一行；`arrangeable_families::calls` 旧期望 `call: [2,0,2]`→`[2,1,1]` 并加细钉（`node_kind=call kept=1`、`node_kind=func free=1`）+desc 说明"调用的锚是 CALL；Func 命名被调并答其事实"（不放宽、更细、依 1431 设计、代码不改）；`loops_and_branches`（value.nodes 176 vs 132）为 440 表旧红、保留作第三旧红。
 - 重写后 1500=`2b8b3db3c3`、1508=`6dc9b89dcbb`（63 文件 +2111/−1011）；对 `466a6a7544` merge-tree 冲 `builder.h`/`builder_diagnostics.cpp`（③ 搬 builder 私有类型入 cpp）→ **裁其自己 rebase**；已 rebase 到 `466a6a7544` 之上（2 笔、尖 `944dc5aebc`），待重取 107 点名/timing/profile 后交回（14:15 不硬卡）。
+
+## 2027-01-02T14:08+08:00 D-0102-131 派工：开 1527（拒绝求导后继续执行导致崩溃），queued 给 rule-engine-b
+- **C-1216-1527（defects）**：`c3` 的 `train.stops_at_the_wall`（默认 fvm、`steps=2`）记下 `READING_REFUSAL {"transform":"jvp","function":"logits","cause":"rule","uri":"tensor:take"}` 后，`src/stdlib/std/fvm/gotovm.cpp:1560` 报 `Guarantee: function != nullptr … GotoVM CALL resolved a null Function callee`，SIGABRT（rc 134）。**做**：查拒绝结果在哪一层丢（**变换交回错误值/遍的失败/程序装载**三处之一），在**产生处**停下、诊断+非零退出码；**不在 VM 给空指针判空**；**四后端同停**。最小程序进现有拒绝类计划、**先证修前红**；旧钉改 `expect_refusal = ["jvp cause=rule function=logits uri=tensor:take"]`。**归 rule-engine-b**（1500/1508 交回进批后接，不打断）。

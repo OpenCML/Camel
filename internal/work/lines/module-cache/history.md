@@ -1056,3 +1056,6 @@
 - 枝 `lane/C-1216-1494-record5-facts` 底 `b013db602a`；record 5 行字段定死、不升版本：泛型函数 `sig`+`typeparams`（空头 `-`）+可选 `def/when/whenroot`；类型函数 `typeparams/vparams/tfmode=provided|source/when`；算子/通行加 `typeparams/when/whenroot`；读侧仅放行。**pending 不变**（prelude 563=475+88；types 47）。本地 checks 20/20、15/15、接口行 operator=509/pass=64/compared=552/unstated=21；warm fib 832040。
 - **残留挡点（1494 ②）**：15 个 pending prelude 算子行（`WithElement<A,T>`×14 + `zip` 的 `ElementOf<A>`）、`fold` 2 行（`FoldItem<T>`）、`lift` 1 行（`RowsOf<T>`）卡在**延迟类型函数应用**（`TypeCallType` over `TypeFunctionType`；`src/kernel/core/type/stable.cpp` 无 tag）→ 需 lazy type-function reader；4 个可编码 when 算子行（`extent_of`/`is_empty`/`len`×2）有事实行、读侧未落仍 pending。交回单列残留+reader 计划（另开卡或 1494 后续段，DM 定）。
 - **1494 不碰 `env_table` → 1525(a)(b) 不在本枝**；docs 走 `docsgen/record-5-rows`；不碰 checker/reader 等 1465。**1500 已 rebase 到 `466a6a7544` 之上（2 笔、尖 `944dc5aebc`，待落）**。
+
+## 2027-01-02T14:03+08:00 1494 docs 枝合入：尖 `39fbd7a452`
+- `docsgen/record-5-rows` @ `2118003174`（底 `b013db602a`；`docs/design/modules/units.cn.md`+`docs/internals/modules-units.cn.md` 2 文件 +21/−6）经 docpush 合并提交 `39fbd7a452` 推 integration（documentation merge；moved 0；此前尖 `2c0c1427a2`）。内容：记录 5 行的签名层事实与体位置（按声明种类字段、`whenroot` 含义、单一读侧路径、待解析残留行=15 prelude 算子+fold×2+lift、`load=1` 规则集单位过渡回退）。车道检查：doc-links 54 docs 无断链、citations 981/981、path 4280 OK。
