@@ -58,7 +58,7 @@ $script:skipped = 0
 # first `Check` after the harness's output asserts), plus its exit code and that assertion itself.
 # A run without a bash counts all of them as skipped, so the total is the same number either way and
 # a skipped part B cannot pass for a smaller green one.
-$script:partBChecks = 198
+$script:partBChecks = 200
 $script:partBTotal = $script:partBChecks + 2
 
 function Check {
@@ -596,12 +596,15 @@ if (-not $guard) {
 '[ -d "$T/.readings-rm3/.removing-orphan" ] && [ -d "$T/.readings-rm3/.removing-orphan/20261201_010101_333333_old" ] && [ -f "$T/.readings-rm3/.removing-orphan/20261201_010101_333333_old/f" ] && pass "a .removing-* directory and a run nested in it are left alone by the reclaim" || bad "a .removing-* directory and a run nested in it are left alone by the reclaim" "$out"',
 'case "$out" in *"reclaimed 0 director"*) pass "the reclaim does not count a .removing-* directory";; *) bad "the reclaim does not count a .removing-* directory" "$out";; esac','',
 '# --- the backfill: a record for what predates the rule that writes one ------------',
-'mkdir -p "$T/bf-x"; echo x > "$T/bf-x/f"',
+'mkdir -p "$T/bf-x"; echo x > "$T/bf-x/f"; echo "gitdir: x" > "$T/bf-x/.git"',
+'mkdir -p "$T/bf-list" "$T/bf-old"; echo x > "$T/bf-list/f"; printf "backfill\tt\tx\n" > "$T/.records/bf-old"',
 'mkdir -p "$T/bf-y"; echo x > "$T/bf-y/f"; mkrec bf-y',
 'out=$(backfill_records "$T" 2>&1)',
 '[ -f "$T/.records/bf-x" ] && pass "the backfill writes a record for a checkout that had none" || bad "the backfill writes a record for a checkout that had none" "$out"',
 '[ "$(cut -f1 "$T/.records/bf-y")" = "test-run" ] && pass "the backfill leaves an existing record alone" || bad "the backfill leaves an existing record alone" "$out"',
-'grep -q "kind=record-backfill" "$T/.records/cleanup.log" && pass "the backfill logs what it wrote" || bad "the backfill logs what it wrote" "$out"'
+'grep -q "kind=record-backfill" "$T/.records/cleanup.log" && pass "the backfill logs what it wrote" || bad "the backfill logs what it wrote" "$out"',
+'[ ! -f "$T/.records/bf-list" ] && pass "a directory that is no git checkout gets no record" || bad "a directory that is no git checkout gets no record" "$out"',
+'[ ! -f "$T/.records/bf-old" ] && [ -d "$T/bf-old" ] && pass "a backfilled record of a directory that is no git checkout is withdrawn" || bad "a backfilled record of a directory that is no git checkout is withdrawn" "$out"'
         '',
         '# --- the checkout test/results count against the same cap -----------------------',
         '# A checkout keeps a run directory of its own and the archive keeps the copy saved from it:',

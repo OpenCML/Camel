@@ -6732,6 +6732,10 @@ reclaim_readings() {
 # fact the tree itself offers -- when it was last written -- and said so in the log. It is written by the
 # same rule as a run's own record, so a reader cannot tell the two apart except by the log line, and that
 # is deliberate: the record means "this checkout is ours", not "which run made it".
+#
+# Only a git checkout gets one. Any other directory beside the checkouts -- a list, a reading somebody
+# put there -- is not this mechanism's to remove, and a record is what would let the sweep remove it; a
+# backfilled record such a directory already has is withdrawn.
 backfill_records() {
     local root="$1"
     local logroot="$root/.records"
@@ -6744,6 +6748,14 @@ backfill_records() {
         case "$n" in tmp|.records|bin) continue;; esac
         case "$n" in *-test-tmp) continue;; esac
         if [ -f "${d%/}/HEAD" ] && [ -d "${d%/}/objects" ]; then continue; fi
+        if [ ! -e "${d%/}/.git" ]; then
+            if [ "$(cut -f1 "$root/.records/$n" 2>/dev/null)" = backfill ]; then
+                rm -f "$root/.records/$n"
+                printf "%s\t%s\tkind=record-withdrawn\ttree=%s\treason=not a git checkout\n" \
+                    "$(date -Iseconds)" "$(uname -n)" "$n" >> "$logroot/cleanup.log"
+            fi
+            continue
+        fi
         [ -f "$root/.records/$n" ] && continue
         ts=$(stat -c %y "${d%/}" 2>/dev/null)
         [ -n "$ts" ] || continue
