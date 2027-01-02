@@ -245,3 +245,23 @@ done = "四后端 full_pipeline_counts 绿；首红笔与根因；点名、-Chan
 id = "C-1216-1589"
 do = "撤 850 后 `--no-cache` 下 JIT 尾部挂起回来（52 的 850 掩蔽了它）：查清为何编出长度为 0 的指令，在产出处修；`compileAndCacheGraph` 遇它报内部错误，不许死循环；最小例四后端。"
 done = "根因在产出处修（不止 guard）；compileAndCacheGraph 对零长指令报内部错；200 轮 no-cache jit 四后端绿；最小例；点名/-Changed NEW 0/R29/R30/guards/AST/traces/树净/底尖/mt。"
+
+[[card]]
+id = "C-1216-1590"
+do = "反向求导六处（40a5eb842e；细则见 history）：①臂读形参成员梯丢：可导形参按成员补余切回 stop、残差才丢、删 residualBack；②隔两层读外层聚合两跳；③闭包结果只读成员先合余切；④LinearClosure 先核个数、不合报内部错并收一份；⑤split 静态表挂 Context；⑥LoopFilter 点名拒绝。1-3 与有限差分比四后端。"
+done = "①②③各与有限差分比最小例四后端绿；GRU、LeNet、benchmarks.rq3.rnn_varlen、early_stop_train 不变红；④–⑥各有最小例/拒绝原文；guards/AST/traces/树净/mt。"
+
+[[card]]
+id = "C-1216-1591"
+do = "转置与程序记录（40a5eb842e；细则见 history）：①反向转置不认循环过滤→点名拒绝同一原因名；核 oper.cpp:174 长度取法在拒绝后；②ClosurePrograms::publishLocked 每环境整表复制、旧记录全留、addAnchor 线性查重：先数环境数与是否随轮涨；涨才改（无读者后释放、有序表），不涨写上界；③删 oper.cpp:524-536 不可达分支。"
+done = "①过滤循环 transpose 点名拒绝（同 EACH 原因名）、vjp 同被挡；②给一图版本环境数/是否随轮增长及修后读数或上界；③不可达分支删；guards/AST/traces/树净/mt。"
+
+[[card]]
+id = "C-1216-1592"
+do = "规则改写①–④（40a5eb842e；细则见 history）：①at: 只比节点号+规则名、存图没用、校验只比图号→按图身份+版本比；②按枚举名比而引擎给 add<int>/add_reversed→按规则身份(id+方向+实例)；③变体前缀回退取第0→按身份取、取不到内部错；④why_not 节点号与 value->index() 统一。每条先最小程序证实；1-3 一条用例。"
+done = "①②③④各最小程序证实（证实不了的写明被哪步挡住）；1-3 各一条用例（编译期一后端）；at: 对泛型与反向规则生效；取不到规则身份报内部错；guards/AST/traces/树净/mt。"
+
+[[card]]
+id = "C-1216-1593"
+do = "规则改写⑤–⑦（40a5eb842e）：⑤check 对无实例泛型规则跳过、无报告→写\"没有一组类型适用\"与原因；⑥无动作规则：WhenCall 看 when 或 action、check/why_not 只看 when、actionCallback 解空→合成一处；⑦规则按根图号缓存而闭包裸抓 program→证同根图号能否两程序，能则换键持有。每条先最小程序证实；⑤一条用例。"
+done = "⑤给\"无一组类型适用\"报告原文；⑥三处合成一个函数；⑦给同根图号是否两程序与键改法；⑤⑥⑦各最小程序证实；guards/AST/traces/树净/mt。"
