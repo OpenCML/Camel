@@ -984,6 +984,36 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
             armChainTail = armTail;
         }
     }
+    // The gate the arm gives can also wait for values beside the statement before it: a call's
+    // arguments computed in the arm are pure values, and the chain is the one wait that carries
+    // order. There is no sole wait to read the chain back from, so follow the chain recorded on the
+    // statement waits: the wait with a chain predecessor is the tail of the arm's chain, and its
+    // chain leads to the head that waits for nothing. (The argument values are not chain
+    // statements, so they are never read as the chain.)
+    if (armChainHead == kInvalidNodeRef && armTail != kInvalidNodeRef && draft.alive(armTail) &&
+        draft.header(armTail)->kind == GCNodeKind::Gate && inArmRegion(armTail) &&
+        std::ranges::any_of(branchChainPreds, placeablePred)) {
+        for (gc_node_ref_t wait : draft.syncInputsOf(armTail)) {
+            if (wait == armTail || !draft.alive(wait) || !inArmRegion(wait) ||
+                !camel::runtime::isChainStatement(draft, wait)) {
+                continue;
+            }
+            gc_node_ref_t head = wait;
+            for (size_t guard = 0; guard < 4096; ++guard) {
+                const gc_node_ref_t before = draft.chainPrevOf(head);
+                if (before == kInvalidNodeRef || !draft.alive(before) || !inArmRegion(before)) {
+                    break;
+                }
+                head = before;
+            }
+            if (head != armTail && draft.header(head)->kind != GCNodeKind::Gate &&
+                camel::runtime::isChainStatement(draft, head)) {
+                armChainHead = head;
+                armChainTail = armTail;
+                break;
+            }
+        }
+    }
     if (armChainHead != kInvalidNodeRef) {
         bool armCarriesOrder = false;
         for (gc_node_ref_t n : armNodes) {
