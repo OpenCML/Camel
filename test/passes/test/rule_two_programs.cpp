@@ -19,7 +19,7 @@
 
 #include "camel/passes/test/rule_two_programs.h"
 
-#include "camel/compile/gir/rule_templates.h"
+#include "camel/runtime/rule_templates.h"
 #include "camel/core/context/context.h"
 #include "camel/core/context/context_runtime_facts.h"
 #include "camel/core/error/diagnostics.h"
@@ -150,7 +150,7 @@ const Function *RuleTwoProgramsTestPass::apply(const Program *program, std::ostr
     context_->settleRuntimeGraphs(second);
 
     const std::string moduleKey = context_->moduleIdentity(*module);
-    const uint64_t ruleId        = camel::compile::gir::declaredRuleId(*context_, moduleKey, "bump");
+    const uint64_t ruleId        = camel::runtime::declaredRuleId(*context_, moduleKey, "bump");
     const std::vector<camel::core::type::Type *> types;
     const EnvTable *firstTable =
         first->envTables() != nullptr ? first->envTables()->table(moduleKey) : nullptr;
@@ -165,9 +165,9 @@ const Function *RuleTwoProgramsTestPass::apply(const Program *program, std::ostr
     // The first program's rule instance: its program, its table and the instance itself stay with
     // the context, while the using program and its own table are released below.
     const size_t firstIndex =
-        camel::compile::gir::genericRuleInstance(*context_, first, ruleId, types, {});
+        camel::runtime::genericRuleInstance(*context_, first, ruleId, types, {});
     const auto *firstInstance =
-        camel::compile::gir::genericRuleInstanceAt(*context_, first, ruleId, firstIndex);
+        camel::runtime::genericRuleInstanceAt(*context_, first, ruleId, firstIndex);
     if (firstInstance == nullptr || !firstInstance->made) {
         os << "RULEPROGRAMS failed=first-instance\n";
         return passResultFunction(program);
@@ -184,9 +184,9 @@ const Function *RuleTwoProgramsTestPass::apply(const Program *program, std::ostr
         const_cast<EnvTable *>(firstTable));
 
     const size_t secondIndex =
-        camel::compile::gir::genericRuleInstance(*context_, second, ruleId, types, {});
+        camel::runtime::genericRuleInstance(*context_, second, ruleId, types, {});
     const auto *secondInstance =
-        camel::compile::gir::genericRuleInstanceAt(*context_, second, ruleId, secondIndex);
+        camel::runtime::genericRuleInstanceAt(*context_, second, ruleId, secondIndex);
     bool secondOwn = false;
     bool firstUsed = false;
     const EnvTable *secondInstanceTable =

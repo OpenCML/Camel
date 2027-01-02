@@ -30,7 +30,7 @@
 #include "camel/passes/test/unit_graphs_pair.h"
 
 #include "camel/compile/gir/draft_graph_builder.h"
-#include "camel/compile/gir/rule_templates.h"
+#include "camel/runtime/rule_templates.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/context/context_runtime_facts.h"
@@ -328,16 +328,16 @@ void runEntryAndPass(std::ostream &os) {
         } else {
             const std::string sharedKey = context->moduleIdentity(*sharedUnit);
             const uint64_t ruleId =
-                camel::compile::gir::declaredRuleId(*context, sharedKey, "add_ten");
+                camel::runtime::declaredRuleId(*context, sharedKey, "add_ten");
             if (ruleId == 0) {
                 ruleWhy = "no-rule";
             } else {
                 std::vector<camel::core::type::Type *> types{
                     camel::core::type::Type::create(camel::core::type::TypeCode::Int64)};
                 try {
-                    const size_t index = camel::compile::gir::genericRuleInstance(
+                    const size_t index = camel::runtime::genericRuleInstance(
                         *context, entryProgram, ruleId, types, {});
-                    const auto *instance = camel::compile::gir::genericRuleInstanceAt(
+                    const auto *instance = camel::runtime::genericRuleInstanceAt(
                         *context, entryProgram, ruleId, index);
                     ruleMade = instance != nullptr && instance->made;
                     if (instance != nullptr) {

@@ -1,0 +1,37 @@
+// A function value written into a struct field the body built: `var b = { f: g2, g: g2 };
+// b.f = g3; b.f = g4; b.g = g3; b.f(x) + b.g(x)`. The field read (`std:op/access_key`) takes the
+// field from the record of the struct node it reads. The write answers a new node
+// (`std:op/set_field`), and its record is the record of the struct it wrote with the written
+// field replaced by the lifted value of what was written: the second write to `f` records `g4`,
+// the write to `g` records `g3`, and the creation's `g2` is not what a read of the written struct
+// sees. `g4(3) = 12` with tangent 4, `g3(3) = 9` with tangent 3: the value is 21.0 and the
+// tangent 7.0.
+import { jvp } from transforms
+
+func g2(x: float) => float {
+    return x * 2.0
+}
+
+func g3(x: float) => float {
+    return x * 3.0
+}
+
+func g4(x: float) => float {
+    return x * 4.0
+}
+
+type Box = { f: (x: float) => float, g: (x: float) => float }
+
+func f(x: float) => float {
+    var b: Box = { f: g2, g: g2 }
+    b.f = g3
+    b.f = g4
+    b.g = g3
+    return b.f(x) + b.g(x)
+}
+
+func main() sync {
+    let (value, tangent) = jvp(f)(3.0, 1.0)
+    println(value)
+    println(tangent)
+}

@@ -3,7 +3,7 @@
 
 /*
  * The templates of a generic rule, the instances made from them, and the program each instance is
- * published in (rewrite design 2 (second version) 8.5; see camel/compile/gir/rule_templates.h).
+ * published in (rewrite design 2 (second version) 8.5; see camel/runtime/rule_templates.h).
  *
  * The table lives on the context, so a rule value can keep an id instead of a pointer and an
  * instance outlives the pass that made it. The instance itself is built by the Builder that holds
@@ -11,7 +11,7 @@
  * instantiated where it was declared, never in the program that matches it.
  */
 
-#include "camel/compile/gir/rule_templates.h"
+#include "camel/runtime/rule_templates.h"
 
 #include "camel/compile/gir/static_expand.h"
 
@@ -51,7 +51,11 @@
 #include <utility>
 #include <vector>
 
-namespace camel::compile::gir {
+namespace camel::runtime {
+
+// The registry is the runtime's; its templates, instances and compiled rules are built by the
+// compiler, so the definitions here use the compiler's builders and templates.
+using namespace camel::compile::gir;
 
 using camel::core::type::Type;
 
@@ -1730,4 +1734,4 @@ const GenericRuleInstance *genericRuleInstanceBoundByName(
     return assembly.instance;
 }
 
-} // namespace camel::compile::gir
+} // namespace camel::runtime

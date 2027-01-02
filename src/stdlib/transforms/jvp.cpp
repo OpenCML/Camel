@@ -412,12 +412,24 @@ gc_node_ref_t buildRuleTangent(
 // header: `foldLoopOf` reaches them through `split.cpp`, and `onnx` links that chain in a static
 // closure without `jvp.cpp`.
 
-/// Whether `type` is a function or an aggregate that holds one in one of its members.
-bool holdsAFunction(Type *type) {
-    if (type == nullptr) {
+namespace {
+
+/// The one field walk the two questions below ask, with a predicate for the leaf: a type is
+/// asked the predicate once and its members once. A recursive type names itself in its own
+/// field types (`type List = enum { Nil, Cons(int, List) }`,
+/// `type Node = { value: int, children: Node[] }`): a walk that followed those fields without
+/// remembering the types it had visited never ended. The visited set is by type identity -- a
+/// recursive field carries the interned instance it is a part of -- so the walk ends at the
+/// first revisit; what it answers is over every type it reaches, and it adds no depth bound.
+/// A type is a leaf when the predicate says so; otherwise its members are the tuple's or
+/// struct's fields, an array's element type, and a complete enum's variant field types (a
+/// pending one has a hole and no fields to read yet).
+template <typename Leaf>
+bool holdsInType(Type *type, const Leaf &leaf, std::unordered_set<const Type *> &visited) {
+    if (type == nullptr || !visited.insert(type).second) {
         return false;
     }
-    if (type->code() == camel::core::type::TypeCode::Function) {
+    if (leaf(type)) {
         return true;
     }
     switch (type->code()) {
@@ -425,14 +437,14 @@ bool holdsAFunction(Type *type) {
     case camel::core::type::TypeCode::Struct: {
         const size_t count = camel::core::aggregateSize(type);
         for (size_t i = 0; i < count; ++i) {
-            if (holdsAFunction(camel::core::aggregateElement(type, i))) {
+            if (holdsInType(camel::core::aggregateElement(type, i), leaf, visited)) {
                 return true;
             }
         }
         return false;
     }
     case camel::core::type::TypeCode::Array:
-        return holdsAFunction(static_cast<ArrayType *>(type)->elemType());
+        return holdsInType(static_cast<ArrayType *>(type)->elemType(), leaf, visited);
     default:
         break;
     }
@@ -440,7 +452,7 @@ bool holdsAFunction(Type *type) {
         enumType != nullptr && enumType->complete() && !enumType->pending()) {
         for (const camel::core::type::EnumVariant &variant : enumType->variants()) {
             for (Type *field : variant.fieldTypes) {
-                if (holdsAFunction(field)) {
+                if (holdsInType(field, leaf, visited)) {
                     return true;
                 }
             }
@@ -449,44 +461,27 @@ bool holdsAFunction(Type *type) {
     return false;
 }
 
+} // namespace
+
+/// Whether `type` is a function or an aggregate that holds one in one of its members.
+bool holdsAFunction(Type *type) {
+    std::unordered_set<const Type *> visited;
+    return holdsInType(
+        type,
+        [](Type *leaf) { return leaf->code() == camel::core::type::TypeCode::Function; },
+        visited);
+}
+
 /// Whether a value of `type` holds something a direction can flow through: a type with a tangent
 /// space, or a tuple, struct, array or enum (a nullable, a fallible) that holds one. A value of
 /// such a type whose type has no tangent space *as a whole* is not a discrete value: copying it
 /// with no tangent would drop the direction without a word.
 bool holdsADifferentiable(Type *type) {
-    if (type == nullptr) {
-        return false;
-    }
-    if (camel::core::tangentSpaceOf(type).hasSpace()) {
-        return true;
-    }
-    switch (type->code()) {
-    case camel::core::type::TypeCode::Tuple:
-    case camel::core::type::TypeCode::Struct: {
-        const size_t count = camel::core::aggregateSize(type);
-        for (size_t i = 0; i < count; ++i) {
-            if (holdsADifferentiable(camel::core::aggregateElement(type, i))) {
-                return true;
-            }
-        }
-        return false;
-    }
-    case camel::core::type::TypeCode::Array:
-        return holdsADifferentiable(static_cast<ArrayType *>(type)->elemType());
-    default:
-        break;
-    }
-    if (const auto *enumType = camel::core::type::asEnumType(type);
-        enumType != nullptr && enumType->complete() && !enumType->pending()) {
-        for (const camel::core::type::EnumVariant &variant : enumType->variants()) {
-            for (Type *field : variant.fieldTypes) {
-                if (holdsADifferentiable(field)) {
-                    return true;
-                }
-            }
-        }
-    }
-    return false;
+    std::unordered_set<const Type *> visited;
+    return holdsInType(
+        type,
+        [](Type *leaf) { return camel::core::tangentSpaceOf(leaf).hasSpace(); },
+        visited);
 }
 
 namespace {
@@ -3702,6 +3697,17 @@ struct JvpLift {
     std::optional<bool> liftOper(
         [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
         [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase);
+    /// A write into an aggregate the body built (`fs[0] = g3`, `b.f = g3`): the node the write
+    /// answers gets a member record of its own -- the record of the aggregate it wrote, with the
+    /// written member replaced by the lifted value of what was written (`liftedValueOf` for a
+    /// function value). A reader of the written node (`liftOper`'s constant-index read,
+    /// `liftAccs`'s keyed read) takes that record; the record of the creation stays the creation's
+    /// and a reader of the written node never falls back to it. A write the lift cannot place (a
+    /// dynamic index, a base whose members are not recorded) leaves the written node without a
+    /// record, so its readers take no shortcut.
+    void recordWrittenAggregate(
+        gc_node_ref_t ref, const rt::GCOperBody &body, const std::vector<gc_node_ref_t> &originals,
+        std::vector<gc_node_ref_t> &inputs);
 };
 
 std::optional<bool> JvpLift::liftPort(
@@ -7114,6 +7120,75 @@ JvpGraph liftCreatedFunction(
     });
 }
 
+void JvpLift::recordWrittenAggregate(
+    gc_node_ref_t ref, const rt::GCOperBody &body, const std::vector<gc_node_ref_t> &originals,
+    std::vector<gc_node_ref_t> &inputs) {
+    const bool writesArray = body.oper == camel::core::oper::SetIndex;
+    const bool writesField = body.oper == camel::core::oper::SetField;
+    if (!writesArray && !writesField) {
+        return;
+    }
+    const gc_node_ref_t made = copyOf[ref];
+    if (made == rt::kInvalidNodeRef || originals.size() < 3 || inputs.size() < 3 ||
+        originals[0] >= function.nodeCount() || originals[1] >= function.nodeCount() ||
+        originals[2] >= function.nodeCount() || !copied[originals[2]]) {
+        return;
+    }
+    // The place a write names has to be a constant of the graph: a dynamic index says nothing
+    // about which member the write replaced, so the written node gets no record and its readers
+    // take no shortcut.
+    const std::optional<slot_t> place = function.view().constantOf(originals[1]);
+    if (!place.has_value()) {
+        return;
+    }
+    const int64_t position = camel::core::rtdata::fromSlot<int64_t>(*place);
+    if (position < 0) {
+        return;
+    }
+    const gc_node_ref_t base =
+        valueOf[originals[0]] != rt::kInvalidNodeRef ? valueOf[originals[0]] : copyOf[originals[0]];
+    // The lifted value of the member the write stores: a function value is its lifted self, the
+    // same reading `liftFill` records for a fill's member; anything else is the value the write
+    // carries and its direction.
+    const rt::GCNode *const valueFace = nodeOf(function, originals[2]);
+    Type *const memberType =
+        valueFace != nullptr ? const_cast<Type *>(valueFace->dataType()) : nullptr;
+    const gc_node_ref_t plain =
+        valueOf[originals[2]] != rt::kInvalidNodeRef ? valueOf[originals[2]] : copyOf[originals[2]];
+    gc_node_ref_t memberValue = plain;
+    if (memberType != nullptr && memberType->code() == TypeCode::Function) {
+        const gc_node_ref_t lifted = liftedValueOf(originals[2], memberType);
+        if (lifted != rt::kInvalidNodeRef) {
+            memberValue = lifted;
+        }
+    }
+    if (writesArray) {
+        // An array's slots stay the source-shaped elements, as `liftFill` leaves them: the lifted
+        // element is what the read's record hands the index read, not what the array stores.
+        const auto at = arrayFillMembers.find(base);
+        if (at == arrayFillMembers.end() || static_cast<size_t>(position) >= at->second.size()) {
+            return;
+        }
+        std::vector<gc_node_ref_t> members     = at->second;
+        members[static_cast<size_t>(position)] = memberValue;
+        arrayFillMembers[made]                 = std::move(members);
+        return;
+    }
+    const auto at = fieldsOfStructFill.find(base);
+    if (at == fieldsOfStructFill.end() || static_cast<size_t>(position) >= at->second.size()) {
+        return;
+    }
+    // A struct fill carries the lifted member in the field (`liftFill`), so the written struct
+    // stores the same lifted value a fill would have: a reader that does not take the field's
+    // record still reads a function the lift made, not a source closure the lifted call cannot
+    // fill.
+    inputs[2] = memberValue;
+    transaction.edit().setNormInputs(made, inputs);
+    std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> fields = at->second;
+    fields[static_cast<size_t>(position)] = {memberValue, tangentOf[originals[2]]};
+    fieldsOfStructFill[made]              = std::move(fields);
+}
+
 std::optional<bool> JvpLift::liftOper(
     [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
     [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase) {
@@ -8210,6 +8285,7 @@ std::optional<bool> JvpLift::liftOper(
         if (answersFunction && functionAnswer.type != nullptr) {
             valueOf[ref] = made;
         }
+        recordWrittenAggregate(ref, *body, originals, inputs);
         return std::nullopt;
     }
     const std::string_view uri = body->uri();

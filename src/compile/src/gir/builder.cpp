@@ -2365,7 +2365,7 @@ void Builder::buildFuncBody(
                 effects().inProgressReachFor(*this).erase(graph.get());
             }
             if (!effects().measuredThroughOpenCallee_ && !measured.usedOpenCallback &&
-                (measured.anyOf.empty() ||
+                (measured.anyOf().empty() ||
                  (!camel::core::type::hasOpenFunctionParameter(graph->funcType()) &&
                   !bodyWrittenInPlace(graph.get())))) {
                 // As in the effect analysis's publish: a set that names a class the clause

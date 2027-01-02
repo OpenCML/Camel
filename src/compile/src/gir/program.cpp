@@ -51,11 +51,11 @@
 #include "camel/utils/phase_timer.h"
 
 #include "camel/compile/gir/reachable.h"
-#include "camel/compile/gir/rule_templates.h"
 #include "camel/compile/rule_match_table.h"
 #include "camel/core/error/diagnostics/messages/internal.h"
 #include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
+#include "camel/runtime/rule_templates.h"
 
 #include <algorithm>
 #include <cctype>
@@ -73,6 +73,13 @@ using namespace camel::core::module;
 using camel::runtime::gc_node_ref_t;
 
 namespace camel::compile::gir {
+
+using camel::runtime::compiledRuleTypes;
+using camel::runtime::GenericRuleEntry;
+using camel::runtime::genericRuleEntry;
+using camel::runtime::genericRuleEntryOfDeclared;
+using camel::runtime::GenericRuleHead;
+using camel::runtime::registerGenericRule;
 
 /// Which unit owns each graph the program holds and how many graphs each unit's segment holds:
 /// the claim walk the readings cut on. A graph belongs to the unit whose top graph encloses
@@ -2006,7 +2013,7 @@ void Builder::fileRuleHeads(ModuleUnit &unit) {
             if (!unit.declaredRuleEntries.contains(rule.name)) {
                 continue;
             }
-            if (camel::compile::gir::genericRuleEntryOfDeclared(*context_, moduleKey, rule.name) ==
+            if (camel::runtime::genericRuleEntryOfDeclared(*context_, moduleKey, rule.name) ==
                 nullptr) {
                 unit.diags->of(camel::core::error::InternalDiag::UnknownInternalError)
                     .commit(
@@ -2067,7 +2074,7 @@ void Builder::fileRuleHeads(ModuleUnit &unit) {
             // match reads, and this type is transitional. It held a field for it that nothing
             // read; a written-but-unread field claims a reader that does not exist.
             const camel::core::type::FunctionType *conditionSignature = nullptr;
-            if (camel::compile::gir::compiledRuleTypes(
+            if (camel::runtime::compiledRuleTypes(
                     *context_,
                     rule.name,
                     parameterTypes,
