@@ -347,3 +347,22 @@
 直接可删：测试专用核对器约 800 行，`x64_encoder.h` 与 `mir_builder.h` 无调用的方法约 1270 行，两套无读者的图哈希约 760 行，零散约 300 行。
 
 下次从 `48e6b0c848` 接着审。没细读的：parser 与 gct、effect_analysis、program.cpp、transpose/members、split_loop_cut、onnx lowering、tiles、tensor。
+
+## 代码审查（integration 尖 `466a6a7544`，自 `48e6b0c848` 起非合并提交 125 笔，三路只读，要紧的逐条对过代码）
+
+`src` +19300 −8383，净增 1.09 万行。分布：内核与标准库约 5900，编译器与解析器约 4900。其中旧的还没删约 970 行（计数规划的旧行表，等切换）；从 `std/cxx` 搬到内核约 1000 行，不是增长；其余多为新功能：图编辑的事务接口、槽位表与核对、效应总结、规则的 `where` 与包、按记录实例化。
+
+会算错的：
+
+- 换掉一条语句时不交接先后次序（`replaceNode` 与 `carryPlace`，使用者 `defunctionalize.cpp`、`loop_to_each.cpp`），先跑两个小程序证实。
+- 效应总结丢掉对句柄形参与局部别名的写，结果还随问的先后而变（`effect_summary.h`）。
+- 遍边界的效应包含缓存，足迹只按图号存、不带版本（`pass.cpp`）。
+- 两个命名空间里的同名规则互相覆盖匹配形状（`rule_match_table.cpp`）。
+- `jvp` 内部的拒绝中途丢掉，没写完的图留在表里（`jvp.cpp:8563`、`reinterp_walk.h`）；递归类型无限递归（`holdsAFunction`、`holdsADifferentiable`）。
+- 缓存读回失败时只读一半，冷热编译可能不一致（`builder_cache.cpp:4355`）。
+
+两份真相：交接效应链（`replaceNode` 与 `handEffectChainOver`）、分支写法（`pick` 与 `branch_draft.h`）、`BodyReader` 与效应总结、规则捕获在建图器另算、事务的前置判断在标准库重写一遍、缓存的导入加载与源文本读取各三份。
+
+热路径：经函数值的每次调用都拿一把上下文的锁（`ClosureProgramCache::find`）。
+
+下次从 `466a6a7544` 接着审。没细读的：槽位表与核对主体约 2000 行、`split.cpp` 与 `transpose/members`、记录解码主体、`unit_cache`、解析器、`rewrite/module.cpp`。

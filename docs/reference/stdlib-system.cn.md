@@ -595,7 +595,7 @@ check_text(r: CheckReport) => string
 
 ### 14.2 求导：`autodiff`
 
-`import { grad, with_grad, vjp } from autodiff`；`jvp` 与 `vmap` 在 `transforms`（`import { jvp, vmap } from transforms`）。**切空间按类型逐个定**：浮点与复数是它自己的类型；整数、`bool` 是它自己的类型，离散值的导数为零；`string` 与函数没有切空间；结构体、元组每个字段都有时才有，是各字段的切空间组成的同样结构；数组是元素的切空间组成的同形数组。**给用户的梯度与参数同型**：参数树里的整数计数器得到同类型的零。
+`import { grad, with_grad, vjp, stop_gradient } from autodiff`；`jvp` 与 `vmap` 在 `transforms`（`import { jvp, vmap } from transforms`）。**切空间按类型逐个定**：浮点与复数是它自己的类型；整数、`bool` 是它自己的类型，离散值的导数为零；`string` 与函数没有切空间；结构体、元组每个字段都有时才有，是各字段的切空间组成的同样结构；数组是元素的切空间组成的同形数组。**给用户的梯度与参数同型**：参数树里的整数计数器得到同类型的零。
 
 | 函数 | 结果类型 | 含义 |
 |---|---|---|
