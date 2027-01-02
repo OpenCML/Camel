@@ -602,3 +602,8 @@
 ## 2027-01-02T11:56+08:00 D-0102-105 四件已办：1515/1516 新卡、1465 改面、旧 C++ 求导引擎保留
 - **71 项临时**（原清单 `/home/zjwei/camel-work/cleanup-lists/tmp-71.txt`，71 路径 12,749,896 KB）→ **1515**（tools）；**构建机磁盘只读一页** → **1516**（tools，今天交 DM；先不搬）；**1465 编 435（8dbcd017ff）Release 一次** → stream 接；**旧 C++ 求导引擎保留不删、冻结不迁移**。
 - 派法：1515/1516 → tools-cleanup（1493 交回后 ① 71 项删 ② 磁盘页 ③ 1513）；`scripts/host-cleanup-list.sh` 归 DM，车道不动；宿主路径与名字不进提交；1515 删前复核无进程在用、项数仍 71，变化项跳过并报，交 `tmp-71.txt.removed.tsv` 与腾出量。
+
+## 2027-01-02T12:16+08:00 D-0102-106 六条与 1515 清单异动
+- **后端**：-Plan 点名不写 -Backends 只读 default_backend（fvm）——已核各交回：1493 两跑显式 -Backends nvm,fvm,jit,prl；④-1/④链/1468/1469/1449 均全后端，无补跑。DM 在改 camel-remote（点名无 -Backends 一律四后端），合入前各线显式写 all。
+- **1515 异动**：第一步 --list 被 host-cleanup-list.sh 拒——宿主上 /home/zjwei/camel-work/cleanup-lists/tmp-71.txt 与 cleanup-lists 目录都不存在（02:22 那趟确有过 71 路径/12,749,896 KB）；tools-cleanup 扫 \C:\Users\Zhenjie//tmp 找原件与 02:22 run 记录，未删任何东西、不拿别的清单顶替；已报 DM，默认=若记录能逐行还原 71 条则先发 DM 确认再 --apply，否则 DM 重放原清单。**1516** 不受影响，同门口（临时 namedOnly 行+未跟踪 helper、不提交不推、用完还原）。
+- **清理口径**（D-0102-106 六）：只删已并进 develop 且无工作树在用的本地枝；1470/1485-closure-precompile/1490/1495 等有工作树的留树留枝；删/跳过清单留档交 DM。

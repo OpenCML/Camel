@@ -54,3 +54,8 @@ done = "三处各只剩一处（给行）；记录带选中的内建与字段；
 id = "C-1216-1512"
 do = "小整数进张量与 ONNX（P160）：i8/i16/u8/u16/u32/u64 可作张量元素（建/取/改/转/逐元素算术比较按标量溢出规则），ONNX 导出映射对应 dtype；元素类型事实只写一张表，张量与 ONNX 共读；做不到的算子具名拒绝。"
 done = "表驱动用例各类型一行四后端；u8 图像 [h,w,3] 建出转 f32 例；ONNX Runtime 读回同值；点名四后端+Changed NEW 0+R29/30+guards/AST/traces+树净/底尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1518"
+do = "1478 回顾小改：holdsPlacement 对每个函数都走函数体、嵌套会重走——树上 where 与 case func 两张旁表都空时直接不走（多数程序零成本）；随规则引擎区域匹配下一段带上。"
+done = "两表都空时 holdsPlacement 不遍历（零成本）；行为不变；点名四后端（-Backends all）+`-Changed` NEW 0；R29/30；guards/AST/traces；树净/merge-tree。"
