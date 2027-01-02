@@ -95,8 +95,10 @@ void Builder::layRegionWriteEdges(const std::vector<ModuleUnit *> &units) {
     // *value* is read from -- for a body whose statements end in a value nobody returns, `return`
     // names a node of another type
     // (`test/cases/compile/transforms/chain_place_after_a_branch.cml`).
+    effects().regionWrites().clear();
     for (const ModuleUnit *unit : units) {
         for (const compile_graph_ptr_t &graph : unit->builtBodies) {
+            effects().regionWrites().clear();
             DraftGraphBuilder *body = graph.get();
             auto &draft             = body->transaction().edit();
             // The region questions below are asked through the view (camel/runtime/region_roots.h):
@@ -454,6 +456,7 @@ void Builder::layRegionWriteEdges(const std::vector<ModuleUnit *> &units) {
             }
         }
     }
+    effects().regionWrites().clear();
 }
 
 void Builder::reportResourceViolation(

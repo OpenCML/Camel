@@ -344,12 +344,18 @@ Builder::createFuncDataNode(const graph_ptr_t &graph, bool callableAsResult, boo
 
     // A function value. It carries the captures the graph has now, and the ones the graph takes
     // later: it is a site of the link step (linkCaptureSites), which appends those to its inputs.
-    // One answer to "is this body done", the one the fact layer's `bodyAbsent` hook reads: a
-    // module function's body was built above (ensureFunctionBuilt), or came from the unit cache as
-    // a finished body (BuildState::Built); a function being built (a value of itself made in its
-    // own body) is Building; a graph built outside the walk holds its state in bodyStates_, and no
-    // entry there means a body that is not being built here.
-    const bool bodyOpen     = !program_->draftBodyReady(graph.get());
+    const bool bodyOpen = [&] {
+        // A module function's body was built above (ensureFunctionBuilt), or came from the unit
+        // cache as a finished body (BuildState::Built, with no bodyStates_ entry): its captures
+        // are the ones it has. A function being built (a value of itself made in its own body)
+        // is Building; a graph built outside the walk holds its state in bodyStates_.
+        if (const auto known = program_->topLevelFunctions_.find(graph.get());
+            known != program_->topLevelFunctions_.end() && known->second != nullptr) {
+            return known->second->state != BuildState::Built;
+        }
+        const auto state = bodyStates_.find(graph.get());
+        return state == bodyStates_.end() || state->second != BodyState::Built;
+    }();
     node_handle_t valueNode = nullptr;
     if (bodyOpen || hasCaptures) {
         // A value of a graph with captures is their BIND. A value made while its body is still

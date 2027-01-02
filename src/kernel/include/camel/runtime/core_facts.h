@@ -127,20 +127,16 @@ struct LoopDomain {
 
 /// The effects of running `graph` once: the `core.effects` fact (nullptr: none). This is the
 /// graph-level answer, through the graphs it calls and the loops it runs; the store's graph access
-/// resolves what it calls. The graph may be a draft or a frozen graph: the answer is the same fact,
-/// computed once, and a call to a cache-hit placeholder whose body is not here answers the
-/// conservative summary (the walk does not read the empty declaration as a pure body).
-EffectSummary graphEffects(camel::facts::Store &facts, const camel::graph::Graph *graph);
+/// resolves what it calls.
+EffectSummary graphEffects(camel::facts::Store &facts, const GCGraph *graph);
 /// What running one node of `graph` does besides computing its value: the `core.nodeEffects` fact.
 /// An operator's answer is its record's, a call's is the graph it names, a call through a value is
 /// the conservative one, and a loop's is what its form, its space and its regions say: a `while`
 /// may not end, a `for` over an array or an interval ends with it, a `for` over a stream may fault
 /// and may not end, and what it may fault is what a stream pull, its condition, its filter and its
 /// body may fault. A branch, and a loop's body, are regions of this graph, so what runs inside
-/// them is in `regionEffectsOf` and not here. The graph may be a draft or a frozen graph, and the
-/// same facts answer both.
-EffectSummary
-nodeEffects(camel::facts::Store &facts, const camel::graph::Graph &graph, gc_node_ref_t node);
+/// them is in `regionEffectsOf` and not here.
+EffectSummary nodeEffects(camel::facts::Store &facts, const GCGraph &graph, gc_node_ref_t node);
 
 /// What the code a node stands for does to resources: the `core.footprint` fact (camel/runtime/
 /// resources.h, `footprintOfNode`). A LOOP or an EACH is the nodes of the regions it owns -- one

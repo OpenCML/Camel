@@ -91,20 +91,4 @@ class ContextRuntimeFacts {
     Context *context_;
 };
 
-/// Makes `program` the answer `programOfRuntimeGraphForFacts` gives for the graphs it holds while
-/// this object lives -- the checks of a program being committed or of a transform group being
-/// encoded read the program they are checking, not the published version it replaces. Scoped and
-/// RAII: a failed check or an aborted commit withdraws the resolution with the stack. The program
-/// is not published and is not marked facts-visible for other readers.
-class ScopedFactsProgram {
-  public:
-    explicit ScopedFactsProgram(const camel::runtime::Program *program);
-    ~ScopedFactsProgram();
-    ScopedFactsProgram(const ScopedFactsProgram &)            = delete;
-    ScopedFactsProgram &operator=(const ScopedFactsProgram &) = delete;
-
-  private:
-    const camel::runtime::Program *previous_;
-};
-
 } // namespace camel::core::context

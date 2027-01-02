@@ -67,10 +67,6 @@ std::atomic<std::uint64_t> &environmentTableEpochCell() {
     return epoch;
 }
 
-/// The program a check is reading facts for (`ScopedFactsProgram`): the graphs it holds resolve
-/// their names through it while the check runs, not through the published program it replaces.
-thread_local const Program *factsCheckProgram = nullptr;
-
 } // namespace
 
 std::uint64_t environmentTableEpoch() {
@@ -716,12 +712,6 @@ const Program *GCGraphManager::programOf(const camel::graph::Graph &graph) const
 
 const Program *GCGraphManager::programForFacts(
     const camel::graph::Graph &graph, const EnvTable *valueTable) const {
-    // The program a check is reading facts for answers for its own graphs: its tables are the
-    // ones the check is about to deliver, and a read it stamps is checked against them, not
-    // against the published version it replaces.
-    if (factsCheckProgram != nullptr && factsCheckProgram->holds(graph)) {
-        return factsCheckProgram;
-    }
     std::lock_guard lock(mutex_);
     const auto visible = [](const Program *program) {
         // An encoded transform group or a closure program is finished and read-only, and a fact
@@ -2076,14 +2066,3 @@ const camel::runtime::Program *traceHeldProgram(
 }
 
 } // namespace camel::core::rtdata
-
-namespace camel::core::context {
-
-ScopedFactsProgram::ScopedFactsProgram(const camel::runtime::Program *program)
-    : previous_(camel::runtime::factsCheckProgram) {
-    camel::runtime::factsCheckProgram = program;
-}
-
-ScopedFactsProgram::~ScopedFactsProgram() { camel::runtime::factsCheckProgram = previous_; }
-
-} // namespace camel::core::context

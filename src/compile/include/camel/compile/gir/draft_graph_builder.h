@@ -41,10 +41,6 @@ namespace camel::core::context {
 class Context;
 } // namespace camel::core::context
 
-namespace camel::facts {
-class Store;
-} // namespace camel::facts
-
 namespace camel::compile::gir {
 
 class DraftGraphBuilder;
@@ -77,14 +73,6 @@ class DraftOwners {
     /// registered draft. The caller holds only the graph handle; which of the two representations
     /// it is is decided here, where the registry keeps its keys.
     DraftGraphBuilder *find(const camel::graph::Graph &graph) const;
-
-    /// The fact store this registry's drafts are told to: one store per program being built, opened
-    /// by the builder that constructs its graphs (`Builder::openDraftFacts`). A draft made while a
-    /// store is set is announced to it in its constructor (`holdGraph`), so the facts layer finds
-    /// the builder's store for the draft instead of making one of its own, and a draft has one
-    /// store. Cleared when the program's state goes away; the registry outlives the programs.
-    void setDraftFacts(std::shared_ptr<camel::facts::Store> store);
-    std::shared_ptr<camel::facts::Store> draftFacts() const;
 
   private:
     struct State;
@@ -193,11 +181,10 @@ class DraftGraphBuilder {
     size_t frameSize() const { return draft().frameSize(); }
     /// Whether a cache hit left this declaration graph a placeholder, and the unit whose hit did:
     /// the unit's function bodies are not built here but loaded into the program after it is
-    /// encoded, at the declarations' numbers. Empty for every graph that is not one. The mark is
-    /// the draft's (camel/runtime/draft.h), so the fact layer walking a call reads the same one.
-    bool isCachedPlaceholder() const { return draft().isCachedPlaceholder(); }
-    const std::string &cachedPlaceholderUnit() const { return draft().cachedPlaceholderUnit(); }
-    void markCachedPlaceholder(std::string unit) { draft().markCachedPlaceholder(std::move(unit)); }
+    /// encoded, at the declarations' numbers. Empty for every graph that is not one.
+    bool isCachedPlaceholder() const { return !cachedPlaceholderUnit_.empty(); }
+    const std::string &cachedPlaceholderUnit() const { return cachedPlaceholderUnit_; }
+    void markCachedPlaceholder(std::string unit) { cachedPlaceholderUnit_ = std::move(unit); }
     void setName(std::string name) { name_ = std::move(name); }
     /// The module whose environment table this graph's body reads its names in, stated when the
     /// graph is made; empty when the graph has no such table. The program the graph is encoded into
@@ -454,6 +441,10 @@ class DraftGraphBuilder {
     /// The enclosing graph holds its subgraphs through `subGraphs_`; keeping this link weak is
     /// what lets the enclosing graph go once the builder that built them is gone.
     std::weak_ptr<DraftGraphBuilder> outerGraph_;
+    /// The unit whose cache hit left this declaration graph without a body (see
+    /// markCachedPlaceholder): empty until a hit marks it, and never cleared, since a hit unit's
+    /// graph is never built from source in this program.
+    std::string cachedPlaceholderUnit_;
 
     std::unordered_map<runtime::gc_node_ref_t, std::string> nodePortNames_;
     std::unordered_map<runtime::gc_node_ref_t, FuncTarget> funcTargets_;

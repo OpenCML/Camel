@@ -4466,22 +4466,6 @@ substituteEditing(const GraphDraft *editing, const camel::graph::Graph *target) 
     return target;
 }
 
-/// A call or a function value of a draft names its callee's draft when the owner rewriting the
-/// draft also holds one for that graph: the facts about the call then answer for the version the
-/// commit will deliver -- the callee's draft -- instead of the frozen version the program last
-/// held, which is the same content the seal check reads off the committed graph. A target that
-/// is already a draft, or that the owner holds no draft for, stays as it is.
-const camel::graph::Graph *
-draftOfOwner(const GraphDraft *editing, const camel::graph::Graph *target) {
-    if (target == nullptr || editing == nullptr || draftGraphOf(*target) != nullptr) {
-        return target;
-    }
-    if (const GraphDraft *draft = editing->draftOfTarget(*target)) {
-        return draft;
-    }
-    return target;
-}
-
 } // namespace
 
 const camel::graph::Graph *calleeForFact(
@@ -4493,27 +4477,15 @@ const camel::graph::Graph *calleeForFact(
             (*kind != camel::graph::NodeKind::Func && *kind != camel::graph::NodeKind::Bind)) {
             return nullptr;
         }
-        return draftOfOwner(draft, substituteEditing(draft, draft->calleeGraphOf(node)));
+        return substituteEditing(draft, draft->calleeGraphOf(node));
     }
     const GCGraph *frozen = dynamic_cast<const GCGraph *>(&graph);
     if (frozen != nullptr && program != nullptr) {
-        return draftOfOwner(
+        return substituteEditing(
             editing,
-            substituteEditing(
-                editing,
-                program->calleeOf(program->enclosingTable(frozen), graph, node)));
+            program->calleeOf(program->enclosingTable(frozen), graph, node));
     }
     return nullptr;
-}
-
-std::string_view calleeNameForFact(const camel::graph::Graph &graph, gc_node_ref_t node) {
-    if (const GraphDraft *draft = draftGraphOf(graph)) {
-        return camel::core::symbolText(draft->calleeNameOf(node));
-    }
-    if (const GCGraph *frozen = frozenGraphOf(graph)) {
-        return camel::core::symbolText(frozen->calleeNameOf(node));
-    }
-    return {};
 }
 
 const camel::graph::Graph *functionTargetForFact(
@@ -4525,12 +4497,10 @@ const camel::graph::Graph *functionTargetForFact(
             (*kind != camel::graph::NodeKind::Func && *kind != camel::graph::NodeKind::Bind)) {
             return nullptr;
         }
-        return draftOfOwner(draft, substituteEditing(draft, draft->calleeGraphOf(node)));
+        return substituteEditing(draft, draft->calleeGraphOf(node));
     }
     return program != nullptr
-               ? draftOfOwner(
-                     editing,
-                     substituteEditing(editing, functionValueTarget(*program, graph, node)))
+               ? substituteEditing(editing, functionValueTarget(*program, graph, node))
                : nullptr;
 }
 
@@ -4539,23 +4509,6 @@ const camel::graph::GraphView *graphViewOf(const camel::graph::Graph &graph) {
 }
 
 bool graphIsDraft(const camel::graph::Graph &graph) { return draftGraphOf(graph) != nullptr; }
-
-bool graphIsCachedPlaceholder(const camel::graph::Graph &graph) {
-    if (const GraphDraft *draft = draftGraphOf(graph)) {
-        return draft->isCachedPlaceholder();
-    }
-    return false;
-}
-
-GraphExitBehavior graphExitBehaviorOf(const camel::graph::Graph &graph) {
-    if (const GCGraph *frozen = frozenGraphOf(graph)) {
-        return frozen->exitBehavior();
-    }
-    if (const GraphDraft *draft = draftGraphOf(graph)) {
-        return draft->exitBehavior();
-    }
-    return GraphExitBehavior::PassOn;
-}
 
 GraphId graphIdentity(const camel::graph::Graph &graph) {
     // The two representations answer the same question, each from its own member: a graph's id is

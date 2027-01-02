@@ -342,11 +342,13 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         }
         return false;
     };
-    // A node takes an order edge when the fact layer's per-node arrangeable answer says so: an
-    // effect, a node that may fault, one that reaches a resource a write reaches in this value
-    // (`nodeTakesAnOrder`), and a call whose callee writes a handle is not freely arrangeable
-    // either -- the callee's facts answer for the call.
-    const auto takesAnOrder = [&](node_handle_t node) { return nodeTakesAnOrder(node); };
+    // A call that reaches a handle through what it is given is an access to it even when its type
+    // writes no clause, so it takes an order edge though the node is freely arrangeable by its
+    // kind.
+    std::unordered_set<node_handle_t> handleCalls;
+    const auto takesAnOrder = [&](node_handle_t node) {
+        return handleCalls.contains(node) || nodeTakesAnOrder(node);
+    };
     const auto record = [&](uint32_t blockRegion,
                             draft_node_ref_t stands,
                             const ResourceKeys &named,
@@ -876,6 +878,9 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             (nodeKindOf(node) == runtime::GCNodeKind::Oper &&
              operIdOf(node) != camel::core::kNoOper &&
              camel::core::OperatorTable::instance().declaresAccesses(operIdOf(node)));
+        if (callReachesAHandle) {
+            handleCalls.insert(node);
+        }
         if ((!isEffectNode(graph, node) && !declaresAccesses) || !takesAnOrder(node)) {
             continue;
         }
