@@ -106,3 +106,9 @@ id = "C-1216-1551"
 do = "1528 余下：i2、c1、c2、c3、c6、d5。c1/c2/c3/c6/d5 按 1520 页③改现写法（循环取末值/切片/下标取/按键随机数/叶子编号），只用对外写法；过期 README/WALLS 改现状；i2 差 9.3e-11 先说明来源再定容差、不钉型号；每例快层小配置（单例≤1s 四后端）+选中规则、大配置留慢层；c2 补 build=[\"profile\"]；一例一笔，c3 最后。"
 done = "六例（i2+c1/c2/c3/c6/d5）改完、README/WALLS 现状；i2 差值来源与容差说明、不钉型号；每例快层四后端≤1s 绿且 -Changed 选得中；c2 profile；一例一笔；c3 在 1529③ 后；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree；缺口逐条列。"
 after = ["C-1216-1505"]
+
+[[card]]
+id = "C-1216-1559"
+do = "d5 showcase 标准训练 6.454 s vs v0.2.15 0.264 s（~24×/步；PyTorch 同涨 2.66×、load 80.85）；归因 take 动态下标/递归图每步求值/引擎版本/主机；修到合理或按规格写清。"
+done = "归因写明（首因/提交或引擎版本/主机）；修或按规格改期望单列；README/RESULTS 与 R29 一致；点名四后端/慢层；-Changed NEW 0；guards/AST/traces；树净/底尖/merge-tree。"
+after = ["C-1216-1551"]
