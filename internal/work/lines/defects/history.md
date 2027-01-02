@@ -1595,3 +1595,6 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **C-1216-1538（defects，归 grad-slow 1529 后）**：`tangent_space.cpp` 的 `hasPartialTangent`/`answerOf`/`aggregateAnswer` 沿字段递归无已访集合，`{ value: int, children: Node[] }` 的 jvp 崩 SIGSEGV（r3）；修=带已访类型集合或按名拒、不加深度上限；查 `tangentSpaceOf` 等同族沿字段递归函数并列表。
 - **1531 Q1 裁**：1531 只封 jvp 两个 `holds*`（合成一处遍历+已访集合）；递归枚举例（e1/p1）作"算对或按名拒"用例；`tangentSpaceOf` 等同族只列清单、不在 1531 修；r3 → 1538。
 - **1531 Q2 裁**：批准"写后节点记录"方案（记录挂 `set_index`/`set_field` 写后节点、读只取自己节点记录、有写时创建记录失效、成员换 `liftedValueOf`、多次写各记各的；跟踪不了的写不记不取捷径、通用路崩单列既有缺陷）；先证红（3aab 基 `PassInternalError` 两例）；交回写明"非创建时捷径"。已同步报 DM。
+
+## 2027-01-02T15:00+08:00 daily-all 2027-01-01 新慢红归既有卡 1407
+- daily-all 记录 `2027-01-01-daily-all-46ada71aec` 比上一份多 1 条慢层红 `tools.debugger/debugger.http_gateway`（family tools.debugger，exit 1）——**已有开卡 `C-1216-1407`**（432 daily-all 同条，1449 后观察；1407 初读在新尖单条 4 次全 PASS、偶发/负载敏感）→ 不另开卡，归 1407 观察。

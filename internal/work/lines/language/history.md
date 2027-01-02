@@ -524,3 +524,12 @@
 - **D-156② 替换语句**：甲修好后四后端按原次序打印（`before/first/second/after`）；**乙出结果直接说"拒绝"还是"跑出错次序"；后者优先于 1519 其余各笔、单独先合**（已转 exec-unify）。
 - **D-156③ fmt 第一笔**并入具名函数 DREF 产生处闭合最小块：同意，牵出新红即停、按原计划留第二笔。
 - **1528 d4 落点 `08a196f1ff`**（快车道，p1 `12f6b4db36`+p2 `3b3daf22ba`，含 `e18b71e4cc` 与 ast_hashes 1 行，moved +1 `search.small`）。**⚠ 尾注：`showcase_d4_mcts/search.win` 在 `showcase_d4.plan.toml` 声明两次**（59 行只 `timeout_ms` + 68 行完整条目）→ 令 pack-params 确认/清理。
+
+## 2027-01-02T15:10+08:00 D-0102-173：张量参考页例子 + 四处补齐（语言线五卡）
+- 决策者派工：张量这组按 `docs/reference/stdlib-tensor.cn.md`（随 fsh-dev 进来）补齐，字符级 Transformer 要用，一条一笔：
+  - **C-1216-1539**（最先做）：`scripts/check-doc-snippets.mjs` 跑参考页全部例子，末尾训练循环四后端各跑一遍报损失是否下降；页写错改页，代码没做到的归 1540–1543，不加进待实现名单。
+  - **C-1216-1540**：`@`/`matmul`/`linear` 声明 f64 实现只 f32 → 补 f64 前向+求导（四后端）。
+  - **C-1216-1541**：三维以上两边秩已知的 `matmul` 求导被拒（多头注意力 `q @ transpose(k)`）→ 批维广播转置律写一条通用、不按秩分情形；`matmul_transpose_rank_three` 拒绝→有限差分对照。
+  - **C-1216-1542**：`tensor.cml` 签名与实现不符（softmax/log_softmax 的轴、reshape/unsqueeze/permute/concat 配置圆括号 vs 实现尖括号；逐元素注释称取较宽类型 vs 实现拒绝；`nn.cml` embedding 下标 f32）→ 签名改与实现一致、重生成签名页、再核一次签名与算子定义参数落哪边。
+  - **C-1216-1543**：`vmap` 补 linear、softmax、log_softmax、layer_norm 规则。
+- 排序：**full/zeros_like（1529③）在前，同一个人（grad-slow）接着做**；grad-slow 队列：1531→1529③→1539→1540→1541→1542→1543→1536③④→1537→1529①④→1538。有车道空出来再接（现 dev 14/14 满）。
