@@ -237,12 +237,6 @@ do = "递归类型作 Map 键（collectionKeyProblem，src/kernel/core/type/coll
 done = "k1 修后绿；同族函数清单（停/无限递归）；一处遍历带已访集合；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
 
 [[card]]
-id = "C-1216-1555"
-do = "捕获值上的可隔离故障不挡 loop 节点：故障被记程序故障后继续、loop 体拿到 null；使故障后依赖节点不执行/不拿到 null，四后端一致；与拒绝正交（1527 不修）。"
-done = "最小例先证红后绿、四后端同停/同报；-Changed NEW 0 对 443；点名四后端、R29/30、guards/AST/traces、树净/底尖/merge-tree。"
-after = ["C-1216-1527"]
-
-[[card]]
 id = "C-1216-1556"
 do = "1465 余：落点后 CI win-x64 退出崩溃数修前/修后；余下红逐条点名/分卡；435 复现读数+定位归档；不设闸。"
 done = "CI 数报出（修前/修后）；余下红有卡或点名；435 数归档；读数留证。"
