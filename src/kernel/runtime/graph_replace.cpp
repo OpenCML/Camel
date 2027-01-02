@@ -658,6 +658,19 @@ void replaceNode(
                 continue;
             }
             for (gc_node_ref_t pred : preds) {
+                // The statement before the removed one and a statement of another block cannot
+                // share a chain link: a sync edge between them would join two blocks. The builder
+                // orders an effect of the other block after it by an order edge instead, and that
+                // block's own chain stays its own.
+                if (std::ranges::find(chainPlace, pred) != chainPlace.end() &&
+                    !camel::runtime::sameSyncBlock(draft, pred, user)) {
+                    const camel::runtime::DraftNodeHeader *userHeader = draft.header(user);
+                    if (userHeader != nullptr && userHeader->kind != GCNodeKind::Gate &&
+                        camel::runtime::carriesOrdering(draft, user)) {
+                        draft.appendOrderDependency(user, pred);
+                    }
+                    continue;
+                }
                 // A place in the chain is handed on in that kind: the consumer that is a statement
                 // of the block follows the same predecessor through a sync edge. A wait on a write
                 // is a wait for the consumer too, and `appendWait` writes it as a sync edge exactly

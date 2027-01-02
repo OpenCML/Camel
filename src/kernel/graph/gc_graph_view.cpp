@@ -263,6 +263,14 @@ std::span<const NodeRef> FrozenGraphAdapter::users(NodeRef ref, PortGroup group)
     }
 }
 
+NodeRef FrozenGraphAdapter::chainPrevOf(NodeRef ref) const {
+    if (!holdsRecord(graph_, ref)) {
+        return kNoNode;
+    }
+    const GCNode *node = graph_.node(static_cast<camel::runtime::gc_node_ref_t>(ref));
+    return node == nullptr ? kNoNode : static_cast<NodeRef>(node->chainPrev());
+}
+
 std::vector<NodeRef> FrozenGraphAdapter::predecessors(NodeRef ref, EdgeKind kind) const {
     const camel::runtime::gc_node_ref_t node = static_cast<camel::runtime::gc_node_ref_t>(ref);
     std::vector<NodeRef> preds;

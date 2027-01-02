@@ -6,14 +6,22 @@
 #include <algorithm>
 #include "camel/passes/test/control.h"
 #include "camel/passes/test/anchor.h"
+#include "camel/core/context/context.h"
 #include "camel/core/operator_names.h"
+#include "camel/core/rtdata/func.h"
 #include "../std/cxx/opt/generic/rewrite.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/passes/opt/generic.h"
 #include "camel/runtime/control.h"
+#include "camel/runtime/env_table.h"
+#include "camel/runtime/graph_replace.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/program.h"
+#include "camel/runtime/program_env_tables.h"
 
 #include <cstring>
+#include <sstream>
 #include <stdexcept>
 #include <vector>
 
@@ -231,8 +239,8 @@ void documentOrdering() {
         check(reduceDocumentOrdering(*owner) == 1, "a data path did not cover an order edge");
         check(draft.view().predecessors(write, camel::graph::EdgeKind::Order).empty(), "the covered order edge was kept");
     }
-    // A `sync` edge a data path covers: a document reads the chain link the same way, and the pass
-    // never considers a sync edge.
+    // A recorded chain link is graph content: a data path that covers it does not make the link
+    // redundant, so neither reading drops it.
     {
         auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
         auto &draft = owner->edit();
@@ -241,9 +249,25 @@ void documentOrdering() {
         const auto next = node(*owner);
         draft.setNormInputs(next, std::span<const gc_node_ref_t>(&step, 1));
         check(draft.setSyncPredecessor(next, first), "a node did not take a sync predecessor");
-        check(reduceOrderDependencies(*owner) == 0, "the pass touched a sync edge");
-        check(reduceDocumentOrdering(*owner) == 1, "a data path did not cover a sync edge");
-        check(draft.view().predecessors(next, camel::graph::EdgeKind::Sync).empty(), "the covered sync edge was kept");
+        check(reduceOrderDependencies(*owner) == 0, "the pass touched a chain link");
+        check(reduceDocumentOrdering(*owner) == 0, "a data path dropped a recorded chain link");
+        check(
+            draft.view().predecessors(next, camel::graph::EdgeKind::Sync).size() == 1,
+            "the recorded chain link was dropped");
+    }
+    // A sync edge no node records is a wait; a data path that covers it orders the two ends, so the
+    // document drops it and the pass never considers a sync edge.
+    {
+        auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
+        auto &draft = owner->edit();
+        const auto first = node(*owner), step = node(*owner);
+        draft.setNormInputs(step, std::span<const gc_node_ref_t>(&first, 1));
+        const auto next = node(*owner);
+        draft.setNormInputs(next, std::span<const gc_node_ref_t>(&step, 1));
+        draft.setSyncInputs(next, std::span<const gc_node_ref_t>(&first, 1));
+        check(reduceOrderDependencies(*owner) == 0, "the pass touched a wait");
+        check(reduceDocumentOrdering(*owner) == 1, "a data path did not cover a wait");
+        check(draft.view().predecessors(next, camel::graph::EdgeKind::Sync).empty(), "the covered wait was kept");
     }
     // What nothing implies stays: a direct pair is one ordering, and the reduction needs a path of
     // at least two edges to drop one.
@@ -282,6 +306,91 @@ void deadNodeOrderEdge() {
         edgeStands(true),
         "an order edge was dropped when its only longer path ran through a released node");
 }
+/// The shape a dead gate leaves behind (1507): the statement written after the chain's tail (15)
+/// is ordered after the statement that follows the gate (37). Removing the gate may not put 37
+/// after 15 -- that would make the chain 15 -> 37 beside the order edge 37 -> 15 and close an
+/// input cycle. It belongs between the tail and 15. DCE hands the gate's place over and drops it;
+/// the old guard in the DCE pass kept the gate instead of choosing that place, and the placement
+/// itself is what this checks.
+void dceHandsPlaceBeforeChainFollower(const camel::core::context::context_ptr_t &context) {
+    auto owner = camel::runtime::GraphTransaction::open(context->graphIds().allocate());
+    auto &draft = owner->edit();
+    const auto tail = draft.addOperNode(camel::core::type::Type::Void(), nullptr, camel::core::uri::Println);
+    const auto after = draft.addOperNode(camel::core::type::Type::Void(), nullptr, camel::core::uri::Println);
+    const auto follower =
+        draft.addOperNode(camel::core::type::Type::Void(), nullptr, camel::core::uri::Println);
+    const auto gate = draft.addGateNode(camel::core::type::Type::Void());
+    draft.setSyncPredecessor(gate, tail);
+    draft.setSyncPredecessor(after, tail);
+    draft.appendOrderDependency(after, follower);
+    draft.setSyncPredecessor(follower, gate);
+    draft.setExitNode(after);
+    GCGraph *graph = draft.encode("test$dce_handover", "test$dce_handover");
+
+    GCGraph *graphs[1] = {graph};
+    const Program *program = makeProgram(*context, nullptr, std::span<GCGraph *const>(graphs, 1));
+    // A graph the program holds reads its names in a table the program attaches; the dead-code pass
+    // hands its result through `passResultFunction`, which reads that table of every graph.
+    EnvTableSetBuilder tables;
+    tables.addModule("test$graph");
+    EnvEntryKey entry;
+    entry.module        = "test$graph";
+    entry.qualifiedName = graph->name();
+    entry.signature     = "i64";
+    entry.overload      = "0";
+    tables.addEntry(entry, graph);
+    EnvTableSet *set = tables.build();
+    if (set == nullptr || set->all().empty()) {
+        throw std::runtime_error("the handover graph's table could not be made");
+    }
+    ProgramEnvTables(*const_cast<Program *>(program)).setEnvTables(set, set->all().front());
+    DeadCodePass dce(context, false);
+    std::ostringstream sink;
+    const Function *result = dce.apply(program, sink);
+    if (result == nullptr) {
+        throw std::runtime_error("DCE left no program for the handover graph: " + sink.str());
+    }
+    const camel::graph::GraphView &view = result->graph()->view();
+    check(!view.contains(gate), "DCE kept a dead gate the chain has a place for");
+    const auto hasPred = [&](gc_node_ref_t node, camel::graph::EdgeKind kind, gc_node_ref_t pred) {
+        const std::vector<gc_node_ref_t> preds = view.predecessors(node, kind);
+        return std::find(preds.begin(), preds.end(), pred) != preds.end();
+    };
+    check(hasPred(follower, camel::graph::EdgeKind::Sync, tail), "the gate's follower lost the tail it stood after");
+    check(hasPred(after, camel::graph::EdgeKind::Sync, follower),
+          "the chain did not hand the gate's place to the follower before the statement that waits for it");
+    check(!hasPred(after, camel::graph::EdgeKind::Sync, tail),
+          "the statement written after the tail still follows the tail over the follower");
+    check(hasPred(after, camel::graph::EdgeKind::Order, follower),
+          "the order that put the follower before the statement was dropped");
+}
+/// The same place handed over by a removal that does not go through DCE. `std::cxx::fold` removes
+/// the nodes of a pruned branch through `pruneBranch`, which hands the branch's place to the arm's
+/// chain tail (`handChainPlaceTo(join, armTail)`), and erases the branch through `eraseNode`.
+/// That tail is the arm's last statement by construction and has no chain follower of its own;
+/// `eraseNode` does not call `handEffectChainOver` (only the inline engine does), so the actual
+/// fold path cannot build a tail that already has a follower. The selection it reaches is this
+/// function with the same arguments, so the graph is built directly here: the tail 12 already has
+/// the follower 15, the removed node's follower 37 is ordered before 15, and 37 has to be put
+/// between 12 and 15 rather than appended after 15. The erase is the one a fold removal performs.
+void foldHandsPlaceBeforeChainFollower() {
+    auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
+    auto &draft = owner->edit();
+    const auto tail     = node(*owner);
+    const auto fifteen  = node(*owner);
+    const auto thirtySeven = node(*owner);
+    const auto gone     = node(*owner);
+    draft.setSyncPredecessor(fifteen, tail);
+    draft.appendOrderDependency(fifteen, thirtySeven);
+    draft.setSyncPredecessor(thirtySeven, gone);
+    check(draft.handChainPlaceTo(gone, tail), "the fold handover found no place for the follower");
+    draft.eraseNode(gone);
+    check(draft.isChainFollowerOf(tail, thirtySeven), "the follower did not take the place after the tail");
+    check(draft.isChainFollowerOf(thirtySeven, fifteen),
+          "the statement ordered after the follower did not follow it");
+    check(!draft.isChainFollowerOf(tail, fifteen),
+          "the statement written after the tail still follows the tail over the follower");
+}
 } // namespace
 
 const Function *ControlTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
@@ -293,6 +402,8 @@ const Function *ControlTestPass::apply(const camel::runtime::Program *program, s
     syncChainOrdering();
     documentOrdering();
     deadNodeOrderEdge();
+    dceHandsPlaceBeforeChainFollower(context_);
+    foldHandsPlaceBeforeChainFollower();
     os << "CONTROL topology, budgets, branches, gate waits: PASS\n";
     return passResultFunction(program);
 }

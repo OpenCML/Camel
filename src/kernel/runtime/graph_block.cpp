@@ -74,7 +74,7 @@ constexpr std::size_t kSectionTableOffset = 48;
 constexpr std::size_t kSectionEntryBytes  = 16;
 constexpr std::size_t kSectionTableBytes  = 13 * kSectionEntryBytes;
 constexpr std::size_t kFirstSectionOffset = kHeaderBytes + kSectionTableBytes;
-constexpr std::size_t kNodeRecordBytes    = 18;
+constexpr std::size_t kNodeRecordBytes    = 22;
 constexpr std::uint32_t kCountCeiling     = 1u << 20;
 constexpr std::uint32_t kKnownBlockFlags  = 0x3Fu;
 // callee, static, rule. A by-value value reference (a subgraph) carries no role.
@@ -255,6 +255,7 @@ struct WireNode {
     std::uint16_t withCount   = 0;
     std::uint16_t syncCount   = 0;
     std::uint16_t orderCount  = 0;
+    std::uint32_t chainPrev   = kInvalidNodeRef;
 };
 
 struct WireRegion {
@@ -532,6 +533,7 @@ void appendWireNode(std::string &out, const WireNode &node) {
     appendU16(out, node.withCount);
     appendU16(out, node.syncCount);
     appendU16(out, node.orderCount);
+    appendU32(out, node.chainPrev);
 }
 
 void appendWireRegion(std::string &out, const WireRegion &region) {
@@ -775,6 +777,20 @@ std::string encodeNodes(
             payloadWords.insert(payloadWords.end(), words.begin(), words.end());
         }
 
+        const gc_node_ref_t chainPrev = node->chainPrev();
+        if (chainPrev != kInvalidNodeRef) {
+            if (node->kind == GCNodeKind::Gate) {
+                fail(std::format("GATE node {} records a chain predecessor", ref));
+            }
+            if (chainPrev >= nodeCount ||
+                std::find(sync.begin(), sync.end(), chainPrev) == sync.end()) {
+                fail(
+                    std::format(
+                        "node {} records chain predecessor {} that is no sync predecessor",
+                        ref,
+                        chainPrev));
+            }
+        }
         WireNode wire;
         wire.kind        = node->kind;
         wire.flags       = node->flags;
@@ -784,6 +800,7 @@ std::string encodeNodes(
         wire.withCount   = static_cast<std::uint16_t>(withCount);
         wire.syncCount   = static_cast<std::uint16_t>(syncCount);
         wire.orderCount  = static_cast<std::uint16_t>(orderCount);
+        wire.chainPrev   = chainPrev;
         appendWireNode(nodeSection, wire);
     }
 
@@ -2360,6 +2377,7 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         node.withCount   = nodeReader.u16("a node's with-input count");
         node.syncCount   = nodeReader.u16("a node's sync-input count");
         node.orderCount  = nodeReader.u16("a node's order-input count");
+        node.chainPrev   = nodeReader.u32("a node's chain predecessor");
         const std::uint32_t total = static_cast<std::uint32_t>(node.normCount) + node.withCount +
                                     node.syncCount + node.orderCount;
         if (total > 0xFFFFu) {
@@ -2833,8 +2851,24 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         node.syncOff         = static_cast<std::uint16_t>(wire.normCount + wire.withCount);
         node.orderOff =
             static_cast<std::uint16_t>(wire.normCount + wire.withCount + wire.syncCount);
-        node.reserved_     = 0;
-        node.reservedTail_ = 0;
+        node.setChainPrev(wire.chainPrev);
+        if (wire.chainPrev != kInvalidNodeRef) {
+            if (wire.kind == GCNodeKind::Gate || wire.chainPrev >= nodeCount) {
+                fail("a node records a chain predecessor this block cannot hold");
+            }
+            const std::uint32_t syncBegin =
+                edgeAt + static_cast<std::uint32_t>(wire.normCount) + wire.withCount;
+            bool recorded = false;
+            for (std::uint32_t at = 0; at < wire.syncCount; ++at) {
+                if (decoded.inputs[syncBegin + at] == wire.chainPrev) {
+                    recorded = true;
+                    break;
+                }
+            }
+            if (!recorded) {
+                fail("a node's chain predecessor is not one of its sync predecessors");
+            }
+        }
         edgeAt += static_cast<std::uint32_t>(wire.normCount) + wire.withCount + wire.syncCount +
                   wire.orderCount;
 

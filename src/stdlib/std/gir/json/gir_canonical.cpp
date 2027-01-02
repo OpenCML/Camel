@@ -1402,6 +1402,13 @@ class CanonicalDocument {
             {"kind", camel::passes::gir::recordType(*graph, ref)},
             {"type", addType(camel::passes::gir::nodeStaticSlotType(graph, node))},
             {"inputs", inputsJson(graph, ref)}};
+        // The recorded chain predecessor is graph content of its own (model.cn.md 5.2), not an edge
+        // the inputs reduce: a sync edge implied by the data path still leaves the two statements'
+        // place in the chain to tell apart.
+        if (node.chainPrev() != kInvalidNodeRef) {
+            const std::string *prev = nodeIdOf(graph, node.chainPrev());
+            value["chain"]          = prev == nullptr ? json(nullptr) : json(*prev);
+        }
         const uint32_t region = canonicalRegionOf(graph, graph->nodeRegion(ref));
         if (region != 0)
             value["region"] = region;

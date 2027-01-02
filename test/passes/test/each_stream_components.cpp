@@ -175,7 +175,7 @@ const Function *EachStreamComponentsTestPass::apply(const camel::runtime::Progra
         // The statements are one chain, and the graph's exit waits for the last of them: a
         // statement nothing waits for is a statement that does not run.
         for (size_t i = 1; i < shown.size(); ++i) {
-            draft.setSyncInputs(shown[i], std::span<const gc_node_ref_t>(&shown[i - 1], 1));
+            draft.setChainInputs(shown[i], std::span<const gc_node_ref_t>(&shown[i - 1], 1));
         }
         const gc_node_ref_t last = draft.exitNode();
         const gc_node_ref_t exit = camel::passes::test::exitGateOf(session.edit(program->root()));

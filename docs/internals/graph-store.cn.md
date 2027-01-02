@@ -47,7 +47,7 @@
 
 ## 4. 关键数据结构
 
-**冻结图 `GCGraph`**。节点按块存放，编号 `NodeId`（32 位）即位置，一块 256 个，块自带引用计数 `shares`；块里是定长记录 `GCNode`、与节点平行的列（源码位置、区域、数值许可、标签；整图为默认值时不存）、输入表、负载区。一个节点的输入是一整段，切成四组：普通数据端口、上下文（`with`）端口、同步前驱、顺序前驱（`normInputsOf`、`withInputsOf`、`syncInputsOf`、`orderInputsOf`）。负载按种类解释，是平凡可复制的小记录（`FUNC`/`BIND` 的被调图引用、`OPER` 的算子编号与签名、`PICK` 的臂数、`LOOP`、`EACH`、`CALL`）；`DATA`、`PORT`、`GATE`、`JOIN` 无负载。图一级数组在 `GCGraphNativePayload`（区域表、端口、写法日志、入口出口）；引用表按角色记被调、嵌套、静态函数值、规则、派生来源。数据槽位 `dataIndex`：正为帧槽，0 为无，负为静态区下标的相反数；槽位怎样分配属于执行计划。
+**冻结图 `GCGraph`**。节点按块存放，编号 `NodeId`（32 位）即位置，一块 256 个，块自带引用计数 `shares`；块里是定长记录 `GCNode`、与节点平行的列（源码位置、区域、数值许可、标签；整图为默认值时不存）、输入表、负载区。一个节点的输入是一整段，切成四组：普通数据端口、上下文（`with`）端口、同步前驱、顺序前驱（`normInputsOf`、`withInputsOf`、`syncInputsOf`、`orderInputsOf`）。每个非 `GATE` 节点还在记录里记它在块的链上的前驱（`chainPrev`，无则 `kInvalidNodeRef`；`GATE` 不记，它的同步前驱是等待），链位不从同步边推断；该前驱进节点内容散列与规范形，图块版本 3.8 起随节点写出。负载按种类解释，是平凡可复制的小记录（`FUNC`/`BIND` 的被调图引用、`OPER` 的算子编号与签名、`PICK` 的臂数、`LOOP`、`EACH`、`CALL`）；`DATA`、`PORT`、`GATE`、`JOIN` 无负载。图一级数组在 `GCGraphNativePayload`（区域表、端口、写法日志、入口出口）；引用表按角色记被调、嵌套、静态函数值、规则、派生来源。数据槽位 `dataIndex`：正为帧槽，0 为无，负为静态区下标的相反数；槽位怎样分配属于执行计划。
 
 版本线与修订：`GCGraph::id()` 是同一张图历次改写间不变的标签，只标识版本线，不是内容；`revision()` 在内容变了时给新号，一张图引用的图变没变看 `closureRevision`（`src/kernel/include/camel/runtime/reachable.h`）。节点输入偏移 16 位，单节点输入至多 65535 个，超出按资源极限报告。
 

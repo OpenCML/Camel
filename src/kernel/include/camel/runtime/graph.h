@@ -316,7 +316,11 @@ inline constexpr gc_off_t kNoPayload = static_cast<gc_off_t>(-1);
 struct GCNode {
     GCNodeKind kind = GCNodeKind::Data;
     uint8_t flags   = 0;
-    uint16_t reserved_ = 0; // keeps the record free of padding bytes (chunks compare it bytewise)
+    // The node's predecessor in its block's chain (docs/design/graph-model/model.cn.md 5.2), or
+    // kInvalidNodeRef when it has none. A GATE keeps none: its sync predecessors are waits. It is
+    // graph content -- a hash and the canonical form read it -- and fills the two halves the
+    // record already had free of padding (chunks compare the record bytewise).
+    uint16_t chainPrevLow_  = static_cast<uint16_t>(kInvalidNodeRef);
     gc_slot_idx_t dataIndex = 0;
     /// The type of the node's value (camel/core/type/intern.h); kNoTypeId when it has none.
     camel::core::type::TypeId typeId = camel::core::type::kNoTypeId;
@@ -330,14 +334,25 @@ struct GCNode {
     uint16_t withOff  = 0;
     uint16_t syncOff  = 0;
     uint16_t orderOff = 0;
-    uint16_t reservedTail_ =
-        0; // keeps the record free of padding bytes (records are compared bytewise)
+    uint16_t chainPrevHigh_ =
+        static_cast<uint16_t>(kInvalidNodeRef >> 16); // the high half of chainPrevLow_'s ref
     /// Offset of the payload in the payload area, in 8-byte words; kNoPayload when none.
     gc_off_t payload = kNoPayload;
 
     gc_off_t withBegin() const { return inBegin + withOff; }
     gc_off_t syncBegin() const { return inBegin + syncOff; }
     gc_off_t orderBegin() const { return inBegin + orderOff; }
+
+    /// The node's predecessor in its block's chain, kInvalidNodeRef when it has none. Only a
+    /// non-GATE node records one (docs/design/graph-model/model.cn.md 5.2).
+    gc_node_ref_t chainPrev() const {
+        return static_cast<gc_node_ref_t>(chainPrevLow_) |
+               (static_cast<gc_node_ref_t>(chainPrevHigh_) << 16);
+    }
+    void setChainPrev(gc_node_ref_t pred) {
+        chainPrevLow_  = static_cast<uint16_t>(pred & 0xFFFFu);
+        chainPrevHigh_ = static_cast<uint16_t>(pred >> 16);
+    }
 
     /// The type of the node's value, nullptr when it has none.
     camel::core::type::Type *dataType() const {

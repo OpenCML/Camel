@@ -200,7 +200,13 @@ class RegionCloner {
 
     void finish() {
         for (const Pending &pending : pending_) {
-            patch(pending.dst, pending.norm, pending.with, pending.order, pending.sync);
+            patch(
+                pending.dst,
+                pending.norm,
+                pending.with,
+                pending.order,
+                pending.sync,
+                pending.chainPrev);
         }
         pending_.clear();
     }
@@ -212,6 +218,7 @@ class RegionCloner {
         std::vector<gc_node_ref_t> with;
         std::vector<gc_node_ref_t> order;
         std::vector<gc_node_ref_t> sync;
+        gc_node_ref_t chainPrev = kInvalidNodeRef;
     };
 
     gc_node_ref_t cloneNode(gc_node_ref_t source, uint32_t target, bool isPort) {
@@ -224,6 +231,7 @@ class RegionCloner {
         pending.with.assign(init.withInputs.begin(), init.withInputs.end());
         pending.order.assign(init.orderInputs.begin(), init.orderInputs.end());
         pending.sync.assign(init.syncInputs.begin(), init.syncInputs.end());
+        pending.chainPrev = init.chainPrev;
 
         camel::core::type::Type *type = init.dataType;
         if (type == nullptr) {
@@ -264,7 +272,7 @@ class RegionCloner {
     void patch(
         gc_node_ref_t dst, const std::vector<gc_node_ref_t> &norm,
         const std::vector<gc_node_ref_t> &with, const std::vector<gc_node_ref_t> &order,
-        const std::vector<gc_node_ref_t> &sync) {
+        const std::vector<gc_node_ref_t> &sync, gc_node_ref_t chainPrev) {
         const auto remap = [this](const std::vector<gc_node_ref_t> &inputs) {
             std::vector<gc_node_ref_t> out;
             out.reserve(inputs.size());
@@ -278,10 +286,19 @@ class RegionCloner {
         const std::vector<gc_node_ref_t> newWith  = remap(with);
         const std::vector<gc_node_ref_t> newOrder = remap(order);
         const std::vector<gc_node_ref_t> newSync  = remap(sync);
+        gc_node_ref_t newChainPrev                = chainPrev;
+        if (chainPrev != kInvalidNodeRef) {
+            const auto found = map_.find(chainPrev);
+            newChainPrev     = found == map_.end() ? chainPrev : found->second;
+        }
         draft_.setNormInputs(dst, newNorm);
         draft_.setWithInputs(dst, newWith);
         draft_.setOrderInputs(dst, newOrder);
         draft_.setSyncInputs(dst, newSync);
+        if (newChainPrev != kInvalidNodeRef &&
+            std::ranges::find(newSync, newChainPrev) != newSync.end()) {
+            draft_.setChainPrev(dst, newChainPrev);
+        }
     }
 
     GraphDraft &draft_;

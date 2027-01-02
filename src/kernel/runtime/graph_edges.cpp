@@ -530,16 +530,6 @@ class EdgeChecker {
                ownBlockValueRegion(ref).has_value();
     }
 
-    static bool continuesSyncChain(const GCGraph &graph, gc_node_ref_t ref) {
-        const GCNode *node = graph.node(ref);
-        // A direct call is a chain place either way (`canStartSyncEdge`): `is_chain_statement`
-        // here answers the kind-only reading, and a call whose callee holds no chain statement may
-        // still stand where a builder put it.
-        return node != nullptr &&
-               (!graph.view().successors(ref, camel::graph::EdgeKind::Sync).empty() ||
-                (node->kind != GCNodeKind::Gate && graph::is_chain_statement(graph, ref)));
-    }
-
     /// Whether the readings this check asks of a node's resources are complete here: the program's
     /// environment tables are attached. A by-name call or a by-name function value is followed
     /// through them (`Program::calleeOf`), and the encoder checks the structure before they are
@@ -583,6 +573,39 @@ class EdgeChecker {
             return;
         }
         for (gc_node_ref_t edgeUser = 0; edgeUser < graph_.nodeCount(); ++edgeUser) {
+            const GCNode *userRecord = graph_.node(edgeUser);
+            if (graph_.containsNodeRef(edgeUser) && userRecord != nullptr &&
+                userRecord->kind != GCNodeKind::Dead &&
+                userRecord->chainPrev() != kInvalidNodeRef) {
+                const gc_node_ref_t chainPrev = userRecord->chainPrev();
+                if (userRecord->kind == GCNodeKind::Gate) {
+                    violations_.push_back(
+                        std::format(
+                            "graph '{}': GATE {} records a chain predecessor, and a GATE's sync "
+                            "predecessors are waits",
+                            graph_.name(),
+                            edgeUser));
+                } else {
+                    bool recorded = false;
+                    for (const gc_node_ref_t predecessor :
+                         graph_.view().predecessors(edgeUser, camel::graph::EdgeKind::Sync)) {
+                        if (predecessor == chainPrev) {
+                            recorded = true;
+                            break;
+                        }
+                    }
+                    if (!recorded) {
+                        violations_.push_back(
+                            std::format(
+                                "graph '{}': node {} records chain predecessor {}, which is not "
+                                "one of "
+                                "its sync predecessors",
+                                graph_.name(),
+                                edgeUser,
+                                chainPrev));
+                    }
+                }
+            }
             for (const gc_node_ref_t edgePred :
                  graph_.view().predecessors(edgeUser, camel::graph::EdgeKind::Sync)) {
                 const auto bad = [&](const std::string &what) {
@@ -652,25 +675,25 @@ class EdgeChecker {
                         controlBlockOf(edgeUser)));
                     continue;
                 }
-                // A GATE is where a block or a region hands its value on, and it waits for as many
-                // nodes as the block or region owes, writes included; every other node of the
-                // chain follows one statement. A read's wait on a write (resources.cn.md 7) and
-                // an inlined body's effect's wait on the statement before the call
-                // (docs/design/evaluation/evaluation.cn.md 4) are beside the chain: they are not
-                // predecessors of the chain the statement stands on. Which predecessor is a wait is
-                // a reading of the two nodes (`readsWaitOnWrite`), so the count is made only where
-                // the readings are complete: a by-name call before the tables are attached reads as
-                // touching nothing and its wait looks like a chain link, which would count one
-                // statement twice. The program is checked again once the tables are attached, where
-                // the call resolves.
-                if (!toGate && readingsComplete() &&
-                    graph_.view().predecessors(edgeUser, camel::graph::EdgeKind::Sync).size() > 1) {
-                    size_t links = 0;
+                // A non-GATE node follows at most one predecessor in its chain, and it records
+                // that predecessor on the node; the record was checked against the sync edges
+                // above. A read's wait on a write and an inlined body's effect wait are beside the
+                // chain and record none. The count is made only where the readings are complete: a
+                // by-name call before the tables are attached reads as touching nothing and its
+                // wait looks like a chain link, which would count one statement twice. The program
+                // is checked again once the tables are attached, where the call resolves.
+                if (!toGate && readingsComplete()) {
+                    const gc_node_ref_t recorded = user->chainPrev();
+                    size_t links                 = 0;
                     for (const gc_node_ref_t predecessor :
                          graph_.view().predecessors(edgeUser, camel::graph::EdgeKind::Sync)) {
-                        if (!readsWaitOnWrite(owner_, graph_, predecessor, edgeUser)) {
+                        if (predecessor != recorded &&
+                            !readsWaitOnWrite(owner_, graph_, predecessor, edgeUser)) {
                             ++links;
                         }
+                    }
+                    if (recorded != kInvalidNodeRef) {
+                        ++links;
                     }
                     if (links > 1) {
                         bad("is the second predecessor of one statement");
@@ -738,23 +761,9 @@ class EdgeChecker {
                 if (user->kind == GCNodeKind::Dead || pred->kind == GCNodeKind::Dead) {
                     continue; // reported by checkSyncEdges
                 }
-                if (user->kind == GCNodeKind::Gate || isReadOnlyAccess(edgeUser) ||
-                    readsWaitOnWrite(owner_, graph_, edgePred, edgeUser) ||
-                    !continuesSyncChain(graph_, edgeUser) || !canStartSyncEdge(graph_, edgePred)) {
-                    continue; // a block value, a read or an inlined effect waits but continues no
-                              // chain
-                }
-                // Before the program's environment tables are attached, what a node reads is not
-                // known: a by-name call has no footprint yet, and a node that owns regions has no
-                // accesses through them yet (`mayReadResources` is what an incomplete reading is
-                // missing). Its wait on a write and its chain place then look alike, so an edge to
-                // or from such a node is not counted as a second statement following the other
-                // until the tables are attached (`readingsComplete`): the program is checked
-                // again after `builder_env` (`validateRuntimeGraphCalls`), where the call and the
-                // region resolve. An edge whose ends touch no resource is judged here.
-                if (!readingsComplete() &&
-                    (mayReadResources(user->kind) || mayReadResources(pred->kind))) {
-                    continue;
+                if (user->kind == GCNodeKind::Gate || user->chainPrev() != edgePred) {
+                    continue; // a GATE ends a chain, and a wait beside the chain records no
+                              // predecessor
                 }
                 if (controlBlockOf(edgeUser) != controlBlockOf(edgePred)) {
                     continue; // reported by checkSyncEdges

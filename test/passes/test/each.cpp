@@ -288,7 +288,7 @@ const Function *EachNodeTestPass::apply(const camel::runtime::Program *program, 
         // anchor reaches). The exit of this program is its own last statement (a Call), so the
         // chain runs before it rather than after: waiting for the exit would be the cycle
         // "1 <- 9 <- 1" the edge check refuses.
-        draft.setSyncInputs(keep.shown, std::span<const gc_node_ref_t>(&collect.shown, 1));
+        draft.setChainInputs(keep.shown, std::span<const gc_node_ref_t>(&collect.shown, 1));
         // Where the two statements stand, asked last: the region a node is in is what the check of
         // the sync edges reads, and these two are statements of the graph's body, like the case's
         // own statement they are ordered against.

@@ -300,7 +300,7 @@ layRegionGate(GraphDraft &draft, uint32_t region, std::span<const gc_node_ref_t>
         }
         draft.setSyncInputs(gate, gateSync);
         const std::span<const gc_node_ref_t> one{&gate, 1};
-        draft.setSyncInputs(join, one);
+        draft.setChainInputs(join, one);
     }
     draft.setRegionResult(region, gate);
     return gate;

@@ -1,0 +1,15 @@
+/**
+ * A graph for the edge test `test::edges_chain_wait_delete`: the test pass adds statements that
+ * write and read the `console` resource, so the program has to have the module that declares the
+ * reader of that resource. Nothing here is executed; the pass commits an edited graph and prints
+ * what the draft and the frozen graph hold.
+ */
+
+import { has_input } from io
+
+func main() {
+    let available = has_input()
+    if available then {
+        println('input')
+    }
+}

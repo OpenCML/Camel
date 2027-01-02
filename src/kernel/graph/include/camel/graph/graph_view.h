@@ -437,6 +437,11 @@ class GraphView {
     /// `kindOf` is the same lookup made twice -- and the place it answers nothing for is where that
     /// reader's own default belongs.
     virtual std::optional<NodeKind> kindOfNode(NodeRef ref) const = 0;
+    /// The node's predecessor in its block's chain (docs/design/graph-model/model.cn.md 5.2), or
+    /// `kNoNode` when it has none. Only a non-GATE node records one: a GATE's sync predecessors are
+    /// waits. The answer is graph content, not a reading computed from the sync edges, so both
+    /// adapters hand back the record they store.
+    virtual NodeRef chainPrevOf(NodeRef ref) const = 0;
     /// The type of the node's value, nullptr when it has none. Types are interned, so both adapters
     /// answer the same pointer for the same type.
     virtual const camel::core::type::Type *typeOf(NodeRef ref) const = 0;

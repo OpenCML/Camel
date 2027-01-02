@@ -1374,8 +1374,13 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
             rootDraft.setWithInputs(id, rewritten);
             rewrite(rootDraft.orderInputsOf(id), rewritten);
             rootDraft.setOrderInputs(id, rewritten);
+            const gc_node_ref_t oldChainPrev = rootDraft.chainPrevOf(id);
             rewrite(rootDraft.syncInputsOf(id), rewritten);
             rootDraft.setSyncInputs(id, rewritten);
+            if (oldChainPrev != runtime::kInvalidNodeRef) {
+                const auto found = portIds.find(oldChainPrev);
+                rootDraft.setChainPrev(id, found == portIds.end() ? oldChainPrev : found->second);
+            }
         }
         for (const auto &[port, target] : rootPortIds) {
             (void)target;

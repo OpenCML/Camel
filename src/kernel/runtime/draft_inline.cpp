@@ -404,6 +404,9 @@ DraftNodeInit snapshotNodeInit(
         // the whole `sync` block's effects down).
         .orderInputs = orderRun,
         .syncInputs  = syncRun,
+        // The chain place is graph content (docs/design/graph-model/model.cn.md 5.2): a rewritten
+        // call keeps the predecessor it followed.
+        .chainPrev = header->chainPrev,
     };
 }
 
@@ -2334,7 +2337,7 @@ void addSpliceOrderEdges(
 /// says what it no longer waits for.
 void addSpliceChainReach(
     GraphTransaction &transaction, size_t slotsBefore, gc_node_ref_t callNode,
-    const std::vector<gc_node_ref_t> &waitedOn) {
+    const std::vector<gc_node_ref_t> &waitedOn, gc_node_ref_t bodyHead) {
     auto &draft             = transaction.edit();
     gc_node_ref_t chainPred = kInvalidNodeRef;
     for (gc_node_ref_t pred : waitedOn) {
@@ -2383,6 +2386,13 @@ void addSpliceChainReach(
     // round that resolved it makes the walk of what waits on it reach too, so the rounds repeat
     // until none is gained. A node this round connects is done: the wait it took is its reach.
     bool grew = true;
+    gc_node_ref_t soleContinuation = kInvalidNodeRef;
+    size_t continuationRoots       = 0;
+    bool headContinues             = false;
+    const bool headHoldsPlace =
+        bodyHead != kInvalidNodeRef && draft.alive(bodyHead) &&
+        (draft.header(bodyHead) == nullptr || draft.header(bodyHead)->kind == GCNodeKind::Gate ||
+         draft.chainPrevOf(bodyHead) != kInvalidNodeRef);
     while (grew) {
         grew = false;
         for (gc_node_ref_t id : waiting) {
@@ -2401,11 +2411,56 @@ void addSpliceChainReach(
                 reached.insert(id);
                 grew = true;
             } else if (draft.view().predecessors(id, camel::graph::EdgeKind::Sync).empty()) {
+                // The inlined body's effects may each wait on the statement before the call: that
+                // edge is a wait, not a place, and several of them may follow one statement
+                // (docs/design/graph-model/model.cn.md 5.2). Their places are the body's own chain.
                 draft.appendInput(DraftEdgeKind::Sync, id, chainPred);
+                // The body's chain head takes the statement before the call as its place when its
+                // chain goes on from it; the body's other effects keep only the wait. When the
+                // head is not among these roots, a single root that continues the body's chain
+                // takes the place instead; two of them would make one statement followed by two,
+                // which is no chain. The recorded place is what carries the head through a fold
+                // that removes the node it was chained after: reading only the sync edge there
+                // lost the head's place and left the body's effects unordered with the caller's
+                // next statement.
+                const DraftNodeHeader *rootHeader = draft.header(id);
+                bool continuesChain               = false;
+                if (rootHeader != nullptr && rootHeader->kind != GCNodeKind::Gate &&
+                    isChainStatement(draft, id) && draft.chainPrevOf(id) == kInvalidNodeRef) {
+                    for (gc_node_ref_t user : draft.syncUsersOf(id)) {
+                        const DraftNodeHeader *userHeader = draft.header(user);
+                        if (userHeader == nullptr || !draft.alive(user)) {
+                            continue;
+                        }
+                        if (userHeader->kind == GCNodeKind::Gate ||
+                            draft.isChainFollowerOf(id, user) ||
+                            syncWaitOf(draft, id, user) == SyncWaitKind::None) {
+                            continuesChain = true;
+                            break;
+                        }
+                    }
+                }
+                if (continuesChain) {
+                    if (id == bodyHead) {
+                        headContinues = true;
+                    } else {
+                        ++continuationRoots;
+                        if (continuationRoots == 1) {
+                            soleContinuation = id;
+                        }
+                    }
+                }
                 reached.insert(id);
                 grew = true;
             }
         }
+    }
+    if (headContinues) {
+        draft.setChainPrev(bodyHead, chainPred);
+    } else if (
+        !headHoldsPlace && continuationRoots == 1 && soleContinuation != kInvalidNodeRef &&
+        draft.alive(soleContinuation) && draft.chainPrevOf(soleContinuation) == kInvalidNodeRef) {
+        draft.setChainPrev(soleContinuation, chainPred);
     }
     // What is left waits on something else and could take no second wait: the wait it has stays,
     // and the order edge says it stands after the statement before the call as well. A GATE waits
@@ -2586,7 +2641,7 @@ void resolvePlaceForks(GraphDraft &draft) {
             // make the chain fork: one reading says so, `readsWaitOnWrite`, and the chain place the
             // node already has is asked beside it for the edge that is both a place and a wait.
             if (user != gate && isStatement(user) && inBlock(user, pred) &&
-                (draft.isChainFollowerOf(pred, user) || !readsWaitOnWrite(draft, pred, user))) {
+                draft.isChainFollowerOf(pred, user)) {
                 statements.push_back(user);
             }
         }
@@ -2633,7 +2688,7 @@ void resolvePlaceForks(GraphDraft &draft) {
         size_t followers = 0;
         for (gc_node_ref_t user : draft.syncUsersOf(pred)) {
             if (user != n && isFollower(user) && inBlock(user, pred) &&
-                (draft.isChainFollowerOf(pred, user) || !readsWaitOnWrite(draft, pred, user))) {
+                draft.isChainFollowerOf(pred, user)) {
                 ++followers;
             }
         }
@@ -2659,8 +2714,7 @@ void resolvePlaceForks(GraphDraft &draft) {
             size_t count       = 0;
             for (gc_node_ref_t user : draft.syncUsersOf(tail)) {
                 if (user == n || !isFollower(user) || !inBlock(user, pred) ||
-                    !(draft.isChainFollowerOf(tail, user) ||
-                      !readsWaitOnWrite(draft, tail, user))) {
+                    !draft.isChainFollowerOf(tail, user)) {
                     continue;
                 }
                 ++count;
@@ -3314,17 +3368,37 @@ DraftInlineResult inlineCallableInDraft(
         !draft.view().predecessors(funcNodeId, camel::graph::EdgeKind::Order).empty();
     const bool callHasSyncPlace =
         draft.hasWaits(funcNodeId) || !draft.syncUsersOf(funcNodeId).empty();
+    // The body's own level is the call's block. A function whose body is written as one block of
+    // its own is spliced into the call's block, so its statements are the call's body even though
+    // the block it came from is a region of its own; a `Block` region written as a statement
+    // inside the body is a chain of its own and is kept out by the joins below, which read
+    // `sameSyncBlock` for the link they write.
     const auto inCallBlock = [&](gc_node_ref_t id) {
         return id >= static_cast<gc_node_ref_t>(slotsBefore) && draft.alive(id) &&
-               controlRegionOf(draft, id) == callBlockRegion;
+               controlRegionOf(draft, id) == controlRegionOf(draft, funcNodeId);
     };
     // A statement of the body is one that is a chain statement and stands in a chain place. A
-    // value the block hands on behind a GATE stands in a place too (the sync edge that reaches the
-    // GATE, `occupiesChainPlace`), but it is not a statement: the chain link the join below writes
-    // must end on a statement, and a GATE's wait is not a place a statement follows.
+    // GATE the body's chain goes on through belongs to it: a block written as a statement inside
+    // the body hands its effects on through such a GATE, and the statements around it are one
+    // chain only across it. A GATE that only hands a value on stands in a place too (the sync edge
+    // that reaches it, `occupiesChainPlace`), but no statement follows it: counting it as a chain
+    // end beside the last statement gave the body two tails and kept the splice from handing the
+    // call's place to its chain.
     const auto isBodyStatement = [&](gc_node_ref_t id) {
-        return id != funcNodeId && inCallBlock(id) && occupiesChainPlace(draft, id) &&
-               isChainStatement(draft, id);
+        if (id == funcNodeId || !inCallBlock(id) || !occupiesChainPlace(draft, id) ||
+            !isChainStatement(draft, id) || draft.header(id) == nullptr) {
+            return false;
+        }
+        if (draft.header(id)->kind != GCNodeKind::Gate) {
+            return true;
+        }
+        for (gc_node_ref_t user : draft.syncUsersOf(id)) {
+            if (user != funcNodeId && inCallBlock(user) && draft.header(user) != nullptr &&
+                draft.header(user)->kind != GCNodeKind::Gate && draft.chainPrevOf(user) == id) {
+                return true;
+            }
+        }
+        return false;
     };
     struct BodyChain {
         gc_node_ref_t head = kInvalidNodeRef;
@@ -3398,7 +3472,10 @@ DraftInlineResult inlineCallableInDraft(
                     !seen.insert(current).second) {
                     continue;
                 }
-                if (isBodyStatement(current) &&
+                const DraftNodeHeader *currentHeader = draft.header(current);
+                if (currentHeader != nullptr && currentHeader->kind != GCNodeKind::Gate &&
+                    isBodyStatement(current) &&
+                    camel::runtime::sameSyncBlock(draft, head, current) &&
                     std::ranges::all_of(draft.syncUsersOf(current), [&](gc_node_ref_t user) {
                         const DraftNodeHeader *userHeader = draft.header(user);
                         return userHeader != nullptr && userHeader->kind == GCNodeKind::Gate;
@@ -3438,7 +3515,10 @@ DraftInlineResult inlineCallableInDraft(
         // that end the call's followers have to follow. Only the chain link and a GATE's wait are
         // the chain going on: a read waiting on a write and an inlined body's effect waiting on
         // the statement before its call are waits beside the chain, and taking one for the chain's
-        // end made the body's tail a node the chain does not end in.
+        // end made the body's tail a node the chain does not end in. A GATE the chain ends at may
+        // stand in the block around a block written as a statement: the GATE that catches a tag
+        // block's effects reads the block's last statement from outside it, and the caller's next
+        // statement follows that GATE, not the statement inside the block.
         for (int guard = 0; guard < 4096; ++guard) {
             gc_node_ref_t next = kInvalidNodeRef;
             for (gc_node_ref_t user : draft.syncUsersOf(bodyTail)) {
@@ -3450,8 +3530,11 @@ DraftInlineResult inlineCallableInDraft(
                 if (userHeader == nullptr) {
                     continue;
                 }
-                if (userHeader->kind == GCNodeKind::Gate ||
-                    syncWaitOf(draft, bodyTail, user) == SyncWaitKind::None) {
+                const bool gate = userHeader->kind == GCNodeKind::Gate;
+                if (!gate && !camel::runtime::sameSyncBlock(draft, bodyTail, user)) {
+                    continue;
+                }
+                if (gate || syncWaitOf(draft, bodyTail, user) == SyncWaitKind::None) {
                     next = user;
                     break;
                 }
@@ -3844,9 +3927,32 @@ DraftInlineResult inlineCallableInDraft(
             }
         }
     }
+    if (!callHasSyncPlace && bodyHasChain && draft.alive(bodyHead) && draft.alive(bodyTail)) {
+        // A call that stands in no sync chain is ordered only by its order edges. The body's chain
+        // is still written where the call was, so the statement ordered before the call has to be
+        // ordered before the body's head; a head GATE takes it among its waits, and a statement
+        // head takes it as its chain predecessor. Without that, the effect before the call and an
+        // effect inside the body were left with no path between them.
+        for (gc_node_ref_t pred : callOrderInputs) {
+            if (pred == funcNodeId || pred == bodyHead || !draft.alive(pred) ||
+                !sameSyncBlock(draft, bodyHead, pred)) {
+                continue;
+            }
+            if (draft.header(bodyHead)->kind == GCNodeKind::Gate) {
+                std::vector<gc_node_ref_t> waits = draft.waitInputsOf(bodyHead);
+                if (std::ranges::find(waits, pred) == waits.end()) {
+                    waits.push_back(pred);
+                    draft.setSyncInputs(bodyHead, waits);
+                }
+            } else if (draft.chainPrevOf(bodyHead) == kInvalidNodeRef) {
+                (void)draft.appendChainStatement(bodyHead, pred);
+            }
+            break;
+        }
+    }
     // The body's chain stands where the call stood; now the wait the statement before the call
     // owes the body's effects is written (evaluation 4, `addSpliceChainReach`).
-    addSpliceChainReach(transaction, slotsBefore, funcNodeId, ctrlPreds);
+    addSpliceChainReach(transaction, slotsBefore, funcNodeId, ctrlPreds, bodyHead);
 
     // The reads that wait on the call's write wait on the body's writes: the code that took the
     // call's place is the body's statements, and a read waits on every one of them that writes

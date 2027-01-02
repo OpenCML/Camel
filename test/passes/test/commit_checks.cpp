@@ -275,7 +275,7 @@ gc_node_ref_t splicePrint(GraphTransaction &transaction, gc_node_ref_t predecess
     draft.setNormInputs(node, std::span<const gc_node_ref_t>(&value, 1));
     if (predecessor != kInvalidNodeRef) {
         const gc_node_ref_t waits = predecessor;
-        draft.setSyncInputs(node, std::span<const gc_node_ref_t>(&waits, 1));
+        draft.setChainInputs(node, std::span<const gc_node_ref_t>(&waits, 1));
     }
     return node;
 }
@@ -1663,7 +1663,7 @@ GCGraph *makeGraphWithTwoPrints(
     draft.setNormInputs(second, input);
     if (ordered) {
         const gc_node_ref_t waits[1] = {first};
-        draft.setSyncInputs(second, waits);
+        draft.setChainInputs(second, waits);
     }
     draft.setExitNode(port);
     return draft.encode(mangledName, name);

@@ -126,6 +126,7 @@ class FrozenGraphAdapter final : public GraphView {
     bool contains(NodeRef ref) const override;
     NodeKind kindOf(NodeRef ref) const override;
     std::optional<NodeKind> kindOfNode(NodeRef ref) const override;
+    NodeRef chainPrevOf(NodeRef ref) const override;
     const camel::core::type::Type *typeOf(NodeRef ref) const override;
     std::optional<::slot_t> constantOf(NodeRef ref) const override;
     std::optional<std::uint32_t> staticIndexOf(NodeRef ref) const override;

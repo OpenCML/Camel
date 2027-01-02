@@ -4821,6 +4821,11 @@ std::optional<bool> JvpLift::liftFunc(
         if (!waits.empty()) {
             transaction.edit().setSyncInputs(made, waits);
         }
+        const camel::graph::NodeRef chainPrev = function.view().chainPrevOf(ref);
+        if (chainPrev != camel::graph::kNoNode && chainPrev < function.nodeCount() &&
+            copied[chainPrev]) {
+            transaction.edit().setChainPrev(made, copyOf[chainPrev]);
+        }
         copyOf[ref] = made;
         copied[ref] = true;
         ++copiedKinds;
@@ -4890,6 +4895,11 @@ std::optional<bool> JvpLift::liftFunc(
         }
         if (!waits.empty()) {
             transaction.edit().setSyncInputs(value, waits);
+        }
+        const camel::graph::NodeRef chainPrev = function.view().chainPrevOf(ref);
+        if (chainPrev != camel::graph::kNoNode && chainPrev < function.nodeCount() &&
+            copied[chainPrev]) {
+            transaction.edit().setChainPrev(value, copyOf[chainPrev]);
         }
         copyOf[ref]    = value;
         tangentOf[ref] = direction;
@@ -5143,6 +5153,11 @@ std::optional<bool> JvpLift::liftFunc(
         }
         if (!sync.empty()) {
             transaction.edit().setSyncInputs(made, sync);
+        }
+        const camel::graph::NodeRef chainPrev = function.view().chainPrevOf(ref);
+        if (chainPrev != camel::graph::kNoNode && chainPrev < function.nodeCount() &&
+            copied[chainPrev]) {
+            transaction.edit().setChainPrev(made, copyOf[chainPrev]);
         }
     }
     copyOf[ref] = made;
@@ -8276,6 +8291,11 @@ std::optional<bool> JvpLift::liftOper(
         if (!waits.empty()) {
             transaction.edit().setSyncInputs(made, waits);
         }
+        const camel::graph::NodeRef chainPrev = function.view().chainPrevOf(ref);
+        if (chainPrev != camel::graph::kNoNode && chainPrev < function.nodeCount() &&
+            copied[chainPrev]) {
+            transaction.edit().setChainPrev(made, copyOf[chainPrev]);
+        }
     }
     if (!camel::core::tangentSpaceOf(node->dataType()).hasSpace() &&
         holdsADifferentiable(node->dataType())) {
@@ -9723,6 +9743,11 @@ bool JvpLift::run() {
             }
             if (!sync.empty()) {
                 transaction.edit().setSyncInputs(loopCopy, sync);
+            }
+            const camel::graph::NodeRef chainPrev = function.view().chainPrevOf(ref);
+            if (chainPrev != camel::graph::kNoNode && chainPrev < function.nodeCount() &&
+                copied[chainPrev]) {
+                transaction.edit().setChainPrev(loopCopy, copyOf[chainPrev]);
             }
         }
         // How many values this loop collects into arrays each round: the shape of its value and

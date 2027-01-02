@@ -214,7 +214,8 @@ bool holdsChainPlace(const camel::runtime::GraphTransaction &transaction, gc_nod
 /// inputs, walked back through the nodes on the way -- reaches that station. An edge that ordered
 /// `wanted` after such a node would put the graph on a cycle of inputs, which the seal check
 /// refuses (docs/design/graph-model/storage.cn.md 4), so a wait may only be written on a node that
-/// does not read what waits.
+/// does not read what waits. A handover that would reverse an order edge closes the same cycle, so
+/// a caller asking whether one node can be put after another asks with `includeOrder` too.
 ///
 /// One walk answers for every station named: each node the stations read is expanded once and the
 /// stations it reaches are kept as a bit set, so a pair of stations asks the table instead of
@@ -224,9 +225,11 @@ bool holdsChainPlace(const camel::runtime::GraphTransaction &transaction, gc_nod
 /// an edge the walk did not see was written (`appendWait`).
 class EffectAfter {
   public:
-    EffectAfter(const GraphDraft &draft, std::span<const gc_node_ref_t> stations)
+    EffectAfter(
+        const GraphDraft &draft, std::span<const gc_node_ref_t> stations, bool includeOrder = false)
         : draft_(draft), words_((stations.size() + 63) / 64), state_(draft.nodeSlotCount(), 0),
-          stationIndex_(draft.nodeSlotCount(), -1), maskOf_(draft.nodeSlotCount(), kNoMask) {
+          stationIndex_(draft.nodeSlotCount(), -1), maskOf_(draft.nodeSlotCount(), kNoMask),
+          includeOrder_(includeOrder) {
         for (size_t i = 0; i < stations.size(); ++i) {
             stationIndex_[stations[i]] = static_cast<int32_t>(i);
         }
@@ -321,7 +324,7 @@ class EffectAfter {
         std::vector<Frame> stack;
         const auto enter = [&](gc_node_ref_t id) {
             state_[id] = 1;
-            stack.push_back(Frame{id, draft_.dependenciesOf(id), 0});
+            stack.push_back(Frame{id, draft_.dependenciesOf(id, includeOrder_), 0});
         };
         enter(start);
         while (!stack.empty()) {
@@ -364,7 +367,7 @@ class EffectAfter {
 
     /// One walk from `node` to `wanted`, for a node or a target the table does not hold.
     bool reaches(gc_node_ref_t node, gc_node_ref_t wanted) const {
-        std::vector<gc_node_ref_t> work = draft_.dependenciesOf(node);
+        std::vector<gc_node_ref_t> work = draft_.dependenciesOf(node, includeOrder_);
         std::vector<uint8_t> seen(draft_.nodeSlotCount(), 0);
         while (!work.empty()) {
             const gc_node_ref_t n = work.back();
@@ -376,7 +379,7 @@ class EffectAfter {
                 continue;
             }
             seen[n] = 1;
-            for (const gc_node_ref_t input : draft_.dependenciesOf(n)) {
+            for (const gc_node_ref_t input : draft_.dependenciesOf(n, includeOrder_)) {
                 work.push_back(input);
             }
         }
@@ -389,13 +392,14 @@ class EffectAfter {
     std::vector<int32_t> stationIndex_;
     std::vector<uint32_t> maskOf_;
     std::vector<std::vector<uint64_t>> masks_;
+    bool includeOrder_ = false;
 };
 
 /// Hand a wait a removed node carried through a `sync` block's chain to a consumer, in the kind it
 /// had. Written only where the chain can take it: the predecessor is a statement exit or a chain
-/// head, the consumer is a statement entry or the block's value, and the link cannot fork.
-/// Returns whether the wait was written; a caller that gets `false` keeps its conservative
-/// fallback.
+/// head, the consumer is a statement entry or a GATE holding the block's value, and the link
+/// cannot fork. Returns whether the wait was written; a caller that gets `false` keeps its
+/// conservative fallback.
 inline bool handOverSyncWait(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t pred, gc_node_ref_t user) {
     auto &draft = transaction.edit();
@@ -409,16 +413,18 @@ inline bool handOverSyncWait(
     }
     const bool entryCanFollow =
         camel::runtime::isChainStatement(draft, user) ||
-        (!draft.view().isBranchValue(user) && draft.syncUsersOf(user).empty() &&
+        (draft.view().kindOf(user) == camel::graph::NodeKind::Gate &&
+         !draft.view().isBranchValue(user) && draft.syncUsersOf(user).empty() &&
          camel::runtime::isBlockValue(draft, user));
     const bool exitCanPrecede = camel::runtime::isChainStatement(draft, pred) ||
-                                (!draft.view().isBranchValue(pred) && !draft.hasWaits(pred));
+                                (draft.view().kindOf(pred) == camel::graph::NodeKind::Gate &&
+                                 !draft.view().isBranchValue(pred));
     if (!entryCanFollow || !exitCanPrecede || draft.hasWaits(user) ||
         !draft.syncUsersOf(pred).empty() || draft.nodeRegion(pred) != draft.nodeRegion(user)) {
         return false;
     }
     const gc_node_ref_t only[1] = {pred};
-    draft.setSyncInputs(user, only);
+    draft.setChainInputs(user, only);
     return true;
 }
 

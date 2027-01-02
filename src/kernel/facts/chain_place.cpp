@@ -204,26 +204,28 @@ bool isBlockValue(
 }
 
 bool occupiesChainPlace(
-    const graph::Graph &graph, graph::NodeRef node, const ChainCalleeOf &callee,
-    const ChainWaitOf &wait) {
-    if (!graph.view().contains(node)) {
+    const graph::Graph &graph, graph::NodeRef node, const ChainCalleeOf &callee) {
+    const graph::GraphView &view = graph.view();
+    if (!view.contains(node)) {
         return false;
     }
-    for (const graph::NodeRef user : graph.view().successors(node, graph::EdgeKind::Sync)) {
-        // A successor that is a statement after this node is a place the chain goes on to, and a
-        // GATE after it carries a block's value on. A successor that is a wait beside the chain is
-        // not a statement after it (a read waiting on this node's write, or an effect of an inlined
-        // body waiting on the statement before the call): the wait says the read must see the
-        // write, not that the chain continues with the read.
-        if (!wait || !wait(graph, node, user) ||
-            graph.view().kindOf(user) == graph::NodeKind::Gate ||
-            isChainStatement(graph, user, callee)) {
+    const bool gate = view.kindOf(node) == graph::NodeKind::Gate;
+    // A pure value holds no place: a GATE that hands on a value it waits for holds the place, not
+    // the value (docs/design/evaluation/evaluation.cn.md 4).
+    if (!gate && !isChainStatement(graph, node, callee)) {
+        return false;
+    }
+    for (const graph::NodeRef user : view.successors(node, graph::EdgeKind::Sync)) {
+        // A statement recorded after this node is the chain going on; a GATE after it hands a
+        // block's value on. Every other sync successor is a wait beside the chain.
+        if (view.kindOf(user) == graph::NodeKind::Gate || view.chainPrevOf(user) == node) {
             return true;
         }
     }
-    return graph.view().kindOf(node) != graph::NodeKind::Gate &&
-           isChainStatement(graph, node, callee) &&
-           !graph.view().predecessors(node, graph::EdgeKind::Sync).empty();
+    if (gate) {
+        return reachesBlockValue(view, node);
+    }
+    return view.chainPrevOf(node) != graph::kNoNode;
 }
 
 bool sameSyncBlock(const graph::GraphView &view, graph::NodeRef a, graph::NodeRef b) {

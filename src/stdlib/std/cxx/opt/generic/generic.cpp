@@ -474,7 +474,14 @@ joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t 
         for (;;) {
             gc_node_ref_t next = kInvalidNodeRef;
             for (gc_node_ref_t user : draft.syncUsersOf(tail)) {
-                if (!inBlock(user)) {
+                if (!inBlock(user) || draft.header(user) == nullptr) {
+                    continue;
+                }
+                // What follows the fragment is the chain link recorded on the next statement, or
+                // a GATE that carries the place on. A wait beside the chain is not a successor:
+                // several waits on a write are not a fork of the chain.
+                if (draft.header(user)->kind != GCNodeKind::Gate &&
+                    draft.chainPrevOf(user) != tail) {
                     continue;
                 }
                 if (next != kInvalidNodeRef) {
@@ -502,10 +509,16 @@ joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t 
     if (!joinable || tails.size() != heads.size()) {
         return none;
     }
-    // Does `from` wait on `target`, directly or through any edge kind? A join is written only where
-    // the answer is no; the answer is exact (`GraphDraft::waitsOn`).
+    // Does `from` wait on `target`, directly or through any edge kind? The fragments are ordered by
+    // the data and sync edges that run before what, as the block's chain says. A join is written
+    // only where no path at all runs from the tail to the next head: an order edge a splice left
+    // between the arm's effects says the call follows the effect, and chaining the effect after the
+    // call's place (the tail a join reaches) would close a cycle the commit check then drops.
     const auto waitsOn = [&](gc_node_ref_t from, gc_node_ref_t target) {
         return draft.waitsOn(from, target, camel::runtime::GraphDraft::WaitEdges::DataAndSync);
+    };
+    const auto waitsOnAnyPath = [&](gc_node_ref_t from, gc_node_ref_t target) {
+        return draft.waitsOn(from, target, camel::runtime::GraphDraft::WaitEdges::All);
     };
     // The fragments in the order they can be chained: a fragment that waits on another follows it.
     // A fragment may wait on any node of another, not only on its head, and the wait can be through
@@ -583,7 +596,7 @@ joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t 
                 }
             }
         }
-        if (waitsOn(chainTail, head)) {
+        if (waitsOnAnyPath(chainTail, head)) {
             return none;
         }
         if (head != heads[i]) {
@@ -969,6 +982,36 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
             camel::runtime::isChainStatement(draft, head)) {
             armChainHead = head;
             armChainTail = armTail;
+        }
+    }
+    // The gate the arm gives can also wait for values beside the statement before it: a call's
+    // arguments computed in the arm are pure values, and the chain is the one wait that carries
+    // order. There is no sole wait to read the chain back from, so follow the chain recorded on the
+    // statement waits: the wait with a chain predecessor is the tail of the arm's chain, and its
+    // chain leads to the head that waits for nothing. (The argument values are not chain
+    // statements, so they are never read as the chain.)
+    if (armChainHead == kInvalidNodeRef && armTail != kInvalidNodeRef && draft.alive(armTail) &&
+        draft.header(armTail)->kind == GCNodeKind::Gate && inArmRegion(armTail) &&
+        std::ranges::any_of(branchChainPreds, placeablePred)) {
+        for (gc_node_ref_t wait : draft.waitInputsOf(armTail)) {
+            if (wait == armTail || !draft.alive(wait) || !inArmRegion(wait) ||
+                !camel::runtime::isChainStatement(draft, wait)) {
+                continue;
+            }
+            gc_node_ref_t head = wait;
+            for (size_t guard = 0; guard < 4096; ++guard) {
+                const gc_node_ref_t before = draft.chainPrevOf(head);
+                if (before == kInvalidNodeRef || !draft.alive(before) || !inArmRegion(before)) {
+                    break;
+                }
+                head = before;
+            }
+            if (head != armTail && draft.header(head)->kind != GCNodeKind::Gate &&
+                camel::runtime::isChainStatement(draft, head)) {
+                armChainHead = head;
+                armChainTail = armTail;
+                break;
+            }
         }
     }
     if (armChainHead != kInvalidNodeRef) {
@@ -1895,8 +1938,7 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
             continue;
         }
         const gc_node_ref_t only[1] = {id};
-        draft.setSyncInputs(next, only);
-        camel::runtime::appendWait(transaction, id, next);
+        draft.setChainInputs(next, only);
     }
     return plan.size();
 }
@@ -2397,8 +2439,9 @@ size_t dceDraft(camel::runtime::GraphTransaction &transaction, bool valuesOnly =
                 // of being reached only by the order of the chain that passed through the
                 // statement (design principles 3.3 as amended, 9.7).
                 if (!draft.syncUsersOf(id).empty()) {
+                    bool handed = true;
                     if (h->kind == GCNodeKind::Gate && draft.soleWaitOf(id) != kInvalidNodeRef) {
-                        draft.handChainPlaceTo(id, draft.soleWaitOf(id));
+                        handed = draft.handChainPlaceTo(id, draft.soleWaitOf(id));
                     } else if (
                         h->kind == GCNodeKind::Gate &&
                         camel::runtime::waitsHoldItsLastReads(transaction, id)) {
@@ -2409,8 +2452,13 @@ size_t dceDraft(camel::runtime::GraphTransaction &transaction, bool valuesOnly =
                         const gc_node_ref_t stood =
                             camel::runtime::keepThroughValue(transaction, id, kInvalidNodeRef);
                         if (stood != kInvalidNodeRef) {
-                            draft.handChainPlaceTo(id, stood);
+                            handed = draft.handChainPlaceTo(id, stood);
                         }
+                    }
+                    // The statements that would take the place have none: the gate is the fork
+                    // that keeps the ordering from closing on itself, so it stays.
+                    if (!handed) {
+                        continue;
                     }
                 }
                 camel::runtime::replaceNode(transaction, id, kInvalidNodeRef);

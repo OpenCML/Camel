@@ -71,15 +71,13 @@ bool isBlockValue(
     const graph::GraphView &view, graph::NodeRef node,
     std::initializer_list<graph::NodeRef> bodyValues = {});
 
-/// Whether `node` occupies a place in a chain: it has a statement after it, or it is a statement
-/// that waits on the chain (a GATE is not one of those: it waits so that a value can be handed on,
-/// and is itself the chain's value). The statement after it is a chain link; a sync edge that is a
-/// wait beside the chain (`wait`: a read's wait on a write, or an inlined body's effect waiting on
-/// the statement before the call) is not followed by a statement, so a write whose only sync users
-/// are reads that wait on it is no place a chain goes on from.
+/// Whether `node` occupies a place in a chain: a statement that is followed in the chain or
+/// records a chain predecessor, or the GATE that hands a block's value on. A pure value holds no
+/// place even when a GATE waits for it: the GATE holds the place and the value is what it carries
+/// (docs/design/evaluation/evaluation.cn.md 4). The predecessor and the follower are read from the
+/// records on the nodes (model.cn.md 5.2); the sync edges are not searched for a chain link.
 bool occupiesChainPlace(
-    const graph::Graph &graph, graph::NodeRef node, const ChainCalleeOf &callee,
-    const ChainWaitOf &wait = ChainWaitOf{});
+    const graph::Graph &graph, graph::NodeRef node, const ChainCalleeOf &callee);
 
 /// Whether the declarations of `a` and `b` belong to the same block.
 bool sameSyncBlock(const graph::GraphView &view, graph::NodeRef a, graph::NodeRef b);

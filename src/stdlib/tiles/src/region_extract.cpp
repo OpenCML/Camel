@@ -152,6 +152,11 @@ std::vector<rt::gc_node_ref_t> copyLoopNodes(
         draft.setWithInputs(sourceToNode[ref], with);
         draft.setSyncInputs(sourceToNode[ref], sync);
         draft.setOrderInputs(sourceToNode[ref], order);
+        const camel::graph::NodeRef chainPrev = view.chainPrevOf(ref);
+        if (chainPrev != camel::graph::kNoNode && chainPrev < sourceToNode.size() &&
+            sourceToNode[chainPrev] != rt::kInvalidNodeRef) {
+            draft.setChainPrev(sourceToNode[ref], sourceToNode[chainPrev]);
+        }
     }
     return nodes;
 }
@@ -293,6 +298,14 @@ extractRegion(const rt::GCGraph &source, const Segment &region, rt::GraphId id, 
              .normInputs   = inputs,
              .withInputs   = captures});
         draft.setSyncInputs(result.sourceToNode[id], sync);
+        const camel::graph::NodeRef chainPrev = view.chainPrevOf(ref);
+        // Only a chain link between two region members is copied: the segment keeps waits between
+        // members, and a link to a node outside the segment is not a sync input of the copy.
+        if (chainPrev != camel::graph::kNoNode && members.contains(chainPrev) &&
+            chainPrev < result.sourceToNode.size() &&
+            result.sourceToNode[chainPrev] != rt::kInvalidNodeRef) {
+            draft.setChainPrev(result.sourceToNode[id], result.sourceToNode[chainPrev]);
+        }
         if (node->kind == rt::GCNodeKind::Loop) {
             makeLoopRegions(source, draft, result.sourceToNode, ref);
         }
