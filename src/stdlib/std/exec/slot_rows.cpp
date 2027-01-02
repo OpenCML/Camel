@@ -1948,6 +1948,52 @@ void planSlotRows(
             usesOf[keyed.bodyResultNode].push_back(
                 Use{.position = keyed.position, .install = false, .scope = roundScope});
         }
+        // A repetition's value that a repetition after it takes as its first state is a use of
+        // that value: the later repetition's entry takes it out of the slot the earlier one left
+        // it in. The later repetition's rows are written after the earlier one's, so the use is
+        // noted here, before any repetition is planned: whether a repetition's value is used
+        // decides if its rows leave it full or give it back on the exit path, and an entry not
+        // yet written would make the value look unused and give it back before the later
+        // repetition takes it. The later repetition's own rows still place the move or copy.
+        std::vector<uint8_t> loopValueTaken(nodeCount, 0);
+        for (const ExecLoop &later : plan.loops) {
+            if (later.guard || later.keyed || later.delivers || later.position >= count ||
+                later.position >= plan.topo.size() || later.stateCount == 0 ||
+                (later.collectionCount != 0 && !later.stateComponents)) {
+                continue;
+            }
+            const auto laterNorm   = graph.normInputsOf(plan.topo[later.position]);
+            const size_t laterLead = later.iterates ? 1u : 0u;
+            const size_t laterBounds =
+                later.join != ExecLoop::Join::Loop && later.intervalIterates ? 2u : 0u;
+            if (laterNorm.size() < laterLead + laterBounds + later.stateCount) {
+                continue;
+            }
+            const size_t laterBound = laterNorm.size() - laterLead - laterBounds - later.stateCount;
+            for (size_t j = 0; j < later.stateCount; ++j) {
+                const gc_node_ref_t initial =
+                    valueBehindGates(graph, laterNorm[laterLead + laterBound + j]);
+                if (initial >= nodeCount) {
+                    continue;
+                }
+                const camel::graph::NodeKind kind = graph.view().kindOf(initial);
+                if (kind == camel::graph::NodeKind::Loop || kind == camel::graph::NodeKind::Each) {
+                    loopValueTaken[initial] = 1;
+                }
+            }
+        }
+        const auto loopValueUsed = [&](gc_node_ref_t loopNode, const ExecLoop &loop) {
+            if (!usesOf[loopNode].empty() ||
+                (loopNode < loopValueTaken.size() && loopValueTaken[loopNode] != 0)) {
+                return true;
+            }
+            for (const ExecLoop &around : plan.loops) {
+                if (&around != &loop && around.bodyResultNode == loopNode) {
+                    return true;
+                }
+            }
+            return false;
+        };
         for (size_t li = 0; li < plan.loops.size(); ++li) {
             const ExecLoop &loop         = plan.loops[li];
             if (loop.guard) {
@@ -4320,7 +4366,7 @@ void planSlotRows(
                     }
                     makesAt[loop.position].push_back(
                         Row{.kind = Kind::Make, .to = slotRef(loop.stateSlot), .scope = exitScope});
-                    if (usesOf[loopNode].empty()) {
+                    if (!loopValueUsed(loopNode, loop)) {
                         settleUnusedValue(loop, loopNode, exitScope, false);
                     } else {
                         arrivesFull[loopNode] = 1;
@@ -4349,7 +4395,7 @@ void planSlotRows(
                                 .to    = slotRef(loop.stateSlot),
                                 .scope = loop.handsOutARun ? entryScope : exitScope});
                     }
-                    if (usesOf[loopNode].empty()) {
+                    if (!loopValueUsed(loopNode, loop)) {
                         settleUnusedValue(loop, loopNode, exitScope, false);
                     } else {
                         arrivesFull[loopNode] = 1;
@@ -4406,7 +4452,7 @@ void planSlotRows(
                         Row{.kind  = Kind::Make,
                             .to    = slotRef(loop.stateSlot),
                             .scope = entryScope});
-                    if (usesOf[loopNode].empty()) {
+                    if (!loopValueUsed(loopNode, loop)) {
                         settleUnusedValue(loop, loopNode, exitScope, false);
                     } else {
                         arrivesFull[loopNode] = 1;
@@ -4455,7 +4501,7 @@ void planSlotRows(
                         plan.slotRows.clear();
                         return;
                     }
-                    if (usesOf[loopNode].empty()) {
+                    if (!loopValueUsed(loopNode, loop)) {
                         settleUnusedValue(loop, loopNode, exitScope, false);
                     } else {
                         arrivesFull[loopNode] = 1;
@@ -4923,7 +4969,7 @@ void planSlotRows(
                                 holderRef(Holder::Aggregate, static_cast<uint32_t>(stateCount + c)),
                             .scope = exitScope});
                 }
-                if (usesOf[loopNode].empty()) {
+                if (!loopValueUsed(loopNode, loop)) {
                     settleUnusedValue(loop, loopNode, exitScope, true);
                 } else {
                     arrivesFull[loopNode] = 1;
@@ -5453,7 +5499,7 @@ void planSlotRows(
                                 holderRef(Holder::Aggregate, static_cast<uint32_t>(stateCount + c)),
                             .scope = exitScope});
                 }
-                if (usesOf[loopNode].empty()) {
+                if (!loopValueUsed(loopNode, loop)) {
                     settleUnusedValue(loop, loopNode, exitScope, false);
                 } else {
                     arrivesFull[loopNode] = 1;
@@ -5939,12 +5985,7 @@ void planSlotRows(
                     // by the walk below from the state slot. A value the body of a repetition
                     // around this one gives on as its state is used there: that repetition moves
                     // it out of this slot where it stands.
-                    bool valueUsed = !usesOf[loopNode].empty();
-                    for (const ExecLoop &around : plan.loops) {
-                        if (&around != &loop && around.bodyResultNode == loopNode) {
-                            valueUsed = true;
-                        }
-                    }
+                    const bool valueUsed = loopValueUsed(loopNode, loop);
                     if (!valueUsed) {
                         settleUnusedValue(loop, loopNode, exitScope, false);
                     } else {
