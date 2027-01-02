@@ -1576,3 +1576,22 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T14:36+08:00 D-0102-157：1536 缩为 ③④（①②归 1448 S2）；D-0102-156② 1530 甲乙口径
 - **1536 改**：原 ①②（vmap 带 `with` 形参；vmap 结构体/元组三结构节点）归 **1448 S2**（p6 一起写、不另做，卡面已改）；**1536 只做 ③ `reinterp<H>` 用户模块规则集、④ `split` 捕获结构体字段函数值**（grad-slow，与 p6 对先后、不写第二份）。
 - **1530（D-156②）**：甲修好后四后端按原次序打印；**乙出结果直接说"拒绝"还是"跑出错次序"；后者优先于 1519 其余各笔、单独先合**。
+
+## 2027-01-02T14:40+08:00 C-1216-1465 交回（stream）：求值读回检查器悬垂修复 + ASan 行为锁用例
+- **枝** `lane/C-1216-1465-win-exit` @ `c45b45b25b`（2 笔：`e9f174f7b9` fix + `c45b45b25b` 新 plan/用例；底 `522961cd30`；6 文件 +491/−41；range-diff 1:1 同 + 新增 1 笔）。
+- **ASan 修前**（`cb92161304` clean，2277 源，full ASan 1216 s）：`modules.tiles/placement.query` 红——`AddressSanitizer: heap-use-after-free READ of size 8`，`TypeChecker::~TypeChecker ← UserDefinedModuleFrontEnd::~ ← ProgramState::~ ← Builder::~ ← Context::~`，freed by `PendingUnits::Unit::~Unit()`（builder_cache.cpp），allocated `gct::Builder::buildSlicesCore ← Builder::sourceBodyAtRow ← evaluatedBodyOf ← const_eval::evaluateCall ← buildClosure`；两次独立起跑都红。
+- **修后**（`c45b45b25b` clean，2282 源，fp `3a07b6f674f8`，增量重编 91.3 s）：ASan 点名 `placement.query` 434.17 ms PASS、`compile.module_cache_evaluated_generic/evaluated_generic.report` 11.70 s PASS，2/2、reds 0（run `20270102_142506_28836_6iha` exit 0）；**源输入=最终尖**（522961cd30→08a196f1ff 无 src/scripts 改动；未在 08a196 上重编）；merge-tree 对 `08a196f1ff` rc0（树 `c9093a1b67`）。
+- **修法（R30）**：`runDeclarationCheck`（module_source.cpp:137）返回 `DeclarationCheck`（declaration_check.h:31；成员序 tree→candidates→checker、析构逆序 checker 先亡）；`adoptDeclarationCheck`（:161）唯一把三件装回 frontEnd 的入口；evaluation 自有集合 `PendingUnits::Unit::evaluationSets`（builder_cache.cpp:3914）、源读回检查 `evaluationCheck`（module_source.cpp:402，自带 candidates/checker、树归集合）；evaluation 不再在模块 frontEnd 上 `runDeclarationCheck`，`frontEnd->typeChecker` 只在 adopt（:370/:389/:538）换。② 旧路已去；③ 冷/暖报告逐字同、四后端报告同、无 golden 改动。净：declaration_check.h 40/0、builder.h 13/3、builder_cache.cpp 32/17、module_source.cpp 79/21、新 plan 30/0、新用例 297/0。
+- **新用例（R29；无既有期望改动）**：`compile.module_cache_evaluated_generic/evaluated_generic.report`（tier fast，build release），30 项：冷 4 后端（错误在 `lib.cml:7:5`、note `twice<bool>` at `main.cml:11:23`、cold miss 且无"read from its source"）；暖 4 后端（hit、报告与冷逐字同、verbose 有源读回行、4 次稳定、跨后端一致）。修前 ASan 16 failed（warm 4 后端 × 4）；修后 30/30。未修尖 Linux Release 预期绿（UAF 静默；本机无未修 Linux Release 构建、未测）；Windows Release 未修 `51a12b69908` 本地一次热跑 3 failed/30（nvm/jit warm hit、退出期 AV）。依据：修前 ASan 红最小复现 + 防"暖跑丢错/读回错"。
+- **空源计数**（A/B/C/D 四处 `source==nullptr` 回退）：修前/修后点名程序都 0/0/0/0；旁证 TIF enter 46/趟（全 stdlib is_array/is_map/is_set，owner=1）、D-skip 0、asan 0×4 趟 → 这四个静默回退在点名程序不走；**D-112"0→内部错"未转**（无全量计数；`#impl`/rule/native 模板可能合法 `owner==nullptr`）→ 后续项。
+- **Windows**：`51a12b69908` 安装同一 warm 程序连跑 40：7×AV（`-1073741819` 退出期）+33×exit 1（stderr 完整）；最终尖无本地 Windows 安装 → **靠 CI Windows 作业复核**；CI 现存 16 条（12 AV + 4 exit 1）退出码级、不作本卡红读数。
+- **D-86（为什么这些计划够）**：改动在共享编译前端（module_source、builder_cache、builder.h、declaration_check.h）→ 四后端都走；新 plan 四后端×冷/预热/命中/拒绝/源读回/重复/跨后端；`compile.module_cache_readback` 既有契约；`placement.query` 修前 ASan 红最小真实复现；其余 26 个 `compile.module_cache_*` 归晋级整层。
+- **自查**：树净、guards 0、doc-links 54 篇 0、AST 0、traces 2 commits 0。**进批 41 队列；1385 仍等 1491。**
+
+## 2027-01-02T14:50+08:00 D-0102-161：1465 进批 41；Windows 口径改 CI 退出崩溃数
+- **1465**：可进批 41（stream 补 `-Changed`/点名集 `[NEW]` 对 443 表 + AST 行后 seat-1 即起，至少 1465）；**Windows 以 CI 的退出崩溃数为准，落点后报修前/修后各几个**（本地 7/40 不作判据）。
+
+## 2027-01-02T14:55+08:00 开 1538（递归结构体切空间无限递归）；1531 两问裁
+- **C-1216-1538（defects，归 grad-slow 1529 后）**：`tangent_space.cpp` 的 `hasPartialTangent`/`answerOf`/`aggregateAnswer` 沿字段递归无已访集合，`{ value: int, children: Node[] }` 的 jvp 崩 SIGSEGV（r3）；修=带已访类型集合或按名拒、不加深度上限；查 `tangentSpaceOf` 等同族沿字段递归函数并列表。
+- **1531 Q1 裁**：1531 只封 jvp 两个 `holds*`（合成一处遍历+已访集合）；递归枚举例（e1/p1）作"算对或按名拒"用例；`tangentSpaceOf` 等同族只列清单、不在 1531 修；r3 → 1538。
+- **1531 Q2 裁**：批准"写后节点记录"方案（记录挂 `set_index`/`set_field` 写后节点、读只取自己节点记录、有写时创建记录失效、成员换 `liftedValueOf`、多次写各记各的；跟踪不了的写不记不取捷径、通用路崩单列既有缺陷）；先证红（3aab 基 `PassInternalError` 两例）；交回写明"非创建时捷径"。已同步报 DM。
