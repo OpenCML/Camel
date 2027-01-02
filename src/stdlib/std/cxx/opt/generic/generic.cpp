@@ -1289,13 +1289,27 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
                     // A gate that already waits for the arm's tail is where the code after the
                     // branch is written (the place handover gave it the tail): it follows the arm,
                     // and moving it behind the arm's head would put the code after the branch
-                    // beside the arm's statements instead of after them.
-                    if (armChainTail != kInvalidNodeRef &&
-                        draft.waitsDirectlyFor(user, armChainTail)) {
+                    // beside the arm's statements instead of after them. The arm's own head and
+                    // tail are the arm's code, never a gate standing beside the entry: the tail
+                    // gate can itself be where the place was handed -- it closes the arm's chain
+                    // and hands the arm's value to the branch -- and the handover wrote the
+                    // branch's predecessor onto it as a wait. Carrying that gate would cut the
+                    // chain link from the statement before it and leave what follows the branch
+                    // waiting on the arm's head instead of on its tail.
+                    if (user == armChainTail || user == armTail || user == armChainHead ||
+                        (armChainTail != kInvalidNodeRef &&
+                         draft.waitsDirectlyFor(user, armChainTail))) {
                         continue;
                     }
-                    bool inside = draft.withUsersOf(user).empty();
-                    for (gc_node_ref_t reader : draft.normUsersOf(user)) {
+                    // The gates this carries hold a value whose readers are all inside the arm; a
+                    // gate with no reader at all holds no such value. It is where a chain place
+                    // is kept (the join of an enclosing branch waits on this branch's predecessor
+                    // and leads the statement after it), and carrying it would cut that chain
+                    // link: the arm's head would follow the predecessor while the gate that leads
+                    // out of the branch waited on the arm's head instead of on its tail.
+                    const auto readers = draft.normUsersOf(user);
+                    bool inside        = !readers.empty() && draft.withUsersOf(user).empty();
+                    for (gc_node_ref_t reader : readers) {
                         inside = inside && (reader == pick || inArm(reader));
                     }
                     if (inside) {

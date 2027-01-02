@@ -1,0 +1,25 @@
+/**
+ * An effect inside the taken arm of a recursion's branch must still run in
+ * the branch's place after std::opt folds the branch. `report` prints from its
+ * own arm; `repeat_steps` calls it in the arm of its branch and drops the
+ * result; main calls the recursion. The call's place is handed on by the arm's
+ * tail gate, and the arm must be entered where the branch stood, not at the
+ * head of the arm: what runs after the branch follows the arm's tail.
+ */
+func report(i: int) => int sync {
+    return if i >= 0 then sync {
+        'report {}'->format<i>->println
+        return 0
+    } else 0
+}
+
+func repeat_steps(n: int, i: int) => int sync {
+    return if n <= 0 then 0 else sync {
+        report(i)
+        return repeat_steps(n - 1, i + 1)
+    }
+}
+
+func main() sync {
+    let r = repeat_steps(2, 0)
+}

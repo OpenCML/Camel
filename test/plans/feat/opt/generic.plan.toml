@@ -1488,3 +1488,61 @@ verify_script = """
 }
 """
 timeout_ms = 15000
+
+[[tests]]
+name = "effect_order_report_arm.plain"
+desc = "A recursion whose arm calls a printing function and drops the result prints report 0 and report 1: the arm's effect is kept without std::opt."
+case = "../../../cases/opt/generic/effect_order_report_arm.cml"
+args = ["${case}", "${run_nvm}"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_exact = "report 0\nreport 1\n"
+timeout_ms = 8000
+
+[[tests]]
+name = "effect_order_report_arm.opt"
+desc = "The same program under `std::opt` on every back end: folding the branch keeps the arm's place, so report 0 and report 1 still print before the recursion's value is used."
+case = "../../../cases/opt/generic/effect_order_report_arm.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_exact = "report 0\nreport 1\n"
+timeout_ms = 15000
+
+[[tests]]
+name = "effect_order_report_arm.macro_opt"
+desc = "The same program through `std::macro` and `std::opt` on every back end: the arm's effect still runs at the branch and in order."
+case = "../../../cases/opt/generic/effect_order_report_arm.cml"
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_exact = "report 0\nreport 1\n"
+timeout_ms = 15000
+
+[[tests]]
+name = "effect_order_report_arm_after.plain"
+desc = "A recursion binding a printing call's result to an unused name, then a statement after the call: the run prints report 0, report 1, report 2 and after, without std::opt."
+case = "../../../cases/opt/generic/effect_order_report_arm_after.cml"
+args = ["${case}", "${run_nvm}"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_exact = "report 0\nreport 1\nreport 2\nafter\n"
+timeout_ms = 8000
+
+[[tests]]
+name = "effect_order_report_arm_after.opt"
+desc = "The same program under `std::opt` on every back end: the gate leading the statement after the call keeps its chain link to the call, so after prints after report 0, report 1 and report 2."
+case = "../../../cases/opt/generic/effect_order_report_arm_after.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_exact = "report 0\nreport 1\nreport 2\nafter\n"
+timeout_ms = 15000
+
+[[tests]]
+name = "effect_order_report_arm_after.macro_opt"
+desc = "The same program through `std::macro` and `std::opt` on every back end: the statement after the call still waits for the call's last effect."
+case = "../../../cases/opt/generic/effect_order_report_arm_after.cml"
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_exact = "report 0\nreport 1\nreport 2\nafter\n"
+timeout_ms = 15000
