@@ -240,3 +240,8 @@ done = "缺边补回（`n9 twice 1→n3 visit 2`）；四后端该例多次稳�
 id = "C-1216-1584"
 do = "452 新崩 4/4：`loop_collect_copy.full_pipeline_counts.{nvm,fvm,jit,prl}` SIGSEGV（451 记录 pass、452 全崩；批 52 引入；850 枝尖 cc29851250 已 4/4 崩）。定位首红笔并修绿；四后端点名、-Changed NEW 0、R29/R30/guards/AST/traces/树净/底尖/mt。"
 done = "四后端 full_pipeline_counts 绿；首红笔与根因；点名、-Changed NEW 0、R29/R30/guards/AST/traces/树净/底尖/mt。"
+
+[[card]]
+id = "C-1216-1589"
+do = "撤 850 后 `--no-cache` 下 JIT 尾部挂起回来（52 的 850 掩蔽了它）：查清为何编出长度为 0 的指令，在产出处修；`compileAndCacheGraph` 遇它报内部错误，不许死循环；最小例四后端。"
+done = "根因在产出处修（不止 guard）；compileAndCacheGraph 对零长指令报内部错；200 轮 no-cache jit 四后端绿；最小例；点名/-Changed NEW 0/R29/R30/guards/AST/traces/树净/底尖/mt。"
