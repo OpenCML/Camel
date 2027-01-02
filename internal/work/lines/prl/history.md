@@ -442,3 +442,6 @@ test/cases/opt/generic/owner_refused.cml	owner_read	refuse:loop-deliver-state-sl
 ## 2027-01-02T13:36+08:00 D-0102-126：1510 两处尾巴落卡 1525；批 40 单条；703 秒不下结论
 - **1510 两处尾巴**（决策者读码后；**并进下一笔碰 `env_table` 的活、不单独占车道、不挡批**；卡 **C-1216-1525** 已开、交 nvm-residual）：(a) `copyEnvTableClosure` 的 `fresh` 参数无调用者传（唯一调用处 `program.cpp:371`）；传了会换图留旧环境编号、调用者拿旧程序 → 删参数与 `env_table.h` 两句注释；换图只走 `remapEnvTableGraphs`（给新编号）；(b) `ClosurePrograms::addAnchor` 同一对已有锚点而程序不同 → 内部错误、不静默返回（否则 `programs_` 悬空）。1510 做法（按"图内容版本+环境编号"认程序、不按表地址）决策者已认可。
 - **批 40 单条、1439-2 进批 41** 同意。**1510 的 703 秒暂不下"头文件是主因"结论**：同时段有 1099 目标全量构建（stream 的 ASan）；下次碰同样头文件时对照一次即可，不专门重编。
+
+## 2027-01-02T14:28+08:00 D-0102-143：开 1532（经函数值调用每次拿全局锁）→ nvm-residual 现在起（1525 两尾巴并入）
+- **C-1216-1532（prl）**：`ClosureProgramCache::find`（`program.cpp:525`）每次命中都加锁、清已释放图、查 `programs_`、查 `graphs_`、`addAnchor` 再加锁线性扫；调用处 `nodevm.cpp:1100`、`fastvm.cpp:2477`、`gotovm.cpp:1563`、`function_call.cpp:59`、`jit/module.cpp:193` 每次都问、不留答案；prl 工作线程在此排队；1510 后锁里活更多。**做**：命中路径**不加锁、不查哈希**——图版本已装 `closurePrograms()` 指针，把"环境编号→程序"做成**只读、建好后一次发布的记录**（与 `execPlanAtVersion` 同一种发布方式），**没命中才进锁**；五调用处不各自缓存；`ClosurePrograms::anchors()` 无调用者删；**1525 两处尾巴并进**。**读数**：构建机粗比——只做高阶调用的小程序（`map`、`fold` 各一），四后端各量每次调用 CPU 时间，prl 加 `-t1`/`-t4`，前后对照。**归 nvm-residual**（1494 等落点空档；枝 `lane/C-1216-1532-closure-cache` 从 `1d8e3c7a43`；先绑 1532，落点后再换 1494）。
