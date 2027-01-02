@@ -76,10 +76,28 @@ done = "四例四后端 count 模式绿、leak=0/premature=0；永久例入计�
 id = "C-1216-1574"
 do = "状态族 6 图（deliver-states/state-slots/components-use）逐类读清、每类删行；不改 graph-fuse 的 deliver 族段；判据：例外清单状态族 6 行清、SLOTS_BADSLOT=0、无新类；点名单四后端/guards/AST/traces；树净/底尖/mt；R29/30。"
 done = "状态族 6 图清、每类点名与删行证据；guard/AST/traces、树净/底尖/mt、R29/30 交回。"
-after = ["C-1216-1567"]
+after = ["C-1216-1567", "C-1216-1581", "C-1216-1582", "C-1216-1583"]
 
 [[card]]
 id = "C-1216-1575"
 do = "deliver 族 8 图（filter/value-branch/value-slots/collect-entry/install-word）逐类读清、每类删行；不改 reds-448 的状态族段；判据：例外清单 deliver 族 8 行清、SLOTS_BADSLOT=0、无新类；点名单四后端/guards/AST/traces；树净/底尖/mt；R29/30。"
 done = "deliver 族 8 图清、每类点名与删行证据；guard/AST/traces、树净/底尖/mt、R29/30 交回。"
-after = ["C-1216-1410"]
+after = ["C-1216-1410", "C-1216-1581", "C-1216-1582", "C-1216-1583"]
+
+[[card]]
+id = "C-1216-1581"
+do = "850 后默认模式热循环退回辅助函数：①行表接受的计划一律不下本地代码→无计数行循环本地下降、Word 行本地做、只计数行走辅助函数；②slotRowSegment 线性扫改二分/存下标；③RowRunner 两遍 plan.loops/两向量移建计划；PICK/JUMP 无行位置零成本跳过。O(n²) 先 perf 点名函数（L' 16000 nvm、GC 次数）再改；先报 26a9 慢多少。"
+done = "先报 26a9 慢多少；L' 1000→200k 每轮平（峰谷≤20%）、200k 跑完；probe-e5 六项、fib30、GPT 步对 71dabcb1dc 不慢 5%（四后端同窗）；数分配/扫描/行的最小用例；R29/R30/guards/AST/traces/树净/底尖/mt。"
+after = ["C-1216-850"]
+
+[[card]]
+id = "C-1216-1582"
+do = "计数模式错（D-0102-206 乙，排 1575/1574 前）：④被拒计划点名报错、不带错跑、旧说明改（applyRefEntriesAtPosition 无调用者）；⑤nvm/宏/OpenLoops/本地调用缺\"被拒才跑\"→释放路去重；⑥callGraph/applier retain 与字符串/数组/入口函数值、rewrite/fact 结果归还。推断先最小例。"
+done = "④被拒计划点名报错、旧说明改；⑤释放路去重；⑥callGraph/applier/fact 归还对；推断都有最小例；点名/guards/AST/traces/树净/底尖/mt/R29/R30。"
+after = ["C-1216-850"]
+
+[[card]]
+id = "C-1216-1583"
+do = "计数模式错：⑦分支头 nvm 无臂段退公共段→公共行跑两次，四后端同一入口；⑧尾调用各后端\"先取再扫\"收一处并改行（规格§6）；⑨normalEnd 参数不用→调试构建非空槽断言；⑩删 planRefRows/RefAction/armReleaseActions 与死入口报净行数；forkSharedHolder 两份收一份。推断先最小例。"
+done = "⑦四后端同入口；⑧尾调用一处成行；⑨调试断言；⑩旧表删+净行数、forkSharedHolder 收一份；推断有最小例；点名/guards/AST/traces/树净/底尖/mt/R29/R30。"
+after = ["C-1216-850"]
