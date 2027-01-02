@@ -1406,11 +1406,11 @@ void Builder::checkInferredResources() {
                    currentUnit()->builtBodies.end(),
                    [&](const compile_graph_ptr_t &body) { return body.get() == graph; });
     };
-    for (size_t index = 0; index < effects().resourceConflicts().size(); ++index) {
+    for (size_t index = 0; index < effects().resourceConflicts_.size(); ++index) {
         if (reportedResourceConflicts_.contains(index)) {
             continue;
         }
-        const ResourceConflict &conflict = effects().resourceConflicts()[index];
+        const ResourceConflict &conflict = effects().resourceConflicts_[index];
         DraftGraphBuilder *leftOwner     = ownerOf(conflict.left);
         DraftGraphBuilder *rightOwner    = ownerOf(conflict.right);
         if (!isHere(leftOwner) && !isHere(rightOwner)) {

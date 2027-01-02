@@ -59,6 +59,67 @@ using namespace camel::core::type;
 
 namespace camel::compile::gir {
 
+/// A `var` a loop's body writes: the state the loop carries for it (design principles 3.5).
+struct LoopCarriedState {
+    /// The value the loop starts from: the `var` as it stands where the loop is written.
+    node_handle_t start = nullptr;
+    std::string name;
+    /// The body's port for the state, once the body's region declares it.
+    node_handle_t port = nullptr;
+};
+
+/// The table a loop keeps for the `var`s its body writes, saved when the loop starts and put
+/// back when it is built: a loop written in a body of its own has its own. A record this loop
+/// wrote on an enclosing head's port is that head's next value, not this loop's -- the port
+/// outlives this loop -- so it goes back with the value the body wrote.
+class Builder::LoopStateTables {
+  public:
+    explicit LoopStateTables(Builder &self) : self_(self), outerWrites_(self.loopStateWrites_) {
+        for (const node_handle_t port : self.ssa_.portsInScope(self.nodeScope_)) {
+            enclosing_.insert(port);
+        }
+    }
+    ~LoopStateTables() {
+        for (const auto &entry : self_.loopStateWrites_) {
+            if (!enclosing_.contains(entry.first)) {
+                continue;
+            }
+            outerWrites_[entry.first] = entry.second;
+        }
+        self_.loopStateWrites_ = std::move(outerWrites_);
+    }
+    LoopStateTables(const LoopStateTables &)            = delete;
+    LoopStateTables &operator=(const LoopStateTables &) = delete;
+
+  private:
+    Builder &self_;
+    std::unordered_map<node_handle_t, node_handle_t> outerWrites_;
+    std::unordered_set<node_handle_t> enclosing_;
+};
+
+/// The one place the written form of a repetition is mapped to the way its rounds join: `each`
+/// and the bracket comprehension collect by position (or keep, when a condition tells the
+/// rounds apart).
+struct EachCombiner {
+    runtime::EachJoin join;
+};
+
+/// One part of the state a loop's struct state was split into (design principles 3.5): a leaf
+/// is a state of the loop, and an aggregate is rebuilt from its children where a round's value
+/// is one struct. `steps` are the part's indices from the state the loop declared, which is the
+/// path the graph and the diagnostics name it by; `bodyNodes`/`condNodes` are the reads of the
+/// old state this part replaces; `component` is a leaf's position among the loop's states.
+struct SplitPart {
+    Type *type = nullptr;
+    std::vector<size_t> steps;
+    std::string name;
+    bool split = false;
+    std::vector<node_handle_t> bodyNodes;
+    std::vector<node_handle_t> condNodes;
+    std::vector<SplitPart> children;
+    size_t component = 0;
+};
+
 node_handle_t
 Builder::castNodeTo(node_handle_t value, Type *target, const GCT::node_ptr_t &origin) {
     // 装入不是转换 (design principles 7.1): the step the compiler
@@ -2660,7 +2721,7 @@ void Builder::handCarriedStatesOut(
     }
 }
 
-Builder::EachCombiner Builder::eachJoinOf(const GCT::node_ptr_t &gct) {
+EachCombiner Builder::eachJoinOf(const GCT::node_ptr_t &gct) {
     // The join is the form's: an `each` says the rounds have no order among them whoever wrote it,
     // so where the repetition came from is no part of what this builder decides. A comprehension is
     // the one form whose rounds are ordered, and its join is the one `each` names: it collects its

@@ -65,6 +65,18 @@ using namespace camel::core::type;
 
 namespace camel::compile::gir {
 
+/// The two lists the resolver reads besides the argument types, taken for `target`: the
+/// constants among the arguments, and the explicit type arguments the call wrote.
+///
+/// The with-arguments' constants follow the ordinary ones because an operator's kernel reads
+/// one list (kernelArgumentsOf). Taking the explicit type arguments **empties** the record for
+/// this call node: a call states them once, so the list is consumed here and nowhere else,
+/// which is also why this is asked at the resolution and not before it.
+struct CallResolutionInputs {
+    std::vector<camel::core::type::StaticArg> statics;
+    camel::core::type::type_vec_t explicitTypes;
+};
+
 namespace {
 
 /// Whether a call of the rule that wrote `resolver` hands the argument at `index` (the `with` list
@@ -323,7 +335,7 @@ void Builder::checkReferenceWriteSource(
     }
 }
 
-Builder::CallResolutionInputs Builder::takeCallResolutionInputs(
+CallResolutionInputs Builder::takeCallResolutionInputs(
     node_handle_t target, const std::vector<Argument> &withInputs,
     const std::vector<Argument> &normInputs) {
     CallResolutionInputs inputs;
@@ -1056,7 +1068,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // last)` matches and writes the fixed items from both ends of the target's arguments
             // (rules.cn.md section 2), so there the spread may stand in the middle and the items
             // written after it are arguments of their own as well.
-            if (i + 1 != gct->size() && !buildingRuleSide()) {
+            if (i + 1 != gct->size() && !buildingRuleSide_) {
                 const GCT::node_ptr_t operand = gct->at(i)->at(0);
                 diags_->of(SemanticDiag::RestArgumentNotLast)
                     .atOrigin(operand->origin() != 0 ? operand->origin() : gct->origin())
