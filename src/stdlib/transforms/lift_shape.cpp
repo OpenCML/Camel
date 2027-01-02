@@ -192,7 +192,8 @@ namespace {
 /// both. The label names the world: a label with neither a moved prefix nor the captures bit
 /// expands the boundary form, and a label with a moved prefix or the captures bit expands the
 /// lifted form (`lift.h`).
-FunctionType *buildLiftSignature(FunctionType *function, uint32_t movingWith, bool liftedPlaces) {
+FunctionType *buildLiftSignature(
+    FunctionType *function, uint32_t movingWith, bool liftedPlaces, bool exitClosureMoves) {
     if (function == nullptr) {
         return nullptr;
     }
@@ -207,7 +208,13 @@ FunctionType *buildLiftSignature(FunctionType *function, uint32_t movingWith, bo
     // `(result, Tangent<result>)` exactly as before, and a result that holds a function lifts by
     // component -- the function member to its own lifted self, through this same function one level
     // down. Nothing here names a type: the law does.
-    Type *lifted = liftedShapeOf(function->exitType()).type;
+    bool exitIsFunction =
+        function->exitType() != nullptr && function->exitType()->code() == TypeCode::Function;
+    Type *lifted =
+        exitIsFunction && exitClosureMoves &&
+                tt::as_ptr<FunctionType>(function->exitType())->normTypesCount() == 0
+            ? liftSignature(tt::as_ptr<FunctionType>(function->exitType()), kMovingCaptures)
+            : liftedShapeOf(function->exitType()).type;
     if (lifted == nullptr) {
         return nullptr;
     }
@@ -248,9 +255,8 @@ FunctionType *buildLiftSignature(FunctionType *function, uint32_t movingWith, bo
         // `liftedParametersOf` and `valuePortsOf` read the shape back with.
         params.emplace_back(liftTangentOf(type), false);
     }
-    const bool answersLiftedFunction = function->exitType() != nullptr &&
-                                       function->exitType()->code() == TypeCode::Function &&
-                                       liftedShapeOf(function->exitType()).type != nullptr;
+    const bool answersLiftedFunction =
+        exitIsFunction && (exitClosureMoves || liftedShapeOf(function->exitType()).type != nullptr);
     if (params.empty() && (movingWith & kMovingCaptures) == 0 && !answersLiftedFunction) {
         // A function of no parameter and no moving capture has nothing to differentiate and is
         // refused here. Two exceptions keep a forward transform of their own: a closure whose
@@ -322,12 +328,12 @@ FunctionType *buildLiftSignature(FunctionType *function, uint32_t movingWith, bo
 }
 } // namespace
 
-FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
-    return buildLiftSignature(function, movingWith, true);
+FunctionType *liftSignature(FunctionType *function, uint32_t movingWith, bool exitClosureMoves) {
+    return buildLiftSignature(function, movingWith, true, exitClosureMoves);
 }
 
 FunctionType *jvpBoundarySignature(FunctionType *function) {
-    return buildLiftSignature(function, 0, false);
+    return buildLiftSignature(function, 0, false, false);
 }
 
 /// Whether `jvp(f)`'s boundary answer has a function argument it must lift into the lifted code's
