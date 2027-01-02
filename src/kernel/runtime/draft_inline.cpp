@@ -3939,8 +3939,7 @@ DraftInlineResult inlineCallableInDraft(
                 continue;
             }
             if (draft.header(bodyHead)->kind == GCNodeKind::Gate) {
-                const std::span<const gc_node_ref_t> before = draft.syncInputsOf(bodyHead);
-                std::vector<gc_node_ref_t> waits(before.begin(), before.end());
+                std::vector<gc_node_ref_t> waits = draft.waitInputsOf(bodyHead);
                 if (std::ranges::find(waits, pred) == waits.end()) {
                     waits.push_back(pred);
                     draft.setSyncInputs(bodyHead, waits);

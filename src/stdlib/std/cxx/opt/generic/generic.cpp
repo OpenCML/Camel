@@ -993,7 +993,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
     if (armChainHead == kInvalidNodeRef && armTail != kInvalidNodeRef && draft.alive(armTail) &&
         draft.header(armTail)->kind == GCNodeKind::Gate && inArmRegion(armTail) &&
         std::ranges::any_of(branchChainPreds, placeablePred)) {
-        for (gc_node_ref_t wait : draft.syncInputsOf(armTail)) {
+        for (gc_node_ref_t wait : draft.waitInputsOf(armTail)) {
             if (wait == armTail || !draft.alive(wait) || !inArmRegion(wait) ||
                 !camel::runtime::isChainStatement(draft, wait)) {
                 continue;
