@@ -31,12 +31,14 @@
 - **类型都写在库里**（原则 7.6）：`Tangent<T>` 用 `match type` 按上表写成；函数类型用 `ParamsOf`、`WithOf`、`ResultOf` 拆开，用包展开拼回：
 
 ```camel
-type Lift<F>             = <...WithOf<F>>(...ParamsOf<F>, ...Tangent<ParamsOf<F>>) => (ResultOf<F>, Tangent<ResultOf<F>>)
-type Pullback<F>         = (ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>)
-type Vjp<F>              = <...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Pullback<F>)
-type Gradient<F>         = <...WithOf<F>>(...ParamsOf<F>) => Tangent<FirstOf<WithOf<F>>>
-type ValueAndGradient<F> = <...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Tangent<FirstOf<WithOf<F>>>)
+type Lift<F>             = <...WithOf<F>>(...ParamsOf<F>, ...Tangent<ParamsOf<F>>) => (ResultOf<F>, Tangent<ResultOf<F>>) uses F
+type Pullback<F>         = (ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>) pure
+type Vjp<F>              = <...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Pullback<F>) uses F
+type Gradient<F>         = <...WithOf<F>>(...ParamsOf<F>) => Tangent<FirstOf<WithOf<F>>> uses F
+type ValueAndGradient<F> = <...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Tangent<FirstOf<WithOf<F>>>) uses F
 ```
+
+- **资源写在这些类型里**：变换本身只构造函数，是 `pure`；变换出来的函数要运行 `f`，所以写 `uses F`，资源就是 `f` 的资源（[参考：求值](../../reference/evaluation.cn.md) 第 6.6 节）。反向函数不重跑 `f`，写 `pure`。检查器按普通的类型代入得到结果函数的资源，不为某个变换另立规则。
 
 这些都是类型别名（原则 7.2）：`Lift<F>` 不是类型系统的新构造，图上也不需要"由谁提升而来"的记录（skeleton 第 1 节）。
 
