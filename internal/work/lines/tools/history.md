@@ -583,7 +583,7 @@
 ## 2027-01-02T02:46+08:00 1447 交回（tools-cleanup）；1449（P193）清单已出、批 1–3 默认开删
 - **1447 交回**：枝 `lane/C-1216-1447-audit-seven` @ `64eadecbf5`（4 笔：4134c52340 修七项、98525251f5 AST、ad7f048278 ② 四后端、64eadecbf5 重录 vjp.cml AST 行）；27 文件 +495/−73，src 17 文件 +307/−70（净 +237）；树净未推。`-Changed -ChangedBase 4c4117b6f9 -Backends all` run `20270102_022405_47656_40f1`：total 10849 / pass 10790 / fail 9（全 436 红表旧红）/ NEW 0 对 436；第一次 run 唯一 NEW 是 `frontend.ast_record_changed`（vjp.cml 录值过期）→ 只重录该行，第二次 ast-hashes exit 0。新例四后端读数、口径（③ 无红绿/④⑤ 无红例）、⑦ 缓存 grep 两行、红读数在旧底 09f30dd498 的 WIP 树（rebase 后未重测红）、guards 0/traces 0/doc-links 0、merge-tree vs 2eff `1e2a2ecb` rc=0、R29 无既有期望改动、R30 残余、日志在 `D:\Temp\lane-tools-clean\`。进批二十六。
 - **1449（P193）清单**：`D:\Temp\lane-tools-clean\list-C-1216-1449.md`（263 行）：全跟踪文本扫得 390 个"只有定义/无调用"，排除 33、待核 4 → 353 函数 + 5 个 JS/测试辅助。批 1 `.cpp` 私有死 helper 6（~89 行）；批 2 头文件未用 inline/访问器 53（~213 行）；批 3 声明+定义 0 调用 112（~776 行，含 3.1 15 个未进注册表的旧算子实现）；批 4 JIT 未用指令 helper：x64_encoder.h 148 + mir_builder.h 34（1274 行）；批 5 JS/测试辅助 5。另"参数"、"死分支/空桩/待核"只报未删。**默认**：开删批 1–3（各一笔提交、各带 build/点名/guards/AST/traces 与 src 净行数）；批 4/5/参数/待核等 DM 裁。已报 DM。## 2027-01-02T06:20+08:00 D-0102-50：C-1216-1484 建卡；misc 槽新建被 16 人上限拒，默认 lane-tools-cleanup 接（1476→437 验证→1484→1483）
-- 见 release/history 06:20 节。	ools 线 pause 待决策者是否解除（构建机留存 1h 8→26 GB、可用 73→52 GB）。
+- 见 release/history 06:20 节。tools 线 pause 待决策者是否解除（构建机留存 1h 8→26 GB、可用 73→52 GB）。
 
 ## 2027-01-02T06:20+08:00 D-0102-50：C-1216-1484 建卡（构建机留存）；misc 槽新建被 16 人上限拒，默认 lane-tools-cleanup 接（1476→437 验证→1484→1483）
 - 1484 do：①经 camel-remote 列构建机留存每份安装属哪个尖/哪张卡/谁在用，按四条规矩清旧（同枝旧份、已合/已关枝且无进程/会话在读；留 develop 437、批二十八在用、各车道当前尖；拿不准只列不删）②查一小时 8→26 GB 原因、指出留存脚本哪步没清旧（脚本只读、决策者改）；hostname 只写 ssh 别名、只报总量；.tmp 71 项不动。tools next 置顶 1484。
@@ -620,14 +620,14 @@
 - **1513 不跑整趟快层**：用**点名计划和子集**定位写者，整层留给晋级（规则 27）。guard 按卡：跑测工具收尾扫安装目录 `__cmc__`、报改动文件名并判红（先空跑再拦截）。
 
 ## 2027-01-02T15:48+08:00 D-0102-183：1513 收一收——留两处缓存根（~50 行），删约 700 行多余检查（开 1553，tools-cleanup 1527 后快车道）
-- **真正的修法**：ackend-differential.mjs、cml-sweep.mjs 两处**给每个程序自己的缓存根**（约 50 行），留着。
+- **真正的修法**：backend-differential.mjs、cml-sweep.mjs 两处**给每个程序自己的缓存根**（约 50 行），留着。
 - **删**（约 700 行，不换别的检查）：install-cache-guard.mjs、它的两份自测、计划、un-tests.mjs 里前后各读一遍安装目录的那段、docs/test-plans.md 的说明。
 - **理由**：缓存键已含源码、导入、格式与编译器指纹，旁边多写一份是对的内容；当初写坏那次是编译器缺陷、已修；已知写入者改掉就够，不值得每次运行多读两遍并养一份检查。
 - **往后工具类交回前先问一句**：改接口或改调用处能不能解决；能就不加检查。
 - 落地：**C-1216-1553（tools，after 1527）**，tools-cleanup 做完 1527 顺手交，**走快车道**。
 ## 2027-01-02T16:51+08:00 关卡 C-1216-1513（476ae83404）：1513 已落（476ae83404）；余下删旧路（install-cache-guard 等）归 1553
 
-## 2027-01-02T16:51+08:00 1513 关（476ae83404）；余下删旧路归 1553；合并枝清理 31 条、主检出快进 develop=2657281e8
-- **1513 关**：已落 476ae83404；余下按 1513 收一收（删 install-cache-guard.mjs 及两自测/计划/un-tests.mjs 前后读、docs/test-plans.md 说明；留 ackend-differential.mjs/cml-sweep.mjs 每程序缓存根）→ **1553**（tools；tools-cleanup 1527 交回后接，绑 dev/C-1216-1553）。
-- **清理**：origin/develop=2657281e8 后，主检出 D:\Projects\Camel 干净停在 develop → merge --ff-only 到 2657281e8（3aab→f265）；删已合入 develop 且无工作树占用的本地枝 31 条（23 条首次 + 8 条随快进后再删）；剩余"已合进 develop 却未删"= 0。工作树占用中的枝不动。
+## 2027-01-02T16:51+08:00 1513 关（476ae83404）；余下删旧路归 1553；合并枝清理 31 条、主检出快进 develop=f2657281e8
+- **1513 关**：已落 476ae83404；余下按 1513 收一收（删 install-cache-guard.mjs 及两自测/计划/run-tests.mjs 前后读、docs/test-plans.md 说明；留 backend-differential.mjs/cml-sweep.mjs 每程序缓存根）→ **1553**（tools；tools-cleanup 1527 交回后接，绑 dev/C-1216-1553）。
+- **清理**：origin/develop=f2657281e8 后，主检出 D:\Projects\Camel 干净停在 develop → merge --ff-only 到 f2657281e8（3aab→f265）；删已合入 develop 且无工作树占用的本地枝 31 条（23 条首次 + 8 条随快进后再删）；剩余"已合进 develop 却未删"= 0。工作树占用中的枝不动。
 - **tools 常驻线**：tools-cleanup 在 1527（defects）收尾（换底、绿跑、-Changed -Backends all、交回），交回即接 1553；期间 tools 线 0/1 是已知的跨线占用。
