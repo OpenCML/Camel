@@ -478,3 +478,6 @@
 ## 2027-01-02T11:56+08:00 1478 交回并落批 34（`3cc69cd813`）
 - **1478（stream）**：枝 `lane/C-1216-1478-refusal-order` @ `cd8336403c`（父 `ca6829b5db`，21 文件 +773/−568，树净）；R29/R30 `20270102_112939_44296_oyh6` 564=561/0/3 四后端、ast 6896/0、doc-links 0、traces 0、binary sha `2843e0c2da20`；`-Changed -Backends all` `20270102_113231_46476_m1nj` 6984=6967/2/15，`[NEW] 0`（2 红皆 440 表：transforms.transpose_loop_condition_reads_state、modules.tiles.gpu_scope.placement_without_a_device；6 条 prl 超时随 1485 倒回全绿）；merge-tree `88f6fe0790` rc0；D-86 行在。
 - **批 34 落 `3cc69cd813`**（11:51，p2 `d28d7ef79e50`=1478 的合并）；卡 1478 关。
+
+## 2027-01-02T12:16+08:00 1518 开卡（1478 回顾小改）
+- **1518**（language，D-0102-106 三，stream 接、1465 之后）：holdsPlacement 对每个函数都走函数体、嵌套会重走——树上 where 与 case func 两张旁表都空时直接不走（多数程序零成本）；随规则引擎区域匹配下一段带上（单独一笔即可）。

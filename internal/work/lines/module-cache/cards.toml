@@ -37,12 +37,6 @@ done = "读回与待读行分相读数；prelude/types 走源或行走事实二�
 after = ["C-1216-1231"]
 
 [[card]]
-id = "C-1216-1493"
-do = "1483 第二笔（D-0102-72）：命中只解析一次——结果先放手里、全读通再一次提交给程序，读不通丢掉走源码；规则形状进 Context 与缓存记录；删 fileRuleHeads 与试读函数；切片起止由写缓存时从语法树记准，不在读回时猜。"
-done = "命中一次解析、无试读/无 fileRuleHeads；写缓存记准切片起止；冷/热两进程结果同；热加载同窗配对不慢 >2%、命中单位数；点名四后端；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-after = ["C-1216-1483"]
-
-[[card]]
 id = "C-1216-1495"
 do = "profile 构建假红在打印处改：prl_sched.cpp:745 reportJoinWait 改成只 gc_stats=1 才打（同 [prl] threads）；prl_timing.py 读它的路径没有 gc_stats 就补；test-plans.md:473 与 prl_sched.h:510 说明跟改。"
 done = "profile 默认无 [prl-join] 行、gc_stats=1 时有；prl_timing 照常读；rules_actions/graph_function 点名 profile 绿；Release 不变；R29/30；树净/merge-tree。"
