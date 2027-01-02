@@ -3159,6 +3159,7 @@ ba2d36782ae5fb7f ok test/cases/compile/transforms/vmap_each_round_tuple.cml
 d6ab12138438a889 ok test/cases/compile/transforms/vmap_loop_to_each_collect.cml
 c96576c4d34f572d ok test/cases/compile/transforms/vmap_loop_to_each_keep.cml
 d789aab07a4307e1 ok test/cases/compile/transforms/vmap_loop_to_each_pair.cml
+46105246fd534347 ok test/cases/compile/transforms/vmap_loop_to_each_write_after.cml
 25b8fba918c621b1 ok test/cases/compile/transforms/vmap_loop_to_each_zero.cml
 903eb99b1c8c3f29 ok test/cases/compile/transforms/vmap_matmul.cml
 0c72ad31074fdeec ok test/cases/compile/transforms/vmap_n2_batch_vs_loop.cml
@@ -6112,6 +6113,7 @@ aea1e0495c2b92a2 ok test/cases/opt/cxx_isolation/inline_closure.cml
 95e3e6e0d8046b6a ok test/cases/opt/defun/closure_dispatch.cml
 c6b9ddd401bb8791 ok test/cases/opt/defun/effect_place_after_inline.cml
 ec55f101023f9e5c ok test/cases/opt/defun/effect_place_after_inline_plain.cml
+98605001469ce788 ok test/cases/opt/defun/effect_place_around_call.cml
 52b363650f3298b0 ok test/cases/opt/defun/effects.cml
 9b7a22d5f34056f0 ok test/cases/opt/defun/family_shape.cml
 8f31e3ed9dbe49ea ok test/cases/opt/defun/fold_and_dispatch.cml
