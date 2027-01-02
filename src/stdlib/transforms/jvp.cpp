@@ -8169,15 +8169,27 @@ std::optional<bool> JvpLift::liftOper(
     // `jvp∘jvp` reading), so the copy is typed by the same law as every other answer
     // (`liftedShapeOf`) and recorded as the value's lifted self: a call through it is a call of
     // the lifted closure, not of the function the source named.
+    //
+    // The generic index read is the exception. An array's slots stay the source-shaped elements
+    // (`liftFill`; the recorded write/read shortcut covers only a constant index into a fill the
+    // body wrote, and a dynamic index or an unrecorded write takes no shortcut), so a generic
+    // `index_arr` answers the source closure, not its lifted self. Typing it at the lifted
+    // signature and handing it the lifted arguments is the `Runtime indirect call norm-arity
+    // mismatch` that makes the call fail. Keep the
+    // answer at the source type and leave `valueOf` empty; a caller or a fill lifts it where it is
+    // used (`liftedValueOf` writes the run-time `jvp(v)`, as it does for a parameter).
     const bool answersFunction = node->dataType() != nullptr &&
                                  node->dataType()->code() == camel::core::type::TypeCode::Function;
     const LiftedShape functionAnswer =
         answersFunction ? liftedShapeOf(const_cast<Type *>(node->dataType())) : LiftedShape{};
+    const bool sourceArrayAnswer = answersFunction && body->uri() == camel::core::uri::IndexArr;
+    const bool liftedFunctionAnswer =
+        answersFunction && functionAnswer.type != nullptr && !sourceArrayAnswer;
     const gc_node_ref_t made = transaction.edit().addOperNode(
-        answersFunction && functionAnswer.type != nullptr ? functionAnswer.type : node->dataType(),
+        liftedFunctionAnswer ? functionAnswer.type : node->dataType(),
         nullptr,
         body->uri());
-    if (answersFunction && functionAnswer.type != nullptr) {
+    if (liftedFunctionAnswer) {
         // The operator answers a function value: the copy is that function's lifted self, made by
         // this lift (the answer `jvp(v)` of the lifted body is the lift of `v`).
         liftedSelves.insert(made);
@@ -8205,6 +8217,25 @@ std::optional<bool> JvpLift::liftOper(
     ++copiedKinds;
     if (!complete) {
         return std::nullopt;
+    }
+    // A struct fill carries the member's lifted self in the field, and a recorded write stores
+    // the same lifted self (`liftFill`, `recordWrittenAggregate`). A `set_field`
+    // whose base is not a fill the body wrote has no record, so the generic copy itself stores the
+    // lifted member; a reader of that written node then sees a closure the lifted call can fill.
+    // An array's slots stay the source-shaped elements, so `set_index` keeps the written value as
+    // it is and the index read lifts it where it is read (`sourceArrayAnswer` above).
+    if (body->oper == camel::core::oper::SetField && originals.size() >= 3 && inputs.size() >= 3 &&
+        originals[2] < function.nodeCount()) {
+        const rt::GCNode *const written = nodeOf(function, originals[2]);
+        Type *const writtenType =
+            written != nullptr ? const_cast<Type *>(written->dataType()) : nullptr;
+        if (writtenType != nullptr &&
+            writtenType->code() == camel::core::type::TypeCode::Function) {
+            const gc_node_ref_t lifted = liftedValueOf(originals[2], writtenType);
+            if (lifted != rt::kInvalidNodeRef) {
+                inputs[2] = lifted;
+            }
+        }
     }
     if (!inputs.empty()) {
         transaction.edit().setNormInputs(made, inputs);
@@ -8283,7 +8314,7 @@ std::optional<bool> JvpLift::liftOper(
         // worth a node). Whether a value has a tangent at all is `tangentSpaceOf`'s
         // answer, not a comparison with `float`: an array of floats is its own tangent
         // space, and it is walked like a float -- by the rule filed under its operator.
-        if (answersFunction && functionAnswer.type != nullptr) {
+        if (liftedFunctionAnswer) {
             valueOf[ref] = made;
         }
         recordWrittenAggregate(ref, *body, originals, inputs);

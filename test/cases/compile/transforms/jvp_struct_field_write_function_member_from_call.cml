@@ -1,0 +1,32 @@
+// A function value written into a struct field whose base is not a fill the body wrote:
+// `var b = make(); b.f = g4; b.f(x)`. `make` answers a `Box` the body did not build with a fill,
+// so the write's node has no record (`recordWrittenAggregate`) and the field read takes no
+// shortcut. The write and the read must still agree on the lifted closure of `g4`:
+// `g4(3) = 12` with tangent 4.
+import { jvp } from transforms
+
+func g2(x: float) => float {
+    return x * 2.0
+}
+
+func g4(x: float) => float {
+    return x * 4.0
+}
+
+type Box = { f: (x: float) => float, g: (x: float) => float }
+
+func make() => Box {
+    return { f: g2, g: g2 }
+}
+
+func f(x: float) => float {
+    var b = make()
+    b.f = g4
+    return b.f(x)
+}
+
+func main() sync {
+    let (value, tangent) = jvp(f)(3.0, 1.0)
+    println(value)
+    println(tangent)
+}
