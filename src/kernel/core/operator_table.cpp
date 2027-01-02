@@ -10,10 +10,10 @@
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator.h"
 #include "camel/core/operator_names.h"
+#include "camel/core/operator_record.h"
 #include "camel/core/resource_semantics.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/typevar.h"
-#include "camel/ops/operator_record.h"
 
 #include "camel/utils/assert.h"
 

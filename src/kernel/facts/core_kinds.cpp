@@ -16,21 +16,21 @@
  * answers are thin shells over it, so the facts and the guard (an object constant counts only when
  * every user of it recomputes) have one body.
  *
- * The value, its text form and its readers stay where they are (`camel/runtime/core_facts.h`):
+ * The value types and their text forms are the facts layer's (`camel/facts/core_value_types.h`):
  * `TensorShape` is the kind's payload in both registries, and a second copy of it would be a second
- * truth about what a shape is. That header is a dependency of a moved kind, not of the framework --
- * a kind that returns this value is the reason for it, and the kinds still living in
- * `src/kernel/runtime/core_facts.cpp` are the reason it is still there.
+ * truth about what a shape is. The type-driven functions (`shapeOfType` and the coders) keep their
+ * bodies in the runtime beside the kinds still living in `src/kernel/runtime/core_facts.cpp`; the
+ * view's instance readers are `camel/facts/operator_instances.h`.
  */
 
 #include "camel/facts/core_kinds.h"
 #include "camel/core/resource_semantics.h"
+#include "camel/facts/core_value_types.h"
+#include "camel/facts/operator_instances.h"
 #include "camel/facts/registration.h"
 
 #include "camel/core/rtdata/base.h"
 #include "camel/graph/graph_view.h"
-#include "camel/runtime/core_facts.h"
-#include "camel/runtime/operator_instance.h"
 
 #include <algorithm>
 #include <charconv>
@@ -184,7 +184,8 @@ CAMEL_FACT_KIND(
         .anchorsIn = {},
         // The portable text form: the one the runtime kind stated, now stated here, because a
         // fact's text must not depend on the registry that wrote it. The functions are the value's
-        // (`camel/runtime/core_facts.h`), not the registration's -- one spelling, one registration.
+        // (`camel/facts/core_value_types.h`), not the registration's -- one spelling, one
+        // registration.
         .encode =
             [](const TensorShape &shape) {
                 return std::optional<std::string>(camel::runtime::fact::encodeShape(shape));

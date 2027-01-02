@@ -3,7 +3,7 @@
 
 #include "mir.h"
 
-#include "camel/profile/build_mode.h"
+#include "camel/core/build_mode.h"
 
 #include <iomanip>
 #include <sstream>

@@ -4,7 +4,7 @@
 /*
  * The price formulas of the tensor operators.
  *
- * An operator's price is one item of its record (camel/ops/operator_record.h): a constant or a
+ * An operator's price is one item of its record (camel/core/operator_record.h): a constant or a
  * formula over the types of the call's ordinary operands and its result. These functions are the
  * formulas the tensor definitions state beside their inference and kernels; OpRegistry::add
  * writes each into the operator's record through the same C++ entrance the core's scalar prices
@@ -19,7 +19,7 @@
 
 #pragma once
 
-#include "camel/ops/operator_record.h"
+#include "camel/core/operator_record.h"
 
 namespace camel::tensor::ops {
 

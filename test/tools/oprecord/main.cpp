@@ -25,7 +25,7 @@
 
 #include "camel/core/operator_semantics.h"
 #include "camel/init.h"
-#include "camel/ops/operator_record.h"
+#include "camel/core/operator_record.h"
 
 #include <exception>
 #include <iostream>

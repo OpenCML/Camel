@@ -16,6 +16,7 @@
 
 #include "build_stamp.h"
 #include "cache_options.h"
+#include "camel/core/build_mode.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/collection.h"
@@ -26,7 +27,6 @@
 #include "camel/execute/pass.h"
 #include "camel/execute/pass/base.h"
 #include "camel/execute/pass/params.h"
-#include "camel/profile/build_mode.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_manager.h"
 #include "camel/utils/log.h"

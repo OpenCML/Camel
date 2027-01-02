@@ -28,7 +28,7 @@
  * final state: the reverse pass seeds a loop's state at the run's last round, where `last` and
  * `last_or` put the cotangent and the round count puts none. A `First` reader is a terminal reader
  * (its answer is one round, not the rounds whole) but that round is the first, which a seed at the
- * last round does not read, so it is left out (`loopDeliveredSequenceAsksLastOrCount`). A delivered
+ * last round does not read, so it is left out. A delivered
  * sequence nobody reads carries nothing, so it is in for that pass and not for the JVP lift, which
  * needs a reader to hang the terminal value on.
  */
@@ -151,20 +151,6 @@ inline bool readsSequenceTerminallyWith(
            camel::core::SequenceUse::None;
 }
 
-inline bool readsSequenceTerminally(
-    const GCGraph &graph, const Program *program, const SequenceFactReader &facts,
-    gc_node_ref_t ref, gc_node_ref_t value) {
-    return readsSequenceTerminallyWith(
-        graph,
-        [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
-            return program != nullptr ? program->calleeOf(program->enclosingTable(at), at, node)
-                                      : nullptr;
-        },
-        facts,
-        ref,
-        value);
-}
-
 /// A set of sequence questions: one bit per `SequenceUse`, as `1 << use`. A pass that needs a
 /// reader to carry the sequence asks for every question (`kEverySequenceQuestion`); one that
 /// carries the final state asks for the questions whose answer the final state can give
@@ -284,21 +270,6 @@ inline bool usesOfSequenceAreTerminalWith(
                sawReader,
                depth) &&
            sawReader;
-}
-
-inline bool usesOfSequenceAreTerminal(
-    const GCGraph &graph, const Program *program, const SequenceFactReader &facts,
-    gc_node_ref_t value, bool &sawReader, unsigned depth) {
-    return usesOfSequenceAreTerminalWith(
-        graph,
-        [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
-            return program != nullptr ? program->calleeOf(program->enclosingTable(at), at, node)
-                                      : nullptr;
-        },
-        facts,
-        value,
-        sawReader,
-        depth);
 }
 
 /// Whether the loop `ref` is one whose delivered sequence is read only by terminal readers asking
@@ -440,24 +411,11 @@ inline bool loopDeliveredSequenceAsksLastOrCountWith(
         false);
 }
 
-inline bool loopDeliveredSequenceAsksLastOrCount(
-    const GCGraph &graph, const Program *program, const SequenceFactReader &facts,
-    gc_node_ref_t ref) {
-    return loopDeliveredSequenceAsksLastOrCountWith(
-        graph,
-        [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
-            return program != nullptr ? program->calleeOf(program->enclosingTable(at), at, node)
-                                      : nullptr;
-        },
-        facts,
-        ref);
-}
-
 /// Whether any reader of the loop `ref`'s delivered sequence reads its last round (`last`,
 /// `last_or`): the question a pass that seeds a state from the run's last round asks before it
-/// takes the last round's cotangent. The other readers' questions are the caller's own
-/// (`loopDeliveredSequenceAsksLastOrCount`): a count reader answers from the round count and
-/// places no cotangent on the rounds, and a sequence nobody reads has none either, so neither
+/// takes the last round's cotangent. The other readers' questions are the caller's own: a count
+/// reader answers from the round count and places no cotangent on the rounds, and a sequence
+/// nobody reads has none either, so neither
 /// gives the seed a last round to read -- taking one anyway would read the last element of a run
 /// of no rounds, and fault for a gradient nobody asked for. The answer is whether a reader asks
 /// a last-round question; a reader that asks something else still answers none.
@@ -474,19 +432,6 @@ inline bool loopDeliveredSequenceIsReadAtLastWith(
         false,
         &asked);
     return terminal && (asked & kLastRoundQuestions) != 0;
-}
-
-inline bool loopDeliveredSequenceIsReadAtLast(
-    const GCGraph &graph, const Program *program, const SequenceFactReader &facts,
-    gc_node_ref_t ref) {
-    return loopDeliveredSequenceIsReadAtLastWith(
-        graph,
-        [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
-            return program != nullptr ? program->calleeOf(program->enclosingTable(at), at, node)
-                                      : nullptr;
-        },
-        facts,
-        ref);
 }
 
 /// Whether `ref` is a stream value that comes from a loop whose delivered sequence is terminal

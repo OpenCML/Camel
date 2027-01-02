@@ -29,12 +29,6 @@ inline constexpr int kReservedRegScratch = 7;
  */
 struct AllocationResult {
     std::vector<int> slotToReg; // data_idx_t range; negative indices are not allocated.
-    int maxSlot() const { return static_cast<int>(slotToReg.size()) - 1; }
-    int regForSlot(int slot) const {
-        if (slot < 0 || slot >= static_cast<int>(slotToReg.size()))
-            return kSpilled;
-        return slotToReg[static_cast<size_t>(slot)];
-    }
 };
 
 /**

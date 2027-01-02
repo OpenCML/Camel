@@ -634,33 +634,6 @@ class Frame : public rtdata::Object {
         return removed;
     }
 
-    /// Takes `position` out of the loop-owned table and answers the object whose base the loop
-    /// should give back. When another loop still names the same object, that loop keeps the one
-    /// base and this answers null, so a shared state is not given back by the first loop that
-    /// changes. The state is found by position because a delivering loop's round has already
-    /// written its result into the slot the state lived in.
-    rtdata::Object *takeLoopOwnedBaseAt(uint32_t position) noexcept {
-        if (loopOwnedCapacity() == 0) {
-            return nullptr;
-        }
-        uint32_t &count = *loopOwnedCountBase();
-        for (uint32_t i = 0; i < count; ++i) {
-            if (loopOwnedPositionsBase()[i] == position) {
-                rtdata::Object *object      = loopOwnedBasesBase()[i];
-                loopOwnedBasesBase()[i]     = loopOwnedBasesBase()[count - 1];
-                loopOwnedPositionsBase()[i] = loopOwnedPositionsBase()[count - 1];
-                --count;
-                for (uint32_t j = 0; j < count; ++j) {
-                    if (loopOwnedBasesBase()[j] == object) {
-                        return nullptr;
-                    }
-                }
-                return object;
-            }
-        }
-        return nullptr;
-    }
-
     /// Copies the ownership marks with the frame's slots when a suspended walk adopts it.
     void copyFrameOwnershipFrom(const Frame &source) {
         if (layout_ == nullptr) {

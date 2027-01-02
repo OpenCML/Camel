@@ -154,11 +154,6 @@ struct RefusalReading {
         rule = value;
         return *this;
     }
-    /// The callee the refusal names (`callee=mk`).
-    RefusalReading &atCallee(std::string_view value) {
-        callee = value;
-        return *this;
-    }
     /// The construct the cut does not copy (`construct=a port`).
     RefusalReading &atConstruct(std::string_view value) {
         construct = value;

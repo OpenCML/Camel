@@ -21,7 +21,7 @@
  * term is read at the node instead of at its enclosing graph.
  *
  * Where each term is read: the first three from the operator record of the node's operator
- * (`camel/ops/operator_record.h`: `pure` is the empty `uses` clause, `external` is the reach it
+ * (`camel/core/operator_record.h`: `pure` is the empty `uses` clause, `external` is the reach it
  * states, `panic` is the fault fact), and from the graph the node runs when it runs one of this
  * graph's own regions (a branch's arms, a loop's regions); the termination term from the node's
  * own form (`camel/core/loop_kind.h`) and, for a loop, from its iteration space and the fault a

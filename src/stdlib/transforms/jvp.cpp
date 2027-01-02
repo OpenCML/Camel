@@ -32,7 +32,6 @@
 #include "tail_loop.h"
 #include "transpose_operator.h"
 
-#include "camel/compile/gir/rule_templates.h"
 #include "camel/core/derivative.h"
 #include "camel/core/forward.h"
 #include "camel/core/mm.h"

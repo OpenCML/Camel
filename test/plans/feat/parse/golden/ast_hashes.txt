@@ -687,7 +687,7 @@ b2e928b15bc1a229 ok src/stdlib/rules.cml
 6d1c767615a06425 ok src/stdlib/sim.cml
 52d1d666d9d997ed ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-f27f6aee010bad88 ok src/stdlib/std.cml
+3948f5b3c273a24a ok src/stdlib/std.cml
 6faf0319129bd1c9 ok src/stdlib/str.cml
 ca0b73c0f6d68e0b ok src/stdlib/tensor.cml
 32b68851fe6a22f9 ok src/stdlib/tensor_definitions.cml

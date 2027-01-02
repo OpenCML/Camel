@@ -10,7 +10,7 @@
  * CAMEL_HOME / CAMEL_PACKAGES / the directories the caller names, and one call is
  *
  *   Definitions::hostFunction(module, function, argumentTypes) -> the function's graph, built once
- *   NodeVMSchedPass::callGraph(program, graph, args)          -> the value, on the node VM
+ *   NodeVMRunner::callGraph(program, graph, args)          -> the value, on the node VM
  *
  * `hostFunction` is the runtime's own "a native caller runs a function written in Camel" door
  * (include/camel/runtime/definitions.h) for an export a host calls: the function itself, or --
@@ -95,6 +95,7 @@
 #include "camel/core/type/intern.h"
 #include "camel/core/type/other.h"
 #include "camel/core/type/pure.h"
+#include "camel/nvm/schedule.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/install.h"
@@ -102,7 +103,6 @@
 #include "camel/utils/dll_path.h"
 #include "camel/utils/install_layout.h"
 #include "camel/utils/path.h"
-#include "src/stdlib/std/nvm/nodevm.h"
 
 #include <array>
 #include <deque>
@@ -1450,7 +1450,7 @@ PyObject *sessionCallImpl(PyObject *self, PyObject *args) {
     // below.
     slot_t result = NullSlot;
     try {
-        NodeVMSchedPass vm(context);
+        NodeVMRunner vm(context);
         result = vm.callGraph(
             found->program, graph, std::span<const slot_t>(converted.slots.data(),
                                                             converted.slots.size()));

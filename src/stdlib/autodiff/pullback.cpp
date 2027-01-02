@@ -6033,7 +6033,7 @@ void Backward::visitOper(gc_node_ref_t node) {
                 whereIs(forward().nodeOrigin(node))));
     }
     // The rule is filed under the operator's id, so the node's URI is resolved to one first: a
-    // node names its operator by id (camel/ops/operator_record.h), and a rule keyed by text would
+    // node names its operator by id (camel/core/operator_record.h), and a rule keyed by text would
     // be a second spelling of "which operator this is".
     const std::optional<camel::core::OperId> ruleOf =
         camel::core::OperatorTable::instance().lookup(uri);

@@ -42,13 +42,5 @@ inline std::optional<TypeCaseKind> typeCaseKindOfWord(std::string_view word) {
     return std::nullopt;
 }
 
-inline std::string_view typeCaseWordOfKind(TypeCaseKind kind) {
-    for (const TypeCaseWord &entry : kTypeCaseWords) {
-        if (entry.kind == kind) {
-            return entry.word;
-        }
-    }
-    return {};
-}
 
 } // namespace camel::parse::ast

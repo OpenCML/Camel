@@ -14,8 +14,8 @@
 #include "camel/profile/profile.h"
 
 #include "camel/core/operator.h"
+#include "camel/core/profile_hooks.h"
 #include "camel/core/rtdata/base.h"
-#include "camel/profile/allocation.h"
 #include "camel/profile/operators.h"
 #include "camel/utils/path.h"
 #include "camel/utils/phase_timer.h"
@@ -546,7 +546,7 @@ void enable() {
     if constexpr (!camel::profile::kProfile) {
         // The session's recorders -- the per-round loop count, the operator and kernel timings, the
         // storage-reuse marks -- are compiled in only by the profile build
-        // (camel/profile/build_mode.h). A run that asked for the report is told which reading it
+        // (camel/core/build_mode.h). A run that asked for the report is told which reading it
         // is not getting, once, rather than being handed a report of zeros.
         static bool said = false;
         if (!said) {
