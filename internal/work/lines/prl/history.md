@@ -445,3 +445,5 @@ test/cases/opt/generic/owner_refused.cml	owner_read	refuse:loop-deliver-state-sl
 
 ## 2027-01-02T14:28+08:00 D-0102-143：开 1532（经函数值调用每次拿全局锁）→ nvm-residual 现在起（1525 两尾巴并入）
 - **C-1216-1532（prl）**：`ClosureProgramCache::find`（`program.cpp:525`）每次命中都加锁、清已释放图、查 `programs_`、查 `graphs_`、`addAnchor` 再加锁线性扫；调用处 `nodevm.cpp:1100`、`fastvm.cpp:2477`、`gotovm.cpp:1563`、`function_call.cpp:59`、`jit/module.cpp:193` 每次都问、不留答案；prl 工作线程在此排队；1510 后锁里活更多。**做**：命中路径**不加锁、不查哈希**——图版本已装 `closurePrograms()` 指针，把"环境编号→程序"做成**只读、建好后一次发布的记录**（与 `execPlanAtVersion` 同一种发布方式），**没命中才进锁**；五调用处不各自缓存；`ClosurePrograms::anchors()` 无调用者删；**1525 两处尾巴并进**。**读数**：构建机粗比——只做高阶调用的小程序（`map`、`fold` 各一），四后端各量每次调用 CPU 时间，prl 加 `-t1`/`-t4`，前后对照。**归 nvm-residual**（1494 等落点空档；枝 `lane/C-1216-1532-closure-cache` 从 `1d8e3c7a43`；先绑 1532，落点后再换 1494）。
+
+## 2027-01-02T17:27+08:00 关卡 C-1216-1532（61a2b16517）：1532/1530 同批落 61a2b16517；1532 六文件 +142/−32；NEW 0 对 443；R29/R30；guards/AST/traces/树净/mt
