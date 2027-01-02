@@ -1643,3 +1643,8 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **修法一条规则**：程序**在登记时拿一个只增不复用的编号**，各张表的行**记编号**，查时由管理器**按编号找活着的程序**，找不到就是没了，**落到现有的"按图找"那条答案**。isAllocated 与"读到时再丢"的判断**随之全删**。nvTableSetOfProgram_、nvTableRootOfProgram_、ooted_ 以程序指针为键的，释放时确实会删就不动、没删的同样改。
 - **从 1500 里拿出来单独做、单独先合、不等 1500**；**rule-engine-b 做**（开卡 **C-1216-1550**）；用 in_program_fold 当判据，**报每次编译 CPU 有无变化**；**已发布版里就有，优先**；1500 接着在它上面重跑。
 - **1549** 不能只归它：443 里已有 1510 而那两例是绿的，所以仍**以 1439-2 那一段先查**；两处都查同意；D-180 的确认已给，p6 现在就转。
+## 2027-01-02T15:37+08:00 1500 换底后 12 条已解（旧底缺批 43）；D-174① 已落；1550 优先；1500 等 1550 落点再重跑
+- **换底到 c27d455b6f（批 43/44 入）后 12 条已解**：in_program_fold（nvm）= q=15.0、pick::pick_apply（fvm）= 14，两例本机绿；旧底 466a 缺批 43 的 1498/1517/1531（规则模板注册表进内核、footprint 拆体内/形参）与后续修复，1431 重交与 1510 未完成态相冲。**1510 的 owner 行地址复用是另一件事（D-181/1550），不靠"保住某个程序"解决**；1500 未加 owner 守卫（准）。
+- **D-174① 已落**：删除 thread_local actsCheckProgram 与 ScopedFactsProgram 的线程局部实现；改由程序所属 Context 的图管理器记当前被检程序（GCGraphManager::factsCheckProgram_ + swapFactsCheckProgram，ScopedFactsProgram 经 ContextRuntimeFacts 栈式设置/恢复，RAII、不标 facts-visible、不 publish）；线程局部零引用。
+- **1500 枝新尖 = 97ad1dfd41**（底 c27d455b6f；两笔 c2bd39e8df（1500，含 D-174①，64 文件 +2151/−1010）+ 97ad1dfd41（1508，5 文件 +71/−35）；树净；换底 ange-diff 两笔均 =）。**107 点名/-Changed/长跑读数等 1550 落点后在新尖重出**；ules_picking 4 vs 14 与 12 红归 1500。
+- **1550 优先**：rule-engine-b 从现尖另起枝、编号制独立一笔；1500 在其上重跑。现尖 49b61e9c3c（444 判词不发布 + 二分办法）。
