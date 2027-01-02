@@ -492,3 +492,16 @@ verify_script = """
   assert(lines.includes('b=0'), `the two calls made two boxes: ${out}`)
 }
 """
+
+[[tests]]
+name = "recurse_callback_effect"
+desc = "A function that takes a callback, calls itself recursively and passes the callback down reaches the callback's effect: the callback calls a generic function that recurses, and the callback's console write is still the recursive function's instance effect (`camel inspect --gir` names it `apply<uses var console>`, not `apply`)."
+case = "../../../cases/modules/resources/recurse_callback_effect.cml"
+args = ["${inspect_gir}", "${case}"]
+verify_script = """
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  assert(out.includes('label="apply<uses var console>"'),
+    `the recursive apply carries the callback effect: ${out}`)
+}
+"""
