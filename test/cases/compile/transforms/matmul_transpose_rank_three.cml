@@ -1,12 +1,11 @@
 // The transpose law of a batched product, read against finite differences.
 //
 // `q @ transpose(k)` is the product a multi-head attention block makes: both operands are rank four,
-// `(2, 2, 2, 2)` -- two batch axes, then a 2x2 matrix -- so both ranks are known and neither is the
-// two-dimensional shape the law's helpers are written for. The forward call is `matmul`, so the
-// linear form the forward rule states is `matmul_stated(q, k, shape(q), shape(k))` and the backward
-// half meets `matmul_stated_t`. A walk that had no cotangent for this shape would refuse it by name
-// (`skip=rule-ranks`, `ranks=(4, 4, 1, 1)`); the helpers take the ranks from the operands' values,
-// so this case reads the two answers rather than that refusal.
+// `(2, 2, 2, 2)` -- two batch axes, then a 2x2 matrix -- and both ranks are stated in the types. The
+// forward call is `matmul`, so the linear form the forward rule states is
+// `matmul_stated(q, k, shape(q), shape(k))` and the backward half meets `matmul_stated_t`. The law's
+// helpers take both ranks from the operands' values and answer the product's two cotangents at any
+// rank, so this case reads those two answers.
 //
 // What is compared here is the pair `vjp` answers for `q` and `k` against central finite differences
 // of the same loss, element by element, both operands:
@@ -19,8 +18,13 @@
 // operand. The loss itself, `33.08203125`, is exact in binary at every operand, so the value the two
 // halves answer is pinned exactly; the difference field is the one the entry reads with a tolerance.
 //
+// The finite-difference leg builds its one-hot perturbation as a flat `float[]` of 16 entries and
+// `reshape`s it to `[2, 2, 2, 2]`: a nested comprehension has the nested array type, which the flat
+// array operations of the library do not take, and no cast turns one into the other. The perturbed
+// operand is handed to `open_attention_loss`, the same expression with the rank written nowhere.
+//
 //     camel test/cases/compile/transforms/matmul_transpose_rank_three.cml
-import { abs, matmul, max, sum, transpose } from tensor
+import { abs, matmul, max, reshape, sum, transpose } from tensor
 import { vjp } from vjp
 
 /// The batched attention product under a sum of squares, `(2, 2, 2, 2)` on both sides.
@@ -29,24 +33,30 @@ func attention_loss(q: float[2, 2, 2, 2], k: float[2, 2, 2, 2]) => float {
     return sum(out * out)
 }
 
-/// `q` with `h` added to the entry `(i, j, m, n)`.
-func perturb_q(q: float[2, 2, 2, 2], i: int, j: int, m: int, n: int, h: float) => float[2, 2, 2, 2] {
-    return ([[[[if i0 == i && j0 == j && m0 == m && n0 == n then q[i0, j0, m0, n0] + h else q[i0, j0, m0, n0] for n0 in 0 .. 2] for m0 in 0 .. 2] for j0 in 0 .. 2] for i0 in 0 .. 2] as float[2, 2, 2, 2])
+/// The same loss with no rank written, for the finite-difference leg's rebuilt operands.
+func open_attention_loss(q: float[...], k: float[...]) => float {
+    let out = matmul(q, transpose(k))
+    return sum(out * out)
 }
 
-/// `k` with `h` added to the entry `(i, j, m, n)`.
-func perturb_k(k: float[2, 2, 2, 2], i: int, j: int, m: int, n: int, h: float) => float[2, 2, 2, 2] {
-    return ([[[[if i0 == i && j0 == j && m0 == m && n0 == n then k[i0, j0, m0, n0] + h else k[i0, j0, m0, n0] for n0 in 0 .. 2] for m0 in 0 .. 2] for j0 in 0 .. 2] for i0 in 0 .. 2] as float[2, 2, 2, 2])
+/// The 16-entry basis vector `e_idx`, reshaped to the operand's shape.
+func onehot(idx: int) => float[...] {
+    return reshape<[2, 2, 2, 2]>([if idx == 0 then 1.0 else 0.0, if idx == 1 then 1.0 else 0.0, if idx == 2 then 1.0 else 0.0, if idx == 3 then 1.0 else 0.0, if idx == 4 then 1.0 else 0.0, if idx == 5 then 1.0 else 0.0, if idx == 6 then 1.0 else 0.0, if idx == 7 then 1.0 else 0.0, if idx == 8 then 1.0 else 0.0, if idx == 9 then 1.0 else 0.0, if idx == 10 then 1.0 else 0.0, if idx == 11 then 1.0 else 0.0, if idx == 12 then 1.0 else 0.0, if idx == 13 then 1.0 else 0.0, if idx == 14 then 1.0 else 0.0, if idx == 15 then 1.0 else 0.0])
 }
 
-/// The central difference of `attention_loss` in every entry of `q`.
-func finite_q(q: float[2, 2, 2, 2], k: float[2, 2, 2, 2], h: float) => float[2, 2, 2, 2] {
-    return ([[[[(attention_loss(perturb_q(q, i, j, m, n, h), k) - attention_loss(perturb_q(q, i, j, m, n, -h), k)) / (2.0 * h) for n in 0 .. 2] for m in 0 .. 2] for j in 0 .. 2] for i in 0 .. 2] as float[2, 2, 2, 2])
+/// `q` moved by `h` along entry `idx` (row-major over `(2, 2, 2, 2)`).
+func perturb(q: float[...], idx: int, h: float) => float[...] {
+    return q + h * onehot(idx)
 }
 
-/// The central difference of `attention_loss` in every entry of `k`.
-func finite_k(q: float[2, 2, 2, 2], k: float[2, 2, 2, 2], h: float) => float[2, 2, 2, 2] {
-    return ([[[[(attention_loss(q, perturb_k(k, i, j, m, n, h)) - attention_loss(q, perturb_k(k, i, j, m, n, -h))) / (2.0 * h) for n in 0 .. 2] for m in 0 .. 2] for j in 0 .. 2] for i in 0 .. 2] as float[2, 2, 2, 2])
+/// The central difference of the loss in every entry of `q`, row-major over `(2, 2, 2, 2)`.
+func finite_q(q: float[...], k: float[...], h: float) => float[...] {
+    return reshape<[2, 2, 2, 2]>([(open_attention_loss(perturb(q, idx, h), k) - open_attention_loss(perturb(q, idx, -h), k)) / (2.0 * h) for idx in 0 .. 16])
+}
+
+/// The central difference of the loss in every entry of `k`, row-major over `(2, 2, 2, 2)`.
+func finite_k(q: float[...], k: float[...], h: float) => float[...] {
+    return reshape<[2, 2, 2, 2]>([(open_attention_loss(q, perturb(k, idx, h)) - open_attention_loss(q, perturb(k, idx, -h))) / (2.0 * h) for idx in 0 .. 16])
 }
 
 func main() sync {

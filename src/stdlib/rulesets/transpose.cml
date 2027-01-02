@@ -761,12 +761,17 @@ export rule subtract_stated_t::<T, X, W, AX, AW>(x: X, w: W, ax: AX, aw: AW) { s
 // the way that forward rule is -- the key `tensor:matmul` needs no exception in `ruleKeyExceptions()`
 // because the name derives it.
 //
-// **Every shape `matmul` takes is served, and the two cotangent helpers are written for every rank.**
-// A vector operand is not the matrix shape with a smaller extent: the product reads a rank-one operand
-// as a row or a column and drops that axis from the answer (`lib/tensor/kernels/gemm.cpp#planMatmul`),
-// so the cotangent that goes to the *other* operand is an outer product the matmul cannot write --
-// the product of a rank-one value with a rank-one value is a number. That outer product is a
-// **spread**, so it is `broadcast_like`'s, and it is written in the lane orderings the shapes allow:
+// **Every shape `matmul` takes is served, at every rank, and the two cotangent helpers are
+// written for every rank.** A vector operand is not the matrix shape with a smaller extent: the
+// product reads a rank-one operand as a row or a column and drops that axis from the answer
+// (`lib/tensor/kernels/gemm.cpp#planMatmul`), so the cotangent that goes to the *other* operand is an
+// outer product the matmul cannot write. That outer product is a **spread**, so it is
+// `broadcast_like`'s, and it is written in the lane orderings the shapes allow:
+//
+// Two rank-one operands both read as one: their product is a number (rank zero is the element itself),
+// so its cotangent is a number entering the `T[...]` port as its rank-zero value, and the first branch
+// of each helper answers `ct * b` / `ct * a`. The laws name no rank in their `when`; the shape is
+// carried by the values.
 //
 //   * `a` a vector (k), `b` a matrix (..., k, n): the cotangent of the answer (..., n) spreads along
 //     `b`'s last axis and `a` runs down the axis before it -- `broadcast_like(unsqueeze<rank_b - 2>(ct),
@@ -842,9 +847,7 @@ func swap_last_two_axes(rank: int) => int[] {
 func ct_of_a::<T, A, B>(ct: T[...], a: A, b: B) => T[...] when is_float::<T>() {
     let rank_a = len(shape(a))
     let rank_b = len(shape(b))
-    return if rank_a == 1 && rank_b == 1 then
-        (broadcast_like(ct, b) * b) as T[...]
-    else if rank_b == 1 then
+    return if rank_b == 1 then
         sum_to(matmul(unsqueeze<rank_a - 1>(ct), unsqueeze<0>(b)), shape(a)) as T[...]
     else if rank_a == 1 then
         sum_to(
@@ -860,9 +863,7 @@ func ct_of_a::<T, A, B>(ct: T[...], a: A, b: B) => T[...] when is_float::<T>() {
 func ct_of_b::<T, A, B>(ct: T[...], a: A, b: B) => T[...] when is_float::<T>() {
     let rank_a = len(shape(a))
     let rank_b = len(shape(b))
-    return if rank_a == 1 && rank_b == 1 then
-        (broadcast_like(ct, a) * a) as T[...]
-    else if rank_b == 1 then
+    return if rank_b == 1 then
         sum_to((broadcast_like(unsqueeze<rank_a - 1>(ct), a) * a) as T[...], shape(b))
     else if rank_a == 1 then
         sum_to(
@@ -879,9 +880,7 @@ func ct_of_b::<T, A, B>(ct: T[...], a: A, b: B) => T[...] when is_float::<T>() {
 func ct_of_a_stated::<T, B>(ct: T[...], b: B, sa: int[]) => T[...] when is_float::<T>() {
     let rank_a = len(sa)
     let rank_b = len(shape(b))
-    return if rank_a == 1 && rank_b == 1 then
-        (broadcast_like(ct, b) * b) as T[...]
-    else if rank_b == 1 then
+    return if rank_b == 1 then
         sum_to(matmul(unsqueeze<rank_a - 1>(ct), unsqueeze<0>(b)), sa) as T[...]
     else if rank_a == 1 then
         sum_to(
@@ -895,14 +894,12 @@ func ct_of_a_stated::<T, B>(ct: T[...], b: B, sa: int[]) => T[...] when is_float
 /// The cotangent of the right operand when the extents are handed over: `aᵀ · ct` reduced to `sb`,
 /// with `a` the operand the walk holds and `sb` the answered operand's own list. The outer product
 /// of a vector `a` into a matrix `b` needs `b`'s lanes only for the broadcast, so it takes a zero
-/// array of `sb` as the shape (`zeros::<T>(sb)`), the same way the old carrier was built from a list.
+/// array of `sb` as the shape (`zeros::<T>(sb)`).
 func ct_of_b_stated::<T, A>(ct: T[...], a: A, sb: int[]) => T[...] when is_float::<T>() {
     let rank_a = len(shape(a))
     let rank_b = len(sb)
     let b_lanes = zeros::<T>(sb)
-    return if rank_a == 1 && rank_b == 1 then
-        (broadcast_like(ct, a) * a) as T[...]
-    else if rank_b == 1 then
+    return if rank_b == 1 then
         sum_to((broadcast_like(unsqueeze<rank_a - 1>(ct), a) * a) as T[...], sb)
     else if rank_a == 1 then
         sum_to(

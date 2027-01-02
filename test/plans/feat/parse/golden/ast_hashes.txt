@@ -706,7 +706,7 @@ e0280b0ec045a1b1 ok src/stdlib/vjp.cml
 2550ce7292846a14 ok src/stdlib/rulesets/jvp.cml
 74a591d5f46d5a9d ok src/stdlib/rulesets/probe_batch.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
-2461e6bfafddc636 ok src/stdlib/rulesets/transpose.cml
+3f88a9dc0a4cd664 ok src/stdlib/rulesets/transpose.cml
 039096e9aa44e2ad ok src/stdlib/rulesets/vmap.cml
 6557f0a131d92a16 ok src/stdlib/std/cxx/autodiff.cml
 762d3540ed2a37c7 no src/stdlib/tensor/signatures/tensor.cml
@@ -2959,7 +2959,7 @@ db0f45f63b2781e7 ok test/cases/compile/transforms/loop_with_effect_gradient.cml
 a381b4472411a7d8 ok test/cases/compile/transforms/matmul_transpose_law.cml
 ad9257d399b5143a ok test/cases/compile/transforms/matmul_transpose_nonuniform_cotangent.cml
 e1eee171c5094013 ok test/cases/compile/transforms/matmul_transpose_outer_product.cml
-b06c4cbe27372f60 ok test/cases/compile/transforms/matmul_transpose_rank_three.cml
+c05a0bf4ff3200e0 ok test/cases/compile/transforms/matmul_transpose_rank_three.cml
 51e5c542a9c19b0c ok test/cases/compile/transforms/matmul_transpose_two_layers.cml
 13edddc63a913bf9 ok test/cases/compile/transforms/matmul_transpose_vector_lhs.cml
 07c0c65876c2b8ab ok test/cases/compile/transforms/matmul_transpose_vector_lhs_stated_extent.cml
