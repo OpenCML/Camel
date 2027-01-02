@@ -275,3 +275,88 @@ done = "根因写明（是否标量余切经 `:op/enter` 进 `add_stated_t` 闭�
 id = "C-1216-1385"
 do = "D-240：R 上 `benchmark_gradients_vs_torch` 仍红——`std::opt` 把 `main` 写成一条语句两个前驱（12 违例），图不成立不是慢。先跑 109236c51f（1410前）/49e36c09f0（落点）/R 定引入笔；逐遍定位哪遍哪次替换写出第二前驱；修在写出处：交接单入口、拒绝已有前驱目标、不忽略返回值；最小例四后端。"
 done = "三底读数（109236/49e36/R，报引入笔）；哪遍/哪次替换写出第二前驱；修在写出处（单入口、拒绝已有前驱、不忽略返回值）；最小例四后端绿；`benchmark_gradients_vs_torch` 绿；`-Changed` NEW 0（≈整层停手改点名）；R29/30；guards/AST/traces；树净/底尖/mt。"
+
+[[card]]
+id = "C-1216-1597"
+do = "01-02 慢层红 compile 4 例：diag_catalog coverage_zero（`CacheBodyLoadFailed` 无用例）/pinned_coverage 391/403；diag_fixes 缺 `MissingComma`（应 1 得 0）；entry_args 缺 `EntryResultNotWritten`。先点名重跑；绿→关，红→修或改期望（R29）。"
+done = "逐条绿/仍红+首行；仍红根因与修法/改期望依据；点名四后端；-Changed NEW 0；guards/AST/traces；树净/mt。"
+
+[[card]]
+id = "C-1216-1598"
+do = "01-02 慢层红 3 例超时：examples.case_study.drop_print.fvm 120 s（另重跑快照异于 golden）、examples.case_study.train.fvm 60 s、transforms.with_grad_case_study.fvm 60 s。先届时尖同评点名重跑；绿→关记读数；仍超时→核 load 顶红或真慢，真慢定位修。"
+done = "三条重跑（绿/仍红+用时与 load）；真慢根因与修法；点名四后端；树净/mt。"
+
+[[card]]
+id = "C-1216-1599"
+do = "01-02 慢层红 `exemplars/05_effect_order`：`FAIL 05_effect_order/simplified`。先届时尖点名重跑；仍红→对简化图期望与实图逐项归因，修或按规格改期望（R29），不迁就旧表。"
+done = "重跑结果；仍红根因与修法或改期望依据；点名；树净/mt。"
+
+[[card]]
+id = "C-1216-1600"
+do = "01-02 慢层红 linear 3 例：jit_framed/framed.operators.compiled 输出缺 `compiled & cached graph 'twice' as framed code`；loops.onnx_exported 默认/_prl 前端 `NoMatchingFunction`。先点名重跑；绿→关，红→归因修或按规格改期望。"
+done = "三条绿/仍红+首行；仍红根因与修法；点名四后端；R29/30；guards/AST/traces；树净/mt。"
+
+[[card]]
+id = "C-1216-1601"
+do = "01-02 慢层红 mm 2 例：capacity.fold_clone_limit 期望 exit 1 出 `RuntimeDiag::MemoryExhausted`，实 exit 0 无该诊断；graph_space.library_gradients_do_not_pile_up 300 轮后 18898 个版本仍活（固定集 557）。先点名重跑；仍红→查限制失效/版本谁留。"
+done = "两条绿/仍红+根因与修法；点名四后端；-Changed NEW 0；guards/AST/traces；树净/mt。"
+
+[[card]]
+id = "C-1216-1606"
+do = "01-02 慢层红 `tools.lsp` 2 例：lsp.editing（`FAILED: a library function its signature`）、lsp.navigation（`FAILED: it is a warning`），exit 1 且 stdout 不以 `ok ` 起。先点名重跑；仍红→定位修或按规格改期望（R29）。"
+done = "两条绿/仍红+根因与修法/改期望依据；点名；树净/mt。"
+
+[[card]]
+id = "C-1216-1608"
+do = "R 上 `--no-cache` 或删 stdlib `__cmc__/prelude.cmc` 后，stream `followed_by`/spread_literal/ending_rounds_join 的 `collect`/`take` 泛型推断成 `T=int[1]`（缓存齐全时绿；冷编 prelude 缺陷，非 1580 引入）。钉首红笔与冷编关系，修冷编或缓存写回。"
+done = "R 上 `--no-cache` 最小复现；根因（冷编 prelude 推断）；修绿或写明归属；点名；树净。"
+
+[[card]]
+id = "C-1216-1602"
+do = "01-02 慢层红 graph_facts rewrite_macro_simplify/rewrite_opt：缺 `gone=11`/`gone 271` 行；verify 报 `main has a tally although std::opt dropped it`。先点名重跑；仍红→归因 tally 计数，修或按规格改期望。"
+done = "两条绿/仍红+根因与修法/改期望依据；点名四后端；R29/30；guards/AST/traces；树净/mt。"
+
+[[card]]
+id = "C-1216-1603"
+do = "01-02 慢层红 `modules.import_audit/import.audit`：缺 `import.audit modules=33 a=0 b=2 c=31`。先点名重跑；仍红→归因模块计数，修或按规格改期望。"
+done = "绿/仍红+根因与修法/改期望依据；点名；R29/30；guards/AST/traces；树净/mt。"
+
+[[card]]
+id = "C-1216-1604"
+do = "01-02 慢层红 onnx 4 例：capability_vs_torch（缺 export rejected；ORT 报 Relu 未实现）、ort_core_slice（1 failing）、ort_each_if（export failed: []）、pass_export_bytes_same（两次导出非同）。先点名重跑，逐条归因修或改期望。"
+done = "四条绿/仍红+首行；仍红根因与修法/改期望依据；点名四后端；R29/30；guards/AST/traces；树净/mt。"
+
+[[card]]
+id = "C-1216-1605"
+do = "01-02 慢层红 3 例：modules.tiles gpu_scope.placement_with_a_device 缺 `TILES_PLACEMENT`（先核 GPU 观测口径）；stdlib_registry declaration_load_failure_is_an_error、docs_complete。先点名重跑，逐条归因修或改期望。"
+done = "三条绿/仍红+首行（GPU 观测行按规则 11）；仍红根因与修法；点名四后端；guards/AST/traces；树净/mt。"
+
+[[card]]
+id = "C-1216-1607"
+do = "01-02 慢层红 opt 3 例：algebra integrated.graph.false/true（verify：integrated algebra policy not applied）；fold_warning constant_fault_reached.json（one warning 内容/格式不符）。先点名重跑，归因修或改期望。"
+done = "三条绿/仍红+首行；仍红根因与修法/改期望依据；点名四后端；R29/30；guards/AST/traces；树净/mt。"
+
+[[card]]
+id = "C-1216-1609"
+do = "01-02 慢层红 opt 4 例：inline_use 3 例（缺 `INLINE_USE_DROP erased=2`、`INLINE_USE kinds=1 console (write)=3/5`）；progen_fixed（缺 PASS）。先点名重跑，归因修或改期望。"
+done = "四条绿/仍红+首行；仍红根因与修法/改期望依据；点名四后端；R29/30；guards/AST/traces；树净/mt。"
+
+[[card]]
+id = "C-1216-1610"
+do = "01-02 慢层红 para.exec_pred 3 例（loop.nvm/prl/prl_fanout_all）：前端 `'int.. uses var console' cannot stand in a value position`，exit 1。先点名重跑；仍红→归因修或改期望。"
+done = "三条绿/仍红+根因与修法/改期望依据；点名四后端；guards/AST/traces；树净/mt。"
+
+[[card]]
+id = "C-1216-1611"
+do = "01-02 慢层红 `para.exec_pred/fault.predecessors`：verify 报 `predecessors differ at line 30 expected # graph divide got # graph __g_1__`。先点名重跑；仍红→归因前驱记录/期望，修或改期望。"
+done = "绿/仍红+根因与修法/改期望依据；点名四后端；guards/AST/traces；树净/mt。"
+
+[[card]]
+id = "C-1216-1612"
+do = "01-02 慢层红 trans.cml/trans.cpp 3 例：print_and_recompile（缺 `cml round trip: PASS`）、print_then_run（`ROUNDTRIP cases=7 identical=7` 不符）、every_fault_program_says_what_fvm_says（7 differs）。先点名重跑；红→归因。"
+done = "三条绿/仍红+首行；仍红根因与修法/改期望依据；点名四后端；R29；guards/AST/traces；树净/mt。"
+
+[[card]]
+id = "C-1216-1613"
+do = "01-02 慢层红 trans 2 例：trans.jgir gir_formats_and_json（entry loop 输出类型不符）；trans.port_fill_metadata port_names_and_fill_types（loop_types 断言）。先点名重跑；红→归因修或改期望。"
+done = "两条绿/仍红+首行；仍红根因与修法/改期望依据；点名四后端；R29；guards/AST/traces；树净/mt。"

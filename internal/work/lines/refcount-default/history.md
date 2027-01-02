@@ -631,3 +631,9 @@
 - **1586**：修法升一层——**一次运行只取一份计划**（进入运行时取一次，循环/行/分支同读；环境表移动不换手里计划）；10 处指针差可留 + 断言 `&loop` 落在 `plan.loops` 内；做不到先报哪个调用处换计划。rule-engine-b 在 850 枝上做。
 - **1500 换 R 重做**：去掉 loop_frame 越界修法与 `plan_image` 例（留 850 枝）；1500 进 54 之后一批。**54 = 1564、1566 a1、1480②-1、1541、1579（全在 R 上）**。
 - **1580 ①**：只 `last`/`last_or`（流上不加 `len`/`is_empty`）；`a5_collatz_plain` 基准写错→`last_or(初值)`，开 C-1216-1588（tools）。
+
+## 2027-01-03T00:22+08:00 1581 口径回 c1b；1586 交回（底 850 尖，不进批、卡开）；1584 根因
+
+- **1581 口径**（回 c1b）：② 71da 用 **R-release `28ce4e02f7` 作代理、不重建 71da**（D-236 已删；同窗 e5 差 ≤1.1%）；③ fib30 = `benchmarks/rq1/matrix/a1_fib.cml --arg n=30`，GPT = `examples/models/naive-in-expert-out/train_step.cml --arg bench=true --arg init_dir= --arg final_dir=`，`--timeit <pass>/3`，四后端同窗，判不慢于 5%（逐后端中位）；① L' 1000/16000/32000/200000 × 四后端，逐轮中位判平坦（中位 max/min ≤1.20），200000 必完成，min/max 超 20% 照实记；`-Changed` 用新选择规则（~104 计划；>2/3 停手报）。
+- **1586 交回**（rule-engine-b）：`lane/C-1216-1586-one-plan` @ `237cc90d40`（底 850 尖 `cc29851250`，3 笔，21 文件 +521/−175）：`-Changed`（新规则）24 files→15 plans、2727 = 2698/5/24、NEW 4 全为新增 plan_image 行、无既有 NEW；`-Check all` 5 红 = 2 决定性（gate-static/ast-hashes，只因别人 scratch1581）+ 3 report-only；guards 0；mt vs 850 rc0、vs integration 12 冲突。**底 850 不在 integration → 不进批、卡开**；等 850 重合并到含新 nvm 底再换底重验：
+- **1584**（reds-448）：旧路归还账（`releaseHeldCounts` 按 full counted slot 归还 + `loopPortSet` 写词不 retain/old ref actions 旧模型）→ 在 1584 枝按旧路给回，保持语义；非行路径，与 1581 Unpack→Discard 无关；D 盘 40 GB+ 时停本地重编，等 D 恢复。
