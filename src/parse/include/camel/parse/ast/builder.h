@@ -43,6 +43,15 @@ class Builder {
   public:
     Builder() = default;
 
+    /// Whether a parse files the rule heads it reads in the process-wide pool
+    /// (`camel::core::collectRuleHead`). A read that only asks whether a unit's text parses -- the
+    /// cache's pending validation -- turns this off: a rehearsal leaves the pool as it found it, so
+    /// the read that declares the unit files the heads in the order it reads them.
+    Builder &fileRuleHeads(bool file) {
+        fileRuleHeads_ = file;
+        return *this;
+    }
+
     node_ptr_t build(const syntax::Tree &tree, camel::core::error::diagnostics_ptr_t diags) {
         diags_         = diags;
         sourceContext_ = diags ? diags->sourceContext() : nullptr;
@@ -73,6 +82,7 @@ class Builder {
 
   private:
     node_ptr_t root_;
+    bool fileRuleHeads_ = true;
     camel::core::error::diagnostics_ptr_t diags_;
     camel::source::source_context_ptr_t sourceContext_;
     camel::source::source_file_id_t sourceFileId_ = camel::source::kInvalidSourceFileId;

@@ -1,0 +1,9 @@
+/**
+ * The entry the cache test runs: it imports the library whose `Match` record names a rule with a
+ * `const` parameter and prints what the library computes.
+ */
+import match_lib
+
+func main() sync {
+    println(match_lib::dependent_checks())
+}

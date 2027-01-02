@@ -1,0 +1,45 @@
+id = "compile.module_cache_sync_pending"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "A user library whose functions include `sync` ones and whose interface carries a `Match` record is compiled cold by one process and read from its cache record by the next: both print the same answer, the container is the bytes the first process wrote and the second run hits it, and two iterations of one process over a cache root of its own do the same. A record that does not read back -- a declared interface its fingerprint no longer names -- leaves the unit to its source and its answer prints with no error, the container is rewritten and the next process hits it; a source the record was not written for is compiled from source too. A rule with a `const` parameter in the `Match` record is written and read back in a warm run without being refused."
+
+build = ["release"]
+
+[[tests]]
+name = "module_cache.sync_pending_two_process"
+desc = "one process writes the library's container and the next process reads the program from the cache: both print the answer, the container bytes are the first process's, the warm run hits the library and no entry is refused; two iterations of one process do the same; a record whose declared interface no longer matches the fingerprint its record names is compiled from source with no error and the container is rewritten, in a second process and in a second iteration of one process; a source edited after the record was written is compiled from source."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/compile/module_cache_sync_pending/two_process.mjs"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-sync-pending:"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 240000
+
+[[tests]]
+name = "module_cache.sync_pending_two_contexts"
+desc = "two `--timeit` iterations compile the library in two fresh contexts of one process: the first writes its container and the second takes that container from the cache instead of refusing its key and writing one of its own, and both print the answer."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/compile/module_cache_sync_pending/timeit_match_cache.mjs"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "module_cache.const_rule_two_process"
+desc = "a library whose `Match` record names a rule with a `const` parameter is written cold and read back warm: the warm process prints the same answer, hits the library's container and is not refused for a rule its record lists; two iterations of one process do the same."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/compile/module_cache_const_rule/const_rule.mjs"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-const-rule:"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000

@@ -2536,7 +2536,7 @@ bool parseCatalogueSlices(
     const std::vector<CatalogueRow> &rows, const std::vector<std::size_t> &rowOrder,
     std::vector<CatalogueSlice> &slices, std::vector<camel::parse::ast::node_ptr_t> &asts,
     const std::function<void(const char *, const std::string &)> &miss,
-    const char *parsePhase = "parse") {
+    const char *parsePhase = "parse", bool fileRuleHeads = true) {
     const auto user = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(module);
     if (context == nullptr || module == nullptr || user == nullptr ||
         user->diagnostics() == nullptr) {
@@ -2630,9 +2630,43 @@ bool parseCatalogueSlices(
                 return false;
             }
             std::size_t at = row.end;
-            while (at < sourceText.size() && (sourceText[at] == ' ' || sourceText[at] == '\t' ||
-                                              sourceText[at] == '\r' || sourceText[at] == '\n')) {
-                ++at;
+            // The text between a head and its body is trivia: whitespace, and a comment a source
+            // may write there. A `sync` function's head ends before the word `sync`, which stands
+            // between the head and the body the declaration writes.
+            const auto skipTrivia = [&](std::size_t from) {
+                for (;;) {
+                    while (from < sourceText.size() &&
+                           (sourceText[from] == ' ' || sourceText[from] == '\t' ||
+                            sourceText[from] == '\r' || sourceText[from] == '\n')) {
+                        ++from;
+                    }
+                    if (from + 1 < sourceText.size() && sourceText[from] == '/' &&
+                        sourceText[from + 1] == '/') {
+                        while (from < sourceText.size() && sourceText[from] != '\n') {
+                            ++from;
+                        }
+                        continue;
+                    }
+                    if (from + 1 < sourceText.size() && sourceText[from] == '/' &&
+                        sourceText[from + 1] == '*') {
+                        from += 2;
+                        while (from + 1 < sourceText.size() &&
+                               !(sourceText[from] == '*' && sourceText[from + 1] == '/')) {
+                            ++from;
+                        }
+                        from = std::min(sourceText.size(), from + 2);
+                        continue;
+                    }
+                    break;
+                }
+                return from;
+            };
+            at = skipTrivia(at);
+            if (sourceText.compare(at, 4, "sync") == 0 && at + 4 < sourceText.size() &&
+                (sourceText[at + 4] == '{' || sourceText[at + 4] == ' ' ||
+                 sourceText[at + 4] == '\t' || sourceText[at + 4] == '\r' ||
+                 sourceText[at + 4] == '\n')) {
+                at = skipTrivia(at + 4);
             }
             // A row whose span is its whole declaration has no `{` after the span: a rule with
             // `with` parameters is a function row whose declaration is the rule, its pattern and
@@ -2738,7 +2772,7 @@ bool parseCatalogueSlices(
                 break;
             }
             camel::parse::ast::node_ptr_t ast =
-                camel::parse::ast::Builder().build(cst, diagnostics);
+                camel::parse::ast::Builder().fileRuleHeads(fileRuleHeads).build(cst, diagnostics);
             if (ast == nullptr || diagnostics->hasErrors() ||
                 ast->type() != camel::parse::ast::LoadType::Module) {
                 break;
@@ -4116,6 +4150,96 @@ cataloguePendingGroup(const PendingUnits::Unit &pending, const std::string &name
     return group;
 }
 
+/// The unit's source text as the pending reads take it: the context's override when one stands,
+/// the unit's file otherwise. Null when the unit has no source this read can open.
+std::shared_ptr<const std::string> pendingSourceText(
+    const camel::core::context::context_ptr_t &context,
+    const camel::core::module::module_ptr_t &module) {
+    if (module->path().empty()) {
+        return nullptr;
+    }
+    std::string text;
+    if (const auto override = context->sourceOverride(module->path()); override.has_value()) {
+        text = *override;
+    } else {
+        std::ifstream input(camel::utils::pathFromUtf8(module->path()), std::ios::binary);
+        if (!input.good()) {
+            return nullptr;
+        }
+        text.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+    }
+    return std::make_shared<const std::string>(std::move(text));
+}
+
+/// Whether the pending rows a declaration reads with the module read back from the unit's source:
+/// the slices of their groups parse, and no row's text disagrees with its span. The declaration
+/// asks this before it changes any state of the program: a record whose declaration rows have
+/// gone stale leaves the unit to its source, instead of declaring the unit and losing rows its
+/// declaration needed. The rows of a name are the group `ensurePending` reads for it.
+/// The rehearsal declares nothing and files nothing: the rules it reads are not put in the head
+/// pool, so the declaration that takes the record puts them there in the order it reads them.
+bool eagerPendingRowsReadBack(
+    const camel::core::context::context_ptr_t &context,
+    const camel::core::module::module_ptr_t &module, const std::vector<CatalogueRow> &pendingRows,
+    const std::vector<std::string> &eagerNames, std::string &why) {
+    PendingUnits::Unit pending;
+    pending.rows = pendingRows;
+    pending.read.assign(pending.rows.size(), false);
+    for (const CatalogueRow &row : pending.rows) {
+        for (const std::string &name : row.namesList) {
+            pending.names.insert(name);
+        }
+    }
+    std::vector<std::size_t> group;
+    std::vector<bool> inGroup(pending.rows.size(), false);
+    for (const std::string &name : eagerNames) {
+        for (const std::size_t row : cataloguePendingGroup(pending, name)) {
+            if (row < inGroup.size() && !inGroup[row]) {
+                inGroup[row] = true;
+                group.push_back(row);
+            }
+        }
+    }
+    if (group.empty()) {
+        return true;
+    }
+    std::sort(group.begin(), group.end());
+    const std::shared_ptr<const std::string> source = pendingSourceText(context, module);
+    if (source == nullptr) {
+        why = "the unit's source cannot be read";
+        return false;
+    }
+    std::vector<CatalogueSlice> slices;
+    std::vector<camel::parse::ast::node_ptr_t> asts;
+    std::string missKey;
+    const auto miss = [&](const char *reason, const std::string &detail) {
+        missKey = std::string(reason) + ": " + detail;
+    };
+    bool read = false;
+    try {
+        read = parseCatalogueSlices(
+            context,
+            module,
+            *source,
+            pending.rows,
+            group,
+            slices,
+            asts,
+            miss,
+            "cache.pending.validate",
+            false);
+    } catch (const camel::core::error::BuildAbortException &) {
+        read = false;
+    } catch (const camel::core::error::Diagnostic &) {
+        read = false;
+    }
+    if (!read) {
+        why = missKey.empty() ? std::string("the declaration slices do not parse") : missKey;
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 void Builder::installPendingHook() {
@@ -4285,16 +4409,28 @@ void Builder::ensurePending(const camel::core::module::Module &module, const std
     };
     std::vector<CatalogueSlice> parsedSlices;
     std::vector<camel::parse::ast::node_ptr_t> slicesAst;
-    read = parseCatalogueSlices(
-        context_,
-        unit.module,
-        *pending.source,
-        pending.rows,
-        group,
-        parsedSlices,
-        slicesAst,
-        miss,
-        "cache.pending.parse");
+    try {
+        read = parseCatalogueSlices(
+            context_,
+            unit.module,
+            *pending.source,
+            pending.rows,
+            group,
+            parsedSlices,
+            slicesAst,
+            miss,
+            "cache.pending.parse");
+    } catch (const camel::core::error::BuildAbortException &) {
+        // The parse of a slice aborts: the lookup that asked keeps the declaration the record gave
+        // and no exception leaves the lookup.
+        read    = false;
+        why     = "parse: the declaration slices report an abort";
+        missKey = "parse";
+    } catch (const camel::core::error::Diagnostic &) {
+        read    = false;
+        why     = "parse: the declaration slices report a diagnostic";
+        missKey = "parse";
+    }
     if (read) {
         std::vector<camel::parse::ast::node_ptr_t> slices;
         slices.reserve(slicesAst.size());
@@ -4305,6 +4441,8 @@ void Builder::ensurePending(const camel::core::module::Module &module, const std
             read = camel::compile::gct::Builder(context_, unit.module)
                        .buildSlicesInto(*unit.tree, slices, groupExports, unit.diags);
         } catch (const camel::core::error::BuildAbortException &) {
+            read = false;
+        } catch (const camel::core::error::Diagnostic &) {
             read = false;
         }
         if (!read) {
@@ -6300,6 +6438,45 @@ bool Builder::declareUnitFromCatalogueFacts(
             });
         if (!auxOnly) {
             return decline("the unit declares no function", "no-function");
+        }
+    }
+    // The rows the declaration reads with the module -- the function rows of a record that carries
+    // its body, and the pending rows of the names its fact rows also declare -- are read from the
+    // unit's source while the declaration stands. A record whose rows do not read back is no
+    // declaration this read can take: the unit is left to its source before any state of this
+    // program changes, rather than declared and then found to have lost the rows it needed.
+    {
+        std::vector<std::string> eagerNames;
+        std::unordered_set<std::string> factNames;
+        for (const CatalogueRow &row : rows) {
+            for (const std::string &name : row.namesList) {
+                factNames.insert(name);
+            }
+        }
+        std::unordered_set<std::string> seen;
+        for (const CatalogueRow &row : decoded.pendingRows) {
+            for (const std::string &name : row.namesList) {
+                if (factNames.contains(name) && seen.insert(name).second) {
+                    eagerNames.push_back(name);
+                }
+            }
+        }
+        const bool preludeUnit =
+            context_->preludeModule() != nullptr && context_->preludeModule().get() == module.get();
+        if (hasPendingRows && record.hasBody && !preludeUnit && !decoded.functionsFromFacts) {
+            for (const CatalogueRow &row : decoded.pendingRows) {
+                if (row.kind == "function" && !row.namesList.empty()) {
+                    eagerNames.push_back(row.namesList.front());
+                }
+            }
+        }
+        if (!eagerNames.empty()) {
+            std::string why;
+            if (!eagerPendingRowsReadBack(context_, module, decoded.pendingRows, eagerNames, why)) {
+                return decline(
+                    "the declaration rows it reads with the module do not read back: " + why,
+                    "pending");
+            }
         }
     }
     if (!prepareCatalogueImports(module, record)) {
