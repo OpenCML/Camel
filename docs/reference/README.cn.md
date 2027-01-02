@@ -28,3 +28,4 @@ Camel 是图原生的通用编程语言：源码写下的就是计算图，每�
 | [stdlib.cn.md](stdlib.cn.md) | 标准库总览：分层与约定 |
 | [stdlib-core.cn.md](stdlib-core.cn.md) | 标准库：前奏、`str`、`bytes`、`array`、`math`、`statistics`、`random`、`types`、`tree` |
 | [stdlib-system.cn.md](stdlib-system.cn.md) | 标准库：`time`、`fs`、`io`、`process`、`env`、`json`、`hash`、`re`、`state`、`debug`、图与变换模块 |
+| [stdlib-tensor.cn.md](stdlib-tensor.cn.md) | 标准库：`tensor`、`nn`、`optim`，与一个完整的训练循环 |

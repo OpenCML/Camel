@@ -479,7 +479,7 @@ is_same::<i32, int>()      // false
 | 签名 | 说明 |
 |---|---|
 | `tree_paths(t: T) => 同形状的树` | 每个叶子换成它的路径（字段名，元组下标，用点连接，根是空串）：`tree_paths({ a: 1, b: (2, 3) })` 是 `{ a: 'a', b: ('b.0', 'b.1') }` |
-| `tree_map<f>(t: T, ...ts) => 同形状的树` | 对位取各棵树的叶子，作为实参调用 `f`，结果是 `t` 的形状；多棵树必须同形：`tree_map<func (x: int) => int { x + 1 }>({ a: 1, b: (2, 3) })` 是 `{ a: 2, b: (3, 4) }` |
+| `tree_map<f>(t: T, ...ts) => 同形状的树` | 对位取各棵树的叶子，作为实参调用 `f`，结果是 `t` 的形状；多棵树必须同形：`tree_map<func (x: int) => int { x + 1 }>({ a: 1, b: (2, 3) })` 是 `{ a: 2, b: (3, 4) }`；`f` 有效应时按叶子的规范顺序发生 |
 | `tree_fold<f: (acc: R, leaf: A) => R>(t: T, init: R) => R` | 按叶子的规范顺序从左到右折叠：`tree_fold<func (acc: int, x: int) => int { acc + x }>({ a: 1, b: (2, 3) }, 0)` 是 6 |
 | `tree_unzip(r: R, like: S)` | `r` 的每个叶子是 k 元组时，按 `like` 的叶子边界拆成 k 棵树，交出它们组成的元组：`tree_unzip({ a: (1, 2.0) }, { a: 0 })` 是 `({ a: 1 }, { a: 2.0 })` |
 | `tree_leaves(t: T)` | 叶子按规范顺序组成的元组 |

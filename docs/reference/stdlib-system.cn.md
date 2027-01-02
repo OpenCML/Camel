@@ -483,7 +483,7 @@ export func simplify::<F>(p: F) => F! when is_function::<F>() { return p->rewrit
 | `Proposition` | `enum { Equality, RealEquality, ErrorBound }`：不需要许可的规则是 `Equality`；要了 `reassociate` 或 `contract` 的是 `RealEquality`（实数上相等，特殊值上逐位相等）；要了 `refine_accuracy` 或 `change_precision` 的是 `ErrorBound` |
 | `CheckRow` | `{ rule, instance, verdict, proposition, evidence, reason, coverage, detail }`：一条规则（或一个泛型规则的实例）的一行；`evidence` 是 `solver`、`samples <n>`、`counterexample` 或 `none`；`reason` 说明不是反例时为什么是这个判决；`coverage` 说明翻译层把规则读成了什么命题 |
 | `CheckReport` | `{ rows: CheckRow[] }`，每条规则或每个实例一行，按规则集的次序 |
-| `Match<rule>`、`Match<[rule, …]>` | 规则的形参组成的记录（`result` 是实例化后的右边）；多条规则时是各规则一个变体的 `enum` |
+| `Match<rule>`、`Match<[rule, …]>` | 规则的形参组成的记录（`root` 是匹配的根，`result` 是实例化后的右边）；多条规则时是各规则一个变体的 `enum` |
 
 ### 13.2 遍
 
