@@ -939,3 +939,8 @@
 - 1385 卡与 `next` 中的项已移 defects 线最前（D-240：仍红在 `std::opt` 边不变量，交 graph-fuse 在 `chainPrev` 上按三底定引入笔→逐遍定位→写出处单入口修）；architecture 不再列 1385。
 - 1579（graph-fuse）：点名小集四后端 750/739/0/11 已绿（run `20270102_230824_39036_f0iw`）；item5 本地 build `109236` 中、随后 `49e36`；`-Changed` 10990≈整层已停（D-102-79）；交回 54。
 - 1566 a1 已进 54（卡开，a2/S2-b、S3 续）；1579 卡等交回。
+
+## 2027-01-03T00:22+08:00 1579 交回（进 55 第 1 位，需换底）；1480②-1 整理与换底
+
+- **1579 交回**（graph-fuse）：枝 `lane/C-1216-1579-chain-place`，基 R `28ce4e02f7`，尖 `d346f164d9`（4 笔）；R29 0（只新增 `test::edges_take_place_gate`/`edges_place_refused`）；R30 源净 +80（`statement_chain.h` +75 新头；不含则 +5）、测试 +110；点名 13 计划 750 = 739/0/11 四后端（run `20270102_230824_39036_f0iw`）；`-Changed -ChangedBase R` 10990 项≈整层，按 D-102-79 取消（8225 部分证据：5 红全在 452 表、NEW 0）；item3 保守形（`handEffectChainOver` 预检 + post-fail 抛 `std::logic_error`；`writings_extract` 不删；不扩 inline 3717）；item5 `--no-cache --time-phases` 三程序（prelude CPU 78.1→109.4 ms +40%/wall +9.7%；tensor CPU 0%/wall −14.9%；GPT load 41–57 vs 100 不可比；调用次数 `handEffectChainOver` 旧 2/1/1 新 1/1/0 无更多；无明确 >15% 变慢、未改共用表）；guards/AST/traces/mt rc0。**进 55 第 1 位**：对 L54 `merge-tree` rc=1（`pass_kernels.test.generated.h` 与 1566 a1 冲突）→ rebase 到 L54、重生成 kernel 表、重取小集四后端与 `-Changed`（新选择规则）后交回。
+- **1480②-1**（kernel-tidy）：`lane/C-1216-1480-incr-new` 整理到 2 笔（`4d680073f8` split、`937dda8807` readers+引用；tree 与量测枝逐字节相等）；`incr-old`/`graph-read`/`dry` 已删；量测（R 基，已定稿）：增量 421→365 TU（493→435 边，1.15×）；fvm 4×5 med 旧 0.150/1.348/3.443/6.763 s vs 新 0.153/1.322/3.612/7.087 s（+2.0/−1.9/+4.9/+4.8%，<10%）；静态闭包在 54 尖 = `graph.h` 416→360 TU（−13.5%）、`graph_read.h` 416（与旧同）。旧底 `c07cc9f85` 的 `-Changed` 已 ~5500 例（2 红皆 453 表旧红）→ **换底到 55 现底重取 `-Changed`+点名**（规则 16），进 55 第 7 枝。

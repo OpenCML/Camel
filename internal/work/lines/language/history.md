@@ -644,3 +644,7 @@
 
 ## 2027-01-02T23:11+08:00 C-1216-1541 交回（进 54）
 - grad-slow，`lane/C-1216-1541` @ **`0f2175fde9`**（基 R，2 笔；4 文件 +233/−369）：三维以上两边秩已知的 `matmul` 求导被拒 → 通用批维广播转置律（`transpose.cml` 的 `when` 只判 `is_float`；4 helper 一操作数一个、运行时读秩；秩 2/3/4 同一式 `permute<swap_last_two_axes(rank)>`·`matmul`·`sum_to`；删旧按秩 overload/open-rank/`RankStatement`/`has_open_rank`/未覆盖 `fail`）；`matmul_transpose_rank_three` 改有限差分对照（16 点中心差分 `<1e-6`、value `33.08203125 ±1e-9`）；`matmul_t.rank_three_finite_difference` 由拒绝改正：四后端 PASS。R 读数：slow 13/13 四后端（run `225322`）；`-Changed` 7270=7248/6/16，NEW 0 对 451（6 红全 451 表，无新崩）；rulesets 快层 50/50；AST 6934/0 stale；guards 0；traces 2/0；R29 四条单列；mt rc0；树净。余：`benchmarks.smoke` 完整行 + `loop_collect_copy` 点名。**另开 C-1216-1594（defects）收 `vjp(dot)` 向量×向量内错**（R/4795059303 同错，非本枝）。
+
+## 2027-01-03T00:22+08:00 D-246：1541 覆盖补三组（language 卡 1596）
+
+- **D-246（taken）**：`matmul_transpose_rank_three.cml` 每维都是 2，形状写错也能跑；**在同一用例内**加三组各对有限差分、维长互不相同：`[3] @ [2,3,4]`、`[2,3,4] @ [4]`、`[2,3,4] @ [4,5]`（后者收回批维）；**只改该用例，不开新文件**；一组不对即开缺陷卡。卡 `C-1216-1596`（language）；grad-slow `lane/C-1216-1596-matmul-rank3-coverage`，只测试+AST → 快车道；交回后回 1462。

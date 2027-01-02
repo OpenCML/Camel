@@ -492,3 +492,9 @@
 - **P216 第 3 条（缓存读回失败）由 1571 覆盖，1587 不做修法**，只补"坏记录，第二次编译与冷编译逐字相同"的用例（依赖 1571 行为；单列/单笔，交回写明排序 55 先）；卡面已改。**1589 修法**（产出处铺合法指令，扫描报内部错作第二道）决策者同意。
 - **闸门 22:30 仍读 1 条**：我按名字绑的行是 stale（插件按会话 id 认人；父会话用名字绑不匹配），已解绑；令 lane-stream-s3-fuse **自己调 oversight_bind（不传 agent）**：dev / `lane/C-1216-1587-effects-seven` / 树 base-16bcb36721 / 卡 C-1216-1587。自绑一成功 frontend-dedup hands 应 =2。
 - `/tmp`、旧 home、旧工作树三样决策者看过只读页，**先都不动**，等他问过再说。
+
+## 2027-01-03T00:22+08:00 1462 交回（grad-slow）：进 55；甲归零等 1502/1431
+
+- **1462 交回**：枝 `lane/C-1216-1462-copy-record`，基 R `28ce4e02f7`，尖 `a04256b0af`（两笔 `f699e6f6cb` 甲计数、`a04256b0af` 乙；range-diff 对旧 2/2 =；树净）。R30：1 文件 +8/−20 仅 `src/compile/src/gir/builder_generics.cpp`；R29 无改动；mt 对 `b6e66d509c` rc0 树 `f2ec832ebf`。
+- **读数**：`-Changed -ChangedBase 28ce4e02f7 -Backends all -Jobs 8`（run `20270102_233457_6524_50c8`，259 计划/6842 = 6825/2/15，load 39.4）：**NEW 0 对 451**（2 红 = 451 表旧红 `modules.tiles gpu_scope.placement_without_a_device`、`transforms.transpose_loop_condition_reads_state`）；点名 23 计划 663 = 660/0/3 四后端（generic 8 + rules* 14 + smoke/core；run `20270102_232911_48732_zgel`）；计数回读 1 例 `recorded_key_mismatch:6`（`--no-cache --time-phases`；旧基 159 total/25 runs，本例 6 在区间；25 例总读未重取，如实写明）；guards 0；AST 6934/0；traces 2/2/0；树净。
+- 缺口 = 甲归零/进位、旧代换/比较/`typedInstanceFunction` 旧路删、1406 净增 391 减回（卡开，等 1502/1431）；**进 55**（候选中）。
