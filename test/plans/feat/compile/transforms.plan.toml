@@ -3241,3 +3241,21 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_contains = ["21.0\n7.0"]
 timeout_ms = 30000
+
+[[tests]]
+name = "transforms.jvp_array_dynamic_write_function_member"
+desc = "A function value written into an array the body built at a dynamic index, then read at a constant index: `var fs = [g2, g2]; fs[i] = g4; fs[0](x)`. The write's place is not a constant of the graph, so the written node carries no record (`recordWrittenAggregate`); the read takes no shortcut and goes through the generic index path, which must still hand the lifted closure of `g4` to the call. `g4(3) = 12` with tangent 4, so the value is 12.0 and the tangent 4.0 on all four back ends."
+case = "../../../cases/compile/transforms/jvp_array_dynamic_write_function_member.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_contains = ["12.0\n4.0"]
+timeout_ms = 30000
+
+[[tests]]
+name = "transforms.jvp_struct_field_write_function_member_from_call"
+desc = "A function value written into a struct field whose base is not a fill the body wrote: `var b = make(); b.f = g4; b.f(x)`. The write's node carries no record (`recordWrittenAggregate`), so the field read takes no shortcut; the write and the read must still agree on the lifted closure of `g4`. `g4(3) = 12` with tangent 4, so the value is 12.0 and the tangent 4.0 on all four back ends."
+case = "../../../cases/compile/transforms/jvp_struct_field_write_function_member_from_call.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_contains = ["12.0\n4.0"]
+timeout_ms = 30000

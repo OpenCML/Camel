@@ -1,0 +1,26 @@
+// A function value written into an array the body built at a **dynamic** index, then read at a
+// constant index: `var fs = [g2, g2]; fs[i] = g4; fs[0](x)`. The write's place is not a constant
+// of the graph, so the write's node carries no record (`recordWrittenAggregate`); the read of the
+// written node takes no shortcut and goes through the generic index path. That path
+// must still hand the lifted closure of `g4` to the call: `g4(3) = 12` with tangent 4.
+import { jvp } from transforms
+
+func g2(x: float) => float {
+    return x * 2.0
+}
+
+func g4(x: float) => float {
+    return x * 4.0
+}
+
+func f(x: float, i: int) => float {
+    var fs: ((x: float) => float)[] = [g2, g2]
+    fs[i] = g4
+    return fs[0](x)
+}
+
+func main() sync {
+    let (value, tangent) = jvp(f)(3.0, 0, 1.0, 0)
+    println(value)
+    println(tangent)
+}
