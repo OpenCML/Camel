@@ -7,8 +7,8 @@
  * in `camel/graph/stored_kinds.h`, with the graph model's values
  * (docs/design/graph-model/model.cn.md, section 4.1). The node reference itself -- `gc_node_ref_t`,
  * which names one node by its index, and its invalid value -- is the core's to state
- * (`camel/core/tags.h`): a core header asks about a node too. The rest of the vocabulary here is
- * the graph layer's: the namespace stays `camel::runtime` until a later rename
+ * (`camel/core/node_ref.h`): a core header asks about a node too. The rest of the vocabulary here
+ * is the graph layer's: the namespace stays `camel::runtime` until a later rename
  * (docs/reference/modules.cn.md 4).
  *
  * These declarations live here rather than in `camel/runtime/graph.h` so a header that only names a
@@ -20,7 +20,7 @@
 
 #pragma once
 
-#include "camel/core/tags.h"
+#include "camel/core/node_ref.h"
 #include "camel/graph/stored_kinds.h"
 
 #include <cstdint>

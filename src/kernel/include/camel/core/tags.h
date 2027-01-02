@@ -47,14 +47,13 @@
 
 #include "camel/core/data/base.h"
 #include "camel/core/node_attrs.h"
+#include "camel/core/node_ref.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/ref.h"
 
 namespace camel::runtime {
 class GCGraph;
 class GraphDraft;
-using gc_node_ref_t                     = uint32_t;
-constexpr gc_node_ref_t kInvalidNodeRef = static_cast<gc_node_ref_t>(-1);
 } // namespace camel::runtime
 
 namespace camel::core {
