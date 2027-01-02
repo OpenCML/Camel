@@ -1648,3 +1648,6 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **D-174① 已落**：删除 thread_local actsCheckProgram 与 ScopedFactsProgram 的线程局部实现；改由程序所属 Context 的图管理器记当前被检程序（GCGraphManager::factsCheckProgram_ + swapFactsCheckProgram，ScopedFactsProgram 经 ContextRuntimeFacts 栈式设置/恢复，RAII、不标 facts-visible、不 publish）；线程局部零引用。
 - **1500 枝新尖 = 97ad1dfd41**（底 c27d455b6f；两笔 c2bd39e8df（1500，含 D-174①，64 文件 +2151/−1010）+ 97ad1dfd41（1508，5 文件 +71/−35）；树净；换底 ange-diff 两笔均 =）。**107 点名/-Changed/长跑读数等 1550 落点后在新尖重出**；ules_picking 4 vs 14 与 12 红归 1500。
 - **1550 优先**：rule-engine-b 从现尖另起枝、编号制独立一笔；1500 在其上重跑。现尖 49b61e9c3c（444 判词不发布 + 二分办法）。
+## 2027-01-02T15:44+08:00 D-0102-182：1500 的"当前在查哪个程序"改参数传；1550 先合、1549 修好起 445 照准
+- swapFactsCheckProgram 把"当前在查哪个程序"从线程局部挪到 Context，**仍是一个可被换来换去的当前值，两个线程同时查就互相盖**。**改成参数**：提交检查手里有正在查的草稿程序，**直接传给问事实的那几个函数**；中间隔着缓存回调的，**随回调带进去**。趁等 1550 的空档做（1500 枝 97ad1dfd41 上独立提交），落后再一起重跑；**调用处太多、要改函数超过十来个，先把清单发决策者**。删 swapFactsCheckProgram/Context 当前值这类状态。
+- 其余同意：**1550 先合；1549 修好后起 445**。
