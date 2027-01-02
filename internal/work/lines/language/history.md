@@ -641,3 +641,6 @@
 - **1491②（fmt）**：66 红是在 26a9（含 850）上量的；**850 正在撤** → **先不定性/不据此大改**；等 R：把 `164fb3e9a1` rebase 到 R，重跑小集 `compile.stream`+`function_value_sites` 与 `-Changed -ChangedBase R`，报新计数 + 与旧 66 的差（仍在/消失/新出）与分类（假红/1491② 真新增/26a9 组合）；实验补丁存 `D:\Temp\1491-exp-closure-debug.patch`，树回 `164fb3e9a1` 干净、未提交；若 R 上消失则不带行为改动交回（仅原单笔）。1491② 不在 54、归后批。
 - **1580 ①**：只 `last`/`last_or`（native 逐项拉取、只留末项、不 collect；含 stream(array) 与 try 流）；流上不加 `len`/`is_empty`；Count 终读只在交付数组的循环→② 的"同问一处"；②③ 随后；1.2× 验收在 1581 后。① 枝改基到 R。
 - **a5_collatz_plain**：基准写错（0 轮 `->last` 空流应报错）；改 `last_or(初值)`；开 C-1216-1588（tools，pack-params 快车道小枝）。
+
+## 2027-01-02T23:11+08:00 C-1216-1541 交回（进 54）
+- grad-slow，`lane/C-1216-1541` @ **`0f2175fde9`**（基 R，2 笔；4 文件 +233/−369）：三维以上两边秩已知的 `matmul` 求导被拒 → 通用批维广播转置律（`transpose.cml` 的 `when` 只判 `is_float`；4 helper 一操作数一个、运行时读秩；秩 2/3/4 同一式 `permute<swap_last_two_axes(rank)>`·`matmul`·`sum_to`；删旧按秩 overload/open-rank/`RankStatement`/`has_open_rank`/未覆盖 `fail`）；`matmul_transpose_rank_three` 改有限差分对照（16 点中心差分 `<1e-6`、value `33.08203125 ±1e-9`）；`matmul_t.rank_three_finite_difference` 由拒绝改正：四后端 PASS。R 读数：slow 13/13 四后端（run `225322`）；`-Changed` 7270=7248/6/16，NEW 0 对 451（6 红全 451 表，无新崩）；rulesets 快层 50/50；AST 6934/0 stale；guards 0；traces 2/0；R29 四条单列；mt rc0；树净。余：`benchmarks.smoke` 完整行 + `loop_collect_copy` 点名。**另开 C-1216-1594（defects）收 `vjp(dot)` 向量×向量内错**（R/4795059303 同错，非本枝）。
