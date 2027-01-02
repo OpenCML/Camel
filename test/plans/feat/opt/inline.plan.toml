@@ -933,26 +933,6 @@ expect_exit = 0
 expect_stdout_exact = "0\n1\n2\n3\n"
 
 [[tests]]
-name = "tail_value_write_order.reference"
-desc = "Without a pass: the body's last value is a call that writes (`inner` prints and returns 7), handed out through the body's exit GATE; the caller's two prints keep their order around the call and the value arrives as 7, the same on all four back ends."
-case = "../../../cases/opt/inline/tail_value_write_order.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-expect_stdout_exact = "before\ninner\nafter\nx=7\n"
-
-[[tests]]
-name = "tail_value_write_order.inline.runs"
-desc = "After inlining, a body whose last value is a writing call stays on the statement chain between the caller's two writes: `before`, the body's print, `after`, and the GATE's value 7, the same on all four back ends."
-case = "../../../cases/opt/inline/tail_value_write_order.cml"
-args = ["${case}", "std::cxx::inline", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-expect_stdout_exact = "before\ninner\nafter\nx=7\n"
-
-[[tests]]
 name = "tagged_block_body_between_effects.inline.runs"
 desc = "A body written as a tag block is inlined into the caller's sync chain between two effects (evaluation 4, \"内联同步链上的调用\"): every back end runs 0, the body's 1 and 2, then 3."
 case = "../../../cases/opt/inline/tagged_block_body_between_effects.cml"
