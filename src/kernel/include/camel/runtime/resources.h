@@ -191,6 +191,21 @@ std::optional<FunctionValueAt> functionValueAt(
     const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t node,
     const sem::ResourceBinding &where);
 
+/// One part of a graph's footprint: the classes of resources its body reaches without naming the
+/// resource, whether it reaches outside the program, and whether it reads the spelling of the
+/// program. A footprint holds two of these, of the same shape: what its own body does, and what
+/// the function values its caller supplies at its parameters bring.
+struct FootprintPart {
+    /// It touches resources it cannot name (an undeclared operator on a value of unknown origin,
+    /// a call through a value): any resource of the classes listed may be read and written, with
+    /// the access each entry carries. One entry per class, the modes united.
+    std::vector<sem::AnyUse> anyOf;
+    bool external = false;
+    bool spelling = false;
+
+    bool operator==(const FootprintPart &) const = default;
+};
+
 /// What running `graph` once does to resources it receives (bindings Norm, With and Capture are
 /// its norm ports, with ports and closure ports), to ambient state, and outside the program.
 /// Accesses to resources the graph makes itself are not part of `accesses`; regions are whole.
@@ -200,10 +215,6 @@ std::optional<FunctionValueAt> functionValueAt(
 /// hand, reads its result as unknown and its allocation as possibly one of any class.
 struct GraphFootprint {
     std::vector<sem::ResourceAccess> accesses;
-    /// It touches resources it cannot name (an undeclared operator on a value of unknown origin,
-    /// a call through a value): any resource of the classes listed may be read and written, with
-    /// the access each entry carries. One entry per class, the modes united.
-    std::vector<sem::AnyUse> anyOf;
     /// It reaches every resource, with this access: a call of a `uses *`/`uses var *` function or
     /// operator, and the conservative reading of an operator that declares nothing (`[*, var *]`).
     /// The access is the "global" one of `NodeAccess::global`, kept as one entry of its own so its
@@ -218,30 +229,36 @@ struct GraphFootprint {
     /// takes no part in ordering or in the accesses a declaration covers. A class of Unknown says
     /// the graph may allocate a resource of any class, not that it allocates none.
     std::optional<sem::Resource> allocates;
-    bool external = false;
     bool declared = true;
-    /// The graph reads spelling.
-    bool spelling = false;
     /// The graph hands a call a value whose function type leaves the callback's reach open.
     bool usedOpenCallback = false;
     /// The graph's reading includes the conservative value of something that names no resources;
     /// `unknownOpen` marks that value as one the graph's caller supplies.
     bool unknownAll  = false;
     bool unknownOpen = false;
-    /// The classes of `anyOf` that stand for a value the graph's caller supplies (`unknownAll`
-    /// with `unknownOpen`), and the part of `external` that stands for one.
-    std::vector<sem::AnyUse> openAnyOf;
-    bool openExternal = false;
-    /// The part of `anyOf` and `external` that is the graph's own: what its body reaches itself,
-    /// not what a value supplied by its caller brings (the declaration check reads this part for a
-    /// body with an open callback parameter).
-    std::vector<sem::AnyUse> ownAnyOf;
-    bool ownExternal = false;
-    /// The part of `spelling` that is the graph's own: what its body reads itself, not what a
-    /// function value supplied at its parameters states in its type (the spelling check reads this
-    /// part for an instance whose callbacks the instantiation bound, as it reads `ownAnyOf` and
-    /// `ownExternal` for the body's own resources).
-    bool ownSpelling = false;
+    /// What the graph's own body reaches: the classes it touches without naming them, the outside
+    /// effect, and the spelling it reads.
+    FootprintPart own;
+    /// What the function values its caller supplies at its parameters bring: the classes and
+    /// outside effect an open callback parameter contributes -- the declaration promises nothing
+    /// about them, and the argument at the call is what is counted -- and the spelling those
+    /// values state in their types.
+    FootprintPart fromParameters;
+
+    /// The whole reach: the two parts merged, one entry per class with the modes united.
+    std::vector<sem::AnyUse> anyOf() const;
+    /// Whether the graph reaches outside the program, itself or through a value it is handed.
+    bool external() const { return own.external || fromParameters.external; }
+    /// Whether the graph reads spelling, itself or through a value it is handed.
+    bool spelling() const { return own.spelling || fromParameters.spelling; }
+    /// The graph's own reach as a footprint: the part the function values supplied at its
+    /// parameters bring is left out. What a declaration is asked to cover is this part; the
+    /// caller's values are counted at the call.
+    GraphFootprint ownOnly() const {
+        GraphFootprint mine = *this;
+        mine.fromParameters = {};
+        return mine;
+    }
 
     bool operator==(const GraphFootprint &) const = default;
 };
@@ -801,9 +818,9 @@ std::optional<EffectContainment> effectContainmentViolation(
 /// a frozen graph and a draft answer through the same call.
 sem::ResourceSignature bodySignature(const ResourceOwner &owner, const camel::graph::Graph &graph);
 
-/// The part of `bodySignature` that is the graph's own: the classes and external flag an open
-/// callback parameter contributes are dropped. A declaration with such a parameter is judged
-/// against this part; the callback's resources belong to the argument and are checked at the call.
+/// The graph's own reading as a signature: the part the function values it is handed at its
+/// parameters bring is left out (`GraphFootprint::ownOnly`). A declaration is judged against this
+/// part; those values' resources belong to the argument and are checked at the call.
 sem::ResourceSignature
 bodyOwnSignature(const ResourceOwner &owner, const camel::graph::Graph &graph);
 

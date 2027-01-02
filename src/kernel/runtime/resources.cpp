@@ -465,16 +465,15 @@ void addAnyTo(std::vector<sem::AnyUse> &uses, const sem::AnyUse &use) {
     }
 }
 
-void addAny(GraphFootprint &fp, const sem::AnyUse &use) { addAnyTo(fp.anyOf, use); }
-
-void addOwnAny(GraphFootprint &fp, const sem::AnyUse &use) {
-    addAny(fp, use);
-    addAnyTo(fp.ownAnyOf, use);
-}
-
-void addOpenAny(GraphFootprint &fp, const sem::AnyUse &use) {
-    addAny(fp, use);
-    addAnyTo(fp.openAnyOf, use);
+/// Everything `from` brings added to `into`'s part; true when `into` grew.
+bool mergePart(FootprintPart &into, const FootprintPart &from) {
+    const FootprintPart before = into;
+    for (const sem::AnyUse &use : from.anyOf) {
+        addAnyTo(into.anyOf, use);
+    }
+    into.external |= from.external;
+    into.spelling |= from.spelling;
+    return !(into == before);
 }
 
 /// Everything in `from` added to `into`; true when `into` grew.
@@ -483,33 +482,16 @@ bool merge(GraphFootprint &into, const GraphFootprint &from) {
     for (const sem::ResourceAccess &access : from.accesses) {
         addAccess(into, access);
     }
-    for (const sem::AnyUse &use : from.anyOf) {
-        const bool open =
-            std::any_of(from.openAnyOf.begin(), from.openAnyOf.end(), [&](const sem::AnyUse &own) {
-                return own.cls == use.cls;
-            });
-        if (open) {
-            addOpenAny(into, use);
-        } else {
-            addAny(into, use);
-        }
-    }
-    for (const sem::AnyUse &use : from.ownAnyOf) {
-        addOwnAny(into, use);
-    }
+    mergePart(into.own, from.own);
+    mergePart(into.fromParameters, from.fromParameters);
     if (from.anyResource.has_value()) {
         into.anyResource = into.anyResource.has_value()
                                ? sem::uniteAccess(*into.anyResource, *from.anyResource)
                                : from.anyResource;
     }
-    into.external |= from.external;
-    into.spelling |= from.spelling;
-    into.ownSpelling |= from.ownSpelling;
     into.usedOpenCallback |= from.usedOpenCallback;
     into.unknownAll |= from.unknownAll;
     into.unknownOpen |= from.unknownOpen;
-    into.openExternal |= from.openExternal;
-    into.ownExternal |= from.ownExternal;
     into.result = from.result;
     if (!into.allocates && from.allocates) {
         into.allocates = from.allocates;
@@ -677,14 +659,13 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
     GraphFootprint fp;
     for (const camel::graph::NodeRef ref : graph->view().nodes()) {
         const NodeResources r = resolver.node(*graph, ref);
-        fp.external |= r.external;
-        fp.spelling |= r.spelling;
-        fp.ownSpelling |= r.ownSpelling;
+        fp.own.external |= r.external && !r.openExternal && !r.unknownOpen;
+        fp.fromParameters.external |= r.openExternal || (r.external && r.unknownOpen);
+        fp.own.spelling |= r.ownSpelling;
+        fp.fromParameters.spelling |= r.spelling && !r.ownSpelling;
         fp.usedOpenCallback |= r.usedOpenCallback;
         fp.unknownAll |= r.unknownAll;
         fp.unknownOpen |= r.unknownOpen;
-        fp.openExternal |= r.openExternal || (r.external && r.unknownOpen);
-        fp.ownExternal |= r.external && !r.openExternal && !r.unknownOpen;
         fp.declared &= r.declared;
         if (!fp.allocates && r.allocates) {
             fp.allocates = r.allocates;
@@ -700,10 +681,11 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
                 continue;
             }
             if (access.anyValue) {
+                const sem::AnyUse use{access.resource.cls, access.mode};
                 if (access.open || (r.unknownAll && r.unknownOpen)) {
-                    addOpenAny(fp, {access.resource.cls, access.mode});
+                    addAnyTo(fp.fromParameters.anyOf, use);
                 } else {
-                    addOwnAny(fp, {access.resource.cls, access.mode});
+                    addAnyTo(fp.own.anyOf, use);
                 }
                 continue;
             }
@@ -724,7 +706,7 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
                 // literal, a result) is the graph's own, and only a `var` parameter is the
                 // caller's.
                 if (access.resource.cls != ResourceClass::Variable) {
-                    addOwnAny(fp, {access.resource.cls, access.mode});
+                    addAnyTo(fp.own.anyOf, {access.resource.cls, access.mode});
                 }
                 continue;
             }
@@ -739,7 +721,7 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
                 // is an access of no nameable resource, not a capture whose number might match one
                 // a clause wrote, so it is read as unknown of its class -- the reading a declared
                 // clause can only cover through `any`.
-                addOwnAny(fp, {access.resource.cls, access.mode});
+                addAnyTo(fp.own.anyOf, {access.resource.cls, access.mode});
                 continue;
             }
             sem::ResourceBinding binding;
@@ -797,14 +779,14 @@ template <typename Bind>
 NodeResources
 Resolver::fromFootprint(const GraphFootprint &fp, size_t normCount, Bind &&bind) const {
     NodeResources r;
-    r.external         = fp.external;
+    r.external         = fp.external();
     r.declared         = fp.declared;
-    r.spelling         = fp.spelling;
-    r.ownSpelling      = fp.ownSpelling;
+    r.spelling         = fp.spelling();
+    r.ownSpelling      = fp.own.spelling;
     r.usedOpenCallback = fp.usedOpenCallback;
     r.unknownAll       = fp.unknownAll;
     r.unknownOpen      = fp.unknownOpen;
-    r.openExternal     = fp.openExternal;
+    r.openExternal     = fp.fromParameters.external;
     // Where the callee's return comes from, in the caller's numbering: its norm ports are the
     // node's ordinary inputs.
     r.result = fp.result;
@@ -824,11 +806,11 @@ Resolver::fromFootprint(const GraphFootprint &fp, size_t normCount, Bind &&bind)
         }
         r.accesses.push_back(a);
     }
-    for (const sem::AnyUse &use : fp.anyOf) {
-        const bool open =
-            std::any_of(fp.openAnyOf.begin(), fp.openAnyOf.end(), [&](const sem::AnyUse &own) {
-                return own.cls == use.cls;
-            });
+    for (const sem::AnyUse &use : fp.anyOf()) {
+        const bool open = std::any_of(
+            fp.fromParameters.anyOf.begin(),
+            fp.fromParameters.anyOf.end(),
+            [&](const sem::AnyUse &part) { return part.cls == use.cls; });
         r.accesses.push_back(
             NodeAccess{
                 .resource = {.cls = use.cls},
@@ -1213,13 +1195,13 @@ NodeResources Resolver::fromFunctionSlots(
         if (const ClosureAt closure = closureOfValue(graph, owner_, value);
             closure.body() != nullptr) {
             const GraphFootprint measured = footprint_(closure.body());
-            r.external                    = measured.external;
+            r.external                    = measured.external();
             r.declared                    = measured.declared;
-            r.spelling                    = measured.spelling;
-            r.ownSpelling                 = measured.ownSpelling;
+            r.spelling                    = measured.spelling();
+            r.ownSpelling                 = measured.own.spelling;
             r.unknownAll                  = measured.unknownAll;
             r.unknownOpen                 = measured.unknownOpen;
-            r.openExternal                = measured.openExternal;
+            r.openExternal                = measured.fromParameters.external;
             r.usedOpenCallback            = measured.usedOpenCallback;
             if (measured.unknownAll) {
                 r.unknown.push_back("a call that reaches resources it cannot name");
@@ -1260,11 +1242,11 @@ NodeResources Resolver::fromFunctionSlots(
                         .modifiers = access.modifiers});
                 r.declared = false;
             }
-            for (const sem::AnyUse &use : measured.anyOf) {
+            for (const sem::AnyUse &use : measured.anyOf()) {
                 const bool open = std::any_of(
-                    measured.openAnyOf.begin(),
-                    measured.openAnyOf.end(),
-                    [&](const sem::AnyUse &own) { return own.cls == use.cls; });
+                    measured.fromParameters.anyOf.begin(),
+                    measured.fromParameters.anyOf.end(),
+                    [&](const sem::AnyUse &part) { return part.cls == use.cls; });
                 r.accesses.push_back(
                     NodeAccess{
                         .resource = {.cls = use.cls},
@@ -1931,6 +1913,14 @@ std::string accessText(const NodeAccess &access) { return toString(access); }
 // ---- Public queries
 // ------------------------------------------------------------------------------
 
+std::vector<sem::AnyUse> GraphFootprint::anyOf() const {
+    std::vector<sem::AnyUse> uses = own.anyOf;
+    for (const sem::AnyUse &use : fromParameters.anyOf) {
+        addAnyTo(uses, use);
+    }
+    return uses;
+}
+
 std::optional<RegionBounds>
 regionBounds(const camel::core::sem::IndexedInstance &instance, const sem::ResourceRegion &region) {
     if (region.kind != sem::ResourceRegion::Kind::Mapped) {
@@ -2155,7 +2145,7 @@ std::vector<BeyondDeclaration> effectsBeyondDeclaration(
     }
     // A body that reaches the outside of the program does what an external effect is, and the
     // declaration has to say so.
-    if (body.external && !declared.externalEffect) {
+    if (body.external() && !declared.externalEffect) {
         beyond.push_back({"external", "the body is visible outside the program"});
     }
     return beyond;
@@ -2737,7 +2727,7 @@ std::string toString(const GraphFootprint &fp) {
     for (const sem::ResourceAccess &access : fp.accesses) {
         part(sem::toString(access));
     }
-    for (const sem::AnyUse &use : fp.anyOf) {
+    for (const sem::AnyUse &use : fp.anyOf()) {
         part(
             std::format(
                 "{} {} (any)",
@@ -2754,7 +2744,7 @@ std::string toString(const GraphFootprint &fp) {
         }
         part(result);
     }
-    if (fp.external) {
+    if (fp.external()) {
         part("external");
     }
     if (!fp.declared) {
@@ -2773,9 +2763,9 @@ namespace {
 sem::ResourceSignature signatureOfFootprint(const GraphFootprint &footprint, size_t withCount) {
     sem::ResourceSignature signature;
     signature.mode        = sem::ResourceSignature::Mode::Concrete;
-    signature.anyOf       = footprint.anyOf;
+    signature.anyOf       = footprint.anyOf();
     signature.anyResource = footprint.anyResource;
-    signature.external    = footprint.external;
+    signature.external    = footprint.external();
     for (const sem::ResourceAccess &access : footprint.accesses) {
         if (access.resource.cls == ResourceClass::Ambient ||
             access.binding.kind == sem::ResourceBinding::Kind::Ambient) {
@@ -2891,7 +2881,7 @@ BeyondCoverage beyondCoverage(
     // checker that stops looking is made to say so, and the unknown one now also refuses. The
     // tally is the whole reading even when the comparison is the body's own part.
     if (report != nullptr) {
-        for (const sem::AnyUse &use : tally != nullptr ? tally->anyOf : footprint.anyOf) {
+        for (const sem::AnyUse &use : tally != nullptr ? tally->anyOf() : footprint.anyOf()) {
             switch (use.cls) {
             case ResourceClass::Unknown:
                 ++report->anyUnknown;
@@ -2911,12 +2901,12 @@ BeyondCoverage beyondCoverage(
             }
         }
     }
-    for (const sem::AnyUse &use : footprint.anyOf) {
+    for (const sem::AnyUse &use : footprint.anyOf()) {
         if (use.cls != ResourceClass::Unknown) {
             continue; // a class the analysis can name is the reading design 3.3 keeps conservative
         }
         GraphFootprint single;
-        single.anyOf.push_back(use);
+        single.own.anyOf.push_back(use);
         if (!sem::covers(declared, signatureOfFootprint(single, withCount))) {
             answer.unnamed = true;
             beyond.push_back(std::format("any {}", sem::resourceClassName(use.cls)));
@@ -2959,30 +2949,13 @@ BeyondCoverage beyondCoverage(
     // reads is a dependency, and `covers` answers a pure promise with "no write" alone), so an
     // effect outside the program that only reads -- `fs::exists` reaching `fs` -- keeps it, and the
     // promise that a footprint is not covered by `covers` is what this line adds.
-    if (footprint.declared && footprint.external && !declared.external &&
+    if (footprint.declared && footprint.external() && !declared.external &&
         !sem::covers(declared, signatureOfFootprint(footprint, withCount))) {
         beyond.push_back("an effect outside the program");
     }
     std::sort(beyond.begin(), beyond.end());
     beyond.erase(std::unique(beyond.begin(), beyond.end()), beyond.end());
     return answer;
-}
-
-/// The footprint a declaration is compared against. A body whose own type leaves a callable
-/// parameter open reaches what the caller's value reaches: that part is the caller's count, and
-/// the clause the body is compared with promises nothing about it -- the same part the front
-/// end's declaration check reads (`bodyOwnSignature`, builder_resources.cpp). A body with no open
-/// callable parameter is compared whole: its callbacks are the declaration's own.
-GraphFootprint
-ownPartForDeclaration(const camel::graph::Graph &graph, const GraphFootprint &footprint) {
-    const camel::core::type::FunctionType *type = graph.view().funcType();
-    if (type == nullptr || !camel::core::type::hasOpenResourceParameter(type)) {
-        return footprint;
-    }
-    GraphFootprint own = footprint;
-    own.anyOf          = footprint.ownAnyOf;
-    own.external       = footprint.ownExternal;
-    return own;
 }
 
 /// Why the analysis cannot name what `ref` reaches, in one clause: a refusal names the node, and
@@ -3157,13 +3130,10 @@ std::optional<EffectContainment> effectContainmentViolation(
         }
         const GraphFootprint footprint = footprintOf(owner, *site.callee);
         // The counts are of the whole reading; what the declaration is asked to cover is the
-        // body's own part when its type leaves a callable parameter open (`ownPartForDeclaration`).
-        const BeyondCoverage coverage = beyondCoverage(
-            *site.declared,
-            ownPartForDeclaration(*site.callee, footprint),
-            site.withCount,
-            report,
-            &footprint);
+        // body's own part (`GraphFootprint::ownOnly`): what the caller's function values bring is
+        // counted at the call, not against this body's promise.
+        const BeyondCoverage coverage =
+            beyondCoverage(*site.declared, footprint.ownOnly(), site.withCount, report, &footprint);
         if (coverage.beyond.empty()) {
             continue;
         }
@@ -3204,10 +3174,7 @@ sem::ResourceSignature
 bodyOwnSignature(const ResourceOwner &owner, const camel::graph::Graph &graph) {
     const core::type::FunctionType *type = graph.view().funcType();
     const size_t withCount               = type != nullptr ? type->withTypesCount() : size_t(0);
-    GraphFootprint footprint             = footprintOf(owner, graph);
-    footprint.anyOf                      = footprint.ownAnyOf;
-    footprint.external                   = footprint.ownExternal;
-    return signatureOfFootprint(footprint, withCount);
+    return signatureOfFootprint(footprintOf(owner, graph).ownOnly(), withCount);
 }
 
 sem::ResourceSignature
@@ -3426,10 +3393,12 @@ enum class EffectReader : uint8_t {
 
 /// Analysis 4.1, effect containment, read over the whole body of `graph`: what the nodes' operator
 /// declarations make it reach (principle 3.3, resolved bottom-up) must stay inside the clause the
-/// graph's own type declares. A reading the analysis cannot name (class Unknown) is refused like
-/// any other access the clause does not cover, and the diagnostic names the node and the reason; a
-/// cell of a variable is still passed over (its mutability is declared where the variable is),
-/// which is the line the call-site check draws too.
+/// graph's own type declares. The body's own part is what the declaration is asked to cover
+/// (`GraphFootprint::ownOnly`); what the caller's function values bring is the caller's count and
+/// is checked where they are handed over. A reading the analysis cannot name (class Unknown) is
+/// refused like any other access the clause does not cover, and the diagnostic names the node and
+/// the reason; a cell of a variable is still passed over (its mutability is declared where the
+/// variable is), which is the line the call-site check draws too.
 ///
 /// `reader` changes only the closing sentence: who is being told, and so whether the reach is
 /// something the commit is about to do or something the compiler already handed over.
@@ -3446,11 +3415,8 @@ std::optional<CommitViolation> effectBeyondDeclaration(
         return std::nullopt; // a type that promises nothing covers everything
     }
     const GraphFootprint body     = walk.run(&graph);
-    const BeyondCoverage coverage = beyondCoverage(
-        declared,
-        ownPartForDeclaration(graph, body),
-        type->withTypesCount(),
-        nullptr);
+    const BeyondCoverage coverage =
+        beyondCoverage(declared, body.ownOnly(), type->withTypesCount(), nullptr);
     const std::vector<std::string> &beyond = coverage.beyond;
     if (beyond.empty()) {
         return std::nullopt;
@@ -4336,7 +4302,7 @@ bool footprintWrites(const GraphFootprint &footprint) {
             return true;
         }
     }
-    return !footprint.anyOf.empty() || footprint.external;
+    return !footprint.anyOf().empty() || footprint.external();
 }
 
 /// The graph a node runs, when it runs one: a function value names its graph, a call through a

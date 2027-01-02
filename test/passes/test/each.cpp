@@ -529,7 +529,7 @@ const Function *EachNodeTestPass::apply(const camel::runtime::Program *program, 
             }
             const camel::runtime::GraphFootprint footprint =
                 camel::runtime::footprintOf(owner, *candidate);
-            bool writes = footprint.external || !footprint.anyOf.empty();
+            bool writes = footprint.external() || !footprint.anyOf().empty();
             for (const sem::ResourceAccess &access : footprint.accesses) {
                 writes = writes || access.mode != camel::core::sem::AccessMode::Read;
             }
