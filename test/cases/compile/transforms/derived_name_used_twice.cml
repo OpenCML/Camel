@@ -1,0 +1,15 @@
+// Two calls passing the same named function as a value are two function constants of it.
+// `test::derived_name_used_twice` turns both values into values of a graph derived from `f`
+// (`jvp_of_f`): `std::cml` prints a graph named from its source as a function and names it at
+// both uses, where a lambda held twice would be refused.
+func f(x: float) => float {
+    return x
+}
+
+func use(g: (x: float) => float) => float {
+    return g(2.0)
+}
+
+func main() sync {
+    println('v=', use(f), use(f))
+}

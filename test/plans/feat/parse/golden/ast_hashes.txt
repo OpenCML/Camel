@@ -706,7 +706,7 @@ e0280b0ec045a1b1 ok src/stdlib/vjp.cml
 2550ce7292846a14 ok src/stdlib/rulesets/jvp.cml
 74a591d5f46d5a9d ok src/stdlib/rulesets/probe_batch.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
-2461e6bfafddc636 ok src/stdlib/rulesets/transpose.cml
+3f88a9dc0a4cd664 ok src/stdlib/rulesets/transpose.cml
 039096e9aa44e2ad ok src/stdlib/rulesets/vmap.cml
 6557f0a131d92a16 ok src/stdlib/std/cxx/autodiff.cml
 762d3540ed2a37c7 no src/stdlib/tensor/signatures/tensor.cml
@@ -2828,6 +2828,7 @@ b35365dce35770b3 ok test/cases/compile/transforms/closure_call_capture_cotangent
 7e8fc85ca9a49321 ok test/cases/compile/transforms/cml_var_holding_a_lambda.cml
 2fdc87b16575a01b ok test/cases/compile/transforms/cross_call_gradient_is_not_zero.cml
 e07293b15111fd5d ok test/cases/compile/transforms/derivative_of_one_hot.cml
+189228dc15c35882 ok test/cases/compile/transforms/derived_name_used_twice.cml
 ef3fda9b25897a39 ok test/cases/compile/transforms/device_value_into_transpose.cml
 eb2f3d7ba6e0cd51 ok test/cases/compile/transforms/divide_gradient_both_legs.cml
 b968da315066b641 ok test/cases/compile/transforms/erf_gradient_both_legs.cml
@@ -2959,7 +2960,7 @@ db0f45f63b2781e7 ok test/cases/compile/transforms/loop_with_effect_gradient.cml
 a381b4472411a7d8 ok test/cases/compile/transforms/matmul_transpose_law.cml
 ad9257d399b5143a ok test/cases/compile/transforms/matmul_transpose_nonuniform_cotangent.cml
 e1eee171c5094013 ok test/cases/compile/transforms/matmul_transpose_outer_product.cml
-b06c4cbe27372f60 ok test/cases/compile/transforms/matmul_transpose_rank_three.cml
+c05a0bf4ff3200e0 ok test/cases/compile/transforms/matmul_transpose_rank_three.cml
 51e5c542a9c19b0c ok test/cases/compile/transforms/matmul_transpose_two_layers.cml
 13edddc63a913bf9 ok test/cases/compile/transforms/matmul_transpose_vector_lhs.cml
 07c0c65876c2b8ab ok test/cases/compile/transforms/matmul_transpose_vector_lhs_stated_extent.cml
@@ -5146,6 +5147,7 @@ f155a9e2b75c9135 ok test/cases/modules/onnx/refusals/unended_unrolling_model.cml
 4c2fa5f3e70e3071 ok test/cases/modules/optim/named_args.cml
 62601a63bca8fb2d ok test/cases/modules/optim/native_dtype_exact.cml
 3e13c9d9842e9717 ok test/cases/modules/optim/neural_ode_training.cml
+1926136a3b47ea2d ok test/cases/modules/optim/neural_ode_training_uncached.cml
 a45e497f0bee295a ok test/cases/modules/optim/pass_imported_name.cml
 27cca2d5c362040f ok test/cases/modules/optim/pass_qualified.cml
 e293604faac0b0c4 ok test/cases/modules/optim/training.cml

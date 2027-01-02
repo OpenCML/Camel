@@ -928,9 +928,13 @@ void FastVMSchedPass::compileLate(
     // graph created at run time can be collected and its address reused by a new one.
     // Bytecode a freed graph version left is used first. The size is not known before the graph
     // is compiled, so with a free range to try, it is compiled once to be measured (nothing
-    // registered), then again where it goes.
+    // registered), then again where it goes. A range that held a longer graph ends past the new
+    // code, and its bytes there can begin inside an old instruction; the unused tail is therefore
+    // laid out as complete one-unit instructions before the new code goes in. Every walk of the
+    // image advances by `opsize` and needs each pc it lands on to be the start of an instruction.
     const bool own = &bytecodes_ == &ownBytecodes_;
     size_t at      = bytecodes_.size();
+    size_t gapEnd  = 0;
     bool inGap     = false;
     if (own && codeSpace_->hasFree()) {
         const auto probe = compileAndLinkFrom(
@@ -941,9 +945,10 @@ void FastVMSchedPass::compileLate(
             knownForProgram,
             at,
             /*image=*/camel::source::kInvalidCodeImageId);
-        if (const auto start = codeSpace_->allocate(probe.codes.size())) {
-            at    = *start;
-            inGap = true;
+        if (const auto range = codeSpace_->allocate(probe.codes.size())) {
+            at     = range->start;
+            gapEnd = range->end;
+            inGap  = true;
         }
     }
     auto linked = compileAndLinkFrom(
@@ -955,6 +960,25 @@ void FastVMSchedPass::compileLate(
         at,
         pcOriginsImage_);
     if (inGap) {
+        const size_t codeEnd = at + linked.codes.size();
+        GUARD(
+            codeEnd <= gapEnd,
+            std::format(
+                "FastVM late compile of graph '{}' does not fit the free range it was measured for "
+                "({} bytecodes, range ends at {}).",
+                graph->name(),
+                linked.codes.size(),
+                gapEnd));
+        GUARD(gapEnd <= bytecodes_.size(), "FastVM free range ends past the bytecode image.");
+        // The old range ends where this code does not: write a complete one-unit instruction over
+        // each unit the new code leaves, so the tail can never be read as a zero-size instruction.
+        // No live graph enters these units; they only keep the image walkable.
+        for (size_t pc = codeEnd; pc < gapEnd; ++pc) {
+            Bytecode &slot = bytecodes_[pc];
+            slot           = Bytecode{};
+            slot.opcode    = OpCode::RETN;
+            slot.opsize    = 1;
+        }
         std::copy(linked.codes.begin(), linked.codes.end(), bytecodes_.begin() + at);
     } else if (bytecodes_.size() + linked.codes.size() > bytecodes_.capacity()) {
         throwRuntimeFault(
@@ -3171,6 +3195,14 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
         setJitFailureReportedOf(graph, false);
         for (size_t pc = 0; pc < bytecodeCount();) {
             Bytecode &bc = bytecodes_[pc];
+            // A valid bytecode is at least its header unit, so a zero size cannot advance this
+            // walk. A zero here is a defect in how the image was built, and is reported as such
+            // instead of being followed around the loop.
+            GUARD(
+                bc.opsize != 0,
+                std::format(
+                    "FastVM bytecode at pc {} has a size of zero; the image is not walkable.",
+                    pc));
             if (bc.opcode == OpCode::FUNC || bc.opcode == OpCode::TAIL) {
                 if (getFuncExtraFn(&bc) == nullptr && getFuncExtraRuntimeGraph(&bc) == graph &&
                     getFuncExtraTargetPc(&bc) == entryPc) {

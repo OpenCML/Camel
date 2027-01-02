@@ -254,17 +254,17 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                   *function->graph(),
                   function->envTable())
             : nullptr);
-    const std::string name = std::format("{}__first_with_as_param", source->name());
     // Named after the graph it is built from, so it answers about its name the way that graph does.
-    const rt::GraphId made = session.declare(name, reinterpreted);
+    const rt::GraphId made =
+        session.declareDerived(*source, "", "__first_with_as_param", reinterpreted);
     {
         rt::GraphTransaction &transaction = session.create(made);
         // The copy is the source's nodes, ports, captures and exit as they are. What no action
         // covers yet -- a graph's signature, its ports' classification, its captures' names, a call
         // retargeted at this graph -- is written through the transaction's editing bridge.
-        auto &edit = transaction.edit();
-        edit.setNameComesFromSource(source->nameComesFromSource());
+        auto &edit        = transaction.edit();
         const auto cloned = rt::cloneRuntimeGraphWhole(transaction, source);
+
         // A copy of a function keeps the names of the variables it captures: a later lift of this
         // copy names a capture it refuses by that name (`guard_capture_closure`: `g`), and the
         // clone itself carries only the nodes (port numbers). The closure ports are the source's,

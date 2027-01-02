@@ -420,8 +420,8 @@ bool ensureTransposeMember(
     if (state.session == nullptr) {
         return false;
     }
-    const std::string name                        = "transpose_of_" + std::string(function->name());
-    const GraphId id                              = state.session->declare(name, plan.signature);
+    const GraphId id =
+        state.session->declareDerived(*function, "transpose_of_", "", plan.signature);
     camel::runtime::GraphTransaction &transaction = state.session->create(id);
     state.callees.emplace(key, id);
     const bool built = plan.reverseRule ? buildReverseRuleMember(
