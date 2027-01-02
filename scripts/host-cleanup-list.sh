@@ -63,8 +63,9 @@
 # is copied. Nothing is moved when that check fails.
 #
 # A move is one item at a time: copy to the target, verify the copy against the source (a file by
-# SHA-256; a directory by its entry count and a manifest of names, kinds, sizes, link targets and
-# file hashes), rename the original to `.moving-<name>` beside it, put a symlink in its place,
+# its size and SHA-256; a directory by its entry count and a manifest of names, kinds, link targets
+# and file sizes and hashes -- a directory's own inode size is not content), rename the original to
+# `.moving-<name>` beside it, put a symlink in its place,
 # then remove the renamed original. The order is what makes an interrupted move resumable: a
 # rerun at any point finds either the original, the copied target, the renamed original, or the
 # symlink, and finishes from there. An item already a symlink to its target copy is skipped. A
@@ -140,26 +141,29 @@ hc_entries() {
 }
 
 # A canonical, content-only description of an item: for a directory, every path below it with its
-# kind, size, link target and (for regular files) SHA-256 -- the root line is included so an empty
-# directory and a missing one are not the same text; for a file, its SHA-256. Two items match when
-# their entry counts and manifest hashes match. Symlinks inside a directory are described by their
-# targets and never followed.
+# kind and link target, plus the size and SHA-256 of every regular file -- the root line is included
+# so an empty directory and a missing one are not the same text; for a file, its size and SHA-256.
+# Two items match when their entry counts and manifest hashes match. A directory's own inode size is
+# not content: it is allocated differently on a fresh copy, so it is deliberately left out. Symlinks
+# inside a directory are described by their targets and never followed.
 hc_manifest() {
-    local p=$1 parent name
+    local p=$1 parent name f size
     if [ -d "$p" ]; then
         parent=$(dirname -- "$p")
         name=$(basename -- "$p")
         (
             cd "$parent" || exit 1
-            find -- "$name" -printf '%y\t%P\t%s\t%l\n' 2>/dev/null | LC_ALL=C sort
-            find -- "$name" -type f -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z |
+            find -- "$name" -printf '%y\t%P\t%l\n' 2>/dev/null | LC_ALL=C sort
+            find -- "$name" -type f -printf '%P\t%s\0' 2>/dev/null | LC_ALL=C sort -z |
                 while IFS= read -r -d '' f; do
-                    printf 'F\t%s\t' "$f"
+                    size=${f##*$'\t'}
+                    f=${f%$'\t'*}
+                    printf 'F\t%s\t%s\t' "$f" "$size"
                     sha256sum -- "$f" 2>/dev/null | awk '{print $1}'
                 done
         )
     else
-        hc_sha_file "$p"
+        printf 'F\t%s\t%s\n' "$(stat -c '%s' -- "$p" 2>/dev/null)" "$(hc_sha_file "$p")"
     fi
 }
 
@@ -985,6 +989,55 @@ hc_selftest() {
     int_stop int-copy copy
     int_stop int-mv mv
     int_stop int-link link
+
+    # --- 22. a directory is identified by its entries, not by its own inode size -------------------
+    # Growing a directory's inode with entries that are then removed leaves its size above what a
+    # fresh copy of the same entries gets. The source and the copy hold the same manifest.
+    sized="$R/sized-dir"
+    mkdir -p "$sized"
+    printf 'sized\n' > "$sized/f"
+    for i in $(seq 1 600); do : > "$sized/.pad-$i"; done
+    rm -f "$sized"/.pad-*
+    fresh="$T/fresh-sized"
+    mkdir -p "$fresh"
+    printf 'sized\n' > "$fresh/f"
+    if [ "$(stat -c '%s' -- "$sized")" != "$(stat -c '%s' -- "$fresh")" ]; then
+        pass '22a the source directory inode size differs from a fresh copy of the same entries'
+    else
+        bad '22a a fresh copy has a different directory inode size' "sized=$(stat -c '%s' -- "$sized") fresh=$(stat -c '%s' -- "$fresh")"
+    fi
+    rm -rf -- "$fresh"
+    L22=$T/list-move-dir-size.txt
+    printf '%s\n' "$sized" > "$L22"
+    out=$(hc --move --target "$C" "$L22" 2>&1); rc=$?
+    [ "$rc" = 0 ] && pass '22b a directory whose copy gets a different inode size moves (rc=0)' || bad '22b dir size not content rc=0' "rc=$rc out=$out"
+    want '22c it reports the moved directory' "$out" "moved  $sized -> $C/tmp/sized-dir"
+    [ -L "$sized" ] && [ "$(cat "$sized/f" 2>/dev/null)" = 'sized' ] && pass '22d the link reads the copied content' || bad '22d dir-size link content'
+    want '22e the record has the MOVED line' "$(cat "$L22.moved.tsv" 2>/dev/null)" "MOVED${TAB}$sized${TAB}$C/tmp/sized-dir"
+
+    # --- 23. a target name that already holds different content is replaced ------------------------
+    mkdir -p "$C/tmp/reuse-dir/old" "$R/reuse-dir"
+    printf 'old payload\n' > "$C/tmp/reuse-dir/old/old.txt"
+    printf 'new file\n' > "$R/reuse-dir/f"
+    L23=$T/list-move-reuse-dir.txt
+    printf '%s\n' "$R/reuse-dir" > "$L23"
+    out=$(hc --move --target "$C" "$L23" 2>&1); rc=$?
+    [ "$rc" = 0 ] && pass '23a a directory whose target name holds another copy moves (rc=0)' || bad '23a dir name reuse rc=0' "rc=$rc out=$out"
+    if [ -L "$R/reuse-dir" ] && [ "$(cat "$C/tmp/reuse-dir/f" 2>/dev/null)" = 'new file' ] && [ ! -e "$C/tmp/reuse-dir/old" ]; then
+        pass '23b the target now holds the source copy, not the old one'
+    else
+        bad '23b dir name reuse content'
+    fi
+    want '23c the record has the MOVED line' "$(cat "$L23.moved.tsv" 2>/dev/null)" "MOVED${TAB}$R/reuse-dir${TAB}$C/tmp/reuse-dir"
+    RPK2=$RD/20260103_010101_1_ffff.tar.gz
+    printf 'reused pack\n' > "$RPK2"
+    printf 'old pack\n' > "$C/readings/$(basename -- "$RPK2")"
+    L23B=$T/list-move-reuse-pack.txt
+    printf '%s\n' "$RPK2" > "$L23B"
+    out=$(hc --move --target "$C" "$L23B" 2>&1); rc=$?
+    [ "$rc" = 0 ] && pass '23d a pack whose target name holds another pack moves (rc=0)' || bad '23d pack name reuse rc=0' "rc=$rc out=$out"
+    [ -L "$RPK2" ] && [ "$(cat "$C/readings/$(basename -- "$RPK2")" 2>/dev/null)" = 'reused pack' ] && pass '23e the target now holds the source pack bytes' || bad '23e pack name reuse content'
+    want '23f the record has the MOVED line' "$(cat "$L23B.moved.tsv" 2>/dev/null)" "MOVED${TAB}$RPK2${TAB}$C/readings/$(basename -- "$RPK2")"
 
     chmod -R u+w "$T" 2>/dev/null
     rm -rf "$T" 2>/dev/null
