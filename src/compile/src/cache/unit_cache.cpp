@@ -1035,6 +1035,7 @@ readUnitCacheWith(const UnitCacheKeys &keys, bool checkImports, UnitCacheImages 
     reading.record        = image->record;
     reading.recordPresent = true;
     reading.importsKey    = fieldOf(image->fields, "imports");
+    reading.sourceDigest  = fieldOf(image->fields, "digest");
     if (payload > 0) {
         // The unit's own bytes sit after the record: the body `unit_body.h` formats, which is what
         // a load would take. It is decoded even though nothing here loads it, because a container

@@ -2552,23 +2552,32 @@ struct CatalogueSlice {
     std::size_t end   = 0;
 };
 
-/// Parses the declaration slices of `rows[rowOrder[i]]` for `module`: the unit's source text is
-/// given, each row's span and text hash are checked against it, the row's namespace blocks and
-/// `using namespace` are written ahead of the declaration, so the declaration is parsed in its
-/// block with its offsets unchanged (units.cn.md 4.3), and the slice is parsed in `parse`. Every
-/// declaration slice is parsed before the module is touched: a slice that does not parse is a
-/// record for another text, and the module is left to its source; the parse diagnostics are the
-/// read's alone. `miss` takes the reason key and detail of a slice that cannot be read.
-bool parseCatalogueSlices(
-    const camel::core::context::context_ptr_t &context,
-    const camel::core::module::module_ptr_t &module, const std::string &sourceText,
-    const std::vector<CatalogueRow> &rows, const std::vector<std::size_t> &rowOrder,
-    std::vector<CatalogueSlice> &slices, std::vector<camel::parse::ast::node_ptr_t> &asts,
-    const std::function<void(const char *, const std::string &)> &miss,
-    const char *parsePhase = "parse") {
-    const auto user = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(module);
-    if (context == nullptr || module == nullptr || user == nullptr ||
-        user->diagnostics() == nullptr) {
+/// One declaration row's place in its unit's source, as the rows are read from it: the slice the
+/// row's declaration is parsed from and the read range the parser is handed, which is the source
+/// itself or a copy with the row's namespace blocks and `using namespace` written ahead of the
+/// declaration and the closing braces after it, so the declaration is parsed in its block with its
+/// offsets unchanged (units.cn.md 4.3). The same plan checks a record's rows against its source
+/// before the record is taken and parses them when a lookup reads them.
+struct CatalogueSlicePlan {
+    std::size_t row       = 0;
+    std::size_t begin     = 0;
+    std::size_t end       = 0;
+    std::size_t readBegin = 0;
+    std::size_t readEnd   = 0;
+    std::shared_ptr<const std::string> text;
+};
+
+/// Reads the place of the declaration slices of `rows[rowOrder[i]]` in `module`'s source text: each
+/// row's span, slice, text hash and scope are checked against the text, and the plan of the slice
+/// it is parsed from is built. Nothing is parsed and nothing of the module is changed: a row whose
+/// place does not read back is no row a read takes, and `miss` takes the reason key and detail.
+bool planCatalogueSlices(
+    const camel::core::context::context_ptr_t &context, const camel::core::module::Module &module,
+    const std::string &sourceText, const std::vector<CatalogueRow> &rows,
+    const std::vector<std::size_t> &rowOrder, std::vector<CatalogueSlicePlan> &plans,
+    const std::function<void(const char *, const std::string &)> &miss) {
+    const auto *user = dynamic_cast<const camel::core::module::UserDefinedModule *>(&module);
+    if (context == nullptr || user == nullptr || user->diagnostics() == nullptr) {
         miss("source-context", "the unit has no source context or module path");
         return false;
     }
@@ -2582,27 +2591,9 @@ bool parseCatalogueSlices(
     }
     sourceContext->registerFile(diagPath, sourceText);
     // The text every slice is lexed from is one text, shared by the slices' buffers: a row that
-    // names no namespace block and no `using namespace` is lexed straight out of it, and the line
-    // table below is the file's, taken once.
+    // names no namespace block and no `using namespace` is lexed straight out of it.
     const std::shared_ptr<const std::string> sharedSource =
         std::make_shared<const std::string>(sourceText);
-    // The line table the slices are lexed with: the file's own, taken once from its token stream.
-    std::vector<uint32_t> lineStarts;
-    {
-        const camel::parse::syntax::TokenBuffer buffer =
-            camel::parse::syntax::Lexer::tokenize(sourceText);
-        lineStarts.reserve(buffer.lineCount());
-        for (std::size_t line = 0; line < buffer.lineCount(); ++line) {
-            lineStarts.push_back(buffer.lineStart(line));
-        }
-    }
-    struct Slice {
-        std::size_t row       = 0;
-        std::size_t begin     = 0;
-        std::size_t end       = 0;
-        std::size_t readBegin = 0;
-        std::size_t readEnd   = 0;
-    };
     // A rule's generated sides (`<rule>__lhs`, `<rule>__rhs` and `<rule>__when`) state the rule
     // they belong to and the side they are (`rule`, `side`). They stand in the source inside the
     // rule's own declaration and are declared by its parse: a slice of their own would parse the
@@ -2610,9 +2601,8 @@ bool parseCatalogueSlices(
     // one declaration, and the first row at it is the one parsed.
     const auto sideOfRule = [&](const std::size_t index) { return !rows[index].side.empty(); };
     std::set<std::pair<std::size_t, std::size_t>> writtenSpans;
-    std::vector<Slice> sliceList;
-    std::vector<std::shared_ptr<const std::string>> sliceTexts;
-    sliceList.reserve(rowOrder.size());
+    plans.clear();
+    plans.reserve(rowOrder.size());
     for (const std::size_t index : rowOrder) {
         const CatalogueRow &row = rows[index];
         if (sideOfRule(index) || !writtenSpans.insert({row.start, row.end}).second) {
@@ -2698,13 +2688,49 @@ bool parseCatalogueSlices(
                 readEnd   = end + suffix.size();
             }
         }
-        sliceList.push_back({index, row.start, end, readBegin, readEnd});
-        sliceTexts.push_back(std::move(sliceText));
+        plans.push_back({index, row.start, end, readBegin, readEnd, std::move(sliceText)});
+    }
+    return true;
+}
+
+/// Parses the declaration slices of `rows[rowOrder[i]]` for `module`: the unit's source text is
+/// given, the place of each row in it is read by `planCatalogueSlices`, and the slice is parsed in
+/// `parse`. Every declaration slice is checked and parsed before the module is touched: a slice
+/// that does not read back or does not parse is a record for another text, and the module is left
+/// to its source; the parse diagnostics are the read's alone. `miss` takes the reason key and
+/// detail of a slice that cannot be read.
+bool parseCatalogueSlices(
+    const camel::core::context::context_ptr_t &context,
+    const camel::core::module::module_ptr_t &module, const std::string &sourceText,
+    const std::vector<CatalogueRow> &rows, const std::vector<std::size_t> &rowOrder,
+    std::vector<CatalogueSlice> &slices, std::vector<camel::parse::ast::node_ptr_t> &asts,
+    const std::function<void(const char *, const std::string &)> &miss,
+    const char *parsePhase = "parse") {
+    std::vector<CatalogueSlicePlan> plans;
+    if (module == nullptr) {
+        miss("source-context", "the unit has no source context or module path");
+        return false;
+    }
+    if (!planCatalogueSlices(context, *module, sourceText, rows, rowOrder, plans, miss)) {
+        return false;
+    }
+    const auto user = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(module);
+    const std::string diagPath                              = user->diagnostics()->modulePath();
+    const camel::source::source_context_ptr_t sourceContext = context->sourceContext();
+    // The line table the slices are lexed with: the file's own, taken once from its token stream.
+    std::vector<uint32_t> lineStarts;
+    {
+        const camel::parse::syntax::TokenBuffer buffer =
+            camel::parse::syntax::Lexer::tokenize(sourceText);
+        lineStarts.reserve(buffer.lineCount());
+        for (std::size_t line = 0; line < buffer.lineCount(); ++line) {
+            lineStarts.push_back(buffer.lineStart(line));
+        }
     }
     slices.clear();
-    slices.reserve(sliceList.size());
-    for (const Slice &slice : sliceList) {
-        slices.push_back({slice.row, slice.begin, slice.end});
+    slices.reserve(plans.size());
+    for (const CatalogueSlicePlan &plan : plans) {
+        slices.push_back({plan.row, plan.begin, plan.end});
     }
     asts.clear();
     {
@@ -2715,12 +2741,12 @@ bool parseCatalogueSlices(
             sourceContext);
         diagnostics->setConfig(context->diagConfig());
         diagnostics->setModuleIdentity(context->moduleIdentity(*module));
-        for (std::size_t i = 0; i < sliceList.size(); ++i) {
-            const Slice &slice                       = sliceList[i];
+        for (std::size_t i = 0; i < plans.size(); ++i) {
+            const CatalogueSlicePlan &plan           = plans[i];
             camel::parse::syntax::TokenBuffer tokens = camel::parse::syntax::Lexer::tokenizeRange(
-                sliceTexts[i],
-                slice.readBegin,
-                slice.readEnd,
+                plan.text,
+                plan.readBegin,
+                plan.readEnd,
                 &lineStarts);
             camel::parse::syntax::Tree cst = camel::parse::syntax::Parser::parse(std::move(tokens));
             camel::parse::syntax::reportLexicalErrors(cst.tokens(), *diagnostics);
@@ -2740,7 +2766,7 @@ bool parseCatalogueSlices(
             }
             asts.push_back(std::move(ast));
         }
-        if (diagnostics->hasErrors() || asts.size() != sliceList.size()) {
+        if (diagnostics->hasErrors() || asts.size() != plans.size()) {
             std::string detail = "the declaration slices did not parse";
             if (diagnostics->hasErrors()) {
                 const auto errors = diagnostics->errors();
@@ -4125,25 +4151,91 @@ cataloguePendingGroup(const PendingUnits::Unit &pending, const std::string &name
     return group;
 }
 
-/// The unit's source text as the pending reads take it: the context's override when one stands,
-/// the unit's file otherwise. Null when the unit has no source this read can open.
+/// The unit's source text, read once for every read of its record: the one read the check of a
+/// record's rows against the source, the pending rows read later and the evaluation bodies share.
+/// The context's override stands for the file when one is set. Null when the unit has no source
+/// this read can open, with `why` naming which of the two it was.
 std::shared_ptr<const std::string> pendingSourceText(
-    const camel::core::context::context_ptr_t &context,
-    const camel::core::module::module_ptr_t &module) {
-    if (module->path().empty()) {
+    const camel::core::context::context_ptr_t &context, const camel::core::module::Module &module,
+    std::string *why = nullptr) {
+    if (module.path().empty()) {
+        if (why != nullptr) {
+            *why = "the unit has no module path";
+        }
         return nullptr;
     }
     std::string text;
-    if (const auto override = context->sourceOverride(module->path()); override.has_value()) {
+    if (const auto override = context->sourceOverride(module.path()); override.has_value()) {
         text = *override;
     } else {
-        std::ifstream input(camel::utils::pathFromUtf8(module->path()), std::ios::binary);
+        std::ifstream input(camel::utils::pathFromUtf8(module.path()), std::ios::binary);
         if (!input.good()) {
+            if (why != nullptr) {
+                *why = "the unit's source file cannot be read";
+            }
             return nullptr;
         }
         text.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
     }
     return std::make_shared<const std::string>(std::move(text));
+}
+
+/// Loads the import statements of `record` for `module`: each one is parsed and its module
+/// imported, and `declare` declares the imported unit down to its declarations, the way the
+/// construction tree would have. A read of a module's interface is not an import: it binds no
+/// name and takes only the module's native operator group, so its unit is not declared and a
+/// module the compiler carries (or a `tensor.cml` beside it) does not become a unit of this
+/// program. `imports` and `importedModules` take the statements and their modules in the record's
+/// order. False when one of them cannot be loaded; only the builder's own aborts and diagnostics
+/// are caught, as the failure of an import, and any other failure is not this read's to swallow.
+bool loadCatalogueImports(
+    const camel::core::context::context_ptr_t &context, camel::core::module::Module *module,
+    const camel::compile::cache::UnitRecord &record, bool declare,
+    std::vector<CatalogueImport> &imports,
+    std::vector<camel::core::module::module_ptr_t> &importedModules) {
+    if (context == nullptr || module == nullptr) {
+        return false;
+    }
+    for (const std::string &line : record.imports) {
+        CatalogueImport import;
+        if (!parseCatalogueImport(line, import)) {
+            return false;
+        }
+        const std::size_t nsAt = import.fullPath.find("::");
+        const std::string importPath =
+            nsAt == std::string::npos ? import.fullPath : import.fullPath.substr(0, nsAt);
+        camel::core::module::module_ptr_t imported;
+        try {
+            imported = context->importModule(importPath, module);
+        } catch (const camel::core::error::BuildAbortException &) {
+            return false;
+        } catch (const camel::core::error::Diagnostic &) {
+            return false;
+        }
+        if (imported == nullptr) {
+            return false;
+        }
+        if (declare) {
+            if (auto target =
+                    std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(imported);
+                target != nullptr && !target->compiling() && !import.interfaceRead) {
+                bool declaredBefore = false;
+                try {
+                    declaredBefore = target->compile(camel::core::module::CompileStage::Declared);
+                } catch (const camel::core::error::BuildAbortException &) {
+                    return false;
+                } catch (const camel::core::error::Diagnostic &) {
+                    return false;
+                }
+                if (!declaredBefore) {
+                    return false;
+                }
+            }
+        }
+        imports.push_back(std::move(import));
+        importedModules.push_back(std::move(imported));
+    }
+    return true;
 }
 
 } // namespace
@@ -4230,40 +4322,18 @@ void Builder::ensurePending(const camel::core::module::Module &module, const std
         target.ensurePending(module, name);
         return;
     }
-    // The unit's source, read once when its first group is asked for: the spans of the pending
-    // rows are offsets into it, and a group without the text its rows name is no read at all:
-    // the miss is counted and the record's declarations stand.
-    auto sourceUnavailable = [&](const char *detail) {
-        pending.built = true;
-        noteCacheMiss("pending", "source-context");
-        CAMEL_LOG_INFO_S(
-            "Module",
-            "Module '{}' keeps its record's declaration: the pending rows read for '{}' do not "
-            "read back ({}).",
-            module.name(),
-            name,
-            detail);
-    };
+    // The unit's source: the text the record's rows were checked against when the record was
+    // taken, held on the store. A unit whose store holds no text was declared without the check,
+    // and a source that cannot be opened is a defect of that read: the record is dropped, since
+    // the rows it states cannot be read from the text they name.
     if (pending.source == nullptr) {
-        const auto user =
-            std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(unit.module);
-        if (user == nullptr || user->diagnostics() == nullptr || unit.module->path().empty()) {
-            sourceUnavailable("source-context: the unit has no source context or module path");
+        std::string why;
+        pending.source = pendingSourceText(context_, *unit.module, &why);
+        if (pending.source == nullptr) {
+            dropCatalogueRecord(*unit.module, "pending", "source-context: " + why);
+            pending.built = true;
             return;
         }
-        std::string text;
-        if (const auto override = context_->sourceOverride(unit.module->path());
-            override.has_value()) {
-            text = *override;
-        } else {
-            std::ifstream input(camel::utils::pathFromUtf8(unit.module->path()), std::ios::binary);
-            if (!input.good()) {
-                sourceUnavailable("source-context: the unit's source file cannot be read");
-                return;
-            }
-            text.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
-        }
-        pending.source = std::make_shared<const std::string>(std::move(text));
     }
     // The rows the lookup reads: the group of the name, in the store's order (the rows stand in
     // the source's order). A name whose rows were all read with another group reads nothing.
@@ -4425,9 +4495,16 @@ void Builder::ensurePending(const camel::core::module::Module &module, const std
             declared->second.parsedRows = pending.factRows + pending.parsedRows;
         }
     } else {
-        // The unit keeps the declaration its record states: a lookup of any other name it holds
-        // is answered from it and is not read again.
+        // The rows did not read back after the record was taken: the check the facts read made
+        // against the source before it declared anything found them there, so the failure is the
+        // reader's defect. The record is dropped, a debug build stops, and the lookup keeps the
+        // declaration the unit was declared with; a lookup of any other name it holds is not read
+        // again.
         pending.built = true;
+        dropCatalogueRecord(
+            module,
+            "pending",
+            (missKey.empty() ? std::string("read") : missKey) + ": " + why);
     }
     camel::utils::phase::count("cache.pending.units", 1);
     if (read) {
@@ -4448,15 +4525,6 @@ void Builder::ensurePending(const camel::core::module::Module &module, const std
             pending.rows.size(),
             std::to_string(templates) + " template(s)",
             name);
-    } else {
-        noteCacheMiss("pending", missKey);
-        CAMEL_LOG_INFO_S(
-            "Module",
-            "Module '{}' keeps its record's declaration: the pending rows read for '{}' do not "
-            "read back ({}).",
-            unitName,
-            name,
-            why);
     }
 }
 
@@ -4620,36 +4688,29 @@ GCT::node_ptr_t Builder::sourceBodyAtRow(
         return nullptr;
     }
     PendingUnits::Unit &pending = held->second;
-    const auto miss             = [&](const char *stage, const std::string &why) {
-        noteCacheMiss(what, stage);
-        CAMEL_LOG_INFO_S(
-            "Module",
-            "Module '{}' keeps its record's declaration: the fact function '{}' is not read from "
-            "its source ({}: {}).",
-            unit.module->name(),
-            functionName,
-            stage,
-            why);
+    // A body that does not read back after the record was taken is the record reader's defect:
+    // the rows were checked against the source when the record was taken, and the check found the
+    // body's row there. The record is dropped and a debug build stops.
+    const auto miss = [&](const char *stage, const std::string &why) {
+        dropCatalogueRecord(
+            *unit.module,
+            what,
+            "the fact function '" + functionName + "' is not read from its source (" +
+                std::string(stage) + ": " + why + ")");
         return GCT::node_ptr_t{};
     };
-    // The unit's source, read once for this and for any pending row asked later: the spans are
-    // offsets into the text the record was written from.
+    // The unit's source: the text the record's rows were checked against when the record was
+    // taken. A store without it was filled without the check, and a source that cannot be opened
+    // is a defect of that read.
     if (pending.source == nullptr) {
         if (context_ == nullptr) {
             return miss("source-context", "the module has no source context");
         }
-        std::string text;
-        if (const auto override = context_->sourceOverride(unit.module->path());
-            override.has_value()) {
-            text = *override;
-        } else {
-            std::ifstream input(camel::utils::pathFromUtf8(unit.module->path()), std::ios::binary);
-            if (!input.good()) {
-                return miss("source-context", "the source file cannot be read");
-            }
-            text.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+        std::string sourceWhy;
+        pending.source = pendingSourceText(context_, *unit.module, &sourceWhy);
+        if (pending.source == nullptr) {
+            return miss("source-context", sourceWhy);
         }
-        pending.source = std::make_shared<const std::string>(std::move(text));
     }
     // The declaration's text is the one the row's span names, read the way a pending row is: its
     // namespace blocks and `using namespace` written in, its head's hash checked, its body taken
@@ -5342,6 +5403,9 @@ static camel::core::type::StableTypeContext catalogueTypeContext(
 struct Builder::ProgramState::DecodedRecord {
     // The reason the record's own facts do not read back; empty when they do.
     std::string problem;
+    // The unit's source text the record's rows were checked against, when the record was taken:
+    // the one read the pending rows and the evaluation bodies read later.
+    std::shared_ptr<const std::string> source;
     // The record's imports could not be loaded, so its rows are not judged here: not badness.
     bool importsUnavailable = false;
     // A row names a type this build has not declared (a module the record does not reach, or a
@@ -5404,6 +5468,41 @@ bool Builder::recordBad(
             decoded.problem);
     }
     return true;
+}
+
+void Builder::dropCatalogueRecord(
+    const camel::core::module::Module &module, const char *stage, const std::string &detail) {
+    noteCacheMiss(stage, "badrecord");
+    noteCacheDecline(module, "badrecord");
+    CAMEL_LOG_INFO_S(
+        "Module",
+        "Module '{}' drops the record its declaration was taken from: a row of the record no "
+        "longer reads back from the unit's source ({}: {}).",
+        module.name(),
+        stage,
+        detail);
+    // The record is not kept: its container and the image a context holds of it go, and the unit
+    // is no longer a hit the writer leaves alone, so the next run compiles the unit from source.
+    if (context_ != nullptr && !module.path().empty()) {
+        std::error_code ignored;
+        std::filesystem::remove(camel::compile::cache::unitCachePath(module.path()), ignored);
+        unitCacheImages().forget(module.path());
+    }
+    if (program_ != nullptr) {
+        for (auto &one : program_->cacheUnits_) {
+            if (one.first != nullptr && one.first->module.get() == &module) {
+                one.second.hit         = false;
+                one.second.declaredHit = false;
+            }
+        }
+    }
+    // A row that passed the check the facts read made against the source text before the record
+    // was taken, and does not read back at a later read, is the record reader's defect: a debug
+    // build stops on it. The branch above has already dropped the record.
+    ASSERT(
+        false,
+        "a record's rows read back from the unit's source when the record was taken, and one of "
+        "them does not at a later read");
 }
 
 std::string Builder::recordProblem(
@@ -5725,42 +5824,11 @@ std::string Builder::recordProblem(
     // loaded is not a bad record: the facts read declines its imports and the body read refuses
     // the record on its keys.
     if (!decoded.rows.empty() && decoded.policy.empty()) {
-        for (const std::string &line : record.imports) {
-            CatalogueImport import;
-            if (!parseCatalogueImport(line, import)) {
-                return "the record's import statements do not read back";
-            }
-            const std::size_t nsAt = import.fullPath.find("::");
-            const std::string importPath =
-                nsAt == std::string::npos ? import.fullPath : import.fullPath.substr(0, nsAt);
-            camel::core::module::module_ptr_t imported;
-            try {
-                imported = context_->importModule(importPath, &module);
-            } catch (...) {
-                decoded.importsUnavailable = true;
-                return {};
-            }
-            if (imported == nullptr) {
-                decoded.importsUnavailable = true;
-                return {};
-            }
-            // A read is not an import: it binds no name and takes only the module's native
-            // operator group, so the module is not declared for it.
-            if (auto target =
-                    std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(imported);
-                target != nullptr && !target->compiling() && !import.interfaceRead) {
-                bool declaredBefore = false;
-                try {
-                    declaredBefore = target->compile(camel::core::module::CompileStage::Declared);
-                } catch (...) {
-                    decoded.importsUnavailable = true;
-                    return {};
-                }
-                if (!declaredBefore) {
-                    decoded.importsUnavailable = true;
-                    return {};
-                }
-            }
+        std::vector<CatalogueImport> imports;
+        std::vector<camel::core::module::module_ptr_t> importedModules;
+        if (!loadCatalogueImports(context_, &module, record, true, imports, importedModules)) {
+            decoded.importsUnavailable = true;
+            return {};
         }
     }
     // The types the record names: the unit's type rows, its native types and the program's.
@@ -6363,6 +6431,62 @@ std::string Builder::recordProblem(
             }
         }
     }
+    // The record's rows are places in the unit's source: the record is this source's record only
+    // when the source is still the one it was written from (the content digest its container
+    // states) and every row a read takes from the text still reads back from it. Read here once
+    // with the record's own facts: the facts read and the body read both take or refuse the whole
+    // record on this, and the text read is the one the pending rows and the evaluation bodies read
+    // later. A record the keys already refused is no record this read takes: it is not judged
+    // against the source, and the miss names its key.
+    const auto sourceProblem = [&]() -> std::string {
+        if (reading.outcome != UnitCacheOutcome::Hit &&
+            reading.outcome != UnitCacheOutcome::RecordOnly) {
+            return {};
+        }
+        const camel::utils::phase::Scope readback("source.readback", module.name());
+        std::string why;
+        std::shared_ptr<const std::string> source = pendingSourceText(context_, module, &why);
+        if (source == nullptr) {
+            return "the unit's source cannot be read: " + why;
+        }
+        if (reading.sourceDigest.empty() || reading.sourceDigest == "-") {
+            return "the record states no source content digest its rows can be checked against";
+        }
+        if (camel::utils::sha256Hex(*source) != reading.sourceDigest) {
+            return "the source content digest is not the one the record was written from";
+        }
+        // The rows a read takes from the unit's source: every row the record leaves pending (a
+        // generic, a rule's row, a type or a function its text declares) and every function row
+        // it states as facts, whose body an evaluation reads from the source by the row's span.
+        // The other rows are declared from the facts they state and read no slice of the text.
+        std::vector<CatalogueSlicePlan> plans;
+        std::string rowWhy;
+        const auto rowMiss = [&](const char *reason, const std::string &detail) {
+            rowWhy = std::string(reason) + ": " + detail;
+        };
+        const auto checkRows = [&](const std::vector<CatalogueRow> &check) {
+            std::vector<std::size_t> order(check.size());
+            for (std::size_t i = 0; i < order.size(); ++i) {
+                order[i] = i;
+            }
+            return check.empty() ||
+                   planCatalogueSlices(context_, module, *source, check, order, plans, rowMiss);
+        };
+        if (!checkRows(decoded.pendingRows)) {
+            return "a pending declaration row does not read back: " + rowWhy;
+        }
+        std::vector<CatalogueRow> functionRows;
+        for (const CatalogueRow &row : decoded.keptRows) {
+            if (row.kind == "function" && !row.namesList.empty()) {
+                functionRows.push_back(row);
+            }
+        }
+        if (!checkRows(functionRows)) {
+            return "a fact function row does not read back: " + rowWhy;
+        }
+        decoded.source = std::move(source);
+        return {};
+    };
     // The graphs, effects and body interface the record carries map one for one to the function
     // rows it states: a record that carries no body states none of them, and a record that carries
     // a body states its declared function graphs and the instances of its generics in two
@@ -6375,7 +6499,7 @@ std::string Builder::recordProblem(
         if (reading.bodyPresent && reading.body.segmentCount != 0) {
             return "the record carries no body and its container holds graphs";
         }
-        return {};
+        return sourceProblem();
     }
     if (!reading.bodyPresent) {
         return "the record states a body the container does not carry";
@@ -6461,7 +6585,7 @@ std::string Builder::recordProblem(
             }
         }
     }
-    return {};
+    return sourceProblem();
 }
 
 bool Builder::declareUnitFromCatalogueFacts(
@@ -6536,6 +6660,22 @@ bool Builder::declareUnitFromCatalogueFacts(
                 "a recorded warning is not a document this build can replay",
                 "warnings");
         }
+    }
+    // The record's rows were checked against the unit's source when the record was decoded
+    // (`recordProblem`): the source is still the one the record was written from and every row a
+    // read takes from the text reads back from it. That check is what let the record be taken at
+    // all, and the text it read is the one the pending rows and the evaluation bodies read later:
+    // a record that reached here with no text was not checked, and is no record this read takes.
+    const std::shared_ptr<const std::string> sourceText = decoded.source;
+    if (sourceText == nullptr) {
+        noteCacheMiss("read", "badrecord");
+        noteCacheDecline(*module, "badrecord");
+        CAMEL_LOG_INFO_S(
+            "Module",
+            "Module '{}' is not declared from its record: the record's rows were not checked "
+            "against its source.",
+            module->name());
+        return false;
     }
     const UnitInterface &declared                = decoded.declared;
     const std::vector<std::string> &typeTable    = reading.body.typeTable;
@@ -6674,13 +6814,9 @@ bool Builder::declareUnitFromCatalogueFacts(
         }
         pendingSeed.read.assign(pendingSeed.rows.size(), false);
         if (!eagerPendingNames.empty()) {
-            pendingSeed.source = pendingSourceText(context_, module);
-            if (pendingSeed.source == nullptr) {
-                return decline(
-                    "the declaration rows it reads with the module do not read back: the unit's "
-                    "source cannot be read",
-                    "pending");
-            }
+            // The source the rows were checked against when the record was taken: the check read
+            // it already, and the same text is what the declaration and later lookups read.
+            pendingSeed.source = sourceText;
             // The groups the declaration reads: the same closure and the same order the lookups
             // take, so each group is parsed once here and the lookup takes its ASTs as they are.
             std::string why;
@@ -7096,6 +7232,9 @@ bool Builder::declareUnitFromCatalogueFacts(
         if (!hasPendingRows) {
             held.factRows = declared.declarations.rows.size();
         }
+        // The source the rows and the fact-row bodies are read from: the one the record's rows
+        // were checked against when the record was taken, so a later read opens no other text.
+        held.source          = sourceText;
         held.factRowCells    = rows;
         held.evaluationCheck = evaluationCheck;
     }
@@ -7229,45 +7368,10 @@ void Builder::declareCatalogueAuxRows(const camel::core::module::module_ptr_t &m
 bool Builder::prepareCatalogueImports(
     const camel::core::module::module_ptr_t &module,
     const camel::compile::cache::UnitRecord &record) {
-    const auto origin = camel::source::kInvalidOriginId;
     std::vector<CatalogueImport> imports;
     std::vector<camel::core::module::module_ptr_t> importedModules;
-    for (const std::string &line : record.imports) {
-        CatalogueImport import;
-        if (!parseCatalogueImport(line, import)) {
-            return false;
-        }
-        const std::size_t nsAt = import.fullPath.find("::");
-        const std::string importPath =
-            nsAt == std::string::npos ? import.fullPath : import.fullPath.substr(0, nsAt);
-        camel::core::module::module_ptr_t imported;
-        try {
-            imported = context_->importModule(importPath, module.get());
-        } catch (...) {
-            return false;
-        }
-        if (imported == nullptr) {
-            return false;
-        }
-        // A read is not an import: it binds no name and takes only the module's native operator
-        // group, so the module is not declared for it. Declaring it would turn a module the
-        // compiler carries (or a `tensor.cml` beside it) into a unit of this program, and the
-        // unit's closure would then name its interface where the record named only the module.
-        if (auto target =
-                std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(imported);
-            target != nullptr && !target->compiling() && !import.interfaceRead) {
-            bool declaredBefore = false;
-            try {
-                declaredBefore = target->compile(camel::core::module::CompileStage::Declared);
-            } catch (...) {
-                return false;
-            }
-            if (!declaredBefore) {
-                return false;
-            }
-        }
-        imports.push_back(std::move(import));
-        importedModules.push_back(std::move(imported));
+    if (!loadCatalogueImports(context_, module.get(), record, true, imports, importedModules)) {
+        return false;
     }
     // The closure the record was written under, read from the records of the units it names:
     // every unit reached through the imports has a record whose keys (but the imports one)
@@ -7381,25 +7485,8 @@ bool Builder::noteCatalogueImports(
     const auto origin = camel::source::kInvalidOriginId;
     std::vector<CatalogueImport> imports;
     std::vector<camel::core::module::module_ptr_t> importedModules;
-    for (const std::string &line : record.imports) {
-        CatalogueImport import;
-        if (!parseCatalogueImport(line, import)) {
-            return false;
-        }
-        const std::size_t nsAt = import.fullPath.find("::");
-        const std::string importPath =
-            nsAt == std::string::npos ? import.fullPath : import.fullPath.substr(0, nsAt);
-        camel::core::module::module_ptr_t imported;
-        try {
-            imported = context_->importModule(importPath, module.get());
-        } catch (...) {
-            return false;
-        }
-        if (imported == nullptr) {
-            return false;
-        }
-        imports.push_back(std::move(import));
-        importedModules.push_back(std::move(imported));
+    if (!loadCatalogueImports(context_, module.get(), record, false, imports, importedModules)) {
+        return false;
     }
     // The import statements, replayed in the order they were written: the bindings the
     // construction tree would have noted, and the facts the module's own record is written
@@ -7456,12 +7543,6 @@ bool Builder::noteCatalogueImports(
         }
     }
     return true;
-}
-
-bool Builder::adoptCatalogueImports(
-    const camel::core::module::module_ptr_t &module,
-    const camel::compile::cache::UnitRecord &record) {
-    return prepareCatalogueImports(module, record) && noteCatalogueImports(module, record);
 }
 
 std::vector<compile_graph_ptr_t> Builder::declaredFunctionGraphsOf(const ModuleUnit &unit) {

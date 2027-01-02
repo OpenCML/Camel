@@ -20,6 +20,10 @@
  * runs the same warm pipeline and must print the same report and answer, with the pending read of
  * `abs` and `trunc` in the run's own log and no `UnresolvedReference`.
  *
+ * A record whose pending declaration row no longer reads back at its source (the `text` hash of
+ * `log`'s row changed) is not taken at all: math is compiled from its source, the run prints the
+ * same report and answer, the miss names the row, and the record is written again clean.
+ *
  * Run with `node test/cases/compile/module_cache_pending/rules_simplify_warm.mjs`. It needs an
  * install (this tree's `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because
  * a machine that never built the tree has measured nothing and a check that answers nothing must
@@ -27,6 +31,7 @@
  */
 
 import { spawnSync } from '../../../../scripts/lib/child-process.mjs'
+import { parseRecord, readContainer } from '../../../tools/unit-cache-record.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -107,6 +112,17 @@ function run(extraArgs, backend) {
     )
 }
 
+/** The `--time-phases` report of a run's stderr, or null when it wrote none. */
+function reportOf(stderr) {
+    const at = String(stderr).indexOf('{"schema":')
+    if (at < 0) return null
+    try {
+        return JSON.parse(String(stderr).slice(at))
+    } catch {
+        return null
+    }
+}
+
 const cold = run([], 'nvm')
 check(
     'a cold run of the accuracy report pipeline prints both reports and the answer and writes math to the cache',
@@ -148,6 +164,95 @@ for (const backend of backends) {
         )}`
     )
 }
+
+// math's declaration rows that state no facts (`log`, a generic function with a condition) are
+// pending rows: the record states the row's place in the source and a text hash that must read
+// back from it. A record whose row no longer reads back at its source is not taken at all: the run
+// compiles math from its source as a cold run does, prints the same lines, names the row, and
+// writes the record again; the run after it takes math from the record with no bad record.
+const mathRecord = fs.readdirSync(cache).find((name) => /^math-[0-9a-f]{8}\.cmc$/.test(name))
+let patched = false
+let patchProblem = ''
+let originalRows = null
+if (mathRecord !== undefined) {
+    try {
+        const file = path.join(cache, mathRecord)
+        const bytes = fs.readFileSync(file)
+        const container = readContainer(bytes)
+        const rowsText = parseRecord(container.record).declaredInterface
+        originalRows = rowsText
+        const before = rowsText.toString('latin1')
+        const rowAt = before.indexOf('decl names=log ')
+        if (rowAt < 0) throw new Error("math's record has no row for log")
+        const at = before.indexOf(' text=', rowAt)
+        if (at < 0) throw new Error("the row for log has no text field")
+        const start = at + ' text='.length
+        const space = before.indexOf(' ', start)
+        const end = space < 0 ? before.length : space
+        const value = before.slice(start, end)
+        if (!/^[0-9a-f]+$/.test(value)) throw new Error(`the text field of log is not a hash: ${value}`)
+        const after =
+            before.slice(0, start) +
+            value.slice(0, -1) +
+            (value.endsWith('0') ? '1' : '0') +
+            before.slice(end)
+        if (after.length !== before.length) throw new Error('the patch changed the rows text length')
+        const atBytes = bytes.indexOf(rowsText, container.recordStart)
+        if (atBytes < 0) throw new Error('the record does not hold the declared interface bytes')
+        bytes.write(after, atBytes, 'latin1')
+        fs.writeFileSync(file, bytes)
+        patched = true
+    } catch (error) {
+        patchProblem = String(error)
+    }
+}
+const corrupted = patched ? run(['-vv', '--time-phases'], 'nvm') : null
+const corruptedStderr = String(corrupted?.stderr ?? '')
+const corruptedReport = reportOf(corruptedStderr)
+const corruptedCounters = corruptedReport?.counters ?? {}
+const rewrittenRows =
+    patched && mathRecord !== undefined
+        ? parseRecord(readContainer(fs.readFileSync(path.join(cache, mathRecord))).record)
+              .declaredInterface
+        : null
+check(
+    'a record whose pending declaration row no longer reads back at its source is not taken: math is compiled from its source and the run prints the report and the answer',
+    patched &&
+        corrupted !== null &&
+        corrupted.status === 0 &&
+        JSON.stringify(linesOf(corrupted.stdout)) === JSON.stringify(expected),
+    `patch ${patchProblem}, exit ${corrupted?.status}, stdout ${JSON.stringify(corrupted?.stdout)}, stderr ${JSON.stringify(corruptedStderr).slice(-900)}`
+)
+check(
+    'the bad record names the pending declaration row, is counted as a bad record, and the container is written again as the clean record',
+    patched &&
+        corrupted !== null &&
+        corruptedStderr.includes(
+            "Module 'math' is not declared from its record: the record does not read back: a pending declaration row does not read back: hash:"
+        ) &&
+        (corruptedCounters['cache.miss.read.badrecord'] ?? 0) >= 1 &&
+        (corruptedCounters['cache.source.badrecord'] ?? 0) >= 1 &&
+        rewrittenRows !== null &&
+        originalRows !== null &&
+        Buffer.compare(rewrittenRows, originalRows) === 0,
+    `patch ${patchProblem}, exit ${corrupted?.status}, counters ${JSON.stringify(
+        Object.fromEntries(Object.entries(corruptedCounters).filter(([key]) => key.startsWith('cache.')))
+    )}, rows rewritten clean ${rewrittenRows !== null && originalRows !== null && Buffer.compare(rewrittenRows, originalRows) === 0}, stderr ${JSON.stringify(corruptedStderr).slice(-900)}`
+)
+const healed = patched ? run(['-vv', '--time-phases'], 'nvm') : null
+const healedCounters = reportOf(healed?.stderr ?? '')?.counters ?? {}
+check(
+    'the run after the bad record takes math from its record again with the report and the answer',
+    patched &&
+        healed !== null &&
+        healed.status === 0 &&
+        JSON.stringify(linesOf(healed.stdout)) === JSON.stringify(expected) &&
+        (healedCounters['cache.miss.read.badrecord'] ?? 0) === 0 &&
+        (healedCounters['cache.source.badrecord'] ?? 0) === 0,
+    `exit ${healed?.status}, stdout ${JSON.stringify(healed?.stdout)}, counters ${JSON.stringify(
+        Object.fromEntries(Object.entries(healedCounters).filter(([key]) => key.startsWith('cache.')))
+    )}, stderr ${JSON.stringify(String(healed?.stderr ?? '')).slice(-700)}`
+)
 
 fs.rmSync(work, { recursive: true, force: true })
 
