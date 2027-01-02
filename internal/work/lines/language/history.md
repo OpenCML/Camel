@@ -594,3 +594,8 @@
 - 1561 收窄：今天比的三份安装（445 前 `f265`/446 后 `61a2`/当前 `571d…`）都是**今天**的 build → 只能说"今天几版之间没变"；**24× 旧读数是 2026-10-20 的 v0.2.15、工作站**，未同机复测 → **不能写"一直如此"、不能写"不是版本变慢"**；**卡 1561 不关**，结论记此一段。
 - 一次 `[1,8]@[8,8]` ≈13 µs 本身不合理（真正算术 <0.1 µs）→ **开 1565（language，性能）派 pack-params**：a) 工作站上 Release、低优先级、≤半核、只用本车道树：v0.2.15 与当前尖同循环同机 ABBA 轮流、四后端都量；旧版建不起来写清卡在哪、换最近可建旧版；b) 当前版采样剖析拆 13 µs：取算子/查形状/分配结果/引用计数/调矩阵库/线程池，**先报明细不改**；c) 旧版明显快 → 按版本二分到引入的合并（算缺陷，不算优化）。**不新建 `internal/reports/` 报告**（文件数近上限），结论进 language history 一段。
 - 1564 定位同意：修在"臂链首接上入口"那一处；**不要用"有分支就不化掉"来躲**。
+## 2027-01-02T19:44+08:00 关卡 C-1216-1547（f53c895b11）：Landed f53c895b11 in batch 49.
+
+## 2027-01-02T19:44+08:00 批 49 落 `f53c895b11`：1547 关（固定形状 theta）
+- **1547（fact-query，language）关闭**：`4c44e5249e`（基 `668f80c448`，1 笔 4 文件 +63/−18）；根因 `sgd_leaf`/`decay_leaf`/`adam_leaf` tensor 臂 `f32[?]`/`f64[?]`（rank-1 open-rank）→ rank≥2 open-rank helper 丢形状 → `ReturnNeedsConversion`；三处改 `[...]`；新例 `optim.fixed_shape_theta` 四后端 PASS；`-Changed -ChangedBase 668f` 10 目标/7242 例 = 62% <2/3 **合法未跑**：7220/6/16、6 旧红（graph_read_facts、export_each_if、index_semantics、tiles gpu_scope、graph_inline、transpose_loop_condition_reads_state）、**NEW 0 vs 447**；AST/doc-links/traces/guards 0；R29 无；R30 src/compile 0；mt 对 `71dabcb1dc` 净 `a2ad73d561b6`；直接进 49（基后仅 docs/记录）。
+- fact-query 转 **1548**（neural-ode jit 300s；基 `71dabcb1dc`/届时尖；绑 1548）。
