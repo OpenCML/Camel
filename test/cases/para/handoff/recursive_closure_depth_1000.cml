@@ -1,0 +1,15 @@
+/**
+ * A local closure calls itself through a copy of its own function value, one call per level, at
+ * depth 1000. `--gc-stress safepoint=500` collects at depth 500 and at the bottom; the graph-space
+ * reading the plan asserts is `graph_programs_max`, the most Programs any collection saw.
+ */
+func main() sync {
+    let step = 1
+    var total = 0
+    func walk(n: int) => int sync {
+        let f = walk
+        let seen = total
+        return if n <= 0 then seen else step + f(n - 1)
+    }
+    println(walk(1000))
+}

@@ -109,8 +109,9 @@ class ProgramGraphHold {
     /// Makes this a satellite over the closure of a function value: the value's graph is the
     /// root, every graph the value reaches through its graph and its table is held, and the tables
     /// its names resolve in are indexed by graph. The closure is determined by the pair (graph
-    /// version, table): its tables are rebuilt from the value's own table and what that table
-    /// imports (`copyEnvTableClosure`), and every graph it holds is reached from that pair. A
+    /// version, environment): its tables are rebuilt from the value's own table and what that
+    /// table imports (`copyEnvTableClosure`), keeping each table's environment number, and every
+    /// graph it holds is reached from that pair. A
     /// graph the value reaches through a by-name call resolves in the table that owns it as an
     /// entry, else in the table it was reached with; a primal a lifted graph names is taken from
     /// the value's own tables (reachable.cpp, walkFunctionGraphs). No program the value might
@@ -124,11 +125,12 @@ class ProgramGraphHold {
 };
 
 /// The closure program of `function`: the program whose root is the value's graph and whose
-/// tables are the closure of its environment table. The program is determined by the pair
-/// (graph version, environment table), is built once by the first ask for that pair and is kept
-/// by the graph version itself, which traces it and frees it with the version; a value with the
-/// same graph and table gets the same program. `function` is updated to where the collector put
-/// the value while the closure was built.
+/// tables are the closure of its environment table. The program is determined by the pair (graph
+/// version, environment): the graph's revision and the environment number its table states, which
+/// copies keep, so values whose tables were built by different programs share the program. It is
+/// built once by the first ask for that pair and is kept by the graph version itself, which traces
+/// it and frees it with the version. `function` is updated to where the collector put the value
+/// while the closure was built.
 const Program *closureProgramFor(camel::core::context::Context &context, Function *&function);
 
 } // namespace camel::runtime

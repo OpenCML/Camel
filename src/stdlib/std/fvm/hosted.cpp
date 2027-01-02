@@ -83,6 +83,7 @@ void FastVMHostImage::build(
         if (appendAllowed_) {
             codes_.reserve(kHostImageBytecodeReserve);
         }
+        runBaselineRevision_ = camel::runtime::GCGraph::latestRevision();
         return;
     }
     // The rows of the ranges the compile lays out are published under an image of the debug map
@@ -149,6 +150,9 @@ void FastVMHostImage::build(
         codes_.reserve(std::max(kHostImageBytecodeReserve, codes_.size() * 4));
     }
     codeCount_.store(codes_.size(), std::memory_order_release);
+    // Every graph version made before this moment existed before the run: a version appended at
+    // run time is one made after it. The image is built before any interpreter over it runs.
+    runBaselineRevision_ = camel::runtime::GCGraph::latestRevision();
 }
 
 std::optional<size_t> FastVMHostImage::entryOf(const camel::runtime::GCGraph *graph) const {
@@ -361,7 +365,25 @@ size_t FastVMHostImage::appendGraph(
             bytecode->loopPcs.emplace(runtimeGraph, std::move(pcs));
         }
     }
-    appendedGraphs_.fetch_add(linked.graphs.size(), std::memory_order_relaxed);
+    // A reading counts the graph versions the run made, not the bytecode the first calls
+    // appended: a graph that already existed when the run started (a closure's graphs, say) is
+    // compiled on its first call and appended too, and the reading does not name it. The image's
+    // build entries all exist before the run, so a version above the run's baseline is one the
+    // run made; the first append of a version counts it and a later append of the same version
+    // for another program does not (the image's entries are kept per program, so the version can
+    // be appended more than once).
+    for (const BytecodeIndex &range : linked.graphs) {
+        if (range.runtimeGraph == nullptr) {
+            continue;
+        }
+        const std::uint64_t revision = range.runtimeGraph->revision();
+        if (revision <= runBaselineRevision_) {
+            continue;
+        }
+        if (appendedRuntimeRevisions_.insert(revision).second) {
+            appendedGraphs_.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
     return entry;
 }
 

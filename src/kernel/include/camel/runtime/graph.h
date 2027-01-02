@@ -840,6 +840,11 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// into different content. It says nothing about the graphs this one refers to
     /// (closureRevision in reachable.h does). Equal revisions of one GraphId mean equal content.
     uint64_t revision() const { return revision_; }
+    /// The latest revision any graph version made in the process holds. Every version made before
+    /// the call is at or below it and every version made after it is above it, so a reader that
+    /// records this number at one moment can tell versions made later from those that already
+    /// existed. A copy that kept its source's revision does not move the number.
+    static uint64_t latestRevision();
     /// The function this graph is a type-only specialization of, or was derived from a
     /// specialization of (std::opt's recursion bound counts them): the first function in the
     /// chain that is not one itself. kInvalidGraphId for a graph that has no such ancestor. Cold
@@ -1201,9 +1206,10 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     void updateRefs(
         const camel::core::rtdata::Object::RefRelocator &relocate,
         const camel::core::type::Type *type) override;
-    /// The closure programs of this version, one per environment table. Null until the first
-    /// function value of this version is run; the context's closure cache owns the entries and
-    /// installs this pointer, and the version traces what it names.
+    /// The closure programs this version keeps: the programs of the pairs (its revision, an
+    /// environment number) it was asked about, and the ones it found built for a pair it asked
+    /// about. Null until the first function value of this version is run; the context's closure
+    /// cache owns the entries and installs this pointer, and the version traces what it names.
     ClosurePrograms *closurePrograms() const {
         return closurePrograms_.load(std::memory_order_acquire);
     }

@@ -40,6 +40,7 @@
 #include <shared_mutex>
 #include <span>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class FastVMHostImage {
@@ -106,7 +107,10 @@ class FastVMHostImage {
     /// The loop places of `graph`'s entry for `program`, or nullptr.
     const std::vector<LoopPc> *
     loopPcsOf(const camel::runtime::GCGraph *graph, const camel::runtime::Program *program) const;
-    /// Graphs appended after build(), as a reading counts them.
+    /// Graphs appended to the image after build() whose version was made during the run, each
+    /// version counted once. A graph that already existed when the image started its run is
+    /// compiled on its first call and appended too, but it is not a graph the run made and is not
+    /// counted; the reading is about run-time graph versions, not about appended bytecode.
     size_t appendedGraphs() const { return appendedGraphs_.load(std::memory_order_relaxed); }
     /// The compiler's node table of the graph whose bytecode holds `pc` in this image, for the
     /// program that entry belongs to; null when `pc` is not in a graph of this image. The
@@ -157,6 +161,13 @@ class FastVMHostImage {
     }
     mutable std::shared_mutex tableMutex_;
     std::mutex appendMutex_;
+    /// The latest graph revision when the run started (build() finished): every version made
+    /// before the run is at or below it, and a version made during the run is above it. Set by
+    /// build() before any interpreter over the image runs; read under appendMutex_.
+    uint64_t runBaselineRevision_ = 0;
+    /// Revisions of the run-time graph versions appendGraph() has counted, so one version
+    /// appended for several programs is counted once. Guarded by appendMutex_.
+    std::unordered_set<uint64_t> appendedRuntimeRevisions_;
     std::atomic<size_t> appendedGraphs_{0};
     /// Number of codes_ published for readers; updated only under appendMutex_ after an insert.
     std::atomic<size_t> codeCount_{0};

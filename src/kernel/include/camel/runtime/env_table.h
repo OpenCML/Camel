@@ -130,6 +130,17 @@ class EnvTable final : public camel::core::rtdata::Object {
         const camel::core::type::Type *type) override;
 
     const std::string &moduleKey() const { return moduleKey_; }
+
+    /// The environment's number: a table built for a load or a range of its own gets a number no
+    /// other environment has, and a copy (`copyEnvTableSet`, `copyEnvTableClosure`) keeps the
+    /// number of the table it copies. Two tables of one graph version with the same number are the
+    /// same environment in two programs (each still carries its own table for its names and its
+    /// lifetime); a table set rebuilt over other graph versions (`remapEnvTableGraphs`) is a new
+    /// environment with new numbers. The number is process-wide and never reused, so it names the
+    /// environment for as long as any table or cache entry refers to it, without a pointer to a
+    /// table another program owns.
+    std::uint64_t envId() const { return envId_; }
+
     std::span<const EnvEntry> entries() const { return entries_; }
 
     /// The entry this table itself owns for `encodedKey`; nullptr when it has none.
@@ -152,12 +163,14 @@ class EnvTable final : public camel::core::rtdata::Object {
     friend class EnvTableSetBuilder;
     friend class Program;
     EnvTable(
-        std::string moduleKey, std::vector<EnvEntry> entries, std::vector<std::string> encodedKeys);
+        std::string moduleKey, std::uint64_t envId, std::vector<EnvEntry> entries,
+        std::vector<std::string> encodedKeys);
     void setImports(std::vector<std::pair<std::string, const EnvTable *>> imports) {
         imports_ = std::move(imports);
     }
 
     std::string moduleKey_;
+    std::uint64_t envId_ = 0;
     std::vector<EnvEntry> entries_;
     std::vector<std::string> encodedKeys_; // aligned with entries_, sorted
     std::vector<std::pair<std::string, const EnvTable *>> imports_;
@@ -228,8 +241,10 @@ class EnvTableSetBuilder {
     EnvTableSetBuilder &operator=(const EnvTableSetBuilder &) = delete;
 
     /// Declares a module, so that an empty table exists for it. A duplicate declaration is an
-    /// error.
-    void addModule(std::string moduleKey);
+    /// error. `sameEnvironment` names the table whose environment the new table is (a copy): the
+    /// new table keeps that table's environment number. With none the new table is a new
+    /// environment and gets a number of its own.
+    void addModule(std::string moduleKey, const EnvTable *sameEnvironment = nullptr);
 
     /// Adds one function or instance entry. `key.module` is the table the entry belongs to and
     /// must already be declared; the graph must be one the load installed (the builder checks the
@@ -290,22 +305,26 @@ struct EnvTableNamedGraph {
 /// `content` when one is given -- a commit's new versions are not encoded yet -- and from the
 /// graph itself otherwise); an unchanged graph's names are already covered by the links `tables`
 /// carries. The returned set is independent of `tables`; the old set and the old program stay as
-/// they were. Nullptr when the set cannot be rebuilt.
+/// they were. The set states other graph versions, so it is a new environment: its tables get
+/// environment numbers of their own. Nullptr when the set cannot be rebuilt.
 EnvTableSet *remapEnvTableGraphs(
     const EnvTableSet &tables, const std::unordered_map<const GCGraph *, GCGraph *> &fresh,
     std::span<const EnvTableNamedGraph> namedGraphs, const EnvTableGraphContent *content = nullptr);
 
 /// A new table set with the same modules, entries and import links as `tables`, every entry naming
 /// the same graph: one program's set under another program's name (a closure program, a working
-/// copy, a satellite). The returned set is independent of `tables`; the old set and its tables stay
-/// as they were. Nullptr when the set cannot be rebuilt.
+/// copy, a satellite). Every table keeps the environment number of the table it copies: the
+/// program names the same environments in a set of its own. The returned set is independent of
+/// `tables`; the old set and its tables stay as they were. Nullptr when the set cannot be rebuilt.
 EnvTableSet *copyEnvTableSet(const EnvTableSet &tables);
 
 /// A new table set holding `root` and the tables it imports, transitively: the same modules, the
 /// same entries (naming the same graphs) and the same import links, built from the tables a
 /// function value carries without the set the load they came from built. Null when `root` is null.
 /// An entry whose graph is a key of `fresh` names the mapped graph instead, so a value's tables
-/// can be rebuilt over the graph versions a commit made. The returned set is independent of the
+/// can be rebuilt over the graph versions a commit made. Every table keeps the environment number
+/// of the table it copies (a remap, which states other graph versions, is the new environment).
+/// The returned set is independent of the
 /// set `root` belongs to; the old set and its tables stay as they were. Throws when the replay
 /// fails a check of the builder (the tables come from a valid set, so the failure is an
 /// allocation or an inconsistency in already-built tables).
