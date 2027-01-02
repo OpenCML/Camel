@@ -53,7 +53,8 @@
 namespace camel::runtime {
 class GCGraph;
 class GraphDraft;
-using gc_node_ref_t = uint32_t;
+using gc_node_ref_t                     = uint32_t;
+constexpr gc_node_ref_t kInvalidNodeRef = static_cast<gc_node_ref_t>(-1);
 } // namespace camel::runtime
 
 namespace camel::core {

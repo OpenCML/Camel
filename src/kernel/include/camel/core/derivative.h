@@ -46,8 +46,8 @@
 #include "camel/core/index_semantics.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/tags.h"
 #include "camel/core/type/base.h"
-#include "camel/graph/node_kind.h"
 
 #include <deque>
 #include <functional>
