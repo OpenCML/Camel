@@ -631,3 +631,9 @@
 - **1513 关**：已落 476ae83404；余下按 1513 收一收（删 install-cache-guard.mjs 及两自测/计划/run-tests.mjs 前后读、docs/test-plans.md 说明；留 backend-differential.mjs/cml-sweep.mjs 每程序缓存根）→ **1553**（tools；tools-cleanup 1527 交回后接，绑 dev/C-1216-1553）。
 - **清理**：origin/develop=f2657281e8 后，主检出 D:\Projects\Camel 干净停在 develop → merge --ff-only 到 f2657281e8（3aab→f265）；删已合入 develop 且无工作树占用的本地枝 31 条（23 条首次 + 8 条随快进后再删）；剩余"已合进 develop 却未删"= 0。工作树占用中的枝不动。
 - **tools 常驻线**：tools-cleanup 在 1527（defects）收尾（换底、绿跑、-Changed -Backends all、交回），交回即接 1553；期间 tools 线 0/1 是已知的跨线占用。
+## 2027-01-02T18:20+08:00 关卡 C-1216-1553（97f420285a）：快车道落 97f420285a：no compile、builds 0；删 install-cache-guard 一族（8 文件 +3/−736，只 test/docs）；moved 9451→9449；-Changed 47=46/0/1、NEW 0；自测既存红 runner.backend_matrix 属元层钉表不归 1553
+
+## 2027-01-02T18:20+08:00 1553 交回并落（`97f420285a`，18:17 快车道 no compile；删 install-cache-guard 一族，8 文件 +3/−736）
+- 交回（tools-cleanup）：枝 `7f161f9e58`（单笔，基 `387ac547ea`），8 文件 **+3/−736**，只 `test/`+`docs/` 不进构建；mt 对 `f87b4d7b20` rc0 `7b7c26bb23`；`-Changed` 47 例 46 pass/0 fail/1 skip（`-AllowStaleTool` 因改 `run-tests.mjs`）、NEW 0；checks 9 run/0 failed；guards exit 0；R29 逐条（2 计划条目/2 自测/3 文件 + docs 三处删句旧→新，无放宽）；R30：缓存根只留产出侧（runner `--cache-dir` + 两 sweep 临时根），事后重读的第二处已删、旧路无、逐例无编译/诊断变化；保留 `backend-differential.mjs`/`cml-sweep.mjs` 每程序缓存根 0 改动。
+- 落：**`97f420285a`**（18:17；`no compile`、builds 0；p1 `f87b4d7b20` + p2 `7f161f9e58`；祖先 7f161f9e58/f87b4d7b20/8e91f493c7 rc0；diff 8 文件 +3/−736 只 test/+docs/；**moved 9451→9449 −2**：`feat.tools.install_cache_guard/runner.install_cache_verdict_names_the_file`、`tools.selfchecks/selfchecks.install_cache_guard`；total 233.9 s；卡 1553 关）。
+- 点名工具自测 18=17/1：`consistency.runner/runner.backend_matrix` **既存红**（`check-cuda-visibility.mjs` examined 58 vs pinned 54；多出 `showcase_c1/c6/d5` small + `onnx_loop_collect.terminal_read`；基 `387ac547ea` 即红、不在 445/446 fast 表、无卡）→ 元层钉表、不归 1553，已报决策者。
