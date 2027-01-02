@@ -187,12 +187,6 @@ done = "std::opt 下六条报告全序正确（含未读 let 的调用）；c12 
 after = ["C-1216-1460"]
 
 [[card]]
-id = "C-1216-1465"
-do = "CI win-x64 独占 16 红（84e3→8dbcd 新增；不设闸）：16 条一根=退出期 AV（静态析构，早于 stdio flush；输出 4096/32768B 截断；4 条 python 子进程同码；label_loss 非值错）。12-30 CI(84e3) win 绿→窗口 84e3..8dbcd。先不编译；乙读销毁次序。"
-done = "16 条根因+修好（或按根拆卡点名）；win 点名读数；不设闸；guards/AST/traces；树净/底尖/merge-tree。"
-after = ["C-1216-1451"]
-
-[[card]]
 id = "C-1216-1475"
 do = "daily-all profile 段 12-31、01-01 连续红：gpu.hotspot/rodinia_hotspot_recurrence 退出码红，无卡。先查自哪笔起红、什么报错、有没有既有卡；没有就归因（期望/实现/标定），修到绿或按规格改期望单列。"
 done = "首红/旧红写明；绿或按规格改期望单列；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
@@ -201,11 +195,6 @@ done = "首红/旧红写明；绿或按规格改期望单列；点名/四后端�
 id = "C-1216-1482"
 do = "带 `const`/`with` 参数规则的规则行冷写缓存时被记成 `kind=value`，暖读记录被拒（\"lists the rule ... does not declare\"），`match_lib::dependent_checks` 不能从记录声明（1476 层二发现，既有缓存局限、超出 1476）。先复现计数：哪些规则形态/多少；归因记 kind 那处；给修法或定为局限写进文档。"
 done = "复现例入计划（红→绿）或局限写进 history/文档；修法一处、旧读法不留；点名四后端；R29/30；guards/AST/traces；树净/底尖/merge-tree；层二 fixture 改动是否保留由决策者定。"
-
-[[card]]
-id = "C-1216-1490"
-do = "改写闭出环时 rewrite.cpp 把整次提交丢掉、只记计数，程序照跑（少做优化看不见）；改成报内部错并点名哪条规则、哪张图：先用点名计划清点撞上的现存规则、逐条修（超过三条先把清单报决策者），修齐再合，删计数（含进程级那份）。"
-done = "报错点名规则+图；点名计划清点并修齐现存规则；计数（含进程级）删除；读数（点名计划四后端、guards/AST/traces、树净/merge-tree、R29/30）；环不再静默丢。"
 
 [[card]]
 id = "C-1216-1497"
@@ -231,3 +220,9 @@ done = "效应包含答案/调用处足迹为事实；ContainmentAnswers 与自�
 id = "C-1216-1507"
 do = "1490 报内部错后暴露 `std::cxx::fold` 闭出输入环：`compile.collections edges.opt`、`opt.screens nn.siamese_shared_encoder` 两例为 441 新红（478c 绿）；修 fold 不应闭出输入环（或 1490 边界处理），不改期望。"
 done = "两例在 478c 同形绿；fold 不再闭出输入环；点名四后端+`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"
+
+[[card]]
+id = "C-1216-1465"
+do = "CI win-x64 独占 16 红（84e3→8dbcd；不设闸）：一根=退出期 AV（静态析构，早于 flush；4096/32768B 截断；4 条 python 同码；label_loss 非值错）。负责人批：工作站编一次 435（8dbcd017ff）Release 复现定位（一次、低优先、≤半核、D:\\Temp 单独目录、不装不改系统、D:\\ >40GB、用完删报量）；乙读销毁次序。"
+done = "16 条根因+修好（或按根拆卡点名）；435 复现读数+定位；win 点名读数；不设闸；guards/AST/traces；树净/底尖/merge-tree。"
+after = ["C-1216-1451"]

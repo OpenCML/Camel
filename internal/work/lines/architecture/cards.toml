@@ -130,3 +130,8 @@ done = "tiles/src 无 RuntimeGraphDraftSession/GraphDraft/NamedEdit/decode 直�
 id = "C-1216-1468"
 do = "defunctionalize 的 branch_draft 迁 graph-edit 事务：defun 改走 pick；并迁 pick 内部 beginBranch、连续 6 处、broken_boundary snapshotOf（迁得动才做，迁不动写明留 1511）；branch_arms 校验保留。"
 done = "defun 不读 branch_draft；已迁处清单+两段式 3 处留 1511 的说明；点名四后端绿；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；行数账如实。"
+
+[[card]]
+id = "C-1216-1517"
+do = "1441① 足迹拆两份同形（自己的/来自形参函数值的；总量并出、不另存），替代 ownAnyOf/ownExternal/ownSpelling 三字段；拼写/资源/提交三处读自己的；含 test/passes 两文件字段名（约 +210/−150）。"
+done = "三个 own* 字段没了；两 part 同形、总量并出；三检查读自己；test/passes 改名后编译过；点名+`-Changed` NEW 0；R29/30；guards/AST/traces；树净/merge-tree。"
