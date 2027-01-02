@@ -58,6 +58,18 @@ using namespace camel::core::type;
 
 namespace camel::compile::gir {
 
+using camel::runtime::GenericRuleEntry;
+using camel::runtime::genericRuleEntry;
+using camel::runtime::genericRuleEntryOfDeclared;
+using camel::runtime::GenericRuleHead;
+using camel::runtime::registerGenericRule;
+using camel::runtime::registerMonomorphicRule;
+using camel::runtime::RuleConditionAt;
+using camel::runtime::ruleConditionAt;
+using camel::runtime::RuleWithArguments;
+using camel::runtime::StaticBinding;
+using camel::runtime::StaticBindings;
+
 /// One top-level value a rule declaration's templates read, as the rule value carries it: the
 /// declaration identity (the module it is declared in, the name it is declared with) and the
 /// value's node in the graph that read it.

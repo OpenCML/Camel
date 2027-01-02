@@ -186,7 +186,7 @@ struct RuleMatch {
 /// are the five facts a transform will read back; `shape` and `outerUses` are what the module
 /// build judges the declaration by. The other one -- `parameterTypes` -- is not here: it is a
 /// type, a declaration read as syntax has none, and it is filed from the compiled sides when the
-/// module is built (`camel/compile/gir/rule_templates.h#compiledRuleTypes`).
+/// module is built (`camel/runtime/rule_templates.h#compiledRuleTypes`).
 void collectRuleHead(
     const std::string &moduleKey, std::string head, std::string rule, std::string rhsCallee,
     std::string shape, std::string variables, std::string outerUses, uint32_t arity,

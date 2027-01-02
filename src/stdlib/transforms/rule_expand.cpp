@@ -43,7 +43,7 @@ using camel::runtime::gc_node_ref_t;
 using camel::runtime::GraphId;
 
 std::vector<camel::core::type::Type *>
-rulePortsOf(const camel::compile::gir::GenericRuleInstance &instance) {
+rulePortsOf(const camel::runtime::GenericRuleInstance &instance) {
     using camel::core::type::FunctionType;
     std::vector<camel::core::type::Type *> ports;
     const FunctionType *func = instance.lhs != nullptr ? instance.lhs->funcType() : nullptr;
@@ -73,7 +73,7 @@ struct WrittenConstant {
 ///
 /// The left side's operator node is the first `Oper` node of the published left side.
 std::vector<WrittenConstant>
-leftSideConstantsOf(const camel::compile::gir::GenericRuleInstance &instance) {
+leftSideConstantsOf(const camel::runtime::GenericRuleInstance &instance) {
     std::vector<WrittenConstant> written;
     if (instance.lhs == nullptr) {
         return written;
@@ -143,7 +143,7 @@ leftSideConstantsOf(const camel::compile::gir::GenericRuleInstance &instance) {
 /// value is then **refused** rather than guessed: answering with the law's own constant is exactly
 /// the wrong answer this function exists to stop.
 bool lawConstantsFitNode(
-    const camel::compile::gir::GenericRuleInstance &instance, size_t namedPorts,
+    const camel::runtime::GenericRuleInstance &instance, size_t namedPorts,
     const std::vector<camel::core::type::Type *> &operandTypes,
     const std::vector<std::optional<slot_t>> *portValues) {
     const std::vector<WrittenConstant> written = leftSideConstantsOf(instance);
@@ -243,7 +243,7 @@ RuleChoice chooseRuleAmong(
     const std::vector<std::optional<slot_t>> *portValues) {
     using camel::core::type::Type;
     RuleChoice choice;
-    const auto &table = camel::compile::gir::genericRuleTable(context);
+    const auto &table = camel::runtime::genericRuleTable(context);
     // The most specific refusal wins: a candidate that fits the type but not the shape says more
     // than a later candidate whose condition simply does not hold here.
     std::string shapeWhy;
@@ -260,7 +260,7 @@ RuleChoice chooseRuleAmong(
     // one such law (`T[..]` and `T[]` both take a rank-one array), so the fit is collected first
     // and the choice made after it.
     struct Fit {
-        const camel::compile::gir::GenericRuleInstance *instance = nullptr;
+        const camel::runtime::GenericRuleInstance *instance = nullptr;
         camel::core::RuleObject rule;
         std::vector<Type *> ports;
     };
@@ -281,9 +281,8 @@ RuleChoice chooseRuleAmong(
             continue;
         }
         const size_t at =
-            camel::compile::gir::genericRuleInstance(context, program, ruleId, instanceTypes, {});
-        const auto *found =
-            camel::compile::gir::genericRuleInstanceAt(context, program, ruleId, at);
+            camel::runtime::genericRuleInstance(context, program, ruleId, instanceTypes, {});
+        const auto *found = camel::runtime::genericRuleInstanceAt(context, program, ruleId, at);
         if (found == nullptr) {
             lastWhy = "no instance of the rule at " + typeTextOf(instanceTypes);
             continue;
@@ -486,8 +485,7 @@ struct RuleRightSide {
 /// Fills `found` from the instance's right side, or says in `why` what about it is not a function
 /// of the tangents.
 bool findRuleRightSide(
-    const camel::compile::gir::GenericRuleInstance &instance, RuleRightSide &found,
-    std::string &why) {
+    const camel::runtime::GenericRuleInstance &instance, RuleRightSide &found, std::string &why) {
     const auto *rhs = instance.rhs;
     // The exit node is the graph's value-producing node; a gate may stand in front of it when the
     // value is carried out of a block.
@@ -719,7 +717,7 @@ class InsertRegionRestore {
 } // namespace
 
 std::vector<camel::core::type::Type *>
-ruleCotangentPortsOf(const camel::compile::gir::GenericRuleInstance &instance) {
+ruleCotangentPortsOf(const camel::runtime::GenericRuleInstance &instance) {
     std::vector<camel::core::type::Type *> ports;
     RuleRightSide side;
     std::string why;
@@ -859,7 +857,7 @@ std::optional<std::pair<GraphId, camel::core::type::FunctionType *>> helperVaria
 /// compute something else.
 gc_node_ref_t expandRuleRightSide(
     camel::runtime::GraphDraftGroup &group, camel::runtime::GraphTransaction &transaction,
-    const camel::compile::gir::GenericRuleInstance &instance,
+    const camel::runtime::GenericRuleInstance &instance,
     const std::function<gc_node_ref_t(size_t)> &valueOf, const std::vector<gc_node_ref_t> &tangents,
     std::string &why, size_t position, const std::unordered_set<gc_node_ref_t> *structurallyZero,
     std::vector<std::string> *omitted, size_t *unboundOperand, HelperVariantCache *variants) {
@@ -1679,9 +1677,9 @@ gc_node_ref_t expandRuleByName(
     if (!operandTypes.empty()) {
         types = operandTypes;
     }
-    const camel::compile::gir::GenericRuleInstance *instance =
+    const camel::runtime::GenericRuleInstance *instance =
         types.empty() ? nullptr
-                      : camel::compile::gir::genericRuleInstanceByName(
+                      : camel::runtime::genericRuleInstanceByName(
                             context,
                             group.program(),
                             ruleName,
@@ -1693,7 +1691,7 @@ gc_node_ref_t expandRuleByName(
         // the fallback's complaint instead of the reason the law could not be built at these types.
         std::string firstWhy = why;
         types                = std::vector<Type *>{Type::Float64()};
-        instance             = camel::compile::gir::genericRuleInstanceByName(
+        instance             = camel::runtime::genericRuleInstanceByName(
             context,
             group.program(),
             ruleName,

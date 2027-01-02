@@ -56,6 +56,13 @@ struct EvalFailure;
 
 namespace camel::compile::gir {
 
+using camel::runtime::GenericRuleEntry;
+using camel::runtime::genericRuleEntry;
+using camel::runtime::RuleConditionAt;
+using camel::runtime::ruleConditionAt;
+using camel::runtime::RuleWithArguments;
+using camel::runtime::StaticBindings;
+
 class OverloadCandidates;
 class DeferredFunctionValues;
 
@@ -3022,7 +3029,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// `__rule_generic('name', two_way, needs, consts, <the sides>)`, the maker of a rule whose
     /// head declares type parameters: its sides are generic functions, and a generic function has
     /// no value to give. The maker takes their *templates* instead, which the declaration
-    /// registered under the rule's own name (camel/compile/gir/rule_templates.h); the call becomes
+    /// registered under the rule's own name (camel/runtime/rule_templates.h); the call becomes
     /// `__rule_generic('name', two_way, needs, consts, <the key of the declaring module>)` and
     /// resolves as the `Rule` it is, the rule value resolving the pair (module key, name) in the
     /// table of the program it runs in. No number of that table enters the graph. Does nothing

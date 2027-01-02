@@ -5,7 +5,7 @@
 // the head the reader indexes a ruleset by, and the names the sides bind. The parameter types and
 // the condition are *not* read here: they are types, a declaration read as syntax has none, and
 // they are filed from the compiled sides when the module is built (the rule index,
-// `camel/core/rule_index.h`, and `camel/compile/gir/rule_templates.h#compiledRuleTypes`).
+// `camel/core/rule_index.h`, and `camel/runtime/rule_templates.h#compiledRuleTypes`).
 
 #include "builder_internal.h"
 
@@ -406,7 +406,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
             sides[1] && !actionRhs ? outerNamesUsedInRight(sides[0], sides[1]) : std::string();
         // The rule's condition, and the type of each of its parameters, are *not* read here. They
         // are what the declaration compiled to, and they are filed from the sides the compiler
-        // built (`program.cpp`, `camel/compile/gir/rule_templates.h#compiledRuleTypes`) for the
+        // built (`program.cpp`, `camel/runtime/rule_templates.h#compiledRuleTypes`) for the
         // reason the whole of this pass exists: a type is not its text, and a text that two
         // different types can be written with is not a thing to judge a rule by. What is read here
         // is what only the declaration's syntax can answer -- the head, the callee, the names each

@@ -6,7 +6,6 @@
 
 #include "builder.h"
 
-#include "camel/compile/gir/rule_templates.h"
 #include "camel/core/context/context.h"
 #include "camel/core/mm.h"
 #include "camel/graph/draft_view.h"
@@ -14,6 +13,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/program_env_tables.h"
+#include "camel/runtime/rule_templates.h"
 #include "runtime/graph_validate.h"
 
 #include <cstdint>
@@ -28,6 +28,8 @@
 #include <vector>
 
 namespace camel::compile::gir {
+
+using camel::runtime::materializeDeferredRuleInstances;
 
 namespace {
 

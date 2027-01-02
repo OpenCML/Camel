@@ -50,6 +50,9 @@ namespace sem = camel::core::sem;
 
 namespace camel::compile::gir {
 
+using camel::runtime::GenericRuleEntry;
+using camel::runtime::genericRuleEntry;
+
 struct RuleCondition {
     // The condition graph of an ordinary rule, null for a generic one.
     compile_graph_ptr_t graph;

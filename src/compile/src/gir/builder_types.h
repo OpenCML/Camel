@@ -33,7 +33,6 @@
 #include "camel/compile/gct.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gir/draft_graph_builder.h"
-#include "camel/compile/gir/rule_templates.h"
 #include "camel/compile/gir/value_entity.h"
 #include "camel/compile/semantic_recorder.h"
 #include "camel/compile/template.h"
@@ -46,6 +45,7 @@
 #include "camel/core/type/resolver.h"
 #include "camel/core/type/resource_conflict.h"
 #include "camel/core/type/typevar.h"
+#include "camel/runtime/rule_templates.h"
 #include "ssa_env.h"
 
 namespace camel::compile::gir {
