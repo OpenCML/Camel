@@ -33,10 +33,11 @@
 namespace camel::transforms {
 
 /// One function with its liftable loops written as EACHes, and the program that holds its graph.
-/// `graph` is the function's new version (the function itself is never changed); `refusedLoop`
-/// names, in the function the new version was opened from, the first loop the judgment did not
-/// take -- then `construct` and `why` are the refusal's two halves and the new version keeps that
-/// loop as a LOOP. No loop refused: `refusedLoop` is `kInvalidNodeRef`.
+/// `graph` is the function's new version (the function itself is never changed). A loop the
+/// judgment refuses or the edit cannot write abandons the whole attempt: nothing is committed,
+/// `graph` stays null and `program` stays empty, and `refusedLoop` names -- in the function the
+/// attempt opened from -- the first loop not taken, with `construct` and `why` its two halves.
+/// No loop refused: `refusedLoop` is `kInvalidNodeRef` and the new version stands.
 struct LoopToEach {
     camel::runtime::ProgramHold program;
     camel::runtime::GCGraph *graph            = nullptr;
@@ -46,7 +47,8 @@ struct LoopToEach {
 };
 
 /// The new version of `function` with each LOOP the judgment takes written as an EACH.
-/// `function` is read, never changed, and `program` is the program it names its callees in.
+/// `function` is read, never changed, and `program` is the program it names its callees in. A
+/// refused loop returns no new version: the caller answers the refusal by the loop's name.
 LoopToEach loopToEachOf(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     const camel::runtime::GCGraph &function);

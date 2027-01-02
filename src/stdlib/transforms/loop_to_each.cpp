@@ -18,8 +18,8 @@
  * up. The EACH's condition (when the loop kept a value) is its own region over the same element,
  * copied as written -- constants, primitives, calls and the element -- so that the lift reads one
  * condition for the batch. Nothing of the loop's own regions is left: the nodes of a round that
- * answer nothing are dropped, and a loop whose body holds anything else is refused by name rather
- * than half rewritten.
+ * answer nothing are dropped, and a loop whose body holds anything else is refused by name and
+ * the whole attempt is abandoned: no half-rewritten version of the function is ever published.
  */
 
 #include "loop_to_each.h"
@@ -1764,12 +1764,14 @@ LoopToEach loopToEachOf(
             made.refusedLoop = ref;
             made.construct   = std::move(construct);
             made.why         = std::move(why);
-            break;
+            return made;
         }
         plans.push_back(std::move(plan));
     }
     // The function's new version: the loops the judgment took are written as repetitions in
-    // place, and the rest stay LOOPs, which the caller refuses by name.
+    // place. A loop the edit cannot write abandons the whole attempt -- the session is destroyed
+    // without a commit, so no half-rewritten version is published and the function keeps the
+    // version it had -- and the caller refuses that loop by name.
     rt::GraphBuildSession session(context, program);
     rt::GraphTransaction &transaction = session.open(function);
     for (const LoopPlan &plan : plans) {
@@ -1778,11 +1780,10 @@ LoopToEach loopToEachOf(
             plan.general ? rewriteLoopPlaces(context, program, function, transaction, plan, why)
                          : rewriteLoop(context, program, function, transaction, plan, why);
         if (!written) {
-            // A loop the edit cannot write keeps its LOOP and is refused by name.
             made.refusedLoop = plan.loop;
             made.construct   = "a loop whose rounds cannot be written as a repetition";
             made.why         = why;
-            break;
+            return made;
         }
     }
     const rt::Program *committed = session.commit();
