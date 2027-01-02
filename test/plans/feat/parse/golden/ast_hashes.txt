@@ -6444,6 +6444,7 @@ c1655e8080940de2 ok test/cases/para/core/ref_after_each_read.cml
 3de5d07fb6893eeb ok test/cases/para/core/ref_after_each_read_write.cml
 a8aef4eefc782f95 ok test/cases/para/core/ref_after_each_write.cml
 f1b7ba6eee0311fe ok test/cases/para/core/scalar_recursion_inline.cml
+9ff660b2253931c4 ok test/cases/para/core/stdev_after_each_sort.cml
 6af8582c52e24a1b ok test/cases/para/core/sync_order_with_tasks.cml
 98fc7dfb1341d94c ok test/cases/para/core/tail_chain_last.cml
 35544b4a37b5e718 ok test/cases/para/exec_pred/branch.cml

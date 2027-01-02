@@ -504,9 +504,25 @@ bool forkRecordAnsweredByItsArm(
     const gc_data_idx_t slot =
         holder < plan.dataIndexByRef.size() ? plan.dataIndexByRef[holder] : 0;
     for (const gc_data_idx_t formalSlot : plan.slotFormalSlots) {
-        if (formalSlot == slot) {
-            return true;
+        if (formalSlot != slot) {
+            continue;
         }
+        // The arms answer a formal or capture only when one of their results is installed into
+        // that slot at this merge. A formal the arms merely read keeps the value it arrived with,
+        // so the group's chains hold the reference to the merge and the group lays its release
+        // there, as it does for every other shared value.
+        for (const ExecBranch &branch : plan.branches) {
+            if (branch.merge != shared.returnAt || plan.graph == nullptr) {
+                continue;
+            }
+            for (const gc_node_ref_t result : plan.graph->view().armResultsOf(branch.pick)) {
+                if (result < plan.dataIndexByRef.size() &&
+                    plan.dataIndexByRef[result] == formalSlot) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
     return false;
 }

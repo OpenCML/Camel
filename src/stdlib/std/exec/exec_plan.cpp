@@ -2882,6 +2882,10 @@ void planStorageReuse(
         if (plan.slotRowRefusal.empty()) {
             validateSlotRowsForExecution(graph, plan);
         }
+        // The cut was made before the rows existed; order its chains now by what the rows do to
+        // the frame's slots (drop waits for the chains that read the slot; read chains stay
+        // parallel).
+        orderRegionChainsByRows(plan);
     }
 #ifndef NDEBUG
     // Every new plan is checked in a debug build: a table the walk wrote that does not hold its

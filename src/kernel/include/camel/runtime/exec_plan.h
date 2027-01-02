@@ -1954,6 +1954,16 @@ ChainCut cutChains(std::vector<std::vector<uint32_t>> &next);
 std::vector<ChainWriteConflict>
 chainWriteConflicts(const GCGraph &graph, const std::vector<std::vector<gc_node_ref_t>> &chains);
 
+/// Orders the chains of every region by what the slot rows do to the frame: a chain whose row
+/// empties a slot (a drop, a move's handed-over source, an unpack's or spread's emptied source)
+/// waits for every other chain that reads that slot. The chain graph is the cut's chain edges
+/// plus those ordering edges; read chains stay parallel and meet at the emptying chain. A row
+/// that fills a slot (a copy, a move's target, an unpack's ports, a word's target) across chains,
+/// or two chains that both write one slot, cannot be ordered without changing what the rows do,
+/// so that region's chains are ordered one after another along their cut order instead. Called
+/// after the slot table is laid out: at region-cut time the table does not exist yet.
+void orderRegionChainsByRows(ExecPlan &plan);
+
 /// TEST-ONLY: builds the loop tables of `plan` again from `plan.topo`, exactly as buildExecPlan
 /// does once (buildLoopTables), so that a test pass that reorders a plan's `topo` gets the tables
 /// that order deserves -- and the same refusal for a loop that is not one range of it. Nothing in a
