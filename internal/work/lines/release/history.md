@@ -1116,3 +1116,13 @@
 - **点名规则（新）**：**改 typecheck 的枝，点名固定加上 `modules.autodiff`、`transforms.*`、`compile.module_cache_readback` 三组**（这次是交回点名选窄了）。
 - **换底规则（例外）**：**各枝已换到 a564 底的，退回合入后再换一次底；读数里含这 28/29 条的扣掉即可，不用重跑**。
 - 已告：seat-1（439 起）、seat-2（revert+批三十一口径 438 表 only）、lane-fmt（重交枝做法与家族清单）、kernel-tidy（74 条扣掉、④-1 等①落）、c1b（1470 行数口径；退回落点重取）、nvm-residual（1231 答：base=54b0835336 安装、尖本机建；1237 扣 1473 族）。
+## 2027-01-02T08:39+08:00 退回落批第一次被过程跟踪钩子拒（revert 自动标题带枝名）；重做 `763ab8003d` 在编；439 在跑
+- **教训（记入规程）**：`git revert -m 1 <merge>` 的自动标题是 `Revert "Merge lane/<枝> into integration"`，**带枝名** → `check-process-traces-commits` 拒（`its added lines carry process traces`；实测 `[traced]` 正是标题）；正文里写卡号 `C-1216-1473` 也不合（不许卡号/过程词）。**重做**：`git revert -m 1 0857ccb67f -n` 后手写干净标题/正文（内容说原因，不写枝名/卡号/日期/裁定）。seat-2 重做 `lane/C-1216-1473-revert-now`@`763ab8003d`（父 `034e`；6 文件 +61/−444；trace 预检 rc=0；merge-tree rc=0）于 08:39 起单条退回落批（`batch-revert1473b.log`）。第一次 `1a99a4f990` 未落（尖仍 034e）。
+- **439** 在跑（job `20270102-002950-ce0f419c`，快层在读）；**批三十一**等退回落点。
+- **规则引擎 r1（`0857` 底）**：647=575/70/2；70 红全 1473 族（64 内部错 + 6 命名/实例化变化：collect<int, pure> 等、kept_example、graph_inline 拒绝变接受、graph_read_facts __g_*、onnx.export_each_if __g_58__ LOOP、program_facts known_targets）；gate-static 的文档片段打印红同源（docs diff 未动 fence）→ 退落后 rebase+删探针+复核 gate-static/ast。kernel-tidy 1480① on `8bde8facc9`：691=613/75/3，75=74 族+1 known gpu_scope，扣后绿。exec-unify 1462 旧底探针已 cancel（无读数）；乙支在退回落点确认仍死代码（hasCopyIdentity 保证 recordedInstance→key 非空）。
+- **1473 卡号不可复用**（工具 closed id 规矩）→ 重交挂 1491；已报决策者。
+## 2027-01-02T08:48+08:00 退回落点落 `64826451bac`；批三十一可起；850A 判"不变（噪声内）"；1474 卡关
+- **1473 退回落点已落 `64826451bac`**（`Merge lane/C-1216-1473-revert-now into integration`；父 `034e` + `763ab8003d`；6 文件 +61/−444 撤回；moved 9408→9406，2 条测试条目移除）。**各枝换底到 648**（已逐个通知；`lane/C-1216-1491-effect-record` 两笔 rebase 到 648；**`034e18bcb3` 是纯文档合并、仍带 1473，勿当落点**——已纠正 stream）。**批三十一**在 648 之后由 seat-2 起（新红只对照 438 表；1460 排 1410 前）。**439** 钉 ce0f 在跑（不动）。
+- **850A（rows 前后建计划耗时）判"不变（噪声内）"**：profile exec:plan 段（Release 同路径）；前后树 `7437ccae95`/`ffb7807823`；A/B/B/A 六跑窗口负载不等不可比；**同窗交替配对 5 组 20 跑**：exec:plan 最小 6.54 vs 6.43 ms（−1.7%）、pass cpu 最小 +1.2%/中位 +1.0%，方向不一、±2% 内；结构上建计划代码同（exec_plan.cpp 未改）→ 无回归；两套 install 已留若需钉 2%。已报决策者，不重跑；reds-448 去 1471 states。
+- **1474 卡已关**（批二十九落 2a8d7b9fa4，链上 1474 枝尖 927634462b）。
+- 读数备忘：1471 profile 6214/4673/346294 图/345097 检查全过、14 gaps 同旧底（read→skipped 114 = 1473 族）；rule-engine-b r1 647=575/70/2（70 全 1473 族）；1443 -Changed NEW 47 全族（扣后 0）、-Check 的 clang-syntax 红在 base 缺 `SlotRowKind::Word`（与 1443 无关）；p6 1439-2 仍红（bisect 到 `11236228f4`；09:10 前不绿则下批）。
