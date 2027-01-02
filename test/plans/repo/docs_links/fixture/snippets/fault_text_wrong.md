@@ -8,10 +8,14 @@ change widened: widening what is compared must not let a page whose declared fau
 
 ```cml
 // fault_wrong.cml
+func at(xs: int[], i: int) => int {
+    return xs[i]
+}
+
 func main() => int sync {
     let xs = [1, 2, 3]
     println('before')
-    println(xs[5])
+    println(at(xs, 5))
     return 0
 }
 ```
@@ -19,9 +23,9 @@ func main() => int sync {
 ```text
 before
 error[RuntimeDiag::IndexOutOfRange]: Index 4 is out of range for an array of length 3.
-  --> fault_wrong.cml:4:11
+  --> fault_wrong.cml:3:15
    |
- 4 |     println(xs[4])
-   |           ^
+ 3 |     return xs[i]
+   |               ^
 help: Ensure the index is within the valid range of the collection.
 ```
