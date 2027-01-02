@@ -178,6 +178,11 @@ function New-CamelFetchStampCommand {
 # when it holds no such file is the pack asked, one file at a time with `tar -xzOf`, extracted into
 # `<workroot>/.tmp/camel-reading-fetch/<run>/` and printed; the caller copies it and removes that
 # directory. Nothing is written under `.readings` for this: an extraction is not a reading.
+# A pack may have been moved to the mechanical cold store and now be a symlink beside the run
+# directories: `[ -f "$pkg" ]` follows the link, so the pack is read through it. The extraction
+# path must never be followed through a link, though: a `.tmp` or `.tmp/camel-reading-fetch` that is
+# a symlink would put the extraction, and the caller's `rm -rf`, inside another directory. The
+# pack branch therefore refuses when either is a link.
 function New-CamelReadingFileCommand {
     [CmdletBinding()]
     param(
@@ -194,9 +199,10 @@ function New-CamelReadingFileCommand {
     $Suffix = Resolve-CamelFetchSuffix -Suffix $Suffix
     $root = $ReadingsRootOnHost.TrimEnd('/')
     $candidates = '"plan/' + $Suffix + '" "late/' + $Suffix + '" "' + $Suffix + '"'
+    $guard = 'w="$(dirname "' + $root + '")/.tmp"; if [ -L "$w" ] || [ -L "$w/camel-reading-fetch" ]; then echo "[camel-remote] fetch: the fetch scratch is a symlink; refusing to unpack through it" >&2; exit 3; fi; '
     return 'd="' + $root + '/' + $Run + '"; for p in ' + $candidates + '; do if [ -f "$d/$p" ]; then echo "$d/$p"; exit 0; fi; done; ' +
         'pkg="' + $root + '/' + $Run + '.tar.gz"; ' +
-        'if [ -f "$pkg" ]; then t="$(dirname "' + $root + '")/.tmp/camel-reading-fetch/' + $Run + '"; ' +
+        'if [ -f "$pkg" ]; then ' + $guard + 't="$(dirname "' + $root + '")/.tmp/camel-reading-fetch/' + $Run + '"; ' +
         'for p in ' + $candidates + '; do ' +
         'if tar -tzvf "$pkg" -- "' + $Run + '/$p" 2>/dev/null | grep -q "^-"; then ' +
         'mkdir -p "$t/$(dirname "$p")" && tar -xzOf "$pkg" -- "' + $Run + '/$p" > "$t/$p" 2>/dev/null && { echo "$t/$p"; exit 0; }; ' +
@@ -508,6 +514,10 @@ function Format-CamelRedLines {
 # removed, and that `failures/` directory is printed; the caller copies it and removes the fetch
 # directory. A directory reading is still asked first, and the old whole-run packs (which hold the
 # whole `plan/`) are read the same way. Nothing is written under `.readings` for this.
+# A pack moved to the cold store is a symlink beside the run directories and is read through it
+# (`[ -f "$pkg" ]` follows). The scratch path is never followed through a link: when `.tmp` or
+# `.tmp/camel-reading-fetch` is a symlink the pack branch refuses, so the `rm -rf` below cannot take
+# anything but the extraction this command created.
 function New-CamelRedBodiesCommand {
     [CmdletBinding()]
     param(
@@ -521,12 +531,32 @@ function New-CamelRedBodiesCommand {
     $notRed = '^\./(rerun/(first|second)/)?(pass|skip|xfail|capped|notcomparable)/'
     $gather = '(cd "$d" && find . -type f \( -name stdout.txt -o -name stderr.txt -o -name output.txt -o -name meta.json -o -name "verify_*.txt" \) ' +
         "| grep -Ev '" + $notRed + "' | xargs -r -d '\n' cp --parents -t `"`$o`")"
+    $guard = 'w="$(dirname "' + $root + '")/.tmp"; if [ -L "$w" ] || [ -L "$w/camel-reading-fetch" ]; then echo "[camel-remote] fetch: the fetch scratch is a symlink; refusing to unpack through it" >&2; exit 3; fi; '
     return 'd="' + $root + '/' + $Run + '/plan"; o="' + $root + '/' + $Run + '/failures"; ' +
         'if [ -d "$d" ]; then rm -rf "$o"; mkdir -p "$o"; ' + $gather + '; ' +
         'if [ -n "$(find "$o" -type f 2>/dev/null | head -n 1)" ]; then echo "$o"; fi; ' +
-        'elif [ -f "' + $root + '/' + $Run + '.tar.gz" ]; then t="$(dirname "' + $root + '")/.tmp/camel-reading-fetch/' + $Run + '"; rm -rf "$t"; mkdir -p "$t"; ' +
+        'elif [ -f "' + $root + '/' + $Run + '.tar.gz" ]; then ' + $guard + 't="$(dirname "' + $root + '")/.tmp/camel-reading-fetch/' + $Run + '"; rm -rf "$t"; mkdir -p "$t"; ' +
         'if tar -xzf "' + $root + '/' + $Run + '.tar.gz" -C "$t" -- "' + $Run + '/plan" 2>/dev/null; then ' +
         'd="$t/' + $Run + '/plan"; o="$t/failures"; mkdir -p "$o"; ' + $gather + '; ' +
         'if [ -n "$(find "$o" -type f 2>/dev/null | head -n 1)" ]; then rm -rf "$t/' + $Run + '"; echo "$o"; else rm -rf "$t"; fi; ' +
         'else rm -rf "$t"; fi; fi'
+}
+
+# The caller's cleanup after it copied what New-CamelReadingFileCommand or New-CamelRedBodiesCommand
+# unpacked: remove `<workroot>/.tmp/camel-reading-fetch/<run>`, and nothing at all when either
+# parent is a symlink. A plain `rm -rf` on that path would otherwise follow the link and delete what
+# is on the other side. The command prints nothing and always succeeds with status 0: a skipped
+# cleanup leaves at most our own scratch, never a deleted target.
+function New-CamelFetchScratchRemoveCommand {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$WorkRootOnHost,
+        [Parameter(Mandatory = $true)][string]$Run
+    )
+    if (-not (Test-CamelRunName -Name $Run)) {
+        throw "camel-remote: '$Run' is not a plain run name"
+    }
+    $work = $WorkRootOnHost.TrimEnd('/')
+    return 'w="' + $work + '/.tmp"; if [ -L "$w" ] || [ -L "$w/camel-reading-fetch" ]; then echo "[camel-remote] fetch: the fetch scratch is a symlink; nothing removed through it" >&2; exit 0; fi; ' +
+        't="$w/camel-reading-fetch/' + $Run + '"; if [ -L "$t" ]; then echo "[camel-remote] fetch: ' + $Run + ' in the fetch scratch is a symlink; left alone" >&2; exit 0; fi; rm -rf -- "$t"'
 }

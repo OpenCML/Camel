@@ -593,6 +593,16 @@ param(
     # for it on an apply pass, and a person can ask for it on its own. It is an action of its own:
     # naming it with a run option is refused like `-Clean` beside a plan.
     [switch]$CleanupOnly,
+    # The host cold-data entry (`scripts/host-cleanup-list.sh`), an action of its own: it builds and
+    # measures nothing, and cannot be given beside a run option. `-HostCleanupList <host path>` judges
+    # and lists one written list and moves nothing (the default); with `-HostCleanupMove` the same
+    # list is moved into the directory the machine-local setting `coldMoveTarget` names (never a value
+    # from this repository); `-HostCleanupCandidates <host path>` scans for the cold-rule candidates
+    # and writes them as an explicit list, moving nothing. The list paths and the target are host
+    # paths; see `internal/tools/README.md` and the script's own header for the rules.
+    [string]$HostCleanupList = '',
+    [switch]$HostCleanupMove,
+    [string]$HostCleanupCandidates = '',
     # The disk guard's reclaim as a reading instead of a removal: when the host is under the threshold,
     # say which checkouts it would remove and how much that is, remove nothing, and stop before the build.
     # What it names is what the automatic pass itself would pick, because it is the same pass -- the switch
@@ -2820,6 +2830,64 @@ if ($InstallHostBareGuard) {
     & $guardRead
     Write-Host '[camel-remote] the staging guard is in place: a push to refs/heads/integration or refs/heads/develop is refused there, and every other ref is let through.'
     exit 0
+}
+# The host cold-data entry (`scripts/host-cleanup-list.sh`): judge and list one written list, move
+# exactly that list, or scan and write a candidate list. It is an action of its own like
+# -CleanupOnly: no build, no plan, no slot. The target of a move is the machine-local setting
+# coldMoveTarget; a move without one is refused before anything is sent to the host, and a list is
+# only listed whatever the settings say. The host script is copied to the host's temporary directory
+# for this one invocation and removed after it. The script's own rules (explicit list only, copy ->
+# verify hash and entry count -> symlink -> remove, resume, per-item record) are in its header.
+if ($HostCleanupList -ne '' -or $HostCleanupMove -or $HostCleanupCandidates -ne '') {
+    $coldAlsoGiven = @(
+        'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
+        'UpdateAstHashes', 'ListKnown', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
+        'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds',
+        'Clean', 'Cancel', 'CancelCheckout', 'CancelRun', 'CleanupOnly', 'InstallHostBareGuard',
+        'GcMode', 'KeepOutput'
+    ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
+    if (@($coldAlsoGiven).Count -gt 0) {
+        $coldNamed = (@($coldAlsoGiven) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
+        Write-Host "[camel-remote] -HostCleanupList/-HostCleanupMove/-HostCleanupCandidates run the host cold-data entry and exit, building and measuring nothing, so it is an action of its own: it cannot be given beside $coldNamed."
+        exit 2
+    }
+    $coldPlan = Get-CamelHostCleanupPlan -List $HostCleanupList -Move ([bool]$HostCleanupMove) -Candidates $HostCleanupCandidates -ColdMoveTarget "$($cfg.coldMoveTarget)"
+    if ($coldPlan.Problem -ne '') {
+        Write-Host "[camel-remote] $($coldPlan.Problem)"
+        exit 2
+    }
+    $coldTree = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+    $coldScript = Join-Path (Join-Path $coldTree 'scripts') 'host-cleanup-list.sh'
+    if (-not (Test-Path -LiteralPath $coldScript)) {
+        Write-Host "[camel-remote] -HostCleanupList/-HostCleanupCandidates need $coldScript, and this tree has no such file."
+        exit 2
+    }
+    $coldRemote = '/tmp/camel-remote-{0}-{1}-hostcleanup.sh' -f $name, (Get-Date -Format 'yyyyMMddHHmmss')
+    $coldCopied = @(& $scpExe $script:CamelAliveOptions $coldScript "${sshHost}:$coldRemote" 2>&1)
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host '[camel-remote] the host cold-data script could not be copied to the host:'
+        foreach ($line in $coldCopied) { if ("$line".Trim()) { Write-Host "[camel-remote]   $("$line".Trim())" } }
+        Write-Host '[camel-remote] camel-remote exit 2 (the host cold-data entry did not run)'
+        exit 2
+    }
+    $coldKindText = switch ($coldPlan.Kind) {
+        'candidates' { 'scan for cold candidates (nothing is moved)' }
+        'move' { 'move the listed cold items (copy, verify, link, remove; resumable)' }
+        default { 'list the written cold list (nothing is moved)' }
+    }
+    Write-Host "[camel-remote] host cold-data entry: $coldKindText"
+    $coldArgs = Get-CamelHostCleanupArgs -Kind $coldPlan.Kind -List $coldPlan.List -Candidates $coldPlan.Candidates -Target $coldPlan.Target -Days 3
+    $coldOut = @(& $sshExe $script:CamelAliveOptions $sshHost "bash '$coldRemote' $coldArgs 2>&1" 2>&1 | ForEach-Object { "$_" })
+    $coldCode = $LASTEXITCODE
+    foreach ($line in $coldOut) { if ("$line".Trim()) { Write-Host "[camel-remote] cold: $("$line".TrimEnd())" } }
+    & $sshExe $script:CamelAliveOptions $sshHost "rm -f -- '$coldRemote'" 2>&1 | Out-Null
+    if ($coldCode -eq 255) {
+        Write-Host '[camel-remote] the host cold-data entry could not reach the host; nothing is known to have run.'
+        Write-Host '[camel-remote] camel-remote exit 2 (the host cold-data entry did not run)'
+        exit 2
+    }
+    Write-Host "[camel-remote] host cold-data entry exit $coldCode"
+    exit $coldCode
 }
 if ($Clean) {
     # The build slot this checkout's last run took, from the run registry: a slot is taken per run, so the
@@ -6170,12 +6238,20 @@ readings_finish_pack() {
 # `reclaim_readings` never removes it (only a marked pack, unreferenced and past the retention, goes).
 # A legacy `<run>.keep` copy is counted (its record if it has one, else measured now) and is never
 # written, trimmed, packed or removed; its files keep the future "young" time they were given.
+# PACKS MOVED TO THE COLD STORE are symlinks named `<run>.tar.gz` in the readings root: the bytes are
+# on the mechanical disk, not this one. They are not counted against this cap, never trimmed, packed
+# or removed here (every removal test uses `-f`/regular files and `rm -f` on a link removes the link
+# only, never the target), and their count and size are reported on a line of their own -- through
+# the marked record when one is beside the link, else `du -skL` -- so mechanical-disk occupancy stays
+# visible after the move. Housekeeping keeps the sidecar of a moved pack (`-f` follows the link) and
+# finishing a directory beside a marked pack is safe: it is the directory the moved pack replaces.
 readings_cap() {
     local root="$1" referenced="$2" trusted="$3" dry="$4" logroot="$5" cap_mb="${6:-${CAMEL_READINGS_CAP_MB:-20480}}" protect="${7:-}"
     local young_min="${CAMEL_READINGS_YOUNG_MIN:-360}" old_before
     case "$young_min" in ''|*[!0-9]*) young_min=360;; esac
     old_before=$(( $(date +%s) - young_min * 60 ))
     local total_kib=0 cap_kib unit n ref age size dirs=0 dmb=0 files=0 fmb=0 f fsize before after before_kib after_kib rec newest trim_files trim_kb trim_mb
+    local cold_kib=0 cold_n=0 cold_sz=0
     local workroot checkout lockf run run_mtime base copies='' uniques='' rule when size_kib size_mb why co_dirs=0 co_kib=0
     local packs=0 pack_out_kib=0 pack_before pkg partial lockf entries p_entries pk
     local pack_start=0 pack_budget=120 remaining=0 cand_total=0 cand_seen=0 c=''
@@ -6286,6 +6362,17 @@ readings_cap() {
         case "$size" in ''|*[!0-9]*) continue;; esac
         total_kib=$((total_kib + size))
     done < <(find "$root" -mindepth 1 -maxdepth 1 ! -name '.*' \( -type d -o \( -type f -name '*.tar.gz' \) \) -print0 2>/dev/null)
+    # Packs moved to the mechanical cold store are symlinks here: their bytes are on that disk, so
+    # they are not counted against this cap (the move tool's contract), and the count is reported on
+    # its own line below so the mechanical disk's occupancy does not become invisible.
+    while IFS= read -r -d '' unit; do
+        if readings_pack_record "$unit"; then cold_sz=${READINGS_REC%%$'\t'*}; else
+            cold_sz=$(du -skL -- "$unit" 2>/dev/null | awk '{print $1}')
+        fi
+        case "$cold_sz" in ''|*[!0-9]*) cold_sz=0;; esac
+        cold_kib=$((cold_kib + cold_sz))
+        cold_n=$((cold_n + 1))
+    done < <(find "$root" -mindepth 1 -maxdepth 1 ! -name '.*' -type l -name '*.tar.gz' -print0 2>/dev/null)
     # A checkout's test/results/log keeps every run the checkout wrote, and the archive keeps the
     # copy saved from it: the two count against this one cap. A copy the archive already holds -- as
     # the run's directory or as its pack, `<run>.tar.gz` -- is the first to go (no reading is lost by
@@ -6313,7 +6400,12 @@ readings_cap() {
             done < <(du -sk --time --time-style=+%s -- "$checkout/test/results/log"/* 2>/dev/null)
         done
     fi
-    [ "$total_kib" -le "$cap_kib" ] && return 0
+    if [ "$total_kib" -le "$cap_kib" ]; then
+        # Under the cap nothing is released, but the moved packs are still reported: their bytes are
+        # on the mechanical disk and would otherwise be invisible in this run's reading.
+        [ "$cold_n" -eq 0 ] || echo "[camel-remote] readings: $cold_n packed reading(s) moved to the cold store are links here; they hold $(( (cold_kib + 1023) / 1024 )) MB on the mechanical disk, are not counted against this cap, and are not trimmed, packed or removed here"
+        return 0
+    fi
     local cap_start_kib="$total_kib"
     # The checkout runs go before the archive's own directories: a copy is no reading lost, and a
     # run with no copy in the archive is a unique reading the cap takes only under the two rules
@@ -6574,6 +6666,7 @@ readings_cap() {
         echo "[camel-remote] readings cap $cap_mb MB (was $(( (cap_start_kib + 1023) / 1024 )) MB): released $dirs whole director(ies) ($dmb MB) and $files file(s) from referenced successes ($fmb MB); checkout test results: $co_dirs run(s) ($(( (co_kib + 1023) / 1024 )) MB); packed $packs referenced failure run(s) into .tar.gz ($pack_text)"
     fi
     [ "$total_kib" -le "$cap_kib" ] || echo "[camel-remote] readings cap: $(( (total_kib + 1023) / 1024 )) MB remains over $cap_mb MB; referenced failures are packed whole once older than a day; failures and runs written in the last day, and runs written in the last $young_min minutes, are kept whole"
+    [ "$cold_n" -eq 0 ] || echo "[camel-remote] readings: $cold_n packed reading(s) moved to the cold store are links here; they hold $(( (cold_kib + 1023) / 1024 )) MB on the mechanical disk, are not counted against this cap, and are not trimmed, packed or removed here"
     return 0
 }
 
@@ -10282,8 +10375,8 @@ if ($summarySentBack -and $null -ne $summaryTarget -and (Test-Path -LiteralPath 
         if ($redLines.Count -gt 0) {
             $redBodiesDir = ''
             # The directory a packed run's red text is unpacked into on the host (see
-            # New-CamelRedBodiesCommand); removed after the copy, whether or not it succeeded.
-            $redsFetchTemp = '$HOME/{0}/.tmp/camel-reading-fetch/{1}' -f $cfg.hostWorkRoot, $runName
+            # New-CamelRedBodiesCommand); removed after the copy, whether or not it succeeded, by
+            # New-CamelFetchScratchRemoveCommand, which refuses to follow a symlinked scratch parent.
             try {
                 $redBodiesDir = Invoke-CamelHostQuery -SshExe $sshExe -SshHost $sshHost `
                     -Command (New-CamelRedBodiesCommand -ReadingsRootOnHost ('$HOME/{0}/.readings' -f $cfg.hostWorkRoot) -Run $runName)
@@ -10307,8 +10400,9 @@ if ($summarySentBack -and $null -ne $summaryTarget -and (Test-Path -LiteralPath 
                 # A packed run's red text was unpacked into the host's `.tmp/camel-reading-fetch/<run>/`
                 # (New-CamelRedBodiesCommand); the copy is done, so the extraction goes. A reading
                 # directory's own `failures/` is under `.readings` and is not touched by this. Done
-                # whether or not the copy succeeded, so a failure leaves no unpacked plan behind.
-                & $sshExe $script:CamelAliveOptions $sshHost ('rm -rf -- "' + $redsFetchTemp + '"') 2>&1 | Out-Null
+                # whether or not the copy succeeded, so a failure leaves no unpacked plan behind. The
+                # cleanup command follows no symlinked scratch parent; it removes nothing then.
+                & $sshExe $script:CamelAliveOptions $sshHost (New-CamelFetchScratchRemoveCommand -WorkRootOnHost ('$HOME/{0}' -f $cfg.hostWorkRoot) -Run $runName) 2>&1 | Out-Null
                 if ($redScpCode -ne 0 -or -not (Test-Path -LiteralPath $redBodiesLocal)) {
                     Write-Host ("[camel-remote] reds: the text of the red cases is at {0} on the host and could not be copied ({1})" -f $redBodiesDir, ($redScp | Out-String).Trim())
                 } else {
@@ -10324,8 +10418,8 @@ if ($FromThisRun -and $FetchFile -ne '') {
     $remoteLogRoot ='$HOME/{0}/{1}/test/results/log' -f $cfg.hostWorkRoot, $name
     $readingsRoot = '$HOME/{0}/.readings' -f $cfg.hostWorkRoot
     # Where a packed run's file is unpacked on the host (see New-CamelReadingFileCommand); removed
-    # after the copy so a fetch leaves nothing behind.
-    $fetchTemp = '$HOME/{0}/.tmp/camel-reading-fetch/{1}' -f $cfg.hostWorkRoot, $runName
+    # after the copy by New-CamelFetchScratchRemoveCommand (it follows no symlinked scratch parent),
+    # so a fetch leaves nothing behind and can never remove through a link.
     $runPath = ''
     try {
         $runPath = Invoke-CamelHostQuery -SshExe $sshExe -SshHost $sshHost `
@@ -10410,8 +10504,9 @@ if ($FromThisRun -and $FetchFile -ne '') {
         $fetchScpCode = $LASTEXITCODE
         # A packed run's file was unpacked into the host's `.tmp/camel-reading-fetch/<run>/` (see
         # New-CamelReadingFileCommand); the copy is done, so the extraction goes. Done whether or not
-        # the copy succeeded.
-        & $sshExe $script:CamelAliveOptions $sshHost ('rm -rf -- "' + $fetchTemp + '"') 2>&1 | Out-Null
+        # the copy succeeded. The cleanup command follows no symlinked scratch parent; it removes
+        # nothing then.
+        & $sshExe $script:CamelAliveOptions $sshHost (New-CamelFetchScratchRemoveCommand -WorkRootOnHost ('$HOME/{0}' -f $cfg.hostWorkRoot) -Run $runName) 2>&1 | Out-Null
         if ($fetchScpCode -ne 0 -or -not (Test-Path -LiteralPath $fetchTarget)) {
             Write-Host ("[camel-remote] -FetchFile -FromThisRun: 本趟读数没有回传 -- this run's reading was not sent back: {0} is at {1} but could not be copied ({2})" -f
                 $fetchSuffix, $fileOnHost, ($scpOutput | Out-String).Trim())
