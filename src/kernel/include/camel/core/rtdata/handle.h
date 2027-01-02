@@ -68,8 +68,7 @@ class Region final : public camel::core::mm::IAllocator {
     bool isRegionAllocator() const noexcept override { return true; }
     void noteRegionObject(camel::core::rtdata::Object *object, size_t bytes) override;
 
-    /// The inline buffer's size and the part of it already handed out.
-    size_t inlineCapacity() const noexcept { return kInlineBytes; }
+    /// The part of the inline buffer already handed out.
     size_t inlineUsed() const noexcept { return inlineUsed_; }
     /// The heap overflow blocks made so far and the bytes they hold.
     size_t heapBlockCount() const noexcept { return blocks_.size(); }

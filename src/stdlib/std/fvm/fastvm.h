@@ -241,14 +241,6 @@ class CodeSpace {
         std::lock_guard lock(mutex_);
         return !free_.empty();
     }
-    size_t freeBytecodes() const {
-        std::lock_guard lock(mutex_);
-        size_t total = 0;
-        for (const auto &[start, length] : free_) {
-            total += length;
-        }
-        return total;
-    }
 
   private:
     mutable std::mutex mutex_;
@@ -1126,20 +1118,11 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
         GUARD(graph != nullptr, "Runtime graph is null.");
         return framePool_.acquire(graph->frameLayout());
     }
-    inline void releaseFrameForCall(ctx::Frame *frame) {
-        if (framePool_.isActive(frame))
-            framePool_.release(frame);
-    }
-    inline void releaseFrameUnchecked(ctx::Frame *frame) { framePool_.release(frame); }
     inline ctx::Frame *acquireFrameForTail(camel::runtime::GCGraph *graph) {
         GUARD(graph != nullptr, "Runtime graph is null.");
         ctx::Frame *f = framePool_._acquire(graph->frameLayout());
         framePool_._resetTop();
         return f;
-    }
-    inline void releaseFrameForTail(ctx::Frame *frame) {
-        if (framePool_.isActive(frame))
-            framePool_.release(frame);
     }
 #if ENABLE_FASTVM_JIT
     /// Enters an entry graph's compiled code with this pass and its region opener installed, as a

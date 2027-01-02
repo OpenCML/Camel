@@ -52,9 +52,6 @@ namespace camel::pyembed {
 
 namespace py = pybind11;
 
-/// Whether the embedded interpreter exists. Reading it never creates one.
-inline bool isInitialized() { return Py_IsInitialized() != 0; }
-
 namespace detail {
 
 namespace fs = std::filesystem;

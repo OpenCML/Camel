@@ -61,7 +61,6 @@ class CaptureCoverage {
     static Key streamKey(camel::source::origin_id_t origin, const std::string &type) {
         return "S:" + std::to_string(origin) + ":" + type;
     }
-    static Key writeKey(camel::source::origin_id_t at) { return "W:" + std::to_string(at); }
 
     std::unordered_map<Key, Entry> entries_;
 };

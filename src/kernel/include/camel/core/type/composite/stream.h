@@ -73,10 +73,6 @@ class StreamType : public CompositeType {
     StreamType *withResources(const sem::ResourceSignature &resources) const {
         return create(elemType_, resources, terminalType_);
     }
-    /// The same stream with the terminal a position or a construct gives it.
-    StreamType *withTerminal(Type *terminalType) const {
-        return create(elemType_, resources_, terminalType);
-    }
 
     virtual Type *resolve(const type_vec_t &typeList) const override;
     virtual bool resolved() const override;

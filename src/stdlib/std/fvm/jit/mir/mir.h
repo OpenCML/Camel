@@ -254,7 +254,6 @@ struct Mir {
     MirBlockInfo block; // L3 extension
 
     bool hasPc() const { return pc != kMirInvalidPc; }
-    void clearPc() { pc = kMirInvalidPc; }
 };
 
 // A call of the graph being compiled to itself. The callee's frame is allocated on the machine

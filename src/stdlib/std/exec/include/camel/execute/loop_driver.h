@@ -129,27 +129,6 @@ inline slot_t loopStateComponent(const LoopShape &shape, slot_t value, size_t j)
     return camel::core::rtdata::fromSlot<::Tuple *>(value)->get<slot_t>(j);
 }
 
-/// Binds the ports of a round of `target` (the condition or the body): the element (when the
-/// graph takes one), the k values of the state, then the captures. `stateAt(j)` is the j-th value
-/// of the state and `captureAt(c)` the c-th captured value, both read when the round starts.
-template <typename StateAt, typename CaptureAt>
-inline void bindLoopRound(
-    camel::core::context::Frame *frame, camel::runtime::GCGraph *target, size_t stateCount,
-    const slot_t *element, size_t captureCount, StateAt &&stateAt, CaptureAt &&captureAt) {
-    const auto norm = target->normPorts();
-    size_t port     = 0;
-    if (element != nullptr) {
-        frame->set(target->node(norm[port++])->dataIndex, *element);
-    }
-    for (size_t j = 0; j < stateCount; ++j) {
-        frame->set(target->node(norm[port + j])->dataIndex, stateAt(j));
-    }
-    const auto with = target->withPorts();
-    for (size_t c = 0; c < captureCount; ++c) {
-        frame->set(target->node(with[c])->dataIndex, captureAt(c));
-    }
-}
-
 /**
  * The value one round of a `for` hands over, in the form the round's declared type says: what a
  * value is at run time follows the type it is declared with, and a round's port is declared with
@@ -542,9 +521,9 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
  *   slot_t callRound(const LoopShape &shape, GCGraph *target, const slot_t *element)
  *                                             one call of the condition or of the body for this
  *                                             round: the interpreter's own frame, recursion check
- *                                             and call, with the ports bound (bindLoopRound, the
- *                                             state read through loopStateComponent from
- *                                             stateValue()); returns the graph's result
+ *                                             and call, with the ports bound (the state read
+ *                                             through loopStateComponent from stateValue());
+ *                                             returns the graph's result
  *   Array *iterable()                         the array a `for` iterates, read at each round
  *   const type::Type *elementType()           the declared type of the round's element port (what
  *                                             the round hand over must have, loopRoundValue)
