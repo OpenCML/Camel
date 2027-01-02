@@ -168,6 +168,16 @@ const std::string FuncTypeLoad::toString() const {
     if (!uri_.empty()) {
         result += " [" + uri_ + "]";
     }
+    for (const BodyVarDeclWritten &formal : bodyFormals_) {
+        result += " body " + formal.name + "(";
+        for (size_t i = 0; i < formal.entries.size(); ++i) {
+            if (i != 0) {
+                result += ", ";
+            }
+            result += formal.entries[i];
+        }
+        result += ")";
+    }
     return result;
 }
 

@@ -958,6 +958,11 @@ node_handle_t Builder::callValuePartOf(node_handle_t call, uint32_t part) {
 }
 
 std::any Builder::visitDRefNode(const GCT::node_ptr_t &gct) {
+    // A placement of a body variable: the checker filled in the call its entries take, and the
+    // placement is read as that call (`GCT::Tree::placementCallOf`).
+    if (const GCT::node_ptr_t call = GCT::Tree::of(gct)->placementCallOf(gct); call != nullptr) {
+        return std::any(visitLinkNode(call));
+    }
     std::any resolved = resolveDRefNode(gct);
     // The name of a rule's binding function is not a function value: the rule is not a `Rule`
     // until its `with` parameters are bound, and the name is what binds them (design principles

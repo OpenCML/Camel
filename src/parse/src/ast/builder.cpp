@@ -132,70 +132,6 @@ camel::core::sem::PermissionMask Builder::programPermissionOf(std::string_view n
     return 0;
 }
 
-/// The module's own top-level value names. A placement of a body variable inside a rule side
-/// may connect an entry to any value the module declares (a `let`/`var` binding, a function, a
-/// rule, a fact, a resource, an imported name) as well as to a binding introduced beside the
-/// placement; a name of the module is in scope in its declarations whatever its order, so every
-/// declaration is read before any is built. Only the declared names are taken: a rule's or a
-/// function's parameters are not module names, and taking them would hide a missing entry. A
-/// name read here that is not really a value in scope only lets a placement through to the type
-/// checker, which answers for it.
-void Builder::collectModuleValueNames(cst::Program context) {
-    for (const syn::Node decl : context->nodes()) {
-        if (decl.is(NK::DataDecl)) {
-            cst::IdentList idents = decl.get<cst::IdentList>();
-            if (!idents) {
-                if (const auto parent = decl.get<cst::ParentIdents>()) {
-                    idents = parent->get<cst::IdentList>();
-                }
-            }
-            if (idents) {
-                for (const auto ident : idents->all<cst::IdentDef>()) {
-                    bindValueName(std::string(ident->text()));
-                }
-            }
-        } else if (decl.is(NK::ResourceDecl)) {
-            if (const auto ident = decl.get<cst::IdentDef>()) {
-                bindValueName(std::string(ident->text()));
-            }
-        } else if (decl.is(NK::FuncDecl)) {
-            if (const auto ident = decl.get<cst::IdentRef>()) {
-                bindValueName(std::string(ident->text()));
-            }
-        } else if (decl.is(NK::RuleDecl) || decl.is(NK::FactDecl)) {
-            if (const auto ident = decl.get<cst::IdentDef>()) {
-                bindValueName(std::string(ident->text()));
-            }
-        } else if (decl.is(NK::ImportDecl)) {
-            // `import m`, `import m as n`, `import { a, b as c } from m`: the names the import
-            // brings in are the module's own name (and alias) and the imported items' local
-            // names. The items are nested in their own nodes, so the declaration is walked whole.
-            std::vector<syn::Node> stack{decl};
-            while (!stack.empty()) {
-                syn::Node node = stack.back();
-                stack.pop_back();
-                if (!node) {
-                    continue;
-                }
-                if (node.is(NK::IdentDef)) {
-                    bindValueName(std::string(node.text()));
-                    continue;
-                }
-                if (node.is(NK::IdentRef)) {
-                    const std::string text = std::string(node.text());
-                    if (!text.empty() && text.find("::") == std::string::npos) {
-                        bindValueName(text);
-                    }
-                    continue;
-                }
-                for (const syn::Node child : node.nodes()) {
-                    stack.push_back(child);
-                }
-            }
-        }
-    }
-}
-
 Value Builder::visitProgram(cst::Program context) {
     ENTER("Program");
     const BuildScope build(sourceContext_.get(), sourceFileId_);
@@ -206,7 +142,6 @@ Value Builder::visitProgram(cst::Program context) {
     }
 
     collectProgramPermissionGroups(context);
-    collectModuleValueNames(context);
 
     root_ = std::make_shared<Node>(module_);
 
@@ -475,10 +410,6 @@ builds keeps the flag and the locks the block builder reads.
 */
 Value Builder::visitStmtBlock(cst::StmtBlock context) {
     ENTER("StmtBlock");
-    // A block is a scope of value names: a `let`/`var` binds its names for the rest of the block,
-    // and a body variable placed inside the block connects its entries to those bindings
-    // (graph.cn.md 3.6).
-    pushValueScope();
     node_ptr_t blockNode = nullptr;
     if (context->get<cst::StmtList>()) {
         blockNode = any2node(visitStmtList(context->get<cst::StmtList>()));
@@ -511,7 +442,6 @@ Value Builder::visitStmtBlock(cst::StmtBlock context) {
             *blockNode << locks;
         }
     }
-    popValueScope();
     LEAVE("StmtBlock");
     return blockNode;
 }
@@ -904,14 +834,6 @@ Value Builder::visitDataDecl(cst::DataDecl context, bool topLevel) {
         -1,
         "initializer"));
     registerAstSemanticBundle(dataDeclNode, std::move(parts));
-    if (!topLevel && !bindingIdents.empty()) {
-        // A `let`/`var` binds its names for the rest of the block it stands in (after its
-        // initializers: a binding does not read itself), so a body variable placed below it
-        // connects an entry to the name (graph.cn.md 3.6).
-        for (const auto &ident : bindingIdents) {
-            bindValueName(std::string(ident->text()));
-        }
-    }
     LEAVE("DataDecl");
     return dataDeclNode;
 }

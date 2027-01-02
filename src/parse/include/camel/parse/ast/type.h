@@ -240,6 +240,15 @@ class FuncTypeLoad : public TypeLoad {
     const std::string &whenText() const { return whenText_; }
     void setWhenText(std::string text) { whenText_ = std::move(text); }
 
+    /// The body formals a rule side's signature declares (`body e(s: S, k: K) => S`), in written
+    /// order: the names a placement on that side calls and the entries each formal declares. The
+    /// side's parameters carry the same formals as function-typed parameters; this is the
+    /// declaration the checker reads a placement's names against at the definition.
+    const std::vector<BodyVarDeclWritten> &bodyFormals() const { return bodyFormals_; }
+    void setBodyFormals(std::vector<BodyVarDeclWritten> formals) {
+        bodyFormals_ = std::move(formals);
+    }
+
     const std::string geneCode() const override;
 
   private:
@@ -248,6 +257,7 @@ class FuncTypeLoad : public TypeLoad {
     std::vector<TypeParam> typeParams_;
     std::vector<std::string> typeParamsWrittenElsewhere_;
     std::string whenText_;
+    std::vector<BodyVarDeclWritten> bodyFormals_;
 };
 
 /// The resources a function type publishes (docs/design/evaluation/resources.cn.md 4): `pure` says

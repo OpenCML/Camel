@@ -439,6 +439,62 @@ node_ptr_t Tree::caseKeyOf(const Node *caseNode) const {
     return it == caseKeys_.end() ? nullptr : it->second;
 }
 
+void Tree::setBodyFormals(const Node *func, std::vector<BodyFormal> formals) {
+    if (func != nullptr && !formals.empty()) {
+        bodyFormals_[func] = std::move(formals);
+    }
+}
+
+const std::vector<Tree::BodyFormal> *Tree::bodyFormalsOf(const Node *func) const {
+    if (func == nullptr) {
+        return nullptr;
+    }
+    const auto it = bodyFormals_.find(func);
+    return it == bodyFormals_.end() ? nullptr : &it->second;
+}
+
+void Tree::setWhereBindings(const Node *name, std::vector<WhereBinding> bindings) {
+    if (name != nullptr && !bindings.empty()) {
+        whereBindings_[name] = std::move(bindings);
+    }
+}
+
+const std::vector<Tree::WhereBinding> *Tree::whereBindingsOf(const Node *name) const {
+    if (name == nullptr) {
+        return nullptr;
+    }
+    const auto it = whereBindings_.find(name);
+    return it == whereBindings_.end() ? nullptr : &it->second;
+}
+
+void Tree::setPlacementCall(const Node *name, node_ptr_t call) {
+    if (name != nullptr && call != nullptr) {
+        placementCalls_[name] = std::move(call);
+    }
+}
+
+node_ptr_t Tree::placementCallOf(const Node *name) const {
+    if (name == nullptr) {
+        return nullptr;
+    }
+    const auto it = placementCalls_.find(name);
+    return it == placementCalls_.end() ? nullptr : it->second;
+}
+
+void Tree::setFuncArm(const Node *caseNode, FuncArm arm) {
+    if (caseNode != nullptr) {
+        funcArm_[caseNode] = std::move(arm);
+    }
+}
+
+const Tree::FuncArm *Tree::funcArmOf(const Node *caseNode) const {
+    if (caseNode == nullptr) {
+        return nullptr;
+    }
+    const auto it = funcArm_.find(caseNode);
+    return it == funcArm_.end() ? nullptr : &it->second;
+}
+
 void Tree::setHeadTypeParams(const Node *func, std::vector<std::string> names) {
     if (func != nullptr && !names.empty()) {
         headTypeParams_[func] = std::move(names);
@@ -1162,6 +1218,21 @@ Tree::cloneInto(const Node *node, std::unordered_map<const Node *, const Node *>
     }
     if (const auto *key = Tree::of(node)->caseKeyOf(node)) {
         caseKeys_[copy] = cloneInto(key, copiedNodes);
+    }
+    if (const auto *formals = Tree::of(node)->bodyFormalsOf(node)) {
+        bodyFormals_[copy] = *formals;
+    }
+    if (const auto *bindings = Tree::of(node)->whereBindingsOf(node)) {
+        whereBindings_[copy] = *bindings;
+    }
+    // A placement's call is a node the tree owns beside the name it stands for: the copy is the
+    // same placement, so the call is copied with the name (its callee and arguments have no
+    // parent but the call).
+    if (const node_ptr_t call = Tree::of(node)->placementCallOf(node)) {
+        placementCalls_[copy] = cloneInto(call, copiedNodes);
+    }
+    if (const auto *arm = Tree::of(node)->funcArmOf(node)) {
+        funcArm_[copy] = *arm;
     }
     if (const auto *hoisted = Tree::of(node)->hoistedLiteralNameOf(node)) {
         hoistedLiteralNames_[copy] = *hoisted;
