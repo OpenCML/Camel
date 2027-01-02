@@ -560,9 +560,10 @@ param(
     # (`-Tier all`, a stress plan): forwarded to the runner as `--approved-by`, which enforces it.
     [string]$ApprovedBy = '',
     # Comma-separated back ends the plan run keeps (`--backends` of the runner): of the cases that run
-    # over several back ends, only these copies start. Empty leaves the choice to the runner: `-Changed`
-    # reads every one when the change touches a back end (`--list-backends`), and any other run reads the
-    # tree's default back end (`default_backend` of test/vars.toml), and `-Backends all` reads every one.
+    # over several back ends, only these copies start. Empty is every one (`all`) for plans named with
+    # `-Plan`: a caller who names a plan is answered for the whole plan, and one who wants fewer copies
+    # says which. Under `-Changed` empty leaves the choice to the runner, which reads every one when
+    # the change touches a back end (`--list-backends`) and the tree's default back end otherwise.
     [string]$Backends = '',
     # Skip the build and run the plan against whatever is already built there. Refuses (exit 4)
     # when out/<tag>/build-info.json says that install was built from different sources; see the
@@ -1284,6 +1285,10 @@ if (-not $planRunNamed) {
         exit 2
     }
 }
+# A plan's cases that run over several back ends are red on one of them alone as often as on all, so a
+# named plan is read on every one unless the caller narrows it; see `-Backends` above. Snapshots are
+# written from the default back end, so a run that rewrites them keeps the runner's choice.
+$planBackends = if ($planRunNamed -and -not $Changed -and -not $Backends -and -not $UpdateGolden) { 'all' } else { $Backends }
 # `-CompileCheck` is the build only, and only the profile build's compile check: it builds the
 # Release configuration with CAMEL_PROFILE_BUILD=1, collects no install and drops the Release
 # outputs it compiled, so anything that reads an install or records something has nothing of this
@@ -4474,7 +4479,7 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     }
     $tierArg = if ($Tier) { " --tier '$Tier'" } else { '' }
     if ($ApprovedBy) { $tierArg += " --approved-by '$ApprovedBy'" }
-    if ($Backends) { $tierArg += " --backends '$Backends'" }
+    if ($planBackends) { $tierArg += " --backends '$planBackends'" }
     if ($KeepOutput) { $tierArg += ' --keep-output' }
     # The install the plan reads, when the caller named one: the runner takes `--build` on a layer
     # it did not choose the build for, so `-Build debug -Tier fast` reads the Debug install without
@@ -4488,8 +4493,8 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     # The back ends this run asks the runner to keep, said on this side: `-Plan` and `-Changed` hand
     # it to the runner as given. What actually ran is in the fetched `summary.json`'s
     # `reading_record` (`backends_read=` / `backends_covered=`); this line is the ask, not the answer.
-    if ($Backends) {
-        $askedBackEnds = @($Backends -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($planBackends) {
+        $askedBackEnds = @($planBackends -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         if ($askedBackEnds.Count -eq 1 -and $askedBackEnds[0] -eq 'all') {
             Write-Host '[camel-remote] back ends this reading asks for: all (the record names the ones that ran)'
         } else {
@@ -5185,7 +5190,7 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
         # in those two places is how a reading starts lying about itself.
         $gpuJobs = [Math]::Min($Jobs, 8)
         # The back ends are the layer's: a case of a back end the layer reads is skipped here otherwise.
-        $gpuBackends = if ($Backends) { " --backends $Backends" } else { '' }
+        $gpuBackends = if ($planBackends) { " --backends $planBackends" } else { '' }
         $shownGpu = "node scripts/test.js test/plans/gpu --jobs $gpuJobs --tier fast,slow$gpuBackends"
         $gpuBlock = @"
 

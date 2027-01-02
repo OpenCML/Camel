@@ -262,6 +262,9 @@ Check 'the reading is not a test record: nothing that writes a run record or a r
 Check 'the tool refuses -RunCamel beside the other ways to name work, and -Clean/-Cancel beside it' `
     ($toolText.Contains("'ListKnown', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'ApprovedBy'") -and
         $toolText.Contains("'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds'"))
+Check 'a named plan reads every back end unless the caller names some; -Changed and -UpdateGolden keep the runner''s choice' `
+    ($toolText.Contains('$planBackends = if ($planRunNamed -and -not $Changed -and -not $Backends -and -not $UpdateGolden) { ''all'' } else { $Backends }') -and
+        $toolText.Contains('" --backends ''$planBackends''"'))
 Check 'a reading that did not arrive is exit 2 and an arrived one leaves the code alone' `
     ($toolText -match '(?s)-RunCamel: no reading came back.{0,200}if \(\$code -eq 0\) \{ \$code = 2 \}' -and
         -not ($toolText -match '\$code\s*=\s*\$runExit'))
