@@ -920,3 +920,8 @@
 - 1579（graph-fuse）：rebase 到 R（尖 `bb18eb2f95`，树净），R 上编 1579 代码+新例；item1/2/3/4 已落（item1 最少例 GATE 两 wait 被替换；item3 最少例两写同值后写接不了位）；**item5 口径**：三程序（prelude/tensor/transformer_step，`std::nop --time-phases` 编译相）在 `109236c51f0` vs `49e36c09f02a` 同构建/宿主各 N 次中位，**用 `--no-cache`**（让 stdlib 导入从源码走；单列说明非热缓存口径）；调用次数按等价站点插桩（109236 `handChainPlaceTo`/`chainEndAfter` vs 49e36 `chainPlaceFits`/`placeUserInChain`），临时计数不提交。交回写基=R。
 - 1586（rule-engine-b）：从 850 枝（`cc29851250`）切 `lane/C-1216-1586-one-plan` 先起（不依赖 1581）：复现 plan_image AV；一次运行只取一份计划；plan_image 三样从 `backup/1500-b54` 复位；四后端绿。
 - 1500 在 R 上做完（`9ea4045fcd`，67 文件）；等 L54。
+
+## 2027-01-02T23:06+08:00 D-0102-239：1385 旧枝退场存档、卡改「先读现状」；1385 慢层红在 R 上单跑；`--allow-stale-tool` 说明
+- **1385**：旧枝 `lane/C-1216-1385-benchmark-slow-red` @ `56881eac8a`（3 文件 +246/−79 `draft.h`/`draft.cpp`/`draft_inline.cpp`，`handEffectChainOver` 推断交接）**现在退场存档**为本地 `wip/C-1216-1385-effect-chain`（不删物证、不搬旧代码）；**卡 C-1216-1385 留着改「先读现状」**：在 R（或 453 红表）跑它原来的慢层红 `modules.autodiff/benchmark_gradients_vs_torch`（同族 `check_gru`/`check_lenet` 若红一并点名）——**绿**→以 1410 关卡（落点 `49e36c09f0`）并写明是哪条读数；**仍红**→在 `chainPrev` 底子上重找根因；**不等 1491②**。已令 seat-2 在 R 上单跑（含 `consistency.runner/runner.backend_matrix` 一起核）；seat-1 做存档改名。
+- **D-0102-238**：453 以 R `28ce4e02f7` 起 `--publish`；1578 落点 `33e8dd3a75` 改工具文件，pin R 差 2 个工具文件 → 显式 `--allow-stale-tool`（工具=R 自身；仅工具说明与搬移脚本不同，决策者 D-239 明示可用，记录写明）；c1b 在 R 量 L'/probe-e5。
+- **D-0102-239**：1385 处置如上；`backend_matrix` 看 R 单跑；1579 点名小集对；盘到 40 GB 报。

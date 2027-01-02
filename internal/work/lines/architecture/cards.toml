@@ -51,8 +51,8 @@ after = ["C-1216-1411"]
 
 [[card]]
 id = "C-1216-1385"
-do = "daily-all 12-31 新慢层红（430 表无、无卡）：modules.autodiff benchmark_gradients_vs_torch。先核自哪笔起（旧红或新出）、归因（期望/实现/标定）；修到绿或按规格改期望并单列。"
-done = "归因写明（首红提交或旧红）；例绿或按规格改期望单列；-Changed NEW 0；规则 29/30；四后端/点名计划绿；guards/AST/traces；树净/底/尖/merge-tree。"
+do = "D-239：旧枝退场存档，不搬旧代码；先读现状——在 R 或 453 红表看本卡慢层红（modules.autodiff/benchmark_gradients_vs_torch 及同族）是否还红；绿则以 1410 关卡并写明是哪条读数；仍红则在 chainPrev 的底子上重找根因；不等 1491②。"
+done = "读数写明（哪条、哪棵树/哪份 453 表）；绿则以 1410 归因关；仍红则根因+最小例+修到绿（四后端/点名计划）、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1458"
