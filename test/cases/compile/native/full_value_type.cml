@@ -1,0 +1,13 @@
+/**
+ * The declaration `full::<T>(shape: int[], value: T)` makes the value an element of the array the
+ * call answers: a call that writes the element type `f32` does not take a `float` value, because
+ * there is no implicit conversion between numeric widths (design principles 7.1). The call is
+ * refused at the declaration; the operator's own `value: number` parameter is not reached.
+ */
+
+import { full } from tensor
+
+func main() sync {
+    let value: float = 1.0
+    println(full::<f32>([2], value))
+}

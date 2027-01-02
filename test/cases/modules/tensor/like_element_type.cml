@@ -1,0 +1,53 @@
+/**
+ * `zeros_like` and `ones_like` answer the element type of their argument: an integer array answers
+ * integers, an `f32` array `f32`, an `f16` array `f16` and a `bf16` array `bf16`. The extents and
+ * the element type the type carries are the argument's, so a shaped answer is declared with the
+ * argument's shape; the element type may also be written on the call, as on `zeros`.
+ */
+
+import { ones, ones_like, shape, zeros, zeros_like } from tensor
+
+func main() sync {
+    let x32: f32[2] = [1.5, 2.5] as f32[2]
+    let x64: float[2] = [1.5, 2.5] as float[2]
+    let xi: int[2] = [1, 2] as int[2]
+    let xi32: i32[2] = [1, 2] as i32[2]
+    let xu: u8[2] = [1, 2] as u8[2]
+    let xh: f16[2] = [1.5, 2.5] as f16[2]
+    let xb: bf16[2] = [1.5, 2.5] as bf16[2]
+    let m: f32[2, 3] = zeros::<f32>([2, 3])
+    let z32: f32[2] = zeros_like(x32)
+    let o32: f32[2] = ones_like(x32)
+    let z64: float[2] = zeros_like(x64)
+    let o64: float[2] = ones_like(x64)
+    let zi: int[2] = zeros_like(xi)
+    let oi: int[2] = ones_like(xi)
+    let zi32: i32[2] = zeros_like(xi32)
+    let zu8: u8[2] = zeros_like(xu)
+    let zh: f16[2] = zeros_like(xh)
+    let oh: f16[2] = ones_like(xh)
+    let zb: bf16[2] = zeros_like(xb)
+    let ob: bf16[2] = ones_like(xb)
+    let zm: f32[2, 3] = zeros_like(m)
+    let om: f32[2, 3] = ones_like(m)
+    let stated: f32[2] = zeros_like::<f32>(x32)
+    let stated_ones: f32[2] = ones_like::<f32>(x32)
+    println(z32)
+    println(o32)
+    println(z64)
+    println(o64)
+    println(zi)
+    println(oi)
+    println(zi32)
+    println(zu8)
+    println(zh)
+    println(oh)
+    println(zb)
+    println(ob)
+    println(zm)
+    println(om)
+    println(stated)
+    println(stated_ones)
+    println(shape(zm))
+    println(shape(om))
+}

@@ -1,0 +1,29 @@
+/**
+ * A gradient taken with respect to a value that has no tangent is the zero of that value's own
+ * type (design principles 12.1): the integer members of a model are kept in the gradient at `int`
+ * and `int[2]`, not widened to a float. `grad` of a model `{ n: int, t: int[2], x: f32[2] }` reads
+ * `n` and `t` only as data -- their gradient is zero -- and answers `{ n: 0, t: [0, 0], x: [2.0,
+ * 4.0] }`; a function whose only parameter is an `int[2]` answers `[0, 0]`.
+ */
+
+import { sum } from tensor
+import { grad } from autodiff
+
+type M = { n: int, t: int[2], x: f32[2] }
+
+with <m: M>
+func loss() => f32 {
+    return sum(m.x * m.x) + f32(m.n + m.t[0] + m.t[1])
+}
+
+with <only: int[2]>
+func data_only() => f32 {
+    return f32(only[0] + only[1])
+}
+
+func main() sync {
+    let m: M = { n: 3, t: [1, 2] as int[2], x: [1.0, 2.0] as f32[2] }
+    println(grad(loss)<m>())
+    let only: int[2] = [1, 2] as int[2]
+    println(grad(data_only)<only>())
+}

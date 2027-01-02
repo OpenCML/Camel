@@ -1,0 +1,14 @@
+/**
+ * `zeros_like`'s element type is its operand's (`zeros_like::<T>(t: T[...]) => T[...]`): a call
+ * that writes `float` for an `f32` array states an element type the operand does not carry and is
+ * refused. A call that writes no type takes the source's, and one that writes the source's own
+ * type (`zeros_like::<f32>(x)`) is accepted, as the positive case in
+ * `test/cases/modules/tensor/like_element_type.cml` shows.
+ */
+
+import { zeros_like } from tensor
+
+func main() sync {
+    let x: f32[2] = [1.0, 2.0] as f32[2]
+    println(zeros_like::<float>(x))
+}

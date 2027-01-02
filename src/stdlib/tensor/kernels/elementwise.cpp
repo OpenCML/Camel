@@ -870,4 +870,20 @@ full(TypeCode dtype, std::span<const int64_t> shape, double value, mm::IAllocato
     return Tensor(out);
 }
 
+Tensor fullInteger(
+    TypeCode dtype, std::span<const int64_t> shape, int64_t value, mm::IAllocator &allocator) {
+    // The integer widths only: `fullInteger` is `full`'s integer path, and a floating or complex
+    // element converts through `full`'s number. The conversion to the width is the store's own
+    // (modular for an unsigned width, the signed width's own rule), so the 64 bits survive.
+    Array *out = createTensor(dtype, shape, allocator);
+    dispatchDType(out->dtype(), [&]<typename T>() {
+        if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool_t>) {
+            std::fill_n(out->dataAs<T>(), out->numel(), static_cast<T>(value));
+        } else {
+            throw std::invalid_argument(noTensorElement(dtype, ElementSubject::Gap));
+        }
+    });
+    return Tensor(out);
+}
+
 } // namespace camel::tensor::kernels

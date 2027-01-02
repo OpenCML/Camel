@@ -76,18 +76,55 @@ slot_t onesKernel(ArgsView &, ArgsView &norm, context::Context &) {
     });
 }
 
+/// True for the eight integer widths a tensor stores. A `bool` is a tensor element too, but it is
+/// not a number, so `full`'s `is_numeric` never gives it an element type.
+bool integerElementType(TypeCode code) {
+    switch (code) {
+    case TypeCode::Int8:
+    case TypeCode::Int16:
+    case TypeCode::Int32:
+    case TypeCode::Int64:
+    case TypeCode::UInt8:
+    case TypeCode::UInt16:
+    case TypeCode::UInt32:
+    case TypeCode::UInt64:
+        return true;
+    default:
+        return false;
+    }
+}
+
 slot_t fullKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("full", [&] {
-        return wrap(norm.resultType(), k::full(
-            norm.type(1)->code(),
-            shapeArg(norm, 0),
-            numberArg(norm, 1),
-            resultAllocator()));
+        const TypeCode element   = resultElement(norm);
+        const TypeCode valueCode = norm.type(1)->code();
+        // The value is what every position of the answer is. When it and the element are both
+        // integers the fill reads the value where it lies, so the 64 bits of an `int` or `u64`
+        // survive (`full([2], 9007199254740993)` is that integer); the `double` the floating path
+        // takes would round it. A floating value, and an element type that is not an integer
+        // width (a complex element, say), takes the number converted once, as `k::full` does.
+        if (integerElementType(valueCode) && integerElementType(element)) {
+            return wrap(
+                norm.resultType(),
+                k::fullInteger(
+                    element,
+                    shapeArg(norm, 0),
+                    scalarToInt64(valueCode, norm.slot(1)),
+                    resultAllocator()));
+        }
+        return wrap(
+            norm.resultType(),
+            k::full(element, shapeArg(norm, 0), numberArg(norm, 1), resultAllocator()));
     });
 }
 
 std::optional<Type *> fullInfer(const InferContext &ctx) {
-    return tensorOf(ctx.type(1)->code(), shapeFromArg(ctx, 0));
+    // `full`'s element type is the value's (`full::<T>(shape, value: T)`): the call states it, the
+    // position gives it, or the value argument is it. The context carries the first two; the
+    // value's type is the answer for a reader that infers a call it wrote without one.
+    const std::optional<TypeCode> element =
+        ctx.callElement() ? ctx.callElement() : std::optional<TypeCode>(ctx.type(1)->code());
+    return tensorOf(*element, shapeFromArg(ctx, 0));
 }
 
 slot_t eyeKernel(ArgsView &, ArgsView &norm, context::Context &) {
@@ -139,14 +176,17 @@ std::vector<OpDef> creationOps() {
         .kernel          = &onesKernel,
         .traits          = {},
         .elementFromCall = true});
-    defs.push_back(OpDef{
-        .name      = "full",
-        .exports   = {"full"},
-        .params    = {{"shape", ParamKind::IntArray}, {"value", ParamKind::Number}},
-        .resultDoc = "float[...]",
-        .infer     = fullInfer,
-        .kernel    = &fullKernel,
-        .traits    = {}});
+    defs.push_back(
+        OpDef{
+            .name            = "full",
+            .exports         = {"full"},
+            .params          = {{"shape", ParamKind::IntArray}, {"value", ParamKind::Number}},
+            .resultDoc       = "T[...]",
+            .infer           = fullInfer,
+            .kernel          = &fullKernel,
+            .traits          = {},
+            .elementFromCall = true,
+            .elementParam    = 1});
     defs.push_back(OpDef{
         .name            = "eye",
         .exports         = {"eye"},

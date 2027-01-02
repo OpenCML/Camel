@@ -161,9 +161,19 @@ class OpDefResolver final : public FuncTypeResolver {
         std::optional<TypeCode> element;
         if (types.size() == 1 && types[0] != nullptr) {
             element = types[0]->code();
-        } else if (types.empty() && expectedResult != nullptr) {
-            if (const ArrayType *array = asArrayType(valueTypeOf(expectedResult))) {
+        } else if (types.empty()) {
+            if (const ArrayType *array = expectedResult != nullptr
+                                             ? asArrayType(valueTypeOf(expectedResult))
+                                             : nullptr) {
                 element = array->elemTypeCode();
+            } else if (
+                def_->elementParam >= 0 && static_cast<size_t>(def_->elementParam) < norm.size() &&
+                norm[static_cast<size_t>(def_->elementParam)] != nullptr) {
+                // `full(shape, value)`: the element type is the value's. A call that states
+                // neither the type nor the position (`full([2], 3)`) reads it here, so the result
+                // type is the one the operator's inference computes, static extents included;
+                // without it the call falls back to the declared `T[...]` and forgets them.
+                element = norm[static_cast<size_t>(def_->elementParam)]->code();
             }
         }
         // The element the call states must be one a tensor stores, which is this module's own
@@ -431,7 +441,12 @@ void OpRegistry::registerResolvers(
     }
     std::lock_guard guard(mutex_);
     for (const Entry &entry : entries_) {
-        if (entry.def->exports.empty() && entry.def->infer) {
+        // A declared operator whose C++ rule still computes the result (`full`: the element type
+        // follows the value and the extents follow the shape argument, which the declaration
+        // cannot write) hands its rule over too, so the declaration's rule can read the result
+        // its own signature leaves open (`resultInference`).
+        const bool declaredInference = entry.def->elementParam >= 0;
+        if ((entry.def->exports.empty() || declaredInference) && entry.def->infer) {
             context->registerResolver(entry.uri, std::make_shared<OpDefResolver>(entry.def));
         }
     }

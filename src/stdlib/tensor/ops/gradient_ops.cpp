@@ -418,22 +418,24 @@ void permuteInverseVjp(VjpBuilder &b, const VjpCall &call) {
 
 std::vector<OpDef> gradientOps() {
     std::vector<OpDef> defs;
-    defs.push_back(OpDef{
-        .name      = "zeros_like",
-        .exports   = {"zeros_like"},
-        .params    = {{"t", ParamKind::Tensor}},
-        .resultDoc = "float[...]",
-        .infer     = sameAsFirst,
-        .kernel    = &zerosLikeKernel,
-        .traits    = {}});
-    defs.push_back(OpDef{
-        .name      = "ones_like",
-        .exports   = {"ones_like"},
-        .params    = {{"t", ParamKind::Tensor}},
-        .resultDoc = "float[...]",
-        .infer     = sameAsFirst,
-        .kernel    = &onesLikeKernel,
-        .traits    = {}});
+    defs.push_back(
+        OpDef{
+            .name      = "zeros_like",
+            .exports   = {"zeros_like"},
+            .params    = {{"t", ParamKind::Tensor}},
+            .resultDoc = "T[...]",
+            .infer     = sameAsFirst,
+            .kernel    = &zerosLikeKernel,
+            .traits    = {}});
+    defs.push_back(
+        OpDef{
+            .name      = "ones_like",
+            .exports   = {"ones_like"},
+            .params    = {{"t", ParamKind::Tensor}},
+            .resultDoc = "T[...]",
+            .infer     = sameAsFirst,
+            .kernel    = &onesLikeKernel,
+            .traits    = {}});
     defs.push_back(OpDef{
         .name          = "numel",
         .exports       = {"numel"},

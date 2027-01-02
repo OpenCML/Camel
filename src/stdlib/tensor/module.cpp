@@ -92,9 +92,17 @@ class TensorExecutor : public Executor {
 /// has to reduce each cotangent to its own operand's shape, which on the reverse side is a
 /// tangent's and therefore not in a type (`stdlib/rulesets/jvp.cml#jvp_divide`,
 /// `stdlib/rulesets/transpose.cml#div_stated_t`).
+///
+/// `full` states its element type in the declaration (`full::<T>(shape: int[], value: T) =>
+/// T[...]`): the element type follows the value, so a declaration can write it. The kernel still
+/// reads the element type from the value and the static extents from the shape argument
+/// (`fullInfer`), which the declaration cannot write; the rule the declaration stands for reads
+/// that answer for its result (`resultInference`), and the operator's rule is handed to the
+/// context (`OpRegistry::registerResolvers`) because the module does not export its group.
 constexpr std::string_view kDeclaredOperators[] = {
     "broadcast_like",
     "dim",
+    "full",
     "fuse",
     "pick_at",
     "gemm_backend",
