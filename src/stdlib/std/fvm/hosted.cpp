@@ -72,15 +72,14 @@ FastVMHostImage::~FastVMHostImage() {
 
 void FastVMHostImage::build(
     const ctx::context_ptr_t &context, const camel::runtime::Program &program,
-    std::span<camel::runtime::GCGraph *const> graphs, bool allowRuntimeGraphs, bool emitWaits,
-    std::span<const camel::runtime::Program *const> closures) {
+    std::span<camel::runtime::GCGraph *const> graphs, bool allowRuntimeGraphs, bool emitWaits) {
     GUARD(codes_.empty() && programs_.empty(), "A host image is built once.");
     const auto &owner = context ? context : program.context();
     GUARD(owner != nullptr, "A host image is built for a program in a context.");
     program_       = camel::runtime::ProgramHold(*owner, &program);
     appendAllowed_ = allowRuntimeGraphs;
     emitWaits_     = emitWaits;
-    if (graphs.empty() && closures.empty()) {
+    if (graphs.empty()) {
         if (appendAllowed_) {
             codes_.reserve(kHostImageBytecodeReserve);
         }
@@ -111,9 +110,8 @@ void FastVMHostImage::build(
         pcOriginsImage_);
     codes_  = std::move(linked.codes);
     graphs_ = std::move(linked.graphs);
-    // This program's entries are the build's; a function value's program is compiled here from
-    // the closure programs the caller collected, and a program a function value names for the
-    // first time at run time is appended then.
+    // This program's entries are the build's; another program's are appended when a function
+    // value names it at run time.
     auto built     = std::make_unique<ProgramBytecode>();
     built->program = camel::runtime::ProgramHold(*owner, &program);
     built->entries = std::move(linked.offsetMap);
@@ -144,62 +142,6 @@ void FastVMHostImage::build(
                 true,
                 dropHostedMachineCode);
         }
-    }
-    // A function value runs in the closure program of its graph version and environment table,
-    // and bytecode is per program: compile the closure programs the entry program reaches here,
-    // before any interpreter runs, under their own records. Their ranges are this image's
-    // bytecode but not graphs appended at run time; the entry program's entries stay the ones
-    // `entries()` reports.
-    for (const camel::runtime::Program *closure : closures) {
-        if (closure == nullptr || closure == &program) {
-            continue;
-        }
-        GUARD(closure->root() != nullptr, "A closure program compiled with an image has a root.");
-        camel::runtime::ProgramHold closureHold(*owner, closure);
-        const size_t base  = codes_.size();
-        auto linkedClosure = compileAndLinkFrom(
-            context,
-            *closure,
-            closure->root(),
-            request,
-            [](camel::runtime::GCGraph *) { return std::optional<size_t>{}; },
-            base,
-            pcOriginsImage_);
-        if (linkedClosure.offsetMap.find(closure->root()) == linkedClosure.offsetMap.end()) {
-            throwRuntimeFault(
-                RuntimeDiag::RuntimeError,
-                std::format(
-                    "FastVM: closure program of graph '{}' produced no bytecode to enter.",
-                    closure->root()->name()));
-        }
-        codes_.insert(codes_.end(), linkedClosure.codes.begin(), linkedClosure.codes.end());
-        {
-            const std::uint64_t epoch = camel::runtime::environmentTableEpoch();
-            for (const BytecodeIndex &range : linkedClosure.graphs) {
-                if (range.runtimeGraph == nullptr) {
-                    continue;
-                }
-                camel::runtime::FastVmVersionState &state =
-                    camel::runtime::fastVmStateOf(*range.runtimeGraph);
-                camel::runtime::fastVmPublishBytecodeRange(
-                    state,
-                    *closure,
-                    closure->envTables(),
-                    epoch,
-                    range.offset,
-                    range.length,
-                    true,
-                    dropHostedMachineCode);
-            }
-        }
-        for (const BytecodeIndex &range : linkedClosure.graphs) {
-            graphs_.push_back(range);
-        }
-        auto closureRecord     = std::make_unique<ProgramBytecode>();
-        closureRecord->program = std::move(closureHold);
-        closureRecord->entries = std::move(linkedClosure.offsetMap);
-        closureRecord->loopPcs = std::move(linkedClosure.loopPcs);
-        programs_.push_back(std::move(closureRecord));
     }
     if (appendAllowed_) {
         // Reserve before any interpreter runs: appending only inserts at the end, and the vector's
