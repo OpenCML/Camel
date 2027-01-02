@@ -876,9 +876,8 @@ class VmapHost final : public WalkHost {
             return true;
         }
         LoopToEach asked = loopToEachOf(st_.context, program, *graph);
-        if (asked.graph == nullptr) {
-            return true;
-        }
+        // A refused loop commits nothing and leaves no rewritten graph; the refusal is answered
+        // before the missing graph is read as "nothing to rewrite".
         if (asked.refusedLoop != rt::kInvalidNodeRef) {
             st_.stop.origin =
                 static_cast<camel::source::origin_id_t>(graph->nodeOrigin(asked.refusedLoop));
@@ -890,6 +889,9 @@ class VmapHost final : public WalkHost {
             noteRefusal(RefusalReading("vmap", graph->name(), RefusalCause::Loop)
                             .atConstruct(asked.construct));
             return false;
+        }
+        if (asked.graph == nullptr) {
+            return true;
         }
         st_.session.adopt(*asked.program.get());
         rewrittenCallees.push_back(std::move(asked));

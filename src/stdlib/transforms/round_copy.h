@@ -23,7 +23,6 @@
 
 #include "node_order.h"
 
-#include <algorithm>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -37,11 +36,16 @@ inline bool coneOrdered(
     std::vector<camel::runtime::gc_node_ref_t> &order, const char *whyUnknown, std::string &why) {
     using camel::runtime::gc_node_ref_t;
     std::vector<char> seen(source.nodeCount(), 0);
-    const auto inCone = [&](gc_node_ref_t r) {
-        return std::find(cone.begin(), cone.end(), r) != cone.end();
-    };
+    // Which nodes the cone names, by node number: one mark per node, so the walk below asks in
+    // constant time instead of searching the cone for every node of the source.
+    std::vector<char> inCone(source.nodeCount(), 0);
+    for (const gc_node_ref_t r : cone) {
+        if (r < inCone.size()) {
+            inCone[r] = 1;
+        }
+    }
     for (const gc_node_ref_t r : dependencyOrderOf(source)) {
-        if (r >= seen.size() || !inCone(r)) {
+        if (r >= seen.size() || inCone[r] == 0) {
             continue;
         }
         seen[r] = 1;
