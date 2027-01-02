@@ -1211,7 +1211,7 @@ void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
     // made from them stay distinct (design principles 7.2). A resource-generic template keeps its
     // signature open: its resources are the variables an instance fills, not a fixed set of this
     // body. A body with an open callback does not publish its caller-dependent reach.
-    inProgressReach().clear();
+    inProgressReachFor(*host_).clear();
     measuredThroughOpenCallee_ = false;
     const runtime::ResourceOwner owner = host_->resourceOwner();
     for (const compile_graph_ptr_t &graph : unit.builtBodies) {

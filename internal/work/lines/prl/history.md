@@ -438,3 +438,7 @@ test/cases/opt/generic/owner_refused.cml	owner_read	refuse:loop-deliver-state-sl
 
 
 ## 2027-01-02T13:29+08:00 关卡 C-1216-1510（3aabf328e4）：批 39 落 3aabf328e4（p1 c3dd723fc4 docs + p2 e636adca61；1510 首落）；四后端三深度闭包程序数 94…/994…/9994… → 1/1/1/1；图空间 15 KB/54 allocs；d10000 wall 766/2071/3851/2648 → 165/124/184/203 ms；handoff -Tier all -Backends all 72=66/0/6；-Changed 2844=2813/2/29 NEW 0；AST 6897/0 stale（+1 行）；-Check all 23 pass/1 ast-hashes 录后 0/3 旧债；R29/R30/D-86 齐
+
+## 2027-01-02T13:36+08:00 D-0102-126：1510 两处尾巴落卡 1525；批 40 单条；703 秒不下结论
+- **1510 两处尾巴**（决策者读码后；**并进下一笔碰 `env_table` 的活、不单独占车道、不挡批**；卡 **C-1216-1525** 已开、交 nvm-residual）：(a) `copyEnvTableClosure` 的 `fresh` 参数无调用者传（唯一调用处 `program.cpp:371`）；传了会换图留旧环境编号、调用者拿旧程序 → 删参数与 `env_table.h` 两句注释；换图只走 `remapEnvTableGraphs`（给新编号）；(b) `ClosurePrograms::addAnchor` 同一对已有锚点而程序不同 → 内部错误、不静默返回（否则 `programs_` 悬空）。1510 做法（按"图内容版本+环境编号"认程序、不按表地址）决策者已认可。
+- **批 40 单条、1439-2 进批 41** 同意。**1510 的 703 秒暂不下"头文件是主因"结论**：同时段有 1099 目标全量构建（stream 的 ASan）；下次碰同样头文件时对照一次即可，不专门重编。

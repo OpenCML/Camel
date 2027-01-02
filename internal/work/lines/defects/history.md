@@ -1550,3 +1550,6 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T13:07+08:00 批三十八落 1ab0f03efa：1482 卡关
 - **落点** 1ab0f03efa（p1 06df615065 记录批自动重合；p2 48efabfbd39c）；1482 枝 cfdc9d5b34（8 文件 +295）；1441① 同批（见 architecture history 同刻）。
 - **1482 读数**：规则形状进记录；点名 `compile.module_cache_rule_shape_record` 四后端 1/1（run 20270102_123342_9884_z95c）、`frontend.ast_record` slow 1/1（20270102_124910_46880_m00d）；`-Changed` 6925=2/15 NEW 0（旧红：transforms.transpose_loop_condition_reads_state、modules.tiles.gpu_scope.placement_without_a_device；run 20270102_123626_47764_a9fq）；AST 6901/0 stale；R29 三行（const_lib/main/with_lib）；guards 0；doc-links 54；traces 0；merge-tree rc0；moved +1。
+## 2027-01-02T13:57+08:00 1500 两处期望补改（判准）并 rebase 到 466a6a7544；待落
+- 1500 两处期望改：`tools.facts` golden `facts.fact_kinds.txt` 补 `core.calleeArrangeable` 一行；`arrangeable_families::calls` 旧期望 `call: [2,0,2]`→`[2,1,1]` 并加细钉（`node_kind=call kept=1`、`node_kind=func free=1`）+desc 说明"调用的锚是 CALL；Func 命名被调并答其事实"（不放宽、更细、依 1431 设计、代码不改）；`loops_and_branches`（value.nodes 176 vs 132）为 440 表旧红、保留作第三旧红。
+- 重写后 1500=`2b8b3db3c3`、1508=`6dc9b89dcbb`（63 文件 +2111/−1011）；对 `466a6a7544` merge-tree 冲 `builder.h`/`builder_diagnostics.cpp`（③ 搬 builder 私有类型入 cpp）→ **裁其自己 rebase**；已 rebase 到 `466a6a7544` 之上（2 笔、尖 `944dc5aebc`），待重取 107 点名/timing/profile 后交回（14:15 不硬卡）。

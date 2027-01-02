@@ -50,6 +50,27 @@ namespace sem = camel::core::sem;
 
 namespace camel::compile::gir {
 
+struct RuleCondition {
+    // The condition graph of an ordinary rule, null for a generic one.
+    compile_graph_ptr_t graph;
+    // Where the rule is written: the maker call of the declaration.
+    camel::source::origin_id_t where = camel::source::kInvalidOriginId;
+    // The templates of a generic rule, null for an ordinary one.
+    const GenericRuleEntry *entry = nullptr;
+    // The block of an action rule (`=> edit { … }`), null for every other rule. Its effect type
+    // is checked at the definition: the block may write its own draft and observed resources,
+    // and nothing outside the draft (graph-editing README 16.4).
+    compile_graph_ptr_t action;
+    // The rule's name as the declaration wrote it (the maker's name argument).
+    std::string ruleName;
+};
+
+struct TemplateEffect {
+    bool found = false;
+    std::string subject;
+    camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
+};
+
 void Builder::layRegionWriteEdges(const std::vector<ModuleUnit *> &units) {
     // Each region's exit holds one `GATE` (design principles 3.1): its first input is the value
     // the region hands out, and the rest are the nodes of the region that are inferred to write an
@@ -95,10 +116,10 @@ void Builder::layRegionWriteEdges(const std::vector<ModuleUnit *> &units) {
     // *value* is read from -- for a body whose statements end in a value nobody returns, `return`
     // names a node of another type
     // (`test/cases/compile/transforms/chain_place_after_a_branch.cml`).
-    effects().regionWrites().clear();
+    effects().regionWrites_.clear();
     for (const ModuleUnit *unit : units) {
         for (const compile_graph_ptr_t &graph : unit->builtBodies) {
-            effects().regionWrites().clear();
+            effects().regionWrites_.clear();
             DraftGraphBuilder *body = graph.get();
             auto &draft             = body->transaction().edit();
             // The region questions below are asked through the view (camel/runtime/region_roots.h):
@@ -456,7 +477,7 @@ void Builder::layRegionWriteEdges(const std::vector<ModuleUnit *> &units) {
             }
         }
     }
-    effects().regionWrites().clear();
+    effects().regionWrites_.clear();
 }
 
 void Builder::reportResourceViolation(
@@ -1230,7 +1251,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph) {
     }
 }
 
-std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
+std::vector<RuleCondition> Builder::ruleConditionsIn(
     const compile_graph_ptr_t &graph, std::unordered_set<const void *> &visited,
     bool ownedByUnit) const {
     std::vector<RuleCondition> conditions;
@@ -1422,7 +1443,7 @@ bool Builder::operatorGroupWrites(const std::string &name) const {
     return false;
 }
 
-Builder::TemplateEffect Builder::effectOfConditionTemplate(const GenericRuleEntry &entry) {
+TemplateEffect Builder::effectOfConditionTemplate(const GenericRuleEntry &entry) {
     TemplateEffect effect;
     const auto tmpl = std::static_pointer_cast<GenericTemplate>(entry.when);
     if (tmpl == nullptr || tmpl->func == nullptr || tmpl->func->size() < 2) {

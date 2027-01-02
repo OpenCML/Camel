@@ -764,3 +764,23 @@
 - **1439-2 交回**（p6-audit，`lane/C-1216-1439-2`@`68d17f1e5b`，3 笔 `9755342c86`/`c708b28e17`/`68d17f1e5b`，底 ca6829b5db；10 文件全 `src/stdlib/transforms/` +868/−755；`-Changed -Tier all -Backends all` 1631=1595/2/32 **NEW 0**，2 红皆既有（transpose_loop_condition_reads_state、benchmark_gradients_vs_torch）；`grad_vjp_g_linear.nvm/.fvm` 绿；`with_grad_case_study` 超时按负载记；R29 无；guards 0 升；树净）。根因：新面 `GraphBuildSession`/`GraphDraftGroup::encode` 未重放旧 `closeDrafts` 三步收尾 → stage 在 forward inline 捕获 callee 带入 order-only gate。**1519 要去的五处**：`split.cpp:7934-7948`、`split_loop_cut.cpp:2064-2073`、`2832-2842`（三个 addGateNode 写点）、`split_internal.h:1824-1834`、`2920-2925`（copy 侧 order-only gate 当转发值）、`split_reverse.cpp:281-297`（stage 收尾循环）。残面：draft 词 198（jvp 141 等 1448；reverse_rule 17 既有）、桥清单 377 call/45 op（`D:\Temp\c1341\bridges1439_2_new.txt`）；卡 1439 仍开。
 - **1448 派 p6-audit**（C-1216-1448，P18）：先交分段清单（用 1439-2 的草稿词/桥清单基线），再按段迁；枝 `lane/C-1216-1448-jvp-shared-walk` off 现尖；1439-2 落点后换底；与 1519 协调。
 - **1385 判定**（合并位催 12h）：`lane/C-1216-1385-benchmark-slow-red`@`56881eac8a`（1 笔，3 文件 +246/−79，基 `bb5e097` 110 behind；对现尖冲 `draft.cpp`/`draft_inline.cpp` 来自 ④链等）；四问：还在做、被 1491 挡、不丢、非作废 → **1491 落点后 stream 换底+解冲突+复取读数**；不插到 1465 前。
+
+## 2027-01-02T13:36+08:00 D-0102-126：1517 一笔不拆；1448 S1 范围同意
+- **1517 一笔交、不拆 (A)+(B)**（实测净 −32、原拆前提不在）。**1448 S1 范围同意**（可动 `reinterp_walk.h/.cpp` + `vmap.cpp` 3 行 `WalkState`→`GraphBuildSession`，不做 1424 回调化）；分段清单照旧先给决策者。
+
+## 2027-01-02T13:37+08:00 不做 C-1216-1526：并进 1448 的 S1（决策者裁）：reverse_rule.cpp 18 处只是旧头与变量名，与 S1 同一件事；若发现要动逻辑另报
+
+## 2027-01-02T13:39+08:00 D-0102-127：1448 S1 可起；S7 并进 S1；S2 前先交一页接口
+- **S1 现在可起**（1439-2 落点之上起枝）。**S7 并进 S1**（`reverse_rule.cpp` 18 处=旧头+变量名，与 S1 同一件事；要动逻辑则停报；1526 已撤）。
+- **S2 动手前先交一页接口**（决策者看过再写）：提升后的值怎样表示值的一半/方向的一半/两半合成的对；`with` 里会动的位置怎样表示；**vmap 是特例还是两种形状**；`WalkHost` 新增哪些问题、各由谁回答；**共用走法里不许"是不是 jvp"判断、不许按变换名分叉**；`liftedCapturedFunction`/`liftedBindOf`/`liftedClosureCode` 最后剩哪个；配"带捕获的闭包、捕获里有一个会动"的例子逐步写各方答案。
+- **S2–S5 的 `liftNode` 回退是过渡**：每段交回报还有几类节点走回退（只减不增）；**S6 归零并改掉头注**。**净行数是结果不是指标**（没达预估写原因、不凑数）。**每段加读数：`jvp` 与 `grad` 编译 CPU 时间**与上段对照（粗比、构建机），慢 >5% 说明原因。其余判据照清单；需内核新动作停问。
+## 2027-01-02T13:39+08:00 批 40 落 `fd906dedb6`：1480 ③（kernel-tidy `8b33314b50`）
+- **批 40（单条）落 `fd906dedb6`**（p1 `a22b5b03b8` fsh-dev 文档/计划笔 + p2 `218ffe4c16`=1480③合并；枝 `8b33314b50` 祖先 rc=0）；13:39 推成；**moved 0**；guards 0；**builds 1×177.5 s、total 485.2 s**（builder.h 私有类型入 cpp，42 闭包 TU 等）；推时被拒一次（尖被 444 钉点/文档笔推过），自动重合后成。
+- **1480 ③**：13 文件 +342/−305（净 +37）；builder.h 7422→7162（−260 行私有类型入 9 个 .cpp）；读数 6782=6765/2/15 **NEW 0**，2 红旧表；layer/AST/doc-links/traces；R29 无。**卡 1480 不关**（②-1 `915dd03aed` 待批、④ layer-includes 归零待做）。
+- **1448**：S1 可起（1439-2 落点之上）；S7 并进 S1（1526 已撤）；S2 前交一页接口；每段报 liftNode 回退类别数、`jvp`/`grad` 编译 CPU 时间对照；净行数非指标。
+## 2027-01-02T13:52+08:00 D-0102-128：1517 新尖只跑 14 点名、整层由晋级覆盖
+- **1517**：旧尖整层已零新红（477 计划/10571 条：10528/12/31；12 红全 442 表）；换底只解 `builder.cpp buildFuncBody` 一处相邻行（批 40 的 `_` + 它的 `measured.anyOf().empty()`），新尖 `3e889d105d`（底 `466a6a7544`，range-diff 1→1，7 文件 +130/−162，merge-tree rc=0 树 `75e54ce2d4`）→ **新尖只跑 14 份点名即可交回，整层由晋级覆盖**；已起跑的整快层让它跑完、不必停；**整层选法不各再跑一遍**。交回后接 1524。
+
+## 2027-01-02T13:57+08:00 graph-fuse 探针：9276 次 handover、insert 10、clamp 0；5 红判
+- 探针（30 计划 1353 例，临时已删）：handover 9276 次（Pick/分支 5055、Gate 2368、Func 1666、Oper 187）；**insert 仅 10**（Gate 8、Oper 2）、clamp 0 → 真实分支 5055 次零插入，支撑 D-120 退路注释。
+- 5 红判：② `opt.inline_cycle::inline_cycle.within_call_no_pass`、③ `transforms::transpose_loop_condition_reads_state` **是 442 表旧红**；④⑤ `with_grad_case_study` nvm/fvm = load 60–72 超时（load-induced）；**① `opt.effects_kept::pass_written.inventory.nvm` 不在 442 的 14 fail、444 在 3aabf328e4 fail 14 同 442 → 尖上绿**；它枝底 `b826493f6c`（批 38 前）→ 令其 **rebase 到 `466a6a7544` 复跑**：新尖仍红 = 其 fix 引入（PassEffectOrder）要修；绿 = 旧底相对。DCE 旧码红证可用；fold 退路例因 DCE 先 abort 未拿红证 → 照实写+计数为据。
