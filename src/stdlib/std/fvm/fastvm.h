@@ -735,24 +735,33 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// callee runs in an activation of its own, so a fault raised inside it becomes the failed form
     /// of the result. `func` is the callee the call site resolved, `nargs` the call's actual
     /// arguments and `wargs` the sites the call names -- `wargs[0]` is the function and the rest
-    /// are the call's `with` arguments, the layout `populateIndirectCallFrame` reads.
+    /// are the call's `with` arguments, the layout `populateIndirectCallFrame` reads. `callSite`
+    /// is the call's row site taken by value (`firstRowSiteAtPc`): the callee's graph may be
+    /// compiled here, which appends its sites to the pass's row table and moves it.
     void runFaultBoundaryCall(
         data_idx_t self, Function *func, const camel::runtime::Program *closure, data_arr_t nargs,
         data_arr_t wargs, ctx::Frame &currFrame, bool resultIsDropped,
-        std::span<const RowSite> callSites = {});
+        std::optional<RowSite> callSite = std::nullopt);
     /// A call whose callee graph's exit turns faults into errors, for a call site that fills the
     /// callee frame its own way: the frames of the call are the ones a fault inside it unwinds and
     /// the caller's are not (the callee's activation knows its start, the frame acquired here), the
     /// callee runs in an activation of its own, and the exit is the kernel's -- a fault becomes the
     /// failed form of the result and a value is boxed by the type the graph's exit node carries.
     /// The plan's rows at the call's position run on both paths, the way the return instruction
-    /// would have run them: `callSites` is the row site of the call's bytecode, and its position
-    /// and scope name the rows the call runs (`RowSite`, bytecode.h). `fillFrame` fills the
-    /// acquired callee frame; it runs before the call.
+    /// would have run them: `callSite` is the row site of the call's bytecode taken by value, and
+    /// its position and scope name the rows the call runs (`RowSite`, bytecode.h). `fillFrame`
+    /// fills the acquired callee frame; it runs before the call.
     void runFaultBoundaryNested(
         data_idx_t self, ctx::Frame &callerFrame, camel::runtime::GCGraph *calleeGraph,
         const std::function<void(ctx::Frame *)> &fillFrame, const camel::runtime::Program *program,
-        bool resultIsDropped, std::span<const RowSite> callSites = {});
+        bool resultIsDropped, std::optional<RowSite> callSite = std::nullopt);
+    /// The first row site at `pc`, by value. The pass's row table is flat and a graph compiled at
+    /// run time appends its sites to it (`compileLate`), which moves the table a span of it names,
+    /// so a call that keeps its site across such a compile holds the value, not a view of it.
+    std::optional<RowSite> firstRowSiteAtPc(size_t pc) const {
+        const auto sites = rowSitesAtPc(pc);
+        return sites.empty() ? std::nullopt : std::optional<RowSite>(sites.front());
+    }
 
   public:
     /// `hostImage`: the bytecode of a host scheduler to interpret in place of the pass's own

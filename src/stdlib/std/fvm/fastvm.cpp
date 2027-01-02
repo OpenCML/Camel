@@ -1650,7 +1650,7 @@ void FastVMSchedPass::evalMarkedOperator(
 void FastVMSchedPass::runFaultBoundaryNested(
     data_idx_t self, Frame &callerFrame, camel::runtime::GCGraph *calleeGraph,
     const std::function<void(Frame *)> &fillFrame, const camel::runtime::Program *program,
-    bool resultIsDropped, std::span<const RowSite> callSites) {
+    bool resultIsDropped, std::optional<RowSite> callSiteRow) {
     GUARD(calleeGraph != nullptr, "Fault-boundary callee graph is null.");
     // The room for the call is the caller's: a recursion limit reached here is a fault of the
     // enclosing graph, outside the boundary (design principles 3.6, resources exhausted, are not
@@ -1658,12 +1658,9 @@ void FastVMSchedPass::runFaultBoundaryNested(
     requireNestedCallRoom(&callerFrame);
     // The call's rows, at the position and scope the call's bytecode carries (RowSite, bytecode.h).
     // The call runs the rows at its own position on both paths -- before the callee enters and
-    // after its value is born -- and never reads its position from the result slot.
-    // The site is taken by value here: the span names this pass's flat row table, and a callee
-    // graph compiled at run time appends its sites to that table (`compileLate`), which moves it.
-    // A reference kept across the callee's entry would read a freed table.
-    const std::optional<RowSite> callSiteRow =
-        callSites.empty() ? std::nullopt : std::optional<RowSite>(callSites.front());
+    // after its value is born -- and never reads its position from the result slot. The site
+    // arrives by value: a callee graph compiled at run time appends its sites to this pass's flat
+    // row table (`compileLate`), which moves the table a view of it would name.
     const auto callSite = [&]() -> std::optional<camel::execute::OperatorCallSite> {
         if (!callSiteRow.has_value()) {
             return std::nullopt;
@@ -1745,8 +1742,10 @@ void FastVMSchedPass::runFaultBoundaryNested(
 /// `runFaultBoundaryNested`.
 void FastVMSchedPass::runFaultBoundaryCall(
     data_idx_t self, Function *func, const camel::runtime::Program *closure, data_arr_t nargs,
-    data_arr_t wargs, Frame &currFrame, bool resultIsDropped, std::span<const RowSite> callSites) {
+    data_arr_t wargs, Frame &currFrame, bool resultIsDropped, std::optional<RowSite> callSite) {
     GUARD(func != nullptr && func->graph() != nullptr, "Fault-boundary callee is null.");
+    // `higherOrderCallSite` may compile the callee's graph, appending its sites to the pass's row
+    // table; the call's site came by value, so the compile moves nothing this call reads.
     const HigherOrderCallSite site = higherOrderCallSite(func, closure);
 
     runFaultBoundaryNested(
@@ -1758,7 +1757,7 @@ void FastVMSchedPass::runFaultBoundaryCall(
         },
         closure,
         resultIsDropped,
-        callSites);
+        callSite);
 }
 
 #if ENABLE_FASTVM_JIT
@@ -2357,7 +2356,7 @@ FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx, bool ro
                             },
                             nullptr,
                             (bc->flags & BytecodeHeader::kDropsResult) != 0,
-                            rowSitesAtPc(pc));
+                            firstRowSiteAtPc(pc));
                         break;
                     }
                     // What the compile wrote onto this call's own bytecode: the callee's entry and
@@ -2580,7 +2579,7 @@ FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx, bool ro
                                 wargs,
                                 *cur,
                                 (bc->flags & BytecodeHeader::kDropsResult) != 0,
-                                rowSitesAtPc(pc));
+                                firstRowSiteAtPc(pc));
                             if (tailReplacesActivation) {
                                 // The boundary's value is this activation's value: the word leaves
                                 // the call's slot with the reference the slot held, so the frame's

@@ -1632,7 +1632,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                         wargs,
                         *currFrame,
                         (bc->flags & BytecodeHeader::kDropsResult) != 0,
-                        rowSitesAtPc(pc));
+                        firstRowSiteAtPc(pc));
                     if (tailReplacesActivation) {
                         // The boundary call kept its own activation and counted itself. Its value
                         // is this tail call's value, so this activation ends with it: the word
@@ -1896,7 +1896,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     },
                     nullptr,
                     (bc->flags & BytecodeHeader::kDropsResult) != 0,
-                    rowSitesAtPc(pc));
+                    firstRowSiteAtPc(pc));
                 NEXT();
             }
             // The push comes before the frame is taken: `push` is where the recursion limit is
@@ -1955,7 +1955,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 },
                 nullptr,
                 (bc->flags & BytecodeHeader::kDropsResult) != 0,
-                rowSitesAtPc(pc));
+                firstRowSiteAtPc(pc));
             NEXT();
         }
         if (getFuncExtraFn(bc) != nullptr) {
