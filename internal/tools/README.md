@@ -412,8 +412,10 @@ through a symlinked `.tmp` or `.tmp/camel-reading-fetch` (the scratch extraction
 cleanup removes nothing when either parent is a link). The readings cap does not count moved packs
 against its cap and reports their count and size on a line of its own; `reclaim_readings` never
 judges or removes them. `host-slots.sh usage` counts a moved pack or run temp item as `cold_MB`, not
-in `readings_MB` or `tmp_MB`, and the oversight band shows it as `冷存`. A host with the old
-`host-slots.sh` installed reports no `cold_MB`; run `camel-run.sh install` from the merged tip to
+in `readings_MB` or `tmp_MB`, and the oversight band shows it as `冷存`; it measures those links and
+the `.tmp` items still on the home disk now, rather than reading the size record beside them (a run
+fills a temporary item after its record is written, and a move does not refresh it). A host with the
+old `host-slots.sh` installed reports no `cold_MB`; run `camel-run.sh install` from the merged tip to
 refresh it.
 
 ## The host's slots: four for builds, five for tests
