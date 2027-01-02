@@ -21,8 +21,9 @@
 export const RECORD_MAGIC = 'CAMELCMR'
 /// Version 2 added each declared graph's result alias and allocation to its effect
 /// (`UnitGraphEffect::result` and `allocates`): two opaque byte fields after the freely arranged
-/// flag. A version-1 record carries neither.
-export const RECORD_VERSION = 2
+/// flag. A version-1 record carries neither. Version 3 added the rule shapes (`shapes`): the
+/// fields a `Match<rule>` record is built from.
+export const RECORD_VERSION = 3
 
 /**
  * The record's bytes, the way `renderUnitRecord` writes them: the inverse of `parseRecord` for
@@ -93,6 +94,20 @@ export function renderRecord(record) {
         u32(rule.arity)
         u32(rule.operatorUris.length)
         for (const uri of rule.operatorUris) text(uri)
+    }
+    const shapes = record.shapes ?? []
+    u32(shapes.length)
+    for (const shape of shapes) {
+        text(shape.module)
+        text(shape.name)
+        text(shape.qualified)
+        flag(shape.generic)
+        u32(shape.fields.length)
+        for (const field of shape.fields) {
+            text(field.name)
+            u8(field.kind)
+            text(field.type)
+        }
     }
     u32(record.genericInstances.length)
     for (const instance of record.genericInstances) text(instance)
@@ -269,6 +284,19 @@ export function parseRecord(input) {
         operatorHead: flag(),
         arity: u32(),
         operatorUris: array(text),
+    }))
+    // A rule shape: what `Match<rule>` is built from, so a module declared from its record answers
+    // the match records of its rules before their text is read.
+    record.shapes = array(() => ({
+        module: text(),
+        name: text(),
+        qualified: text(),
+        generic: flag(),
+        fields: array(() => ({
+            name: text(),
+            kind: u8(),
+            type: text(),
+        })),
     }))
     record.genericInstances = array(text)
     record.warnings = array(text)

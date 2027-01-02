@@ -1143,6 +1143,23 @@ std::vector<const UnitRecord::RuleRow *> sortedRulesOf(const UnitRecord &record)
     return rows;
 }
 
+/// The rule shapes of a record in the order the record writes them: by the module identity and
+/// the rule's name, so two records of one unit's rules write the same bytes.
+std::vector<const UnitRecord::ShapeRow *> sortedShapesOf(const UnitRecord &record) {
+    std::vector<const UnitRecord::ShapeRow *> rows;
+    rows.reserve(record.shapes.size());
+    for (const UnitRecord::ShapeRow &row : record.shapes) {
+        rows.push_back(&row);
+    }
+    std::sort(rows.begin(), rows.end(), [](const auto *a, const auto *b) {
+        if (a->module != b->module) {
+            return a->module < b->module;
+        }
+        return a->name < b->name;
+    });
+    return rows;
+}
+
 /// The generic instance keys of a record, sorted and without repeats.
 std::vector<std::string> sortedInstancesOf(const UnitRecord &record) {
     std::vector<std::string> instances = record.genericInstances;
@@ -1244,6 +1261,19 @@ std::string describeUnitRecord(const UnitRecord &record) {
             }
             text << '\n';
         }
+        // One `shape` line per rule the unit declares, by identity: the module key, the rule's
+        // name, the qualified name the declaration wrote, the generic flag and the fields in
+        // parameter order, each with its name, its kind and the stable description of its type.
+        for (const UnitRecord::ShapeRow *row : sortedShapesOf(record)) {
+            text << "shape " << hexField(row->module) << ' ' << hexField(row->name) << ' '
+                 << hexField(row->qualified) << ' ' << (row->generic ? 1 : 0) << ' '
+                 << row->fields.size();
+            for (const UnitRecord::ShapeField &field : row->fields) {
+                text << ' ' << hexField(field.name) << ' ' << static_cast<unsigned>(field.kind)
+                     << ' ' << hexField(field.type);
+            }
+            text << '\n';
+        }
     }
     return text.str();
 }
@@ -1314,6 +1344,25 @@ std::string renderUnitRecord(const UnitRecord &record) {
             putU32(bytes, static_cast<std::uint32_t>(row->operatorUris.size()));
             for (const std::string &uri : row->operatorUris) {
                 putString(bytes, uri);
+            }
+        }
+    }
+    {
+        // The shapes of the unit's rules, in identity order: the module key, the rule's name, the
+        // qualified name, the generic flag and the fields in parameter order with the kind and
+        // the stable description of the type each carries.
+        const std::vector<const UnitRecord::ShapeRow *> rows = sortedShapesOf(record);
+        putU32(bytes, static_cast<std::uint32_t>(rows.size()));
+        for (const UnitRecord::ShapeRow *row : rows) {
+            putString(bytes, row->module);
+            putString(bytes, row->name);
+            putString(bytes, row->qualified);
+            bytes.push_back(row->generic ? 1 : 0);
+            putU32(bytes, static_cast<std::uint32_t>(row->fields.size()));
+            for (const UnitRecord::ShapeField &field : row->fields) {
+                putString(bytes, field.name);
+                bytes.push_back(static_cast<char>(field.kind));
+                putString(bytes, field.type);
             }
         }
     }
@@ -1463,6 +1512,32 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
             row.operatorUris.push_back(std::move(uri));
         }
         parsed.rules.push_back(std::move(row));
+    }
+    if (!cursor.u32(count)) {
+        return false;
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        // A shape names its module and its rule, and its fields name the parameter and the kind;
+        // the kind is one this build reads (0 to 4), and a field whose kind is Const or Function
+        // of a non-generic rule may state the type it carries.
+        UnitRecord::ShapeRow row;
+        if (!cursor.text(row.module) || row.module.empty() || !cursor.text(row.name) ||
+            row.name.empty() || !cursor.text(row.qualified) || !cursor.flag(row.generic)) {
+            return false;
+        }
+        std::uint32_t fields = 0;
+        if (!cursor.u32(fields)) {
+            return false;
+        }
+        for (std::uint32_t i = 0; i < fields; ++i) {
+            UnitRecord::ShapeField field;
+            if (!cursor.text(field.name) || field.name.empty() || !cursor.u8(field.kind) ||
+                field.kind > 4 || !cursor.text(field.type)) {
+                return false;
+            }
+            row.fields.push_back(std::move(field));
+        }
+        parsed.shapes.push_back(std::move(row));
     }
     if (!cursor.u32(count)) {
         return false;

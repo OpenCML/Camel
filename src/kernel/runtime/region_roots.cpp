@@ -13,6 +13,7 @@
 #include "camel/graph/graph_view.h"
 
 #include "camel/graph/draft_view.h"
+#include "camel/runtime/draft.h"
 
 #include <algorithm>
 #include <ranges>

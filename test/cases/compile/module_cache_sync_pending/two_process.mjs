@@ -91,6 +91,18 @@ function phaseRows(stderr) {
     return rows
 }
 
+/** The rows the `--time-phases` report a run prints holds for one phase of one unit. */
+function reportedRows(stderr, name, detail) {
+    const at = stderr.indexOf('{"schema":1,')
+    if (at < 0) return null
+    try {
+        const report = JSON.parse(stderr.slice(at))
+        return (report.phases ?? []).filter((row) => row.name === name && row.detail === detail)
+    } catch {
+        return null
+    }
+}
+
 /** The cache rows a `--time-phases` run records for a unit: `cache.<outcome>`, unit and detail. */
 const CACHE_OUTCOMES = new Set([
     'cache.hit',
@@ -167,7 +179,7 @@ check(
     `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, rows ${JSON.stringify(coldRows)}, stderr ${JSON.stringify(tail(cold.stderr))}`,
 )
 
-const warm = run(cacheDir, ['--time-phases', '-v'], ['std::nvm'])
+const warm = run(cacheDir, ['--time-phases'], ['std::nvm'])
 const warmRows = libRows(warm.stderr)
 const warmBytes = libContainer(cacheDir)
 check(
@@ -187,6 +199,17 @@ check(
     errorsOf(warm.stderr).length === 0 &&
         phaseRows(warm.stderr).every((row) => row.name !== 'cache.keymismatch'),
     `lines ${JSON.stringify(errorsOf(warm.stderr))}`,
+)
+// The declaration rows a hit reads are parsed before the declaration and kept: one parse of each
+// group, charged to `cache.pending.parse`, and no read-back trial of its own.
+const warmPendingRows = reportedRows(warm.stderr, 'cache.pending', 'match_lib') ?? []
+const warmParseRows = reportedRows(warm.stderr, 'cache.pending.parse', 'match_lib') ?? []
+const warmValidateRows = reportedRows(warm.stderr, 'cache.pending.validate', 'match_lib') ?? []
+check(
+    'warm: the declaration rows are parsed once -- one parse of each group, none for a trial read-back',
+    warm.status === 0 && warmValidateRows.length === 0 && warmParseRows.length >= 1 &&
+        warmParseRows.length === warmPendingRows.length,
+    `pending ${warmPendingRows.length}, parse ${warmParseRows.length}, validate ${warmValidateRows.length}, rows ${JSON.stringify(phaseRows(warm.stderr).filter((row) => row.detail === 'match_lib').slice(0, 20))}`,
 )
 
 const off = run(cacheDir, ['--no-cache'], ['std::nvm'])

@@ -1631,6 +1631,8 @@ fdab8c0eaee72e13 ok test/cases/compile/module_cache_capture_names/one/lib.cml
 eca0d7db3dc0910b ok test/cases/compile/module_cache_capture_names/one/x/x.cml
 5d4a92ef6c11eb28 ok test/cases/compile/module_cache_const_rule/main.cml
 091b8594d51615aa ok test/cases/compile/module_cache_const_rule/match_lib.cml
+797b08c026fb87fb ok test/cases/compile/module_cache_match_shape/main.cml
+fe50ecae4250a43b ok test/cases/compile/module_cache_match_shape/match_lib.cml
 11dde9908a372d66 ok test/cases/compile/module_cache_readback/lib.cml
 4bfd658a44d16a99 ok test/cases/compile/module_cache_readback/main.cml
 9642f3f2cc6b04d1 ok test/cases/compile/module_cache_rule_heads/main.cml

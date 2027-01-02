@@ -24,6 +24,7 @@
 #include "gct/builder_internal.h"
 
 #include "camel/compile/gir/value_entity.h"
+#include "camel/compile/rule_match_table.h"
 #include "camel/compile/semantic_recorder.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
@@ -32,7 +33,6 @@
 #include "camel/core/ref.h"
 #include "camel/core/type/resolver.h"
 #include "camel/core/type/typevar.h"
-#include "camel/parse/ast/rule_match.h"
 #include "camel/utils/type.h"
 #include "core/module/entity_internal.h"
 
@@ -685,18 +685,17 @@ Builder::ValueLookup Builder::resolveValueName(
 
 namespace camel::compile {
 
-using camel::parse::ast::RuleMatchShape;
+using camel::compile::RuleMatchShape;
 
 namespace {
 
 const RuleMatchShape *
 ruleShapeInModule(const camel::core::module::Module &module, const std::string &name) {
-    if (name.empty()) {
+    if (name.empty() || module.context() == nullptr) {
         return nullptr;
     }
-    const std::string identity =
-        module.context() != nullptr ? module.context()->moduleIdentity(module) : module.name();
-    return camel::parse::ast::findRuleMatchShape(identity, name);
+    const std::string identity = module.context()->moduleIdentity(module);
+    return camel::compile::ruleMatchTableOf(*module.context()).find(identity, name);
 }
 
 /// The shape of `name` in the module `name` imports: the name's binding decides the module it

@@ -5,19 +5,22 @@
  * Which kind a node is and which node a reference names: the vocabulary the questions `graph.h` and
  * `camel/graph/graph_placement.h` are asked in. The kinds themselves -- `GCNodeKind` -- are stated
  * in `camel/graph/stored_kinds.h`, with the graph model's values
- * (docs/design/graph-model/model.cn.md, section 4.1); a `gc_node_ref_t` names one node of a frozen
- * graph by its index.
+ * (docs/design/graph-model/model.cn.md, section 4.1). The node reference itself -- `gc_node_ref_t`,
+ * which names one node by its index, and its invalid value -- is the core's to state
+ * (`camel/core/node_ref.h`): a core header asks about a node too. The rest of the vocabulary here
+ * is the graph layer's: the namespace stays `camel::runtime` until a later rename
+ * (docs/reference/modules.cn.md 4).
  *
  * These declarations live here rather than in `camel/runtime/graph.h` so a header that only names a
  * kind or a node id -- a table of node ids, a function that hands one on, a question asked about a
  * kind -- does not have to hold the frozen graph's layout. `graph.h` includes this header, so a
  * reader of the graph still gets the kinds; what it does not get is the reverse: this header knows
- * nothing of `GCGraph`. The vocabulary is the graph layer's: the namespace stays
- * `camel::runtime` until a later rename (docs/reference/modules.cn.md 4).
+ * nothing of `GCGraph`.
  */
 
 #pragma once
 
+#include "camel/core/node_ref.h"
 #include "camel/graph/stored_kinds.h"
 
 #include <cstdint>
@@ -26,14 +29,12 @@
 
 namespace camel::runtime {
 
-using gc_node_ref_t = uint32_t;
 using gc_slot_idx_t = int32_t;
 using gc_data_idx_t = gc_slot_idx_t;
 using gc_off_t      = uint32_t;
 using gc_cnt_t      = uint32_t;
 
-constexpr gc_node_ref_t kInvalidNodeRef = static_cast<gc_node_ref_t>(-1);
-constexpr gc_off_t kInvalidOffset       = static_cast<gc_off_t>(-1);
+constexpr gc_off_t kInvalidOffset = static_cast<gc_off_t>(-1);
 
 /**
  * What a kind answers about itself.
