@@ -30,9 +30,9 @@
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/definitions.h"
-#include "camel/runtime/draft_session.h"
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_session.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/node_operator_view.h"
@@ -1035,7 +1035,7 @@ class Compiler {
             throw std::runtime_error("tiles: a function value call needs its closure context");
         }
         const auto &context = context_;
-        camel::runtime::GraphDraftGroup closure(
+        camel::runtime::GraphBuildSession closure(
             context,
             home,
             home->graph() != nullptr

@@ -13,7 +13,6 @@
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/base.h"
 #include "camel/execute/pass/registration.h"
-#include "camel/runtime/branch_draft.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph_txn.h"
@@ -157,7 +156,7 @@ const Function *BreakJoinTestPass::apply(const camel::runtime::Program *program,
         GCPickBody body;
         std::memcpy(&body, draft.payloadOf(pick).data(), sizeof(body));
         ++body.armCount;
-        DraftNodeInit init = branch_draft_detail::snapshotOf(draft, pick);
+        DraftNodeInit init = draft.nodeInitOf(pick);
         init.payload       = std::span<const std::byte>(
             reinterpret_cast<const std::byte *>(&body),
             sizeof(body));
