@@ -1071,3 +1071,7 @@
 
 ## 2027-01-02T14:35+08:00 D-0102-145①：1505 缓存有错 + 优先级提到 1500 落点后即做
 - `ContainmentAnswers` 不只是位置不对，**有错**：`reached` 按（图号，版本）存、`footprints` 只按图号存（`pass.cpp:2587、2597-2607`）——同线程 A（图 5 v10）→B（图 5 v20）→A 会拿 v20 足迹判 v10；拒绝提前返回还留本轮足迹；`thread_local` 不归 Context。事实化后键必须带版本；**加 A/B 同图号不同版本交替小例**（足迹不串、拒绝不留足迹）；归 Context。**1500 落点后先做 1505（排在示例改写之前）**，pack-params 现在做完手上一例先交。
+
+## 2027-01-02T14:32+08:00 D-0102-154 开 1534（缓存读回失败静默降级与重复代码）→ stream 1465 后同人做
+- **C-1216-1534**：① `builder_cache.cpp:4355-4426` 任一步失败只记日志并置 `pending.built`、其余名不再读 → 整单元丢记录、按源码从头编、`--trace` 说明原因、调试版断言；② `builder_when.cpp:1355` 取不到函数体不折叠照常返回 → 同上；③ 导入加载三份（:5725/:7230/:7379）合一份，只接 `BuildAbortException`/`Diagnostic`、不用 `catch(...)`，删 `adoptCatalogueImports`；④ 读源文本三份（:4126/:4255/:4642）合一份，"同名第几个"改记录行自带声明序号直接取（**与 1494 新记录格式一起落**）。加例：人为弄坏一行记录，结果与冷编译逐字相同。
+- **1498 中途边界（fact-query）**：头整头上移 `camel/runtime/rule_templates.h`（无 compile 类型、`rhsBuilder`→`shared_ptr<void>`、3 条 module→compiler include 边已 0、layer 总债 6→3 余 3 既有 kernel-internal）；`rule_templates.cpp` 留 `src/compile/src/gir/`（依赖 builder.h/encode.h/static_expand.h），定义改 `camel::runtime`；rewrite/transforms 仍带 CMake COMPILER 链接实现符号。**裁**：按卡面 done（3 真用边不含 compiler 头、module→compiler 0 边）——`.cpp` 不必迁 kernel；交回写明"符号仍链 COMPILER"；若变换读侧符号落在 compiler .cpp 且能小拆则单笔拆到 runtime，否则列后续。

@@ -1567,3 +1567,8 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **1530 改归 exec-unify**：**马上跑甲/乙**（develop 尖 `3aabf328e4`；甲=defunctionalize 两函数调用输出四后端；乙=loop_to_each 后写仍排读后），约半小时回结果；**1519 动的正是提交收尾，exec-unify 从这一侧一起看、两边不各补**（stream 不再接 1530）。证实后修法照卡（事务里一次、`standsFor` 替身由 `replace` 交链位/顺序边/同步边/完成引用）。
 - **1531 → grad-slow**：1524 交回后第一件（不等我；先于 1529）。
 - **1527 根因线索（DM 读码）**：`jvp.cpp:8563` 提升闭包体失败无 else、续用未提升目标；`JvpLift::run()` 仍返回真、`:1103` 停止原因为空 → 拒绝丢了；`reinterp_walk.h` `liftedCalleeOnce` 写图体前就登记、失败不撤 → 第二次问拿到没写过的图（很可能空被调）。**修法**：区分"拒绝"与"此处不适用"；拒绝立刻结束走图；失败键记成失败；成功返回前断言无未报拒绝；`liftedBindOf`（5694、5705）、`liftedCapturedFunction` 调用处同查。→ rule-engine-b（1500/1508 交回进批后接 1527）。
+
+## 2027-01-02T14:32+08:00 D-0102-155：开 1535（示例缺陷·检查器与模块五条）、1536（变换四条）；1530 甲红
+- **C-1216-1535（defects，五条各一笔）**：① `var s: f32[4]` 在 loop 内赋值后 while 条件形状丢成 f32[]（循环状态取声明类型；没写取初值与赋值合、推不出同形状才退不定）；② 本地模块查找不含导入方目录（只有 `-I .` 找到）；③ `matches<r>(d)` 不写标注类型是 `never`（返回 `Match<rules>[]` 由 with 实参算、同类查）；④ `Match<r>` 加 `root` 字段（根结点句柄、同 result；规则形参不能取 root/result）；⑤ `timed` 收捕获 state 引用的闭包被拒而打印闭包可以（调用资源=形参子句+实参资源）。
+- **C-1216-1536（defects，四条各一笔，与 1448 S2/S3 对齐、不写第二份）**：① vmap 拒带 with 形参函数（with 参数各行共享、不带批、结果保留 with 形参）；② vmap 对结构体/元组参数运行时拒（三结构节点由三图算子统一处理、不进规则集，带批形状由 Vmap<F> 定）；③ reinterp<H> 不收用户模块规则集（原语与用户规则一视同仁）；④ 捕获结构体字段里是函数值时 split 说 no rule（能定出照常求导、定不出变换处报错点字段与调用行）。
+- **1530 甲初步红**（exec-unify）：`std::defunctionalize` 在 `run` 提交即报 `PassEffectOrder`（node 3 println 与 node 10 无 order），exit 1 无输出；探针树 `wait-fallback`（枝 `lane/C-1216-1530-replace-place` = 3aabf328e4 + 3 探针文件），用 443 保留安装；乙与 baseline 正在跑。
