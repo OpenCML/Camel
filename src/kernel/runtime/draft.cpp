@@ -1761,6 +1761,19 @@ gc_node_ref_t chainEndAfter(
     return pred;
 }
 
+/// Whether the statements in `users` can be put after the chain `tail` leads without closing an
+/// ordering that already runs the other way. `preds` are the places the handover would hand to the
+/// chain as well (a pure tail takes a GATE over them). See `handChainPlaceTo`.
+bool chainPlaceFits(
+    const GraphDraft &draft, gc_node_ref_t tail, std::span<const gc_node_ref_t> preds,
+    std::span<const gc_node_ref_t> users, gc_node_ref_t removed, bool keepsItsBlock);
+
+/// Puts `user` in the chain after `pred`: after its end when nothing there runs after `user`, or
+/// before the first follower that does. A statement already ordered before `user` stays before it.
+/// Returns false when `pred` itself is after `user`.
+bool placeUserInChain(
+    GraphDraft &draft, gc_node_ref_t pred, gc_node_ref_t user, gc_node_ref_t removed);
+
 } // namespace
 
 void GraphDraft::closeChainOver(gc_node_ref_t id) {
@@ -2130,12 +2143,11 @@ gc_node_ref_t GraphDraft::appendChainStatement(gc_node_ref_t id, gc_node_ref_t p
     return place.exit;
 }
 
-void GraphDraft::handChainPlaceTo(gc_node_ref_t id, gc_node_ref_t tail, PlaceHandover how) {
+bool GraphDraft::handChainPlaceTo(gc_node_ref_t id, gc_node_ref_t tail, PlaceHandover how) {
     requireOneWriting("handChainPlaceTo");
     if (id == tail || node(id) == nullptr || node(tail) == nullptr) {
-        return;
+        return false;
     }
-    ++mutations_;
     const gc_node_ref_t oldEntry = id;
     const gc_node_ref_t oldExit  = id;
     // What the node followed and waited for is handed over with its place: its chain predecessors,
@@ -2154,6 +2166,13 @@ void GraphDraft::handChainPlaceTo(gc_node_ref_t id, gc_node_ref_t tail, PlaceHan
             users.push_back(user);
         }
     }
+    const bool keepsItsBlock = how == PlaceHandover::KeepsItsBlock;
+    // The place can only be handed over when every statement taking it has somewhere to go:
+    // before preparing the place (which may add a GATE) and before changing any chain.
+    if (!chainPlaceFits(*this, tail, preds, users, id, keepsItsBlock)) {
+        return false;
+    }
+    ++mutations_;
     const ChainPlaceEnds place = prepareChainPlace(*this, tail, preds, users);
     const auto chainTo         = [&](gc_node_ref_t user, gc_node_ref_t pred) {
         // A GATE waits for several statements: it takes the new place instead of the one it had
@@ -2176,20 +2195,21 @@ void GraphDraft::handChainPlaceTo(gc_node_ref_t id, gc_node_ref_t tail, PlaceHan
             }
             waits.push_back(pred);
             setSyncInputs(user, waits);
-            return;
+            return true;
         }
-        const gc_node_ref_t only[1] = {chainEndAfter(*this, pred, user, id)};
         // The user's waits on writes are its own and are not the place being handed over: they
-        // stay beside the place (resources.cn.md 7).
-        setChainInputs(user, only);
+        // stay beside the place (resources.cn.md 7). Its chain place is the one the ordering
+        // already gives it -- before a follower that runs after the user, not after it.
+        return placeUserInChain(*this, pred, user, id);
     };
-    const bool keepsItsBlock = how == PlaceHandover::KeepsItsBlock;
     for (gc_node_ref_t user : users) {
         if (user == place.exit || !alive(user)) {
             continue;
         }
         if (!keepsItsBlock || sameSyncBlock(*this, user, place.exit)) {
-            chainTo(user, place.exit);
+            if (!chainTo(user, place.exit)) {
+                return false;
+            }
             continue;
         }
         // The place does not leave the block: the user heads its own block's chain, and its waits
@@ -2218,18 +2238,124 @@ void GraphDraft::handChainPlaceTo(gc_node_ref_t id, gc_node_ref_t tail, PlaceHan
         if (waits.size() != syncInputsOf(place.entry).size()) {
             setSyncInputs(place.entry, waits);
         }
-        return;
+        return true;
     }
     if (syncInputsOf(place.entry).empty()) {
         for (gc_node_ref_t pred : preds) {
             if (pred != place.entry && alive(pred) &&
                 (!keepsItsBlock || sameSyncBlock(*this, place.entry, pred))) {
-                chainTo(place.entry, pred);
+                (void)chainTo(place.entry, pred);
                 break;
             }
         }
     }
+    return true;
 }
+
+namespace {
+
+bool chainPlaceFits(
+    const GraphDraft &draft, gc_node_ref_t tail, std::span<const gc_node_ref_t> preds,
+    std::span<const gc_node_ref_t> users, gc_node_ref_t removed, bool keepsItsBlock) {
+    if (users.empty()) {
+        return true;
+    }
+    std::vector<gc_node_ref_t> stations;
+    stations.reserve(2 + preds.size() + users.size());
+    const auto addStation = [&](gc_node_ref_t node) {
+        if (node != kInvalidNodeRef && draft.alive(node) &&
+            std::ranges::find(stations, node) == stations.end()) {
+            stations.push_back(node);
+        }
+    };
+    addStation(tail);
+    for (gc_node_ref_t pred : preds) {
+        addStation(pred);
+    }
+    for (gc_node_ref_t user : users) {
+        addStation(user);
+    }
+    EffectAfter after(draft, stations, true);
+    for (gc_node_ref_t user : users) {
+        if (user == tail || user == removed || !draft.alive(user)) {
+            continue;
+        }
+        const DraftNodeHeader *userHeader = draft.header(user);
+        if (userHeader == nullptr || userHeader->kind == GCNodeKind::Gate ||
+            (keepsItsBlock && !sameSyncBlock(draft, tail, user))) {
+            continue;
+        }
+        // The handover puts the user after the tail (and the places it hands on): the tail and
+        // those places must not already be after the user.
+        if (after.computedAfter(tail, user)) {
+            return false;
+        }
+        for (gc_node_ref_t pred : preds) {
+            if (pred != tail && pred != user && pred != removed && draft.alive(pred) &&
+                after.computedAfter(pred, user)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool placeUserInChain(
+    GraphDraft &draft, gc_node_ref_t pred, gc_node_ref_t user, gc_node_ref_t removed) {
+    if (user == pred || !draft.alive(pred) || !draft.alive(user)) {
+        return true;
+    }
+    if (draft.isChainFollowerOf(pred, user)) {
+        return true;
+    }
+    std::vector<gc_node_ref_t> chain{pred};
+    for (size_t step = 0; step < 4096; ++step) {
+        gc_node_ref_t next = kInvalidNodeRef;
+        for (gc_node_ref_t follower : draft.syncUsersOf(chain.back())) {
+            if (follower != user && follower != removed && draft.alive(follower) &&
+                draft.isChainFollowerOf(chain.back(), follower)) {
+                next = follower;
+                break;
+            }
+        }
+        if (next == kInvalidNodeRef || std::ranges::find(chain, next) != chain.end()) {
+            break;
+        }
+        chain.push_back(next);
+        if (next == user) {
+            return true;
+        }
+    }
+    std::vector<gc_node_ref_t> stations = chain;
+    stations.push_back(user);
+    EffectAfter after(draft, stations, true);
+    if (after.computedAfter(pred, user)) {
+        return false;
+    }
+    size_t insertBefore = chain.size();
+    for (size_t i = 1; i < chain.size(); ++i) {
+        if (after.computedAfter(chain[i], user)) {
+            insertBefore = i;
+            break;
+        }
+    }
+    if (insertBefore == chain.size()) {
+        const gc_node_ref_t only[1] = {chain.back()};
+        draft.setChainInputs(user, only);
+        return true;
+    }
+    // The chain already runs through a statement that is computed after the user: the user takes
+    // the place before it, and that statement follows the user from then on (12 -> 37 -> 15).
+    const gc_node_ref_t before   = chain[insertBefore - 1];
+    const gc_node_ref_t follower = chain[insertBefore];
+    const gc_node_ref_t only[1]  = {before};
+    draft.setChainInputs(user, only);
+    const gc_node_ref_t nextOnly[1] = {user};
+    draft.setChainInputs(follower, nextOnly);
+    return true;
+}
+
+} // namespace
 
 gc_node_ref_t GraphDraft::handEffectChainOver(
     gc_node_ref_t gone, std::span<const gc_node_ref_t> effects, PlaceHandover how) {

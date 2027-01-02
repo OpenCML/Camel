@@ -1280,7 +1280,12 @@ class GraphDraft : public camel::graph::Graph {
     /// over normally, because by the time the graph is committed the two ends are statements of one
     /// block. The distinction is the caller's to make: it is the only place that knows whether the
     /// region outlives the rewrite, and it says so with `PlaceHandover`.
-    void handChainPlaceTo(
+    ///
+    /// A statement that takes the place is put where the ordering already says it stands: before
+    /// the first statement of the chain it waits for, not always after the chain's end. Returns
+    /// false when `tail` (or a predecessor it hands to the chain) is already after that statement,
+    /// so there is no place for it: the caller then keeps the node whose place it would hand over.
+    bool handChainPlaceTo(
         gc_node_ref_t id, gc_node_ref_t tail, PlaceHandover how = PlaceHandover::KeepsItsBlock);
     /// Hands the chain place `gone` had in its block over to the effect chain `effects`, given in
     /// the order the effects run (source order is creation order). The effects become one chain of
