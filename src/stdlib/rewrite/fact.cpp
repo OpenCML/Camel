@@ -285,7 +285,10 @@ struct Frame {
         for (const WithValue &one : definition->withValues) {
             withScratch.push_back(one.slot());
         }
-        return vm->callFunction(fn, args, withScratch);
+        // The arguments (`args`, the query's rooted values) and `withScratch` are borrowed by the
+        // callee. The answer is the caller's own result; `call` takes its one reference out and
+        // hands it on unchanged.
+        return vm->callFunction(fn, args, withScratch).take();
     }
     slot_t initialValue() { return call(definition->initial, {}); }
     slot_t joinValues(slot_t a, slot_t b) {

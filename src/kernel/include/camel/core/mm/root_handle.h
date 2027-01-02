@@ -25,14 +25,21 @@
 // allocator is a programming error. Handles may be created and destroyed on any thread, but
 // not from inside a collection (a finalizer or a trace callback).
 
+namespace camel::rt::heap::detail {
+class ValueHandle;
+}
+
 namespace camel::core::mm {
 
 class RootHandle final {
   public:
     explicit RootHandle(GenerationalAllocatorWithGC &allocator, std::string name = "RootHandle");
+    /// When `relocated` is named, every trace rewrites the object pointer that handle holds to
+    /// where the object moved, so a ValueHandle can keep its one count across a safepoint while
+    /// this root keeps the value traced and current. The root must not outlive the value handle.
     RootHandle(
         GenerationalAllocatorWithGC &allocator, rtdata::Object *object, const type::Type *type,
-        std::string name = "RootHandle");
+        std::string name = "RootHandle", camel::rt::heap::detail::ValueHandle *relocated = nullptr);
     ~RootHandle();
 
     RootHandle(const RootHandle &)            = delete;
@@ -62,6 +69,8 @@ class RootHandle final {
     GenerationalAllocatorWithGC *allocator_ = nullptr;
     rtdata::Object *object_                 = nullptr;
     const type::Type *type_                 = nullptr;
+    /// The counted handle whose pointer follows this root's relocation, or null.
+    camel::rt::heap::detail::ValueHandle *relocated_ = nullptr;
     std::string name_;
 };
 

@@ -2972,7 +2972,24 @@ loop_start: {
     if (currFrame != nullptr && camel::execute::frameHasFaults(*currFrame)) {
         return WalkOutcome{WalkAnswer::Done, NullSlot};
     }
-    return WalkOutcome{WalkAnswer::Done, camel::runtime::applySlotRowsAtEnd(*currPlan, currFrame)};
+    const slot_t result = camel::runtime::applySlotRowsAtEnd(*currPlan, currFrame);
+    // The end rows answer the value the plan laid out. A graph that declares a value and has no
+    // value return node has no such row, and its empty answer is the compiler's defect, not a
+    // result of 0: the same invariant the ref rows state on the way out still stands.
+    if (currRuntimeGraph != nullptr && currFrame != nullptr) {
+        const auto *funcType     = currRuntimeGraph->funcType();
+        const bool declaresValue = funcType != nullptr && funcType->hasExitType() &&
+                                   funcType->loweredExitType() != camel::core::type::Type::Void();
+        const bool hasReturn =
+            currRuntimeGraph->returnKind() != camel::runtime::GCReturnKind::None &&
+            currRuntimeGraph->returnNodeRef() != camel::runtime::kInvalidNodeRef;
+        if (declaresValue && !hasReturn) {
+            return WalkOutcome{
+                WalkAnswer::Done,
+                camel::execute::readRuntimeGraphReturn(currRuntimeGraph, currFrame)};
+        }
+    }
+    return WalkOutcome{WalkAnswer::Done, result};
 }
 
 NodeVMSchedPass::WalkOutcome NodeVMSchedPass::run(NodeWalk &walk) {
@@ -3044,7 +3061,7 @@ const Function *NodeVMSchedPass::apply(const camel::runtime::Program *program, s
     return applyWithFunction(program, nullptr, os);
 }
 
-slot_t NodeVMSchedPass::callFunction(
+camel::execute::CallResult NodeVMSchedPass::callFunction(
     ::Function *function, std::span<const slot_t> arguments,
     std::span<const slot_t> withArguments) {
     GUARD(function != nullptr, "callFunction needs a function value.");
@@ -3067,7 +3084,7 @@ slot_t NodeVMSchedPass::callFunction(
     return callGraph(program, function->graph(), arguments, withArguments, closure);
 }
 
-slot_t NodeVMSchedPass::callGraph(
+camel::execute::CallResult NodeVMSchedPass::callGraph(
     const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
     std::span<const slot_t> arguments, std::span<const slot_t> withArguments,
     std::span<const slot_t> closure) {
@@ -3130,7 +3147,9 @@ slot_t NodeVMSchedPass::callGraph(
         takeOwned(port, closure[i]);
         frame->set(port->dataIndex, closure[i]);
     }
-    return call(graph, frame, program, true);
+    const camel::core::type::Type *exitType =
+        graph->funcType() != nullptr ? graph->funcType()->exitType() : nullptr;
+    return camel::execute::CallResult(call(graph, frame, program, true), exitType);
 }
 
 std::unique_ptr<camel::core::exec::StreamActivity>
@@ -3865,7 +3884,7 @@ slot_t callOnReferenceExecutor(
     camel::runtime::GCGraph *graph, std::span<const slot_t> arguments,
     std::span<const slot_t> withArguments, std::span<const slot_t> closure) {
     NodeVMSchedPass vm(ctx);
-    return vm.callGraph(program, graph, arguments, withArguments, closure);
+    return vm.callGraph(program, graph, arguments, withArguments, closure).take();
 }
 
 } // namespace
@@ -3892,13 +3911,13 @@ NodeVMRunner::NodeVMRunner(const camel::core::context::context_ptr_t &ctx)
 
 NodeVMRunner::~NodeVMRunner() = default;
 
-slot_t NodeVMRunner::callFunction(
+camel::execute::CallResult NodeVMRunner::callFunction(
     ::Function *function, std::span<const slot_t> arguments,
     std::span<const slot_t> withArguments) {
     return impl_->pass.callFunction(function, arguments, withArguments);
 }
 
-slot_t NodeVMRunner::callGraph(
+camel::execute::CallResult NodeVMRunner::callGraph(
     const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
     std::span<const slot_t> arguments, std::span<const slot_t> withArguments,
     std::span<const slot_t> closure) {

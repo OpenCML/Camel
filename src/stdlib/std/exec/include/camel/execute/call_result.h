@@ -30,12 +30,16 @@
 #pragma once
 
 #include "camel/core/context/frame.h"
+#include "camel/core/mm.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/foreign.h"
+#include "camel/core/rtdata/handle.h"
 #include "camel/core/rtdata/slot_contract.h"
 #include "camel/core/rtdata/view.h"
 
 #include <cstdint>
+#include <memory>
+#include <utility>
 
 namespace camel::execute {
 
@@ -68,5 +72,90 @@ inline slot_t finishCallResult(
     }
     return NullSlot;
 }
+
+/// What a call answers, owned by its caller for as long as this result lives. A counted object
+/// keeps the one reference the call handed back in a handle that is rooted for the result's
+/// lifetime, so a safepoint moves it and the result follows; a scalar or a view carries no
+/// reference. `slot` reads the word where the object is now; `take` hands the one reference to a
+/// raw slot owner and leaves the result empty.
+class CallResult {
+  public:
+    CallResult() noexcept = default;
+
+    CallResult(slot_t slot, const camel::core::type::Type *type) : slot_(slot) {
+        if (slot_ == NullSlot || slot_ == DeadSlot) {
+            return;
+        }
+        const auto content = camel::core::rtdata::contentOfSlot(slot_);
+        const bool isView  = camel::core::rtdata::isViewPointer(
+            reinterpret_cast<void *>(static_cast<uintptr_t>(slot_)));
+        if (content.form != camel::core::rtdata::SlotContent::Form::Object || isView) {
+            return;
+        }
+        auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(slot_);
+        if (object == nullptr) {
+            return;
+        }
+        owned_ = std::make_unique<camel::rt::heap::ValueHandle>(object);
+        if (type != nullptr) {
+            root_ = std::make_unique<camel::core::mm::RootHandle>(
+                camel::core::mm::autoSpace(),
+                object,
+                type,
+                "callResult",
+                owned_.get());
+        }
+        slot_ = camel::core::rtdata::toSlot(owned_->object());
+    }
+
+    CallResult(CallResult &&other) noexcept
+        : slot_(std::exchange(other.slot_, NullSlot)), owned_(std::move(other.owned_)),
+          root_(std::move(other.root_)) {}
+
+    CallResult &operator=(CallResult &&other) noexcept {
+        if (this != &other) {
+            root_.reset();
+            owned_ = std::move(other.owned_);
+            root_  = std::move(other.root_);
+            slot_  = std::exchange(other.slot_, NullSlot);
+        }
+        return *this;
+    }
+
+    CallResult(const CallResult &)            = delete;
+    CallResult &operator=(const CallResult &) = delete;
+    ~CallResult()                             = default;
+
+    slot_t slot() const noexcept {
+        return owned_ != nullptr ? camel::core::rtdata::toSlot(owned_->object()) : slot_;
+    }
+
+    camel::core::rtdata::Object *object() const noexcept {
+        return owned_ != nullptr ? owned_->object() : nullptr;
+    }
+
+    explicit operator bool() const noexcept {
+        const slot_t value = slot();
+        return value != NullSlot && value != DeadSlot;
+    }
+
+    slot_t take() noexcept {
+        slot_ = slot();
+        if (owned_ != nullptr) {
+            root_.reset();
+            auto *object = owned_->take();
+            owned_.reset();
+            slot_ = camel::core::rtdata::toSlot(object);
+        }
+        const slot_t result = slot_;
+        slot_               = NullSlot;
+        return result;
+    }
+
+  private:
+    slot_t slot_ = NullSlot;
+    std::unique_ptr<camel::rt::heap::ValueHandle> owned_;
+    std::unique_ptr<camel::core::mm::RootHandle> root_;
+};
 
 } // namespace camel::execute
