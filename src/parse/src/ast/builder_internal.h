@@ -174,6 +174,29 @@ deriveAstAnchorOrigin(const node_ptr_t &owner, syn::Node context, const std::str
         label);
 }
 
+/// The origin of a written piece of a declaration that is no node of its own (one `s = first`
+/// binding of a `where`), from the first character of `first` to the end of `last`: a diagnostic
+/// about that piece points at what was written there.
+inline camel::source::origin_id_t
+originOfTokenRange(syn::TokenRef first, syn::TokenRef last, const std::string &label) {
+    if (!g_sourceContext || g_sourceFileId == camel::source::kInvalidSourceFileId || !first) {
+        return camel::source::kInvalidOriginId;
+    }
+    const syn::TokenRef end = last ? last : first;
+    auto span               = g_sourceContext->createSpan(
+        g_sourceFileId,
+        static_cast<size_t>(first->begin()),
+        static_cast<size_t>(end->end()));
+    if (span == camel::source::kInvalidSpanId) {
+        return camel::source::kInvalidOriginId;
+    }
+    return g_sourceContext->createOrigin(
+        span,
+        camel::source::OriginStage::AST,
+        camel::source::OriginKind::AstNode,
+        label);
+}
+
 inline camel::source::SemanticPart semanticPart(
     camel::source::SemanticRole role, camel::source::origin_id_t origin, int32_t slot = -1,
     std::string label = {}) {

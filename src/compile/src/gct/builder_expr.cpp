@@ -2248,6 +2248,22 @@ node_ptr_t Builder::visitMatchExpr(const AST::node_ptr_t &ast) {
             camel::source::OriginKind::GctNode,
             "gct.match.case");
 
+        // A `case func` arm: the body variables its pattern block declares are recorded on the
+        // CASE, with the origin of the arm's `case` keyword where the type checker refuses the arm
+        // (`FunctionMatchUnavailable`) once it has read the placements of the arm's right side.
+        // The arm's pattern is the wildcard and its body the right side, as for any arm.
+        if (const auto matchCase = aCaseNode->loadAs<AST::MatchCaseLoad>(); matchCase->funcArm()) {
+            Tree::FuncArm arm;
+            arm.bodyVars.reserve(matchCase->funcArmBodyVars().size());
+            for (const AST::BodyVarDeclWritten &written : matchCase->funcArmBodyVars()) {
+                arm.bodyVars.push_back(Tree::BodyFormal{written.name, written.entries});
+            }
+            arm.caseOrigin = findSemanticOrigin(
+                astSemantic(context_, aCaseNode),
+                camel::source::SemanticRole::Keyword);
+            tree_->setFuncArm(gCaseNode, std::move(arm));
+        }
+
         // The guard of the case, when it has one. `case p when c => ...` is taken only when the
         // pattern matches *and* `c` holds, so the graph builder evaluates the guard in the arm
         // this case becomes and sends the value on to the cases written after it when it does

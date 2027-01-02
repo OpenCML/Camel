@@ -447,6 +447,18 @@ struct TypeChecker::Impl {
     /// the coverage table, unless that request carries the checker's capture walk.
     bool capturePublic_ = true;
 
+    /// Whether a body variable is placed in the body being walked: a rule's two sides and a
+    /// `case func` arm's right side place them, and a lambda or function written in such a body
+    /// keeps the place it was written in. A rule's `when` clause does not place them (the body
+    /// variable is the function value there), and everywhere else the name is no body variable.
+    bool placementAllowed_ = false;
+    /// Whether the name being walked is the callee of a call: there the body variable is the
+    /// function value, not a placement.
+    bool placementCallee_ = false;
+    /// The `case func` arms whose refusal the checker has stated: one written arm is one refusal
+    /// however many copies of its generic body an instance walk reads.
+    std::unordered_set<camel::source::origin_id_t> reportedFuncArms_;
+
     const camel::core::error::diagnostics_ptr_t &captureSinkPtr() const {
         return captureDiagnostics_ != nullptr ? captureDiagnostics_ : diagnostics;
     }
@@ -627,6 +639,11 @@ struct TypeChecker::Impl {
         /// The compile-time value the name holds where the walk knows one, such as the position
         /// of the current `indices` round. A static access reads its key from it.
         std::optional<ConstValue> constant;
+        /// A body variable of a rule's parameter table or a `case func` arm: the name the formal
+        /// declares, placed in a side's or an arm's body where a value stands.
+        bool bodyFormal = false;
+        /// The entries the formal declares, in the order its function type states them.
+        std::vector<std::string> entries;
     };
 
     /// One scope of the checker, mirroring the graph builder's four scope chains (node, graph,
@@ -880,6 +897,24 @@ struct TypeChecker::Impl {
             self.capture_.popFunction();
             self.captureNormal_ = outerNormal;
             self.conditionOwner_ = outerConditionOwner;
+        }
+    };
+
+    /// The place a function body gives the names a body variable is placed at: a rule's two
+    /// sides place them, a rule's `when` clause and every ordinary body do not. A body written in
+    /// a placing body (a lambda, a nested function) keeps that place.
+    struct PlacementScopeGuard {
+        Impl &self;
+        bool outerAllowed;
+        bool outerCallee;
+        PlacementScopeGuard(Impl &impl, bool allowed)
+            : self(impl), outerAllowed(impl.placementAllowed_), outerCallee(impl.placementCallee_) {
+            self.placementAllowed_ = allowed;
+            self.placementCallee_  = false;
+        }
+        ~PlacementScopeGuard() {
+            self.placementAllowed_ = outerAllowed;
+            self.placementCallee_  = outerCallee;
         }
     };
 
@@ -3895,6 +3930,30 @@ struct TypeChecker::Impl {
         walkList(defaults->norm, false);
     }
 
+    /// Marks the bindings of the body formals a rule side's signature declares: a body variable
+    /// written in the side's body is placed there with the entries the declaration wrote. The
+    /// parser writes the formals on the FUNC; the signature already binds each as its parameter.
+    void markBodyFormals(const gct::Node *func) {
+        const std::vector<gct::Tree::BodyFormal> *formals = tree.bodyFormalsOf(func);
+        if (formals == nullptr) {
+            return;
+        }
+        for (const gct::Tree::BodyFormal &formal : *formals) {
+            if (formal.name.empty()) {
+                continue;
+            }
+            for (auto scope = scopes_.rbegin(); scope != scopes_.rend(); ++scope) {
+                const auto found = scope->values.find(formal.name);
+                if (found == scope->values.end()) {
+                    continue;
+                }
+                found->second.bodyFormal = true;
+                found->second.entries    = formal.entries;
+                break;
+            }
+        }
+    }
+
     /// A function body as the normal walk checks it (a scope of its own, its parameters bound,
     /// its block a function body). Shared by the normal walk and by a body checked on demand.
     /// The body's frame is pushed here. Whether the body is written inside one of the bodies the
@@ -3914,6 +3973,11 @@ struct TypeChecker::Impl {
         ScopeGuard scope(*this);
         const FunctionUsingGuard functionUsings(*this, tree.usingsOf(node));
         CaptureBodyGuard captureBody(*this, normal, node);
+        const gct::RuleSide side = node->ruleSide();
+        const PlacementScopeGuard placement(
+            *this,
+            side == gct::RuleSide::Left || side == gct::RuleSide::Right ||
+                (side == gct::RuleSide::None && placementAllowed_));
         ConstasFrame bodyFrame{node, {}, !writtenInWalkedBody(node)};
         if (constas != nullptr) {
             bodyFrame.values = *constas;
@@ -3921,6 +3985,7 @@ struct TypeChecker::Impl {
         ConstasFrameGuard constasFrame(constasFrames_, std::move(bodyFrame));
         bindParameters(funcType, node);
         bindTupleParameters(functionRecord, funcType);
+        markBodyFormals(node);
         if (packBindings != nullptr) {
             // A lambda's rest pack, read as a value in the body: the tuple of the parameters the
             // position's function type gave it from its own index on. The graph builder builds
@@ -8934,9 +8999,12 @@ struct TypeChecker::Impl {
                 node->at(i)->type() != gct::NodeKind::EXEC && place.atFunctionBody;
             const bool calleeWith = i == 0 && node->at(i)->type() == gct::NodeKind::WITH;
             Type *expected        = i < blockPositions.size() ? blockPositions[i] : nullptr;
+            const bool outerCallee = placementCallee_;
+            placementCallee_       = i == 0;
             walk(
                 node->at(i),
                 Place{expected, childBody, place.declaredExit, false, calleeWith, i > 0});
+            placementCallee_ = outerCallee;
         }
         if (pipeLambdaCallee) {
             // The position of the pipe lambda's parameters: the arguments the pipe hands the
@@ -9268,7 +9336,10 @@ struct TypeChecker::Impl {
         for (size_t i = 0; i < node->size(); ++i) {
             const gct::node_ptr_t &child = node->at(i);
             const bool childBody = child->type() != gct::NodeKind::EXEC && place.atFunctionBody;
+            const bool outerCallee       = placementCallee_;
+            placementCallee_             = i == 0;
             walk(child, Place{nullptr, childBody, place.declaredExit, false, false, i > 0, i > 0});
+            placementCallee_ = outerCallee;
         }
         if (place.withCallee) {
             return;
@@ -9365,7 +9436,10 @@ struct TypeChecker::Impl {
         for (size_t i = 0; i < node->size(); ++i) {
             const bool childBody =
                 node->at(i)->type() != gct::NodeKind::EXEC && place.atFunctionBody;
+            const bool outerCallee = placementCallee_;
+            placementCallee_       = i == 0;
             walk(node->at(i), Place{nullptr, childBody, place.declaredExit, false});
+            placementCallee_ = outerCallee;
         }
         if (node->size() == 0) {
             return;
@@ -9493,7 +9567,242 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// The entries of a body formal as a diagnostic names them (`'s', 'k'`, or `none`).
+    static std::string bodyEntriesText(const std::vector<std::string> &entries) {
+        if (entries.empty()) {
+            return "none";
+        }
+        std::string text;
+        for (size_t i = 0; i < entries.size(); ++i) {
+            if (i != 0) {
+                text += ", ";
+            }
+            text += "'" + entries[i] + "'";
+        }
+        return text;
+    }
+
+    /// Whether a name a placement's entry reads is bound where the placement stands: a value of
+    /// the scopes around it, a local function or template, or a name the module's rows answer
+    /// (its own values, functions and generics, its imports, the prelude).
+    bool placementEntryBound(const std::string &name) const {
+        std::vector<const gct::Node *> local;
+        return rowForName(name, local).held;
+    }
+
+    /// The type the entry at `index` takes: the formal's function type states its entries in the
+    /// order the declaration wrote them. A body variable whose type this stage does not state (an
+    /// arm's, read by the region matcher the compiler does not have) gives its entries no
+    /// position.
+    static Type *entryTypeOf(const camel::core::type::FunctionType *formalType, size_t index) {
+        if (formalType == nullptr || index >= formalType->normTypesCount()) {
+            return nullptr;
+        }
+        return formalType->normTypeAt(index);
+    }
+
+    /// The call a placement's name stands for when the checker built it on the written node
+    /// earlier (`cloneInto` copies it with the name): the same placement read again where the
+    /// copy stands. The callee is the function value; the arguments are the entries in order, a
+    /// `where` value or the bound name's reference, and an entry the formal declares with neither
+    /// was reported where the placement was written and has no value to read. The diagnostics
+    /// this walk would state again are the ones the diagnostics hold once.
+    bool walkBuiltPlacement(
+        const gct::node_ptr_t &node, const gct::node_ptr_t &call, const Binding &formal,
+        const std::vector<gct::Tree::WhereBinding> *written, const Place &place) {
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
+        const std::vector<std::string> &entries = formal.entries;
+        const auto *formalType                  = camel::core::type::asFunctionType(formal.type);
+        const bool outerCallee                  = placementCallee_;
+        placementCallee_                        = true;
+        if (call->size() > 0) {
+            walk(call->at(0), Place{});
+        }
+        placementCallee_ = outerCallee;
+        for (size_t i = 0; i < entries.size() && i + 1 < call->size(); ++i) {
+            bool given = false;
+            if (written != nullptr) {
+                for (const gct::Tree::WhereBinding &binding : *written) {
+                    if (binding.entry == entries[i]) {
+                        given = true;
+                        break;
+                    }
+                }
+            }
+            if (!given && !placementEntryBound(entries[i])) {
+                continue;
+            }
+            walk(call->at(i + 1), Place{entryTypeOf(formalType, i)});
+        }
+        Type *result =
+            formalType != nullptr && formalType->hasExitType() ? formalType->exitType() : nullptr;
+        recordType(call, result);
+        recordType(node, result);
+        return true;
+    }
+
+    /// A placement of a body variable (`e`, or `e where s = first, k = 2 * j`): the name stands
+    /// for the function value the body formal declares where the formal is in scope and placed
+    /// here, and the name reads the binding that shadows it otherwise. The parser wrote only what
+    /// the program wrote: the name, the entries its `where` lists with their origins, and the
+    /// values as the name's children. The checker decides here what the name is and fills the
+    /// call in: each entry, in the order the formal declares them, takes the value the `where`
+    /// gives it or the binding of the entry's name where the placement stands. What the
+    /// declaration leaves open is reported here: a `where` after a name that is no placed body
+    /// variable, an entry the formal does not declare, an entry given twice, an entry with no
+    /// value. Returns whether the name was a placement; false leaves the walk to the ordinary
+    /// read of the name.
+    bool walkPlacement(const gct::node_ptr_t &node, const Place &place) {
+        const std::vector<gct::Tree::WhereBinding> *written = tree.whereBindingsOf(node);
+        const bool hasWhere            = written != nullptr && !written->empty();
+        const std::string &writtenName = node->name();
+        if (placementCallee_ && !hasWhere) {
+            // The callee of a call is the function value the body variable is, not a placement
+            // of it.
+            return false;
+        }
+        const ValueName name = resolveValueName(writtenName);
+        const bool placed =
+            placementAllowed_ && name.binding != nullptr && name.binding->bodyFormal;
+        if (!placed) {
+            if (!hasWhere) {
+                return false;
+            }
+            captureSink()
+                .of(SemanticDiag::WhereBaseNotBodyVariable)
+                .atOrigin(node->origin())
+                .commit(writtenName);
+            return true;
+        }
+        if (const gct::node_ptr_t built = tree.placementCallOf(node); built != nullptr) {
+            return walkBuiltPlacement(node, built, *name.binding, written, place);
+        }
+        const Binding &formal                   = *name.binding;
+        const std::vector<std::string> &entries = formal.entries;
+        const auto *formalType                  = camel::core::type::asFunctionType(formal.type);
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
+        // The values the `where` writes are the name's children in the order it writes them. A
+        // binding naming an entry the formal does not declare, or giving an entry a second value,
+        // is refused at its binding and its value is no argument of the placement: it stays where
+        // it was written and is read as little as the parser's refusal read it.
+        const size_t valueCount = node->size();
+        std::vector<gct::node_ptr_t> values;
+        values.reserve(valueCount);
+        for (size_t i = 0; i < valueCount; ++i) {
+            values.push_back(node->at(i));
+        }
+        std::vector<gct::node_ptr_t> argOf(entries.size(), nullptr);
+        std::vector<bool> given(entries.size(), false);
+        for (size_t i = 0; hasWhere && i < written->size() && i < values.size(); ++i) {
+            const gct::Tree::WhereBinding &binding = (*written)[i];
+            const camel::source::origin_id_t at =
+                binding.at != camel::source::kInvalidOriginId ? binding.at : node->origin();
+            const auto found = std::find(entries.begin(), entries.end(), binding.entry);
+            if (found == entries.end()) {
+                captureSink()
+                    .of(SemanticDiag::WhereEntryNotDeclared)
+                    .atOrigin(at)
+                    .commit(writtenName, binding.entry, bodyEntriesText(entries));
+                continue;
+            }
+            const size_t index = static_cast<size_t>(found - entries.begin());
+            if (given[index]) {
+                captureSink()
+                    .of(SemanticDiag::WhereEntryRepeated)
+                    .atOrigin(at)
+                    .commit(writtenName, binding.entry);
+                continue;
+            }
+            given[index] = true;
+            argOf[index] = values[i];
+        }
+        // The call the placement stands for: the function value the name means, with the entries
+        // in the order the formal declares them. A `where` value is the argument its entry takes;
+        // an entry with no `where` takes the binding of its name where the placement stands, when
+        // there is one. The values no entry took stay the name's children.
+        tree.releaseChildren(*node);
+        gct::node_ptr_t callee = tree.makeDRef(writtenName);
+        callee->setOrigin(node->origin());
+        std::vector<gct::node_ptr_t> args;
+        args.reserve(entries.size());
+        for (size_t i = 0; i < entries.size(); ++i) {
+            if (given[i]) {
+                args.push_back(argOf[i]);
+                continue;
+            }
+            gct::node_ptr_t ref = tree.makeDRef(entries[i]);
+            ref->setOrigin(node->origin());
+            args.push_back(ref);
+            if (!placementEntryBound(entries[i])) {
+                captureSink()
+                    .of(SemanticDiag::BodyEntryNotBound)
+                    .atOrigin(node->origin())
+                    .commit(writtenName, entries[i]);
+            }
+        }
+        gct::node_ptr_t call = tree.makeLink(entries.size() + 1);
+        call->setOrigin(node->origin());
+        *call << callee;
+        for (const gct::node_ptr_t &arg : args) {
+            *call << arg;
+        }
+        for (size_t i = 0; i < values.size(); ++i) {
+            bool taken = false;
+            for (size_t e = 0; e < entries.size(); ++e) {
+                if (given[e] && argOf[e] == values[i]) {
+                    taken = true;
+                    break;
+                }
+            }
+            if (!taken) {
+                *node << values[i];
+            }
+        }
+        tree.setPlacementCall(node, call);
+        const bool outerCallee = placementCallee_;
+        placementCallee_       = true;
+        walk(callee, Place{});
+        placementCallee_ = outerCallee;
+        for (size_t i = 0; i < entries.size(); ++i) {
+            if (given[i] && argOf[i] != nullptr) {
+                walk(
+                    argOf[i],
+                    Place{
+                        entryTypeOf(formalType, i),
+                        place.atFunctionBody,
+                        place.declaredExit,
+                        false,
+                        false,
+                        true,
+                        false});
+            } else if (!given[i] && placementEntryBound(entries[i])) {
+                walk(
+                    args[i],
+                    Place{
+                        entryTypeOf(formalType, i),
+                        place.atFunctionBody,
+                        place.declaredExit,
+                        false,
+                        false,
+                        true,
+                        false});
+            }
+        }
+        Type *result =
+            formalType != nullptr && formalType->hasExitType() ? formalType->exitType() : nullptr;
+        recordType(call, result);
+        recordType(node, result);
+        return true;
+    }
+
     void walkDRef(const gct::node_ptr_t &node, const Place &place) {
+        if (walkPlacement(node, place)) {
+            return;
+        }
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
         }
@@ -11058,8 +11367,60 @@ struct TypeChecker::Impl {
             recordExpected(guard, Type::Bool());
             walk(guard, Place{Type::Bool(), place.atFunctionBody, place.declaredExit, false});
         }
+        if (const gct::Tree::FuncArm *arm = tree.funcArmOf(caseNode); arm != nullptr) {
+            walkFuncArm(caseNode, *arm, position);
+            return;
+        }
         if (caseNode->size() > 0) {
             walkArmBody(caseNode->at(caseNode->size() - 1), position);
+        }
+    }
+
+    /// A `case func` arm: its pattern block's body variables are bound for the arm's right side
+    /// with the entries they declare, and the side is walked as the function value it is (its
+    /// placements are read where they are written, in the arm). The arm is refused at its `case`:
+    /// matching a function value by the body it computes needs the region matcher, which is not
+    /// built. The refusal is one written arm's, stated once wherever the arm is read (a generic
+    /// body's instance copy is the same arm), and it reaches the module's checker sink even when
+    /// the body it stands in is walked into a private overlay.
+    void
+    walkFuncArm(const gct::node_ptr_t &caseNode, const gct::Tree::FuncArm &arm, Type *position) {
+        ScopeGuard scope(*this);
+        for (const gct::Tree::BodyFormal &formal : arm.bodyVars) {
+            if (formal.name.empty()) {
+                continue;
+            }
+            Binding binding;
+            // The arm's body variable is typed by the region matcher the arm is matched by; this
+            // stage states no type for it, so its placements stay quiet here.
+            binding.type       = nullptr;
+            binding.record     = bindingRecord(BindingRef::Kind::Parameter, caseNode, false);
+            binding.bodyFormal = true;
+            binding.entries    = formal.entries;
+            bindValue(formal.name, binding);
+        }
+        const bool outerAllowed = placementAllowed_;
+        const bool outerCallee  = placementCallee_;
+        placementAllowed_       = true;
+        placementCallee_        = false;
+        if (caseNode->size() > 0) {
+            walkArmBody(caseNode->at(caseNode->size() - 1), position);
+        }
+        placementAllowed_ = outerAllowed;
+        placementCallee_  = outerCallee;
+        const camel::source::origin_id_t at =
+            arm.caseOrigin != camel::source::kInvalidOriginId ? arm.caseOrigin : caseNode->origin();
+        if (instanceDepth_ == 0 && reportedFuncArms_.insert(at).second) {
+            std::string names;
+            for (const gct::Tree::BodyFormal &formal : arm.bodyVars) {
+                if (!names.empty()) {
+                    names += ", ";
+                }
+                names += "'" + formal.name + "'";
+            }
+            rootDiagnostics_->of(SemanticDiag::FunctionMatchUnavailable)
+                .atOrigin(at)
+                .commit(names.empty() ? std::string("none") : names);
         }
     }
 
@@ -11102,6 +11463,31 @@ struct TypeChecker::Impl {
         }
         for (size_t i = 0; i < node->size(); ++i) {
             if (holdsCall(node->at(i), seen)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Whether a written body holds a placement or a `case func` arm anywhere: a template body the
+    /// normal walk leaves to its instances still has these read where they are written, so a
+    /// template that holds one is read for its captures (which states them) at its declaration.
+    bool holdsPlacement(const gct::node_ptr_t &node, std::unordered_set<const gct::Node *> &seen) {
+        if (node == nullptr || !seen.insert(node).second) {
+            return false;
+        }
+        if (node->type() == gct::NodeKind::DREF) {
+            const std::vector<gct::Tree::WhereBinding> *written = tree.whereBindingsOf(node);
+            if (written != nullptr && !written->empty()) {
+                return true;
+            }
+        } else if (node->type() == gct::NodeKind::CASE) {
+            if (tree.funcArmOf(node) != nullptr) {
+                return true;
+            }
+        }
+        for (size_t i = 0; i < node->size(); ++i) {
+            if (holdsPlacement(node->at(i), seen)) {
                 return true;
             }
         }
@@ -11547,7 +11933,9 @@ struct TypeChecker::Impl {
     /// read for its captures where the rule is written, even when the normal walk leaves its body
     /// to the builder because a `with` parameter, a type parameter or a static side keeps its types
     /// open. The write belongs to the rule body, not to a binding or a use: an unused rule reports
-    /// it.
+    /// it. A template body that places a body variable or holds a `case func` arm is read the same
+    /// way: the placement names and the arm's refusal are stated where the declaration is written,
+    /// not when an instance is first asked for.
     void walkRuleSideCaptures(const gct::node_ptr_t &node, FunctionType *funcType) {
         if (node == nullptr || funcType == nullptr) {
             return;
@@ -11670,7 +12058,12 @@ struct TypeChecker::Impl {
         // defaults evaluated by the builder at the declaration.
         walkParameterDefaults(node, funcType);
         if (!functionSignatureStatedHere(funcType, declared, gct::Tree::of(node), node)) {
-            if (node->ruleSide() != gct::RuleSide::None) {
+            bool readWhereWritten = node->ruleSide() != gct::RuleSide::None;
+            if (!readWhereWritten && node->size() > 1) {
+                std::unordered_set<const gct::Node *> seen;
+                readWhereWritten = holdsPlacement(node->at(1), seen);
+            }
+            if (readWhereWritten) {
                 walkRuleSideCaptures(node, funcType);
             }
             walkConditionOf(node);
