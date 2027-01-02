@@ -436,3 +436,5 @@ test/cases/opt/generic/owner_refused.cml	owner_read	refuse:loop-deliver-state-sl
 - 1485 倒回（枝 7dca1f85e3，6 文件 +15/−191）落 `ca6829b5db`；named 231=228/0/3、6 timeout 214–655 ms 全绿；-Changed 2 红=440 表旧红。根因：`collectReachableClosurePrograms` 按程序去重而每闭包程序新环境表 → 递归闭包走不完（无深度上限、不提前编）。
 - **1510**（nvm-residual）：先答"同图同内容环境为何不同表"（该同表改造表处）；计数用 `graph.revision()` 最大号比较（D-100），不给图加运行标记；断言不改；两答定了再写码；3 个 profile 慢例（commit_made_no_append/runtime_graph_appended(.jit)）重做时 profile 复核。
 
+
+## 2027-01-02T13:29+08:00 关卡 C-1216-1510（3aabf328e4）：批 39 落 3aabf328e4（p1 c3dd723fc4 docs + p2 e636adca61；1510 首落）；四后端三深度闭包程序数 94…/994…/9994… → 1/1/1/1；图空间 15 KB/54 allocs；d10000 wall 766/2071/3851/2648 → 165/124/184/203 ms；handoff -Tier all -Backends all 72=66/0/6；-Changed 2844=2813/2/29 NEW 0；AST 6897/0 stale（+1 行）；-Check all 23 pass/1 ast-hashes 录后 0/3 旧债；R29/R30/D-86 齐
