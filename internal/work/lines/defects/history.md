@@ -1839,3 +1839,8 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - 1385（graph-fuse，1579 item5 后立刻）：三底 `109236c51f`（1410 前）/`49e36c09f0`（1410 落点）/R 各单跑 `benchmark_gradients_vs_torch` 报原文，49e36 就红当轮报 DM；再 `std::opt` 逐遍定位→写出处单入口修（入口拒绝已有前驱目标、调用者不忽略返回值）；最小例四后端。D-240 派工已 ack。
 - 1462（grad-slow）：`-Changed` 29 目标 = 259 计划/6842 例（58% 条目，未过 2/3 线）→ 照跑；点名 439 例 + `recorded_key_mismatch` 计数回读；交回 55。
 - 453 已发布（develop=28ce4e02f7；records 0 new/0 new crash）；c1b 停止线未触发（L' 平坦、probe-e5 无 >5%）。**D-240②：453 未因 1385 停**。
+
+## 2027-01-02T23:35+08:00 D-241：1564 修法更正（不读 rootHeader 了事，用/加 camel/runtime 有名字问法）；1586 进展；1462 读数中
+- **1564**：不改读 `rootHeader->syncInputs/orderInputs`；exec-unify 先辨清 `generic.cpp:1491/1527` 问的是什么（"这个值在次序里跟在谁后面"），用 `camel/runtime` 已有问法（`chainPrevOf`/`computedAfter`），没有合适的就在 `camel/runtime` 加有名字的问法（守卫数不涨不降）；重取读数 → 55。
+- **1586**：fvm/jit/prl 输出对、AV 消；`plan_image.nvm` 旧 nvm 自带；`full_pipeline_counts`×4 在 850 底 SIGSEGV = 1584/1581 侧；onnx slow 旧红；`-Changed` 新规则选 15 plans/约 2726 例。
+- **1591**（p6）只读归因中；**1592**（fact-query）在 `rule-registry` 跑；**1590**（exec-unify）排 1564 后。
