@@ -1,6 +1,6 @@
 # 标准库参考：总览
 
-标准库是随语言发布的那组模块，与语言同一个版本；它们是普通的单位，规矩与用户的模块一样（原则 8.8、14.5）。本组分三篇：本篇写分层与约定，[stdlib-core.cn.md](stdlib-core.cn.md) 写前奏与基础模块，[stdlib-system.cn.md](stdlib-system.cn.md) 写系统、资源、数据格式与图操作的模块。领域库（张量、网络层、ONNX、tiles、绘图、嵌入 Python 等）不在本组。
+标准库是随语言发布的那组模块，与语言同一个版本；它们是普通的单位，规矩与用户的模块一样（原则 8.8、14.5）。本组分四篇：本篇写分层与约定，[stdlib-core.cn.md](stdlib-core.cn.md) 写前奏与基础模块，[stdlib-system.cn.md](stdlib-system.cn.md) 写系统、资源、数据格式与图操作的模块，[stdlib-tensor.cn.md](stdlib-tensor.cn.md) 写数组数值计算的 `tensor`、`nn`、`optim`。其余领域库（ONNX、tiles、绘图、嵌入 Python 等）不在本组。
 
 ## 1. 分层
 
