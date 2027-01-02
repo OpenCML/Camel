@@ -725,6 +725,11 @@
             "plans": ["feat/showcase_c1.plan.toml"]
         },
         {
+            "comment": "The MLP showcase: showcase/c2-mlp-mnist/train.cml is pinned by a fast plan (two steps of Adam on tiny deterministic data, the config, the falling loss, the trained reading and the checkpoint round trip on the four back ends), and the numbers are compared with the PyTorch counterpart by the slow perf cases (compare.py), which stay where the perf layer keeps them; an edit to the example runs the fast plan. Directories without a rule and the shared compare helper stay on the rule-less allowlist, which is why `showcase/` is still listed there.",
+            "paths": ["showcase/c2-mlp-mnist/"],
+            "plans": ["feat/showcase_c2.plan.toml"]
+        },
+        {
             "comment": "The MCTS showcase: showcase/d4-mcts/search.cml is pinned by a fast plan (search.small, the whole standard output of a 200-playout search on the four back ends, the self-play curve, and three refusals; the four long searches are the plan's slow entries, on the same four back ends), so an edit to the example runs it. The directory's perf case (compare.py, the Camel/Python comparison) stays where the perf layer keeps it, unselectable by an ordinary change; directories without a rule and the shared compare helper stay on the rule-less allowlist, which is why `showcase/` is still listed there.",
             "paths": ["showcase/d4-mcts/"],
             "plans": ["feat/showcase_d4.plan.toml"]

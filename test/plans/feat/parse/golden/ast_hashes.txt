@@ -607,7 +607,7 @@ bab23ad835ef71a9 ok promo/graph/attention.cml
 68a1363883ec01a0 ok promo/graph/fit.cml
 9bbd1d50073d8579 ok promo/graph/loss.cml
 e198c3a5a2510e0d ok showcase/c1-linear-logistic/train.cml
-5c6be27a132eeb65 ok showcase/c2-mlp-mnist/train.cml
+ccf4cf5bdbe71e75 ok showcase/c2-mlp-mnist/train.cml
 9fc702591097e37f ok showcase/c3-char-transformer/block_engine_grad.cml
 5fd0a674032c4621 ok showcase/c3-char-transformer/block_forward.cml
 50fb97f27be7ef97 ok showcase/c3-char-transformer/block_library_grad.cml

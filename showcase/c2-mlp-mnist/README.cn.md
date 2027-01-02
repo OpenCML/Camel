@@ -10,7 +10,7 @@
 
 ```
 showcase/c2-mlp-mnist/
-  train.cml                Camel 实现（展示品：参数树、with_grad、take 取样、loop 收集曲线、save_tree）
+  train.cml                Camel 实现（展示品：参数树、with_grad、下标取样、loop 收集曲线、save_tree）
   baseline/train_torch.py  PyTorch 对照（nn.Linear、F.cross_entropy、torch.optim.Adam、state_dict）
   make_data.py             数据与初始权重的生成脚本（MNIST 或确定性的合成替身）
   compare.py               运行两边、比较、度量、写 RESULTS.md；比较失败时以非 0 退出
@@ -42,7 +42,7 @@ showcase/c2-mlp-mnist/
 
 `train_order.npy` 至少要覆盖 `ceil(steps / (train / batch))` 个 epoch；`compare.py` 会把
 这个数传给 `make_data.py`（后者默认 10）。手写 `train.cml` 时若步数超过顺序覆盖的范围，
-读取批的 `slice` 会失败。
+读取批的下标会失败。
 
 **MNIST 不会从网络下载。** 仓库缓存里有 `mnist.npz` 时用真实 MNIST（`--mnist` 指路径，
 或 `--source auto` 让脚本在仓库根的 `.cache/mnist/mnist.npz` 找）；找不到时，脚本生成
@@ -66,9 +66,11 @@ python showcase\c2-mlp-mnist\compare.py --profile standard `
     --mnist .cache\mnist\mnist.npz
 ```
 
-`--profile`：`small`（1000/200，200 步，batch 50）、`standard`（10000/2000，1000 步，
-batch 100）、`full`（60000/10000，3000 步，batch 128）。其余参数（`--steps`、`--batch`、
-`--lr`、`--log-every`、`--threads`、`--seed`、`--source`）可覆盖配置。
+`--profile`：`tiny`（64/32，2 步，batch 16，快层计划用的数据）、`small`（1000/200，200 步，
+batch 50）、`standard`（10000/2000，1000 步，batch 100）、`full`（60000/10000，3000 步，
+batch 128）。其余参数（`--steps`、`--batch`、`--lr`、`--log-every`、`--threads`、`--seed`、
+`--source`）可覆盖配置。`--camel-only --backend std::nvm` 只跑 Camel 并打印它的输出，不
+导入 torch；快层计划就是用它在四个后端上各跑一遍。
 
 单独跑 Camel（先 `$env:CAMEL_HOME = "out\latest"` 并把 `out\latest\bin` 放进 `PATH`）：
 
@@ -123,16 +125,17 @@ python showcase\c2-mlp-mnist\baseline\train_torch.py `
   列出，不需要把 step 函数、日志和状态更新拆成几个函数。循环体是纯的——曲线收进
   `float[]`，不在循环里打印——所以计时的区域正好是训练本身，循环也不需要 `sync`。
   PyTorch 是惯用的 `for` 循环加 `zero_grad`/`backward`/`step`，在循环里打印。
-- **副作用是显式的**：收集到的曲线由 `report` 事后打印；它是一个 `sync` 函数，`foreach`
-  按步序执行。PyTorch 的 `print` 本来就按顺序；Camel 里唯一写的地方被标了出来。
+- **副作用是显式的**：收集到的曲线由 `report` 事后按步序打印；它是一个 `sync` 函数，
+  按步打印用的是 `loop for`。PyTorch 的 `print` 本来就按顺序；Camel 里唯一写的地方被标了
+  出来。
 - **数据管线**：两边读同一批 `.npy`，也走同一份 `train_order.npy`（每个 epoch 一个置换）。
-  Camel 用 `take(train_x, slice(order, 0, offset, offset + batch))` 取一小批，标签同样取；
-  PyTorch 用同一份 order 做下标。`take` 产生拷贝（任意行序不是视图），Camel 为 gather
-  付费，PyTorch 的高级下标也一样。两边都不在训练中打乱：顺序是数据的一部分，所以同一个
-  step 在两边看到同一批行。
+  Camel 把这一批的行号写成范围 `order[offset..offset + batch]`，再用
+  `train_x[chosen]`、`train_labels[chosen]` 取行；PyTorch 用同一份 order 做下标。任意行序的
+  下标产生拷贝、不是视图，Camel 为 gather 付费，PyTorch 的高级下标也一样。两边都不在训练
+  中打乱：顺序是数据的一部分，所以同一个 step 在两边看到同一批行。
 - **标签就是原生形式**：数据里每行一个 `int64` 类别下标，`F.cross_entropy` 直接吃，
-  Camel 的 `softmax_cross_entropy` 也直接吃。`load_npy` 读出的张量没有静态元素类型，所以
-  Camel 端写 `int(labels)` 来选中整数标签那条重载（见“遇到的问题”）。
+  Camel 的 `softmax_cross_entropy` 也直接吃。标签用 `load_npy::<i64>` 读出，元素类型就是
+  `int64`，整数标签的重载直接选中，不需要转换（见“遇到的问题”）。
 - **短的地方**：检查点（`save_tree` 一棵树 vs `torch.save` 一个 `state_dict`）、评估（一次
   `argmax`/`sum` vs `no_grad` + `.item()`）、初始化（四个 `load_npy` vs 逐层 `copy_`）Camel
   都更短；`loss` 和 `model` 两段 PyTorch 更短，因为 `nn.Linear` 把偏置和形状藏起来了。总行数
@@ -145,50 +148,55 @@ python showcase\c2-mlp-mnist\baseline\train_torch.py `
 
 ## 遇到的问题
 
-写这个示例时真正别扭的地方；每条都附了问题，按交接任务书第 4 节的格式写进
-`handover note ⟨9981995⟩` 的“待决问题”。
+写这个示例时真正别扭的地方；第一次检查提出的问题，仍开放的留在原处。
 
-1. **下标与切片语法尚未实现。** 设计原则 7.4 与语言参考（`docs/reference/expressions.cn.md`）描述了下标与切片；
-   实现仍报 `NoMatchingFunction`。于是最自然
-   的 `train_x[order[offset : offset + batch]]` 只能写成
-   `take(train_x, slice(order, 0, offset, offset + batch))`。能跑，但读者要把设计里当作
-   下标的东西翻译回函数调用。
-   **问**：下标语法在队列里；落地之前官方示例用函数形式可以接受吗，落地后是否应当
-   改回 `t[...]`？
-2. **从文件读出的张量没有静态元素类型，选不中按标签分派的那条重载。**
-   `nn.softmax_cross_entropy` 按目标的类型重载：浮点张量表示 one-hot 行，整数张量表示类别
-   下标。`load_npy` 返回的是裸 `Tensor`，整数重载不会被选中，运行期报 “expects rank-2
-   target”。示例在每次使用处写 `int(labels)`。这是语言层的
-   绕行，不是任务本身的性质。
-   **问**：应当让 `load_npy`（或一个加载变体）返回元素类型已知的张量，还是让这一对重载在
-   解析时看运行期 dtype？
+1. **下标与范围切片能用，示例就写它们。** 设计原则 7.4 与语言参考
+   （`docs/reference/expressions.cn.md`）描述了下标与切片；示例现在用
+   `order[offset..offset + batch]` 取这一批的行号，再用 `train_x[chosen]` /
+   `train_labels[chosen]` 取行，替代了之前的
+   `take(train_x, slice(order, 0, offset, offset + batch))` 写法。范围紧贴方括号
+   （`xs[a..b]`）。没有待决问题。
+2. **`load_npy` 要求时带上元素类型。** `nn.softmax_cross_entropy` 按目标的类型重载：
+   浮点张量表示 one-hot 行，整数张量表示类别下标。`load_npy::<i64>` 让标签带着 `int64`
+   元素类型，整数重载直接选中，不再需要 `int(labels)` 转换。没有待决问题。
 3. **批顺序无法通过键式随机共享。** `random::permutation(key(seed), n)` 已经存在且是纯函数，
    但 PyTorch 对照无法复现键式置换；如果两边各自打乱，就会在不同的批上训练，逐步比较
-   失去意义。示例因此把每个 epoch 的置换写进 `train_order.npy`，两边都走它；Camel 用
-   `take`，不用 `permutation`。比较因此是精确的，但打乱归数据管线所有，不在训练程序里。
+   失去意义。示例因此把每个 epoch 的置换写进 `train_order.npy`，两边都走它；Camel 读这份
+   顺序，不用 `permutation`。比较因此是精确的，但打乱归数据管线所有，不在训练程序里。
    **问**：有非 Camel 对照的示例，数据侧采样器是否就是预期形态？还是这类示例只比较聚合
    指标，让两边各用自己的生成器打乱？
-4. **收集损失曲线能写，但读起来重。** `loop ... losses = [] as float[]` 加
-   `losses->append<value>` 是已定的写法（设计原则 4.3），也能用；事后打印记录步需要
-   `range(...)->filter<...>->foreach<sync ...>`，为一个 Python 里 `for` + `print` 的动作
-   写六行和一个 `sync` 闭包。不是阻塞问题，记下来因为它正是示例要暴露的仪式感。
-5. **`take` 拷贝行。** 打乱后的采样器需要 gather；连续的批本可以是 `slice` 视图。拷贝是每步
-   的成本，不是峰值的来源：**更正** 本示例原先写“标准配置的内存比用连续切片时高”，
-   复核查明那一轮 262 MiB 的峰值来自回收的节奏（数据块释放后取基线的顺序），与 `take` 无关；
-   修正后 `take` 与连续切片 `slice` 的峰值相同（复核第 3 节），standard 运行的峰值内存是
-   74.7 MiB（`RESULTS.md`）。这是 `take` 的既定语义（5.4），不是缺陷，随其他数字一并报出。
+4. **收集损失曲线、事后打印。** `loop ... losses = [] as float[]` 加
+   `losses->append<value>` 是已定的写法（设计原则 4.3），计时的训练循环因此保持纯；
+   `report` 随后用 `loop for i in 0 .. steps do sync { if i % log_every == 0 then ... }`
+   按步序打印记录步。不是阻塞问题；曲线是这个循环除模型、优化器状态和步数之外唯一
+   携带的值。
+5. **取行会拷贝行。** 打乱后的采样器需要 gather；连续的批本可以是视图，但
+   `train_x[chosen]` 这种任意行序的下标不是。拷贝是每步的成本，不是峰值的来源：
+   **更正** 本示例原先写“标准配置的内存比用连续切片时高”，复核查明那一轮 262 MiB 的
+   峰值来自回收的节奏（数据块释放后取基线的顺序），与取行无关；
+   修正后 gather 与连续切片 `slice` 的峰值相同（复核第 3 节），standard 运行的峰值内存是
+   74.7 MiB（`RESULTS.md`）。用下标张量取任意行会拷贝，这是下标（带下标张量）的既定
+   语义（5.4），不是缺陷，随其他数字一并报出。
 
 ## 测试
 
 第一次检查提出的问题已由后续的实现回答，示例现在用的是答案：`save_tree` 整体替换目录
-（Python 侧不再清理）、`take` 取行、`softmax_cross_entropy` 接受整数标签，也不再需要
+（Python 侧不再清理）、范围下标取行（`order[offset..offset + batch]`、`train_x[chosen]`）、
+`load_npy::<i64>` 给标签带上类型且 `softmax_cross_entropy` 接受整数标签，也不再需要
 `one_hot`。下标切片计划的第 3 项已撤回：`with <m: Mlp>` 与 `with_grad(loss)<m>(x, y)` 是
 最终形态。本示例把 `with_grad(loss)` 绑定在循环外，循环内
 `let (value, gradient) = loss_with_grad<m>(x, y)`。
 
-小规模配置已进计划 `test/plans/perf/showcase_c2.plan.toml`（`tier = "milestone"`）：它用合成替身
-跑 200 步、跑两边、检查上面那组容差，几秒完成（记录的那次 3.3 秒）。fast/slow 分层
-已经落地，默认的 `npm run test` 跳过 slow 层，`npm run test:all`（或 `--tier all`）会跑到它。
+`test/plans/feat/showcase_c2.plan.toml`（`tier = "fast"`）在四个后端上跑
+`compare.py --profile tiny --camel-only`：64 条合成训练样本、32 条验证样本、2 步 Adam、
+batch 16、单线程，只跑 Camel。它钉住配置、初始读数、两步损失、训练后读数与检查点往返。
+`test/plan-selection.json` 把这个示例目录映到快层计划。
+
+慢层 `test/plans/perf/showcase_c2.plan.toml`（`tier = "milestone"`）有四项：`small` 用合成
+替身跑 200 步、跑两边、检查上面那组容差，几秒完成（记录的那次 3.3 秒）；`bounds` 要求
+Camel 的训练时间不超过基线的 1.5 倍；`phases` 与 `implementations` 读 profile 记录，声明
+了 `build = ["profile"]`，Release 运行以该原因跳过它们。fast/slow 分层已经落地，默认的
+`npm run test` 跳过 slow 层，`npm run test:all`（或 `--tier all`）会跑到它。
 
 ## 不入库的东西
 

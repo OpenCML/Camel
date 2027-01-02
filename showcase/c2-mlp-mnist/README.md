@@ -12,7 +12,7 @@ set, and are compared against one set of tolerances. Every number is produced by
 
 ```
 showcase/c2-mlp-mnist/
-  train.cml                the Camel implementation (parameter tree, with_grad, take sampler, loop-collected curve, save_tree)
+  train.cml                the Camel implementation (parameter tree, with_grad, subscript sampler, loop-collected curve, save_tree)
   baseline/train_torch.py  the PyTorch counterpart (nn.Linear, F.cross_entropy, torch.optim.Adam, state_dict)
   make_data.py             writes the data and the starting weights (MNIST or a deterministic stand-in)
   compare.py               runs both sides, compares, measures, writes RESULTS.md; exits non-zero on failure
@@ -48,7 +48,7 @@ small. To write them without running the comparison,
 
 `train_order.npy` must hold at least `ceil(steps / (train // batch))` epochs; `compare.py`
 passes that number to `make_data.py`, whose default is 10. Running `train.cml` by hand with
-more steps than the order covers fails at the `slice` that reads the batch.
+more steps than the order covers fails at the subscript that reads the batch.
 
 **MNIST is never downloaded.** When the repository cache holds `mnist.npz`, the real data is
 used (`--mnist <path>`, or `--source auto` to look at `.cache/mnist/mnist.npz` under the
@@ -76,9 +76,12 @@ python showcase\c2-mlp-mnist\compare.py --profile standard `
     --mnist .cache\mnist\mnist.npz
 ```
 
-`--profile`: `small` (1000/200, 200 steps, batch 50), `standard` (10000/2000, 1000 steps,
-batch 100), `full` (60000/10000, 3000 steps, batch 128). `--steps`, `--batch`, `--lr`,
-`--log-every`, `--threads`, `--seed` and `--source` override the profile.
+`--profile`: `tiny` (64/32, 2 steps, batch 16, the fast plan's data), `small` (1000/200, 200
+steps, batch 50), `standard` (10000/2000, 1000 steps, batch 100), `full` (60000/10000, 3000
+steps, batch 128). `--steps`, `--batch`, `--lr`, `--log-every`, `--threads`, `--seed` and
+`--source` override the profile. `--camel-only --backend std::nvm` prints only the Camel
+program's output on the chosen back end and imports no torch; that is what the fast plan runs
+on the four back ends.
 
 The Camel program alone (first set `$env:CAMEL_HOME = "out\latest"` and put
 `out\latest\bin` on `PATH`):
@@ -150,19 +153,19 @@ stand-in) differs at the `2.4e-4` level.
   exactly the training work and the loop needs no `sync` block. PyTorch uses the idiomatic
   `for` loop with `zero_grad`/`backward`/`step` and prints inside it.
 - **Effects are explicit.** The collected curve is printed afterwards by `report`, a
-  `sync` function whose `foreach` runs in step order. In PyTorch `print` is sequential for
-  free; in Camel the one place that writes is marked.
+  `sync` function whose `loop for` prints the logged steps in step order. In PyTorch `print`
+  is sequential for free; in Camel the one place that writes is marked.
 - **The data pipeline.** Both sides read the same `.npy` files and walk the same
-  `train_order.npy`, one permutation per epoch. Camel gathers a minibatch with
-  `take(train_x, slice(order, 0, offset, offset + batch))` and its labels the same way;
-  PyTorch indexes with the same order. `take` produces a copy (an arbitrary row order is not
-  a view), so the Camel side pays for the gather, while PyTorch's advanced indexing does too.
-  Neither side shuffles during training: the order is part of the data, so a step sees the
-  same rows on both sides.
+  `train_order.npy`, one permutation per epoch. Camel reads the batch's row list as the range
+  `order[offset..offset + batch]` and gathers the rows with `train_x[chosen]` and
+  `train_labels[chosen]`; PyTorch indexes with the same order. A subscript with an arbitrary
+  row list is a copy, not a view, so the Camel side pays for the gather, while PyTorch's
+  advanced indexing does too. Neither side shuffles during training: the order is part of the
+  data, so a step sees the same rows on both sides.
 - **Labels are the native form.** The data carries one `int64` class label per row, the form
-  `F.cross_entropy` takes, and Camel's `softmax_cross_entropy` takes the same form. A tensor
-  read by `load_npy` has no static element type, so the Camel code says
-  `int(labels)` to select the integer-label overload (see "Problems").
+  `F.cross_entropy` takes, and Camel's `softmax_cross_entropy` takes the same form. The
+  labels are read with `load_npy::<i64>`, so the tensor is already `int64` and the
+  integer-label overload is selected with no cast (see "Problems").
 - **Where Camel is shorter**: the checkpoint (`save_tree` on a tree vs `torch.save` on a
   `state_dict`), evaluation (one `argmax`/`sum` vs `no_grad` + `.item()`), and initialization
   (four `load_npy` calls vs a layer-by-layer `copy_`). PyTorch is shorter in `model` and
@@ -177,61 +180,70 @@ stand-in) differs at the `2.4e-4` level.
 
 ## Problems
 
-The genuinely awkward parts of writing this example, with the question each raises in the
-"Open questions" section of `handover note ⟨9981995⟩`.
+The genuinely awkward parts of writing this example; the questions the first review raised stay
+where they are still open.
 
-1. **Subscript and slice syntax is not implemented.** Design principles 7.4 and the language reference (`docs/reference/expressions.cn.md`) describe
-   subscripts and slices; the implementation still reports `NoMatchingFunction`. The natural showcase line
-   `train_x[order[offset : offset + batch]]` therefore has to be written as
-   `take(train_x, slice(order, 0, offset, offset + batch))`. It works, but a reader has to
-   decode the function-call form of an operation the design presents as indexing.
-   **Question**: subscript indexing is in the queue; is the function-call form acceptable for the
-   showcase until it lands, and should the example switch to `t[...]` when it does?
-2. **A tensor read from a file has no static element type, so label-taking operators cannot be
-   selected.** `nn.softmax_cross_entropy` is overloaded on the target's type: a floating
-   tensor means one-hot rows, an integer tensor means class indices. `load_npy` returns a bare
-   `Tensor`, so the integer overload is not selected and the call fails at run time with
-   "expects rank-2 target". The example writes `int(labels)` at every use. The cast is a language-level workaround, not a property of the task.
-   **Question**: should `load_npy` (or a loader variant) return a tensor whose element type is
-   known, or should overload resolution see the run-time dtype for this pair?
+1. **Subscript indexing and range slices work; the example writes them.** Design principles 7.4
+   and the language reference (`docs/reference/expressions.cn.md`) describe them, and the
+   example selects rows with `order[offset..offset + batch]` and `train_x[chosen]` /
+   `train_labels[chosen]` instead of the earlier `take(train_x, slice(order, 0, offset, offset +
+   batch))` workaround. A range sits tight in the brackets (`xs[a..b]`). No question left.
+2. **`load_npy` carries the element type when asked.** `nn.softmax_cross_entropy` is overloaded
+   on the target's type: a floating tensor means one-hot rows, an integer tensor means class
+   indices. `load_npy::<i64>` gives the labels their `int64` element type, so the integer
+   overload is selected directly and no `int(labels)` cast is needed. No question left.
 3. **The batch order cannot be shared through keyed random.** `random::permutation(key(seed),
    n)` exists and is pure, but a PyTorch counterpart cannot reproduce the keyed permutation,
    so if each side shuffled independently the two runs would train on different batches and a
    per-step comparison would be meaningless. The example therefore puts one permutation per
-   epoch into `train_order.npy`, and both sides walk it; Camel uses `take`, not
+   epoch into `train_order.npy`, and both sides walk it; Camel reads the order, not
    `permutation`. This keeps the comparison exact, but the sampler, not the training program,
    owns the shuffle.
    **Question**: for showcases with a non-Camel counterpart, is a data-side sampler the
    intended shape, or should such examples compare only aggregate metrics so each side can
    shuffle with its own generator?
-4. **Collecting a loss curve works but reads heavily.** `loop ... losses = [] as float[]` with
-   `losses->append<value>` is the decided form (design principles 4.3) and it works; printing
-   the logged steps afterwards needs `range(...)->filter<...>->foreach<sync ...>`, about six
-   lines and a `sync` closure for what a `for` loop with `print` does in Python. No blocking
-   question; recorded because it is the kind of ceremony the showcase is meant to expose.
-5. **`take` copies rows.** The shuffled-order sampler needs a gather; a contiguous batch could
-   be a `slice` view. The copy is a per-step cost, not the source of the peak: **correction
-   (corrected)** this example used to say the standard run's memory was higher than with contiguous
-   slices; the review found that the 262 MiB peak came from collection pacing (the order in which the
-   block-bytes base was taken after deferred releases) and not from `take`, and that `take` and
-   `slice` peak the same (the review's section 3). The standard run now peaks at 74.7 MiB
-   (`RESULTS.md`). This is the documented semantics of `take` (5.4), not a defect; it is
-   reported with the other numbers.
+4. **Collecting the loss curve and printing it afterwards.** `loop ... losses = [] as float[]`
+   with `losses->append<value>` is the decided form (design principles 4.3) and it keeps the
+   timed training loop free of effects; `report` then prints the logged steps with
+   `loop for i in 0 .. steps do sync { if i % log_every == 0 then ... }`, in step order. No
+   blocking question; the curve is the one value the loop carries besides the model, its
+   optimizer state and the step number.
+5. **Row selection copies rows.** The shuffled-order sampler needs a gather; a contiguous batch
+   could be a view, but `train_x[chosen]` with an arbitrary row list is not. The copy is a
+   per-step cost, not the source of the peak: **correction (corrected)** this example used to
+   say the standard run's memory was higher than with contiguous slices; the review found that
+   the 262 MiB peak came from collection pacing (the order in which the block-bytes base was
+   taken after deferred releases) and not from the row gather (`take` and the subscript gather
+   rows the same way), and that the gather and a contiguous slice peak the same (the review's
+   section 3). The standard
+   run now peaks at 74.7 MiB (`RESULTS.md`). A gather of arbitrary rows copying them is the
+   documented semantics of a subscript with an index tensor (5.4), not a defect; it is reported
+   with the other numbers.
 
 ## Tests
 
-The first review's questions were answered in a later review and the example now uses the answers:
-`save_tree` replaces a directory as a whole (no Python-side cleanup), `take` selects rows,
-`softmax_cross_entropy` takes integer labels, and `one_hot` is no longer needed. Item 3 of the subscript and slice work
-was withdrawn: `with <m: Mlp>` and `with_grad(loss)<m>(x, y)` are the final
-spelling. The example binds `with_grad(loss)` outside the loop and uses
-`let (value, gradient) = loss_with_grad<m>(x, y)` inside.
+The first review's questions were answered in a later review and the example now uses the
+answers: `save_tree` replaces a directory as a whole (no Python-side cleanup), range
+subscripts select rows (`order[offset..offset + batch]`, `train_x[chosen]`),
+`load_npy::<i64>` types the labels and `softmax_cross_entropy` takes integer labels, and
+`one_hot` is no longer needed. Item 3 of the subscript and slice work was withdrawn:
+`with <m: Mlp>` and `with_grad(loss)<m>(x, y)` are the final spelling. The example binds
+`with_grad(loss)` outside the loop and uses `let (value, gradient) = loss_with_grad<m>(x, y)`
+inside.
 
-The small configuration is registered in `test/plans/perf/showcase_c2.plan.toml`
-(`tier = "milestone"`): it runs 200 steps on the synthetic stand-in, runs both sides, checks the
-tolerances above, and takes a few seconds (3.3 s in the recorded run). The fast/slow split
-has landed: the default `npm run test` skips the slow tier and `npm run test:all` (or
-`--tier all`) runs it.
+`test/plans/feat/showcase_c2.plan.toml` (`tier = "fast"`) runs `compare.py --profile tiny
+--camel-only` on the four back ends: 64 synthetic training rows, 32 validation rows, two steps
+of Adam, batch 16, one thread, the Camel program only.  It pins the config, the initial
+reading, both step losses, the trained reading and the checkpoint round trip.
+`test/plan-selection.json` maps the example directory to the fast plan.
+
+The slow layer, `test/plans/perf/showcase_c2.plan.toml` (`tier = "milestone"`), has four
+entries: `small` runs 200 steps on the synthetic stand-in, runs both sides, checks the
+tolerances above, and takes a few seconds (3.3 s in the recorded run); `bounds` holds the
+Camel training time within 1.5x of the baseline's; `phases` and `implementations` read the
+profile record and declare `build = ["profile"]`, so a Release run skips them with that
+reason. The fast/slow split has landed: the default `npm run test` skips the slow tier and
+`npm run test:all` (or `--tier all`) runs it.
 
 ## Not committed
 
