@@ -647,3 +647,10 @@
 - 授权车道在 host `/mnt/data3` 下建**一个**我们自己的目录：先看有无我们账号能写的位置（已有我们账号名下目录就在其内建，没有则顶层建、名字带 `camel-work`）；不用 sudo、不改别人权限与属主；写不进停下报决策者。**绝对路径只写机器本地配置（`camel-gate.local.json` 新键），交回/提交/历史不写**。
 - 符号链接：**取回要能跟随链接**；**上限计数把搬走的包单列一项**（机械盘占用也要有数，不能看不见）；**会沿链接删目标内容的取回清理（如 `.tmp/camel-reading-fetch` 的 `rm -rf`）先改对再搬**。
 - 1313/1407/1562 排队同意，不抢名额；1563 先做工具+自测+候选清单+最小包真搬，**正式搬等决策者回话**；提交不带主机路径/主机名/账号名。
+## 2027-01-02T19:28+08:00 1563 交回（tools-cleanup）：冷数据搬盘工具就绪；候选 170 项（~5.64 GiB）、最小包真搬 397 B；正式批量搬等决策者
+- 枝 `lane/C-1216-1563-cold-move` @ `742f66450f`（4 笔，基 `88f7d8af06`；未推）。
+- 工具：`scripts/host-cleanup-list.sh` `--move --target DIR LIST`（copy→verify sha256+条目数清单→link→remove，copy/mv/link 可续，逐项 `LIST.moved.tsv`；仅显式清单、拒通配/空清单/重叠/大小记录/读数目录/共享 fetch 暂存；目标须绝对、我方、非符号链、可写、在清理/工作根外）；`--candidates [--days N] [--out FILE]`（到龄读数包+到龄未用运行临时项；`--out` 只写清单、打印合计）；`camel-remote.ps1` 加 `-HostCleanupList`（只列）/`-HostCleanupMove`/`-HostCleanupCandidates`，目标取本机 `coldMoveTarget`（示例配置更新，本机有、不入库）；动作独立、与 `-Build/-Plan/-Kind` 同用被拒。
+- 读者/清理：fetch 跟链读搬迁包；解包/暂存清理拒符号链 `.tmp`/`camel-reading-fetch`；上限计数把搬迁包单列（不再早返回）、不裁/不打包/不删它们与目标；保留遍历 `-type f/-type d`；sidecar 留链旁；`host-slots.sh` 计入 `cold_MB`（不计读数/临时）；oversight 可选 `cold_MB`、面板"冷存"。
+- 自测：`host-cleanup-list --self-test` 174（空清单/不可写目标/散列不符/中断续做 copy·mv·link）；`host-slots.sh self-test` 22；`camel-remote-cleanup.test.ps1 -BashHost` 259；`camel-remote-fetch.test.ps1` 91；`camel-remote-args.test.ps1` 204；全 0 失败；无计划（工具卡）。
+- host 实跑：默认只列候选 **170 项**=86 个读数包（~93,207 KB）+84 个到龄运行临时项（~5,824,564 KB），合计 **5,917,683 KB（~5.64 GiB）**；未搬；显式清单写 host cleanup-lists 目录供决策者看；最小旧读数包真搬（397 B、4 条目）：1/1 moved、0 failed、0 残留；源变符号链、sha256 同、`.moved.tsv` MOVED；经 shipped reader fetch `where.txt` 74 B 相同、暂存清、链/目标完整。上限 dry-run：默认 cap 20653 MB→释放 0 目录/0 文件+4 checkout 测试结果（190 MB），另列"1 packed reading, 1 MB 机械盘、不计入上限"；`host-slots usage` `cold_MB=1`、`tmp_MB=3510`、readings 不含它。
+- 目标：机械盘既有账户目录下一个 `camel-work` 名目录（无 sudo、权限/属主未动）；绝对路径只在本机配置。合并后在 host `camel-run.sh install` 让 `host-slots.sh` 拾取 `cold_MB`；oversight `measure.js`/`client.js` 由 oversight 侧部署。**正式批量搬等决策者**；探针目录已清；1313/1407/1562 未动。

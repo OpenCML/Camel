@@ -862,3 +862,12 @@
 - jgir canonical（`-RunCamel 'test/cases/opt/effects/fold_keeps_recursion_arm_effect.cml std::opt std::jgir canonical=true std::nop'`）：优化后 12 节点，`n8`(println "visit 1")→`n9`(println "twice 1")→`n10`(println "total 30")；`n3`(println "visit 2")→`n4`(println "twice 2")→`n5`(GATE 30) 只经数据边供 `n10`，**缺 `n9→n3` 的 sync/order 边**（n3 无任何 sync 前驱）→ prl 可先跑 visit2/twice2 → `visit 1,visit 2,twice 2,twice 1` 的来源；期望 `n9 twice 1→n3 visit 2`。
 - **61a 底（`61a2b16517`）同命令逐节点相同** → **非 1519 带来**；已发布 443/445/447 图待取（预估同有：61a 在 443/445 后、447 前）；`std::opt growth_budget` 60/100 链完好、160（第二次递归内联、`visit(1)` 内联进第一个 else 臂）链已断 → 断点在第二次递归内联 splice（`draft_inline.cpp` `inlineCallableInDraft` 的链锚 handEffectChainOver:3541 / takeStatementPlace:3573 / handChainPlaceTo:3634）或 `fold` 的 `pruneBranch`（generic.cpp:607+ joinBlockFragments/armPlaceable）；逐遍复现中。
 - **处置**：开 **C-1216-1564（defects）**优先修；**1519 不必等它**（1519 进批 48）；1519 的 `-Changed`（11055 例=95%≈整层）按 D-0102-187 作废、改点名集。
+## 2027-01-02T19:01+08:00 关卡 C-1216-1448（ca8e9f5ac9）：落 ca8e9f5ac9（批 48，S1 e0a5d75492）：jvp 建图收成共用走法/提升成员经 GraphBuildSession；-Changed all 1652=1616/4/32（4 红全既存）；点名 all 1048=1015/1/32；smoke 39/0/0；rq3 8/8；traces/doc-links 0；R29 无、R30 残留列清；树净/mt。
+
+## 2027-01-02T19:01+08:00 批 48 落 `ca8e9f5ac9d0`：S1/1448（jvp 共用走法）落；1519 换底 `a0e698657d`；1564 待修
+- S1/1448（p6）：`e0a5d75492` → 批 48 落 `ca8e9f5ac9`（p1 `7b8d91dd5d21`）；`-Changed` all 1652=1616/4/32 known（4 红全既存）、fast 764=758/1、点名 all 1048=1015/1/32、smoke 39/0/0、rq3 8/8、traces/doc-links 0；R30 残留读者 `buildRuleTangent`/`session.adopt` 列清；卡 1448 关。
+- 1519：已换底 `668f80c448` → 新尖 `a0e698657d`，点名集中（缺边 `n9→n3` 归 1564 既有红，非 1519）；**1564**（defects，优先修）归 exec-unify：修在"臂链首接上入口"那一处、不用"有分支就不化掉"躲（D-0102-195 ④）；定位待补 `branchChainPreds`/`inlinedBodyWait`/来源提交。
+## 2027-01-02T19:04+08:00 D-0102-196：1448 关早了——落下的只是 S1；补 1566 接 S2/S3（P211 并入 S2）；更正"jvp 建在共用走法"说法
+- D-0102-196：1448 落下的是 **S1**（建图入口换成 `GraphBuildSession`，`jvp.cpp` 133 行进出）；`jvp` 自带逐节点复制一行没少，**还没"建在共用走法上"**；P18 判据是两者共用一套走法。**补卡 1566（architecture，after 1448，原车道接着做、不歇）**：S2 逐节点复制换 `ReinterpWalk`、jvp 只答每种节点怎么提升（**并入 P211 函数成员一种摆法**，不另留卡）；S3 删自带复制与 `beginBranchesIn`、改 `pick` 回调；**分段做的卡最后一段落了才关**。S2 先交分段+每段预计删行；净行不降要说原因。
+- **更正**：本 history 上条"jvp 建图收成共用走法"说法过宽 → 只有 S1（入口换 session）；S2/S3 未做。**依赖"1448 完成"的卡改指 1566**：1511（branch_draft 收口）、1514（tiles 迁移）、1536（结构体/元组三结构节点归 1566 S2）。
+- **S1 带来的不一致（S2 里一并理顺）**：会话建出的图名一律标"不来自源码"，而 split、tail_loop、split_reverse 仍照抄源函数的标记 → 同一种派生名只能有一条规则；**先列 `std::cml`、`std::cpp`、defunctionalize 三处读者受什么影响，再报推荐**。

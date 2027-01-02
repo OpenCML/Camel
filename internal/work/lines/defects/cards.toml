@@ -223,8 +223,8 @@ done = "五条各改净、各一最小例先证红（loop 内赋值后 while 条
 
 [[card]]
 id = "C-1216-1536"
-do = "变换两条（原 ①② vmap with 形参、结构体/元组三结构节点归 1448 S2，不另做）：① reinterp<H> 不收用户模块规则集→原语与用户规则一视同仁、export let rules 可用；② 捕获结构体字段函数值的 split 只说 no rule→能定出照常求导、定不出变换处报错点字段与调用行。与 1448 S2/S3 对齐、不写第二份。"
-done = "四条各改净、各一最小例先证红（vmap 带 with 形参；vmap 结构体/元组参数三结构节点统一处理；reinterp 用户规则集；split 捕获结构体字段函数值在变换时定出或报错点名）；与 1448 S2/S3 先后对齐、不写第二份；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/merge-tree、D-86。"
+do = "变换两条（原 ①② vmap with 形参、结构体/元组三结构节点归 1566 S2，不另做）：① reinterp<H> 不收用户模块规则集→原语与用户规则一视同仁、export let rules 可用；② 捕获结构体字段函数值的 split 只说 no rule→能定出照常求导、定不出变换处报错点字段与调用行。与 1566 S2/S3 对齐、不写第二份。"
+done = "四条各改净、各一最小例先证红（vmap 带 with 形参；vmap 结构体/元组参数三结构节点统一处理；reinterp 用户规则集；split 捕获结构体字段函数值在变换时定出或报错点名）；与 1566 S2/S3 先后对齐、不写第二份；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/merge-tree、D-86。"
 
 [[card]]
 id = "C-1216-1538"
@@ -235,12 +235,6 @@ done = "r3 与递归枚举例四后端（算对或点名拒）；同族沿字段
 id = "C-1216-1545"
 do = "递归类型作 Map 键（collectionKeyProblem，src/kernel/core/type/collection.cpp:32）沿成员递归无已访集合 → SIGSEGV（探针 k1）；修：带已访类型集合（或按名拒）、不加深度上限；查同族沿字段递归的 Map/集合键函数并列表。"
 done = "k1 修后绿；同族函数清单（停/无限递归）；一处遍历带已访集合；点名四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree、D-86。"
-
-[[card]]
-id = "C-1216-1555"
-do = "捕获值上的可隔离故障不挡 loop 节点：故障被记程序故障后继续、loop 体拿到 null；使故障后依赖节点不执行/不拿到 null，四后端一致；与拒绝正交（1527 不修）。"
-done = "最小例先证红后绿、四后端同停/同报；-Changed NEW 0 对 443；点名四后端、R29/30、guards/AST/traces、树净/底尖/merge-tree。"
-after = ["C-1216-1527"]
 
 [[card]]
 id = "C-1216-1556"

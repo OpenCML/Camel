@@ -1,0 +1,698 @@
+{
+  "kind": "daily-all",
+  "date": "2027-01-02",
+  "tip": "8e91f493c75023430ba2b93e6df3d7c712e9ee39",
+  "measured_tip": "8e91f493c75023430ba2b93e6df3d7c712e9ee39",
+  "base": null,
+  "mode": "named",
+  "tier": "slow",
+  "layer_rows": "slow",
+  "backends": "fvm (asked on the command line)",
+  "selection": {
+    "tier": "slow",
+    "backends": "fvm",
+    "cases": "whole",
+    "perf": false
+  },
+  "scope": "test/plans (the whole plan tree)",
+  "jobs": 16,
+  "build": "release",
+  "approved_by": "D-1216-30",
+  "host": "tangshan88",
+  "measured_at": "2027-01-02T10:29:25.821Z",
+  "run": "20270102_182955_40928_lxip+20270102_190830_4304_4uxm",
+  "summary": "D:\\Temp\\camel-gate-state\\promotion\\20270102-100722-8e91f493\\daily-all\\20270102_182955_40928_lxip+20270102_190830_4304_4uxm\\summary.json",
+  "red_table": "2027-01-02-daily-all-8e91f493c7-reds.tsv",
+  "red_table_format": "plan\ttest\tclass\tevidence\tfamily\ttier",
+  "red_table_rows": 47,
+  "families": {
+    "modules.onnx": 4,
+    "para.exec_pred": 4,
+    "examples": 3,
+    "opt.inline_use": 3,
+    "compile.diag_catalog": 2,
+    "linear.loops": 2,
+    "modules.graph_facts": 2,
+    "modules.stdlib_registry": 2,
+    "opt.algebra": 2,
+    "smoke.core": 2,
+    "tools.lsp": 2,
+    "trans.cml": 2,
+    "compile.diag_fixes": 1,
+    "compile.entry_args": 1,
+    "compile.type_text": 1,
+    "consistency.runner": 1,
+    "exemplars": 1,
+    "linear.jit_framed": 1,
+    "mm.capacity": 1,
+    "mm.graph_space": 1,
+    "modules.autodiff": 1,
+    "modules.import_audit": 1,
+    "modules.tiles": 1,
+    "opt.fold_warning": 1,
+    "opt.progen": 1,
+    "trans.cpp": 1,
+    "trans.jgir": 1,
+    "trans.port_fill_metadata": 1,
+    "transforms": 1
+  },
+  "comparison": {
+    "with": "2027-01-01-daily-all-46ada71aec-reds.tsv",
+    "comparable": true,
+    "why": "same selection as 2027-01-01-daily-all-46ada71aec-reds.tsv: tier slow, backends fvm, cases whole, perf false"
+  },
+  "new_reds": 3,
+  "new_red_names": [
+    "compile.type_text\ttype_text.roundtrip",
+    "consistency.runner\trunner.backend_matrix",
+    "examples\texamples.functions.closures.fvm"
+  ],
+  "turned_green": 13,
+  "turned_green_names": [
+    "consistency.limits\tlimit.largest.value.no_crash.prl",
+    "modules.onnx\texport_gated_gru_step",
+    "modules.onnx\texport_loop_cond",
+    "modules.onnx\texport_loop_for",
+    "modules.onnx\tort_array_fold",
+    "modules.onnx\tort_each_map",
+    "modules.onnx\tort_each_map_dynamic",
+    "modules.onnx\tort_gated_gru_step",
+    "modules.onnx_loop_collect\tloop_collect_forward_main.ort",
+    "modules.onnx_loop_collect\tloop_collect_ort",
+    "modules.onnx_loop_collect\tloop_collect_while_ort",
+    "tools.debugger\tdebugger.http_gateway",
+    "trans.source_spelling\tevery_generator_writes_source_the_parser_reads"
+  ],
+  "passes": [
+    {
+      "run": "20270102_182955_40928_lxip",
+      "kind": "slow-full",
+      "started_at": "2027-01-02T10:29:38.345Z",
+      "ended_at": "2027-01-02T11:08:21.833Z",
+      "duration_seconds": 2323.5,
+      "wall_ms": 1802266.359355,
+      "build_seconds": 0,
+      "test_seconds": 1802.266359355,
+      "jobs": 16,
+      "build": "release",
+      "approved_by": "D-1216-30",
+      "cases": 2011,
+      "pass": 1943,
+      "fail": 46,
+      "skip": 16,
+      "xfail": 4,
+      "capped": 39,
+      "unrun": [
+        "gpu.tiles/grad_expand.expanded_values_are_identical",
+        "gpu.tiles/grad_expand.untagged_graph_keeps_the_runtime_operator",
+        "gpu.tiles_transfer/device_parameter_tree_training",
+        "gpu.tiles_transfer/large_upload_completion",
+        "gpu.tiles_transfer/recursive_resident_input",
+        "gpu.tiles_transfer/returned_closure_shares_demanded_upload",
+        "gpu.tiles_transfer/nested_closure_shares_demanded_upload",
+        "gpu.tiles_transfer/private_pullback_host_observation",
+        "gpu.tiles_transfer/loop_invariant_upload_once",
+        "gpu.c2/c2_training_cpu_cuda",
+        "gpu.c2/incremental_batch_and_loss",
+        "gpu.tiles_softmax/softmax_operators",
+        "gpu.tiles_gelu/gelu_operators",
+        "gpu.tiles_layer_norm/layer_norm_operators",
+        "gpu.tiles_shapes/mapped_static_attributes_specialize_open_rank_on_cuda",
+        "gpu.tiles_shapes/preferred_region_leaves_a_data_bound_on_the_host",
+        "gpu.tiles_shapes/preferred_region_preserves_host_data_bound_fault",
+        "gpu.host_scalar_conversion/implicit_host_cast_and_required_device_cast",
+        "gpu.range_metadata/range_used_only_for_plan",
+        "gpu.range_metadata/range_depends_on_payload",
+        "gpu.range_metadata/rank_selects_a_device_region",
+        "gpu.range_metadata/rank_guard_fault_at_source",
+        "gpu.range_metadata/ordinary_value_guard_requires_a_device_implementation",
+        "gpu.range_metadata/array_computation_for_print_still_refused",
+        "gpu.range_metadata/device_scalar_format_prints",
+        "gpu.range_metadata/plan_i32_sum_shapes_like_the_host",
+        "gpu.range_metadata/plan_i32_equality_decides_a_shape",
+        "gpu.range_metadata/plan_less_equal_decides_a_shape",
+        "gpu.range_metadata/plan_modulo_decides_a_shape",
+        "gpu.tiles_rows/shared_row_regions",
+        "gpu.tiles_rows/strict_sum_bits",
+        "gpu.transformer/one_sgd_update",
+        "gpu.transformer/shape_index_sqrt",
+        "gpu.transformer/shape_index_out_of_range",
+        "gpu.transformer/reshape_shape_metadata",
+        "gpu.transformer/shape_metadata_list",
+        "gpu.transformer/shape_metadata_list_division_by_zero",
+        "gpu.transformer/nested_closure_placement",
+        "modules.stdlib_registry/registry.docs_complete"
+      ],
+      "cpu_top": [
+        {
+          "plan": "tools.arrangeable",
+          "test": "facts.arrangeable_every_operator_answers",
+          "status": "pass",
+          "cpu_ms": 1328488.202,
+          "wall_ms": null
+        },
+        {
+          "plan": "cml_sweep",
+          "test": "cml.corpus_sweep",
+          "status": "pass",
+          "cpu_ms": 1310426.662,
+          "wall_ms": null
+        },
+        {
+          "plan": "linear.backend_differential",
+          "test": "backend_differential.rest",
+          "status": "pass",
+          "cpu_ms": 457923.713,
+          "wall_ms": null
+        },
+        {
+          "plan": "mm.gc_pacing",
+          "test": "gc_pacing.churn_nvm",
+          "status": "pass",
+          "cpu_ms": 453427.14,
+          "wall_ms": null
+        },
+        {
+          "plan": "trans.cpp",
+          "test": "agree_with_fvm",
+          "status": "pass",
+          "cpu_ms": 434084.339,
+          "wall_ms": null
+        },
+        {
+          "plan": "mm.gc_pacing",
+          "test": "gc_pacing.churn_prl",
+          "status": "pass",
+          "cpu_ms": 415984.272,
+          "wall_ms": null
+        },
+        {
+          "plan": "mm.gc_pacing",
+          "test": "gc_pacing.churn_fvm",
+          "status": "pass",
+          "cpu_ms": 258543.226,
+          "wall_ms": null
+        },
+        {
+          "plan": "mm.gc_pacing",
+          "test": "gc_pacing.churn_mark_sweep",
+          "status": "pass",
+          "cpu_ms": 258279.748,
+          "wall_ms": null
+        },
+        {
+          "plan": "mm.gc_pacing",
+          "test": "gc_pacing.default_sizes",
+          "status": "pass",
+          "cpu_ms": 258112.758,
+          "wall_ms": null
+        },
+        {
+          "plan": "consistency.runner",
+          "test": "runner.backend_matrix",
+          "status": "fail",
+          "cpu_ms": 182981.968,
+          "wall_ms": null
+        },
+        {
+          "plan": "modules.autodiff",
+          "test": "resnetbn_gradient_relu_kinks_vs_torch64",
+          "status": "pass",
+          "cpu_ms": 150663.308,
+          "wall_ms": null
+        },
+        {
+          "plan": "linear.backend_differential",
+          "test": "backend_differential.compile",
+          "status": "pass",
+          "cpu_ms": 150261.505,
+          "wall_ms": null
+        },
+        {
+          "plan": "trans.cpp",
+          "test": "every_fault_program_says_what_fvm_says",
+          "status": "fail",
+          "cpu_ms": 127430.279,
+          "wall_ms": null
+        },
+        {
+          "plan": "examples",
+          "test": "examples.case_study.drop_print.fvm",
+          "status": "fail",
+          "cpu_ms": 114112.026,
+          "wall_ms": null
+        },
+        {
+          "plan": "mm.gc_pacing",
+          "test": "gc_pacing.live_steps",
+          "status": "pass",
+          "cpu_ms": 95721.257,
+          "wall_ms": null
+        },
+        {
+          "plan": "linear.var_reference",
+          "test": "var_pipelines",
+          "status": "pass",
+          "cpu_ms": 94108.387,
+          "wall_ms": null
+        },
+        {
+          "plan": "trans.cpp",
+          "test": "every_expect_program_five_times",
+          "status": "pass",
+          "cpu_ms": 87322.041,
+          "wall_ms": null
+        },
+        {
+          "plan": "modules.autodiff",
+          "test": "resnet_gradient_relu_kinks_vs_torch64",
+          "status": "pass",
+          "cpu_ms": 78471.661,
+          "wall_ms": null
+        },
+        {
+          "plan": "modules.onnx",
+          "test": "resnetbn_train_step_export",
+          "status": "pass",
+          "cpu_ms": 76546.027,
+          "wall_ms": null
+        },
+        {
+          "plan": "mm.gc_pacing",
+          "test": "gc_pacing.live_nvm",
+          "status": "pass",
+          "cpu_ms": 64437.513,
+          "wall_ms": null
+        }
+      ]
+    },
+    {
+      "run": "20270102_190830_4304_4uxm",
+      "kind": "slow-rerun",
+      "started_at": "2027-01-02T11:08:21.864Z",
+      "ended_at": "2027-01-02T11:13:19.085Z",
+      "duration_seconds": 297.2,
+      "wall_ms": 180419.41603800002,
+      "build_seconds": 0,
+      "test_seconds": 180.41941603800004,
+      "jobs": 16,
+      "build": "release",
+      "approved_by": "D-1216-30",
+      "cases": 41,
+      "pass": 34,
+      "fail": 1,
+      "skip": 6,
+      "xfail": 0,
+      "capped": 0,
+      "unrun": [],
+      "cpu_top": [
+        {
+          "plan": "modules.stdlib_registry",
+          "test": "registry.docs_complete",
+          "status": "fail",
+          "cpu_ms": 164692.522,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.tiles_transfer",
+          "test": "private_pullback_host_observation",
+          "status": "pass",
+          "cpu_ms": 16422.897,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.tiles_rows",
+          "test": "strict_sum_bits",
+          "status": "pass",
+          "cpu_ms": 6552.741,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.c2",
+          "test": "c2_training_cpu_cuda",
+          "status": "pass",
+          "cpu_ms": 3479.557,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.transformer",
+          "test": "one_sgd_update",
+          "status": "pass",
+          "cpu_ms": 2967.659,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.tiles_transfer",
+          "test": "large_upload_completion",
+          "status": "pass",
+          "cpu_ms": 1501.781,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.tiles_softmax",
+          "test": "softmax_operators",
+          "status": "pass",
+          "cpu_ms": 1474.162,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.tiles_layer_norm",
+          "test": "layer_norm_operators",
+          "status": "pass",
+          "cpu_ms": 1284.918,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.tiles_gelu",
+          "test": "gelu_operators",
+          "status": "pass",
+          "cpu_ms": 1154.974,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.tiles_rows",
+          "test": "shared_row_regions",
+          "status": "pass",
+          "cpu_ms": 957.461,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.transformer",
+          "test": "shape_index_sqrt",
+          "status": "pass",
+          "cpu_ms": 601.985,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.transformer",
+          "test": "nested_closure_placement",
+          "status": "pass",
+          "cpu_ms": 589.928,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.range_metadata",
+          "test": "range_used_only_for_plan",
+          "status": "pass",
+          "cpu_ms": 548.281,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.tiles_transfer",
+          "test": "device_parameter_tree_training",
+          "status": "pass",
+          "cpu_ms": 542.564,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.transformer",
+          "test": "shape_metadata_list",
+          "status": "pass",
+          "cpu_ms": 530.312,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.range_metadata",
+          "test": "device_scalar_format_prints",
+          "status": "pass",
+          "cpu_ms": 522.336,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.range_metadata",
+          "test": "plan_i32_equality_decides_a_shape",
+          "status": "pass",
+          "cpu_ms": 512.459,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.tiles_shapes",
+          "test": "mapped_static_attributes_specialize_open_rank_on_cuda",
+          "status": "pass",
+          "cpu_ms": 502.956,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.range_metadata",
+          "test": "plan_less_equal_decides_a_shape",
+          "status": "pass",
+          "cpu_ms": 502.738,
+          "wall_ms": null
+        },
+        {
+          "plan": "gpu.transformer",
+          "test": "reshape_shape_metadata",
+          "status": "pass",
+          "cpu_ms": 499.587,
+          "wall_ms": null
+        }
+      ]
+    }
+  ],
+  "unrun_after_second_run": [],
+  "summary_path": "D:\\Temp\\camel-gate-state\\promotion\\tree-daily\\test\\results\\fetched\\20270102_182955_40928_lxip\\summary.json",
+  "summaries": [
+    "D:\\Temp\\camel-gate-state\\promotion\\tree-daily\\test\\results\\fetched\\20270102_182955_40928_lxip\\summary.json",
+    "D:\\Temp\\camel-gate-state\\promotion\\tree-daily\\test\\results\\fetched\\20270102_190830_4304_4uxm\\summary.json"
+  ],
+  "merged_summary": "D:\\Temp\\camel-gate-state\\promotion\\20270102-100722-8e91f493\\daily-all\\20270102_182955_40928_lxip+20270102_190830_4304_4uxm\\summary.json",
+  "profile": {
+    "run": "20270102_191322_30488_ueo5",
+    "summary": "D:\\Temp\\camel-gate-state\\promotion\\tree-daily\\test\\results\\fetched\\20270102_191322_30488_ueo5\\summary.json",
+    "started_at": "2027-01-02T11:13:19.098Z",
+    "ended_at": "2027-01-02T11:27:15.983Z",
+    "duration_seconds": 836.9,
+    "jobs": 0,
+    "entries": [
+      "array_reduction_arms.paths",
+      "array_reduction_kernels.paths",
+      "commit_made_no_append",
+      "cost_probes.commit_counts_all_asks_the_whole_program",
+      "cost_probes.commit_counts_tiered_asks_fewer",
+      "forward_input_exports",
+      "gpu_scope.host_effect_synchronises",
+      "grain.each_nested_range",
+      "grain.loop_collect_taken",
+      "graph_space.function_value_calls_do_not_pile_up",
+      "graph_space.grad_in_a_loop_fvm",
+      "graph_space.jit_entries_of_freed_versions",
+      "implicit_host_cast_and_required_device_cast",
+      "incremental_batch_and_loss",
+      "loop_invariant_upload_once",
+      "nested_closure_shares_demanded_upload",
+      "opt.writings.two_effects_wall_clock",
+      "readonly_scalar_cache",
+      "recursive_resident_input",
+      "returned_closure_shares_demanded_upload",
+      "rodinia_hotspot_recurrence",
+      "runtime_graph_appended",
+      "runtime_graph_appended.jit",
+      "scope.one_compilation_for_two_calls",
+      "stream.consumer_compiled.jit",
+      "stream.consumer_own_path.fvm",
+      "stream.fanout_effects_count_counts",
+      "stream.shared_detach_counts",
+      "stream.shared_map_pair_counts",
+      "stream.take_extra_counts",
+      "type_only_parameter_upload",
+      "wait.boundary_nested.prl_t1.counts",
+      "wait.function_value.prl_t1.counts",
+      "wait.loop_direct.prl_t1.counts",
+      "wait.nan_invalid.prl_t1.counts",
+      "wait.no_early.prl_t1.counts",
+      "wait.p2_blocking.prl_t2.counts",
+      "wait.past_deadline.prl_t1.counts",
+      "wait.producer_fallback.prl_t1.counts",
+      "wait.single_resume.prl_t1.counts",
+      "wait.sleep_held.prl_t1.counts",
+      "wait.sleep_in_callee.prl_t1.counts",
+      "wait.unused.prl_t1.counts",
+      "wait.virtual_clock_moments.prl_t1.counts",
+      "where_broadcast_and_shape_fill"
+    ],
+    "rows": [],
+    "results": [
+      {
+        "entry": "array_reduction_arms.paths",
+        "status": "missing"
+      },
+      {
+        "entry": "array_reduction_kernels.paths",
+        "status": "missing"
+      },
+      {
+        "entry": "commit_made_no_append",
+        "status": "missing"
+      },
+      {
+        "entry": "cost_probes.commit_counts_all_asks_the_whole_program",
+        "status": "missing"
+      },
+      {
+        "entry": "cost_probes.commit_counts_tiered_asks_fewer",
+        "status": "missing"
+      },
+      {
+        "entry": "forward_input_exports",
+        "status": "missing"
+      },
+      {
+        "entry": "gpu_scope.host_effect_synchronises",
+        "status": "missing"
+      },
+      {
+        "entry": "grain.each_nested_range",
+        "status": "missing"
+      },
+      {
+        "entry": "grain.loop_collect_taken",
+        "status": "missing"
+      },
+      {
+        "entry": "graph_space.function_value_calls_do_not_pile_up",
+        "status": "missing"
+      },
+      {
+        "entry": "graph_space.grad_in_a_loop_fvm",
+        "status": "missing"
+      },
+      {
+        "entry": "graph_space.jit_entries_of_freed_versions",
+        "status": "missing"
+      },
+      {
+        "entry": "implicit_host_cast_and_required_device_cast",
+        "status": "missing"
+      },
+      {
+        "entry": "incremental_batch_and_loss",
+        "status": "missing"
+      },
+      {
+        "entry": "loop_invariant_upload_once",
+        "status": "missing"
+      },
+      {
+        "entry": "nested_closure_shares_demanded_upload",
+        "status": "missing"
+      },
+      {
+        "entry": "opt.writings.two_effects_wall_clock",
+        "status": "missing"
+      },
+      {
+        "entry": "readonly_scalar_cache",
+        "status": "missing"
+      },
+      {
+        "entry": "recursive_resident_input",
+        "status": "missing"
+      },
+      {
+        "entry": "returned_closure_shares_demanded_upload",
+        "status": "missing"
+      },
+      {
+        "entry": "rodinia_hotspot_recurrence",
+        "status": "missing"
+      },
+      {
+        "entry": "runtime_graph_appended",
+        "status": "missing"
+      },
+      {
+        "entry": "runtime_graph_appended.jit",
+        "status": "missing"
+      },
+      {
+        "entry": "scope.one_compilation_for_two_calls",
+        "status": "missing"
+      },
+      {
+        "entry": "stream.consumer_compiled.jit",
+        "status": "missing"
+      },
+      {
+        "entry": "stream.consumer_own_path.fvm",
+        "status": "missing"
+      },
+      {
+        "entry": "stream.fanout_effects_count_counts",
+        "status": "missing"
+      },
+      {
+        "entry": "stream.shared_detach_counts",
+        "status": "missing"
+      },
+      {
+        "entry": "stream.shared_map_pair_counts",
+        "status": "missing"
+      },
+      {
+        "entry": "stream.take_extra_counts",
+        "status": "missing"
+      },
+      {
+        "entry": "type_only_parameter_upload",
+        "status": "missing"
+      },
+      {
+        "entry": "wait.boundary_nested.prl_t1.counts",
+        "status": "missing"
+      },
+      {
+        "entry": "wait.function_value.prl_t1.counts",
+        "status": "missing"
+      },
+      {
+        "entry": "wait.loop_direct.prl_t1.counts",
+        "status": "missing"
+      },
+      {
+        "entry": "wait.nan_invalid.prl_t1.counts",
+        "status": "missing"
+      },
+      {
+        "entry": "wait.no_early.prl_t1.counts",
+        "status": "missing"
+      },
+      {
+        "entry": "wait.p2_blocking.prl_t2.counts",
+        "status": "missing"
+      },
+      {
+        "entry": "wait.past_deadline.prl_t1.counts",
+        "status": "missing"
+      },
+      {
+        "entry": "wait.producer_fallback.prl_t1.counts",
+        "status": "missing"
+      },
+      {
+        "entry": "wait.single_resume.prl_t1.counts",
+        "status": "missing"
+      },
+      {
+        "entry": "wait.sleep_held.prl_t1.counts",
+        "status": "missing"
+      },
+      {
+        "entry": "wait.sleep_in_callee.prl_t1.counts",
+        "status": "missing"
+      },
+      {
+        "entry": "wait.unused.prl_t1.counts",
+        "status": "missing"
+      },
+      {
+        "entry": "wait.virtual_clock_moments.prl_t1.counts",
+        "status": "missing"
+      },
+      {
+        "entry": "where_broadcast_and_shape_fill",
+        "status": "missing"
+      }
+    ],
+    "error": null
+  }
+}

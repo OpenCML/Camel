@@ -61,11 +61,6 @@ do = "daily-all 12-31 新慢层红（430 表无、无卡）：modules.autodiff b
 done = "归因写明（首红提交或旧红）；例绿或按规格改期望单列；-Changed NEW 0；规则 29/30；四后端/点名计划绿；guards/AST/traces；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1448"
-do = "P18：jvp 建在共用走法上（1434 落点后起），先交分段清单：把 jvp 建图收成共用走法/事务动作、列分段与每段判据，再按段迁；每段报草稿词数+src 净行数。"
-done = "分段清单先交；按段迁完、旧路删净；点名/B16/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；src 净行数。"
-
-[[card]]
 id = "C-1216-1458"
 do = "D-0101-62 两处改问同一读者：`callCalleeIsCarriedWithParameter`、`liftedClosureAt`/`split_loop_cut.cpp liftedFromRecursion`——1434 基 `33d8770002` 不含 1401/1413；在 1401/1413 落点后/整合时指派改问同一读者并点名。"
 done = "两处改问同一读者；点名/四后端；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
@@ -97,12 +92,12 @@ done = "两处改法落地；同量具两窗复量 478c vs 修后（total/compil
 
 [[card]]
 id = "C-1216-1511"
-do = "branch_draft 收口：两段式 3 处（jvp beginBranchesIn、rule_expand、branch_walk→reinterp）按 pick 回调重写（S 族，1439/1448 后）；补 1468 迁不动的用者；删 branch_draft.h 与挂钩；branch_arms 校验保留；pick 被拒绝时删净它已造的节点。"
+do = "branch_draft 收口：两段式 3 处（jvp beginBranchesIn、rule_expand、branch_walk→reinterp）按 pick 回调重写（S 族，1439/1566 后）；补 1468 迁不动的用者；删 branch_draft.h 与挂钩；branch_arms 校验保留；pick 被拒绝时删净它已造的节点。"
 done = "无 branch_draft 用者、接口与挂钩删净；两段式按回调重写；pick 拒绝删净已造节点；点名四后端绿；src 净减；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1514"
-do = "tiles 旧 draft 面迁 graph-edit：RuntimeGraphDraftSession 13 行/7 文件、GraphDraft/NamedEdit/decode 24 行、include 8 行≈30 站点及 8 个动作去向；排 S/R/pullback 迁完（1439/1448、1511）后。"
+do = "tiles 旧 draft 面迁 graph-edit：RuntimeGraphDraftSession 13 行/7 文件、GraphDraft/NamedEdit/decode 24 行、include 8 行≈30 站点及 8 个动作去向；排 S/R/pullback 迁完（1439/1566、1511）后。"
 done = "tiles/src 无 RuntimeGraphDraftSession/GraphDraft/NamedEdit/decode 直用；旧 draft 面删净；tiles 点名四后端绿；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
 
 [[card]]
@@ -115,3 +110,9 @@ id = "C-1216-1554"
 do = "1439 余下两笔：① loop_to_each 半途失败整弃 + round_copy.h:41 换位图（一笔）；② split.cpp:1729 按规则右边图身份取（单独一笔）；若 1439-2 被整笔撤，按 1549 结论接。"
 done = "两笔各带读数：半途失败回退到尝试前、四计划/四后端、-Changed NEW 0、R29/30、guards/AST/traces、树净/底尖/merge-tree；split.cpp:1729 同形。"
 after = ["C-1216-1549"]
+
+[[card]]
+id = "C-1216-1566"
+do = "P18 续：S2 逐节点复制换 ReinterpWalk、jvp 只答节点提升（并 P211 成员一种摆法）；S3 删自带复制与 beginBranchesIn、改 pick 回调；派生图名一条规则（会话建图标不来自源码 vs split/tail_loop/split_reverse 抄源标记；先列 cml/cpp/defunctionalize 三读者影响再报推荐）；先交分段与删行预估。"
+done = "S2/S3 完成、旧复制与 beginBranchesIn 删净、jvp 只答提升规则；派生名一条规则、三处读者影响与推荐落实；分段清单先交；净行降（不降说原因）；点名四后端/B16；-Changed NEW 0；R29/30；guards/AST/traces；树净/底尖/merge-tree；最后一段落才关。"
+after = ["C-1216-1448"]
