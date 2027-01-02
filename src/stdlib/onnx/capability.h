@@ -31,7 +31,6 @@ class CapabilityTable {
     static std::vector<std::string> targets();
 
     const std::string &runtime() const { return runtime_; }
-    const std::string &runtimeVersion() const { return runtimeVersion_; }
     const std::string &provider() const { return provider_; }
 
     /// Why the target cannot run `opType` on `elem` inputs at `opset`, or nullopt when it can

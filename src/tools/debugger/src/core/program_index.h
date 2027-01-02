@@ -236,7 +236,6 @@ class ProgramIndex {
     void compiled(const camel::graph::GraphView *root);
     /// When the scheduler starts: `root` is the graph it was given.
     void running(const camel::graph::GraphView *root);
-    bool hasRunningGraph() const { return runningKnown_; }
     bool isCompiled() const { return compiledKnown_; }
 
     const SourceLoc &loc(origin_t origin);
@@ -251,8 +250,6 @@ class ProgramIndex {
     }
 
     GraphInfo &graph(const camel::graph::GraphView *graph);
-    /// Every graph reachable from the running root (empty before running()).
-    const std::vector<const camel::graph::GraphView *> &runningGraphs() const { return runningGraphs_; }
     /// A graph with this id is part of the program that runs.
     bool runs(const std::string &graphId) const { return runningGraphIds_.count(graphId) != 0; }
     /// A node with this origin is in the program before the passes.

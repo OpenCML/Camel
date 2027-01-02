@@ -128,8 +128,6 @@ class AbstractTreeNode : public std::enable_shared_from_this<AbstractTreeNode<lo
         return std::distance(children_.begin(), it);
     }
 
-    void reverseChildren() { std::reverse(children_.begin(), children_.end()); }
-
     // ------------------ Tree Traversal ------------------
     template <typename func_t> void foreach (func_t f) const {
         for (const auto &child : children_) {

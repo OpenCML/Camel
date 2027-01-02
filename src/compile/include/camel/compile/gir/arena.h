@@ -44,8 +44,6 @@ class GraphArena {
 
     camel::core::mm::IAllocator &allocator() { return frozenAllocator_; }
     const camel::core::mm::IAllocator &allocator() const { return frozenAllocator_; }
-    camel::core::mm::IAllocator &draftAllocator() { return draftAllocator_; }
-    camel::core::mm::IAllocator &frozenAllocator() { return frozenAllocator_; }
 
     void *alloc(size_t size, size_t align = alignof(std::max_align_t)) {
         return allocInRegion(Region::Frozen, size, align);
@@ -60,9 +58,6 @@ class GraphArena {
     template <typename T, typename... Args> T *construct(Args &&...args) {
         void *ptr = allocFrozen(sizeof(T), alignof(T));
         return ::new (ptr) T(std::forward<Args>(args)...);
-    }
-    template <typename T, typename... Args> T *constructTracked(Args &&...args) {
-        return constructTrackedInRegion<T>(Region::Frozen, std::forward<Args>(args)...);
     }
     template <typename T, typename... Args>
     T *constructTrackedInRegion(Region region, Args &&...args) {
@@ -117,19 +112,11 @@ class GraphArena {
     }
 
     void releaseDraftRegion() { releaseRegion(Region::Draft, false); }
-    void reserveFrozenBytes(size_t expectedBytes) {
-        if (availableInRegion(Region::Frozen) >= expectedBytes) {
-            return;
-        }
-        allocateBlock(Region::Frozen, expectedBytes);
-    }
 
     size_t used() const { return usedInRegion(Region::Draft) + usedInRegion(Region::Frozen); }
     size_t capacity() const {
         return capacityInRegion(Region::Draft) + capacityInRegion(Region::Frozen);
     }
-    size_t usedDraft() const { return usedInRegion(Region::Draft); }
-    size_t usedFrozen() const { return usedInRegion(Region::Frozen); }
     const Metrics &metrics() const { return metrics_; }
 
   private:
