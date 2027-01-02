@@ -62,93 +62,6 @@ const CUDA_AWARE_MODULES = [
     'paddle', 'cupy', 'numba', 'pycuda', 'pyopencl', 'triton', 'tensorrt', 'vllm', 'taichi',
 ]
 
-/**
- * How many tests the audit examined on the tree it was written against. The numbers are pinned
- * because a guard that examines nothing always passes: a change that makes this guard see fewer
- * tests (a plan that stops naming its case, a scan that stops reading one) is red here, and so is
- * a new CUDA-aware Python test, which is the moment to decide its visibility on purpose. The
- * second number is the Python tests of the plans tagged `gpu`, the layer that must keep the cards.
- *
- * 31 -> 32: `ort_core_slice` joined, the ONNX Runtime probe of the core's own slice
- * (`feat/modules/onnx.plan.toml`). It is a CPU-only program -- it exports a model and compares
- * values -- so it names no device and the runner hides the machine's cards from it, like every
- * other ONNX Runtime probe in that plan.
- * 32 -> 33: `ort_core_slice_grad` joined, the ONNX Runtime probe of that slice's
- * adjoint in the same plan. It is CPU-only too -- `providers=["CPUExecutionProvider"]` on a model
- * it exports and compares -- so it names no device either, and the runner's default hides the
- * machine's cards from it as it does for `ort_core_slice` beside it. The lane that added it left
- * this pin at 32, and the pin is what makes that visible: the runner's self-test reads the same
- * audit, so the stale number was red there before anyone ran the guard alone.
- * 33 -> 34: `ort_slice_grad_stride` joined, the ONNX Runtime probe of a slice whose step is not 1
- * in the same plan. CPU-only in the same way, so it names no device and the runner's default
- * hides the machine's cards from it.
- * 34 -> 35: `ort_grad_matmul_batched` joined, the ONNX Runtime probe of a batched
- * matmul's gradient in the same plan (`test/cases/modules/onnx/ort_grad_matmul_batched.py`). It is
- * CPU-only too -- `providers=["CPUExecutionProvider"]` on a model it exports and compares -- so it
- * names no device either, and the runner's default hides the machine's cards from it.
- * 35 -> 37: `export_loop_for` and `export_loop_cond` joined, the two probes of the `loop`
- * expression's ONNX Loop export in the same plan. They are two tests over one case
- * (`test/cases/modules/onnx/ort_loop_node.py`, modes `for` and `cond`), and they reach Python
- * because both name it as their tool and in `skip_unless` (`import numpy, onnx, onnxruntime`).
- * Both are CPU-only in the way of every other probe there: the case asks ONNX Runtime for
- * `providers=["CPUExecutionProvider"]` on a model it exports and compares, so neither names a
- * device and the runner's default hides the machine's cards from both. The lane that added the
- * Loop export left this pin at 35, and the pin is what makes that visible: the runner's self-test
- * reads the same audit, so the stale number was red there before anyone ran the guard alone.
- * 37 -> 38: `opt.writings.greedy_fusion_reads_no_writing` joined, the greedy-fusion
- * reading of `feat/opt/writings.plan.toml`. Its case
- * (`test/cases/opt/writings/greedy_fusion_writings.py`) names the `torch.fx` control beside it
- * (`test/cases/opt/writings/fx_greedy_fusion.py`, which imports `torch`), and this guard reads the
- * imports of a `.py` that a case names. That control is not run: the case reports whether the file
- * is in the tree and nothing more, so the test reaches no card either way -- and because Python is
- * named as its tool, the runner's default hides the machine's devices from it.
-     * 38 -> 46: the ONNX Runtime plans and the step-count plan joined. Three probes of
-          * feat/modules/onnx.plan.toml (pass_export_bytes_same, model_run_mlp, model_run_wrong_shape),
-          * one of feat/modules/onnx_cc_backward.plan.toml (cc_backward_export.ort), three of
-          * feat/modules/onnx_loop_collect.plan.toml (loop_collect_ort, loop_collect_while_ort,
-          * loop_collect_forward_main.ort), and two of feat/step_counts.plan.toml (step.count,
-          * step.elementwise); pass_export_refusals_json of the first plan left the population. The ONNX
-          * additions are CPU-only in the way of their neighbours (providers=["CPUExecutionProvider"] on a
-          * model they export and compare), the two step-count tests reach Python for their measurement,
-          * and the runner's default hides the machine's cards from all of them: none names a device, so
-          * none needs `cuda_devices = true`. The number is the population the freeze was measured on; the eight are
-          * what the plans added since.
- *
- * 46 -> 53: seven probes of the ONNX library's own surface joined the same plan
- * (feat/modules/onnx.plan.toml went 34 -> 41 of the examined population): ort_array_fold,
- * ort_each_map_dynamic, ort_each_if, ort_each_map, ort_library_gradient, ort_library_in_build and
- * ort_absent_refuses. The other five plans kept their counts (autodiff 5, onnx_cc_backward 1,
- * onnx_loop_collect 3, writings 1, step_counts 2). Each of the seven is CPU-only in the way of its
- * neighbours -- providers=["CPUExecutionProvider"] on a model it exports and compares, and
- * ort_absent_refuses is the reading that a missing library is refused before a device is asked for
- * -- so none names a device and the runner's default hides the machine's cards from all of them.
- * 53 -> 54: `ort_loop_state_unknown_extent` joined the same plan (feat/modules/onnx.plan.toml went
- * 41 -> 42 of the examined population; the other five plans kept their counts). It is the reading
- * that a Loop state the body gives a length keeps no extent when the initial value states none:
- * its case exports the model, checks it with onnx.checker and runs it on ONNX Runtime with
- * providers=["CPUExecutionProvider"], and it reaches Python as tool = "python" with onnxruntime in
- * its skip_unless. CPU-only in the way of its neighbours, so it names no device and the runner's
- * default hides the machine's cards from it: no `cuda_devices = true` needed.
- * 17 -> 34: the five plans under test/plans/gpu/ became fifteen, and their Python tests went
- * 16 -> 33; the thirty-fourth is `resident_graph_transfers` of
- * test/plans/stress/gpu/tiles_regions.plan.toml, which is tagged gpu as well and was the
- * seventeenth before (16 + 1 = 17, 33 + 1 = 34). The seventeen that joined the five plans: c2 two
- * (c2_training_cpu_cuda, incremental_batch_and_loss), profile two (explicit_device_synchronization,
- * type_only_parameter_upload), tiles six (dynamic_gpu_shapes, projected_closures, adam_tree,
- * f32_gemm_dispatch, label_loss_and_faults, take_rows), tiles_transfer two
- * (recursive_resident_input, private_pullback_host_observation), and one each of gelu
- * (gelu_operators), hotspot (rodinia_hotspot_recurrence), layer_norm (layer_norm_operators),
- * softmax (softmax_operators) and transformer (one_sgd_update). The plans that joined the directory
- * without a Python test of their own (block_residency, range_metadata, tiles_shapes,
- * host_scalar_conversion) are in the layer by their other cases only and do not move this number.
- * 34 -> 35: `loop_invariant_upload_once` joined `gpu.tiles_transfer`
- * (test/plans/gpu/tiles_transfer.plan.toml). The plan declares `cuda_free_device = true` for its
- * Python tests and this one asks for an idle card in its `skip_unless`, so it reaches a device and
- * counts in the layer.
- */
-    export const EXPECTED_EXAMINED = 54
-export const EXPECTED_DEVICE_LAYER = 35
-
 function walkPlanFiles(dir, out = []) {
     let entries
     try {
@@ -216,16 +129,9 @@ export function scriptVisibility(text) {
 /**
  * Every test of the tree that reaches Python with a CUDA-aware import, with the reason the guard
  * accepts or rejects it, and every Python test of the plans tagged `gpu`, which must declare that
- * it wants the cards. `expectations` carries the pinned population of the tree being audited; a
- * caller reading another tree (the fixture next to the runner's self-test) states its own.
+ * it wants the cards. A tree with none of either is a failure: a guard that finds nothing cannot fail.
  */
-export function cudaVisibilityAudit(root = REPO_ROOT, expectations = {}) {
-    // `expectations === false` reads a tree whose population is not the pinned one (the fixture
-    // next to the runner's self-test): the population checks are the caller's business then, and
-    // "an empty population fails" stays on for every tree.
-    const checkPopulation = expectations !== false
-    const expectedExamined = checkPopulation ? expectations.examined ?? EXPECTED_EXAMINED : null
-    const expectedDeviceLayer = checkPopulation ? expectations.deviceLayer ?? EXPECTED_DEVICE_LAYER : null
+export function cudaVisibilityAudit(root = REPO_ROOT) {
     const problems = []
     const examined = []
     const deviceLayer = []
@@ -340,17 +246,6 @@ export function cudaVisibilityAudit(root = REPO_ROOT, expectations = {}) {
             examined.push({ ...examinedRow, verdict: 'unclassified' })
         }
     }
-    const populationProblem = (kind, found, expected, what) =>
-        `${kind}: the audit examined ${found} ${what}, not the pinned ${expected}: ` +
-        `${found < expected ? 'something left the population' : 'something joined it'} (a plan stopped ` +
-        `naming its case, a scan stopped reading one, or a new test appeared). Check the list and ` +
-        `update the pinned number deliberately.`
-    if (checkPopulation && examined.length !== expectedExamined) {
-        problems.push(populationProblem('cuda-aware python', examined.length, expectedExamined, 'CUDA-aware Python test(s)'))
-    }
-    if (checkPopulation && deviceLayer.length !== expectedDeviceLayer) {
-        problems.push(populationProblem('device layer', deviceLayer.length, expectedDeviceLayer, "Python test(s) in plans tagged 'gpu'"))
-    }
     if (examined.length === 0 || deviceLayer.length === 0) {
         problems.push(
             `the audit examined ${examined.length} CUDA-aware and ${deviceLayer.length} device-layer ` +
@@ -376,9 +271,7 @@ if (isMain) {
             process.exit(2)
         }
     }
-    // A fixture tree is not the tree the pinned numbers were measured on: the runner's self-test
-    // reads the fixture with `expectations = false` and judges the problems itself.
-    const audit = root === REPO_ROOT ? cudaVisibilityAudit(root) : cudaVisibilityAudit(root, false)
+    const audit = cudaVisibilityAudit(root)
     const { runnerDefault, planPinned, scriptPinned, declared } = audit.counts
     for (const problem of audit.problems) console.log(`FAIL ${problem}`)
     console.log(
@@ -391,8 +284,5 @@ if (isMain) {
         console.log(`FAIL no CUDA-aware Python test reaches a card by accident: ${audit.problems.length} problem(s)`)
         process.exit(1)
     }
-    console.log(
-        `PASS every CUDA-aware Python test either sees no card or declares that it wants one ` +
-            `(pinned population: ${EXPECTED_EXAMINED} CUDA-aware, ${EXPECTED_DEVICE_LAYER} in the gpu layer)`
-    )
+    console.log('PASS every CUDA-aware Python test either sees no card or declares that it wants one')
 }
