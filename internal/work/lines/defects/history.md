@@ -1686,3 +1686,10 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - 提醒"枝已合入、卡还开着：C-1216-1549"：1549 由撤回落 `290465e69a` 解决（444 两例 SIGABRT 归 1439-2：闭包程序表条目图 A/B 不一致，FVM whole-table 编 B → heldSame=0 → 守卫）；**445 发布 `f2657281e8`、rq3 两例转绿**；1439-2 内容重做另卡 **1554**（architecture，after 1549）。**1549 于 290465e69a 关**。
 - 1385 仍按 D-161 等 1491②（16h+、落后 146；重做/不丢/不作废，落点后换底重取，未排未合未撤）。ghost 会话 `1cbd31d1` 已绑 buffer（无卡无枝，不计开发槽）。
 ## 2027-01-02T17:27+08:00 关卡 C-1216-1530（61a2b16517）：1532/1530 同批落 61a2b16517；1530 三笔（77a05c5a05/784a8173e0/0ba738bad8），diff 11 文件 +171/−44；moved +2；NEW 0；四后端；R29/R30；guards/AST/traces/树净/mt
+
+## 2027-01-02T17:58+08:00 关卡 C-1216-1544（8e91f493c7）：落 8e91f493c7（批 46）：两例红 4/4→绿 4/4；-Changed NEW 0；smoke+nn 106/106；autodiff 唯一红 GRU 旧慢红；guards/traces/doclinks 0
+
+## 2027-01-02T17:59+08:00 C-1216-1544 交回（c1b；换底 61a 终版 `975b9aaaec`）与关
+- 枝 `lane/C-1216-1544` 尖 `975b9aaaec`（base `61a2b16517`；两笔；5 文件 +112/−3：`jvp.cpp` +36/−3 等）；落点 `8e91f493c7`（批 46，批内为 `15ff451aa0bd`）。
+- 读数：`-Changed -ChangedBase 61a2b16517` run `20270102_172823_48256_i1fd` 1518=1497/1/20、**NEW 0 vs 445**、唯一红 transpose_loop 旧；smoke+nn `20270102_173606_24448_034l` 106/106；autodiff 九模型 `20270102_173911_45876_opy0` 唯一红 GRU `std::opt` 15 边旧慢红（1441/1385）；两新例 4/4 红 → 4/4 绿；guards/traces/doclinks 0；AST exit0；树净/mt rc0。R29/R30 交回单列。
+- 换底缘由：旧底 a242 (`2ddbcd4364`) 缺 1550/1532/1530/1549 撤，jvp/autodiff 与之相交（R16）；旧读数作废。批 46 起前 c1b 于 `61a2b16517` 上换底重取。
