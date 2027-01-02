@@ -1681,7 +1681,7 @@ void mergeLoopResiduals(
 }
 
 bool buildOuterLoopsForward(
-    const OuterLoopPlan &plan, rt::GraphDraft &draft, Half &forward, SplitGraph &built,
+    const OuterLoopPlan &plan, rt::GraphTransaction &transaction, Half &forward, SplitGraph &built,
     const rt::GCGraph *function, std::vector<gc_node_ref_t> &tapeValues) {
     for (size_t k = 0; k < plan.cuts.size(); ++k) {
         LoopCut &cut         = const_cast<LoopCut &>(plan.cuts[k]);
@@ -1692,7 +1692,8 @@ bool buildOuterLoopsForward(
             }
         }
         LoopSubCut::ForwardOut out;
-        if (!LoopSubCut::buildForward(draft, forward, built, function, cut, tape, out, []() {})) {
+        if (!LoopSubCut::buildForward(transaction, forward, built, function, cut, tape, out, []() {
+            })) {
             return false;
         }
         if (forward.copyOf[cut.loop] == rt::kInvalidNodeRef) {
@@ -1724,7 +1725,7 @@ bool buildOuterLoopsForward(
 }
 
 bool buildOuterLoopsBackward(
-    const OuterLoopPlan &plan, const std::vector<size_t> &tapeAt, rt::GraphDraft &draft,
+    const OuterLoopPlan &plan, const std::vector<size_t> &tapeAt, rt::GraphTransaction &transaction,
     Half &backward, SplitGraph &built, const rt::GCGraph *function) {
     for (size_t k = 0; k < plan.cuts.size(); ++k) {
         LoopCut &cut    = const_cast<LoopCut &>(plan.cuts[k]);
@@ -1736,7 +1737,7 @@ bool buildOuterLoopsBackward(
         }
         LoopSubCut::BackwardOut out;
         if (!LoopSubCut::buildBackward(
-                draft,
+                transaction,
                 backward,
                 built,
                 function,
@@ -1753,7 +1754,7 @@ bool buildOuterLoopsBackward(
             continue;
         }
         const std::vector<gc_node_ref_t> tangentValues =
-            LoopSubCut::tangentValues(draft, function, cut, out.loop);
+            LoopSubCut::tangentValues(transaction, function, cut, out.loop);
         for (const LoopProjection &one : cut.projections) {
             if (!one.tangent) {
                 continue;
@@ -1813,10 +1814,10 @@ void seedForwardProjections(Half &forward, const LoopCut &cut, const LoopSubCut:
 /// Seeds the tangent projections of a loop's cell with the tangent states its tangent loop ends
 /// on, in the order `paired` numbers them (the collected arrays after the states).
 void seedBackwardProjections(
-    rt::GraphDraft &draft, Half &backward, const rt::GCGraph *function, const LoopCut &cut,
-    gc_node_ref_t backwardLoop) {
+    rt::GraphTransaction &transaction, Half &backward, const rt::GCGraph *function,
+    const LoopCut &cut, gc_node_ref_t backwardLoop) {
     const std::vector<gc_node_ref_t> tangentValues =
-        LoopSubCut::tangentValues(draft, function, cut, backwardLoop);
+        LoopSubCut::tangentValues(transaction, function, cut, backwardLoop);
     for (const LoopProjection &one : cut.projections) {
         if (!one.tangent) {
             continue;
@@ -1831,8 +1832,10 @@ void seedBackwardProjections(
 }
 
 bool LoopSubCut::buildForward(
-    rt::GraphDraft &draft, Half &forward, SplitGraph &built, const rt::GCGraph *function,
-    LoopCut &cut, const LoopTape &tape, ForwardOut &out, const std::function<void()> &stop) {
+    rt::GraphTransaction &transaction, Half &forward, SplitGraph &built,
+    const rt::GCGraph *function, LoopCut &cut, const LoopTape &tape, ForwardOut &out,
+    const std::function<void()> &stop) {
+    auto &edit                  = transaction.edit();
     const size_t stateCount     = cut.states.size();
     Type *const tapeElementType = tape.elementType;
     Type *const tapeType        = tape.arrayType;
@@ -1841,7 +1844,7 @@ bool LoopSubCut::buildForward(
     const gc_node_ref_t iterable =
         iterates ? function->normInputsOf(cut.loop)[0] : rt::kInvalidNodeRef;
     const gc_node_ref_t forwardRound =
-        draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
+        edit.addPortNode(Type::Int64(), edit.allocateRuntimeSlot(Type::Int64()));
     if (const gc_node_ref_t sourceRound = sourceRoundOf(function, cut);
         sourceRound != rt::kInvalidNodeRef) {
         forward.seed(sourceRound, forwardRound);
@@ -1850,7 +1853,7 @@ bool LoopSubCut::buildForward(
     rt::GCLoopBody forwardBody  = cut.body;
     forwardBody.collectionCount = static_cast<uint32_t>(cut.collected + 1);
     Type *forwardLoopType                     = forwardLoopValueType(cut, tape);
-    const gc_node_ref_t forwardLoop           = draft.addLoopNode(forwardBody, forwardLoopType);
+    const gc_node_ref_t forwardLoop           = edit.addLoopNode(forwardBody, forwardLoopType);
     const camel::graph::GraphView &sourceView = function->view();
     // The regions of a loop are regions of where the loop sits: a loop built in another
     // loop's round has that round as their parent, not the function.
@@ -1858,50 +1861,50 @@ bool LoopSubCut::buildForward(
     // and the half reads each state's value through the port.
     gc_node_ref_t condResult = rt::kInvalidNodeRef;
     if (cut.condRegion != 0) {
-        const uint32_t region = draft.addRegion(
+        const uint32_t region = edit.addRegion(
             rt::GCRegionKind::LoopCond,
-            draft.nodeRegion(forwardLoop),
+            edit.nodeRegion(forwardLoop),
             forwardLoop,
             sourceView.region(cut.condRegion).index);
-        draft.setInsertRegion(region);
+        edit.setInsertRegion(region);
         std::vector<gc_node_ref_t> ports;
         for (const LoopState &state : cut.states) {
             const gc_node_ref_t port =
-                draft.addPortNode(state.valueType, draft.allocateRuntimeSlot(state.valueType));
+                edit.addPortNode(state.valueType, edit.allocateRuntimeSlot(state.valueType));
             ports.push_back(port);
             if (state.condValue != rt::kInvalidNodeRef) {
                 forward.seed(state.condValue, port);
             }
         }
         if (!forward.copyHalf(cut.condResult, built)) {
-            draft.setInsertRegion(0);
+            edit.setInsertRegion(0);
             stop();
             return false;
         }
         condResult = forward.copyOf[cut.condResult];
-        draft.setInsertRegion(0);
-        draft.setRegionPorts(region, ports);
-        draft.setRegionResult(region, condResult);
+        edit.setInsertRegion(0);
+        edit.setRegionPorts(region, ports);
+        edit.setRegionResult(region, condResult);
     }
-    const uint32_t region = draft.addRegion(
+    const uint32_t region = edit.addRegion(
         rt::GCRegionKind::LoopBody,
-        draft.nodeRegion(forwardLoop),
+        edit.nodeRegion(forwardLoop),
         forwardLoop,
         sourceView.region(cut.bodyRegion).index);
-    draft.setInsertRegion(region);
+    edit.setInsertRegion(region);
     std::vector<gc_node_ref_t> regionPorts;
     if (iterates) {
         // A paired element: the forward half walks the values alone, so its element is the
         // value half and the value projection is this port.
         Type *const walkedType = cut.elementPaired ? cut.elementValueType : cut.elementType;
         const gc_node_ref_t element =
-            draft.addPortNode(walkedType, draft.allocateRuntimeSlot(walkedType));
+            edit.addPortNode(walkedType, edit.allocateRuntimeSlot(walkedType));
         forward.seed(cut.elementPaired ? cut.elementValue : cut.elementPort, element);
         regionPorts.push_back(element);
     }
     for (const LoopState &state : cut.states) {
         const gc_node_ref_t port =
-            draft.addPortNode(state.valueType, draft.allocateRuntimeSlot(state.valueType));
+            edit.addPortNode(state.valueType, edit.allocateRuntimeSlot(state.valueType));
         // The state's value projection *is* this port: the state was a pair, and the
         // forward half's loop carries the value alone.
         forward.seed(state.bodyValue, port);
@@ -1925,7 +1928,7 @@ bool LoopSubCut::buildForward(
     for (const std::shared_ptr<InnerLoopCut> &inner : cut.innerLoops) {
         LoopSubCut::ForwardOut innerOut;
         if (!LoopSubCut::buildForward(
-                draft,
+                transaction,
                 forward,
                 built,
                 function,
@@ -1933,10 +1936,10 @@ bool LoopSubCut::buildForward(
                 inner->tape,
                 innerOut,
                 stop)) {
-            draft.setInsertRegion(0);
+            edit.setInsertRegion(0);
             return false;
         }
-        draft.setInsertRegion(region);
+        edit.setInsertRegion(region);
         innerTapeValues[inner->loop] = innerOut.tapeValue;
         seedForwardProjections(forward, *inner->cut, innerOut);
     }
@@ -1946,8 +1949,8 @@ bool LoopSubCut::buildForward(
     const auto roundValueOf = [&](gc_node_ref_t ref, Type *type) -> gc_node_ref_t {
         if (function->view().isBranchValue(ref) && forward.branchEnum.contains(ref) &&
             !forward.branchPairs.contains(ref)) {
-            const gc_node_ref_t read = draft.addMemberReadNode(type, 0);
-            draft.setNormInputs(read, std::span<const gc_node_ref_t>(&forward.copyOf[ref], 1));
+            const gc_node_ref_t read = edit.addMemberReadNode(type, 0);
+            edit.setNormInputs(read, std::span<const gc_node_ref_t>(&forward.copyOf[ref], 1));
             return read;
         }
         return forward.copyOf[ref];
@@ -1955,7 +1958,7 @@ bool LoopSubCut::buildForward(
     std::vector<gc_node_ref_t> nextMembers;
     for (const LoopState &state : cut.states) {
         if (!forward.copyHalf(state.nextValue, built)) {
-            draft.setInsertRegion(0);
+            edit.setInsertRegion(0);
             stop();
             return false;
         }
@@ -1964,7 +1967,7 @@ bool LoopSubCut::buildForward(
     // What each round collects: the value of each collected slot, before the tape's slot.
     for (gc_node_ref_t collected : cut.collectedValue) {
         if (!forward.copyHalf(collected, built)) {
-            draft.setInsertRegion(0);
+            edit.setInsertRegion(0);
             stop();
             return false;
         }
@@ -1973,7 +1976,7 @@ bool LoopSubCut::buildForward(
     std::vector<gc_node_ref_t> tapeMembers;
     tapeMembers.reserve(cut.tape.size() + 1);
     if (countingOnly) {
-        tapeMembers.push_back(draft.materializeStaticValue(toSlot<int64_t>(1), Type::Int64()));
+        tapeMembers.push_back(edit.materializeStaticValue(toSlot<int64_t>(1), Type::Int64()));
     } else {
         for (gc_node_ref_t ref : cut.tape) {
             if (innerLoopOf(cut, ref) != nullptr) {
@@ -1981,7 +1984,7 @@ bool LoopSubCut::buildForward(
                 // loop's cell.
                 const auto value = innerTapeValues.find(ref);
                 if (value == innerTapeValues.end()) {
-                    draft.setInsertRegion(0);
+                    edit.setInsertRegion(0);
                     stop();
                     return false;
                 }
@@ -1995,7 +1998,7 @@ bool LoopSubCut::buildForward(
                     : forward.copyOf[ref]);
         }
     }
-    const gc_node_ref_t tapeTuple = fillTuple(draft, tapeElementType, tapeMembers);
+    const gc_node_ref_t tapeTuple = fillTuple(transaction, tapeElementType, tapeMembers);
     nextMembers.push_back(tapeTuple);
     std::vector<Type *> bodyMembers;
     for (const LoopState &state : cut.states) {
@@ -2007,7 +2010,7 @@ bool LoopSubCut::buildForward(
     bodyMembers.push_back(tapeElementType);
     Type *const forwardBodyType    = TupleType::create(bodyMembers);
     const gc_node_ref_t bodyResult = fillTuple(
-        draft,
+        transaction,
         forwardBodyType,
         std::span<const gc_node_ref_t>(nextMembers.data(), nextMembers.size()));
     // The statement the round runs -- a print, a write -- is part of the forward half: the
@@ -2043,7 +2046,7 @@ bool LoopSubCut::buildForward(
                 if (!forward.copyHalf(pred, built)) {
                     return false;
                 }
-                if (draft.nodeRegion(forward.copyOf[pred]) != region) {
+                if (edit.nodeRegion(forward.copyOf[pred]) != region) {
                     continue;
                 }
                 into.push_back(forward.copyOf[pred]);
@@ -2051,26 +2054,27 @@ bool LoopSubCut::buildForward(
             return true;
         };
         if (!carry(preds.order, order) || !carry(preds.sync, sync)) {
-            draft.setInsertRegion(0);
+            edit.setInsertRegion(0);
             stop();
             return false;
         }
-        if (!order.empty() || !sync.empty()) {
+        // A gate waits through its sync predecessors: an order predecessor alone is not a wait.
+        // A gate that waits on nothing is plain forwarding; the gate is written only when it
+        // waits.
+        if (!sync.empty()) {
             const gc_node_ref_t gate =
-                draft.addGateNode(forwardBodyType, draft.allocateRuntimeSlot(forwardBodyType));
-            draft.setNormInputs(gate, std::span<const gc_node_ref_t>(&bodyResult, 1));
+                edit.addGateNode(forwardBodyType, edit.allocateRuntimeSlot(forwardBodyType));
+            edit.setNormInputs(gate, std::span<const gc_node_ref_t>(&bodyResult, 1));
             if (!order.empty()) {
-                draft.setOrderInputs(gate, order);
+                edit.setOrderInputs(gate, order);
             }
-            if (!sync.empty()) {
-                draft.setSyncInputs(gate, sync);
-            }
+            edit.setSyncInputs(gate, sync);
             forwardBodyResult = gate;
         }
     }
-    draft.setInsertRegion(0);
-    draft.setRegionPorts(region, regionPorts);
-    draft.setRegionResult(region, forwardBodyResult);
+    edit.setInsertRegion(0);
+    edit.setRegionPorts(region, regionPorts);
+    edit.setRegionResult(region, forwardBodyResult);
     // The loop's inputs: the array when it iterates, then the first value of each state --
     // which is the value half of the pair `jvp` made for it, not the pair.
     std::vector<gc_node_ref_t> forwardInputs;
@@ -2089,7 +2093,7 @@ bool LoopSubCut::buildForward(
         }
         forwardInputs.push_back(forward.copyOf[state.initialValue]);
     }
-    draft.setNormInputs(
+    edit.setNormInputs(
         forwardLoop,
         std::span<const gc_node_ref_t>(forwardInputs.data(), forwardInputs.size()));
     // The statements the loop waits for (a write of a module variable, a print written
@@ -2112,10 +2116,10 @@ bool LoopSubCut::buildForward(
             return false;
         }
         if (!order.empty()) {
-            draft.setOrderInputs(forwardLoop, order);
+            edit.setOrderInputs(forwardLoop, order);
         }
         if (!sync.empty()) {
-            draft.setSyncInputs(forwardLoop, sync);
+            edit.setSyncInputs(forwardLoop, sync);
         }
     }
     std::vector<gc_node_ref_t> forwardWith{forwardBodyResult};
@@ -2123,28 +2127,28 @@ bool LoopSubCut::buildForward(
         forwardWith.push_back(condResult);
     }
     forwardWith.push_back(forwardRound);
-    draft.setWithInputs(
+    edit.setWithInputs(
         forwardLoop,
         std::span<const gc_node_ref_t>(forwardWith.data(), forwardWith.size()));
     // The components of the loop's value: the states the program sees, and the tape.
     std::vector<gc_node_ref_t> values;
     for (size_t j = 0; j < stateCount; ++j) {
         const gc_node_ref_t value =
-            draft.addMemberReadNode(cut.states[j].valueType, static_cast<uint32_t>(j));
-        draft.setNormInputs(value, std::span<const gc_node_ref_t>(&forwardLoop, 1));
+            edit.addMemberReadNode(cut.states[j].valueType, static_cast<uint32_t>(j));
+        edit.setNormInputs(value, std::span<const gc_node_ref_t>(&forwardLoop, 1));
         values.push_back(value);
     }
     std::vector<gc_node_ref_t> collectedValues;
     for (size_t c = 0; c < cut.collected; ++c) {
-        const gc_node_ref_t array = draft.addMemberReadNode(
+        const gc_node_ref_t array = edit.addMemberReadNode(
             cut.collectedValueArrayType[c],
             static_cast<uint32_t>(stateCount + c));
-        draft.setNormInputs(array, std::span<const gc_node_ref_t>(&forwardLoop, 1));
+        edit.setNormInputs(array, std::span<const gc_node_ref_t>(&forwardLoop, 1));
         collectedValues.push_back(array);
     }
     const gc_node_ref_t tapeValue =
-        draft.addMemberReadNode(tapeType, static_cast<uint32_t>(stateCount + cut.collected));
-    draft.setNormInputs(tapeValue, std::span<const gc_node_ref_t>(&forwardLoop, 1));
+        edit.addMemberReadNode(tapeType, static_cast<uint32_t>(stateCount + cut.collected));
+    edit.setNormInputs(tapeValue, std::span<const gc_node_ref_t>(&forwardLoop, 1));
     out.values    = values;
     out.collected = collectedValues;
     out.tapeValue = tapeValue;
@@ -2152,17 +2156,18 @@ bool LoopSubCut::buildForward(
         // The terminal record's rounds are the length of the tape: one value per round the forward
         // loop ran, which is what the backward loop walks. The count projection of the record is
         // seeded with this after the loop.
-        out.roundsValue = draft.addOperNode(Type::Int64(), nullptr, camel::core::uri::StructLenArr);
-        draft.setNormInputs(out.roundsValue, std::span<const gc_node_ref_t>(&tapeValue, 1));
+        out.roundsValue = edit.addOperNode(Type::Int64(), nullptr, camel::core::uri::StructLenArr);
+        edit.setNormInputs(out.roundsValue, std::span<const gc_node_ref_t>(&tapeValue, 1));
     }
     out.loop = forwardLoop;
     return true;
 }
 
 bool LoopSubCut::buildBackward(
-    rt::GraphDraft &draft, Half &backward, SplitGraph &built, const rt::GCGraph *function,
-    LoopCut &cut, const LoopTape &tape, gc_node_ref_t tapePort, BackwardOut &out,
-    const std::function<void()> &stop) {
+    rt::GraphTransaction &transaction, Half &backward, SplitGraph &built,
+    const rt::GCGraph *function, LoopCut &cut, const LoopTape &tape, gc_node_ref_t tapePort,
+    BackwardOut &out, const std::function<void()> &stop) {
+    auto &edit                  = transaction.edit();
     const size_t tangentCount   = cut.paired.size();
     Type *const tapeElementType = tape.elementType;
     // A loop no state of which carries a tangent has no rounds to undo: what the tangent side
@@ -2199,21 +2204,18 @@ bool LoopSubCut::buildBackward(
         backwardLoopType   = TupleType::create(loopMembers);
         backwardResultType = TupleType::create(roundMembers);
     }
-    const gc_node_ref_t backwardLoop = draft.addLoopNode(backwardBody, backwardLoopType);
-    const uint32_t region            = draft.addRegion(
-        rt::GCRegionKind::LoopBody,
-        draft.nodeRegion(backwardLoop),
-        backwardLoop,
-        1);
+    const gc_node_ref_t backwardLoop = edit.addLoopNode(backwardBody, backwardLoopType);
+    const uint32_t region =
+        edit.addRegion(rt::GCRegionKind::LoopBody, edit.nodeRegion(backwardLoop), backwardLoop, 1);
     gc_node_ref_t backwardRoundPort =
-        draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
+        edit.addPortNode(Type::Int64(), edit.allocateRuntimeSlot(Type::Int64()));
     if (const gc_node_ref_t sourceRound = sourceRoundOf(function, cut);
         sourceRound != rt::kInvalidNodeRef) {
         backward.seed(sourceRound, backwardRoundPort);
     }
-    draft.setInsertRegion(region);
+    edit.setInsertRegion(region);
     const gc_node_ref_t tapeElement =
-        draft.addPortNode(tapeElementType, draft.allocateRuntimeSlot(tapeElementType));
+        edit.addPortNode(tapeElementType, edit.allocateRuntimeSlot(tapeElementType));
     std::vector<gc_node_ref_t> regionPorts{tapeElement};
     // The round's residuals, read out of the tape's element by position, and the tangent
     // states.
@@ -2224,8 +2226,8 @@ bool LoopSubCut::buildBackward(
             // The inner loop's tape is this field. Its tangent loop is built in this round and
             // walks the field itself; the inner loop's cell is not a value of the round.
             const gc_node_ref_t part =
-                draft.addMemberReadNode(inner->tape.arrayType, static_cast<uint32_t>(i));
-            draft.setNormInputs(part, std::span<const gc_node_ref_t>(&tapeElement, 1));
+                edit.addMemberReadNode(inner->tape.arrayType, static_cast<uint32_t>(i));
+            edit.setNormInputs(part, std::span<const gc_node_ref_t>(&tapeElement, 1));
             innerTapeParts[member] = part;
             continue;
         }
@@ -2247,11 +2249,11 @@ bool LoopSubCut::buildBackward(
                                    : nullptr;
             if (pair != nullptr && pair->size() == 2 && pair->typeAt(1) != nullptr) {
                 const gc_node_ref_t pairPart =
-                    draft.addMemberReadNode(pairType, static_cast<uint32_t>(i));
-                draft.setNormInputs(pairPart, std::span<const gc_node_ref_t>(&tapeElement, 1));
+                    edit.addMemberReadNode(pairType, static_cast<uint32_t>(i));
+                edit.setNormInputs(pairPart, std::span<const gc_node_ref_t>(&tapeElement, 1));
                 const gc_node_ref_t lin =
-                    draft.addMemberReadNode(const_cast<Type *>(pair->typeAt(1)), 1);
-                draft.setNormInputs(lin, std::span<const gc_node_ref_t>(&pairPart, 1));
+                    edit.addMemberReadNode(const_cast<Type *>(pair->typeAt(1)), 1);
+                edit.setNormInputs(lin, std::span<const gc_node_ref_t>(&pairPart, 1));
                 backward.seed(member, lin);
                 backward.linearFields.insert(member);
                 continue;
@@ -2259,8 +2261,8 @@ bool LoopSubCut::buildBackward(
         }
         Type *type =
             enumAt != cut.branchEnum.end() ? enumAt->second : function->node(member)->dataType();
-        const gc_node_ref_t part = draft.addMemberReadNode(type, static_cast<uint32_t>(i));
-        draft.setNormInputs(part, std::span<const gc_node_ref_t>(&tapeElement, 1));
+        const gc_node_ref_t part = edit.addMemberReadNode(type, static_cast<uint32_t>(i));
+        edit.setNormInputs(part, std::span<const gc_node_ref_t>(&tapeElement, 1));
         if (enumAt != cut.branchEnum.end()) {
             backward.branchEnum[member] = part;
         } else {
@@ -2272,36 +2274,36 @@ bool LoopSubCut::buildBackward(
     // tangent array is an input of the loop that is read inside it and the number is the
     // loop's round. Both are made outside the body.
     if (cut.elementPaired) {
-        draft.setInsertRegion(0);
+        edit.setInsertRegion(0);
         if (!backward.copyHalf(cut.tangentIterable, built)) {
             stop();
             return false;
         }
-        draft.setInsertRegion(region);
+        edit.setInsertRegion(region);
         // The read is `pick_at(dxs, round, rounds)`, the linear read of the rule for
         // `xs[i]`
         // (`jvp_idx_arr`), which states the length so that the reverse law reads a number
         // and not the operand the cotangent comes back through. The loop is a plain `for`,
         // so its rounds are the array's length, and the tape has one element for each.
-        draft.setInsertRegion(0);
+        edit.setInsertRegion(0);
         const gc_node_ref_t rounds =
-            draft.addOperNode(Type::Int64(), nullptr, camel::core::uri::StructLenArr);
-        draft.setNormInputs(rounds, std::span<const gc_node_ref_t>(&tapePort, 1));
-        draft.setInsertRegion(region);
+            edit.addOperNode(Type::Int64(), nullptr, camel::core::uri::StructLenArr);
+        edit.setNormInputs(rounds, std::span<const gc_node_ref_t>(&tapePort, 1));
+        edit.setInsertRegion(region);
         const gc_node_ref_t tangentRead =
-            draft.addOperNode(cut.elementTangentType, nullptr, "tensor:pick_at");
+            edit.addOperNode(cut.elementTangentType, nullptr, "tensor:pick_at");
         const std::array<gc_node_ref_t, 3> readAt{
             backward.copyOf[cut.tangentIterable],
             backwardRoundPort,
             rounds};
-        draft.setNormInputs(tangentRead, readAt);
+        edit.setNormInputs(tangentRead, readAt);
         backward.seed(cut.elementTangent, tangentRead);
     }
     std::vector<gc_node_ref_t> tangentPorts;
     for (size_t j : cut.paired) {
         const LoopState &state = cut.states[j];
         const gc_node_ref_t port =
-            draft.addPortNode(state.tangentType, draft.allocateRuntimeSlot(state.tangentType));
+            edit.addPortNode(state.tangentType, edit.allocateRuntimeSlot(state.tangentType));
         backward.seed(state.bodyTangent, port);
         regionPorts.push_back(port);
         tangentPorts.push_back(port);
@@ -2322,13 +2324,13 @@ bool LoopSubCut::buildBackward(
     for (const std::shared_ptr<InnerLoopCut> &inner : cut.innerLoops) {
         const auto field = innerTapeParts.find(inner->loop);
         if (field == innerTapeParts.end()) {
-            draft.setInsertRegion(0);
+            edit.setInsertRegion(0);
             stop();
             return false;
         }
         LoopSubCut::BackwardOut innerOut;
         if (!LoopSubCut::buildBackward(
-                draft,
+                transaction,
                 backward,
                 built,
                 function,
@@ -2337,18 +2339,18 @@ bool LoopSubCut::buildBackward(
                 field->second,
                 innerOut,
                 stop)) {
-            draft.setInsertRegion(0);
+            edit.setInsertRegion(0);
             return false;
         }
-        draft.setInsertRegion(region);
+        edit.setInsertRegion(region);
         if (innerOut.loop != rt::kInvalidNodeRef) {
-            seedBackwardProjections(draft, backward, function, *inner->cut, innerOut.loop);
+            seedBackwardProjections(transaction, backward, function, *inner->cut, innerOut.loop);
         }
     }
     std::vector<gc_node_ref_t> nextTangents;
     for (size_t j : cut.paired) {
         if (!backward.copyHalf(cut.states[j].nextTangent, built)) {
-            draft.setInsertRegion(0);
+            edit.setInsertRegion(0);
             stop();
             return false;
         }
@@ -2360,20 +2362,22 @@ bool LoopSubCut::buildBackward(
     // through a one-member tuple that states the state's type -- the way a tuple fill
     // states the types of the members the lift builds.
     for (size_t t = 0; t < tangentCount; ++t) {
-        const rt::DraftNodeHeader *header = draft.header(nextTangents[t]);
+        const rt::DraftNodeHeader *header = edit.header(nextTangents[t]);
         Type *carried = header != nullptr ? const_cast<Type *>(header->dataType) : nullptr;
         if (tangentCount == 1 && carried != nullptr && !tangentTypes[t]->assignableFrom(carried)) {
             Type *wrapped = TupleType::create(std::vector<Type *>{tangentTypes[t]});
-            const gc_node_ref_t held =
-                fillTuple(draft, wrapped, std::span<const gc_node_ref_t>(&nextTangents[t], 1));
-            const gc_node_ref_t read = draft.addMemberReadNode(tangentTypes[t], 0);
-            draft.setNormInputs(read, std::span<const gc_node_ref_t>(&held, 1));
+            const gc_node_ref_t held = fillTuple(
+                transaction,
+                wrapped,
+                std::span<const gc_node_ref_t>(&nextTangents[t], 1));
+            const gc_node_ref_t read = edit.addMemberReadNode(tangentTypes[t], 0);
+            edit.setNormInputs(read, std::span<const gc_node_ref_t>(&held, 1));
             nextTangents[t] = read;
         }
     }
     for (gc_node_ref_t collected : cut.collectedTangent) {
         if (!backward.copyHalf(collected, built)) {
-            draft.setInsertRegion(0);
+            edit.setInsertRegion(0);
             stop();
             return false;
         }
@@ -2382,13 +2386,13 @@ bool LoopSubCut::buildBackward(
     gc_node_ref_t backwardResult = nextTangents.front();
     if (tangentCount > 1 || cut.collected > 0) {
         backwardResult = fillTuple(
-            draft,
+            transaction,
             backwardResultType,
             std::span<const gc_node_ref_t>(nextTangents.data(), nextTangents.size()));
     }
-    draft.setInsertRegion(0);
-    draft.setRegionPorts(region, regionPorts);
-    draft.setRegionResult(region, backwardResult);
+    edit.setInsertRegion(0);
+    edit.setRegionPorts(region, regionPorts);
+    edit.setRegionResult(region, backwardResult);
     // The loop's inputs: the tape it iterates, then the first tangent of each pair state --
     // the tangent half of the pair `jvp` made for it.
     std::vector<gc_node_ref_t> backwardInputs{tapePort};
@@ -2404,28 +2408,28 @@ bool LoopSubCut::buildBackward(
         // the zero of a `float[]` the loop appends to): the loop carries one type per
         // state, so a first value that does not fit its state is read through a one-member
         // tuple that states the state's type, as a round's result is above.
-        const rt::DraftNodeHeader *header = draft.header(initial);
+        const rt::DraftNodeHeader *header = edit.header(initial);
         Type *carried = header != nullptr ? const_cast<Type *>(header->dataType) : nullptr;
         if (carried != nullptr && tangentTypes[t] != nullptr &&
             !tangentTypes[t]->assignableFrom(carried)) {
             Type *wrapped = TupleType::create(std::vector<Type *>{tangentTypes[t]});
             const gc_node_ref_t held =
-                fillTuple(draft, wrapped, std::span<const gc_node_ref_t>(&initial, 1));
-            const gc_node_ref_t read = draft.addMemberReadNode(tangentTypes[t], 0);
-            draft.setNormInputs(read, std::span<const gc_node_ref_t>(&held, 1));
+                fillTuple(transaction, wrapped, std::span<const gc_node_ref_t>(&initial, 1));
+            const gc_node_ref_t read = edit.addMemberReadNode(tangentTypes[t], 0);
+            edit.setNormInputs(read, std::span<const gc_node_ref_t>(&held, 1));
             initial = read;
         }
         backwardInputs.push_back(initial);
     }
-    draft.setNormInputs(
+    edit.setNormInputs(
         backwardLoop,
         std::span<const gc_node_ref_t>(backwardInputs.data(), backwardInputs.size()));
     const gc_node_ref_t backwardRound =
         backwardRoundPort != rt::kInvalidNodeRef
             ? backwardRoundPort
-            : draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
+            : edit.addPortNode(Type::Int64(), edit.allocateRuntimeSlot(Type::Int64()));
     const std::array<gc_node_ref_t, 2> backwardWith{backwardResult, backwardRound};
-    draft.setWithInputs(
+    edit.setWithInputs(
         backwardLoop,
         std::span<const gc_node_ref_t>(backwardWith.data(), backwardWith.size()));
     out.loop = backwardLoop;
@@ -2433,8 +2437,9 @@ bool LoopSubCut::buildBackward(
 }
 
 std::vector<gc_node_ref_t> LoopSubCut::tangentValues(
-    rt::GraphDraft &draft, const rt::GCGraph *function, const LoopCut &cut,
+    rt::GraphTransaction &transaction, const rt::GCGraph *function, const LoopCut &cut,
     gc_node_ref_t backwardLoop) {
+    auto &edit = transaction.edit();
     (void)function;
     std::vector<gc_node_ref_t> values;
     const std::vector<Type *> types = loopTangentTypes(cut);
@@ -2444,16 +2449,16 @@ std::vector<gc_node_ref_t> LoopSubCut::tangentValues(
             values.push_back(backwardLoop);
             continue;
         }
-        const gc_node_ref_t part = draft.addMemberReadNode(types[t], static_cast<uint32_t>(t));
-        draft.setNormInputs(part, std::span<const gc_node_ref_t>(&backwardLoop, 1));
+        const gc_node_ref_t part = edit.addMemberReadNode(types[t], static_cast<uint32_t>(t));
+        edit.setNormInputs(part, std::span<const gc_node_ref_t>(&backwardLoop, 1));
         values.push_back(part);
     }
     // The arrays of what the rounds collected of the tangent, after the states.
     for (size_t c = 0; c < cut.collected; ++c) {
-        const gc_node_ref_t array = draft.addMemberReadNode(
+        const gc_node_ref_t array = edit.addMemberReadNode(
             cut.collectedTangentArrayType[c],
             static_cast<uint32_t>(types.size() + c));
-        draft.setNormInputs(array, std::span<const gc_node_ref_t>(&backwardLoop, 1));
+        edit.setNormInputs(array, std::span<const gc_node_ref_t>(&backwardLoop, 1));
         values.push_back(array);
     }
     return values;
@@ -2623,22 +2628,21 @@ SplitGraph cutLoopGraph(
                         .atConstruct(built.stop.construct));
     };
     const std::string base = "split_of_" + std::string(function->name());
-    rt::GraphDraftGroup group(context, program);
-    const GraphId forwardId =
-        group.reserve(base + "_forward", base + "_forward", function->nameComesFromSource());
-    const GraphId backwardId =
-        group.reserve(base + "_backward", base + "_backward", function->nameComesFromSource());
+    rt::GraphBuildSession session(context, program);
+    const GraphId forwardId  = session.declare(base + "_forward", nullptr);
+    const GraphId backwardId = session.declare(base + "_backward", nullptr);
     {
         // The forward half: the value parameters in, (the loop's value, the tape) out.
-        auto &draft = group.transaction(forwardId).edit();
-        draft.setFuncType(halves.forward);
-        Half forward(draft, function, program, false);
+        rt::GraphTransaction &transaction = session.create(forwardId);
+        auto &edit                        = transaction.edit();
+        edit.setFuncType(halves.forward);
+        Half forward(transaction, function, program, false);
         std::unordered_set<gc_node_ref_t> roundTangentPorts = cut.tangentPorts;
         for (const LoopCut &prior : priors) {
             roundTangentPorts.insert(prior.tangentPorts.begin(), prior.tangentPorts.end());
         }
         forward.branchHook =
-            forwardBranchHook(draft, forward, function, program, &roundTangentPorts);
+            forwardBranchHook(transaction, forward, function, program, &roundTangentPorts);
         if (!addWithPorts(forward, function->view())) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Forward)
@@ -2656,8 +2660,8 @@ SplitGraph cutLoopGraph(
         const size_t valueCount = sourcePorts.size() / 2;
         for (size_t i = 0; i < valueCount; ++i) {
             Type *type               = sourceValueTypeAt(function->funcType(), i);
-            const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
-            draft.appendNormPort(port);
+            const gc_node_ref_t port = edit.addPortNode(type, edit.allocateRuntimeSlot(type));
+            edit.appendNormPort(port);
             forward.portOf[i] = port;
         }
         // The invariants are computed before the loop, in region 0: they are one value each, not
@@ -2680,7 +2684,7 @@ SplitGraph cutLoopGraph(
         for (size_t k = 0; k < priors.size(); ++k) {
             LoopSubCut::ForwardOut priorOut;
             if (!LoopSubCut::buildForward(
-                    draft,
+                    transaction,
                     forward,
                     built,
                     function,
@@ -2709,7 +2713,7 @@ SplitGraph cutLoopGraph(
         }
         LoopSubCut::ForwardOut mainOut;
         if (!LoopSubCut::buildForward(
-                draft,
+                transaction,
                 forward,
                 built,
                 function,
@@ -2785,7 +2789,7 @@ SplitGraph cutLoopGraph(
             priorTapeValues.end());
         residualMembers.push_back(tapeValue);
         const gc_node_ref_t linValue = buildLinearClosure(
-            draft,
+            transaction,
             program,
             backwardId,
             halves.closure,
@@ -2793,13 +2797,15 @@ SplitGraph cutLoopGraph(
             std::span<const gc_node_ref_t>(residualMembers.data(), residualMembers.size()));
         const std::array<gc_node_ref_t, 2> exitHalves{answered, linValue};
         const gc_node_ref_t out = fillTuple(
-            draft,
+            transaction,
             halves.forward->exitType(),
             std::span<const gc_node_ref_t>(exitHalves.data(), exitHalves.size()));
         // The statements the function's answer waits for (a write of a module variable, a print)
         // are part of what the forward half runs: the answer here is built new, so the statements
         // are copied beside it and the answer is held by a gate that waits for them, as the cut of
-        // a straight-line body keeps its own gate.
+        // a straight-line body keeps its own gate. A gate waits through its sync predecessors
+        // (graph.h, gateWaitsOf); an order predecessor alone is not a wait, and a gate that waits
+        // on nothing is plain forwarding and is not written.
         gc_node_ref_t result = out;
         if (const gc_node_ref_t sourceExit = function->exitNodeRef();
             sourceExit < function->nodeCount() && waitsOnAStatement(*function, sourceExit)) {
@@ -2823,34 +2829,35 @@ SplitGraph cutLoopGraph(
                 stopForward();
                 return built;
             }
-            Type *const answerType = halves.forward->exitType();
-            const gc_node_ref_t gate =
-                draft.addGateNode(answerType, draft.allocateRuntimeSlot(answerType));
-            draft.setNormInputs(gate, std::span<const gc_node_ref_t>(&out, 1));
-            if (!order.empty()) {
-                draft.setOrderInputs(gate, order);
-            }
             if (!sync.empty()) {
-                draft.setSyncInputs(gate, sync);
+                Type *const answerType = halves.forward->exitType();
+                const gc_node_ref_t gate =
+                    edit.addGateNode(answerType, edit.allocateRuntimeSlot(answerType));
+                edit.setNormInputs(gate, std::span<const gc_node_ref_t>(&out, 1));
+                if (!order.empty()) {
+                    edit.setOrderInputs(gate, order);
+                }
+                edit.setSyncInputs(gate, sync);
+                result = gate;
             }
-            result = gate;
         }
-        draft.setExitNode(result);
-        draft.setOutputNode(result);
-        draft.setReturnNode(result, rt::GCReturnKind::Self);
+        edit.setExitNode(result);
+        edit.setOutputNode(result);
+        edit.setReturnNode(result, rt::GCReturnKind::Self);
     }
     {
         // The backward half: the tangents in, the tape out of the closure, and a loop over the
         // tape.
-        auto &draft = group.transaction(backwardId).edit();
-        draft.setFuncType(halves.backward);
-        Half backward(draft, function, program, true, &cut.outside, &residualIndexOf);
+        rt::GraphTransaction &transaction = session.create(backwardId);
+        auto &edit                        = transaction.edit();
+        edit.setFuncType(halves.backward);
+        Half backward(transaction, function, program, true, &cut.outside, &residualIndexOf);
         std::unordered_set<gc_node_ref_t> roundTangentPorts = cut.tangentPorts;
         for (const LoopCut &prior : priors) {
             roundTangentPorts.insert(prior.tangentPorts.begin(), prior.tangentPorts.end());
         }
         backward.branchHook = backwardBranchHook(
-            draft,
+            transaction,
             backward,
             function,
             program,
@@ -2859,9 +2866,9 @@ SplitGraph cutLoopGraph(
                 const auto at = backward.branchEnum.find(join);
                 return at != backward.branchEnum.end() ? at->second : rt::kInvalidNodeRef;
             });
-        addResidualCaptures(draft, cuts, backward);
+        addResidualCaptures(transaction, cuts, backward);
         // The half's closure ports are complete now: the ports are the closure it carries
-        // (`GraphDraft::closureType`), the same list and the same order the value the operator
+        // (the closure its ports state), the same list and the same order the value the operator
         // makes for the half has.
         // Which parameters take a port is read from the half's own type, as in every other cut
         // (`portParametersOf`): a `()` slot is an answer this half gives, a discrete slot is an
@@ -2869,8 +2876,8 @@ SplitGraph cutLoopGraph(
         for (size_t parameter : portParametersOf(halves.backward)) {
             const size_t i           = sourcePorts.size() / 2 + parameter;
             Type *type               = function->funcType()->normTypeAt(i);
-            const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
-            draft.appendNormPort(port);
+            const gc_node_ref_t port = edit.addPortNode(type, edit.allocateRuntimeSlot(type));
+            edit.appendNormPort(port);
             backward.portOf[i] = port;
         }
         for (const Residual &one : cut.outside) {
@@ -2913,7 +2920,7 @@ SplitGraph cutLoopGraph(
             }
             LoopSubCut::BackwardOut priorOut;
             if (!LoopSubCut::buildBackward(
-                    draft,
+                    transaction,
                     backward,
                     built,
                     function,
@@ -2930,7 +2937,7 @@ SplitGraph cutLoopGraph(
                 continue;
             }
             const std::vector<gc_node_ref_t> tangentValues =
-                LoopSubCut::tangentValues(draft, function, priors[k], priorOut.loop);
+                LoopSubCut::tangentValues(transaction, function, priors[k], priorOut.loop);
             for (const LoopProjection &one : priors[k].projections) {
                 if (!one.tangent) {
                     continue;
@@ -2959,7 +2966,7 @@ SplitGraph cutLoopGraph(
         const size_t tangentCount              = cut.paired.size();
         LoopSubCut::BackwardOut mainOut;
         if (!LoopSubCut::buildBackward(
-                draft,
+                transaction,
                 backward,
                 built,
                 function,
@@ -2980,7 +2987,7 @@ SplitGraph cutLoopGraph(
         if (cut.exitTangentRoot != rt::kInvalidNodeRef) {
             if (backwardLoop != rt::kInvalidNodeRef) {
                 const std::vector<gc_node_ref_t> tangentValues =
-                    LoopSubCut::tangentValues(draft, function, cut, backwardLoop);
+                    LoopSubCut::tangentValues(transaction, function, cut, backwardLoop);
                 for (const LoopProjection &one : cut.projections) {
                     if (!one.tangent) {
                         continue;
@@ -3004,13 +3011,13 @@ SplitGraph cutLoopGraph(
             stopBackward();
             return built;
         }
-        draft.setExitNode(answered);
-        draft.setOutputNode(answered);
-        draft.setReturnNode(answered, rt::GCReturnKind::Self);
+        edit.setExitNode(answered);
+        edit.setOutputNode(answered);
+        edit.setReturnNode(answered, rt::GCReturnKind::Self);
     }
-    group.encode();
-    const auto *forwardMade  = group.encoded(forwardId);
-    const auto *backwardMade = group.encoded(backwardId);
+    session.commit();
+    const auto *forwardMade  = session.graph(forwardId);
+    const auto *backwardMade = session.graph(backwardId);
     built.residuals          = cuts.size();
     // `invariants` counts what the forward half takes *before* the loop -- the reading this cell
     // has always printed -- and `after` what it takes from the loop's result, printed only when
@@ -3034,7 +3041,7 @@ SplitGraph cutLoopGraph(
     }
     os << " kind=" << camel::core::loopKindName(cut.body.kind) << " states=" << stateCount
        << " tangents=" << tangentCount << '\n';
-    built.program  = rt::ProgramHold(*context, group.program());
+    built.program  = rt::ProgramHold(*context, session.program());
     built.forward  = const_cast<rt::GCGraph *>(forwardMade);
     built.backward = const_cast<rt::GCGraph *>(backwardMade);
     return built;

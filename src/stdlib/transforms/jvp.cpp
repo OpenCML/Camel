@@ -48,6 +48,7 @@
 #include "camel/core/type/resolver.h"
 
 #include "camel/runtime/draft.h"
+#include "camel/runtime/draft_clone.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph_txn.h"
@@ -1314,7 +1315,8 @@ bool liftDeclaredReverse(
     }
     FunctionType *signature  = liftSignature(function.funcType());
     const LiftedShape answer = liftedShapeOf(function.funcType()->exitType());
-    auto &draft              = state.group.transaction(member).edit();
+    rt::GraphTransaction &transaction = state.group.transaction(member);
+    auto &draft                       = transaction.edit();
     draft.setFuncType(signature);
     std::vector<gc_node_ref_t> ports;
     for (size_t i = 0; i < signature->normTypesCount(); ++i) {
@@ -1335,7 +1337,7 @@ bool liftDeclaredReverse(
     draft.setNormInputs(direction, ports);
     draft.addDependency(*stub);
     const std::array<gc_node_ref_t, 2> halves{value, direction};
-    const gc_node_ref_t pair = fillTuple(draft, answer.type, halves);
+    const gc_node_ref_t pair = fillTuple(transaction, answer.type, halves);
     draft.setExitNode(pair);
     draft.setOutputNode(pair);
     draft.setReturnNode(pair, rt::GCReturnKind::Self);
@@ -7447,14 +7449,11 @@ std::optional<bool> JvpLift::liftOper(
                             }
                             return false;
                         }
-                        rt::ProgramHold forwardProgram = stageSplitPullback(*context, split);
-                        if (!forwardProgram) {
+                        StagedSplit staged = stageSplitPullback(*context, split);
+                        if (!staged.program) {
                             return false;
                         }
-                        rt::GCGraph *forward = forwardProgram->graph(split.forward->id());
-                        if (forward == nullptr) {
-                            forward = split.forward;
-                        }
+                        rt::GCGraph *forward = staged.forward;
                         if (forward == nullptr ||
                             forward->view().ports(camel::graph::PortGroup::Capture).size() !=
                                 forwardCaptures) {
@@ -7470,7 +7469,7 @@ std::optional<bool> JvpLift::liftOper(
                             forward,
                             forwardClosure,
                             mm::autoSpace(),
-                            forwardProgram->enclosingTable(forward));
+                            staged.program->enclosingTable(forward));
                         // The caller's lifted binding closes the forward over the captures **and
                         // their directions** (`liftedCaptureLayoutOf`), so the forward is lifted
                         // with its captures moving whenever the closure this cut's forward
@@ -7503,7 +7502,7 @@ std::optional<bool> JvpLift::liftOper(
                         for (const rt::ProgramHold &nested : split.nestedPrograms) {
                             group.adopt(*nested);
                         }
-                        group.adopt(*forwardProgram);
+                        group.adopt(*staged.program);
                         group.adopt(*liftedForward.program);
                         // A lift of a closure with moving captures answers a layer whose exit calls
                         // the lifted member through a bind of the captures and their directions.
@@ -8984,9 +8983,10 @@ bool JvpLift::run() {
                 capturePortOf[original] = port;
             }
             // The captures keep the names the source graph gave them: the closure ports are the
-            // capture table a later split copies (`half.draft.setCaptureNames(source's)`) and a
-            // refusal on a capture reads (`guard_capture_closure`: `g`). A lift that dropped the
-            // names left the next lift able to say only `#0` for the capture it refused.
+            // capture table a later split copies
+            // (`half.transaction.edit().setCaptureNames(source's)`) and a refusal on a capture
+            // reads (`guard_capture_closure`: `g`). A lift that dropped the names left the next
+            // lift able to say only `#0` for the capture it refused.
             if (!captures.empty() && originalWith.size() <= withCount &&
                 function.captureNames().size() <= captures.size()) {
                 transaction.edit().setCaptureNames(function.captureNames());
@@ -10317,6 +10317,17 @@ bool liftGraph(
             owner != nullptr) {
             ownProgram = owner;
         }
+    }
+    // The graph being lifted is a code its value names the program of (`ownProgram`); the lift
+    // reads the code's references in that program, so the lift's own program takes what that
+    // program made. A lift names its primal only by id (`addLineageRef(source)`), and the primal --
+    // a staged forward's transpose, a rule instance, a function value the stage made -- is a graph
+    // of that program: without the take the lifted member would be a graph whose primal its
+    // program does not hold, and the cut that reads the lifted member would read a function value
+    // whose closure it cannot follow. Only a program other than the lift's own has anything to
+    // add; the take is by identity, so the nested lifts of one code add it once.
+    if (ownProgram != state.program()) {
+        state.group.adopt(*ownProgram);
     }
     // A closure the lift is made over with flattened captures (`FlattenedClosure`) is lifted as its
     // code stands: a rewrite of the body (an inlined answer, a loop form) changes which ports the
