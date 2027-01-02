@@ -1603,3 +1603,7 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 - **1500 修法（决策者）**：① `factsCheckProgram`（线程局部记当前程序）**不补判断、去掉**——程序由调用者传入、或从事实库所属 Context 取；**不加存活检查**；② `apply<r>(n)` 一次规则不生效：查它取的**草稿版本**（节点认块内草稿、记录按已提交图取会不匹配）。**两个根因各一笔**，修后重跑（107 点名 + `-Changed` NEW 0 + C 窗）再交；1505/1535 排其后（1505 归 pack-params，1500 落点后先做）。
 - **1527**（jvp 拒绝丢失，挡 Transformer 示例、不碰规则引擎）：**不等 1500，改由最先空下来的车道做**——候选 tools-cleanup（1513 交回后）、fact-query（1498 交回后），以绑定为准；卡面：`c3 train.stops_at_the_wall` 记 `READING_REFUSAL jvp tensor:take` 后 gotovm.cpp:1560 空被调 SIGABRT，查拒绝在哪层丢，在产生处停下/诊断+非零退出/四后端同停，不碰 VM 判空。
 - **1531 第二问准**：写后是新节点、读它自己的记录、不违规则；**"走通用路会崩"另开卡 `C-1216-1544`**（数组/结构体在函数内写后读走通用拷贝 → `PassInternalError: Runtime indirect call norm-arity mismatch`，caller 2 args/target 1 port；最小例、修或按名拒；与 1531 写后记录分开），grad-slow 队尾（1538 后）。
+
+## 2027-01-02T15:40+08:00 D-0102-176：1527 与 1544 的车道归属
+- **1527**（jvp 拒绝丢失，挡 Transformer 示例）→ **tools-cleanup**（1513 交回后立即绑）；**1544**（jvp 写后读通用路 `norm-arity mismatch` 崩）暂留队尾、给下一个空出车道（原定 grad-slow 队尾已撤）。
+- **1540/1542/1543** 归另一条空出车道（先空先接；graph-fuse 若未接 1537+1539 则接这三件，1542 先）。
