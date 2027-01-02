@@ -232,36 +232,9 @@ do = "1465 余：落点后 CI win-x64 退出崩溃数修前/修后；余下红�
 done = "CI 数报出（修前/修后）；余下红有卡或点名；435 数归档；读数留证。"
 
 [[card]]
-id = "C-1216-1557"
-do = "850-execution 8 笔引入 3 新红：value.non_tail_deep.jit、framed.loops.regions.compiled.inline、loops.nested_branch_tail_capture.jit（443 表无、非信号、d395/9e8025 都红）；逐条定位/修/证伪；若与 1558 同根，写同根并随 1558 收。"
-done = "三条逐条修好或证伪；四后端定向；-Changed NEW 0 对 443；R29/30、guards/AST/traces、树净/底尖/merge-tree。"
-after = ["C-1216-850"]
-
-[[card]]
-id = "C-1216-1558"
-do = "850 引入 UAF：runFaultBoundaryNested 持 rowSitesAtPc span，callElement 间 compileLate 追加 ownRowSites_ 扩容→悬垂；ASAN 3/3；两例时红时绿；gotovm 同路径与 across-call 持有点全查；修：按值快照/稳定存储。"
-done = "ASAN 干净构建同例不报；两时红时绿例各 6/6 绿；四后端；含 850 栈复测；-Changed NEW 0 对 443；R29/30、guards/AST/traces、树净/底尖/merge-tree。"
-after = ["C-1216-850"]
-
-[[card]]
-id = "C-1216-1562"
-do = "`compile.diag_catalog` 慢层两红 `catalog.coverage_zero`/`pinned_coverage`（12-31/01-01 daily-all 表、base 继承、无卡）：查清 6 个 SemanticDiag 无测试名、`RuntimeDiag::IOError` 渲染类、392/404 断言等缺项；补齐或收口。"
-done = "两例慢层转绿或明确归并；diag_catalog 点慢层绿；`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"
-
-[[card]]
 id = "C-1216-1564"
 do = "1519 的 `fold_keeps_recursion_arm_effect.opt.prl` 打印次序互换（非抖动）：优化后图缺 `twice 1→visit 2` 先后边，两条打印链只由 total 汇聚；主线 61a/443/445/447 同有；断在第二次递归内联（budget 160）——inline splice 或 fold pruneBranch 丢边；定位哪遍/提交并修。"
 done = "缺边补回（`n9 twice 1→n3 visit 2`）；四后端该例多次稳过；effects_kept 点名+`-Changed` NEW 0+guards/AST/traces+R29/30+树净/merge-tree。"
-
-[[card]]
-id = "C-1216-1567"
-do = "daily-all 01-02（8e91 慢表）新慢红：compile.type_text/type_text.roundtrip exit 1（expected exit 0；01-01 表无）。先在届时尖慢层点名重跑验是否仍红；仍红→定位修或按规格改期望单列（R29）；转绿→关并记读数。"
-done = "仍红→根因+修好（或按规格改期望单列，R29）；转绿→读数+关闭理由。"
-
-[[card]]
-id = "C-1216-1569"
-do = "daily-all 01-02（8e91 慢表）新慢红：examples/examples.functions.closures.fvm exit 1（expected exit 0；01-01 表无）。届时尖慢层点名重跑验是否仍红；仍红→定位修或按规格改期望单列（R29）；转绿→关并记读数。"
-done = "仍红→根因+修好（或按规格改期望单列，R29）；转绿→读数+关闭理由。"
 
 [[card]]
 id = "C-1216-1576"

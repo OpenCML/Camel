@@ -41,11 +41,6 @@ done = "R2 各代表与 44 条在尖上 --gc kind=count 转绿；-Changed -Chang
 after = ["C-1216-768", "C-1216-850"]
 
 [[card]]
-id = "C-1216-850"
-do = "850 A：① plan-slots 扩到普通值：沿每路（臂/轮次/出口/故障路），读槽前必写过、计数值读时未归还、形参/捕获/聚合/循环状态/收集输出各一行；扩现有那趟、不另立脚本；② 报 图数×缺行/重行 分类表、按类修重扫；p91 收集输出空算一类；③ 708 退旧路 641 同位置两 scope 行→发射按每行作用域；④ 扫 0 再 -Changed(432)；⑤ 再换底。"
-done = "扫到 0（分类表逐类清）；708 退旧路降到几十；-Changed NEW 0 且无 signal；四后端/点名；R29/30；guards/AST/traces；树净/底尖/merge-tree。"
-
-[[card]]
 id = "C-1216-518"
 do = "旧回收器退场到默认 Count，两笔依次：①删 MarkSweep ③默认改计数（②值空间换分级分配已拆出：C-1216-1105/1106，D-1229-48，772 根因与判据见 history）。"
 done = "两笔依次；MarkSweep/collectorMode/--gc-mode 在 src/test/tools 为 0；默认即 Count；③前先达：N=1000/2000/4000 线性、budget_bound 两例时限内同默认；ref.* 6 条期望改；default NEW0；规则29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"

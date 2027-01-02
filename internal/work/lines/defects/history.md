@@ -1758,3 +1758,17 @@ ested.plan.toml 的 guard_grad_helper/guard_branch_arms/guard_tuple_member 三�
 ## 2027-01-02T21:15+08:00 1567 交回（`4ccef98b40`，基 `27cc723e2b`，入 52）；1565 21:03 已抬高 → 跳起点 (12-16 20:12,21:03]
 - **1567**（reds-448；`lane/C-1216-1567-type-text`）：首红复现 `type_text.roundtrip` FAIL（expected exit 0, got exit 1；`163 spellings, 163 that do not round-trip`；每条首趟 `SemanticDiag::SpellingNotDeclared` 锚 main 31:1/32:3）；根因 **1375 的 10.4 规则**（读拼写 `graph.name` 的声明须在子句写 `spelling`）——`test/cases/compile/type_text/roundtrip.mjs` 生成的 `graphNamed` 与 `main` 两处都没写；探针两处都写即过。修：生成器两处声明 `spelling` + 3 行说明（1 文件 +5/−2；判据/断言未动仍 163 往返；R29 规格既有、旧写法本不合规；R30 src 0 行）；慢层点名 `[SUMMARY] total: 1, pass: 1` PASS 27.13 s（run `20270102_211225_28360_3m01`、树 `4ccef98b40`）；`--range` 1 文件/2 注释/1 提交信息无 trace；**等 52 落点 rebase → 点名+`-Changed`（预计 1 计划/1 例）→ 交回**。已入 52 名单（seat-1）。
 - **1565**（pack-params）：12-16 21:03（`c874780d0b5`）probe-e5 三趟同崩（与 22:13 同窗）；改"崩免疫"单层 hoisted 探针 L'（全同 load=100/100）：12-15 2.63、12-16 10:26 3.29、**20:12 2.68（1.00）**、**21:03 4.13（1.54×）**、22:13 5.30（1.98×）、12-17 06:58 4.94（1.85×）、tip 6.24（2.33×）→ **21:03 已抬高**；口径：L' 只反映部分（20:12→06:58 只 1.85×，probe-e5 的 L 1.13→4.75≈4.2×，大头在嵌套内层每轮/每步进入路径）。**跳起点 (12-16 20:12, 12-16 21:03]**；窗内 first-parent：20:15 `ffda1f1a8ba`（generated 3 文档/coverage 表、无 src）、**21:02 `8c4ef561749` loop-stream-delivery-while-only**（builder_control.cpp、storage_reuse.{h,cpp}、opt.cml/analysis.cml/stream.cml、examples/tests）、21:03 三笔（module-cache-load/rule-engine-b-facts/format-tag-roundtrip）。正建 21:02：也崩且 L'≈4 → 引入合并=21:02；不崩且 L'≈2.7 → 切 21:03 三笔；候选在 06:58 用 probe-e5 复核贡献。崩触发补：`slice(x,0,k,k+1)`、循环体内用循环变量取行（`take(x,[k])`、`x[k..k+1]`、`let r=slice(...)`）、嵌套 `(loop…)->last` 也崩，单层 hoisted 正常；与 21:02 while-stream 交付改造同窗、12-17 06:58 已好；**崩只一句带过、不再追**（D-0102-203）。
+
+## 2027-01-02T21:28+08:00 关卡 C-1216-1569（26a9ff0301）：落批 52（26a9ff0301；枝 827ea6c007 入 p2）；闭卡。
+
+## 2027-01-02T21:28+08:00 关卡 C-1216-1562（26a9ff0301）：落 52（26a9ff0301；枝 37d2432705）；诊断规则包拒绝例+目录 10 文件 +95/−4；1515 判定规则已落 fsh-dev。
+
+## 2027-01-02T21:28+08:00 关卡 C-1216-1567（26a9ff0301）：落 52（26a9ff0301；枝 386a08eba6）；type_text.roundtrip 修好（生成器两处 spelling）；慢层 1/1 27.13 s、-Changed 2 计划 9 例绿 NEW 0。
+
+## 2027-01-02T21:28+08:00 关卡 C-1216-1557（26a9ff0301）：修随 850-exec-d 落 52（26a9ff0301）；3 红已修/证伪；旧枝 102e636802 已被 850-exec-d 含（cherry 全 =），存档。
+
+## 2027-01-02T21:28+08:00 关卡 C-1216-1558（26a9ff0301）：修随 850-exec-d 落 52（26a9ff0301）；span 悬垂改按值快照、ASAN 干净 3/3；旧枝 6897bdb461 已含，存档。
+
+## 2027-01-02T21:28+08:00 批 52 落 `26a9ff0301`：1569/1562/1567/1557/1558 关；1567 读数（慢层 1/1、-Changed 2 计划 9 例绿）
+- **1569** 枝 `827ea6c007`（修 `4dc8d76c5c` + AST）→ 合 `d8568c3ecbbb`，落 52；**1562** 枝 `37d2432705`（10 文件 +95/−4，`err_rule_pack_type_not_parameter`、plan、docs/diagnostics、examples.tsv +12）→ `755ca8969012`；**1567** 枝 `386a08eba6`（`roundtrip.mjs` 两处声明 `spelling`，1 文件 +5/−2）→ `b76e5f22a092`。**1567 读数**：慢层点名 `type_text.roundtrip` PASS 27.13 s（1/1、reds 0；run `20270102_211225_28360_3m01`、树 `4ccef98b40`）；`-Changed -Backends all -Check all`（树 `386a08eba6`、基 `0079a049ba`；选 2 计划 `compile.type_text`+`parse.frontend`、快层 9 例全绿、`[NEW] 0`、checks 27 run/0 failed/3 report-only red；run `20270102_211646_35576_iqkf`；provenance 带 slot 恢复噪声注记——别的 run 留的 6 个未提交改动被丢弃，不影响读数）；AST/guards/traces 见 `D:\Temp\518\1567-changed.log`。
+- **1557/1558**：修已含在 850-exec-d（`cc29851250c2`）内，两旧枝（`102e636802`、`6897bdb461`）cherry 全 `-`、被取代→存档；1557 三红（value.non_tail_deep.jit 等）与 1558 UAF（rowSitesAtPc span 悬垂→按值快照）随 850 落 52 一起关。**闭卡 commit = `26a9ff0301`**。
