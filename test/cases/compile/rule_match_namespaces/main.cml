@@ -1,0 +1,26 @@
+/**
+ * Two namespaces of one module declare a rule named `r` with their own parameters: the
+ * `Match<a::r>` record reads `a`'s declaration (`x`, `step`), not the later `b::r` (`x`, `by`),
+ * and `Match<b::r>` reads `b`'s. Each redex is rewritten by its own namespace's rule, so the
+ * program prints 107 and 207 on every back end.
+ */
+
+import { Graph, Node } from graph
+import { rewrite } from rewrite
+
+namespace a {
+    export rule r(x: int, const step: int) { x + step => x + 100 }
+    export func redex(x: int) => int { return x + 10 }
+}
+
+namespace b {
+    export rule r(x: int, const by: int) { x * by => x + 200 }
+    export func redex(x: int) => int { return x * 2 }
+}
+
+func main() sync {
+    let ra = a::redex->rewrite<[a::r], score: func (m: Match<a::r>) => int { return m.step }> !! a::redex
+    let rb = b::redex->rewrite<[b::r], score: func (m: Match<b::r>) => int { return m.by }> !! b::redex
+    println(ra(7))
+    println(rb(7))
+}

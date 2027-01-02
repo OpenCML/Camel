@@ -2273,6 +2273,8 @@ cad029ab06f72d6e ok test/cases/compile/return_type/accepted.cml
 323a42bf4edb546a ok test/cases/compile/return_type/nested_return.cml
 1cf31a310df8c93c ok test/cases/compile/return_type/string_as_int.cml
 96b8c6f6ffe53c22 ok test/cases/compile/return_type/tensor_shape.cml
+24267f321c6abdf5 ok test/cases/compile/rule_match_namespaces/ambiguous.cml
+03bf935ffe78e706 ok test/cases/compile/rule_match_namespaces/main.cml
 12221593fa464848 ok test/cases/compile/rulesets/declared_rules_are_indexed_plain.cml
 6782c032d95ef726 ok test/cases/compile/rulesets/exported_group_name_is_callable.cml
 925253c9e6503aa2 ok test/cases/compile/rulesets/jvp_lift.cml
@@ -2873,6 +2875,7 @@ c3646566b623d0df ok test/cases/compile/transforms/grad_struct_all_discrete_libra
 e10dcd1660b7723d ok test/cases/compile/transforms/gradient_of_array_pow_through_the_library.cml
 9b336b94c1f97a38 ok test/cases/compile/transforms/idx_take_forward_both_legs.cml
 ce30dc5b0fc0c929 ok test/cases/compile/transforms/jvp_a_value_is_not_a_structural_zero.cml
+e164ca396671b073 ok test/cases/compile/transforms/jvp_array_dynamic_write_function_member.cml
 dcc445ad6714dfe7 ok test/cases/compile/transforms/jvp_array_write_function_member.cml
 67212b454045a35f ok test/cases/compile/transforms/jvp_branch.cml
 fdc40878f1aeafe2 ok test/cases/compile/transforms/jvp_branch_arm_calls_a_value.cml
@@ -2911,6 +2914,7 @@ e36962193bb3a498 ok test/cases/compile/transforms/jvp_parameter_is_a_function.cm
 b52496273b2debf7 ok test/cases/compile/transforms/jvp_returns_a_closure.cml
 ae565c7b50f651f5 ok test/cases/compile/transforms/jvp_rule_at_the_operand_type.cml
 0a08e4fd3b5a56c6 ok test/cases/compile/transforms/jvp_struct_field_write_function_member.cml
+086d66095d90055a ok test/cases/compile/transforms/jvp_struct_field_write_function_member_from_call.cml
 68273407703307d0 ok test/cases/compile/transforms/jvp_structural_zero_at_the_half_widths.cml
 fdfc173aa428881a ok test/cases/compile/transforms/jvp_structural_zero_at_the_wide_widths.cml
 3463f2c835f19daa ok test/cases/compile/transforms/jvp_through_while_stream.cml
@@ -5252,6 +5256,7 @@ f4d3f928fef5d9db no test/cases/modules/rules/err_rule_in_body.cml
 0d78ae2db29e6b61 ok test/cases/modules/rules/err_rule_maker_lhs.cml
 24f46b09374c4060 ok test/cases/modules/rules/err_rule_match_body_region_missing.cml
 4ccc8202bd087277 ok test/cases/modules/rules/err_rule_pack_commutative_call.cml
+b88e208472d45655 ok test/cases/modules/rules/err_rule_pack_commutative_second.cml
 c083b1470a635a28 no test/cases/modules/rules/err_rule_pack_const.cml
 d051f4247b51fd74 no test/cases/modules/rules/err_rule_pack_function_two.cml
 de39e91aece75dcb no test/cases/modules/rules/err_rule_pack_two.cml
@@ -5354,6 +5359,7 @@ f0adeb791bfa2ac9 ok test/cases/modules/rules/rule_left_side_top_level_value.cml
 8718f2b2b3485500 ok test/cases/modules/rules/rule_pack_nested_call_target.cml
 ef0db30f9c654c56 ok test/cases/modules/rules/rule_pack_root_call_law.cml
 8fe7267554a40c59 ok test/cases/modules/rules/rule_pack_root_call_target.cml
+ca71706b8f0eae32 ok test/cases/modules/rules/rule_pack_two_places.cml
 862c932f9490a84d ok test/cases/modules/rules/rule_rhs_closure.cml
 21d27df4cca9499a ok test/cases/modules/rules/rule_rhs_fail.cml
 b0cd0a3cfad4810b ok test/cases/modules/rules/rule_rhs_static_access.cml

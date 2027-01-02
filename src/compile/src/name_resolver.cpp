@@ -689,56 +689,60 @@ using camel::compile::RuleMatchShape;
 
 namespace {
 
-const RuleMatchShape *
+const RuleMatchLookup
 ruleShapeInModule(const camel::core::module::Module &module, const std::string &name) {
     if (name.empty() || module.context() == nullptr) {
-        return nullptr;
+        return {};
     }
     const std::string identity = module.context()->moduleIdentity(module);
-    return camel::compile::ruleMatchTableOf(*module.context()).find(identity, name);
+    return camel::compile::ruleMatchTableOf(*module.context()).lookup(identity, name);
 }
 
 /// The shape of `name` in the module `name` imports: the name's binding decides the module it
 /// stands for and the name the rule carries there (a prefix import answers `lib::rule`, a named
 /// import the name it binds). No import answering `name` means no rule outside the module.
-const RuleMatchShape *
+const RuleMatchLookup
 importedRuleShape(const camel::core::module::Module &module, const std::string &name) {
     if (name.empty()) {
-        return nullptr;
+        return {};
     }
     const auto source = module.importedSource(Reference(name));
     if (!source.has_value() || source->first == nullptr) {
-        return nullptr;
+        return {};
     }
-    const RuleMatchShape *shape = ruleShapeInModule(*source->first, source->second.toString());
-    if (shape != nullptr) {
-        return shape;
+    RuleMatchLookup found = ruleShapeInModule(*source->first, source->second.toString());
+    if (found.shape != nullptr || found.ambiguous()) {
+        return found;
     }
     return ruleShapeInModule(*source->first, source->second.ident());
 }
 
 } // namespace
 
-const RuleMatchShape *
+RuleMatchLookup
 ruleShapeInScope(const camel::core::module::Module &module, const std::string &written) {
     if (written.empty()) {
-        return nullptr;
+        return {};
     }
-    // The module's own rules first, then the rules its imports bind the name to.
-    if (const RuleMatchShape *shape = ruleShapeInModule(module, written)) {
+    // The module's own rules first, then the rules its imports bind the name to. A name two rules
+    // share stops the walk where it is read: the rules it names are the answer, not a fall-through.
+    if (RuleMatchLookup shape = ruleShapeInModule(module, written);
+        shape.shape != nullptr || shape.ambiguous()) {
         return shape;
     }
-    if (const RuleMatchShape *shape = importedRuleShape(module, written)) {
+    if (RuleMatchLookup shape = importedRuleShape(module, written);
+        shape.shape != nullptr || shape.ambiguous()) {
         return shape;
     }
     // A name written with a path no import of the module answers stands for the rule its last part
     // names in the module's scope, as the table answered such a name before the module was asked.
     const size_t split = written.rfind("::");
     if (split == std::string::npos) {
-        return nullptr;
+        return {};
     }
     const std::string shortName = written.substr(split + 2);
-    if (const RuleMatchShape *shape = ruleShapeInModule(module, shortName)) {
+    if (RuleMatchLookup shape = ruleShapeInModule(module, shortName);
+        shape.shape != nullptr || shape.ambiguous()) {
         return shape;
     }
     return importedRuleShape(module, shortName);

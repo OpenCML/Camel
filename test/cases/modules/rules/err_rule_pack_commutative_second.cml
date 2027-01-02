@@ -1,0 +1,10 @@
+/**
+ * A left side that writes its pack at two places (`graph.cn.md` 3.1): `g(...xs)` is where the run
+ * is matched, and the second place `__mul__(1, ...xs)` is a commutative operator's call. Every
+ * place the spread is written is asked, so the second is refused where the rule is written
+ * (`RulePackOnCommutativeOperator`).
+ */
+
+rule two_places::<...P>(...xs: ...P, g: (...P) => int) {
+    g(...xs) + __mul__(1, ...xs) => 0
+}
