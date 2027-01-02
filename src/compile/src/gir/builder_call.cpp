@@ -985,7 +985,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     if (argumentSignature != nullptr && expectedResult != nullptr &&
         expectedResult->code() != TypeCode::Void && argumentSignature->hasExitType() &&
         containsTypeVar(argumentSignature)) {
-        unifyTypeVars(argumentSignature->exitType(), expectedResult, positionBindings);
+        unifyTypeVarsWithPosition(argumentSignature->exitType(), expectedResult, positionBindings);
     }
     const auto parameterInPosition = [&](Type *parameter) -> Type * {
         if (parameter == nullptr || positionBindings.empty()) {

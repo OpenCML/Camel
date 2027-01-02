@@ -313,6 +313,16 @@ bool bindTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings);
  */
 bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings);
 
+/**
+ * The same, where `actual` is the type of a position the call stands in rather than the type of
+ * an argument: a requirement, not a value. It fills a variable nothing has solved and leaves a
+ * solution the arguments gave as it stands -- an open position takes the value the arguments gave
+ * (a value that writes a clause fits a position that writes none), so a position does not weaken
+ * the clause an instance derived from its argument. A position that writes a clause is held to
+ * the result by the check at that position.
+ */
+bool unifyTypeVarsWithPosition(Type *pattern, Type *actual, type_bindings_t &bindings);
+
 /// The names of all variables in `type`, binding or not, appended to `names` without
 /// duplicates.
 void collectTypeVars(Type *type, std::vector<std::string> &names);

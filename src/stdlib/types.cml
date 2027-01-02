@@ -209,9 +209,13 @@ export type Tangent<T>
 /// included. `lin` is therefore a function of the tangents alone, and its transpose is this: one
 /// parameter, the cotangent of the result, and one answer member per parameter of `f`. The `with`
 /// values are written once, at the call that supplies them to `vjp`, and are captured there.
-/// @example is_same::<Pullback<(x: float) => float>, (ct: float) => (float,)>()    // true
-/// @example is_same::<Pullback<<w: float> (x: float) => float>, (ct: float) => (float,)>()    // true
-export type Pullback<F> = (ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>)
+///
+/// The clause is `pure`: the pullback runs the reverse half of `f` only -- over the residuals it
+/// was closed over -- and does not run `f`'s effects again (`docs/reference/evaluation.cn.md`
+/// 6.6). A pullback is never the place a call's resources are, so its type names none.
+/// @example is_same::<Pullback<(x: float) => float>, (ct: float) => (float,) pure>()    // true
+/// @example is_same::<Pullback<<w: float> (x: float) => float>, (ct: float) => (float,) pure>()    // true
+export type Pullback<F> = (ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>) pure
 
 /// The derivative of a function, as a type of its own: the parameters the function takes, and the
 /// cotangent of the one that is differentiated. `grad` differentiates the first `with` parameter
@@ -255,7 +259,8 @@ export type Pullback<F> = (ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>
 /// @example is_same::<Gradient<<w: f32[2]> (x: float) => float>, <w: f32[2]> (x: float) => f32[2]>()    // true
 /// @example is_same::<Gradient<<w: f32[2]> (x: float) => float>, <w: f32[2]> (x: float) => float>()    // false
 /// @example is_same::<Gradient<<w: f32[2], y: f32[1]> (x: float) => float>, <w: f32[2], y: f32[1]> (x: float) => f32[2]>()    // true
-export type Gradient<F> = <...WithOf<F>>(...ParamsOf<F>) => Tangent<FirstOf<WithOf<F>>>
+/// @example is_same::<Gradient<<w: f32[2]> (x: float) => float pure>, <w: f32[2]> (x: float) => f32[2] pure>()    // true
+export type Gradient<F> = <...WithOf<F>>(...ParamsOf<F>) => Tangent<FirstOf<WithOf<F>>> uses F
 
 /// The value and the gradient together, in the order the engine's `with_grad` answers
 /// (`autodiff/signatures/autodiff.cml`) and JAX's `value_and_grad` does: `(value, gradient)`. The
@@ -264,7 +269,8 @@ export type Gradient<F> = <...WithOf<F>>(...ParamsOf<F>) => Tangent<FirstOf<With
 /// written: the engine's resolver computes the same shape, and the library's `with_grad` and
 /// `has_aux` name it here.
 /// @example is_same::<ValueAndGradient<<w: f32[2]> (x: float) => float>, <w: f32[2]> (x: float) => (float, f32[2])>()    // true
-export type ValueAndGradient<F> = <...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Tangent<FirstOf<WithOf<F>>>)
+/// @example is_same::<ValueAndGradient<<w: f32[2]> (x: float) => float uses var console>, <w: f32[2]> (x: float) => (float, f32[2]) uses var console>()    // true
+export type ValueAndGradient<F> = <...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Tangent<FirstOf<WithOf<F>>>) uses F
 
 /// The value, the auxiliary value and the gradient of a function whose result is `(value, aux)`:
 /// `((value, aux), gradient)`, JAX's `value_and_grad(f, has_aux=True)` -- the shape of
@@ -280,7 +286,7 @@ export type AuxOf<T>
 /// `(gradient, aux)`, JAX's `grad(f, has_aux=True)` -- the shape of `Gradient<F>` with the auxiliary
 /// value handed back beside it.
 /// @example is_same::<GradientAndAux<<w: float> (x: float) => (float, int)>, <w: float> (x: float) => (float, int)>()    // true
-export type GradientAndAux<F> = <...WithOf<F>>(...ParamsOf<F>) => (Tangent<FirstOf<WithOf<F>>>, AuxOf<ResultOf<F>>)
+export type GradientAndAux<F> = <...WithOf<F>>(...ParamsOf<F>) => (Tangent<FirstOf<WithOf<F>>>, AuxOf<ResultOf<F>>) uses F
 
 /// The turn of a forward transform into a reverse one, as a function's own type: `vjp(f)` is a
 /// function of `f`'s parameters that answers the value and the pullback, and it takes `f`'s `with`
@@ -288,7 +294,8 @@ export type GradientAndAux<F> = <...WithOf<F>>(...ParamsOf<F>) => (Tangent<First
 /// ordinary parameters only, and a `with` value is handed on unchanged, as a constant, its tangent
 /// the zero of its type. So this is `Jvp<F>`'s shape -- the same `with` list, then the parameters.
 /// @example is_same::<Vjp<(x: float) => float>, <...WithOf<(x: float) => float>> (x: float) => (float, Pullback<(x: float) => float>)>()    // true
-export type Vjp<F> = <...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Pullback<F>)
+/// @example is_same::<Vjp<(x: float) => float uses var console>, <...WithOf<(x: float) => float uses var console>> (x: float) => (float, Pullback<(x: float) => float uses var console>) uses var console>()    // true
+export type Vjp<F> = <...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Pullback<F>) uses F
 
 /// The forward transform's type: the function `jvp(f)` is. It takes `f`'s `with` list, the parameters
 /// of `f` and then their tangents, and answers the pair `(value, tangent)` (`jvp(f)(2.0, 1.0)` is
@@ -302,6 +309,7 @@ export type Vjp<F> = <...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Pullback<F>
 /// same application.
 /// @example-context import { jvp } from transforms
 /// @example is_same::<Jvp<(x: float) => float>, (x: float, d: float) => (float, float)>()    // true
+/// @example is_same::<Jvp<(x: float) => float uses var console>, (x: float, d: float) => (float, float) uses var console>()    // true
 export type Jvp<F, constas m: int = 0>
 
 /// The type of a helper variant a lifted body calls: the helper reads the values of its value-only
@@ -323,6 +331,7 @@ export type JvpTangent<F, T, constas m: int = 0>
 /// Answered by the transforms module, like `Jvp<F>`.
 /// @example-context import { vmap } from transforms
 /// @example is_same::<Vmap<(x: f32) => f32>, (xs: f32[]) => f32[]>()    // true
+/// @example is_same::<Vmap<(x: f32) => f32 pure>, (xs: f32[]) => f32[] pure>()    // true
 /// @example is_same::<Vmap<(x: f32) => (y: f32) => f32>, (xs: f32[]) => (ys: f32[]) => f32[]>()    // true
 export type Vmap<F>
 
@@ -347,8 +356,12 @@ export type Vmap<F>
 /// A parameter whose value a law's right side reads is a residual of `vjp`'s split, not a parameter
 /// of the transposed function: the transposed function is linear in its parameters (design 4.3), and
 /// `transpose` refuses by name (`parameter-value-not-promised`) a function that reads one.
+/// The transposed function runs the same body with the roles of the parameters and the cotangent
+/// swapped, so its clause is the transposed function's own (`uses F`). A pullback is `pure` not
+/// because a transpose is, but because the half it transposes -- the backward half of a split -- is.
 /// @example is_same::<Transpose<(x: float) => float>, (ct: float) => (float,)>()    // true
-export type Transpose<F> = (ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>)
+/// @example is_same::<Transpose<(x: float) => float pure>, (ct: float) => (float,) pure>()    // true
+export type Transpose<F> = (ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>) uses F
 
 /// True when `T` and `U` are the same type. Identity, not shape: two named types with the same
 /// fields are different, `i32` and `int` are different.

@@ -1761,8 +1761,8 @@ Builder::streamResourceSignatureOf(const AST::node_ptr_t &streamTypeAst, const S
     return signature;
 }
 
-sem::ResourceSignature
-Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionType *built) {
+sem::ResourceSignature Builder::resourceSignatureOf(
+    const AST::node_ptr_t &funcTypeAst, const FunctionType *built, bool declaration) {
     sem::ResourceSignature signature;
     const AST::ResourceClauseLoad *clause = nullptr;
     if (funcTypeAst != nullptr && funcTypeAst->size() > 3) {
@@ -1952,6 +1952,33 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
             })) {
             continue;
         }
+        // A type declaration has no parameter names, so its clause may name a type parameter in
+        // scope (`uses F`, docs/reference/evaluation.cn.md 6.6): the clause is the resources of the
+        // function type the parameter stands for, and it is read where the parameter is
+        // substituted (`rebuildFunctionType`). Until then it is an entry of the signature that
+        // promises nothing. `var F` asks to write what the type parameter is not, so it is refused
+        // by the same rule a `var` parameter is. A declaration's own clause keeps naming the
+        // declaration's parameters: it has no type parameters in the type it publishes.
+        if (!declaration && use.resource.plain()) {
+            const auto binding = typeScope_->get(Reference(use.resource.ident()));
+            if (binding.has_value() && *binding != nullptr &&
+                (*binding)->code() == TypeCode::TypeVar) {
+                if (use.write) {
+                    diags_->of(SemanticDiag::FunctionInUsesWritable).at(use.range).commit(written);
+                    throw BuildAbortException();
+                }
+                const bool known = std::any_of(
+                    signature.typeUses.begin(),
+                    signature.typeUses.end(),
+                    [&](const auto &other) { return other.name == written; });
+                if (!known) {
+                    sem::ResourceSignature::TypeUse entry;
+                    entry.name = written;
+                    signature.typeUses.push_back(std::move(entry));
+                }
+                continue;
+            }
+        }
         ambient.clear();
         if (!resolveAmbientResource(module_, use.resource, ambient, active, &failed, funcTypeAst)) {
             diags_->of(SemanticDiag::UnknownResource)
@@ -1997,6 +2024,12 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
         return a.name < b.name;
     });
     signature.ambient = std::move(ambientUses);
+    // `uses [F, G]` and `uses [G, F]` name one clause: the type parameters the clause reads are
+    // held the way the ambient resources are, sorted by name.
+    std::sort(
+        signature.typeUses.begin(),
+        signature.typeUses.end(),
+        [](const auto &a, const auto &b) { return a.name < b.name; });
     // One order for a parameter's resources, the one `uniteReach` sorts by: the number, then
     // the class, then the name. Two entries of one parameter are otherwise printed in the order
     // the clause and the parameter list happened to add them, and the same declaration would

@@ -209,6 +209,17 @@ bool encodeResourceBytes(
             }
         }
     }
+    // The type parameters the clause names (`uses F`): a signature that names none still writes
+    // its empty list, so the record stays one grammar the reader can take apart the same way.
+    if (!appendCount(out, resources.typeUses.size(), detail)) {
+        return false;
+    }
+    for (const auto &use : resources.typeUses) {
+        if (!appendText(out, use.name, detail)) {
+            return false;
+        }
+        appendByte(out, use.failed ? 1 : 0);
+    }
     return true;
 }
 
@@ -354,6 +365,19 @@ bool decodeResourceBytes(
                 break; // rejected above
             }
         }
+    }
+    if (!takeCount(in, count, detail)) {
+        return false;
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        ResourceSignature::TypeUse use;
+        std::uint8_t failed = 0;
+        if (!takeText(in, use.name, detail) || !takeByte(in, failed) || failed > 1) {
+            detail = "a type parameter use is not one this encoding writes";
+            return false;
+        }
+        use.failed = failed != 0;
+        resources.typeUses.push_back(std::move(use));
     }
     if (!in.empty()) {
         detail = "the resources have bytes after their last field";

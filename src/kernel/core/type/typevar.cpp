@@ -8,6 +8,7 @@
 #include "camel/core/type/typevar.h"
 
 #include "camel/core/mm.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
@@ -833,6 +834,73 @@ Type *emptyTypeForUnboundMatch(Type *type, const type_bindings_t &bindings) {
                                                  : Type::Never();
 }
 
+/// What one of a clause's type-parameter names (`uses F`) resolves to under `bindings`: the
+/// resources of the function type the parameter is bound to (`Resolved`), the variable it is bound
+/// to when that variable is not settled yet (`Unresolved`, under the new name: the entry waits for
+/// the substitution that binds it), or a type it is bound to that can no longer become a function
+/// type (`Failed`, under the name the clause wrote). `Resolved`'s resources may themselves carry
+/// type parameters, which travel into the merged signature as entries of their own.
+struct TypeUseResolution {
+    enum class Kind : std::uint8_t { Unresolved, Resolved, Failed };
+
+    Kind kind = Kind::Unresolved;
+    std::string name;
+    sem::ResourceSignature resources;
+};
+
+TypeUseResolution
+resolveTypeUseBinding(const type_bindings_t &bindings, const sem::ResourceSignature::TypeUse &use) {
+    TypeUseResolution resolution;
+    resolution.name = use.name;
+    Type *bound     = findTypeBinding(bindings, use.name);
+    // A binding may stand for another variable (`F := T`): follow the chain until a variable this
+    // substitution does not bind (the entry takes that name and waits) or a type.
+    size_t depth = 0;
+    while (bound != nullptr && bound->code() == TypeCode::TypeVar && depth < 64) {
+        const std::string next = asVar(bound)->name();
+        if (next == resolution.name) {
+            // A variable bound to itself says nothing: it is still the variable the entry names.
+            return resolution;
+        }
+        Type *const further = findTypeBinding(bindings, next);
+        resolution.name     = next;
+        if (further == nullptr || further == bound) {
+            return resolution; // waits for the substitution that binds `next`
+        }
+        bound = further;
+        ++depth;
+    }
+    if (bound == nullptr) {
+        return resolution; // not bound here: the variable the entry names is still in scope
+    }
+    if (bound->code() == TypeCode::Function) {
+        resolution.kind      = TypeUseResolution::Kind::Resolved;
+        resolution.resources = static_cast<const FunctionType *>(bound)->resources();
+        return resolution;
+    }
+    if (bound->code() == TypeCode::TypeVar) {
+        return resolution; // a chain this reader stopped following still waits
+    }
+    if (bound->code() == TypeCallType::typeCode()) {
+        // An application the type layer has not evaluated yet (its arguments still hold
+        // variables): it may yet be a function type, so the entry stays open.
+        return resolution;
+    }
+    resolution.kind = TypeUseResolution::Kind::Failed;
+    return resolution;
+}
+
+/// The name of the first type-parameter entry a clause could not resolve because its parameter is
+/// not a function type; empty when there is none.
+std::string failedTypeUseOf(const sem::ResourceSignature &resources) {
+    for (const sem::ResourceSignature::TypeUse &use : resources.typeUses) {
+        if (use.failed) {
+            return use.name;
+        }
+    }
+    return {};
+}
+
 } // namespace
 
 /// A factory holding `func` with the variables (and, when `extents` is not null, the named
@@ -975,7 +1043,63 @@ FunctionTypeFactory rebuildFunctionType(
         factory.addNormArg(name, replaced(func->normTypeAt(i)), func->normIsVarAt(i));
     }
     factory.setExitType(func->hasExitType() ? replaced(func->exitType()) : nullptr);
-    factory.setResources(func->resources());
+    // The clause: what it says about parameters and ambient resources is the same after the
+    // substitution, except the type parameters it names (`uses F`). A type declaration has no
+    // parameter names to name its resources by, so it names the function type whose resources the
+    // clause is (docs/reference/evaluation.cn.md 6.6), and the binding is read here where it is
+    // known: the parameter's own clause joins the written one. A parameter bound to a variable
+    // still in scope is renamed to it and waits for the substitution that binds it; a binding that
+    // can no longer be a function type is recorded as a failed entry, which the caller reports by
+    // name instead of returning the type.
+    sem::ResourceSignature resources = func->resources();
+    if (!resources.typeUses.empty()) {
+        sem::ResourceSignature base = resources;
+        base.typeUses.clear();
+        const std::vector<sem::ResourceSignature::TypeUse> written = resources.typeUses;
+        std::string failed;
+        for (const sem::ResourceSignature::TypeUse &use : written) {
+            const TypeUseResolution resolution = resolveTypeUseBinding(bindings, use);
+            switch (resolution.kind) {
+            case TypeUseResolution::Kind::Failed:
+                if (failed.empty()) {
+                    failed = use.name;
+                }
+                break;
+            case TypeUseResolution::Kind::Resolved:
+                if (base.mode == sem::ResourceSignature::Mode::Generic) {
+                    break; // an open half joined the clause: the union is open and stays so
+                }
+                base = sem::both(base, resolution.resources);
+                break;
+            case TypeUseResolution::Kind::Unresolved:
+                if (base.mode == sem::ResourceSignature::Mode::Generic) {
+                    break;
+                }
+                if (std::none_of(base.typeUses.begin(), base.typeUses.end(), [&](const auto &own) {
+                        return own.name == resolution.name;
+                    })) {
+                    sem::ResourceSignature::TypeUse entry;
+                    entry.name = resolution.name;
+                    base.typeUses.push_back(std::move(entry));
+                }
+                break;
+            }
+        }
+        std::sort(base.typeUses.begin(), base.typeUses.end(), [](const auto &a, const auto &b) {
+            return a.name < b.name;
+        });
+        if (!failed.empty()) {
+            sem::ResourceSignature::TypeUse entry;
+            entry.name   = failed;
+            entry.failed = true;
+            base.typeUses.push_back(std::move(entry));
+        }
+        resources = base;
+        if (!(resources == func->resources())) {
+            changed = true;
+        }
+    }
+    factory.setResources(resources);
     return factory;
 }
 
@@ -1308,7 +1432,18 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
             nullptr,
             false,
             changed);
-        return changed ? factory.build() : type;
+        if (!changed) {
+            return type;
+        }
+        FunctionType *rebound = factory.build();
+        // A clause's type parameter has to stand for a function type: there is no function type to
+        // take the resources of, and the type is the failure, named by the parameter the clause
+        // wrote (`static error` at the use that reached it, like any other type-position failure).
+        if (const std::string failed = failedTypeUseOf(rebound->resources()); !failed.empty()) {
+            return StaticErrorType::create(
+                "`uses " + failed + "`: " + failed + " is not a function type");
+        }
+        return rebound;
     }
     default:
         break;
@@ -2148,12 +2283,27 @@ void collectTypeVars(Type *type, std::vector<std::string> &names) {
     }
 }
 
-bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
+namespace {
+bool unifyTypeVarsImpl(
+    Type *pattern, Type *actual, type_bindings_t &bindings, bool actualIsPosition) {
     if (pattern == nullptr || actual == nullptr) {
         return true;
     }
     if (const TypeVarType *var = asVar(pattern)) {
-        if (findTypeBinding(bindings, var->name()) == nullptr && !containsTypeVar(actual)) {
+        Type *bound = findTypeBinding(bindings, var->name());
+        if (actualIsPosition) {
+            // The type a call stands in is a requirement, not a value: it fills a variable no
+            // argument solved and leaves a solution the arguments gave as it stands. An open
+            // position takes the value the arguments gave (and so keeps the clause the instance
+            // may promise); a position that writes a clause is held to the result by the check at
+            // that position. Weakening the solution here would make an expected open function type
+            // erase the clause a pass instance inferred from its argument.
+            if (bound == nullptr && !containsTypeVar(actual)) {
+                bindings.emplace_back(var->name(), actual);
+            }
+            return true;
+        }
+        if (bound == nullptr && !containsTypeVar(actual)) {
             bindings.emplace_back(var->name(), actual);
             return true;
         }
@@ -2163,7 +2313,6 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
         // way round, so this occurrence becomes the solution where the other wrote a clause and
         // this one writes none. A clause written in one argument is then not a requirement the
         // others have to keep, and the call's result promises no more than the arguments stated.
-        Type *bound = findTypeBinding(bindings, var->name());
         // Two occurrences that are one type in every part but their resources: the variable would
         // have to be two types at once, and which of the two it is taken for is not a question the
         // place they meet may answer -- that would let a use decide what the callee reaches. The
@@ -2233,14 +2382,14 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
             if (tagged->isNullable() && actual->code() == TypeCode::Void) {
                 return true;
             }
-            return unifyTypeVars(tagged->payloadType(), actual, bindings);
+            return unifyTypeVarsImpl(tagged->payloadType(), actual, bindings, actualIsPosition);
         }
     }
     if (pattern->code() != actual->code()) {
         // The same edge `bindTypeVars` takes above: `T[..]` includes rank 0 and a rank-zero array
         // is that element (design principles 7.4).
         if (Type *zero = rankZeroBindTarget(pattern, actual); zero != nullptr) {
-            return unifyTypeVars(zero, actual, bindings);
+            return unifyTypeVarsImpl(zero, actual, bindings, actualIsPosition);
         }
         return false;
     }
@@ -2251,14 +2400,15 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
         if (isUntypedArrayType(actual)) {
             return true;
         }
-        return unifyTypeVars(
+        return unifyTypeVarsImpl(
             static_cast<ArrayType *>(pattern)->elemType(),
             static_cast<ArrayType *>(actual)->elemType(),
-            bindings);
+            bindings,
+            actualIsPosition);
     case TypeCode::Stream: {
         auto *want = static_cast<StreamType *>(pattern);
         auto *have = static_cast<StreamType *>(actual);
-        if (!unifyTypeVars(want->elemType(), have->elemType(), bindings)) {
+        if (!unifyTypeVarsImpl(want->elemType(), have->elemType(), bindings, actualIsPosition)) {
             return false;
         }
         if (want->terminalType() == nullptr) {
@@ -2267,7 +2417,11 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
         if (have->terminalType() == nullptr) {
             return false;
         }
-        return unifyTypeVars(want->terminalType(), have->terminalType(), bindings);
+        return unifyTypeVarsImpl(
+            want->terminalType(),
+            have->terminalType(),
+            bindings,
+            actualIsPosition);
     }
     case TypeCode::Tuple: {
         auto *want = static_cast<TupleType *>(pattern);
@@ -2278,7 +2432,8 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
         }
         bool ok = true;
         for (size_t i = 0; i < want->size(); ++i) {
-            ok = unifyTypeVars(want->typeAt(i), have->typeAt(i), bindings) && ok;
+            ok = unifyTypeVarsImpl(want->typeAt(i), have->typeAt(i), bindings, actualIsPosition) &&
+                 ok;
         }
         return ok;
     }
@@ -2291,7 +2446,12 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
                 return false;
             }
             for (size_t i = 0; i < want->typeArgCount(); ++i) {
-                ok = unifyTypeVars(want->typeArgAt(i), have->typeArgAt(i), bindings) && ok;
+                ok = unifyTypeVarsImpl(
+                         want->typeArgAt(i),
+                         have->typeArgAt(i),
+                         bindings,
+                         actualIsPosition) &&
+                     ok;
             }
             return ok;
         }
@@ -2300,20 +2460,29 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
             if (!field.has_value()) {
                 return false;
             }
-            ok = unifyTypeVars(want->typeAt(i), have->typeAt(*field), bindings) && ok;
+            ok = unifyTypeVarsImpl(
+                     want->typeAt(i),
+                     have->typeAt(*field),
+                     bindings,
+                     actualIsPosition) &&
+                 ok;
         }
         return ok;
     }
     case TypeCode::Function: {
         auto *want      = static_cast<FunctionType *>(pattern);
         auto *have      = static_cast<FunctionType *>(actual);
-        const auto pair = [&](Type *w, Type *h) { return unifyTypeVars(w, h, bindings); };
+        const auto pair = [&](Type *w, Type *h) {
+            return unifyTypeVarsImpl(w, h, bindings, actualIsPosition);
+        };
         if (!matchParameterList(want->withTypesSpan(), have->withTypesSpan(), bindings, pair)) {
             return false;
         }
         bool ok = matchParameterList(want->normTypesSpan(), have->normTypesSpan(), bindings, pair);
         if (want->hasExitType() && have->hasExitType()) {
-            ok = unifyTypeVars(want->exitType(), have->exitType(), bindings) && ok;
+            ok =
+                unifyTypeVarsImpl(want->exitType(), have->exitType(), bindings, actualIsPosition) &&
+                ok;
         }
         return ok;
     }
@@ -2327,11 +2496,25 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
         }
         bool ok = true;
         for (size_t i = 0; i < want->paramCount(); ++i) {
-            ok = unifyTypeVars(want->params()[i], have->params()[i], bindings) && ok;
+            ok = unifyTypeVarsImpl(
+                     want->params()[i],
+                     have->params()[i],
+                     bindings,
+                     actualIsPosition) &&
+                 ok;
         }
         return ok;
     }
     return true;
+}
+} // namespace
+
+bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
+    return unifyTypeVarsImpl(pattern, actual, bindings, false);
+}
+
+bool unifyTypeVarsWithPosition(Type *pattern, Type *actual, type_bindings_t &bindings) {
+    return unifyTypeVarsImpl(pattern, actual, bindings, true);
 }
 
 void collectBindableTypeVars(Type *pattern, std::vector<std::string> &names) {
