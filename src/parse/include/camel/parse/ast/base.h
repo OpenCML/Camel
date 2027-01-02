@@ -6,6 +6,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "camel/common/tree.h"
 #include "camel/core/error/diagnostics/range.h"
@@ -51,6 +52,23 @@ using node_ptr_t = std::shared_ptr<Node>;
 
 class Load;
 using load_ptr_t = std::shared_ptr<Load>;
+
+/// A body formal (`body e(s: S, k: K) => S`) as its declaration writes it: the name a placement
+/// calls and the entries the formal declares, in order. The front end records what is written;
+/// whether a placement stands where the formal is a body variable, whether its entries are
+/// declared and bound, is the type checker's rule.
+struct BodyVarDeclWritten {
+    std::string name;
+    std::vector<std::string> entries;
+};
+
+/// One `entry = value` of a `where` and where the binding is written: the entry it gives a value
+/// and the origin of the whole binding (`s = first`), which a diagnostic about that binding
+/// points at.
+struct WhereBindingWritten {
+    std::string entry;
+    camel::source::origin_id_t at = camel::source::kInvalidOriginId;
+};
 
 class Load {
   public:

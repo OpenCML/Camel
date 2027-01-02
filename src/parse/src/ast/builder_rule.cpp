@@ -196,25 +196,9 @@ inline std::vector<std::string> leftRootAliases(syn::Node side) {
 
 } // namespace
 
-// ---- Body variables: the function value a body formal denotes, where a placement of it stands,
-// ---- and the `where` that substitutes some of its entries (graph.cn.md 3.6, graph-editing
-// ---- design 2.4: "in meaning it is a function: from the entries to its value, and its resources
-// ---- are in the type").
-
-/// The entries of `bodyVar` as the reference text of a diagnostic (`'a', 'b'`, or `none`).
-static std::string bodyEntriesText(const std::vector<std::string> &entries) {
-    if (entries.empty()) {
-        return "none";
-    }
-    std::string text;
-    for (size_t i = 0; i < entries.size(); ++i) {
-        if (i != 0) {
-            text += ", ";
-        }
-        text += "'" + entries[i] + "'";
-    }
-    return text;
-}
+// ---- Body variables: the function value a body formal denotes and the declaration a placement
+// ---- reads (graph.cn.md 3.6, graph-editing design 2.4: "in meaning it is a function: from the
+// ---- entries to its value, and its resources are in the type").
 
 /// The `RefData` a `whereExpr` starts with: the name `where` follows.
 static syn::Node whereBaseOf(syn::Node whereExpr) {
@@ -274,212 +258,58 @@ Value Builder::visitBodyParam(cst::BodyParam context) {
     return named;
 }
 
-node_ptr_t Builder::buildBodyPlacement(
-    const BodyVarDecl &bodyVar, cst::WhereExpr where, syn::Node base, syn::Node at) {
-    // `where` gives some entries the values written on its right; every other entry connects to
-    // the binding of its name where the placement stands. An entry with no binding there is
-    // reported here, at the definition, where the writer can fix it: the placement names the
-    // body variable, the entry, and the `where` that would give the entry a value.
-    std::map<std::string, syn::Node> given;
-    if (where) {
-        for (const auto binding : where->all<cst::WhereBinding>()) {
-            const auto ident = binding->get<cst::IdentDef>();
-            if (!ident) {
-                continue;
-            }
-            const std::string entry(ident->text());
-            const auto atBinding = rangeOf(binding->firstToken(), binding->lastToken());
-            if (std::find(bodyVar.entries.begin(), bodyVar.entries.end(), entry) ==
-                bodyVar.entries.end()) {
-                if (diags_ != nullptr) {
-                    diags_->of(SemanticDiag::WhereEntryNotDeclared)
-                        .at(atBinding)
-                        .commit(bodyVar.name, entry, bodyEntriesText(bodyVar.entries));
+std::vector<BodyVarDeclWritten>
+Builder::writtenBodyVars(const std::vector<cst::BodyParam> &bodyParams) const {
+    // What a body formal writes: its name and the entries its parameter list declares, in order.
+    // The names are recorded, not what they are bound to: a placement's entries are read against
+    // the scope where the placement stands, by the type checker.
+    std::vector<BodyVarDeclWritten> formals;
+    formals.reserve(bodyParams.size());
+    for (const auto bodyParam : bodyParams) {
+        BodyVarDeclWritten formal;
+        const auto ident = bodyParam->get<cst::IdentDef>();
+        formal.name      = ident ? std::string(ident->text()) : std::string();
+        if (const auto entries = bodyParam->get<cst::ParentParams>()) {
+            if (const auto pairs = entries->get<cst::PairedParams>()) {
+                for (const auto pair : pairs->all<cst::KeyParamPair>()) {
+                    if (const auto entryIdent = pair->get<cst::IdentDef>()) {
+                        formal.entries.emplace_back(entryIdent->text());
+                    }
                 }
-                continue;
             }
-            if (given.count(entry) != 0) {
-                if (diags_ != nullptr) {
-                    diags_->of(SemanticDiag::WhereEntryRepeated)
-                        .at(atBinding)
-                        .commit(bodyVar.name, entry);
-                }
-                continue;
-            }
-            given.emplace(entry, binding->expr());
         }
+        formals.push_back(std::move(formal));
     }
-    const auto baseAt = rangeOf(base->firstToken(), base->lastToken());
-    // The placement is the call of the function value the body variable means: one argument per
-    // entry, in the order the formal declares them.
-    node_ptr_t call = createNodeAs<ReservedExprLoad>(ReservedDataOp::Call);
-    setNodeTokenRangeByContext(call, at);
-    node_ptr_t callee = createNodeAs<RefDataLoad>(Reference(bodyVar.name));
-    setNodeTokenRangeByContext(callee, base);
-    node_ptr_t args = createNodeAs<RepeatedLoad>("Data");
-    setNodeTokenRangeByContext(args, at);
-    for (const std::string &entry : bodyVar.entries) {
-        const auto written = given.find(entry);
-        if (written != given.end()) {
-            *args << any2node(visitExpr(written->second));
-            continue;
-        }
-        if (!valueNameBound(entry) && diags_ != nullptr) {
-            diags_->of(SemanticDiag::BodyEntryNotBound).at(baseAt).commit(bodyVar.name, entry);
-        }
-        node_ptr_t ref = createNodeAs<RefDataLoad>(Reference(entry));
-        setNodeTokenRangeByContext(ref, base);
-        *args << ref;
-    }
-    *call << callee << args << createNodeAs<RepeatedLoad>("NamedData");
-    return call;
+    return formals;
 }
 
 Value Builder::visitWhereExpr(cst::WhereExpr context) {
     ENTER("WhereExpr");
     // `e where s = first, i = 2 * j`: a placement of the body variable `e` with the listed
-    // entries given the values on the right (graph.cn.md 3.6, graph-editing design 2.4). `where`
-    // substitutes entries of a body variable only where the variable is placed -- a rule's two
-    // sides, the right side of a `case func` arm; in a rule's `when` clause a body variable is a
-    // function value, and in a function body it is no body variable at all.
+    // entries given the values on the right (graph.cn.md 3.6, graph-editing design 2.4). The
+    // parser records the name and the bindings as written: each binding keeps the origin of its
+    // `s = first` for the diagnostic that names the entry, and the values become the node's
+    // children in written order. Whether the name is a body variable placed here, whether the
+    // formal declares the entry and gives it one value, is the type checker's rule.
     const syn::Node baseNode   = whereBaseOf(context);
     const std::string baseName = baseNode ? std::string(baseNode.text()) : std::string();
-    const BodyVarDecl *bodyVar =
-        baseNode && !valueNameBoundLocally(baseName) ? bodyVarNamed(baseName) : nullptr;
-    node_ptr_t result;
-    if (bodyVar == nullptr) {
-        if (diags_ != nullptr && baseNode) {
-            diags_->of(SemanticDiag::WhereBaseNotBodyVariable)
-                .at(rangeOf(baseNode->firstToken(), baseNode->lastToken()))
-                .commit(baseName);
+    node_ptr_t result          = createNodeAs<RefDataLoad>(Reference(baseName));
+    setNodeTokenRangeByContext(result, baseNode ? baseNode : syn::Node(context));
+    auto ref = unwrapNodeAs<RefDataLoad>(result);
+    for (const auto binding : context->all<cst::WhereBinding>()) {
+        const auto ident = binding->get<cst::IdentDef>();
+        if (!ident || !binding->expr()) {
+            continue;
         }
-        result = createNodeAs<RefDataLoad>(Reference(baseName));
-        setNodeTokenRangeByContext(result, baseNode ? baseNode : syn::Node(context));
-    } else {
-        result = buildBodyPlacement(*bodyVar, context, baseNode, syn::Node(context));
+        WhereBindingWritten written;
+        written.entry = std::string(ident->text());
+        written.at =
+            originOfTokenRange(binding->firstToken(), binding->lastToken(), "ast.where.binding");
+        ref->addWhereBinding(std::move(written));
+        *result << any2node(visitExpr(binding->expr()));
     }
     LEAVE("WhereExpr");
     return result;
-}
-
-void Builder::pushValueScope() { valueScopes_.emplace_back(); }
-
-void Builder::popValueScope() {
-    if (!valueScopes_.empty()) {
-        valueScopes_.pop_back();
-    }
-}
-
-void Builder::bindValueName(const std::string &name) {
-    if (name.empty()) {
-        return;
-    }
-    if (valueScopes_.empty()) {
-        moduleValueNames_.insert(name);
-        return;
-    }
-    valueScopes_.back().insert(name);
-}
-
-bool Builder::valueNameBound(const std::string &name) const {
-    if (moduleValueNames_.count(name) != 0) {
-        return true;
-    }
-    for (auto scope = valueScopes_.rbegin(); scope != valueScopes_.rend(); ++scope) {
-        if (scope->count(name) != 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool Builder::valueNameBoundLocally(const std::string &name) const {
-    for (size_t i = bodyVarScopeBase_; i < valueScopes_.size(); ++i) {
-        if (valueScopes_[i].count(name) != 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-const Builder::BodyVarDecl *Builder::bodyVarNamed(const std::string &name) const {
-    for (auto it = bodyVars_.rbegin(); it != bodyVars_.rend(); ++it) {
-        if (it->name == name) {
-            return &*it;
-        }
-    }
-    return nullptr;
-}
-
-void Builder::bindPatternNames(syn::Node pattern) {
-    if (!pattern) {
-        return;
-    }
-    // The names a pattern binds: a plain name (`x`), the name after `error` (`error e`), the
-    // fields of a variant pattern (`Shape::Circle(r)`, `Shape::Rect { w: width }`). What a
-    // pattern shape reads is the pattern visitor's business; here only the names it may put in
-    // scope are collected. A name that is not bound would only let a placement through to the
-    // type checker, so reading every field name of a variant pattern is enough.
-    std::vector<syn::Node> stack{pattern};
-    while (!stack.empty()) {
-        syn::Node node = stack.back();
-        stack.pop_back();
-        if (!node) {
-            continue;
-        }
-        if (node.is(NK::Pattern)) {
-            if (const auto ident = node.get<cst::IdentDef>()) {
-                // `error e`: the bound name is the one after the word.
-                bindValueName(std::string(ident->text()));
-                for (const syn::Node child : node.nodes()) {
-                    if (!child.is(NK::IdentRef) && !child.is(NK::IdentDef)) {
-                        stack.push_back(child);
-                    }
-                }
-                continue;
-            }
-            if (const auto ref = node.get<cst::IdentRef>()) {
-                const std::string text(ref->text());
-                if (!text.empty() && text != "_" && text.find("::") == std::string::npos) {
-                    bindValueName(text);
-                }
-                for (const syn::Node child : node.nodes()) {
-                    if (!child.is(NK::IdentRef)) {
-                        stack.push_back(child);
-                    }
-                }
-                continue;
-            }
-            for (const syn::Node child : node.nodes()) {
-                stack.push_back(child);
-            }
-            continue;
-        }
-        if (node.is(NK::EnumTuplePattern) || node.is(NK::EnumStructPattern)) {
-            // Field patterns are whole patterns (tuple) or `identRef | '_'` (struct fields, whose
-            // field names are child tokens: `{ w, h }` binds w and h).
-            if (node.is(NK::EnumStructPattern)) {
-                for (size_t i = 0; i < node.tokCount(TK::Identifier); ++i) {
-                    bindValueName(std::string(node.tok(TK::Identifier, i).text()));
-                }
-            }
-            for (const syn::Node child : node.nodes()) {
-                stack.push_back(child);
-            }
-            continue;
-        }
-        if (node.is(NK::IdentRef)) {
-            const std::string text(node.text());
-            if (!text.empty() && text != "_" && text.find("::") == std::string::npos) {
-                bindValueName(text);
-            }
-            continue;
-        }
-        if (node.is(NK::IdentDef)) {
-            bindValueName(std::string(node.text()));
-            continue;
-        }
-    }
 }
 
 /*
@@ -1319,51 +1149,11 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // The rule's two sides are where a body variable is a placement: writing `e` there places the
     // piece of code the body formal declares, its entries connected to the bindings of their
     // names where the placement stands (`e where s = ...` substitutes some of them), and the
-    // placement is built as the call of the function value that means (graph.cn.md 3.6,
-    // graph-editing design 2.4). So `bodyVars_` holds the body formals, and the current value
-    // scope the rule's own parameters, while a side is built. The condition is not a placement:
-    // there a body variable is the function value itself (`size(e)`, `commute(e, f)`), it is
-    // never a body variable at all, and `bodyVars_` is empty while it is built.
-    const auto beginSideBodyVars = [&]() {
-        bodyVars_.clear();
-        for (const auto &bodyParam : bodyParams) {
-            BodyVarDecl decl;
-            const auto ident = bodyParam->get<cst::IdentDef>();
-            decl.name        = ident ? std::string(ident->text()) : std::string();
-            if (const auto entries = bodyParam->get<cst::ParentParams>()) {
-                if (const auto pairs = entries->get<cst::PairedParams>()) {
-                    for (const auto entry : pairs->all<cst::KeyParamPair>()) {
-                        const auto entryIdent = entry->get<cst::IdentDef>();
-                        if (entryIdent) {
-                            decl.entries.emplace_back(entryIdent->text());
-                        }
-                    }
-                }
-            }
-            bodyVars_.push_back(std::move(decl));
-        }
-        pushValueScope();
-        bodyVarScopeBase_ = valueScopes_.size();
-        if (paired) {
-            for (const auto pair : paired->all<cst::KeyParamPair>()) {
-                if (const auto ident = pair->get<cst::IdentDef>()) {
-                    bindValueName(std::string(ident->text()));
-                }
-            }
-        }
-        if (withParams) {
-            for (const auto pair : withParams->get<cst::PairedParams>()->all<cst::KeyParamPair>()) {
-                if (const auto ident = pair->get<cst::IdentDef>()) {
-                    bindValueName(std::string(ident->text()));
-                }
-            }
-        }
-    };
-    const auto endSideBodyVars = [&]() {
-        popValueScope();
-        bodyVars_.clear();
-        bodyVarScopeBase_ = 0;
-    };
+    // placement is read as the call of the function value that means (graph.cn.md 3.6,
+    // graph-editing design 2.4). The side's signature carries the body formals it declares, so
+    // the type checker reads a placement of them where the side is defined. The condition is not
+    // a placement: there a body variable is the function value itself (`size(e)`, `commute(e,
+    // f)`).
     const auto side = [&](const std::string &suffix,
                           RuleSide sideKind,
                           syn::Node expr,
@@ -1376,6 +1166,9 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         unwrapNodeAs<FuncTypeLoad>(funcTypeNode)->setTypeParams(typeParamDecls);
         unwrapNodeAs<FuncTypeLoad>(funcTypeNode)
             ->setTypeParamsWrittenElsewhere(writtenAcrossTheRule);
+        if (!action && !bodyParams.empty()) {
+            unwrapNodeAs<FuncTypeLoad>(funcTypeNode)->setBodyFormals(writtenBodyVars(bodyParams));
+        }
         *funcTypeNode << createNodeAs<RepeatedLoad>("NamedPair");
         if (action) {
             *funcTypeNode << actionParams();
@@ -1390,9 +1183,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         node_ptr_t funcNode = createNodeAs<FuncDataLoad>(sideRef);
         setNodeTokenRangeByContext(funcNode, context);
         *funcNode << funcTypeNode;
-        beginSideBodyVars();
         node_ptr_t sideBody = any2node(visitBlockExpr(expr));
-        endSideBodyVars();
         if (expr.is(NK::StmtBlock) || expr.is(NK::EditActionExpr)) {
             // A side written as a block is a `sync` block, so the statements the pattern reader
             // takes are the chain the engine reads its writing order from. The rule's semantics

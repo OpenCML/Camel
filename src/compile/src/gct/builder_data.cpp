@@ -1538,6 +1538,20 @@ node_ptr_t Builder::visitRefData(const AST::node_ptr_t &ast) {
     GUARD(ast->type() == AST::LoadType::Data, "Expected DataLoad type for RefData");
     const auto &refData = ast->loadAs<AST::RefDataLoad>();
     node_ptr_t refNode  = tree_->makeDRef(refData->ref());
+    if (!refData->whereBindings().empty()) {
+        // `e where s = first, k = 2 * j`: the name with the entries its `where` gives values to.
+        // The values are the AST node's children, in the same order; whether the name is a body
+        // variable placed here, and what each entry is bound to, is the type checker's to read.
+        std::vector<Tree::WhereBinding> bindings;
+        bindings.reserve(refData->whereBindings().size());
+        for (const AST::WhereBindingWritten &written : refData->whereBindings()) {
+            bindings.push_back(Tree::WhereBinding{written.entry, written.at});
+        }
+        tree_->setWhereBindings(refNode, std::move(bindings));
+        for (const AST::node_ptr_t &value : *ast) {
+            *refNode << visitData(value);
+        }
+    }
     LEAVE("RefData");
     return refNode;
 }

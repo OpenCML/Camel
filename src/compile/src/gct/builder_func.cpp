@@ -58,7 +58,8 @@ FuncData(Ref ref) : FuncType funcType, StmtBlock body ;
 node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
     ENTER("FuncData");
     GUARD(ast->type() == AST::LoadType::Data, "Expected DataLoad type for FuncData");
-    const auto &funcData = ast->loadAs<AST::FuncDataLoad>();
+    const auto &funcData  = ast->loadAs<AST::FuncDataLoad>();
+    const auto &signature = ast->atAs<AST::FuncTypeLoad>(0)->loadAs<AST::FuncTypeLoad>();
     // The type variables a declaration binds are in scope in the rest of its signature and in
     // its body, and nowhere else.
     const bool isDecl = std::exchange(funcDeclPending_, false);
@@ -425,6 +426,17 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
     tree_->setHeadTypeParams(
         funcNode,
         ast->atAs<AST::FuncTypeLoad>(0)->loadAs<AST::FuncTypeLoad>()->typeParamNames());
+    if (!signature->bodyFormals().empty()) {
+        // The body formals this side's signature declares, on the side's FUNC: what a placement
+        // of them calls and the entries each declares, read by the type checker at the side's
+        // definition.
+        std::vector<Tree::BodyFormal> formals;
+        formals.reserve(signature->bodyFormals().size());
+        for (const AST::BodyVarDeclWritten &written : signature->bodyFormals()) {
+            formals.push_back(Tree::BodyFormal{written.name, written.entries});
+        }
+        tree_->setBodyFormals(funcNode, std::move(formals));
+    }
     *funcNode << typeNode << stmtsNode;
     if (whenNode != nullptr) {
         tree_->setWhen(

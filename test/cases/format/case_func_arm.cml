@@ -1,6 +1,6 @@
 // A `match` arm written `case func`, whose right side places its body variable with `where`.
-// The arm is refused at its placement, so this file states the form the formatter reads and not
-// a program the checker accepts.
+// The arm is refused at its `case`, so this file states the form the formatter reads and not a
+// program the checker accepts.
 func apply(f: (x: int) => int) => int {
     match f {
         case func (x: int) { let k = 1; body e(x: int, k: int) => int }   =>   func (x: int, lr: int) => int { e where k = lr }

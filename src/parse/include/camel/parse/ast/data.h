@@ -420,7 +420,38 @@ class MatchCaseLoad : public DataLoad {
   public:
     MatchCaseLoad() : DataLoad(DataType::MatchCase) {}
 
-    const std::string toString() const override { return "MatchCase"; }
+    const std::string toString() const override {
+        if (!funcArm_) {
+            return "MatchCase";
+        }
+        std::string text = "MatchCase: func";
+        for (const BodyVarDeclWritten &bodyVar : funcArmBodyVars_) {
+            text += " " + bodyVar.name + "(";
+            for (size_t i = 0; i < bodyVar.entries.size(); ++i) {
+                if (i != 0) {
+                    text += ", ";
+                }
+                text += bodyVar.entries[i];
+            }
+            text += ")";
+        }
+        return text;
+    }
+
+    /// A `case func` arm's pattern block declares body variables the arm's right side places as a
+    /// rule side places the rule's (`body e(s: S) => S`). The arm's pattern is the wildcard for
+    /// every reader of patterns, and the arm itself is refused by the type checker at its `case`;
+    /// the declaration written here is what those checks read.
+    bool funcArm() const { return funcArm_; }
+    const std::vector<BodyVarDeclWritten> &funcArmBodyVars() const { return funcArmBodyVars_; }
+    void setFuncArm(std::vector<BodyVarDeclWritten> bodyVars) {
+        funcArm_         = true;
+        funcArmBodyVars_ = std::move(bodyVars);
+    }
+
+  private:
+    bool funcArm_ = false;
+    std::vector<BodyVarDeclWritten> funcArmBodyVars_;
 };
 
 /// loop S1 = INIT1, ..., Sk = INITk (for BINDER in SEQUENCE)? (while CONDITION)? (if FILTER)? do
@@ -708,13 +739,32 @@ class RefDataLoad : public DataLoad {
   public:
     RefDataLoad(const Reference &ref) : DataLoad(DataType::Ref), ref_(ref) {}
 
-    const std::string toString() const override { return "RefData: " + ref_.toString(); }
+    const std::string toString() const override {
+        std::string text = "RefData: " + ref_.toString();
+        if (!whereBindings_.empty()) {
+            text += " where";
+            for (const WhereBindingWritten &binding : whereBindings_) {
+                text += " " + binding.entry;
+            }
+        }
+        return text;
+    }
 
     const Reference &ref() const { return ref_; }
     const std::string geneCode() const override;
 
+    /// The `where` a name is written with (`e where s = first, k = 2 * j`): the entries it gives
+    /// values to, in written order; the node's children are those values in the same order. The
+    /// parser records the bindings as written -- whether the name is a body variable placed here,
+    /// whether the formal declares the entry and gives it one value, is the type checker's rule.
+    const std::vector<WhereBindingWritten> &whereBindings() const { return whereBindings_; }
+    void addWhereBinding(WhereBindingWritten binding) {
+        whereBindings_.push_back(std::move(binding));
+    }
+
   private:
     Reference ref_;
+    std::vector<WhereBindingWritten> whereBindings_;
 };
 
 /// `constas n`: the name of a dimension, bound by the first parameter type of a signature that

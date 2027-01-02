@@ -578,6 +578,50 @@ class Tree {
     void setCaseKey(const Node *caseNode, node_ptr_t key);
     node_ptr_t caseKeyOf(const Node *caseNode) const;
 
+    /// A body formal (`body e(s: S, k: K) => S`) as its declaration writes it: the name a
+    /// placement of it calls, and the entries it declares in order. Whether a placement of the
+    /// name stands where the formal is a body variable, and whether its entries are bound there,
+    /// is the type checker's rule; the declaration is carried here for it to read at the
+    /// definition.
+    struct BodyFormal {
+        std::string name;
+        std::vector<std::string> entries;
+    };
+
+    /// One `entry = value` a `where` writes, with the origin of the whole binding (`s = first`),
+    /// where a diagnostic about that binding points.
+    struct WhereBinding {
+        std::string entry;
+        camel::source::origin_id_t at = camel::source::kInvalidOriginId;
+    };
+
+    /// A `case func` arm as the front end wrote it: the body variables its pattern block
+    /// declares, and the origin of its `case` keyword, where its refusal is reported. The arm's
+    /// body is the case's own child, as for any other arm.
+    struct FuncArm {
+        std::vector<BodyFormal> bodyVars;
+        camel::source::origin_id_t caseOrigin = camel::source::kInvalidOriginId;
+    };
+
+    /// The body formals a rule side's signature declares, on that side's FUNC node. Null when
+    /// it declares none.
+    void setBodyFormals(const Node *func, std::vector<BodyFormal> formals);
+    const std::vector<BodyFormal> *bodyFormalsOf(const Node *func) const;
+
+    /// The `where` bindings a name is written with, in written order; the name node's children
+    /// are the values in the same order. Null when the name writes no `where`.
+    void setWhereBindings(const Node *name, std::vector<WhereBinding> bindings);
+    const std::vector<WhereBinding> *whereBindingsOf(const Node *name) const;
+
+    /// The call a placement name stands for, which the type checker builds once it has read the
+    /// placement's names (`e(s, k)`). Null before, and on every name that is no placement.
+    void setPlacementCall(const Node *name, node_ptr_t call);
+    node_ptr_t placementCallOf(const Node *name) const;
+
+    /// The `case func` arm's declaration, on the arm's CASE node. Null on every other case.
+    void setFuncArm(const Node *caseNode, FuncArm arm);
+    const FuncArm *funcArmOf(const Node *caseNode) const;
+
     /// The type parameters a declaration put at its head (`func f::<T, U>`), in order. They
     /// make the declaration generic even when its signature writes none of them: a predicate
     /// such as `is_plain::<T>(): bool { match type T { ... } }` is instantiated by its
@@ -766,6 +810,14 @@ class Tree {
     std::unordered_set<const Node *> tryBlocks_;
     std::unordered_map<const Node *, node_ptr_t> caseGuards_;
     std::unordered_map<const Node *, node_ptr_t> caseKeys_;
+    // The body formals a rule side's signature declares, the `where` bindings a name writes, the
+    // call a placement name stands for once the checker has read it, and the declaration a `case
+    // func` arm makes. The placement call is a node the tree owns (it is not a child of the name
+    // it stands for): `cloneInto` copies it with the name.
+    std::unordered_map<const Node *, std::vector<BodyFormal>> bodyFormals_;
+    std::unordered_map<const Node *, std::vector<WhereBinding>> whereBindings_;
+    std::unordered_map<const Node *, node_ptr_t> placementCalls_;
+    std::unordered_map<const Node *, FuncArm> funcArm_;
     // The function (by node id) whose body each function's declaration is written in
     // (setEnclosingFunctionOfBody). A node id, not an origin: see `enclosingFunctionOf`.
     std::unordered_map<const Node *, NodeId> enclosingFunctions_;
